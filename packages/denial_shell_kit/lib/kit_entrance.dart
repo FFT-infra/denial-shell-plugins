@@ -8,9 +8,13 @@ import 'kit_motion.dart';
 /// rows in turn. It plays once, follows the shell's speed, and is skipped
 /// under reduced motion.
 class KitEntrance extends StatefulWidget {
-  const KitEntrance({required this.child, super.key});
+  const KitEntrance({required this.child, this.fade = true, super.key});
 
   final Widget child;
+
+  /// Whether items fade with [Opacity]. Set false for floating Liquid Glass
+  /// surfaces whose backdrop filters must not inherit an [Opacity] layer.
+  final bool fade;
 
   @override
   State<KitEntrance> createState() => _KitEntranceState();
@@ -41,16 +45,22 @@ class _KitEntranceState extends State<KitEntrance>
 
   @override
   Widget build(BuildContext context) =>
-      _KitEntranceScope(arrive: _arrive, child: widget.child);
+      _KitEntranceScope(arrive: _arrive, fade: widget.fade, child: widget.child);
 }
 
 class _KitEntranceScope extends InheritedWidget {
-  const _KitEntranceScope({required this.arrive, required super.child});
+  const _KitEntranceScope({
+    required this.arrive,
+    required this.fade,
+    required super.child,
+  });
 
   final Animation<double> arrive;
+  final bool fade;
 
   @override
-  bool updateShouldNotify(_KitEntranceScope old) => arrive != old.arrive;
+  bool updateShouldNotify(_KitEntranceScope old) =>
+      arrive != old.arrive || fade != old.fade;
 }
 
 /// One block of a [KitEntrance], placed by its [row] and [col] in the
@@ -85,12 +95,20 @@ class KitEntranceItem extends StatelessWidget {
       builder: (context, child) {
         final v = scope.arrive.value;
         final moved = curve.transform(kitPhase(v, delay, delay + 0.64));
+        Widget staged = Transform.translate(
+          offset: Offset(0, (1 - moved) * rise),
+          child: child,
+        );
+        if (!scope.fade) {
+          staged = Transform.scale(
+            scale: 0.94 + 0.06 * moved,
+            child: staged,
+          );
+          return staged;
+        }
         return Opacity(
           opacity: kitPhase(v, delay, delay + 0.4),
-          child: Transform.translate(
-            offset: Offset(0, (1 - moved) * rise),
-            child: child,
-          ),
+          child: staged,
         );
       },
       child: child,

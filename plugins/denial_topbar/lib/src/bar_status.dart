@@ -4,7 +4,6 @@ import 'package:denial_flutter_sdk/platform.dart' show DenialTextInputState;
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/theme.dart';
-import 'package:denial_shell_kit/kit_motion.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -234,6 +233,17 @@ class BarStatusCluster extends ConsumerWidget {
     double span(double width) => horizontal ? width : crossExtent;
     final percent = settings.showBatteryPercent && horizontal;
     final arrangeMode = ref.watch(_trayArrangeModeProvider);
+    final tempShownMap = ref.watch(_trayTempShownProvider);
+    final now = DateTime.now();
+    final activeTempShown = <String>{
+      for (final entry in tempShownMap.entries)
+        if (entry.value.isAfter(now)) entry.key,
+    };
+    final effectiveTraySettings = activeTempShown.isEmpty
+        ? settings
+        : settings.copyWith(
+            trayShown: <String>{...settings.trayShown, ...activeTempShown},
+          );
     final sorting =
         settings.collapseItems ||
         settings.trayNever.isNotEmpty ||
@@ -243,6 +253,7 @@ class BarStatusCluster extends ConsumerWidget {
         settings.trayOrder.isNotEmpty ||
         settings.trayAutoHideByFreq ||
         settings.trayCollapseBuiltinStatus ||
+        activeTempShown.isNotEmpty ||
         arrangeMode;
     if (sorting) {
       trayNames.resolve(trayIds);
@@ -651,14 +662,10 @@ class BarStatusCluster extends ConsumerWidget {
             onTap: onControlCenter,
             tooltip: context.tr('Control Centre'),
             open: openPanel == 'controlcenter',
-            child: Align(
-              alignment: horizontal ? Alignment.centerLeft : Alignment.center,
-              child: Padding(
-                padding: EdgeInsets.only(left: horizontal ? 10 : 0),
-                child: ControlCentreGlyph(
-                  size: BarTokens.statusGlyphSize,
-                  color: ink,
-                ),
+            child: Center(
+              child: ControlCentreGlyph(
+                size: BarTokens.statusGlyphSize,
+                color: ink,
               ),
             ),
           ),
@@ -759,7 +766,7 @@ class BarStatusCluster extends ConsumerWidget {
     }
 
     final part = partitionTrayAndStatusItems(
-      settings,
+      effectiveTraySettings,
       poolKeys,
       usageCounts: trayUsage.counts,
     );
@@ -839,109 +846,69 @@ class BarStatusCluster extends ConsumerWidget {
     final foldMode = settings.trayFoldInForce;
     final inBarFoldMode =
         foldMode == BarTrayFold.inline || foldMode == BarTrayFold.hover;
-    final popoverFoldMode =
-        part.hasCollapsed &&
-        (foldMode == BarTrayFold.popover ||
-            foldMode == BarTrayFold.floatingBar ||
-            foldMode == BarTrayFold.labeledDrawer);
+    final popupFoldMode =
+        foldMode == BarTrayFold.popover ||
+        foldMode == BarTrayFold.floatingBar ||
+        foldMode == BarTrayFold.labeledDrawer;
 
     final hasTrayContent =
         part.hasCollapsed ||
         shownEntries.isNotEmpty ||
         (arrangeMode && (settings.showTray || includeBuiltinInFold)) ||
-        (settings.collapseItems && (activeSniIds.isNotEmpty || includeBuiltinInFold));
+        (settings.collapseItems &&
+            (activeSniIds.isNotEmpty || includeBuiltinInFold));
 
-    if (hasTrayContent) {
-      if (inBarFoldMode) {
-        final foldWidget = TrayFoldBar(
-          ink: ink,
-          settings: settings,
-          hiddenEntries: hiddenEntries,
-          alwaysHiddenEntries: alwaysHiddenEntries,
-          shownEntries: shownEntries,
-          horizontal: horizontal,
-          crossExtent: crossExtent,
-          spacing: cellGap,
-          hoverDrawer: foldMode == BarTrayFold.hover,
-          onOpenSettings: onTraySettings,
-        );
-        byId['tray'] = includeBuiltinInFold
-            ? foldWidget
-            : _wrapCell(
-                id: 'tray',
-                pill: settings.partPill,
-                theme: theme,
-                style: style,
-                horizontal: horizontal,
-                child: foldWidget,
-              );
-      } else {
-        final trayRow = Flex(
-          direction: horizontal ? Axis.horizontal : Axis.vertical,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            if (popoverFoldMode)
-              GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onSecondaryTapUp: (details) => showTrayHandleMenu(
-                  ref: ref,
-                  settings: settings,
-                  globalPosition: details.globalPosition,
-                  hasHidden: hiddenEntries.isNotEmpty,
-                  hasAlwaysHidden: alwaysHiddenEntries.isNotEmpty,
-                  expanded: openPanel == 'tray',
-                  alwaysHiddenRevealed: false,
-                  onToggleExpand: onTray ?? () {},
-                  onToggleAlwaysHidden: TrayFoldBus.toggleAlwaysHidden,
-                  vertical: !horizontal,
-                  onOpenSettings: onTraySettings,
-                ),
-                child: BarStatusCell(
-                  key: trayKey,
-                  ink: ink,
-                  width: span(24),
-                  onTap: onTray,
-                  open: openPanel == 'tray',
-                  tooltip: context.tr('Tray items'),
-                  child: AnimatedRotation(
-                    duration: KitMotion.duration(context, KitMotion.travel),
-                    curve: KitMotion.outCubic,
-                    turns: (horizontal ? 0 : -0.25) +
-                        (openPanel == 'tray' ? 0.5 : 0),
-                    child: BarGlyph(
-                      BarIcons.chevronDown,
-                      size: 12,
-                      color: ink.withValues(alpha: 0.85),
-                    ),
-                  ),
-                ),
-              ),
-            if (shownEntries.isNotEmpty || arrangeMode)
-              TrayFoldBar(
-                ink: ink,
-                settings: settings,
-                hiddenEntries: const <TrayFoldEntry>[],
-                alwaysHiddenEntries: const <TrayFoldEntry>[],
-                shownEntries: shownEntries,
-                horizontal: horizontal,
-                crossExtent: crossExtent,
-                spacing: cellGap,
-                showCollapseControls: false,
-                onOpenSettings: onTraySettings,
-              ),
-          ],
-        );
-        byId['tray'] = includeBuiltinInFold
-            ? trayRow
-            : _wrapCell(
-                id: 'tray',
-                pill: settings.partPill,
-                theme: theme,
-                style: style,
-                horizontal: horizontal,
-                child: trayRow,
-              );
-      }
+    if (hasTrayContent && (inBarFoldMode || popupFoldMode)) {
+      final foldWidget = TrayFoldBar(
+        ink: ink,
+        settings: settings,
+        hiddenEntries: hiddenEntries,
+        alwaysHiddenEntries: alwaysHiddenEntries,
+        shownEntries: shownEntries,
+        horizontal: horizontal,
+        crossExtent: crossExtent,
+        spacing: cellGap,
+        hoverDrawer: foldMode == BarTrayFold.hover,
+        popupMode: popupFoldMode,
+        popupOpen: openPanel == 'tray',
+        popupAnchorKey: trayKey,
+        onPopupTap: onTray,
+        onOpenSettings: onTraySettings,
+      );
+      byId['tray'] = includeBuiltinInFold
+          ? foldWidget
+          : _wrapCell(
+              id: 'tray',
+              pill: settings.partPill,
+              theme: theme,
+              style: style,
+              horizontal: horizontal,
+              child: foldWidget,
+            );
+    } else if (foldMode == BarTrayFold.controlCenter &&
+        (shownEntries.isNotEmpty || arrangeMode)) {
+      final foldWidget = TrayFoldBar(
+        ink: ink,
+        settings: settings,
+        hiddenEntries: const <TrayFoldEntry>[],
+        alwaysHiddenEntries: const <TrayFoldEntry>[],
+        shownEntries: shownEntries,
+        horizontal: horizontal,
+        crossExtent: crossExtent,
+        spacing: cellGap,
+        showCollapseControls: false,
+        onOpenSettings: onTraySettings,
+      );
+      byId['tray'] = includeBuiltinInFold
+          ? foldWidget
+          : _wrapCell(
+              id: 'tray',
+              pill: settings.partPill,
+              theme: theme,
+              style: style,
+              horizontal: horizontal,
+              child: foldWidget,
+            );
     }
 
     var winClusterInserted = false;
@@ -1436,6 +1403,15 @@ final _trayArrangeModeProvider = Provider.autoDispose<bool>((ref) {
   TrayFoldBus.arrangeMode.addListener(changed);
   ref.onDispose(() => TrayFoldBus.arrangeMode.removeListener(changed));
   return TrayFoldBus.arrangeMode.value;
+});
+
+final _trayTempShownProvider = Provider.autoDispose<Map<String, DateTime>>((
+  ref,
+) {
+  void changed() => ref.invalidateSelf();
+  TrayFoldBus.tempShown.addListener(changed);
+  ref.onDispose(() => TrayFoldBus.tempShown.removeListener(changed));
+  return TrayFoldBus.tempShown.value;
 });
 
 /// Compact Caffeine / idle-inhibitor bar module (`BarPart.caffeine`).
