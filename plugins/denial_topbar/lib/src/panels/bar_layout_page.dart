@@ -1047,7 +1047,19 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
                 ],
                 (v) => save((s) => s.copyWith(ground: v)),
               ),
-              second: choice<BarGroundTint>(
+              second: choice<BarInkMode>(
+                context.tr('Bar foreground'),
+                s.inkMode,
+                <(BarInkMode, String)>[
+                  (BarInkMode.auto, context.tr('Auto')),
+                  (BarInkMode.light, context.tr('Light')),
+                  (BarInkMode.dark, context.tr('Dark')),
+                ],
+                (v) => save((s) => s.copyWith(inkMode: v)),
+              ),
+            ),
+            KitSettingsPair(
+              first: choice<BarGroundTint>(
                 context.tr('Colour from'),
                 s.groundTint,
                 <(BarGroundTint, String)>[
@@ -1059,9 +1071,7 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
                 enabled: plated,
                 why: context.tr('Needs a background'),
               ),
-            ),
-            KitSettingsPair(
-              first: KitSettingsSlider(
+              second: KitSettingsSlider(
                 label: context.tr('Background opacity'),
                 value: s.groundOpacity,
                 min: BarMetric.opacityMin,
@@ -1072,19 +1082,19 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
                 note: plated ? null : context.tr('Needs a background'),
                 onChanged: (v) => save((s) => s.copyWith(groundOpacity: v)),
               ),
-              second: KitSettingsSlider(
-                label: context.tr('Corner radius'),
-                value: s.cornerRadius,
-                min: BarMetric.cornerRadiusMin,
-                max: BarMetric.cornerRadiusMax,
-                enabled: !strip && s.cap == BarCap.round,
-                note: !strip && s.cap == BarCap.round
-                    ? null
-                    : (strip
-                          ? context.tr('Floating shapes only')
-                          : context.tr('Round ends only')),
-                onChanged: (v) => save((s) => s.copyWith(cornerRadius: v)),
-              ),
+            ),
+            KitSettingsSlider(
+              label: context.tr('Corner radius'),
+              value: s.cornerRadius,
+              min: BarMetric.cornerRadiusMin,
+              max: BarMetric.cornerRadiusMax,
+              enabled: !strip && s.cap == BarCap.round,
+              note: !strip && s.cap == BarCap.round
+                  ? null
+                  : (strip
+                        ? context.tr('Floating shapes only')
+                        : context.tr('Round ends only')),
+              onChanged: (v) => save((s) => s.copyWith(cornerRadius: v)),
             ),
             KitSettingsPair(
               first: KitSettingsSlider(

@@ -607,6 +607,7 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       settings: settings,
       openPanel: _openPanelId,
       ink: ink,
+      monitorId: _environment.output.monitorId,
       horizontal: horizontal ?? _horizontal,
       crossExtent: crossExtent,
       spacing: spacing,

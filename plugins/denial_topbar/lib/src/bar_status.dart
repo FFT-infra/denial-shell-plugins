@@ -107,6 +107,7 @@ class BarStatusCluster extends ConsumerWidget {
     this.only,
     this.omit = const <String>{},
     this.spacing = BarTokens.statusSpacing,
+    this.monitorId,
     super.key,
   });
 
@@ -148,6 +149,7 @@ class BarStatusCluster extends ConsumerWidget {
     only: only,
     omit: omit,
     spacing: spacing,
+    monitorId: monitorId,
   );
 
   /// Draws this one item and nothing else, indicators included.
@@ -193,6 +195,7 @@ class BarStatusCluster extends ConsumerWidget {
   final GlobalKey? notificationsKey;
   final GlobalKey? controlCenterKey;
   final GlobalKey? settingsKey;
+  final int? monitorId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -430,7 +433,11 @@ class BarStatusCluster extends ConsumerWidget {
                 final dy = event.scrollDelta.dy;
                 if (dy == 0) return;
                 final step = settings.statusScrollBrightnessStep;
-                _stepPrimaryBrightness(ref, dy < 0 ? step : -step);
+                _stepPrimaryBrightness(
+                  ref,
+                  dy < 0 ? step : -step,
+                  monitorId: monitorId,
+                );
               },
               child: splitBadges
                   ? HyprSplitBadge(
@@ -442,7 +449,7 @@ class BarStatusCluster extends ConsumerWidget {
                       open: openPanel == 'battery',
                       onTap: onBattery,
                       icon: BarGlyph(
-                        (battery.charging || plugged)
+                        (battery.charging || battery.held || plugged)
                             ? BarIcons.boltFill
                             : BarIcons.battery75,
                         size: 13,
@@ -456,8 +463,9 @@ class BarStatusCluster extends ConsumerWidget {
                       ink: ink,
                       width: span(percent ? 63 : 39),
                       onTap: onBattery,
-                      tooltip:
-                          '${context.tr('Battery')} ${battery.capacity ?? 0}%',
+                      tooltip: battery.held && !battery.charging
+                          ? '${context.tr('Battery')} ${battery.capacity ?? 0}% · ${context.tr('Not Charging')}'
+                          : '${context.tr('Battery')} ${battery.capacity ?? 0}%',
                       open: openPanel == 'battery',
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -475,7 +483,7 @@ class BarStatusCluster extends ConsumerWidget {
                           BatteryGlyph(
                             level: (battery.capacity ?? 0) / 100,
                             colour: ink,
-                            charging: battery.charging || plugged,
+                            charging: battery.charging || battery.held || plugged,
                           ),
                         ],
                       ),
@@ -630,7 +638,11 @@ class BarStatusCluster extends ConsumerWidget {
             final dy = event.scrollDelta.dy;
             if (dy == 0) return;
             final step = settings.statusScrollBrightnessStep;
-            _stepPrimaryBrightness(ref, dy < 0 ? step : -step);
+            _stepPrimaryBrightness(
+              ref,
+              dy < 0 ? step : -step,
+              monitorId: monitorId,
+            );
           },
           child: BarStatusCell(
             key: controlCenterKey,
@@ -1054,8 +1066,22 @@ class BarStatusCluster extends ConsumerWidget {
     );
   }
 
-  static void _stepPrimaryBrightness(WidgetRef ref, double delta) {
-    final output = ref.read(displayLayoutProvider)?.mainOutput;
+  static void _stepPrimaryBrightness(
+    WidgetRef ref,
+    double delta, {
+    int? monitorId,
+  }) {
+    final layout = ref.read(displayLayoutProvider);
+    if (layout == null) return;
+    var output = layout.mainOutput;
+    if (monitorId != null) {
+      for (final candidate in layout.outputs) {
+        if (candidate.monitorId == monitorId) {
+          output = candidate;
+          break;
+        }
+      }
+    }
     if (output == null) return;
     final state = ref.read(displayBrightnessProvider);
     final current = state.levels[output.monitorId];

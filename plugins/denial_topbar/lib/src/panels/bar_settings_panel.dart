@@ -13,6 +13,7 @@ import 'package:denial_shell_kit/kit_dock_link.dart';
 import 'package:denial_shell_kit/kit_host.dart';
 import 'package:denial_shell_kit/kit_l10n.dart';
 import 'package:denial_shell_kit/kit_module_editor.dart';
+import 'package:denial_shell_kit/kit_module_schema.dart';
 import 'package:denial_shell_kit/kit_motion.dart';
 import 'package:denial_shell_kit/kit_options_ui.dart';
 import 'package:denial_shell_kit/kit_part.dart';
@@ -376,6 +377,7 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
     kitSaturate.value = true;
     kitTileRegistry.loadCustomJson(const <Object>[]);
     kitCustomBarModules.loadJson(const <Object>[]);
+    kitModules.loadJson(const <Object>[], persist: true);
     setIslandHomeActions(const <String>[]);
     ref
         .read(barSettingsProvider.notifier)

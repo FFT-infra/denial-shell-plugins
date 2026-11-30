@@ -156,6 +156,26 @@ enum BarCap {
   };
 }
 
+/// Foreground text & icon polarity for the top menu bar.
+enum BarInkMode {
+  /// Automatically samples the wallpaper strip behind the bar (macOS style).
+  auto,
+
+  /// Always white text & icons.
+  light,
+
+  /// Always black text & icons.
+  dark;
+
+  String get key => name;
+
+  static BarInkMode parse(Object? value) => switch (value) {
+    'light' => BarInkMode.light,
+    'dark' => BarInkMode.dark,
+    _ => BarInkMode.auto,
+  };
+}
+
 /// Where the plate takes its colour from.
 enum BarGroundTint {
   /// The neutral that matches the wallpaper's lightness.
@@ -709,6 +729,7 @@ class BarSettings {
     this.ground = BarGround.none,
     this.groundOpacity = BarMetric.opacity,
     this.groundTint = BarGroundTint.wallpaper,
+    this.inkMode = BarInkMode.auto,
     this.borderWidth = 0,
     this.borderColour = BarBorderColour.ink,
     this.textScale = BarMetric.textScale,
@@ -908,6 +929,7 @@ class BarSettings {
   final BarGround ground;
   final double groundOpacity;
   final BarGroundTint groundTint;
+  final BarInkMode inkMode;
 
   /// The line around a plate, 0 for none.
   final double borderWidth;
@@ -1387,6 +1409,7 @@ class BarSettings {
       'ground': ground.key,
       'groundOpacity': groundOpacity,
       'groundTint': groundTint.key,
+      'inkMode': inkMode.key,
       'borderWidth': borderWidth,
       'borderColour': borderColour.key,
       'textScale': textScale,
@@ -1672,6 +1695,7 @@ class BarSettings {
     BarGround? ground,
     double? groundOpacity,
     BarGroundTint? groundTint,
+    BarInkMode? inkMode,
     double? borderWidth,
     BarBorderColour? borderColour,
     double? textScale,
@@ -1882,6 +1906,7 @@ class BarSettings {
       ground: ground ?? this.ground,
       groundOpacity: groundOpacity ?? this.groundOpacity,
       groundTint: groundTint ?? this.groundTint,
+      inkMode: inkMode ?? this.inkMode,
       borderWidth: borderWidth ?? this.borderWidth,
       borderColour: borderColour ?? this.borderColour,
       textScale: textScale ?? this.textScale,
@@ -2283,6 +2308,7 @@ class BarSettings {
         BarMetric.opacity,
       ),
       groundTint: BarGroundTint.parse(json['groundTint']),
+      inkMode: BarInkMode.parse(json['inkMode']),
       // A file from before widths says only whether there is a hairline.
       borderWidth: within(
         'borderWidth',
@@ -2648,6 +2674,7 @@ class BarSettings {
     json['ground'] = ground.key;
     json['groundOpacity'] = groundOpacity;
     json['groundTint'] = groundTint.key;
+    json['inkMode'] = inkMode.key;
     json['borderWidth'] = borderWidth;
     json['hairline'] = hairline;
     json['borderColour'] = borderColour.key;
