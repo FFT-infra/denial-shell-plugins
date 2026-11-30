@@ -435,3 +435,27 @@ final class ToggleTrayAlwaysHidden extends _BarAction {
         '临时显示设为“始终隐藏”的菜单栏与托盘图标',
       );
 }
+
+@Provides(ShellAction)
+final class SearchTrayItems extends _BarAction {
+  const SearchTrayItems()
+    : super(
+        BarRequests.searchTrayItems,
+        'Search Menu Bar Icons',
+        '搜索菜单栏图标',
+        'Opens quick search across visible and collapsed tray/status icons',
+        '打开快捷搜索框以检索并激活常驻或已收纳的托盘图标',
+      );
+}
+
+@Provides(ShellAction)
+final class ToggleTrayAutoRehide extends _BarAction {
+  const ToggleTrayAutoRehide()
+    : super(
+        BarRequests.toggleTrayAutoRehide,
+        'Toggle Tray Auto-Rehide',
+        '切换托盘自动收起',
+        'Toggles automatic re-hiding after revealing hidden menu bar items',
+        '切换展开隐藏菜单栏图标后的自动收起开关',
+      );
+}

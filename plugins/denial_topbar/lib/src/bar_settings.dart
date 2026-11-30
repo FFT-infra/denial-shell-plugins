@@ -30,6 +30,8 @@ abstract final class BarRequests {
   static const String takeScreenshot = 'takeScreenshot';
   static const String toggleTrayFold = 'toggleTrayFold';
   static const String toggleTrayAlwaysHidden = 'toggleTrayAlwaysHidden';
+  static const String searchTrayItems = 'searchTrayItems';
+  static const String toggleTrayAutoRehide = 'toggleTrayAutoRehide';
 }
 
 /// Where the workspace switcher lives.
@@ -268,6 +270,25 @@ enum BarCcGlassContrast {
     'smoked' => BarCcGlassContrast.smoked,
     'clear' => BarCcGlassContrast.clear,
     _ => BarCcGlassContrast.followPreset,
+  };
+}
+
+/// Control Centre open & close transition style.
+enum BarCcOpenMotion {
+  dissolve,
+  softBloom,
+  cascade,
+  spring,
+  instant;
+
+  String get key => name;
+
+  static BarCcOpenMotion parse(Object? value) => switch (value) {
+    'softBloom' => BarCcOpenMotion.softBloom,
+    'cascade' => BarCcOpenMotion.cascade,
+    'spring' => BarCcOpenMotion.spring,
+    'instant' => BarCcOpenMotion.instant,
+    _ => BarCcOpenMotion.dissolve,
   };
 }
 
@@ -540,6 +561,86 @@ enum BarTrayFold {
   };
 }
 
+/// Modifier key required to drag-reorder or move icons directly on the bar.
+enum BarTrayDragModifier {
+  alt,
+  shift,
+  superKey,
+  ctrl,
+  none;
+
+  String get key => name;
+
+  static BarTrayDragModifier parse(
+    Object? value, {
+    BarTrayDragModifier fallback = BarTrayDragModifier.alt,
+  }) => switch (value) {
+    'alt' => BarTrayDragModifier.alt,
+    'shift' => BarTrayDragModifier.shift,
+    'superKey' || 'super' || 'meta' => BarTrayDragModifier.superKey,
+    'ctrl' || 'control' => BarTrayDragModifier.ctrl,
+    'none' => BarTrayDragModifier.none,
+    _ => fallback,
+  };
+}
+
+/// Visual glyph shown between collapsed/visible tray sections.
+enum BarTrayDividerStyle {
+  chevron,
+  dot,
+  none;
+
+  String get key => name;
+
+  static BarTrayDividerStyle parse(
+    Object? value, {
+    BarTrayDividerStyle fallback = BarTrayDividerStyle.chevron,
+  }) => switch (value) {
+    'chevron' => BarTrayDividerStyle.chevron,
+    'dot' => BarTrayDividerStyle.dot,
+    'none' => BarTrayDividerStyle.none,
+    _ => fallback,
+  };
+}
+
+/// Strategy used to automatically re-hide expanded tray sections.
+enum BarTrayRehideStrategy {
+  smart,
+  timed,
+  focusedApp;
+
+  String get key => name;
+
+  static BarTrayRehideStrategy parse(
+    Object? value, {
+    BarTrayRehideStrategy fallback = BarTrayRehideStrategy.smart,
+  }) => switch (value) {
+    'smart' => BarTrayRehideStrategy.smart,
+    'timed' => BarTrayRehideStrategy.timed,
+    'focusedApp' || 'focus' => BarTrayRehideStrategy.focusedApp,
+    _ => fallback,
+  };
+}
+
+/// Anchoring mode for the floating tray shelf below the menu bar.
+enum BarTrayFloatingLocation {
+  dynamic,
+  mousePointer,
+  triggerIcon;
+
+  String get key => name;
+
+  static BarTrayFloatingLocation parse(
+    Object? value, {
+    BarTrayFloatingLocation fallback = BarTrayFloatingLocation.dynamic,
+  }) => switch (value) {
+    'dynamic' => BarTrayFloatingLocation.dynamic,
+    'mousePointer' || 'pointer' => BarTrayFloatingLocation.mousePointer,
+    'triggerIcon' || 'icon' => BarTrayFloatingLocation.triggerIcon,
+    _ => fallback,
+  };
+}
+
 /// Splits [trayIds] into icons that stay directly on the bar (`visible`)
 /// and icons gathered into the collection target (`folded`).
 ///
@@ -645,6 +746,8 @@ enum BarEmptyClickAction {
   toggleDnd,
   toggleCaffeine,
   toggleTrayFold,
+  toggleTrayAlwaysHidden,
+  searchTrayItems,
   lockScreen;
 
   String get key => name;
@@ -657,6 +760,8 @@ enum BarEmptyClickAction {
     'toggleDnd' => BarEmptyClickAction.toggleDnd,
     'toggleCaffeine' => BarEmptyClickAction.toggleCaffeine,
     'toggleTrayFold' => BarEmptyClickAction.toggleTrayFold,
+    'toggleTrayAlwaysHidden' => BarEmptyClickAction.toggleTrayAlwaysHidden,
+    'searchTrayItems' => BarEmptyClickAction.searchTrayItems,
     'lockScreen' => BarEmptyClickAction.lockScreen,
     _ => BarEmptyClickAction.none,
   };
@@ -791,14 +896,27 @@ class BarSettings {
     this.trayShown = const <String>{},
     this.trayAlwaysHidden = const <String>{},
     this.trayOrder = const <String>[],
-    this.trayShowDivider = true,
-    this.trayHighlightHidden = true,
+    this.trayShowDivider = false,
+    this.trayHighlightHidden = false,
     this.trayInlineHoverExpand = false,
     this.trayExpandOnScroll = true,
     this.trayAutoRehideOnOutsideClick = true,
     this.trayCollapseBuiltinStatus = false,
     this.trayAutoHideByFreq = false,
     this.trayAutoHideThreshold = 3,
+    this.trayEnableAlwaysHidden = true,
+    this.trayDragModifier = BarTrayDragModifier.alt,
+    this.trayShowAllOnDrag = true,
+    this.trayModClickAlwaysHidden = true,
+    this.trayDoubleClickAlwaysHidden = true,
+    this.trayHoverDelayMs = 150,
+    this.trayDividerStyle = BarTrayDividerStyle.chevron,
+    this.trayRehideStrategy = BarTrayRehideStrategy.smart,
+    this.trayTempShowSeconds = 8,
+    this.trayFloatingLocation = BarTrayFloatingLocation.dynamic,
+    this.trayItemSpacingOffset = 0,
+    this.trayHideAppMenusWhenCrowded = false,
+    this.traySurfaceAttentionItems = false,
     this.showBluetooth = true,
     this.showKeyboard = true,
     this.keyboardAlwaysShow = false,
@@ -889,6 +1007,7 @@ class BarSettings {
     this.ccSliderReading = BarCcSliderReading.followLook,
     this.ccDetailLayout = BarCcDetailLayout.followLook,
     this.ccGlassContrast = BarCcGlassContrast.followPreset,
+    this.ccOpenMotion = BarCcOpenMotion.dissolve,
     this.popoverNetworkDetails = false,
     this.widgetOptions = const <String, Map<String, Object?>>{},
     Map<String, Map<String, Object?>>? partOptions,
@@ -1177,6 +1296,19 @@ class BarSettings {
   final bool trayExpandOnScroll;
   final bool trayAutoRehideOnOutsideClick;
   final bool trayCollapseBuiltinStatus;
+  final bool trayEnableAlwaysHidden;
+  final BarTrayDragModifier trayDragModifier;
+  final bool trayShowAllOnDrag;
+  final bool trayModClickAlwaysHidden;
+  final bool trayDoubleClickAlwaysHidden;
+  final int trayHoverDelayMs;
+  final BarTrayDividerStyle trayDividerStyle;
+  final BarTrayRehideStrategy trayRehideStrategy;
+  final int trayTempShowSeconds;
+  final BarTrayFloatingLocation trayFloatingLocation;
+  final double trayItemSpacingOffset;
+  final bool trayHideAppMenusWhenCrowded;
+  final bool traySurfaceAttentionItems;
   final List<String> trayHidden;
   final List<String> trayNever;
 
@@ -1209,6 +1341,7 @@ class BarSettings {
   final BarCcSliderReading ccSliderReading;
   final BarCcDetailLayout ccDetailLayout;
   final BarCcGlassContrast ccGlassContrast;
+  final BarCcOpenMotion ccOpenMotion;
 
   /// Whether Wi-Fi & Bluetooth popovers show secondary signal/band/Connected rows.
   final bool popoverNetworkDetails;
@@ -1621,6 +1754,7 @@ class BarSettings {
     alwaysHiddenSet: trayAlwaysHidden,
     neverSet: trayNever.toSet(),
     customOrder: trayOrder,
+    enableAlwaysHidden: trayEnableAlwaysHidden,
     autoHideByFreq: trayAutoHideByFreq,
     usageCounts: usageCounts,
     freqThreshold: trayAutoHideThreshold,
@@ -1765,6 +1899,19 @@ class BarSettings {
     bool? trayCollapseBuiltinStatus,
     bool? trayAutoHideByFreq,
     int? trayAutoHideThreshold,
+    bool? trayEnableAlwaysHidden,
+    BarTrayDragModifier? trayDragModifier,
+    bool? trayShowAllOnDrag,
+    bool? trayModClickAlwaysHidden,
+    bool? trayDoubleClickAlwaysHidden,
+    int? trayHoverDelayMs,
+    BarTrayDividerStyle? trayDividerStyle,
+    BarTrayRehideStrategy? trayRehideStrategy,
+    int? trayTempShowSeconds,
+    BarTrayFloatingLocation? trayFloatingLocation,
+    double? trayItemSpacingOffset,
+    bool? trayHideAppMenusWhenCrowded,
+    bool? traySurfaceAttentionItems,
     bool? showBluetooth,
     bool? showKeyboard,
     bool? keyboardAlwaysShow,
@@ -1855,6 +2002,7 @@ class BarSettings {
     BarCcSliderReading? ccSliderReading,
     BarCcDetailLayout? ccDetailLayout,
     BarCcGlassContrast? ccGlassContrast,
+    BarCcOpenMotion? ccOpenMotion,
     bool? popoverNetworkDetails,
     Map<String, Map<String, Object?>>? widgetOptions,
     Map<String, Map<String, Object?>>? partOptions,
@@ -2024,6 +2172,31 @@ class BarSettings {
       trayAutoHideByFreq: trayAutoHideByFreq ?? this.trayAutoHideByFreq,
       trayAutoHideThreshold: (trayAutoHideThreshold ?? this.trayAutoHideThreshold)
           .clamp(1, 20),
+      trayEnableAlwaysHidden:
+          trayEnableAlwaysHidden ?? this.trayEnableAlwaysHidden,
+      trayDragModifier: trayDragModifier ?? this.trayDragModifier,
+      trayShowAllOnDrag: trayShowAllOnDrag ?? this.trayShowAllOnDrag,
+      trayModClickAlwaysHidden:
+          trayModClickAlwaysHidden ?? this.trayModClickAlwaysHidden,
+      trayDoubleClickAlwaysHidden:
+          trayDoubleClickAlwaysHidden ?? this.trayDoubleClickAlwaysHidden,
+      trayHoverDelayMs: (trayHoverDelayMs ?? this.trayHoverDelayMs).clamp(
+        0,
+        1000,
+      ),
+      trayDividerStyle: trayDividerStyle ?? this.trayDividerStyle,
+      trayRehideStrategy: trayRehideStrategy ?? this.trayRehideStrategy,
+      trayTempShowSeconds: (trayTempShowSeconds ?? this.trayTempShowSeconds)
+          .clamp(0, 30),
+      trayFloatingLocation: trayFloatingLocation ?? this.trayFloatingLocation,
+      trayItemSpacingOffset:
+          (trayItemSpacingOffset ?? this.trayItemSpacingOffset)
+              .clamp(-2.0, 8.0)
+              .toDouble(),
+      trayHideAppMenusWhenCrowded:
+          trayHideAppMenusWhenCrowded ?? this.trayHideAppMenusWhenCrowded,
+      traySurfaceAttentionItems:
+          traySurfaceAttentionItems ?? this.traySurfaceAttentionItems,
       showBluetooth: showBluetooth ?? this.showBluetooth,
       showKeyboard: showKeyboard ?? this.showKeyboard,
       keyboardAlwaysShow: keyboardAlwaysShow ?? this.keyboardAlwaysShow,
@@ -2197,6 +2370,7 @@ class BarSettings {
       ccSliderReading: ccSliderReading ?? this.ccSliderReading,
       ccDetailLayout: ccDetailLayout ?? this.ccDetailLayout,
       ccGlassContrast: ccGlassContrast ?? this.ccGlassContrast,
+      ccOpenMotion: ccOpenMotion ?? this.ccOpenMotion,
       popoverNetworkDetails:
           popoverNetworkDetails ?? this.popoverNetworkDetails,
       widgetOptions: widgetOptions == null
@@ -2477,14 +2651,39 @@ class BarSettings {
         ids('trayAlwaysHidden', const <String>[]),
       ),
       trayOrder: List<String>.unmodifiable(ids('trayOrder', const <String>[])),
-      trayShowDivider: flag('trayShowDivider', true),
-      trayHighlightHidden: flag('trayHighlightHidden', true),
+      trayShowDivider:
+          json.containsKey('trayDividerStyle') && flag('trayShowDivider', false),
+      trayHighlightHidden:
+          json.containsKey('trayDividerStyle') &&
+          flag('trayHighlightHidden', false),
       trayInlineHoverExpand: flag('trayInlineHoverExpand', false),
       trayExpandOnScroll: flag('trayExpandOnScroll', true),
       trayAutoRehideOnOutsideClick: flag('trayAutoRehideOnOutsideClick', true),
       trayCollapseBuiltinStatus: flag('trayCollapseBuiltinStatus', false),
       trayAutoHideByFreq: flag('trayAutoHideByFreq', false),
       trayAutoHideThreshold: whole('trayAutoHideThreshold', 1, 20, 3),
+      trayEnableAlwaysHidden: flag('trayEnableAlwaysHidden', true),
+      trayDragModifier: BarTrayDragModifier.parse(json['trayDragModifier']),
+      trayShowAllOnDrag: flag('trayShowAllOnDrag', true),
+      trayModClickAlwaysHidden: flag('trayModClickAlwaysHidden', true),
+      trayDoubleClickAlwaysHidden: flag('trayDoubleClickAlwaysHidden', true),
+      trayHoverDelayMs: whole('trayHoverDelayMs', 0, 1000, 150),
+      trayDividerStyle: BarTrayDividerStyle.parse(json['trayDividerStyle']),
+      trayRehideStrategy: BarTrayRehideStrategy.parse(
+        json['trayRehideStrategy'],
+      ),
+      trayTempShowSeconds: whole('trayTempShowSeconds', 0, 30, 8),
+      trayFloatingLocation: BarTrayFloatingLocation.parse(
+        json['trayFloatingLocation'],
+      ),
+      trayItemSpacingOffset: json['trayItemSpacingOffset'] is num
+          ? (json['trayItemSpacingOffset'] as num)
+                .toDouble()
+                .clamp(-2.0, 8.0)
+                .toDouble()
+          : 0.0,
+      trayHideAppMenusWhenCrowded: flag('trayHideAppMenusWhenCrowded', false),
+      traySurfaceAttentionItems: flag('traySurfaceAttentionItems', false),
       showBluetooth: flag('showBluetooth', true),
       showKeyboard: flag('showKeyboard', true),
       keyboardAlwaysShow: flag('keyboardAlwaysShow', false),
@@ -2661,6 +2860,7 @@ class BarSettings {
       ccSliderReading: BarCcSliderReading.parse(json['ccSliderReading']),
       ccDetailLayout: BarCcDetailLayout.parse(json['ccDetailLayout']),
       ccGlassContrast: BarCcGlassContrast.parse(json['ccGlassContrast']),
+      ccOpenMotion: BarCcOpenMotion.parse(json['ccOpenMotion']),
       popoverNetworkDetails: flag('popoverNetworkDetails', false),
       widgetOptions: parseScopedOptionMaps(json['widgetOptions']),
     );
@@ -2757,6 +2957,19 @@ class BarSettings {
     json['trayCollapseBuiltinStatus'] = trayCollapseBuiltinStatus;
     json['trayAutoHideByFreq'] = trayAutoHideByFreq;
     json['trayAutoHideThreshold'] = trayAutoHideThreshold;
+    json['trayEnableAlwaysHidden'] = trayEnableAlwaysHidden;
+    json['trayDragModifier'] = trayDragModifier.key;
+    json['trayShowAllOnDrag'] = trayShowAllOnDrag;
+    json['trayModClickAlwaysHidden'] = trayModClickAlwaysHidden;
+    json['trayDoubleClickAlwaysHidden'] = trayDoubleClickAlwaysHidden;
+    json['trayHoverDelayMs'] = trayHoverDelayMs;
+    json['trayDividerStyle'] = trayDividerStyle.key;
+    json['trayRehideStrategy'] = trayRehideStrategy.key;
+    json['trayTempShowSeconds'] = trayTempShowSeconds;
+    json['trayFloatingLocation'] = trayFloatingLocation.key;
+    json['trayItemSpacingOffset'] = trayItemSpacingOffset;
+    json['trayHideAppMenusWhenCrowded'] = trayHideAppMenusWhenCrowded;
+    json['traySurfaceAttentionItems'] = traySurfaceAttentionItems;
     json['showBluetooth'] = showBluetooth;
     json['showKeyboard'] = showKeyboard;
     json['keyboardAlwaysShow'] = keyboardAlwaysShow;
@@ -2885,6 +3098,11 @@ class BarSettings {
     json['ccSliderReading'] = ccSliderReading.key;
     json['ccDetailLayout'] = ccDetailLayout.key;
     json['ccGlassContrast'] = ccGlassContrast.key;
+    if (ccOpenMotion == BarCcOpenMotion.dissolve) {
+      json.remove('ccOpenMotion');
+    } else {
+      json['ccOpenMotion'] = ccOpenMotion.key;
+    }
     json['popoverNetworkDetails'] = popoverNetworkDetails;
     if (widgetOptions.isEmpty) {
       json.remove('widgetOptions');

@@ -377,7 +377,10 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
     final layer = _layerAnim;
     final layerAlpha = layer == null
         ? 1.0
-        : KitMotion.out.transform(layer.value.clamp(0.0, 1.0));
+        : (layer.status == AnimationStatus.reverse
+                  ? Curves.easeOut
+                  : Curves.easeOutCubic)
+              .transform(layer.value.clamp(0.0, 1.0));
     final homeFactor = _shown.isEmpty
         ? 1.0
         : KitMorph.floatingHomeOpacity(_grow.value);
@@ -592,10 +595,11 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
       key: const ValueKey<String>('home'),
       child: ExcludeFocus(
         excluding: _page.isNotEmpty,
-        // Floating modules carry their own grouped BackdropFilters and scale in
-        // with KitSwell; wrapping them in KitEntrance's Opacity layer triggers
-        // Impeller SetInheritedOpacity validation errors and extra saveLayers.
-        child: floating ? homeBody : KitEntrance(child: homeBody),
+        // Only stagger tiles in Cascade mode; Glass Dissolve / Soft Bloom /
+        // Spring / Instant materialize all modules together in sync.
+        child: settings.ccOpenMotion == BarCcOpenMotion.cascade
+            ? KitEntrance(fade: !floating, child: homeBody)
+            : homeBody,
       ),
     );
     final page = detail == null
@@ -1708,7 +1712,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
                 gap: gap,
                 editing: _editing,
                 onRequestEdit: () => setState(() => _editing = true),
-                showEntrance: !floating,
+                showEntrance: settings.ccOpenMotion == BarCcOpenMotion.cascade,
                 onReorder: (next) => _saveControls(<String>[
                   for (final id in next)
                     if (id != 'tray') id,

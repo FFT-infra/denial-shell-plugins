@@ -50,6 +50,13 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     BarPanelAnchor placement = BarPanelAnchor.dropdown,
     Color? fill,
     double? radius,
+    double alignOffset = 0,
+    bool? fadeOnly,
+    Size? beadOverride,
+    bool? cornerOriginOverride,
+    Duration? openDuration,
+    Duration? closeDuration,
+    double settleDrop = 6,
   }) {
     final dockTaskbarFallback =
         kitBarModeInForce == KitBarMode.hidden && kitSceneRect(anchor) == null;
@@ -66,6 +73,13 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       fill: fill,
       radius: radius,
       barHeight: dockTaskbarFallback ? 56.0 : _bodyHeight,
+      alignOffset: alignOffset,
+      fadeOnly: fadeOnly,
+      beadOverride: beadOverride,
+      cornerOriginOverride: cornerOriginOverride,
+      openDuration: openDuration,
+      closeDuration: closeDuration,
+      settleDrop: settleDrop,
       builder: builder,
     );
   }
@@ -535,6 +549,20 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     placement: BarPanelAnchor.centred,
   );
 
+  void _openTraySearch(BarSettings settings) => _openPanel(
+    'tray-search',
+    _trayKey,
+    (_, close) => TraySearchPanel(
+      services: _services,
+      settings: settings,
+      onClose: close,
+      onActivateStatus: (k) => _activateCollapsedStatus(k, settings),
+      onOpenSettings: () => _openBarSettings(pageId: 'bar.items'),
+    ),
+    width: 340,
+    placement: BarPanelAnchor.sceneCenter,
+  );
+
   void _openClipboard([GlobalKey? anchor]) => _openPanel(
     'clipboard',
     anchor ?? _trayAnchorFor(_clipboardKey),
@@ -651,10 +679,10 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                   : math.min(
                       680.0,
                       math.max(
-                        156.0,
+                        186.0,
                         count * 30.0 * density +
                             math.max(0, count - 1) * 4.0 * density +
-                            76.0 * density,
+                            106.0 * density,
                       ),
                     ))
             : count == 0
@@ -666,6 +694,41 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                     16.0 * density +
                     4.0,
               );
+        var shelfOffset = 0.0;
+        if (capsule && _horizontal) {
+          final anchorRect = kitSceneRect(_trayKey);
+          final sceneWidth = MediaQuery.sizeOf(context).width;
+          if (settings.trayFloatingLocation ==
+              BarTrayFloatingLocation.mousePointer) {
+            final pointer = TrayFoldBus.lastPointerGlobal.value;
+            if (pointer != null && anchorRect != null) {
+              final halfW = width / 2;
+              final rawCenter = pointer.dx;
+              final minCenter =
+                  settings.islandEnabled && anchorRect.center.dx > sceneWidth / 2
+                  ? sceneWidth / 2 + 120 + halfW
+                  : halfW + 8;
+              final clampedMin = math.min(minCenter, sceneWidth - halfW - 8);
+              final clampedMax = math.max(clampedMin, sceneWidth - halfW - 8);
+              final desiredCenter = rawCenter.clamp(clampedMin, clampedMax);
+              shelfOffset = desiredCenter - anchorRect.center.dx;
+            }
+          } else if (settings.trayFloatingLocation ==
+                  BarTrayFloatingLocation.dynamic &&
+              anchorRect != null &&
+              settings.islandEnabled &&
+              anchorRect.center.dx > sceneWidth / 2) {
+            final islandRight = sceneWidth / 2 + 110;
+            final desiredLeft = anchorRect.center.dx - width / 2;
+            if (desiredLeft < islandRight) {
+              final maxShift = math.max(
+                0.0,
+                sceneWidth - 8 - (anchorRect.center.dx + width / 2),
+              );
+              shelfOffset = math.min(islandRight - desiredLeft, maxShift);
+            }
+          }
+        }
         _openPanel(
           'tray',
           _trayKey,
@@ -680,6 +743,7 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           width: width,
           radius: capsule ? 22 : null,
           placement: BarPanelAnchor.centred,
+          alignOffset: shelfOffset,
         );
       },
       onWifi: () => _openWifi(_wifiKey),
@@ -704,12 +768,67 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         final floating =
             !isTaskbarDenial && archetype.usesFloatingControlCenter(panelStyle);
         final attached = panelStyle == KitPanelStyle.attached;
+        final (
+          bool fadeOnly,
+          Size? beadOverride,
+          bool? cornerOriginOverride,
+          Duration openDuration,
+          Duration closeDuration,
+          double settleDrop,
+        ) = switch (settings.ccOpenMotion) {
+          BarCcOpenMotion.dissolve => (
+            true,
+            null,
+            null,
+            const Duration(milliseconds: 260),
+            const Duration(milliseconds: 200),
+            0.0,
+          ),
+          BarCcOpenMotion.softBloom => (
+            false,
+            const Size.square(0.975),
+            false,
+            const Duration(milliseconds: 240),
+            const Duration(milliseconds: 190),
+            3.0,
+          ),
+          BarCcOpenMotion.cascade => (
+            true,
+            null,
+            null,
+            const Duration(milliseconds: 240),
+            const Duration(milliseconds: 180),
+            0.0,
+          ),
+          BarCcOpenMotion.spring => (
+            false,
+            const Size.square(0.92),
+            true,
+            const Duration(milliseconds: 200),
+            const Duration(milliseconds: 160),
+            6.0,
+          ),
+          BarCcOpenMotion.instant => (
+            true,
+            null,
+            null,
+            Duration.zero,
+            Duration.zero,
+            0.0,
+          ),
+        };
         _openPanel(
           'controlcenter',
           _controlCenterKey,
           (_, close) => _controlCenterBody(close),
           width: archetype.controlCenterWidth,
           frameless: floating,
+          fadeOnly: fadeOnly,
+          beadOverride: beadOverride,
+          cornerOriginOverride: cornerOriginOverride,
+          openDuration: openDuration,
+          closeDuration: closeDuration,
+          settleDrop: settleDrop,
           gap: archetype.centersControlCenter
               ? -2
               : attached

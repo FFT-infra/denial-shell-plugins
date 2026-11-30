@@ -163,59 +163,61 @@ class _BarButtonState extends State<BarButton> {
   Widget build(BuildContext context) {
     final ink = widget.ink ?? context.shellTheme.colors.textPrimary;
     final darkInk = BarGroundLayer.isDark(ink);
-    final active = _hovered || _pressed || widget.open;
-    // Hover plate is inset inside the 28-high box: `width - 2`,
+    final openOrPressed = widget.open || _pressed;
+    final active = _hovered || openOrPressed;
+    final double baseAlpha = darkInk
+        ? BarTokens.itemOpenAlphaDark
+        : BarTokens.itemOpenAlphaLight;
+    final fillAlpha = (_pressed ? baseAlpha * BarTokens.itemPressGain : baseAlpha)
+        .clamp(0.0, 0.36);
+    final style = KitStyle.of(context);
+    final borderAlpha = style.flat
+        ? KitFeedback.line(hovered: active, pressed: _pressed, flat: true)
+        : (openOrPressed ? (darkInk ? 0.14 : 0.08) : 0.0);
+    // Pill plate is inset inside the 28-high box: `width - 2`,
     // `height - 6`, so the wash never touches the strip's edges.
     Widget content = SizedBox(
       width: widget.width,
       height: widget.height,
       child: Center(
         widthFactor: widget.width == null ? 1.0 : null,
-        child: AnimatedContainer(
-          duration: KitMotion.duration(context, Motion.pill),
+        child: AnimatedScale(
+          scale: _pressed ? 0.94 : 1.0,
+          duration: KitMotion.duration(context, KitMotion.tap),
           curve: KitMotion.out,
-          width: widget.width == null
-              ? null
-              : widget.width! - BarTokens.itemInsetX * 2,
-          height: widget.height - BarTokens.itemInsetY * 2,
-          padding: widget.width == null ? widget.padding : EdgeInsets.zero,
-          alignment: widget.width == null ? null : Alignment.center,
-          decoration: BoxDecoration(
-            // A held item is a shade past a hovered one, so a press reads
-            // on a pointer as well as under a finger, which never hovers.
-            color: active
-                ? (darkInk ? const Color(0xffffffff) : const Color(0xff000000))
-                      .withValues(
-                        alpha:
-                            (darkInk
-                                ? BarTokens.itemHoverAlphaDark
-                                : BarTokens.itemHoverAlphaLight) *
-                            (_pressed ? BarTokens.itemPressGain : 1),
-                      )
-                : const Color(0x00000000),
-            borderRadius: BorderRadius.circular(
-              KitStyle.of(context).corner(widget.radius),
+          child: AnimatedContainer(
+            duration: KitMotion.duration(context, Motion.pill),
+            curve: KitMotion.out,
+            width: widget.width == null
+                ? null
+                : widget.width! - BarTokens.itemInsetX * 2,
+            height: widget.height - BarTokens.itemInsetY * 2,
+            padding: widget.width == null ? widget.padding : EdgeInsets.zero,
+            alignment: widget.width == null ? null : Alignment.center,
+            decoration: BoxDecoration(
+              // Only show the translucent rounded capsule pill on press or
+              // while the item's menu/popover is open — never on plain hover.
+              color: openOrPressed
+                  ? (darkInk
+                            ? const Color(0xffffffff)
+                            : const Color(0xff000000))
+                        .withValues(alpha: fillAlpha)
+                  : const Color(0x00000000),
+              borderRadius: BorderRadius.circular(style.corner(widget.radius)),
             ),
-          ),
-          // A flat look has no gloss to answer with; it draws a line. In
-          // the foreground, so the line takes no room from the item.
-          foregroundDecoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(
-              KitStyle.of(context).corner(widget.radius),
-            ),
-            border: Border.all(
-              color: ink.withValues(
-                alpha: KitFeedback.line(
-                  hovered: active,
-                  pressed: _pressed,
-                  flat: KitStyle.of(context).flat,
-                ),
+            // A flat look draws its hairline; liquid/frost looks add a faint
+            // rim sheen while pressed or while the item's panel is open.
+            foregroundDecoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(style.corner(widget.radius)),
+              border: Border.all(
+                color: ink.withValues(alpha: borderAlpha),
+                width: style.flat ? 1.0 : 0.75,
               ),
             ),
+            child: widget.width == null
+                ? Center(widthFactor: 1.0, child: widget.child)
+                : widget.child,
           ),
-          child: widget.width == null
-              ? Center(widthFactor: 1.0, child: widget.child)
-              : widget.child,
         ),
       ),
     );

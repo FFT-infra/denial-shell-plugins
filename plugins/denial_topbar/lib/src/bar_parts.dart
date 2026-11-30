@@ -63,11 +63,11 @@ class _PartMeta {
 }
 
 const List<KitOptionChoice> _trayFoldChoices = <KitOptionChoice>[
-  KitOptionChoice(value: 'inline', label: 'macOS 27 Inline'),
-  KitOptionChoice(value: 'hover', label: 'Waybar Hover Pill'),
+  KitOptionChoice(value: 'inline', label: 'Inline'),
+  KitOptionChoice(value: 'hover', label: 'Hover Pill'),
   KitOptionChoice(value: 'floatingBar', label: 'Floating Shelf'),
-  KitOptionChoice(value: 'popover', label: 'Windows Grid'),
-  KitOptionChoice(value: 'labeledDrawer', label: 'KDE Labeled Drawer'),
+  KitOptionChoice(value: 'popover', label: 'Grid Popover'),
+  KitOptionChoice(value: 'labeledDrawer', label: 'Labeled List'),
   KitOptionChoice(value: 'controlCenter', label: 'Control Centre'),
 ];
 

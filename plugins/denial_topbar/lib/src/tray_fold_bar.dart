@@ -6,7 +6,8 @@ import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_shell_kit/kit_color_math.dart';
-import 'package:denial_shell_kit/kit_layer.dart' show kitOpenPanel;
+import 'package:denial_shell_kit/kit_layer.dart'
+    show closeKitPanel, kitOpenPanel;
 import 'package:denial_shell_kit/kit_motion.dart';
 import 'package:denial_shell_kit/kit_settings.dart';
 import 'package:denial_shell_kit/kit_style.dart';
@@ -21,6 +22,7 @@ import 'bar_menu.dart';
 import 'bar_preferences.dart';
 import 'bar_settings.dart';
 import 'bar_tokens.dart';
+import 'bar_type.dart';
 import 'l10n.dart';
 import 'tray_names.dart';
 
@@ -28,14 +30,95 @@ import 'tray_names.dart';
 abstract final class TrayFoldBus {
   static final ValueNotifier<int> toggleSignal = ValueNotifier<int>(0);
   static final ValueNotifier<int> alwaysHiddenSignal = ValueNotifier<int>(0);
+  static final ValueNotifier<int> searchSignal = ValueNotifier<int>(0);
+  static final ValueNotifier<int> focusChangedSignal = ValueNotifier<int>(0);
   static final ValueNotifier<bool> arrangeMode = ValueNotifier<bool>(false);
+  static final ValueNotifier<bool> inlineExpanded = ValueNotifier<bool>(false);
+  static final ValueNotifier<bool> draggingActive = ValueNotifier<bool>(false);
+  static final ValueNotifier<bool> popupAlwaysHidden = ValueNotifier<bool>(
+    false,
+  );
+  static final ValueNotifier<Offset?> lastPointerGlobal =
+      ValueNotifier<Offset?>(null);
+
+  /// Item keys temporarily promoted into `shown` after opening from overflow
+  /// / search or via attention detection, mapped to their expiration time.
+  static final ValueNotifier<Map<String, DateTime>> tempShown =
+      ValueNotifier<Map<String, DateTime>>(const <String, DateTime>{});
+
+  static Timer? _tempPruneTimer;
 
   static void toggle() => toggleSignal.value++;
 
   static void toggleAlwaysHidden() => alwaysHiddenSignal.value++;
 
+  static void openSearch() => searchSignal.value++;
+
+  static void notifyFocusChanged() => focusChangedSignal.value++;
+
   static void toggleArrangeMode() => arrangeMode.value = !arrangeMode.value;
+
+  static void tempShow(String key, int seconds) {
+    final canonical = canonicalTrayItemKey(key);
+    if (canonical.isEmpty || seconds <= 0) return;
+    final now = DateTime.now();
+    final next = <String, DateTime>{
+      for (final e in tempShown.value.entries)
+        if (e.value.isAfter(now)) e.key: e.value,
+    };
+    next[canonical] = now.add(Duration(seconds: seconds));
+    tempShown.value = Map<String, DateTime>.unmodifiable(next);
+    _scheduleTempPrune();
+  }
+
+  static bool isTempShown(String key) {
+    final until = tempShown.value[canonicalTrayItemKey(key)];
+    return until != null && until.isAfter(DateTime.now());
+  }
+
+  static void _scheduleTempPrune() {
+    _tempPruneTimer?.cancel();
+    if (tempShown.value.isEmpty) return;
+    final now = DateTime.now();
+    DateTime? soonest;
+    for (final until in tempShown.value.values) {
+      if (until.isAfter(now) && (soonest == null || until.isBefore(soonest))) {
+        soonest = until;
+      }
+    }
+    if (soonest == null) {
+      tempShown.value = const <String, DateTime>{};
+      return;
+    }
+    final wait = soonest.difference(now) + const Duration(milliseconds: 50);
+    _tempPruneTimer = Timer(wait, () {
+      final t = DateTime.now();
+      final kept = <String, DateTime>{
+        for (final e in tempShown.value.entries)
+          if (e.value.isAfter(t)) e.key: e.value,
+      };
+      tempShown.value = Map<String, DateTime>.unmodifiable(kept);
+      _scheduleTempPrune();
+    });
+  }
 }
+
+/// Whether [modifier] is currently held on [HardwareKeyboard.instance].
+bool isTrayDragModifierPressed(BarTrayDragModifier modifier) {
+  final kb = HardwareKeyboard.instance;
+  return switch (modifier) {
+    BarTrayDragModifier.alt => kb.isAltPressed,
+    BarTrayDragModifier.shift => kb.isShiftPressed,
+    BarTrayDragModifier.superKey => kb.isMetaPressed,
+    BarTrayDragModifier.ctrl => kb.isControlPressed,
+    BarTrayDragModifier.none => false,
+  };
+}
+
+/// Whether the secondary reveal modifier (Alt / Option or Shift) is pressed.
+bool isTrayAlwaysHiddenModifierPressed() =>
+    HardwareKeyboard.instance.isAltPressed ||
+    HardwareKeyboard.instance.isShiftPressed;
 
 /// One collapsible item (either a live SNI tray item or a built-in `'status.*'`
 /// item) rendered inside [TrayFoldBar] or [TrayPopover].
@@ -316,7 +399,7 @@ void shiftTrayBarDivider(
       );
 }
 
-/// Cycles cleanly through quick visibility tiers (used in KDE Labeled Drawer).
+/// Cycles cleanly through quick visibility tiers (used in Labeled List).
 TrayItemTier nextTrayItemTier(TrayItemTier current) => switch (current) {
   TrayItemTier.auto => TrayItemTier.shown,
   TrayItemTier.shown => TrayItemTier.hidden,
@@ -410,15 +493,15 @@ void showTrayItemTierMenu({
 
 String trayFoldModeLabel(BuildContext context, BarTrayFold mode) =>
     switch (mode) {
-      BarTrayFold.inline => context.tr('macOS 27 Inline'),
-      BarTrayFold.hover => context.tr('Waybar Hover Pill'),
+      BarTrayFold.inline => context.tr('Inline'),
+      BarTrayFold.hover => context.tr('Hover Pill'),
       BarTrayFold.floatingBar => context.tr('Floating Shelf'),
-      BarTrayFold.popover => context.tr('Windows Grid'),
-      BarTrayFold.labeledDrawer => context.tr('KDE Labeled Drawer'),
-      BarTrayFold.controlCenter => context.tr('Control Center'),
+      BarTrayFold.popover => context.tr('Grid Popover'),
+      BarTrayFold.labeledDrawer => context.tr('Labeled List'),
+      BarTrayFold.controlCenter => context.tr('Control Centre'),
     };
 
-/// Opens the context menu for the tray collapse handle (`<<`, `|`, or `^`).
+/// Opens the context menu for the tray collapse handle (`<<`, `·`, or `^`).
 void showTrayHandleMenu({
   required WidgetRef ref,
   required BarSettings settings,
@@ -444,7 +527,7 @@ void showTrayHandleMenu({
           label: ctx.tr(expanded ? 'Collapse' : 'Expand'),
           onSelected: onToggleExpand,
         ),
-      if (hasAlwaysHidden)
+      if (hasAlwaysHidden && settings.trayEnableAlwaysHidden)
         BarMenuItem(
           label: ctx.tr(
             alwaysHiddenRevealed ? 'Hide Always Hidden' : 'Reveal Always Hidden',
@@ -452,6 +535,10 @@ void showTrayHandleMenu({
           checked: alwaysHiddenRevealed,
           onSelected: onToggleAlwaysHidden,
         ),
+      BarMenuItem(
+        label: ctx.tr('Search Menu Bar Icons…'),
+        onSelected: TrayFoldBus.openSearch,
+      ),
       BarMenuItem(
         label: ctx.tr('Arrange Icons'),
         checked: arranging,
@@ -485,10 +572,14 @@ void showTrayHandleMenu({
   );
 }
 
-/// Interactive macOS 27 Inline (`BarTrayFold.inline`) and Waybar
-/// Hover Drawer (`BarTrayFold.hover`) bar widget with Wayland-safe drag-reorder,
-/// cross-divider dragging, divider shifting, secondary `alwaysHidden` reveal,
-/// outside-click auto-rehide, and handle/icon right-click menus.
+/// Interactive menu-bar & tray collapse host supporting:
+/// - Inline expansion (`BarTrayFold.inline`) & Hover Pill (`BarTrayFold.hover`)
+/// - Unified Shown host & popup trigger (`popupMode: true`) for Floating Shelf,
+///   Grid Popover, and Labeled List
+/// - Ice/Thaw modifier-gated bar dragging without wireframe skeletons:
+///   holding the drag modifier reveals all real sections and section dividers
+///   directly on the bar while dragging, then collapses back cleanly on drop
+/// - Smart / Timed / Focus re-hide strategies & Always-Hidden reveal triggers.
 class TrayFoldBar extends ConsumerStatefulWidget {
   const TrayFoldBar({
     required this.ink,
@@ -500,6 +591,10 @@ class TrayFoldBar extends ConsumerStatefulWidget {
     this.crossExtent = BarTokens.height,
     this.spacing = BarTokens.statusSpacing,
     this.hoverDrawer = false,
+    this.popupMode = false,
+    this.popupOpen = false,
+    this.popupAnchorKey,
+    this.onPopupTap,
     this.showCollapseControls = true,
     this.onOpenSettings,
     super.key,
@@ -514,6 +609,10 @@ class TrayFoldBar extends ConsumerStatefulWidget {
   final double crossExtent;
   final double spacing;
   final bool hoverDrawer;
+  final bool popupMode;
+  final bool popupOpen;
+  final GlobalKey? popupAnchorKey;
+  final VoidCallback? onPopupTap;
   final bool showCollapseControls;
   final VoidCallback? onOpenSettings;
 
@@ -522,17 +621,20 @@ class TrayFoldBar extends ConsumerStatefulWidget {
 }
 
 class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   final GlobalKey _rootKey = GlobalKey();
-  final GlobalKey _hiddenZoneKey = GlobalKey();
+  final GlobalKey _alwaysHiddenDividerKey = GlobalKey();
   final GlobalKey _dividerKey = GlobalKey();
   final GlobalKey _shownZoneKey = GlobalKey();
   final Map<String, GlobalKey> _itemKeys = <String, GlobalKey>{};
 
   late final AnimationController _arrangePulse;
+  late final AnimationController _expandCtrl;
   StreamSubscription<Object?>? _outsideSub;
+  OverlayEntry? _dragGhostEntry;
 
   bool _open = false;
+  bool _lastOpenNow = false;
   bool _showAlwaysHidden = false;
   bool _hovered = false;
   bool _shiftDown = false;
@@ -544,13 +646,21 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
 
   // Active drag state.
   String? _draggingKey;
+  String? _draggingTitle;
   bool _draggingDivider = false;
+  bool _draggingAlwaysDivider = false;
   double _dividerDragAccum = 0;
   TrayItemTier? _dropTier;
   int? _dropIndexInTier;
   Offset? _lastPointerGlobal;
 
   bool get _arrangeMode => TrayFoldBus.arrangeMode.value;
+
+  bool get _isDragRevealing =>
+      (_draggingKey != null || _draggingDivider || _draggingAlwaysDivider) &&
+      widget.settings.trayShowAllOnDrag;
+
+  bool get _canDragNow => _arrangeMode || _dragModifierDown;
 
   @override
   void initState() {
@@ -559,10 +669,18 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
       vsync: this,
       duration: const Duration(milliseconds: 950),
     );
+    _expandCtrl = AnimationController(
+      vsync: this,
+      value: _arrangeMode ? 1 : 0,
+      duration: const Duration(milliseconds: 280),
+      reverseDuration: const Duration(milliseconds: 220),
+    );
+    _lastOpenNow = _arrangeMode;
     if (_arrangeMode) _arrangePulse.repeat(reverse: true);
 
     TrayFoldBus.toggleSignal.addListener(_onToggleSignal);
     TrayFoldBus.alwaysHiddenSignal.addListener(_onAlwaysHiddenSignal);
+    TrayFoldBus.focusChangedSignal.addListener(_onFocusChangedSignal);
     TrayFoldBus.arrangeMode.addListener(_onArrangeModeChanged);
     HardwareKeyboard.instance.addHandler(_onHardwareKey);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onGlobalPointer);
@@ -579,8 +697,15 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.settings.collapseAutoSeconds !=
             widget.settings.collapseAutoSeconds ||
-        oldWidget.hoverDrawer != widget.hoverDrawer) {
+        oldWidget.settings.trayRehideStrategy !=
+            widget.settings.trayRehideStrategy ||
+        oldWidget.hoverDrawer != widget.hoverDrawer ||
+        oldWidget.popupMode != widget.popupMode) {
       _armAutoHide();
+    }
+    if (oldWidget.settings.trayDragModifier !=
+        widget.settings.trayDragModifier) {
+      _syncModifiers();
     }
     final activeIds = <String>{
       for (final e in widget.hiddenEntries) e.instanceId,
@@ -592,15 +717,24 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
 
   @override
   void dispose() {
+    _removeDragGhost();
     _autoHideTimer?.cancel();
     _hoverTimer?.cancel();
     _outsideSub?.cancel();
     TrayFoldBus.toggleSignal.removeListener(_onToggleSignal);
     TrayFoldBus.alwaysHiddenSignal.removeListener(_onAlwaysHiddenSignal);
+    TrayFoldBus.focusChangedSignal.removeListener(_onFocusChangedSignal);
     TrayFoldBus.arrangeMode.removeListener(_onArrangeModeChanged);
     HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_onGlobalPointer);
+    if (TrayFoldBus.inlineExpanded.value) {
+      TrayFoldBus.inlineExpanded.value = false;
+    }
+    if (TrayFoldBus.draggingActive.value) {
+      TrayFoldBus.draggingActive.value = false;
+    }
     _arrangePulse.dispose();
+    _expandCtrl.dispose();
     super.dispose();
   }
 
@@ -609,9 +743,7 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
 
   void _syncModifiers() {
     final shift = HardwareKeyboard.instance.isShiftPressed;
-    final dragMod =
-        HardwareKeyboard.instance.isAltPressed ||
-        HardwareKeyboard.instance.isMetaPressed;
+    final dragMod = isTrayDragModifierPressed(widget.settings.trayDragModifier);
     if (shift != _shiftDown || dragMod != _dragModifierDown) {
       _shiftDown = shift;
       _dragModifierDown = dragMod;
@@ -623,7 +755,8 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
     _syncModifiers();
     if (event is KeyDownEvent &&
         event.logicalKey == LogicalKeyboardKey.escape &&
-        (_open || _arrangeMode)) {
+        (_open || _arrangeMode || _draggingKey != null)) {
+      if (_draggingKey != null) _endItemDrag(false);
       if (_arrangeMode) TrayFoldBus.arrangeMode.value = false;
       _collapse();
     }
@@ -632,11 +765,16 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
 
   void _onToggleSignal() {
     if (!mounted) return;
+    if (widget.popupMode) {
+      widget.onPopupTap?.call();
+      return;
+    }
     _toggle(forceSecondary: false);
   }
 
   void _onAlwaysHiddenSignal() {
-    if (!mounted) return;
+    if (!mounted || !widget.settings.trayEnableAlwaysHidden) return;
+    if (widget.popupMode) return;
     if (_open && _showAlwaysHidden) {
       _collapse();
     } else {
@@ -648,17 +786,42 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
     }
   }
 
+  void _onFocusChangedSignal() {
+    if (!mounted || !_open || widget.popupMode) return;
+    if (_arrangeMode ||
+        _draggingKey != null ||
+        _draggingDivider ||
+        _draggingAlwaysDivider ||
+        _hovered) {
+      return;
+    }
+    final strategy = widget.settings.trayRehideStrategy;
+    if (strategy == BarTrayRehideStrategy.focusedApp ||
+        strategy == BarTrayRehideStrategy.smart) {
+      if (kitOpenPanel.value == null) _collapse();
+    }
+  }
+
   void _onArrangeModeChanged() {
     if (!mounted) return;
     final arranging = _arrangeMode;
     if (arranging) {
       _arrangePulse.repeat(reverse: true);
       _autoHideTimer?.cancel();
-      setState(() => _open = true);
+      if (widget.popupOpen) closeKitPanel('tray');
+      setState(() {
+        _open = true;
+        _showAlwaysHidden = widget.settings.trayEnableAlwaysHidden;
+      });
     } else {
       _arrangePulse.stop();
       _arrangePulse.value = 0;
-      setState(() {});
+      setState(() {
+        if (widget.popupMode) {
+          _open = false;
+          _showAlwaysHidden = false;
+        }
+      });
       _armAutoHide();
     }
   }
@@ -666,20 +829,26 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
   void _armAutoHide() {
     _autoHideTimer?.cancel();
     final seconds = widget.settings.collapseAutoSeconds;
+    final strategy = widget.settings.trayRehideStrategy;
+    // Focus-only strategy relies on focus/outside events rather than a timer.
+    if (strategy == BarTrayRehideStrategy.focusedApp && seconds <= 0) return;
     if (!_open ||
         seconds <= 0 ||
         _hovered ||
         _arrangeMode ||
         _draggingKey != null ||
-        _draggingDivider) {
+        _draggingDivider ||
+        _draggingAlwaysDivider) {
       return;
     }
+    if (strategy == BarTrayRehideStrategy.focusedApp) return;
     _autoHideTimer = Timer(Duration(seconds: seconds), () {
       if (mounted &&
           !_hovered &&
           !_arrangeMode &&
           _draggingKey == null &&
-          !_draggingDivider) {
+          !_draggingDivider &&
+          !_draggingAlwaysDivider) {
         _collapse();
       }
     });
@@ -697,7 +866,9 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
 
   void _toggle({required bool forceSecondary}) {
     _hoverTimer?.cancel();
-    final hasAlways = widget.alwaysHiddenEntries.isNotEmpty;
+    final hasAlways =
+        widget.settings.trayEnableAlwaysHidden &&
+        widget.alwaysHiddenEntries.isNotEmpty;
     if (forceSecondary && hasAlways) {
       if (_open && _showAlwaysHidden) {
         _collapse();
@@ -722,15 +893,48 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
   }
 
   void _onHandleTap() {
-    final shiftOrAlt =
-        HardwareKeyboard.instance.isShiftPressed ||
-        HardwareKeyboard.instance.isAltPressed;
-    _toggle(forceSecondary: shiftOrAlt);
+    final secMod =
+        widget.settings.trayModClickAlwaysHidden &&
+        isTrayAlwaysHiddenModifierPressed();
+    if (widget.popupMode) {
+      if (secMod &&
+          widget.settings.trayEnableAlwaysHidden &&
+          widget.alwaysHiddenEntries.isNotEmpty) {
+        if (!widget.popupOpen) {
+          TrayFoldBus.popupAlwaysHidden.value = true;
+          widget.onPopupTap?.call();
+        } else {
+          TrayFoldBus.toggleAlwaysHidden();
+        }
+      } else {
+        if (!widget.popupOpen) {
+          TrayFoldBus.popupAlwaysHidden.value =
+              widget.hiddenEntries.isEmpty &&
+              widget.settings.trayEnableAlwaysHidden &&
+              widget.alwaysHiddenEntries.isNotEmpty;
+        }
+        widget.onPopupTap?.call();
+      }
+      return;
+    }
+    _toggle(forceSecondary: secMod);
   }
 
   void _onHandleDoubleTap() {
-    if (widget.alwaysHiddenEntries.isEmpty) {
-      _toggle(forceSecondary: false);
+    if (!widget.settings.trayDoubleClickAlwaysHidden ||
+        !widget.settings.trayEnableAlwaysHidden ||
+        widget.alwaysHiddenEntries.isEmpty) {
+      return;
+    }
+    if (widget.popupMode) {
+      if (!widget.popupOpen) {
+        TrayFoldBus.popupAlwaysHidden.value = true;
+        widget.onPopupTap?.call();
+      } else if (!TrayFoldBus.popupAlwaysHidden.value) {
+        TrayFoldBus.toggleAlwaysHidden();
+      } else {
+        closeKitPanel('tray');
+      }
       return;
     }
     _toggle(forceSecondary: true);
@@ -738,6 +942,7 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
 
   void _onHoverChanged(bool inside) {
     _hovered = inside;
+    if (widget.popupMode) return;
     final expandOnHover =
         widget.hoverDrawer || widget.settings.trayInlineHoverExpand;
     if (!expandOnHover) {
@@ -752,9 +957,10 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
     if (inside) {
       _autoHideTimer?.cancel();
       if (!_open) {
-        final delay = widget.hoverDrawer
-            ? const Duration(milliseconds: 180)
-            : const Duration(milliseconds: 120);
+        final configuredMs = widget.settings.trayHoverDelayMs;
+        final delay = Duration(
+          milliseconds: configuredMs > 0 ? configuredMs : 40,
+        );
         _hoverTimer = Timer(delay, () {
           if (mounted && _hovered) {
             setState(() => _open = true);
@@ -764,7 +970,8 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
     } else if (_open &&
         !_arrangeMode &&
         _draggingKey == null &&
-        !_draggingDivider) {
+        !_draggingDivider &&
+        !_draggingAlwaysDivider) {
       final grace = widget.hoverDrawer
           ? const Duration(milliseconds: 420)
           : const Duration(milliseconds: 360);
@@ -773,7 +980,8 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
             !_hovered &&
             !_arrangeMode &&
             _draggingKey == null &&
-            !_draggingDivider) {
+            !_draggingDivider &&
+            !_draggingAlwaysDivider) {
           _collapse();
         }
       });
@@ -795,6 +1003,14 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
       return;
     }
     _lastScroll = now;
+    if (widget.popupMode) {
+      if (delta < 0 && !widget.popupOpen) {
+        widget.onPopupTap?.call();
+      } else if (delta > 0 && widget.popupOpen) {
+        closeKitPanel('tray');
+      }
+      return;
+    }
     if (delta < 0) {
       if (!_open) {
         setState(() => _open = true);
@@ -809,23 +1025,34 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
     if (!mounted ||
         !widget.settings.trayAutoRehideOnOutsideClick ||
         !_open ||
+        widget.popupMode ||
         _arrangeMode ||
         _draggingKey != null ||
         _draggingDivider ||
+        _draggingAlwaysDivider ||
         kitOpenPanel.value != null) {
+      return;
+    }
+    if (widget.settings.trayRehideStrategy == BarTrayRehideStrategy.timed) {
       return;
     }
     _collapse();
   }
 
   void _onGlobalPointer(PointerEvent event) {
+    TrayFoldBus.lastPointerGlobal.value = event.position;
     if (event is! PointerDownEvent ||
         !mounted ||
         !widget.settings.trayAutoRehideOnOutsideClick ||
         !_open ||
+        widget.popupMode ||
         _arrangeMode ||
         _draggingKey != null ||
-        _draggingDivider) {
+        _draggingDivider ||
+        _draggingAlwaysDivider) {
+      return;
+    }
+    if (widget.settings.trayRehideStrategy == BarTrayRehideStrategy.timed) {
       return;
     }
     if (kitOpenPanel.value == 'tray-handle-menu' ||
@@ -840,21 +1067,116 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
     }
   }
 
-  // ---- Drag-to-organize helpers ----
+  // ---- Drag-to-organize helpers (Ice / Thaw real-bar architecture) ----
 
-  List<TrayFoldEntry> get _revealedHiddenEntries => <TrayFoldEntry>[
-    if (_showAlwaysHidden) ...widget.alwaysHiddenEntries,
-    ...widget.hiddenEntries,
-  ];
+  void _showOrUpdateDragGhost(Offset globalPos, String label) {
+    _lastPointerGlobal = globalPos;
+    if (_dragGhostEntry != null) {
+      _dragGhostEntry!.markNeedsBuild();
+      return;
+    }
+    final overlay = Overlay.maybeOf(context);
+    if (overlay == null) return;
+    _dragGhostEntry = OverlayEntry(
+      builder: (ctx) {
+        final at = _lastPointerGlobal;
+        if (at == null) return const SizedBox.shrink();
+        final style = KitStyle.of(ctx);
+        final theme = ctx.shellTheme;
+        final accent = style.accent(theme);
+        final dark = theme.brightness == Brightness.dark;
+        final tierLabel = switch (_dropTier) {
+          TrayItemTier.alwaysHidden => ctx.tr('Always Hidden'),
+          TrayItemTier.hidden => ctx.tr('Hidden'),
+          TrayItemTier.shown => ctx.tr('Shown'),
+          _ => '',
+        };
+        return Positioned(
+          left: (at.dx - 48).clamp(4.0, double.infinity),
+          top: at.dy + 14,
+          child: IgnorePointer(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+              decoration: BoxDecoration(
+                color: dark
+                    ? const Color(0xe624262c)
+                    : const Color(0xf0f4f6fa),
+                borderRadius: BorderRadius.circular(style.corner(8)),
+                border: Border.all(
+                  color: accent.withValues(alpha: 0.72),
+                  width: 1,
+                ),
+                boxShadow: const <BoxShadow>[
+                  BoxShadow(
+                    color: Color(0x33000000),
+                    blurRadius: 10,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    label,
+                    maxLines: 1,
+                    style: BarType.caption.copyWith(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: theme.colors.textPrimary,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                  if (tierLabel.isNotEmpty) ...<Widget>[
+                    const SizedBox(width: 6),
+                    Text(
+                      tierLabel,
+                      maxLines: 1,
+                      style: BarType.caption.copyWith(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: accent,
+                        decoration: TextDecoration.none,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    overlay.insert(_dragGhostEntry!);
+  }
+
+  void _removeDragGhost() {
+    _dragGhostEntry?.remove();
+    _dragGhostEntry = null;
+  }
 
   void _startItemDrag(TrayFoldEntry entry, Offset globalPos) {
+    if (!_canDragNow) return;
     _autoHideTimer?.cancel();
     _hoverTimer?.cancel();
+    // Mirror Ice showAllSectionsOnUserDrag: temporarily close popup shelf/grid
+    // and reveal real sections right on the bar while dragging.
+    if (widget.popupOpen) {
+      closeKitPanel('tray');
+    }
+    final showAll = widget.settings.trayShowAllOnDrag;
+    TrayFoldBus.draggingActive.value = true;
     setState(() {
       _draggingKey = entry.key;
+      _draggingTitle = entry.title;
+      if (showAll) {
+        _open = true;
+        _showAlwaysHidden = widget.settings.trayEnableAlwaysHidden;
+      }
       _lastPointerGlobal = globalPos;
       _updateDropTarget(globalPos);
     });
+    _showOrUpdateDragGhost(globalPos, entry.title);
   }
 
   void _updateItemDrag(Offset globalPos) {
@@ -863,89 +1185,114 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
       _lastPointerGlobal = globalPos;
       _updateDropTarget(globalPos);
     });
+    _showOrUpdateDragGhost(globalPos, _draggingTitle ?? '');
   }
 
   void _endItemDrag(bool commit) {
     final key = _draggingKey;
     final tier = _dropTier;
     final indexInTier = _dropIndexInTier;
+    final wasShowingAlways =
+        widget.settings.trayEnableAlwaysHidden &&
+        (_showAlwaysHidden || _isDragRevealing || _arrangeMode);
+    _removeDragGhost();
+    TrayFoldBus.draggingActive.value = false;
     setState(() {
       _draggingKey = null;
+      _draggingTitle = null;
       _dropTier = null;
       _dropIndexInTier = null;
       _lastPointerGlobal = null;
+      if (widget.popupMode && !_arrangeMode) {
+        _open = false;
+        _showAlwaysHidden = false;
+      }
     });
     _armAutoHide();
     if (!commit || key == null || tier == null || indexInTier == null) return;
 
-    final hiddenKeys = <String>[
-      for (final e in _revealedHiddenEntries) e.key,
-    ];
+    final alwaysKeys = wasShowingAlways
+        ? <String>[for (final e in widget.alwaysHiddenEntries) e.key]
+        : const <String>[];
+    final hiddenKeys = <String>[for (final e in widget.hiddenEntries) e.key];
     final shownKeys = <String>[for (final e in widget.shownEntries) e.key];
-    final combinedKeys = <String>[...hiddenKeys, ...shownKeys];
-    final targetGlobalIndex = tier == TrayItemTier.shown
-        ? hiddenKeys.length + indexInTier
-        : indexInTier;
+    final combinedKeys = <String>[...alwaysKeys, ...hiddenKeys, ...shownKeys];
+    final targetGlobalIndex = switch (tier) {
+      TrayItemTier.alwaysHidden => indexInTier,
+      TrayItemTier.hidden => alwaysKeys.length + indexInTier,
+      _ => alwaysKeys.length + hiddenKeys.length + indexInTier,
+    };
+    final effectiveTier =
+        isTrayNonCollapsibleKey(key) &&
+            (tier == TrayItemTier.hidden || tier == TrayItemTier.alwaysHidden)
+        ? TrayItemTier.shown
+        : (!widget.settings.trayEnableAlwaysHidden &&
+                  tier == TrayItemTier.alwaysHidden
+              ? TrayItemTier.hidden
+              : tier);
     updateTrayOrder(
       ref,
       key: key,
       targetIndex: targetGlobalIndex,
-      targetTier: isTrayNonCollapsibleKey(key) && tier == TrayItemTier.hidden
-          ? TrayItemTier.shown
-          : tier,
+      targetTier: effectiveTier,
       currentKeys: combinedKeys,
     );
   }
 
   void _updateDropTarget(Offset globalPos) {
+    final ahDivBox =
+        _alwaysHiddenDividerKey.currentContext?.findRenderObject() as RenderBox?;
     final divBox =
         _dividerKey.currentContext?.findRenderObject() as RenderBox?;
-    final hiddenBox =
-        _hiddenZoneKey.currentContext?.findRenderObject() as RenderBox?;
-    final shownBox =
-        _shownZoneKey.currentContext?.findRenderObject() as RenderBox?;
-    final hiddenEntries = _revealedHiddenEntries;
-    final shownEntries = widget.shownEntries;
+    final horizontal = widget.horizontal;
+    final pointerCoord = horizontal ? globalPos.dx : globalPos.dy;
+    final sectionsExpanded = _open || _arrangeMode || _isDragRevealing;
+    final showAlwaysTier =
+        widget.settings.trayEnableAlwaysHidden &&
+        (_showAlwaysHidden || _arrangeMode || _isDragRevealing);
 
     TrayItemTier targetTier;
-    if (!_open) {
+    if (!sectionsExpanded) {
       targetTier = TrayItemTier.shown;
+    } else if (showAlwaysTier &&
+        ahDivBox != null &&
+        ahDivBox.hasSize &&
+        pointerCoord <
+            (horizontal
+                ? ahDivBox.localToGlobal(ahDivBox.size.center(Offset.zero)).dx
+                : ahDivBox.localToGlobal(ahDivBox.size.center(Offset.zero)).dy)) {
+      targetTier = TrayItemTier.alwaysHidden;
     } else if (divBox != null && divBox.hasSize) {
       final divCenter = divBox.localToGlobal(divBox.size.center(Offset.zero));
-      final beforeDivider = widget.horizontal
-          ? globalPos.dx < divCenter.dx
-          : globalPos.dy < divCenter.dy;
-      targetTier = beforeDivider ? TrayItemTier.hidden : TrayItemTier.shown;
-    } else if (hiddenBox != null &&
-        hiddenBox.hasSize &&
-        (hiddenBox.localToGlobal(Offset.zero) & hiddenBox.size).contains(
-          globalPos,
-        )) {
-      targetTier = TrayItemTier.hidden;
-    } else if (shownBox != null &&
-        shownBox.hasSize &&
-        (shownBox.localToGlobal(Offset.zero) & shownBox.size).contains(
-          globalPos,
-        )) {
-      targetTier = TrayItemTier.shown;
+      final beforeMain = pointerCoord < (horizontal ? divCenter.dx : divCenter.dy);
+      targetTier = beforeMain ? TrayItemTier.hidden : TrayItemTier.shown;
     } else {
-      targetTier = hiddenEntries.isNotEmpty
-          ? TrayItemTier.hidden
-          : TrayItemTier.shown;
+      final shownBox =
+          _shownZoneKey.currentContext?.findRenderObject() as RenderBox?;
+      if (shownBox != null &&
+          shownBox.hasSize &&
+          (shownBox.localToGlobal(Offset.zero) & shownBox.size).contains(
+            globalPos,
+          )) {
+        targetTier = TrayItemTier.shown;
+      } else {
+        targetTier = TrayItemTier.hidden;
+      }
     }
 
-    final bucket = targetTier == TrayItemTier.hidden
-        ? hiddenEntries
-        : shownEntries;
+    final bucket = switch (targetTier) {
+      TrayItemTier.alwaysHidden => widget.alwaysHiddenEntries,
+      TrayItemTier.hidden => widget.hiddenEntries,
+      _ => widget.shownEntries,
+    };
     var index = bucket.length;
-    final pointerCoord = widget.horizontal ? globalPos.dx : globalPos.dy;
     for (var i = 0; i < bucket.length; i++) {
       final box =
           _itemKeys[bucket[i].instanceId]?.currentContext?.findRenderObject()
               as RenderBox?;
       if (box == null || !box.hasSize) continue;
       final center = box.localToGlobal(box.size.center(Offset.zero));
-      final centerCoord = widget.horizontal ? center.dx : center.dy;
+      final centerCoord = horizontal ? center.dx : center.dy;
       if (pointerCoord < centerCoord) {
         index = i;
         break;
@@ -955,34 +1302,55 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
     _dropIndexInTier = index;
   }
 
-  void _startDividerDrag() {
+  void _startDividerDrag({required bool alwaysHiddenBoundary}) {
     _autoHideTimer?.cancel();
     _hoverTimer?.cancel();
     setState(() {
-      _draggingDivider = true;
+      _draggingDivider = !alwaysHiddenBoundary;
+      _draggingAlwaysDivider = alwaysHiddenBoundary;
       _dividerDragAccum = 0;
     });
   }
 
   void _updateDividerDrag(Offset delta) {
-    if (!_draggingDivider) return;
+    if (!_draggingDivider && !_draggingAlwaysDivider) return;
     _dividerDragAccum += widget.horizontal ? delta.dx : delta.dy;
     const stepPx = 24.0;
     if (_dividerDragAccum.abs() < stepPx) return;
     final steps = (_dividerDragAccum / stepPx).truncate();
     _dividerDragAccum -= steps * stepPx;
-    shiftTrayBarDivider(
-      ref,
-      delta: steps,
-      shownKeys: <String>[for (final e in widget.shownEntries) e.key],
-      hiddenKeys: <String>[for (final e in widget.hiddenEntries) e.key],
-    );
+    if (_draggingAlwaysDivider) {
+      ref.read(barSettingsProvider.notifier).save(
+            (cur) => cur.withTrayRulesUpdate(
+              shiftTrayAlwaysHiddenDivider(
+                delta: steps,
+                alwaysHiddenKeys: <String>[
+                  for (final e in widget.alwaysHiddenEntries) e.key,
+                ],
+                hiddenKeys: <String>[for (final e in widget.hiddenEntries) e.key],
+                order: cur.trayOrder,
+                shown: cur.trayShown,
+                hidden: cur.trayHidden.toSet(),
+                alwaysHidden: cur.trayAlwaysHidden,
+                never: cur.trayNever.toSet(),
+              ),
+            ),
+          );
+    } else {
+      shiftTrayBarDivider(
+        ref,
+        delta: steps,
+        shownKeys: <String>[for (final e in widget.shownEntries) e.key],
+        hiddenKeys: <String>[for (final e in widget.hiddenEntries) e.key],
+      );
+    }
   }
 
   void _endDividerDrag() {
-    if (!_draggingDivider) return;
+    if (!_draggingDivider && !_draggingAlwaysDivider) return;
     setState(() {
       _draggingDivider = false;
+      _draggingAlwaysDivider = false;
       _dividerDragAccum = 0;
     });
     _armAutoHide();
@@ -993,14 +1361,16 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
   Widget _wrapItem(TrayFoldEntry entry, int index, TrayItemTier zoneTier) {
     final key = _keyForEntry(entry);
     final isDragging = _draggingKey == entry.key;
-    final canDrag = _arrangeMode || _open || _dragModifierDown;
+    // Strict modifier gating: normal clicks/interactions pass cleanly through
+    // even when sections are expanded.
+    final canDrag = _canDragNow;
     final absorbChild = _arrangeMode || _dragModifierDown || _shiftDown;
 
     Widget child = KeyedSubtree(
       key: key,
       child: AnimatedOpacity(
         duration: KitMotion.duration(context, KitMotion.fill),
-        opacity: isDragging ? 0.32 : 1.0,
+        opacity: isDragging ? 0.28 : 1.0,
         child: AbsorbPointer(
           absorbing: absorbChild,
           child: entry.builder(context),
@@ -1008,9 +1378,6 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
       ),
     );
 
-    // Quick tier menu trigger:
-    // - Built-in status items: plain right-click (or Shift+right-click)
-    // - SNI items: Shift+right-click (keeps plain right-click for app DBusMenu)
     child = Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (event) {
@@ -1036,24 +1403,29 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
     );
 
     if (canDrag) {
-      child = GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        supportedDevices: const <PointerDeviceKind>{PointerDeviceKind.mouse},
-        onPanStart: (d) => _startItemDrag(entry, d.globalPosition),
-        onPanUpdate: (d) => _updateItemDrag(d.globalPosition),
-        onPanEnd: (_) => _endItemDrag(true),
-        onPanCancel: () => _endItemDrag(false),
+      child = MouseRegion(
+        cursor: _draggingKey != null
+            ? SystemMouseCursors.grabbing
+            : SystemMouseCursors.grab,
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
-          supportedDevices: const <PointerDeviceKind>{
-            PointerDeviceKind.touch,
-            PointerDeviceKind.stylus,
-          },
-          onLongPressStart: (d) => _startItemDrag(entry, d.globalPosition),
-          onLongPressMoveUpdate: (d) => _updateItemDrag(d.globalPosition),
-          onLongPressEnd: (_) => _endItemDrag(true),
-          onLongPressCancel: () => _endItemDrag(false),
-          child: child,
+          supportedDevices: const <PointerDeviceKind>{PointerDeviceKind.mouse},
+          onPanStart: (d) => _startItemDrag(entry, d.globalPosition),
+          onPanUpdate: (d) => _updateItemDrag(d.globalPosition),
+          onPanEnd: (_) => _endItemDrag(true),
+          onPanCancel: () => _endItemDrag(false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            supportedDevices: const <PointerDeviceKind>{
+              PointerDeviceKind.touch,
+              PointerDeviceKind.stylus,
+            },
+            onLongPressStart: (d) => _startItemDrag(entry, d.globalPosition),
+            onLongPressMoveUpdate: (d) => _updateItemDrag(d.globalPosition),
+            onLongPressEnd: (_) => _endItemDrag(true),
+            onLongPressCancel: () => _endItemDrag(false),
+            child: child,
+          ),
         ),
       );
     }
@@ -1065,8 +1437,8 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
     if (!showCaretBefore) return child;
     final accent = KitStyle.of(context).accent(context.shellTheme);
     final caret = Container(
-      width: widget.horizontal ? 2 : 14,
-      height: widget.horizontal ? 14 : 2,
+      width: widget.horizontal ? 2.5 : 14,
+      height: widget.horizontal ? 14 : 2.5,
       decoration: BoxDecoration(
         color: accent,
         borderRadius: BorderRadius.circular(2),
@@ -1092,11 +1464,11 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
     final accent = KitStyle.of(context).accent(context.shellTheme);
     return Padding(
       padding: widget.horizontal
-          ? const EdgeInsets.only(left: 2)
-          : const EdgeInsets.only(top: 2),
+          ? const EdgeInsets.symmetric(horizontal: 2)
+          : const EdgeInsets.symmetric(vertical: 2),
       child: Container(
-        width: widget.horizontal ? 2 : 14,
-        height: widget.horizontal ? 14 : 2,
+        width: widget.horizontal ? 2.5 : 14,
+        height: widget.horizontal ? 14 : 2.5,
         decoration: BoxDecoration(
           color: accent,
           borderRadius: BorderRadius.circular(2),
@@ -1105,18 +1477,57 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
     );
   }
 
-  Widget _buildDivider(BuildContext context, {required bool hasFolded}) {
-    if (!widget.settings.trayShowDivider || (!hasFolded && !_arrangeMode)) {
-      return const SizedBox.shrink();
-    }
+  Widget _buildSectionDivider(
+    BuildContext context, {
+    required Key? dividerKey,
+    required bool alwaysHiddenBoundary,
+    required bool visible,
+  }) {
+    if (!visible) return const SizedBox.shrink();
     final horizontal = widget.horizontal;
-    final accent = KitStyle.of(context).accent(context.shellTheme);
-    final lineColor = _draggingDivider
+    final style = KitStyle.of(context);
+    final accent = style.accent(context.shellTheme);
+    final activeDrag = alwaysHiddenBoundary
+        ? _draggingAlwaysDivider
+        : _draggingDivider;
+    final targeted =
+        _draggingKey != null &&
+        ((alwaysHiddenBoundary && _dropTier == TrayItemTier.alwaysHidden) ||
+            (!alwaysHiddenBoundary && _dropTier == TrayItemTier.hidden));
+
+    // Real section divider marker (mirrors Ice ControlItem section delimiters),
+    // never a fake skeleton placeholder.
+    final lineColor = activeDrag || targeted
         ? accent
-        : widget.ink.withValues(alpha: 0.44);
+        : widget.ink.withValues(alpha: alwaysHiddenBoundary ? 0.55 : 0.44);
+
+    Widget glyph;
+    if (widget.settings.trayDividerStyle == BarTrayDividerStyle.dot) {
+      glyph = Container(
+        width: 5,
+        height: 5,
+        decoration: BoxDecoration(
+          color: lineColor,
+          borderRadius: style.disc(5),
+        ),
+      );
+    } else if (alwaysHiddenBoundary) {
+      final icon = Icon(BarIcons.chevronLeft, size: 11, color: lineColor);
+      glyph = horizontal ? icon : RotatedBox(quarterTurns: 1, child: icon);
+    } else {
+      glyph = AnimatedContainer(
+        duration: KitMotion.duration(context, KitMotion.fill),
+        width: horizontal ? (activeDrag ? 2.5 : 1.5) : 14,
+        height: horizontal ? 14 : (activeDrag ? 2.5 : 1.5),
+        decoration: BoxDecoration(
+          color: lineColor,
+          borderRadius: BorderRadius.circular(1),
+        ),
+      );
+    }
 
     return KeyedSubtree(
-      key: _dividerKey,
+      key: dividerKey,
       child: MouseRegion(
         cursor: horizontal
             ? SystemMouseCursors.resizeLeftRight
@@ -1127,24 +1538,16 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onSecondaryTapUp: (d) => _openHandleMenu(d.globalPosition),
-            onPanStart: (_) => _startDividerDrag(),
+            onPanStart: (_) => _startDividerDrag(
+              alwaysHiddenBoundary: alwaysHiddenBoundary,
+            ),
             onPanUpdate: (d) => _updateDividerDrag(d.delta),
             onPanEnd: (_) => _endDividerDrag(),
             onPanCancel: _endDividerDrag,
             child: SizedBox(
-              width: horizontal ? 10 : widget.crossExtent,
-              height: horizontal ? widget.crossExtent : 10,
-              child: Center(
-                child: AnimatedContainer(
-                  duration: KitMotion.duration(context, KitMotion.fill),
-                  width: horizontal ? (_draggingDivider ? 2.5 : 1.5) : 14,
-                  height: horizontal ? 14 : (_draggingDivider ? 2.5 : 1.5),
-                  decoration: BoxDecoration(
-                    color: lineColor,
-                    borderRadius: BorderRadius.circular(1),
-                  ),
-                ),
-              ),
+              width: horizontal ? 12 : widget.crossExtent,
+              height: horizontal ? widget.crossExtent : 12,
+              child: Center(child: glyph),
             ),
           ),
         ),
@@ -1153,194 +1556,239 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
   }
 
   void _openHandleMenu(Offset globalPos) {
+    final alwaysRevealed = widget.popupMode
+        ? TrayFoldBus.popupAlwaysHidden.value
+        : _showAlwaysHidden;
     showTrayHandleMenu(
       ref: ref,
       settings: widget.settings,
       globalPosition: globalPos,
       hasHidden: widget.hiddenEntries.isNotEmpty,
       hasAlwaysHidden: widget.alwaysHiddenEntries.isNotEmpty,
-      expanded: _open,
-      alwaysHiddenRevealed: _showAlwaysHidden,
-      onToggleExpand: () => _toggle(forceSecondary: false),
-      onToggleAlwaysHidden: () => _toggle(forceSecondary: true),
+      expanded: widget.popupMode ? widget.popupOpen : _open,
+      alwaysHiddenRevealed: alwaysRevealed,
+      onToggleExpand: () {
+        if (widget.popupMode) {
+          widget.onPopupTap?.call();
+        } else {
+          _toggle(forceSecondary: false);
+        }
+      },
+      onToggleAlwaysHidden: () {
+        if (widget.popupMode) {
+          if (!widget.popupOpen) {
+            TrayFoldBus.popupAlwaysHidden.value = true;
+            widget.onPopupTap?.call();
+          } else {
+            TrayFoldBus.toggleAlwaysHidden();
+          }
+        } else {
+          _toggle(forceSecondary: true);
+        }
+      },
       vertical: !widget.horizontal,
       onOpenSettings: widget.onOpenSettings,
     );
   }
 
-  Widget _buildHandle(BuildContext context) {
+  Widget _buildHandle(BuildContext context, {required bool isPopupButton}) {
     final horizontal = widget.horizontal;
     final style = KitStyle.of(context);
     final theme = context.shellTheme;
     final accent = style.accent(theme);
-    final iconColor = _showAlwaysHidden
+    final divStyle = widget.settings.trayDividerStyle;
+    final activeOpen = isPopupButton ? widget.popupOpen : _open;
+    final showNoneHidden =
+        divStyle == BarTrayDividerStyle.none &&
+        !activeOpen &&
+        !_hovered &&
+        !_arrangeMode &&
+        !_dragModifierDown &&
+        _draggingKey == null;
+    final iconColor = (_showAlwaysHidden && !isPopupButton)
         ? accent
-        : widget.ink.withValues(alpha: 0.84);
-    final iconData = _open ? BarIcons.chevronRight2 : BarIcons.chevronLeft2;
-    Widget glyph = Icon(iconData, size: 12, color: iconColor);
-    if (!horizontal) {
-      glyph = RotatedBox(quarterTurns: 1, child: glyph);
+        : widget.ink.withValues(alpha: showNoneHidden ? 0.0 : 0.86);
+
+    Widget glyph;
+    if (isPopupButton) {
+      glyph = AnimatedRotation(
+        duration: KitMotion.duration(context, KitMotion.travel),
+        curve: KitMotion.outCubic,
+        turns: (horizontal ? 0 : -0.25) + (widget.popupOpen ? 0.5 : 0),
+        child: BarGlyph(BarIcons.chevronDown, size: 12, color: iconColor),
+      );
+    } else if (divStyle == BarTrayDividerStyle.dot) {
+      glyph = AnimatedScale(
+        duration: KitMotion.duration(context, KitMotion.tap),
+        scale: activeOpen ? 1.25 : 1.0,
+        child: Container(
+          width: 6,
+          height: 6,
+          decoration: BoxDecoration(
+            color: iconColor,
+            borderRadius: style.disc(6),
+          ),
+        ),
+      );
+    } else {
+      final switcher = AnimatedSwitcher(
+        duration: KitMotion.duration(context, KitMotion.fade),
+        switchInCurve: KitMotion.outCubic,
+        switchOutCurve: KitMotion.inCubic,
+        transitionBuilder: (child, anim) => FadeTransition(
+          opacity: anim,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.78, end: 1.0).animate(anim),
+            child: child,
+          ),
+        ),
+        child: Icon(
+          activeOpen ? BarIcons.chevronRight2 : BarIcons.chevronLeft2,
+          key: ValueKey<bool>(activeOpen),
+          size: 12,
+          color: iconColor,
+        ),
+      );
+      glyph = horizontal ? switcher : RotatedBox(quarterTurns: 1, child: switcher);
     }
 
-    final tooltip = _showAlwaysHidden
+    final tooltip = _showAlwaysHidden && !isPopupButton
         ? context.tr('Hide Always Hidden')
-        : (widget.alwaysHiddenEntries.isNotEmpty
-              ? '${context.tr(_open ? 'Collapse' : 'Expand')} · ${context.tr('Shift+Click for Always Hidden')}'
-              : context.tr(_open ? 'Collapse' : 'Expand'));
+        : (widget.alwaysHiddenEntries.isNotEmpty &&
+                  widget.settings.trayEnableAlwaysHidden
+              ? '${context.tr(activeOpen ? 'Collapse' : 'Expand')} · ${context.tr('Shift+Click for Always Hidden')}'
+              : context.tr(activeOpen ? 'Collapse' : 'Expand'));
 
-    return Listener(
-      behavior: HitTestBehavior.translucent,
-      onPointerSignal: _onScrollHandle,
-      child: GestureDetector(
+    return KeyedSubtree(
+      key: isPopupButton ? null : _dividerKey,
+      child: Listener(
         behavior: HitTestBehavior.translucent,
-        onDoubleTap: _onHandleDoubleTap,
-        onSecondaryTapUp: (d) => _openHandleMenu(d.globalPosition),
-        child: Stack(
-          clipBehavior: Clip.none,
-          alignment: Alignment.center,
-          children: <Widget>[
-            BarButton(
-              onTap: _onHandleTap,
-              open: _open,
-              ink: widget.ink,
-              width: horizontal ? 22 : widget.crossExtent,
-              tooltip: tooltip,
-              padding: EdgeInsets.zero,
-              child: glyph,
-            ),
-            if (_arrangeMode)
-              Positioned(
-                top: 2,
-                right: 2,
-                child: Container(
-                  width: 5,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: accent,
-                    borderRadius: style.disc(5),
+        onPointerSignal: _onScrollHandle,
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onDoubleTap: _onHandleDoubleTap,
+          onSecondaryTapUp: (d) => _openHandleMenu(d.globalPosition),
+          child: Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: <Widget>[
+              BarButton(
+                key: isPopupButton ? widget.popupAnchorKey : null,
+                onTap: _onHandleTap,
+                open: isPopupButton ? widget.popupOpen : false,
+                ink: widget.ink,
+                width: horizontal ? (isPopupButton ? 24 : 22) : widget.crossExtent,
+                tooltip: tooltip,
+                padding: EdgeInsets.zero,
+                child: glyph,
+              ),
+              if (_arrangeMode)
+                Positioned(
+                  top: 2,
+                  right: 2,
+                  child: Container(
+                    width: 5,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: accent,
+                      borderRadius: style.disc(5),
+                    ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildHiddenPlate(BuildContext context, List<TrayFoldEntry> entries) {
+  Widget _buildRealTierItems(
+    BuildContext context,
+    List<TrayFoldEntry> entries,
+    TrayItemTier tier,
+  ) {
+    final horizontal = widget.horizontal;
+    final effectiveGap = (widget.spacing + widget.settings.trayItemSpacingOffset)
+        .clamp(1.0, 14.0);
+    return Flex(
+      direction: horizontal ? Axis.horizontal : Axis.vertical,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        for (var i = 0; i < entries.length; i++) ...<Widget>[
+          if (i > 0) SizedBox.square(dimension: effectiveGap),
+          _wrapItem(entries[i], i, tier),
+        ],
+        _buildDropEndCaret(tier, entries.length),
+      ],
+    );
+  }
+
+  Widget _buildExpandedSectionsBand(BuildContext context) {
     final horizontal = widget.horizontal;
     final style = KitStyle.of(context);
     final theme = context.shellTheme;
     final dark = theme.brightness == Brightness.dark;
+    final showAlwaysTier =
+        widget.settings.trayEnableAlwaysHidden &&
+        (_showAlwaysHidden || _isDragRevealing || _arrangeMode);
     final highlight = widget.settings.trayHighlightHidden;
-    final accent = style.accent(theme);
+    final hasAnySectionContent =
+        widget.hiddenEntries.isNotEmpty ||
+        (showAlwaysTier && widget.alwaysHiddenEntries.isNotEmpty);
 
-    Widget content;
-    if (entries.isEmpty) {
-      content = _draggingKey != null || _arrangeMode
-          ? Container(
-              width: horizontal ? 26 : widget.crossExtent - 4,
-              height: horizontal ? widget.crossExtent - 6 : 24,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(style.corner(7)),
-                border: Border.all(
-                  color: _dropTier == TrayItemTier.hidden
-                      ? accent.withValues(alpha: 0.75)
-                      : widget.ink.withValues(alpha: 0.18),
-                  width: 1,
-                ),
-              ),
-              child: Icon(
-                BarIcons.plus,
-                size: 10,
-                color: widget.ink.withValues(alpha: 0.45),
-              ),
+    // Real icons only — never draw fake wireframe skeleton placeholders.
+    final row = Flex(
+      direction: horizontal ? Axis.horizontal : Axis.vertical,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (showAlwaysTier) ...<Widget>[
+          if (widget.alwaysHiddenEntries.isNotEmpty)
+            _buildRealTierItems(
+              context,
+              widget.alwaysHiddenEntries,
+              TrayItemTier.alwaysHidden,
             )
-          : const SizedBox.shrink();
-    } else {
-      content = Flex(
-        direction: horizontal ? Axis.horizontal : Axis.vertical,
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          for (var i = 0; i < entries.length; i++) ...<Widget>[
-            if (i > 0) SizedBox.square(dimension: widget.spacing),
-            _wrapItem(entries[i], i, TrayItemTier.hidden),
-          ],
-          _buildDropEndCaret(TrayItemTier.hidden, entries.length),
+          else
+            _buildDropEndCaret(TrayItemTier.alwaysHidden, 0),
+          _buildSectionDivider(
+            context,
+            dividerKey: _alwaysHiddenDividerKey,
+            alwaysHiddenBoundary: true,
+            visible:
+                widget.alwaysHiddenEntries.isNotEmpty ||
+                _isDragRevealing ||
+                _arrangeMode,
+          ),
         ],
-      );
-    }
+        if (widget.hiddenEntries.isNotEmpty)
+          _buildRealTierItems(context, widget.hiddenEntries, TrayItemTier.hidden)
+        else
+          _buildDropEndCaret(TrayItemTier.hidden, 0),
+      ],
+    );
 
-    if (entries.isEmpty && _draggingKey == null && !_arrangeMode) {
+    if (!hasAnySectionContent && !_isDragRevealing && !_arrangeMode) {
       return const SizedBox.shrink();
     }
 
-    final plateColor = highlight
-        ? widget.ink.withValues(alpha: dark ? 0.12 : 0.09)
-        : Colors.transparent;
+    if (!highlight) return row;
 
-    return KeyedSubtree(
-      key: _hiddenZoneKey,
-      child: Padding(
-        padding: horizontal
-            ? const EdgeInsets.only(left: 2, right: 1)
-            : const EdgeInsets.only(top: 2, bottom: 1),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: plateColor,
-            borderRadius: BorderRadius.circular(style.corner(8)),
-            border: _dropTier == TrayItemTier.hidden
-                ? Border.all(color: accent.withValues(alpha: 0.55), width: 1)
-                : null,
-          ),
-          child: Padding(
-            padding: highlight
-                ? (horizontal
-                      ? const EdgeInsets.symmetric(horizontal: 4, vertical: 1)
-                      : const EdgeInsets.symmetric(horizontal: 1, vertical: 4))
-                : EdgeInsets.zero,
-            child: content,
-          ),
+    return Padding(
+      padding: horizontal
+          ? const EdgeInsets.only(left: 2, right: 2)
+          : const EdgeInsets.only(top: 2, bottom: 2),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: widget.ink.withValues(alpha: dark ? 0.11 : 0.08),
+          borderRadius: BorderRadius.circular(style.corner(8)),
+        ),
+        child: Padding(
+          padding: horizontal
+              ? const EdgeInsets.symmetric(horizontal: 4, vertical: 1)
+              : const EdgeInsets.symmetric(horizontal: 1, vertical: 4),
+          child: row,
         ),
       ),
-    );
-  }
-
-  Widget _buildShownGroup(BuildContext context) {
-    final horizontal = widget.horizontal;
-    final entries = widget.shownEntries;
-    final style = KitStyle.of(context);
-    final accent = style.accent(context.shellTheme);
-
-    return KeyedSubtree(
-      key: _shownZoneKey,
-      child: entries.isEmpty
-          ? (_draggingKey != null
-                ? Container(
-                    width: horizontal ? 24 : widget.crossExtent - 4,
-                    height: horizontal ? widget.crossExtent - 6 : 24,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(style.corner(7)),
-                      border: Border.all(
-                        color: _dropTier == TrayItemTier.shown
-                            ? accent.withValues(alpha: 0.7)
-                            : widget.ink.withValues(alpha: 0.16),
-                      ),
-                    ),
-                  )
-                : const SizedBox.shrink())
-          : Flex(
-              direction: horizontal ? Axis.horizontal : Axis.vertical,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                for (var i = 0; i < entries.length; i++) ...<Widget>[
-                  if (i > 0) SizedBox.square(dimension: widget.spacing),
-                  _wrapItem(entries[i], i, TrayItemTier.shown),
-                ],
-                _buildDropEndCaret(TrayItemTier.shown, entries.length),
-              ],
-            ),
     );
   }
 
@@ -1351,47 +1799,113 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
     final theme = context.shellTheme;
     final accent = style.accent(theme);
     final hasHidden = widget.hiddenEntries.isNotEmpty;
-    final hasAlwaysHidden = widget.alwaysHiddenEntries.isNotEmpty;
+    final hasAlwaysHidden =
+        widget.settings.trayEnableAlwaysHidden &&
+        widget.alwaysHiddenEntries.isNotEmpty;
     final hasFolded = hasHidden || hasAlwaysHidden;
-    final showControls =
-        widget.showCollapseControls &&
-        (hasFolded || _arrangeMode || widget.settings.collapseItems);
+    final inlineExpandable = !widget.popupMode || _isDragRevealing || _arrangeMode;
+    final showInlineControls =
+        (widget.showCollapseControls || _isDragRevealing || _arrangeMode) &&
+        inlineExpandable &&
+        (hasFolded || _arrangeMode || _isDragRevealing || widget.settings.collapseItems);
+    final showPopupButton =
+        widget.popupMode &&
+        !_isDragRevealing &&
+        !_arrangeMode &&
+        hasFolded;
 
-    final revealedEntries = _revealedHiddenEntries;
     final openNow =
-        widget.showCollapseControls &&
-        (_open || _arrangeMode || _draggingKey != null);
+        inlineExpandable && (_open || _arrangeMode || _isDragRevealing);
+
+    final pace = KitMotion.timed(context);
+    _expandCtrl
+      ..duration = pace.duration(const Duration(milliseconds: 280))
+      ..reverseDuration = pace.duration(const Duration(milliseconds: 220));
+    if (_lastOpenNow != openNow) {
+      _lastOpenNow = openNow;
+      final reduced = KitMotion.reduced(context);
+      scheduleMicrotask(() {
+        if (!mounted) return;
+        if (reduced) {
+          _expandCtrl.value = openNow ? 1 : 0;
+        } else if (openNow) {
+          _expandCtrl.forward();
+        } else {
+          _expandCtrl.reverse();
+        }
+      });
+    }
+
+    final nextInlineExpanded = !widget.popupMode && openNow;
+    if (TrayFoldBus.inlineExpanded.value != nextInlineExpanded) {
+      scheduleMicrotask(() {
+        if (mounted) TrayFoldBus.inlineExpanded.value = nextInlineExpanded;
+      });
+    }
 
     Widget row = Flex(
       direction: horizontal ? Axis.horizontal : Axis.vertical,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        if (showControls) ...<Widget>[
-          _buildHandle(context),
-          ClipRect(
-            child: AnimatedAlign(
-              duration: KitMotion.duration(context, KitMotion.travel),
-              curve: KitMotion.outCubic,
-              alignment: horizontal
-                  ? Alignment.centerRight
-                  : Alignment.bottomCenter,
-              widthFactor: horizontal ? (openNow ? 1 : 0) : null,
-              heightFactor: horizontal ? null : (openNow ? 1 : 0),
-              child: AnimatedOpacity(
-                duration: KitMotion.duration(context, KitMotion.enter),
-                opacity: openNow ? 1 : 0,
-                child: _buildHiddenPlate(context, revealedEntries),
-              ),
-            ),
+        if (showPopupButton) _buildHandle(context, isPopupButton: true),
+        if (showInlineControls) ...<Widget>[
+          AnimatedBuilder(
+            animation: _expandCtrl,
+            child: _buildExpandedSectionsBand(context),
+            builder: (context, child) {
+              final v = _expandCtrl.value.clamp(0.0, 1.0);
+              final curve = _expandCtrl.status == AnimationStatus.reverse
+                  ? Curves.easeInCubic
+                  : Curves.easeOutCubic;
+              final t = curve.transform(v);
+              if (t <= 0.001 && !openNow) return const SizedBox.shrink();
+              return ClipRect(
+                child: Align(
+                  alignment: horizontal
+                      ? Alignment.centerRight
+                      : Alignment.bottomCenter,
+                  widthFactor: horizontal ? t : null,
+                  heightFactor: horizontal ? null : t,
+                  child: Opacity(
+                    opacity: Curves.easeOut.transform(t),
+                    child: Transform.translate(
+                      offset: horizontal
+                          ? Offset((1 - t) * 10, 0)
+                          : Offset(0, (1 - t) * 10),
+                      child: child,
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
-          _buildDivider(context, hasFolded: hasFolded || widget.settings.collapseItems),
+          if ((widget.settings.trayShowDivider ||
+                  _isDragRevealing ||
+                  _arrangeMode) &&
+              widget.settings.trayDividerStyle == BarTrayDividerStyle.chevron &&
+              openNow)
+            _buildSectionDivider(
+              context,
+              dividerKey: null,
+              alwaysHiddenBoundary: false,
+              visible: hasFolded || _arrangeMode || _isDragRevealing,
+            ),
+          _buildHandle(context, isPopupButton: false),
         ],
-        _buildShownGroup(context),
+        KeyedSubtree(
+          key: _shownZoneKey,
+          child: widget.shownEntries.isNotEmpty
+              ? _buildRealTierItems(
+                  context,
+                  widget.shownEntries,
+                  TrayItemTier.shown,
+                )
+              : _buildDropEndCaret(TrayItemTier.shown, 0),
+        ),
       ],
     );
 
-    // Waybar hover drawer capsule chrome when hoverDrawer is active.
-    if (widget.hoverDrawer && showControls) {
+    if (widget.hoverDrawer && showInlineControls) {
       final dark = theme.brightness == Brightness.dark;
       row = DecoratedBox(
         decoration: BoxDecoration(

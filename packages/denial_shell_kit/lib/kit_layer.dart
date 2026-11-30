@@ -513,6 +513,10 @@ void showKitPanel({
   String? debugLabel,
   Size? bead,
   bool cornerOrigin = false,
+  bool? fadeOnly,
+  Duration? openDuration,
+  Duration? closeDuration,
+  double settleDrop = 6,
 }) {
   if (closeKitPanel(panelId)) return;
   final menu = kind == KitPanelKind.menu;
@@ -521,8 +525,8 @@ void showKitPanel({
     keyName: kitPanelKey,
     panelId: panelId,
     debugLabel: debugLabel,
-    open: menu ? KitMotion.tap : KitMotion.enter,
-    close: menu ? KitMotion.ease : KitMotion.fill,
+    open: openDuration ?? (menu ? KitMotion.tap : KitMotion.enter),
+    close: closeDuration ?? (menu ? KitMotion.ease : KitMotion.fill),
     near: anchor?.center,
     builder: (context, close) => KitPanelFrame(
       anchor: anchor,
@@ -539,6 +543,8 @@ void showKitPanel({
       fill: fill,
       bead: bead,
       cornerOrigin: cornerOrigin,
+      fadeOnly: fadeOnly,
+      settleDrop: settleDrop,
       child: builder(context, close),
     ),
   );
@@ -615,6 +621,7 @@ class KitSwell extends StatefulWidget {
     this.fadeOnly = false,
     this.slideOnly = false,
     this.bead,
+    this.settleDrop = 6,
     super.key,
   });
 
@@ -627,6 +634,7 @@ class KitSwell extends StatefulWidget {
 
   /// The share of its size the card starts from, in place of the look's.
   final Size? bead;
+  final double settleDrop;
   final Widget child;
 
   @override
@@ -721,11 +729,19 @@ class _KitSwellState extends State<KitSwell>
               child: child,
             );
           case KitPanelEntry.grow || KitPanelEntry.fade:
-            return Transform.scale(
+            final scaled = Transform.scale(
               alignment: widget.alignment,
               scaleX: bead.width + (1 - bead.width) * grown,
               scaleY: bead.height + (1 - bead.height) * grown,
               child: child,
+            );
+            if (widget.bead == null) return scaled;
+            return Transform.translate(
+              offset: translationOnPixelGrid(
+                Offset(0, widget.alignment.y * widget.settleDrop * (1 - grown)),
+                devicePixelRatio: MediaQuery.maybeDevicePixelRatioOf(context),
+              ),
+              child: scaled,
             );
         }
       },
@@ -944,6 +960,8 @@ class KitPanelFrame extends StatelessWidget {
     this.fill,
     this.bead,
     this.cornerOrigin = false,
+    this.fadeOnly,
+    this.settleDrop = 6,
     super.key,
   });
 
@@ -953,6 +971,8 @@ class KitPanelFrame extends StatelessWidget {
   /// Grows out of the panel's corner on the anchor's side, not out of the
   /// anchor's own position along the edge.
   final bool cornerOrigin;
+  final bool? fadeOnly;
+  final double settleDrop;
 
   /// Where the item that opened the panel is on the screen.
   final Rect? anchor;
@@ -1023,9 +1043,10 @@ class KitPanelFrame extends StatelessWidget {
                   cornerOrigin ? (place.originX < 0 ? -1 : 1) : place.originX,
                   place.originY,
                 ),
-                fadeOnly: menu,
-                slideOnly: frameless,
+                fadeOnly: fadeOnly ?? menu,
+                slideOnly: frameless && bead == null,
                 bead: bead,
+                settleDrop: settleDrop,
                 child: frameless
                     ? child
                     : Listener(

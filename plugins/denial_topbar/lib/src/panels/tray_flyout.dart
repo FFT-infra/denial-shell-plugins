@@ -87,11 +87,13 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
   bool _hovered = false;
   bool _showAlwaysHidden = false;
   bool _shiftDown = false;
+  bool _dragModifierDown = false;
 
   String? _draggingKey;
+  TrayItemTier? _dropTier;
   int? _dropIndex;
 
-  // Snapshot-frozen item order while the KDE drawer is open so mutating a
+  // Snapshot-frozen item order while Labeled List is open so mutating a
   // tier pill inside the drawer does not abruptly yank the card out from under
   // the user's pointer.
   List<String>? _frozenKeys;
@@ -99,9 +101,14 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
   @override
   void initState() {
     super.initState();
+    _showAlwaysHidden =
+        TrayFoldBus.popupAlwaysHidden.value &&
+        widget.settings.trayEnableAlwaysHidden;
     HardwareKeyboard.instance.addHandler(_onHardwareKey);
     TrayFoldBus.arrangeMode.addListener(_onArrangeChanged);
-    _shiftDown = HardwareKeyboard.instance.isShiftPressed;
+    TrayFoldBus.alwaysHiddenSignal.addListener(_onAlwaysHiddenSignal);
+    TrayFoldBus.focusChangedSignal.addListener(_onFocusChanged);
+    _syncModifierFlags();
     _arm();
   }
 
@@ -109,8 +116,14 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
   void didUpdateWidget(TrayPopover oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.settings.collapseAutoSeconds !=
-        widget.settings.collapseAutoSeconds) {
+            widget.settings.collapseAutoSeconds ||
+        oldWidget.settings.trayRehideStrategy !=
+            widget.settings.trayRehideStrategy) {
       _arm();
+    }
+    if (oldWidget.settings.trayDragModifier !=
+        widget.settings.trayDragModifier) {
+      _syncModifierFlags();
     }
   }
 
@@ -119,6 +132,9 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
     _autoClose?.cancel();
     HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     TrayFoldBus.arrangeMode.removeListener(_onArrangeChanged);
+    TrayFoldBus.alwaysHiddenSignal.removeListener(_onAlwaysHiddenSignal);
+    TrayFoldBus.focusChangedSignal.removeListener(_onFocusChanged);
+    TrayFoldBus.popupAlwaysHidden.value = false;
     super.dispose();
   }
 
@@ -126,11 +142,39 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
     if (mounted) setState(() {});
   }
 
-  bool _onHardwareKey(KeyEvent event) {
-    final shift = HardwareKeyboard.instance.isShiftPressed;
-    if (shift != _shiftDown && mounted) {
-      setState(() => _shiftDown = shift);
+  void _onAlwaysHiddenSignal() {
+    if (!mounted) return;
+    final settings = ref.read(barSettingsProvider).value ?? widget.settings;
+    if (!settings.trayEnableAlwaysHidden) return;
+    setState(() {
+      _showAlwaysHidden = !_showAlwaysHidden;
+      TrayFoldBus.popupAlwaysHidden.value = _showAlwaysHidden;
+    });
+    _arm();
+  }
+
+  void _onFocusChanged() {
+    if (!mounted || _hovered || _draggingKey != null) return;
+    final settings = ref.read(barSettingsProvider).value ?? widget.settings;
+    if (settings.trayRehideStrategy == BarTrayRehideStrategy.focusedApp ||
+        settings.trayRehideStrategy == BarTrayRehideStrategy.smart) {
+      widget.onClose();
     }
+  }
+
+  void _syncModifierFlags() {
+    final settings = ref.read(barSettingsProvider).value ?? widget.settings;
+    final shift = HardwareKeyboard.instance.isShiftPressed;
+    final dragMod = isTrayDragModifierPressed(settings.trayDragModifier);
+    if (shift != _shiftDown || dragMod != _dragModifierDown) {
+      _shiftDown = shift;
+      _dragModifierDown = dragMod;
+      if (mounted) setState(() {});
+    }
+  }
+
+  bool _onHardwareKey(KeyEvent event) {
+    _syncModifierFlags();
     return false;
   }
 
@@ -139,9 +183,9 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
 
   void _arm() {
     _autoClose?.cancel();
-    final seconds =
-        (ref.read(barSettingsProvider).value ?? widget.settings)
-            .collapseAutoSeconds;
+    final settings = ref.read(barSettingsProvider).value ?? widget.settings;
+    if (settings.trayRehideStrategy == BarTrayRehideStrategy.focusedApp) return;
+    final seconds = settings.collapseAutoSeconds;
     if (seconds <= 0 || _hovered || _draggingKey != null) return;
     _autoClose = Timer(Duration(seconds: seconds), () {
       if (mounted && !_hovered && _draggingKey == null) {
@@ -330,17 +374,29 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
   // ---- Drag-reorder inside flyout ----
 
   void _startDrag(_FlyoutEntry entry, List<_FlyoutEntry> list, Offset pos) {
+    if (!_dragModifierDown && !TrayFoldBus.arrangeMode.value) return;
     _autoClose?.cancel();
     setState(() {
       _draggingKey = entry.key;
       _dropIndex = _hitTestIndex(list, pos);
+      _dropTier = (_dropIndex != null && _dropIndex! < list.length)
+          ? list[_dropIndex!].tier
+          : entry.tier;
     });
   }
 
   void _updateDrag(List<_FlyoutEntry> list, Offset pos) {
     if (_draggingKey == null) return;
     final idx = _hitTestIndex(list, pos);
-    if (idx != _dropIndex) setState(() => _dropIndex = idx);
+    final tier = list.isEmpty
+        ? TrayItemTier.hidden
+        : list[idx.clamp(0, list.length - 1)].tier;
+    if (idx != _dropIndex || tier != _dropTier) {
+      setState(() {
+        _dropIndex = idx;
+        _dropTier = tier;
+      });
+    }
   }
 
   void _endDrag(
@@ -350,9 +406,11 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
   ) {
     final draggedKey = _draggingKey;
     final idx = _dropIndex;
+    final tier = _dropTier;
     setState(() {
       _draggingKey = null;
       _dropIndex = null;
+      _dropTier = null;
     });
     _arm();
     if (!commit || draggedKey == null || idx == null || bucketEntries.isEmpty) {
@@ -366,10 +424,14 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
     final targetGlobal = combinedIdx < 0
         ? allPartitionedOrder.length
         : (clamped >= bucketEntries.length ? combinedIdx + 1 : combinedIdx);
+    final targetTier = (tier == TrayItemTier.alwaysHidden || tier == TrayItemTier.hidden)
+        ? tier
+        : null;
     updateTrayOrder(
       ref,
       key: draggedKey,
       targetIndex: targetGlobal,
+      targetTier: isTrayNonCollapsibleKey(draggedKey) ? null : targetTier,
       currentKeys: allPartitionedOrder,
     );
   }
@@ -449,7 +511,9 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
   }) {
     final key = _keyFor(entry.instanceId);
     final isDragging = _draggingKey == entry.key;
-    final absorbChild = _shiftDown || TrayFoldBus.arrangeMode.value;
+    final canDrag = _dragModifierDown || TrayFoldBus.arrangeMode.value;
+    final absorbChild =
+        _dragModifierDown || _shiftDown || TrayFoldBus.arrangeMode.value;
 
     Widget wrapped = KeyedSubtree(
       key: key,
@@ -464,42 +528,54 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
       behavior: HitTestBehavior.translucent,
       onPointerDown: (event) {
         _arm();
-        if (event.kind != PointerDeviceKind.mouse ||
-            (event.buttons & kSecondaryMouseButton) == 0) {
+        if (event.kind == PointerDeviceKind.mouse &&
+            (event.buttons & kSecondaryMouseButton) != 0) {
+          if (entry.isStatusItem || HardwareKeyboard.instance.isShiftPressed) {
+            showTrayItemTierMenu(
+              context: context,
+              ref: ref,
+              key: entry.key,
+              title: entry.title,
+              settings: settings,
+              globalPosition: event.position,
+            );
+          }
           return;
         }
-        if (entry.isStatusItem || HardwareKeyboard.instance.isShiftPressed) {
-          showTrayItemTierMenu(
-            context: context,
-            ref: ref,
-            key: entry.key,
-            title: entry.title,
-            settings: settings,
-            globalPosition: event.position,
-          );
+        if ((event.buttons & kPrimaryMouseButton) != 0 &&
+            !absorbChild &&
+            settings.trayTempShowSeconds > 0) {
+          trayUsage.record(entry.key);
+          TrayFoldBus.tempShow(entry.key, settings.trayTempShowSeconds);
         }
       },
       child: wrapped,
     );
 
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      supportedDevices: const <PointerDeviceKind>{PointerDeviceKind.mouse},
-      onPanStart: (d) => _startDrag(entry, list, d.globalPosition),
-      onPanUpdate: (d) => _updateDrag(list, d.globalPosition),
-      onPanEnd: (_) => _endDrag(true, list, allOrder),
-      onPanCancel: () => _endDrag(false, list, allOrder),
+    if (!canDrag) return wrapped;
+    return MouseRegion(
+      cursor: _draggingKey != null
+          ? SystemMouseCursors.grabbing
+          : SystemMouseCursors.grab,
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
-        supportedDevices: const <PointerDeviceKind>{
-          PointerDeviceKind.touch,
-          PointerDeviceKind.stylus,
-        },
-        onLongPressStart: (d) => _startDrag(entry, list, d.globalPosition),
-        onLongPressMoveUpdate: (d) => _updateDrag(list, d.globalPosition),
-        onLongPressEnd: (_) => _endDrag(true, list, allOrder),
-        onLongPressCancel: () => _endDrag(false, list, allOrder),
-        child: wrapped,
+        supportedDevices: const <PointerDeviceKind>{PointerDeviceKind.mouse},
+        onPanStart: (d) => _startDrag(entry, list, d.globalPosition),
+        onPanUpdate: (d) => _updateDrag(list, d.globalPosition),
+        onPanEnd: (_) => _endDrag(true, list, allOrder),
+        onPanCancel: () => _endDrag(false, list, allOrder),
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          supportedDevices: const <PointerDeviceKind>{
+            PointerDeviceKind.touch,
+            PointerDeviceKind.stylus,
+          },
+          onLongPressStart: (d) => _startDrag(entry, list, d.globalPosition),
+          onLongPressMoveUpdate: (d) => _updateDrag(list, d.globalPosition),
+          onLongPressEnd: (_) => _endDrag(true, list, allOrder),
+          onLongPressCancel: () => _endDrag(false, list, allOrder),
+          child: wrapped,
+        ),
       ),
     );
   }
@@ -581,10 +657,21 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
                 active: _showAlwaysHidden,
                 count: alwaysHiddenItems.length,
                 compact: true,
-                onTap: () =>
-                    setState(() => _showAlwaysHidden = !_showAlwaysHidden),
+                onTap: () => setState(() {
+                  _showAlwaysHidden = !_showAlwaysHidden;
+                  TrayFoldBus.popupAlwaysHidden.value = _showAlwaysHidden;
+                }),
               ),
             ],
+            SizedBox(width: 4 * density),
+            _SmallIconAction(
+              icon: BarIcons.search,
+              tooltip: context.tr('Search Menu Bar Icons…'),
+              onTap: () {
+                widget.onClose();
+                TrayFoldBus.openSearch();
+              },
+            ),
             SizedBox(width: 4 * density),
             _SmallIconAction(
               icon: BarIcons.gear,
@@ -696,11 +783,22 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
                         active: _showAlwaysHidden,
                         count: alwaysHiddenItems.length,
                         compact: false,
-                        onTap: () => setState(
-                          () => _showAlwaysHidden = !_showAlwaysHidden,
-                        ),
+                        onTap: () => setState(() {
+                          _showAlwaysHidden = !_showAlwaysHidden;
+                          TrayFoldBus.popupAlwaysHidden.value =
+                              _showAlwaysHidden;
+                        }),
                       ),
                     const Spacer(),
+                    _SmallIconAction(
+                      icon: BarIcons.search,
+                      tooltip: context.tr('Search Menu Bar Icons…'),
+                      onTap: () {
+                        widget.onClose();
+                        TrayFoldBus.openSearch();
+                      },
+                    ),
+                    const SizedBox(width: 4),
                     _SmallIconAction(
                       icon: BarIcons.sliderHorizontal3,
                       tooltip: context.tr('Arrange Icons'),
@@ -809,6 +907,15 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
                     ),
                   ),
                 ),
+                _SmallIconAction(
+                  icon: BarIcons.search,
+                  tooltip: context.tr('Search Menu Bar Icons…'),
+                  onTap: () {
+                    widget.onClose();
+                    TrayFoldBus.openSearch();
+                  },
+                ),
+                const SizedBox(width: 6),
                 _SmallPillButton(
                   label: context.tr(arranging ? 'Done' : 'Arrange Icons'),
                   active: arranging,
@@ -1061,7 +1168,10 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
         _hovered = false;
         _arm();
       },
-      child: Listener(onPointerDown: (_) => _arm(), child: body),
+      child: Listener(
+        onPointerDown: (_) => _arm(),
+        child: Material(type: MaterialType.transparency, child: body),
+      ),
     );
   }
 }

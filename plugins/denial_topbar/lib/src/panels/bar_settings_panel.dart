@@ -24,7 +24,8 @@ import 'package:denial_shell_kit/kit_store.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:denial_shell_kit/kit_tiles.dart';
 import 'package:denial_shell_kit/shell_preset.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:flutter/material.dart'
+    show Colors, Icons, InputBorder, InputDecoration, Material, TextField;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -33,7 +34,8 @@ import '../bar_preferences.dart';
 import '../bar_reserve.dart';
 import '../bar_segments.dart';
 import '../bar_settings.dart';
-import '../bar_status.dart' show TrayFoldBus;
+import '../tray_fold_bar.dart'
+    show TrayFoldBus, canonicalTrayItemKey, showTrayItemTierMenu, trayFoldModeLabel;
 import '../bar_tokens.dart';
 import '../island/island.dart'
     show
@@ -369,6 +371,9 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
 
   int get _page => widget.pageIndex.clamp(0, _pages.length - 1);
 
+  final TextEditingController _trayFilterCtrl = TextEditingController();
+  String _trayFilter = '';
+
   void _changed() {
     if (mounted) setState(() {});
   }
@@ -405,6 +410,7 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
 
   @override
   void dispose() {
+    _trayFilterCtrl.dispose();
     trayNames.removeListener(_changed);
     trayUsage.removeListener(_changed);
     kitShellScale.removeListener(_changed);
@@ -1732,6 +1738,10 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
       if (emitted.add(key)) orderedKeys.add(key);
     }
 
+    final part = s.partitionTrayItems(
+      availableKeys,
+      usageCounts: trayUsage.counts,
+    );
     final shownSet = s.trayShown;
     final hiddenSet = s.trayHidden.toSet();
     final alwaysHiddenSet = s.trayAlwaysHidden;
@@ -1743,28 +1753,387 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
         neverSet.isNotEmpty ||
         s.trayOrder.isNotEmpty;
 
-    void moveItem(String key, int delta) {
-      final currentIndex = orderedKeys.indexOf(key);
-      if (currentIndex < 0) return;
-      final targetIndex = currentIndex + delta;
-      if (targetIndex < 0 || targetIndex >= orderedKeys.length) return;
-      final update = reorderTrayItem(
-        key: key,
-        targetIndex: targetIndex,
-        currentKeys: orderedKeys,
-        order: s.trayOrder,
-        shown: shownSet,
-        hidden: hiddenSet,
-        alwaysHidden: alwaysHiddenSet,
-        never: neverSet,
-      );
-      save((cur) => cur.withTrayRulesUpdate(update));
+    String labelForKey(String key) {
+      final liveId = liveByKey[key];
+      if (liveId != null) return trayNames.of(liveId).title;
+      final builtin = builtinByKey[key];
+      if (builtin != null) return context.tr(builtin.$1);
+      return key;
     }
+
+    final combinedLaneKeys = <String>[
+      ...part.alwaysHidden,
+      ...part.hidden,
+      ...part.shown,
+      ...part.never,
+    ];
+
+    void dropIntoSection(
+      String draggedKey,
+      TrayItemTier targetTier, {
+      String? beforeKey,
+    }) {
+      final canonical = canonicalTrayItemKey(draggedKey);
+      if (isTrayNonCollapsibleKey(canonical) &&
+          targetTier != TrayItemTier.shown &&
+          targetTier != TrayItemTier.auto) {
+        return;
+      }
+      final laneList = switch (targetTier) {
+        TrayItemTier.alwaysHidden => part.alwaysHidden,
+        TrayItemTier.hidden => part.hidden,
+        TrayItemTier.shown => part.shown,
+        _ => part.shown,
+      };
+      var targetCombinedIndex = switch (targetTier) {
+        TrayItemTier.alwaysHidden => 0,
+        TrayItemTier.hidden => part.alwaysHidden.length,
+        _ => part.alwaysHidden.length + part.hidden.length,
+      };
+      if (beforeKey != null) {
+        final idxInLane = laneList.indexOf(beforeKey);
+        if (idxInLane >= 0) {
+          targetCombinedIndex += idxInLane;
+        } else {
+          targetCombinedIndex += laneList.length;
+        }
+      } else {
+        targetCombinedIndex += laneList.length;
+      }
+      final effectiveTier =
+          !s.trayEnableAlwaysHidden && targetTier == TrayItemTier.alwaysHidden
+          ? TrayItemTier.hidden
+          : targetTier;
+      save(
+        (cur) => cur.withTrayRulesUpdate(
+          reorderTrayItem(
+            key: canonical,
+            targetIndex: targetCombinedIndex,
+            targetTier: effectiveTier,
+            currentKeys: combinedLaneKeys,
+            order: cur.trayOrder,
+            shown: cur.trayShown,
+            hidden: cur.trayHidden.toSet(),
+            alwaysHidden: cur.trayAlwaysHidden,
+            never: cur.trayNever.toSet(),
+          ),
+        ),
+      );
+    }
+
+    final filterQuery = _trayFilter.trim().toLowerCase();
+    List<String> applyFilter(List<String> keys) => filterQuery.isEmpty
+        ? keys
+        : keys
+              .where(
+                (k) =>
+                    labelForKey(k).toLowerCase().contains(filterQuery) ||
+                    k.toLowerCase().contains(filterQuery),
+              )
+              .toList(growable: false);
+
+    Widget buildIconForKey(String key, bool enabled) {
+      final liveId = liveByKey[key];
+      final builtin = builtinByKey[key];
+      if (liveId != null && services != null) {
+        return IgnorePointer(
+          child: SizedBox(
+            width: 16,
+            height: 16,
+            child: Center(
+              child: services.buildSystemTray(
+                context,
+                horizontal: true,
+                itemIds: <String>[liveId],
+              ),
+            ),
+          ),
+        );
+      }
+      if (builtin != null) {
+        return BarGlyph(
+          builtin.$2,
+          size: 14,
+          color: context.shellTheme.colors.textPrimary,
+        );
+      }
+      return Icon(
+        Icons.extension_outlined,
+        size: 14,
+        color: context.shellTheme.colors.textTertiary,
+      );
+    }
+
+    Widget buildChip(
+      String key,
+      TrayItemTier laneTier, {
+      bool isOffline = false,
+      bool isNever = false,
+    }) {
+      final builtin = builtinByKey[key];
+      final enabled = builtin != null ? s.trayCollapseBuiltinStatus : s.showTray;
+      final label = labelForKey(key);
+      final configuredTier = effectiveTrayItemTier(
+        key,
+        shownPins: shownSet,
+        hiddenSet: hiddenSet,
+        alwaysHiddenSet: alwaysHiddenSet,
+        neverSet: neverSet,
+      );
+      final isAuto = configuredTier == TrayItemTier.auto;
+      final theme = context.shellTheme;
+      final style = KitStyle.of(context);
+      final accent = style.accent(theme);
+      final ink = theme.colors.textPrimary;
+
+      Widget pill = Builder(
+        builder: (chipCtx) => GestureDetector(
+          onTapUp: !enabled
+              ? null
+              : (d) {
+                  if (isNever) {
+                    save((cur) => cur.withTrayItemTier(key, TrayItemTier.auto));
+                  } else {
+                    showTrayItemTierMenu(
+                      context: chipCtx,
+                      ref: ref,
+                      key: key,
+                      title: label,
+                      settings: s,
+                      globalPosition: d.globalPosition,
+                    );
+                  }
+                },
+          onSecondaryTapUp: !enabled
+              ? null
+              : (d) => showTrayItemTierMenu(
+                  context: chipCtx,
+                  ref: ref,
+                  key: key,
+                  title: label,
+                  settings: s,
+                  globalPosition: d.globalPosition,
+                ),
+          child: AnimatedOpacity(
+            duration: KitMotion.duration(context, KitMotion.fill),
+            opacity: enabled ? 1.0 : 0.42,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              decoration: BoxDecoration(
+                color: ink.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(style.corner(8)),
+                border: Border.all(
+                  color: ink.withValues(alpha: 0.12),
+                  width: 0.75,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  buildIconForKey(key, enabled),
+                  const SizedBox(width: 6),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 130),
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: KitSettingsType.caption(
+                        context,
+                        color: theme.colors.textPrimary,
+                      ).copyWith(fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                  if (isAuto && !isNever) ...<Widget>[
+                    const SizedBox(width: 5),
+                    Container(
+                      width: 5,
+                      height: 5,
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.7),
+                        borderRadius: style.disc(5),
+                      ),
+                    ),
+                  ] else if (isOffline) ...<Widget>[
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.circle_outlined,
+                      size: 8,
+                      color: theme.colors.textTertiary,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      if (!enabled || isNever) return pill;
+
+      return DragTarget<String>(
+        onWillAcceptWithDetails: (details) => details.data != key,
+        onAcceptWithDetails: (details) =>
+            dropIntoSection(details.data, laneTier, beforeKey: key),
+        builder: (context, candidate, _) => Draggable<String>(
+          data: key,
+          feedback: Material(
+            color: Colors.transparent,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              decoration: BoxDecoration(
+                color: theme.panelColor(theme.colors.surfaceContainer),
+                borderRadius: BorderRadius.circular(style.corner(8)),
+                border: Border.all(color: accent.withValues(alpha: 0.7)),
+                boxShadow: const <BoxShadow>[
+                  BoxShadow(
+                    color: Color(0x28000000),
+                    blurRadius: 8,
+                    offset: Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  buildIconForKey(key, true),
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    style: KitSettingsType.caption(
+                      context,
+                      color: theme.colors.textPrimary,
+                    ).copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          childWhenDragging: Opacity(opacity: 0.3, child: pill),
+          child: DecoratedBox(
+            decoration: candidate.isNotEmpty
+                ? BoxDecoration(
+                    borderRadius: BorderRadius.circular(style.corner(8)),
+                    border: Border(left: BorderSide(color: accent, width: 2)),
+                  )
+                : const BoxDecoration(),
+            child: pill,
+          ),
+        ),
+      );
+    }
+
+    Widget buildLane({
+      required String title,
+      required TrayItemTier tier,
+      required List<String> rawKeys,
+      bool collapsibleStatusOnly = false,
+    }) {
+      final filteredKeys = applyFilter(rawKeys);
+      final theme = context.shellTheme;
+      final style = KitStyle.of(context);
+      final accent = style.accent(theme);
+      final ink = theme.colors.textPrimary;
+
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Text(
+                  title,
+                  style: KitSettingsType.rowLabel(context),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '${rawKeys.length}',
+                  style: KitSettingsType.caption(context),
+                ),
+                const Spacer(),
+                if (rawKeys.length >= 2)
+                  Pressable(
+                    onTap: () {
+                      final sorted = sortTraySectionAlphabetically(
+                        sectionKeys: rawKeys,
+                        order: s.trayOrder,
+                        allKnownKeys: availableKeys,
+                        labelForKey: labelForKey,
+                      );
+                      save((cur) => cur.withTrayOrder(sorted));
+                    },
+                    scale: 0.96,
+                    child: Text(
+                      context.tr('Sort A→Z'),
+                      style: KitSettingsType.caption(
+                        context,
+                        color: accent,
+                      ).copyWith(fontWeight: FontWeight.w500),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            DragTarget<String>(
+              onWillAcceptWithDetails: (details) => true,
+              onAcceptWithDetails: (details) =>
+                  dropIntoSection(details.data, tier),
+              builder: (context, candidates, _) => AnimatedContainer(
+                duration: KitMotion.duration(context, KitMotion.fill),
+                constraints: const BoxConstraints(minHeight: 42),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: candidates.isNotEmpty
+                      ? accent.withValues(alpha: 0.08)
+                      : ink.withValues(alpha: 0.04),
+                  borderRadius: BorderRadius.circular(style.corner(10)),
+                  border: Border.all(
+                    color: candidates.isNotEmpty
+                        ? accent.withValues(alpha: 0.55)
+                        : ink.withValues(alpha: 0.09),
+                    width: candidates.isNotEmpty ? 1.2 : 0.75,
+                  ),
+                ),
+                child: filteredKeys.isEmpty
+                    ? Center(
+                        child: Text(
+                          filterQuery.isNotEmpty
+                              ? context.tr('No matching items')
+                              : context.tr('Drag icons here'),
+                          style: KitSettingsType.caption(context),
+                        ),
+                      )
+                    : Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: <Widget>[
+                          for (final k in filteredKeys)
+                            buildChip(
+                              k,
+                              tier,
+                              isOffline:
+                                  liveByKey[k] == null &&
+                                  builtinByKey[k] == null,
+                            ),
+                        ],
+                      ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final neverFiltered = applyFilter(part.never);
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final ink = theme.colors.textPrimary;
 
     return KitSettingsSection(
       title: context.tr('Selective Item Tiers & Order'),
       note: context.tr(
-        'Choose Auto, Shown, Hidden, Always Hidden, or Never per tray icon and status module. Always Hidden items stay hidden until secondary reveal; Never hides items completely.',
+        'Drag icons between bars to change visibility or reorder them; click any icon chip to pick Auto, Shown, Hidden, Always Hidden, or Never.',
       ),
       resetLabel: hasRules ? context.tr('Reset') : null,
       onReset: hasRules
@@ -1779,134 +2148,104 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
             )
           : null,
       children: <Widget>[
-        for (var i = 0; i < orderedKeys.length; i++)
-          () {
-            final key = orderedKeys[i];
-            final liveId = liveByKey[key];
-            final builtin = builtinByKey[key];
-            final isBuiltin = builtin != null;
-            final isOffline = liveId == null && !isBuiltin;
-            final enabled = isBuiltin
-                ? s.trayCollapseBuiltinStatus
-                : s.showTray;
-            final label = liveId != null
-                ? trayNames.of(liveId).title
-                : isBuiltin
-                ? context.tr(builtin.$1)
-                : key;
-            final tier = effectiveTrayItemTier(
-              key,
-              shownPins: shownSet,
-              hiddenSet: hiddenSet,
-              alwaysHiddenSet: alwaysHiddenSet,
-              neverSet: neverSet,
-            );
-            return IgnorePointer(
-              ignoring: !enabled,
-              child: AnimatedOpacity(
-                duration: KitMotion.duration(context, KitMotion.fill),
-                opacity: enabled ? 1 : 0.42,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          if (liveId != null && services != null)
-                            IgnorePointer(
-                              child: services.buildSystemTray(
-                                context,
-                                horizontal: true,
-                                itemIds: <String>[liveId],
-                              ),
-                            )
-                          else if (isBuiltin)
-                            BarGlyph(
-                              builtin.$2,
-                              size: 15,
-                              color: context.shellTheme.colors.textPrimary,
-                            )
-                          else
-                            Icon(
-                              Icons.extension_outlined,
-                              size: 15,
-                              color: context.shellTheme.colors.textTertiary,
-                            ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: KitSettingsType.rowLabel(context),
-                            ),
-                          ),
-                          if (isBuiltin)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: Text(
-                                context.tr('Status'),
-                                style: KitSettingsType.note(context),
-                              ),
-                            )
-                          else if (isOffline)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: Text(
-                                context.tr('Offline'),
-                                style: KitSettingsType.note(context),
-                              ),
-                            ),
-                          _SmallIconButton(
-                            icon: Icons.keyboard_arrow_up_rounded,
-                            onTap: i > 0 ? () => moveItem(key, -1) : () {},
-                          ),
-                          const SizedBox(width: 4),
-                          _SmallIconButton(
-                            icon: Icons.keyboard_arrow_down_rounded,
-                            onTap: i < orderedKeys.length - 1
-                                ? () => moveItem(key, 1)
-                                : () {},
-                          ),
-                        ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+          child: Container(
+            height: 32,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: ink.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.circular(style.corner(9)),
+              border: Border.all(
+                color: ink.withValues(alpha: 0.10),
+                width: 0.75,
+              ),
+            ),
+            child: Row(
+              children: <Widget>[
+                BarGlyph(
+                  BarIcons.search,
+                  size: 13,
+                  color: theme.colors.textSecondary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Material(
+                    color: Colors.transparent,
+                    child: TextField(
+                      controller: _trayFilterCtrl,
+                      style: KitSettingsType.rowLabel(context),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        border: InputBorder.none,
+                        hintText: context.tr('Filter icons…'),
+                        hintStyle: KitSettingsType.caption(context),
+                        contentPadding: EdgeInsets.zero,
                       ),
-                      const SizedBox(height: 8),
-                      KitSegmentedControl<TrayItemTier>(
-                        value: tier,
-                        expanded: true,
-                        enabled: enabled,
-                        options: <KitSegmentOption<TrayItemTier>>[
-                          KitSegmentOption<TrayItemTier>(
-                            value: TrayItemTier.auto,
-                            label: context.tr('Auto'),
-                          ),
-                          KitSegmentOption<TrayItemTier>(
-                            value: TrayItemTier.shown,
-                            label: context.tr('Shown'),
-                          ),
-                          KitSegmentOption<TrayItemTier>(
-                            value: TrayItemTier.hidden,
-                            label: context.tr('Hidden'),
-                          ),
-                          KitSegmentOption<TrayItemTier>(
-                            value: TrayItemTier.alwaysHidden,
-                            label: context.tr('Always Hidden'),
-                          ),
-                          KitSegmentOption<TrayItemTier>(
-                            value: TrayItemTier.never,
-                            label: context.tr('Never'),
-                          ),
-                        ],
-                        onChanged: (nextTier) =>
-                            save((cur) => cur.withTrayItemTier(key, nextTier)),
-                      ),
-                    ],
+                      onChanged: (val) => setState(() => _trayFilter = val),
+                    ),
                   ),
                 ),
-              ),
-            );
-          }(),
+                if (_trayFilter.isNotEmpty)
+                  GestureDetector(
+                    onTap: () => setState(() {
+                      _trayFilterCtrl.clear();
+                      _trayFilter = '';
+                    }),
+                    child: Icon(
+                      Icons.close_rounded,
+                      size: 14,
+                      color: theme.colors.textSecondary,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        buildLane(
+          title: context.tr('Shown'),
+          tier: TrayItemTier.shown,
+          rawKeys: part.shown,
+        ),
+        buildLane(
+          title: context.tr('Hidden'),
+          tier: TrayItemTier.hidden,
+          rawKeys: part.hidden,
+        ),
+        if (s.trayEnableAlwaysHidden)
+          buildLane(
+            title: context.tr('Always Hidden'),
+            tier: TrayItemTier.alwaysHidden,
+            rawKeys: part.alwaysHidden,
+          ),
+        if (neverFiltered.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  '${context.tr('Hidden completely')} (${part.never.length})',
+                  style: KitSettingsType.note(context),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final k in neverFiltered)
+                      buildChip(
+                        k,
+                        TrayItemTier.never,
+                        isOffline:
+                            liveByKey[k] == null && builtinByKey[k] == null,
+                        isNever: true,
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -1933,12 +2272,25 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
         s.collapseAutoSeconds != 15 ||
         s.trayAutoHideByFreq ||
         s.trayAutoHideThreshold != 3 ||
-        !s.trayShowDivider ||
-        !s.trayHighlightHidden ||
+        s.trayShowDivider ||
+        s.trayHighlightHidden ||
         s.trayInlineHoverExpand ||
         !s.trayExpandOnScroll ||
         !s.trayAutoRehideOnOutsideClick ||
-        s.trayCollapseBuiltinStatus;
+        s.trayCollapseBuiltinStatus ||
+        !s.trayEnableAlwaysHidden ||
+        s.trayDragModifier != BarTrayDragModifier.alt ||
+        !s.trayShowAllOnDrag ||
+        !s.trayModClickAlwaysHidden ||
+        !s.trayDoubleClickAlwaysHidden ||
+        s.trayHoverDelayMs != 150 ||
+        s.trayDividerStyle != BarTrayDividerStyle.chevron ||
+        s.trayRehideStrategy != BarTrayRehideStrategy.smart ||
+        s.trayTempShowSeconds != 8 ||
+        s.trayFloatingLocation != BarTrayFloatingLocation.dynamic ||
+        s.trayItemSpacingOffset != 0 ||
+        s.trayHideAppMenusWhenCrowded ||
+        s.traySurfaceAttentionItems;
     const vitalsCatalog = <(String, String)>[
       ('cpu', 'CPU'),
       ('ram', 'Memory'),
@@ -2564,6 +2916,65 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
             ],
             onChanged: (v) => save((s) => s.copyWith(ccGlassContrast: v)),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        context.tr('Open animation'),
+                        style: KitSettingsType.rowLabel(context),
+                      ),
+                    ),
+                    if (s.ccOpenMotion != BarCcOpenMotion.dissolve)
+                      Pressable(
+                        onTap: () => save(
+                          (s) => s.copyWith(
+                            ccOpenMotion: BarCcOpenMotion.dissolve,
+                          ),
+                        ),
+                        scale: 0.96,
+                        child: Text(
+                          context.tr('Reset'),
+                          style: KitSettingsType.caption(
+                            context,
+                            color: KitStyle.of(context).accent(
+                              context.shellTheme,
+                            ),
+                          ).copyWith(fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final motion in BarCcOpenMotion.values)
+                      KitSettingsChip(
+                        label: switch (motion) {
+                          BarCcOpenMotion.dissolve =>
+                            context.tr('Glass dissolve'),
+                          BarCcOpenMotion.softBloom =>
+                            context.tr('Soft bloom'),
+                          BarCcOpenMotion.cascade => context.tr('Cascade'),
+                          BarCcOpenMotion.spring => context.tr('Spring'),
+                          BarCcOpenMotion.instant => context.tr('Instant'),
+                        },
+                        selected: s.ccOpenMotion == motion,
+                        onTap: () => save(
+                          (s) => s.copyWith(ccOpenMotion: motion),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ],
       ),
       _CustomTilesSection(settings: s, save: save),
@@ -2579,12 +2990,25 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                   collapseAutoSeconds: 15,
                   trayAutoHideByFreq: false,
                   trayAutoHideThreshold: 3,
-                  trayShowDivider: true,
-                  trayHighlightHidden: true,
+                  trayShowDivider: false,
+                  trayHighlightHidden: false,
                   trayInlineHoverExpand: false,
                   trayExpandOnScroll: true,
                   trayAutoRehideOnOutsideClick: true,
                   trayCollapseBuiltinStatus: false,
+                  trayEnableAlwaysHidden: true,
+                  trayDragModifier: BarTrayDragModifier.alt,
+                  trayShowAllOnDrag: true,
+                  trayModClickAlwaysHidden: true,
+                  trayDoubleClickAlwaysHidden: true,
+                  trayHoverDelayMs: 150,
+                  trayDividerStyle: BarTrayDividerStyle.chevron,
+                  trayRehideStrategy: BarTrayRehideStrategy.smart,
+                  trayTempShowSeconds: 8,
+                  trayFloatingLocation: BarTrayFloatingLocation.dynamic,
+                  trayItemSpacingOffset: 0,
+                  trayHideAppMenusWhenCrowded: false,
+                  traySurfaceAttentionItems: false,
                 ),
               )
             : null,
@@ -2668,19 +3092,9 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                   spacing: 6,
                   runSpacing: 6,
                   children: <Widget>[
-                    for (final (mode, label) in <(BarTrayFold, String)>[
-                      (BarTrayFold.inline, context.tr('macOS 27 Inline')),
-                      (BarTrayFold.hover, context.tr('Waybar Hover Pill')),
-                      (BarTrayFold.floatingBar, context.tr('Floating Shelf')),
-                      (BarTrayFold.popover, context.tr('Windows Grid')),
-                      (
-                        BarTrayFold.labeledDrawer,
-                        context.tr('KDE Labeled Drawer'),
-                      ),
-                      (BarTrayFold.controlCenter, context.tr('Control Center')),
-                    ])
+                    for (final mode in BarTrayFold.values)
                       KitSettingsChip(
-                        label: label,
+                        label: trayFoldModeLabel(context, mode),
                         selected: s.trayFold == mode,
                         enabled: s.showTray,
                         onTap: () => save((s) => s.copyWith(trayFold: mode)),
@@ -2689,6 +3103,93 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                 ),
               ],
             ),
+          ),
+          KitSettingsSegmentedRow<BarTrayDragModifier>(
+            label: context.tr('Drag modifier'),
+            enabled: s.showTray,
+            value: s.trayDragModifier,
+            onReset: s.trayDragModifier != BarTrayDragModifier.alt
+                ? () => save(
+                    (s) => s.copyWith(trayDragModifier: BarTrayDragModifier.alt),
+                  )
+                : null,
+            options: <KitSegmentOption<BarTrayDragModifier>>[
+              const KitSegmentOption<BarTrayDragModifier>(
+                value: BarTrayDragModifier.alt,
+                label: 'Alt',
+              ),
+              const KitSegmentOption<BarTrayDragModifier>(
+                value: BarTrayDragModifier.shift,
+                label: 'Shift',
+              ),
+              const KitSegmentOption<BarTrayDragModifier>(
+                value: BarTrayDragModifier.superKey,
+                label: 'Super',
+              ),
+              const KitSegmentOption<BarTrayDragModifier>(
+                value: BarTrayDragModifier.ctrl,
+                label: 'Ctrl',
+              ),
+              KitSegmentOption<BarTrayDragModifier>(
+                value: BarTrayDragModifier.none,
+                label: context.tr('Off'),
+              ),
+            ],
+            onChanged: (v) => save((s) => s.copyWith(trayDragModifier: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Reveal all sections while dragging'),
+            enabled: s.showTray,
+            value: s.trayShowAllOnDrag,
+            onChanged: (v) => save((s) => s.copyWith(trayShowAllOnDrag: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Enable Always Hidden section'),
+            enabled: s.showTray,
+            value: s.trayEnableAlwaysHidden,
+            onChanged: (v) =>
+                save((s) => s.copyWith(trayEnableAlwaysHidden: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Modifier-click for Always Hidden'),
+            enabled: s.showTray && s.trayEnableAlwaysHidden,
+            value: s.trayModClickAlwaysHidden,
+            onChanged: (v) =>
+                save((s) => s.copyWith(trayModClickAlwaysHidden: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Double-click for Always Hidden'),
+            enabled: s.showTray && s.trayEnableAlwaysHidden,
+            value: s.trayDoubleClickAlwaysHidden,
+            onChanged: (v) =>
+                save((s) => s.copyWith(trayDoubleClickAlwaysHidden: v)),
+          ),
+          KitSettingsSegmentedRow<BarTrayDividerStyle>(
+            label: context.tr('Divider style'),
+            enabled: s.showTray,
+            value: s.trayDividerStyle,
+            onReset: s.trayDividerStyle != BarTrayDividerStyle.chevron
+                ? () => save(
+                    (s) => s.copyWith(
+                      trayDividerStyle: BarTrayDividerStyle.chevron,
+                    ),
+                  )
+                : null,
+            options: <KitSegmentOption<BarTrayDividerStyle>>[
+              KitSegmentOption<BarTrayDividerStyle>(
+                value: BarTrayDividerStyle.chevron,
+                label: context.tr('Chevron'),
+              ),
+              KitSegmentOption<BarTrayDividerStyle>(
+                value: BarTrayDividerStyle.dot,
+                label: context.tr('Dot'),
+              ),
+              KitSegmentOption<BarTrayDividerStyle>(
+                value: BarTrayDividerStyle.none,
+                label: context.tr('None'),
+              ),
+            ],
+            onChanged: (v) => save((s) => s.copyWith(trayDividerStyle: v)),
           ),
           KitSettingsToggle(
             label: context.tr('Show divider'),
@@ -2709,6 +3210,22 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
             onChanged: (v) =>
                 save((s) => s.copyWith(trayInlineHoverExpand: v)),
           ),
+          KitSettingsSlider(
+            label: context.tr('Hover expand delay'),
+            enabled:
+                s.showTray &&
+                (s.trayFold == BarTrayFold.hover || s.trayInlineHoverExpand),
+            value: s.trayHoverDelayMs.toDouble().clamp(0, 1000),
+            min: 0,
+            max: 1000,
+            step: 50,
+            text: (v) => context.tr('{} ms', v.round()),
+            onReset: s.trayHoverDelayMs != 150
+                ? () => save((s) => s.copyWith(trayHoverDelayMs: 150))
+                : null,
+            onChanged: (v) =>
+                save((s) => s.copyWith(trayHoverDelayMs: v.round())),
+          ),
           KitSettingsToggle(
             label: context.tr('Expand on scroll'),
             value: s.trayExpandOnScroll,
@@ -2721,6 +3238,102 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
             enabled: s.showTray,
             onChanged: (v) =>
                 save((s) => s.copyWith(trayAutoRehideOnOutsideClick: v)),
+          ),
+          KitSettingsSegmentedRow<BarTrayRehideStrategy>(
+            label: context.tr('Auto-rehide strategy'),
+            enabled: s.showTray,
+            value: s.trayRehideStrategy,
+            onReset: s.trayRehideStrategy != BarTrayRehideStrategy.smart
+                ? () => save(
+                    (s) => s.copyWith(
+                      trayRehideStrategy: BarTrayRehideStrategy.smart,
+                    ),
+                  )
+                : null,
+            options: <KitSegmentOption<BarTrayRehideStrategy>>[
+              KitSegmentOption<BarTrayRehideStrategy>(
+                value: BarTrayRehideStrategy.smart,
+                label: context.tr('Smart'),
+              ),
+              KitSegmentOption<BarTrayRehideStrategy>(
+                value: BarTrayRehideStrategy.timed,
+                label: context.tr('Timed'),
+              ),
+              KitSegmentOption<BarTrayRehideStrategy>(
+                value: BarTrayRehideStrategy.focusedApp,
+                label: context.tr('Focus'),
+              ),
+            ],
+            onChanged: (v) => save((s) => s.copyWith(trayRehideStrategy: v)),
+          ),
+          KitSettingsSlider(
+            label: context.tr('Keep opened hidden items visible'),
+            enabled: s.showTray,
+            value: s.trayTempShowSeconds.toDouble().clamp(0, 30),
+            min: 0,
+            max: 30,
+            step: 1,
+            text: (v) =>
+                v.round() == 0 ? context.tr('Off') : context.tr('{} s', v.round()),
+            onReset: s.trayTempShowSeconds != 8
+                ? () => save((s) => s.copyWith(trayTempShowSeconds: 8))
+                : null,
+            onChanged: (v) =>
+                save((s) => s.copyWith(trayTempShowSeconds: v.round())),
+          ),
+          KitSettingsSegmentedRow<BarTrayFloatingLocation>(
+            label: context.tr('Floating shelf location'),
+            enabled: s.showTray && s.trayFold == BarTrayFold.floatingBar,
+            value: s.trayFloatingLocation,
+            onReset: s.trayFloatingLocation != BarTrayFloatingLocation.dynamic
+                ? () => save(
+                    (s) => s.copyWith(
+                      trayFloatingLocation: BarTrayFloatingLocation.dynamic,
+                    ),
+                  )
+                : null,
+            options: <KitSegmentOption<BarTrayFloatingLocation>>[
+              KitSegmentOption<BarTrayFloatingLocation>(
+                value: BarTrayFloatingLocation.dynamic,
+                label: context.tr('Dynamic'),
+              ),
+              KitSegmentOption<BarTrayFloatingLocation>(
+                value: BarTrayFloatingLocation.mousePointer,
+                label: context.tr('Pointer'),
+              ),
+              KitSegmentOption<BarTrayFloatingLocation>(
+                value: BarTrayFloatingLocation.triggerIcon,
+                label: context.tr('Trigger Icon'),
+              ),
+            ],
+            onChanged: (v) => save((s) => s.copyWith(trayFloatingLocation: v)),
+          ),
+          KitSettingsSlider(
+            label: context.tr('Icon spacing offset'),
+            enabled: s.showTray,
+            value: s.trayItemSpacingOffset.clamp(-2.0, 8.0),
+            min: -2,
+            max: 8,
+            step: 1,
+            text: (v) => '${v.round()} px',
+            onReset: s.trayItemSpacingOffset != 0
+                ? () => save((s) => s.copyWith(trayItemSpacingOffset: 0))
+                : null,
+            onChanged: (v) => save((s) => s.copyWith(trayItemSpacingOffset: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Hide app name when expanded'),
+            enabled: s.showTray,
+            value: s.trayHideAppMenusWhenCrowded,
+            onChanged: (v) =>
+                save((s) => s.copyWith(trayHideAppMenusWhenCrowded: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Surface attention-seeking icons'),
+            enabled: s.showTray,
+            value: s.traySurfaceAttentionItems,
+            onChanged: (v) =>
+                save((s) => s.copyWith(traySurfaceAttentionItems: v)),
           ),
           KitSettingsToggle(
             label: context.tr('Include built-in status items in collapse'),
@@ -2808,15 +3421,25 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
               'Toggle live drag-reorder and divider shifting directly on the menu bar.',
             ),
             enabled: s.showTray,
-            trailing: ValueListenableBuilder<bool>(
-              valueListenable: TrayFoldBus.arrangeMode,
-              builder: (context, active, _) => KitSettingsButton(
-                label: active
-                    ? context.tr('Done Arranging')
-                    : context.tr('Arrange Icons'),
-                primary: active,
-                onTap: s.showTray ? TrayFoldBus.toggleArrangeMode : null,
-              ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                KitSettingsButton(
+                  label: context.tr('Search Menu Bar Icons'),
+                  onTap: s.showTray ? TrayFoldBus.openSearch : null,
+                ),
+                const SizedBox(width: 8),
+                ValueListenableBuilder<bool>(
+                  valueListenable: TrayFoldBus.arrangeMode,
+                  builder: (context, active, _) => KitSettingsButton(
+                    label: active
+                        ? context.tr('Done Arranging')
+                        : context.tr('Arrange Icons'),
+                    primary: active,
+                    onTap: s.showTray ? TrayFoldBus.toggleArrangeMode : null,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -3061,6 +3684,14 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                             (
                               BarEmptyClickAction.toggleTrayFold,
                               'Expand / Collapse Tray',
+                            ),
+                            (
+                              BarEmptyClickAction.toggleTrayAlwaysHidden,
+                              'Reveal Always Hidden',
+                            ),
+                            (
+                              BarEmptyClickAction.searchTrayItems,
+                              'Search Menu Bar Icons',
                             ),
                             (BarEmptyClickAction.lockScreen, 'Lock Screen'),
                           ])
