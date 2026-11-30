@@ -368,8 +368,8 @@ Future<void> main() async {
   final collapseSettings = def
       .copyWith(
         trayFold: BarTrayFold.labeledDrawer,
-        trayShowDivider: false,
-        trayHighlightHidden: false,
+        trayShowDivider: true,
+        trayHighlightHidden: true,
         trayInlineHoverExpand: true,
         trayExpandOnScroll: false,
         trayAutoRehideOnOutsideClick: false,
@@ -385,8 +385,8 @@ Future<void> main() async {
   final decodedCollapse = BarSettings.fromJson(_encode(collapseSettings));
   _expect(
     decodedCollapse.trayFold == BarTrayFold.labeledDrawer &&
-        !decodedCollapse.trayShowDivider &&
-        !decodedCollapse.trayHighlightHidden &&
+        decodedCollapse.trayShowDivider &&
+        decodedCollapse.trayHighlightHidden &&
         decodedCollapse.trayInlineHoverExpand &&
         !decodedCollapse.trayExpandOnScroll &&
         !decodedCollapse.trayAutoRehideOnOutsideClick &&

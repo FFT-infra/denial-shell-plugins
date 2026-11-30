@@ -32,10 +32,10 @@ class KitMorph extends MultiChildRenderObjectWidget {
   }) : super(children: <Widget>[home, ?detail]);
 
   static double floatingHomeOpacity(double progress) =>
-      (1 - kitPhase(progress, 0.0, 0.44)).clamp(0.0, 1.0);
+      (1 - kitPhase(progress, 0.0, 0.30)).clamp(0.0, 1.0);
 
   static double floatingDetailOpacity(double progress) =>
-      kitPhase(progress, 0.06, 0.82).clamp(0.0, 1.0);
+      kitPhase(progress, 0.22, 0.74).clamp(0.0, 1.0);
 
   final double progress;
 

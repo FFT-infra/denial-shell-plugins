@@ -152,6 +152,7 @@ TrayPartitionResult partitionCollapsibleItems({
   required Set<String> alwaysHiddenSet,
   required Set<String> neverSet,
   required List<String> customOrder,
+  bool enableAlwaysHidden = true,
   bool autoHideByFreq = false,
   Map<String, int> usageCounts = const <String, int>{},
   int freqThreshold = 3,
@@ -176,7 +177,11 @@ TrayPartitionResult partitionCollapsibleItems({
       continue;
     }
     if (alwaysHiddenSet.contains(key)) {
-      alwaysHidden.add(key);
+      if (enableAlwaysHidden) {
+        alwaysHidden.add(key);
+      } else {
+        hidden.add(key);
+      }
       continue;
     }
     if (hiddenSet.contains(key)) {
@@ -293,7 +298,87 @@ TrayRulesUpdate reorderTrayItem({
   );
 }
 
-/// Shifts the macOS 27 `[hidden] | [shown]` divider by [delta] item slots:
+/// Shifts a boundary between two adjacent ordered buckets ([leftKeys] |
+/// [rightKeys]) by [delta] item slots:
+/// - `delta > 0` moves leading items of [rightKeys] leftwards into [leftTier].
+/// - `delta < 0` moves trailing items of [leftKeys] rightwards into [rightTier].
+TrayRulesUpdate _shiftSectionBoundary({
+  required int delta,
+  required List<String> leftKeys,
+  required List<String> rightKeys,
+  required TrayItemTier leftTier,
+  required TrayItemTier rightTier,
+  required List<String> order,
+  required Set<String> shown,
+  required Set<String> hidden,
+  required Set<String> alwaysHidden,
+  required Set<String> never,
+}) {
+  var nextShown = Set<String>.of(shown);
+  var nextHidden = Set<String>.of(hidden);
+  var nextAlwaysHidden = Set<String>.of(alwaysHidden);
+  var nextNever = Set<String>.of(never);
+  final workingLeft = List<String>.of(leftKeys);
+  final workingRight = List<String>.of(rightKeys);
+
+  var workingOrder = _mergeOrder(
+    <String>[...workingLeft, ...workingRight, ...order],
+    order,
+  );
+
+  void applyMove(String key, TrayItemTier target) {
+    final updated = setTrayItemTier(
+      key: key,
+      tier: target,
+      order: workingOrder,
+      shown: nextShown,
+      hidden: nextHidden,
+      alwaysHidden: nextAlwaysHidden,
+      never: nextNever,
+    );
+    nextShown = Set<String>.of(updated.shown);
+    nextHidden = Set<String>.of(updated.hidden);
+    nextAlwaysHidden = Set<String>.of(updated.alwaysHidden);
+    nextNever = Set<String>.of(updated.never);
+  }
+
+  if (delta > 0) {
+    for (var step = 0; step < delta; step++) {
+      final idx = workingRight.indexWhere(
+        (key) => !trayNonCollapsibleKeys.contains(key),
+      );
+      if (idx < 0) break;
+      final moved = workingRight.removeAt(idx);
+      workingLeft.add(moved);
+      applyMove(moved, leftTier);
+    }
+  } else if (delta < 0) {
+    for (var step = 0; step < -delta; step++) {
+      final idx = workingLeft.lastIndexWhere(
+        (key) => !trayNonCollapsibleKeys.contains(key),
+      );
+      if (idx < 0) break;
+      final moved = workingLeft.removeAt(idx);
+      workingRight.insert(0, moved);
+      applyMove(moved, rightTier);
+    }
+  }
+
+  workingOrder = _mergeOrder(
+    <String>[...workingLeft, ...workingRight, ...workingOrder],
+    <String>[...workingLeft, ...workingRight, ...workingOrder],
+  );
+
+  return TrayRulesUpdate(
+    order: List<String>.unmodifiable(workingOrder),
+    shown: Set<String>.unmodifiable(nextShown),
+    hidden: Set<String>.unmodifiable(nextHidden),
+    alwaysHidden: Set<String>.unmodifiable(nextAlwaysHidden),
+    never: Set<String>.unmodifiable(nextNever),
+  );
+}
+
+/// Shifts the `[hidden] | [shown]` divider by [delta] item slots:
 /// - `delta > 0` moves boundary items from the start of [shownKeys] into
 ///   `hidden` (skipping [trayNonCollapsibleKeys]).
 /// - `delta < 0` moves boundary items from the end of [hiddenKeys] into
@@ -307,72 +392,64 @@ TrayRulesUpdate shiftTrayDivider({
   required Set<String> hidden,
   required Set<String> alwaysHidden,
   required Set<String> never,
+}) => _shiftSectionBoundary(
+  delta: delta,
+  leftKeys: hiddenKeys,
+  rightKeys: shownKeys,
+  leftTier: TrayItemTier.hidden,
+  rightTier: TrayItemTier.shown,
+  order: order,
+  shown: shown,
+  hidden: hidden,
+  alwaysHidden: alwaysHidden,
+  never: never,
+);
+
+/// Shifts the `[alwaysHidden] | [hidden]` divider by [delta] item slots:
+/// - `delta > 0` moves leading items from [hiddenKeys] into `alwaysHidden`.
+/// - `delta < 0` moves trailing items from [alwaysHiddenKeys] into `hidden`.
+TrayRulesUpdate shiftTrayAlwaysHiddenDivider({
+  required int delta,
+  required List<String> alwaysHiddenKeys,
+  required List<String> hiddenKeys,
+  required List<String> order,
+  required Set<String> shown,
+  required Set<String> hidden,
+  required Set<String> alwaysHidden,
+  required Set<String> never,
+}) => _shiftSectionBoundary(
+  delta: delta,
+  leftKeys: alwaysHiddenKeys,
+  rightKeys: hiddenKeys,
+  leftTier: TrayItemTier.alwaysHidden,
+  rightTier: TrayItemTier.hidden,
+  order: order,
+  shown: shown,
+  hidden: hidden,
+  alwaysHidden: alwaysHidden,
+  never: never,
+);
+
+/// Sorts the items currently in [sectionKeys] alphabetically using
+/// [labelForKey] while leaving all other keys in [order] untouched at their
+/// relative slots.
+List<String> sortTraySectionAlphabetically({
+  required List<String> sectionKeys,
+  required List<String> order,
+  required List<String> allKnownKeys,
+  required String Function(String key) labelForKey,
 }) {
-  var nextShown = Set<String>.of(shown);
-  var nextHidden = Set<String>.of(hidden);
-  var nextAlwaysHidden = Set<String>.of(alwaysHidden);
-  var nextNever = Set<String>.of(never);
-  final workingHidden = List<String>.of(hiddenKeys);
-  final workingShown = List<String>.of(shownKeys);
-
-  var workingOrder = _mergeOrder(
-    <String>[...workingHidden, ...workingShown, ...order],
-    order,
-  );
-
-  if (delta > 0) {
-    for (var step = 0; step < delta; step++) {
-      final idx = workingShown.indexWhere(
-        (key) => !trayNonCollapsibleKeys.contains(key),
-      );
-      if (idx < 0) break;
-      final moved = workingShown.removeAt(idx);
-      workingHidden.add(moved);
-      final updated = setTrayItemTier(
-        key: moved,
-        tier: TrayItemTier.hidden,
-        order: workingOrder,
-        shown: nextShown,
-        hidden: nextHidden,
-        alwaysHidden: nextAlwaysHidden,
-        never: nextNever,
-      );
-      nextShown = Set<String>.of(updated.shown);
-      nextHidden = Set<String>.of(updated.hidden);
-      nextAlwaysHidden = Set<String>.of(updated.alwaysHidden);
-      nextNever = Set<String>.of(updated.never);
-    }
-  } else if (delta < 0) {
-    for (var step = 0; step < -delta; step++) {
-      if (workingHidden.isEmpty) break;
-      final moved = workingHidden.removeLast();
-      workingShown.insert(0, moved);
-      final updated = setTrayItemTier(
-        key: moved,
-        tier: TrayItemTier.shown,
-        order: workingOrder,
-        shown: nextShown,
-        hidden: nextHidden,
-        alwaysHidden: nextAlwaysHidden,
-        never: nextNever,
-      );
-      nextShown = Set<String>.of(updated.shown);
-      nextHidden = Set<String>.of(updated.hidden);
-      nextAlwaysHidden = Set<String>.of(updated.alwaysHidden);
-      nextNever = Set<String>.of(updated.never);
-    }
-  }
-
-  workingOrder = _mergeOrder(
-    <String>[...workingHidden, ...workingShown, ...workingOrder],
-    <String>[...workingHidden, ...workingShown, ...workingOrder],
-  );
-
-  return TrayRulesUpdate(
-    order: List<String>.unmodifiable(workingOrder),
-    shown: Set<String>.unmodifiable(nextShown),
-    hidden: Set<String>.unmodifiable(nextHidden),
-    alwaysHidden: Set<String>.unmodifiable(nextAlwaysHidden),
-    never: Set<String>.unmodifiable(nextNever),
-  );
+  final merged = _mergeOrder(<String>[...order, ...allKnownKeys], order);
+  final targetSet = sectionKeys.toSet();
+  if (targetSet.length < 2) return merged;
+  final sorted = List<String>.of(sectionKeys)
+    ..sort((a, b) => labelForKey(a).toLowerCase().compareTo(labelForKey(b).toLowerCase()));
+  var cursor = 0;
+  return List<String>.unmodifiable(<String>[
+    for (final key in merged)
+      if (targetSet.contains(key) && cursor < sorted.length)
+        sorted[cursor++]
+      else
+        key,
+  ]);
 }

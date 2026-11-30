@@ -94,12 +94,13 @@ Future<void> main() async {
         defaults.trayShown.isEmpty &&
         defaults.trayAlwaysHidden.isEmpty &&
         defaults.trayOrder.isEmpty &&
-        defaults.trayShowDivider &&
-        defaults.trayHighlightHidden &&
+        !defaults.trayShowDivider &&
+        !defaults.trayHighlightHidden &&
         !defaults.trayInlineHoverExpand &&
         defaults.trayExpandOnScroll &&
         defaults.trayAutoRehideOnOutsideClick &&
-        !defaults.trayCollapseBuiltinStatus,
+        !defaults.trayCollapseBuiltinStatus &&
+        defaults.ccOpenMotion == BarCcOpenMotion.dissolve,
     'cc / nc / widget / wave-3a / wave-4a defaults',
   );
 
@@ -541,12 +542,13 @@ Future<void> main() async {
             trayShown: const <String>{'status.wifi'},
             trayAlwaysHidden: const <String>{'obs'},
             trayOrder: const <String>['obs', 'nm-applet', 'status.wifi'],
-            trayShowDivider: false,
-            trayHighlightHidden: false,
+            trayShowDivider: true,
+            trayHighlightHidden: true,
             trayInlineHoverExpand: true,
             trayExpandOnScroll: false,
             trayAutoRehideOnOutsideClick: false,
             trayCollapseBuiltinStatus: true,
+            ccOpenMotion: BarCcOpenMotion.softBloom,
             tileSizes: const <String>['cc.wifi:1x1'],
             barTooltipEnabled: false,
             barTooltipDelayMs: 950,
@@ -662,12 +664,13 @@ Future<void> main() async {
           again.trayShown.single == 'status.wifi' &&
           again.trayAlwaysHidden.single == 'obs' &&
           again.trayOrder.join(',') == 'obs,nm-applet,status.wifi' &&
-          !again.trayShowDivider &&
-          !again.trayHighlightHidden &&
+          again.trayShowDivider &&
+          again.trayHighlightHidden &&
           again.trayInlineHoverExpand &&
           !again.trayExpandOnScroll &&
           !again.trayAutoRehideOnOutsideClick &&
           again.trayCollapseBuiltinStatus &&
+          again.ccOpenMotion == BarCcOpenMotion.softBloom &&
           again.tileSizes.single == 'cc.wifi:1x1',
       'tray sections, collapse rules, and tile sizes persist',
     );
@@ -720,12 +723,13 @@ Future<void> main() async {
           imported.trayShown.single == 'status.wifi' &&
           imported.trayAlwaysHidden.single == 'obs' &&
           imported.trayOrder.join(',') == 'obs,nm-applet,status.wifi' &&
-          !imported.trayShowDivider &&
-          !imported.trayHighlightHidden &&
+          imported.trayShowDivider &&
+          imported.trayHighlightHidden &&
           imported.trayInlineHoverExpand &&
           !imported.trayExpandOnScroll &&
           !imported.trayAutoRehideOnOutsideClick &&
-          imported.trayCollapseBuiltinStatus,
+          imported.trayCollapseBuiltinStatus &&
+          imported.ccOpenMotion == BarCcOpenMotion.softBloom,
       'exportBundle / fromBundle round-trips losslessly',
     );
 
@@ -844,6 +848,47 @@ Future<void> main() async {
     _expect(
       (await BarPreferencesStore(file).read()).islandCompactLyrics == true,
       'islandCompactLyrics round-trips true',
+    );
+
+    final customTray = defaults.copyWith(
+      trayEnableAlwaysHidden: false,
+      trayDragModifier: BarTrayDragModifier.superKey,
+      trayShowAllOnDrag: false,
+      trayModClickAlwaysHidden: false,
+      trayDoubleClickAlwaysHidden: false,
+      trayHoverDelayMs: 450,
+      trayDividerStyle: BarTrayDividerStyle.dot,
+      trayRehideStrategy: BarTrayRehideStrategy.focusedApp,
+      trayTempShowSeconds: 14,
+      trayFloatingLocation: BarTrayFloatingLocation.mousePointer,
+      trayItemSpacingOffset: 3,
+      trayHideAppMenusWhenCrowded: true,
+      traySurfaceAttentionItems: true,
+      barEmptyDoubleClickAction: BarEmptyClickAction.toggleTrayAlwaysHidden,
+      barEmptyMiddleClickAction: BarEmptyClickAction.searchTrayItems,
+    );
+    await BarPreferencesStore(file).write(customTray);
+    final rereadTray = await BarPreferencesStore(file).read();
+    _expect(
+      rereadTray.trayEnableAlwaysHidden == false &&
+          rereadTray.trayDragModifier == BarTrayDragModifier.superKey &&
+          rereadTray.trayShowAllOnDrag == false &&
+          rereadTray.trayModClickAlwaysHidden == false &&
+          rereadTray.trayDoubleClickAlwaysHidden == false &&
+          rereadTray.trayHoverDelayMs == 450 &&
+          rereadTray.trayDividerStyle == BarTrayDividerStyle.dot &&
+          rereadTray.trayRehideStrategy == BarTrayRehideStrategy.focusedApp &&
+          rereadTray.trayTempShowSeconds == 14 &&
+          rereadTray.trayFloatingLocation ==
+              BarTrayFloatingLocation.mousePointer &&
+          rereadTray.trayItemSpacingOffset == 3.0 &&
+          rereadTray.trayHideAppMenusWhenCrowded == true &&
+          rereadTray.traySurfaceAttentionItems == true &&
+          rereadTray.barEmptyDoubleClickAction ==
+              BarEmptyClickAction.toggleTrayAlwaysHidden &&
+          rereadTray.barEmptyMiddleClickAction ==
+              BarEmptyClickAction.searchTrayItems,
+      'tray Ice/Thaw customization fields round-trip',
     );
 
     stdout.writeln('All top bar settings tests passed.');

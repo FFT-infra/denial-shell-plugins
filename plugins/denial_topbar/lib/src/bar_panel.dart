@@ -43,6 +43,13 @@ void showBarPanel({
   Color? fill,
   double? radius,
   double barHeight = BarTokens.height,
+  double alignOffset = 0,
+  bool? fadeOnly,
+  Size? beadOverride,
+  bool? cornerOriginOverride,
+  Duration? openDuration,
+  Duration? closeDuration,
+  double settleDrop = 6,
 }) {
   final menu = placement == BarPanelAnchor.dropdown;
   // The control centre is a sheet of round tiles and text, so it grows evenly
@@ -68,19 +75,30 @@ void showBarPanel({
       BarPanelAnchor.clock || BarPanelAnchor.trailing => KitPanelAlign.sceneEnd,
       BarPanelAnchor.sceneCenter => KitPanelAlign.sceneCenter,
     },
-    alignOffset: switch (placement) {
-      BarPanelAnchor.dropdown => BarTokens.menuDropOffsetX,
-      BarPanelAnchor.centred || BarPanelAnchor.sceneCenter => 0,
-      BarPanelAnchor.clock => 8,
-      BarPanelAnchor.trailing => BarTokens.controlCenterInset,
-    },
+    alignOffset:
+        alignOffset +
+        switch (placement) {
+          BarPanelAnchor.dropdown => BarTokens.menuDropOffsetX,
+          BarPanelAnchor.centred || BarPanelAnchor.sceneCenter => 0,
+          BarPanelAnchor.clock => 8,
+          BarPanelAnchor.trailing => BarTokens.controlCenterInset,
+        },
     glass: glass,
     frameless: frameless,
     fill: fill,
-    bead: useBead
-        ? Size.square(math.max(0.94, math.max(bead.width, bead.height)))
-        : null,
-    cornerOrigin: useBead,
+    bead: beadOverride ??
+        (useBead
+            ? Size.square(
+                frameless
+                    ? math.max(0.91, math.min(0.94, bead.width))
+                    : math.max(0.94, math.max(bead.width, bead.height)),
+              )
+            : null),
+    cornerOrigin: cornerOriginOverride ?? useBead,
+    fadeOnly: fadeOnly,
+    openDuration: openDuration,
+    closeDuration: closeDuration,
+    settleDrop: settleDrop,
     builder: builder,
   );
 }

@@ -18,6 +18,7 @@ import 'package:denial_shell_kit/kit_dock_link.dart';
 import 'package:denial_shell_kit/kit_host.dart';
 import 'package:denial_shell_kit/kit_look_motion.dart';
 import 'package:denial_shell_kit/kit_module_runtime.dart';
+import 'package:denial_shell_kit/kit_motion.dart';
 import 'package:denial_shell_kit/kit_springs.dart' show Sprung;
 import 'package:denial_shell_kit/kit_style.dart'
     show
@@ -75,12 +76,14 @@ import 'panels/dialogs.dart';
 import 'panels/notification_center.dart';
 import 'panels/popovers.dart';
 import 'panels/tile_grid.dart';
+import 'panels/tray_search_panel.dart';
 import 'panels/widget_gallery.dart';
 import 'panels/wifi_join_dialog.dart';
 import 'screen_tools.dart';
 import 'system_menu.dart';
 import 'system_menu_icon.dart';
 import 'system_telemetry.dart';
+import 'tray_fold_bar.dart' show canonicalTrayItemKey;
 import 'workspace_overview.dart';
 import 'workspaces.dart';
 
@@ -122,10 +125,18 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     if (kitOpenPanel.value == null) _hover();
   }
 
+  void _onTraySearchSignal() {
+    if (!mounted) return;
+    final settings =
+        ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+    _openTraySearch(settings);
+  }
+
   @override
   void initState() {
     super.initState();
     kitOpenPanel.addListener(_panelChanged);
+    TrayFoldBus.searchSignal.addListener(_onTraySearchSignal);
     registerBarParts(outside: _hostedBarPart);
     registerBarSettingsPages(widget.services);
     registerTopbarModAtoms(_services);
@@ -210,6 +221,10 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
   Timer? _revealTimer;
   Timer? _modTelemetryTimer;
   ProviderSubscription<SystemTelemetryState>? _modTelemetrySub;
+  int? _lastForegroundWindowId;
+  final Map<String, List<DateTime>> _trayAttentionEvents =
+      <String, List<DateTime>>{};
+  Set<String> _lastTrayIds = const <String>{};
 
   void _syncModTelemetry([bool? hasSubscribers]) {
     final active = hasSubscribers ?? kitModTelemetry.hasSubscribers;
@@ -489,14 +504,42 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
         if (KitRequests.take(request)) {
           final settings =
               ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+          if (!settings.trayEnableAlwaysHidden) {
+            KitRequests.send(
+              BarRequests.toggleTrayFold,
+              monitorId: widget.monitorId,
+            );
+            return;
+          }
           final fold = _effectiveTrayFold(settings);
           if ((fold == BarTrayFold.floatingBar ||
                   fold == BarTrayFold.popover ||
                   fold == BarTrayFold.labeledDrawer) &&
               _openPanelId != 'tray') {
+            TrayFoldBus.popupAlwaysHidden.value = true;
             _status?.onTray?.call();
+          } else {
+            TrayFoldBus.toggleAlwaysHidden();
           }
-          TrayFoldBus.toggleAlwaysHidden();
+        }
+      case BarRequests.searchTrayItems:
+        if (KitRequests.take(request)) {
+          final settings =
+              ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+          _openTraySearch(settings);
+        }
+      case BarRequests.toggleTrayAutoRehide:
+        if (KitRequests.take(request)) {
+          unawaited(
+            ref
+                .read(barSettingsProvider.notifier)
+                .save(
+                  (s) => s.copyWith(
+                    trayAutoRehideOnOutsideClick:
+                        !s.trayAutoRehideOnOutsideClick,
+                  ),
+                ),
+          );
         }
       case BarRequests.widgetGallery:
         if (KitRequests.take(request)) {
@@ -708,6 +751,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     _modTelemetrySub = null;
     _requests?.cancel();
     kitOpenPanel.removeListener(_panelChanged);
+    TrayFoldBus.searchSignal.removeListener(_onTraySearchSignal);
     debugCommand.removeListener(_debug);
     kitBarMode.removeListener(_shellChanged);
     kitHosts.removeListener(_shellChanged);
@@ -846,6 +890,16 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
           BarRequests.toggleTrayFold,
           monitorId: widget.monitorId,
         );
+      case BarEmptyClickAction.toggleTrayAlwaysHidden:
+        KitRequests.send(
+          BarRequests.toggleTrayAlwaysHidden,
+          monitorId: widget.monitorId,
+        );
+      case BarEmptyClickAction.searchTrayItems:
+        KitRequests.send(
+          BarRequests.searchTrayItems,
+          monitorId: widget.monitorId,
+        );
       case BarEmptyClickAction.lockScreen:
         unawaited(
           ref.read(sessionPowerProvider.notifier).request(SessionPowerAction.lock),
@@ -892,6 +946,49 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
   Widget build(BuildContext context) {
     final settings =
         ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
+    final fgId = ref.watch(
+      shellControllerProvider.select((s) => s.foregroundWindow?.objectId),
+    );
+    if (_lastForegroundWindowId != null && _lastForegroundWindowId != fgId) {
+      scheduleMicrotask(TrayFoldBus.notifyFocusChanged);
+    }
+    _lastForegroundWindowId = fgId;
+
+    if (settings.traySurfaceAttentionItems && settings.showTray) {
+      final trayIdsList = ref.watch(_services.trayItemIds);
+      final currentSet = trayIdsList.toSet();
+      if (_lastTrayIds.isNotEmpty) {
+        final now = DateTime.now();
+        final cutoff = now.subtract(const Duration(seconds: 6));
+        trayNames.resolve(trayIdsList);
+        final hiddenOrAlways = <String>{
+          ...settings.trayHidden.map(canonicalTrayItemKey),
+          ...settings.trayAlwaysHidden.map(canonicalTrayItemKey),
+        };
+        final changedIds = <String>{
+          ...currentSet.difference(_lastTrayIds),
+          ..._lastTrayIds.difference(currentSet),
+        };
+        for (final id in changedIds) {
+          final key = canonicalTrayItemKey(trayNames.of(id).key);
+          final isHidden =
+              hiddenOrAlways.contains(key) ||
+              (settings.collapseItems && !settings.trayShown.contains(key));
+          if (!isHidden) continue;
+          final list = _trayAttentionEvents.putIfAbsent(key, () => <DateTime>[])
+            ..removeWhere((t) => t.isBefore(cutoff))
+            ..add(now);
+          if (list.length >= 3) {
+            final sec = math.max(6, settings.trayTempShowSeconds);
+            scheduleMicrotask(() => TrayFoldBus.tempShow(key, sec));
+          }
+        }
+      }
+      _lastTrayIds = currentSet;
+    } else {
+      _lastTrayIds = const <String>{};
+      if (_trayAttentionEvents.isNotEmpty) _trayAttentionEvents.clear();
+    }
     if (customBarPartsNeedSync(settings.customBarModules)) {
       final modules = settings.customBarModules;
       scheduleMicrotask(() {
@@ -2136,69 +2233,104 @@ class _AppMenuPart extends ConsumerWidget {
       bar.widget.monitorId,
       watch: true,
     );
+    Widget appWidget;
     if (active == null) {
-      return horizontal
+      appWidget = horizontal
           ? BarTitle(label: 'Denial', ink: ink, bold: bold)
           : const SizedBox.shrink();
-    }
-    final appName = _TopBarSurfaceState._appNameForId(
-      ref.watch(services.applications),
-      active.appId,
-    );
-    final window = active.window;
-    final VoidCallback? onTap = window == null
-        ? null
-        : () => _openMenu(context, ref, window, appName, services, horizontal);
-    final Widget? icon = !horizontal
-        ? services.buildApplicationIcon(context, active.appId)
-        : null;
-    if (horizontal && showIcon) {
-      return KeyedSubtree(
-        key: bar._appKey,
-        child: BarButton(
-          open: bar._openPanelId == 'app',
-          ink: ink,
-          padding: EdgeInsets.symmetric(
-            horizontal: compact ? 6 : BarTokens.itemPadding,
-          ),
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: maxWidth),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                SizedBox.square(
-                  dimension: 15,
-                  child: services.buildApplicationIcon(context, active.appId),
-                ),
-                SizedBox(width: compact ? 4 : 6),
-                Flexible(
-                  child: Text(
-                    appName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: (bold ? BarType.appName : BarType.item).copyWith(
-                      color: ink,
+    } else {
+      final appName = _TopBarSurfaceState._appNameForId(
+        ref.watch(services.applications),
+        active.appId,
+      );
+      final window = active.window;
+      final VoidCallback? onTap = window == null
+          ? null
+          : () => _openMenu(context, ref, window, appName, services, horizontal);
+      final Widget? icon = !horizontal
+          ? services.buildApplicationIcon(context, active.appId)
+          : null;
+      if (horizontal && showIcon) {
+        appWidget = KeyedSubtree(
+          key: bar._appKey,
+          child: BarButton(
+            open: bar._openPanelId == 'app',
+            ink: ink,
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 6 : BarTokens.itemPadding,
+            ),
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxWidth),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  SizedBox.square(
+                    dimension: 15,
+                    child: services.buildApplicationIcon(context, active.appId),
+                  ),
+                  SizedBox(width: compact ? 4 : 6),
+                  Flexible(
+                    child: Text(
+                      appName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: (bold ? BarType.appName : BarType.item).copyWith(
+                        color: ink,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
-      );
+        );
+      } else {
+        appWidget = KeyedSubtree(
+          key: bar._appKey,
+          child: BarTitle(
+            label: appName,
+            ink: ink,
+            bold: bold,
+            icon: icon,
+            maxWidth: horizontal ? maxWidth : null,
+            open: bar._openPanelId == 'app',
+            onTap: onTap,
+          ),
+        );
+      }
     }
-    return KeyedSubtree(
-      key: bar._appKey,
-      child: BarTitle(
-        label: appName,
-        ink: ink,
-        bold: bold,
-        icon: icon,
-        maxWidth: horizontal ? maxWidth : null,
-        open: bar._openPanelId == 'app',
-        onTap: onTap,
-      ),
+    if (!horizontal || !settings.trayHideAppMenusWhenCrowded) {
+      return appWidget;
+    }
+    return ListenableBuilder(
+      listenable: Listenable.merge(<Listenable>[
+        TrayFoldBus.inlineExpanded,
+        TrayFoldBus.draggingActive,
+      ]),
+      child: appWidget,
+      builder: (context, child) {
+        final hideForTray =
+            TrayFoldBus.inlineExpanded.value || TrayFoldBus.draggingActive.value;
+        final d = KitMotion.duration(
+          context,
+          const Duration(milliseconds: 220),
+        );
+        return ClipRect(
+          child: AnimatedAlign(
+            duration: d,
+            curve: KitMotion.outCubic,
+            alignment: Alignment.centerLeft,
+            widthFactor: hideForTray ? 0 : 1,
+            child: AnimatedOpacity(
+              duration: d,
+              curve: KitMotion.out,
+              opacity: hideForTray ? 0 : 1,
+              child: IgnorePointer(ignoring: hideForTray, child: child!),
+            ),
+          ),
+        );
+      },
     );
   }
 

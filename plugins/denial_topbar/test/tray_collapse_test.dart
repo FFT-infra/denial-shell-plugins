@@ -261,5 +261,62 @@ void main() {
     'BarSettings tray helpers partition cleanly',
   );
 
+  // Disabling alwaysHidden falls back cleanly to hidden without dropping rules.
+  final noAlwaysRes = settings
+      .copyWith(trayEnableAlwaysHidden: false)
+      .partitionTrayItems(const <String>['status.wifi', 'nm-applet', 'obs']);
+  _expect(
+    _eq(noAlwaysRes.shown, <String>['status.wifi']) &&
+        _eq(noAlwaysRes.hidden, <String>['obs', 'nm-applet']) &&
+        noAlwaysRes.alwaysHidden.isEmpty,
+    'partitionTrayItems falls back alwaysHidden into hidden when disabled',
+  );
+
+  // shiftTrayAlwaysHiddenDivider moves items across [alwaysHidden | hidden].
+  final ahShiftedRight = shiftTrayAlwaysHiddenDivider(
+    delta: 1,
+    alwaysHiddenKeys: const <String>['obs'],
+    hiddenKeys: const <String>['discord', 'slack'],
+    order: const <String>[],
+    shown: const <String>{},
+    hidden: const <String>{'discord', 'slack'},
+    alwaysHidden: const <String>{'obs'},
+    never: const <String>{},
+  );
+  _expect(
+    ahShiftedRight.alwaysHidden.containsAll(const <String>['obs', 'discord']) &&
+        ahShiftedRight.hidden.contains('slack') &&
+        !ahShiftedRight.hidden.contains('discord'),
+    'shiftTrayAlwaysHiddenDivider(+1) moves leading hidden item to alwaysHidden',
+  );
+  final ahShiftedLeft = shiftTrayAlwaysHiddenDivider(
+    delta: -1,
+    alwaysHiddenKeys: const <String>['obs', 'discord'],
+    hiddenKeys: const <String>['slack'],
+    order: const <String>[],
+    shown: const <String>{},
+    hidden: const <String>{'slack'},
+    alwaysHidden: const <String>{'obs', 'discord'},
+    never: const <String>{},
+  );
+  _expect(
+    ahShiftedLeft.hidden.containsAll(const <String>['discord', 'slack']) &&
+        ahShiftedLeft.alwaysHidden.contains('obs') &&
+        !ahShiftedLeft.alwaysHidden.contains('discord'),
+    'shiftTrayAlwaysHiddenDivider(-1) promotes trailing alwaysHidden item to hidden',
+  );
+
+  // sortTraySectionAlphabetically sorts target section keys while leaving others intact.
+  final sortedOrder = sortTraySectionAlphabetically(
+    sectionKeys: const <String>['zeta', 'alpha', 'mu'],
+    order: const <String>['pinned', 'zeta', 'alpha', 'mu', 'tail'],
+    allKnownKeys: const <String>['pinned', 'zeta', 'alpha', 'mu', 'tail'],
+    labelForKey: (k) => k,
+  );
+  _expect(
+    _eq(sortedOrder, <String>['pinned', 'alpha', 'mu', 'zeta', 'tail']),
+    'sortTraySectionAlphabetically sorts section items in-place',
+  );
+
   stdout.writeln('All tray collapse tests passed.');
 }

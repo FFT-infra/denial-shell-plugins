@@ -119,7 +119,7 @@ abstract final class _I {
 
   /// How far the pill leans towards a pointer at its edge.
   static const double leanX = 6.5;
-  static const double leanY = 5.2;
+  static const double leanY = 8.8;
   static const Duration trackHold = Duration(seconds: 3);
   static const Duration settle = Duration(seconds: 6);
 
@@ -1133,16 +1133,19 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     double slack = 0,
     double? slackX,
     double? slackY,
+    double? slackTop,
+    double? slackBottom,
   }) {
     final rect = _bodyGlobalRect();
     if (rect == null) return false;
     final sx = slackX ?? slack;
-    final sy = slackY ?? slack;
+    final st = slackTop ?? slackY ?? slack;
+    final sb = slackBottom ?? slackY ?? slack;
     return Rect.fromLTRB(
       rect.left - sx,
-      rect.top - sy,
+      rect.top - st,
       rect.right + sx,
-      rect.bottom + sy,
+      rect.bottom + sb,
     ).contains(global);
   }
 
@@ -1150,7 +1153,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     final rect = _bodyGlobalRect();
     if (rect == null || rect.width <= 0 || rect.height <= 0) return null;
     final dx = ((global.dx - rect.left) / rect.width * 2 - 1).clamp(-1.35, 1.35);
-    final dy = ((global.dy - rect.top) / rect.height * 2 - 1).clamp(-1.35, 1.35);
+    final dy = ((global.dy - rect.top) / rect.height * 2 - 1).clamp(-1.15, 1.85);
     return Offset(dx, dy);
   }
 
@@ -1219,12 +1222,24 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
         !widget.settings.islandHoverFade &&
         _dwell == null &&
         widget.settings.islandCursorAbsorb;
-    const slackX = 8.5;
-    const slackY = 18.0;
-    if (absorb && _within(event.position, slackX: slackX, slackY: slackY)) {
+    const slackX = 10.0;
+    const slackTop = 10.0;
+    const slackBottom = 32.0;
+    if (absorb &&
+        _within(
+          event.position,
+          slackX: slackX,
+          slackTop: slackTop,
+          slackBottom: slackBottom,
+        )) {
       _cursor ??= ref.read(denialBridgeProvider).cursorPositions.listen((at) {
         if (!_hovered) return;
-        if (!_within(at, slackX: slackX, slackY: slackY)) {
+        if (!_within(
+          at,
+          slackX: slackX,
+          slackTop: slackTop,
+          slackBottom: slackBottom,
+        )) {
           _left();
           return;
         }
@@ -1236,7 +1251,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
         }
       });
       _absorbRelease?.cancel();
-      _absorbRelease = Timer(const Duration(milliseconds: 420), () {
+      _absorbRelease = Timer(const Duration(milliseconds: 760), () {
         if (mounted && _hovered) _left();
       });
       return;
@@ -1668,11 +1683,16 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
             !waitingFade &&
             settings.islandCursorAbsorb;
         final hover = _hoverFeel.value * (1 - tc);
-        final absorbElongation = absorbActive
-            ? 4.0 * hover.clamp(0.0, 1.2)
+        final hoverClamped = hover.clamp(0.0, 1.2);
+        final absorbElongation = absorbActive ? 6.0 * hoverClamped : 0.0;
+        final absorbDrop = absorbActive && !widget.notch
+            ? 4.0 * hoverClamped
             : 0.0;
         final width = math.max(h, _w.value + 14 * charge + absorbElongation);
-        final height = math.max(h * 0.9, _h.value + 5 * charge);
+        final height = math.max(
+          h * 0.9,
+          _h.value + 5 * charge + absorbDrop,
+        );
         final radius = math.max(0.0, _r.value);
         final shown = _content.value;
         final faceShown = islandFaceShare(shown, tc);
@@ -1707,7 +1727,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
               )
             : Offset.zero;
         final sheenColor = showSheen
-            ? _skin.ink.withValues(alpha: 0.13 * hover.clamp(0.0, 1.0))
+            ? _skin.ink.withValues(alpha: 0.16 * hover.clamp(0.0, 1.0))
             : const Color(0x00000000);
 
         final contentStack = Stack(
@@ -1987,8 +2007,8 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
             child: Transform(
               alignment: Alignment(0, h / height - 1),
               transform: Matrix4.diagonal3Values(
-                1 + 0.05 * hover - 0.03 * press + _pop.value + hudBump.abs() * 0.035,
-                1 + 0.13 * hover - 0.09 * press + _pop.value - hudBump.abs() * 0.025,
+                1 + 0.06 * hover - 0.03 * press + _pop.value + hudBump.abs() * 0.035,
+                1 + 0.16 * hover - 0.09 * press + _pop.value - hudBump.abs() * 0.025,
                 1,
               ),
               child: veil <= 0.001

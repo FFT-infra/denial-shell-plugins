@@ -66,8 +66,14 @@ abstract final class BarTokens {
   static const double itemHoverAlphaLight = 0.09;
   static const double itemHoverAlphaDark = 0.14;
 
-  /// How much stronger than the hover fill a held item's is.
-  static const double itemPressGain = 1.6;
+  /// Active/open popover pill highlight backing (shown only while pressed or
+  /// while the item's menu or popover is open — Wi-Fi, Bluetooth, Volume,
+  /// Control Centre, etc.).
+  static const double itemOpenAlphaLight = 0.16;
+  static const double itemOpenAlphaDark = 0.24;
+
+  /// How much stronger than the active/open fill a pressed item's is.
+  static const double itemPressGain = 1.15;
 
   /// Right row item spacing (`6` px).
   static const double clusterGap = 6;
