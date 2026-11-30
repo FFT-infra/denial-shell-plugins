@@ -78,6 +78,7 @@ import 'panels/widget_gallery.dart';
 import 'panels/wifi_join_dialog.dart';
 import 'screen_tools.dart';
 import 'system_menu.dart';
+import 'system_menu_icon.dart';
 import 'system_telemetry.dart';
 import 'workspace_overview.dart';
 import 'workspaces.dart';
@@ -1065,7 +1066,10 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     final builders = <String, BarPartBuilder>{
       BarPart.system: (part) => BarSystemMenu(
         key: _systemKey,
-        glyph: _DistroGlyph(ink: part.ink),
+        glyph: SystemMenuGlyph(
+          iconId: settings.systemMenuIcon,
+          ink: part.ink,
+        ),
         open: _openPanelId == 'system',
         ink: part.ink,
         horizontal: _horizontal,
@@ -2560,35 +2564,6 @@ class _BarRow extends StatelessWidget {
           _side(trailing, Alignment.centerRight),
         ],
       ),
-    );
-  }
-}
-
-/// The distribution mark in the system-menu slot.
-///
-/// macOS puts the Apple logo there; Denial puts the host's own mark, which is
-/// the Fedora logo on this machine. `/etc/os-release` decides which asset to
-/// use, so a differently-branded image is a one-line change.
-class _DistroGlyph extends StatelessWidget {
-  const _DistroGlyph({
-    required this.ink,
-    this.size = BarTokens.systemMenuGlyph,
-  });
-
-  final Color ink;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return Image.asset(
-      'assets/distro-fedora.png',
-      width: size,
-      height: size,
-      color: ink,
-      filterQuality: FilterQuality.high,
-      package: 'denial_topbar',
-      errorBuilder: (context, error, stack) =>
-          BarGlyph(BarIcons.circleFill, size: size, color: ink),
     );
   }
 }

@@ -3,10 +3,12 @@ import 'dart:io';
 import 'package:denial_shell_kit/kit_store.dart';
 
 import 'bar_zones.dart';
+import 'system_menu_icon_data.dart';
 import 'tray_collapse.dart';
 import 'workspace_names.dart';
 
 export 'bar_zones.dart';
+export 'system_menu_icon_data.dart';
 export 'tray_collapse.dart';
 export 'workspace_names.dart' show WorkspaceLabelStyle, WorkspaceNames;
 
@@ -834,6 +836,7 @@ class BarSettings {
     this.barShowAppIcon = false,
     this.barCompactMode = false,
     this.barStatusScrollActions = true,
+    this.systemMenuIcon = 'auto',
     this.systemMenuShowShellSettings = true,
     this.systemMenuShowWallpaper = false,
     this.systemMenuShowCaffeine = false,
@@ -1122,6 +1125,7 @@ class BarSettings {
   final bool barShowAppIcon;
   final bool barCompactMode;
   final bool barStatusScrollActions;
+  final String systemMenuIcon;
   final bool systemMenuShowShellSettings;
   final bool systemMenuShowWallpaper;
   final bool systemMenuShowCaffeine;
@@ -1791,6 +1795,7 @@ class BarSettings {
     bool? barShowAppIcon,
     bool? barCompactMode,
     bool? barStatusScrollActions,
+    String? systemMenuIcon,
     bool? systemMenuShowShellSettings,
     bool? systemMenuShowWallpaper,
     bool? systemMenuShowCaffeine,
@@ -2099,6 +2104,9 @@ class BarSettings {
       barCompactMode: barCompactMode ?? this.barCompactMode,
       barStatusScrollActions:
           barStatusScrollActions ?? this.barStatusScrollActions,
+      systemMenuIcon: systemMenuIcon == null
+          ? this.systemMenuIcon
+          : sanitizeSystemMenuIcon(systemMenuIcon),
       systemMenuShowShellSettings:
           systemMenuShowShellSettings ?? this.systemMenuShowShellSettings,
       systemMenuShowWallpaper:
@@ -2549,6 +2557,7 @@ class BarSettings {
       barShowAppIcon: flag('barShowAppIcon', false),
       barCompactMode: flag('barCompactMode', false),
       barStatusScrollActions: flag('barStatusScrollActions', true),
+      systemMenuIcon: sanitizeSystemMenuIcon(json['systemMenuIcon']),
       systemMenuShowShellSettings: flag('systemMenuShowShellSettings', true),
       systemMenuShowWallpaper: flag('systemMenuShowWallpaper', false),
       systemMenuShowCaffeine: flag('systemMenuShowCaffeine', false),
@@ -2772,6 +2781,7 @@ class BarSettings {
     json['barShowAppIcon'] = barShowAppIcon;
     json['barCompactMode'] = barCompactMode;
     json['barStatusScrollActions'] = barStatusScrollActions;
+    json['systemMenuIcon'] = systemMenuIcon;
     json['systemMenuShowShellSettings'] = systemMenuShowShellSettings;
     json['systemMenuShowWallpaper'] = systemMenuShowWallpaper;
     json['systemMenuShowCaffeine'] = systemMenuShowCaffeine;

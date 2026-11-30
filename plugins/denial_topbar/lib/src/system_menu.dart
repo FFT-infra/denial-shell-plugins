@@ -3,6 +3,8 @@ import 'dart:io' show Platform;
 
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
+import 'package:denial_flutter_sdk/system_services.dart'
+    show logindServiceProvider;
 import 'package:denial_shell_kit/kit_layer.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:flutter/widgets.dart';
@@ -198,13 +200,22 @@ List<BarMenuEntry> systemMenuEntries(
   VoidCallback? onCaffeine,
   VoidCallback? onShortcuts,
 }) {
-  final settings = ref.read(barSettingsProvider).value ?? BarSettings.defaults;
-  final session = ref.read(sessionPowerProvider);
+  final settings = ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
+  final session = ref.watch(sessionPowerProvider);
+  final logind = ref.watch(logindServiceProvider);
   final power = ref.read(sessionPowerProvider.notifier);
-  final caffeine = ref.read(caffeineProvider);
+  final caffeine = ref.watch(caffeineProvider);
   bool can(SessionPowerAction action) =>
       session.busyAction == null &&
       session.availabilityFor(action).enabled;
+  final canSuspend = can(SessionPowerAction.suspend);
+  final canReboot = can(SessionPowerAction.reboot);
+  final canPowerOff = can(SessionPowerAction.powerOff);
+  final canLock = can(SessionPowerAction.lock);
+  final canLogOut =
+      session.busyAction == null &&
+      (session.availabilityFor(SessionPowerAction.logout).enabled ||
+          logind.currentSnapshot.serviceAvailable);
   final userName =
       (Platform.environment['USER'] ?? Platform.environment['LOGNAME'] ?? '')
           .trim();
@@ -282,52 +293,51 @@ List<BarMenuEntry> systemMenuEntries(
               onSelected: onForceQuitFront,
             ),
     ),
-    const BarMenuSeparator(),
-    BarMenuItem(
-      label: context.tr('Sleep'),
-      enabled: can(SessionPowerAction.suspend),
-      onSelected: () => unawaited(power.request(SessionPowerAction.suspend)),
-    ),
-    BarMenuItem(
-      label: context.tr('Restart…'),
-      enabled: can(SessionPowerAction.reboot),
-      onSelected: () => onConfirm(SessionPowerAction.reboot),
-      alternate: BarMenuItem(
-        label: context.tr('Restart'),
-        enabled: can(SessionPowerAction.reboot),
-        onSelected: () => unawaited(triggerImmediate(SessionPowerAction.reboot)),
+    if (canSuspend || canReboot || canPowerOff) const BarMenuSeparator(),
+    if (canSuspend)
+      BarMenuItem(
+        label: context.tr('Sleep'),
+        onSelected: () => unawaited(power.request(SessionPowerAction.suspend)),
       ),
-    ),
-    BarMenuItem(
-      label: context.tr('Shut Down…'),
-      enabled: can(SessionPowerAction.powerOff),
-      onSelected: () => onConfirm(SessionPowerAction.powerOff),
-      alternate: BarMenuItem(
-        label: context.tr('Shut Down'),
-        enabled: can(SessionPowerAction.powerOff),
-        onSelected: () =>
-            unawaited(triggerImmediate(SessionPowerAction.powerOff)),
+    if (canReboot)
+      BarMenuItem(
+        label: context.tr('Restart…'),
+        onSelected: () => onConfirm(SessionPowerAction.reboot),
+        alternate: BarMenuItem(
+          label: context.tr('Restart'),
+          onSelected: () =>
+              unawaited(triggerImmediate(SessionPowerAction.reboot)),
+        ),
       ),
-    ),
-    const BarMenuSeparator(),
-    BarMenuItem(
-      label: context.tr('Lock Screen'),
-      enabled: can(SessionPowerAction.lock),
-      onSelected: () => unawaited(power.request(SessionPowerAction.lock)),
-    ),
-    BarMenuItem(
-      label: userName.isEmpty
-          ? context.tr('Log Out…')
-          : context.tr('Log Out “{}”…', userName),
-      enabled: can(SessionPowerAction.logout),
-      onSelected: () => onConfirm(SessionPowerAction.logout),
-      alternate: BarMenuItem(
+    if (canPowerOff)
+      BarMenuItem(
+        label: context.tr('Shut Down…'),
+        onSelected: () => onConfirm(SessionPowerAction.powerOff),
+        alternate: BarMenuItem(
+          label: context.tr('Shut Down'),
+          onSelected: () =>
+              unawaited(triggerImmediate(SessionPowerAction.powerOff)),
+        ),
+      ),
+    if (canLock || canLogOut) const BarMenuSeparator(),
+    if (canLock)
+      BarMenuItem(
+        label: context.tr('Lock Screen'),
+        onSelected: () => unawaited(power.request(SessionPowerAction.lock)),
+      ),
+    if (canLogOut)
+      BarMenuItem(
         label: userName.isEmpty
-            ? context.tr('Log Out')
-            : context.tr('Log Out “{}”', userName),
-        enabled: can(SessionPowerAction.logout),
-        onSelected: () => unawaited(triggerImmediate(SessionPowerAction.logout)),
+            ? context.tr('Log Out…')
+            : context.tr('Log Out “{}”…', userName),
+        onSelected: () => onConfirm(SessionPowerAction.logout),
+        alternate: BarMenuItem(
+          label: userName.isEmpty
+              ? context.tr('Log Out')
+              : context.tr('Log Out “{}”', userName),
+          onSelected: () =>
+              unawaited(triggerImmediate(SessionPowerAction.logout)),
+        ),
       ),
-    ),
   ];
 }

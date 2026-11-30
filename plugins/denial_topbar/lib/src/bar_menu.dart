@@ -60,10 +60,10 @@ class BarMenuItem extends BarMenuEntry {
 }
 
 abstract final class _M {
-  static const double rowHeight = 30;
-  static const double radius = 13;
-  static const double inset = 5;
-  static const double rowRadius = 8;
+  static const double rowHeight = 28;
+  static const double radius = 16;
+  static const double inset = 6;
+  static const double rowRadius = 10;
   static const double minWidth = 220;
   static const double maxWidth = 440;
 }
@@ -72,13 +72,19 @@ abstract final class _M {
 void showBarMenu({
   required WidgetRef ref,
   required String panelId,
-  required List<BarMenuEntry> Function(BuildContext context) entries,
+  List<BarMenuEntry> Function(BuildContext context)? entries,
+  List<BarMenuEntry> Function(BuildContext context, WidgetRef ref)?
+      watchEntries,
   GlobalKey? anchor,
   Offset? at,
   bool vertical = false,
   bool fromRight = false,
   bool flushWithoutLeading = false,
 }) {
+  assert(
+    entries != null || watchEntries != null,
+    'showBarMenu requires entries or watchEntries',
+  );
   if (kitOpenPanel.value == panelId) {
     closeKitPanel();
     return;
@@ -93,14 +99,28 @@ void showBarMenu({
     open: KitMotion.menuOpen,
     close: KitMotion.menuExit,
     near: rect.center,
-    builder: (context, close) => _MenuTree(
-      anchor: rect,
-      vertical: vertical,
-      fromRight: fromRight,
-      flushWithoutLeading: flushWithoutLeading,
-      entries: entries(context),
-      close: close,
-    ),
+    builder: (context, close) {
+      if (watchEntries != null) {
+        return Consumer(
+          builder: (context, menuRef, _) => _MenuTree(
+            anchor: rect,
+            vertical: vertical,
+            fromRight: fromRight,
+            flushWithoutLeading: flushWithoutLeading,
+            entries: watchEntries(context, menuRef),
+            close: close,
+          ),
+        );
+      }
+      return _MenuTree(
+        anchor: rect,
+        vertical: vertical,
+        fromRight: fromRight,
+        flushWithoutLeading: flushWithoutLeading,
+        entries: entries!(context),
+        close: close,
+      );
+    },
   );
 }
 
@@ -175,7 +195,9 @@ class _MenuTreeState extends State<_MenuTree> {
 
   List<BarMenuEntry> get _sub {
     final index = _openIndex;
-    if (index == null) return const <BarMenuEntry>[];
+    if (index == null || index < 0 || index >= _root.length) {
+      return const <BarMenuEntry>[];
+    }
     final entry = _root[index];
     final submenu = entry is BarMenuItem ? entry.submenu : null;
     return submenu?.map(_resolve).toList(growable: false) ??
@@ -464,9 +486,9 @@ class _MenuCard extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       child: KitCard(
         radius: _M.radius,
-        tier: KitTier.menu,
-        elevation: 0.7,
-        fill: theme.panelColor(theme.colors.surfaceContainer),
+        tier: KitTier.popover,
+        elevation: 0.9,
+        minOpacity: theme.brightness == Brightness.dark ? 0.56 : 0.68,
         child: MouseRegion(
           onExit: (_) => onHover(openIndex),
           child: IntrinsicWidth(

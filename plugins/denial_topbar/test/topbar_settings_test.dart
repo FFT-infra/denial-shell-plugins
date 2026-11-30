@@ -745,6 +745,7 @@ Future<void> main() async {
     // Bar gestures, system menu, status scroll, and About dialog persistence + clamping.
     _expect(
       defaults.barStatusScrollActions &&
+          defaults.systemMenuIcon == 'auto' &&
           defaults.systemMenuShowShellSettings &&
           !defaults.systemMenuShowWallpaper &&
           !defaults.systemMenuShowCaffeine &&
@@ -761,6 +762,7 @@ Future<void> main() async {
     );
     final customized = defaults.copyWith(
       barStatusScrollActions: false,
+      systemMenuIcon: 'apple',
       systemMenuShowShellSettings: false,
       systemMenuShowWallpaper: true,
       systemMenuShowCaffeine: true,
@@ -776,6 +778,9 @@ Future<void> main() async {
     );
     _expect(
       !customized.barStatusScrollActions &&
+          customized.systemMenuIcon == 'apple' &&
+          defaults.copyWith(systemMenuIcon: 'invalid-icon').systemMenuIcon ==
+              'auto' &&
           !customized.systemMenuShowShellSettings &&
           customized.systemMenuShowWallpaper &&
           customized.systemMenuShowCaffeine &&
@@ -793,6 +798,7 @@ Future<void> main() async {
     final rereadCustom = await BarPreferencesStore(file).read();
     _expect(
       !rereadCustom.barStatusScrollActions &&
+          rereadCustom.systemMenuIcon == 'apple' &&
           !rereadCustom.systemMenuShowShellSettings &&
           rereadCustom.systemMenuShowWallpaper &&
           rereadCustom.systemMenuShowCaffeine &&
