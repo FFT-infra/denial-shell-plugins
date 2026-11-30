@@ -30,6 +30,7 @@ class BarGroundLayer extends StatelessWidget {
     required this.borderRadius,
     required this.backdrop,
     required this.child,
+    this.stripSample,
     this.edges,
     this.fill,
     this.concaveEdge = false,
@@ -40,8 +41,11 @@ class BarGroundLayer extends StatelessWidget {
   final BarSettings settings;
   final BorderRadius borderRadius;
 
-  /// Dominant wallpaper colour, used to pick the plate and the ink.
+  /// Dominant wallpaper colour fallback when [stripSample] is unavailable.
   final Color backdrop;
+
+  /// Actual sampled edge strip of the active wallpaper behind the bar.
+  final KitBarBackdropSample? stripSample;
 
   /// Cuts the plate's two sides into points instead of rounding its corners.
   final BarSegmentEdges? edges;
@@ -93,19 +97,60 @@ class BarGroundLayer extends StatelessWidget {
 
   /// The ink the type is drawn in.
   ///
-  /// macOS flips black/white against what sits under the bar, so this reads
-  /// the backdrop when there is no veil and the veil's own lightness when
-  /// there is one.
+  /// Matches macOS SkyLight: when `inkMode == BarInkMode.auto`, uses the
+  /// sampled edge strip of the wallpaper (preferring crisp white across dark,
+  /// mid-tone, and busy strips) and alpha-composites any translucent bar plate
+  /// over that strip before deciding white vs black ink.
   static Color inkFor(
     Color backdrop,
     BarSettings settings,
     ShellThemeData theme, {
     KitShellArchetype? archetype,
-  }) => inkOn(
-    settings.ground == BarGround.none
-        ? backdrop
-        : baseFor(backdrop, settings, theme, archetype: archetype),
-  );
+    KitBarBackdropSample? stripSample,
+    KitStyle? style,
+  }) {
+    if (settings.inkMode == BarInkMode.light) return const Color(0xffffffff);
+    if (settings.inkMode == BarInkMode.dark) return const Color(0xff000000);
+    final wallSample = (stripSample != null && stripSample.valid)
+        ? stripSample
+        : KitBarBackdrop.sampleColor(
+            red: backdrop.r * 255,
+            green: backdrop.g * 255,
+            blue: backdrop.b * 255,
+          );
+    if (settings.ground == BarGround.none) {
+      return KitBarBackdrop.macStyleForSample(wallSample).useLightForeground
+          ? const Color(0xffffffff)
+          : const Color(0xff000000);
+    }
+    final plateBase = baseFor(
+      backdrop,
+      settings,
+      theme,
+      archetype: archetype,
+    );
+    final double plateAlpha;
+    if (settings.ground == BarGround.glass &&
+        style?.surfaceMode == KitSurfaceMode.solid) {
+      plateAlpha = 1.0;
+    } else if (settings.ground == BarGround.glass &&
+        style?.surfaceMode == KitSurfaceMode.liquidGlass &&
+        kitGlassPreset.value != KitGlassPreset.system) {
+      plateAlpha = KitGlass.liquidGlassOpacity(theme, tier: KitTier.card);
+    } else {
+      plateAlpha = settings.groundOpacity;
+    }
+    final composed = KitBarBackdrop.compositeOverSample(
+      overlayRed: plateBase.r * 255,
+      overlayGreen: plateBase.g * 255,
+      overlayBlue: plateBase.b * 255,
+      overlayAlpha: plateAlpha,
+      under: wallSample,
+    );
+    return KitBarBackdrop.macStyleForSample(composed).useLightForeground
+        ? const Color(0xffffffff)
+        : const Color(0xff000000);
+  }
 
   Widget _wrapGlass(
     BuildContext context, {
@@ -145,15 +190,22 @@ class BarGroundLayer extends StatelessWidget {
   Widget build(BuildContext context) {
     final ground = settings.ground;
     if (ground == BarGround.none) {
-      final backdropStyle = KitBarBackdrop.styleForSample(
-        KitBarBackdrop.sampleColor(
-          red: backdrop.r * 255,
-          green: backdrop.g * 255,
-          blue: backdrop.b * 255,
-        ),
-      );
+      final rawStrip = stripSample;
+      final sample = (rawStrip != null && rawStrip.valid)
+          ? rawStrip
+          : KitBarBackdrop.sampleColor(
+              red: backdrop.r * 255,
+              green: backdrop.g * 255,
+              blue: backdrop.b * 255,
+            );
+      final backdropStyle = KitBarBackdrop.macStyleForSample(sample);
       if (!backdropStyle.gradientVisible) return child;
-      final topColor = Color(backdropStyle.gradientArgb);
+      final useLight = switch (settings.inkMode) {
+        BarInkMode.light => true,
+        BarInkMode.dark => false,
+        BarInkMode.auto => backdropStyle.useLightForeground,
+      };
+      final topColor = Color(useLight ? 0x3d000000 : 0x4dffffff);
       return DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(

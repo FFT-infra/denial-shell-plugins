@@ -56,6 +56,7 @@ import 'bar_settings.dart';
 import 'bar_status.dart';
 import 'bar_tokens.dart';
 import 'bar_type.dart';
+import 'bar_wallpaper_strip.dart';
 import 'caffeine.dart';
 import 'clock_label.dart';
 import 'mod_atoms.dart';
@@ -148,6 +149,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     kitDock.addListener(_shellChanged);
     kitDockAwaited.addListener(_shellChanged);
     kitShellScale.addListener(_shellChanged);
+    BarWallpaperStripCache.addListener(_wallpaperStripChanged);
     if (kitDockAwaited.value) {
       Timer(const Duration(seconds: 3), () => kitDockAwaited.value = false);
     }
@@ -170,6 +172,11 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     if (!mounted) return;
     setState(() {});
     _syncReservation();
+  }
+
+  void _wallpaperStripChanged() {
+    if (!mounted) return;
+    setState(() {});
   }
 
   bool _reserveQueued = false;
@@ -708,6 +715,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     kitDock.removeListener(_shellChanged);
     kitDockAwaited.removeListener(_shellChanged);
     kitShellScale.removeListener(_shellChanged);
+    BarWallpaperStripCache.removeListener(_wallpaperStripChanged);
     _islandReserved.dispose();
     _islandToggleSignal.dispose();
     super.dispose();
@@ -907,12 +915,31 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     final margin = _marginOf(settings);
     final bodyHeight = math.max(BarTokens.height, thickness - margin * 2);
     final wallpaper = ref.watch(wallpaperAccentProvider).color;
+    final outputName = widget.environment.output.name;
+    final wallAssignment = ref.watch(
+      wallpaperControllerProvider.select((s) => s.assignment),
+    );
+    final screenSize = MediaQuery.sizeOf(context);
+    final aspectRatio = screenSize.height > 0
+        ? screenSize.width / screenSize.height
+        : 1.5;
+    final stripSample = BarWallpaperStripCache.sampleFor(
+      resource: wallAssignment.forOutput(outputName),
+      alignment: wallAssignment.alignmentForOutput(outputName),
+      darkness: wallAssignment.outputDarknessOverrides[outputName] ??
+          wallAssignment.allDarkness,
+      zoom: wallAssignment.zoomForOutput(outputName),
+      side: _side,
+      aspectRatio: aspectRatio,
+    );
     final style = KitStyle.of(context);
     final ink = BarGroundLayer.inkFor(
       wallpaper,
       settings,
       theme,
       archetype: style.archetype,
+      stripSample: stripSample,
+      style: style,
     );
     final zones = settings.zones;
     // A bar that draws only its island has one whatever the layout says.
@@ -1569,6 +1596,20 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
           );
 
     Widget hosted = BarHost(builders: builders, child: content);
+    if (settings.ground == BarGround.none && ink == const Color(0xffffffff)) {
+      hosted = DefaultTextStyle.merge(
+        style: const TextStyle(
+          shadows: <Shadow>[
+            Shadow(
+              color: Color(0x52000000),
+              blurRadius: 3.5,
+              offset: Offset(0, 0.75),
+            ),
+          ],
+        ),
+        child: hosted,
+      );
+    }
     if (settings.textScale != 1) {
       hosted = MediaQuery(
         data: MediaQuery.of(
@@ -1599,6 +1640,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
             settings: settings,
             borderRadius: radius,
             backdrop: wallpaper,
+            stripSample: stripSample,
             edges: ends,
             concaveEdge: settings.concaveEdge && attached,
             side: _side,
@@ -1616,7 +1658,9 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     // Top feather wash: with no veil the type can land on a busy
     // wallpaper, so a short gradient sits under the strip.
     final feather = BarFeather(
-      tint: BarGroundLayer.plateFor(wallpaper),
+      tint: ink == const Color(0xffffffff)
+          ? const Color(BarTokens.plateDark)
+          : const Color(BarTokens.plateLight),
       height: bodyHeight,
       visible: settings.ground == BarGround.none && _horizontal,
       side: _side,

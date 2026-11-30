@@ -1233,15 +1233,14 @@ class DockStackViewState extends State<DockStackView>
       left: left,
       top: top,
       width: width,
-      child: Opacity(
-        opacity: _panelProgress.clamp(0.0, 1.0),
-        child: SizedBox(
-          height: 30,
-          child: GlassCard(
-            tier: KitTier.popover,
-            minOpacity: 0.78,
-            radius: 15,
-            child: Padding(
+      child: SizedBox(
+        height: 30,
+        child: GlassCard(
+          tier: KitTier.popover,
+          minOpacity: 0.78,
+          radius: 15,
+          fade: AlwaysStoppedAnimation<double>(_panelProgress.clamp(0.0, 1.0)),
+          child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Row(
                 children: [
@@ -1278,7 +1277,6 @@ class DockStackViewState extends State<DockStackView>
             ),
           ),
         ),
-      ),
     );
   }
 
@@ -1421,21 +1419,18 @@ class DockStackViewState extends State<DockStackView>
     );
 
     final Widget body;
-    if (blurEnabled) {
+    if (blurEnabled && alpha > 0.02) {
       final filter = KitGlass.filterFor(
         theme,
-        sigma: 18,
-        saturation: 1.25,
+        sigma: 18 * alpha,
+        saturation: 1.0 + 0.25 * alpha,
         cornerRadius: radius,
       );
-      Widget backdrop = BackdropFilter(
+      final Widget backdrop = BackdropFilter(
         filterConfig: filter,
         blendMode: ui.BlendMode.srcOver,
         child: const SizedBox.expand(),
       );
-      if (alpha < 0.999) {
-        backdrop = Opacity(opacity: alpha, child: backdrop);
-      }
       body = ClipPath(
         clipper: _CalloutSurfaceClipper(
           radius: radius,
@@ -2135,21 +2130,18 @@ class _StackRowTile extends StatelessWidget {
       foreground = Opacity(opacity: alpha, child: foreground);
     }
     final Widget surface;
-    if (blurEnabled) {
+    if (blurEnabled && alpha > 0.02) {
       final filter = KitGlass.filterFor(
         theme,
-        sigma: 13,
-        saturation: 1.25,
+        sigma: 13 * alpha,
+        saturation: 1.0 + 0.25 * alpha,
         cornerRadius: radiusScalar,
       );
-      Widget backdrop = BackdropFilter(
+      final Widget backdrop = BackdropFilter(
         filterConfig: filter,
         blendMode: ui.BlendMode.srcOver,
         child: const SizedBox.expand(),
       );
-      if (alpha < 0.999) {
-        backdrop = Opacity(opacity: alpha, child: backdrop);
-      }
       surface = ClipRRect(
         borderRadius: borderRadius,
         child: Stack(

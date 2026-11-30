@@ -119,7 +119,7 @@ abstract final class _I {
 
   /// How far the pill leans towards a pointer at its edge.
   static const double leanX = 6.5;
-  static const double leanY = 2.8;
+  static const double leanY = 5.2;
   static const Duration trackHold = Duration(seconds: 3);
   static const Duration settle = Duration(seconds: 6);
 
@@ -1119,13 +1119,39 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
   // ── Pointer ──────────────────────────────────────────────────────────────
 
   /// Whether a point on the screen is on the island's body.
-  bool _within(Offset global, {double slack = 0}) {
+  Rect? _bodyGlobalRect() {
     final box = _bodyKey.currentContext?.findRenderObject();
-    if (box is! RenderBox || !box.hasSize) return false;
+    if (box is! RenderBox || !box.hasSize) return null;
     return MatrixUtils.transformRect(
       box.getTransformTo(null),
       Offset.zero & box.size,
-    ).inflate(slack).contains(global);
+    );
+  }
+
+  bool _within(
+    Offset global, {
+    double slack = 0,
+    double? slackX,
+    double? slackY,
+  }) {
+    final rect = _bodyGlobalRect();
+    if (rect == null) return false;
+    final sx = slackX ?? slack;
+    final sy = slackY ?? slack;
+    return Rect.fromLTRB(
+      rect.left - sx,
+      rect.top - sy,
+      rect.right + sx,
+      rect.bottom + sy,
+    ).contains(global);
+  }
+
+  Offset? _pullFromGlobal(Offset global) {
+    final rect = _bodyGlobalRect();
+    if (rect == null || rect.width <= 0 || rect.height <= 0) return null;
+    final dx = ((global.dx - rect.left) / rect.width * 2 - 1).clamp(-1.35, 1.35);
+    final dy = ((global.dy - rect.top) / rect.height * 2 - 1).clamp(-1.35, 1.35);
+    return Offset(dx, dy);
   }
 
   void _enter(PointerEnterEvent event) {
@@ -1146,11 +1172,12 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
       final dx = (event.localPosition.dx / w * 2 - 1).clamp(-1.0, 1.0);
       final dy = (event.localPosition.dy / h * 2 - 1).clamp(-1.0, 1.0);
       _pull = Offset(dx, dy);
-      if (settings.islandCursorAbsorb && KitStyle.of(context).liquid) {
-        _pullX.velocity += dx * 12;
-        _pullY.velocity += dy * 6;
-        _pop.velocity += 0.95;
-        _w.velocity += 55;
+      if (settings.islandCursorAbsorb) {
+        final liquidBoost = KitStyle.of(context).liquid ? 1.0 : 0.72;
+        _pullX.velocity += dx * 12 * liquidBoost;
+        _pullY.velocity += dy * 10 * liquidBoost;
+        _pop.velocity += 0.85 * liquidBoost;
+        _w.velocity += 48 * liquidBoost;
         _kick(_shape);
       }
       _aimPull();
@@ -1182,11 +1209,9 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     // the compositor ends the shell's pointer there without the pointer
     // having moved. It has left only once it is somewhere else.
     if (_yields && _within(event.position)) return;
-    // Cursor absorption: require a tiny extra bit of travel (~5 px) beyond
-    // the pill edge before releasing the absorbed state — without mutating
-    // hit-region Padding or shifting layout. Keep pointer release immediate
-    // whenever hover-fade or a fade wait is active so an invisible cursor is
-    // never trapped.
+    // Cursor absorption: hold magnetic tension past the pill edge (especially
+    // vertically, where the 27 px pill is thin) while live-tracking pointer
+    // pull, then snap free immediately once the pointer crosses the threshold.
     final absorb =
         !_engine.expanded &&
         !_yields &&
@@ -1194,12 +1219,24 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
         !widget.settings.islandHoverFade &&
         _dwell == null &&
         widget.settings.islandCursorAbsorb;
-    if (absorb && _within(event.position, slack: 5.5)) {
+    const slackX = 8.5;
+    const slackY = 18.0;
+    if (absorb && _within(event.position, slackX: slackX, slackY: slackY)) {
       _cursor ??= ref.read(denialBridgeProvider).cursorPositions.listen((at) {
-        if (_hovered && !_within(at, slack: 5.5)) _left();
+        if (!_hovered) return;
+        if (!_within(at, slackX: slackX, slackY: slackY)) {
+          _left();
+          return;
+        }
+        final pulled = _pullFromGlobal(at);
+        if (pulled != null && (pulled - _pull).distance >= 0.015) {
+          _pull = pulled;
+          _aimPull();
+          _kick(_feel);
+        }
       });
       _absorbRelease?.cancel();
-      _absorbRelease = Timer(const Duration(milliseconds: 240), () {
+      _absorbRelease = Timer(const Duration(milliseconds: 420), () {
         if (mounted && _hovered) _left();
       });
       return;
@@ -1216,11 +1253,12 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     _pull = Offset.zero;
     if (!widget.settings.islandHoverFade &&
         widget.settings.islandCursorAbsorb &&
-        !_engine.expanded &&
-        KitStyle.of(context).liquid) {
-      // Elastic release rebound as the cursor emerges from the pill.
-      _pullX.velocity -= lastPull.dx * 14;
-      _pop.velocity -= 0.7;
+        !_engine.expanded) {
+      // Elastic release rebound as the cursor breaks free from the pill.
+      final liquidBoost = KitStyle.of(context).liquid ? 1.0 : 0.78;
+      _pullX.velocity -= lastPull.dx * 14 * liquidBoost;
+      _pullY.velocity -= lastPull.dy * 12 * liquidBoost;
+      _pop.velocity -= 0.7 * liquidBoost;
       _aimPull();
       _kick(_feel);
     }
@@ -1757,7 +1795,6 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
             absorbActive &&
             _hovered &&
             !_pressed &&
-            _absorbRelease == null &&
             !overWorkspaces;
         final body = ShellInputRegion(
           debugLabel: 'denial_topbar.island',
@@ -1951,7 +1988,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
               alignment: Alignment(0, h / height - 1),
               transform: Matrix4.diagonal3Values(
                 1 + 0.05 * hover - 0.03 * press + _pop.value + hudBump.abs() * 0.035,
-                1 + 0.09 * hover - 0.09 * press + _pop.value - hudBump.abs() * 0.025,
+                1 + 0.13 * hover - 0.09 * press + _pop.value - hudBump.abs() * 0.025,
                 1,
               ),
               child: veil <= 0.001
