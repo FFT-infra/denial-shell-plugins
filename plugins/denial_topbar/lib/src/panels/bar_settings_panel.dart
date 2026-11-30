@@ -41,6 +41,7 @@ import '../island/island.dart'
         setIslandHomeActions;
 import '../island/island_options.dart';
 import '../l10n.dart';
+import '../system_menu_icon.dart';
 import '../tray_names.dart';
 import 'look_page.dart';
 import 'mac_kit.dart' show macBlue, macOrange, macPurple;
@@ -2714,6 +2715,53 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
           'Optional shortcut rows inside the top-left System Menu.',
         ),
         children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        context.tr('System Menu icon'),
+                        style: KitSettingsType.rowLabel(context),
+                      ),
+                    ),
+                    if (s.systemMenuIcon != 'auto')
+                      Pressable(
+                        onTap: () =>
+                            save((s) => s.copyWith(systemMenuIcon: 'auto')),
+                        scale: 0.96,
+                        child: Text(
+                          context.tr('Reset'),
+                          style: KitSettingsType.caption(
+                            context,
+                            color: KitStyle.of(context).accent(
+                              context.shellTheme,
+                            ),
+                          ).copyWith(fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final item in systemMenuIconCatalog)
+                      _SystemIconChoiceChip(
+                        meta: item,
+                        selected: s.systemMenuIcon == item.id,
+                        onTap: () =>
+                            save((s) => s.copyWith(systemMenuIcon: item.id)),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
           KitSettingsToggle(
             label: context.tr('Show Shell Settings…'),
             value: s.systemMenuShowShellSettings,
@@ -4098,6 +4146,64 @@ class _AboutImagePickerRowState extends State<_AboutImagePickerRow> {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SystemIconChoiceChip extends StatelessWidget {
+  const _SystemIconChoiceChip({
+    required this.meta,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final SystemMenuIconMeta meta;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final accent = style.accent(theme);
+    final fg = selected ? style.onAccent(theme) : theme.colors.textPrimary;
+    final dark = theme.brightness == Brightness.dark;
+    final shape = BorderRadius.circular(style.corner(8));
+    return Pressable(
+      onTap: onTap,
+      scale: 0.96,
+      wash: true,
+      darken: selected,
+      shape: shape,
+      child: Container(
+        height: 28,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: selected
+              ? accent
+              : theme.colors.textPrimary.withValues(
+                  alpha: dark ? 0.08 : 0.05,
+                ),
+          borderRadius: shape,
+          border: Border.all(
+            color: selected
+                ? accent
+                : theme.colors.textPrimary.withValues(alpha: 0.12),
+            width: 0.8,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            SystemMenuGlyph(iconId: meta.id, size: 14, ink: fg),
+            const SizedBox(width: 6),
+            Text(
+              context.tr(meta.label),
+              style: KitSettingsType.button(context, color: fg),
+            ),
+          ],
+        ),
       ),
     );
   }
