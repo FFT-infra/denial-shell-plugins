@@ -259,6 +259,33 @@ abstract final class DockExtras {
     return _run(openFallback(target));
   }
 
+  /// Command that opens [target] in a specific desktop application [appId].
+  static List<String> openWithAppCommand(String appId, String target) {
+    final trimmed = appId.trim();
+    final desktopId = trimmed.endsWith('.desktop')
+        ? trimmed
+        : '$trimmed.desktop';
+    return <String>['gtk-launch', desktopId, target];
+  }
+
+  /// Opens [target] in the specific application [appId] (used by Dock
+  /// Drag-to-Open), falling back to [openPath] if `gtk-launch` fails.
+  static Future<bool> openPathWithApp(String target, String appId) async {
+    final cleanedTarget = target.trim();
+    if (cleanedTarget.isEmpty) return false;
+    final cleanedApp = appId.trim();
+    if (cleanedApp.isNotEmpty) {
+      if (await _run(openWithAppCommand(cleanedApp, cleanedTarget))) {
+        return true;
+      }
+      if (!cleanedApp.endsWith('.desktop') &&
+          await _run(<String>['gtk-launch', cleanedApp, cleanedTarget])) {
+        return true;
+      }
+    }
+    return openPath(cleanedTarget);
+  }
+
   /// The freedesktop call that opens a folder with one file selected, which
   /// Nautilus, Dolphin and Thunar export on the session bus.
   static List<String> revealCommand(String path) => [
@@ -310,18 +337,12 @@ abstract final class DockExtras {
   ];
 
   static Future<bool> _run(List<String> command) async {
-    try {
-      final process = await Process.start(
-        command.first,
-        command.sublist(1),
-        environment: openerEnvironment(),
-        mode: ProcessStartMode.detached,
-      );
-      // A detached child reports its pid immediately; a missing binary throws.
-      return process.pid > 0;
-    } on ProcessException {
-      return false;
-    }
+    if (command.isEmpty) return false;
+    return spawnDetachedFireAndForget(
+      command.first,
+      command.sublist(1),
+      environment: openerEnvironment(),
+    );
   }
 
   /// Moves [path] to the trash through `gio`, which writes the freedesktop
@@ -371,5 +392,170 @@ abstract final class DockExtras {
         : path;
     final index = trimmed.lastIndexOf('/');
     return index < 0 ? trimmed : trimmed.substring(index + 1);
+  }
+
+  /// Standard user folder presets (Downloads, Documents, Pictures, Desktop,
+  /// Home) for quick pinning from Dock settings.
+  static List<({String id, String path, String en, String zh})> presetFolders({
+    Map<String, String>? env,
+    bool existingOnly = true,
+  }) {
+    final environment = env ?? Platform.environment;
+    final home = environment['HOME'];
+    if (home == null || !home.startsWith('/')) return const [];
+    final normalizedHome = home.length > 1 && home.endsWith('/')
+        ? home.substring(0, home.length - 1)
+        : home;
+    final candidates = <({String id, String path, String en, String zh})>[
+      (
+        id: 'downloads',
+        path: '$normalizedHome/Downloads',
+        en: 'Downloads',
+        zh: '下载',
+      ),
+      (
+        id: 'documents',
+        path: '$normalizedHome/Documents',
+        en: 'Documents',
+        zh: '文档',
+      ),
+      (
+        id: 'pictures',
+        path: '$normalizedHome/Pictures',
+        en: 'Pictures',
+        zh: '图片',
+      ),
+      (
+        id: 'desktop',
+        path: '$normalizedHome/Desktop',
+        en: 'Desktop',
+        zh: '桌面',
+      ),
+      (id: 'home', path: normalizedHome, en: 'Home', zh: '主目录'),
+    ];
+    if (!existingOnly) return candidates;
+    return [
+      for (final preset in candidates)
+        if (Directory(preset.path).existsSync()) preset,
+    ];
+  }
+
+  static final RegExp _safeProcName = RegExp(r'^[A-Za-z0-9._+-]+$');
+  static const Set<String> _ignoredSegments = <String>{
+    'org',
+    'com',
+    'net',
+    'io',
+    'dev',
+    'app',
+    'desktop',
+    'local',
+    'env',
+    'sh',
+    'bash',
+    'zsh',
+    'flatpak',
+    'denial',
+    'deniald',
+  };
+
+  /// Safe process-name candidates derived from [appId], [launchId], and an
+  /// optional [execProgram] binary path/name for Force Quit.
+  static List<String> forceQuitCandidates({
+    required String appId,
+    String? launchId,
+    String? execProgram,
+  }) {
+    final out = <String>[];
+    void addCandidate(String raw) {
+      var text = raw.trim();
+      final colon = text.indexOf(':');
+      if (colon >= 0) text = text.substring(colon + 1);
+      final slash = text.lastIndexOf('/');
+      if (slash >= 0) text = text.substring(slash + 1);
+      text = text.replaceFirst(RegExp(r'\.desktop$', caseSensitive: false), '');
+      if (text.isEmpty) return;
+      for (final variant in <String>[
+        text,
+        text.toLowerCase(),
+        if (text.contains('.')) text.split('.').last,
+        if (text.contains('.')) text.split('.').last.toLowerCase(),
+      ]) {
+        if (variant.length < 2) continue;
+        if (_ignoredSegments.contains(variant.toLowerCase())) continue;
+        if (!_safeProcName.hasMatch(variant)) continue;
+        if (!out.contains(variant)) out.add(variant);
+      }
+    }
+
+    if (execProgram != null && execProgram.isNotEmpty) {
+      addCandidate(execProgram);
+    }
+    addCandidate(appId);
+    if (launchId != null && launchId.isNotEmpty) {
+      addCandidate(launchId);
+    }
+    return out;
+  }
+
+  /// Launches a custom Dock shortcut: URLs via `xdg-open`, shell commands via
+  /// detached `sh -c`.
+  static Future<bool> launchCustomShortcut({
+    required String command,
+    bool isUrl = false,
+  }) async {
+    final trimmed = command.trim();
+    if (trimmed.isEmpty) return false;
+    if (isUrl) return openPath(trimmed);
+    return spawnDetachedFireAndForget(
+      'sh',
+      <String>['-c', trimmed],
+      environment: openerEnvironment(),
+    );
+  }
+
+  /// Sends SIGKILL via detached `pkill` to processes matching the app's
+  /// current-user executable candidates. Returns true if any matched process
+  /// was signaled.
+  static Future<bool> forceQuit({
+    required String appId,
+    String? launchId,
+    String? execProgram,
+  }) async {
+    final candidates = forceQuitCandidates(
+      appId: appId,
+      launchId: launchId,
+      execProgram: execProgram,
+    );
+    if (candidates.isEmpty) return false;
+    final uid = await readUidAsync();
+    var killed = false;
+    for (final name in candidates) {
+      final args = <String>[
+        '-KILL',
+        if (uid != null) ...['-u', '$uid'],
+        '-x',
+        name,
+      ];
+      final result = await runDetached('pkill', args);
+      if (result.exitCode == 0) killed = true;
+    }
+    if (killed) return true;
+    // Fallback: match argv[0] basename via pkill -f only anchored after a
+    // path separator or start, constrained to current uid.
+    for (final name in candidates) {
+      final args = <String>[
+        '-KILL',
+        if (uid != null) ...['-u', '$uid'],
+        '-f',
+        '(^|/)${RegExp.escape(name)}(\\s|\$)',
+      ];
+      final result = await runDetached('pkill', args);
+      if (result.exitCode == 0) {
+        killed = true;
+        break;
+      }
+    }
+    return killed;
   }
 }

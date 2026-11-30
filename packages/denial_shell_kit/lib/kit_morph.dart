@@ -26,14 +26,32 @@ class KitMorph extends MultiChildRenderObjectWidget {
     required Widget home,
     Widget? detail,
     this.settled,
+    this.fadeChildren = true,
+    this.anchorDetailToTile = true,
     super.key,
   }) : super(children: <Widget>[home, ?detail]);
+
+  static double floatingHomeOpacity(double progress) =>
+      (1 - kitPhase(progress, 0.0, 0.44)).clamp(0.0, 1.0);
+
+  static double floatingDetailOpacity(double progress) =>
+      kitPhase(progress, 0.06, 0.82).clamp(0.0, 1.0);
 
   final double progress;
 
   /// When provided, prevents an overshooting spring from flickering across
   /// `_arrived` before the animation settles.
   final bool? settled;
+
+  /// When false, skips wrapping [home]/[detail] in intermediate `pushOpacity`
+  /// layers so individual Liquid Glass children fade smoothly via their own
+  /// [KitGlass.fade] without cutting off desktop backdrop blur.
+  final bool fadeChildren;
+
+  /// When true in floating mode ([fadeChildren] == false), anchors shorter
+  /// detail popovers at their natural compact height near [from] instead of
+  /// shrinking the panel frame to the popover's top edge.
+  final bool anchorDetailToTile;
 
   /// Null grows the detail out of the whole home face: a plain cross-fade.
   final Rect? from;
@@ -54,6 +72,8 @@ class KitMorph extends MultiChildRenderObjectWidget {
     plate: plate,
     rim: rim,
     isSettled: settled,
+    fadeChildren: fadeChildren,
+    anchorDetailToTile: anchorDetailToTile,
   );
 
   @override
@@ -65,7 +85,9 @@ class KitMorph extends MultiChildRenderObjectWidget {
       ..toRadius = toRadius
       ..plate = plate
       ..rim = rim
-      ..settled = settled;
+      ..settled = settled
+      ..fadeChildren = fadeChildren
+      ..anchorDetailToTile = anchorDetailToTile;
   }
 }
 
@@ -83,6 +105,8 @@ class _RenderKitMorph extends RenderBox
     required this._plate,
     required this._rim,
     bool? isSettled,
+    this._fadeChildren = true,
+    this._anchorDetailToTile = true,
   }) : _settled = isSettled;
 
   bool? _settled;
@@ -90,6 +114,20 @@ class _RenderKitMorph extends RenderBox
     if (value == _settled) return;
     _settled = value;
     markNeedsPaint();
+  }
+
+  bool _fadeChildren;
+  set fadeChildren(bool value) {
+    if (value == _fadeChildren) return;
+    _fadeChildren = value;
+    markNeedsLayout();
+  }
+
+  bool _anchorDetailToTile;
+  set anchorDetailToTile(bool value) {
+    if (value == _anchorDetailToTile) return;
+    _anchorDetailToTile = value;
+    markNeedsLayout();
   }
 
   double _progress;
@@ -137,8 +175,9 @@ class _RenderKitMorph extends RenderBox
   RenderBox get _home => firstChild!;
   RenderBox? get _detail => childAfter(firstChild!);
 
-  /// The travelling frame, in this box's coordinates.
+  /// The travelling frame and settled detail rect, in this box's coordinates.
   Rect _frame = Rect.zero;
+  Rect _targetRect = Rect.zero;
 
   @override
   void setupParentData(RenderBox child) {
@@ -164,18 +203,30 @@ class _RenderKitMorph extends RenderBox
     (home.parentData! as _MorphParentData).offset = Offset.zero;
     if (detail == null) {
       _frame = Offset.zero & home.size;
+      _targetRect = _frame;
       size = constraints.constrain(home.size);
       return;
     }
     final t = _progress;
-    final height = lerpDouble(home.size.height, detail.size.height, t)!;
+    final compactFloating =
+        !_fadeChildren &&
+        _anchorDetailToTile &&
+        detail.size.height < home.size.height;
+    final double targetTop = (compactFloating && _from != null)
+        ? (_from!.top - 4.0).clamp(0.0, home.size.height - detail.size.height)
+        : 0.0;
+    _targetRect = Offset(0, targetTop) & detail.size;
+    final targetHeight = compactFloating ? home.size.height : detail.size.height;
+    final height = lerpDouble(home.size.height, targetHeight, t)!;
     size = constraints.constrain(Size(width, height < 0 ? 0 : height));
     _frame = Rect.lerp(
       _from ?? Offset.zero & home.size,
-      Offset.zero & detail.size,
+      _targetRect,
       t,
     )!;
-    (detail.parentData! as _MorphParentData).offset = _frame.topLeft;
+    (detail.parentData! as _MorphParentData).offset = !_fadeChildren
+        ? _targetRect.topLeft
+        : _frame.topLeft;
   }
 
   bool get _arrived =>
@@ -190,7 +241,8 @@ class _RenderKitMorph extends RenderBox
       return;
     }
     if (_arrived) {
-      context.paintChild(detail, offset);
+      final at = offset + (detail.parentData! as _MorphParentData).offset;
+      context.paintChild(detail, at);
       return;
     }
     final t = _progress;
@@ -198,6 +250,28 @@ class _RenderKitMorph extends RenderBox
       context,
       offset,
     ) {
+      if (!_fadeChildren) {
+        final tc = t.clamp(0.0, 1.0);
+        final slide = _from == null
+            ? const Offset(0, -10)
+            : Offset(
+                ((_from!.center.dx - _targetRect.center.dx) * 0.16)
+                    .clamp(-18.0, 18.0),
+                ((_from!.center.dy - _targetRect.center.dy) * 0.16)
+                    .clamp(-22.0, 22.0),
+              );
+        final leaving = KitMorph.floatingHomeOpacity(t);
+        if (leaving > 0.002) {
+          context.paintChild(home, offset - slide * (0.35 * tc));
+        }
+        final arriving = KitMorph.floatingDetailOpacity(t);
+        if (arriving <= 0.002) return;
+        context.paintChild(
+          detail,
+          offset + _targetRect.topLeft + slide * (1.0 - tc),
+        );
+        return;
+      }
       final leaving = 1 - kitPhase(t, 0, 0.35);
       if (leaving >= 1) {
         context.paintChild(home, offset);
@@ -256,9 +330,10 @@ class _RenderKitMorph extends RenderBox
     final detail = _detail;
     // Whichever face is the more visible one takes the pointer.
     if (detail != null && _progress >= 0.5) {
-      if (!_frame.contains(position)) return false;
+      final hitRect = !_fadeChildren ? _targetRect : _frame;
+      if (!hitRect.contains(position)) return false;
       return result.addWithPaintOffset(
-        offset: _frame.topLeft,
+        offset: hitRect.topLeft,
         position: position,
         hitTest: (result, position) =>
             detail.hitTest(result, position: position),
@@ -271,5 +346,58 @@ class _RenderKitMorph extends RenderBox
   void visitChildrenForSemantics(RenderObjectVisitor visitor) {
     final detail = _detail;
     visitor(detail != null && _progress >= 0.5 ? detail : _home);
+  }
+}
+
+/// Horizontal slide-and-fade pager between [home] and [detail] matching
+/// Cutefish's `ControlCenterPager` (`±90px` horizontal glide + cross-fade),
+/// selectable alongside [KitMorph] so both transition styles remain available.
+class KitSlidePager extends StatelessWidget {
+  const KitSlidePager({
+    required this.progress,
+    required this.home,
+    this.detail,
+    this.slideDistance = 90.0,
+    super.key,
+  });
+
+  final double progress;
+  final Widget home;
+  final Widget? detail;
+  final double slideDistance;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = progress.clamp(0.0, 1.0);
+    final detailWidget = detail;
+    if (detailWidget == null || t <= 0.0005) return home;
+    if (t >= 0.9995) return detailWidget;
+    return ClipRect(
+      child: Stack(
+        alignment: Alignment.topCenter,
+        children: <Widget>[
+          IgnorePointer(
+            ignoring: t >= 0.5,
+            child: Opacity(
+              opacity: (1.0 - t).clamp(0.0, 1.0),
+              child: Transform.translate(
+                offset: Offset(-slideDistance * t, 0),
+                child: home,
+              ),
+            ),
+          ),
+          IgnorePointer(
+            ignoring: t < 0.5,
+            child: Opacity(
+              opacity: t,
+              child: Transform.translate(
+                offset: Offset(slideDistance * (1.0 - t), 0),
+                child: detailWidget,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

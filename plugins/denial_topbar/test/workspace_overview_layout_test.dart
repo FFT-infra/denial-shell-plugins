@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:denial_topbar/src/workspace_overview_layout.dart';
 
 /// Checks the overview's geometry: windows inside a card, the card grid,
-/// keyboard moves and the indicator's droplet.
+/// keyboard moves, edge/scale bounds, card presets, and the indicator's droplet.
 void main() {
   const screen = OvRect(100, 50, 1920, 1080);
 
@@ -119,11 +119,160 @@ void main() {
   );
   _expect(tall.width <= 500 && tall.height <= 700.001, 'portrait grid fits');
 
+  // Card size presets: compact, standard, large.
+  final compactBounds = overviewCardBounds(
+    preset: OverviewCardSizePreset.compact,
+    baseWidth: 300,
+  );
+  final standardBounds = overviewCardBounds(
+    preset: OverviewCardSizePreset.standard,
+    baseWidth: 300,
+  );
+  final largeBounds = overviewCardBounds(
+    preset: OverviewCardSizePreset.large,
+    baseWidth: 300,
+  );
+  _expect(
+    compactBounds.maxCard < standardBounds.maxCard &&
+        standardBounds.maxCard < largeBounds.maxCard,
+    'card size presets scale monotonically',
+  );
+  final compactGrid = overviewGrid(
+    count: 5,
+    aspect: 16 / 9,
+    maxWidth: 1960,
+    maxHeight: 800,
+    minCard: compactBounds.minCard,
+    maxCard: compactBounds.maxCard,
+  );
+  final standardGrid = overviewGrid(
+    count: 5,
+    aspect: 16 / 9,
+    maxWidth: 1960,
+    maxHeight: 800,
+    minCard: standardBounds.minCard,
+    maxCard: standardBounds.maxCard,
+  );
+  final largeGrid = overviewGrid(
+    count: 5,
+    aspect: 16 / 9,
+    maxWidth: 1960,
+    maxHeight: 800,
+    minCard: largeBounds.minCard,
+    maxCard: largeBounds.maxCard,
+  );
+  _expect(
+    compactGrid.cardWidth < standardGrid.cardWidth &&
+        standardGrid.cardWidth < largeGrid.cardWidth,
+    'compact/standard/large presets produce distinct card widths',
+  );
+  final tightStandard = overviewGrid(
+    count: 5,
+    aspect: 16 / 9,
+    maxWidth: 1120,
+    maxHeight: 800,
+    minCard: standardBounds.minCard,
+    maxCard: standardBounds.maxCard,
+  );
+  final tightLarge = overviewGrid(
+    count: 5,
+    aspect: 16 / 9,
+    maxWidth: 1120,
+    maxHeight: 800,
+    minCard: largeBounds.minCard,
+    maxCard: largeBounds.maxCard,
+  );
+  _expect(
+    tightStandard.columns == 5 && tightLarge.columns < 5,
+    'large preset wraps earlier when horizontal space is tight',
+  );
+
+  // Vertical and bottom bar bounds (monitor space, not edge-strip space).
+  final topBounds = overviewAvailableBounds(
+    sceneWidth: 1920,
+    sceneHeight: 1080,
+    edge: OverviewBarEdge.top,
+    barExtent: 28,
+  );
+  final bottomBounds = overviewAvailableBounds(
+    sceneWidth: 1920,
+    sceneHeight: 1080,
+    edge: OverviewBarEdge.bottom,
+    barExtent: 28,
+  );
+  _near(topBounds.maxWidth, bottomBounds.maxWidth, 'bottom bar uses full width');
+  _near(
+    topBounds.maxHeight,
+    bottomBounds.maxHeight,
+    'bottom bar gets full monitor height minus bar',
+  );
+  _expect(bottomBounds.maxHeight >= 800, 'bottom bar not crushed to strip height');
+
+  final leftTopAnchor = overviewAvailableBounds(
+    sceneWidth: 1920,
+    sceneHeight: 1080,
+    edge: OverviewBarEdge.left,
+    barExtent: 48,
+    anchorTop: 80,
+    anchorBottom: 140,
+  );
+  final leftBottomAnchor = overviewAvailableBounds(
+    sceneWidth: 1920,
+    sceneHeight: 1080,
+    edge: OverviewBarEdge.left,
+    barExtent: 48,
+    anchorTop: 940,
+    anchorBottom: 1000,
+  );
+  final rightBottomAnchor = overviewAvailableBounds(
+    sceneWidth: 1920,
+    sceneHeight: 1080,
+    edge: OverviewBarEdge.right,
+    barExtent: 48,
+    anchorTop: 940,
+    anchorBottom: 1000,
+  );
+  _expect(
+    leftTopAnchor.maxWidth > 1800 && leftTopAnchor.maxHeight > 800,
+    'vertical bar top-half bounds use full monitor',
+  );
+  _expect(
+    leftBottomAnchor.maxHeight > 800 && rightBottomAnchor.maxHeight > 800,
+    'vertical bar bottom-half grows upward with generous height',
+  );
+  _near(
+    leftBottomAnchor.maxHeight,
+    rightBottomAnchor.maxHeight,
+    'left and right vertical bars match symmetrically',
+  );
+
+  // Overflow clamping when too many rows exist for a short room.
+  final cramped = overviewGrid(
+    count: 10,
+    aspect: 16 / 9,
+    maxWidth: 420,
+    maxHeight: 220,
+    footer: 62,
+  );
+  _expect(cramped.cardWidth >= 40.0, 'cramped grid clamps cardWidth at floor');
+  _expect(
+    cramped.cardWidth.isFinite && cramped.cardHeight.isFinite,
+    'cramped grid stays finite',
+  );
+  _near(cramped.cardWidth / cramped.cardHeight, 16 / 9, 'cramped keeps ratio');
+  _expect(
+    cramped.height > 220,
+    'excessive rows signal overflow above maxHeight so UI wraps in scroll view',
+  );
+
   // Hit test.
   final r2 = wide.cardRect(2);
   _expect(wide.cardAt(r2.centerX, r2.centerY) == 2, 'card under a point');
-  _expect(wide.cardAt(r2.left - 4, r2.centerY) == 1 ||
-      wide.cardAt(r2.left - 4, r2.centerY) == 2, 'slack reaches the gap');
+  _expect(
+    wide.cardAt(r2.left - 4, r2.centerY) == 1 ||
+        wide.cardAt(r2.left - 4, r2.centerY) == 2,
+    'slack reaches the gap',
+  );
   _expect(wide.cardAt(-50, -50) == null, 'no card outside');
 
   // Keyboard.
@@ -157,11 +306,40 @@ void main() {
   _expect(overviewLiveSlot(0, 3, 6), 'few windows are all live');
   _expect(!overviewLiveSlot(0, 3, 0), 'a zero cap turns it off');
 
+  // Visible workspaces and scrolling helpers.
+  final shownAll = visibleWorkspacesFor(4, 2, {1, 4}, showEmpty: true);
+  _expect(shownAll.join(',') == '1,2,3,4', 'showEmpty=true shows all');
+  final shownOccupied = visibleWorkspacesFor(5, 2, {1, 4}, showEmpty: false);
+  _expect(
+    shownOccupied.join(',') == '1,2,4',
+    'showEmpty=false keeps active and occupied only',
+  );
+  _expect(
+    stepWorkspace(active: 4, count: 4, delta: 1, wrap: true) == 1,
+    'scroll wrap forward',
+  );
+  _expect(
+    stepWorkspace(active: 1, count: 4, delta: -1, wrap: true) == 4,
+    'scroll wrap backward',
+  );
+  _expect(
+    stepWorkspace(active: 4, count: 4, delta: 1, wrap: false) == null,
+    'scroll nowrap stops at end',
+  );
+  _expect(
+    stepWorkspace(active: 2, count: 4, delta: 1, wrap: false, reverse: true) == 1,
+    'scroll reverse flips direction',
+  );
+
   // Indicator: the extents the bar already reserves.
   const dots = IndicatorMetrics.dots();
   const numbers = IndicatorMetrics.numbers();
+  const roman = IndicatorMetrics.roman();
+  const kanji = IndicatorMetrics.kanji();
   _near(dots.extent(4), 3 * 13 + 18 + 7, 'dots extent');
   _near(numbers.extent(4), 80, 'numbers extent');
+  _expect(roman.extent(4) > numbers.extent(4), 'roman gives extra width');
+  _expect(kanji.extent(4) >= numbers.extent(4), 'kanji extent fits cleanly');
   _expect(dots.extent(0) == 0, 'no workspaces, no strip');
 
   // Indicator: at rest the droplet is the active mark.

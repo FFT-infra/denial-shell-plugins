@@ -6,19 +6,32 @@ import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/settings.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/system_services.dart'
-    show PowerProfile, WifiNetwork, systemActionsServiceProvider;
+    show
+        PowerProfile,
+        WifiNetwork,
+        logindServiceProvider,
+        systemActionsServiceProvider;
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_shell_kit/detached_run.dart';
 import 'package:denial_shell_kit/kit_control_math.dart';
 import 'package:denial_shell_kit/kit_entrance.dart';
 import 'package:denial_shell_kit/kit_glass.dart';
-import 'package:denial_shell_kit/kit_layer.dart' show KitLayer;
+import 'package:denial_shell_kit/kit_host.dart'
+    show KitBarMode, kitBarModeInForce;
+import 'package:denial_shell_kit/kit_layer.dart'
+    show KitLayer, closeKitDialog, showKitDialog;
 import 'package:denial_shell_kit/kit_material.dart';
+import 'package:denial_shell_kit/kit_module_runtime.dart';
+import 'package:denial_shell_kit/kit_module_schema.dart';
 import 'package:denial_shell_kit/kit_morph.dart';
 import 'package:denial_shell_kit/kit_motion.dart';
+import 'package:denial_shell_kit/kit_mpris.dart';
 import 'package:denial_shell_kit/kit_requests.dart';
 import 'package:denial_shell_kit/kit_springs.dart';
 import 'package:denial_shell_kit/kit_style.dart';
-import 'package:flutter/material.dart' show Tooltip;
+import 'package:denial_shell_kit/kit_tiles.dart';
+import 'package:flutter/material.dart'
+    show InputBorder, InputDecoration, Material, MaterialType, TextField, Tooltip;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,31 +42,32 @@ import '../bar_settings.dart';
 import '../bar_status.dart';
 import '../bar_tokens.dart';
 import '../bar_type.dart';
+import '../caffeine.dart';
+import '../clipboard_watch.dart' show barClipboardProvider;
 import '../debug_remote.dart';
 import '../island/island_timer.dart';
 import '../l10n.dart';
 import '../media_art.dart';
 import '../night_light.dart';
+import '../screen_tools.dart';
 import '../tray_names.dart';
+import 'caffeine_popover.dart' show CaffeinePopover;
 import 'control_center_shells.dart';
+import 'control_gallery.dart';
+import 'device_users_tile.dart';
+import 'extra_popovers.dart' show ClipboardRichPopover, PowerModePopover;
 import 'mac_kit.dart';
 import 'popovers.dart';
 import 'tile_grid.dart';
+import 'utility_widgets.dart' show ShortcutsPopover;
+import 'vitals_widgets.dart' show SystemVitalsPopover;
+import 'widgets.dart' show barIconForName;
 
 const double controlCenterWidth = 320;
 
 /// Control Centre width tailored to the active shell archetype.
-double controlCenterWidthFor(KitShellArchetype archetype) => switch (archetype) {
-  KitShellArchetype.cutefish => 408,
-  KitShellArchetype.noctalia => 388,
-  KitShellArchetype.gnome ||
-  KitShellArchetype.windows ||
-  KitShellArchetype.material ||
-  KitShellArchetype.hyprpanel => 360,
-  KitShellArchetype.caelestia ||
-  KitShellArchetype.axshell => 348,
-  _ => controlCenterWidth,
-};
+double controlCenterWidthFor(KitShellArchetype archetype) =>
+    archetype.controlCenterWidth;
 
 abstract final class _C {
   static const double inset = 14;
@@ -90,19 +104,105 @@ class ControlCenterPanel extends ConsumerStatefulWidget {
   ConsumerState<ControlCenterPanel> createState() => _ControlCenterPanelState();
 }
 
+class _FadeValue extends Animation<double>
+    with AnimationLocalListenersMixin, AnimationLocalStatusListenersMixin {
+  _FadeValue(this._value);
+
+  double _value;
+
+  @override
+  double get value => _value;
+
+  @override
+  AnimationStatus get status =>
+      _value <= 0 ? AnimationStatus.dismissed : AnimationStatus.completed;
+
+  @override
+  void didRegisterListener() {}
+
+  @override
+  void didUnregisterListener() {}
+
+  void setValue(double next) {
+    final clamped = next.clamp(0.0, 1.0).toDouble();
+    if (clamped == _value) return;
+    _value = clamped;
+    notifyListeners();
+  }
+}
+
+/// Smoked, specular Liquid Glass material tailored for floating Control Centre
+/// cards & detail popovers so tiles remain legible even over `#FFFFFF` windows,
+/// while yielding cleanly to custom Look Studio materials, accent tinting, and
+/// Clear glass presets.
+KitMaterial _ccFloatingMaterial(
+  BuildContext context, [
+  BarCcGlassContrast? contrastOverride,
+]) {
+  final base = kitMaterialOf(context, KitTier.popover);
+  final style = KitStyle.of(context);
+  final scope = _CcGlassScope.of(context);
+  final contrast = contrastOverride ?? scope.contrast;
+  if (style.custom || kitGlassTint.value) return base;
+  if (style.archetype != KitShellArchetype.macos &&
+      contrast != BarCcGlassContrast.smoked) {
+    return base;
+  }
+  if (contrast == BarCcGlassContrast.clear) return base;
+  if (contrast == BarCcGlassContrast.followPreset &&
+      (kitGlassPreset.value == KitGlassPreset.clear ||
+          kitGlassPreset.value == KitGlassPreset.custom)) {
+    return base;
+  }
+  final dark = context.shellTheme.brightness == Brightness.dark;
+  return dark
+      ? KitMaterial(
+          sigma: 13,
+          fill: const KitTone(0x32343a, 0.72),
+          saturation: 1.85,
+          radius: base.radius,
+          continuous: base.continuous,
+          outer: const KitLine(KitTone(KitTone.black, 0.56), width: 0.55),
+          inner: const KitLine(KitTone(KitTone.white, 0.22), width: 0.9),
+          shadow: const KitShadow(
+            KitTone(KitTone.black, 0.28),
+            blur: 22,
+            dy: 7,
+          ),
+        )
+      : KitMaterial(
+          sigma: 14,
+          fill: const KitTone(0xd8dae0, 0.76),
+          saturation: 1.45,
+          radius: base.radius,
+          continuous: base.continuous,
+          outer: const KitLine(KitTone(KitTone.black, 0.20), width: 0.6),
+          inner: const KitLine(KitTone(KitTone.white, 0.78), width: 1.0),
+          shadow: const KitShadow(
+            KitTone(KitTone.black, 0.14),
+            blur: 18,
+            dy: 5,
+          ),
+        );
+}
+
 /// Propagates whether Control Centre is in macOS 26 floating-module mode (each
-/// tile draws its own grouped [KitGlass] block) and whether the entrance
-/// animation has settled so backdrop blur can activate without costing entry
-/// frames.
+/// tile draws its own [KitGlass] block) and the per-face opacity animation.
 class _CcGlassScope extends InheritedWidget {
   const _CcGlassScope({
     required this.floating,
     required this.blur,
+    this.fade,
+    this.contrast = BarCcGlassContrast.followPreset,
+    this.sliderReading = BarCcSliderReading.followLook,
     required super.child,
   });
 
   final bool floating;
   final bool blur;
+  final Animation<double>? fade;
+  final BarCcGlassContrast contrast;
+  final BarCcSliderReading sliderReading;
 
   static _CcGlassScope of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_CcGlassScope>() ??
@@ -110,7 +210,11 @@ class _CcGlassScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(_CcGlassScope old) =>
-      floating != old.floating || blur != old.blur;
+      floating != old.floating ||
+      blur != old.blur ||
+      fade != old.fade ||
+      contrast != old.contrast ||
+      sliderReading != old.sliderReading;
 }
 
 class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
@@ -133,6 +237,9 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
   late final KitSpring _grow = KitSpring(0, _plainGrow);
   late final KitSprings _springs = KitSprings(this, <KitSpring>[_grow])
     ..onRest = _rested;
+  late final _FadeValue _homeFade = _FadeValue(1.0);
+  late final _FadeValue _detailFade = _FadeValue(0.0);
+  Animation<double>? _layerAnim;
 
   /// Denial lets the page pass its size by a hair; the other look lands
   /// without overshoot.
@@ -210,12 +317,55 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
     }
   }
 
+  static bool _extraBuiltinTilesRegistered = false;
+
+  static void _ensureExtraBuiltinTiles() {
+    if (_extraBuiltinTilesRegistered) return;
+    _extraBuiltinTilesRegistered = true;
+    if (kitTileRegistry.byId('shortcuts') == null) {
+      kitTileRegistry.register(
+        const KitTileSpec(
+          id: 'shortcuts',
+          title: 'Shortcuts',
+          description: 'Searchable compositor keybindings cheat-sheet',
+          iconName: 'keyboard',
+          category: KitTileCategory.utilities,
+          supportedSizes: <KitTileSize>[KitTileSize.s1x1, KitTileSize.s2x1],
+          defaultSize: KitTileSize.s1x1,
+          hasDetailPage: true,
+        ),
+      );
+    }
+    if (kitTileRegistry.byId('vitals') == null) {
+      kitTileRegistry.register(
+        const KitTileSpec(
+          id: 'vitals',
+          title: 'System Vitals',
+          description: 'CPU, GPU, RAM, network and thermal monitor',
+          iconName: 'cpu',
+          category: KitTileCategory.system,
+          supportedSizes: <KitTileSize>[KitTileSize.s1x1, KitTileSize.s2x1],
+          defaultSize: KitTileSize.s2x1,
+          hasDetailPage: true,
+        ),
+      );
+    }
+  }
+
+  void _onTileRegistryChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
+    _ensureExtraBuiltinTiles();
     NightLight.sync();
+    _springs.addListener(_syncFade);
     debugCommand.addListener(_debug);
     trayNames.addListener(_onTrayNames);
+    kitTileRegistry.addListener(_onTileRegistryChanged);
+    kitModules.addListener(_onTileRegistryChanged);
     // The keys land here first, so Tab and the arrows have somewhere to
     // start from; Escape still travels up to the layer.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -223,10 +373,31 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
     });
   }
 
+  void _syncFade() {
+    final layer = _layerAnim;
+    final layerAlpha = layer == null
+        ? 1.0
+        : KitMotion.out.transform(layer.value.clamp(0.0, 1.0));
+    final homeFactor = _shown.isEmpty
+        ? 1.0
+        : KitMorph.floatingHomeOpacity(_grow.value);
+    final detailFactor = _shown.isEmpty
+        ? 0.0
+        : KitMorph.floatingDetailOpacity(_grow.value);
+    _homeFade.setValue(layerAlpha * homeFactor);
+    _detailFade.setValue(layerAlpha * detailFactor);
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final layer = context.dependOnInheritedWidgetOfExactType<KitLayer>();
+    if (layer?.animation != _layerAnim) {
+      _layerAnim?.removeListener(_syncFade);
+      _layerAnim = layer?.animation;
+      _layerAnim?.addListener(_syncFade);
+    }
+    _syncFade();
     final hook = layer?.interceptBack;
     if (hook != _intercept) {
       _intercept?.call(null);
@@ -237,9 +408,14 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
 
   @override
   void dispose() {
+    closeKitDialog(controlGalleryDialogKey);
     _intercept?.call(null);
+    _layerAnim?.removeListener(_syncFade);
+    _springs.removeListener(_syncFade);
     debugCommand.removeListener(_debug);
     trayNames.removeListener(_onTrayNames);
+    kitTileRegistry.removeListener(_onTileRegistryChanged);
+    kitModules.removeListener(_onTileRegistryChanged);
     _springs.dispose();
     _root.dispose();
     _detailFocus.dispose();
@@ -290,8 +466,11 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
     if (page == _page) return;
     final keys = keyboardInput.value;
     if (page.isNotEmpty) {
-      // A page opened while another shrinks keeps growing from that tile.
-      if (_shown.isEmpty) _measure(page);
+      // Measure whenever the target tile is mounted (even mid-return), falling
+      // back to panel origin only when switching directly between detail pages.
+      if (_tileKeys[page]?.currentContext != null || _shown.isEmpty) {
+        _measure(page);
+      }
       _opener = keys ? FocusManager.instance.primaryFocus : null;
     }
     setState(() {
@@ -302,6 +481,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
       ..tune(_growTuning(KitStyle.of(context)))
       ..target = page.isEmpty ? 0 : 1;
     _springs.kick(reduceMotion: KitMotion.reduced(context));
+    _syncFade();
     // Focus follows only someone who is using the keys; a pointer leaves it
     // where it was and no ring appears.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -321,6 +501,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
   void _rested() {
     if (_grow.target == 0 && _shown.isNotEmpty && mounted) {
       setState(() => _shown = '');
+      _syncFade();
     }
   }
 
@@ -329,13 +510,16 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final archetype = style.archetype;
-    final useCustomShell =
-        archetype != KitShellArchetype.macos &&
-        archetype != KitShellArchetype.denial;
+    final useCustomShell = archetype.usesCustomControlCenter;
+    final isTaskbarDenial =
+        kitBarModeInForce == KitBarMode.hidden &&
+        archetype == KitShellArchetype.denial;
     final floating =
-        !useCustomShell && style.panelStyle == KitPanelStyle.floating;
-    final width = controlCenterWidthFor(archetype);
+        !isTaskbarDenial && archetype.usesFloatingControlCenter(style.panelStyle);
+    final width = archetype.controlCenterWidth;
     final ink = theme.colors.textPrimary;
+    final settings =
+        ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
     final Widget? rawDetail = switch (_shown) {
       'wifi' => WifiPopover(
         onBack: () => _go(''),
@@ -357,22 +541,37 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         onSettings: widget.onSettings,
       ),
       'timer' => _TimerPage(onBack: () => _go('')),
+      'caffeine' => CaffeinePopover(
+        onBack: () => _go(''),
+        onClose: widget.onClose,
+      ),
+      'powermode' => PowerModePopover(onBack: () => _go('')),
+      'clipboard' => ClipboardRichPopover(
+        maxItems: settings.clipboardLimit,
+        onBack: () => _go(''),
+        onClose: widget.onClose,
+      ),
+      'input' => _InputTouchpadPage(onBack: () => _go('')),
+      'shortcuts' => ShortcutsPopover(onBack: () => _go('')),
+      'vitals' => SystemVitalsPopover(
+        services: services,
+        onBack: () => _go(''),
+        onOpenSettings: widget.onSettings,
+      ),
       _ => null,
     };
-    final layerAnim = context
-        .dependOnInheritedWidgetOfExactType<KitLayer>()
-        ?.animation;
     // In floating mode there is no outer KitCard, so a detail page wraps
     // itself in a complete glass card matching the active surface mode.
     final Widget? detail = rawDetail == null
         ? null
         : floating
         ? KitGlass(
-            material: kitMaterialOf(context, KitTier.popover),
+            material: _ccFloatingMaterial(context, settings.ccGlassContrast),
             tier: KitTier.popover,
             radius: style.outer(theme, BarTokens.popoverRadius),
+            grouped: false,
             blur: _settled,
-            fade: layerAnim,
+            fade: _detailFade,
             child: rawDetail,
           )
         : rawDetail;
@@ -383,6 +582,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
             output: widget.output,
             tileKeys: _tileKeys,
             onOpenPage: _go,
+            onJoinNetwork: widget.onJoinNetwork,
             onSettings: widget.onSettings,
             onConfirmPower: widget.onConfirmPower,
             onClose: widget.onClose,
@@ -414,66 +614,180 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         child: FocusTraversalGroup(
           child: AnimatedBuilder(
             animation: _springs,
-            builder: (context, _) => KitMorph(
-              key: _morphKey,
-              progress: _grow.value,
-              settled: !_springs.moving,
-              from: _from,
-              fromRadius: _fromRadius,
-              toRadius: BarTokens.popoverRadius * style.cornerScale,
-              plate: floating
-                  ? const Color(0x00000000)
-                  : ink.withValues(alpha: 0.07),
-              rim: floating
-                  ? const Color(0x00000000)
-                  : style.flat
-                  ? theme.colors.hairline
-                  : ink.withValues(alpha: 0.08),
-              home: home,
-              detail: page,
-            ),
+            builder: (context, _) => archetype == KitShellArchetype.cutefish
+                ? KitSlidePager(
+                    progress: _grow.value,
+                    home: home,
+                    detail: page,
+                  )
+                : KitMorph(
+                    key: _morphKey,
+                    progress: _grow.value,
+                    settled: !_springs.moving,
+                    fadeChildren: !floating,
+                    anchorDetailToTile: switch (settings.ccDetailLayout) {
+                      BarCcDetailLayout.compactPopover => true,
+                      BarCcDetailLayout.fullPanel => false,
+                      BarCcDetailLayout.followLook => floating,
+                    },
+                    from: _from,
+                    fromRadius: _fromRadius,
+                    toRadius: BarTokens.popoverRadius * style.cornerScale,
+                    plate: floating
+                        ? const Color(0x00000000)
+                        : ink.withValues(alpha: 0.07),
+                    rim: floating
+                        ? const Color(0x00000000)
+                        : style.flat
+                        ? theme.colors.hairline
+                        : ink.withValues(alpha: 0.08),
+                    home: home,
+                    detail: page,
+                  ),
           ),
         ),
       ),
     );
-    if (floating) {
-      content = BackdropGroup(child: content);
-    }
-    return _CcGlassScope(floating: floating, blur: _settled, child: content);
+    return _CcGlassScope(
+      floating: floating,
+      blur: _settled,
+      fade: floating ? _homeFade : null,
+      contrast: settings.ccGlassContrast,
+      sliderReading: settings.ccSliderReading,
+      child: content,
+    );
   }
 
-  static const List<TileChoice> _library = <TileChoice>[
-    TileChoice(id: 'wifi', icon: BarIcons.wifi, label: 'Wi-Fi'),
-    TileChoice(id: 'bluetooth', icon: BarIcons.bluetooth, label: 'Bluetooth'),
-    TileChoice(id: 'media', icon: BarIcons.playFill, label: 'Now Playing'),
-    TileChoice(id: 'focus', icon: BarIcons.moonFill, label: 'Focus'),
-    TileChoice(id: 'dark', icon: BarIcons.circleHalf, label: 'Dark Mode'),
-    TileChoice(id: 'night', icon: BarIcons.sunMax, label: 'Night Light'),
-    TileChoice(id: 'screenshot', icon: BarIcons.camera, label: 'Screenshot'),
-    TileChoice(id: 'power', icon: BarIcons.bolt, label: 'Power Mode'),
-    TileChoice(
-      id: 'recording',
-      icon: BarIcons.circleFill,
-      label: 'Screen Recording',
-    ),
-    TileChoice(id: 'display', icon: BarIcons.sunMaxFill, label: 'Display'),
-    TileChoice(id: 'sound', icon: BarIcons.speaker3Fill, label: 'Sound'),
-    TileChoice(id: 'battery', icon: BarIcons.batteryFull, label: 'Battery'),
-    TileChoice(id: 'lock', icon: BarIcons.lockFill, label: 'Lock Screen'),
-    TileChoice(
-      id: 'desktop',
-      icon: BarIcons.desktopcomputer,
-      label: 'Show Desktop',
-    ),
-    TileChoice(id: 'search', icon: BarIcons.search, label: 'Search'),
-    TileChoice(id: 'settings', icon: BarIcons.gear, label: 'Settings'),
-    TileChoice(id: 'timer', icon: BarIcons.timer, label: 'Timer'),
-    TileChoice(id: 'session', icon: BarIcons.power, label: 'Power Row'),
-  ];
+  static IconData _tileIconFor(KitTileSpec spec) =>
+      barIconForName(spec.iconName, fallback: BarIcons.squareGrid);
+
+  List<TileChoice> _allTileChoices(
+    BuildContext context,
+    Map<String, KitCustomTileDef> customById,
+  ) {
+    final seen = <String>{};
+    final out = <TileChoice>[];
+    for (final spec in kitTileRegistry.all) {
+      if (spec.isCustom || !seen.add(spec.id)) continue;
+      out.add(
+        TileChoice(
+          id: spec.id,
+          icon: _tileIconFor(spec),
+          label: context.tr(spec.title),
+        ),
+      );
+    }
+    for (final def in customById.values) {
+      if (!seen.add(def.id)) continue;
+      out.add(
+        TileChoice(
+          id: def.id,
+          icon: barIconForName(
+            def.iconName,
+            fallback: def.kind == KitCustomTileKind.shortcut
+                ? BarIcons.playFill
+                : BarIcons.boltFill,
+          ),
+          label: def.title,
+        ),
+      );
+    }
+    return out;
+  }
 
   void _saveControls(List<String> controls) => ref
       .read(barSettingsProvider.notifier)
       .save((s) => s.copyWith(controls: controls));
+
+  void _saveCustomTile(KitCustomTileDef def, {required bool addToGrid}) {
+    ref.read(barSettingsProvider.notifier).save((s) {
+      final list = <Map<String, Object?>>[];
+      var replaced = false;
+      for (final raw in s.ccCustomTiles) {
+        final parsed = KitCustomTileDef.fromJson(raw);
+        if (parsed != null && parsed.id == def.id) {
+          list.add(def.toJson());
+          replaced = true;
+        } else {
+          list.add(raw);
+        }
+      }
+      if (!replaced) list.add(def.toJson());
+      final nextControls = addToGrid && !s.controls.contains(def.id)
+          ? <String>[...s.controls, def.id]
+          : s.controls;
+      final sizes = parseTileSizes(s.tileSizes);
+      sizes['cc.${def.id}'] = TileSize(def.defaultSize.w, def.defaultSize.h);
+      return s.copyWith(
+        ccCustomTiles: list,
+        controls: nextControls,
+        tileSizes: writeTileSizes(sizes),
+      );
+    });
+  }
+
+  void _deleteCustomTile(String id) {
+    ref.read(barSettingsProvider.notifier).save((s) {
+      final list = <Map<String, Object?>>[
+        for (final raw in s.ccCustomTiles)
+          if (KitCustomTileDef.fromJson(raw)?.id != id) raw,
+      ];
+      return s.copyWith(
+        ccCustomTiles: list,
+        controls: <String>[
+          for (final c in s.controls)
+            if (c != id) c,
+        ],
+      );
+    });
+  }
+
+  void _openControlGallery() {
+    showControlGalleryDialog(
+      ref: ref,
+      onAdd: (id) {
+        final cur = ref.read(barSettingsProvider).value?.controls ??
+            defaultControls;
+        if (!cur.contains(id)) _saveControls(<String>[...cur, id]);
+      },
+      onRemove: (id) {
+        final cur = ref.read(barSettingsProvider).value?.controls ??
+            defaultControls;
+        _saveControls(<String>[
+          for (final other in cur)
+            if (other != id) other,
+        ]);
+      },
+      onResize: (id, size) =>
+          _saveTileSize('cc.$id', TileSize(size.w, size.h)),
+      onCreateCustom: () => _openCustomTileDialog(),
+      onEditCustom: (def) => _openCustomTileDialog(existing: def),
+      onDeleteCustom: _deleteCustomTile,
+    );
+  }
+
+  void _openCustomTileDialog({KitCustomTileDef? existing}) {
+    showKitDialog(
+      ref: ref,
+      width: 380,
+      keyName: 'denial_topbar.custom_tile_editor',
+      debugLabel: 'Custom control tile',
+      builder: (context, close) => _CustomTileEditorDialog(
+        existing: existing,
+        onSave: (def) {
+          _saveCustomTile(def, addToGrid: existing == null);
+          close();
+        },
+        onDelete: existing == null
+            ? null
+            : () {
+                _deleteCustomTile(existing.id);
+                close();
+              },
+        onClose: close,
+      ),
+    );
+  }
 
   void _saveTileSize(String key, TileSize next) => ref
       .read(barSettingsProvider.notifier)
@@ -490,6 +804,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
     BuildContext context,
     String id, {
     required Map<String, TileSize> sizes,
+    required Map<String, KitCustomTileDef> customById,
     BarSettings? settings,
     List<String> trayFolded = const <String>[],
   }) {
@@ -501,6 +816,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
       TileSize natural,
       Widget child, {
       List<TileSize> supported = toggleSizes,
+      ValueChanged<Rect>? onSecondaryTap,
     }) {
       final current = sizes[key] ?? natural;
       final clamped = supported.any((s) => s.w == current.w && s.h == current.h)
@@ -517,12 +833,15 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         supportedSizes: supported,
         onResize: () => _saveTileSize(key, next),
         onResizeTo: (target) => _saveTileSize(key, target),
+        onSecondaryTap: onSecondaryTap,
       );
     }
 
-    final label = context.tr(
-      _library.where((choice) => choice.id == id).firstOrNull?.label ?? id,
-    );
+    final customDef = customById[id];
+    final regSpec = kitTileRegistry.byId(id);
+    final label = customDef != null
+        ? customDef.title
+        : context.tr(regSpec?.title ?? id);
     Widget fit(Widget control, TileSize natural) {
       final wide = (sizes[key] ?? natural).w > 1;
       if (control is _Capsule && !wide) {
@@ -555,6 +874,29 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
     void act(VoidCallback action) {
       widget.onClose();
       action();
+    }
+
+    if (customDef != null) {
+      final natural = TileSize(
+        customDef.defaultSize.w,
+        customDef.defaultSize.h,
+      );
+      final supported = <TileSize>[
+        for (final s in customDef.supportedSizes)
+          if (s.w <= 2 && s.h <= 1) TileSize(s.w, s.h),
+      ];
+      final effSupported = supported.isEmpty ? toggleSizes : supported;
+      final wide = (sizes[key] ?? natural).w > 1;
+      return sized(
+        natural,
+        _CustomControlTile(
+          def: customDef,
+          wide: wide,
+          onClose: widget.onClose,
+        ),
+        supported: effSupported,
+        onSecondaryTap: (_) => _openCustomTileDialog(existing: customDef),
+      );
     }
 
     switch (id) {
@@ -671,7 +1013,8 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
               return fit(
                 _Round(
                   icon: BarIcons.circleHalf,
-                  on: dark,
+                  on: false,
+                  stateless: true,
                   colour: const Color(0xff636366),
                   onTap: () => setKitSystemDarkMode(ref, !dark),
                 ),
@@ -806,8 +1149,16 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
             builder: (context, ref, _) {
               final volume = ref.watch(services.volume);
               final audible = ref.watch(services.volumeAvailable);
+              final headphones = ref.watch(
+                audioDevicesProvider.select((state) {
+                  final active = state.activeDevice;
+                  return active != null &&
+                      outputDeviceIcon(active) == BarIcons.headphones;
+                }),
+              );
               final style = KitStyle.of(context);
-              final macFloat =
+              final macHeadphonesDisc =
+                  headphones &&
                   style.archetype == KitShellArchetype.macos &&
                   style.panelStyle == KitPanelStyle.floating;
               return _SliderTile(
@@ -817,19 +1168,19 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
                 enabled: audible,
                 leading: volume <= 0.001
                     ? BarIcons.speakerSlashFill
-                    : BarIcons.speaker1Fill,
+                    : (headphones ? BarIcons.headphones : BarIcons.speaker1Fill),
                 trailingWidget: Pressable(
                   onTap: () => _go('sound'),
                   scale: Pressable.small,
                   wash: true,
                   darken: true,
-                  shape: style.disc(28),
+                  shape: style.disc(26),
                   child: Container(
-                    width: 28,
-                    height: 28,
+                    width: 26,
+                    height: 26,
                     decoration: BoxDecoration(
-                      borderRadius: style.disc(28),
-                      color: macFloat
+                      borderRadius: style.disc(26),
+                      color: macHeadphonesDisc
                           ? const Color(0xffffffff)
                           : context.shellTheme.colors.textPrimary.withValues(
                               alpha: 0.14,
@@ -837,9 +1188,9 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
                     ),
                     child: BarGlyph(
                       BarIcons.speaker3Fill,
-                      size: 14,
-                      color: macFloat
-                          ? macBlue
+                      size: 13.5,
+                      color: macHeadphonesDisc
+                          ? style.accent(context.shellTheme)
                           : context.shellTheme.colors.textPrimary,
                     ),
                   ),
@@ -952,6 +1303,9 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
           ],
         );
       case 'session':
+        final showPower =
+            settings?.ccShowPowerRow ?? KitStyle.of(context).ccShowPowerRow;
+        if (!showPower) return null;
         return Tile(
           id: id,
           size: const TileSize(4, 1),
@@ -1007,6 +1361,247 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
             onTap: widget.onSettings,
           ),
         );
+      case 'caffeine':
+        return sized(
+          const TileSize(2, 1),
+          Consumer(
+            builder: (context, ref, _) {
+              final caf = ref.watch(caffeineProvider);
+              return fit(
+                _Capsule(
+                  icon: BarIcons.boltFill,
+                  on: caf.active,
+                  colour: macOrange,
+                  title: context.tr('Caffeine'),
+                  detail: caf.active
+                      ? (caf.isTimed
+                            ? caf.formattedRemaining
+                            : context.tr('Keep Awake'))
+                      : context.tr('Off'),
+                  ticking: caf.isTimed,
+                  onToggle: caf.busy
+                      ? null
+                      : () => unawaited(
+                          ref.read(caffeineProvider.notifier).toggle(),
+                        ),
+                  onOpen: () => _go('caffeine'),
+                ),
+                const TileSize(2, 1),
+              );
+            },
+          ),
+        );
+      case 'powermode':
+        return sized(
+          const TileSize(2, 1),
+          Consumer(
+            builder: (context, ref, _) {
+              final power = ref.watch(desktopPowerModesProvider);
+              final profile = power.systemProfile;
+              final detail = !power.systemAvailable
+                  ? context.tr('Unavailable')
+                  : switch (profile) {
+                      PowerProfile.powerSave => context.tr('Low Power'),
+                      PowerProfile.performance => context.tr('Performance'),
+                      _ => context.tr('Balanced'),
+                    };
+              final active =
+                  power.systemAvailable && profile != PowerProfile.balanced;
+              return fit(
+                _Capsule(
+                  icon: profile == PowerProfile.performance
+                      ? BarIcons.boltFill
+                      : BarIcons.bolt,
+                  on: active,
+                  colour: profile == PowerProfile.powerSave
+                      ? macGreen
+                      : macOrange,
+                  title: context.tr('Power Profile'),
+                  detail: detail,
+                  onToggle: power.systemAvailable
+                      ? () => unawaited(
+                          ref
+                              .read(desktopPowerModesProvider.notifier)
+                              .selectSystemProfile(PowerProfile.next(profile)),
+                        )
+                      : null,
+                  onOpen: () => _go('powermode'),
+                ),
+                const TileSize(2, 1),
+              );
+            },
+          ),
+        );
+      case 'colorpicker':
+        return round(
+          _Round(
+            icon: BarIcons.paintbrushFill,
+            on: false,
+            stateless: true,
+            onTap: () => act(() => unawaited(ScreenTools.pickColor())),
+          ),
+        );
+      case 'clipboard':
+        return sized(
+          const TileSize(1, 1),
+          Consumer(
+            builder: (context, ref, _) {
+              final count = ref.watch(
+                barClipboardProvider.select((s) => s.entries.length),
+              );
+              return fit(
+                _Capsule(
+                  icon: BarIcons.clipboard,
+                  on: false,
+                  title: context.tr('Clipboard'),
+                  detail: count > 0 ? '$count' : context.tr('Empty'),
+                  onToggle: () => _go('clipboard'),
+                  onOpen: () => _go('clipboard'),
+                ),
+                const TileSize(1, 1),
+              );
+            },
+          ),
+        );
+      case 'wallpaper':
+        return round(
+          _Round(
+            icon: BarIcons.rectangleStack,
+            on: false,
+            stateless: true,
+            onTap: () => act(
+              () => unawaited(
+                ref.read(denialBridgeProvider).openWallpaperSelector(),
+              ),
+            ),
+          ),
+        );
+      case 'rotateLock':
+        return sized(
+          const TileSize(1, 1),
+          Consumer(
+            builder: (context, ref, _) {
+              final rot = ref.watch(rotationLockProvider);
+              return fit(
+                _Round(
+                  icon: BarIcons.lockFill,
+                  on: rot.locked,
+                  colour: macBlue,
+                  onTap: rot.supported && !rot.busy
+                      ? () => unawaited(
+                          ref.read(rotationLockProvider.notifier).toggle(),
+                        )
+                      : null,
+                ),
+                const TileSize(1, 1),
+              );
+            },
+          ),
+        );
+      case 'input':
+        return sized(
+          const TileSize(2, 1),
+          Consumer(
+            builder: (context, ref, _) {
+              final input = ref.watch(inputDeviceCapabilitiesProvider);
+              final caps = input.capabilities;
+              final detail = !caps.hasTouchpad
+                  ? context.tr('Unavailable')
+                  : '${caps.tapToClickEnabled ? context.tr('Tap') : context.tr('Click')} · ${caps.naturalScrollEnabled ? context.tr('Natural') : context.tr('Standard')}';
+              return fit(
+                _Capsule(
+                  icon: BarIcons.sliderHorizontal3,
+                  on: caps.hasTouchpad &&
+                      (caps.tapToClickEnabled || caps.naturalScrollEnabled),
+                  colour: macBlue,
+                  title: context.tr('Touchpad'),
+                  detail: detail,
+                  onToggle: caps.hasTouchpad && !input.busy
+                      ? () => ref
+                            .read(inputDeviceCapabilitiesProvider.notifier)
+                            .setTapToClick(!caps.tapToClickEnabled)
+                      : null,
+                  onOpen: () => _go('input'),
+                ),
+                const TileSize(2, 1),
+              );
+            },
+          ),
+        );
+      case 'shortcuts':
+        return sized(
+          const TileSize(1, 1),
+          fit(
+            _Capsule(
+              icon: BarIcons.capslock,
+              on: false,
+              title: context.tr('Shortcuts'),
+              detail: context.tr('Cheat Sheet'),
+              onToggle: () => _go('shortcuts'),
+              onOpen: () => _go('shortcuts'),
+            ),
+            const TileSize(1, 1),
+          ),
+        );
+      case 'vitals':
+        return sized(
+          const TileSize(2, 1),
+          Consumer(
+            builder: (context, ref, _) {
+              final cpu = ref.watch(services.cpu).current;
+              final detail = cpu == null
+                  ? context.tr('Monitor')
+                  : 'CPU ${(cpu * 100).round()}%';
+              return fit(
+                _Capsule(
+                  icon: BarIcons.cpu,
+                  on: (cpu ?? 0) > 0.8,
+                  colour: (cpu ?? 0) > 0.8 ? macRed : macBlue,
+                  title: context.tr('System Vitals'),
+                  detail: detail,
+                  onToggle: () => _go('vitals'),
+                  onOpen: () => _go('vitals'),
+                ),
+                const TileSize(2, 1),
+              );
+            },
+          ),
+        );
+    }
+    final modSpec = kitModules.byId(id);
+    if (modSpec != null) {
+      final natural = TileSize(modSpec.tileSize.w, modSpec.tileSize.h);
+      const supported = <TileSize>[
+        TileSize(1, 1),
+        TileSize(2, 1),
+        TileSize(2, 2),
+        TileSize(4, 1),
+        TileSize(4, 2),
+      ];
+      return sized(
+        natural,
+        _Tile(
+          radius: KitStyle.of(context).corner(22),
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: KitModRenderer(
+              spec: modSpec,
+              host: KitModHost.controlCenter,
+            ),
+          ),
+        ),
+        supported: supported,
+      );
+    }
+    if (regSpec != null) {
+      return round(
+        _Round(
+          icon: _tileIconFor(regSpec),
+          on: false,
+          stateless: true,
+          onTap: regSpec.hasDetailPage ? () => _go(regSpec.id) : null,
+        ),
+      );
     }
     return null;
   }
@@ -1015,6 +1610,11 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
     final theme = context.shellTheme;
     final settings =
         ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
+    final customById = <String, KitCustomTileDef>{};
+    for (final raw in settings.ccCustomTiles) {
+      final def = KitCustomTileDef.fromJson(raw);
+      if (def != null) customById[def.id] = def;
+    }
     final order = settings.controls;
     final wantsTray =
         settings.showTray &&
@@ -1044,6 +1644,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
               context,
               id,
               sizes: tileSizes,
+              customById: customById,
               settings: settings,
               trayFolded: trayFolded,
             )
@@ -1055,6 +1656,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
             onResize: tile.onResize,
             supportedSizes: tile.supportedSizes,
             onResizeTo: tile.onResizeTo,
+            onSecondaryTap: tile.onSecondaryTap,
             child: KeyedSubtree(
               key: _tileKeys.putIfAbsent(id, GlobalKey.new),
               child: tile.child,
@@ -1066,14 +1668,10 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         : false;
     final spare = _editing
         ? <TileChoice>[
-            for (final choice in _library)
+            for (final choice in _allTileChoices(context, customById))
               if (!order.contains(choice.id) &&
                   (choice.id != 'battery' || batteryAvailable))
-                TileChoice(
-                  id: choice.id,
-                  icon: choice.icon,
-                  label: context.tr(choice.label),
-                ),
+                choice,
           ]
         : const <TileChoice>[];
     final density = KitStyle.of(context).density.clamp(0.75, 1.35);
@@ -1089,10 +1687,16 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          DeviceUsersTile(
+            floating: floating,
+            blur: _settled,
+            fade: _CcGlassScope.of(context).fade,
+            materialOverride: floating ? _ccFloatingMaterial(context) : null,
+          ),
           LayoutBuilder(
             builder: (context, constraints) {
               // Compute column width from actual available width (matching
-              // MacShell/tahoekde) so density > 1.0 never clips and floating
+              // across desktop themes) so density > 1.0 never clips and floating
               // mode is symmetrically centered.
               final avail = constraints.maxWidth.isFinite
                   ? constraints.maxWidth
@@ -1104,6 +1708,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
                 cell: Size(cw, _C.row),
                 gap: gap,
                 editing: _editing,
+                onRequestEdit: () => setState(() => _editing = true),
                 showEntrance: !floating,
                 onReorder: (next) => _saveControls(<String>[
                   for (final id in next)
@@ -1132,11 +1737,46 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
                     children: <Widget>[
                       Padding(
                         padding: const EdgeInsets.fromLTRB(2, 0, 0, 8),
-                        child: Text(
-                          context.tr('Add Controls'),
-                          style: BarType.section.copyWith(
-                            color: theme.colors.textSecondary,
-                          ),
+                        child: Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Text(
+                                context.tr('Add Controls'),
+                                style: BarType.section.copyWith(
+                                  color: theme.colors.textSecondary,
+                                ),
+                              ),
+                            ),
+                            Pressable(
+                              onTap: () => _openCustomTileDialog(),
+                              scale: Pressable.small,
+                              wash: true,
+                              shape: BorderRadius.circular(
+                                KitStyle.of(context).pill(24),
+                              ),
+                              child: Container(
+                                height: 24,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                ),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: KitStyle.of(context).accent(theme),
+                                  borderRadius: BorderRadius.circular(
+                                    KitStyle.of(context).pill(24),
+                                  ),
+                                ),
+                                child: Text(
+                                  context.tr('+ Custom Tile'),
+                                  style: BarType.caption.copyWith(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: KitStyle.of(context).onAccent(theme),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       TileLibrary(
@@ -1159,7 +1799,16 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
                 if (_editing) ...<Widget>[
                   _FloatingEditPill(
                     child: TileEditButton(
+                      label: context.tr('+ Controls'),
+                      glassPill: floating,
+                      onTap: _openControlGallery,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _FloatingEditPill(
+                    child: TileEditButton(
                       label: context.tr('Reset'),
+                      glassPill: floating,
                       onTap: () {
                         ref.read(barSettingsProvider.notifier).save((s) {
                           final kept = <String>[
@@ -1180,6 +1829,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
                   child: TileEditButton(
                     label: context.tr(_editing ? 'Done' : 'Edit Controls'),
                     strong: _editing,
+                    glassPill: floating,
                     onTap: () => setState(() => _editing = !_editing),
                   ),
                 ),
@@ -1208,10 +1858,11 @@ class _FloatingEditPill extends StatelessWidget {
     if (!scope.floating) return child;
     final style = KitStyle.of(context);
     return KitGlass(
-      material: kitMaterialOf(context, KitTier.popover),
+      material: _ccFloatingMaterial(context),
       tier: KitTier.popover,
-      radius: style.pill(28),
-      grouped: true,
+      radius: style.pill(24),
+      grouped: false,
+      fade: scope.fade,
       blur: scope.blur,
       child: child,
     );
@@ -1237,20 +1888,20 @@ class _LargeActionTile extends StatelessWidget {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final radius = style.corner(26);
-    return Pressable(
-      onTap: onTap,
-      scale: Pressable.large,
-      wash: true,
-      darken: on,
-      shape: BorderRadius.circular(radius),
-      child: _Tile(
-        radius: radius,
+    return _Tile(
+      radius: radius,
+      child: Pressable(
+        onTap: onTap,
+        scale: Pressable.large,
+        wash: true,
+        darken: on,
+        shape: BorderRadius.circular(radius),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              MacDisc(icon: icon, on: on, size: 36),
+              MacDisc(icon: icon, on: on, size: 36, onGlassCard: true),
               const Spacer(),
               Text(
                 label,
@@ -1351,16 +2002,21 @@ class _PowerRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionPowerProvider);
+    final logind = ref.watch(logindServiceProvider);
     final power = ref.read(sessionPowerProvider.notifier);
     bool can(SessionPowerAction action) =>
         session.busyAction == null && session.availabilityFor(action).enabled;
+    final canLogOut =
+        session.busyAction == null &&
+        (session.availabilityFor(SessionPowerAction.logout).enabled ||
+            logind.currentSnapshot.serviceAvailable);
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final scope = _CcGlassScope.of(context);
     final ink = theme.colors.textPrimary;
     final radius = scope.floating
         ? style.corner(20)
-        : kitStyle.value.radius(theme, 14);
+        : style.radius(theme, 14);
     final shape = BorderRadius.circular(radius);
 
     Widget button(
@@ -1370,15 +2026,8 @@ class _PowerRow extends ConsumerWidget {
       VoidCallback? onLongPress,
       String? tip,
     }) {
-      Widget face = Container(
+      final Widget body = SizedBox(
         height: 56,
-        decoration: scope.floating
-            ? null
-            : BoxDecoration(
-                borderRadius: shape,
-                color: ink.withValues(alpha: 0.07),
-                border: style.controlLine(theme),
-              ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
@@ -1405,24 +2054,42 @@ class _PowerRow extends ConsumerWidget {
           ],
         ),
       );
+      Widget interactive;
       if (scope.floating) {
-        face = KitGlass(
-          material: kitMaterialOf(context, KitTier.popover),
+        interactive = KitGlass(
+          material: _ccFloatingMaterial(context),
           tier: KitTier.popover,
           radius: radius,
-          grouped: true,
+          grouped: false,
+          fade: scope.fade,
           blur: scope.blur,
-          child: face,
+          child: Pressable(
+            onTap: onTap,
+            scale: Pressable.large,
+            wash: true,
+            darken: true,
+            shape: shape,
+            child: body,
+          ),
+        );
+      } else {
+        interactive = Pressable(
+          onTap: onTap,
+          scale: Pressable.large,
+          wash: true,
+          darken: true,
+          shape: shape,
+          child: Container(
+            height: 56,
+            decoration: BoxDecoration(
+              borderRadius: shape,
+              color: ink.withValues(alpha: 0.07),
+              border: style.controlLine(theme),
+            ),
+            child: body,
+          ),
         );
       }
-      Widget interactive = Pressable(
-        onTap: onTap,
-        scale: Pressable.large,
-        wash: true,
-        darken: true,
-        shape: shape,
-        child: face,
-      );
       if (onLongPress != null) {
         interactive = GestureDetector(
           onLongPress: onLongPress,
@@ -1485,12 +2152,26 @@ class _PowerRow extends ConsumerWidget {
         BarIcons.lockFill,
         at(SessionPowerAction.lock, () => request(SessionPowerAction.lock)),
       ),
+      button(
+        context.tr('Log Out'),
+        BarIcons.arrowUp,
+        canLogOut
+            ? () => HardwareKeyboard.instance.isAltPressed
+                  ? immediate(SessionPowerAction.logout)
+                  : confirm(SessionPowerAction.logout)
+            : null,
+        onLongPress: canLogOut
+            ? () => immediate(SessionPowerAction.logout)
+            : null,
+        tip: skipTip,
+      ),
     ];
 
+    final gap = buttons.length > 4 ? 6.0 : 8.0;
     return Row(
       children: <Widget>[
         for (var i = 0; i < buttons.length; i++) ...<Widget>[
-          if (i > 0) const SizedBox(width: 8),
+          if (i > 0) SizedBox(width: gap),
           buttons[i],
         ],
       ],
@@ -1521,10 +2202,11 @@ class _Tile extends StatelessWidget {
     final scope = _CcGlassScope.of(context);
     if (scope.floating) {
       return KitGlass(
-        material: kitMaterialOf(context, KitTier.popover),
+        material: _ccFloatingMaterial(context),
         tier: KitTier.popover,
         radius: radius,
-        grouped: true,
+        grouped: false,
+        fade: scope.fade,
         blur: scope.blur,
         child: AnimatedContainer(
           duration: KitMotion.duration(
@@ -1635,6 +2317,7 @@ class _CapsuleState extends State<_Capsule> {
                   on: widget.on,
                   size: 42,
                   colour: widget.colour,
+                  onGlassCard: true,
                 ),
               ),
             ),
@@ -1762,10 +2445,11 @@ class _Round extends StatelessWidget {
     final shape = style.disc(_C.row);
     final macWhiteDisc =
         on && style.archetype == KitShellArchetype.macos && scope.floating;
+    final macInk = colour != macBlue ? colour : style.accent(theme);
     final activeFill = macWhiteDisc
         ? const Color(0xffffffff)
-        : style.plate(theme, colour);
-    final activeInk = macWhiteDisc ? colour : style.onPlate(theme);
+        : style.plate(theme, macInk);
+    final activeInk = macWhiteDisc ? macInk : style.onPlate(theme);
     Widget inner = LiquidFill(
       level: on ? 1 : 0,
       color: activeFill,
@@ -1781,17 +2465,34 @@ class _Round extends StatelessWidget {
         ),
       ),
     );
+    if (onTap == null) {
+      inner = Opacity(opacity: 0.45, child: inner);
+    }
     if (scope.floating) {
-      inner = KitGlass(
-        material: kitMaterialOf(context, KitTier.popover),
+      return KitGlass(
+        material: _ccFloatingMaterial(context),
         tier: KitTier.popover,
         radius: radius,
-        grouped: true,
+        grouped: false,
+        fade: scope.fade,
         blur: scope.blur,
-        child: inner,
+        child: Pressable(
+          onTap: onTap,
+          scale: Pressable.small,
+          wash: true,
+          darken: true,
+          shape: shape,
+          child: inner,
+        ),
       );
-    } else {
-      inner = DecoratedBox(
+    }
+    return Pressable(
+      onTap: onTap,
+      scale: Pressable.small,
+      wash: true,
+      darken: true,
+      shape: shape,
+      child: DecoratedBox(
         position: DecorationPosition.foreground,
         decoration: BoxDecoration(
           borderRadius: shape,
@@ -1802,33 +2503,114 @@ class _Round extends StatelessWidget {
               ),
         ),
         child: inner,
-      );
-    }
-    return Opacity(
-      opacity: onTap == null ? 0.45 : 1,
-      child: Pressable(
-        onTap: onTap,
-        scale: Pressable.small,
-        wash: true,
-        darken: true,
-        shape: shape,
-        child: inner,
       ),
     );
   }
 }
 
-class _MediaTile extends ConsumerWidget {
+class _MediaTile extends ConsumerStatefulWidget {
   const _MediaTile({required this.services});
 
   final ShellServices services;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_MediaTile> createState() => _MediaTileState();
+}
+
+class _MediaTileState extends ConsumerState<_MediaTile> {
+  static List<KitMprisPlayer> _cachedPlayers = const <KitMprisPlayer>[];
+
+  List<KitMprisPlayer> _players = _cachedPlayers;
+  String? _selectedService;
+  Timer? _initTimer;
+  Timer? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    _initTimer = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted) return;
+      unawaited(_refreshPlayers());
+    });
+    _poll = Timer.periodic(
+      const Duration(seconds: 4),
+      (_) => unawaited(_refreshPlayers()),
+    );
+  }
+
+  @override
+  void dispose() {
+    _initTimer?.cancel();
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  static bool _samePlayers(List<KitMprisPlayer> a, List<KitMprisPlayer> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].serviceName != b[i].serviceName ||
+          a[i].title != b[i].title ||
+          a[i].artist != b[i].artist ||
+          a[i].playing != b[i].playing ||
+          a[i].length != b[i].length ||
+          a[i].position.inSeconds != b[i].position.inSeconds) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  Future<void> _refreshPlayers() async {
+    final list = await KitMprisControl.listPlayers();
+    _cachedPlayers = list;
+    if (!mounted) return;
+    final clearSel = _selectedService != null &&
+        !list.any((p) => p.serviceName == _selectedService);
+    if (!clearSel && _samePlayers(_players, list)) return;
+    setState(() {
+      _players = list;
+      if (clearSel) _selectedService = null;
+    });
+  }
+
+  KitMprisPlayer? get _overridePlayer {
+    final sel = _selectedService;
+    if (sel == null) return null;
+    for (final p in _players) {
+      if (p.serviceName == sel) return p;
+    }
+    return null;
+  }
+
+  void _cyclePlayer() {
+    if (_players.length < 2) return;
+    final currentIdx = _selectedService == null
+        ? 0
+        : _players.indexWhere((p) => p.serviceName == _selectedService);
+    final nextIdx = (currentIdx + 1) % _players.length;
+    setState(() => _selectedService = _players[nextIdx].serviceName);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final theme = context.shellTheme;
-    final playback = ref.watch(services.media).value;
-    final commands = ref.watch(services.mediaCommands);
-    final has = playback != null && playback.title.isNotEmpty;
+    final playback = ref.watch(widget.services.media).value;
+    final commands = ref.watch(widget.services.mediaCommands);
+    final override = _overridePlayer;
+    final title = override != null
+        ? (override.title.isNotEmpty ? override.title : override.shortLabel)
+        : (playback?.title ?? '');
+    final artist = override != null
+        ? override.artist
+        : (playback?.artistLabel ?? '');
+    final playing = override?.playing ?? (playback?.playing ?? false);
+    final length = override?.length ?? (playback?.length ?? Duration.zero);
+    final has = title.isNotEmpty;
+    final canPrev = override?.canGoPrevious ?? (playback?.canGoPrevious ?? false);
+    final canNext = override?.canGoNext ?? (playback?.canGoNext ?? false);
+    final available = override != null || (playback?.available ?? false);
+    final activeLabel = override?.shortLabel ??
+        (_players.isNotEmpty ? _players.first.shortLabel : '');
     final ink = theme.colors.textPrimary;
     final style = KitStyle.of(context);
 
@@ -1857,36 +2639,83 @@ class _MediaTile extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            MediaArtwork(
-              url: playback?.artUrl ?? '',
-              size: 42,
-              radius: style.corner(10),
-              fallback: Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: ink.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(style.corner(10)),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                MediaArtwork(
+                  url: override == null ? (playback?.artUrl ?? '') : '',
+                  size: 42,
+                  radius: style.corner(10),
+                  fallback: Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: ink.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(style.corner(10)),
+                    ),
+                    child: BarGlyph(
+                      BarIcons.playFill,
+                      size: 18,
+                      color: theme.colors.textSecondary,
+                    ),
+                  ),
                 ),
-                child: BarGlyph(
-                  BarIcons.playFill,
-                  size: 18,
-                  color: theme.colors.textSecondary,
-                ),
-              ),
+                const Spacer(),
+                if (_players.length > 1)
+                  Pressable(
+                    onTap: _cyclePlayer,
+                    scale: Pressable.small,
+                    wash: true,
+                    shape: BorderRadius.circular(style.pill(20)),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: ink.withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(style.pill(20)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 66),
+                            child: Text(
+                              activeLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: BarType.caption.copyWith(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                color: theme.colors.textSecondary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          BarGlyph(
+                            BarIcons.chevronRight,
+                            size: 9,
+                            color: theme.colors.textSecondary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: 7),
             Text(
-              has ? playback.title : context.tr('Not Playing'),
+              has ? title : context.tr('Not Playing'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: BarType.title.copyWith(
                 color: has ? ink : theme.colors.textSecondary,
               ),
             ),
-            if (has && playback.artistLabel.isNotEmpty)
+            if (has && artist.isNotEmpty)
               Text(
-                playback.artistLabel,
+                artist,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: BarType.caption.copyWith(
@@ -1894,11 +2723,26 @@ class _MediaTile extends ConsumerWidget {
                 ),
               ),
             const Spacer(),
-            if (has && playback.length > Duration.zero)
+            if (has && length > Duration.zero)
               _MediaProgress(
-                playing: playback.playing,
-                length: playback.length,
-                positionAt: playback.positionAt,
+                playing: playing,
+                length: length,
+                positionAt: override != null
+                    ? (_) => override.position
+                    : playback!.positionAt,
+                onSeek: (target) {
+                  final curPos = override != null
+                      ? override.position
+                      : playback?.positionAt(DateTime.now());
+                  unawaited(
+                    KitMprisControl.seekTo(
+                      serviceName: override?.serviceName,
+                      target: target,
+                      currentPosition: curPos,
+                      trackId: override?.trackId,
+                    ).then((_) => _refreshPlayers()),
+                  );
+                },
               ),
             const SizedBox(height: 3),
             Row(
@@ -1906,22 +2750,41 @@ class _MediaTile extends ConsumerWidget {
               children: <Widget>[
                 control(
                   BarIcons.backward,
-                  playback?.canGoPrevious ?? false,
-                  commands.previous,
+                  canPrev,
+                  override != null
+                      ? () => unawaited(
+                          KitMprisControl.sendCommand(
+                            override.serviceName,
+                            'Previous',
+                          ).then((_) => _refreshPlayers()),
+                        )
+                      : commands.previous,
                   18,
                 ),
                 control(
-                  playback?.playing == true
-                      ? BarIcons.pauseFill
-                      : BarIcons.playFill,
-                  playback?.available ?? false,
-                  commands.playPause,
+                  playing ? BarIcons.pauseFill : BarIcons.playFill,
+                  available,
+                  override != null
+                      ? () => unawaited(
+                          KitMprisControl.sendCommand(
+                            override.serviceName,
+                            'PlayPause',
+                          ).then((_) => _refreshPlayers()),
+                        )
+                      : commands.playPause,
                   24,
                 ),
                 control(
                   BarIcons.forward,
-                  playback?.canGoNext ?? false,
-                  commands.next,
+                  canNext,
+                  override != null
+                      ? () => unawaited(
+                          KitMprisControl.sendCommand(
+                            override.serviceName,
+                            'Next',
+                          ).then((_) => _refreshPlayers()),
+                        )
+                      : commands.next,
                   18,
                 ),
               ],
@@ -1933,19 +2796,19 @@ class _MediaTile extends ConsumerWidget {
   }
 }
 
-/// A hairline of how far the track has played. The system reports a position
-/// and when it was read; the line works out the rest from the clock, twice a
-/// second while something plays.
+/// Interactive progress scrubber for the active MPRIS track.
 class _MediaProgress extends StatefulWidget {
   const _MediaProgress({
     required this.playing,
     required this.length,
     required this.positionAt,
+    this.onSeek,
   });
 
   final bool playing;
   final Duration length;
   final Duration Function(DateTime now) positionAt;
+  final ValueChanged<Duration>? onSeek;
 
   @override
   State<_MediaProgress> createState() => _MediaProgressState();
@@ -1953,11 +2816,12 @@ class _MediaProgress extends StatefulWidget {
 
 class _MediaProgressState extends State<_MediaProgress> {
   Timer? _tick;
+  double? _scrubFraction;
 
   void _syncTick() {
     if (widget.playing && _tick == null) {
       _tick = Timer.periodic(const Duration(milliseconds: 500), (_) {
-        if (mounted) setState(() {});
+        if (mounted && _scrubFraction == null) setState(() {});
       });
     } else if (!widget.playing && _tick != null) {
       _tick?.cancel();
@@ -1983,16 +2847,26 @@ class _MediaProgressState extends State<_MediaProgress> {
     super.dispose();
   }
 
+  double _fractionFor(double dx, double width) =>
+      width <= 0 ? 0.0 : (dx / width).clamp(0.0, 1.0);
+
+  void _commitSeek(double fraction) {
+    final us = (widget.length.inMicroseconds * fraction).round();
+    widget.onSeek?.call(Duration(microseconds: us));
+  }
+
   @override
   Widget build(BuildContext context) {
     final ink = context.shellTheme.colors.textPrimary;
-    final ends = BorderRadius.circular(KitStyle.of(context).pill(3));
-    final played = mediaProgress(
-      widget.positionAt(DateTime.now()).inMicroseconds,
-      widget.length.inMicroseconds,
-    );
-    return SizedBox(
-      height: 3,
+    final ends = BorderRadius.circular(KitStyle.of(context).pill(4));
+    final played =
+        _scrubFraction ??
+        mediaProgress(
+          widget.positionAt(DateTime.now()).inMicroseconds,
+          widget.length.inMicroseconds,
+        );
+    final bar = SizedBox(
+      height: _scrubFraction != null ? 5 : 3,
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: ink.withValues(alpha: 0.14),
@@ -2003,17 +2877,43 @@ class _MediaProgressState extends State<_MediaProgress> {
           widthFactor: played,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: ink.withValues(alpha: 0.6),
+              color: ink.withValues(alpha: _scrubFraction != null ? 0.9 : 0.6),
               borderRadius: ends,
             ),
           ),
         ),
       ),
     );
+    if (widget.onSeek == null) return bar;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapUp: (d) {
+            final f = _fractionFor(d.localPosition.dx, w);
+            setState(() => _scrubFraction = null);
+            _commitSeek(f);
+          },
+          onHorizontalDragUpdate: (d) =>
+              setState(() => _scrubFraction = _fractionFor(d.localPosition.dx, w)),
+          onHorizontalDragEnd: (_) {
+            final f = _scrubFraction;
+            setState(() => _scrubFraction = null);
+            if (f != null) _commitSeek(f);
+          },
+          onHorizontalDragCancel: () => setState(() => _scrubFraction = null),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: bar,
+          ),
+        );
+      },
+    );
   }
 }
 
-class _SliderTile extends StatelessWidget {
+class _SliderTile extends StatefulWidget {
   const _SliderTile({
     required this.label,
     required this.value,
@@ -2041,17 +2941,39 @@ class _SliderTile extends StatelessWidget {
   final VoidCallback? onOpen;
 
   @override
+  State<_SliderTile> createState() => _SliderTileState();
+}
+
+class _SliderTileState extends State<_SliderTile> {
+  bool _dragging = false;
+
+  void _setDragging(bool next) {
+    if (_dragging == next || !mounted) return;
+    setState(() => _dragging = next);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final scope = _CcGlassScope.of(context);
+    final macFloating =
+        style.archetype == KitShellArchetype.macos && scope.floating;
+    final bool showReading = switch (scope.sliderReading) {
+      BarCcSliderReading.always => true,
+      BarCcSliderReading.hidden => false,
+      BarCcSliderReading.whileDragging => _dragging,
+      BarCcSliderReading.followLook => !macFloating || _dragging,
+    };
     return _Tile(
-      radius: KitStyle.of(context).corner(_C.sliderRadius),
+      radius: style.corner(_C.sliderRadius),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 7, 8, 1),
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 5),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Pressable(
-              onTap: onOpen,
+              onTap: widget.onOpen,
               scale: Pressable.large,
               wash: true,
               child: Padding(
@@ -2060,27 +2982,33 @@ class _SliderTile extends StatelessWidget {
                   children: <Widget>[
                     Expanded(
                       child: Text(
-                        label,
+                        widget.label,
                         style: BarType.section.copyWith(
                           color: theme.colors.textPrimary,
                         ),
                       ),
                     ),
-                    if (reading != null)
+                    if (widget.reading != null)
                       Padding(
-                        padding: EdgeInsets.only(right: onOpen != null ? 5 : 0),
-                        child: Text(
-                          reading!,
-                          style: BarType.caption.copyWith(
-                            fontSize: 11,
-                            color: theme.colors.textSecondary,
-                            fontFeatures: const <FontFeature>[
-                              FontFeature.tabularFigures(),
-                            ],
+                        padding: EdgeInsets.only(
+                          right: widget.onOpen != null ? 5 : 0,
+                        ),
+                        child: AnimatedOpacity(
+                          opacity: showReading ? 1.0 : 0.0,
+                          duration: KitMotion.duration(context, KitMotion.fade),
+                          child: Text(
+                            widget.reading!,
+                            style: BarType.caption.copyWith(
+                              fontSize: 11,
+                              color: theme.colors.textSecondary,
+                              fontFeatures: const <FontFeature>[
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    if (onOpen != null)
+                    if (widget.onOpen != null)
                       BarGlyph(
                         BarIcons.chevronRight,
                         size: 11,
@@ -2092,14 +3020,24 @@ class _SliderTile extends StatelessWidget {
             ),
             const Spacer(),
             MacSlider(
-              value: value,
-              enabled: enabled,
-              leading: leading,
-              trailing: trailing,
-              trailingWidget: trailingWidget,
-              onChangeStart: onChangeStart,
-              onChanged: onChanged,
-              onChangeEnd: onChangeEnd,
+              value: widget.value,
+              enabled: widget.enabled,
+              leading: widget.leading,
+              trailing: widget.trailing,
+              trailingWidget: widget.trailingWidget,
+              height: 17,
+              onChangeStart: () {
+                _setDragging(true);
+                widget.onChangeStart?.call();
+              },
+              onChanged: (value) {
+                if (!_dragging) _setDragging(true);
+                widget.onChanged(value);
+              },
+              onChangeEnd: (value) {
+                _setDragging(false);
+                widget.onChangeEnd(value);
+              },
             ),
           ],
         ),
@@ -2260,6 +3198,553 @@ class _TimerPage extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _InputTouchpadPage extends ConsumerWidget {
+  const _InputTouchpadPage({required this.onBack});
+
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = context.shellTheme;
+    final state = ref.watch(inputDeviceCapabilitiesProvider);
+    final controller = ref.read(inputDeviceCapabilitiesProvider.notifier);
+    final caps = state.capabilities;
+
+    return Padding(
+      padding: const EdgeInsets.all(8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          MacHeader(title: context.tr('Touchpad'), onBack: onBack),
+          const MacDivider(),
+          if (!caps.hasTouchpad)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                context.tr('No touchpad detected'),
+                style: BarType.caption.copyWith(
+                  color: theme.colors.textSecondary,
+                ),
+              ),
+            )
+          else ...<Widget>[
+            MacRow(
+              title: context.tr('Tap to Click'),
+              trailing: MacSwitch(
+                value: caps.tapToClickEnabled,
+                busy: state.busy,
+                onChanged: controller.setTapToClick,
+              ),
+              onTap: state.busy
+                  ? null
+                  : () => controller.setTapToClick(!caps.tapToClickEnabled),
+            ),
+            MacRow(
+              title: context.tr('Natural Scrolling'),
+              trailing: MacSwitch(
+                value: caps.naturalScrollEnabled,
+                busy: state.busy,
+                onChanged: controller.setNaturalScroll,
+              ),
+              onTap: state.busy
+                  ? null
+                  : () =>
+                        controller.setNaturalScroll(!caps.naturalScrollEnabled),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _CustomControlTile extends StatefulWidget {
+  const _CustomControlTile({
+    required this.def,
+    required this.wide,
+    required this.onClose,
+  });
+
+  final KitCustomTileDef def;
+  final bool wide;
+  final VoidCallback onClose;
+
+  @override
+  State<_CustomControlTile> createState() => _CustomControlTileState();
+}
+
+class _CustomControlTileState extends State<_CustomControlTile> {
+  bool _on = false;
+  String _detail = '';
+  bool _running = false;
+  Timer? _pollTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncPolling();
+  }
+
+  @override
+  void didUpdateWidget(covariant _CustomControlTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.def.statusCommand != widget.def.statusCommand ||
+        oldWidget.def.id != widget.def.id) {
+      _syncPolling();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  void _syncPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    if (widget.def.kind == KitCustomTileKind.command &&
+        widget.def.statusCommand.trim().isNotEmpty) {
+      unawaited(_pollStatus());
+      _pollTimer = Timer.periodic(
+        const Duration(seconds: 5),
+        (_) => unawaited(_pollStatus()),
+      );
+    }
+  }
+
+  Future<void> _pollStatus() async {
+    final cmd = widget.def.statusCommand.trim();
+    if (cmd.isEmpty) return;
+    final res = await runDetached(
+      'sh',
+      <String>['-c', cmd],
+      timeout: const Duration(seconds: 2),
+      maxOutputBytes: 4096,
+    );
+    if (!mounted) return;
+    final line = res.stdout
+        .split('\n')
+        .map((e) => e.trim())
+        .firstWhere((e) => e.isNotEmpty, orElse: () => '');
+    setState(() {
+      _on = res.exitCode == 0;
+      _detail = line;
+    });
+  }
+
+  Future<void> _activate() async {
+    if (_running) return;
+    final def = widget.def;
+    if (def.kind == KitCustomTileKind.shortcut) {
+      if (def.command.trim().isEmpty) return;
+      await spawnDetachedFireAndForget('sh', <String>['-c', def.command]);
+      widget.onClose();
+      return;
+    }
+    final cmd = def.isToggle && _on && def.offCommand.trim().isNotEmpty
+        ? def.offCommand
+        : def.command;
+    if (cmd.trim().isEmpty) return;
+    if (def.isToggle || def.statusCommand.trim().isNotEmpty) {
+      setState(() => _running = true);
+      await runDetached(
+        'sh',
+        <String>['-c', cmd],
+        timeout: const Duration(seconds: 4),
+        maxOutputBytes: 4096,
+      );
+      if (!mounted) return;
+      setState(() {
+        _running = false;
+        if (def.statusCommand.trim().isEmpty && def.isToggle) {
+          _on = !_on;
+        }
+      });
+      if (def.statusCommand.trim().isNotEmpty) {
+        await _pollStatus();
+      }
+    } else {
+      await spawnDetachedFireAndForget('sh', <String>['-c', cmd]);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final def = widget.def;
+    final icon = barIconForName(
+      def.iconName,
+      fallback: def.kind == KitCustomTileKind.shortcut
+          ? BarIcons.playFill
+          : BarIcons.boltFill,
+    );
+    final colour = def.accentRgb != null
+        ? Color(0xff000000 | def.accentRgb!)
+        : macBlue;
+    final isStateful = def.isToggle || def.statusCommand.trim().isNotEmpty;
+    final detail = _detail.isNotEmpty
+        ? _detail
+        : def.subtitle.isNotEmpty
+        ? def.subtitle
+        : (!isStateful
+              ? ''
+              : context.tr(_on ? 'On' : 'Off'));
+
+    if (!widget.wide) {
+      return _Round(
+        icon: icon,
+        on: isStateful && _on,
+        colour: colour,
+        stateless: !isStateful,
+        onTap: _running ? null : () => unawaited(_activate()),
+      );
+    }
+    return _Capsule(
+      icon: icon,
+      on: isStateful && _on,
+      colour: colour,
+      title: def.title,
+      detail: detail,
+      onToggle: _running ? null : () => unawaited(_activate()),
+    );
+  }
+}
+
+class _CustomTileEditorDialog extends StatefulWidget {
+  const _CustomTileEditorDialog({
+    required this.onSave,
+    required this.onClose,
+    this.existing,
+    this.onDelete,
+  });
+
+  final KitCustomTileDef? existing;
+  final ValueChanged<KitCustomTileDef> onSave;
+  final VoidCallback? onDelete;
+  final VoidCallback onClose;
+
+  @override
+  State<_CustomTileEditorDialog> createState() =>
+      _CustomTileEditorDialogState();
+}
+
+class _CustomTileEditorDialogState extends State<_CustomTileEditorDialog> {
+  static const List<String?> _icons = <String?>[
+    null,
+    'bolt',
+    'play.fill',
+    'cpu',
+    'network',
+    'sun.max.fill',
+    'moon.fill',
+    'camera',
+    'keyboard',
+    'paintbrush',
+    'gearshape',
+  ];
+
+  static const List<int?> _accents = <int?>[
+    null,
+    0x0a84ff,
+    0x30d158,
+    0xff9f0a,
+    0xff453a,
+    0xbf5af2,
+  ];
+
+  late KitCustomTileKind _kind =
+      widget.existing?.kind ?? KitCustomTileKind.command;
+  late bool _isToggle = widget.existing?.isToggle ?? false;
+  late KitTileSize _size = widget.existing?.defaultSize ?? KitTileSize.s2x1;
+  late String? _iconName = widget.existing?.iconName;
+  late int? _accentRgb = widget.existing?.accentRgb;
+
+  late final TextEditingController _titleCtrl = TextEditingController(
+    text: widget.existing?.title ?? '',
+  );
+  late final TextEditingController _subtitleCtrl = TextEditingController(
+    text: widget.existing?.subtitle ?? '',
+  );
+  late final TextEditingController _commandCtrl = TextEditingController(
+    text: widget.existing?.command ?? '',
+  );
+  late final TextEditingController _offCommandCtrl = TextEditingController(
+    text: widget.existing?.offCommand ?? '',
+  );
+  late final TextEditingController _statusCommandCtrl = TextEditingController(
+    text: widget.existing?.statusCommand ?? '',
+  );
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _subtitleCtrl.dispose();
+    _commandCtrl.dispose();
+    _offCommandCtrl.dispose();
+    _statusCommandCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final title = _titleCtrl.text.trim();
+    final cmd = _commandCtrl.text.trim();
+    if (title.isEmpty || cmd.isEmpty) return;
+    final id = widget.existing?.id ?? kitTileRegistry.freshCustomId(title);
+    widget.onSave(
+      KitCustomTileDef(
+        id: id,
+        title: title,
+        kind: _kind,
+        subtitle: _subtitleCtrl.text.trim(),
+        iconName: _iconName,
+        command: cmd,
+        offCommand: _kind == KitCustomTileKind.command && _isToggle
+            ? _offCommandCtrl.text.trim()
+            : '',
+        statusCommand: _kind == KitCustomTileKind.command
+            ? _statusCommandCtrl.text.trim()
+            : '',
+        isToggle: _kind == KitCustomTileKind.command && _isToggle,
+        accentRgb: _accentRgb,
+        defaultSize: _size,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final accent = style.accent(theme);
+    final ink = theme.colors.textPrimary;
+
+    Widget chip(String label, bool selected, VoidCallback onTap) => Pressable(
+      onTap: onTap,
+      scale: Pressable.small,
+      wash: true,
+      shape: BorderRadius.circular(style.pill(24)),
+      child: Container(
+        height: 24,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(style.pill(24)),
+          color: selected ? accent : ink.withValues(alpha: 0.08),
+        ),
+        child: Text(
+          label,
+          style: BarType.caption.copyWith(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: selected ? style.onAccent(theme) : ink,
+          ),
+        ),
+      ),
+    );
+
+    Widget field(TextEditingController ctrl, String hint) => Container(
+      height: 30,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        color: ink.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(style.corner(8)),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: TextField(
+          controller: ctrl,
+          style: BarType.caption.copyWith(fontSize: 12, color: ink),
+          decoration: InputDecoration(
+            isDense: true,
+            border: InputBorder.none,
+            hintText: hint,
+            hintStyle: BarType.caption.copyWith(
+              fontSize: 12,
+              color: theme.colors.textTertiary,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 540),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Text(
+                context.tr(
+                  widget.existing == null
+                      ? 'Add Custom Tile'
+                      : 'Edit Custom Tile',
+                ),
+                style: BarType.title.copyWith(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: ink,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: <Widget>[
+                  chip(
+                    context.tr('Command'),
+                    _kind == KitCustomTileKind.command,
+                    () => setState(() => _kind = KitCustomTileKind.command),
+                  ),
+                  const SizedBox(width: 6),
+                  chip(
+                    context.tr('Shortcut'),
+                    _kind == KitCustomTileKind.shortcut,
+                    () => setState(() => _kind = KitCustomTileKind.shortcut),
+                  ),
+                  const Spacer(),
+                  if (_kind == KitCustomTileKind.command)
+                    chip(
+                      context.tr('Toggle'),
+                      _isToggle,
+                      () => setState(() => _isToggle = !_isToggle),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              field(_titleCtrl, context.tr('Tile title')),
+              const SizedBox(height: 6),
+              field(_subtitleCtrl, context.tr('Subtitle (optional)')),
+              const SizedBox(height: 6),
+              field(
+                _commandCtrl,
+                context.tr(
+                  _kind == KitCustomTileKind.shortcut
+                      ? 'Command to launch'
+                      : 'Shell command',
+                ),
+              ),
+              if (_kind == KitCustomTileKind.command) ...<Widget>[
+                if (_isToggle) ...<Widget>[
+                  const SizedBox(height: 6),
+                  field(_offCommandCtrl, context.tr('Off command (optional)')),
+                ],
+                const SizedBox(height: 6),
+                field(
+                  _statusCommandCtrl,
+                  context.tr('Status command (exit 0 = On)'),
+                ),
+              ],
+              const SizedBox(height: 8),
+              Row(
+                children: <Widget>[
+                  for (final s in const <KitTileSize>[
+                    KitTileSize.s1x1,
+                    KitTileSize.s2x1,
+                  ]) ...<Widget>[
+                    chip(
+                      s.gridLabel,
+                      _size == s,
+                      () => setState(() => _size = s),
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                  const Spacer(),
+                  for (final rgb in _accents)
+                    Pressable(
+                      onTap: () => setState(() => _accentRgb = rgb),
+                      shape: style.disc(18),
+                      child: Container(
+                        width: 18,
+                        height: 18,
+                        margin: const EdgeInsets.only(left: 4),
+                        decoration: BoxDecoration(
+                          borderRadius: style.disc(18),
+                          color: rgb == null
+                              ? ink.withValues(alpha: 0.14)
+                              : Color(0xff000000 | rgb),
+                          border: Border.all(
+                            color: _accentRgb == rgb
+                                ? ink
+                                : const Color(0x00000000),
+                            width: 2,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: <Widget>[
+                    for (final iconName in _icons)
+                      Pressable(
+                        onTap: () => setState(() => _iconName = iconName),
+                        scale: Pressable.small,
+                        wash: true,
+                        shape: BorderRadius.circular(style.corner(8)),
+                        child: Container(
+                          width: 26,
+                          height: 24,
+                          margin: const EdgeInsets.only(right: 4),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(
+                              style.corner(8),
+                            ),
+                            color: _iconName == iconName
+                                ? accent
+                                : ink.withValues(alpha: 0.07),
+                          ),
+                          child: iconName == null
+                              ? Text(
+                                  context.tr('Auto'),
+                                  style: BarType.caption.copyWith(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: _iconName == iconName
+                                        ? style.onAccent(theme)
+                                        : ink,
+                                  ),
+                                )
+                              : BarGlyph(
+                                  barIconForName(iconName),
+                                  size: 12,
+                                  color: _iconName == iconName
+                                      ? style.onAccent(theme)
+                                      : ink,
+                                ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: <Widget>[
+                  if (widget.onDelete != null)
+                    chip(context.tr('Delete'), false, widget.onDelete!),
+                  const Spacer(),
+                  chip(context.tr('Cancel'), false, widget.onClose),
+                  const SizedBox(width: 8),
+                  chip(
+                    context.tr(widget.existing == null ? 'Create' : 'Save'),
+                    true,
+                    _submit,
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

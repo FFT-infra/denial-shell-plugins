@@ -213,11 +213,26 @@ Future<({int exitCode, String stdout, bool wrapperFailed})> _collectDetached(
 
 /// Launches [program] fire-and-forget with no stdio pipes attached, suitable
 /// for GUI shortcuts so the compositor never waits on long-lived child apps.
+/// Unmasks `SIGTERM` via `env --default-signal=TERM` when supported so launched
+/// applications do not inherit the compositor's blocked signal mask.
 Future<bool> spawnDetachedFireAndForget(
   String program,
   List<String> arguments, {
   Map<String, String>? environment,
 }) async {
+  if (_envSupportsDefaultSignal != false) {
+    try {
+      await Process.start(
+        'env',
+        <String>['--default-signal=TERM', program, ...arguments],
+        environment: environment,
+        mode: ProcessStartMode.detached,
+      );
+      return true;
+    } on ProcessException {
+      // Fall through to direct launch.
+    }
+  }
   try {
     await Process.start(
       program,
@@ -229,4 +244,25 @@ Future<bool> spawnDetachedFireAndForget(
   } on ProcessException {
     return false;
   }
+}
+
+/// Starts a long-running [command] that ends when this process does. A child
+/// started directly outlives a shell restart; here a small `sh` wrapper holds
+/// our end of a pipe and stops the command when the pipe closes.
+///
+/// The compositor starts its children with SIGTERM blocked, so the wrapper
+/// uses SIGKILL. Started detached so dart:io never spawns a `wait()` reaper
+/// thread that could steal exit statuses from the host's lock-screen helper.
+Future<Process> startTethered(List<String> command) =>
+    Process.start('sh', <String>[
+      '-c',
+      r'exec 3<&0; "$@" & pid=$!; '
+          r'{ cat <&3 >/dev/null; kill -KILL $pid 2>/dev/null; } & wait $pid',
+      'sh',
+      ...command,
+    ], mode: ProcessStartMode.detachedWithStdio);
+
+/// Stops a process started by [startTethered].
+void stopTethered(Process process) {
+  process.stdin.close().ignore();
 }

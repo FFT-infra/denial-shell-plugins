@@ -62,6 +62,7 @@ abstract final class DockStackFiles {
     DockStackSort sort = DockStackSort.added,
     List<String> order = const [],
     int limit = maxEntries,
+    bool includeHidden = false,
   }) {
     final directory = Directory(path);
     final entries = <DockStackEntry>[];
@@ -71,7 +72,7 @@ abstract final class DockStackFiles {
           (segment) => segment.isNotEmpty,
           orElse: () => '',
         );
-        if (name.isEmpty || name.startsWith('.')) continue;
+        if (name.isEmpty || (!includeHidden && name.startsWith('.'))) continue;
         if (entries.length >= maxEntries) break;
         final FileStat stat;
         try {
@@ -104,6 +105,7 @@ abstract final class DockStackFiles {
     DockStackSort sort = DockStackSort.added,
     List<String> order = const [],
     int limit = maxEntries,
+    bool includeHidden = false,
   }) async {
     final directory = Directory(path);
     final entries = <DockStackEntry>[];
@@ -113,7 +115,7 @@ abstract final class DockStackFiles {
           (segment) => segment.isNotEmpty,
           orElse: () => '',
         );
-        if (name.isEmpty || name.startsWith('.')) continue;
+        if (name.isEmpty || (!includeHidden && name.startsWith('.'))) continue;
         if (entries.length >= maxEntries) break;
         final FileStat stat;
         try {
@@ -263,27 +265,8 @@ abstract final class DockStackFiles {
     return count;
   }
 
-  /// How far the downloads in a folder have got, or null when none is running.
-  ///
-  /// Browsers record no total anywhere the dock can read: Chrome's partial file
-  /// simply grows, and its history row appears only once the transfer is done.
-  /// So a folder whose partials are sparse — the file reserves its final size
-  /// up front, which torrent clients, aria2 and `curl -C` do — reports a real
-  /// fraction, and a folder of browser downloads reports no fraction at all
-  /// rather than inventing one.
-  static DockDownloadProgress? progress(
-    List<DockStackEntry> entries, {
-    DateTime? now,
-  }) {
-    final live = _livePartialPaths(entries, now: now);
-    if (live.isEmpty) return null;
-    final sparse = allocatedFraction(live);
-    return DockDownloadProgress(files: live.length, fraction: sparse);
-  }
-
-  /// Non-blocking variant of [progress] for UI callers: inspects sparse-file
-  /// allocation via bounded detached `stat(1)` instead of blocking the UI
-  /// isolate with `Process.runSync`.
+  /// Non-blocking download progress inspection: checks sparse-file allocation
+  /// via bounded detached `stat(1)` without blocking the UI isolate.
   static Future<DockDownloadProgress?> progressAsync(
     List<DockStackEntry> entries, {
     DateTime? now,
@@ -309,27 +292,7 @@ abstract final class DockStackFiles {
   }
 
   /// The written share of each file's reserved size, summed, or null when no
-  /// file is sparse and the total therefore unknown.
-  ///
-  /// `st_blocks` is not exposed by Dart's `FileStat`, so this asks `stat(1)`,
-  /// which is coreutils on every Linux system the shell runs on. Called once
-  /// per poll while a download is live, never per file.
-  static double? allocatedFraction(List<String> paths) {
-    if (paths.isEmpty) return null;
-    try {
-      final result = Process.runSync('stat', [
-        '--printf',
-        '%s %b %B\n',
-        ...paths,
-      ], runInShell: false);
-      if (result.exitCode != 0) return null;
-      return _parseAllocatedFraction('${result.stdout}'.split('\n'));
-    } on ProcessException {
-      return null;
-    }
-  }
-
-  /// Non-blocking [allocatedFraction] using [runDetached].
+  /// file is sparse and the total therefore unknown. Uses bounded [runDetached].
   static Future<double?> allocatedFractionAsync(List<String> paths) async {
     if (paths.isEmpty) return null;
     final result = await runDetached(

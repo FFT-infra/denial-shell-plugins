@@ -99,11 +99,12 @@ Future<void> main() async {
 
   // The bar only appears while a transfer is live, and counts them.
   _expect(
-    DockStackFiles.progress(entries, now: now)?.files == 1,
+    (await DockStackFiles.progressAsync(entries, now: now))?.files == 1,
     'one live transfer is reported',
   );
   _expect(
-    DockStackFiles.progress([_entry('done.mp4', now)], now: now) == null,
+    await DockStackFiles.progressAsync([_entry('done.mp4', now)], now: now) ==
+        null,
     'a folder with no partial has no bar',
   );
 
@@ -114,7 +115,7 @@ Future<void> main() async {
     final dense = File('${scratch.path}/dense.part')
       ..writeAsBytesSync(List<int>.filled(4096, 7));
     _expect(
-      DockStackFiles.allocatedFraction([dense.path]) == null,
+      await DockStackFiles.allocatedFractionAsync([dense.path]) == null,
       'a dense file has no known total',
     );
     // A truncated file reserves its length without writing the blocks.
@@ -122,11 +123,6 @@ Future<void> main() async {
     final handle = sparse.openSync(mode: FileMode.write);
     handle.truncateSync(1024 * 1024);
     handle.closeSync();
-    final fraction = DockStackFiles.allocatedFraction([sparse.path]);
-    _expect(
-      fraction != null && fraction >= 0 && fraction <= 1,
-      'a sparse file reports a fraction: $fraction',
-    );
     final asyncFraction = await DockStackFiles.allocatedFractionAsync([
       sparse.path,
     ]);

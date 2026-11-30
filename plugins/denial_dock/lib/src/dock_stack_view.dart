@@ -1,14 +1,23 @@
 import 'dart:async' show unawaited;
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:denial_shell_kit/glass_card.dart';
+import 'package:denial_shell_kit/kit_glass.dart';
 import 'package:denial_shell_kit/kit_material.dart' show KitTier;
 import 'package:denial_shell_kit/kit_motion.dart';
+import 'package:denial_shell_kit/kit_springs.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/gestures.dart'
-    show PointerScrollEvent, PointerSignalEvent;
+    show
+        LongPressGestureRecognizer,
+        PanGestureRecognizer,
+        PointerDeviceKind,
+        PointerScrollEvent,
+        PointerSignalEvent,
+        TapGestureRecognizer;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -17,13 +26,17 @@ import 'dock_drag.dart';
 import 'dock_mac_icons.dart';
 import 'dock_menu.dart';
 import 'dock_mime_icons.dart';
-import 'dock_settings.dart' show DockPosition, DockStackMode, DockStackSortMode;
+import 'dock_settings.dart'
+    show DockPosition, DockSettings, DockStackMode, DockStackSortMode;
 import 'dock_pile.dart';
-import 'dock_spring.dart';
 import 'dock_stack_fan.dart';
 import 'dock_stack_files.dart';
 import 'dock_stack_grid.dart';
+import 'dock_stack_style.dart';
 import 'dock_stack_thumbs.dart';
+import 'dock_text_thumb.dart';
+import 'dock_text_thumb_card.dart';
+import 'dock_touch_math.dart';
 
 /// A folder stack opened above (or beside) its dock icon.
 ///
@@ -52,6 +65,12 @@ class DockStackView extends StatefulWidget {
     this.onReorder,
     this.onTrash,
     this.trashRect,
+    this.touchHitSlop = DockSettings.defaultTouchHitSlop,
+    this.touchEdgeSwipeThreshold = DockSettings.defaultTouchEdgeSwipeThreshold,
+    this.showHiddenFiles = false,
+    this.maxFanItems = DockSettings.defaultFolderMaxFanItems,
+    this.maxGridColumns = DockSettings.defaultFolderGridColumns,
+    this.onProgress,
     super.key,
   });
 
@@ -108,20 +127,36 @@ class DockStackView extends StatefulWidget {
   /// The trash icon's rectangle in scene coordinates. Drawn as a drop target
   /// only while a row is being dragged.
   final Rect? trashRect;
+  final double touchHitSlop;
+  final double touchEdgeSwipeThreshold;
+  final bool showHiddenFiles;
+  final int maxFanItems;
+  final int maxGridColumns;
+  final ValueChanged<double>? onProgress;
 
   @override
-  State<DockStackView> createState() => _DockStackViewState();
+  State<DockStackView> createState() => DockStackViewState();
 }
 
-class _DockStackViewState extends State<DockStackView>
+class DockStackViewState extends State<DockStackView>
     with SingleTickerProviderStateMixin {
-  /// The stack's one clock, running from zero to one over [_total] seconds
-  /// of spring time. Every row reads its own spring off it.
-  late final AnimationController _open = AnimationController(vsync: this);
+  static const KitSpringTuning _openTuning = KitSpringTuning(380, 0.88);
+  static const KitSpringTuning _closeTuning = KitSpringTuning(460, 0.98);
+
+  late final KitSpring _spring = KitSpring(0, _openTuning);
+  late final KitSprings _springs = KitSprings(
+    this,
+    <KitSpring>[_spring],
+    tolerance: 0.0008,
+  );
+
+  /// Triggers the smooth macOS spring collapse back into the Dock icon.
+  void dismiss() => _dismiss();
 
   bool _launched = false;
-  double _stagger = 0;
-  double _total = 1;
+  bool _searchVisible = false;
+  Offset? _touchSwipeStart;
+  int? _touchSwipePointer;
 
   /// Grid subfolder drill-down stack: each frame holds the folder path, label,
   /// and cached directory listing.
@@ -136,7 +171,11 @@ class _DockStackViewState extends State<DockStackView>
       _drillStack.isEmpty ? widget.title : _drillStack.last.label;
 
   void _drillInto(DockStackEntry folder) {
-    final entries = DockStackFiles.list(folder.path, sort: widget.sort);
+    final entries = DockStackFiles.list(
+      folder.path,
+      sort: widget.sort,
+      includeHidden: widget.showHiddenFiles,
+    );
     final files = <String>[
       for (final e in entries)
         if (!e.isDirectory) e.path,
@@ -175,18 +214,6 @@ class _DockStackViewState extends State<DockStackView>
     }
   }
 
-  /// The spring a row rides out of the pile on.
-  late DockSpring _out;
-
-  /// The spring the rows ride back on, set once the stack starts to close,
-  /// with where each row was when it did.
-  DockSpring? _back;
-  List<double> _foldFrom = const [];
-  double _foldPanelFrom = 1;
-  int _foldRows = 1;
-  double _foldStagger = 0;
-  double _foldTotal = 1;
-
   _StackLayout? _layout;
   Object? _layoutKey;
 
@@ -206,10 +233,11 @@ class _DockStackViewState extends State<DockStackView>
   /// Scroll offset of the grid, in pixels.
   double _scroll = 0;
 
-  /// Drag: the row picked up, the row under the pointer, and where the pointer
-  /// is now.
+  /// Drag: the row picked up, the row under the pointer, where the pointer
+  /// began, and where it is now.
   int? _dragFrom;
   int? _dragTo;
+  Offset? _dragStartPoint;
   Offset? _dragPoint;
 
   /// True while the pointer is over the trash target.
@@ -221,37 +249,25 @@ class _DockStackViewState extends State<DockStackView>
 
   bool get _dragging => _dragFrom != null;
 
-  /// A row leaving the pile. A liquid look runs past its place once and
-  /// comes back; the other lands dead-beat, as every spring outside a
-  /// liquid look does. Going back
-  /// uses the look's own shrink tuning, which never overshoots, so a card
-  /// cannot dip past the icon it lands on.
-  static const KitSpringTuning _liquidOut = KitSpringTuning(420, 0.62);
-  static const KitSpringTuning _plainOut = KitSpringTuning(520, 1);
+  double get _easedProgress => _spring.value.clamp(0.0, 1.0);
 
-  /// The smallest gap between one row leaving the pile and the next, in
-  /// seconds, and the longest the whole cascade may run. A stack of three
-  /// keeps a visible beat between cards; a tall fan tightens the beat so its
-  /// last row still lands in about the same time a short one takes.
-  static const double _staggerSeconds = 0.028;
-  static const double _staggerCap = 0.26;
+  void _emitProgress() {
+    widget.onProgress?.call(_easedProgress);
+  }
 
-  static double _staggerFor(int count) =>
-      count < 2 ? 0 : math.min(_staggerSeconds, _staggerCap / (count - 1));
-
-  static DockSpring _springOf(KitSpringTuning tuning) => DockSpring(
-    stiffness: tuning.stiffness,
-    dampingRatio: tuning.dampingRatio,
-  );
-
-  /// [seconds] of spring time as the clock's length at the shell's speed.
-  static Duration _paced(double seconds) => KitMotion.now.scaled(
-    Duration(microseconds: (seconds * 1e6).round()),
-  );
+  void _onSpringRest() {
+    if (!mounted) return;
+    if (_closing) {
+      widget.onProgress?.call(0.0);
+      widget.onDismiss();
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    _springs.onRest = _onSpringRest;
+    _springs.addListener(_emitProgress);
     dockThumbsRevision.addListener(_onThumbsReady);
     _requestStackThumbs();
   }
@@ -269,7 +285,10 @@ class _DockStackViewState extends State<DockStackView>
       for (final e in widget.entries)
         if (!e.isDirectory) e.path,
     ];
-    if (paths.isNotEmpty) DockStackThumbs.request(paths);
+    if (paths.isNotEmpty) {
+      DockStackThumbs.request(paths);
+      DockMimeIcons.request(paths);
+    }
   }
 
   void _onThumbsReady() {
@@ -282,34 +301,30 @@ class _DockStackViewState extends State<DockStackView>
     super.didChangeDependencies();
     if (_launched) return;
     _launched = true;
-    final style = KitStyle.of(context);
-    _out = _springOf(style.spring(style.liquid ? _liquidOut : _plainOut));
     if (KitMotion.reduced(context)) {
-      // With motion turned off the stack has to be usable at once; the spring
-      // would otherwise still stagger every row in.
-      _total = _out.seconds;
-      _open.value = 1;
+      _spring
+        ..target = 1
+        ..settle();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _emitProgress();
+      });
       return;
     }
-    // The number of rows is known before the layout runs, and the whole
-    // cascade is one clock: a fixed window per row would either rush a tall
-    // fan or crawl through a short one. The extra row is the one that opens
-    // the folder.
-    final count = math.max(1, widget.entries.length + 1);
-    _stagger = _staggerFor(count);
-    _total = _stagger * (count - 1) + _out.seconds;
-    _open.duration = _paced(_total);
-    _open.forward();
+    _spring
+      ..tune(_openTuning)
+      ..target = 1;
+    _springs.kick();
   }
 
   @override
   void dispose() {
     DockStackThumbs.cancelPending();
     dockThumbsRevision.removeListener(_onThumbsReady);
+    _springs.removeListener(_emitProgress);
     _gridControllerInstance?.dispose();
     _query.dispose();
     _queryFocus.dispose();
-    _open.dispose();
+    _springs.dispose();
     super.dispose();
   }
 
@@ -337,12 +352,9 @@ class _DockStackViewState extends State<DockStackView>
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): _escape,
-        const SingleActivator(LogicalKeyboardKey.slash): () {
-          if (_searchable) _queryFocus.requestFocus();
-        },
-        const SingleActivator(LogicalKeyboardKey.keyF, control: true): () {
-          if (_searchable) _queryFocus.requestFocus();
-        },
+        const SingleActivator(LogicalKeyboardKey.slash): _openSearch,
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+            _openSearch,
         const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
             _arrow(up: true),
         const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
@@ -362,8 +374,47 @@ class _DockStackViewState extends State<DockStackView>
           onExit: (_) => _hoverAt(null, layout),
           child: Listener(
             onPointerSignal: (event) => _wheel(event, layout),
+            onPointerDown: (event) {
+              if (event.kind != PointerDeviceKind.mouse &&
+                  !(_searchRect?.contains(event.localPosition) ?? false)) {
+                _touchSwipeStart = event.position;
+                _touchSwipePointer = event.pointer;
+              }
+            },
+            onPointerMove: (event) {
+              if (_closing ||
+                  _dragging ||
+                  event.pointer != _touchSwipePointer ||
+                  _touchSwipeStart == null) {
+                return;
+              }
+              final d = event.position - _touchSwipeStart!;
+              if (DockTouchMath.classifyEdgeSwipe(
+                    widget.position,
+                    dx: d.dx,
+                    dy: d.dy,
+                    threshold: widget.touchEdgeSwipeThreshold,
+                  ) ==
+                  DockSwipeDirection.outward) {
+                _touchSwipeStart = null;
+                _touchSwipePointer = null;
+                _dismiss();
+              }
+            },
+            onPointerUp: (event) {
+              if (event.pointer == _touchSwipePointer) {
+                _touchSwipeStart = null;
+                _touchSwipePointer = null;
+              }
+            },
+            onPointerCancel: (event) {
+              if (event.pointer == _touchSwipePointer) {
+                _touchSwipeStart = null;
+                _touchSwipePointer = null;
+              }
+            },
             child: AnimatedBuilder(
-              animation: _open,
+              animation: _springs,
               builder: (context, _) {
                 // Measured once per frame rather than per row: the rows all
                 // fold into the same icon.
@@ -376,36 +427,74 @@ class _DockStackViewState extends State<DockStackView>
                     // around them, so the search field above it keeps its own
                     // text selection.
                     Positioned.fill(
-                      child: GestureDetector(
+                      child: RawGestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTapUp: (details) =>
-                            _press(details.localPosition, layout),
-                        onPanStart: (details) =>
-                            _dragStart(details.localPosition, layout),
-                        onPanUpdate: (details) =>
-                            _dragUpdate(details.localPosition, layout),
-                        onPanEnd: (_) => _dragEnd(layout),
-                        onPanCancel: _dragCancel,
-                        // A grid tall enough to scroll gives the plain drag to
-                        // the scroll view, so holding a cell first is what picks
-                        // it up — the gesture a phone launcher uses.
-                        onLongPressStart: (details) =>
-                            _dragStart(details.localPosition, layout),
-                        onLongPressMoveUpdate: (details) =>
-                            _dragUpdate(details.localPosition, layout),
-                        onLongPressEnd: (_) => _dragEnd(layout),
-                        onLongPressCancel: _dragCancel,
+                        gestures: <Type, GestureRecognizerFactory>{
+                          TapGestureRecognizer:
+                              GestureRecognizerFactoryWithHandlers<
+                                TapGestureRecognizer
+                              >(TapGestureRecognizer.new, (instance) {
+                                instance.onTapUp = (details) =>
+                                    _press(details.localPosition, layout);
+                              }),
+                          PanGestureRecognizer:
+                              GestureRecognizerFactoryWithHandlers<
+                                PanGestureRecognizer
+                              >(
+                                () => PanGestureRecognizer(
+                                  supportedDevices: const <PointerDeviceKind>{
+                                    PointerDeviceKind.mouse,
+                                    PointerDeviceKind.trackpad,
+                                    PointerDeviceKind.stylus,
+                                  },
+                                ),
+                                (instance) {
+                                  instance
+                                    ..onStart = ((details) => _dragStart(
+                                      details.localPosition,
+                                      layout,
+                                    ))
+                                    ..onUpdate = ((details) => _dragUpdate(
+                                      details.localPosition,
+                                      layout,
+                                    ))
+                                    ..onEnd = ((_) => _dragEnd(layout))
+                                    ..onCancel = _dragCancel;
+                                },
+                              ),
+                          LongPressGestureRecognizer:
+                              GestureRecognizerFactoryWithHandlers<
+                                LongPressGestureRecognizer
+                              >(LongPressGestureRecognizer.new, (instance) {
+                                instance
+                                  ..onLongPressStart = ((details) => _dragStart(
+                                    details.localPosition,
+                                    layout,
+                                  ))
+                                  ..onLongPressMoveUpdate = ((details) =>
+                                      _dragUpdate(
+                                        details.localPosition,
+                                        layout,
+                                      ))
+                                  ..onLongPressEnd = ((_) => _dragEnd(layout))
+                                  ..onLongPressCancel = _dragCancel;
+                              }),
+                        },
                       ),
                     ),
                     if (layout.isFan) ...[
-                      for (var i = 0; i < layout.rows.length; i++)
+                      // Paint from back (`last`, Open-in-Files disc) to front
+                      // (`0`, newest cover card) so during expand & collapse all
+                      // cards telescope cleanly behind Cards 0, 1, 2 (`f_048`,
+                      // `f_080` macOS Tahoe parity).
+                      for (var i = layout.rows.length - 1; i >= 0; i--)
                         _buildFanRow(context, layout, i, icon),
                     ] else if (layout.isList)
                       _buildList(context, layout)
                     else
                       _buildGrid(context, layout),
                     if (_searchable &&
-                        (!layout.isFan ||
+                        (_searchVisible ||
                             _query.text.isNotEmpty ||
                             _queryFocus.hasFocus))
                       _buildSearch(context, layout),
@@ -422,12 +511,28 @@ class _DockStackViewState extends State<DockStackView>
     );
   }
 
+  void _openSearch() {
+    if (!_searchable) return;
+    if (!_searchVisible) {
+      setState(() => _searchVisible = true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _queryFocus.requestFocus();
+      });
+    } else {
+      _queryFocus.requestFocus();
+    }
+  }
+
   /// Escape clears a search, then steps up from a drilled subfolder, before
   /// closing the stack.
   void _escape() {
-    if (_query.text.isNotEmpty) {
+    if (_query.text.isNotEmpty || _searchVisible) {
       _query.clear();
-      setState(() => _layout = null);
+      _queryFocus.unfocus();
+      setState(() {
+        _searchVisible = false;
+        _layout = null;
+      });
       return;
     }
     if (_drillStack.isNotEmpty) {
@@ -446,11 +551,31 @@ class _DockStackViewState extends State<DockStackView>
     setState(() => _hovered = index);
   }
 
-  /// A press opens the row under it; anything else closes the stack.
+  bool _insidePanel(Offset point, _StackLayout layout) {
+    if (layout.isFan) return false;
+    if (layout.isList) {
+      return Rect.fromLTWH(
+        layout.origin.dx,
+        layout.origin.dy,
+        layout.width,
+        layout.height,
+      ).contains(point);
+    }
+    final header = _drillStack.isNotEmpty ? 32.0 : 0.0;
+    return Rect.fromLTWH(
+      layout.origin.dx,
+      layout.origin.dy - header,
+      layout.width,
+      layout.height + header,
+    ).contains(point);
+  }
+
+  /// A press opens the row under it; anything outside the panel closes the stack.
   void _press(Offset point, _StackLayout layout) {
     if (_closing) return;
     final index = layout.hitTest(point, _scroll);
     if (index == null) {
+      if (_insidePanel(point, layout)) return;
       _dismiss();
       return;
     }
@@ -461,10 +586,13 @@ class _DockStackViewState extends State<DockStackView>
   /// panel's own empty space keep their presses, so text selection is not
   /// taken over by the drag.
   ///
-  /// Reordering is off while a query narrows the list: the rows are a subset,
-  /// and saving their order would push every hidden file behind them.
+  /// Reordering is off while a query narrows the list or when drilled into a
+  /// subfolder: saving that order would overwrite the root folder's order.
   void _dragStart(Offset point, _StackLayout layout) {
-    final reorderable = widget.onReorder != null && _query.text.trim().isEmpty;
+    final reorderable =
+        widget.onReorder != null &&
+        _query.text.trim().isEmpty &&
+        _drillStack.isEmpty;
     if (_closing || !reorderable && widget.onTrash == null) return;
     if (_searchRect?.contains(point) ?? false) return;
     final index = layout.hitTest(point, _scroll);
@@ -474,6 +602,7 @@ class _DockStackViewState extends State<DockStackView>
     setState(() {
       _dragFrom = index;
       _dragTo = index;
+      _dragStartPoint = point;
       _dragPoint = point;
       _overTrash = false;
     });
@@ -494,17 +623,20 @@ class _DockStackViewState extends State<DockStackView>
   }
 
   /// Releasing over the trash removes the file; releasing on another row
-  /// reorders; releasing anywhere else changes nothing.
+  /// reorders; a jittered mini-drag under 10px on the same row activates it.
   void _dragEnd(_StackLayout layout) {
     final from = _dragFrom;
     if (from == null) return;
     final to = _dragTo;
+    final startPoint = _dragStartPoint;
+    final endPoint = _dragPoint;
     final entry = from < layout.rows.length ? layout.rows[from].entry : null;
     final trash = _overTrash;
     final names = DockStackFiles.names(_visible);
     setState(() {
       _dragFrom = null;
       _dragTo = null;
+      _dragStartPoint = null;
       _dragPoint = null;
       _overTrash = false;
     });
@@ -513,7 +645,15 @@ class _DockStackViewState extends State<DockStackView>
       widget.onTrash?.call(entry);
       return;
     }
-    if (_query.text.trim().isNotEmpty) return;
+    if (!trash &&
+        to == from &&
+        startPoint != null &&
+        endPoint != null &&
+        (endPoint - startPoint).distance < 10.0) {
+      _press(endPoint, layout);
+      return;
+    }
+    if (_query.text.trim().isNotEmpty || _drillStack.isNotEmpty) return;
     if (to == null || to == from || layout.rows[to].entry == null) return;
     // A side stack leads with the row that opens the folder, so a row's place
     // among the files is its index less the rows ahead of it that are not
@@ -537,6 +677,7 @@ class _DockStackViewState extends State<DockStackView>
     setState(() {
       _dragFrom = null;
       _dragTo = null;
+      _dragStartPoint = null;
       _dragPoint = null;
       _overTrash = false;
     });
@@ -598,10 +739,7 @@ class _DockStackViewState extends State<DockStackView>
       return;
     }
     final layout = _layout;
-    if (entry.isDirectory &&
-        layout != null &&
-        !layout.isFan &&
-        !layout.isList) {
+    if (entry.isDirectory && layout != null && !layout.isList) {
       _drillInto(entry);
       return;
     }
@@ -618,24 +756,14 @@ class _DockStackViewState extends State<DockStackView>
     _closing = true;
     if (_hovered != null) setState(() => _hovered = null);
     if (KitMotion.reduced(context)) {
+      widget.onProgress?.call(0.0);
       widget.onDismiss();
       return;
     }
-    final layout = _layout;
-    final rows = layout != null && layout.isFan ? layout.rows.length : 1;
-    final from = [for (var i = 0; i < rows; i++) _progressOf(i)];
-    final panel = _panelProgress;
-    final back = _springOf(KitStyle.of(context).panelShrink);
-    _foldFrom = from;
-    _foldPanelFrom = panel;
-    _foldRows = rows;
-    _foldStagger = _staggerFor(rows);
-    _foldTotal = _foldStagger * (rows - 1) + back.seconds;
-    _back = back;
-    _open.duration = _paced(_foldTotal);
-    _open.reverse(from: 1).whenComplete(() {
-      if (mounted) widget.onDismiss();
-    });
+    _spring
+      ..tune(_closeTuning)
+      ..target = 0;
+    _springs.kick();
   }
 
   // -- layout --------------------------------------------------------------
@@ -705,13 +833,14 @@ class _DockStackViewState extends State<DockStackView>
   /// rather than under it.
   ({double top, double bottom}) get _room {
     const searchHeight = 38.0;
-    // The work area already excludes the system bar, so the rows start at its
-    // edge; without one, fall back to the output with a small inset.
+    final searchShown =
+        _searchable &&
+        (_searchVisible || _query.text.isNotEmpty || _queryFocus.hasFocus);
     final top = widget.position == DockPosition.top
         ? widget.anchor.bottom + DockStackFan.gap
         : (widget.workArea?.top ?? widget.bounds.top);
     return (
-      top: top + 8 + (_searchable ? searchHeight : 0),
+      top: top + 8 + (searchShown ? searchHeight : 0),
       bottom: widget.position == DockPosition.bottom
           ? widget.anchor.top - DockStackFan.gap
           : widget.bounds.bottom - 8,
@@ -732,6 +861,10 @@ class _DockStackViewState extends State<DockStackView>
   }) {
     final side = _sideEdge;
     if (side != null) {
+      // Real macOS Finder/Dock automatically switches from Fan to Grid when the
+      // Dock sits vertically on the Left or Right screen edge; explicit `fan`
+      // keeps the side column when forced by the user.
+      if (!truncate) return null;
       return _sideLayout(style, entries, side, truncate: truncate);
     }
     final maxLabel = _maxLabelWidthFor(widget.anchor.center.dx, null);
@@ -751,6 +884,7 @@ class _DockStackViewState extends State<DockStackView>
           bottom: _room.bottom,
           top: _room.top,
           widths: widths,
+          maxRows: widget.maxFanItems,
         )) {
       return null;
     }
@@ -758,6 +892,7 @@ class _DockStackViewState extends State<DockStackView>
       bottom: _room.bottom,
       top: _room.top,
       widths: widths,
+      maxRows: widget.maxFanItems,
     );
     final overflows = slots < entries.length + 1;
     final shown = overflows ? math.max(0, slots - 1) : entries.length;
@@ -778,10 +913,21 @@ class _DockStackViewState extends State<DockStackView>
       reach: reach,
     );
     final leanMaxLabel = _maxLabelWidthFor(widget.anchor.center.dx, lean);
-    final rowWidths = <double>[
-      for (final row in rows)
-        _rowWidth(row.label, style, maxWidth: leanMaxLabel),
-    ];
+    final fittedRows = <_StackRow>[];
+    final rowWidths = <double>[];
+    for (final row in rows) {
+      final fitted = _StackRowTile.fitLabelAndWidth(
+        row.label,
+        style,
+        leanMaxLabel,
+      );
+      fittedRows.add(
+        row.withFitted(fittedLabel: fitted.text, pillWidth: fitted.pillWidth),
+      );
+      rowWidths.add(
+        fitted.pillWidth + DockStackFan.thumbGap + DockStackFan.thumbSize,
+      );
+    }
     final downward = widget.position == DockPosition.top;
     final geometry = _clampFan(
       DockStackFan.layout(
@@ -794,7 +940,7 @@ class _DockStackViewState extends State<DockStackView>
       ),
     );
     return _StackLayout.fan(
-      rows,
+      fittedRows,
       geometry,
       iconLeading: lean == DockFanLean.left,
       rises: !downward,
@@ -811,7 +957,7 @@ class _DockStackViewState extends State<DockStackView>
   }) {
     final room = _room.bottom - _room.top;
     final slots = math.min(
-      DockStackFan.maxRows,
+      math.max(1, widget.maxFanItems),
       math.max(1, (room / DockStackFan.rowStep).floor()),
     );
     if (!truncate && slots < entries.length + 1) return null;
@@ -825,9 +971,32 @@ class _DockStackViewState extends State<DockStackView>
       ),
       for (var i = 0; i < shown; i++) _StackRow.entry(entries[i]),
     ];
-    final rowWidths = <double>[
-      for (final row in rows) _rowWidth(row.label, style),
-    ];
+    final maxSideLabel = math.max(
+      140.0,
+      math.min(
+        DockStackFan.labelMaxWidth * 1.6,
+        widget.bounds.width -
+            DockStackFan.thumbSize -
+            DockStackFan.thumbGap -
+            DockStackFan.padX * 2 -
+            80,
+      ),
+    );
+    final fittedRows = <_StackRow>[];
+    final rowWidths = <double>[];
+    for (final row in rows) {
+      final fitted = _StackRowTile.fitLabelAndWidth(
+        row.label,
+        style,
+        maxSideLabel,
+      );
+      fittedRows.add(
+        row.withFitted(fittedLabel: fitted.text, pillWidth: fitted.pillWidth),
+      );
+      rowWidths.add(
+        fitted.pillWidth + DockStackFan.thumbGap + DockStackFan.thumbSize,
+      );
+    }
     final widest = rowWidths.reduce(math.max);
     final toRight = widget.position == DockPosition.left;
     // A right-edge dock opens leftward; if the rows would run off the screen
@@ -841,7 +1010,7 @@ class _DockStackViewState extends State<DockStackView>
       edgeX: anchorEdge,
       toRight: toRight,
     );
-    return _StackLayout.fan(rows, geometry, iconLeading: !toRight);
+    return _StackLayout.fan(fittedRows, geometry, iconLeading: !toRight);
   }
 
   /// Rows of names in one panel, the height of the screen's room or the
@@ -875,16 +1044,21 @@ class _DockStackViewState extends State<DockStackView>
   }
 
   _StackLayout _gridLayout(ShellThemeData theme, List<DockStackEntry> entries) {
-    const footer = 32.0;
-    final header = _activeTitle != null || _drillStack.isNotEmpty ? 30.0 : 0.0;
+    final header = _drillStack.isNotEmpty ? 32.0 : 0.0;
+    final rows = <_StackRow>[
+      for (final entry in entries) _StackRow.entry(entry),
+      if (entries.isNotEmpty) _StackRow.open(_openLabel),
+    ];
     final grid = DockStackGrid.layout(
-      count: math.max(1, entries.length),
+      count: math.max(1, rows.length),
       width: widget.bounds.width - 32,
-      maxHeight: math.max(96.0, _room.bottom - _room.top - header - footer),
+      maxHeight: math.max(110.0, _room.bottom - _room.top - header),
+      maxColumns: widget.maxGridColumns,
     );
-    // The panel is centred on the icon and clamped onto the screen; the cells
-    // are measured from its corner, so the hit test needs that corner.
-    final left = (widget.anchor.center.dx - grid.width / 2)
+    final left = (_sideEdge != null
+            ? (_sideEdge! +
+                  (widget.position == DockPosition.left ? 0.0 : -grid.width))
+            : widget.anchor.center.dx - grid.width / 2)
         .clamp(
           widget.bounds.left + 16,
           math.max(
@@ -893,12 +1067,19 @@ class _DockStackViewState extends State<DockStackView>
           ),
         )
         .toDouble();
-    final gridTop = widget.position == DockPosition.top
+    final gridTop = _sideEdge != null
+        ? (widget.anchor.center.dy - grid.height / 2)
+              .clamp(
+                _room.top + header,
+                math.max(_room.top + header, _room.bottom - grid.height),
+              )
+              .toDouble()
+        : widget.position == DockPosition.top
         ? _room.top + header
-        : _room.bottom - grid.height - footer;
+        : _room.bottom - grid.height;
     return _StackLayout.grid(
-      [for (final entry in entries) _StackRow.entry(entry)],
-      grid: entries.isEmpty ? const <DockGridCell>[] : grid.cells,
+      rows,
+      grid: rows.isEmpty ? const <DockGridCell>[] : grid.cells,
       columns: grid.columns,
       width: grid.width,
       height: grid.height,
@@ -909,14 +1090,34 @@ class _DockStackViewState extends State<DockStackView>
   }
 
   _StackLayout _messageLayout(TextStyle style, String label) {
+    final topDock = widget.position == DockPosition.top;
+    final fitted = _StackRowTile.fitLabelAndWidth(
+      label,
+      style,
+      DockStackFan.labelMaxWidth,
+    );
     final geometry = _clampFan(
       DockStackFan.layout(
-        widths: [_rowWidth(label, style)],
+        widths: [
+          fitted.pillWidth + DockStackFan.thumbGap + DockStackFan.thumbSize,
+        ],
         anchorX: widget.anchor.center.dx,
         bottom: _room.bottom,
+        top: topDock ? _room.top : null,
+        downward: topDock,
       ),
     );
-    return _StackLayout.fan([_StackRow.open(label)], geometry, rises: true);
+    return _StackLayout.fan(
+      [
+        _StackRow.open(
+          label,
+          fittedLabel: fitted.text,
+          pillWidth: fitted.pillWidth,
+        ),
+      ],
+      geometry,
+      rises: !topDock,
+    );
   }
 
   String get _openLabel => widget.zh ? '在文件管理器中打开' : 'Open in Files';
@@ -1010,15 +1211,22 @@ class _DockStackViewState extends State<DockStackView>
         )
         .toDouble();
     final double top;
+    final gridHeader =
+        !layout.isFan &&
+            !layout.isList &&
+            (_activeTitle != null || _drillStack.isNotEmpty)
+        ? 30.0
+        : 0.0;
+    final gridFooter = !layout.isFan && !layout.isList ? 32.0 : 0.0;
     if (layout.isFan) {
       top = _room.top;
     } else if (widget.position == DockPosition.top) {
       top = math.min(
         widget.bounds.bottom - 38,
-        layout.origin.dy + layout.height + 8,
+        layout.origin.dy + layout.height + gridFooter + 8,
       );
     } else {
-      top = math.max(_room.top, layout.origin.dy - 38);
+      top = math.max(_room.top, layout.origin.dy - gridHeader - 38);
     }
     _searchRect = Rect.fromLTWH(left, top, width, 30);
     return Positioned(
@@ -1083,22 +1291,18 @@ class _DockStackViewState extends State<DockStackView>
     final theme = context.shellTheme;
     final row = layout.rows[index];
     final box = layout.fan[index];
-    final eased = _progressOf(index);
+    final rowT = _rowProgress(index, layout.rows.length);
+    final t = rowT.clamp(0.0, 1.0);
+    final dyT = _closing ? t : rowT.clamp(0.0, 1.02);
+    final arcT = math.pow(t, 1.35).toDouble();
     final lit = _hovered == index || _selected == index;
     final lifting = _dragFrom == index;
     final dropTarget = _dragging && _dragTo == index && !lifting;
     final centre = Offset(box.centerX, box.centerY);
-    // The row is drawn with its card on the end away from the dock, so the
-    // card — not the row's centre — is what has to leave and rejoin the pile.
-    // Placing the row by its centre left the card short of the dock icon on
-    // the way back, which read as the stack folding into empty space.
     final thumb = DockStackFan.thumbSize;
     final sign = layout.iconLeading ? -1.0 : 1.0;
     final cardFrom = Offset(sign * (box.width - thumb) / 2, 0);
     final pivot = Offset(sign * box.width / 2, 0);
-    // A card's centre relative to the row's centre once the tile has turned
-    // about its dock-side end and the row has scaled about its own centre —
-    // the order the two transforms apply in, outermost last.
     Offset cardRel(double scale, double angle) {
       final v = cardFrom - pivot;
       final cos = math.cos(angle);
@@ -1108,62 +1312,42 @@ class _DockStackViewState extends State<DockStackView>
       return turned * scale;
     }
 
-    // Cards past the third share the deepest offset rather than flying in
-    // from off the icon. The rect is read every frame: the dock magnifies and
-    // slides its icons, so the rect captured when the fan opened no longer
-    // covers the icon the rows have to fold back into.
-    final pile = math.min(index, DockPile.count - 1);
+    // Cover cards (`0, 1, 2`) match `DockStackIcon`'s exact 3-card closed pile
+    // positions & scales (`0.02 + DockPile.offset(i).dy`), staying 100% opaque
+    // all the way to `t = 0`. Deeper cards (`3..N`) tuck slightly smaller right
+    // behind Card 2 and fade cleanly once covered.
+    final isCover = index < DockPile.count;
+    final pile = isCover ? index : DockPile.count - 1;
     final pileCentre = Offset(
       icon.center.dx + icon.width * DockPile.offset(pile).dx,
-      icon.center.dy + icon.width * DockPile.offset(pile).dy,
+      icon.center.dy + icon.width * (0.02 + DockPile.offset(pile).dy),
     );
-    final rest = eased.clamp(0.0, 1.0);
-    final angle =
-        DockPile.angle(pile) + (box.angle - DockPile.angle(pile)) * rest;
-    // The card starts at the size the pile drew it, so the hand-off is a
-    // continuation rather than a pop.
-    final from = icon.width * DockPile.edge(pile) / thumb;
-    final scale = from + (1 - from) * eased;
-    final target = Offset.lerp(
-      pileCentre,
-      centre + cardRel(1, box.angle),
-      eased,
-    )!;
-    final at = target - cardRel(scale, angle);
-    // The flight bows outward from the icon column, so the cards spread along
-    // the fan's arc instead of drawing one straight line of travel. The bow
-    // is zero at both ends, which keeps the landing exact.
-    final flight = centre - pileCentre;
-    final behind = flight.distance;
-    final bend = behind == 0
-        ? 0.0
-        : math.sin(math.pi * rest) * DockStackFan.gap * 1.4;
-    final across = behind == 0
-        ? Offset.zero
-        : Offset(-flight.dy / behind, flight.dx / behind);
-    final travel = at + across * bend;
-    // The name plate stays out of the way until the card has cleared the pile.
-    final label = ((eased - 0.30) / 0.55).clamp(0.0, 1.0);
+    final angle = box.angle * arcT;
+    final from =
+        icon.width * DockPile.edge(pile) * (isCover ? 1.0 : 0.90) / thumb;
+    final scale = from + (1 - from) * t;
+    final settledCard = centre + cardRel(1, box.angle);
+    final cardNow = Offset(
+      pileCentre.dx + (settledCard.dx - pileCentre.dx) * arcT,
+      pileCentre.dy + (settledCard.dy - pileCentre.dy) * dyT,
+    );
+    final travel = cardNow - cardRel(scale, angle);
+    final label = ((t - 0.14) / 0.72).clamp(0.0, 1.0);
+    final cardAlpha = isCover ? 1.0 : (t / 0.30).clamp(0.0, 1.0);
+    final rowAlpha = lifting ? 0.35 : cardAlpha;
     return Positioned(
       key: ValueKey('stack-row-$index'),
       left: 0,
       top: 0,
-      child: Transform.translate(
-        offset: travel - Offset(box.width / 2, box.height / 2),
-        // The row swells under the pointer rather than snapping to its larger
-        // size, and the plate's colour arrives with it.
-        child: TweenAnimationBuilder<double>(
-          tween: Tween<double>(end: lit ? 1 : 0),
-          duration: KitMotion.duration(context, KitMotion.fade),
-          curve: KitMotion.out,
-          builder: (context, hover, _) => Transform.scale(
-            scale: scale * (1 + (DockStackFan.hoverScale - 1) * hover),
-            child: Opacity(
-              // The row being dragged leaves a hole behind; the ghost carries
-              // the picture under the pointer. The card is opaque as soon as
-              // it lifts, so the hand-off from the pile's own card is
-              // seamless.
-              opacity: lifting ? 0.35 : (eased * 3).clamp(0.0, 1.0),
+      child: RepaintBoundary(
+        child: Transform.translate(
+          offset: travel - Offset(box.width / 2, box.height / 2),
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: lit ? 1 : 0),
+            duration: KitMotion.duration(context, KitMotion.fade),
+            curve: KitMotion.out,
+            builder: (context, hover, _) => Transform.scale(
+              scale: scale * (1 + (DockStackFan.hoverScale - 1) * hover),
               child: IgnorePointer(
                 child: SizedBox(
                   width: box.width,
@@ -1174,14 +1358,10 @@ class _DockStackViewState extends State<DockStackView>
                     hover: hover,
                     tilt: angle,
                     label: label,
+                    cardOpacity: rowAlpha,
+                    labelOpacity: rowAlpha * label,
                     dropTarget: dropTarget,
                     iconLeading: layout.iconLeading,
-                    maxLabelWidth: math.max(
-                      DockStackFan.labelMaxWidth,
-                      box.width -
-                          DockStackFan.thumbSize -
-                          DockStackFan.thumbGap,
-                    ),
                   ),
                 ),
               ),
@@ -1192,31 +1372,135 @@ class _DockStackViewState extends State<DockStackView>
     );
   }
 
-  /// The list panel: one row per name, folders opening a submenu of their own
-  /// contents the way Finder's List view does.
+  /// Seamless Liquid Glass popover body united with an optional smooth bottom
+  /// callout tail so the backdrop blur and 1px specular border flow continuously
+  /// around the pointer tip with zero horizontal seam line.
+  Widget _calloutGlassSurface({
+    required ShellThemeData theme,
+    required double radius,
+    required double tailHeight,
+    required double tailCenterX,
+    double opacity = 1.0,
+    required Widget child,
+  }) {
+    final alpha = opacity.clamp(0.0, 1.0).toDouble();
+    if (alpha <= 0.005) return const SizedBox.shrink();
+    final dark = theme.brightness == Brightness.dark;
+    final palette = DockStackPalette.of(dark: dark);
+    final mac = KitStyle.of(context).archetype == KitShellArchetype.macos;
+    final fillBase = mac
+        ? (dark ? const Color(0xBD26262B) : const Color(0xC7ECEEF4))
+        : GlassCard.fillOf(theme).withValues(alpha: 0.84);
+    final fill = fillBase.withValues(alpha: fillBase.a * alpha);
+    final edgeBase = mac ? palette.pillEdge : theme.colors.hairline;
+    final edge = edgeBase.withValues(alpha: edgeBase.a * alpha);
+    final sheenBase = mac ? palette.pillSheenTop : const Color(0x00000000);
+    final sheen = sheenBase.withValues(alpha: sheenBase.a * alpha);
+    final blurEnabled =
+        theme.backdropBlurEnabled &&
+        theme.transparencyMode != ShellTransparencyMode.off;
+
+    Widget content = Padding(
+      padding: EdgeInsets.only(bottom: tailHeight),
+      child: child,
+    );
+    if (alpha < 0.999) {
+      content = Opacity(opacity: alpha, child: content);
+    }
+
+    final Widget surface = CustomPaint(
+      painter: _CalloutSurfacePainter(
+        fill: fill,
+        sheen: sheen,
+        edge: edge,
+        radius: radius,
+        tailHeight: tailHeight,
+        tailCenterX: tailCenterX,
+      ),
+      child: content,
+    );
+
+    final Widget body;
+    if (blurEnabled) {
+      final filter = KitGlass.filterFor(
+        theme,
+        sigma: 18,
+        saturation: 1.25,
+        cornerRadius: radius,
+      );
+      Widget backdrop = BackdropFilter(
+        filterConfig: filter,
+        blendMode: ui.BlendMode.srcOver,
+        child: const SizedBox.expand(),
+      );
+      if (alpha < 0.999) {
+        backdrop = Opacity(opacity: alpha, child: backdrop);
+      }
+      body = ClipPath(
+        clipper: _CalloutSurfaceClipper(
+          radius: radius,
+          tailHeight: tailHeight,
+          tailCenterX: tailCenterX,
+        ),
+        child: Stack(
+          fit: StackFit.passthrough,
+          children: [
+            Positioned.fill(child: backdrop),
+            surface,
+          ],
+        ),
+      );
+    } else {
+      body = surface;
+    }
+
+    return CustomPaint(
+      painter: _CalloutShadowPainter(
+        radius: radius,
+        tailHeight: tailHeight,
+        tailCenterX: tailCenterX,
+        dark: dark,
+        opacity: alpha,
+      ),
+      child: body,
+    );
+  }
+
+  /// The list panel: one row per name with real miniature previews and a
+  /// seamless callout tail pointing to the Dock stack icon.
   Widget _buildList(BuildContext context, _StackLayout layout) {
     final theme = context.shellTheme;
     final progress = _panelProgress;
     final max = math.max(0.0, layout.contentHeight - layout.height);
     final scroll = _scroll.clamp(0.0, max);
+    final showBottomTail =
+        widget.position == DockPosition.bottom && _sideEdge == null;
+    final tailHeight = showBottomTail ? 10.0 : 0.0;
+    final tailCenterX = widget.anchor.center.dx - layout.origin.dx;
+    final tailAlign = (tailCenterX / math.max(1.0, layout.width)).clamp(
+      0.08,
+      0.92,
+    );
+    final panelRadius = kitStyle.value.outer(theme, 14);
+    final panelAlpha = (progress / 0.42).clamp(0.0, 1.0);
     return Positioned(
       left: layout.origin.dx,
       top: layout.origin.dy,
       width: layout.width,
-      height: layout.height,
-      child: Opacity(
-        opacity: progress.clamp(0.0, 1.0),
-        child: Transform.scale(
-          scale: 0.60 + 0.40 * progress,
-          alignment: widget.position == DockPosition.top
-              ? Alignment.topCenter
-              : Alignment.bottomCenter,
-          child: GlassCard(
-            tier: KitTier.popover,
-            minOpacity: 0.78,
-            radius: DockStackFan.radius,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(kitStyle.value.outer(theme, DockStackFan.radius)),
+      height: layout.height + tailHeight,
+      child: Transform.scale(
+        scale: 0.08 + 0.92 * progress,
+        alignment: widget.position == DockPosition.top
+            ? Alignment(tailAlign * 2 - 1, -1)
+            : Alignment(tailAlign * 2 - 1, 1),
+        child: _calloutGlassSurface(
+          theme: theme,
+          radius: panelRadius,
+          tailHeight: tailHeight,
+          tailCenterX: tailCenterX,
+          opacity: panelAlpha,
+          child: ClipRRect(
+              borderRadius: BorderRadius.circular(panelRadius),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -1264,7 +1548,6 @@ class _DockStackViewState extends State<DockStackView>
             ),
           ),
         ),
-      ),
     );
   }
 
@@ -1281,7 +1564,17 @@ class _DockStackViewState extends State<DockStackView>
       );
     }
     return DockMenuRow(
-      icon: stackFileIcon(entry.extension),
+      leading: SizedBox.square(
+        dimension: 20,
+        child: Center(
+          child: _StackIcon(
+            entry: entry,
+            thumbnail: row.thumbnail,
+            size: 19,
+            preserveAspect: true,
+          ),
+        ),
+      ),
       label: entry.name,
       onTap: () => _activate(row),
     );
@@ -1290,8 +1583,20 @@ class _DockStackViewState extends State<DockStackView>
   /// A folder's contents as menu rows. Nested folders recurse a couple of
   /// levels, which is as deep as a dock submenu stays usable.
   Widget _directoryMenu(String path, int depth) {
-    final entries = DockStackFiles.list(path, sort: DockStackSortMode.name);
+    final entries = DockStackFiles.list(
+      path,
+      sort: DockStackSortMode.name,
+      includeHidden: widget.showHiddenFiles,
+    );
     final shown = entries.take(40).toList();
+    final files = <String>[
+      for (final entry in shown)
+        if (!entry.isDirectory) entry.path,
+    ];
+    if (files.isNotEmpty) {
+      unawaited(DockStackThumbs.request(files));
+      unawaited(DockMimeIcons.request(files));
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1305,9 +1610,17 @@ class _DockStackViewState extends State<DockStackView>
             )
           else
             DockMenuRow(
-              icon: entry.isDirectory
-                  ? Icons.folder_rounded
-                  : stackFileIcon(entry.extension),
+              leading: SizedBox.square(
+                dimension: 20,
+                child: Center(
+                  child: _StackIcon(
+                    entry: entry,
+                    thumbnail: DockStackThumbs.preview(entry.path),
+                    size: 19,
+                    preserveAspect: true,
+                  ),
+                ),
+              ),
               label: entry.name,
               onTap: () {
                 widget.onOpenEntry(entry);
@@ -1328,11 +1641,17 @@ class _DockStackViewState extends State<DockStackView>
     // The header sits above layout.origin.dy and the footer sits below
     // layout.origin.dy + layout.height so cell hit testing stays aligned with
     // layout.origin.
-    final hasHeader = _activeTitle != null || _drillStack.isNotEmpty;
-    final header = hasHeader ? 30.0 : 0.0;
-    const footer = 32.0;
+    final hasHeader = _drillStack.isNotEmpty;
+    final header = hasHeader ? 32.0 : 0.0;
+    final showBottomTail =
+        widget.position == DockPosition.bottom && _sideEdge == null;
+    final tailHeight = showBottomTail ? 11.0 : 0.0;
+    final tailCenterX = widget.anchor.center.dx - left;
+    final tailAlign = (tailCenterX / math.max(1.0, width)).clamp(0.08, 0.92);
+    final panelRadius = kitStyle.value.outer(theme, 22);
+    final panelAlpha = (progress / 0.42).clamp(0.0, 1.0);
     final breadcrumb = _drillStack.isEmpty
-        ? (_activeTitle ?? '')
+        ? ''
         : <String>[
             if (widget.title != null && widget.title!.isNotEmpty) widget.title!,
             for (final frame in _drillStack) frame.label,
@@ -1341,47 +1660,44 @@ class _DockStackViewState extends State<DockStackView>
       left: left,
       top: layout.origin.dy - header,
       width: width,
-      height: layout.height + header + footer,
-      child: Opacity(
-        opacity: progress.clamp(0.0, 1.0),
-        child: Transform.scale(
-          scale: 0.60 + 0.40 * progress,
-          alignment: widget.position == DockPosition.top
-              ? Alignment.topCenter
-              : Alignment.bottomCenter,
-          child: GlassCard(
-            tier: KitTier.popover,
-            minOpacity: 0.78,
-            radius: DockStackFan.radius,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(
-                kitStyle.value.outer(theme, DockStackFan.radius),
-              ),
+      height: layout.height + header + tailHeight,
+      child: Transform.scale(
+        scale: 0.08 + 0.92 * progress,
+        alignment: widget.position == DockPosition.top
+            ? Alignment(tailAlign * 2 - 1, -1)
+            : Alignment(tailAlign * 2 - 1, 1),
+        child: _calloutGlassSurface(
+          theme: theme,
+          radius: panelRadius,
+          tailHeight: tailHeight,
+          tailCenterX: tailCenterX,
+          opacity: panelAlpha,
+          child: ClipRRect(
+              borderRadius: BorderRadius.circular(panelRadius),
               child: Column(
                 children: [
                   if (hasHeader)
                     SizedBox(
                       height: header,
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
                         child: Row(
                           children: [
-                            if (_drillStack.isNotEmpty)
-                              GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: _drillBack,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                    vertical: 4,
-                                  ),
-                                  child: Icon(
-                                    Icons.arrow_back_ios_new_rounded,
-                                    size: 13,
-                                    color: theme.kitAccent,
-                                  ),
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: _drillBack,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 4,
+                                ),
+                                child: Icon(
+                                  Icons.arrow_back_ios_new_rounded,
+                                  size: 13,
+                                  color: theme.kitAccent,
                                 ),
                               ),
+                            ),
                             Expanded(
                               child: Center(
                                 child: Text(
@@ -1396,8 +1712,7 @@ class _DockStackViewState extends State<DockStackView>
                                 ),
                               ),
                             ),
-                            if (_drillStack.isNotEmpty)
-                              const SizedBox(width: 21),
+                            const SizedBox(width: 21),
                           ],
                         ),
                       ),
@@ -1447,49 +1762,11 @@ class _DockStackViewState extends State<DockStackView>
                             ),
                           ),
                   ),
-                  SizedBox(
-                    height: footer,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        border: Border(
-                          top: BorderSide(color: theme.colors.hairline),
-                        ),
-                      ),
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: _openActiveFolder,
-                        child: Center(
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.open_in_new_rounded,
-                                size: 13,
-                                color: theme.colors.textSecondary,
-                              ),
-                              const SizedBox(width: 5),
-                              Text(
-                                _openLabel,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.text.systemBarCaption.inLook
-                                    .copyWith(
-                                      color: theme.colors.textSecondary,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),
           ),
         ),
-      ),
     );
   }
 
@@ -1585,26 +1862,22 @@ class _DockStackViewState extends State<DockStackView>
     );
   }
 
-  /// A row's own progress on the one clock. Each row's spring starts after
-  /// the row before it has left the pile, so the stack reads as cards being
-  /// dealt off the front rather than one block sliding out. On the way back
-  /// the order turns round: the last card out folds first, which puts the
-  /// newest file onto the pile last.
-  double _progressOf(int index) {
-    final back = _back;
-    if (back == null) return _out.at(_open.value * _total - index * _stagger);
-    final from = index < _foldFrom.length ? _foldFrom[index] : 1.0;
-    final wait = math.max(0, _foldRows - 1 - index) * _foldStagger;
-    return from * (1 - back.at((1 - _open.value) * _foldTotal - wait));
+  double _rowProgress(int index, int count) {
+    final raw = _spring.value;
+    if (!_closing) {
+      const span = 0.055;
+      final frac = count <= 1 ? 0.0 : index / (count - 1);
+      final delay = frac * span;
+      return (raw - delay) / (1.0 - span);
+    }
+    const span = 0.065;
+    final fracFromTop = count <= 1 ? 0.0 : (count - 1 - index) / (count - 1);
+    final inv = (1.0 - raw).clamp(0.0, 1.0);
+    final closeP = ((inv - fracFromTop * span) / (1.0 - span)).clamp(0.0, 1.0);
+    return 1.0 - closeP;
   }
 
-  /// The grid and list panels have no rows to stagger, so they run on the
-  /// spring alone rather than waiting out the fan's cascade.
-  double get _panelProgress {
-    final back = _back;
-    if (back == null) return _out.at(_open.value * _total);
-    return _foldPanelFrom * (1 - back.at((1 - _open.value) * _foldTotal));
-  }
+  double get _panelProgress => _easedProgress;
 }
 
 class _StackLayout {
@@ -1679,7 +1952,7 @@ class _StackLayout {
   final bool rises;
 
   int? hitTest(Offset point, double scroll) => isFan
-      ? DockStackFan.hitTest(fan, point.dx, point.dy)
+      ? DockStackFan.hitTest(fan, point.dx, point.dy, hitSlop: 3.0)
       : isList
       ? null
       : DockStackGrid.hitTest(
@@ -1687,6 +1960,8 @@ class _StackLayout {
           point.dx - origin.dx,
           point.dy - origin.dy,
           scroll: scroll,
+          width: width,
+          height: height,
         );
 }
 
@@ -1698,28 +1973,36 @@ const Color _plateFill = Color(0xB81C1C1E);
 const Color _plateInk = Color(0xFFFFFFFF);
 
 TextStyle _plateStyle(ShellThemeData theme) => theme.text.systemBarCaption.inLook
-    .copyWith(color: _plateInk, fontWeight: FontWeight.w500);
+    .copyWith(
+      color: _plateInk,
+      fontSize: 13,
+      letterSpacing: -0.1,
+      fontWeight: FontWeight.w500,
+    );
 
 /// A plate under the pointer or the keyboard, [hover] of the way there.
-/// macOS keeps its signature dark translucent pill; non-mac looks follow the
-/// active theme's surface and ink tokens.
-({Color fill, Color ink, Color edge}) _plateColours(
+/// macOS Tahoe uses true Liquid Glass pills following system Light/Dark
+/// appearance; non-mac looks follow the active theme's surface and ink tokens.
+({Color fill, Color ink, Color edge, Color sheen}) _plateColours(
   BuildContext context,
   ShellThemeData theme,
   double hover,
 ) {
   final style = KitStyle.of(context);
   final mac = style.archetype == KitShellArchetype.macos;
+  final palette = DockStackPalette.of(
+    dark: theme.brightness == Brightness.dark,
+  );
   final baseFill = mac
-      ? _plateFill
-      : theme.panelColor(theme.colors.surfaceContainerHigh).withValues(alpha: 0.92);
-  final baseInk = mac ? _plateInk : theme.colors.textPrimary;
+      ? palette.pillFill
+      : theme.panelColor(theme.colors.surfaceContainerHigh).withValues(alpha: 0.88);
+  final baseInk = mac ? palette.pillInk : theme.colors.textPrimary;
   final accent = style.accent(theme);
   final hot = style.accentMenuRows
       ? accent
       : Color.alphaBlend(
-          baseInk.withValues(alpha: 0.16),
-          baseFill.withValues(alpha: 0.96),
+          baseInk.withValues(alpha: 0.10),
+          baseFill.withValues(alpha: math.min(0.92, baseFill.a + 0.14)),
         );
   return (
     fill: Color.lerp(baseFill, hot, hover)!,
@@ -1727,26 +2010,22 @@ TextStyle _plateStyle(ShellThemeData theme) => theme.text.systemBarCaption.inLoo
         ? Color.lerp(baseInk, style.onAccent(theme), hover)!
         : baseInk,
     edge: Color.lerp(
-      mac ? _plateInk.withValues(alpha: 0.12) : theme.colors.hairline,
+      mac ? palette.pillEdge : theme.colors.hairline,
       accent.withValues(alpha: style.accentMenuRows ? 0 : 0.75),
       hover,
     )!,
+    sheen: mac ? palette.pillSheenTop : const Color(0x00000000),
   );
 }
 
-/// The fill under a preview card, which keeps a floor for the same reason.
-Color _cardFill(ShellThemeData theme) {
-  final fill = theme.panelColor(theme.colors.surfaceContainerHigh);
-  return fill.a < 0.9 ? fill.withValues(alpha: 0.9) : fill;
-}
-
-List<BoxShadow> _plateShadow(ShellThemeData theme) => kitStyle.value.cast([
-  BoxShadow(
-    color: theme.colors.shadow.withValues(alpha: 0.22),
-    blurRadius: 10,
-    offset: const Offset(0, 3),
-  ),
-]);
+List<BoxShadow> _plateShadow(ShellThemeData theme, {double opacity = 1.0}) =>
+    kitStyle.value.cast([
+      BoxShadow(
+        color: theme.colors.shadow.withValues(alpha: 0.22 * opacity),
+        blurRadius: 10,
+        offset: const Offset(0, 3),
+      ),
+    ]);
 
 /// One fan row: the file's name on a pill and its preview beside it, which is
 /// the shape a macOS stack draws.
@@ -1757,9 +2036,10 @@ class _StackRowTile extends StatelessWidget {
     required this.hover,
     required this.tilt,
     this.label = 1,
+    this.cardOpacity = 1,
+    this.labelOpacity = 1,
     this.dropTarget = false,
     this.iconLeading = false,
-    this.maxLabelWidth = DockStackFan.labelMaxWidth,
   });
 
   final _StackRow row;
@@ -1770,14 +2050,16 @@ class _StackRowTile extends StatelessWidget {
   final double hover;
   final bool dropTarget;
 
-  /// How much of the name plate is shown. The card leads the motion out of
-  /// the pile and the name arrives once it has cleared the stack.
+  /// How much of the name plate is shown (drives pill scale-out).
   final double label;
+
+  /// Card & label opacities kept separate from ancestor `Opacity` layers so
+  /// Liquid Glass pill blur never flashes or cuts off mid-flight.
+  final double cardOpacity;
+  final double labelOpacity;
 
   /// A left-leaning fan keeps its previews on the left, so the card leads.
   final bool iconLeading;
-
-  final double maxLabelWidth;
 
   /// The row's turn, in radians. The whole row turns — preview and name
   /// together — pivoting on the end nearest the dock icon, which is what a
@@ -1787,7 +2069,11 @@ class _StackRowTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colours = _plateColours(context, theme, hover);
-    final card = row.entry == null ? _openMark(colours) : _previewCard();
+    final rawCard = row.entry == null
+        ? _openMark(colours)
+        : cardOpacity < 0.999
+        ? Opacity(opacity: cardOpacity.clamp(0.0, 1.0), child: _previewCard())
+        : _previewCard();
     final name = _labelPill(colours);
     // The row is exactly as wide as its parts. The box the layout hands it is
     // the widest name in the fan, so letting the row fill that box stretched
@@ -1797,8 +2083,8 @@ class _StackRowTile extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: iconLeading
-            ? [card, const SizedBox(width: DockStackFan.thumbGap), name]
-            : [name, const SizedBox(width: DockStackFan.thumbGap), card],
+            ? [rawCard, const SizedBox(width: DockStackFan.thumbGap), name]
+            : [name, const SizedBox(width: DockStackFan.thumbGap), rawCard],
       ),
     );
     // Turning the row about the end nearest the dock icon keeps that end
@@ -1811,52 +2097,152 @@ class _StackRowTile extends StatelessWidget {
     );
   }
 
-  /// The name on its own pill: a macOS stack separates the label from the
-  /// preview, so the two read as a list of names with pictures beside them.
-  Widget _labelPill(({Color fill, Color ink, Color edge}) colours) {
+  /// Wraps a pill or circular button in true Liquid Glass backdrop blur without
+  /// an outer `OpacityLayer` that would cut off screen backdrop sampling.
+  Widget _glassCapsule({
+    required BorderRadius borderRadius,
+    required double radiusScalar,
+    required Color fill,
+    required Color sheen,
+    required Color edge,
+    required double opacity,
+    required Widget child,
+  }) {
+    final alpha = opacity.clamp(0.0, 1.0).toDouble();
+    if (alpha <= 0.005) return const SizedBox.shrink();
+    final blurEnabled =
+        theme.backdropBlurEnabled &&
+        theme.transparencyMode != ShellTransparencyMode.off;
+    final scaledFill = fill.withValues(alpha: fill.a * alpha);
+    final scaledSheen = sheen.withValues(alpha: sheen.a * alpha);
+    final scaledEdge = edge.withValues(alpha: edge.a * alpha);
+    Widget foreground = DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            Color.alphaBlend(scaledSheen, scaledFill),
+            scaledFill,
+          ],
+        ),
+        borderRadius: borderRadius,
+        border: Border.all(color: scaledEdge, width: 1.0),
+      ),
+      child: child,
+    );
+    if (alpha < 0.999) {
+      foreground = Opacity(opacity: alpha, child: foreground);
+    }
+    final Widget surface;
+    if (blurEnabled) {
+      final filter = KitGlass.filterFor(
+        theme,
+        sigma: 13,
+        saturation: 1.25,
+        cornerRadius: radiusScalar,
+      );
+      Widget backdrop = BackdropFilter(
+        filterConfig: filter,
+        blendMode: ui.BlendMode.srcOver,
+        child: const SizedBox.expand(),
+      );
+      if (alpha < 0.999) {
+        backdrop = Opacity(opacity: alpha, child: backdrop);
+      }
+      surface = ClipRRect(
+        borderRadius: borderRadius,
+        child: Stack(
+          fit: StackFit.passthrough,
+          children: [
+            Positioned.fill(child: backdrop),
+            foreground,
+          ],
+        ),
+      );
+    } else {
+      surface = foreground;
+    }
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: borderRadius,
+        boxShadow: _plateShadow(theme, opacity: alpha),
+      ),
+      child: surface,
+    );
+  }
+
+  /// The name on its own pre-measured Liquid Glass capsule beside the card.
+  Widget _labelPill(({Color fill, Color ink, Color edge, Color sheen}) colours) {
+    final pillW =
+        row.pillWidth ??
+        DockStackFan.pillWidth(DockStackFan.labelMaxWidth);
+    if (labelOpacity <= 0.005) {
+      return SizedBox(width: pillW, height: DockStackFan.pillHeight);
+    }
     final fill = dropTarget
         ? Color.alphaBlend(theme.kitAccent.withValues(alpha: 0.45), _plateFill)
         : colours.fill;
-    // The pill hugs its text: a macOS name plate is a thin capsule beside the
-    // preview, not a panel as tall as the card. A Row would stretch it to the
-    // card's height, so the height is set and the pill centred. It stays at
-    // its text's width too — flexing it out to the row's full width left a
-    // long empty capsule, which the reference never draws.
-    return Opacity(
-      opacity: label,
+    final r = DockStackFan.pillHeight / 2;
+    return Transform.scale(
+      scale: 0.36 + 0.64 * label,
+      alignment: iconLeading ? Alignment.centerLeft : Alignment.centerRight,
       child: SizedBox(
+        width: pillW,
         height: DockStackFan.pillHeight,
-        child: IntrinsicWidth(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: maxLabelWidth + DockStackFan.padX * 2,
+        child: _glassCapsule(
+          borderRadius: BorderRadius.circular(r),
+          radiusScalar: r,
+          fill: fill,
+          sheen: colours.sheen,
+          edge: dropTarget ? theme.kitAccent : colours.edge,
+          opacity: labelOpacity,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: DockStackFan.padX,
             ),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: fill,
-                // Fully round ends: the reference draws a capsule, not a
-                // rounded rectangle.
-                borderRadius: BorderRadius.circular(
-                  DockStackFan.pillHeight / 2,
-                ),
-                border: Border.all(
-                  color: dropTarget ? theme.kitAccent : colours.edge,
-                ),
-                boxShadow: _plateShadow(theme),
+            child: Align(
+              alignment: iconLeading
+                  ? Alignment.centerRight
+                  : Alignment.centerLeft,
+              child: Text(
+                row.fittedLabel,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.clip,
+                style: _plateStyle(theme).copyWith(color: colours.ink),
               ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: DockStackFan.padX,
-                ),
-                child: Align(
-                  alignment: iconLeading
-                      ? Alignment.centerRight
-                      : Alignment.centerLeft,
-                  child: Text(
-                    _fitLabel(row.label, _plateStyle(theme), maxLabelWidth),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: _plateStyle(theme).copyWith(color: colours.ink),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The round Liquid Glass Open-in-Files button on the fan's top row, with a
+  /// bold solid curved arrow kept upright (`-tilt`) as on macOS Tahoe (`img30`).
+  Widget _openMark(({Color fill, Color ink, Color edge, Color sheen}) colours) {
+    final discRadius = kitStyle.value.disc(DockStackFan.openSize);
+    return SizedBox.square(
+      dimension: DockStackFan.thumbSize,
+      child: Center(
+        child: SizedBox.square(
+          dimension: DockStackFan.openSize,
+          child: _glassCapsule(
+            borderRadius: discRadius,
+            radiusScalar: DockStackFan.openSize / 2,
+            fill: colours.fill,
+            sheen: colours.sheen,
+            edge: colours.edge,
+            opacity: cardOpacity,
+            child: Transform.rotate(
+              angle: -tilt,
+              child: Transform.flip(
+                flipX: iconLeading,
+                child: Padding(
+                  padding: const EdgeInsets.all(12.5),
+                  child: CustomPaint(
+                    painter: DockCurvedOpenArrowPainter(colours.ink),
                   ),
                 ),
               ),
@@ -1867,33 +2253,11 @@ class _StackRowTile extends StatelessWidget {
     );
   }
 
-  /// The round arrow of the row that opens the folder, centred in the space a
-  /// preview card takes so it sits on the same column as the cards under it.
-  Widget _openMark(({Color fill, Color ink, Color edge}) colours) {
-    return SizedBox.square(
-      dimension: DockStackFan.thumbSize,
-      child: Center(
-        child: SizedBox.square(
-          dimension: DockStackFan.openSize,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: kitStyle.value.disc(DockStackFan.openSize),
-              color: colours.fill,
-              border: Border.all(color: colours.edge),
-              boxShadow: _plateShadow(theme),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(11),
-              child: CustomPaint(painter: _CurvedOpenArrowPainter(colours.ink)),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  static String _fitLabel(String label, TextStyle style, double maxWidth) {
-    if (label.length < 16) return label;
+  static ({String text, double pillWidth}) fitLabelAndWidth(
+    String label,
+    TextStyle style,
+    double maxWidth,
+  ) {
     double measure(String s) {
       final p = TextPainter(
         text: TextSpan(text: s, style: style),
@@ -1905,37 +2269,58 @@ class _StackRowTile extends StatelessWidget {
       return w;
     }
 
-    if (measure(label) <= maxWidth) return label;
+    final fullW = measure(label);
+    if (fullW <= maxWidth) {
+      return (
+        text: label,
+        pillWidth: DockStackFan.pillWidth(fullW.ceilToDouble() + 0.5),
+      );
+    }
     final runes = label.runes.length;
     var lo = 5;
     var hi = runes;
     var best = DockStackFan.middleEllipsize(label, 5);
+    var bestW = measure(best);
     while (lo <= hi) {
       final mid = (lo + hi) >> 1;
       final candidate = DockStackFan.middleEllipsize(label, mid);
-      if (measure(candidate) <= maxWidth) {
+      final w = measure(candidate);
+      if (w <= maxWidth) {
         best = candidate;
+        bestW = w;
         lo = mid + 1;
       } else {
         hi = mid - 1;
       }
     }
-    return best;
+    return (
+      text: best,
+      pillWidth: DockStackFan.pillWidth(
+        math.min(maxWidth, bestW).ceilToDouble() + 0.5,
+      ),
+    );
   }
+
+  static String _fitLabel(String label, TextStyle style, double maxWidth) =>
+      fitLabelAndWidth(label, style, maxWidth).text;
 
   /// The preview card: natural-aspect thumbnail directly without a heavy box
   /// when an image/video/PDF preview exists, else a clean type icon card.
   Widget _previewCard() {
     final thumbPath = row.thumbnail;
     if (thumbPath != null && !(row.entry?.isDirectory ?? false)) {
-      final ratio = DockStackThumbs.aspectRatioCached(thumbPath) ?? 1.0;
+      final ratio = (DockStackThumbs.aspectRatioCached(thumbPath) ?? 1.0)
+          .clamp(0.42, 3.0);
       final w = ratio >= 1.0
           ? DockStackFan.thumbSize
-          : math.max(30.0, DockStackFan.thumbSize * ratio);
+          : math.max(22.0, DockStackFan.thumbSize * ratio);
       final h = ratio >= 1.0
-          ? math.max(30.0, DockStackFan.thumbSize / ratio)
+          ? math.max(20.0, DockStackFan.thumbSize / ratio)
           : DockStackFan.thumbSize;
       final radius = BorderRadius.circular(kitStyle.value.radius(theme, 6));
+      final subtleRim = theme.brightness == Brightness.dark
+          ? Colors.white.withValues(alpha: 0.22)
+          : Colors.black.withValues(alpha: 0.10);
       return SizedBox(
         width: DockStackFan.thumbSize,
         height: DockStackFan.thumbSize,
@@ -1945,24 +2330,62 @@ class _StackRowTile extends StatelessWidget {
             height: h,
             decoration: BoxDecoration(
               borderRadius: radius,
-              border: hover > 0.01
-                  ? Border.all(
-                      color: theme.kitAccent.withValues(alpha: 0.75 * hover),
-                      width: 1.5,
-                    )
-                  : null,
+              border: Border.all(
+                color: hover > 0.01
+                    ? theme.kitAccent.withValues(alpha: 0.80 * hover)
+                    : subtleRim,
+                width: hover > 0.01 ? 1.5 : 0.65,
+              ),
               boxShadow: _plateShadow(theme),
             ),
             child: ClipRRect(
               borderRadius: radius,
               child: Image.file(
                 File(thumbPath),
+                key: ValueKey<String>(
+                  '$thumbPath:${dockThumbsRevision.value}',
+                ),
                 width: w,
                 height: h,
-                fit: BoxFit.contain,
-                cacheWidth: (w * 3).round(),
+                fit: BoxFit.cover,
+                cacheWidth: (DockStackFan.thumbSize * 3).round(),
                 gaplessPlayback: true,
                 errorBuilder: (_, _, _) => _fallbackCard(),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    final entry = row.entry;
+    final textSnippet = entry != null && !entry.isDirectory
+        ? DockTextThumb.snippet(entry.path)
+        : null;
+    if (textSnippet != null && entry != null) {
+      final radius = BorderRadius.circular(kitStyle.value.radius(theme, 6));
+      return SizedBox(
+        width: DockStackFan.thumbSize,
+        height: DockStackFan.thumbSize,
+        child: Center(
+          child: Container(
+            width: DockStackFan.thumbSize * 0.82,
+            height: DockStackFan.thumbSize,
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              border: Border.all(
+                color: hover > 0.01
+                    ? theme.kitAccent.withValues(alpha: 0.75 * hover)
+                    : Colors.black.withValues(alpha: 0.12),
+                width: hover > 0.01 ? 1.5 : 0.75,
+              ),
+              boxShadow: _plateShadow(theme),
+            ),
+            child: ClipRRect(
+              borderRadius: radius,
+              child: DockTextPreviewCard(
+                snippet: textSnippet,
+                extension: entry.extension,
+                size: DockStackFan.thumbSize,
               ),
             ),
           ),
@@ -1973,28 +2396,48 @@ class _StackRowTile extends StatelessWidget {
   }
 
   Widget _fallbackCard() {
+    final entry = row.entry;
+    // In macOS Fan stacks, folders and native MIME icons float cleanly without
+    // a white square box trapping them.
+    if (entry != null && entry.isDirectory) {
+      return SizedBox(
+        width: DockStackFan.thumbSize,
+        height: DockStackFan.thumbSize,
+        child: Center(
+          child: DockFolderIcon(size: DockStackFan.thumbSize),
+        ),
+      );
+    }
+    if (entry != null && DockMimeIcons.iconPathCached(entry.path) != null) {
+      return SizedBox(
+        width: DockStackFan.thumbSize,
+        height: DockStackFan.thumbSize,
+        child: Center(
+          child: _StackIcon(
+            entry: entry,
+            thumbnail: null,
+            size: DockStackFan.thumbSize,
+          ),
+        ),
+      );
+    }
+    final docW = DockStackFan.thumbSize * DockDocumentCard.aspectRatio;
     return SizedBox(
       width: DockStackFan.thumbSize,
       height: DockStackFan.thumbSize,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: _cardFill(theme),
-          borderRadius: BorderRadius.circular(kitStyle.value.radius(theme, 8)),
-          border: Border.all(
-            color: Color.lerp(
-              theme.colors.hairline,
-              theme.kitAccent.withValues(alpha: 0.7),
-              hover,
-            )!,
+      child: Center(
+        child: Container(
+          width: docW,
+          height: DockStackFan.thumbSize,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(6),
+            boxShadow: _plateShadow(theme),
           ),
-          boxShadow: _plateShadow(theme),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(3),
-          child: _StackIcon(
-            entry: row.entry,
-            thumbnail: null,
-            size: DockStackFan.thumbSize - 6,
+          child: DockDocumentCard(
+            icon: stackFileIcon(entry?.extension ?? ''),
+            accent: stackFileColor(entry?.extension ?? ''),
+            extension: entry?.extension ?? '',
+            size: docW,
           ),
         ),
       ),
@@ -2002,38 +2445,8 @@ class _StackRowTile extends StatelessWidget {
   }
 }
 
-class _CurvedOpenArrowPainter extends CustomPainter {
-  const _CurvedOpenArrowPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final curve = Path()
-      ..moveTo(w * 0.22, h * 0.78)
-      ..cubicTo(w * 0.22, h * 0.36, w * 0.42, h * 0.28, w * 0.80, h * 0.28);
-    final head = Path()
-      ..moveTo(w * 0.56, h * 0.10)
-      ..lineTo(w * 0.84, h * 0.28)
-      ..lineTo(w * 0.56, h * 0.46);
-    canvas
-      ..drawPath(curve, paint)
-      ..drawPath(head, paint);
-  }
-
-  @override
-  bool shouldRepaint(_CurvedOpenArrowPainter old) => old.color != color;
-}
-
-/// One grid cell: the preview over a centred name.
+/// One grid cell: large natural-aspect preview (`56pt`) over a 1-line
+/// middle-ellipsized caption (`f_146.png` macOS Tahoe Grid parity).
 class _GridCellTile extends StatelessWidget {
   const _GridCellTile({
     required this.row,
@@ -2051,6 +2464,19 @@ class _GridCellTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = theme.brightness == Brightness.dark;
+    final palette = DockStackPalette.of(dark: dark);
+    final highlight = dark
+        ? Colors.white.withValues(alpha: 0.14)
+        : Colors.black.withValues(alpha: 0.08);
+    final isOpen = row.entry == null;
+    final captionStyle = theme.text.systemBarCaption.inLook.copyWith(
+      color: theme.colors.textPrimary,
+      fontSize: 11.2,
+      fontWeight: FontWeight.w500,
+      height: 1.15,
+    );
+    final shortLabel = _StackRowTile._fitLabel(row.label, captionStyle, 84);
     return Opacity(
       opacity: lifting ? 0.35 : 1,
       child: DecoratedBox(
@@ -2058,35 +2484,51 @@ class _GridCellTile extends StatelessWidget {
           color: dropTarget
               ? theme.kitAccent.withValues(alpha: 0.28)
               : lit
-              ? theme.kitAccent.withValues(alpha: 0.16)
+              ? highlight
               : null,
-          borderRadius: BorderRadius.circular(kitStyle.value.radius(theme, 8)),
+          borderRadius: BorderRadius.circular(kitStyle.value.radius(theme, 12)),
           border: dropTarget ? Border.all(color: theme.kitAccent) : null,
         ),
         child: Padding(
-          padding: const EdgeInsets.all(4),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               SizedBox(
-                width: 40,
-                height: 40,
-                child: _StackIcon(
-                  entry: row.entry,
-                  thumbnail: row.thumbnail,
-                  size: 40,
+                width: 58,
+                height: 58,
+                child: Center(
+                  child: isOpen
+                      ? Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: palette.openFill,
+                            border: Border.all(color: palette.openEdge),
+                          ),
+                          padding: const EdgeInsets.all(11.5),
+                          child: CustomPaint(
+                            painter: DockCurvedOpenArrowPainter(
+                              palette.openInk,
+                            ),
+                          ),
+                        )
+                      : _StackIcon(
+                          entry: row.entry,
+                          thumbnail: row.thumbnail,
+                          size: 56,
+                          preserveAspect: true,
+                        ),
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 6),
               Text(
-                row.label,
-                maxLines: 2,
+                shortLabel,
+                maxLines: 1,
                 textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
-                style: theme.text.systemBarCaption.inLook.copyWith(
-                  color: theme.colors.textPrimary,
-                  fontSize: 10,
-                ),
+                style: captionStyle,
               ),
             ],
           ),
@@ -2096,17 +2538,19 @@ class _GridCellTile extends StatelessWidget {
   }
 }
 
-/// A file's preview: a thumbnail, the image itself, or a type icon.
+/// A file's preview: a thumbnail, the image itself, or a document/type icon.
 class _StackIcon extends StatelessWidget {
   const _StackIcon({
     required this.entry,
     required this.thumbnail,
     required this.size,
+    this.preserveAspect = false,
   });
 
   final DockStackEntry? entry;
   final String? thumbnail;
   final double size;
+  final bool preserveAspect;
 
   @override
   Widget build(BuildContext context) {
@@ -2121,11 +2565,57 @@ class _StackIcon extends StatelessWidget {
     }
     if (entry.isDirectory) return DockFolderIcon(size: size);
     final path = thumbnail;
-    if (path == null) return _glyph(entry, theme);
+    if (path == null) {
+      final snippet = DockTextThumb.snippet(entry.path);
+      if (snippet != null) {
+        final w = preserveAspect ? size * 0.78 : size;
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(size * 0.14),
+          child: SizedBox(
+            width: w,
+            height: size,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border.all(
+                  color: Colors.black.withValues(alpha: 0.12),
+                  width: 0.75,
+                ),
+              ),
+              child: DockTextPreviewCard(
+                snippet: snippet,
+                extension: entry.extension,
+                size: w,
+              ),
+            ),
+          ),
+        );
+      }
+      return _glyph(entry, theme);
+    }
+    if (preserveAspect) {
+      final ratio =
+          (DockStackThumbs.aspectRatioCached(path) ?? 1.0).clamp(0.42, 3.0);
+      final w = ratio >= 1.0 ? size : math.max(18.0, size * ratio);
+      final h = ratio >= 1.0 ? math.max(16.0, size / ratio) : size;
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(math.max(4.0, math.min(w, h) * 0.14)),
+        child: Image.file(
+          File(path),
+          key: ValueKey<String>('$path:${dockThumbsRevision.value}'),
+          width: w,
+          height: h,
+          fit: BoxFit.cover,
+          cacheWidth: (size * 3).round(),
+          gaplessPlayback: true,
+          errorBuilder: (_, _, _) => _glyph(entry, theme),
+        ),
+      );
+    }
     return ClipRRect(
       borderRadius: BorderRadius.circular(size * 0.18),
       child: Image.file(
         File(path),
+        key: ValueKey<String>('$path:${dockThumbsRevision.value}'),
         width: size,
         height: size,
         fit: BoxFit.cover,
@@ -2142,22 +2632,29 @@ class _StackIcon extends StatelessWidget {
     if (mimeIcon != null) {
       return Image.file(
         File(mimeIcon),
-        width: size * 0.84,
-        height: size * 0.84,
+        key: ValueKey<String>('$mimeIcon:${dockThumbsRevision.value}'),
+        width: size * 0.88,
+        height: size * 0.88,
         fit: BoxFit.contain,
         cacheWidth: (size * 2).round(),
         gaplessPlayback: true,
-        errorBuilder: (_, _, _) => Icon(
-          stackFileIcon(entry.extension),
-          size: size * 0.72,
-          color: stackFileColor(entry.extension),
+        errorBuilder: (_, _, _) => DockDocumentCard(
+          icon: stackFileIcon(entry.extension),
+          accent: stackFileColor(entry.extension),
+          extension: entry.extension,
+          size: size * DockDocumentCard.aspectRatio,
         ),
       );
     }
-    return Icon(
-      stackFileIcon(entry.extension),
-      size: size * 0.72,
-      color: stackFileColor(entry.extension),
+    return SizedBox(
+      width: size * DockDocumentCard.aspectRatio,
+      height: size,
+      child: DockDocumentCard(
+        icon: stackFileIcon(entry.extension),
+        accent: stackFileColor(entry.extension),
+        extension: entry.extension,
+        size: size * DockDocumentCard.aspectRatio,
+      ),
     );
   }
 }
@@ -2210,13 +2707,29 @@ IconData stackFileIcon(String extension) {
 }
 
 class _StackRow {
+  _StackRow._({
+    required this.entry,
+    required this.moreLabel,
+    required this.thumbnail,
+    required this.fittedLabel,
+    required this.pillWidth,
+  });
+
   _StackRow.entry(DockStackEntry this.entry)
     : moreLabel = '',
-      thumbnail = _previewOf(entry);
+      thumbnail = _previewOf(entry),
+      fittedLabel = entry.name,
+      pillWidth = null;
 
   /// The row that opens the folder in the file manager; it has no file of
   /// its own and draws a round arrow where a preview would be.
-  const _StackRow.open(this.moreLabel) : entry = null, thumbnail = null;
+  const _StackRow.open(
+    this.moreLabel, {
+    String? fittedLabel,
+    this.pillWidth,
+  }) : entry = null,
+       thumbnail = null,
+       fittedLabel = fittedLabel ?? moreLabel;
 
   final DockStackEntry? entry;
 
@@ -2226,8 +2739,166 @@ class _StackRow {
 
   final String moreLabel;
 
+  /// Pre-measured single-line text and pill width so animation frames never
+  /// invoke `TextPainter` or `IntrinsicWidth`.
+  final String fittedLabel;
+  final double? pillWidth;
+
   String get label => entry?.name ?? moreLabel;
+
+  _StackRow withFitted({
+    required String fittedLabel,
+    required double pillWidth,
+  }) => _StackRow._(
+    entry: entry,
+    moreLabel: moreLabel,
+    thumbnail: thumbnail,
+    fittedLabel: fittedLabel,
+    pillWidth: pillWidth,
+  );
 
   static String? _previewOf(DockStackEntry? entry) =>
       entry == null ? null : DockStackThumbs.preview(entry.path);
+}
+
+Path _buildCalloutPanelPath(
+  Size size, {
+  required double radius,
+  required double tailHeight,
+  required double tailCenterX,
+}) {
+  final bodyH = math.max(0.0, size.height - tailHeight);
+  final r = math.min(radius, math.min(size.width, bodyH) / 2);
+  final rect = Rect.fromLTWH(0, 0, size.width, bodyH);
+  final body = Path()
+    ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(r)));
+  if (tailHeight <= 0) return body;
+  final span = tailHeight * 2.8;
+  final minX = rect.left + r + span / 2 + 2;
+  final maxX = math.max(minX, rect.right - r - span / 2 - 2);
+  final centre = tailCenterX.clamp(minX, maxX).toDouble();
+  final tail = DockCalloutPath.smoothTailDown(
+    Size(span, tailHeight + 1.2),
+  ).shift(Offset(centre - span / 2, bodyH - 1.2));
+  return Path.combine(PathOperation.union, body, tail);
+}
+
+class _CalloutSurfaceClipper extends CustomClipper<Path> {
+  const _CalloutSurfaceClipper({
+    required this.radius,
+    required this.tailHeight,
+    required this.tailCenterX,
+  });
+
+  final double radius;
+  final double tailHeight;
+  final double tailCenterX;
+
+  @override
+  Path getClip(Size size) => _buildCalloutPanelPath(
+    size,
+    radius: radius,
+    tailHeight: tailHeight,
+    tailCenterX: tailCenterX,
+  );
+
+  @override
+  bool shouldReclip(covariant _CalloutSurfaceClipper old) =>
+      old.radius != radius ||
+      old.tailHeight != tailHeight ||
+      old.tailCenterX != tailCenterX;
+}
+
+class _CalloutSurfacePainter extends CustomPainter {
+  const _CalloutSurfacePainter({
+    required this.fill,
+    required this.sheen,
+    required this.edge,
+    required this.radius,
+    required this.tailHeight,
+    required this.tailCenterX,
+  });
+
+  final Color fill;
+  final Color sheen;
+  final Color edge;
+  final double radius;
+  final double tailHeight;
+  final double tailCenterX;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final shape = _buildCalloutPanelPath(
+      size,
+      radius: radius,
+      tailHeight: tailHeight,
+      tailCenterX: tailCenterX,
+    );
+    canvas.drawPath(
+      shape,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[Color.alphaBlend(sheen, fill), fill],
+        ).createShader(Offset.zero & size),
+    );
+    canvas.drawPath(
+      shape,
+      Paint()
+        ..color = edge
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _CalloutSurfacePainter old) =>
+      old.fill != fill ||
+      old.sheen != sheen ||
+      old.edge != edge ||
+      old.radius != radius ||
+      old.tailHeight != tailHeight ||
+      old.tailCenterX != tailCenterX;
+}
+
+class _CalloutShadowPainter extends CustomPainter {
+  const _CalloutShadowPainter({
+    required this.radius,
+    required this.tailHeight,
+    required this.tailCenterX,
+    required this.dark,
+    this.opacity = 1.0,
+  });
+
+  final double radius;
+  final double tailHeight;
+  final double tailCenterX;
+  final bool dark;
+  final double opacity;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final shape = _buildCalloutPanelPath(
+      size,
+      radius: radius,
+      tailHeight: tailHeight,
+      tailCenterX: tailCenterX,
+    );
+    canvas.drawPath(
+      shape.shift(const Offset(0, 6)),
+      Paint()
+        ..color = Colors.black.withValues(alpha: (dark ? 0.34 : 0.16) * opacity)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 16),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _CalloutShadowPainter old) =>
+      old.radius != radius ||
+      old.tailHeight != tailHeight ||
+      old.tailCenterX != tailCenterX ||
+      old.dark != dark ||
+      old.opacity != opacity;
 }

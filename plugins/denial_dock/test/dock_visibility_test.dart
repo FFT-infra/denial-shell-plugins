@@ -22,7 +22,7 @@ void main() {
     'persistent hides with and without a window',
   );
 
-  // Stored keys round-trip, and unknown values fall back to smart.
+  // Stored keys round-trip, and unknown values fall back to always-shown.
   for (final mode in DockVisibilityMode.values) {
     _expect(
       DockVisibilityMode.parse(mode.key) == mode,
@@ -30,12 +30,12 @@ void main() {
     );
   }
   _expect(
-    DockVisibilityMode.parse(null) == DockVisibilityMode.smart,
-    'missing key defaults to smart',
+    DockVisibilityMode.parse(null) == DockVisibilityMode.always,
+    'missing key defaults to always',
   );
   _expect(
-    DockVisibilityMode.parse('tiling') == DockVisibilityMode.smart,
-    'removed mode defaults to smart',
+    DockVisibilityMode.parse('tiling') == DockVisibilityMode.always,
+    'removed mode defaults to always',
   );
 }
 

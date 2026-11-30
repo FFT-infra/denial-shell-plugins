@@ -50,6 +50,7 @@ class DockAccessoryItem extends StatefulWidget {
     this.fill,
     this.download,
     this.face,
+    this.touchLongPressMs = DockSettings.defaultTouchLongPressMs,
     super.key,
   });
 
@@ -82,6 +83,7 @@ class DockAccessoryItem extends StatefulWidget {
 
   /// A small count drawn on the tile corner; zero hides it.
   final int badge;
+  final int touchLongPressMs;
 
   @override
   State<DockAccessoryItem> createState() => _DockAccessoryItemState();
@@ -165,10 +167,13 @@ class _DockAccessoryItemState extends State<DockAccessoryItem> {
               if (event.kind != PointerDeviceKind.mouse &&
                   event.buttons == kPrimaryButton) {
                 _longPressTimer?.cancel();
-                _longPressTimer = Timer(const Duration(milliseconds: 550), () {
-                  _longPressTimer = null;
-                  if (mounted) _openMenu();
-                });
+                _longPressTimer = Timer(
+                  Duration(milliseconds: widget.touchLongPressMs),
+                  () {
+                    _longPressTimer = null;
+                    if (mounted) _openMenu();
+                  },
+                );
               }
             },
             onPointerMove: (event) {
@@ -473,6 +478,7 @@ class DockTrashItem extends StatefulWidget {
     required this.monitorBounds,
     required this.onOpenSettings,
     this.appearance = DockAppearance.macos,
+    this.touchLongPressMs = DockSettings.defaultTouchLongPressMs,
     super.key,
   });
 
@@ -484,6 +490,7 @@ class DockTrashItem extends StatefulWidget {
   final Rect monitorBounds;
   final VoidCallback onOpenSettings;
   final DockAppearance appearance;
+  final int touchLongPressMs;
 
   @override
   State<DockTrashItem> createState() => _DockTrashItemState();
@@ -494,6 +501,7 @@ class _DockTrashItemState extends State<DockTrashItem> {
   int _count = 0;
   bool _emptyRequested = false;
   Timer? _poll;
+  Timer? _disarmTimer;
 
   @override
   void initState() {
@@ -505,6 +513,7 @@ class _DockTrashItemState extends State<DockTrashItem> {
   @override
   void dispose() {
     _poll?.cancel();
+    _disarmTimer?.cancel();
     super.dispose();
   }
 
@@ -550,14 +559,28 @@ class _DockTrashItemState extends State<DockTrashItem> {
     }
   }
 
-  Future<void> _empty() async {
+  void _disarmEmpty() {
+    _disarmTimer?.cancel();
+    _disarmTimer = null;
+    if (_emptyRequested && mounted) {
+      setState(() => _emptyRequested = false);
+    } else {
+      _emptyRequested = false;
+    }
+  }
+
+  Future<void> _empty(VoidCallback close) async {
     if (_count == 0) return;
     if (!_emptyRequested) {
-      // Emptying is irreversible, so the first press only arms the action.
+      // Emptying is irreversible, so the first press only arms the action and
+      // disarms automatically if the user does not confirm within 5 seconds.
       setState(() => _emptyRequested = true);
+      _disarmTimer?.cancel();
+      _disarmTimer = Timer(const Duration(seconds: 5), _disarmEmpty);
       return;
     }
-    setState(() => _emptyRequested = false);
+    _disarmEmpty();
+    close();
     await DockExtras.emptyTrash(await _trashRootsAsync());
     await _refresh();
   }
@@ -577,12 +600,11 @@ class _DockTrashItemState extends State<DockTrashItem> {
       badge: mac ? 0 : _count,
       onTap: _open,
       onOverlayChanged: (open) {
-        if (!open && _emptyRequested) {
-          setState(() => _emptyRequested = false);
-        }
+        if (!open) _disarmEmpty();
         widget.onOverlayChanged(open);
       },
       monitorBounds: widget.monitorBounds,
+      touchLongPressMs: widget.touchLongPressMs,
       face: mac
           ? (pressed) =>
                 DockTrashIcon(size: widget.size, pressed: pressed, full: full)
@@ -596,12 +618,15 @@ class _DockTrashItemState extends State<DockTrashItem> {
             _open();
           },
         ),
-        DockMenuRow(
-          icon: Icons.delete_forever_outlined,
-          label: _emptyRequested
-              ? (widget.zh ? '再次点击：清空回收站' : 'Click again to empty')
-              : (widget.zh ? '清空回收站' : 'Empty Trash'),
-          onTap: _empty,
+        Opacity(
+          opacity: _count == 0 ? 0.45 : 1.0,
+          child: DockMenuRow(
+            icon: Icons.delete_forever_outlined,
+            label: _emptyRequested
+                ? (widget.zh ? '再次点击：清空回收站' : 'Click again to empty')
+                : (widget.zh ? '清空回收站' : 'Empty Trash'),
+            onTap: _count == 0 ? () {} : () => _empty(close),
+          ),
         ),
         DockMenuRow(
           icon: Icons.tune,
@@ -633,6 +658,7 @@ class DockFileItem extends StatefulWidget {
     required this.onOverlayChanged,
     required this.monitorBounds,
     this.appearance = DockAppearance.macos,
+    this.touchLongPressMs = DockSettings.defaultTouchLongPressMs,
     super.key,
   });
 
@@ -648,6 +674,7 @@ class DockFileItem extends StatefulWidget {
   final ValueChanged<bool> onOverlayChanged;
   final Rect monitorBounds;
   final DockAppearance appearance;
+  final int touchLongPressMs;
 
   @override
   State<DockFileItem> createState() => _DockFileItemState();
@@ -706,6 +733,7 @@ class _DockFileItemState extends State<DockFileItem> {
       onTap: widget.onOpen,
       onOverlayChanged: widget.onOverlayChanged,
       monitorBounds: widget.monitorBounds,
+      touchLongPressMs: widget.touchLongPressMs,
       // The macOS dock shows a pinned file as its own artwork; the Denial
       // look keeps the accent tile with the type glyph inside it.
       face: widget.appearance == DockAppearance.macos ? (pressed) => art : null,
@@ -753,6 +781,99 @@ class _DockFileItemState extends State<DockFileItem> {
               ),
             ],
           ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Maps a persisted icon name string onto a Material icon for custom Dock shortcuts.
+IconData dockShortcutIcon(String iconName) => switch (iconName.trim()) {
+  'link' || 'web' || 'globe' => Icons.public_rounded,
+  'code' => Icons.code_rounded,
+  'folder' => Icons.folder_open_rounded,
+  'bolt' || 'script' => Icons.bolt_rounded,
+  'play' => Icons.play_arrow_rounded,
+  'settings' => Icons.tune_rounded,
+  'music' => Icons.music_note_rounded,
+  'screenshot' => Icons.screenshot_monitor_rounded,
+  'search' => Icons.search_rounded,
+  _ => Icons.terminal_rounded,
+};
+
+/// A user-defined command, script, or URL shortcut tile at the accessory end.
+class DockCustomShortcutItem extends StatelessWidget {
+  const DockCustomShortcutItem({
+    required this.shortcut,
+    required this.size,
+    required this.lift,
+    required this.position,
+    required this.zh,
+    required this.onRun,
+    required this.onRemove,
+    required this.onOpenSettings,
+    required this.onOverlayChanged,
+    required this.monitorBounds,
+    this.appearance = DockAppearance.macos,
+    this.touchLongPressMs = DockSettings.defaultTouchLongPressMs,
+    super.key,
+  });
+
+  final DockCustomShortcut shortcut;
+  final double size;
+  final double lift;
+  final DockPosition position;
+  final bool zh;
+  final VoidCallback onRun;
+  final VoidCallback onRemove;
+  final VoidCallback onOpenSettings;
+  final ValueChanged<bool> onOverlayChanged;
+  final Rect monitorBounds;
+  final DockAppearance appearance;
+  final int touchLongPressMs;
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = shortcut.isUrl && shortcut.iconName == 'terminal'
+        ? Icons.public_rounded
+        : dockShortcutIcon(shortcut.iconName);
+    return DockAccessoryItem(
+      label: shortcut.label,
+      icon: icon,
+      size: size,
+      lift: lift,
+      position: position,
+      onTap: onRun,
+      onOverlayChanged: onOverlayChanged,
+      monitorBounds: monitorBounds,
+      touchLongPressMs: touchLongPressMs,
+      menuBuilder: (context, close) => <Widget>[
+        DockMenuRow(
+          icon: shortcut.isUrl ? Icons.open_in_new_rounded : Icons.play_arrow_rounded,
+          label: shortcut.isUrl
+              ? (zh ? '打开链接' : 'Open URL')
+              : (zh ? '运行' : 'Run'),
+          onTap: () {
+            close();
+            onRun();
+          },
+        ),
+        const DockMenuSeparator(),
+        DockMenuRow(
+          icon: Icons.remove_circle_outline,
+          label: zh ? '从 Dock 中移除' : 'Remove from Dock',
+          onTap: () {
+            close();
+            onRemove();
+          },
+        ),
+        DockMenuRow(
+          icon: Icons.settings_outlined,
+          label: zh ? 'Dock 设置…' : 'Dock settings…',
+          onTap: () {
+            close();
+            onOpenSettings();
+          },
         ),
       ],
     );
@@ -843,6 +964,12 @@ class DockFolderItem extends StatefulWidget {
     this.workArea,
     this.appearance = DockAppearance.macos,
     this.trashRect,
+    this.touchLongPressMs = DockSettings.defaultTouchLongPressMs,
+    this.touchHitSlop = DockSettings.defaultTouchHitSlop,
+    this.touchEdgeSwipeThreshold = DockSettings.defaultTouchEdgeSwipeThreshold,
+    this.showHiddenFiles = false,
+    this.maxFanItems = DockSettings.defaultFolderMaxFanItems,
+    this.maxGridColumns = DockSettings.defaultFolderGridColumns,
     super.key,
   });
 
@@ -872,6 +999,12 @@ class DockFolderItem extends StatefulWidget {
   /// the stack can be dropped on it. Null when the dock hides the trash, and
   /// then a drag reorders only.
   final Rect? trashRect;
+  final int touchLongPressMs;
+  final double touchHitSlop;
+  final double touchEdgeSwipeThreshold;
+  final bool showHiddenFiles;
+  final int maxFanItems;
+  final int maxGridColumns;
 
   @override
   State<DockFolderItem> createState() => _DockFolderItemState();
@@ -879,7 +1012,11 @@ class DockFolderItem extends StatefulWidget {
 
 class _DockFolderItemState extends State<DockFolderItem> {
   final OverlayPortalController _fan = OverlayPortalController();
+  final GlobalKey<DockStackViewState> _stackKey =
+      GlobalKey<DockStackViewState>();
+  final ValueNotifier<double> _openProgress = ValueNotifier<double>(0.0);
   bool _fanOpen = false;
+  bool _entriesLoaded = false;
   List<DockStackEntry> _entries = const [];
   String? _preview;
   DockDownloadProgress? _download;
@@ -898,16 +1035,28 @@ class _DockFolderItemState extends State<DockFolderItem> {
     _scheduleRefresh();
     _debug = DockDebug.commands.listen((words) {
       if (!mounted) return;
-      if (words.first == 'close') return _closeFan();
+      if (words.first == 'close') {
+        final state = _stackKey.currentState;
+        if (state != null) {
+          state.dismiss();
+        } else {
+          _closeFan();
+        }
+        return;
+      }
       if (words.first != 'folder' ||
           words.length < 2 ||
           !widget.folder.label.toLowerCase().contains(words[1])) {
         return;
       }
-      _closeFan();
-      _debugView = words.length > 2
+      final nextView = words.length > 2
           ? DockStackMode.values.asNameMap()[words[2]]
           : null;
+      if (_fanOpen) {
+        setState(() => _debugView = nextView);
+        return;
+      }
+      _debugView = nextView;
       _toggleFan();
     });
   }
@@ -936,6 +1085,7 @@ class _DockFolderItemState extends State<DockFolderItem> {
     // open: the icon's pile is drawn from the same list, and the sort menu
     // can be reached from the icon without ever opening the fan.
     if (oldWidget.folder.sort != widget.folder.sort ||
+        oldWidget.showHiddenFiles != widget.showHiddenFiles ||
         !_sameOrder(oldWidget.folder.order, widget.folder.order)) {
       _reloadEntries();
     }
@@ -955,6 +1105,7 @@ class _DockFolderItemState extends State<DockFolderItem> {
     _downloadPoll?.cancel();
     unawaited(_debug?.cancel());
     _watch?.stop();
+    _openProgress.dispose();
     if (_fanOpen) widget.onOverlayChanged(false);
     super.dispose();
   }
@@ -969,7 +1120,10 @@ class _DockFolderItemState extends State<DockFolderItem> {
   }
 
   void _requestPileThumbs(List<DockStackEntry> entries, {bool all = false}) {
-    final slice = all ? entries : entries.take(DockPile.count);
+    // Prewarm up to 12 entries so the 3-card stack cover can surface real
+    // thumbnails (images, PDFs, videos, text sheets) even when the newest
+    // entries are archives or installers.
+    final slice = all ? entries : entries.take(12);
     final paths = <String>[
       for (final e in slice)
         if (!e.isDirectory) e.path,
@@ -986,8 +1140,10 @@ class _DockFolderItemState extends State<DockFolderItem> {
       widget.folder.path,
       sort: widget.folder.sort,
       order: widget.folder.order,
+      includeHidden: widget.showHiddenFiles,
     );
     if (!mounted) return;
+    _entriesLoaded = true;
     _requestPileThumbs(entries);
     final preview = entries.isEmpty
         ? null
@@ -1057,8 +1213,10 @@ class _DockFolderItemState extends State<DockFolderItem> {
       widget.folder.path,
       sort: widget.folder.sort,
       order: widget.folder.order,
+      includeHidden: widget.showHiddenFiles,
     );
     if (!mounted) return;
+    _entriesLoaded = true;
     _requestPileThumbs(entries, all: _fanOpen);
     final preview = entries.isEmpty
         ? null
@@ -1074,7 +1232,12 @@ class _DockFolderItemState extends State<DockFolderItem> {
   }
 
   Future<void> _openFolder() async {
-    _closeFan();
+    final state = _stackKey.currentState;
+    if (state != null) {
+      state.dismiss();
+    } else {
+      _closeFan();
+    }
     await DockExtras.openPath(widget.folder.path);
   }
 
@@ -1083,14 +1246,23 @@ class _DockFolderItemState extends State<DockFolderItem> {
   /// already truncated at [DockStackFiles.maxEntries].
   void _toggleFan() {
     if (_fanOpen) {
-      _closeFan();
+      final state = _stackKey.currentState;
+      if (state != null) {
+        state.dismiss();
+      } else {
+        _closeFan();
+      }
       return;
     }
-    final entries = DockStackFiles.list(
-      widget.folder.path,
-      sort: widget.folder.sort,
-      order: widget.folder.order,
-    );
+    final entries = _entriesLoaded
+        ? _entries
+        : DockStackFiles.list(
+            widget.folder.path,
+            sort: widget.folder.sort,
+            order: widget.folder.order,
+            includeHidden: widget.showHiddenFiles,
+          );
+    _entriesLoaded = true;
     _requestPileThumbs(entries, all: true);
     if (!mounted) return;
     setState(() {
@@ -1098,15 +1270,10 @@ class _DockFolderItemState extends State<DockFolderItem> {
       _preview = entries.isEmpty
           ? null
           : DockStackThumbs.preview(entries.first.path);
+      _openProgress.value = 0.0;
       _fanOpen = true;
     });
-    unawaited(
-      DockStackFiles.progressAsync(entries).then((download) {
-        if (!mounted || _sameDownload(download, _download)) return;
-        setState(() => _download = download);
-        _watchDownloads(download);
-      }),
-    );
+    unawaited(_reloadEntries());
     // The folder is watched only while it is open: a stack nobody is looking
     // at has nothing to update.
     (_watch ??= DockStackWatch(widget.folder.path, _reloadEntries)).start();
@@ -1118,6 +1285,7 @@ class _DockFolderItemState extends State<DockFolderItem> {
     if (!_fanOpen) return;
     _watch?.stop();
     _watch = null;
+    _openProgress.value = 0.0;
     setState(() {
       _fanOpen = false;
       _debugView = null;
@@ -1127,7 +1295,12 @@ class _DockFolderItemState extends State<DockFolderItem> {
   }
 
   Future<void> _openEntry(DockStackEntry entry) async {
-    _closeFan();
+    final state = _stackKey.currentState;
+    if (state != null) {
+      state.dismiss();
+    } else {
+      _closeFan();
+    }
     await DockExtras.openPath(entry.path);
   }
 
@@ -1186,6 +1359,7 @@ class _DockFolderItemState extends State<DockFolderItem> {
           pointerPolicy: ShellPointerPolicy.fullScene,
           keyboardPolicy: ShellKeyboardPolicy.capture,
           child: DockStackView(
+            key: _stackKey,
             entries: _entries,
             folderPath: widget.folder.path,
             sort: widget.folder.sort,
@@ -1208,11 +1382,18 @@ class _DockFolderItemState extends State<DockFolderItem> {
             onReorder: _reorder,
             trashRect: widget.trashRect,
             onTrash: widget.trashRect == null ? null : _trash,
+            touchHitSlop: widget.touchHitSlop,
+            touchEdgeSwipeThreshold: widget.touchEdgeSwipeThreshold,
+            showHiddenFiles: widget.showHiddenFiles,
+            maxFanItems: widget.maxFanItems,
+            maxGridColumns: widget.maxGridColumns,
+            onProgress: (progress) => _openProgress.value = progress,
           ),
         );
       },
       child: DockAccessoryItem(
         label: widget.folder.label,
+        touchLongPressMs: widget.touchLongPressMs,
         // While the stack is out the plain tile shows the same chevron the
         // macOS-style face does, pointing at the rows.
         icon: !_fanOpen
@@ -1220,8 +1401,8 @@ class _DockFolderItemState extends State<DockFolderItem> {
             : switch (widget.position) {
                 DockPosition.bottom => Icons.keyboard_arrow_down_rounded,
                 DockPosition.top => Icons.keyboard_arrow_up_rounded,
-                DockPosition.left => Icons.keyboard_arrow_right_rounded,
-                DockPosition.right => Icons.keyboard_arrow_left_rounded,
+                DockPosition.left => Icons.keyboard_arrow_left_rounded,
+                DockPosition.right => Icons.keyboard_arrow_right_rounded,
               },
         fill: _fanOpen || _preview == null
             ? null
@@ -1234,51 +1415,97 @@ class _DockFolderItemState extends State<DockFolderItem> {
               ),
         face: widget.appearance == DockAppearance.macos
             ? (pressed) {
+                // Strictly preserve folder sort order for the 3-card Dock pile
+                // so Card 0, 1, 2 match Row 0, 1, 2 of the expanded Fan 1:1
+                // (macOS Tahoe `img29` + `img30` parity).
+                final coverEntries = widget.folder.stacked
+                    ? _entries.take(DockPile.count).toList(growable: false)
+                    : const <DockStackEntry>[];
                 final previews = widget.folder.stacked
                     ? [
-                        for (final entry in _entries.take(DockPile.count))
-                          DockStackPreview(
-                            // A folder is drawn as the blue folder at card
-                            // size, the way macOS piles folders and files
-                            // together.
-                            folder: entry.isDirectory,
-                            path: entry.isDirectory
+                        for (final entry in coverEntries)
+                          () {
+                            final thumbPath = entry.isDirectory
                                 ? null
-                                : DockStackThumbs.preview(entry.path),
-                            icon: entry.isDirectory
-                                ? null
-                                : stackFileIcon(entry.extension),
-                            color: entry.isDirectory
-                                ? null
-                                : stackFileColor(entry.extension),
-                          ),
+                                : DockStackThumbs.preview(entry.path);
+                            return DockStackPreview(
+                              folder: entry.isDirectory,
+                              filePath: entry.isDirectory ? null : entry.path,
+                              mimeIconPath: entry.isDirectory
+                                  ? null
+                                  : DockMimeIcons.iconPathCached(entry.path),
+                              extension: entry.isDirectory
+                                  ? null
+                                  : entry.extension,
+                              path: thumbPath,
+                              aspectRatio: thumbPath == null
+                                  ? null
+                                  : DockStackThumbs.aspectRatioCached(
+                                      thumbPath,
+                                    ),
+                              icon: entry.isDirectory
+                                  ? null
+                                  : stackFileIcon(entry.extension),
+                              color: entry.isDirectory
+                                  ? null
+                                  : stackFileColor(entry.extension),
+                            );
+                          }(),
                       ]
                     : const <DockStackPreview>[];
-                // While the stack is out its cards are in the rows, so the
-                // icon is a plate with a chevron pointing at them. The two
-                // faces cross over rather than swap, so the pile is not gone
-                // for a frame before its cards have left it.
-                return AnimatedSwitcher(
-                  duration: KitMotion.duration(context, KitMotion.fade),
-                  switchInCurve: KitMotion.out,
-                  switchOutCurve: KitMotion.out,
-                  child: _fanOpen
-                      ? DockStackOpenIcon(
-                          key: const ValueKey('stack-open'),
-                          size: widget.size,
-                          quarterTurns: switch (widget.position) {
-                            DockPosition.bottom => 0,
-                            DockPosition.top => 2,
-                            DockPosition.left => 3,
-                            DockPosition.right => 1,
-                          },
-                        )
-                      : DockStackIcon(
-                          key: const ValueKey('stack-pile'),
-                          size: widget.size,
-                          previews: previews,
-                          pressed: pressed,
+                // Seamless 1:1 macOS Dock hand-off: while open/collapsing,
+                // `DockStackOpenIcon` (`v` squircle) fades directly with the
+                // stack's own progress so as Fan cards `0, 1, 2` compress down
+                // onto the exact `DockPile` positions (`t -> 0`), they become
+                // `DockStackIcon` with zero scale pop or cross-fade blink.
+                if (!_fanOpen) {
+                  return DockStackIcon(
+                    key: const ValueKey('stack-pile'),
+                    size: widget.size,
+                    previews: previews,
+                    folderPath: widget.folder.path,
+                    pressed: pressed,
+                  );
+                }
+                final quarterTurns = switch (widget.position) {
+                  DockPosition.bottom => 0,
+                  DockPosition.top => 2,
+                  DockPosition.left => 1,
+                  DockPosition.right => 3,
+                };
+                return ValueListenableBuilder<double>(
+                  valueListenable: _openProgress,
+                  builder: (context, p, _) {
+                    final openAlpha = (p * 2.4).clamp(0.0, 1.0);
+                    final activeMode = _debugView ?? widget.folder.view;
+                    final maybeGridOrList =
+                        activeMode == DockStackMode.grid ||
+                        activeMode == DockStackMode.list ||
+                        _entries.length + 1 > widget.maxFanItems;
+                    return Stack(
+                      fit: StackFit.expand,
+                      clipBehavior: Clip.none,
+                      children: <Widget>[
+                        if (maybeGridOrList && openAlpha < 0.99)
+                          Opacity(
+                            opacity: (1.0 - openAlpha).clamp(0.0, 1.0),
+                            child: DockStackIcon(
+                              size: widget.size,
+                              previews: previews,
+                              folderPath: widget.folder.path,
+                            ),
+                          ),
+                        Opacity(
+                          opacity: openAlpha,
+                          child: DockStackOpenIcon(
+                            key: const ValueKey('stack-open'),
+                            size: widget.size,
+                            quarterTurns: quarterTurns,
+                          ),
                         ),
+                      ],
+                    );
+                  },
                 );
               }
             : null,

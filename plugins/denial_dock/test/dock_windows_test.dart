@@ -20,6 +20,66 @@ void main() {
   _expect(!owns('Firefox', 'org.gnome.Nautilus', 'Files'), 'different app');
   _expect(!owns('  ', 'a', 'b'), 'unnamed stream');
 
+  var minOrder = DockWindows.syncMinimizedWindowOrder(
+    const [3, 1, 2],
+    const [2, 1, 4],
+  );
+  _expect(
+    minOrder.toString() == '[1, 2, 4]',
+    'sync minimized order drops closed and appends new: $minOrder',
+  );
+  minOrder = DockWindows.moveMinimizedWindowId(minOrder, 4, -1);
+  _expect(
+    minOrder.toString() == '[1, 4, 2]',
+    'move minimized window earlier: $minOrder',
+  );
+  minOrder = DockWindows.moveMinimizedWindowId(minOrder, 1, 1);
+  _expect(
+    minOrder.toString() == '[4, 1, 2]',
+    'move minimized window later: $minOrder',
+  );
+  _expect(
+    DockWindows.moveMinimizedWindowId(minOrder, 4, -1).toString() == '[4, 1, 2]',
+    'clamps move at leading boundary',
+  );
+
+  final landscapeThumb = DockWindows.minimizedThumbnailSize(
+    48,
+    previewWidth: 1600,
+    previewHeight: 1000,
+  );
+  _expect(
+    (landscapeThumb.width - 48).abs() < 1e-6 &&
+        (landscapeThumb.height - 30).abs() < 1e-6,
+    'landscape minimized thumbnail fits inside 48x48 as 48x30: $landscapeThumb',
+  );
+  final portraitThumb = DockWindows.minimizedThumbnailSize(
+    48,
+    previewWidth: 600,
+    previewHeight: 1000,
+  );
+  _expect(
+    (portraitThumb.width - 28.8).abs() < 1e-6 &&
+        (portraitThumb.height - 48).abs() < 1e-6,
+    'portrait minimized thumbnail fits inside 48x48 as 28.8x48: $portraitThumb',
+  );
+  final extremeThumb = DockWindows.minimizedThumbnailSize(
+    48,
+    previewWidth: 4000,
+    previewHeight: 400,
+  );
+  _expect(
+    (extremeThumb.width - 48).abs() < 1e-6 &&
+        (extremeThumb.height - 20).abs() < 1e-6,
+    'extreme aspect minimized thumbnail clamps to 2.4: $extremeThumb',
+  );
+  final fallbackThumb = DockWindows.minimizedThumbnailSize(48);
+  _expect(
+    (fallbackThumb.width - 48).abs() < 1e-6 &&
+        (fallbackThumb.height - 30).abs() < 1e-6,
+    'zero-size fallback uses 16:10 inside 48x48: $fallbackThumb',
+  );
+
   stdout.writeln('All dock window tests passed.');
 }
 

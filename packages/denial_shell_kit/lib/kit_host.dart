@@ -62,14 +62,32 @@ class KitHosts extends ChangeNotifier {
   }
 }
 
-/// The reservation in force, as last decided. A host reads it to learn
-/// whether the room kept free on its edge is its own, in which case it must
-/// not move inwards to avoid it.
+/// The primary reservation in force, as last decided. A host reads this or
+/// [kitReservations] to learn whether the room kept free on its edge is its
+/// own, in which case it must not move inwards to avoid it.
 final ValueNotifier<KitReservation?> kitReservation =
     ValueNotifier<KitReservation?>(null);
 
-/// The reservation the shell should hold now, for a bar on [barEdge] that is
-/// [barThickness] thick.
+/// All simultaneous work-area reservations in force (Denial 0.6.11+ multi-edge
+/// work-area support). Contains both the bar and a pinned dock when both are
+/// reserving edges.
+final ValueNotifier<List<KitReservation>> kitReservations =
+    ValueNotifier<List<KitReservation>>(const <KitReservation>[]);
+
+/// All reservations the shell should hold now, for a bar on [barEdge] that is
+/// [barThickness] thick alongside any pinned dock.
+List<KitReservation> kitResolveReservations({
+  required KitEdge? barEdge,
+  required double barThickness,
+}) => resolveKitReservations(
+  barMode: kitBarModeInForce,
+  barEdge: barEdge,
+  barThickness: barThickness,
+  dock: kitDockEnabled.value ? kitHosts[KitHosts.dock] : null,
+);
+
+/// The primary reservation the shell should hold now, for a bar on [barEdge]
+/// that is [barThickness] thick.
 KitReservation? kitResolveReservation({
   required KitEdge? barEdge,
   required double barThickness,
@@ -79,3 +97,20 @@ KitReservation? kitResolveReservation({
   barThickness: barThickness,
   dock: kitDockEnabled.value ? kitHosts[KitHosts.dock] : null,
 );
+
+/// The dock's own reservation when the dock is enabled and pinned.
+KitReservation? kitDockReservation() {
+  if (!kitDockEnabled.value) return null;
+  final dock = kitHosts[KitHosts.dock];
+  if (dock == null ||
+      !dock.pinned ||
+      !dock.thickness.isFinite ||
+      dock.thickness <= 0) {
+    return null;
+  }
+  return KitReservation(
+    owner: KitReserver.dock,
+    edge: dock.edge,
+    thickness: dock.thickness,
+  );
+}

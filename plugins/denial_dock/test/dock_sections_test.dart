@@ -21,8 +21,10 @@ void main() {
         DockSlotKind.launcher => 'launcher',
         DockSlotKind.folder => 'folder:${slot.folder!.label}',
         DockSlotKind.file => 'file:${slot.file!.label}',
+        DockSlotKind.shortcut => 'shortcut:${slot.shortcut!.id}',
         DockSlotKind.trash => 'trash',
         DockSlotKind.divider => 'divider:${slot.dividerKey}',
+        DockSlotKind.spacer => 'spacer:${slot.dividerKey}',
         DockSlotKind.part => 'part:${slot.partId}',
       },
   ];
@@ -177,6 +179,56 @@ void main() {
       'trash',
     ]),
     'full $full',
+  );
+
+  // Explicit zones with DockPart.spacer emit spacer slots between parts.
+  final withSpacers = layout(
+    DockSettings(
+      folders: const [folderA],
+      explicitZones: const DockZones(
+        leading: [DockPart.launcher, DockPart.spacer],
+        trailing: [DockPart.spacer, DockPart.stacks, DockPart.trash],
+      ),
+    ),
+    entries: 1,
+    pinned: {0},
+  );
+  _expect(
+    _same(withSpacers, [
+      'launcher',
+      'spacer:leading.spacer.0',
+      'divider:leading',
+      'p0',
+      'divider:trailing',
+      'spacer:trailing.spacer.0',
+      'folder:Documents',
+      'trash',
+    ]),
+    'explicit zones with spacer $withSpacers',
+  );
+
+  // Custom shortcuts render inside DockPart.stacks after folders and files.
+  final withShortcuts = layout(
+    const DockSettings(
+      folders: [folderA],
+      customShortcuts: [
+        DockCustomShortcut(id: 'term', label: 'Terminal', command: 'foot'),
+      ],
+    ),
+    entries: 1,
+    pinned: {0},
+  );
+  _expect(
+    _same(withShortcuts, [
+      'launcher',
+      'divider:leading',
+      'p0',
+      'divider:trailing',
+      'folder:Documents',
+      'shortcut:term',
+      'trash',
+    ]),
+    'custom shortcut renders inside stacks $withShortcuts',
   );
 }
 

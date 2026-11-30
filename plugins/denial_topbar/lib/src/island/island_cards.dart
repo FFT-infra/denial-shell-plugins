@@ -593,8 +593,11 @@ class IslandHomeCard extends StatelessWidget {
                 ),
               ),
               if (workspace != null) ...<Widget>[
-                workspace!,
-                const SizedBox(width: 12),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 112),
+                  child: ClipRect(child: workspace!),
+                ),
+                const SizedBox(width: 10),
               ],
               ?trailing,
             ],

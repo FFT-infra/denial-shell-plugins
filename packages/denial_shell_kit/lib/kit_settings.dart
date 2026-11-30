@@ -6,6 +6,7 @@ import 'package:flutter/material.dart'
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'kit_l10n.dart';
 import 'kit_layer.dart';
 import 'kit_motion.dart';
 import 'kit_pressable.dart';
@@ -26,6 +27,7 @@ class KitSettingsPage {
     required this.title,
     required this.icon,
     required this.builder,
+    this.groupId,
     this.group,
     this.subtitle,
     this.keywords = const <String>[],
@@ -34,8 +36,12 @@ class KitSettingsPage {
     this.readable = true,
   });
 
-  /// `plugin.page`, such as `bar.layout` or `dock.visibility`.
+  /// `plugin.page`, such as `bar.layout` or `dock.behavior`.
   final String id;
+
+  /// Optional canonical sidebar group identifier (e.g. `bar`, `dock`, or a
+  /// third-party plugin group id). Defaults to the prefix before `.` in [id].
+  final String? groupId;
 
   /// The page's name in the shell's language.
   final String Function(BuildContext context) title;
@@ -56,7 +62,7 @@ class KitSettingsPage {
   final bool readable;
   final IconData icon;
 
-  /// The plate under the icon in the sidebar.
+  /// The plate under the icon in the sidebar and page header.
   final Color colour;
 
   /// Where the page stands in the sidebar, lowest first.
@@ -85,15 +91,21 @@ class KitSettingsPages extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  /// Registers a custom sidebar group label for [groupId] so third-party
+  /// plugins can group pages cleanly without modifying `denial_shell_kit`.
+  void registerGroup(String groupId, {required String label, int order = 500}) {
+    kitSettingsGroups.register(groupId, label: label, order: order);
+  }
 }
 
 /// The popup key of the shell's settings window. A host that must know
 /// whether the window is open looks for it among the shell's popups.
 const String kitSettingsKey = 'denial_shell.settings';
 
-const double _settingsWidth = 880;
-const double _settingsMinWidth = 660;
-const double _settingsMinHeight = 460;
+const double _settingsWidth = 920;
+const double _settingsMinWidth = 680;
+const double _settingsMinHeight = 480;
 const double _sidebarWidth = 228;
 
 /// The page an open settings window is asked to turn to.
@@ -102,6 +114,15 @@ final ValueNotifier<String?> _wanted = ValueNotifier<String?>(null);
 /// Switches an already-open shell settings window to [pageId].
 void openKitSettingsPage(String pageId) {
   _wanted.value = pageId;
+}
+
+/// Closes the active shell settings window if one is mounted and not already
+/// dismissing. Returns whether a window was closed.
+bool closeKitSettings() {
+  final active = _activeSettingsWindow;
+  if (active == null || active._closing) return false;
+  active._closeWindow();
+  return true;
 }
 
 /// Opens the shell's settings window at [page]: a page id, or a plugin's
@@ -125,8 +146,6 @@ void showKitSettings({required WidgetRef ref, String? page}) {
   );
 }
 
-/// Active mounted settings window, if any. Reopening while it is mid-close
-/// replaces it cleanly instead of dropping the request.
 _KitSettingsWindowState? _activeSettingsWindow;
 
 class _KitSettingsWindow extends StatefulWidget {
@@ -192,16 +211,12 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     kitStore.put('settingsHeight', _winHeight.roundToDouble());
   }
 
-  /// What every page says on its rows, read once the search box is first
-  /// typed in, so a search finds an option by its own label and not only
-  /// the page that holds it.
   final Map<String, List<String>> _said = <String, List<String>>{};
   bool _reading = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Another language or another look says other things.
     _said.clear();
     _reading = _query.trim().isNotEmpty;
   }
@@ -215,8 +230,6 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     }
   }
 
-  /// The row of [entry] a search for [_query] found, when it was found by a
-  /// row and not by the page's own name.
   String? _found(BuildContext context, KitSettingsPage entry) {
     final terms = _query.trim().toLowerCase().split(RegExp(r'\s+'));
     if (terms.first.isEmpty) return null;
@@ -234,6 +247,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     _activeSettingsWindow = this;
     _wanted.addListener(_turn);
     kitSettingsPages.addListener(_changed);
+    kitSettingsGroups.addListener(_changed);
     _search.addListener(_searched);
   }
 
@@ -244,6 +258,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     }
     _wanted.removeListener(_turn);
     kitSettingsPages.removeListener(_changed);
+    kitSettingsGroups.removeListener(_changed);
     _search
       ..removeListener(_searched)
       ..dispose();
@@ -271,36 +286,48 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     });
   }
 
-  static TextStyle _type(double size, FontWeight weight, Color colour) {
-    final style = kitStyle.value;
+  static TextStyle _type(
+    BuildContext context,
+    double size,
+    FontWeight weight,
+    Color colour, {
+    double letterSpacing = 0,
+  }) {
+    final style = KitStyle.of(context);
     return TextStyle(
       fontFamily: style.fontFamily,
       package: style.fontFamily == null ? null : style.fontPackage,
+      fontFamilyFallback: const <String>[
+        'Source Han Sans CN',
+        'Noto Sans CJK SC',
+      ],
       fontSize: size * style.fontScale,
       fontWeight: style.weight(weight),
-      height: 1.2,
+      height: 1.25,
+      letterSpacing: letterSpacing,
       color: colour,
       decoration: TextDecoration.none,
     );
   }
 
-  String _groupOf(BuildContext context, KitSettingsPage entry, bool chinese) =>
-      entry.group?.call(context) ??
-      switch (_plugin(entry.id)) {
-        'bar' => chinese ? '菜单栏' : 'Menu Bar',
-        'dock' => chinese ? '程序坞' : 'Dock',
-        final other => other,
-      };
+  String _groupOf(BuildContext context, KitSettingsPage entry) {
+    final explicit = entry.group?.call(context);
+    if (explicit != null) return explicit;
+    final gid = kitSettingsGroupId(entry.id, groupId: entry.groupId);
+    return kitTr(context, kitSettingsGroups.labelFor(gid));
+  }
 
   @override
   Widget build(BuildContext context) {
     final allPages = kitSettingsPages.pages;
-    final chinese = Localizations.maybeLocaleOf(context)?.languageCode == 'zh';
     final width = _winWidth
         .clamp(_settingsMinWidth, math.max(_settingsMinWidth, widget.maxWidth))
         .toDouble();
     final height = _winHeight
-        .clamp(_settingsMinHeight, math.max(_settingsMinHeight, widget.maxHeight))
+        .clamp(
+          _settingsMinHeight,
+          math.max(_settingsMinHeight, widget.maxHeight),
+        )
         .toDouble();
     if (allPages.isEmpty) {
       return SizedBox(width: width, height: math.min(160, height));
@@ -309,16 +336,20 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
       allPages,
       _query,
       titleOf: (entry) => entry.title(context),
-      groupOf: (entry) => _groupOf(context, entry, chinese),
+      groupOf: (entry) => _groupOf(context, entry),
       keywordsOf: (entry) => <String>[
         ...entry.keywords,
+        if (entry.subtitle != null) entry.subtitle!(context),
         ...?_said[entry.id],
       ],
     );
-    // The page stays the one that was chosen while a search narrows the
-    // sidebar; only when the search leaves it out does the first match open.
     final ids = <String>[for (final page in allPages) page.id];
-    final chosen = allPages[kitPageIndex(ids, _page)];
+    final groupById = <String, String>{
+      for (final p in allPages)
+        p.id: kitSettingsGroupId(p.id, groupId: p.groupId),
+    };
+    final chosen =
+        allPages[kitPageIndex(ids, _page, groupOf: (id) => groupById[id])];
     final index = filtered.indexOf(chosen);
     final page = index >= 0 || filtered.isEmpty ? chosen : filtered.first;
     final subtitle = page.subtitle?.call(context);
@@ -339,8 +370,6 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
                     alignment: Alignment.topLeft,
                     minWidth: width - _sidebarWidth - 1,
                     maxWidth: width - _sidebarWidth - 1,
-                    // Tall enough that a page which builds its rows lazily
-                    // builds them all.
                     minHeight: 6000,
                     maxHeight: 6000,
                     child: Stack(
@@ -359,8 +388,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
                 ),
               ),
             ),
-          _window(context, filtered, index, page, subtitle, chinese),
-          // Right-edge horizontal resize strip.
+          _window(context, filtered, page, subtitle),
           Positioned(
             top: 48,
             bottom: 18,
@@ -376,7 +404,6 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
               ),
             ),
           ),
-          // Bottom-edge vertical resize strip.
           Positioned(
             left: 18,
             right: 18,
@@ -392,7 +419,6 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
               ),
             ),
           ),
-          // Bottom-right corner resize grip.
           Positioned(
             right: 0,
             bottom: 0,
@@ -431,209 +457,233 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
   Widget _window(
     BuildContext context,
     List<KitSettingsPage> filtered,
-    int index,
     KitSettingsPage page,
     String? subtitle,
-    bool chinese,
   ) {
     final theme = context.shellTheme;
+    final look = KitStyle.of(context);
     final colors = theme.colors;
+    final dark = theme.brightness == Brightness.dark;
     return Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Container(
-            width: _sidebarWidth,
-            color: colors.textPrimary.withValues(alpha: 0.04),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                KitWindowHandle(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 12, 10),
-                    child: Text(
-                      chinese ? '外壳设置' : 'Shell Settings',
-                      style: _type(17, FontWeight.w700, colors.textPrimary),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Container(
+          width: _sidebarWidth,
+          color: colors.textPrimary.withValues(alpha: dark ? 0.035 : 0.03),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              KitWindowHandle(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 12, 10),
+                  child: Text(
+                    kitTr(context, 'Shell Settings'),
+                    style: _type(
+                      context,
+                      16.5,
+                      FontWeight.w700,
+                      colors.textPrimary,
                     ),
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                  child: _SearchBar(
-                    controller: _search,
-                    hint: chinese ? '搜索设置' : 'Search settings',
-                    textStyle: _type(12.5, FontWeight.w400, colors.textPrimary),
-                    hintStyle: _type(12.5, FontWeight.w400, colors.textTertiary),
-                    onClear: () => _search.clear(),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                child: _SearchBar(
+                  controller: _search,
+                  hint: kitTr(context, 'Search settings'),
+                  textStyle: _type(
+                    context,
+                    12.5,
+                    FontWeight.w400,
+                    colors.textPrimary,
                   ),
+                  hintStyle: _type(
+                    context,
+                    12.5,
+                    FontWeight.w400,
+                    colors.textTertiary,
+                  ),
+                  onClear: () => _search.clear(),
                 ),
-                Expanded(
-                  child: filtered.isEmpty
-                      ? Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
-                          child: Text(
-                            chinese ? '没有匹配的设置项' : 'No matching settings',
-                            style: _type(
-                              12.5,
-                              FontWeight.w400,
-                              colors.textTertiary,
-                            ),
-                          ),
-                        )
-                      : SingleChildScrollView(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: <Widget>[
-                              for (final (at, entry) in filtered.indexed) ...<Widget>[
-                                if (at == 0 ||
-                                    _groupOf(context, entry, chinese) !=
-                                        _groupOf(
-                                          context,
-                                          filtered[at - 1],
-                                          chinese,
-                                        ))
-                                  Padding(
-                                    padding: EdgeInsets.fromLTRB(
-                                      18,
-                                      at == 0 ? 4 : 12,
-                                      12,
-                                      4,
-                                    ),
-                                    child: Text(
-                                      _groupOf(context, entry, chinese),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: _type(
-                                        11,
-                                        FontWeight.w700,
-                                        colors.textTertiary,
-                                      ),
-                                    ),
-                                  ),
-                                _SidebarItem(
-                                  label: entry.title(context),
-                                  icon: entry.icon,
-                                  colour: entry.colour,
-                                  selected: entry.id == page.id,
-                                  found: _found(context, entry),
-                                  foundStyle: _type(
-                                    11,
-                                    FontWeight.w400,
-                                    entry.id == page.id
-                                        ? KitStyle.of(
-                                            context,
-                                          ).onAccent(theme).withValues(
-                                            alpha: 0.8,
-                                          )
-                                        : colors.textTertiary,
-                                  ),
-                                  style: _type(
-                                    13,
-                                    entry.id == page.id
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
-                                    entry.id == page.id
-                                        ? KitStyle.of(context).onAccent(theme)
-                                        : colors.textPrimary,
-                                  ),
-                                  // Remembered outside the window too: a preset that moves
-                                  // the bar rebuilds the window, which must
-                                  // come back on this page.
-                                  onTap: () {
-                                    _wanted.value = entry.id;
-                                    setState(() => _page = entry.id);
-                                  },
-                                ),
-                              ],
-                            ],
+              ),
+              Expanded(
+                child: filtered.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+                        child: Text(
+                          kitTr(context, 'No matching settings'),
+                          style: _type(
+                            context,
+                            12.5,
+                            FontWeight.w400,
+                            colors.textTertiary,
                           ),
                         ),
-                ),
-              ],
-            ),
+                      )
+                    : SingleChildScrollView(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            for (final (at, entry) in filtered.indexed) ...<Widget>[
+                              if (at == 0 ||
+                                  _groupOf(context, entry) !=
+                                      _groupOf(context, filtered[at - 1]))
+                                Padding(
+                                  padding: EdgeInsets.fromLTRB(
+                                    16,
+                                    at == 0 ? 4 : 14,
+                                    12,
+                                    5,
+                                  ),
+                                  child: Text(
+                                    _groupOf(context, entry),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: _type(
+                                      context,
+                                      11,
+                                      FontWeight.w700,
+                                      colors.textSecondary.withValues(
+                                        alpha: 0.85,
+                                      ),
+                                      letterSpacing: 0.3,
+                                    ),
+                                  ),
+                                ),
+                              _SidebarItem(
+                                label: entry.title(context),
+                                icon: entry.icon,
+                                colour: entry.colour,
+                                selected: entry.id == page.id,
+                                found: _found(context, entry),
+                                foundStyle: _type(
+                                  context,
+                                  11,
+                                  FontWeight.w400,
+                                  entry.id == page.id
+                                      ? look
+                                            .onAccent(theme)
+                                            .withValues(alpha: 0.82)
+                                      : colors.textTertiary,
+                                ),
+                                style: _type(
+                                  context,
+                                  13,
+                                  entry.id == page.id
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                  entry.id == page.id
+                                      ? look.onAccent(theme)
+                                      : colors.textPrimary,
+                                ),
+                                onTap: () {
+                                  _wanted.value = entry.id;
+                                  setState(() => _page = entry.id);
+                                },
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+              ),
+            ],
           ),
-          SizedBox(width: 1, child: ColoredBox(color: colors.hairline)),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                KitWindowHandle(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      22,
-                      14,
-                      14,
-                      subtitle == null ? 8 : 10,
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
+        ),
+        SizedBox(width: 1, child: ColoredBox(color: colors.hairline)),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              KitWindowHandle(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 14, 16, 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: <Widget>[
+                      Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: page.colour.withValues(alpha: dark ? 0.22 : 0.14),
+                          borderRadius: BorderRadius.circular(look.corner(7)),
+                          border: Border.all(
+                            color: page.colour.withValues(alpha: 0.35),
+                            width: 0.8,
+                          ),
+                        ),
+                        child: Icon(page.icon, size: 15, color: page.colour),
+                      ),
+                      const SizedBox(width: 11),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Text(
+                              page.title(context),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: _type(
+                                context,
+                                16,
+                                FontWeight.w700,
+                                colors.textPrimary,
+                              ),
+                            ),
+                            if (subtitle != null) ...<Widget>[
+                              const SizedBox(height: 2),
                               Text(
-                                page.title(context),
-                                maxLines: 1,
+                                subtitle,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: _type(
-                                  16,
-                                  FontWeight.w700,
-                                  colors.textPrimary,
+                                  context,
+                                  12,
+                                  FontWeight.w400,
+                                  colors.textSecondary,
                                 ),
                               ),
-                              if (subtitle != null) ...<Widget>[
-                                const SizedBox(height: 3),
-                                Text(
-                                  subtitle,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: _type(
-                                    12,
-                                    FontWeight.w400,
-                                    colors.textSecondary,
-                                  ),
-                                ),
-                              ],
                             ],
-                          ),
+                          ],
                         ),
-                        const SizedBox(width: 12),
-                        _CloseButton(onTap: _closeWindow),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 12),
+                      _CloseButton(onTap: _closeWindow),
+                    ],
                   ),
                 ),
-                Expanded(
-                  child: AnimatedSwitcher(
-                    duration: KitMotion.duration(context, KitMotion.turn),
-                    layoutBuilder: (current, previous) => Stack(
-                      fit: StackFit.expand,
-                      children: <Widget>[...previous, ?current],
-                    ),
-                    // A search that finds nothing leaves the page that was
-                    // open where it is; the sidebar says nothing matched.
-                    child: KeyedSubtree(
-                      key: ValueKey<String>(page.id),
-                      child: page.builder(context),
-                    ),
+              ),
+              SizedBox(
+                height: 1,
+                child: ColoredBox(
+                  color: colors.textPrimary.withValues(
+                    alpha: dark ? 0.08 : 0.09,
                   ),
                 ),
-              ],
-            ),
+              ),
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: KitMotion.duration(context, KitMotion.turn),
+                  layoutBuilder: (current, previous) => Stack(
+                    fit: StackFit.expand,
+                    children: <Widget>[...previous, ?current],
+                  ),
+                  child: KeyedSubtree(
+                    key: ValueKey<String>(page.id),
+                    child: page.builder(context),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
+      ],
     );
-  }
-
-  static String _plugin(String id) {
-    final dot = id.indexOf('.');
-    return dot < 0 ? id : id.substring(0, dot);
   }
 }
 
-/// Builds a page out of sight and reports the text it shows.
 class _PageReader extends StatefulWidget {
   const _PageReader({required this.onRead, required this.child, super.key});
 
@@ -689,17 +739,20 @@ class _SearchBar extends StatelessWidget {
     final theme = context.shellTheme;
     final look = KitStyle.of(context);
     final colors = theme.colors;
+    final dark = theme.brightness == Brightness.dark;
     return Container(
-      height: 30,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      height: 32,
+      padding: const EdgeInsets.symmetric(horizontal: 9),
       decoration: BoxDecoration(
-        color: colors.textPrimary.withValues(alpha: 0.07),
+        color: colors.textPrimary.withValues(alpha: dark ? 0.07 : 0.06),
         borderRadius: BorderRadius.circular(look.corner(8)),
-        border: Border.all(color: colors.textPrimary.withValues(alpha: 0.08)),
+        border: Border.all(
+          color: colors.textPrimary.withValues(alpha: dark ? 0.09 : 0.10),
+        ),
       ),
       child: Row(
         children: <Widget>[
-          Icon(Icons.search, size: 14, color: colors.textTertiary),
+          Icon(Icons.search_rounded, size: 15, color: colors.textTertiary),
           const SizedBox(width: 6),
           Expanded(
             child: Material(
@@ -725,7 +778,11 @@ class _SearchBar extends StatelessWidget {
               scale: Pressable.small,
               child: Padding(
                 padding: const EdgeInsets.all(2),
-                child: Icon(Icons.close, size: 13, color: colors.textTertiary),
+                child: Icon(
+                  Icons.close_rounded,
+                  size: 14,
+                  color: colors.textTertiary,
+                ),
               ),
             ),
         ],
@@ -746,7 +803,6 @@ class _SidebarItem extends StatelessWidget {
     this.foundStyle,
   });
 
-  /// The row a search found on this page, shown under its name.
   final String? found;
   final TextStyle? foundStyle;
   final String label;
@@ -761,19 +817,23 @@ class _SidebarItem extends StatelessWidget {
     final theme = context.shellTheme;
     final look = KitStyle.of(context);
     final shape = BorderRadius.circular(look.corner(8));
+    final ink = theme.colors.textPrimary;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1.5),
       child: Pressable(
         onTap: onTap,
-        scale: Pressable.large,
-        wash: !selected,
+        scale: 0.98,
         shape: shape,
-        child: AnimatedContainer(
+        builder: (context, hovered, _) => AnimatedContainer(
           duration: KitMotion.duration(context, KitMotion.fade),
-          height: found == null ? 34 : 46,
+          height: found == null ? 36 : 48,
           padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(
-            color: look.accent(theme).withValues(alpha: selected ? 1 : 0),
+            color: selected
+                ? look.accent(theme)
+                : hovered
+                ? ink.withValues(alpha: 0.08)
+                : const Color(0x00000000),
             borderRadius: shape,
           ),
           child: Row(
@@ -782,14 +842,22 @@ class _SidebarItem extends StatelessWidget {
                 width: 22,
                 height: 22,
                 decoration: BoxDecoration(
-                  color: colour,
+                  color: selected
+                      ? look.onAccent(theme).withValues(alpha: 0.18)
+                      : colour,
                   borderRadius: BorderRadius.circular(look.corner(6)),
                   border: Border.all(
-                    color: const Color(0x33ffffff),
+                    color: const Color(0x28ffffff),
                     width: 0.5,
                   ),
                 ),
-                child: Icon(icon, size: 13, color: const Color(0xffffffff)),
+                child: Icon(
+                  icon,
+                  size: 13,
+                  color: selected
+                      ? look.onAccent(theme)
+                      : const Color(0xffffffff),
+                ),
               ),
               const SizedBox(width: 9),
               Expanded(
@@ -816,6 +884,7 @@ class _SidebarItem extends StatelessWidget {
             ],
           ),
         ),
+        child: const SizedBox.shrink(),
       ),
     );
   }
@@ -829,19 +898,18 @@ class _CloseButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.shellTheme.colors;
-    // A disc, or a block where the look is square.
-    final shape = KitStyle.of(context).disc(26);
+    final shape = KitStyle.of(context).disc(28);
     return Pressable(
       onTap: onTap,
       scale: Pressable.small,
       wash: true,
       shape: shape,
       child: Container(
-        width: 26,
-        height: 26,
+        width: 28,
+        height: 28,
         decoration: BoxDecoration(
           borderRadius: shape,
-          color: colors.textPrimary.withValues(alpha: 0.10),
+          color: colors.textPrimary.withValues(alpha: 0.08),
         ),
         child: CustomPaint(painter: _CrossPainter(colors.textSecondary)),
       ),
@@ -861,7 +929,7 @@ class _CrossPainter extends CustomPainter {
       ..strokeWidth = 1.6
       ..strokeCap = StrokeCap.round;
     final centre = size.center(Offset.zero);
-    const reach = 4.0;
+    const reach = 4.2;
     canvas
       ..drawLine(
         centre - const Offset(reach, reach),

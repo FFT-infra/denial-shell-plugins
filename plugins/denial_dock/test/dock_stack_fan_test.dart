@@ -30,16 +30,23 @@ void main() {
   }
   _expect(rows[0].iconX == 500, 'the first card is centred on the anchor');
 
-  // A macOS stack turns its rows with the arc. A right lean lifts the end
-  // nearest the previews, so the row turns counter-clockwise: the first row
-  // is level and the last is furthest off it.
-  _expect(rows[0].angle == 0, 'the first row does not tilt');
+  // A macOS stack turns its rows linearly along the arc, starting at
+  // baseTiltDegrees (~1.5 deg) on row 0 and stepping by tiltDegrees (~1.2 deg).
   _expect(
-    (rows[1].angle.abs() - DockStackFan.tiltDegrees * math.pi / 180).abs() <
+    (rows[0].angle.abs() -
+                DockStackFan.baseTiltDegrees * math.pi / 180)
+            .abs() <
         1e-9,
-    'the second row tilts one step',
+    'row 0 starts with macOS base tilt',
   );
-  _expect(rows[3].angle > 0, 'a right lean sinks the preview end');
+  _expect(
+    (rows[1].angle.abs() -
+                DockStackFan.rowTiltDegrees(1) * math.pi / 180)
+            .abs() <
+        1e-9,
+    'the second row tilts one step further',
+  );
+  _expect(rows[3].angle > rows[1].angle, 'a right lean lifts progressively');
 
   // The rows never overlap vertically, whatever the label widths.
   for (var i = 1; i < rows.length; i++) {
@@ -124,9 +131,10 @@ void main() {
 
   // The row count follows the screen instead of a fixed cap, on the same
   // fixed pitch a macOS stack keeps.
+  final expected700 = ((700 - DockStackFan.gap) / DockStackFan.rowStep).floor();
   _expect(
-    DockStackFan.fitRows(bottom: 700, top: 0) == 10,
-    'a 700 px screen fits 10 rows: ${DockStackFan.fitRows(bottom: 700, top: 0)}',
+    DockStackFan.fitRows(bottom: 700, top: 0) == expected700,
+    'a 700 px screen fits $expected700 rows: ${DockStackFan.fitRows(bottom: 700, top: 0)}',
   );
   // Every row turns a step further, so a tall screen stops at the cap rather
   // than fanning names out past the angle they can be read at.
@@ -146,9 +154,9 @@ void main() {
   // A turned label lifts its far end, so a tall fan loses rows to the tilt
   // before it runs out of steps. This is the bug that clipped the top row.
   final wide = List<double>.filled(20, 260);
-  final withTilt = DockStackFan.fitRows(bottom: 800, top: 0, widths: wide);
+  final withTilt = DockStackFan.fitRows(bottom: 750, top: 0, widths: wide);
   final withoutTilt = DockStackFan.fitRows(
-    bottom: 800,
+    bottom: 750,
     top: 0,
     widths: wide,
     tilt: 0,
@@ -159,13 +167,13 @@ void main() {
   );
   // And the rows it keeps really do fit once turned.
   for (var i = 0; i < withTilt; i++) {
-    final angle = DockStackFan.tiltDegrees * i * math.pi / 180;
+    final angle = DockStackFan.rowTiltDegrees(i) * math.pi / 180;
     final lift =
         (260 * math.sin(angle) +
             DockStackFan.rowHeight / 2 * (math.cos(angle) - 1)) *
         DockStackFan.hoverScale;
     final rise = DockStackFan.rowStep * (i + 1) + lift;
-    _expect(rise <= 800 - DockStackFan.gap + 0.01, 'row $i fits: $rise');
+    _expect(rise <= 750 - DockStackFan.gap + 0.01, 'row $i fits: $rise');
   }
 
   // Each row sits one fixed pitch above the last and turns one fixed step
@@ -190,14 +198,14 @@ void main() {
       'row $i drifts by the square of its slot',
     );
     _expect(
-      (arc[i].angle - DockStackFan.tiltDegrees * i * math.pi / 180).abs() <
+      (arc[i].angle - DockStackFan.rowTiltDegrees(i) * math.pi / 180).abs() <
           1e-12,
       'row $i turns $i steps',
     );
   }
   // The drift stops at its ceiling however many rows there are.
   final tall = DockStackFan.layout(
-    widths: List<double>.filled(14, 180),
+    widths: List<double>.filled(16, 180),
     anchorX: 400,
     bottom: 2000,
   );
@@ -351,6 +359,42 @@ void main() {
         down[1].angle < 0,
     'downward top-dock fan descends from top with mirrored tilt',
   );
+
+  // Tilted rows rotate around their icon-end pivot (`pivotX, pivotY`), not
+  // `centerX`: both the icon end and the swung pill tip of long upper rows
+  // must stay inside `contains` and `bounds` on both leans.
+  for (final lean in const [DockFanLean.left, DockFanLean.right]) {
+    final tilted = DockStackFan.layout(
+      widths: List<double>.filled(11, 340),
+      anchorX: 700,
+      bottom: 950,
+      lean: lean,
+    );
+    final topRow = tilted.last;
+    final cos = math.cos(topRow.angle);
+    final sin = math.sin(topRow.angle);
+    final tipDx = topRow.iconLeading ? topRow.width - 10 : -(topRow.width - 10);
+    final tipX = topRow.pivotX + tipDx * cos;
+    final tipY = topRow.pivotY + tipDx * sin;
+    final iconDx = topRow.iconLeading
+        ? DockStackFan.thumbSize / 2
+        : -DockStackFan.thumbSize / 2;
+    final iconHitX = topRow.pivotX + iconDx * cos;
+    final iconHitY = topRow.pivotY + iconDx * sin;
+    _expect(
+      DockStackFan.contains(topRow, iconHitX, iconHitY) &&
+          DockStackFan.contains(topRow, tipX, tipY),
+      'tilted $lean row hits both icon end and swung label tip',
+    );
+    final box = DockStackFan.bounds(tilted);
+    _expect(
+      tipX >= box.left &&
+          tipX <= box.right &&
+          tipY >= box.top &&
+          tipY <= box.bottom,
+      'tilted $lean bounds enclose swung label tip',
+    );
+  }
 }
 
 void _expect(bool condition, String message) {

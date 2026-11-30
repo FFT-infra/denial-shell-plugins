@@ -6,7 +6,7 @@ import 'dock_math.dart';
 /// then a short glide back to the row once a window exists.
 ///
 /// Kept free of Flutter so the timing rules can be tested without a shell. The
-/// constants follow NextKDE's dock: 0.65 of an icon of height, a 0.48 s hop, a
+/// constants use 0.65 of an icon of height, a 0.48 s hop, a
 /// 0.13 s landing, and a 500 ms floor so a fast application still shows its
 /// first frames of feedback.
 abstract final class DockLaunch {

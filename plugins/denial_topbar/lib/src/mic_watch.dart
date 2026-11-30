@@ -6,7 +6,6 @@ import 'package:denial_shell_kit/detached_run.dart';
 import 'package:flutter/foundation.dart';
 
 import 'mic_users.dart';
-import 'tethered.dart';
 
 /// Who is recording from a microphone right now. `pactl subscribe` reports
 /// each change, so nothing is polled.

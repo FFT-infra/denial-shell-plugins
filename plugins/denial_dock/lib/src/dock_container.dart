@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui show BlendMode;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:denial_shell_kit/glass_card.dart';
@@ -25,7 +26,9 @@ import 'package:denial_flutter_sdk/shell.dart';
 import 'package:denial_flutter_sdk/state.dart'
     show
         appAudioProvider,
+        denialBridgeProvider,
         desktopNotificationsProvider,
+        displayLayoutProvider,
         shellControllerProvider;
 import 'package:denial_flutter_sdk/surfaces.dart';
 import 'package:denial_flutter_sdk/theme.dart';
@@ -37,9 +40,12 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'dock_app_group_item.dart';
 import 'dock_autohide.dart';
 import 'dock_badges.dart';
 import 'dock_cell.dart';
+import 'dock_file_picker.dart';
+import 'dock_desktop_actions.dart';
 import 'dock_recents.dart';
 import 'dock_drag.dart';
 import 'dock_extras.dart';
@@ -58,7 +64,9 @@ import 'dock_layout.dart';
 import 'dock_look.dart';
 import 'dock_look_style.dart';
 import 'dock_menu.dart';
+import 'dock_stack_style.dart' show DockCalloutPath, DockStackPalette;
 import 'dock_metrics.dart';
+import 'dock_touch_math.dart';
 import 'dock_motion.dart';
 import 'dock_part_cell.dart';
 import 'dock_parts.dart';
@@ -68,6 +76,9 @@ import 'dock_sections.dart';
 import 'dock_settings_panel.dart';
 import 'dock_stack_thumbs.dart';
 import 'dock_windows.dart';
+
+part 'dock_container_menu.dart';
+part 'dock_container_items.dart';
 
 /// The floating dock. Icons are laid out by [DockLayout] along the dock's main
 /// axis, so the same kernel serves a bottom dock and a side dock.
@@ -92,18 +103,28 @@ class DockContainer extends ConsumerStatefulWidget {
 
 class _DockContainerState extends ConsumerState<DockContainer>
     with SingleTickerProviderStateMixin {
-  static const Duration _labelDwell = Duration(milliseconds: 250);
-
   /// One gate for the whole dock: icons and the capsule share it, so a swipe
   /// that crosses icons still steps once.
   final DockScrollGate _scrollGate = DockScrollGate();
-  static const double _baseInset = 10;
 
   /// Distance from the screen edge to the capsule. A bar that reserves the
   /// dock's own edge adds its thickness, so the two never share pixels.
   double _reserved = 0;
-  double get _effectiveEdgeMargin => _look.effectiveEdgeMargin * _floatFraction;
-  double get _effectiveCorner => _look.effectiveRadius * _floatFraction;
+  double get _effectiveEdgeMargin {
+    if (_look.shape == DockShape.bar && !_look.defloatOnTouch) return 0;
+    final base =
+        _settings.floatingMarginOverride ??
+        (_settings.baseInset != DockSettings.defaultBaseInset
+            ? _settings.baseInset
+            : _look.edgeMargin);
+    return base * _floatFraction;
+  }
+
+  double get _effectiveCorner {
+    if (_look.shape == DockShape.bar && !_look.defloatOnTouch) return 0;
+    return (_settings.cornerRadiusOverride ?? _look.radius) * _floatFraction;
+  }
+
   double get _edgeInset => _effectiveEdgeMargin + _reserved;
 
   late final Ticker _ticker;
@@ -202,15 +223,15 @@ class _DockContainerState extends ConsumerState<DockContainer>
   Map<int, int> _entrySlots = const {};
   List<_LabelTarget?> _labels = const [];
   double _capsuleStart = 0;
-  double _capsuleCross = _baseInset;
-  double _capsuleFar = _baseInset;
+  double _capsuleCross = DockSettings.defaultBaseInset;
+  double _capsuleFar = DockSettings.defaultBaseInset;
   double _surfaceWidth = 0;
   double _surfaceHeight = 0;
 
   /// Application drag: the dragged entry key, its rest centre and the candidate
   /// insertion slot. A running, unpinned entry carries [_dragNewPin] and can be
   /// dropped among the pins. The dragged icon follows the pointer while
-  /// neighbours make room, mirroring NextKDE's reorder delegate.
+  /// neighbours make room via spring-settled displacement.
   String? _dragKey;
   DockPin? _dragNewPin;
 
@@ -242,7 +263,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
   double _appendCenter = 0;
 
   /// After release the icon keeps following the pointer while it glides into
-  /// its new slot, then the row takes over (NextKDE's settling phase).
+  /// its new slot during the settling phase, then the row takes over.
   bool _settling = false;
   double _settleT = 0;
   Offset _settleFrom = Offset.zero;
@@ -251,6 +272,13 @@ class _DockContainerState extends ConsumerState<DockContainer>
   /// Icon size while a divider drag is in progress, before the write lands.
   double? _dragIconSize;
   bool _resizing = false;
+  bool _arranging = false;
+  void _toggleArranging() => setState(() => _arranging = !_arranging);
+  bool _touchScrubbing = false;
+  Offset? _edgeSwipeStart;
+  bool _edgeSwipeActed = false;
+  Offset? _capsuleSwipeStart;
+  bool _capsuleSwipeActed = false;
 
   double get _iconSize => _fitIcon ?? _dragIconSize ?? _fit.iconSize;
   double get _crossExtent =>
@@ -342,12 +370,15 @@ class _DockContainerState extends ConsumerState<DockContainer>
   void _reportToShell(DockSettings settings) {
     if (!mounted || !widget.environment.isMainOutput) return;
     _speaker = this;
-    kitDock.publish(settings.layoutJson(kitStyle.value.look.dockKin));
+    kitDock.publish(settings.layoutJson(kitStyle.value.id));
+    final margin = _look.shape == DockShape.bar && !_look.defloatOnTouch
+        ? 0.0
+        : (settings.floatingMarginOverride ?? _look.edgeMargin);
     kitHosts.report(
       KitHosts.dock,
       KitHostState(
         edge: _kitEdge,
-        thickness: (_look.effectiveEdgeMargin + _capsuleHeight) * _relativeScale,
+        thickness: (margin + _capsuleHeight) * _relativeScale,
         pinned: settings.visibility == DockVisibilityMode.always,
       ),
     );
@@ -394,10 +425,13 @@ class _DockContainerState extends ConsumerState<DockContainer>
     DockStackThumbs.warm();
     DockStackThumbs.sweepCache();
     _hotkeys = DockHotkeys.requests.listen(_onHotkey);
+    _commands = DockHotkeys.commands.listen(_onCommand);
     _debug = DockDebug.commands.listen(_onDebug);
     kitOpenPanel.addListener(_onShellState);
     kitReservation.addListener(_onShellState);
+    kitReservations.addListener(_onShellState);
     kitShellScale.addListener(_onShellState);
+    _cursorOnThisOutput = widget.environment.isMainOutput;
     if (widget.environment.isMainOutput) kitDock.attach(_applyLayout);
     registerDockSettingsPages();
     registerDockParts();
@@ -417,17 +451,80 @@ class _DockContainerState extends ConsumerState<DockContainer>
     final number = words.length > 1 ? int.tryParse(words[1]) ?? 0 : 0;
     switch (words.first) {
       case 'settings':
-        _openSettings(page: number);
+        if (words.length > 1 && int.tryParse(words[1]) == null) {
+          _openSettings(pageId: words[1]);
+        } else {
+          _openSettings(page: number);
+        }
       case 'click':
         _onHotkey((slot: number, monitorId: widget.monitorId));
       case 'dockmenu':
         _openDockMenu((_vertical ? _surfaceHeight : _surfaceWidth) / 2);
       case 'close':
         _closeDockMenu();
+        closeKitSettings();
     }
   }
 
   StreamSubscription<DockHotkey>? _hotkeys;
+  StreamSubscription<DockCommand>? _commands;
+  DockVisibilityMode? _lastHideMode;
+  StreamSubscription<Offset>? _cursorMonitorSub;
+  bool _cursorOnThisOutput = false;
+  List<({int monitorId, Rect logicalRect})> _outputRects = const [];
+
+  void _syncCursorMonitor(DockMonitorMode mode) {
+    if (mode != DockMonitorMode.followCursor) {
+      if (_cursorMonitorSub != null) {
+        unawaited(_cursorMonitorSub?.cancel());
+        _cursorMonitorSub = null;
+      }
+      return;
+    }
+    if (_cursorMonitorSub != null) return;
+    _cursorMonitorSub = ref.read(denialBridgeProvider).cursorPositions.listen((
+      point,
+    ) {
+      if (!mounted) return;
+      int? hitMonitor;
+      for (final out in _outputRects) {
+        if (out.logicalRect.contains(point)) {
+          hitMonitor = out.monitorId;
+          break;
+        }
+      }
+      if (hitMonitor == null) return;
+      final onThis = hitMonitor == widget.monitorId;
+      if (onThis != _cursorOnThisOutput) {
+        setState(() => _cursorOnThisOutput = onThis);
+      }
+    });
+  }
+
+  void _onCommand(DockCommand command) {
+    if (!mounted) return;
+    final monitor = command.monitorId;
+    if (monitor == null
+        ? !widget.environment.isMainOutput
+        : monitor != widget.monitorId) {
+      return;
+    }
+    switch (command.kind) {
+      case DockCommandKind.toggleVisibility:
+        break;
+      case DockCommandKind.toggleAutoHide:
+        final current = _settings.visibility;
+        final next = current == DockVisibilityMode.always
+            ? (_lastHideMode ?? DockVisibilityMode.smart)
+            : DockVisibilityMode.always;
+        if (current != DockVisibilityMode.always) {
+          _lastHideMode = current;
+        }
+        unawaited(
+          ref.read(dockSettingsProvider.notifier).setVisibility(next),
+        );
+    }
+  }
 
   /// The application a shortcut asked for, with a serial so the same slot can
   /// be asked for twice in a row.
@@ -484,6 +581,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
     kitSpeed.removeListener(_onSpeed);
     kitOpenPanel.removeListener(_onShellState);
     kitReservation.removeListener(_onShellState);
+    kitReservations.removeListener(_onShellState);
     kitShellScale.removeListener(_onShellState);
     // Listeners rebuild, which they may not do while the tree is torn down.
     scheduleMicrotask(() {
@@ -500,7 +598,10 @@ class _DockContainerState extends ConsumerState<DockContainer>
     _edgeTapTimer?.cancel();
     _audioTimer?.cancel();
     unawaited(_hotkeys?.cancel());
+    unawaited(_commands?.cancel());
     unawaited(_debug?.cancel());
+    unawaited(_cursorMonitorSub?.cancel());
+    _cursorMonitorSub = null;
     _activation.dispose();
     _ticker.dispose();
     super.dispose();
@@ -546,7 +647,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
       _pointer,
       _pointerTarget,
       dt,
-      // NextKDE's magnification response: the wave follows the pointer within
+      // Cosine magnification response: the wave follows the pointer within
       // a few frames instead of trailing it.
       responseSeconds: 0.026,
     );
@@ -603,7 +704,13 @@ class _DockContainerState extends ConsumerState<DockContainer>
 
   void _tapEdge(PointerDownEvent event) {
     if (event.kind == PointerDeviceKind.mouse) return;
+    _edgeSwipeStart = event.position;
+    _edgeSwipeActed = false;
     if (_reveal > 0.5) return;
+    _revealByTouch();
+  }
+
+  void _revealByTouch() {
     _revealTimer?.cancel();
     _revealTimer = null;
     _requestReveal(1);
@@ -617,6 +724,105 @@ class _DockContainerState extends ConsumerState<DockContainer>
       _evaluateHide();
     });
     _evaluateHide();
+  }
+
+  void _dismissByTouch() {
+    _revealTimer?.cancel();
+    _revealTimer = null;
+    _edgeTapTimer?.cancel();
+    _edgeTapTimer = null;
+    _edgeTapHold = false;
+    _insideCapsule = false;
+    _edgeHover = false;
+    _touchScrubbing = false;
+    _hoverTarget = 0;
+    _syncLabel();
+    _requestReveal(0);
+    _ensureTicker();
+  }
+
+  void _onEdgePointerMove(PointerMoveEvent event) {
+    if (event.kind == PointerDeviceKind.mouse) return;
+    if (!_settings.touchEdgeSwipeReveal || _edgeSwipeActed) return;
+    final start = _edgeSwipeStart;
+    if (start == null) return;
+    final delta = event.position - start;
+    final dir = DockTouchMath.classifyEdgeSwipe(
+      _position,
+      dx: delta.dx,
+      dy: delta.dy,
+      threshold: _settings.touchEdgeSwipeThreshold,
+    );
+    if (dir == DockSwipeDirection.inward && _reveal < 0.5) {
+      _edgeSwipeActed = true;
+      _revealByTouch();
+    } else if (dir == DockSwipeDirection.outward &&
+        _reveal > 0.5 &&
+        _settings.visibility != DockVisibilityMode.always) {
+      _edgeSwipeActed = true;
+      _dismissByTouch();
+    }
+  }
+
+  void _onEdgePointerEnd(PointerEvent _) {
+    _edgeSwipeStart = null;
+    _edgeSwipeActed = false;
+  }
+
+  void _onCapsuleTouchDown(PointerDownEvent event) {
+    if (event.kind == PointerDeviceKind.mouse) return;
+    _capsuleSwipeStart = event.position;
+    _capsuleSwipeActed = false;
+    if (_settings.touchMagnify && _dragKey == null) {
+      final local = _vertical ? event.localPosition.dy : event.localPosition.dx;
+      _pointerTarget = _capsuleStart + local;
+      _hoverTarget = _overPart(_pointerTarget) ? 0 : 1;
+      _touchScrubbing = true;
+      _ensureTicker();
+      _syncLabel();
+    }
+  }
+
+  void _onCapsuleTouchMove(PointerMoveEvent event) {
+    if (event.kind == PointerDeviceKind.mouse || _dragKey != null) return;
+    final start = _capsuleSwipeStart;
+    if (_settings.touchEdgeSwipeReveal &&
+        !_capsuleSwipeActed &&
+        start != null &&
+        _settings.visibility != DockVisibilityMode.always) {
+      final delta = event.position - start;
+      if (DockTouchMath.classifyEdgeSwipe(
+            _position,
+            dx: delta.dx,
+            dy: delta.dy,
+            threshold: _settings.touchEdgeSwipeThreshold,
+          ) ==
+          DockSwipeDirection.outward) {
+        _capsuleSwipeActed = true;
+        _dismissByTouch();
+        return;
+      }
+    }
+    if (_settings.touchMagnify) {
+      final local = _vertical ? event.localPosition.dy : event.localPosition.dx;
+      _pointerTarget = _capsuleStart + local;
+      _hoverTarget = _overPart(_pointerTarget) ? 0 : 1;
+      _touchScrubbing = true;
+      _ensureTicker();
+      _syncLabel();
+    }
+  }
+
+  void _onCapsuleTouchEnd(PointerEvent event) {
+    if (event.kind == PointerDeviceKind.mouse) return;
+    _capsuleSwipeStart = null;
+    _capsuleSwipeActed = false;
+    if (_touchScrubbing) {
+      _touchScrubbing = false;
+      _hoverTarget = 0;
+      _ensureTicker();
+      _syncLabel();
+    }
   }
 
   /// Hide only after a short, stable overlap; reveal as soon as the space is
@@ -691,12 +897,56 @@ class _DockContainerState extends ConsumerState<DockContainer>
         distance <= slot.half;
   }
 
+  int _audioRequestSerial = 0;
+  List<int> _minimizedOrder = const <int>[];
+
+  void _moveMinimizedWindow(int id, int delta) {
+    setState(() {
+      _minimizedOrder = DockWindows.moveMinimizedWindowId(
+        _minimizedOrder,
+        id,
+        delta,
+      );
+    });
+  }
+
+  Future<void> _adjustVolume(int direction) async {
+    final bridge = ref.read(denialBridgeProvider);
+    final current = await bridge.readAudioLevel();
+    if (!mounted) return;
+    final base = current ?? 0.5;
+    final nextPercent = ((base - direction * 0.05).clamp(0.0, 1.0) * 100)
+        .round()
+        .clamp(0, 100);
+    bridge.setAudioLevel(nextPercent, requestSerial: ++_audioRequestSerial);
+  }
+
   /// Wheel over the capsule background, which only sees events the icons did
-  /// not claim. Switching workspaces is the only capsule-level action.
+  /// not claim.
   void _onCapsuleScroll(PointerSignalEvent event) {
     if (event is! PointerScrollEvent) return;
     final settings = _settings;
-    if (settings.scrollAction != DockScrollAction.switchWorkspace) return;
+    final useVolume =
+        settings.emptyScrollAction == DockEmptyScrollAction.volume ||
+        (settings.emptyScrollAction == DockEmptyScrollAction.none &&
+            settings.scrollAction == DockScrollAction.volume);
+    if (useVolume) {
+      final step = _scrollGate.feed(
+        event.scrollDelta.dy,
+        event.timeStamp.inMilliseconds,
+      );
+      if (step == null) return;
+      final direction = settings.scrollReversed ? -step : step;
+      GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+        unawaited(_adjustVolume(direction));
+      });
+      return;
+    }
+    final useWorkspace =
+        settings.emptyScrollAction == DockEmptyScrollAction.switchWorkspace ||
+        (settings.emptyScrollAction == DockEmptyScrollAction.none &&
+            settings.scrollAction == DockScrollAction.switchWorkspace);
+    if (!useWorkspace) return;
     final status = _workspaceStatus;
     if (status.count <= 1) return;
     final step = _scrollGate.feed(
@@ -786,8 +1036,13 @@ class _DockContainerState extends ConsumerState<DockContainer>
       return;
     }
     if (_labelShown) return;
+    final dwellMs = _settings.labelDwellMs;
+    if (dwellMs <= 0) {
+      setState(() => _labelShown = true);
+      return;
+    }
     final expected = key;
-    _labelTimer = Timer(_labelDwell, () {
+    _labelTimer = Timer(Duration(milliseconds: dwellMs), () {
       _labelTimer = null;
       if (!mounted || _labelKey != expected) return;
       setState(() => _labelShown = true);
@@ -832,16 +1087,17 @@ class _DockContainerState extends ConsumerState<DockContainer>
   /// The window is a managed shell popup, not an OverlayPortal menu, so the
   /// dock keeps its own hold: without it the capsule retracts behind the
   /// window when a window is parked on the dock strip.
-  void _openSettings({int? page = 0}) {
+  void _openSettings({int? page = 0, String? pageId}) {
     _closeDockMenu();
     showKitSettings(
       ref: ref,
-      page: page == null
-          ? null
-          : dockSettingsPageInfo[page.clamp(
-              0,
-              dockSettingsPageInfo.length - 1,
-            )].id,
+      page: pageId ??
+          (page == null
+              ? null
+              : dockSettingsPageInfo[page.clamp(
+                  0,
+                  dockSettingsPageInfo.length - 1,
+                )].id),
     );
     if (_settingsOpen) return;
     _settingsOpen = true;
@@ -1097,6 +1353,62 @@ class _DockContainerState extends ConsumerState<DockContainer>
     }
   }
 
+  DenialWindow? _denialWindowFor(int objectId) {
+    for (final window in ref.read(userAppWindowsProvider)) {
+      if (window.objectId == objectId) return window;
+    }
+    return null;
+  }
+
+  void _moveWindowToWorkspace(int windowId, int workspaceId) {
+    final window = _denialWindowFor(windowId);
+    if (window == null) return;
+    ref.read(denialBridgeProvider).moveWindowToWorkspace(
+          window,
+          monitorId: window.monitorId,
+          workspaceId: workspaceId,
+        );
+  }
+
+  void _moveWindowToOutput(int windowId, int monitorId) {
+    final window = _denialWindowFor(windowId);
+    if (window == null) return;
+    ref
+        .read(denialBridgeProvider)
+        .moveWindowToOutput(window, monitorId: monitorId);
+  }
+
+  Future<void> _forceQuitApp(_DockEntry entry) async {
+    final execProgram = await DesktopActions.loadExecProgram([
+      ?entry.launchId,
+      entry.appId,
+    ]);
+    await DockExtras.forceQuit(
+      appId: entry.appId,
+      launchId: entry.launchId,
+      execProgram: execProgram,
+    );
+    if (!mounted) return;
+    final ids = [for (final window in entry.windows) window.id];
+    if (ids.isNotEmpty) _closeWindows(ids);
+  }
+
+  void _runEmptyAction(DockEmptyClickAction action) {
+    switch (action) {
+      case DockEmptyClickAction.none:
+        break;
+      case DockEmptyClickAction.launcher:
+        widget.services.toggleLauncher();
+      case DockEmptyClickAction.overview:
+        widget.services.toggleDashboard();
+    }
+  }
+
+  void _onEmptyTap() => _runEmptyAction(_settings.emptyClickAction);
+
+  void _onEmptyDoubleTap() =>
+      _runEmptyAction(_settings.emptyDoubleClickAction);
+
   void _togglePin(_DockEntry entry) {
     final notifier = ref.read(dockSettingsProvider.notifier);
     final pin = entry.pin;
@@ -1161,10 +1473,12 @@ class _DockContainerState extends ConsumerState<DockContainer>
     // joins at the end and holds that slot after it quits, so the row only
     // moves when a launch outgrows the limit and the oldest closed slot leaves.
     final running = <String>{};
-    for (final key in windowsByApp.keys) {
-      if (seen.contains(key)) continue;
-      final app = byId[key];
-      running.add(app == null ? key : appIdentity(app.id));
+    if (settings.showUnpinnedRunning) {
+      for (final key in windowsByApp.keys) {
+        if (seen.contains(key)) continue;
+        final app = byId[key];
+        running.add(app == null ? key : appIdentity(app.id));
+      }
     }
     final removed = settings.dismissedSuggestions.toSet();
     final count = settings.showSuggestions ? settings.recentCount : 0;
@@ -1184,6 +1498,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
       final group = windowsByApp[key];
       final app = byId[key] ?? appByGroup[key];
       final windowsHere = group ?? const <ApplicationWindow>[];
+      if (!settings.showUnpinnedRunning && windowsHere.isNotEmpty) continue;
       if (windowsHere.isEmpty && app == null) continue;
       entries.add(
         _DockEntry(
@@ -1221,8 +1536,10 @@ class _DockContainerState extends ConsumerState<DockContainer>
             DockSlotKind.launcher => _SlotKind.launcher,
             DockSlotKind.folder => _SlotKind.folder,
             DockSlotKind.file => _SlotKind.file,
+            DockSlotKind.shortcut => _SlotKind.shortcut,
             DockSlotKind.trash => _SlotKind.trash,
             DockSlotKind.divider => _SlotKind.divider,
+            DockSlotKind.spacer => _SlotKind.spacer,
             DockSlotKind.part => _SlotKind.part,
           },
           titled:
@@ -1231,6 +1548,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
               entries[section.index!].windows.isNotEmpty,
           half: switch (section.kind) {
             DockSlotKind.divider => _fit.dividerSpan * _spacing / 2,
+            DockSlotKind.spacer => _iconSize * 0.25,
             DockSlotKind.app
                 when !_vertical &&
                     _taskExtent > _iconSize &&
@@ -1245,9 +1563,27 @@ class _DockContainerState extends ConsumerState<DockContainer>
           entry: section.index,
           folder: section.folder,
           file: section.file,
+          shortcut: section.shortcut,
           dividerKey: section.dividerKey,
         ),
     ];
+    if (settings.appGroups.isNotEmpty) {
+      // Insert user-created App Folders right after pinned applications (or
+      // before the first trailing section).
+      var insertAt = slots.lastIndexWhere(
+        (s) => s.kind == _SlotKind.app && entries[s.entry!].pinned,
+      );
+      insertAt = insertAt >= 0 ? insertAt + 1 : 0;
+      final groupSlots = <_SlotSpec>[
+        for (final group in settings.appGroups)
+          _SlotSpec(
+            kind: _SlotKind.appGroup,
+            half: _iconSize / 2,
+            appGroup: group,
+          ),
+      ];
+      slots.insertAll(insertAt, groupSlots);
+    }
     if (settings.showMinimizedWindows && minimized.isNotEmpty) {
       // Insert minimized window thumbnail tiles right before the trash (or at
       // the trailing end), matching macOS Dock's minimized window section.
@@ -1332,7 +1668,9 @@ class _DockContainerState extends ConsumerState<DockContainer>
     var spacing = _look.endPadding * 2 + _look.gap * (specs.length - 1);
     var parts = 0.0;
     for (final spec in specs) {
-      if (spec.kind == _SlotKind.divider) spacing += spec.half * 2;
+      if (spec.kind == _SlotKind.divider || spec.kind == _SlotKind.spacer) {
+        spacing += spec.half * 2;
+      }
       if (spec.kind == _SlotKind.part) parts += spec.half * 2;
     }
     final fixed = parts + spacing;
@@ -1347,50 +1685,53 @@ class _DockContainerState extends ConsumerState<DockContainer>
     if (fitted < asked) {
       _fitIcon = fitted;
       _spaceFor(fitted);
-      final shrunk = _specsFor(entries, settings, minimized: minimized);
-      // If even at fitFloor the row overflows the monitor edge, fold trailing
-      // app icons into an overflow button so nothing clips off-screen.
-      double totalWidth(List<_SlotSpec> list) {
-        if (list.isEmpty) return 0;
-        var w = _look.endPadding * 2 + _look.gap * (list.length - 1);
-        for (final s in list) {
-          w += s.half * 2;
-        }
-        return w;
-      }
-
-      if (totalWidth(shrunk) > available) {
-        final appIndices = <int>[
-          for (var i = 0; i < shrunk.length; i++)
-            if (shrunk[i].kind == _SlotKind.app) i,
-        ];
-        if (appIndices.isNotEmpty) {
-          final firstAppPos = appIndices.first;
-          final foldedEntries = <int>[];
-          final mutable = List<_SlotSpec>.of(shrunk);
-          while (totalWidth(mutable) + fitted + _look.gap > available &&
-              appIndices.isNotEmpty) {
-            final dropAt = appIndices.removeLast();
-            final removed = mutable.removeAt(dropAt);
-            if (removed.entry != null) foldedEntries.insert(0, removed.entry!);
-          }
-          if (foldedEntries.isNotEmpty) {
-            final insertPos =
-                appIndices.isEmpty ? firstAppPos : appIndices.last + 1;
-            mutable.insert(
-              insertPos,
-              _SlotSpec(
-                kind: _SlotKind.overflow,
-                half: fitted / 2,
-                overflowEntries: foldedEntries,
-              ),
-            );
-            return mutable;
-          }
-        }
-      }
-      return shrunk;
     }
+    final candidate = fitted < asked
+        ? _specsFor(entries, settings, minimized: minimized)
+        : specs;
+    // If the row overflows the monitor edge (even when iconSize is already at
+    // or below fitFloor), fold trailing app icons into an overflow button so
+    // nothing clips off-screen.
+    double totalWidth(List<_SlotSpec> list) {
+      if (list.isEmpty) return 0;
+      var w = _look.endPadding * 2 + _look.gap * (list.length - 1);
+      for (final s in list) {
+        w += s.half * 2;
+      }
+      return w;
+    }
+
+    if (totalWidth(candidate) > available) {
+      final appIndices = <int>[
+        for (var i = 0; i < candidate.length; i++)
+          if (candidate[i].kind == _SlotKind.app) i,
+      ];
+      if (appIndices.isNotEmpty) {
+        final firstAppPos = appIndices.first;
+        final foldedEntries = <int>[];
+        final mutable = List<_SlotSpec>.of(candidate);
+        while (totalWidth(mutable) + fitted + _look.gap > available &&
+            appIndices.isNotEmpty) {
+          final dropAt = appIndices.removeLast();
+          final removed = mutable.removeAt(dropAt);
+          if (removed.entry != null) foldedEntries.insert(0, removed.entry!);
+        }
+        if (foldedEntries.isNotEmpty) {
+          final insertPos =
+              appIndices.isEmpty ? firstAppPos : appIndices.last + 1;
+          mutable.insert(
+            insertPos,
+            _SlotSpec(
+              kind: _SlotKind.overflow,
+              half: fitted / 2,
+              overflowEntries: foldedEntries,
+            ),
+          );
+          return mutable;
+        }
+      }
+    }
+    if (fitted < asked) return candidate;
     if (!bar || !_fit.taskTitles) return specs;
     final tasks = specs
         .where(
@@ -1433,20 +1774,25 @@ class _DockContainerState extends ConsumerState<DockContainer>
     double surfaceExtent,
     List<_SlotSpec> specs, {
     required double hover,
-  }) => DockLayout.compute(
-    surfaceExtent: surfaceExtent,
-    slots: [
-      for (final spec in specs)
-        DockSlot(half: spec.half, growable: spec.growable),
-    ],
-    padding: _look.endPadding,
-    gap: _look.gap,
-    pointer: _pointer,
-    hover: hover,
-    maxScale: _fit.maxScale,
-    radius: _look.magnifyRange,
-    spread: _spreadFor(specs),
-  );
+  }) {
+    final waveEnabled =
+        _settings.hoverAnimationStyle == DockHoverAnimationStyle.magnify &&
+        _fit.magnify;
+    return DockLayout.compute(
+      surfaceExtent: surfaceExtent,
+      slots: [
+        for (final spec in specs)
+          DockSlot(half: spec.half, growable: spec.growable),
+      ],
+      padding: _look.endPadding,
+      gap: _look.gap,
+      pointer: _pointer,
+      hover: hover,
+      maxScale: waveEnabled ? _fit.maxScaleFor(_settings.maxScale) : 1.0,
+      radius: _settings.magnificationRadius,
+      spread: _spreadFor(specs),
+    );
+  }
 
   /// How a dock lying along its whole edge shares the edge out, or null for
   /// one centred group: a floating capsule, and a bar set to stay packed.
@@ -1458,10 +1804,20 @@ class _DockContainerState extends ConsumerState<DockContainer>
       entryCount: specs.where((spec) => spec.kind == _SlotKind.app).length,
       settings: _settings,
     );
+    final centered = _settings.align == DockAlign.center;
+    final winCenteredStart =
+        centered &&
+        kitStyle.value.archetype == KitShellArchetype.windows &&
+        specs.isNotEmpty &&
+        specs.first.kind == _SlotKind.launcher &&
+        (ends.leading == 1 ||
+            (ends.leading == 2 &&
+                specs.length > 1 &&
+                specs[1].kind == _SlotKind.divider));
     return DockSpread(
-      leading: ends.leading,
+      leading: winCenteredStart ? 0 : ends.leading,
       trailing: ends.trailing,
-      centered: _settings.align == DockAlign.center,
+      centered: centered,
     );
   }
 
@@ -1469,7 +1825,19 @@ class _DockContainerState extends ConsumerState<DockContainer>
   Widget build(BuildContext context) {
     final storedSettings = ref.watch(dockSettingsProvider);
     final settings = storedSettings.value ?? DockSettings.defaults;
-    if (!settings.allMonitors && !widget.environment.isMainOutput) {
+    final displayLayout = ref.watch(displayLayoutProvider);
+    _outputRects = <({int monitorId, Rect logicalRect})>[
+      for (final out in displayLayout?.outputs ?? const [])
+        if (!out.inputOnly)
+          (monitorId: out.monitorId, logicalRect: out.logicalRect),
+    ];
+    _syncCursorMonitor(settings.monitorMode);
+    if (settings.monitorMode == DockMonitorMode.primaryOnly &&
+        !widget.environment.isMainOutput) {
+      return const SizedBox.shrink();
+    }
+    if (settings.monitorMode == DockMonitorMode.followCursor &&
+        !_cursorOnThisOutput) {
       return const SizedBox.shrink();
     }
     _settings = settings;
@@ -1481,26 +1849,61 @@ class _DockContainerState extends ConsumerState<DockContainer>
       _dragIconSize = null;
     }
     final catalog = ref.watch(widget.services.applications);
-    final allWindows = ref.watch(widget.services.windows(widget.monitorId));
+    final outputs = <({int monitorId, String name})>[
+      for (final out in displayLayout?.outputs ?? const [])
+        if (!out.inputOnly) (monitorId: out.monitorId, name: out.name),
+    ];
+    final ownWindows = ref.watch(widget.services.windows(widget.monitorId));
     final denialWindows = ref.watch(userAppWindowsProvider);
+    final monitorById = <int, int>{
+      for (final window in denialWindows) window.objectId: window.monitorId,
+    };
+    final workspaceByWindowId = <int, int>{
+      for (final window in denialWindows) window.objectId: window.workspaceId,
+    };
+    final List<ApplicationWindow> allWindows;
+    if (settings.currentMonitorOnly) {
+      allWindows = DockWindows.onMonitor(
+        ownWindows,
+        idOf: (window) => window.id,
+        monitorById: monitorById,
+        monitorId: widget.monitorId,
+      );
+    } else if (outputs.length > 1) {
+      final merged = <ApplicationWindow>[...ownWindows];
+      final seenIds = <int>{for (final w in ownWindows) w.id};
+      for (final out in outputs) {
+        if (out.monitorId == widget.monitorId) continue;
+        for (final w in ref.watch(widget.services.windows(out.monitorId))) {
+          if (seenIds.add(w.id)) merged.add(w);
+        }
+      }
+      allWindows = merged;
+    } else {
+      allWindows = ownWindows;
+    }
     final windows = settings.currentWorkspaceOnly
         ? DockWindows.onWorkspace(
             allWindows,
             idOf: (window) => window.id,
-            workspaceById: {
-              for (final window in denialWindows)
-                window.objectId: window.workspaceId,
-            },
+            workspaceById: workspaceByWindowId,
             workspace: widget.environment.workspaceId,
           )
         : allWindows;
     // Room kept free on the dock's edge is a bar's, unless the shell says
-    // the room is the dock's own or lies on another edge; then there is
-    // nothing to step aside for.
-    final held = kitReservation.value;
+    // the room is the dock's own or lies on another edge (Denial 0.6.11+
+    // multi-edge work-area); then there is nothing to step aside for.
+    final allHeld = kitReservations.value;
+    final barHeld =
+        allHeld.where((r) => r.owner == KitReserver.bar).firstOrNull ??
+        (kitReservation.value?.owner == KitReserver.bar
+            ? kitReservation.value
+            : null);
     final foreign =
-        (held == null && kitBarModeInForce == KitBarMode.shown) ||
-        (held != null && held.owner == KitReserver.bar && held.edge == _kitEdge);
+        (barHeld == null &&
+            kitBarModeInForce == KitBarMode.shown &&
+            _kitEdge == KitEdge.top) ||
+        (barHeld != null && barHeld.edge == _kitEdge);
     _reserved = settings.avoidReservedEdge && foreign
         ? DockAutoHide.reservedEdge(
             output: _output,
@@ -1538,9 +1941,20 @@ class _DockContainerState extends ConsumerState<DockContainer>
     final chinese = Localizations.localeOf(context).languageCode == 'zh';
     final launcherLabel = chinese ? '启动台' : 'Launcher';
 
-    final minimizedWindows = <ApplicationWindow>[
+    final rawMinimized = <ApplicationWindow>[
       for (final w in windows)
         if (w.minimized) w,
+    ];
+    final minById = <int, ApplicationWindow>{
+      for (final w in rawMinimized) w.id: w,
+    };
+    final minOrder = DockWindows.syncMinimizedWindowOrder(
+      _minimizedOrder,
+      <int>[for (final w in rawMinimized) w.id],
+    );
+    _minimizedOrder = minOrder;
+    final minimizedWindows = <ApplicationWindow>[
+      for (final id in minOrder) ?minById[id],
     ];
     final baseEntries = _entries(settings, catalog, windows, null, recents);
     final badges = settings.showBadges
@@ -1599,9 +2013,22 @@ class _DockContainerState extends ConsumerState<DockContainer>
         _entrySlots = {
           for (var i = 0; i < specs.length; i++) ?specs[i].entry: i,
         };
+        final labelArch = KitStyle.of(context).archetype;
+        final isTaskbar =
+            _look.shape == DockShape.bar ||
+            labelArch == KitShellArchetype.windows ||
+            labelArch == KitShellArchetype.plasma;
         _labels = [
           for (var i = 0; i < specs.length; i++)
-            _labelForSlot(specs, i, entries, launcherLabel, chinese),
+            _labelForSlot(
+              specs,
+              i,
+              entries,
+              launcherLabel,
+              chinese,
+              isTaskbar: isTaskbar,
+              previewStyle: settings.previewStyle,
+            ),
         ];
         final hideOffset = (1 - _reveal) * (_capsuleHeight + 14 + _edgeInset);
         _capsuleCross = _edgeInset - hideOffset;
@@ -1626,7 +2053,11 @@ class _DockContainerState extends ConsumerState<DockContainer>
           // Windows are where the screen has them; the dock's own rectangles
           // are in the shell's units and go over to the screen's.
           trigger: ShellScale.toScreen(
-            DockAutoHide.intentionalOverlap(dockRect, position: _position),
+            DockAutoHide.intentionalOverlap(
+              dockRect,
+              position: _position,
+              depth: settings.autoHideEdgeDepth,
+            ),
             origin,
             effectiveScale,
           ),
@@ -1693,7 +2124,11 @@ class _DockContainerState extends ConsumerState<DockContainer>
         final labelSlot = labelIndex == null ? null : frame.slots[labelIndex];
         final labelLift = labelSlot == null
             ? 0.0
-            : (labelSlot.scale - 1.0) * _iconSize * DockSettings.liftRatio;
+            : (labelSlot.scale - 1.0) * _iconSize * _settings.liftRatio;
+        final touchLabelClear = DockTouchMath.labelClearOffset(
+          touchActive: _touchScrubbing,
+          iconSize: _iconSize,
+        );
         final bubble = label == null
             ? null
             : _DockLabelBubble(
@@ -1708,7 +2143,9 @@ class _DockContainerState extends ConsumerState<DockContainer>
                 border: colors.hairline,
                 foreground: colors.textPrimary,
                 horizontal: _vertical,
-                tailLeading: _position == DockPosition.left,
+                tailLeading:
+                    _position == DockPosition.left ||
+                    _position == DockPosition.top,
                 shape: _fit.label,
                 fontSize: _fit.labelFontSize,
                 weight: _fit.labelWeight,
@@ -1726,6 +2163,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
                       _look.padding +
                       (labelSlot?.half ?? _halfIcon) * 2 +
                       labelLift +
+                      touchLabelClear +
                       _fit.labelGap,
                   width: 220,
                   child: IgnorePointer(child: Center(child: bubble)),
@@ -1740,12 +2178,13 @@ class _DockContainerState extends ConsumerState<DockContainer>
                       _look.padding +
                       (labelSlot?.half ?? _halfIcon) * 2 +
                       labelLift +
+                      touchLabelClear +
                       _fit.labelGap,
                   width: 220,
                   child: IgnorePointer(child: Center(child: bubble)),
                 ),
                 DockPosition.left => Positioned(
-                  left: _capsuleFar + _fit.labelGap + 4,
+                  left: _capsuleFar + _fit.labelGap + 4 + touchLabelClear,
                   top: (label!.center - 14).clamp(
                     8.0,
                     math.max(8.0, _surfaceHeight - 36.0),
@@ -1759,7 +2198,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
                   ),
                 ),
                 DockPosition.right => Positioned(
-                  right: _capsuleFar + _fit.labelGap + 4,
+                  right: _capsuleFar + _fit.labelGap + 4 + touchLabelClear,
                   top: (label!.center - 14).clamp(
                     8.0,
                     math.max(8.0, _surfaceHeight - 36.0),
@@ -1841,12 +2280,22 @@ class _DockContainerState extends ConsumerState<DockContainer>
                       },
                       child: Listener(
                         onPointerSignal: _onCapsuleScroll,
+                        onPointerDown: _onCapsuleTouchDown,
+                        onPointerMove: _onCapsuleTouchMove,
+                        onPointerUp: _onCapsuleTouchEnd,
+                        onPointerCancel: _onCapsuleTouchEnd,
                         child: Stack(
                         clipBehavior: Clip.none,
                         children: [
                           Positioned.fill(
                             child: GestureDetector(
                               behavior: HitTestBehavior.opaque,
+                              onTap: _onEmptyTap,
+                              onDoubleTap:
+                                  settings.emptyDoubleClickAction ==
+                                      DockEmptyClickAction.none
+                                  ? null
+                                  : _onEmptyDoubleTap,
                               onSecondaryTapDown: (details) => _openDockMenu(
                                 _capsuleStart +
                                     (_vertical
@@ -1875,6 +2324,8 @@ class _DockContainerState extends ConsumerState<DockContainer>
                                     theme.kitAccent,
                                   ),
                                   chinese: chinese,
+                                  outputs: outputs,
+                                  workspaceByWindowId: workspaceByWindowId,
                                 )
                                 case final Widget child)
                               child,
@@ -1967,7 +2418,11 @@ class _DockContainerState extends ConsumerState<DockContainer>
                         _reserved > 0 ? 10.0 : 4.0,
                         _capsuleCross - _reserved + 2.0,
                       )
-                    : (_reserved > 0 ? 10.0 : 1.0),
+                    : (_reserved > 0
+                        ? 10.0
+                        : (settings.touchEdgeSwipeReveal
+                              ? math.max(6.0, settings.touchHitSlop)
+                              : 1.0)),
                 child: ShellInputRegion(
                   debugLabel: 'Dock reveal edge',
                   child: MouseRegion(
@@ -1976,6 +2431,9 @@ class _DockContainerState extends ConsumerState<DockContainer>
                     child: Listener(
                       behavior: HitTestBehavior.opaque,
                       onPointerDown: _tapEdge,
+                      onPointerMove: _onEdgePointerMove,
+                      onPointerUp: _onEdgePointerEnd,
+                      onPointerCancel: _onEdgePointerEnd,
                       child: ColoredBox(
                         color: const Color(0x01000000),
                         child: settings.revealIndicator && _reveal < 0.5
@@ -2015,7 +2473,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
     required Set<int> activeIds,
   }) {
     if (environment.desktopVisible) return false;
-    final pad = _look.edgeMargin + 4.0;
+    final pad = (_settings.floatingMarginOverride ?? _look.edgeMargin) + 4.0;
     final touchRect = switch (_position) {
       DockPosition.bottom => Rect.fromLTRB(
         dockRect.left,
@@ -2121,233 +2579,6 @@ class _DockContainerState extends ConsumerState<DockContainer>
     ),
   };
 
-  Widget _buildDockMenu(BuildContext context, OverlayChildLayoutInfo layout) {
-    final chinese = Localizations.localeOf(context).languageCode == 'zh';
-    final anchor = MatrixUtils.transformRect(
-      layout.childPaintTransform,
-      Offset.zero & layout.childSize,
-    );
-    final scene = Offset.zero & layout.overlaySize;
-    final onOutput = anchor.intersect(scene);
-    final visible = onOutput.isEmpty ? scene : onOutput;
-    final width = math.min(
-      dockLookMetrics.menuWidth,
-      math.max(0.0, visible.width - 16),
-    );
-    final capsuleTopScene = anchor.top + _surfaceHeight - _capsuleFar;
-    final capsuleBottomTopScene = anchor.top + _capsuleFar;
-    final capsuleLeftScene = _position == DockPosition.right
-        ? anchor.left + _surfaceWidth - _capsuleFar
-        : anchor.left + _capsuleCross;
-    final capsuleRightScene = _position == DockPosition.right
-        ? anchor.left + _surfaceWidth - _capsuleCross
-        : anchor.left + _capsuleFar;
-    final menuAnchorRect = switch (_position) {
-      DockPosition.bottom => Rect.fromLTWH(
-        anchor.left + _menuAnchor,
-        capsuleTopScene,
-        1,
-        1,
-      ),
-      DockPosition.top => Rect.fromLTWH(
-        anchor.left + _menuAnchor,
-        capsuleBottomTopScene,
-        1,
-        1,
-      ),
-      DockPosition.left => Rect.fromLTWH(
-        capsuleRightScene,
-        anchor.top + _menuAnchor,
-        0,
-        0,
-      ),
-      DockPosition.right => Rect.fromLTWH(
-        capsuleLeftScene,
-        anchor.top + _menuAnchor,
-        0,
-        0,
-      ),
-    };
-    final placement = dockMenuAnchor(
-      anchor: menuAnchorRect,
-      output: visible,
-      width: width,
-      position: _position,
-    );
-    if (placement == null) return const SizedBox.shrink();
-    final smart = _settings.visibility == DockVisibilityMode.smart;
-    final magnifies = _fit.magnify;
-    final maxHeight = switch (_position) {
-      DockPosition.bottom => math.max(0.0, capsuleTopScene - visible.top - 16),
-      DockPosition.top =>
-        math.max(0.0, visible.bottom - capsuleBottomTopScene - 16),
-      DockPosition.left || DockPosition.right =>
-        math.max(0.0, visible.height - 16),
-    };
-    return ShellInputRegion(
-      debugLabel: 'Dock menu',
-      pointerPolicy: ShellPointerPolicy.fullScene,
-      keyboardPolicy: ShellKeyboardPolicy.capture,
-      child: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.escape): _closeDockMenu,
-        },
-        child: Focus(
-          autofocus: true,
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: Listener(
-                  behavior: HitTestBehavior.opaque,
-                  onPointerDown: (_) => _closeDockMenu(),
-                  child: const ColoredBox(color: Color(0x00000000)),
-                ),
-              ),
-              DockMenuLayer(
-                anchor: placement,
-                overlaySize: layout.overlaySize,
-                child: DockMenuPanel(
-                  radius: dockMenuRadius(context),
-                  maxHeight: maxHeight,
-                  tail: placement.tail,
-                  tailAlignment: placement.tailAlignment,
-                  child: SingleChildScrollView(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // The launcher's icon stands in for the system
-                          // menu, so its menu leads with that menu's entries.
-                          // The about box belongs to another plugin and is
-                          // asked for by name; without a listener the row
-                          // would do nothing, so it is left out.
-                          if (_menuFromLauncher) ...[
-                            if (KitRequests.answered)
-                              DockMenuRow(
-                                icon: Icons.info_outline,
-                                label: chinese ? '关于本机' : 'About This System',
-                                onTap: () {
-                                  _closeDockMenu();
-                                  KitRequests.send(
-                                    KitRequests.about,
-                                    monitorId: widget.monitorId,
-                                  );
-                                },
-                              ),
-                            DockMenuRow(
-                              icon: Icons.settings_outlined,
-                              label: chinese ? '系统设置…' : 'System Settings…',
-                              onTap: () {
-                                _closeDockMenu();
-                                widget.services.openPowerSettings();
-                              },
-                            ),
-                            DockMenuRow(
-                              icon: Icons.dashboard_customize_outlined,
-                              label: chinese ? '外壳设置…' : 'Shell Settings…',
-                              onTap: () => _openSettings(page: 0),
-                            ),
-                            const DockMenuSeparator(),
-                          ],
-                          DockMenuRow(
-                            icon: smart
-                                ? Icons.visibility_off_outlined
-                                : Icons.visibility_outlined,
-                            label: smart
-                                ? (chinese ? '关闭隐藏' : 'Turn Hiding Off')
-                                : (chinese ? '启用隐藏' : 'Turn Hiding On'),
-                            onTap: () {
-                              _closeDockMenu();
-                              unawaited(
-                                ref
-                                    .read(dockSettingsProvider.notifier)
-                                    .setVisibility(
-                                      smart
-                                          ? DockVisibilityMode.always
-                                          : DockVisibilityMode.smart,
-                                    ),
-                              );
-                            },
-                          ),
-                          DockMenuRow(
-                            icon: magnifies ? Icons.zoom_out : Icons.zoom_in,
-                            label: magnifies
-                                ? (chinese ? '关闭放大' : 'Turn Magnification Off')
-                                : (chinese ? '开启放大' : 'Turn Magnification On'),
-                            onTap: () {
-                              _closeDockMenu();
-                              unawaited(
-                                ref
-                                    .read(dockSettingsProvider.notifier)
-                                    .setMagnification(
-                                      magnification: !magnifies,
-                                    ),
-                              );
-                            },
-                          ),
-                          const DockMenuSeparator(),
-                          DockMenuSubmenuRow(
-                            icon: Icons.open_with,
-                            label: chinese ? '置于屏幕上的位置' : 'Position on Screen',
-                            submenu: (context) => Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                for (final option in DockPosition.values)
-                                  DockMenuRow(
-                                    icon: switch (option) {
-                                      DockPosition.left =>
-                                        Icons.align_horizontal_left,
-                                      DockPosition.bottom =>
-                                        Icons.vertical_align_bottom,
-                                      DockPosition.top =>
-                                        Icons.vertical_align_top,
-                                      DockPosition.right =>
-                                        Icons.align_horizontal_right,
-                                    },
-                                    label: switch (option) {
-                                      DockPosition.left =>
-                                        chinese ? '左边' : 'Left',
-                                      DockPosition.bottom =>
-                                        chinese ? '底部' : 'Bottom',
-                                      DockPosition.top =>
-                                        chinese ? '顶部' : 'Top',
-                                      DockPosition.right =>
-                                        chinese ? '右边' : 'Right',
-                                    },
-                                    selected: _position == option,
-                                    onTap: () {
-                                      _closeDockMenu();
-                                      unawaited(
-                                        ref
-                                            .read(dockSettingsProvider.notifier)
-                                            .setPosition(option),
-                                      );
-                                    },
-                                  ),
-                              ],
-                            ),
-                          ),
-                          const DockMenuSeparator(),
-                          DockMenuRow(
-                            icon: Icons.tune,
-                            label: chinese ? '程序坞设置…' : 'Dock Settings…',
-                            onTap: _openSettings,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 
   /// Where the trash icon sits on screen, for the folder stack's drop target.
   /// A hidden trash returns null rather than a stale rectangle.
@@ -2548,7 +2779,8 @@ class _DockContainerState extends ConsumerState<DockContainer>
 
   /// Half width of a divider's hit area. Slots sit 8 px apart, so the handle
   /// never reaches into an icon's own region.
-  double get _dividerReach => math.max(6.0, _fit.dividerSpan * _spacing / 2);
+  double get _dividerReach =>
+      math.max(6.0, _fit.dividerSpan * _spacing / 2) + _settings.touchHitSlop;
 
   Widget _dividerHandle(Color color) {
     final vertical = !_position.isVertical;
@@ -2617,10 +2849,12 @@ class _DockContainerState extends ConsumerState<DockContainer>
     required DockSettings settings,
     required Color tintColor,
     required bool chinese,
+    required List<({int monitorId, String name})> outputs,
+    required Map<int, int> workspaceByWindowId,
   }) {
     final main = slot.center - _capsuleStart - slot.half;
     final extent = slot.half * 2;
-    final lift = (slot.scale - 1.0) * _iconSize * DockSettings.liftRatio;
+    final lift = (slot.scale - 1.0) * _iconSize * settings.liftRatio;
     // Neighbours ease into their new slot while an icon is being dragged,
     // matching the reorder animation in the reference docks.
     final shuffle = dragging
@@ -2753,6 +2987,14 @@ class _DockContainerState extends ConsumerState<DockContainer>
             child: handle,
           ),
         };
+      case _SlotKind.spacer:
+        return slotAt(
+          key: ValueKey('dock-spacer-${spec.dividerKey ?? 'default'}'),
+          cross: _look.padding,
+          mainExtent: extent,
+          crossExtent: _iconSize,
+          child: const SizedBox.shrink(),
+        );
       case _SlotKind.part:
         final id = spec.partId;
         if (id == null) return null;
@@ -2845,28 +3087,151 @@ class _DockContainerState extends ConsumerState<DockContainer>
                   .setFolderOrder(folder.path, order),
             ),
             trashRect: _trashRect,
+            touchLongPressMs: settings.touchLongPressMs,
+            touchHitSlop: settings.touchHitSlop,
+            touchEdgeSwipeThreshold: settings.touchEdgeSwipeThreshold,
+            showHiddenFiles: settings.folderShowHiddenFiles,
+            maxFanItems: settings.folderMaxFanItems,
+            maxGridColumns: settings.folderGridColumns,
           )),
         );
       case _SlotKind.file:
         final file = spec.file;
         if (file == null) return null;
+        final fileTile = DockFileItem(
+          file: file,
+          size: extent,
+          lift: lift,
+          position: _position,
+          zh: chinese,
+          appearance: _settings.appearance,
+          monitorBounds: _overlayOutput,
+          touchLongPressMs: settings.touchLongPressMs,
+          onOpen: () => unawaited(DockExtras.openPath(file.path)),
+          onReveal: () => unawaited(DockExtras.revealPath(file.path)),
+          onRemove: () => unawaited(
+            ref.read(dockSettingsProvider.notifier).removeFile(file.path),
+          ),
+          onOpenSettings: _openSettings,
+          onOverlayChanged: _setOverlayHold,
+        );
         return slotAt(
           key: ValueKey('dock-file-${file.path}'),
           cross: _look.padding,
           mainExtent: extent,
           crossExtent: extent,
-          child: cell(DockFileItem(
-            file: file,
+          child: cell(
+            LongPressDraggable<String>(
+              data: file.path,
+              delay: Duration(
+                milliseconds: settings.touchLongPressMs.clamp(220, 600),
+              ),
+              feedback: Material(
+                color: Colors.transparent,
+                child: Opacity(
+                  opacity: 0.88,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: context.shellTheme.colors.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: KitStyle.of(context).accent(context.shellTheme),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.insert_drive_file_rounded,
+                          size: 16,
+                          color: KitStyle.of(
+                            context,
+                          ).accent(context.shellTheme),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          file.label,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: context.shellTheme.colors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              child: fileTile,
+            ),
+          ),
+        );
+      case _SlotKind.appGroup:
+        final group = spec.appGroup;
+        if (group == null) return null;
+        final catalogById = <String, LaunchableApplication>{
+          for (final app in ref.read(widget.services.applications)) app.id: app,
+        };
+        return slotAt(
+          key: ValueKey('dock-group-${group.id}'),
+          cross: _look.padding,
+          mainExtent: extent,
+          crossExtent: extent,
+          child: cell(
+            DockAppGroupItem(
+              group: group,
+              catalog: catalogById,
+              services: widget.services,
+              monitorId: widget.monitorId,
+              size: extent,
+              lift: lift,
+              position: _position,
+              zh: chinese,
+              monitorBounds: _overlayOutput,
+              onRemoveGroup: () => unawaited(
+                ref.read(dockSettingsProvider.notifier).removeAppGroup(group.id),
+              ),
+              onRemoveApp: (appId) => unawaited(
+                ref
+                    .read(dockSettingsProvider.notifier)
+                    .removeAppFromGroup(group.id, appId),
+              ),
+              onOpenSettings: _openSettings,
+              onOverlayChanged: _setOverlayHold,
+            ),
+          ),
+        );
+      case _SlotKind.shortcut:
+        final shortcut = spec.shortcut;
+        if (shortcut == null) return null;
+        return slotAt(
+          key: ValueKey('dock-shortcut-${shortcut.id}'),
+          cross: _look.padding,
+          mainExtent: extent,
+          crossExtent: extent,
+          child: cell(DockCustomShortcutItem(
+            shortcut: shortcut,
             size: extent,
             lift: lift,
             position: _position,
             zh: chinese,
             appearance: _settings.appearance,
             monitorBounds: _overlayOutput,
-            onOpen: () => unawaited(DockExtras.openPath(file.path)),
-            onReveal: () => unawaited(DockExtras.revealPath(file.path)),
+            touchLongPressMs: settings.touchLongPressMs,
+            onRun: () => unawaited(
+              DockExtras.launchCustomShortcut(
+                command: shortcut.command,
+                isUrl: shortcut.isUrl,
+              ),
+            ),
             onRemove: () => unawaited(
-              ref.read(dockSettingsProvider.notifier).removeFile(file.path),
+              ref
+                  .read(dockSettingsProvider.notifier)
+                  .removeCustomShortcut(shortcut.id),
             ),
             onOpenSettings: _openSettings,
             onOverlayChanged: _setOverlayHold,
@@ -2887,11 +3252,16 @@ class _DockContainerState extends ConsumerState<DockContainer>
             monitorBounds: _overlayOutput,
             onOpenSettings: _openSettings,
             appearance: _settings.appearance,
+            touchLongPressMs: settings.touchLongPressMs,
           )),
         );
       case _SlotKind.minimized:
         final win = spec.minimizedWindow;
         if (win == null) return null;
+        final minIdx = _minimizedOrder.indexOf(win.id);
+        final canEarlier = minIdx > 0;
+        final canLater =
+            minIdx >= 0 && minIdx < math.min(6, _minimizedOrder.length) - 1;
         return slotAt(
           key: ValueKey('dock-min-${win.id}'),
           cross: _look.padding,
@@ -2900,10 +3270,20 @@ class _DockContainerState extends ConsumerState<DockContainer>
           child: cell(_MinimizedWindowItem(
             window: win,
             size: extent,
+            cardWidth: extent,
             lift: lift,
             position: _position,
             services: widget.services,
+            monitorBounds: _overlayOutput,
+            zh: chinese,
+            touchLongPressMs: settings.touchLongPressMs,
+            onOverlayChanged: _setOverlayHold,
             onRestore: () => widget.services.activateWindow(win.id),
+            onClose: () => _closeWindows(<int>[win.id]),
+            onMoveEarlier:
+                canEarlier ? () => _moveMinimizedWindow(win.id, -1) : null,
+            onMoveLater:
+                canLater ? () => _moveMinimizedWindow(win.id, 1) : null,
           )),
         );
       case _SlotKind.overflow:
@@ -2971,11 +3351,36 @@ class _DockContainerState extends ConsumerState<DockContainer>
           cross: _look.padding,
           mainExtent: extent,
           crossExtent: taskCross,
-          child: Opacity(
-            opacity: isSource ? 0 : 1,
-            child: cell(
-              active: entry.windows.any((window) => window.active),
-              DockItemWidget(
+          child: DragTarget<String>(
+            onWillAcceptWithDetails: (details) =>
+                details.data.trim().isNotEmpty,
+            onAcceptWithDetails: (details) => unawaited(
+              DockExtras.openPathWithApp(
+                details.data,
+                entry.launchId ?? entry.appId,
+              ),
+            ),
+            builder: (context, candidates, _) {
+              final dropHover = candidates.isNotEmpty;
+              return DecoratedBox(
+                decoration: dropHover
+                    ? BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: KitStyle.of(
+                            context,
+                          ).accent(context.shellTheme),
+                          width: 2,
+                        ),
+                      )
+                    : const BoxDecoration(),
+                child: Opacity(
+                  opacity: isSource ? 0 : 1,
+                  child: cell(
+                    active:
+                        entry.windows.any((window) => window.active) &&
+                        settings.distinctFocusedIndicator,
+                    DockItemWidget(
               appId: entry.appId,
               launchId: entry.launchId,
               name: entry.name,
@@ -3011,6 +3416,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
               previewStyle: settings.previewStyle,
               previewHover: settings.previewHover,
               previewDelayMs: settings.previewDelayMs,
+              dockShape: _look.shape,
               dimInactivePinned: settings.dimInactivePinned,
               badge: publishedCount > 0
                   ? publishedCount
@@ -3030,6 +3436,30 @@ class _DockContainerState extends ConsumerState<DockContainer>
               onOverlayChanged: _setOverlayHold,
               previewOwner: _previewOwner,
               onPreviewOwnerChanged: _setPreviewOwner,
+              hoverAnimationStyle: settings.hoverAnimationStyle,
+              previewMaxColumns: settings.previewMaxColumns,
+              previewShowCloseButton: settings.previewShowCloseButton,
+              shiftClickAction: settings.shiftClickAction,
+              ctrlClickAction: settings.ctrlClickAction,
+              hotkeyAction: settings.hotkeyAction,
+              distinctFocusedIndicator: settings.distinctFocusedIndicator,
+              previewHoverDelayMs: settings.previewHoverDelayMs,
+              previewThumbSize: settings.previewThumbSize,
+              indicatorPosition: settings.indicatorPosition,
+              indicatorSize: settings.indicatorSize,
+              attentionStyle: settings.attentionStyle,
+              onAdjustVolume: _adjustVolume,
+              arranging: _arranging,
+              touchLongPressMs: settings.touchLongPressMs,
+              touchLongPressAction: settings.touchLongPressAction,
+              touchSwipeInwardAction: settings.touchSwipeInwardAction,
+              touchEdgeSwipeThreshold: settings.touchEdgeSwipeThreshold,
+              touchHitSlop: settings.touchHitSlop,
+              outputs: outputs,
+              workspaceByWindowId: workspaceByWindowId,
+              onMoveToWorkspace: _moveWindowToWorkspace,
+              onMoveToOutput: _moveWindowToOutput,
+              onForceQuit: () => _forceQuitApp(entry),
               onDragStart: settings.lockItems
                   ? null
                   : (pointer) =>
@@ -3038,6 +3468,9 @@ class _DockContainerState extends ConsumerState<DockContainer>
               onDragEnd: settings.lockItems ? null : _endDrag,
               onDragCancel: settings.lockItems ? null : _cancelDrag,
             )),
+          ),
+              );
+            },
           ),
         );
     }
@@ -3063,23 +3496,41 @@ class _DockContainerState extends ConsumerState<DockContainer>
     int index,
     List<_DockEntry> entries,
     String launcherLabel,
-    bool chinese,
-  ) {
+    bool chinese, {
+    required bool isTaskbar,
+    required DockPreviewStyle previewStyle,
+  }) {
     final spec = specs[index];
     final center = _frame?.slots[index].center ?? 0;
     return switch (spec.kind) {
-      _SlotKind.app => _LabelTarget(
-        // Keyed by application identity, not slot index: pinning or closing an
-        // app shifts indices, and the label must not jump to a different name.
-        key: 'app-${appIdentity(entries[spec.entry!].appId)}',
-        name: entries[spec.entry!].name,
-        center: center,
-      ),
+      _SlotKind.app => () {
+        final entry = entries[spec.entry!];
+        final wantsPreview =
+            (isTaskbar || previewStyle == DockPreviewStyle.stack)
+            ? entry.windows.isNotEmpty
+            : entry.windows.length > 1;
+        if (wantsPreview) return null;
+        return _LabelTarget(
+          // Keyed by application identity, not slot index: pinning or closing an
+          // app shifts indices, and the label must not jump to a different name.
+          key: 'app-${appIdentity(entry.appId)}',
+          name: entry.name,
+          center: center,
+        );
+      }(),
       _SlotKind.launcher => _LabelTarget(
         key: 'launcher',
         name: launcherLabel,
         center: center,
       ),
+      _SlotKind.appGroup =>
+        spec.appGroup == null
+            ? null
+            : _LabelTarget(
+                key: 'group-${spec.appGroup!.id}',
+                name: spec.appGroup!.name,
+                center: center,
+              ),
       _SlotKind.folder =>
         spec.folder == null
             ? null
@@ -3094,6 +3545,14 @@ class _DockContainerState extends ConsumerState<DockContainer>
             : _LabelTarget(
                 key: 'file-${spec.file!.path}',
                 name: spec.file!.label,
+                center: center,
+              ),
+      _SlotKind.shortcut =>
+        spec.shortcut == null
+            ? null
+            : _LabelTarget(
+                key: 'shortcut-${spec.shortcut!.id}',
+                name: spec.shortcut!.label,
                 center: center,
               ),
       _SlotKind.trash => _LabelTarget(
@@ -3118,688 +3577,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
             : 'More Apps (${spec.overflowEntries.length})',
         center: center,
       ),
-      _SlotKind.divider || _SlotKind.part => null,
+      _SlotKind.divider || _SlotKind.spacer || _SlotKind.part => null,
     };
   }
-}
-
-enum _SlotKind {
-  app,
-  launcher,
-  folder,
-  file,
-  trash,
-  minimized,
-  overflow,
-  divider,
-  part,
-}
-
-class _SlotSpec {
-  const _SlotSpec({
-    required this.kind,
-    required this.half,
-    this.entry,
-    this.folder,
-    this.file,
-    this.dividerKey,
-    this.partId,
-    this.minimizedWindow,
-    this.overflowEntries = const <int>[],
-    this.titled = false,
-  });
-
-  /// Whether this is a task button: an application's icon with its
-  /// window's title beside it.
-  final bool titled;
-
-  final _SlotKind kind;
-  final double half;
-  final int? entry;
-  final DockFolder? folder;
-  final DockFile? file;
-  final String? dividerKey;
-  final String? partId;
-  final ApplicationWindow? minimizedWindow;
-  final List<int> overflowEntries;
-
-  /// Whether the slot is one icon: it grows under the pointer and shrinks
-  /// with the row.
-  bool get growable =>
-      kind != _SlotKind.divider && kind != _SlotKind.part && !titled;
-}
-
-class _DockEntry {
-  const _DockEntry({
-    required this.appId,
-    required this.launchId,
-    required this.name,
-    required this.windows,
-    required this.pin,
-    this.suggestion = false,
-  });
-
-  final String appId;
-  final String? launchId;
-  final String name;
-  final List<ApplicationWindow> windows;
-  final DockPin? pin;
-
-  /// True for an entry the dock only shows because the launcher recorded a
-  /// launch, so dragging it out can dismiss it without touching a pin.
-  final bool suggestion;
-
-  bool get pinned => pin != null;
-}
-
-class _LabelTarget {
-  const _LabelTarget({
-    required this.key,
-    required this.name,
-    required this.center,
-  });
-
-  final String key;
-  final String name;
-  final double center;
-}
-
-class _LauncherItem extends StatefulWidget {
-  const _LauncherItem({
-    required this.size,
-    required this.lift,
-    required this.position,
-    required this.label,
-    required this.onTap,
-    required this.onOpenMenu,
-    this.appearance = DockAppearance.macos,
-  });
-
-  final double size;
-  final double lift;
-  final DockPosition position;
-  final String label;
-  final DockAppearance appearance;
-  final VoidCallback onTap;
-  final VoidCallback onOpenMenu;
-
-  @override
-  State<_LauncherItem> createState() => _LauncherItemState();
-}
-
-class _LauncherItemState extends State<_LauncherItem> {
-  bool _pressed = false;
-
-  void _setPressed(bool value) {
-    if (_pressed == value) return;
-    setState(() => _pressed = value);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    return Transform.translate(
-      offset: switch (widget.position) {
-        DockPosition.bottom => Offset(0, -widget.lift),
-        DockPosition.top => Offset(0, widget.lift),
-        DockPosition.left => Offset(widget.lift, 0),
-        DockPosition.right => Offset(-widget.lift, 0),
-      },
-      child: Semantics(
-        label: widget.label,
-        button: true,
-        child: Listener(
-          onPointerDown: (_) => _setPressed(true),
-          onPointerUp: (_) => _setPressed(false),
-          onPointerCancel: (_) => _setPressed(false),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onTap,
-            onSecondaryTapDown: (_) => widget.onOpenMenu(),
-            child: widget.appearance == DockAppearance.macos
-                ? DockLaunchpadIcon(size: widget.size, pressed: _pressed)
-                : DockTile(
-                    size: widget.size,
-                    accent: theme.kitAccent,
-                    pressed: _pressed,
-                    child: SizedBox.square(
-                      dimension: widget.size * 0.42,
-                      child: CustomPaint(
-                        painter: _LauncherGlyphPainter(theme.kitAccent),
-                      ),
-                    ),
-                  ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A live thumbnail tile for a minimized window at the accessory end of the
-/// dock, with a mini application icon badge in the corner.
-class _MinimizedWindowItem extends StatelessWidget {
-  const _MinimizedWindowItem({
-    required this.window,
-    required this.size,
-    required this.lift,
-    required this.position,
-    required this.services,
-    required this.onRestore,
-  });
-
-  final ApplicationWindow window;
-  final double size;
-  final double lift;
-  final DockPosition position;
-  final ShellServices services;
-  final VoidCallback onRestore;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final radius = BorderRadius.circular(size * 0.18);
-    return Transform.translate(
-      offset: switch (position) {
-        DockPosition.bottom => Offset(0, -lift),
-        DockPosition.top => Offset(0, lift),
-        DockPosition.left => Offset(lift, 0),
-        DockPosition.right => Offset(-lift, 0),
-      },
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onRestore,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned.fill(
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: radius,
-                  color: theme.panelColor(theme.colors.surfaceContainerHigh),
-                  border: Border.all(color: theme.colors.hairline),
-                ),
-                child: ClipRRect(
-                  borderRadius: radius,
-                  child: services.buildWindowPreview(context, window.id),
-                ),
-              ),
-            ),
-            Positioned(
-              right: -2,
-              bottom: -2,
-              width: size * 0.40,
-              height: size * 0.40,
-              child: services.buildApplicationIcon(context, window.appId),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Overflow collapse button shown when the dock still exceeds the monitor's
-/// width even at minimum icon size; clicking opens a glass popover grid of
-/// the overflowed applications.
-class _OverflowAppsItem extends StatefulWidget {
-  const _OverflowAppsItem({
-    required this.entries,
-    required this.size,
-    required this.lift,
-    required this.position,
-    required this.services,
-    required this.monitorId,
-    required this.monitorBounds,
-    required this.onOverlayChanged,
-    required this.zh,
-  });
-
-  final List<_DockEntry> entries;
-  final double size;
-  final double lift;
-  final DockPosition position;
-  final ShellServices services;
-  final int monitorId;
-  final Rect monitorBounds;
-  final ValueChanged<bool> onOverlayChanged;
-  final bool zh;
-
-  @override
-  State<_OverflowAppsItem> createState() => _OverflowAppsItemState();
-}
-
-class _OverflowAppsItemState extends State<_OverflowAppsItem> {
-  final OverlayPortalController _portal = OverlayPortalController();
-  bool _open = false;
-
-  void _toggle() {
-    if (_open) {
-      _close();
-    } else {
-      setState(() => _open = true);
-      if (!_portal.isShowing) _portal.show();
-      widget.onOverlayChanged(true);
-    }
-  }
-
-  void _close() {
-    if (!_open) return;
-    setState(() => _open = false);
-    _portal.hide();
-    widget.onOverlayChanged(false);
-  }
-
-  @override
-  void dispose() {
-    if (_open) widget.onOverlayChanged(false);
-    super.dispose();
-  }
-
-  void _activate(_DockEntry entry) {
-    _close();
-    if (entry.windows.isNotEmpty) {
-      widget.services.activateWindow(entry.windows.first.id);
-    } else if (entry.launchId != null) {
-      unawaited(widget.services.launchApplication(entry.launchId!));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    return OverlayPortal.overlayChildLayoutBuilder(
-      controller: _portal,
-      overlayChildBuilder: (context, layout) {
-        if (!_open) return const SizedBox.shrink();
-        final anchor = MatrixUtils.transformRect(
-          layout.childPaintTransform,
-          Offset.zero & layout.childSize,
-        );
-        final scene = Offset.zero & layout.overlaySize;
-        final bounds = widget.monitorBounds.intersect(scene);
-        final out = bounds.isEmpty ? scene : bounds;
-        final width = math.min(264.0, math.max(160.0, out.width - 24));
-        final placement = dockMenuAnchor(
-          anchor: anchor,
-          output: out,
-          width: width,
-          position: widget.position,
-        );
-        if (placement == null) return const SizedBox.shrink();
-        return ShellInputRegion(
-          debugLabel: 'Dock overflow popover',
-          pointerPolicy: ShellPointerPolicy.fullScene,
-          keyboardPolicy: ShellKeyboardPolicy.capture,
-          child: CallbackShortcuts(
-            bindings: {
-              const SingleActivator(LogicalKeyboardKey.escape): _close,
-            },
-            child: Focus(
-              autofocus: true,
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: Listener(
-                      behavior: HitTestBehavior.opaque,
-                      onPointerDown: (_) => _close(),
-                      child: const ColoredBox(color: Color(0x00000000)),
-                    ),
-                  ),
-                  DockMenuLayer(
-                    anchor: placement,
-                    overlaySize: layout.overlaySize,
-                    child: GlassCard(
-                      tier: KitTier.popover,
-                      radius: 16,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: math.min(
-                            320.0,
-                            math.max(160.0, layout.overlaySize.width - 32),
-                          ),
-                          maxHeight: math.max(
-                            160.0,
-                            layout.overlaySize.height * 0.6,
-                          ),
-                        ),
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.all(10),
-                          child: Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final entry in widget.entries)
-                                GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () => _activate(entry),
-                                  child: SizedBox(
-                                    width: 56,
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        SizedBox.square(
-                                          dimension: 38,
-                                          child: widget.services
-                                              .buildApplicationIcon(
-                                                context,
-                                                entry.appId,
-                                              ),
-                                        ),
-                                        const SizedBox(height: 3),
-                                        Text(
-                                          entry.name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          textAlign: TextAlign.center,
-                                          style: theme
-                                              .text
-                                              .systemBarCaption
-                                              .inLook
-                                              .copyWith(
-                                                fontSize: 10,
-                                                color: theme.colors.textPrimary,
-                                              ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-      child: Transform.translate(
-        offset: switch (widget.position) {
-          DockPosition.bottom => Offset(0, -widget.lift),
-          DockPosition.top => Offset(0, widget.lift),
-          DockPosition.left => Offset(widget.lift, 0),
-          DockPosition.right => Offset(-widget.lift, 0),
-        },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _toggle,
-          child: DockTile(
-            size: widget.size,
-            accent: theme.kitAccent,
-            pressed: _open,
-            child: Icon(
-              Icons.more_horiz_rounded,
-              size: widget.size * 0.5,
-              color: theme.colors.textPrimary,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DockLabelBubble extends StatelessWidget {
-  const _DockLabelBubble({
-    required this.text,
-    required this.iconSize,
-    required this.background,
-    required this.border,
-    required this.foreground,
-    this.horizontal = false,
-    this.tailLeading = true,
-    this.shape = DockLabelShape.bubble,
-    this.fontSize,
-    this.weight = 600,
-  });
-
-  /// Whether the label is a pill with a tail, a pill, or a plate with the
-  /// look's corners and line.
-  final DockLabelShape shape;
-
-  /// The type size; null scales it with the icon.
-  final double? fontSize;
-
-  /// The type's weight, as a CSS number.
-  final int weight;
-
-  final String text;
-
-  /// The bubble scales with the icon it belongs to: a fixed 11 px caption
-  /// reads as a speck next to a magnified 76 px icon.
-  final double iconSize;
-
-  final Color background;
-  final Color border;
-  final Color foreground;
-
-  /// Side docks point their tail sideways so the bubble stays readable.
-  final bool horizontal;
-  final bool tailLeading;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final fontSize = this.fontSize ?? (iconSize * 0.26).clamp(11.0, 13.0);
-    final padV = (iconSize * 0.10).clamp(4.0, 6.0);
-    final padH = (iconSize * 0.24).clamp(10.0, 14.0);
-    final height = fontSize * 1.25 + padV * 2;
-    final tailSize = shape == DockLabelShape.bubble
-        ? (iconSize * 0.13).clamp(6.0, 9.0)
-        : 0.0;
-    // The bubble grows out of its tail when it first appears. Sliding along
-    // the row keeps the same bubble, so it does not replay between icons.
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0, end: 1),
-      duration: KitMotion.duration(context, KitMotion.fade),
-      curve: KitMotion.outCubic,
-      builder: (context, shown, child) => Opacity(
-        opacity: shown,
-        child: Transform.scale(
-          scale: 0.9 + 0.1 * shown,
-          alignment: !horizontal
-              ? Alignment.bottomCenter
-              : tailLeading
-              ? Alignment.centerLeft
-              : Alignment.centerRight,
-          child: child,
-        ),
-      ),
-      child: _bubble(theme, fontSize, padV, padH, tailSize, height),
-    );
-  }
-
-  Widget _bubble(
-    ShellThemeData theme,
-    double fontSize,
-    double padV,
-    double padH,
-    double tailSize,
-    double height,
-  ) {
-    final style = kitStyle.value;
-    final tag = shape == DockLabelShape.tag;
-    return CustomPaint(
-      painter: _BubblePainter(
-        color: background,
-        // A tag is one of the look's panels in small: its line and corners.
-        border: tag ? style.border(theme) : border,
-        borderWidth: tag ? style.borderWidth : 1,
-        radius: tag ? style.corner(8) : style.pill(height),
-        tail: tailSize,
-        horizontal: horizontal,
-        tailLeading: tailLeading,
-      ),
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: padH + (horizontal && tailLeading ? tailSize : 0),
-          right: padH + (horizontal && !tailLeading ? tailSize : 0),
-          top: padV,
-          bottom: padV + (horizontal ? 0 : tailSize),
-        ),
-        child: Text(
-          text,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.text.systemBarCaption.inLook.copyWith(
-            color: foreground,
-            fontSize: fontSize,
-            fontWeight: FontWeight.values[(weight ~/ 100 - 1).clamp(0, 8)],
-            height: 1.25,
-            letterSpacing: 0.1,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The bubble and its tail as one shape, so the hairline runs around the tail
-/// instead of across its base.
-class _BubblePainter extends CustomPainter {
-  const _BubblePainter({
-    required this.color,
-    required this.border,
-    required this.radius,
-    required this.tail,
-    required this.horizontal,
-    required this.tailLeading,
-    this.borderWidth = 1,
-  });
-
-  final double borderWidth;
-  final Color color;
-  final Color border;
-  final double radius;
-  final double tail;
-  final bool horizontal;
-  final bool tailLeading;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final depth = tail * 2.1;
-    final Path body;
-    final Path point;
-    if (horizontal) {
-      final rect = tailLeading
-          ? Rect.fromLTWH(tail, 0, size.width - tail, size.height)
-          : Rect.fromLTWH(0, 0, size.width - tail, size.height);
-      final edge = tailLeading ? rect.left + 1 : rect.right - 1;
-      final apex = tailLeading ? 0.0 : size.width;
-      body = Path()
-        ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
-      point = Path()
-        ..moveTo(edge, rect.center.dy - depth / 2)
-        ..lineTo(apex, rect.center.dy)
-        ..lineTo(edge, rect.center.dy + depth / 2)
-        ..close();
-    } else {
-      final rect = Rect.fromLTWH(0, 0, size.width, size.height - tail);
-      body = Path()
-        ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
-      point = Path()
-        ..moveTo(rect.center.dx - depth / 2, rect.bottom - 1)
-        ..lineTo(rect.center.dx, size.height)
-        ..lineTo(rect.center.dx + depth / 2, rect.bottom - 1)
-        ..close();
-    }
-    final shape = tail > 0
-        ? Path.combine(PathOperation.union, body, point)
-        : body;
-    canvas.drawPath(shape, Paint()..color = color);
-    canvas.drawPath(
-      shape,
-      Paint()
-        ..color = border
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = borderWidth
-        ..strokeJoin = StrokeJoin.round,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _BubblePainter old) =>
-      old.borderWidth != borderWidth ||
-      old.color != color ||
-      old.border != border ||
-      old.radius != radius ||
-      old.tail != tail ||
-      old.horizontal != horizontal ||
-      old.tailLeading != tailLeading;
-}
-
-class _LauncherGlyphPainter extends CustomPainter {
-  const _LauncherGlyphPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = color;
-    final cell = size.width / 4.2;
-    final radius = Radius.circular(cell * 0.32);
-    for (var row = 0; row < 3; row++) {
-      for (var column = 0; column < 3; column++) {
-        final left = column * cell * 1.55;
-        final top = row * cell * 1.55;
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(Rect.fromLTWH(left, top, cell, cell), radius),
-          paint,
-        );
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _LauncherGlyphPainter oldDelegate) =>
-      oldDelegate.color != color;
-}
-
-/// The shadow under the capsule, drawn only outside it. The plate is
-/// translucent, so a plain box shadow would show through the fill and darken
-/// the glass it is meant to lift.
-class _CapsuleShadowPainter extends CustomPainter {
-  const _CapsuleShadowPainter({
-    required this.radius,
-    required this.color,
-    required this.strength,
-  });
-
-  final double radius;
-  final Color color;
-
-  /// From zero to one: how dark and how wide the shadow is.
-  final double strength;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final plate = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      Radius.circular(radius),
-    );
-    final spread = 10 + 14 * strength;
-    canvas
-      ..save()
-      ..clipPath(
-        Path()
-          ..fillType = PathFillType.evenOdd
-          ..addRect((Offset.zero & size).inflate(spread * 3))
-          ..addRRect(plate),
-      )
-      ..drawRRect(
-        plate.shift(Offset(0, 3 + 5 * strength)),
-        Paint()
-          ..color = color.withValues(alpha: 0.5 * strength)
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, spread),
-      )
-      ..restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _CapsuleShadowPainter old) =>
-      old.radius != radius || old.color != color || old.strength != strength;
 }

@@ -1,5 +1,40 @@
 part of 'bar_settings_panel.dart';
 
+/// Maps symbolic `KitPart.iconName` identifiers to Flutter [IconData].
+IconData _iconForPartName(String? name) => switch (name?.toLowerCase()) {
+  'macwindow' || 'window' => BarIcons.macwindow,
+  'rectangle.stack' || 'taskbar' => BarIcons.rectangleStack,
+  'eye.slash' || 'privacy' || 'mic' => BarIcons.eyeSlash,
+  'cup.and.saucer' || 'caffeine' => Icons.coffee_rounded,
+  'cpu' || 'vitals' => BarIcons.cpu,
+  'play.fill' || 'play' || 'media' => BarIcons.playFill,
+  'doc.on.clipboard' || 'clipboard' => BarIcons.clipboard,
+  'clock' || 'time' => BarIcons.clock,
+  'wifi' => BarIcons.wifi,
+  'bluetooth' => BarIcons.bluetooth,
+  'speaker.wave.3.fill' || 'volume' || 'speaker' || 'audio' =>
+    BarIcons.speaker3Fill,
+  'battery.full' || 'battery' => BarIcons.batteryFull,
+  'globe' || 'network' => BarIcons.globe,
+  'magnifyingglass' || 'search' => BarIcons.search,
+  'bell.fill' || 'bell' || 'notifications' => BarIcons.bellFill,
+  'gearshape' || 'gear' || 'settings' => BarIcons.gear,
+  'folder' || 'storage' => BarIcons.folder,
+  'trash' => BarIcons.trash,
+  'terminal' => Icons.terminal_rounded,
+  'bolt' || 'power' => BarIcons.boltFill,
+  'sun' || 'brightness' || 'weather' => BarIcons.sunMaxFill,
+  'moon' => BarIcons.moonFill,
+  'calendar' => BarIcons.calendar,
+  'display' || 'monitor' => BarIcons.display,
+  'paintbrush' || 'color' => BarIcons.paintbrushFill,
+  'lock' => BarIcons.lockFill,
+  'doc' || 'note' => BarIcons.doc,
+  'camera' => BarIcons.camera,
+  'timer' || 'stopwatch' => BarIcons.timer,
+  _ => BarIcons.squareGrid,
+};
+
 /// What the settings call each part, and the glyph beside the name.
 (String, IconData) _partInfo(String id) {
   final item = BarPart.statusItemOf(id);
@@ -7,30 +42,75 @@ part of 'bar_settings_panel.dart';
     return _BarSettingsPanelState._statusItems[item] ??
         (item, BarIcons.circleFill);
   }
-  return switch (id) {
-    'dock.launcher' => ('Launcher', BarIcons.grid),
-    'dock.stacks' => ('Folders and files', BarIcons.folder),
-    'dock.trash' => ('Trash', BarIcons.trash),
-    'dock.divider' => ('Separator', BarIcons.minus),
-    BarPart.system => ('System menu', BarIcons.circleFill),
-    BarPart.workspaces => ('Workspaces', BarIcons.squareGrid),
-    BarPart.app => ('Application name', BarIcons.macwindow),
-    BarPart.island => ('Dynamic Island', BarIcons.capsuleFill),
-    BarPart.clock => ('Clock', BarIcons.clock),
-    BarPart.status => ('Status items', BarIcons.rectangle3),
-    BarPart.spacer => ('Flexible space', BarIcons.resize),
-    BarPart.separator => ('Separator', BarIcons.minus),
-    _ => ('Gap', BarIcons.ellipsis),
-  };
+  switch (id) {
+    case 'dock.launcher':
+      return ('Launcher', BarIcons.grid);
+    case 'dock.stacks':
+      return ('Folders and files', BarIcons.folder);
+    case 'dock.trash':
+      return ('Trash', BarIcons.trash);
+    case 'dock.divider':
+      return ('Separator', BarIcons.minus);
+    case BarPart.system:
+      return ('System menu', BarIcons.circleFill);
+    case BarPart.workspaces:
+      return ('Workspaces', BarIcons.squareGrid);
+    case BarPart.app:
+      return ('Application name', BarIcons.macwindow);
+    case BarPart.windowTitle:
+      return ('Window Title', BarIcons.macwindow);
+    case BarPart.taskbar:
+      return ('Taskbar', BarIcons.rectangleStack);
+    case BarPart.island:
+      return ('Dynamic Island', BarIcons.capsuleFill);
+    case BarPart.clock:
+      return ('Clock', BarIcons.clock);
+    case BarPart.privacy:
+      return ('Privacy', BarIcons.eyeSlash);
+    case BarPart.caffeine:
+      return ('Caffeine', Icons.coffee_rounded);
+    case BarPart.vitals:
+      return ('System Vitals', BarIcons.cpu);
+    case BarPart.media:
+      return ('Now Playing', BarIcons.playFill);
+    case BarPart.clipboard:
+      return ('Clipboard', BarIcons.clipboard);
+    case BarPart.commandPalette:
+      return ('Command Palette', BarIcons.search);
+    case BarPart.status:
+      return ('Status items', BarIcons.rectangle3);
+    case BarPart.spacer:
+      return ('Flexible space', BarIcons.resize);
+    case BarPart.separator:
+      return ('Separator', BarIcons.minus);
+    case BarPart.gap:
+      return ('Gap', BarIcons.ellipsis);
+  }
+  final customModule = kitCustomBarModules.byId(id);
+  if (customModule != null) {
+    return (
+      customModule.label,
+      customModule.iconName != null
+          ? _iconForPartName(customModule.iconName)
+          : BarIcons.capsuleFill,
+    );
+  }
+  final registered = kitParts[id];
+  if (registered != null) {
+    final label = (registered.label?.trim().isNotEmpty ?? false)
+        ? registered.label!.trim()
+        : id;
+    return (label, _iconForPartName(registered.iconName));
+  }
+  return (id, BarIcons.squareGrid);
 }
 
 const List<String> _zoneNames = <String>['Start', 'Centre', 'End'];
-
 const List<String> _dockZoneNames = <String>['Before', 'After'];
 const List<String> _dockZoneKeys = <String>['leading', 'trailing'];
 
-/// The layout page: presets, the parts of the three zones, the bar's shape
-/// and its measures.
+/// The layout & style page: bar position & auto-hide, zone part drag board,
+/// shape, measures, and cross-plugin shared Dock parts.
 class _LayoutPage extends ConsumerStatefulWidget {
   const _LayoutPage({required this.settings, required this.save});
 
@@ -42,14 +122,9 @@ class _LayoutPage extends ConsumerStatefulWidget {
 }
 
 class _LayoutPageState extends ConsumerState<_LayoutPage> {
-  /// The part picked for moving: its zone and its place in it.
   (int, int)? _picked;
-
-  /// The zone a part from the palette goes into.
   int _target = 2;
 
-  /// The groups a part is dragged in, the bar's and the dock's, whose boxes
-  /// the drag is measured in; and the rows of their zones.
   final List<GlobalKey> _groupKeys = <GlobalKey>[GlobalKey(), GlobalKey()];
   final List<List<GlobalKey>> _rowKeys = <List<GlobalKey>>[
     <GlobalKey>[for (var zone = 0; zone < BarZones.count; zone++) GlobalKey()],
@@ -58,20 +133,14 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
   final Map<(int, int, int), GlobalKey> _chipKeys =
       <(int, int, int), GlobalKey>{};
 
-  /// The part being dragged: its group (the bar's is 0, the dock's 1), its
-  /// zone and place, the box it had when the drag began and how far the
-  /// pointer has carried it since.
   int _dragGroup = 0;
   (int, int)? _dragged;
   Rect _dragBox = Rect.zero;
   Offset _dragFrom = Offset.zero;
   Offset _dragBy = Offset.zero;
-
-  /// Where the dragged part would land: its zone and the chips before it.
   (int, int)? _drop;
   Rect? _caret;
 
-  /// The same for the dock's two zones.
   (int, int)? _dockPicked;
   int _dockTarget = 1;
 
@@ -80,27 +149,30 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
   GlobalKey _chipKey(int group, int zone, int at) =>
       _chipKeys.putIfAbsent((group, zone, at), GlobalKey.new);
 
-  void _pruneChipKeys() {
-    if (_chipKeys.length <= 24) return;
+  void _pruneChipKeys({BarZones? barZones, List<List<String>>? dockZones}) {
     final active = <(int, int, int)>{};
-    for (var g = 0; g < 2; g++) {
-      final zones = _zonesOf(g);
-      if (zones == null) continue;
-      for (var z = 0; z < zones.length; z++) {
-        for (var i = 0; i < zones[z].length; i++) {
-          active.add((g, z, i));
+    final bar = barZones ?? _s.zones;
+    final barLists = <List<String>>[bar.start, bar.center, bar.end];
+    for (var z = 0; z < barLists.length; z++) {
+      for (var i = 0; i < barLists[z].length; i++) {
+        active.add((0, z, i));
+      }
+    }
+    final dock = dockZones ?? _dockZones;
+    if (dock != null) {
+      for (var z = 0; z < dock.length; z++) {
+        for (var i = 0; i < dock[z].length; i++) {
+          active.add((1, z, i));
         }
       }
     }
     _chipKeys.removeWhere((k, _) => !active.contains(k));
   }
 
-  /// The zones of a drag group, or null when there is no dock to show.
   List<List<String>>? _zonesOf(int group) => group == 0
       ? <List<String>>[_s.zones.start, _s.zones.center, _s.zones.end]
       : _dockZones;
 
-  /// The box of [key]'s widget inside its drag group.
   Rect? _boxOf(int group, GlobalKey key) {
     final frame = _groupKeys[group].currentContext?.findRenderObject();
     final box = key.currentContext?.findRenderObject();
@@ -140,7 +212,6 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
     final rows = <Rect>[
       for (final key in _rowKeys[group]) _boxOf(group, key) ?? Rect.zero,
     ];
-    // The island grows from the middle of the screen and sits nowhere else.
     final island = group == 0 && zones[dragged.$1][dragged.$2] == BarPart.island;
     final zone = island
         ? 1
@@ -166,7 +237,6 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
     );
     final Rect caret;
     if (chips.isEmpty) {
-      // Where the first chip of the row would sit.
       caret = Rect.fromLTWH(rows[zone].left + 64, rows[zone].top + 8, 2, 26);
     } else if (slot < chips.length) {
       caret = Rect.fromLTWH(
@@ -239,8 +309,6 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
     store?.call();
   }
 
-  /// A chip that can be carried to another place: at once with a mouse, and
-  /// after a held press by touch, where a plain drag scrolls the page.
   Widget _carried(int group, int zone, int at, Widget chip) => GestureDetector(
     supportedDevices: const <PointerDeviceKind>{PointerDeviceKind.mouse},
     onPanStart: (d) => _dragStart(group, zone, at, d.globalPosition),
@@ -267,8 +335,6 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
     ),
   );
 
-  /// The mark where a dragged part of [group] would land, and the part
-  /// itself under the pointer; nothing while that group has no drag.
   List<Widget> _dragLayer(int group, ShellThemeData theme) {
     final dragged = _dragged;
     final zones = _zonesOf(group);
@@ -308,11 +374,34 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
   @override
   void initState() {
     super.initState();
+    if (kitCustomBarModules.all.isEmpty &&
+        widget.settings.customBarModules.isNotEmpty) {
+      kitCustomBarModules.loadJson(
+        widget.settings.customBarModules,
+        notify: false,
+      );
+    }
     kitDock.addListener(_shellChanged);
     kitBarMode.addListener(_shellChanged);
     kitParts.addListener(_shellChanged);
+    kitCustomBarModules.addListener(_shellChanged);
     kitPreset.addListener(_shellChanged);
     kitPresets.addListener(_shellChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant _LayoutPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.settings.zones != widget.settings.zones) {
+      _pruneChipKeys(barZones: widget.settings.zones);
+    }
+    if (oldWidget.settings.customBarModules !=
+        widget.settings.customBarModules) {
+      kitCustomBarModules.loadJson(
+        widget.settings.customBarModules,
+        notify: false,
+      );
+    }
   }
 
   @override
@@ -320,12 +409,13 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
     kitDock.removeListener(_shellChanged);
     kitBarMode.removeListener(_shellChanged);
     kitParts.removeListener(_shellChanged);
+    kitCustomBarModules.removeListener(_shellChanged);
     kitPreset.removeListener(_shellChanged);
     kitPresets.removeListener(_shellChanged);
+    _chipKeys.clear();
     super.dispose();
   }
 
-  /// The dock's two zones as it publishes them, or null with no dock.
   List<List<String>>? get _dockZones {
     final layout = kitDock.layout;
     if (layout == null) return null;
@@ -338,32 +428,13 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
     ];
   }
 
-  /// Shows, hides or reduces the bar. A part sits in one place: a bar that
-  /// comes back takes its parts from the dock, which held them while the
-  /// bar drew no strip, so no clock or tray is drawn twice.
-  void _setBarMode(KitBarMode mode) {
-    setState(() => kitBarMode.value = mode);
-    final zones = _dockZones;
-    if (zones == null || kitBarModeInForce != KitBarMode.shown) return;
-    var changed = false;
-    for (final zone in zones) {
-      final before = zone.length;
-      zone.removeWhere(
-        (id) => !BarPart.repeats(id) && _s.zones.contains(id),
-      );
-      changed = changed || zone.length != before;
-    }
-    if (!changed) return;
-    setState(() => _dockPicked = null);
-    _setDockZones(zones);
+  void _setDockZones(List<List<String>> zones) {
+    _pruneChipKeys(dockZones: zones);
+    kitDock.apply(
+      <String, Object?>{_dockZoneKeys[0]: zones[0], _dockZoneKeys[1]: zones[1]},
+    );
   }
 
-  void _setDockZones(List<List<String>> zones) => kitDock.apply(
-    <String, Object?>{_dockZoneKeys[0]: zones[0], _dockZoneKeys[1]: zones[1]},
-  );
-
-  /// Moves the picked dock part one step along the dock, over the
-  /// applications into the other zone when it is at the end of its own.
   void _dockMove(int by) {
     final picked = _dockPicked;
     final zones = _dockZones;
@@ -406,8 +477,6 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
     zones[_dockTarget].add(id);
     setState(() => _dockPicked = (_dockTarget, zones[_dockTarget].length - 1));
     _setDockZones(zones);
-    // A part sits in one place: put in the dock, it leaves the bar. A bar
-    // that draws no strip keeps its layout for when it shows again.
     if (kitBarModeInForce == KitBarMode.shown &&
         !BarPart.repeats(id) &&
         _s.zones.contains(id)) {
@@ -417,20 +486,16 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
   }
 
   void _setZones(BarZones zones, {bool island = false}) {
-    _pruneChipKeys();
+    _pruneChipKeys(barZones: zones);
     final hasIsland = zones.contains(BarPart.island);
     widget.save(
       (s) => s.copyWith(
         zones: zones,
-        islandEnabled: island
-            ? true
-            : (!hasIsland ? false : null),
+        islandEnabled: island ? true : (!hasIsland ? false : null),
       ),
     );
   }
 
-  /// Moves the picked part one step along the bar, into the next zone when
-  /// it is at the end of its own.
   void _move(int by) {
     final picked = _picked;
     if (picked == null) return;
@@ -449,28 +514,23 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
     final picked = _picked;
     if (picked == null) return;
     setState(() => _picked = null);
-    final zones = _s.zones;
-    final parts = zones.zone(picked.$1);
-    final island =
-        picked.$2 < parts.length && parts[picked.$2] == BarPart.island;
-    final next = zones.removedAt(picked.$1, picked.$2);
-    // Taking the island off the bar also turns it off, so nothing puts it
-    // back behind the user's back.
-    island
-        ? widget.save((s) => s.copyWith(zones: next, islandEnabled: false))
-        : _setZones(next);
+    final next = _s.zones.removedAt(picked.$1, picked.$2);
+    _setZones(next);
   }
 
   void _add(String id) {
-    // The island grows from the middle of the screen and sits nowhere else.
+    final reg = kitParts[id];
+    if (!BarPart.known(id) && reg != null) {
+      BarPart.registerPart(id, repeatable: !reg.single);
+    }
     final zone = id == BarPart.island ? 1 : _target;
     final next = _s.zones.inserted(zone, id);
     setState(() => _picked = (zone, next.zone(zone).lastIndexOf(id)));
     _setZones(next, island: id == BarPart.island);
-    // And put in the bar, it leaves the dock.
     final dock = _dockZones;
+    final repeatable = reg != null ? !reg.single : BarPart.repeats(id);
     if (dock != null &&
-        !BarPart.repeats(id) &&
+        !repeatable &&
         dock.any((zone) => zone.contains(id))) {
       for (final zone in dock) {
         zone.remove(id);
@@ -478,6 +538,31 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
       setState(() => _dockPicked = null);
       _setDockZones(dock);
     }
+  }
+
+  static Map<String, Object?> _compactPartOptions(
+    KitPart part,
+    Map<String, Object?> next,
+  ) {
+    final defaults = part.resolveOptions();
+    final overrides = <String, Object?>{};
+    for (final entry in next.entries) {
+      if (!_optionValuesMatch(entry.value, defaults[entry.key])) {
+        overrides[entry.key] = entry.value;
+      }
+    }
+    return overrides;
+  }
+
+  static bool _optionValuesMatch(Object? a, Object? b) {
+    if (a is List && b is List) {
+      if (a.length != b.length) return false;
+      for (var i = 0; i < a.length; i++) {
+        if (a[i] != b[i]) return false;
+      }
+      return true;
+    }
+    return a == b;
   }
 
   @override
@@ -489,15 +574,13 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
     final strip = s.shape == BarShape.strip;
     final plated = s.ground != BarGround.none;
 
-
-    // A part that went away under the selection.
     var picked = _picked;
     if (picked != null && picked.$2 >= zones.zone(picked.$1).length) {
       picked = null;
     }
     final pickedId = picked == null ? null : zones.zone(picked.$1)[picked.$2];
+    final pickedPart = pickedId == null ? null : kitParts[pickedId];
 
-    // The dock's zones, while a dock runs to edit.
     final dockLayout = kitDock.layout;
     final dockZones = _dockZones;
     var dockPicked = _dockPicked;
@@ -517,41 +600,33 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
             id,
     ];
 
+    final candidateIds = <String>[
+      ...BarPart.all,
+      for (final part in kitParts.partsFor(KitHostKind.bar))
+        if (!BarPart.all.contains(part.id)) part.id,
+      for (final raw in s.customBarModules)
+        if (KitCustomBarModuleDef.fromJson(raw) case final def?)
+          if (!BarPart.all.contains(def.id)) def.id,
+      for (final def in kitCustomBarModules.all)
+        if (!BarPart.all.contains(def.id)) def.id,
+    ];
+    final seenCandidates = <String>{};
+    final uniqueCandidates = <String>[
+      for (final id in candidateIds)
+        if (seenCandidates.add(id)) id,
+    ];
     final palette = <String>[
-      for (final id in BarPart.all)
+      for (final id in uniqueCandidates)
         if (id != BarPart.gap &&
-            (BarPart.repeats(id) ||
-                !zones.contains(id) ||
-                (id == BarPart.island && !s.islandEnabled)))
+            (() {
+              final reg = kitParts[id];
+              final single = reg != null ? reg.single : !BarPart.repeats(id);
+              return !single ||
+                  !zones.contains(id) ||
+                  (id == BarPart.island && !s.islandEnabled);
+            })())
           id,
     ];
-
-    Widget slider(
-      String label,
-      double value,
-      double min,
-      double max,
-      ValueChanged<double> set, {
-      double step = 1,
-      String Function(double value)? text,
-      bool enabled = true,
-      String? why,
-    }) => _Cell(
-      label: label,
-      detail: text?.call(value) ?? _number(value),
-      enabled: enabled,
-      why: why,
-      child: MacSlider(
-        // This page scrolls, so the slider yields the wheel and vertical
-        // drags to it.
-        inList: true,
-        value: ((value - min) / (max - min)).clamp(0.0, 1.0),
-        onChanged: (v) {
-          final next = ((min + v * (max - min)) / step).round() * step;
-          if (next != value) set(next.clamp(min, max));
-        },
-      ),
-    );
 
     Widget choice<T>(
       String label,
@@ -560,25 +635,168 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
       ValueChanged<T> set, {
       bool enabled = true,
       String? why,
-    }) => _Cell(
+    }) => KitSettingsFieldCell(
       label: label,
+      meta: !enabled ? why : null,
       enabled: enabled,
-      why: why,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerLeft,
-        child: _Segments<T>(value: value, options: options, onChanged: set),
+      child: KitSegmentedControl<T>(
+        value: value,
+        enabled: enabled,
+        options: <KitSegmentOption<T>>[
+          for (final (option, text) in options)
+            KitSegmentOption<T>(value: option, label: text),
+        ],
+        onChanged: set,
       ),
     );
+
+    final shapeModified =
+        s.shape != BarSettings.defaults.shape ||
+        s.cap != BarSettings.defaults.cap ||
+        s.partPill != BarSettings.defaults.partPill ||
+        s.barHeight != null ||
+        s.ground != BarSettings.defaults.ground ||
+        s.groundTint != BarSettings.defaults.groundTint ||
+        s.groundOpacity != BarSettings.defaults.groundOpacity ||
+        s.cornerRadius != BarSettings.defaults.cornerRadius ||
+        s.borderWidth != BarSettings.defaults.borderWidth ||
+        s.borderColour != BarSettings.defaults.borderColour;
+
+    final measuresModified =
+        s.textScale != BarSettings.defaults.textScale ||
+        s.partGap != BarSettings.defaults.partGap ||
+        s.edgeMargin != BarSettings.defaults.edgeMargin ||
+        s.endInset != null ||
+        s.contentPadding != BarSettings.defaults.contentPadding ||
+        s.concaveEdge != BarSettings.defaults.concaveEdge ||
+        s.barCompactMode != BarSettings.defaults.barCompactMode;
+
+    final positionModified =
+        s.barSide != BarSide.auto ||
+        s.barAutoHideMode != BarAutoHideMode.never ||
+        s.barRevealDelayMs != BarMetric.barRevealDelayMs ||
+        s.barHideDelayMs != BarMetric.barHideDelayMs;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
+        KitSettingsSection(
+          title: context.tr('Position & Visibility'),
+          resetLabel: positionModified ? context.tr('Reset') : null,
+          onReset: positionModified
+              ? () => save(
+                  (s) => s.copyWith(
+                    barSide: BarSide.auto,
+                    barAutoHideMode: BarAutoHideMode.never,
+                    autoHideDelayMs: barAutoHideDelayDefault,
+                    barRevealDelayMs: BarMetric.barRevealDelayMs,
+                    barHideDelayMs: BarMetric.barHideDelayMs,
+                  ),
+                )
+              : null,
+          note: context.tr(
+            'The bar slides away and returns when the pointer or a finger touches its strip at the screen edge. Windows keep that strip free.',
+          ),
+          children: <Widget>[
+            KitSettingsSegmentedRow<BarSide>(
+              label: context.tr('Screen edge'),
+              value: s.barSide,
+              options: <KitSegmentOption<BarSide>>[
+                KitSegmentOption<BarSide>(
+                  value: BarSide.auto,
+                  label: context.tr('Auto'),
+                ),
+                KitSegmentOption<BarSide>(
+                  value: BarSide.top,
+                  label: context.tr('Top'),
+                ),
+                KitSegmentOption<BarSide>(
+                  value: BarSide.bottom,
+                  label: context.tr('Bottom'),
+                ),
+                KitSegmentOption<BarSide>(
+                  value: BarSide.left,
+                  label: context.tr('Left'),
+                ),
+                KitSegmentOption<BarSide>(
+                  value: BarSide.right,
+                  label: context.tr('Right'),
+                ),
+              ],
+              onChanged: (side) => save((s) => s.copyWith(barSide: side)),
+            ),
+            KitSettingsSegmentedRow<BarAutoHideMode>(
+              label: context.tr('Auto-hide mode'),
+              expanded: true,
+              value: s.barAutoHideMode,
+              options: <KitSegmentOption<BarAutoHideMode>>[
+                KitSegmentOption<BarAutoHideMode>(
+                  value: BarAutoHideMode.never,
+                  label: context.tr('Never'),
+                ),
+                KitSegmentOption<BarAutoHideMode>(
+                  value: BarAutoHideMode.always,
+                  label: context.tr('Always'),
+                ),
+                KitSegmentOption<BarAutoHideMode>(
+                  value: BarAutoHideMode.dodgeActive,
+                  label: context.tr('Dodge active'),
+                ),
+                KitSegmentOption<BarAutoHideMode>(
+                  value: BarAutoHideMode.dodgeMaximized,
+                  label: context.tr('Dodge maximized'),
+                ),
+                KitSegmentOption<BarAutoHideMode>(
+                  value: BarAutoHideMode.dodgeAll,
+                  label: context.tr('Dodge all'),
+                ),
+              ],
+              onChanged: (mode) =>
+                  save((s) => s.copyWith(barAutoHideMode: mode)),
+            ),
+            KitSettingsPair(
+              first: KitSettingsSlider(
+                label: context.tr('Reveal delay'),
+                enabled: s.autoHide,
+                note: s.autoHide
+                    ? null
+                    : context.tr('Enable an auto-hide mode above first.'),
+                value: s.barRevealDelayMs.toDouble(),
+                min: BarMetric.barRevealDelayMsMin.toDouble(),
+                max: BarMetric.barRevealDelayMsMax.toDouble(),
+                step: 20,
+                text: (v) => v.round() == 0
+                    ? context.tr('None')
+                    : context.tr('{} ms', v.round()),
+                onChanged: (v) => save(
+                  (s) => s.copyWith(
+                    barRevealDelayMs: v.round(),
+                    autoHideDelayMs: clampAutoHideDelay(v),
+                  ),
+                ),
+              ),
+              second: KitSettingsSlider(
+                label: context.tr('Hide delay'),
+                enabled: s.autoHide,
+                note: s.autoHide
+                    ? null
+                    : context.tr('Enable an auto-hide mode above first.'),
+                value: s.barHideDelayMs.toDouble(),
+                min: BarMetric.barHideDelayMsMin.toDouble(),
+                max: BarMetric.barHideDelayMsMax.toDouble(),
+                step: 50,
+                text: (v) => context.tr('{} ms', v.round()),
+                onChanged: (v) =>
+                    save((s) => s.copyWith(barHideDelayMs: v.round())),
+              ),
+            ),
+          ],
+        ),
         Stack(
           key: _groupKeys[0],
           clipBehavior: Clip.none,
           children: <Widget>[
-            _Group(
+            KitSettingsSection(
               title: context.tr('Parts'),
               note: context.tr(
                 'Drag a part to where it should sit; by touch, press and hold it first. Or pick a part, then move it along the bar with the arrows; at the end of a zone it goes on into the next. With pointed ends, a separator starts a new segment.',
@@ -587,33 +805,27 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
                 for (var zone = 0; zone < BarZones.count; zone++)
                   Padding(
                     key: _rowKeys[0][zone],
-                    padding: const EdgeInsets.fromLTRB(12, 8, 10, 8),
+                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         SizedBox(
-                          width: 52,
+                          width: 56,
                           child: Padding(
-                            padding: const EdgeInsets.only(top: 6),
+                            padding: const EdgeInsets.only(top: 5),
                             child: Text(
                               context.tr(_zoneNames[zone]),
-                              style: BarType.caption.copyWith(
-                                fontSize: 12,
-                                color: theme.colors.textSecondary,
-                              ),
+                              style: KitSettingsType.caption(context),
                             ),
                           ),
                         ),
                         Expanded(
                           child: zones.zone(zone).isEmpty
                               ? Padding(
-                                  padding: const EdgeInsets.only(top: 6),
+                                  padding: const EdgeInsets.only(top: 5),
                                   child: Text(
                                     context.tr('Empty'),
-                                    style: BarType.caption.copyWith(
-                                      fontSize: 12,
-                                      color: theme.colors.textTertiary,
-                                    ),
+                                    style: KitSettingsType.note(context),
                                   ),
                                 )
                               : Wrap(
@@ -649,7 +861,7 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
                       ],
                     ),
                   ),
-                _Row(
+                KitSettingsRow(
                   label: pickedId == null
                       ? context.tr('No part picked')
                       : context.tr(_partInfo(pickedId).$1),
@@ -657,28 +869,26 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      _IconButton(
-                        icon: BarIcons.chevronLeft,
+                      _SmallIconButton(
+                        icon: Icons.chevron_left_rounded,
                         onTap: () => _move(-1),
                       ),
                       const SizedBox(width: 6),
-                      _IconButton(
-                        icon: BarIcons.chevronRight,
+                      _SmallIconButton(
+                        icon: Icons.chevron_right_rounded,
                         onTap: () => _move(1),
                       ),
                       const SizedBox(width: 6),
-                      SizedBox(
-                        width: 72,
-                        child: _TextButton(
-                          label: context.tr('Remove'),
-                          onTap: _remove,
-                        ),
+                      KitSettingsButton(
+                        label: context.tr('Remove'),
+                        danger: true,
+                        onTap: _remove,
                       ),
                     ],
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 10, 10),
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
@@ -687,22 +897,23 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
                           Expanded(
                             child: Text(
                               context.tr('Add to'),
-                              style: BarType.menuRow.copyWith(
-                                color: theme.colors.textPrimary,
-                              ),
+                              style: KitSettingsType.rowLabel(context),
                             ),
                           ),
-                          _Segments<int>(
+                          KitSegmentedControl<int>(
                             value: _target,
-                            options: <(int, String)>[
+                            options: <KitSegmentOption<int>>[
                               for (var zone = 0; zone < BarZones.count; zone++)
-                                (zone, context.tr(_zoneNames[zone])),
+                                KitSegmentOption<int>(
+                                  value: zone,
+                                  label: context.tr(_zoneNames[zone]),
+                                ),
                             ],
                             onChanged: (zone) => setState(() => _target = zone),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 10),
                       Wrap(
                         spacing: 6,
                         runSpacing: 6,
@@ -715,17 +926,14 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
                   ),
                 ),
                 if (s.explicitZones != null)
-                  _Row(
+                  KitSettingsRow(
                     label: context.tr('Follow the switches on the other pages'),
-                    trailing: SizedBox(
-                      width: 72,
-                      child: _TextButton(
-                        label: context.tr('Reset'),
-                        onTap: () {
-                          setState(() => _picked = null);
-                          save((s) => s.copyWith(zones: null));
-                        },
-                      ),
+                    trailing: KitSettingsButton(
+                      label: context.tr('Reset'),
+                      onTap: () {
+                        setState(() => _picked = null);
+                        save((s) => s.copyWith(zones: null));
+                      },
                     ),
                   ),
               ],
@@ -733,11 +941,54 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
             ..._dragLayer(0, theme),
           ],
         ),
-        _Group(
+        if (pickedId != null && pickedPart != null && pickedPart.hasOptions)
+          KitOptionsEditor(
+            title: context.tr(
+              'Part options: {}',
+              context.tr(_partInfo(pickedId).$1),
+            ),
+            note: pickedPart.description.isEmpty
+                ? null
+                : context.tr(pickedPart.description),
+            schema: pickedPart.optionsSchema,
+            defaults: pickedPart.defaultOptions,
+            values: s.partOptionsFor(pickedId),
+            onReset: s.partOptionsFor(pickedId).isNotEmpty
+                ? () => save(
+                    (cur) => cur.withPartOptions(
+                      pickedId,
+                      const <String, Object?>{},
+                    ),
+                  )
+                : null,
+            onChanged: (next) => save(
+              (cur) => cur.withPartOptions(
+                pickedId,
+                _compactPartOptions(pickedPart, next),
+              ),
+            ),
+          ),
+        KitSettingsSection(
           title: context.tr('Shape'),
+          onReset: shapeModified
+              ? () => save(
+                  (s) => s.copyWith(
+                    shape: BarSettings.defaults.shape,
+                    cap: BarSettings.defaults.cap,
+                    partPill: BarSettings.defaults.partPill,
+                    barHeight: null,
+                    ground: BarSettings.defaults.ground,
+                    groundTint: BarSettings.defaults.groundTint,
+                    groundOpacity: BarSettings.defaults.groundOpacity,
+                    cornerRadius: BarSettings.defaults.cornerRadius,
+                    borderWidth: BarSettings.defaults.borderWidth,
+                    borderColour: BarSettings.defaults.borderColour,
+                  ),
+                )
+              : null,
           children: <Widget>[
-            _Pair(
-              choice<BarShape>(
+            KitSettingsPair(
+              first: choice<BarShape>(
                 context.tr('Shape'),
                 s.shape,
                 <(BarShape, String)>[
@@ -747,7 +998,7 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
                 ],
                 (v) => save((s) => s.copyWith(shape: v)),
               ),
-              choice<BarCap>(
+              second: choice<BarCap>(
                 context.tr('Ends'),
                 s.cap,
                 <(BarCap, String)>[
@@ -760,8 +1011,8 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
                 why: context.tr('Floating shapes only'),
               ),
             ),
-            _Pair(
-              choice<BarPartPill>(
+            KitSettingsPair(
+              first: choice<BarPartPill>(
                 context.tr('Part pills'),
                 s.partPill,
                 <(BarPartPill, String)>[
@@ -772,42 +1023,23 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
                 ],
                 (v) => save((s) => s.copyWith(partPill: v)),
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  slider(
-                    context.tr('Bar height'),
-                    s.barHeight ?? 28,
-                    BarMetric.barHeightMin,
-                    BarMetric.barHeightMax,
-                    (v) => save((s) => s.copyWith(barHeight: v)),
-                    step: 1,
-                    text: (v) => s.barHeight == null
-                        ? context.tr('Auto')
-                        : '${v.round()} px',
-                  ),
-                  if (s.barHeight != null)
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 12, bottom: 6),
-                        child: Pressable(
-                          onTap: () => save((s) => s.copyWith(barHeight: null)),
-                          scale: 0.96,
-                          child: Text(
-                            context.tr('Auto'),
-                            style: BarType.caption.copyWith(
-                              color: KitStyle.of(context).accent(theme),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+              second: KitSettingsSlider(
+                label: context.tr('Bar height'),
+                value: s.barHeight ?? 28,
+                min: BarMetric.barHeightMin,
+                max: BarMetric.barHeightMax,
+                step: 1,
+                text: (v) =>
+                    s.barHeight == null ? context.tr('Auto') : '${v.round()} px',
+                resetLabel: context.tr('Auto'),
+                onReset: s.barHeight != null
+                    ? () => save((s) => s.copyWith(barHeight: null))
+                    : null,
+                onChanged: (v) => save((s) => s.copyWith(barHeight: v)),
               ),
             ),
-            _Pair(
-              choice<BarGround>(
+            KitSettingsPair(
+              first: choice<BarGround>(
                 context.tr('Background'),
                 s.ground,
                 <(BarGround, String)>[
@@ -817,7 +1049,7 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
                 ],
                 (v) => save((s) => s.copyWith(ground: v)),
               ),
-              choice<BarGroundTint>(
+              second: choice<BarGroundTint>(
                 context.tr('Colour from'),
                 s.groundTint,
                 <(BarGroundTint, String)>[
@@ -830,42 +1062,44 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
                 why: context.tr('Needs a background'),
               ),
             ),
-            _Pair(
-              slider(
-                context.tr('Background opacity'),
-                s.groundOpacity,
-                BarMetric.opacityMin,
-                BarMetric.opacityMax,
-                (v) => save((s) => s.copyWith(groundOpacity: v)),
+            KitSettingsPair(
+              first: KitSettingsSlider(
+                label: context.tr('Background opacity'),
+                value: s.groundOpacity,
+                min: BarMetric.opacityMin,
+                max: BarMetric.opacityMax,
                 step: 0.05,
                 text: _percent,
                 enabled: plated,
-                why: context.tr('Needs a background'),
+                note: plated ? null : context.tr('Needs a background'),
+                onChanged: (v) => save((s) => s.copyWith(groundOpacity: v)),
               ),
-              slider(
-                context.tr('Corner radius'),
-                s.cornerRadius,
-                BarMetric.cornerRadiusMin,
-                BarMetric.cornerRadiusMax,
-                (v) => save((s) => s.copyWith(cornerRadius: v)),
+              second: KitSettingsSlider(
+                label: context.tr('Corner radius'),
+                value: s.cornerRadius,
+                min: BarMetric.cornerRadiusMin,
+                max: BarMetric.cornerRadiusMax,
                 enabled: !strip && s.cap == BarCap.round,
-                why: strip
-                    ? context.tr('Floating shapes only')
-                    : context.tr('Round ends only'),
+                note: !strip && s.cap == BarCap.round
+                    ? null
+                    : (strip
+                          ? context.tr('Floating shapes only')
+                          : context.tr('Round ends only')),
+                onChanged: (v) => save((s) => s.copyWith(cornerRadius: v)),
               ),
             ),
-            _Pair(
-              slider(
-                context.tr('Border width'),
-                s.borderWidth,
-                BarMetric.borderWidthMin,
-                BarMetric.borderWidthMax,
-                (v) => save((s) => s.copyWith(borderWidth: v)),
+            KitSettingsPair(
+              first: KitSettingsSlider(
+                label: context.tr('Border width'),
+                value: s.borderWidth,
+                min: BarMetric.borderWidthMin,
+                max: BarMetric.borderWidthMax,
                 step: 0.2,
                 enabled: plated,
-                why: context.tr('Needs a background'),
+                note: plated ? null : context.tr('Needs a background'),
+                onChanged: (v) => save((s) => s.copyWith(borderWidth: v)),
               ),
-              choice<BarBorderColour>(
+              second: choice<BarBorderColour>(
                 context.tr('Border colour'),
                 s.borderColour,
                 <(BarBorderColour, String)>[
@@ -881,54 +1115,75 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
             ),
           ],
         ),
-        _Group(
+        KitSettingsSection(
           title: context.tr('Measures'),
+          onReset: measuresModified
+              ? () => save(
+                  (s) => s.copyWith(
+                    textScale: BarSettings.defaults.textScale,
+                    partGap: BarSettings.defaults.partGap,
+                    edgeMargin: BarSettings.defaults.edgeMargin,
+                    endInset: null,
+                    contentPadding: BarSettings.defaults.contentPadding,
+                    concaveEdge: BarSettings.defaults.concaveEdge,
+                    barCompactMode: BarSettings.defaults.barCompactMode,
+                  ),
+                )
+              : null,
           children: <Widget>[
-            _Pair(
-              slider(
-                context.tr('Text size'),
-                s.textScale,
-                BarMetric.textScaleMin,
-                BarMetric.textScaleMax,
-                (v) => save((s) => s.copyWith(textScale: v)),
+            KitSettingsPair(
+              first: KitSettingsSlider(
+                label: context.tr('Text size'),
+                value: s.textScale,
+                min: BarMetric.textScaleMin,
+                max: BarMetric.textScaleMax,
                 step: 0.05,
                 text: _percent,
+                onChanged: (v) => save((s) => s.copyWith(textScale: v)),
               ),
-              slider(
-                context.tr('Space between parts'),
-                s.partGap,
-                BarMetric.partGapMin,
-                BarMetric.partGapMax,
-                (v) => save((s) => s.copyWith(partGap: v)),
+              second: KitSettingsSlider(
+                label: context.tr('Space between parts'),
+                value: s.partGap,
+                min: BarMetric.partGapMin,
+                max: BarMetric.partGapMax,
+                onChanged: (v) => save((s) => s.copyWith(partGap: v)),
               ),
             ),
-            _Pair(
-              slider(
-                context.tr('Gap to the screen edge'),
-                s.edgeMargin,
-                BarMetric.edgeMarginMin,
-                BarMetric.edgeMarginMax,
-                (v) => save((s) => s.copyWith(edgeMargin: v)),
+            KitSettingsPair(
+              first: KitSettingsSlider(
+                label: context.tr('Gap to the screen edge'),
+                value: s.edgeMargin,
+                min: BarMetric.edgeMarginMin,
+                max: BarMetric.edgeMarginMax,
                 enabled: !strip,
-                why: context.tr('Floating shapes only'),
+                note: strip ? context.tr('Floating shapes only') : null,
+                onChanged: (v) => save((s) => s.copyWith(edgeMargin: v)),
               ),
-              slider(
-                context.tr('Inset at both ends'),
-                s.endInset ??
+              second: KitSettingsSlider(
+                label: context.tr('Inset at both ends'),
+                value: s.endInset ??
                     (strip ? BarTokens.insetLeft : BarTokens.insetFloating),
-                BarMetric.endInsetMin,
-                BarMetric.endInsetMax,
-                (v) => save((s) => s.copyWith(endInset: v)),
+                min: BarMetric.endInsetMin,
+                max: BarMetric.endInsetMax,
+                onChanged: (v) => save((s) => s.copyWith(endInset: v)),
               ),
             ),
-            slider(
-              context.tr('Padding inside the background'),
-              s.contentPadding,
-              BarMetric.contentPaddingMin,
-              BarMetric.contentPaddingMax,
-              (v) => save((s) => s.copyWith(contentPadding: v)),
+            KitSettingsSlider(
+              label: context.tr('Padding inside the background'),
+              value: s.contentPadding,
+              min: BarMetric.contentPaddingMin,
+              max: BarMetric.contentPaddingMax,
+              onChanged: (v) => save((s) => s.copyWith(contentPadding: v)),
             ),
-            _Switch(
+            KitSettingsToggle(
+              label: context.tr('Compact bar spacing'),
+              note: context.tr(
+                'Tighter horizontal padding and spacing across bar pills.',
+              ),
+              value: s.barCompactMode,
+              onChanged: (v) => save((s) => s.copyWith(barCompactMode: v)),
+            ),
+            KitSettingsToggle(
               label: context.tr('Concave bar corners'),
               value: s.concaveEdge,
               enabled: strip && plated,
@@ -939,32 +1194,13 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
             ),
           ],
         ),
-        _Group(
-          title: context.tr('Top bar'),
-          note: context.tr(
-            'With the bar hidden or reduced to its island, a Dock that always shows keeps its edge free of windows. Without a Dock the bar shows in full, so the settings stay within reach.',
-          ),
-          children: <Widget>[
-            _Row(
-              label: context.tr('Top bar'),
-              trailing: _Segments<KitBarMode>(
-                value: kitBarMode.value,
-                options: <(KitBarMode, String)>[
-                  (KitBarMode.shown, context.tr('Shown')),
-                  (KitBarMode.islandOnly, context.tr('Island only')),
-                  (KitBarMode.hidden, context.tr('Hidden')),
-                ],
-                onChanged: _setBarMode,
-              ),
-            ),
-          ],
-        ),
+        _CustomBarModulesSection(settings: s, save: save),
         if (dockZones != null && dockLayout != null)
           Stack(
             key: _groupKeys[1],
             clipBehavior: Clip.none,
             children: <Widget>[
-              _Group(
+              KitSettingsSection(
                 title: context.tr('Dock parts'),
                 note: context.tr(
                   'What sits before and after the applications. Parts of the bar placed here open their panels from the Dock. A part sits in one place: added here it leaves the bar, and added to the bar it leaves the Dock.',
@@ -973,33 +1209,27 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
                   for (var zone = 0; zone < 2; zone++)
                     Padding(
                       key: _rowKeys[1][zone],
-                      padding: const EdgeInsets.fromLTRB(12, 8, 10, 8),
+                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           SizedBox(
-                            width: 52,
+                            width: 56,
                             child: Padding(
-                              padding: const EdgeInsets.only(top: 6),
+                              padding: const EdgeInsets.only(top: 5),
                               child: Text(
                                 context.tr(_dockZoneNames[zone]),
-                                style: BarType.caption.copyWith(
-                                  fontSize: 12,
-                                  color: theme.colors.textSecondary,
-                                ),
+                                style: KitSettingsType.caption(context),
                               ),
                             ),
                           ),
                           Expanded(
                             child: dockZones[zone].isEmpty
                                 ? Padding(
-                                    padding: const EdgeInsets.only(top: 6),
+                                    padding: const EdgeInsets.only(top: 5),
                                     child: Text(
                                       context.tr('Empty'),
-                                      style: BarType.caption.copyWith(
-                                        fontSize: 12,
-                                        color: theme.colors.textTertiary,
-                                      ),
+                                      style: KitSettingsType.note(context),
                                     ),
                                   )
                                 : Wrap(
@@ -1018,17 +1248,16 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
                                           _PartChip(
                                             id: dockZones[zone][at],
                                             selected: dockPicked == (zone, at),
-                                            // Placed, but no running plugin
-                                            // offers it.
                                             dimmed:
-                                                kitParts[dockZones[zone][at]] == null,
+                                                kitParts[dockZones[zone][at]] ==
+                                                null,
                                             onTap: () => setState(
                                               () => _dockPicked =
                                                   dockPicked == (zone, at)
                                                   ? null
                                                   : (zone, at),
                                             ),
-                                        ),
+                                          ),
                                         ),
                                     ],
                                   ),
@@ -1036,7 +1265,7 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
                         ],
                       ),
                     ),
-                  _Row(
+                  KitSettingsRow(
                     label: dockPickedId == null
                         ? context.tr('No part picked')
                         : context.tr(_partInfo(dockPickedId).$1),
@@ -1044,28 +1273,26 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
-                        _IconButton(
-                          icon: BarIcons.chevronLeft,
+                        _SmallIconButton(
+                          icon: Icons.chevron_left_rounded,
                           onTap: () => _dockMove(-1),
                         ),
                         const SizedBox(width: 6),
-                        _IconButton(
-                          icon: BarIcons.chevronRight,
+                        _SmallIconButton(
+                          icon: Icons.chevron_right_rounded,
                           onTap: () => _dockMove(1),
                         ),
                         const SizedBox(width: 6),
-                        SizedBox(
-                          width: 72,
-                          child: _TextButton(
-                            label: context.tr('Remove'),
-                            onTap: _dockRemove,
-                          ),
+                        KitSettingsButton(
+                          label: context.tr('Remove'),
+                          danger: true,
+                          onTap: _dockRemove,
                         ),
                       ],
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 10, 10),
+                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
@@ -1074,23 +1301,24 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
                             Expanded(
                               child: Text(
                                 context.tr('Add to'),
-                                style: BarType.menuRow.copyWith(
-                                  color: theme.colors.textPrimary,
-                                ),
+                                style: KitSettingsType.rowLabel(context),
                               ),
                             ),
-                            _Segments<int>(
+                            KitSegmentedControl<int>(
                               value: _dockTarget,
-                              options: <(int, String)>[
+                              options: <KitSegmentOption<int>>[
                                 for (var zone = 0; zone < 2; zone++)
-                                  (zone, context.tr(_dockZoneNames[zone])),
+                                  KitSegmentOption<int>(
+                                    value: zone,
+                                    label: context.tr(_dockZoneNames[zone]),
+                                  ),
                               ],
                               onChanged: (zone) =>
                                   setState(() => _dockTarget = zone),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 10),
                         Wrap(
                           spacing: 6,
                           runSpacing: 6,
@@ -1106,216 +1334,52 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
                       ],
                     ),
                   ),
-                  _Pair(
-                    choice<String>(
-                      context.tr('Dock'),
-                      dockLayout['shape'] == 'bar' ? 'bar' : 'floating',
-                      <(String, String)>[
-                        ('floating', context.tr('Floating')),
-                        ('bar', context.tr('Edge bar')),
-                      ],
-                      (v) => kitDock.apply(<String, Object?>{'shape': v}),
-                    ),
-                    choice<String>(
-                      context.tr('Application area'),
-                      '${dockLayout['align'] ?? 'packed'}',
-                      <(String, String)>[
-                        ('packed', context.tr('One group')),
-                        ('center', context.tr('Centred')),
-                        ('start', context.tr('At the start')),
-                      ],
-                      (v) => kitDock.apply(<String, Object?>{'align': v}),
-                      enabled: dockLayout['shape'] == 'bar',
-                      why: context.tr('Edge bar docks only'),
-                    ),
-                  ),
-                  _Switch(
-                    label: context.tr('Always show'),
-                    value: dockLayout['visibility'] == 'always',
-                    onChanged: (v) => kitDock.apply(<String, Object?>{
-                      'visibility': v ? 'always' : 'smart',
-                    }),
-                  ),
                 ],
               ),
               ..._dragLayer(1, theme),
             ],
           ),
-        _Group(
-          note: context.tr(
-            'The Dock is a plugin of its own. Presets set their recommended default, and you can override it anytime.',
-          ),
-          children: <Widget>[
-            _Switch(
-              label: context.tr('Show the Dock'),
-              value: kitDockEnabled.value,
-              onChanged: (v) => setState(() => kitDockEnabled.value = v),
-            ),
-          ],
-        ),
       ],
     );
   }
 }
-
-String _number(double value) =>
-    value == value.roundToDouble() ? '${value.round()}' : value.toStringAsFixed(1);
 
 String _percent(double value) => '${(value * 100).round()}%';
 
-/// Two settings side by side, so the page is half as long.
-class _Pair extends StatelessWidget {
-  const _Pair(this.first, this.second);
-
-  final Widget first;
-  final Widget second;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    // A fixed height: the slider measures itself from its constraints, so
-    // the row cannot ask its cells how tall they would like to be.
-    height: 76,
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Expanded(child: first),
-        SizedBox(
-          width: 1,
-          child: ColoredBox(
-            color: context.shellTheme.colors.textPrimary.withValues(
-              alpha: 0.07,
-            ),
-          ),
-        ),
-        Expanded(child: second),
-      ],
-    ),
-  );
-}
-
-/// One setting with its name above its control.
-///
-/// A cell that is switched off says [why] where its value would stand, so a
-/// greyed control is never a riddle.
-class _Cell extends StatelessWidget {
-  const _Cell({
-    required this.label,
-    required this.child,
-    this.detail,
-    this.enabled = true,
-    this.why,
-  });
-
-  final String label;
-  final String? detail;
-  final bool enabled;
-  final String? why;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final duration = KitMotion.duration(context, KitMotion.fill);
-    final aside = enabled ? detail : why ?? detail;
-    final reasoned = !enabled && why != null;
-    Widget faded(Widget child) => AnimatedOpacity(
-      duration: duration,
-      opacity: enabled ? 1 : 0.4,
-      child: child,
-    );
-    return IgnorePointer(
-      ignoring: !enabled,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 9, 12, 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Flexible(
-                  flex: reasoned ? 0 : 1,
-                  fit: reasoned ? FlexFit.loose : FlexFit.tight,
-                  child: faded(
-                    Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: BarType.menuRow.copyWith(
-                        color: theme.colors.textPrimary,
-                      ),
-                    ),
-                  ),
-                ),
-                if (aside != null)
-                  if (reasoned)
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.only(left: 8),
-                        child: Text(
-                          aside,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.end,
-                          style: BarType.caption.copyWith(
-                            color: theme.colors.textTertiary,
-                          ),
-                        ),
-                      ),
-                    )
-                  else
-                    faded(
-                      Text(
-                        aside,
-                        style: BarType.caption.copyWith(
-                          color: theme.colors.textTertiary,
-                          fontFeatures: const <FontFeature>[
-                            FontFeature.tabularFigures(),
-                          ],
-                        ),
-                      ),
-                    ),
-              ],
-            ),
-            Expanded(
-              child: faded(
-                Align(alignment: Alignment.centerLeft, child: child),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _IconButton extends StatelessWidget {
-  const _IconButton({required this.icon, required this.onTap});
+class _SmallIconButton extends StatelessWidget {
+  const _SmallIconButton({required this.icon, required this.onTap});
 
   final IconData icon;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final ink = context.shellTheme.colors.textPrimary;
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final ink = theme.colors.textPrimary;
+    final dark = theme.brightness == Brightness.dark;
+    final radius = BorderRadius.circular(style.corner(8));
     return Pressable(
       onTap: onTap,
       scale: Pressable.small,
       wash: true,
-      shape: BorderRadius.circular(KitStyle.of(context).corner(8)),
+      shape: radius,
       child: Container(
-        width: 34,
-        height: 28,
+        width: 32,
+        height: 30,
         decoration: BoxDecoration(
-          color: ink.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(KitStyle.of(context).corner(8)),
+          color: ink.withValues(alpha: dark ? 0.08 : 0.06),
+          borderRadius: radius,
+          border: Border.all(
+            color: ink.withValues(alpha: dark ? 0.10 : 0.11),
+          ),
         ),
-        child: BarGlyph(icon, size: 12, color: ink),
+        child: Icon(icon, size: 16, color: ink),
       ),
     );
   }
 }
 
-/// One part in a zone or in the palette.
 class _PartChip extends StatelessWidget {
   const _PartChip({
     required this.id,
@@ -1328,11 +1392,7 @@ class _PartChip extends StatelessWidget {
   final String id;
   final VoidCallback onTap;
   final bool selected;
-
-  /// Placed but not drawn, such as an island that is switched off.
   final bool dimmed;
-
-  /// A chip of the palette, which adds its part.
   final bool add;
 
   @override
@@ -1341,26 +1401,32 @@ class _PartChip extends StatelessWidget {
     final style = KitStyle.of(context);
     final (label, icon) = _partInfo(id);
     final ink = selected ? style.onAccent(theme) : theme.colors.textPrimary;
+    final dark = theme.brightness == Brightness.dark;
+    final radius = BorderRadius.circular(style.corner(7));
     return Pressable(
       onTap: onTap,
-      scale: 0.95,
-      wash: true,
-      shape: BorderRadius.circular(style.corner(7)),
+      scale: 0.96,
+      wash: !selected,
+      shape: radius,
       child: AnimatedContainer(
         duration: KitMotion.duration(context, KitMotion.turn),
         curve: KitMotion.outCubic,
-        height: 26,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        height: 28,
+        padding: const EdgeInsets.symmetric(horizontal: 9),
         decoration: BoxDecoration(
           color: selected
               ? style.accent(theme)
-              : theme.colors.textPrimary.withValues(alpha: add ? 0.05 : 0.10),
-          borderRadius: BorderRadius.circular(style.corner(7)),
-          border: add
-              ? Border.all(
-                  color: theme.colors.textPrimary.withValues(alpha: 0.12),
-                )
-              : null,
+              : theme.colors.textPrimary.withValues(
+                  alpha: add ? (dark ? 0.05 : 0.04) : (dark ? 0.11 : 0.08),
+                ),
+          borderRadius: radius,
+          border: Border.all(
+            color: selected
+                ? style.accent(theme)
+                : theme.colors.textPrimary.withValues(
+                    alpha: add ? (dark ? 0.12 : 0.14) : (dark ? 0.08 : 0.09),
+                  ),
+          ),
         ),
         child: Opacity(
           opacity: dimmed ? 0.45 : 1,
@@ -1372,7 +1438,11 @@ class _PartChip extends StatelessWidget {
               Text(
                 context.tr(label),
                 maxLines: 1,
-                style: BarType.caption.copyWith(fontSize: 12, color: ink),
+                style: KitSettingsType.button(
+                  context,
+                  color: ink,
+                  weight: selected ? FontWeight.w600 : FontWeight.w400,
+                ).copyWith(fontSize: 12),
               ),
             ],
           ),
@@ -1404,18 +1474,18 @@ class _PresetCard extends StatelessWidget {
     return Pressable(
       onTap: onTap,
       scale: Pressable.large,
-      wash: true,
-      shape: BorderRadius.circular(style.corner(9)),
+      wash: !selected,
+      shape: BorderRadius.circular(style.corner(10)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           AnimatedContainer(
             duration: KitMotion.duration(context, KitMotion.turn),
             curve: KitMotion.outCubic,
-            height: 54,
+            height: 58,
             padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(style.corner(9)),
+              borderRadius: BorderRadius.circular(style.corner(10)),
               border: Border.all(
                 width: 2,
                 color: selected
@@ -1434,7 +1504,7 @@ class _PresetCard extends StatelessWidget {
                     surface: own.colors.surfaceContainer,
                     background: own.colors.background,
                     accent: look.accent(own),
-                    corner: style.corner(5),
+                    corner: style.corner(6),
                     barMode: preset.barMode,
                     dock: preset.dock,
                   ),
@@ -1450,29 +1520,32 @@ class _PresetCard extends StatelessWidget {
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: BarType.caption.copyWith(
+            style: KitSettingsType.caption(
+              context,
+              color: selected ? ink : theme.colors.textSecondary,
+            ).copyWith(
               fontSize: 12,
               fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-              color: ink,
             ),
           ),
-          Text(
-            modified ? context.tr('Modified') : '',
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            style: BarType.caption.copyWith(
-              fontSize: 10,
-              color: theme.colors.textTertiary,
+          if (modified)
+            Text(
+              context.tr('Modified'),
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              style: KitSettingsType.note(
+                context,
+                color: style.accent(theme),
+              ).copyWith(fontSize: 10),
             ),
-          ),
         ],
       ),
     );
   }
 }
 
-/// A small drawing of a bar: its shape, where its parts sit, and a panel
-/// under it in the look's corners and border.
+/// Miniature preview of a preset's bar (horizontal OR vertical left/right),
+/// dock, and Control Centre panel in the preset's own palette and corners.
 class _BarSketch extends CustomPainter {
   const _BarSketch({
     required this.settings,
@@ -1492,28 +1565,26 @@ class _BarSketch extends CustomPainter {
   final Color surface;
   final Color background;
   final Color accent;
-
-  /// The corner of the tile the sketch is drawn on, in the look in force.
   final double corner;
-
-  /// How much of itself the bar draws: `shown`, `islandOnly` or `hidden`.
   final String barMode;
-
-  /// The dock's layout, drawn when it stands in for the bar.
   final Map<String, Object?> dock;
 
   static const double _dockHeight = 9;
   static const double _app = 5;
-
   static const double _bar = 10;
   static const double _gap = 2;
 
   static double _mark(String id) => switch (id) {
     BarPart.workspaces => 12,
     BarPart.app => 9,
+    BarPart.windowTitle => 11,
+    BarPart.taskbar => 12,
     BarPart.clock => 10,
     BarPart.status => 14,
+    BarPart.vitals => 8,
+    BarPart.media => 10,
     BarPart.island => 14,
+    BarPart.commandPalette => 6,
     BarPart.spacer => 5,
     BarPart.separator || BarPart.gap => 1,
     _ => 4,
@@ -1533,12 +1604,16 @@ class _BarSketch extends CustomPainter {
       RRect.fromRectAndRadius(cardRect, Radius.circular(corner)),
       Paint()
         ..color = hasPalette
-            ? background.withValues(alpha: 0.72)
-            : ink.withValues(alpha: 0.07),
+            ? background.withValues(alpha: 0.80)
+            : ink.withValues(alpha: 0.08),
     );
     canvas.clipRRect(
       RRect.fromRectAndRadius(cardRect, Radius.circular(corner)),
     );
+
+    final shown = barMode == 'shown';
+    final verticalLeft = shown && s.barSide == BarSide.left;
+    final verticalRight = shown && s.barSide == BarSide.right;
     final strip = s.shape == BarShape.strip;
     final top = strip ? 0.0 : 3.0;
     final side = strip ? 0.0 : 4.0;
@@ -1558,6 +1633,45 @@ class _BarSketch extends CustomPainter {
       ..color = s.borderColour == BarBorderColour.accent
           ? accent
           : ink.withValues(alpha: 0.35);
+
+    if (verticalLeft || verticalRight) {
+      const vWidth = 10.0;
+      final vx = verticalLeft ? 0.0 : size.width - vWidth;
+      final vRect = Rect.fromLTWH(vx, 0, vWidth, size.height);
+      if (plate != null) {
+        canvas.drawRect(vRect, Paint()..color = plate);
+      }
+      // Draw mini vertical dots/clock/status marks inside the vertical bar.
+      final cx = vx + vWidth / 2;
+      for (var i = 0; i < 3; i++) {
+        canvas.drawCircle(
+          Offset(cx, 7 + i * 6.5),
+          i == 0 ? 2.2 : 1.5,
+          Paint()..color = i == 0 ? accent : ink.withValues(alpha: 0.55),
+        );
+      }
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(cx, size.height - 9),
+            width: 4,
+            height: 9,
+          ),
+          Radius.circular(2 * look.cornerScale),
+        ),
+        Paint()..color = ink.withValues(alpha: 0.65),
+      );
+      // Side panel next to the vertical bar.
+      final panelLeft = verticalLeft ? vWidth + 4 : 5.0;
+      final panel = Rect.fromLTRB(
+        panelLeft,
+        6,
+        panelLeft + 34,
+        size.height - 6,
+      );
+      _drawMiniPanel(canvas, panel, hasPalette);
+      return;
+    }
 
     void block(Rect rect, {BarSegmentEdges? edges, Color? fill}) {
       final colour = fill ?? plate;
@@ -1606,7 +1720,6 @@ class _BarSketch extends CustomPainter {
       }
     }
 
-    final shown = barMode == 'shown';
     if (shown) {
       final zones = s.zones;
       final centre = s.showsIsland
@@ -1672,7 +1785,6 @@ class _BarSketch extends CustomPainter {
       ], (size.width - _mark(BarPart.island)) / 2);
     }
 
-    // With the bar away or down to its island, the dock is the bar.
     var dockTop = size.height;
     if (!shown) {
       List<String> ids(Object? value) => <String>[
@@ -1740,8 +1852,6 @@ class _BarSketch extends CustomPainter {
       final left = body.left + 4;
       final right = body.right - 4;
       if (edge) {
-        // Along an edge the two ends keep to the corners, and the
-        // applications start after the leading parts or sit in the middle.
         parts(leading, left);
         parts(trailing, right - run(trailing));
         icons(
@@ -1759,16 +1869,18 @@ class _BarSketch extends CustomPainter {
       }
     }
 
-    // A panel in the look's own corners and line: hanging under the bar, or
-    // standing on the dock when the dock holds the parts that open it.
     final panel = shown
         ? Rect.fromLTRB(
-            size.width - 34,
+            size.width - 36,
             top + _bar + 4,
             size.width - 5,
             size.height - 5,
           )
-        : Rect.fromLTRB(size.width - 34, 5, size.width - 5, dockTop - 3);
+        : Rect.fromLTRB(size.width - 36, 5, size.width - 5, dockTop - 3);
+    _drawMiniPanel(canvas, panel, hasPalette);
+  }
+
+  void _drawMiniPanel(Canvas canvas, Rect panel, bool hasPalette) {
     final shape = RRect.fromRectAndRadius(
       panel,
       Radius.circular(5 * look.cornerScale),
@@ -1777,15 +1889,13 @@ class _BarSketch extends CustomPainter {
       shape,
       Paint()
         ..color = hasPalette
-            ? surface.withValues(alpha: look.opaque ? 0.94 : 0.72)
-            : ink.withValues(alpha: look.opaque ? 0.22 : 0.12),
+            ? surface.withValues(alpha: look.opaque ? 0.94 : 0.75)
+            : ink.withValues(alpha: look.opaque ? 0.22 : 0.13),
     );
-    // Tiny active accent pill inside the mini Control Centre preview so each
-    // preset's signature accent & shape are legible at a glance.
     final pillRect = Rect.fromLTWH(
       panel.left + 4,
       panel.top + 4,
-      (panel.width - 8) * 0.56,
+      (panel.width - 8) * 0.58,
       5,
     );
     canvas.drawRRect(
@@ -1821,6 +1931,7 @@ class _BarSketch extends CustomPainter {
   bool shouldRepaint(_BarSketch old) =>
       old.settings.shape != settings.shape ||
       old.settings.cap != settings.cap ||
+      old.settings.barSide != settings.barSide ||
       old.settings.ground != settings.ground ||
       old.settings.groundOpacity != settings.groundOpacity ||
       old.settings.groundTint != settings.groundTint ||
@@ -1840,9 +1951,6 @@ class _BarSketch extends CustomPainter {
       old.dock != dock;
 }
 
-/// Every preset as a card, one tap to wear the whole of it: the look, the
-/// bar's layout and the Dock's. The shell's own first, then those made
-/// after other shells, then the user's.
 class _PresetShelf extends ConsumerWidget {
   const _PresetShelf({required this.settings});
 
@@ -1850,10 +1958,7 @@ class _PresetShelf extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = context.shellTheme;
     final s = settings;
-    // The preset last applied; or, when the shell no longer matches it but
-    // is exactly another one, that one.
     var current = ShellPreset.byId(kitPreset.value);
     var modified = shellPresetModified(current, s);
     if (modified) {
@@ -1864,19 +1969,25 @@ class _PresetShelf extends ConsumerWidget {
         break;
       }
     }
-    return _Group(
+    final rawMemory = kitStore.read()['presets'];
+    final memory = rawMemory is Map ? rawMemory : const <Object?, Object?>{};
+    bool hasMemory(String id) {
+      final entry = memory[id];
+      return entry is Map && entry.isNotEmpty;
+    }
+    return KitSettingsSection(
       title: context.tr('Presets'),
       note: context.tr(
-        'A preset sets the look and the layout of the bar and the Dock. Each preset remembers the changes you make to it; choose the one in use again to put it back as it came. Which items show stays as you set it.',
+        'A preset sets the look and layout of the bar and the Dock. Each preset remembers your edits; use Reset preset above to restore its defaults.',
       ),
       children: <Widget>[
         Padding(
-          padding: const EdgeInsets.fromLTRB(10, 10, 10, 4),
-          // Four to a row, so a card stays wide enough to read.
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              const gap = 8.0;
-              final width = (constraints.maxWidth - gap * 3) / 4;
+              const gap = 10.0;
+              final cols = constraints.maxWidth >= 540 ? 4 : 3;
+              final width = (constraints.maxWidth - gap * (cols - 1)) / cols;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
@@ -1888,19 +1999,17 @@ class _PresetShelf extends ConsumerWidget {
                       ])
                     if (ShellPreset.inGroup(group).isNotEmpty) ...<Widget>[
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(2, 0, 2, 6),
+                        padding: const EdgeInsets.fromLTRB(2, 2, 2, 8),
                         child: Text(
                           context.tr(title),
-                          style: BarType.caption.copyWith(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: theme.colors.textTertiary,
+                          style: KitSettingsType.sectionTitle(context).copyWith(
+                            fontSize: 11.5,
                           ),
                         ),
                       ),
                       Wrap(
                         spacing: gap,
-                        runSpacing: 6,
+                        runSpacing: 10,
                         children: <Widget>[
                           for (final preset in ShellPreset.inGroup(group))
                             SizedBox(
@@ -1908,11 +2017,9 @@ class _PresetShelf extends ConsumerWidget {
                               child: _PresetCard(
                                 preset: preset,
                                 selected: preset.id == current.id,
-                                modified: preset.id == current.id && modified,
-                                // Tapping another preset switches to it; the
-                                // active preset is reset only via the explicit
-                                // Reset Preset button below so accidental
-                                // re-taps never wipe customizations.
+                                modified: preset.id == current.id
+                                    ? modified
+                                    : hasMemory(preset.id),
                                 onTap: () {
                                   if (preset.id != current.id) {
                                     applyShellPreset(ref, preset);
@@ -1922,7 +2029,7 @@ class _PresetShelf extends ConsumerWidget {
                             ),
                         ],
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 10),
                     ],
                 ],
               );
@@ -1930,6 +2037,468 @@ class _PresetShelf extends ConsumerWidget {
           ),
         ),
         PresetTools(current: current, modified: modified, settings: s),
+      ],
+    );
+  }
+}
+
+class _CustomBarModulesSection extends StatefulWidget {
+  const _CustomBarModulesSection({required this.settings, required this.save});
+
+  final BarSettings settings;
+  final _Save save;
+
+  @override
+  State<_CustomBarModulesSection> createState() =>
+      _CustomBarModulesSectionState();
+}
+
+class _CustomBarModulesSectionState extends State<_CustomBarModulesSection> {
+  static const List<(String, String, IconData)> _iconChoices =
+      <(String, String, IconData)>[
+        ('terminal', 'Terminal', Icons.terminal_rounded),
+        ('bolt', 'Bolt', BarIcons.boltFill),
+        ('sun', 'Weather', BarIcons.sunMaxFill),
+        ('clock', 'Clock', BarIcons.clock),
+        ('folder', 'Folder', BarIcons.folder),
+        ('globe', 'Network', BarIcons.globe),
+        ('play', 'Media', BarIcons.playFill),
+        ('gear', 'Settings', BarIcons.gear),
+      ];
+
+  static const List<int?> _accentChoices = <int?>[
+    null,
+    0x0a84ff,
+    0x30d158,
+    0xff9f0a,
+    0xff453a,
+    0xbf5af2,
+    0x64d2ff,
+  ];
+
+  bool _editing = false;
+  String? _editingId;
+  String _iconName = 'terminal';
+  KitCustomModuleFormat _format = KitCustomModuleFormat.plain;
+  int _intervalSeconds = 5;
+  bool _showIcon = true;
+  bool _hideWhenEmpty = false;
+  int? _accentRgb;
+
+  final TextEditingController _labelCtrl = TextEditingController();
+  final TextEditingController _commandCtrl = TextEditingController();
+  final TextEditingController _prefixCtrl = TextEditingController();
+  final TextEditingController _suffixCtrl = TextEditingController();
+  final TextEditingController _onClickCtrl = TextEditingController();
+  final TextEditingController _onMiddleCtrl = TextEditingController();
+  final TextEditingController _onRightCtrl = TextEditingController();
+  final TextEditingController _onScrollUpCtrl = TextEditingController();
+  final TextEditingController _onScrollDownCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _labelCtrl.dispose();
+    _commandCtrl.dispose();
+    _prefixCtrl.dispose();
+    _suffixCtrl.dispose();
+    _onClickCtrl.dispose();
+    _onMiddleCtrl.dispose();
+    _onRightCtrl.dispose();
+    _onScrollUpCtrl.dispose();
+    _onScrollDownCtrl.dispose();
+    super.dispose();
+  }
+
+  List<KitCustomBarModuleDef> get _defs => <KitCustomBarModuleDef>[
+    for (final raw in widget.settings.customBarModules)
+      ?KitCustomBarModuleDef.fromJson(raw),
+  ];
+
+  void _openCreate() {
+    setState(() {
+      _editing = true;
+      _editingId = null;
+      _iconName = 'terminal';
+      _format = KitCustomModuleFormat.plain;
+      _intervalSeconds = 5;
+      _showIcon = true;
+      _hideWhenEmpty = false;
+      _accentRgb = null;
+      _labelCtrl.clear();
+      _commandCtrl.clear();
+      _prefixCtrl.clear();
+      _suffixCtrl.clear();
+      _onClickCtrl.clear();
+      _onMiddleCtrl.clear();
+      _onRightCtrl.clear();
+      _onScrollUpCtrl.clear();
+      _onScrollDownCtrl.clear();
+    });
+  }
+
+  void _openEdit(KitCustomBarModuleDef def) {
+    setState(() {
+      _editing = true;
+      _editingId = def.id;
+      _iconName = def.iconName ?? 'terminal';
+      _format = def.format;
+      _intervalSeconds = def.intervalSeconds;
+      _showIcon = def.showIcon;
+      _hideWhenEmpty = def.hideWhenEmpty;
+      _accentRgb = def.accentRgb;
+      _labelCtrl.text = def.label;
+      _commandCtrl.text = def.command;
+      _prefixCtrl.text = def.prefix;
+      _suffixCtrl.text = def.suffix;
+      _onClickCtrl.text = def.onClickCommand;
+      _onMiddleCtrl.text = def.onMiddleClickCommand;
+      _onRightCtrl.text = def.onRightClickCommand;
+      _onScrollUpCtrl.text = def.onScrollUpCommand;
+      _onScrollDownCtrl.text = def.onScrollDownCommand;
+    });
+  }
+
+  void _saveModule() {
+    final label = _labelCtrl.text.trim();
+    if (label.isEmpty) return;
+    final id = _editingId ?? kitCustomBarModules.freshId(label);
+    final def = KitCustomBarModuleDef(
+      id: id,
+      label: label,
+      iconName: _iconName,
+      command: _commandCtrl.text.trim(),
+      intervalSeconds: _intervalSeconds,
+      format: _format,
+      prefix: _prefixCtrl.text,
+      suffix: _suffixCtrl.text,
+      onClickCommand: _onClickCtrl.text.trim(),
+      onMiddleClickCommand: _onMiddleCtrl.text.trim(),
+      onRightClickCommand: _onRightCtrl.text.trim(),
+      onScrollUpCommand: _onScrollUpCtrl.text.trim(),
+      onScrollDownCommand: _onScrollDownCtrl.text.trim(),
+      accentRgb: _accentRgb,
+      showIcon: _showIcon,
+      hideWhenEmpty: _hideWhenEmpty,
+    );
+    kitCustomBarModules.register(def);
+    widget.save((s) {
+      final updated = s.withCustomBarModule(def.toJson());
+      final zones = updated.zones;
+      return zones.contains(id)
+          ? updated
+          : updated.copyWith(zones: zones.inserted(2, id, 0));
+    });
+    setState(() {
+      _editing = false;
+      _editingId = null;
+    });
+  }
+
+  void _deleteModule(String id) {
+    kitCustomBarModules.remove(id);
+    widget.save((s) {
+      final updated = s.withoutCustomBarModule(id);
+      return updated.explicitZones != null
+          ? updated.copyWith(zones: updated.explicitZones!.without(id))
+          : updated;
+    });
+    if (_editingId == id) {
+      setState(() {
+        _editing = false;
+        _editingId = null;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final defs = _defs;
+    return KitSettingsSection(
+      title: context.tr('Custom Bar Modules'),
+      note: context.tr(
+        'Run custom shell scripts or Waybar JSON commands as live menu bar pills (`custom.*`).',
+      ),
+      trailing: KitSettingsButton(
+        label: _editing
+            ? context.tr('Cancel')
+            : context.tr('+ Add Custom Module'),
+        onTap: () => _editing
+            ? setState(() {
+                _editing = false;
+                _editingId = null;
+              })
+            : _openCreate(),
+      ),
+      children: <Widget>[
+        if (defs.isEmpty && !_editing)
+          KitSettingsRow(
+            label: context.tr('No custom bar modules yet'),
+            note: context.tr(
+              'Tap “+ Add Custom Module” to create a plain-text or Waybar JSON script pill.',
+            ),
+            trailing: const SizedBox.shrink(),
+          ),
+        for (final def in defs)
+          KitSettingsRow(
+            leading: Icon(
+              _iconForPartName(def.iconName),
+              size: 16,
+              color: def.accentRgb != null
+                  ? Color(0xff000000 | def.accentRgb!)
+                  : theme.colors.textSecondary,
+            ),
+            label: def.label,
+            note:
+                '${def.id} · ${def.format == KitCustomModuleFormat.waybarJson ? 'Waybar JSON' : context.tr('Plain text')}${def.command.isNotEmpty ? ' · ${def.command}' : ''}',
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                KitSettingsButton(
+                  label: context.tr('Edit'),
+                  onTap: () => _openEdit(def),
+                ),
+                const SizedBox(width: 6),
+                KitSettingsButton(
+                  label: context.tr('Remove'),
+                  danger: true,
+                  onTap: () => _deleteModule(def.id),
+                ),
+              ],
+            ),
+          ),
+        if (_editing)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        context.tr('Output format'),
+                        style: KitSettingsType.rowLabel(context),
+                      ),
+                    ),
+                    KitSegmentedControl<KitCustomModuleFormat>(
+                      value: _format,
+                      options: <KitSegmentOption<KitCustomModuleFormat>>[
+                        KitSegmentOption<KitCustomModuleFormat>(
+                          value: KitCustomModuleFormat.plain,
+                          label: context.tr('Plain text'),
+                        ),
+                        const KitSegmentOption<KitCustomModuleFormat>(
+                          value: KitCustomModuleFormat.waybarJson,
+                          label: 'Waybar JSON',
+                        ),
+                      ],
+                      onChanged: (v) => setState(() => _format = v),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                KitSettingsTextField(
+                  controller: _labelCtrl,
+                  hint: context.tr('Module label'),
+                  autofocus: false,
+                  maxLength: 32,
+                  onSubmitted: _saveModule,
+                ),
+                const SizedBox(height: 8),
+                KitSettingsTextField(
+                  controller: _commandCtrl,
+                  hint: _format == KitCustomModuleFormat.waybarJson
+                      ? context.tr(
+                          'Waybar JSON command (outputs {"text": ...})',
+                        )
+                      : context.tr('Shell command (e.g. uname -r)'),
+                  autofocus: false,
+                  maxLength: 200,
+                  onSubmitted: _saveModule,
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: KitSettingsTextField(
+                        controller: _prefixCtrl,
+                        hint: context.tr('Prefix (optional)'),
+                        autofocus: false,
+                        maxLength: 24,
+                        onSubmitted: _saveModule,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: KitSettingsTextField(
+                        controller: _suffixCtrl,
+                        hint: context.tr('Suffix (optional)'),
+                        autofocus: false,
+                        maxLength: 24,
+                        onSubmitted: _saveModule,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        context.tr('Refresh interval (seconds)'),
+                        style: KitSettingsType.rowLabel(context),
+                      ),
+                    ),
+                    KitSettingsStepper(
+                      value: _intervalSeconds,
+                      min: 0,
+                      max: 3600,
+                      onChanged: (v) => setState(() => _intervalSeconds = v),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        context.tr('Show icon'),
+                        style: KitSettingsType.rowLabel(context),
+                      ),
+                    ),
+                    KitSwitch(
+                      value: _showIcon,
+                      onChanged: (v) => setState(() => _showIcon = v),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        context.tr('Hide when output is empty'),
+                        style: KitSettingsType.rowLabel(context),
+                      ),
+                    ),
+                    KitSwitch(
+                      value: _hideWhenEmpty,
+                      onChanged: (v) => setState(() => _hideWhenEmpty = v),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                KitSettingsTextField(
+                  controller: _onClickCtrl,
+                  hint: context.tr('On click command (optional)'),
+                  autofocus: false,
+                  maxLength: 160,
+                  onSubmitted: _saveModule,
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: KitSettingsTextField(
+                        controller: _onMiddleCtrl,
+                        hint: context.tr('Middle-click command'),
+                        autofocus: false,
+                        maxLength: 160,
+                        onSubmitted: _saveModule,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: KitSettingsTextField(
+                        controller: _onRightCtrl,
+                        hint: context.tr('Right-click command'),
+                        autofocus: false,
+                        maxLength: 160,
+                        onSubmitted: _saveModule,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: KitSettingsTextField(
+                        controller: _onScrollUpCtrl,
+                        hint: context.tr('Scroll up command'),
+                        autofocus: false,
+                        maxLength: 160,
+                        onSubmitted: _saveModule,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: KitSettingsTextField(
+                        controller: _onScrollDownCtrl,
+                        hint: context.tr('Scroll down command'),
+                        autofocus: false,
+                        maxLength: 160,
+                        onSubmitted: _saveModule,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final (name, label, icon) in _iconChoices)
+                      KitSettingsChip(
+                        label: context.tr(label),
+                        icon: icon,
+                        selected: _iconName == name,
+                        onTap: () => setState(() => _iconName = name),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: <Widget>[
+                    Text(
+                      context.tr('Accent colour'),
+                      style: KitSettingsType.caption(context),
+                    ),
+                    for (final rgb in _accentChoices)
+                      KitSettingsSwatch(
+                        color: rgb == null
+                            ? KitStyle.of(context).accent(theme)
+                            : Color(0xff000000 | rgb),
+                        selected: _accentRgb == rgb,
+                        onTap: () => setState(() => _accentRgb = rgb),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: <Widget>[
+                    KitSettingsButton(
+                      label: context.tr('Cancel'),
+                      onTap: () => setState(() {
+                        _editing = false;
+                        _editingId = null;
+                      }),
+                    ),
+                    const SizedBox(width: 8),
+                    KitSettingsButton(
+                      label: context.tr('Save'),
+                      primary: true,
+                      onTap: _saveModule,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }

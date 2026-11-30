@@ -1,58 +1,47 @@
-# Denial shell plugins
+# Denial Shell Plugins
 
-A macOS-style dock and menu bar for [Denial](https://github.com/denialwm/denial).
-This repository is a source container. Each plugin is its own Dart package, and
-installing one does not enable the other.
+Modular desktop shell plugins for [Denial](https://github.com/denialwm/denial), providing a macOS-inspired Menu Bar, Dynamic Island, Control Centre, Notification Centre & Widgets, Command Palette, Workspace Overview, and a wave-magnified Dock.
 
-**These are casual, vibe-coded toys.** They are not official Denial plugins and
-come with no support or stability promise.
+Each plugin is an independent Dart package backed by a shared UI/look kit, so you can install either plugin alone or run both together as one cohesive desktop shell.
 
 | Package | Path | Purpose |
 | --- | --- | --- |
-| `denial_dock` | [`plugins/denial_dock`](plugins/denial_dock) | Dock with wave magnification, window previews, folder stacks, drag reorder and smart auto-hide. |
-| `denial_topbar` | [`plugins/denial_topbar`](plugins/denial_topbar) | Menu bar with a Dynamic Island, control centre, notification centre, workspaces and tray. |
-| `denial_shell_kit` | [`packages/denial_shell_kit`](packages/denial_shell_kit) | Library both plugins draw with: the look, the motion clock, popup layers and panel placement. Not a plugin; it comes along as a dependency. |
+| `denial_topbar` | [`plugins/denial_topbar`](plugins/denial_topbar) | Configurable Menu Bar (all four edges, floating/attached), Dynamic Island with live activities, modular Liquid Glass Control Centre with two-column gallery, Notification Centre & interactive Widgets, Command Palette, and Workspace Overview. |
+| `denial_dock` | [`plugins/denial_dock`](plugins/denial_dock) | Floating Dock with smootherstep wave magnification, window previews & stack switcher, minimized window live thumbnails, pinned/running/recents slots, folder stacks (Fan/Grid/List with thumbnails), file pins, and smart auto-hide. |
+| `denial_shell_kit` | [`packages/denial_shell_kit`](packages/denial_shell_kit) | Shared kit: 5 surface material modes (Follow System, Liquid Glass, Glass, Blur, Solid), adaptive presets & Look Studio, single-clock motion springs, popup/dialog layer manager, declarative Custom Module Studio, and shared storage. |
 
 `plugins.yaml` lists the installable plugins for Denial's Plugin Manager.
 
-## How the pieces fit
+## Shared Architecture
 
-Both plugins run inside Denial's shell process and share one library, so a
-choice made in one is seen by the other at once.
+Both plugins run inside Denial's shell process and share `denial_shell_kit`, so look, material, scale, and motion changes synchronize live across the entire desktop:
 
-- The **top bar** is the plugin that reserves the native work area; Denial
-  allows one plugin to reserve one edge. The **dock** deliberately reserves
-  nothing, so the two can be installed in either order and the bar stays in
-  charge of the edge.
-- The **look** (Denial or macOS styling) and the **motion speed** are stored in
-  `~/.config/denial/plugins/denial_shell_kit.json` and shared. Each plugin's own
-  settings stay in its own file: `denial_topbar.json`, `denial_dock.json`.
-- Either plugin works alone. Without the top bar there is no reservation, so a
-  maximised window covers the dock's strip; without the dock the bar is
-  unchanged.
+- **Native work area ownership**: `denial_topbar` provides `ShellWorkArea` on whichever edge it occupies (Denial allows one provider per edge). `denial_dock` intentionally reserves no work area and can avoid the bar's edge automatically (`avoidReservedEdge`).
+- **Shared configuration**: Appearance presets, palette tokens, surface material overrides, Liquid Glass parameters, custom declarative modules, and motion speed live in `~/.config/denial/plugins/denial_shell_kit.json`. Per-plugin layout and feature toggles stay in `denial_topbar.json` and `denial_dock.json`.
+- **Modular presets without lock-in**: Built-in presets apply cohesive geometry, chrome, and palette tokens while leaving every module toggle, slider style, Control Centre layout, and Custom Module Studio building block independently customizable.
 
 ## Install
 
 ```sh
-denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/denial_dock
 denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/denial_topbar
+denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/denial_dock
 denial-plugins apply
 ```
 
-Add either line or both. The top bar reserves the native work area, so turn
-Denial's built-in top bar off before applying it:
-`denial-plugins remove denial_top_bar`. `denial-plugins undo` returns to the
-previous plugin set.
+Because `denial_topbar` provides `ShellWorkArea`, remove Denial's built-in top bar before applying:
 
-Requirements, settings and limitations are in each package's README:
-dock [English](plugins/denial_dock/README.md) ·
-[中文](plugins/denial_dock/README.zh-CN.md), top bar
-[English](plugins/denial_topbar/README.md) ·
-[中文](plugins/denial_topbar/README.zh-CN.md).
+```sh
+denial-plugins remove denial_top_bar
+```
 
-Chinese overview of this repository: [README.zh-CN.md](README.zh-CN.md).
+Use `denial-plugins undo` at any time to revert to your previous plugin selection.
+
+## Documentation
+
+- Top Bar: [English](plugins/denial_topbar/README.md) · [中文](plugins/denial_topbar/README.zh-CN.md)
+- Dock: [English](plugins/denial_dock/README.md) · [中文](plugins/denial_dock/README.zh-CN.md)
+- Overview in Chinese: [README.zh-CN.md](README.zh-CN.md)
 
 ## License
 
-GPL-3.0-or-later. See [LICENSE](LICENSE) and
-[LICENSES/GPL-3.0-only.txt](LICENSES/GPL-3.0-only.txt).
+GPL-3.0-or-later. See [LICENSE](LICENSE) and [LICENSES/GPL-3.0-only.txt](LICENSES/GPL-3.0-only.txt).

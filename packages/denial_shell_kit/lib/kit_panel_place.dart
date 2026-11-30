@@ -26,6 +26,10 @@ enum KitPanelAlign {
   /// At the scene's trailing side, the offset away from it, wherever the
   /// anchor is: a sheet such as the control centre.
   sceneEnd,
+
+  /// Centred horizontally on the scene itself (e.g. a top-edge notch drawer
+  /// such as Ax-Shell dropping straight from the centre notch).
+  sceneCenter,
 }
 
 /// Where a panel goes. Each side is a distance from the same side of the
@@ -108,6 +112,8 @@ KitPanelPlace kitPanelPlace({
         margin,
         sceneWidth - width - alignOffset,
       ),
+      KitPanelAlign.sceneCenter =>
+        ((sceneWidth - width) / 2).clamp(margin, maxLeft).toDouble(),
     };
     left = x;
     if (edge == KitEdge.bottom) {
@@ -116,7 +122,7 @@ KitPanelPlace kitPanelPlace({
     } else {
       top = hostExtent + gap;
     }
-    originX = centre == null
+    originX = align == KitPanelAlign.sceneCenter || centre == null
         ? 0
         : (((centre - x) / width) * 2 - 1).clamp(-1.0, 1.0).toDouble();
     originY = edge == KitEdge.bottom ? 1 : -1;

@@ -6,7 +6,11 @@ part of 'bar_surface.dart';
 /// same things from wherever they stand.
 mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   final GlobalKey _systemKey = GlobalKey();
+  final GlobalKey _workspacesKey = GlobalKey();
+  final GlobalKey _windowTitleKey = GlobalKey();
   final GlobalKey _clockKey = GlobalKey();
+  final GlobalKey _caffeineKey = GlobalKey();
+  final GlobalKey _vitalsKey = GlobalKey();
   final GlobalKey _wifiKey = GlobalKey();
   final GlobalKey _volumeKey = GlobalKey();
   final GlobalKey _clipboardKey = GlobalKey();
@@ -19,6 +23,10 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
 
   ShellServices get _services;
   ShellSurfaceEnvironment get _environment;
+  int get _monitorId;
+
+  _ActiveBarApp? _activeBarApp({required bool watch}) =>
+      _resolveActiveBarApp(ref, _services, _monitorId, watch: watch);
 
   /// The screen edge of the host the parts are drawn in.
   PanelEdge get _side;
@@ -78,9 +86,10 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   }
 
   /// Opens the shell's settings window at one of the bar's pages.
-  void _openBarSettings({int page = 0}) => showKitSettings(
+  void _openBarSettings({int page = 0, String? pageId}) => showKitSettings(
     ref: ref,
-    page: barSettingsPageIds[page.clamp(0, barSettingsPageIds.length - 1)],
+    page: pageId ??
+        barSettingsPageIds[page.clamp(0, barSettingsPageIds.length - 1)],
   );
 
   void _openAbout() {
@@ -140,10 +149,13 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   }
 
   void _openSystemMenu() {
-    final window = ref.read(shellControllerProvider).foregroundWindow;
-    final frontName = window == null
+    final active = _activeBarApp(watch: false);
+    final frontName = active == null
         ? null
-        : _TopBarSurfaceState._appName(ref.read(_services.applications), window);
+        : _TopBarSurfaceState._appNameForId(
+            ref.read(_services.applications),
+            active.appId,
+          );
     showBarMenu(
       ref: ref,
       panelId: 'system',
@@ -158,10 +170,29 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         onAbout: _openAbout,
         onBarSettings: _openBarSettings,
         onForceQuit: _openForceQuit,
-        onForceQuitFront: window == null
+        onForceQuitFront: active == null
             ? null
-            : () => closeApplication(ref, window.appId),
+            : () => closeApplication(ref, active.appId),
         onConfirm: _confirmPower,
+        onCaffeine: () => showCaffeinePopover(
+          ref: ref,
+          anchor: _systemKey,
+          side: _side,
+          barHeight: _bodyHeight,
+          placement: BarPanelAnchor.dropdown,
+        ),
+        onShortcuts: () => showShortcutsPopover(
+          ref: ref,
+          anchor: _systemKey,
+          side: _side,
+          barHeight: _bodyHeight,
+          placement: BarPanelAnchor.dropdown,
+        ),
+        onCommandPalette: () => showCommandPalette(
+          ref: ref,
+          services: _services,
+          monitorId: _environment.output.monitorId,
+        ),
       ),
     );
   }
@@ -183,8 +214,13 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     );
   }
 
-  void _openNotificationCenter(String id, {required bool merged}) {
-    final anchorKey = id == 'notifications' ? _notificationsKey : _clockKey;
+  void _openNotificationCenter(
+    String id, {
+    required bool merged,
+    GlobalKey? anchorOverride,
+  }) {
+    final anchorKey =
+        anchorOverride ?? (id == 'notifications' ? _notificationsKey : _clockKey);
     final dockTaskbarFallback =
         kitBarModeInForce == KitBarMode.hidden &&
         kitSceneRect(anchorKey) == null;
@@ -217,39 +253,337 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     return rect.center.dx >= kitScreenRect(bar).center.dx;
   }
 
-  /// The clock in [ink], opening the notification column.
-  BarClock _clockFor(
+  /// Derives effective [BarSettings] for [BarWorkspaces] from per-part options.
+  BarSettings _workspaceSettings(
+    BarSettings settings,
+    Map<String, Object?> options,
+  ) {
+    if (options.isEmpty) return settings;
+    final styleOpt = options['style'];
+    final indicatorStyle = styleOpt is String && styleOpt != 'inherit'
+        ? WorkspaceLabelStyle.parse(
+            styleOpt,
+            fallback: settings.workspaceIndicatorStyle,
+          )
+        : null;
+    return settings.copyWith(
+      workspaceIndicatorStyle: indicatorStyle,
+      workspaceShowEmpty: options['showEmpty'] is bool
+          ? options['showEmpty'] as bool
+          : null,
+      workspaceShowWindowDots: options['showWindowDots'] is bool
+          ? options['showWindowDots'] as bool
+          : null,
+      workspaceScroll: options['scrollSwitch'] is bool
+          ? options['scrollSwitch'] as bool
+          : null,
+    );
+  }
+
+  /// Resolves formatted clock text & flags from `KitPartContext.options`
+  /// layered over [BarSettings].
+  ({String time, String date, bool showDate, bool needsSeconds}) _clockParts(
     BuildContext context, {
     required BarSettings settings,
-    required Color ink,
     required DateTime now,
-    required double crossExtent,
-  }) => BarClock(
-    key: _clockKey,
-    time: _services.strings(context).time(now),
-    date: _dateLabel(context, settings, now),
-    showDate: settings.showClockDate,
-    vertical: !_horizontal,
-    crossExtent: crossExtent,
-    ink: ink,
-    open: _openPanelId == 'clock',
-    onTap: () => _openClock(settings),
-  );
+    Map<String, Object?> options = const <String, Object?>{},
+  }) {
+    final format24h = options['format24h'] is bool
+        ? options['format24h'] as bool
+        : settings.clockFormat24h;
+    final showSeconds = options['showSeconds'] is bool
+        ? options['showSeconds'] as bool
+        : settings.clockShowSeconds;
+    final showWeekday = options['showWeekday'] is bool
+        ? options['showWeekday'] as bool
+        : settings.clockShowWeekday;
+    final showDate = options['showDate'] is bool
+        ? options['showDate'] as bool
+        : settings.clockShowDate;
+    final rawCustom = options['customFormat'];
+    final customFormat = rawCustom is String
+        ? rawCustom.trim()
+        : (settings.clockCustomFormat ?? '');
 
-  String _dateLabel(BuildContext context, BarSettings settings, DateTime now) =>
-      clockDateLabel(
-        weekday: settings.clockWeekday
-            ? localizedWeekday(context.l10n, now.weekday)
-            : '',
-        month: localizedMonth(context.l10n, now.month),
-        day: now.day,
-        monthNumber: now.month,
-      ).trim();
+    if (customFormat.isNotEmpty) {
+      return (
+        time: _formatCustomClock(context, now, customFormat),
+        date: '',
+        showDate: false,
+        needsSeconds: _customFormatNeedsSeconds(customFormat),
+      );
+    }
+
+    final mm = now.minute.toString().padLeft(2, '0');
+    final ss = now.second.toString().padLeft(2, '0');
+    final String time;
+    if (format24h) {
+      final hh = now.hour.toString().padLeft(2, '0');
+      time = showSeconds ? '$hh:$mm:$ss' : '$hh:$mm';
+    } else {
+      final h12 = now.hour % 12 == 0 ? 12 : now.hour % 12;
+      final period = now.hour < 12 ? 'AM' : 'PM';
+      time = showSeconds ? '$h12:$mm:$ss $period' : '$h12:$mm $period';
+    }
+    final date = _dateLabel(
+      context,
+      settings,
+      now,
+      showWeekday: showWeekday,
+    );
+    return (
+      time: time,
+      date: date,
+      showDate: showDate,
+      needsSeconds: showSeconds,
+    );
+  }
+
+  static bool _customFormatNeedsSeconds(String pattern) {
+    var i = 0;
+    var inQuotes = false;
+    while (i < pattern.length) {
+      final ch = pattern[i];
+      if (ch == '\'') {
+        inQuotes = !inQuotes;
+      } else if (!inQuotes && ch == 's') {
+        return true;
+      }
+      i++;
+    }
+    return false;
+  }
+
+  static String _formatCustomClock(
+    BuildContext context,
+    DateTime now,
+    String pattern,
+  ) {
+    final l10n = context.l10n;
+    final fullWeekday = localizedWeekday(l10n, now.weekday);
+    final shortWeekday = abbreviateWeekday(fullWeekday);
+    final fullMonth = localizedMonth(l10n, now.month);
+    final shortMonth = abbreviateMonth(fullMonth, now.month);
+    final h12 = now.hour % 12 == 0 ? 12 : now.hour % 12;
+    final out = StringBuffer();
+    var i = 0;
+    var inQuotes = false;
+    while (i < pattern.length) {
+      final ch = pattern[i];
+      if (ch == '\'') {
+        if (i + 1 < pattern.length && pattern[i + 1] == '\'') {
+          out.write('\'');
+          i += 2;
+          continue;
+        }
+        inQuotes = !inQuotes;
+        i++;
+        continue;
+      }
+      if (inQuotes) {
+        out.write(ch);
+        i++;
+        continue;
+      }
+      var end = i + 1;
+      while (end < pattern.length && pattern[end] == ch) {
+        end++;
+      }
+      final run = end - i;
+      switch (ch) {
+        case 'y':
+          out.write(
+            run == 2
+                ? (now.year % 100).toString().padLeft(2, '0')
+                : now.year.toString().padLeft(4, '0'),
+          );
+        case 'M':
+          out.write(switch (run) {
+            1 => '${now.month}',
+            2 => now.month.toString().padLeft(2, '0'),
+            3 => shortMonth,
+            _ => fullMonth,
+          });
+        case 'd':
+          out.write(
+            run == 1 ? '${now.day}' : now.day.toString().padLeft(2, '0'),
+          );
+        case 'E':
+          out.write(run >= 4 ? fullWeekday : shortWeekday);
+        case 'H':
+          out.write(
+            run == 1 ? '${now.hour}' : now.hour.toString().padLeft(2, '0'),
+          );
+        case 'h':
+          out.write(run == 1 ? '$h12' : h12.toString().padLeft(2, '0'));
+        case 'm':
+          out.write(
+            run == 1 ? '${now.minute}' : now.minute.toString().padLeft(2, '0'),
+          );
+        case 's':
+          out.write(
+            run == 1 ? '${now.second}' : now.second.toString().padLeft(2, '0'),
+          );
+        case 'a':
+          out.write(now.hour < 12 ? 'AM' : 'PM');
+        default:
+          out.write(pattern.substring(i, end));
+      }
+      i = end;
+    }
+    return out.toString();
+  }
+
+  String _dateLabel(
+    BuildContext context,
+    BarSettings settings,
+    DateTime now, {
+    bool? showWeekday,
+  }) => clockDateLabel(
+    weekday: (showWeekday ?? settings.clockShowWeekday)
+        ? localizedWeekday(context.l10n, now.weekday)
+        : '',
+    month: localizedMonth(context.l10n, now.month),
+    day: now.day,
+    monthNumber: now.month,
+  ).trim();
 
   void _openClock(BarSettings settings) => _openNotificationCenter(
     'clock',
     merged: settings.mergedNotificationCenter,
   );
+
+  /// Derives effective [BarSettings] for tray & status clusters from per-part options.
+  BarSettings _statusSettings(
+    BarSettings settings,
+    Map<String, Object?> options,
+  ) {
+    if (options.isEmpty) return settings;
+    final foldRaw = options['trayFold'];
+    return settings.copyWith(
+      trayColour: options['colour'] is bool
+          ? options['colour'] as bool
+          : null,
+      collapseItems: options['collapse'] is bool
+          ? options['collapse'] as bool
+          : null,
+      trayFold: foldRaw is String
+          ? BarTrayFold.parse(foldRaw, fallback: settings.trayFoldInForce)
+          : null,
+      trayShowDivider: options['showDivider'] is bool
+          ? options['showDivider'] as bool
+          : null,
+      trayHighlightHidden: options['highlightHidden'] is bool
+          ? options['highlightHidden'] as bool
+          : null,
+    );
+  }
+
+  GlobalKey _trayAnchorFor(GlobalKey key) =>
+      kitSceneRect(key) != null ? key : _trayKey;
+
+  void _openWifi([GlobalKey? anchor]) => _openPanel(
+    'wifi',
+    anchor ?? _trayAnchorFor(_wifiKey),
+    (_, close) => WifiPopover(
+      onSettings: () => _openSettingsApp(close),
+      onJoin: (network) {
+        close();
+        _openWifiJoin(network);
+      },
+    ),
+    width: popoverWidth,
+    placement: BarPanelAnchor.centred,
+  );
+
+  void _openBluetooth([GlobalKey? anchor]) => _openPanel(
+    'bluetooth',
+    anchor ?? _trayAnchorFor(_bluetoothKey),
+    (_, close) => BluetoothPopover(onSettings: () => _openSettingsApp(close)),
+    width: popoverWidth,
+    placement: BarPanelAnchor.centred,
+  );
+
+  void _openVolume([GlobalKey? anchor]) => _openPanel(
+    'volume',
+    anchor ?? _trayAnchorFor(_volumeKey),
+    (_, close) => SoundPopover(
+      services: _services,
+      onSettings: () => _openSettingsApp(close),
+    ),
+    width: popoverWidth,
+    placement: BarPanelAnchor.centred,
+  );
+
+  void _openBattery([GlobalKey? anchor]) => _openPanel(
+    'battery',
+    anchor ?? _trayAnchorFor(_batteryKey),
+    (_, close) => BatteryPopover(
+      services: _services,
+      onSettings: () => _openSettingsApp(close),
+    ),
+    width: popoverWidth,
+    placement: BarPanelAnchor.centred,
+  );
+
+  void _openClipboard([GlobalKey? anchor]) => _openPanel(
+    'clipboard',
+    anchor ?? _trayAnchorFor(_clipboardKey),
+    (_, close) => ClipboardPopover(onClose: close),
+    width: popoverWidth,
+    placement: BarPanelAnchor.centred,
+  );
+
+  void _activateCollapsedStatus(String statusKey, BarSettings settings) {
+    switch (statusKey) {
+      case 'status.wifi':
+        _openWifi(_trayKey);
+      case 'status.bluetooth':
+        _openBluetooth(_trayKey);
+      case 'status.volume':
+        _openVolume(_trayKey);
+      case 'status.battery':
+        _openBattery(_trayKey);
+      case 'status.clipboard':
+        _openClipboard(_trayKey);
+      case 'status.notifications':
+        _openNotificationCenter(
+          'notifications',
+          merged: false,
+          anchorOverride: _trayKey,
+        );
+      case 'status.caffeine':
+        showCaffeinePopover(
+          ref: ref,
+          anchor: _trayKey,
+          side: _side,
+          barHeight: _bodyHeight,
+        );
+      case 'status.vitals':
+        showSystemVitalsPopover(
+          ref: ref,
+          anchor: _trayKey,
+          services: _services,
+          side: _side,
+          barHeight: _bodyHeight,
+          onOpenSettings: () {
+            closeKitPanel();
+            _openBarSettings(pageId: 'bar.items');
+          },
+        );
+      case 'status.search':
+        KitRequests.triggerSearch(
+          fallback: _services.toggleLauncher,
+          monitorId: _environment.output.monitorId,
+        );
+      case 'status.keyboard':
+        ref.read(denialBridgeProvider).nextKeyboardLayout();
+      case 'status.settings':
+        _openBarSettings();
+      default:
+        _openBarSettings(pageId: 'bar.items');
+    }
+  }
 
   /// The status items in [ink], each opening its own panel.
   BarStatusCluster _statusFor({
@@ -275,36 +609,53 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       controlCenterKey: _controlCenterKey,
       settingsKey: _settingsKey,
       trayKey: _trayKey,
-      onTraySettings: () => _openBarSettings(page: 4),
+      onTraySettings: () => _openBarSettings(pageId: 'bar.items'),
       onTray: () {
         final trayIds = ref.read(_services.trayItemIds);
         trayNames.resolve(trayIds);
-        final count = partitionTrayIds(
-          trayIds,
-          settings: settings,
-          resolveKey: (id) => trayNames.of(id).key,
+        final poolKeys = <String>[
+          for (final id in trayIds) trayNames.of(id).key,
+          if (settings.trayCollapseBuiltinStatus)
+            for (final id in settings.statusOrder)
+              if (id != 'tray' &&
+                  id != 'controlcenter' &&
+                  !isTrayNonCollapsibleKey('status.$id'))
+                'status.$id',
+        ];
+        final part = settings.partitionTrayItems(
+          poolKeys,
           usageCounts: trayUsage.counts,
-        ).folded.length;
-        final capsule = settings.trayFoldInForce == BarTrayFold.floatingBar;
+        );
+        final count = part.hidden.length + part.alwaysHidden.length;
+        final fold = settings.trayFoldInForce;
+        final capsule = fold == BarTrayFold.floatingBar;
+        final drawer = fold == BarTrayFold.labeledDrawer;
         final density = KitStyle.of(context).density.clamp(0.75, 1.35);
-        final width = count == 0
-            ? 196.0
+        final tileSize = 34.0 * density.clamp(0.85, 1.2);
+        final cols = count.clamp(1, 4);
+        final width = drawer
+            ? (340.0 * density).clamp(280.0, 460.0)
             : capsule
-            ? math.min(
-                640.0,
-                math.max(
-                  52.0,
-                  count * 28.0 +
-                      math.max(0, count - 1) * 4.0 * density +
-                      22.0 * density,
-                ),
-              )
-            // Six to a row: thirty-pixel cells, the gaps between them and
-            // the padding either side, all of which follow the density.
-            : math.min(count, 6) * 30.0 +
-                  (math.min(count, 6) - 1) * 6.0 * density +
-                  16.0 * density +
-                  2.0;
+            ? (count == 0
+                  ? 220.0
+                  : math.min(
+                      680.0,
+                      math.max(
+                        156.0,
+                        count * 30.0 * density +
+                            math.max(0, count - 1) * 4.0 * density +
+                            76.0 * density,
+                      ),
+                    ))
+            : count == 0
+            ? 196.0
+            : math.max(
+                156.0,
+                cols * tileSize +
+                    math.max(0, cols - 1) * 6.0 * density +
+                    16.0 * density +
+                    4.0,
+              );
         _openPanel(
           'tray',
           _trayKey,
@@ -312,88 +663,55 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             services: _services,
             settings: settings,
             onClose: close,
+            onActivateStatus: (statusKey) =>
+                _activateCollapsedStatus(statusKey, settings),
+            onOpenSettings: () => _openBarSettings(pageId: 'bar.items'),
           ),
           width: width,
           radius: capsule ? 22 : null,
           placement: BarPanelAnchor.centred,
         );
       },
-      onWifi: () => _openPanel(
-        'wifi',
-        _wifiKey,
-        (_, close) => WifiPopover(
-          onSettings: () => _openSettingsApp(close),
-          onJoin: (network) {
-            close();
-            _openWifiJoin(network);
-          },
-        ),
-        width: popoverWidth,
-        placement: BarPanelAnchor.centred,
-      ),
-      onBluetooth: () => _openPanel(
-        'bluetooth',
-        _bluetoothKey,
-        (_, close) =>
-            BluetoothPopover(onSettings: () => _openSettingsApp(close)),
-        width: popoverWidth,
-        placement: BarPanelAnchor.centred,
-      ),
-      onVolume: () => _openPanel(
-        'volume',
-        _volumeKey,
-        (_, close) => SoundPopover(
-          services: _services,
-          onSettings: () => _openSettingsApp(close),
-        ),
-        width: popoverWidth,
-        placement: BarPanelAnchor.centred,
-      ),
-      onBattery: () => _openPanel(
-        'battery',
-        _batteryKey,
-        (_, close) => BatteryPopover(
-          services: _services,
-          onSettings: () => _openSettingsApp(close),
-        ),
-        width: popoverWidth,
-        placement: BarPanelAnchor.centred,
-      ),
+      onWifi: () => _openWifi(_wifiKey),
+      onBluetooth: () => _openBluetooth(_bluetoothKey),
+      onVolume: () => _openVolume(_volumeKey),
+      onBattery: () => _openBattery(_batteryKey),
       onSearch: () => KitRequests.triggerSearch(
         fallback: _services.toggleLauncher,
         monitorId: _environment.output.monitorId,
       ),
       clipboardKey: _clipboardKey,
-      onClipboard: () => _openPanel(
-        'clipboard',
-        _clipboardKey,
-        (_, close) => ClipboardPopover(onClose: close),
-        width: popoverWidth,
-        placement: BarPanelAnchor.centred,
-      ),
+      onClipboard: () => _openClipboard(_clipboardKey),
       onNotifications: () =>
           _openNotificationCenter('notifications', merged: false),
       onControlCenter: () {
         final style = kitStyle.value;
         final archetype = style.archetype;
-        final useCustomShell =
-            archetype != KitShellArchetype.macos &&
-            archetype != KitShellArchetype.denial;
         final panelStyle = style.panelStyle;
+        final isTaskbarDenial =
+            kitBarModeInForce == KitBarMode.hidden &&
+            archetype == KitShellArchetype.denial;
         final floating =
-            !useCustomShell && panelStyle == KitPanelStyle.floating;
+            !isTaskbarDenial && archetype.usesFloatingControlCenter(panelStyle);
         final attached = panelStyle == KitPanelStyle.attached;
         _openPanel(
           'controlcenter',
           _controlCenterKey,
           (_, close) => _controlCenterBody(close),
-          width: controlCenterWidthFor(archetype),
+          width: archetype.controlCenterWidth,
           frameless: floating,
-          gap: attached ? 0 : null,
+          gap: archetype.centersControlCenter
+              ? -2
+              : attached
+              ? 0
+              : null,
           // The sheet keeps its place at the screen's trailing side while its
           // item is on that side, and hangs under the item anywhere else.
-          placement: panelStyle == KitPanelStyle.anchored &&
-                  archetype != KitShellArchetype.windows
+          placement: archetype.centersControlCenter
+              ? BarPanelAnchor.sceneCenter
+              : isTaskbarDenial
+              ? BarPanelAnchor.trailing
+              : archetype.anchorsControlCenterAtTrigger(panelStyle)
               ? BarPanelAnchor.centred
               : _nearTrailingSide(_controlCenterKey)
               ? BarPanelAnchor.trailing
@@ -451,6 +769,9 @@ class _HostedBarPartState extends ConsumerState<_HostedBarPart>
   ShellSurfaceEnvironment get _environment => widget.environment;
 
   @override
+  int get _monitorId => widget.part.monitorId ?? _environment.output.monitorId;
+
+  @override
   PanelEdge get _side => switch (widget.part.edge) {
     KitEdge.bottom => PanelEdge.bottom,
     KitEdge.left => PanelEdge.left,
@@ -474,7 +795,7 @@ class _HostedBarPartState extends ConsumerState<_HostedBarPart>
     final cross = _horizontal
         ? math.min(part.crossExtent, BarTokens.height)
         : part.crossExtent;
-    final monitorId = part.monitorId ?? _environment.output.monitorId;
+    final monitorId = _monitorId;
 
     if (id == BarPart.system) {
       return BarSystemMenu(
@@ -490,44 +811,152 @@ class _HostedBarPartState extends ConsumerState<_HostedBarPart>
         services: _services,
         monitorId: monitorId,
         ink: ink,
-        settings: settings,
+        settings: _workspaceSettings(settings, part.options),
         vertical: !_horizontal,
         side: _side,
         barHeight: _bodyHeight,
       );
     }
     if (id == BarPart.clock) {
-      return Consumer(
-        builder: (context, ref, _) {
-          final now = ref.watch(_services.clock).value ?? DateTime.now();
-          if (tile && _horizontal && part.crossExtent >= 34) {
-            return _TileClock(
-              key: _clockKey,
-              time: _services.strings(context).time(now),
-              date: settings.showClockDate
-                  ? _dateLabel(context, settings, now)
-                  : '',
-              ink: ink,
-              height: math.min(part.crossExtent, 44),
-              open: _openPanelId == 'clock',
-              onTap: () => _openClock(settings),
-            );
-          }
-          return _clockFor(
-            context,
-            settings: settings,
-            ink: ink,
-            now: now,
-            crossExtent: cross,
-          );
-        },
+      return _BarClockPart(
+        clockKey: _clockKey,
+        services: _services,
+        settings: settings,
+        options: part.options,
+        ink: ink,
+        vertical: !_horizontal,
+        crossExtent: cross,
+        tile: tile && _horizontal && part.crossExtent >= 34,
+        tileHeight: math.min(part.crossExtent, 44),
+        open: _openPanelId == 'clock',
+        onTap: () => _openClock(settings),
+        resolveParts: (ctx, now) => _clockParts(
+          ctx,
+          settings: settings,
+          now: now,
+          options: part.options,
+        ),
       );
     }
+    if (id == BarPart.privacy) {
+      return BarPrivacyPill(
+        ink: ink,
+        alwaysShow: part.options['alwaysShowDot'] == true,
+        horizontal: _horizontal,
+        crossExtent: cross,
+      );
+    }
+    if (id == BarPart.caffeine) {
+      return BarCaffeinePill(
+        key: _caffeineKey,
+        ink: ink,
+        open: _openPanelId == 'caffeine',
+        horizontal: _horizontal,
+        crossExtent: cross,
+        showCountdown: part.options['showCountdown'] is bool
+            ? part.options['showCountdown'] as bool
+            : true,
+        onTap: () => showCaffeinePopover(
+          ref: ref,
+          anchor: _caffeineKey,
+          side: _side,
+          barHeight: _bodyHeight,
+        ),
+        onToggle: () => unawaited(ref.read(caffeineProvider.notifier).toggle()),
+      );
+    }
+    if (id == BarPart.vitals) {
+      return BarVitalsPill(
+        key: _vitalsKey,
+        services: _services,
+        settings: settings,
+        ink: ink,
+        open: _openPanelId == 'vitals',
+        horizontal: _horizontal,
+        crossExtent: cross,
+        metrics: part.options['metrics'] is List
+            ? (part.options['metrics'] as List).whereType<String>().toList()
+            : null,
+        showIcons: part.options['showIcons'] is bool
+            ? part.options['showIcons'] as bool
+            : null,
+        onTap: () => showSystemVitalsPopover(
+          ref: ref,
+          anchor: _vitalsKey,
+          services: _services,
+          side: _side,
+          barHeight: _bodyHeight,
+          onOpenSettings: () {
+            closeKitPanel();
+            _openBarSettings(pageId: 'bar.items');
+          },
+        ),
+      );
+    }
+    if (id == BarPart.media) {
+      return BarMediaPill(
+        services: _services,
+        ink: ink,
+        horizontal: _horizontal,
+        crossExtent: cross,
+        maxWidth: (part.options['maxWidth'] as num?)?.toDouble() ?? 170,
+        showArtist: part.options['showArtist'] is bool
+            ? part.options['showArtist'] as bool
+            : false,
+        scrollSeek: part.options['scrollSeek'] is bool
+            ? part.options['scrollSeek'] as bool
+            : true,
+      );
+    }
+    if (id == BarPart.clipboard) {
+      return BarClipboardPill(
+        key: _clipboardKey,
+        ink: ink,
+        open: _openPanelId == 'clipboard',
+        horizontal: _horizontal,
+        crossExtent: cross,
+        showCount: part.options['showCount'] is bool
+            ? part.options['showCount'] as bool
+            : true,
+        onTap: () => showClipboardPopover(
+          ref: ref,
+          anchor: _clipboardKey,
+          side: _side,
+          barHeight: _bodyHeight,
+          maxItems: settings.clipboardLimit,
+        ),
+      );
+    }
+    if (BarPart.isCustom(id)) {
+      final def = kitCustomBarModules.byId(id) ??
+          _TopBarSurfaceState._findCustomModule(settings.customBarModules, id);
+      if (def != null) {
+        return CustomBarModulePill(
+          def: def,
+          ink: ink,
+          horizontal: _horizontal,
+          crossExtent: cross,
+        );
+      }
+    }
+    final statusSpacing =
+        id == BarPart.status && part.options['compact'] == true
+        ? 2.0
+        : (id == BarPart.status
+              ? ((part.options['spacing'] as num?)
+                        ?.toDouble()
+                        .clamp(0.0, 16.0) ??
+                    settings.partGap)
+              : settings.partGap);
+    final statusSettings =
+        (id == BarPart.status || id == BarPart.statusItem('tray'))
+        ? _statusSettings(settings, part.options)
+        : settings;
     final status = _statusFor(
-      settings: settings,
+      settings: statusSettings,
       ink: ink,
       crossExtent: cross,
-      spacing: settings.partGap,
+      spacing: statusSpacing,
     );
     if (id == BarPart.status) {
       return status.view(

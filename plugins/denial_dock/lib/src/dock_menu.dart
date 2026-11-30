@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:denial_shell_kit/kit_dock_link.dart';
 import 'package:denial_shell_kit/kit_motion.dart';
 import 'package:denial_shell_kit/kit_springs.dart';
 import 'package:denial_shell_kit/kit_style.dart';
@@ -14,6 +15,7 @@ import 'package:denial_shell_kit/kit_glass.dart';
 import 'package:denial_shell_kit/kit_material.dart';
 
 import 'dock_look_style.dart';
+import 'dock_stack_style.dart' show DockCalloutPath;
 
 /// The corners of a menu of the dock in the look in force.
 BorderRadius dockMenuRadius(BuildContext context) => BorderRadius.circular(
@@ -35,7 +37,7 @@ class DockTail extends StatelessWidget {
   const DockTail({
     required this.tail,
     required this.color,
-    this.length = 6,
+    this.length = 9,
     super.key,
   });
 
@@ -48,11 +50,11 @@ class DockTail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (tail == DockMenuTail.none) return const SizedBox.shrink();
-    final depth = length * 2.1;
+    final span = length * 2.8;
     return CustomPaint(
       size: tail == DockMenuTail.down || tail == DockMenuTail.up
-          ? Size(depth, length)
-          : Size(length, depth),
+          ? Size(span, length)
+          : Size(length, span),
       painter: _MenuTailPainter(color, tail),
     );
   }
@@ -256,9 +258,18 @@ class DockMenuPanel extends StatelessWidget {
     // hairline never crosses the tail's base the way a bottom border did.
     // A look whose menus carry no tail keeps the tail's room, so the panel
     // stands off its anchor, and draws nothing in it.
-    final tailed = dockLookMetrics.menuTail;
-    final outlined = tail != DockMenuTail.none && tailed;
     final style = KitStyle.of(context);
+    final arch = style.archetype;
+    final isTaskbarBar = kitDock.layout?['shape'] == 'bar';
+    // Honor explicit look.flatDockMenu override when set, otherwise fall back
+    // to the archetype tail rule (never in taskbar mode).
+    final explicitFlat = style.look.flatDockMenu;
+    final tailed =
+        !isTaskbarBar &&
+        dockLookMetrics.menuTail &&
+        !style.flatDockMenu &&
+        (explicitFlat != null ? !explicitFlat : arch.dockMenuHasTail);
+    final outlined = tail != DockMenuTail.none && tailed;
     final material = kitMaterialOf(context, KitTier.menu);
     // [radius] arrives in the look's own scale already; a material with
     // corners of its own is scaled here, once.
@@ -278,8 +289,8 @@ class DockMenuPanel extends StatelessWidget {
     final panel = !outlined
         ? GlassCard(
             tier: KitTier.menu,
-            // The card scales its corners itself.
-            radius: own ?? dockLookMetrics.menuRadius,
+            // Honor caller's explicit radius when the material has none.
+            radius: own ?? radius.topLeft.x,
             child: child,
           )
         : KitGlass(
@@ -297,7 +308,7 @@ class DockMenuPanel extends StatelessWidget {
             constraints: BoxConstraints(maxHeight: height),
             child: panel,
           );
-    if (tail == DockMenuTail.none) return sized;
+    if (tail == DockMenuTail.none || isTaskbarBar) return sized;
     final aligned = Align(
       alignment: switch (tail) {
         DockMenuTail.down || DockMenuTail.up => Alignment(tailAlignment * 2 - 1, 0),
@@ -311,21 +322,21 @@ class DockMenuPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           sized,
-          SizedBox(height: 6, child: aligned),
+          SizedBox(height: 9, child: aligned),
         ],
       ),
       DockMenuTail.up => Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(height: 6, child: aligned),
+          SizedBox(height: 9, child: aligned),
           sized,
         ],
       ),
       DockMenuTail.left => Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          SizedBox(width: 6, height: 14, child: aligned),
+          SizedBox(width: 9, height: 26, child: aligned),
           Expanded(child: sized),
         ],
       ),
@@ -333,7 +344,7 @@ class DockMenuPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(child: sized),
-          SizedBox(width: 6, height: 14, child: aligned),
+          SizedBox(width: 9, height: 26, child: aligned),
         ],
       ),
       DockMenuTail.none => sized,
@@ -424,8 +435,8 @@ class _MenuOutlinePainter extends CustomPainter {
   final DockMenuTail tail;
   final double tailAlignment;
 
-  static const double _length = 6;
-  static const double _depth = _length * 2.1;
+  static const double _length = 9;
+  static const double _depth = _length * 2.8;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -440,24 +451,25 @@ class _MenuOutlinePainter extends CustomPainter {
                 .toDouble();
         body = Path()
           ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
-        point = Path()
-          ..moveTo(centre - _depth / 2, rect.bottom - 1)
-          ..lineTo(centre, size.height)
-          ..lineTo(centre + _depth / 2, rect.bottom - 1)
-          ..close();
+        point = DockCalloutPath.smoothTailDown(
+          const Size(_depth, _length + 1),
+        ).shift(Offset(centre - _depth / 2, rect.bottom - 1));
       case DockMenuTail.up:
-        final rect = Rect.fromLTWH(0, _length, size.width, size.height - _length);
+        final rect = Rect.fromLTWH(
+          0,
+          _length,
+          size.width,
+          size.height - _length,
+        );
         final centre =
             (rect.left + radius + (rect.width - radius * 2) * tailAlignment)
                 .clamp(rect.left + radius, rect.right - radius)
                 .toDouble();
         body = Path()
           ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
-        point = Path()
-          ..moveTo(centre - _depth / 2, rect.top + 1)
-          ..lineTo(centre, 0)
-          ..lineTo(centre + _depth / 2, rect.top + 1)
-          ..close();
+        point = DockCalloutPath.smoothTailUp(
+          const Size(_depth, _length + 1),
+        ).shift(Offset(centre - _depth / 2, 0));
       case DockMenuTail.left:
         final rect = Rect.fromLTWH(
           _length,
@@ -467,20 +479,16 @@ class _MenuOutlinePainter extends CustomPainter {
         );
         body = Path()
           ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
-        point = Path()
-          ..moveTo(rect.left + 1, rect.center.dy - _depth / 2)
-          ..lineTo(0, rect.center.dy)
-          ..lineTo(rect.left + 1, rect.center.dy + _depth / 2)
-          ..close();
+        point = DockCalloutPath.smoothTailLeft(
+          const Size(_length + 1, _depth),
+        ).shift(Offset(0, rect.center.dy - _depth / 2));
       case DockMenuTail.right:
         final rect = Rect.fromLTWH(0, 0, size.width - _length, size.height);
         body = Path()
           ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
-        point = Path()
-          ..moveTo(rect.right - 1, rect.center.dy - _depth / 2)
-          ..lineTo(size.width, rect.center.dy)
-          ..lineTo(rect.right - 1, rect.center.dy + _depth / 2)
-          ..close();
+        point = DockCalloutPath.smoothTailRight(
+          const Size(_length + 1, _depth),
+        ).shift(Offset(rect.right - 1, rect.center.dy - _depth / 2));
       case DockMenuTail.none:
         return;
     }
@@ -511,32 +519,15 @@ class _MenuTailPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final path = Path();
-    switch (tail) {
-      case DockMenuTail.down:
-        path
-          ..moveTo(0, 0)
-          ..lineTo(size.width / 2, size.height)
-          ..lineTo(size.width, 0);
-      case DockMenuTail.up:
-        path
-          ..moveTo(0, size.height)
-          ..lineTo(size.width / 2, 0)
-          ..lineTo(size.width, size.height);
-      case DockMenuTail.left:
-        path
-          ..moveTo(0, size.height / 2)
-          ..lineTo(size.width, 0)
-          ..lineTo(size.width, size.height);
-      case DockMenuTail.right:
-        path
-          ..moveTo(size.width, size.height / 2)
-          ..lineTo(0, 0)
-          ..lineTo(0, size.height);
-      case DockMenuTail.none:
-        return;
-    }
-    canvas.drawPath(path..close(), Paint()..color = fill);
+    final path = switch (tail) {
+      DockMenuTail.down => DockCalloutPath.smoothTailDown(size),
+      DockMenuTail.up => DockCalloutPath.smoothTailUp(size),
+      DockMenuTail.left => DockCalloutPath.smoothTailLeft(size),
+      DockMenuTail.right => DockCalloutPath.smoothTailRight(size),
+      DockMenuTail.none => null,
+    };
+    if (path == null) return;
+    canvas.drawPath(path, Paint()..color = fill);
   }
 
   @override
@@ -737,7 +728,9 @@ class DockMenuRow extends StatefulWidget {
   const DockMenuRow({
     required this.label,
     required this.onTap,
+    this.onMiddleTap,
     this.icon,
+    this.leading,
     this.selected = false,
     this.trailing,
     super.key,
@@ -746,8 +739,10 @@ class DockMenuRow extends StatefulWidget {
   /// Drawn ahead of the label when given; the stack's own menu is plain text
   /// the way macOS draws it.
   final IconData? icon;
+  final Widget? leading;
   final String label;
   final VoidCallback onTap;
+  final VoidCallback? onMiddleTap;
   final bool selected;
 
   /// Optional inline action button at the trailing end (e.g. per-window
@@ -783,6 +778,9 @@ class _DockMenuRowState extends State<DockMenuRow> {
           onTapUp: (_) => setState(() => _pressed = false),
           onTapCancel: () => setState(() => _pressed = false),
           onTap: widget.onTap,
+          onTertiaryTapUp: widget.onMiddleTap == null
+              ? null
+              : (_) => widget.onMiddleTap!(),
           child: Container(
             height: dockLookMetrics.menuRowHeight,
             margin: const EdgeInsets.symmetric(horizontal: 6),
@@ -793,7 +791,10 @@ class _DockMenuRowState extends State<DockMenuRow> {
             ),
             child: Row(
               children: [
-                if (widget.icon case final icon?) ...[
+                if (widget.leading case final leading?) ...[
+                  leading,
+                  const SizedBox(width: 10),
+                ] else if (widget.icon case final icon?) ...[
                   Icon(icon, size: 17, color: foreground),
                   const SizedBox(width: 10),
                 ],

@@ -52,6 +52,42 @@ void main() {
     'a plugin that is not running',
   );
 
+  // Extensible settings groups & unknown group IDs.
+  _expect(kitSettingsGroupId('bar.layout') == 'bar', 'prefix extracted');
+  _expect(
+    kitSettingsGroupId('standalone') == 'standalone',
+    'id without dot preserved as group id',
+  );
+  _expect(
+    kitSettingsGroupId('bar.look', groupId: 'shell') == 'shell',
+    'explicit groupId overrides prefix',
+  );
+  _expect(
+    kitSettingsGroupId('custom.page', groupId: 'extensions') == 'extensions',
+    'unknown explicit groupId preserved',
+  );
+
+  final groups = KitSettingsGroupRegistry();
+  _expect(groups.labelFor('bar') == 'Menu Bar', 'built-in bar label');
+  _expect(groups.labelFor('dock') == 'Dock', 'built-in dock label');
+  _expect(groups.labelFor('shell') == 'Shell', 'built-in shell label');
+  _expect(
+    groups.labelFor('mystery_plugin') == 'mystery_plugin',
+    'unknown group id preserved verbatim',
+  );
+  groups.register('launcher', label: 'Launcher', order: 150);
+  _expect(groups.labelFor('launcher') == 'Launcher', 'custom group registered');
+  _expect(groups.orderFor('launcher') == 150, 'custom group order stored');
+  _expect(
+    kitPageIndex(
+          const <String>['bar.items', 'custom.search'],
+          'launcher',
+          groupOf: (id) => id == 'custom.search' ? 'launcher' : 'bar',
+        ) ==
+        1,
+    'kitPageIndex resolves explicit custom groupOf',
+  );
+
   // Registering: new ids are added, known ids are replaced in place.
   final pages = <_Page>[(id: 'a', order: 1), (id: 'b', order: 2)];
   final same = pages[0];
@@ -61,7 +97,11 @@ void main() {
   );
   // Records with equal fields are not identical objects in general, so a
   // rebuilt page counts as a change and takes the old one's place.
-  kitMergePages(pages, <_Page>[(id: 'a', order: 9), (id: 'c', order: 0)], idOf: idOf);
+  kitMergePages(
+    pages,
+    <_Page>[(id: 'a', order: 9), (id: 'c', order: 0)],
+    idOf: idOf,
+  );
   _expect(_ids(pages) == 'a,b,c', 'replaced in place, added at the end');
   _expect(pages[0].order == 9, 'the new page took the place');
   _expect(
@@ -70,11 +110,27 @@ void main() {
   );
 
   // Filtering pages by query against title, group, and keywords.
-  final searchable = <({String id, String title, String group, List<String> kw})>[
-    (id: 'bar.look', title: 'Look Editor', group: 'Shell', kw: ['blur', '外观']),
-    (id: 'bar.items', title: 'Menu Bar Items', group: 'Menu Bar', kw: ['tray', '托盘']),
-    (id: 'dock.layout', title: 'Dock: Layout', group: 'Dock', kw: ['trash', '废纸篓']),
-  ];
+  final searchable =
+      <({String id, String title, String group, List<String> kw})>[
+        (
+          id: 'bar.look',
+          title: 'Look Editor',
+          group: 'Shell',
+          kw: ['blur', '外观'],
+        ),
+        (
+          id: 'bar.items',
+          title: 'Menu Bar Items',
+          group: 'Menu Bar',
+          kw: ['tray', '托盘'],
+        ),
+        (
+          id: 'dock.layout',
+          title: 'Dock: Layout',
+          group: 'Dock',
+          kw: ['trash', '废纸篓'],
+        ),
+      ];
   _expect(
     kitFilterPages(
           searchable,

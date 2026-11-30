@@ -1,25 +1,24 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_shell_kit/detached_run.dart';
+import 'package:denial_shell_kit/kit_custom_modules.dart';
+import 'package:denial_shell_kit/kit_settings_ui.dart';
 import 'package:denial_shell_kit/kit_store.dart';
+import 'package:denial_shell_kit/kit_widgets.dart';
 import 'package:denial_shell_kit/shell_preset.dart';
+import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
-import '../bar_type.dart';
 import '../l10n.dart';
-import 'setting_bits.dart';
 
 enum _Tool { none, naming, importing, exporting, deleting }
 
-/// What can be done with presets beside choosing one: saving the shell as it
-/// stands under a name, writing a preset over with it, bringing one in from
-/// a file or the clipboard, sending one out the same way, and dropping one.
-/// Everything opens in place under the row of buttons, so the settings
-/// window never has a second window over it.
+/// Preset management toolbar embedded directly inside the Presets card.
 class PresetTools extends ConsumerStatefulWidget {
   const PresetTools({
     required this.current,
@@ -28,10 +27,7 @@ class PresetTools extends ConsumerStatefulWidget {
     super.key,
   });
 
-  /// The preset in force.
   final ShellPreset current;
-
-  /// Whether the shell has moved away from it.
   final bool modified;
   final BarSettings settings;
 
@@ -43,8 +39,6 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
   final TextEditingController _name = TextEditingController();
   _Tool _tool = _Tool.none;
   List<File> _files = const <File>[];
-
-  /// What the last action came to, and whether it failed.
   String? _message;
   bool _failed = false;
 
@@ -73,8 +67,7 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
   String _fault(ShellPresetFault fault) => context.tr(switch (fault) {
     ShellPresetFault.notJson =>
       'That is not a preset: the text is not valid JSON.',
-    ShellPresetFault.notPreset =>
-      'That is not a preset of this shell.',
+    ShellPresetFault.notPreset => 'That is not a preset of this shell.',
     ShellPresetFault.newer =>
       'That preset was written by a newer version and cannot be read here.',
   });
@@ -98,11 +91,45 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
     _done(context.tr('“{}” now holds the shell as it stands.', current.label));
   }
 
+  Map<String, Object?> _bundleExtras() {
+    if (kitWidgetRegistry.customDefs.isEmpty) {
+      kitWidgetRegistry.loadCustomJson(
+        kitStore.read()['customWidgets'],
+        notify: false,
+      );
+    }
+    return widget.settings.exportBundle(
+      customWidgets: kitWidgetRegistry.exportCustomJson(),
+    );
+  }
+
   void _import(String Function() read) {
     try {
-      final preset = importShellPreset(read());
-      applyShellPreset(ref, preset, fresh: true);
-      _done(context.tr('Imported “{}”.', preset.label));
+      final (:preset, :extras) = kitPresets.importBundle(read());
+      final validatedBar = BarSettings.defaults
+          .withLayout(preset.bar)
+          .layoutJson();
+      final sound = ShellPreset.fromJson(<String, Object?>{
+        ...preset.toJson(),
+        'bar': validatedBar,
+      }, id: preset.id)!;
+      kitPresets.save(sound);
+      applyShellPreset(ref, sound, fresh: true);
+      if (extras.isNotEmpty) {
+        if (extras.containsKey('customWidgets')) {
+          final customWidgets = BarSettings.bundleCustomWidgets(extras);
+          kitWidgetRegistry.loadCustomJson(customWidgets);
+          kitStore.put('customWidgets', kitWidgetRegistry.exportCustomJson());
+        }
+        unawaited(
+          ref.read(barSettingsProvider.notifier).save((current) {
+            final applied = current.applyBundle(extras);
+            kitCustomBarModules.loadJson(applied.customBarModules);
+            return applied;
+          }),
+        );
+      }
+      _done(context.tr('Imported “{}”.', sound.label));
     } on ShellPresetException catch (error) {
       _done(_fault(error.fault), failed: true);
     } on FileSystemException {
@@ -129,7 +156,7 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
     final copied = await runDetached(
       'wl-copy',
       const <String>[],
-      input: kitPresets.export(preset),
+      input: kitPresets.exportBundle(preset, extras: _bundleExtras()),
     );
     if (!mounted) return;
     copied.exitCode == 0
@@ -138,7 +165,10 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
   }
 
   void _exportFile() {
-    final file = kitPresets.exportFile(widget.current);
+    final file = kitPresets.exportFile(
+      widget.current,
+      extras: _bundleExtras(),
+    );
     file == null
         ? _done(context.tr('Could not write the file.'), failed: true)
         : _done(context.tr('Written to {}', file.path));
@@ -147,9 +177,6 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
   void _delete() {
     final gone = widget.current;
     kitPresets.remove(gone.id);
-    // The shell stays as it is and keeps the removed name, which no preset
-    // answers to: calling it Denial would have the next switch remember
-    // this arrangement as Denial's own.
     setState(() {});
     _done(context.tr('Deleted “{}”.', gone.label));
   }
@@ -159,11 +186,8 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
     final theme = context.shellTheme;
     final current = widget.current;
     final mine = current.group == ShellPresetGroup.user;
-    final caption = BarType.caption.copyWith(
-      fontSize: 12,
-      height: 1.35,
-      color: theme.colors.textSecondary,
-    );
+    final caption = KitSettingsType.caption(context);
+
     Widget row(List<Widget> children) => Wrap(
       spacing: 6,
       runSpacing: 6,
@@ -176,14 +200,14 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
       _Tool.naming => Row(
         children: <Widget>[
           Expanded(
-            child: NameField(
+            child: KitSettingsTextField(
               controller: _name,
               hint: context.tr('Name of the new preset'),
               onSubmitted: _saveAs,
             ),
           ),
-          const SizedBox(width: 6),
-          SmallButton(
+          const SizedBox(width: 8),
+          KitSettingsButton(
             label: context.tr('Save preset'),
             primary: true,
             onTap: _saveAs,
@@ -194,15 +218,16 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           row(<Widget>[
-            SmallButton(
+            KitSettingsButton(
               label: context.tr('From the clipboard'),
+              icon: Icons.content_paste_rounded,
               onTap: _importClipboard,
             ),
             for (final file in _files)
-              SmallButton(
+              KitSettingsButton(
                 label: file.uri.pathSegments.last,
+                icon: Icons.description_outlined,
                 onTap: () => _import(() {
-                  // A file too big to be a preset is turned away unread.
                   if (file.lengthSync() > ShellPresetFile.longest) {
                     throw const ShellPresetException(
                       ShellPresetFault.notPreset,
@@ -218,21 +243,26 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
               'Preset files are read from {}',
               kitStore.presetsDirectory?.path ?? '—',
             ),
-            style: caption.copyWith(color: theme.colors.textTertiary),
+            style: KitSettingsType.note(context),
           ),
         ],
       ),
       _Tool.exporting => row(<Widget>[
         Text(context.tr('“{}”:', current.label), style: caption),
-        SmallButton(
+        KitSettingsButton(
           label: context.tr('Copy to the clipboard'),
+          icon: Icons.content_copy_rounded,
           onTap: _exportClipboard,
         ),
-        SmallButton(label: context.tr('Write a file'), onTap: _exportFile),
+        KitSettingsButton(
+          label: context.tr('Write a file'),
+          icon: Icons.save_alt_rounded,
+          onTap: _exportFile,
+        ),
       ]),
       _Tool.deleting => row(<Widget>[
         Text(context.tr('Delete “{}”?', current.label), style: caption),
-        SmallButton(
+        KitSettingsButton(
           label: context.tr('Delete preset'),
           danger: true,
           onTap: _delete,
@@ -241,44 +271,48 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
     };
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           row(<Widget>[
-            SmallButton(
+            KitSettingsButton(
               label: context.tr('Save as…'),
+              icon: Icons.add_rounded,
               onTap: () => _open(_Tool.naming),
             ),
             if (widget.modified)
-              SmallButton(
+              KitSettingsButton(
                 label: context.tr('Reset preset'),
+                icon: Icons.restart_alt_rounded,
                 onTap: () {
                   applyShellPreset(ref, current, fresh: true);
                   _done(context.tr('Reset “{}”.', current.label));
                 },
               ),
             if (mine)
-              SmallButton(
+              KitSettingsButton(
                 label: context.tr('Update “{}”', current.label),
                 onTap: widget.modified ? _update : null,
               ),
-            SmallButton(
+            KitSettingsButton(
               label: context.tr('Import…'),
+              icon: Icons.file_download_outlined,
               onTap: () => _open(_Tool.importing),
             ),
-            SmallButton(
+            KitSettingsButton(
               label: context.tr('Export…'),
+              icon: Icons.file_upload_outlined,
               onTap: () => _open(_Tool.exporting),
             ),
             if (mine)
-              SmallButton(
+              KitSettingsButton(
                 label: context.tr('Delete…'),
                 danger: true,
                 onTap: () => _open(_Tool.deleting),
               ),
           ]),
-          if (detail != null) ...<Widget>[const SizedBox(height: 8), detail],
+          if (detail != null) ...<Widget>[const SizedBox(height: 10), detail],
           if (_message != null) ...<Widget>[
             const SizedBox(height: 8),
             Text(

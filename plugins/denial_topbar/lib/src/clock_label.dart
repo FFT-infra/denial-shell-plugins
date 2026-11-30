@@ -1,6 +1,6 @@
 /// The clock's date text.
 ///
-/// shell27 `clockText` draws `ddd d MMM` — an abbreviated weekday, the day,
+/// `clockText` draws `ddd d MMM` — an abbreviated weekday, the day,
 /// then an abbreviated month — because the strip is narrow and macOS keeps the
 /// same order. Denial's localization returns full names (`星期一`, `十一月`),
 /// so they are abbreviated here rather than dropped: Chinese keeps the
@@ -33,7 +33,7 @@ String abbreviateMonth(String month, int monthNumber) {
 ///
 /// A month written with a `月` suffix belongs to a language that puts the month
 /// first and adds 日 after the day, so that shape is kept whole; anything else
-/// follows shell27's `ddd d MMM`.
+/// follows `ddd d MMM`.
 String clockDateLabel({
   required String weekday,
   required String month,

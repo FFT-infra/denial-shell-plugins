@@ -28,6 +28,93 @@ class OvRect {
   String toString() => 'OvRect($left, $top, $width, $height)';
 }
 
+/// Which edge the host bar sits on, in pure-Dart terms.
+enum OverviewBarEdge {
+  top,
+  bottom,
+  left,
+  right;
+
+  bool get isVertical => this == left || this == right;
+}
+
+/// Pure-Dart card size preset mirroring `BarOverviewCardSize`.
+enum OverviewCardSizePreset { compact, standard, large }
+
+/// Computes `(minCard, maxCard)` bounds for an overview card preset combined
+/// with the user's [baseWidth] slider.
+({double minCard, double maxCard}) overviewCardBounds({
+  required OverviewCardSizePreset preset,
+  double baseWidth = 300,
+}) {
+  final clampedBase = baseWidth.clamp(200.0, 420.0).toDouble();
+  return switch (preset) {
+    OverviewCardSizePreset.compact => (
+      minCard: 140.0,
+      maxCard: (clampedBase * 0.78).clamp(150.0, 260.0).toDouble(),
+    ),
+    OverviewCardSizePreset.standard => (
+      minCard: 190.0,
+      maxCard: clampedBase.clamp(190.0, 420.0).toDouble(),
+    ),
+    OverviewCardSizePreset.large => (
+      minCard: 230.0,
+      maxCard: (clampedBase * 1.25).clamp(260.0, 480.0).toDouble(),
+    ),
+  };
+}
+
+/// Computes available `(maxWidth, maxHeight)` for the overview popup in the
+/// output's shell-unit coordinate space, matching `kitPanelPlace` for all four
+/// screen edges (including upward-growing panels on the lower half of a
+/// vertical bar).
+({double maxWidth, double maxHeight}) overviewAvailableBounds({
+  required double sceneWidth,
+  required double sceneHeight,
+  required OverviewBarEdge edge,
+  required double barExtent,
+  double? anchorTop,
+  double? anchorBottom,
+  double gap = 6,
+  double margin = 6,
+  double sideLift = 4,
+}) {
+  final safeW = math.max(80.0, sceneWidth);
+  final safeH = math.max(80.0, sceneHeight);
+  if (edge.isVertical) {
+    final maxWidth = (safeW - barExtent - gap - margin - 12)
+        .clamp(80.0, math.max(80.0, safeW - 16))
+        .toDouble();
+    final low =
+        anchorTop != null &&
+        anchorBottom != null &&
+        (anchorTop + anchorBottom) / 2 > safeH / 2;
+    final double availableH;
+    if (low) {
+      final bottom = math.max(margin, safeH - anchorBottom - sideLift);
+      availableH = safeH - bottom - margin - 14;
+    } else {
+      final top = math.max(margin, (anchorTop ?? margin) - sideLift);
+      availableH = safeH - top - margin - 14;
+    }
+    final maxHeight = math
+        .min(safeH * 0.85, availableH)
+        .clamp(80.0, math.max(80.0, safeH - 16))
+        .toDouble();
+    return (maxWidth: maxWidth, maxHeight: maxHeight);
+  }
+
+  final maxWidth = (safeW - margin * 2 - 8)
+      .clamp(80.0, math.max(80.0, safeW - 16))
+      .toDouble();
+  final availableH = safeH - barExtent - gap - margin - 14;
+  final maxHeight = math
+      .min(safeH * 0.80, availableH)
+      .clamp(80.0, math.max(80.0, safeH - 16))
+      .toDouble();
+  return (maxWidth: maxWidth, maxHeight: maxHeight);
+}
+
 /// Where [window] (scene coordinates) goes inside a card of [cardWidth] by
 /// [cardHeight] that stands for [screen]. The window keeps its place and
 /// share of the screen; one that is too small to see keeps [minWidth] by
@@ -41,7 +128,12 @@ OvRect mapWindowToCard({
   double minHeight = 16,
 }) {
   if (screen.width <= 0 || screen.height <= 0) {
-    return OvRect(0, 0, math.min(minWidth, cardWidth), math.min(minHeight, cardHeight));
+    return OvRect(
+      0,
+      0,
+      math.min(minWidth, cardWidth),
+      math.min(minHeight, cardHeight),
+    );
   }
   final sx = cardWidth / screen.width;
   final sy = cardHeight / screen.height;
@@ -136,7 +228,8 @@ class OverviewGrid {
 /// Lays [count] cards of the screen's [aspect] (width over height) into at
 /// most [maxWidth] by [maxHeight]. One row is preferred; more rows come only
 /// when a card would fall under [minCard] wide, and a grid that is still too
-/// tall shrinks its cards rather than being cut off.
+/// tall shrinks its cards rather than being cut off (down to a 40 px floor,
+/// after which callers scroll).
 OverviewGrid overviewGrid({
   required int count,
   required double aspect,
@@ -151,16 +244,18 @@ OverviewGrid overviewGrid({
 }) {
   final n = math.max(1, count);
   final ratio = aspect > 0 ? aspect : 16 / 9;
+  final effectiveMaxCard = math.max(40.0, maxCard);
+  final effectiveMinCard = math.min(minCard, effectiveMaxCard);
   double widthFor(int columns) =>
       (maxWidth - pad * 2 - (columns - 1) * gap) / columns;
 
   var columns = n;
   for (var rows = 1; rows <= n; rows++) {
     columns = (n + rows - 1) ~/ rows;
-    if (widthFor(columns) >= minCard || columns == 1) break;
+    if (widthFor(columns) >= effectiveMinCard || columns == 1) break;
   }
   final rows = (n + columns - 1) ~/ columns;
-  var cardWidth = widthFor(columns).clamp(40.0, maxCard).toDouble();
+  var cardWidth = widthFor(columns).clamp(40.0, effectiveMaxCard).toDouble();
   final room =
       (maxHeight - pad * 2 - footer - (rows - 1) * gap) / rows - labelHeight;
   if (cardWidth / ratio > room) cardWidth = math.max(40.0, room * ratio);
@@ -213,6 +308,46 @@ int? overviewDigitTarget(int digit, int workspaces) =>
 bool overviewLiveSlot(int index, int total, int limit) =>
     limit > 0 && index >= total - limit;
 
+/// Ordered 1-based workspace IDs visible in the indicator strip.
+/// When [showEmpty] is false, only occupied workspaces and [active] are shown.
+List<int> visibleWorkspacesFor(
+  int count,
+  int active,
+  Set<int> occupied, {
+  required bool showEmpty,
+}) {
+  if (count <= 0) return const <int>[];
+  if (showEmpty) {
+    return <int>[for (var i = 1; i <= count; i++) i];
+  }
+  final clampedActive = active.clamp(1, count).toInt();
+  return <int>[
+    for (var i = 1; i <= count; i++)
+      if (i == clampedActive || occupied.contains(i)) i,
+  ];
+}
+
+/// Next workspace ID when scrolling or swiping by [delta], honouring [wrap]
+/// and [reverse]. Returns `null` when clamped at the boundary or invalid.
+int? stepWorkspace({
+  required int active,
+  required int count,
+  required int delta,
+  bool wrap = true,
+  bool reverse = false,
+}) {
+  if (count <= 0 || delta == 0) return null;
+  final dir = reverse ? -delta.sign : delta.sign;
+  var next = active + dir;
+  if (wrap) {
+    if (next < 1) next = count;
+    if (next > count) next = 1;
+  } else {
+    if (next < 1 || next > count) return null;
+  }
+  return next == active ? null : next;
+}
+
 /// The sizes of the indicator strip, along the bar.
 class IndicatorMetrics {
   const IndicatorMetrics.dots()
@@ -221,9 +356,27 @@ class IndicatorMetrics {
       gap = 7,
       uniform = false;
 
+  const IndicatorMetrics.gnome()
+    : dot = 6,
+      active = 22,
+      gap = 7,
+      uniform = false;
+
   const IndicatorMetrics.numbers()
     : dot = 17,
       active = 17,
+      gap = 3,
+      uniform = true;
+
+  const IndicatorMetrics.roman()
+    : dot = 22,
+      active = 22,
+      gap = 2,
+      uniform = true;
+
+  const IndicatorMetrics.kanji()
+    : dot = 19,
+      active = 19,
       gap = 3,
       uniform = true;
 

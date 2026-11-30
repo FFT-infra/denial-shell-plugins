@@ -84,7 +84,13 @@ class IslandLyricSource implements IslandSubline {
         _lines.isNotEmpty &&
         (_playback?.playing ?? false);
     if (runs && _tick == null) {
-      _show();
+      // Defer the initial value update to a microtask so calling follow()
+      // inside build() or addListener() inside initState() never notifies
+      // ValueListenableBuilder synchronously mid-build.
+      final asked = _asked;
+      scheduleMicrotask(() {
+        if (asked == _asked && _line.observed) _show();
+      });
       _tick = Timer.periodic(const Duration(milliseconds: 250), (_) => _show());
     } else if (!runs) {
       _tick?.cancel();

@@ -34,10 +34,10 @@ final ({Float64List along, Float64List across}) _defaultArc = _buildArcTable(
 /// the join as a crease. Apple's corners are superellipse arcs: curvature
 /// grows from zero at the edge and peaks at the corner, which is what makes a
 /// macOS panel look soft rather than stamped. macOS 27's expanded island is
-/// 32 pt of exactly this [S27].
+/// 32 pt continuous rounding.
 ///
 /// The corner is `|x/r|^n + |y/r|^n = 1`, sampled into a path. `n = 3` is
-/// NextKDE `AppearanceTokens.qml`'s `cornerExponent`: 2.0 is a plain circular
+/// Continuous corner exponent: 2.0 produces a plain circular
 /// arc, 2.5-4 is the useful range, and 3 overhangs the arc by 12% along the
 /// diagonal, which is what reads as Apple's fuller corner. Sampling rather than
 /// approximating with a few beziers keeps the curve exact at every radius; 16

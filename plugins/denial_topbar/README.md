@@ -1,53 +1,34 @@
 # Denial Top Bar
 
-A macOS-style menu bar for [Denial](https://github.com/denialwm/denial), with a
-Dynamic Island in the middle.
+A modular, customizable menu bar plugin for [Denial](https://github.com/denialwm/denial), featuring a spring-driven Dynamic Island, floating Liquid Glass Control Centre, interactive Notification Centre & Widgets, Command Palette, Workspace Overview, and visual Custom Module Studio.
 
-**This is a casual, vibe-coded toy.** It is not an official Denial plugin and
-comes with no support or stability promise. It has only run on the machine it
-was written on.
+## Features
 
-## What it does
+- **Menu Bar & Part Composition**:
+  - Supports top, bottom, left, and right edges, attached or floating strip modes, directional arrow-cap or pill segments, per-part styling, and empty-space gestures (overview, command palette, control centre, notifications, dock/tray actions, wheel volume/workspace switching).
+  - Configurable left/center/right zones with system menu, active application title/icon, workspace indicator styles, system vitals (CPU, memory, GPU, temperature, network), keyboard layout switcher, collapsible frequency-aware system tray, privacy indicators (screen recording pill & microphone dot), and clock/calendar.
+- **Dynamic Island**:
+  - Hosts live activities including Now Playing (artwork, equalizer, track controls, local `.lrc` & optional online lyrics, plus optional compact-pill rolling lyrics), volume/brightness HUDs with boundary bounce, charging/battery alerts, notifications, active timers, screen recording duration, and Unity `LauncherEntry` progress.
+  - Supports cursor hover absorption & micro-tilt, idle fade, dual-activity split bubble, horizontal page swipe, and customizable quick actions on the home card.
+- **Control Centre & Two-Column Control Gallery**:
+  - Choose between independent floating Liquid Glass modules or framed/anchored/attached panel layouts, all customizable in Contrast, Slider Reading visibility, and Popover vs. In-Place detail transitions.
+  - Live-editable 4-column grid supporting long-press to edit, magnetic drop slots, corner-drag resizing (`1x1`, `2x1`, `2x2`, `4x1`), interactive detail pages (Wi-Fi networks/passwords, Bluetooth pairing/forget, Display controls, Sound output mixer & per-app volumes, Power profiles, Battery, Night Light, Caffeine, Touchpad), custom command/shortcut tiles, and a side-by-side two-column Control Gallery.
+- **Notification Centre & Widgets Gallery**:
+  - Grouped notifications with inline sender action buttons, Do Not Disturb toggle, and optional search/app filter bar.
+  - Multi-column resizable Widget Grid (`S`, `M`, `L`) including World Clock, Calendar, Weather, Battery, CPU/Memory System Monitor, Now Playing, Pomodoro/Timer, Notes, Calculator, Todo List, and custom command/shortcut/note widgets with a side-by-side two-column Widget Gallery (`Glass` / `Color` style switcher).
+- **Command Palette & Workspace Overview**:
+  - Search applications, open windows, shell actions, math calculations, clipboard history, and shell commands (`>` prefix).
+  - Live multi-workspace window grid overview with configurable card sizes, wallpaper toggle, and workspace renaming.
+- **Settings, Look Presets & Custom Module Studio**:
+  - Resizable settings window with live search, built-in desktop style presets, Look Studio palette/geometry editor, 5 surface material modes, per-preset change memory, and a declarative Custom Module Studio for building reusable bar, control centre, dock, or widget modules.
 
-- **Menu bar.** A system menu, the focused application's name, workspaces,
-  tray, status items and the clock. The bar can be attached to the edge or
-  float.
-- **Dynamic Island.** Now playing, volume and brightness, charging,
-  notifications, screen recording, a timer, and the progress applications
-  publish through the Unity `LauncherEntry` signal. Two activities can show at
-  once; swipe sideways to change which is in front.
-- **Control centre.** Wi-Fi, Bluetooth, focus, appearance, night light, screen
-  recording, brightness, volume and now playing. The controls can be added,
-  removed, reordered and resized. Sleep, Restart, Shut Down and Lock sit in a
-  row at its foot; the three that end the session ask first.
-- **Bluetooth.** The popover scans while it is open, lists nearby devices and
-  pairs one on a tap, asking any passkey or confirmation question in place.
-  Hold or right-click a paired device to forget it.
-- **Notification centre.** One glass slab holding every entry as a flat card,
-  with the sender's own action buttons on the card, grouped by application.
-  Widgets (calendar, world clock, battery, processor) sit below it. Hold or
-  right-click a saved Wi-Fi network to change or forget its password.
-- **Tray.** Each tray item can be shown, hidden behind a chevron, or never
-  shown.
-- **Indicators.** A red stop button while the screen is recorded and an orange
-  dot while an application records from a microphone.
-
-- **Motion.** Every transition the bar draws runs on one clock with a speed
-  setting (0.5× to 2×) in Menu Bar Settings, under Appearance. The system's
-  reduced-motion flag still turns transitions into instant changes; a
-  repeating animation keeps its rhythm at whatever speed is set.
-
-Settings: right-click the bar and choose Menu Bar Settings… They are saved in
-`~/.config/denial/plugins/denial_topbar.json`. The speed and the look's
-choice live in `denial_shell_kit.json` beside it, shared with the dock.
+Settings are stored in `~/.config/denial/plugins/denial_topbar.json`, while shared look, scale, motion speed, and custom modules live in `~/.config/denial/plugins/denial_shell_kit.json`.
 
 ## Requirements
 
-- The Flutter 3.47.5 / Dart 3.13 plugin generation of Denial.
-- The bar provides `ShellWorkArea`, which only one plugin may do. Turn the
-  built-in top bar off first: `denial-plugins remove denial_top_bar`.
-- `pactl` for the microphone indicator and `wl-paste` for the clipboard
-  history. Without them those two features stay empty.
+- Denial Flutter 3.47.5 / Dart 3.13 plugin runtime.
+- `denial_topbar` declares `ShellWorkArea`; remove Denial's built-in bar (`denial-plugins remove denial_top_bar`) before applying.
+- Optional runtime tools for extra tiles/indicators: `pactl` / `pw-dump` (audio streams & microphone indicator), `wl-paste` (clipboard history), `xdg-open` / `gio` (links & files).
 
 ## Install
 
@@ -56,19 +37,14 @@ denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path 
 denial-plugins apply
 ```
 
-## Known limitations
+## Known Limitations
 
-- Switching night light makes the whole interface blink. Night light is a
-  desktop LUT, and Denial restarts its interface when one is loaded or cleared.
-- A notification shows both in the island and as Denial's own banner. The
-  plugin cannot turn the banner off; turn the island's notification activity
-  off instead.
-- There is no application menu after the application's name. Denial does not
-  say which bus connection a window belongs to, so there is no menu to show.
-- No weather, no calendar events, and no battery level for Bluetooth devices.
+- Toggling Night Light triggers a full shell interface reload while Denial applies or clears the display LUT.
+- Native Denial notification banners appear alongside Dynamic Island notification banners unless the island's notification activity toggle is disabled.
+- Application menu bar submenus behind the focused application name depend on future Denial compositor bus metadata.
 
 ## License
 
-GPL-3.0-or-later. The vendored Inter font is under the SIL Open Font License,
-see `assets/Inter-OFL.txt`. The vendored CupertinoIcons glyphs are under the
-MIT license, see `assets/CupertinoIcons-LICENSE.txt`.
+GPL-3.0-or-later. Bundled Inter fonts are licensed under the SIL Open Font License (`assets/Inter-OFL.txt`). Bundled CupertinoIcons glyphs are licensed under the MIT license (`assets/CupertinoIcons-LICENSE.txt`).
+
+[中文说明](README.zh-CN.md)

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:denial_shell_kit/kit_device_usage.dart';
 import 'package:denial_shell_kit/kit_look.dart';
 import 'package:denial_shell_kit/kit_store.dart';
 import 'package:denial_shell_kit/shell_preset.dart';
@@ -9,13 +10,7 @@ void _expect(bool condition, String message) {
   if (!condition) throw StateError(message);
 }
 
-Directory _scratchRoot() {
-  final home = Platform.environment['HOME'];
-  final root = home == null || !home.startsWith('/')
-      ? Directory.current
-      : Directory('$home/Lab/Bridge/tmp');
-  return root.existsSync() ? root : Directory.current;
-}
+Directory _scratchRoot() => Directory.systemTemp;
 
 /// The parts a bar zone or an end of the dock may name.
 bool _part(String id) =>
@@ -273,6 +268,51 @@ void main() {
   } finally {
     directory.deleteSync(recursive: true);
   }
+
+  _expect(
+    KitDeviceUsage.isPlumbingDaemon('wireplumber'),
+    'wireplumber counts as plumbing daemon',
+  );
+  _expect(
+    KitDeviceUsage.isPlumbingDaemon('/usr/bin/pipewire-pulse'),
+    'pipewire-pulse counts as plumbing daemon',
+  );
+  _expect(
+    !KitDeviceUsage.isPlumbingDaemon('obs'),
+    'real apps are not filtered as plumbing daemons',
+  );
+  final parsed = KitDeviceUsage.parsePipeWireDump(
+    jsonEncode(<Map<String, Object?>>[
+      <String, Object?>{
+        'type': 'PipeWire:Interface:Node',
+        'info': <String, Object?>{
+          'state': 'running',
+          'props': <String, Object?>{
+            'media.class': 'Stream/Input/Video',
+            'application.name': 'wireplumber',
+            'application.process.binary': 'wireplumber',
+            'application.process.id': 101,
+          },
+        },
+      },
+      <String, Object?>{
+        'type': 'PipeWire:Interface:Node',
+        'info': <String, Object?>{
+          'state': 'running',
+          'props': <String, Object?>{
+            'media.class': 'Stream/Input/Audio',
+            'application.name': 'OBS',
+            'application.process.binary': 'obs',
+            'application.process.id': 202,
+          },
+        },
+      },
+    ]),
+  );
+  _expect(
+    parsed.length == 1 && parsed.single.name == 'OBS',
+    'parsePipeWireDump ignores wireplumber and preserves OBS',
+  );
 
   stdout.writeln('kit_data_test: ok');
 }

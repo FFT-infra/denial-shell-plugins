@@ -206,6 +206,24 @@ void main() {
   );
   _expect(_near(p.left, math.max(6, 300 - 320 - 8)), 'wider than the scene');
 
+  // sceneCenter ignores the anchor's horizontal position and centres the panel
+  // on the scene itself (e.g. Ax-Shell's top-centre notch drawer).
+  p = kitPanelPlace(
+    sceneWidth: w,
+    sceneHeight: h,
+    edge: KitEdge.top,
+    hostExtent: bar,
+    gap: 0,
+    width: 360,
+    align: KitPanelAlign.sceneCenter,
+    anchorLeft: w - 40,
+    anchorRight: w - 10,
+  );
+  _expect(
+    _near(p.left, (w - 360) / 2) && p.originX == 0 && _near(p.top, bar),
+    'sceneCenter ignores anchor x',
+  );
+
   // A menu hangs from its item, not from the host's edge.
   var m = kitMenuPlace(
     sceneWidth: w,

@@ -8,6 +8,7 @@ import 'kit_look_motion.dart';
 import 'kit_material.dart';
 import 'kit_motion_pace.dart';
 import 'kit_palette.dart';
+import 'kit_panel_style.dart';
 import 'kit_presets.dart';
 import 'kit_store.dart';
 import 'shell_preset.dart';
@@ -23,7 +24,14 @@ export 'kit_look.dart'
 export 'kit_look_motion.dart' show KitLookMotion, KitSpringTuning;
 export 'kit_material.dart' show KitGlassPreset, KitSurfaceMode;
 export 'kit_panel_style.dart'
-    show KitPanelStyle, KitShellArchetype, KitWidgetStyle;
+    show
+        KitDockLauncherIcon,
+        KitNcLayout,
+        KitPanelStyle,
+        KitShellArchetype,
+        KitSliderVariant,
+        KitSwitchVariant,
+        KitWidgetStyle;
 export 'kit_store.dart' show resolveKitScale;
 
 /// One look for the dock and the top bar: where colour, type and corners come
@@ -101,11 +109,33 @@ class KitStyle {
   /// Shell-wide archetype for Control Centre, Notification Centre, and popovers.
   KitShellArchetype get archetype => look.archetype;
 
+  /// Resolved native switch geometry variant.
+  KitSwitchVariant get switchVariant =>
+      look.switchVariant ?? look.archetype.switchVariant;
+
+  /// Resolved native slider geometry variant.
+  KitSliderVariant get sliderVariant =>
+      look.sliderVariant ?? look.archetype.sliderVariant;
+
+  /// Resolved Dock launcher glyph family.
+  KitDockLauncherIcon get dockLauncherIcon =>
+      look.dockLauncherIcon ?? look.archetype.dockLauncherIcon;
+
+  /// Resolved Notification Centre presentation layout.
+  KitNcLayout get ncLayout => look.ncLayout ?? look.archetype.defaultNcLayout;
+
+  /// Whether Dock context menus use flat hairline chrome without bubble tails.
+  bool get flatDockMenu => look.flatDockMenu ?? look.archetype.flatDockMenu;
+
+  /// Whether Control Centre shows the session power row unless overridden by BarSettings.
+  bool get ccShowPowerRow => look.ccShowPowerRow;
+
   /// Active Liquid Glass optical preset (`system`, `clear`, `tinted`, `custom`).
   KitGlassPreset get glassPreset => kitGlassPreset.value;
 
-  /// Active Notification Centre widget card style (`glass` or `color`).
-  KitWidgetStyle get widgetStyle => kitWidgetStyle.value;
+  /// Effective Notification Centre widget card style (`glass` or `color`).
+  KitWidgetStyle get widgetStyle =>
+      kitWidgetStyle.value ?? look.widgetStyleDefault ?? KitWidgetStyle.glass;
 
   /// Whether panels are filled solid, which also leaves nothing to blur.
   bool get opaque => surfaceMode == KitSurfaceMode.solid;
@@ -674,21 +704,45 @@ class KitLooksNotifier extends ValueNotifier<List<KitStyle>> {
   }
 }
 
-class KitSpeedNotifier extends ValueNotifier<double> {
-  KitSpeedNotifier._()
-    : super(KitMotionPace.clampSpeed(kitStore.read()['speed']));
+/// Generic persisted [ValueNotifier] backed by [kitStore] that normalizes
+/// values, skips no-op updates, triggers shell rebuilds, and writes atomically.
+class KitStoredValue<T> extends ValueNotifier<T> {
+  KitStoredValue({
+    required this.storeKey,
+    required T initial,
+    required this.encode,
+    this.normalize,
+    this.equals,
+    this.rebuildShell = true,
+  }) : super(initial);
 
-  /// Sets the speed multiplier and remembers it. A missing value in a file
-  /// written by an older build means normal speed; anything else lands on one
-  /// of [KitMotionPace.speeds].
+  final String storeKey;
+  final Object? Function(T value) encode;
+  final T Function(T value)? normalize;
+  final bool Function(T a, T b)? equals;
+  final bool rebuildShell;
+
   @override
-  set value(double next) {
-    final speed = KitMotionPace.clampSpeed(next);
-    if (speed == super.value) return;
-    super.value = speed;
-    _rebuildEverything();
-    kitStore.put('speed', speed);
+  set value(T next) {
+    final normalized = normalize != null ? normalize!(next) : next;
+    final same = equals != null
+        ? equals!(super.value, normalized)
+        : super.value == normalized;
+    if (same) return;
+    super.value = normalized;
+    if (rebuildShell) _rebuildEverything();
+    kitStore.put(storeKey, encode(normalized));
   }
+}
+
+class KitSpeedNotifier extends KitStoredValue<double> {
+  KitSpeedNotifier._()
+    : super(
+        storeKey: 'speed',
+        initial: KitMotionPace.clampSpeed(kitStore.read()['speed']),
+        normalize: KitMotionPace.clampSpeed,
+        encode: (v) => v,
+      );
 }
 
 /// Whether a material may saturate what is behind it. The colour filter
@@ -696,16 +750,13 @@ class KitSpeedNotifier extends ValueNotifier<double> {
 /// blur alone, for a device that cannot afford the extra work.
 final KitSaturateNotifier kitSaturate = KitSaturateNotifier._();
 
-class KitSaturateNotifier extends ValueNotifier<bool> {
-  KitSaturateNotifier._() : super(kitStore.read()['saturate'] != false);
-
-  @override
-  set value(bool next) {
-    if (next == super.value) return;
-    super.value = next;
-    _rebuildEverything();
-    kitStore.put('saturate', next);
-  }
+class KitSaturateNotifier extends KitStoredValue<bool> {
+  KitSaturateNotifier._()
+    : super(
+        storeKey: 'saturate',
+        initial: kitStore.read()['saturate'] != false,
+        encode: (v) => v,
+      );
 }
 
 /// Whether the dock shows at all. The dock reads it when the shell places
@@ -716,53 +767,39 @@ final KitDockNotifier kitDockEnabled = KitDockNotifier._();
 /// default [KitLook.effectiveSurfaceMode]).
 final KitSurfaceModeNotifier kitSurfaceMode = KitSurfaceModeNotifier._();
 
-class KitSurfaceModeNotifier extends ValueNotifier<KitSurfaceMode?> {
+class KitSurfaceModeNotifier extends KitStoredValue<KitSurfaceMode?> {
   KitSurfaceModeNotifier._()
-    : super(KitSurfaceMode.tryParse(kitStore.read()['surfaceMode']));
-
-  @override
-  set value(KitSurfaceMode? next) {
-    if (super.value == next) return;
-    super.value = next;
-    _rebuildEverything();
-    kitStore.put('surfaceMode', next?.name);
-  }
+    : super(
+        storeKey: 'surfaceMode',
+        initial: KitSurfaceMode.tryParse(kitStore.read()['surfaceMode']),
+        encode: (v) => v?.name,
+      );
 }
 
 /// Optional user Control Centre / panel archetype override (`null` follows the
 /// active look's default [KitLook.effectivePanelStyle]).
 final KitPanelStyleNotifier kitPanelStyle = KitPanelStyleNotifier._();
 
-class KitPanelStyleNotifier extends ValueNotifier<KitPanelStyle?> {
+class KitPanelStyleNotifier extends KitStoredValue<KitPanelStyle?> {
   KitPanelStyleNotifier._()
-    : super(KitPanelStyle.tryParse(kitStore.read()['panelStyle']));
-
-  @override
-  set value(KitPanelStyle? next) {
-    if (super.value == next) return;
-    super.value = next;
-    _rebuildEverything();
-    kitStore.put('panelStyle', next?.name);
-  }
+    : super(
+        storeKey: 'panelStyle',
+        initial: KitPanelStyle.tryParse(kitStore.read()['panelStyle']),
+        encode: (v) => v?.name,
+      );
 }
 
-/// Notification Centre widget card visual style (`glass` vs `color`).
+/// Optional user Notification Centre widget card visual style override
+/// (`null` follows the active look's [KitLook.widgetStyleDefault]).
 final KitWidgetStyleNotifier kitWidgetStyle = KitWidgetStyleNotifier._();
 
-class KitWidgetStyleNotifier extends ValueNotifier<KitWidgetStyle> {
+class KitWidgetStyleNotifier extends KitStoredValue<KitWidgetStyle?> {
   KitWidgetStyleNotifier._()
     : super(
-        KitWidgetStyle.tryParse(kitStore.read()['widgetStyle']) ??
-            KitWidgetStyle.glass,
+        storeKey: 'widgetStyle',
+        initial: KitWidgetStyle.tryParse(kitStore.read()['widgetStyle']),
+        encode: (v) => v?.name,
       );
-
-  @override
-  set value(KitWidgetStyle next) {
-    if (super.value == next) return;
-    super.value = next;
-    _rebuildEverything();
-    kitStore.put('widgetStyle', next.name);
-  }
 }
 
 /// Active Liquid Glass preset (`system` follows Denial `theme.glass`, `clear`
@@ -770,43 +807,36 @@ class KitWidgetStyleNotifier extends ValueNotifier<KitWidgetStyle> {
 /// opacity and refraction multipliers).
 final KitGlassPresetNotifier kitGlassPreset = KitGlassPresetNotifier._();
 
-class KitGlassPresetNotifier extends ValueNotifier<KitGlassPreset> {
+class KitGlassPresetNotifier extends KitStoredValue<KitGlassPreset> {
   KitGlassPresetNotifier._()
     : super(
-        KitGlassPreset.tryParse(kitStore.read()['glassPreset']) ??
+        storeKey: 'glassPreset',
+        initial:
+            KitGlassPreset.tryParse(kitStore.read()['glassPreset']) ??
             KitGlassPreset.system,
+        encode: (v) => v.name,
       );
-
-  @override
-  set value(KitGlassPreset next) {
-    if (super.value == next) return;
-    super.value = next;
-    _rebuildEverything();
-    kitStore.put('glassPreset', next.name);
-  }
 }
 
 /// Custom Liquid Glass fill opacity (0.10..0.90) when [kitGlassPreset] is
 /// [KitGlassPreset.custom].
 final KitGlassOpacityNotifier kitGlassOpacity = KitGlassOpacityNotifier._();
 
-class KitGlassOpacityNotifier extends ValueNotifier<double> {
-  KitGlassOpacityNotifier._() : super(_read());
+class KitGlassOpacityNotifier extends KitStoredValue<double> {
+  KitGlassOpacityNotifier._()
+    : super(
+        storeKey: 'glassOpacity',
+        initial: _read(),
+        normalize: (v) => v.clamp(0.10, 0.90).toDouble(),
+        equals: (a, b) => (a - b).abs() < 1e-4,
+        encode: (v) => v,
+      );
 
   static double _read() {
     final raw = kitStore.read()['glassOpacity'];
     return raw is num && raw.isFinite
         ? raw.toDouble().clamp(0.10, 0.90).toDouble()
         : 0.42;
-  }
-
-  @override
-  set value(double next) {
-    final clamped = next.clamp(0.10, 0.90).toDouble();
-    if ((super.value - clamped).abs() < 1e-4) return;
-    super.value = clamped;
-    _rebuildEverything();
-    kitStore.put('glassOpacity', clamped);
   }
 }
 
@@ -815,8 +845,30 @@ class KitGlassOpacityNotifier extends ValueNotifier<double> {
 final KitGlassRefractionNotifier kitGlassRefraction =
     KitGlassRefractionNotifier._();
 
-class KitGlassRefractionNotifier extends ValueNotifier<double> {
-  KitGlassRefractionNotifier._() : super(_read());
+/// Whether Liquid Glass surfaces apply the active accent colour tint instead of
+/// pure neutral glass refraction (`false` matches macOS 26/27 default chrome).
+final KitGlassTintNotifier kitGlassTint = KitGlassTintNotifier._();
+
+class KitGlassTintNotifier extends KitStoredValue<bool> {
+  KitGlassTintNotifier._()
+    : super(
+        storeKey: 'glassTint',
+        initial: kitStore.read()['glassTint'] is bool
+            ? kitStore.read()['glassTint'] as bool
+            : false,
+        encode: (v) => v,
+      );
+}
+
+class KitGlassRefractionNotifier extends KitStoredValue<double> {
+  KitGlassRefractionNotifier._()
+    : super(
+        storeKey: 'glassRefraction',
+        initial: _read(),
+        normalize: (v) => v.clamp(0.0, 1.5).toDouble(),
+        equals: (a, b) => (a - b).abs() < 1e-4,
+        encode: (v) => v,
+      );
 
   static double _read() {
     final raw = kitStore.read()['glassRefraction'];
@@ -824,38 +876,26 @@ class KitGlassRefractionNotifier extends ValueNotifier<double> {
         ? raw.toDouble().clamp(0.0, 1.5).toDouble()
         : 1.0;
   }
-
-  @override
-  set value(double next) {
-    final clamped = next.clamp(0.0, 1.5).toDouble();
-    if ((super.value - clamped).abs() < 1e-4) return;
-    super.value = clamped;
-    _rebuildEverything();
-    kitStore.put('glassRefraction', clamped);
-  }
 }
 
 /// Optional shell UI scale override (`null` follows the system display scale).
 final KitShellScaleNotifier kitShellScale = KitShellScaleNotifier._();
 
-class KitShellScaleNotifier extends ValueNotifier<double?> {
-  KitShellScaleNotifier._() : super(_read());
+class KitShellScaleNotifier extends KitStoredValue<double?> {
+  KitShellScaleNotifier._()
+    : super(
+        storeKey: 'shellScale',
+        initial: _read(),
+        normalize: (next) => next == null || !next.isFinite
+            ? null
+            : next.clamp(0.75, 1.50).toDouble(),
+        encode: (v) => v,
+      );
 
   static double? _read() {
     final raw = kitStore.read()['shellScale'];
     if (raw is! num || !raw.isFinite) return null;
     return raw.toDouble().clamp(0.75, 1.50).toDouble();
-  }
-
-  @override
-  set value(double? next) {
-    final normalized = next == null || !next.isFinite
-        ? null
-        : next.clamp(0.75, 1.50).toDouble();
-    if (super.value == normalized) return;
-    super.value = normalized;
-    _rebuildEverything();
-    kitStore.put('shellScale', normalized);
   }
 }
 
@@ -879,38 +919,32 @@ class KitScaleScope extends InheritedWidget {
       effectiveScale != oldWidget.effectiveScale;
 }
 
-class KitDockNotifier extends ValueNotifier<bool> {
-  KitDockNotifier._() : super(KitStore.dockOf(kitStore.read()));
-
-  @override
-  set value(bool next) {
-    if (next == super.value) return;
-    super.value = next;
-    _rebuildEverything();
-    kitStore.put('dock', next);
-  }
+class KitDockNotifier extends KitStoredValue<bool> {
+  KitDockNotifier._()
+    : super(
+        storeKey: 'dock',
+        initial: KitStore.dockOf(kitStore.read()),
+        encode: (v) => v,
+      );
 }
 
 /// The preset last applied, by id. It only names where the arrangement
 /// started from; the look and the bar's own settings are what is drawn.
 final KitPresetNotifier kitPreset = KitPresetNotifier._();
 
-class KitPresetNotifier extends ValueNotifier<String> {
-  KitPresetNotifier._() : super(_read());
+class KitPresetNotifier extends KitStoredValue<String> {
+  KitPresetNotifier._()
+    : super(
+        storeKey: 'preset',
+        initial: _read(),
+        normalize: (next) => ShellPreset.byId(next).id,
+        encode: (v) => v,
+        rebuildShell: false,
+      );
 
   static String _read() {
-    // The user's presets are read first, so that one of them can be the
-    // preset in force.
     kitPresets.value;
     return ShellPreset.byId(KitStore.textOf(kitStore.read(), 'preset')).id;
-  }
-
-  @override
-  set value(String next) {
-    final id = ShellPreset.byId(next).id;
-    if (id == super.value) return;
-    super.value = id;
-    kitStore.put('preset', id);
   }
 }
 

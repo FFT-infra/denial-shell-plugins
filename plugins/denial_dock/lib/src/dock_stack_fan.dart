@@ -14,6 +14,7 @@ class DockFanRow {
     required this.angle,
     required this.iconX,
     required this.iconY,
+    this.iconLeading = false,
   });
 
   final int index;
@@ -30,10 +31,18 @@ class DockFanRow {
   final double iconX;
   final double iconY;
 
+  /// True when the row's icon sits at its left edge (`Alignment.centerLeft`
+  /// rotation pivot), false when it sits at its right edge (`centerRight`).
+  final bool iconLeading;
+
   double get right => left + width;
   double get bottom => top + height;
   double get centerX => left + width / 2;
   double get centerY => top + height / 2;
+
+  /// Pivot point around which [_StackRowTile] rotates this row.
+  double get pivotX => iconLeading ? left : right;
+  double get pivotY => centerY;
 }
 
 /// Which side of the dock icon a fan leans toward. A fan leans away from the
@@ -44,62 +53,49 @@ enum DockFanLean { right, left }
 /// icon in a column, drift sideways on a power curve and tilt one step per row,
 /// so the icons trace an arc while the labels stay legible.
 abstract final class DockStackFan {
-  /// Row height: the preview card, which is what a row has to hold.
-  static const double rowHeight = 56;
+  /// Row height: the preview card, leaving 12pt vertical clearance on 64pt pitch.
+  static const double rowHeight = 52;
 
-  /// Vertical distance between rows: the row plus a gap.
-  ///
-  /// Fixed, as the reference implementation keeps it. Spreading a short fan
-  /// out to fill the screen was the wrong reading of the reference: macOS
-  /// keeps every stack on the same pitch and lets the count decide how tall
-  /// the fan is, so a folder of three items opens as a short fan rather than
-  /// a sparse column.
-  static const double rowStep = 68;
+  /// Vertical distance between rows (measured 64.1pt on 2× Retina macOS Tahoe).
+  static const double rowStep = 64;
 
-  /// Sideways drift coefficient; `x = shift * i^power`.
-  ///
-  /// The reference computes `FAN_ICON_SIZE * 0.03 * i^2` on a 56 px icon,
-  /// capped at `FAN_ICON_SIZE * 4.2`; this is the same curve at our scale.
-  static const double shift = 1.68;
+  /// Sideways parabolic drift coefficient (`x = shift * i^2`, ~96pt at row 10).
+  static const double shift = 0.96;
 
   /// The drift's exponent. Two, so the column leaves the dock icon almost
-  /// straight and bends harder with every row it climbs.
+  /// straight and bends smoothly with every row it climbs.
   static const double shiftPower = 2.0;
 
-  /// Drift ceiling, matching the reference's cap on a tall fan.
-  static const double shiftMax = 235;
+  /// Drift ceiling on tall screens.
+  static const double shiftMax = 180;
 
-  /// Tilt per row, in degrees.
-  ///
-  /// A macOS stack turns its name plates with the arc, the end nearest the
-  /// preview staying put and the far end lifting. Measured on the reference's
-  /// top plate: about 50 px of lift over 250 px, so roughly 11 degrees at the
-  /// eighth row. The cards themselves never turn.
-  static const double tiltDegrees = 1.5;
+  /// Initial tilt on row 0 (`1.5°` measured on 2× Retina macOS Tahoe).
+  static const double baseTiltDegrees = 1.5;
 
-  /// Distance between the dock capsule and the first row.
-  static const double gap = 10;
+  /// Incremental tilt per row (`+1.20°` per row -> `13.5°` at row 10).
+  static const double tiltDegrees = 1.2;
 
-  /// Horizontal padding inside a row.
-  static const double padX = 10;
+  /// Distance between the dock capsule and the first row (clears the cresting
+  /// open `v` squircle cleanly).
+  static const double gap = 18;
 
-  /// Row corner radius.
-  static const double radius = 10;
+  /// Horizontal padding inside a name pill.
+  static const double padX = 13.5;
 
-  /// The preview card beside a label. A macOS stack draws it as its own
-  /// rounded card, not as an icon inside the label pill.
-  static const double thumbSize = 56;
+  /// Panel corner radius.
+  static const double radius = 16;
 
-  /// Height of the name pill: a capsule hugging one line of caption text, so
-  /// it reads as a label beside the preview rather than a panel as tall as it.
-  static const double pillHeight = 30;
+  /// Preview slot width/height beside a label (`52pt` -> 12pt row clearance).
+  static const double thumbSize = 52;
 
-  /// Gap between the label pill and the preview card.
-  static const double thumbGap = 4;
+  /// Height of the name pill (`27.5pt`, measured `55px @ 2×`).
+  static const double pillHeight = 27.5;
 
-  /// The round open-in-Files mark on the fan's top row, drawn where a file's
-  /// preview would be.
-  static const double openSize = 44;
+  /// Gap between the label pill and the preview slot (`10pt`).
+  static const double thumbGap = 10;
+
+  /// The round open-in-Files disc on the fan's top row (`50pt` full circle).
+  static const double openSize = 50;
 
   /// The most rows a fan draws, the open-in-Files row included. Every row
   /// turns one step further, so past this the top names lean too far to read
@@ -115,14 +111,15 @@ abstract final class DockStackFan {
   static double maxLabelFor({required double availableWidth}) =>
       math.max(160.0, availableWidth);
 
-  /// Middle-truncates [text] so both the start and file extension stay
-  /// visible when [text] exceeds [maxChars].
+  /// Middle-truncates [text] so both the start, any trailing index/number
+  /// before the extension, and the file extension stay visible (`f_146.png`).
   static String middleEllipsize(String text, int maxChars) {
     final runes = text.runes.toList(growable: false);
     if (maxChars < 5 || runes.length <= maxChars) return text;
-    final tail = math.min(12, math.max(3, (maxChars - 1) ~/ 3));
-    final head = maxChars - 1 - tail;
-    return '${String.fromCharCodes(runes.take(head))}…${String.fromCharCodes(runes.skip(runes.length - tail))}';
+    final tail = math.min(12, math.max(6, (maxChars - 1) ~/ 2));
+    final clampedTail = math.min(tail, maxChars - 2);
+    final head = maxChars - 1 - clampedTail;
+    return '${String.fromCharCodes(runes.take(head))}…${String.fromCharCodes(runes.skip(runes.length - clampedTail))}';
   }
 
   /// The pill around a label measured [textWidth] wide.
@@ -140,24 +137,34 @@ abstract final class DockStackFan {
   /// With [widths] the fit is exact: a row turns about the end nearest its
   /// preview, so its far end lifts by the full width times the sine while the
   /// box itself shortens a little by the cosine.
+  static double rowTiltDegrees(
+    int index, {
+    double tilt = tiltDegrees,
+    double baseTilt = baseTiltDegrees,
+  }) => tilt <= 0 ? 0 : baseTilt + tilt * index;
+
   static int fitRows({
     required double bottom,
     required double top,
     List<double> widths = const [],
     double tilt = tiltDegrees,
+    double baseTilt = baseTiltDegrees,
     double scale = 1,
+    int maxRows = DockStackFan.maxRows,
   }) {
     final room = bottom - top - gap;
     if (room <= 0) return 1;
+    final cappedMax = math.max(1, maxRows);
     final plain = math.min(
-      maxRows,
+      cappedMax,
       math.max(1, (room / (rowStep * scale)).floor()),
     );
     if (widths.isEmpty || tilt <= 0) return plain;
     final half = rowHeight / 2 * scale;
     var fits = 0;
     for (var i = 0; i < widths.length && i < plain; i++) {
-      final angle = tilt * i * math.pi / 180;
+      final angle =
+          rowTiltDegrees(i, tilt: tilt, baseTilt: baseTilt) * math.pi / 180;
       final lift =
           (widths[i] * math.sin(angle) + half * (math.cos(angle) - 1)) *
           hoverScale;
@@ -179,9 +186,16 @@ abstract final class DockStackFan {
     required double top,
     List<double> widths = const [],
     double scale = 1,
+    int maxRows = DockStackFan.maxRows,
   }) =>
-      files + 1 <= maxRows &&
-      fitRows(bottom: bottom, top: top, widths: widths, scale: scale) >=
+      files + 1 <= math.max(1, maxRows) &&
+      fitRows(
+            bottom: bottom,
+            top: top,
+            widths: widths,
+            scale: scale,
+            maxRows: maxRows,
+          ) >=
           files + 1;
 
   /// The row a key press moves the selection to, or -1 when there is none.
@@ -214,6 +228,7 @@ abstract final class DockStackFan {
     double scale = 1,
     DockFanLean lean = DockFanLean.right,
     double tilt = tiltDegrees,
+    double baseTilt = baseTiltDegrees,
   }) {
     final sign = lean == DockFanLean.right ? 1.0 : -1.0;
     final rows = <DockFanRow>[];
@@ -228,12 +243,10 @@ abstract final class DockStackFan {
       final centreY = downward
           ? originTop + step * i + height / 2
           : bottom - step * (i + 1) + height / 2;
-      // The preview card is centred on the anchor plus the drift, so the
-      // column starts straight above (or below for a top dock) the dock icon
-      // and traces the arc from there, the labels ragging out to the far side.
       final column = anchorX + drift;
       final edge = column + half * sign;
       final leading = sign < 0;
+      final deg = rowTiltDegrees(i, tilt: tilt, baseTilt: baseTilt);
       rows.add(
         DockFanRow(
           index: i,
@@ -242,9 +255,10 @@ abstract final class DockStackFan {
           width: rowWidth,
           height: height,
           // Mirror tilt sign when fanning downward from a top dock.
-          angle: tilt * i * sign * (downward ? -1 : 1) * math.pi / 180,
+          angle: deg * sign * (downward ? -1 : 1) * math.pi / 180,
           iconX: column,
           iconY: centreY,
+          iconLeading: leading,
         ),
       );
     }
@@ -284,13 +298,15 @@ abstract final class DockStackFan {
           // read away from it.
           iconX: toRight ? edgeX + half : edgeX - half,
           iconY: top + height / 2,
+          iconLeading: toRight,
         ),
       );
     }
     return rows;
   }
 
-  /// The box the settled rows occupy once turned, including the hover growth.
+  /// The box the settled rows occupy once turned around their icon-end pivot,
+  /// including hover growth.
   static ({double left, double top, double right, double bottom}) bounds(
     List<DockFanRow> rows,
   ) {
@@ -301,14 +317,17 @@ abstract final class DockStackFan {
     for (final row in rows) {
       final cos = math.cos(row.angle);
       final sin = math.sin(row.angle);
-      // A turned label's far end swings out past the unrotated box, and a
-      // hovered row grows, so the reach is measured on the grown half-size.
-      final hx = row.width / 2 * hoverScale;
+      final px = row.pivotX;
+      final py = row.pivotY;
+      // The row turns and scales around `(pivotX, pivotY)` on the icon edge
+      // (`left` when `iconLeading`, else `right`).
+      final minX = row.iconLeading ? 0.0 : -row.width * hoverScale;
+      final maxX = row.iconLeading ? row.width * hoverScale : 0.0;
       final hy = row.height / 2 * hoverScale;
-      for (final sx in const [-1.0, 1.0]) {
-        for (final sy in const [-1.0, 1.0]) {
-          final x = row.centerX + sx * hx * cos - sy * hy * sin;
-          final y = row.centerY + sx * hx * sin + sy * hy * cos;
+      for (final lx in <double>[minX, maxX]) {
+        for (final ly in <double>[-hy, hy]) {
+          final x = px + lx * cos - ly * sin;
+          final y = py + lx * sin + ly * cos;
           left = math.min(left, x);
           right = math.max(right, x);
           top = math.min(top, y);
@@ -341,25 +360,44 @@ abstract final class DockStackFan {
 
   /// The row under [point], or null.
   ///
-  /// Each row is tested by rotating the point back into the row's own frame:
-  /// the rows are drawn turned, so a plain rectangle test would miss the
-  /// corners and catch empty space. Later rows sit above earlier ones, so they
-  /// are tested first.
-  static int? hitTest(List<DockFanRow> rows, double x, double y) {
+  /// Each row is rotated around its icon-end pivot `(pivotX, pivotY)`. Later
+  /// rows sit above earlier ones, so they are tested first, preferring exact
+  /// hits before falling back to [hitSlop].
+  static int? hitTest(
+    List<DockFanRow> rows,
+    double x,
+    double y, {
+    double hitSlop = 0,
+  }) {
     for (var i = rows.length - 1; i >= 0; i--) {
       if (contains(rows[i], x, y)) return i;
+    }
+    if (hitSlop > 0) {
+      for (var i = rows.length - 1; i >= 0; i--) {
+        if (contains(rows[i], x, y, hitSlop: hitSlop)) return i;
+      }
     }
     return null;
   }
 
-  /// Whether [x], [y] falls inside [row] once its tilt is undone.
-  static bool contains(DockFanRow row, double x, double y) {
-    final dx = x - row.centerX;
-    final dy = y - row.centerY;
+  /// Whether [x], [y] falls inside [row] once its tilt around `(pivotX, pivotY)`
+  /// is undone, expanded by [hitSlop] on every edge.
+  static bool contains(
+    DockFanRow row,
+    double x,
+    double y, {
+    double hitSlop = 0,
+  }) {
+    final dx = x - row.pivotX;
+    final dy = y - row.pivotY;
     final cos = math.cos(-row.angle);
     final sin = math.sin(-row.angle);
     final localX = dx * cos - dy * sin;
     final localY = dx * sin + dy * cos;
-    return localX.abs() <= row.width / 2 && localY.abs() <= row.height / 2;
+    final minX = row.iconLeading ? -hitSlop : -row.width - hitSlop;
+    final maxX = row.iconLeading ? row.width + hitSlop : hitSlop;
+    return localX >= minX &&
+        localX <= maxX &&
+        localY.abs() <= row.height / 2 + hitSlop;
   }
 }

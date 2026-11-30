@@ -87,10 +87,14 @@ abstract final class DockMimeIcons {
       'gnome-mime-$dashed',
       if (cleanMinor != minor) '$major-$cleanMinor',
       if (minor == 'pdf') 'application-pdf',
-      if (minor.contains('zip') || minor.contains('tar') || minor.contains('gzip'))
+      if (minor.contains('zip') ||
+          minor.contains('tar') ||
+          minor.contains('gzip') ||
+          minor.contains('7z') ||
+          minor.contains('rar'))
         'package-x-generic',
-      '$major-x-generic',
-      'text-x-generic',
+      if (major != 'application') '$major-x-generic',
+      if (major == 'text') 'text-x-generic',
     ];
   }
 
@@ -142,17 +146,20 @@ abstract final class DockMimeIcons {
     ];
     final themes = await _discoverThemes(roots);
     const sizes = <String>[
-      '64x64/mimetypes',
-      '48x48/mimetypes',
+      '512x512/mimetypes',
+      '256x256@2x/mimetypes',
+      '256x256/mimetypes',
+      '128x128@2x/mimetypes',
       '128x128/mimetypes',
-      '32x32/mimetypes',
-      'scalable/mimetypes',
+      '96x96/mimetypes',
+      '64x64@2x/mimetypes',
+      '64x64/mimetypes',
+      'mimetypes/256',
+      'mimetypes/128',
       'mimetypes/64',
-      'mimetypes/48',
-      'mimetypes/scalable',
     ];
-    // Prefer raster PNG first, then SVG as fallback if no PNG exists.
-    final svgFallback = <String, String>{};
+    // Only index raster images decodable by Flutter's Image.file (PNG/WebP);
+    // SVG/SVGZ cannot be decoded natively without an SVG codec and would fail.
     for (final theme in themes) {
       for (final root in roots) {
         for (final sub in sizes) {
@@ -165,12 +172,6 @@ abstract final class DockMimeIcons {
               if (path.endsWith('.png')) {
                 final name = base.substring(0, base.length - 4);
                 _iconIndex.putIfAbsent(name, () => path);
-              } else if (path.endsWith('.svg')) {
-                final name = base.substring(0, base.length - 4);
-                svgFallback.putIfAbsent(name, () => path);
-              } else if (path.endsWith('.svgz')) {
-                final name = base.substring(0, base.length - 5);
-                svgFallback.putIfAbsent(name, () => path);
               }
             }
           } on FileSystemException {
@@ -179,37 +180,45 @@ abstract final class DockMimeIcons {
         }
       }
     }
-    for (final entry in svgFallback.entries) {
-      _iconIndex.putIfAbsent(entry.key, () => entry.value);
-    }
   }
 
   static Future<List<String>> _discoverThemes(List<String> roots) async {
-    final seeds = <String>[];
-    void addSeed(String? name) {
+    final userSeeds = <String>[];
+    void addUnique(List<String> target, String? name) {
       final clean = name?.trim();
-      if (clean != null && clean.isNotEmpty && !seeds.contains(clean)) {
-        seeds.add(clean);
+      if (clean != null && clean.isNotEmpty && !target.contains(clean)) {
+        target.add(clean);
       }
     }
 
     final home = Platform.environment['HOME'];
     if (home != null && home.startsWith('/')) {
-      addSeed(
+      addUnique(
+        userSeeds,
         await _readIniValue(
           '$home/.config/gtk-3.0/settings.ini',
           'gtk-icon-theme-name',
+          section: 'Settings',
         ),
       );
-      addSeed(
+      addUnique(
+        userSeeds,
         await _readIniValue(
           '$home/.config/gtk-4.0/settings.ini',
           'gtk-icon-theme-name',
+          section: 'Settings',
         ),
       );
-      addSeed(await _readIniValue('$home/.config/kdeglobals', 'Theme'));
+      addUnique(
+        userSeeds,
+        await _readIniValue(
+          '$home/.config/kdeglobals',
+          'Theme',
+          section: 'Icons',
+        ),
+      );
     }
-    for (final fallback in const <String>[
+    const fallbacks = <String>[
       'Papirus',
       'Papirus-Dark',
       'breeze',
@@ -218,40 +227,64 @@ abstract final class DockMimeIcons {
       'WhiteSur',
       'Tela',
       'hicolor',
-    ]) {
-      addSeed(fallback);
-    }
-    // Walk `Inherits=` chains in each theme's `index.theme` (BFS, cycle-safe).
+    ];
+    // Walk each seed theme's full `Inherits=` chain before moving on to
+    // hardcoded fallback themes, preserving freedesktop inheritance priority.
     final ordered = <String>[];
     final visited = <String>{};
-    final queue = List<String>.of(seeds);
-    while (queue.isNotEmpty) {
-      final theme = queue.removeAt(0);
-      if (!visited.add(theme)) continue;
-      ordered.add(theme);
-      for (final root in roots) {
-        final parents = await _readIniValue(
-          '$root/$theme/index.theme',
-          'Inherits',
-        );
-        if (parents == null || parents.isEmpty) continue;
-        for (final parent in parents.split(',')) {
-          final p = parent.trim();
-          if (p.isNotEmpty && !visited.contains(p)) queue.add(p);
+    Future<void> walkChain(String start) async {
+      final queue = <String>[start];
+      while (queue.isNotEmpty) {
+        final theme = queue.removeAt(0);
+        if (!visited.add(theme)) continue;
+        ordered.add(theme);
+        for (final root in roots) {
+          final parents = await _readIniValue(
+            '$root/$theme/index.theme',
+            'Inherits',
+            section: 'Icon Theme',
+          );
+          if (parents == null || parents.isEmpty) continue;
+          for (final parent in parents.split(',')) {
+            final p = parent.trim();
+            if (p.isNotEmpty && !visited.contains(p)) queue.add(p);
+          }
+          break;
         }
-        break;
       }
+    }
+
+    for (final seed in userSeeds) {
+      await walkChain(seed);
+    }
+    for (final fallback in fallbacks) {
+      await walkChain(fallback);
     }
     return ordered;
   }
 
-  static Future<String?> _readIniValue(String path, String key) async {
+  static Future<String?> _readIniValue(
+    String path,
+    String key, {
+    String? section,
+  }) async {
     try {
       final file = File(path);
       if (!await file.exists()) return null;
       final prefix = '$key=';
-      for (final line in const LineSplitter().convert(await file.readAsString())) {
+      String? currentSection;
+      for (final line in const LineSplitter().convert(
+        await file.readAsString(),
+      )) {
         final trimmed = line.trim();
+        if (trimmed.isEmpty || trimmed.startsWith('#') || trimmed.startsWith(';')) {
+          continue;
+        }
+        if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+          currentSection = trimmed.substring(1, trimmed.length - 1).trim();
+          continue;
+        }
+        if (section != null && currentSection != section) continue;
         if (trimmed.startsWith(prefix)) {
           return trimmed.substring(prefix.length).trim();
         }

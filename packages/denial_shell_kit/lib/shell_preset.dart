@@ -16,6 +16,8 @@ library;
 
 import 'dart:convert';
 
+import 'kit_look.dart' show kitJsonSame;
+
 /// Which shelf a preset stands on in the settings.
 enum ShellPresetGroup {
   /// The shell's own arrangements.
@@ -67,13 +69,14 @@ class ShellPreset {
     'trailing': <String>['dock.stacks', 'dock.trash'],
     'shape': 'floating',
     'align': 'packed',
-    'visibility': 'smart',
+    'visibility': 'always',
   };
 
   /// The bar as it has always been: a strip with no plate, the island in
   /// its centre with the workspace switcher inside.
   static const Map<String, Object?> _bar = <String, Object?>{
     'shape': 'strip',
+    'barSide': 'auto',
     'cap': 'round',
     'ground': 'none',
     'groundOpacity': 0.55,
@@ -92,6 +95,7 @@ class ShellPreset {
     'islandNotch': false,
     'workspaceStyle': 'dots',
     'workspacePlacement': 'island',
+    'trayFold': 'inline',
     'start': <String>['system', 'app'],
     'center': <String>['island'],
     'end': <String>['status', 'clock'],
@@ -119,12 +123,13 @@ class ShellPreset {
   );
 
   /// A solid strip from edge to edge in fixed-width type: numbered
-  /// workspaces, the clock in the middle, status at the end, no island.
+  /// workspaces, the clock in the middle, status at the end, no island and
+  /// no bottom dock by default.
   static final ShellPreset omarchy = ShellPreset(
     id: 'omarchy',
     label: 'Omarchy',
     look: 'omarchy',
-    dockVisible: true,
+    dockVisible: false,
     bar: _barWith(const <String, Object?>{
       'ground': 'plate',
       'groundOpacity': 1,
@@ -134,7 +139,8 @@ class ShellPreset {
       'barHeight': 26,
       'workspaceStyle': 'numbers',
       'workspacePlacement': 'leading',
-      'start': <String>['workspaces'],
+      'trayFold': 'hover',
+      'start': <String>['system', 'workspaces'],
       'center': <String>['clock'],
       'end': <String>['status'],
     }),
@@ -158,6 +164,7 @@ class ShellPreset {
       'contentPadding': 4,
       'workspaceStyle': 'numbers',
       'workspacePlacement': 'leading',
+      'trayFold': 'floatingBar',
       'start': <String>['workspaces'],
       'center': <String>['system', 'separator', 'app', 'separator', 'clock'],
       'end': <String>[
@@ -191,6 +198,7 @@ class ShellPreset {
       'contentPadding': 6,
       'cornerRadius': 10,
       'workspacePlacement': 'leading',
+      'trayFold': 'popover',
       'start': <String>['system', 'workspaces', 'app'],
       'center': <String>['clock'],
       'end': <String>['status'],
@@ -201,14 +209,14 @@ class ShellPreset {
   /// the workspaces at its start, the applications after them, the tray, the
   /// status items and the clock at its end. It stays on screen, so windows
   /// keep clear of it.
-  static const ShellPreset taskbar = ShellPreset(
+  static final ShellPreset taskbar = ShellPreset(
     id: 'taskbar',
     label: 'Taskbar',
     look: 'soft',
-    bar: _bar,
+    bar: _barWith(const <String, Object?>{'trayFold': 'popover'}),
     barMode: 'hidden',
     dockVisible: true,
-    dock: <String, Object?>{
+    dock: const <String, Object?>{
       'leading': <String>['dock.launcher', 'workspaces'],
       'trailing': <String>['status.tray', 'status', 'clock'],
       'shape': 'bar',
@@ -219,14 +227,14 @@ class ShellPreset {
 
   /// A floating dock that also carries the clock and the status items, with
   /// only the island left at the top of the screen.
-  static const ShellPreset unified = ShellPreset(
+  static final ShellPreset unified = ShellPreset(
     id: 'unified',
     label: 'Unified',
     look: 'mac',
-    bar: _bar,
+    bar: _barWith(const <String, Object?>{'trayFold': 'floatingBar'}),
     barMode: 'islandOnly',
     dockVisible: true,
-    dock: <String, Object?>{
+    dock: const <String, Object?>{
       'leading': <String>['clock', 'dock.divider', 'dock.launcher'],
       'trailing': <String>[
         'dock.stacks',
@@ -236,7 +244,7 @@ class ShellPreset {
       ],
       'shape': 'floating',
       'align': 'packed',
-      'visibility': 'smart',
+      'visibility': 'always',
     },
   );
 
@@ -275,15 +283,20 @@ class ShellPreset {
   static final ShellPreset noctalia = _reference(
     'noctalia',
     'Noctalia style',
+    dockVisible: false,
     bar: <String, Object?>{
       ..._solidStrip,
+      'shape': 'floating',
       'barHeight': 34,
-      'endInset': 8,
-      'contentPadding': 6,
+      'edgeMargin': 6,
+      'endInset': 48,
+      'contentPadding': 10,
       'partGap': 6,
-      'partPill': 'uniform',
-      'concaveEdge': true,
+      'partPill': 'none',
+      'concaveEdge': false,
       'cornerRadius': 12,
+      'workspaceStyle': 'numbers',
+      'trayFold': 'hover',
       'start': <String>['system', 'workspaces'],
       'center': <String>['clock'],
       'end': <String>['status'],
@@ -293,11 +306,11 @@ class ShellPreset {
       'trailing': <String>['dock.stacks', 'dock.trash'],
       'shape': 'floating',
       'align': 'packed',
-      'visibility': 'smart',
+      'visibility': 'always',
     },
   );
 
-  /// After DankMaterialShell's default bar (also matching dux-shell): one
+  /// Material 3 desktop bar: one
   /// floating rounded bar with launcher, workspaces and application at its
   /// start, clock in the middle and status at its end.
   /// Not reproduced: weather, media and system-monitor bar widgets.
@@ -318,15 +331,16 @@ class ShellPreset {
       'partPill': 'uniform',
       'cornerRadius': 16,
       'workspacePlacement': 'leading',
+      'trayFold': 'hover',
       'start': <String>['system', 'workspaces', 'app'],
       'center': <String>['clock'],
       'end': <String>['status'],
     },
   );
 
-  /// After HyprPanel's default bar: a flat solid strip with numbered
-  /// workspaces and the window title at the start, clock in the centre, and
-  /// tinted per-module status pills at the end.
+  /// HyprPanel bar: a flat solid strip with
+  /// numbered workspaces and the window title at the start, and status +
+  /// two-tone split pastel clock badge at the end.
   static final ShellPreset hyprpanel = _reference(
     'hyprpanel',
     'HyprPanel style',
@@ -336,30 +350,33 @@ class ShellPreset {
       'endInset': 4,
       'contentPadding': 6,
       'partGap': 5,
-      'partPill': 'tinted',
+      'partPill': 'split',
       'workspaceStyle': 'numbers',
+      'trayFold': 'hover',
       'start': <String>['system', 'workspaces', 'app'],
-      'center': <String>['clock'],
-      'end': <String>['status'],
+      'center': <String>[],
+      'end': <String>['status', 'clock'],
     },
   );
 
-  /// After Caelestia Shell: minimal rounded fused bar with concave corners,
-  /// pill modules, and attached drawer panels.
+  /// After Caelestia Shell: minimal left-edge vertical fused bar with concave
+  /// corners, pill modules, and attached drawer panels.
   static final ShellPreset caelestia = _reference(
     'caelestia',
     'Caelestia style',
     dockVisible: false,
     bar: <String, Object?>{
       ..._solidStrip,
-      'barHeight': 34,
-      'endInset': 8,
+      'barSide': 'left',
+      'barHeight': 38,
+      'endInset': 0,
       'contentPadding': 6,
-      'partGap': 5,
+      'partGap': 6,
       'partPill': 'uniform',
       'concaveEdge': true,
-      'cornerRadius': 16,
+      'cornerRadius': 0,
       'workspaceStyle': 'dots',
+      'trayFold': 'hover',
       'start': <String>['system', 'workspaces'],
       'center': <String>['clock'],
       'end': <String>['status'],
@@ -385,9 +402,10 @@ class ShellPreset {
       'cornerRadius': 16,
       'islandNotch': true,
       'workspacePlacement': 'leading',
-      'start': <String>['system', 'workspaces'],
+      'trayFold': 'floatingBar',
+      'start': <String>['system', 'separator', 'workspaces'],
       'center': <String>['island'],
-      'end': <String>['status', 'clock'],
+      'end': <String>['status', 'separator', 'clock'],
     },
   );
 
@@ -399,6 +417,7 @@ class ShellPreset {
     'plasma',
     'Plasma style',
     barMode: 'hidden',
+    bar: const <String, Object?>{'trayFold': 'labeledDrawer'},
     dock: const <String, Object?>{
       'leading': <String>['dock.launcher', 'workspaces'],
       'trailing': <String>['status.tray', 'status', 'clock'],
@@ -417,6 +436,7 @@ class ShellPreset {
     'GNOME style',
     bar: const <String, Object?>{
       ..._solidStrip,
+      'trayFold': 'labeledDrawer',
       'start': <String>['workspaces'],
       'center': <String>['clock'],
       'end': <String>['status'],
@@ -426,7 +446,7 @@ class ShellPreset {
       'trailing': <String>['dock.divider', 'dock.launcher'],
       'shape': 'floating',
       'align': 'packed',
-      'visibility': 'smart',
+      'visibility': 'always',
     },
   );
 
@@ -437,6 +457,7 @@ class ShellPreset {
     'windows',
     'Windows 11 style',
     barMode: 'hidden',
+    bar: const <String, Object?>{'trayFold': 'popover'},
     dock: const <String, Object?>{
       'leading': <String>['dock.launcher'],
       'trailing': <String>['status.tray', 'status', 'clock'],
@@ -456,6 +477,7 @@ class ShellPreset {
       ..._solidStrip,
       'barHeight': 32,
       'cornerRadius': 0,
+      'trayFold': 'labeledDrawer',
       'start': <String>['workspaces', 'app'],
       'center': <String>['clock'],
       'end': <String>['status'],
@@ -469,25 +491,78 @@ class ShellPreset {
     },
   );
 
-  /// After Cutefish OS: a translucent top bar with launcher mark, workspaces
-  /// and focused app at the start, clock centred and status at the end, over a
-  /// floating rounded dock.
+  /// Cutefish desktop bar: transparent
+  /// top menu bar sitting directly on the wallpaper with adaptive ink, over a
+  /// translucent floating rounded dock.
   static final ShellPreset cutefish = _reference(
     'cutefish',
     'Cutefish style',
     bar: const <String, Object?>{
       'shape': 'strip',
-      'ground': 'glass',
-      'groundOpacity': 0.72,
-      'groundTint': 'panel',
+      'ground': 'none',
+      'groundTint': 'wallpaper',
       'endInset': 4,
       'contentPadding': 6,
       'cornerRadius': 14,
-      'workspacePlacement': 'leading',
-      'start': <String>['system', 'workspaces', 'app'],
-      'center': <String>['clock'],
-      'end': <String>['status'],
+      'workspacePlacement': 'hidden',
+      'trayFold': 'inline',
+      'start': <String>['app'],
+      'center': <String>[],
+      'end': <String>['status', 'clock'],
     },
+    dock: const <String, Object?>{
+      'leading': <String>['dock.launcher'],
+      'trailing': <String>['dock.trash'],
+      'shape': 'floating',
+      'align': 'packed',
+      'visibility': 'always',
+    },
+  );
+
+  /// Touch-friendly tablet layout: taller 38px top bar with popover tray fold,
+  /// Dynamic Island workspace switcher, and an always-visible floating bottom
+  /// dock that cleanly reserves its own edge via Denial 0.6.11 multi-edge
+  /// work-area reservations.
+  static final ShellPreset tablet = ShellPreset(
+    id: 'tablet',
+    label: 'Tablet',
+    look: 'denial',
+    dockVisible: true,
+    bar: _barWith(const <String, Object?>{
+      'barHeight': 38,
+      'textScale': 1.08,
+      'partGap': 10,
+      'edgeMargin': 8,
+      'contentPadding': 6,
+      'cornerRadius': 18,
+      'workspaceStyle': 'dots',
+      'workspacePlacement': 'island',
+      'trayFold': 'popover',
+      'start': <String>['system', 'app'],
+      'center': <String>['island'],
+      'end': <String>['status', 'clock'],
+    }),
+    dock: const <String, Object?>{
+      'leading': <String>['dock.launcher'],
+      'trailing': <String>['dock.stacks', 'dock.trash'],
+      'shape': 'floating',
+      'align': 'packed',
+      'visibility': 'always',
+    },
+  );
+
+  /// A clean, minimal starting canvas so users can manually assemble any
+  /// layout or look from scratch inside the modular editor.
+  static final ShellPreset blank = ShellPreset(
+    id: 'blank',
+    label: 'Blank',
+    look: 'denial',
+    dockVisible: true,
+    bar: _barWith(const <String, Object?>{
+      'start': <String>['system'],
+      'center': <String>[],
+      'end': <String>['status', 'clock'],
+    }),
     dock: const <String, Object?>{
       'leading': <String>['dock.launcher'],
       'trailing': <String>['dock.trash'],
@@ -515,6 +590,8 @@ class ShellPreset {
   static final List<ShellPreset> all = <ShellPreset>[
     denial,
     mac,
+    tablet,
+    blank,
     omarchy,
     segments,
     compact,
@@ -541,6 +618,19 @@ class ShellPreset {
     'islandOnly',
     'hidden',
   ];
+
+  /// The values the bar's named layout keys take.
+  static const Map<String, List<String>> _barNames = <String, List<String>>{
+    'barSide': <String>['auto', 'top', 'bottom', 'left', 'right'],
+    'trayFold': <String>[
+      'inline',
+      'floatingBar',
+      'popover',
+      'labeledDrawer',
+      'hover',
+      'controlCenter',
+    ],
+  };
 
   /// The values the dock's named layout keys take.
   static const Map<String, List<String>> _dockNames = <String, List<String>>{
@@ -637,7 +727,7 @@ class ShellPreset {
       barMode: barModes.contains(mode) ? mode as String : 'shown',
       dockVisible: dockShown is bool ? dockShown : null,
       bar: Map<String, Object?>.unmodifiable(
-        _sound(_bar, json['bar'], ranges: _barRanges),
+        _sound(_bar, json['bar'], ranges: _barRanges, names: _barNames),
       ),
       dock: Map<String, Object?>.unmodifiable(
         _sound(_dock, json['dock'], names: _dockNames),
@@ -686,27 +776,17 @@ class ShellPreset {
     bool? dockVisible,
   }) =>
       look == this.look &&
-      this.bar.entries.every((entry) => _same(entry.value, bar[entry.key])) &&
+      this.bar.entries.every(
+        (entry) => kitJsonSame(entry.value, bar[entry.key]),
+      ) &&
       (barMode == null || barMode == this.barMode) &&
       (dockVisible == null ||
           this.dockVisible == null ||
           dockVisible == this.dockVisible) &&
       (dock == null ||
           this.dock.entries.every(
-            (entry) => _same(entry.value, dock[entry.key]),
+            (entry) => kitJsonSame(entry.value, dock[entry.key]),
           ));
-
-  static bool _same(Object? a, Object? b) {
-    if (a is List && b is List) {
-      if (a.length != b.length) return false;
-      for (var index = 0; index < a.length; index++) {
-        if (!_same(a[index], b[index])) return false;
-      }
-      return true;
-    }
-    // Numbers compare by value, so 6 in a preset is 6.0 from a slider.
-    return a == b;
-  }
 
   /// Legacy shipped values from `668cd0d` that changed in subsequent builds.
   /// Used once when migrating pre-diff full snapshots so genuine user edits
@@ -719,12 +799,16 @@ class ShellPreset {
         },
         'noctalia': <String, Object?>{
           'bar': <String, Object?>{
+            'shape': 'strip',
             'barHeight': null,
+            'edgeMargin': 0,
             'endInset': 0,
             'contentPadding': 8,
             'partGap': 6,
             'partPill': 'none',
             'concaveEdge': false,
+            'cornerRadius': 14,
+            'workspaceStyle': 'dots',
           },
           'dock': <String, Object?>{
             'leading': <String>['dock.launcher'],
@@ -744,10 +828,31 @@ class ShellPreset {
             'contentPadding': 8,
             'partGap': 6,
             'partPill': 'none',
+            'center': <String>['clock'],
+            'end': <String>['status'],
+          },
+        },
+        'caelestia': <String, Object?>{
+          'bar': <String, Object?>{
+            'barSide': 'auto',
+            'barHeight': 34,
+            'endInset': 8,
+            'partGap': 5,
+            'cornerRadius': 16,
+          },
+        },
+        'cutefish': <String, Object?>{
+          'bar': <String, Object?>{
+            'start': <String>['system', 'app'],
           },
         },
         'axshell': <String, Object?>{
-          'bar': <String, Object?>{'partGap': 6, 'islandNotch': false},
+          'bar': <String, Object?>{
+            'partGap': 6,
+            'islandNotch': false,
+            'start': <String>['system', 'workspaces'],
+            'end': <String>['status', 'clock'],
+          },
         },
         'cosmic': <String, Object?>{
           'bar': <String, Object?>{'barHeight': null, 'cornerRadius': 14},
@@ -779,7 +884,7 @@ class ShellPreset {
     for (final entry in this.bar.entries) {
       if (!bar.containsKey(entry.key)) continue;
       final value = bar[entry.key];
-      if (!_same(entry.value, value) && _kin(entry.value, value)) {
+      if (!kitJsonSame(entry.value, value) && _kin(entry.value, value)) {
         barDiff[entry.key] = value;
       }
     }
@@ -790,7 +895,7 @@ class ShellPreset {
       for (final entry in this.dock.entries) {
         if (!dock.containsKey(entry.key)) continue;
         final value = dock[entry.key];
-        if (!_same(entry.value, value) && _kin(entry.value, value)) {
+        if (!kitJsonSame(entry.value, value) && _kin(entry.value, value)) {
           dockDiff[entry.key] = value;
         }
       }
@@ -827,7 +932,7 @@ class ShellPreset {
         : const <Object?, Object?>{};
 
     bool isLegacyScalar(String key, Object? value) =>
-        legacy.containsKey(key) && _same(legacy[key], value);
+        legacy.containsKey(key) && kitJsonSame(legacy[key], value);
 
     final out = <String, Object?>{};
     final savedLook = memory['look'];
@@ -843,9 +948,7 @@ class ShellPreset {
       out['barMode'] = savedMode;
     }
     final savedDockShown = memory['dockVisible'];
-    if (savedDockShown is bool &&
-        dockVisible != null &&
-        savedDockShown != dockVisible) {
+    if (savedDockShown is bool && savedDockShown != (dockVisible ?? true)) {
       out['dockVisible'] = savedDockShown;
     }
     final savedBar = memory['bar'];
@@ -855,9 +958,9 @@ class ShellPreset {
         if (!savedBar.containsKey(entry.key)) continue;
         final value = savedBar[entry.key];
         if (!_kin(entry.value, value)) continue;
-        if (_same(entry.value, value)) continue;
+        if (kitJsonSame(entry.value, value)) continue;
         if (legacyBar.containsKey(entry.key) &&
-            _same(legacyBar[entry.key], value)) {
+            kitJsonSame(legacyBar[entry.key], value)) {
           continue;
         }
         barDiff[entry.key] = value;
@@ -871,9 +974,9 @@ class ShellPreset {
         if (!savedDock.containsKey(entry.key)) continue;
         final value = savedDock[entry.key];
         if (!_kin(entry.value, value)) continue;
-        if (_same(entry.value, value)) continue;
+        if (kitJsonSame(entry.value, value)) continue;
         if (legacyDock.containsKey(entry.key) &&
-            _same(legacyDock[entry.key], value)) {
+            kitJsonSame(legacyDock[entry.key], value)) {
           continue;
         }
         dockDiff[entry.key] = value;
@@ -951,16 +1054,36 @@ class ShellPresetException implements Exception {
   String toString() => 'ShellPresetException(${fault.name})';
 }
 
+/// Known top-level keys for portable shell extension payloads bundled with a
+/// preset export. Arbitrary additional keys are also preserved cleanly.
+const List<String> kitPresetExtensionKeys = <String>[
+  'customBarModules',
+  'ccCustomTiles',
+  'customWidgets',
+  'partOptions',
+  'widgetOptions',
+  'workspaceNames',
+  'controls',
+  'widgets',
+  'tileSizes',
+  'dockCustomShortcuts',
+];
+
 /// A preset as one JSON document, to keep as a file or pass through the
 /// clipboard:
 ///
 ///     {"format": "denial-shell-preset", "version": 1,
 ///      "preset": {"id", "label", "look", "barMode", "bar", "dock"},
-///      "look": { a whole look, when the preset's look is the user's own }}
+///      "look": { a whole look, when the preset's look is the user's own },
+///      "extras": { optional shell extension payloads }}
 ///
 /// The look is opaque here; the kit reads it with `KitLook.fromJson`.
 class ShellPresetFile {
-  const ShellPresetFile(this.preset, {this.look});
+  const ShellPresetFile(
+    this.preset, {
+    this.look,
+    this.extras = const <String, Object?>{},
+  });
 
   static const String format = 'denial-shell-preset';
   static const int version = 1;
@@ -974,14 +1097,61 @@ class ShellPresetFile {
   /// The preset's look in full, when it does not ship with the shell.
   final Map<String, Object?>? look;
 
-  String encode() => const JsonEncoder.withIndent('  ').convert(
-    <String, Object?>{
-      'format': format,
-      'version': version,
-      'preset': preset.toJson(),
-      if (look != null) 'look': look,
-    },
-  );
+  /// Optional portable extension payloads (`customBarModules`, `ccCustomTiles`,
+  /// `customWidgets`, `partOptions`, `widgetOptions`, `workspaceNames`,
+  /// `controls`, `widgets`, `tileSizes`, `dockCustomShortcuts`, etc.).
+  final Map<String, Object?> extras;
+
+  static Map<String, Object?> sanitizeExtras(Object? raw) {
+    if (raw is! Map) return const <String, Object?>{};
+    final out = <String, Object?>{};
+    for (final entry in raw.entries) {
+      if (entry.key is! String) continue;
+      final key = (entry.key as String).trim();
+      if (key.isEmpty) continue;
+      final value = _sanitizeJsonValue(entry.value, depth: 0);
+      if (value != null || entry.value == null) {
+        out[key] = value;
+      }
+    }
+    return Map<String, Object?>.unmodifiable(out);
+  }
+
+  static Object? _sanitizeJsonValue(Object? value, {required int depth}) {
+    if (depth > 8) return null;
+    if (value == null || value is bool || value is String) return value;
+    if (value is int) return value;
+    if (value is num) return value.isFinite ? value.toDouble() : null;
+    if (value is List) {
+      return List<Object?>.unmodifiable(<Object?>[
+        for (final item in value) _sanitizeJsonValue(item, depth: depth + 1),
+      ]);
+    }
+    if (value is Map) {
+      return Map<String, Object?>.unmodifiable(<String, Object?>{
+        for (final entry in value.entries)
+          if (entry.key is String)
+            entry.key as String: _sanitizeJsonValue(
+              entry.value,
+              depth: depth + 1,
+            ),
+      });
+    }
+    return value.toString();
+  }
+
+  String encode() {
+    final cleanExtras = sanitizeExtras(extras);
+    return const JsonEncoder.withIndent('  ').convert(
+      <String, Object?>{
+        'format': format,
+        'version': version,
+        'preset': preset.toJson(),
+        if (look != null) 'look': look,
+        if (cleanExtras.isNotEmpty) 'extras': cleanExtras,
+      },
+    );
+  }
 
   /// Reads [text]. What is wrong with a preset inside a sound document is
   /// put right (see [ShellPreset.fromJson]); a document that is no preset
@@ -1011,6 +1181,15 @@ class ShellPresetFile {
       throw const ShellPresetException(ShellPresetFault.notPreset);
     }
     final look = json['look'];
+    final rootExtras = <String, Object?>{
+      for (final key in kitPresetExtensionKeys)
+        if (json.containsKey(key)) key: json[key],
+    };
+    final rawExtras = json['extras'];
+    final mergedExtras = <String, Object?>{
+      ...rootExtras,
+      if (rawExtras is Map) ...sanitizeExtras(rawExtras),
+    };
     return ShellPresetFile(
       preset,
       look: look is Map
@@ -1019,6 +1198,7 @@ class ShellPresetFile {
                 if (entry.key is String) entry.key as String: entry.value,
             }
           : null,
+      extras: sanitizeExtras(mergedExtras),
     );
   }
 

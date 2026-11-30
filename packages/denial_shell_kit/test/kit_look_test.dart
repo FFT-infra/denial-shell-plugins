@@ -57,8 +57,8 @@ void main() {
     'the dock rim',
   );
   _expect(
-    mac.materials.popover.light.shadow!.blur == 36 &&
-        mac.materials.popover.light.shadow!.tone.alpha == 0.08 &&
+    mac.materials.popover.light.shadow!.blur == 26 &&
+        mac.materials.popover.light.shadow!.tone.alpha == 0.16 &&
         mac.materials.cardLayout.width == 344,
     'the popover shadow and the card column',
   );
@@ -135,12 +135,12 @@ void main() {
   }, base: KitLook.mac);
   _expect(bad.id == 'mac' && bad.label == 'macOS', 'the name stays');
   _expect(
-    bad.accentSource == KitAccentSource.fixed && bad.accentRgb == 0x0a84ff,
+    bad.accentSource == KitAccentSource.fixed && bad.accentRgb == 0x007aff,
     'a colour that cannot be read keeps the accent',
   );
   _expect(bad.palette == null, 'an unknown palette is none');
   _expect(bad.appearance == KitAppearance.system, 'the appearance stays');
-  _expect(bad.accentMenuRows, 'a flag of the wrong kind stays');
+  _expect(!bad.accentMenuRows, 'a flag of the wrong kind stays');
   _expect(
     bad.fontFamily == 'Inter' && bad.fontScale == 1.5 && bad.weightShift == -3,
     'the font: family kept, scale and weight clamped',
@@ -277,7 +277,7 @@ void main() {
         again.materials.popover.light.sigma == 10 &&
         again.materials.menu.dark.sigma == 13 &&
         again.fontFamily == 'Inter' &&
-        again.accentRgb == 0x0a84ff &&
+        again.accentRgb == 0x007aff &&
         !again.scaleCorners,
     'every key the overrides do not name is the base look\'s',
   );

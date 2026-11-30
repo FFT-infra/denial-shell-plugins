@@ -8,13 +8,7 @@ void _expect(bool ok, String what) {
   if (!ok) throw StateError(what);
 }
 
-Directory _scratchRoot() {
-  final home = Platform.environment['HOME'];
-  final root = home == null || !home.startsWith('/')
-      ? Directory.current
-      : Directory('$home/Lab/Bridge/tmp');
-  return root.existsSync() ? root : Directory.current;
-}
+Directory _scratchRoot() => Directory.systemTemp;
 
 void main() {
   // Presets: unique ids, a fallback, and every one names the same keys, so
@@ -68,6 +62,55 @@ void main() {
     'a taskbar lies on its edge and stays',
   );
   _expect(ShellPreset.unified.barMode == 'islandOnly', 'unified keeps the island');
+
+  // Authentic default tray collapse style per preset.
+  const expectedTrayFolds = <String, String>{
+    'denial': 'inline',
+    'mac': 'inline',
+    'blank': 'inline',
+    'cutefish': 'inline',
+    'axshell': 'floatingBar',
+    'segments': 'floatingBar',
+    'unified': 'floatingBar',
+    'windows': 'popover',
+    'tablet': 'popover',
+    'taskbar': 'popover',
+    'compact': 'popover',
+    'plasma': 'labeledDrawer',
+    'gnome': 'labeledDrawer',
+    'cosmic': 'labeledDrawer',
+    'hyprpanel': 'hover',
+    'noctalia': 'hover',
+    'material': 'hover',
+    'caelestia': 'hover',
+    'omarchy': 'hover',
+  };
+  for (final preset in ShellPreset.all) {
+    _expect(
+      preset.bar['trayFold'] == expectedTrayFolds[preset.id],
+      '${preset.id} defaults trayFold to ${expectedTrayFolds[preset.id]}',
+    );
+  }
+  final parsedFold = ShellPreset.fromJson(<String, Object?>{
+    'id': 'fold-check',
+    'label': 'Fold Check',
+    'look': 'denial',
+    'bar': <String, Object?>{'trayFold': 'labeledDrawer'},
+  })!;
+  _expect(
+    parsedFold.bar['trayFold'] == 'labeledDrawer',
+    'fromJson preserves valid trayFold',
+  );
+  final bogusFold = ShellPreset.fromJson(<String, Object?>{
+    'id': 'fold-bogus',
+    'label': 'Fold Bogus',
+    'look': 'denial',
+    'bar': <String, Object?>{'trayFold': 'not_a_mode'},
+  })!;
+  _expect(
+    bogusFold.bar['trayFold'] == 'inline',
+    'fromJson rejects invalid trayFold back to inline',
+  );
 
   // The dock and the bar mode count only when they are given.
   final task = ShellPreset.taskbar;

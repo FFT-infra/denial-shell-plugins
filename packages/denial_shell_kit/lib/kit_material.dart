@@ -395,7 +395,7 @@ class KitMaterials {
         radius: 16,
         outer: KitLine(KitTone(KitTone.black, 0.76), width: 0.5),
         inner: KitLine(KitTone(KitTone.white, 0.12), width: 1),
-        shadow: KitShadow(KitTone(KitTone.black, 0.12), blur: 36, dy: 7),
+        shadow: KitShadow(KitTone(KitTone.black, 0.24), blur: 28, dy: 8),
       ),
       light: KitMaterial(
         sigma: 10,
@@ -404,7 +404,7 @@ class KitMaterials {
         radius: 16,
         outer: KitLine(KitTone(KitTone.black, 0.28), width: 0.5),
         inner: KitLine(KitTone(KitTone.white, 0.6), width: 1),
-        shadow: KitShadow(KitTone(KitTone.black, 0.08), blur: 36, dy: 7),
+        shadow: KitShadow(KitTone(KitTone.black, 0.16), blur: 26, dy: 8),
       ),
     ),
     // A menu's saturation could not be measured (too little colour behind
@@ -812,7 +812,7 @@ class KitMaterials {
     ),
   );
 
-  /// Material 3 (DMS / Dux): generous rounded containers, borderless elevation.
+  /// Material 3: generous rounded containers with borderless elevation.
   static const KitMaterials material = KitMaterials(
     dock: KitMaterialPair(
       dark: KitMaterial(
@@ -1127,22 +1127,40 @@ class KitMaterials {
     ),
   );
 
-  /// Ax-Shell: borderless pill-rounded dark/light notch-attached panels.
+  /// Ax-Shell: pure-black (`#000000`) borderless pill-rounded notch-attached
+  /// panels in dark mode paired with soft tonal cards in light mode.
   static const KitMaterials axshell = KitMaterials(
-    dock: KitMaterialPair.same(
-      KitMaterial(
+    dock: KitMaterialPair(
+      dark: KitMaterial(
+        fill: KitTone(0x000000, 0.96),
+        radius: 18,
+        continuous: true,
+      ),
+      light: KitMaterial(
         fill: KitTone.of(KitRole.surface),
         radius: 18,
         continuous: true,
       ),
     ),
-    popover: KitMaterialPair.same(
-      KitMaterial(
-        fill: KitTone.of(KitRole.panel),
-        radius: 18,
+    popover: KitMaterialPair(
+      dark: KitMaterial(
+        fill: KitTone(0x000000, 0.98),
+        radius: 20,
         continuous: true,
         shadow: KitShadow(
-          KitTone.of(KitRole.shadow, alpha: 0.22),
+          KitTone.of(KitRole.shadow, alpha: 0.28),
+          blur: 24,
+          dy: 8,
+          byLook: true,
+        ),
+        solid: 0.98,
+      ),
+      light: KitMaterial(
+        fill: KitTone.of(KitRole.panel),
+        radius: 20,
+        continuous: true,
+        shadow: KitShadow(
+          KitTone.of(KitRole.shadow, alpha: 0.16),
           blur: 22,
           dy: 6,
           byLook: true,
@@ -1150,16 +1168,28 @@ class KitMaterials {
         solid: 0.96,
       ),
     ),
-    menu: KitMaterialPair.same(
-      KitMaterial(
+    menu: KitMaterialPair(
+      dark: KitMaterial(
+        fill: KitTone(0x000000, 0.98),
+        radius: 14,
+        continuous: true,
+        solid: 0.98,
+      ),
+      light: KitMaterial(
         fill: KitTone.of(KitRole.panel),
         radius: 14,
         continuous: true,
         solid: 0.96,
       ),
     ),
-    card: KitMaterialPair.same(
-      KitMaterial(
+    card: KitMaterialPair(
+      dark: KitMaterial(
+        fill: KitTone(0x000000, 0.98),
+        radius: 16,
+        continuous: true,
+        solid: 0.98,
+      ),
+      light: KitMaterial(
         fill: KitTone.of(KitRole.panel),
         radius: 16,
         continuous: true,
@@ -1167,7 +1197,7 @@ class KitMaterials {
       ),
     ),
     cardLayout: KitCardLayout(
-      width: 356,
+      width: 360,
       gap: 8,
       edge: 12,
       peek: 6,
@@ -1177,7 +1207,11 @@ class KitMaterials {
     ),
   );
 
-  /// Omarchy: zero-radius flat Tokyo Night / Day surfaces with zero shadow.
+  /// Omarchy: zero-radius flat Tokyo Night / Jade Horse surfaces with zero shadow.
+  /// Structural tokens:
+  /// - Popups: 2px active border (`KitRole.border`).
+  /// - Menu / launcher: foreground hairline border (not accent).
+  /// - desktop cards: crisp 1px hairline so light host widgets never turn neon-bordered.
   static const KitMaterials omarchy = KitMaterials(
     dock: KitMaterialPair.same(
       KitMaterial(
@@ -1186,21 +1220,35 @@ class KitMaterials {
         continuous: false,
       ),
     ),
-    popover: KitMaterialPair.same(
-      KitMaterial(
+    popover: KitMaterialPair(
+      dark: KitMaterial(
         fill: KitTone.of(KitRole.panel),
         radius: 0,
         continuous: false,
-        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.85), width: 1),
+        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.45), width: 1.5),
+        solid: 0.99,
+      ),
+      light: KitMaterial(
+        fill: KitTone.of(KitRole.panel),
+        radius: 0,
+        continuous: false,
+        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.72), width: 1.5),
         solid: 0.99,
       ),
     ),
-    menu: KitMaterialPair.same(
-      KitMaterial(
+    menu: KitMaterialPair(
+      dark: KitMaterial(
         fill: KitTone.of(KitRole.panel),
         radius: 0,
         continuous: false,
-        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.85), width: 1),
+        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.45), width: 1.5),
+        solid: 0.99,
+      ),
+      light: KitMaterial(
+        fill: KitTone.of(KitRole.panel),
+        radius: 0,
+        continuous: false,
+        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.72), width: 1.5),
         solid: 0.99,
       ),
     ),
@@ -1209,7 +1257,7 @@ class KitMaterials {
         fill: KitTone.of(KitRole.panel),
         radius: 0,
         continuous: false,
-        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.85), width: 1),
+        inner: KitLine(KitTone.of(KitRole.hairline), width: 1),
         solid: 0.99,
       ),
     ),

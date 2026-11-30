@@ -1,24 +1,33 @@
 /// Where the cards of a stacked folder icon sit, in fractions of the tile.
 ///
-/// Plain records rather than Flutter geometry so the offsets stay testable as
-/// an ordinary Dart program, and so the fan can open from exactly the same
-/// places the icon drew its cards.
+/// Measured 1:1 from macOS Tahoe 2× Retina Dock stack icons (`54pt` slot):
+/// - Cards stay crisp and upright (`angle = 0`, `dx = 0`), centred horizontally.
+/// - Each card is centred on a rising spine (`stepY = 0.125`, ~6.8pt per layer)
+///   rather than bottom-aligned, so landscape cards behind a portrait front card
+///   peek out symmetrically on left and right in the upper-middle band, while
+///   portrait cards step ~4pt higher at the top edge per layer.
+/// - Full-presence front card (`frontEdge = 1.04`) slightly crests the Dock's
+///   top rim on tall portrait items, receding cleanly (`1.04 -> 0.94 -> 0.84`).
 abstract final class DockPile {
   /// Cards in the icon, the newest in front.
   static const int count = 3;
 
-  /// How far behind the front card each one sits. Together with the icon's
-  /// inset this keeps a three-card pile inside the tile instead of spilling
-  /// over the dock capsule's edge.
-  static const double stepX = 0.070;
-  static const double stepY = 0.060;
-  static const double stepAngle = 0.10;
-  static const double stepScale = 0.050;
+  /// Horizontal drift per layer (zero for macOS's centred upright stack).
+  static const double stepX = 0.0;
 
-  /// Inset of the front card from the tile's edge, as a fraction of its side.
-  static const double inset = 0.140;
+  /// Vertical rise of card centres per deeper layer (~6.8pt on a 54pt slot).
+  static const double stepY = 0.125;
 
-  /// Offset of card [index] (0 = front) from the tile centre.
+  /// Rotation per layer (zero so every thumbnail stays crisp and upright).
+  static const double stepAngle = 0.0;
+
+  /// Scale reduction per deeper card (`1.00 -> 0.905 -> 0.81`).
+  static const double stepScale = 0.095;
+
+  /// Longest-edge multiplier of the front card relative to the Dock icon size.
+  static const double frontEdge = 1.04;
+
+  /// Offset of card [index] (0 = front) from the stack spine origin.
   static ({double dx, double dy}) offset(int index) =>
       (dx: -stepX * index, dy: -stepY * index);
 
@@ -28,7 +37,7 @@ abstract final class DockPile {
   /// Edge length of card [index] relative to the front card.
   static double scale(int index) => 1 - stepScale * index;
 
-  /// Edge length of card [index] as a fraction of the tile, which is also the
+  /// Longest edge of card [index] as a fraction of the tile, which is also the
   /// size the fan row of that file starts from.
-  static double edge(int index) => (1 - 2 * inset) * scale(index);
+  static double edge(int index) => frontEdge * scale(index);
 }

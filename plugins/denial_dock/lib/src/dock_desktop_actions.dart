@@ -1,5 +1,9 @@
 import 'dart:io';
 
+import 'package:denial_shell_kit/detached_run.dart';
+
+import 'dock_extras.dart';
+
 /// One `[Desktop Action …]` group of a desktop file: the extra entries an
 /// application offers besides starting, such as a browser's private window.
 class DesktopAction {
@@ -219,17 +223,44 @@ abstract final class DesktopActions {
     }
   }
 
+  /// Reads the primary `Exec=` binary name from the first matching desktop file
+  /// for [ids], if any.
+  static Future<String?> loadExecProgram(
+    Iterable<String> ids, {
+    Map<String, String>? environment,
+  }) async {
+    final names = <String>[];
+    for (final id in ids) {
+      final name = fileName(id);
+      if (name != null && !names.contains(name)) names.add(name);
+    }
+    if (names.isEmpty) return null;
+    for (final directory in directories(environment ?? Platform.environment)) {
+      for (final name in names) {
+        final file = File('$directory/$name');
+        try {
+          if (!await file.exists()) continue;
+          final content = await file.readAsString();
+          for (final raw in content.split('\n')) {
+            final line = raw.trim();
+            if (!line.startsWith('Exec=')) continue;
+            final words = argv(line.substring(5).trim());
+            if (words.isNotEmpty) return words.first;
+          }
+        } on FileSystemException {
+          continue;
+        }
+      }
+    }
+    return null;
+  }
+
   static Future<bool> run(DesktopAction action) async {
     if (action.argv.isEmpty) return false;
-    try {
-      await Process.start(
-        action.argv.first,
-        action.argv.sublist(1),
-        mode: ProcessStartMode.detached,
-      );
-      return true;
-    } on ProcessException {
-      return false;
-    }
+    return spawnDetachedFireAndForget(
+      action.argv.first,
+      action.argv.sublist(1),
+      environment: DockExtras.openerEnvironment(),
+    );
   }
 }

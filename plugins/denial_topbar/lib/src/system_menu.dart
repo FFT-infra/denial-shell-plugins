@@ -1,5 +1,10 @@
+import 'dart:async';
+
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
+import 'package:denial_shell_kit/kit_layer.dart';
+import 'package:denial_shell_kit/kit_requests.dart';
+import 'package:denial_shell_kit/kit_style.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,7 +13,10 @@ import 'bar_icons.dart';
 import 'bar_menu.dart';
 import 'bar_preferences.dart';
 import 'bar_tokens.dart';
+import 'bar_type.dart';
+import 'caffeine.dart';
 import 'l10n.dart';
+import 'panels/utility_widgets.dart' show ShortcutsPopover;
 import 'recent_items.dart';
 
 class BarSystemMenu extends StatelessWidget {
@@ -17,6 +25,7 @@ class BarSystemMenu extends StatelessWidget {
     required this.open,
     required this.ink,
     required this.onToggle,
+    this.horizontal = true,
     super.key,
   });
 
@@ -24,9 +33,28 @@ class BarSystemMenu extends StatelessWidget {
   final bool open;
   final Color ink;
   final VoidCallback onToggle;
+  final bool horizontal;
 
   @override
   Widget build(BuildContext context) {
+    final arch = KitStyle.of(context).archetype;
+    if (arch == KitShellArchetype.cosmic && horizontal) {
+      return BarButton(
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        open: open,
+        ink: ink,
+        onTap: onToggle,
+        child: Text(
+          context.tr('Applications'),
+          maxLines: 1,
+          style: BarType.caption.copyWith(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: ink,
+          ),
+        ),
+      );
+    }
     return BarButton(
       width: BarTokens.systemMenuWidth,
       padding: EdgeInsets.zero,
@@ -162,9 +190,13 @@ List<BarMenuEntry> systemMenuEntries(
   required VoidCallback onForceQuit,
   required VoidCallback? onForceQuitFront,
   required ValueChanged<SessionPowerAction> onConfirm,
+  VoidCallback? onCaffeine,
+  VoidCallback? onShortcuts,
+  VoidCallback? onCommandPalette,
 }) {
   final session = ref.read(sessionPowerProvider);
   final power = ref.read(sessionPowerProvider.notifier);
+  final caffeine = ref.read(caffeineProvider);
   bool canLogOut() =>
       session.busyAction == null &&
       session.availabilityFor(SessionPowerAction.logout).enabled;
@@ -181,9 +213,47 @@ List<BarMenuEntry> systemMenuEntries(
       onSelected: services.openPowerSettings,
     ),
     BarMenuItem(
-      label: context.tr('Menu Bar Settings…'),
+      label: context.tr('Shell Settings…'),
       icon: BarIcons.sliderHorizontal3,
       onSelected: onBarSettings,
+    ),
+    BarMenuItem(
+      label: context.tr('Change Wallpaper…'),
+      icon: BarIcons.paintbrushFill,
+      onSelected: () =>
+          unawaited(ref.read(denialBridgeProvider).openWallpaperSelector()),
+    ),
+    const BarMenuSeparator(),
+    BarMenuItem(
+      label: context.tr('Caffeine'),
+      icon: caffeine.active ? BarIcons.boltFill : BarIcons.bolt,
+      checked: caffeine.active,
+      badge: caffeine.isTimed ? caffeine.formattedRemaining : null,
+      onSelected: () => unawaited(ref.read(caffeineProvider.notifier).toggle()),
+      alternate: onCaffeine == null
+          ? null
+          : BarMenuItem(
+              label: context.tr('Keep Awake'),
+              icon: BarIcons.boltFill,
+              onSelected: onCaffeine,
+            ),
+    ),
+    BarMenuItem(
+      label: context.tr('Shortcuts Cheat Sheet'),
+      icon: BarIcons.squareGrid,
+      onSelected:
+          onShortcuts ??
+          () => showKitDialog(
+            ref: ref,
+            width: 380,
+            builder: (_, _) => const ShortcutsPopover(),
+          ),
+    ),
+    BarMenuItem(
+      label: context.tr('Command Palette…'),
+      icon: BarIcons.search,
+      onSelected:
+          onCommandPalette ?? () => KitRequests.send('commandPalette'),
     ),
     const BarMenuSeparator(),
     BarMenuItem(

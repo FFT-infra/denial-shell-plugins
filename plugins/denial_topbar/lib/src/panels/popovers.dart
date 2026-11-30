@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:denial_flutter_sdk/models.dart' show DisplayOutput;
+import 'package:denial_flutter_sdk/panels.dart' show PanelEdge;
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/settings.dart' show shellSettingsProvider;
 import 'package:denial_flutter_sdk/state.dart';
@@ -19,16 +20,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../bar_icons.dart';
 import '../bar_panel.dart';
 import '../bar_preferences.dart';
-import '../bar_settings.dart';
-import '../bar_status.dart';
+import '../bar_settings.dart' show BarMetric;
+import '../bar_tokens.dart';
 import '../bar_type.dart';
-import '../clipboard_history.dart';
-import '../clipboard_watch.dart';
 import '../l10n.dart';
 import '../night_light.dart';
-import '../tray_names.dart';
+import 'caffeine_popover.dart';
 import 'dialogs.dart';
+import 'extra_popovers.dart';
 import 'mac_kit.dart';
+import 'utility_widgets.dart';
+import 'vitals_widgets.dart';
+
+export 'tray_flyout.dart' show TrayPopover, TrayStatusItemBuilder;
 
 const double popoverWidth = 300;
 
@@ -42,10 +46,10 @@ class _Popover extends StatelessWidget {
     final density = KitStyle.of(context).density.clamp(0.75, 1.35);
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        6 * density,
+        10 * density,
+        10 * density,
+        10 * density,
         8 * density,
-        6 * density,
-        6 * density,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -116,13 +120,23 @@ class WifiPopover extends ConsumerStatefulWidget {
 
 class _WifiPopoverState extends ConsumerState<WifiPopover> {
   bool _others = false;
+  Timer? _scanDelay;
 
   @override
   void initState() {
     super.initState();
-    Future<void>.microtask(
-      () => ref.read(networkConnectivityProvider.notifier).scan(),
-    );
+    // Wait until the popover open spring/fade settles before triggering a
+    // NetworkManager scan so the panel never hitches mid-entry.
+    _scanDelay = Timer(const Duration(milliseconds: 260), () {
+      if (!mounted) return;
+      ref.read(networkConnectivityProvider.notifier).scan();
+    });
+  }
+
+  @override
+  void dispose() {
+    _scanDelay?.cancel();
+    super.dispose();
   }
 
   @override
@@ -130,6 +144,8 @@ class _WifiPopoverState extends ConsumerState<WifiPopover> {
     final theme = context.shellTheme;
     final state = ref.watch(networkConnectivityProvider);
     final controller = ref.read(networkConnectivityProvider.notifier);
+    final showDetails =
+        ref.watch(barSettingsProvider).value?.popoverNetworkDetails ?? false;
     final on = state.snapshot.wirelessEnabled;
     final networks = state.snapshot.networks
         .where((network) => network.ssid.isNotEmpty)
@@ -156,13 +172,15 @@ class _WifiPopoverState extends ConsumerState<WifiPopover> {
         if (band.isNotEmpty) band,
       ].join(' · ');
       final row = MacRow(
-        leading: MacDisc(icon: BarIcons.wifi, on: network.connected),
+        leading: MacDisc(
+          icon: BarIcons.wifi,
+          on: network.connected,
+          size: 30,
+        ),
         title: network.ssid,
         detail: busy
             ? context.tr('Connecting…')
-            : meta.isEmpty
-            ? null
-            : meta,
+            : (showDetails && meta.isNotEmpty ? meta : null),
         trailing: network.security.requiresPassword
             ? BarGlyph(
                 BarIcons.lockFill,
@@ -218,28 +236,20 @@ class _WifiPopoverState extends ConsumerState<WifiPopover> {
                 const MacDivider(),
                 MacSection(
                   context.tr(known.isEmpty ? 'Networks' : 'Known Networks'),
-                  trailing: Pressable(
-                    onTap: state.scanning ? null : controller.scan,
-                    scale: Pressable.small,
-                    wash: true,
-                    shape: KitStyle.of(context).disc(22),
-                    child: SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: Center(
-                        child: state.scanning
-                            ? const SizedBox(
-                                width: 12,
-                                height: 12,
-                                child: _Spinner(),
-                              )
-                            : BarGlyph(
-                                BarIcons.arrowClockwise,
-                                size: 12,
-                                color: theme.colors.textSecondary,
-                              ),
-                      ),
-                    ),
+                  // Keep a fixed 22x22 trailing slot so toggling `scanning`
+                  // never changes the section height or jolts AnimatedSize.
+                  trailing: SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: state.scanning
+                        ? const Center(
+                            child: SizedBox(
+                              width: 12,
+                              height: 12,
+                              child: _Spinner(),
+                            ),
+                          )
+                        : null,
                   ),
                 ),
                 if (known.isNotEmpty) ...<Widget>[
@@ -295,9 +305,14 @@ class _WifiPopoverState extends ConsumerState<WifiPopover> {
 }
 
 IconData _bluetoothIcon(BluetoothDeviceInfo device) {
-  final icon = device.icon;
+  final icon = device.icon.toLowerCase();
   if (icon.contains('head') || icon.contains('audio')) {
     return BarIcons.headphones;
+  }
+  if (icon.contains('keyboard')) return Icons.keyboard_rounded;
+  if (icon.contains('mouse')) return Icons.mouse_rounded;
+  if (icon.contains('gaming') || icon.contains('joypad')) {
+    return Icons.sports_esports_rounded;
   }
   if (icon.contains('computer')) return BarIcons.desktopcomputer;
   return BarIcons.bluetooth;
@@ -322,6 +337,7 @@ class _BluetoothPopoverState extends ConsumerState<BluetoothPopover> {
   /// while the widget is being disposed.
   late final _bluetooth = ref.read(bluetoothProvider.notifier);
   bool _startedScan = false;
+  Timer? _scanDelay;
 
   @override
   void initState() {
@@ -329,7 +345,9 @@ class _BluetoothPopoverState extends ConsumerState<BluetoothPopover> {
     final state = ref.read(bluetoothProvider);
     if (state.available && state.powered) {
       _startedScan = true;
-      Future<void>.microtask(() {
+      // Start scanning after the open animation settles so BlueZ discovery
+      // updates never cause a mid-entry layout hitch.
+      _scanDelay = Timer(const Duration(milliseconds: 260), () {
         if (!mounted) return;
         _bluetooth.scan();
       });
@@ -338,6 +356,7 @@ class _BluetoothPopoverState extends ConsumerState<BluetoothPopover> {
 
   @override
   void dispose() {
+    _scanDelay?.cancel();
     if (_startedScan) _bluetooth.stopScan();
     super.dispose();
   }
@@ -389,18 +408,48 @@ class _BluetoothPopoverState extends ConsumerState<BluetoothPopover> {
       return null;
     }
 
+    final showDetails =
+        ref.watch(barSettingsProvider).value?.popoverNetworkDetails ?? false;
+    final theme = context.shellTheme;
+
     Widget row(BluetoothDeviceInfo device, {required bool paired}) {
       final busy = state.busyDevices.contains(device.objectPath);
       final bat = device.connected ? peripheralBattery(device.name) : null;
+      final batIcon = bat == null
+          ? null
+          : (bat >= 80
+                ? BarIcons.batteryFull
+                : (bat >= 30 ? BarIcons.battery75 : BarIcons.batteryEmpty));
       final row = MacRow(
-        leading: MacDisc(icon: _bluetoothIcon(device), on: device.connected),
+        leading: MacDisc(
+          icon: _bluetoothIcon(device),
+          on: device.connected,
+          size: 30,
+        ),
         title: device.name,
         detail: busy
             ? context.tr(paired ? 'Connecting…' : 'Pairing…')
-            : device.connected
-            ? (bat != null
-                ? '${context.tr('Connected')} · $bat%'
-                : context.tr('Connected'))
+            : (showDetails && device.connected
+                  ? context.tr('Connected')
+                  : null),
+        trailing: bat != null && batIcon != null
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    '$bat%',
+                    style: BarType.caption.copyWith(
+                      color: theme.colors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  BarGlyph(
+                    batIcon,
+                    size: 16,
+                    color: theme.colors.textSecondary,
+                  ),
+                ],
+              )
             : null,
         // Both kinds connect on a tap; an unpaired one is paired and trusted
         // first by the same call.
@@ -573,7 +622,7 @@ class _PairingPromptState extends State<_PairingPrompt> {
                 decoration: BoxDecoration(
                   color: theme.colors.textPrimary.withValues(alpha: 0.06),
                   borderRadius: BorderRadius.circular(
-                    kitStyle.value.radius(theme, 10),
+                    KitStyle.of(context).radius(theme, 10),
                   ),
                   border: KitStyle.of(context).controlLine(theme),
                 ),
@@ -763,10 +812,14 @@ class SoundPopover extends ConsumerWidget {
                   children: <Widget>[
                     Pressable(
                       onTap: () {
+                        services.beginVolumeInteraction();
                         if (masterMuted) {
-                          services.commitVolume(_preMuteMaster.clamp(0.15, 1.0));
+                          final next = _preMuteMaster.clamp(0.15, 1.0);
+                          services.setVolume(next);
+                          services.commitVolume(next);
                         } else {
                           _preMuteMaster = volume;
+                          services.setVolume(0);
                           services.commitVolume(0);
                         }
                       },
@@ -946,8 +999,9 @@ class SoundPopover extends ConsumerWidget {
 }
 
 /// Display detail popover: brightness percentage, per-display sliders when
-/// multiple outputs report backlight levels, and Night Light toggle.
-class DisplayPopover extends ConsumerWidget {
+/// multiple outputs report backlight levels, Night Light, and collapsible
+/// Display & Input quick configuration.
+class DisplayPopover extends ConsumerStatefulWidget {
   const DisplayPopover({
     required this.output,
     required this.onSettings,
@@ -960,139 +1014,171 @@ class DisplayPopover extends ConsumerWidget {
   final VoidCallback? onBack;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DisplayPopover> createState() => _DisplayPopoverState();
+}
+
+class _DisplayPopoverState extends ConsumerState<DisplayPopover> {
+  bool _showDisplayAndInput = false;
+
+  @override
+  Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final brightnessState = ref.watch(displayBrightnessProvider);
     final brightness = ref.read(displayBrightnessProvider.notifier);
     final layout = ref.watch(displayLayoutProvider);
-    final outputs = layout?.outputs ?? <DisplayOutput>[output];
-    final mainLevel = brightnessState.levels[output.monitorId];
+    final outputs = layout?.outputs ?? <DisplayOutput>[widget.output];
+    final mainLevel = brightnessState.levels[widget.output.monitorId];
     return SingleChildScrollView(
       child: _Popover(
         children: <Widget>[
           MacHeader(
-          title: context.tr('Display'),
-          onBack: onBack,
-          trailing: mainLevel != null
-              ? Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: Text(
-                    '${(mainLevel * 100).round()}%',
-                    style: BarType.caption.copyWith(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: theme.colors.textSecondary,
-                      fontFeatures: const <FontFeature>[
-                        FontFeature.tabularFigures(),
+            title: context.tr('Display'),
+            onBack: widget.onBack,
+            trailing: mainLevel != null
+                ? Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Text(
+                      '${(mainLevel * 100).round()}%',
+                      style: BarType.caption.copyWith(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: theme.colors.textSecondary,
+                        fontFeatures: const <FontFeature>[
+                          FontFeature.tabularFigures(),
+                        ],
+                      ),
+                    ),
+                  )
+                : null,
+          ),
+          if (outputs.length <= 1)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: MacSlider(
+                value: mainLevel ?? 0,
+                enabled: mainLevel != null,
+                leading: BarIcons.sunMax,
+                trailing: BarIcons.sunMaxFill,
+                onChanged: (value) => brightness.setLevel(widget.output, value),
+                onChangeEnd: (value) =>
+                    brightness.commitLevel(widget.output, value),
+              ),
+            )
+          else ...<Widget>[
+            MacSection(context.tr('Displays')),
+            for (final item in outputs)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(6, 2, 4, 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            item.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: BarType.caption.copyWith(
+                              color: theme.colors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        if (brightnessState.levels[item.monitorId] != null)
+                          Text(
+                            '${(brightnessState.levels[item.monitorId]! * 100).round()}%',
+                            style: BarType.caption.copyWith(
+                              fontSize: 11,
+                              color: theme.colors.textSecondary,
+                              fontFeatures: const <FontFeature>[
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
                       ],
                     ),
-                  ),
-                )
-              : null,
-        ),
-        if (outputs.length <= 1)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            child: MacSlider(
-              value: mainLevel ?? 0,
-              enabled: mainLevel != null,
-              leading: BarIcons.sunMax,
-              trailing: BarIcons.sunMaxFill,
-              onChanged: (value) => brightness.setLevel(output, value),
-              onChangeEnd: (value) => brightness.commitLevel(output, value),
-            ),
-          )
-        else ...<Widget>[
-          MacSection(context.tr('Displays')),
-          for (final item in outputs)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(6, 2, 4, 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: Text(
-                          item.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: BarType.caption.copyWith(
-                            color: theme.colors.textPrimary,
-                          ),
-                        ),
-                      ),
-                      if (brightnessState.levels[item.monitorId] != null)
-                        Text(
-                          '${(brightnessState.levels[item.monitorId]! * 100).round()}%',
-                          style: BarType.caption.copyWith(
-                            fontSize: 11,
-                            color: theme.colors.textSecondary,
-                            fontFeatures: const <FontFeature>[
-                              FontFeature.tabularFigures(),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                  MacSlider(
-                    height: 15,
-                    value: brightnessState.levels[item.monitorId] ?? 0,
-                    enabled: brightnessState.levels[item.monitorId] != null,
-                    leading: BarIcons.sunMax,
-                    trailing: BarIcons.sunMaxFill,
-                    onChanged: (value) => brightness.setLevel(item, value),
-                    onChangeEnd: (value) => brightness.commitLevel(item, value),
-                  ),
-                ],
+                    MacSlider(
+                      height: 15,
+                      value: brightnessState.levels[item.monitorId] ?? 0,
+                      enabled: brightnessState.levels[item.monitorId] != null,
+                      leading: BarIcons.sunMax,
+                      trailing: BarIcons.sunMaxFill,
+                      onChanged: (value) => brightness.setLevel(item, value),
+                      onChangeEnd: (value) =>
+                          brightness.commitLevel(item, value),
+                    ),
+                  ],
+                ),
               ),
-            ),
-        ],
-        const MacDivider(),
-        Builder(
-          builder: (context) {
-            final dark = ref.watch(shellSettingsProvider.select(kitSystemIsDark));
-            return MacRow(
-              leading: MacDisc(
-                icon: BarIcons.circleHalf,
-                on: dark,
-                colour: const Color(0xff636366),
-              ),
-              title: context.tr('Dark Mode'),
-              detail: context.tr(dark ? 'On' : 'Off'),
-              trailing: MacSwitch(
-                value: dark,
-                onChanged: (next) => setKitSystemDarkMode(ref, next),
-              ),
-              onTap: () => setKitSystemDarkMode(ref, !dark),
-            );
-          },
-        ),
-        ValueListenableBuilder<bool>(
-          valueListenable: NightLight.enabled,
-          builder: (context, night, _) => MacRow(
-            leading: MacDisc(
-              icon: night ? BarIcons.sunMaxFill : BarIcons.sunMax,
-              on: night,
-              colour: macOrange,
-            ),
-            title: context.tr('Night Light'),
-            detail: context.tr(night ? 'On' : 'Off'),
-            trailing: MacSwitch(
-              value: night,
-              onChanged: (_) => NightLight.toggle(),
-            ),
-            onTap: NightLight.toggle,
+          ],
+          const MacDivider(),
+          Builder(
+            builder: (context) {
+              final dark = ref.watch(
+                shellSettingsProvider.select(kitSystemIsDark),
+              );
+              return MacRow(
+                leading: MacDisc(
+                  icon: BarIcons.circleHalf,
+                  on: dark,
+                  colour: const Color(0xff636366),
+                ),
+                title: context.tr('Dark Mode'),
+                detail: context.tr(dark ? 'On' : 'Off'),
+                trailing: MacSwitch(
+                  value: dark,
+                  onChanged: (next) => setKitSystemDarkMode(ref, next),
+                ),
+                onTap: () => setKitSystemDarkMode(ref, !dark),
+              );
+            },
           ),
-        ),
-        const MacDivider(),
-        MacRow(
-          title: context.tr('Display Settings…'),
-          height: 32,
-          onTap: onSettings,
-        ),
-      ],
-    ),
+          ValueListenableBuilder<bool>(
+            valueListenable: NightLight.enabled,
+            builder: (context, night, _) => MacRow(
+              leading: MacDisc(
+                icon: night ? BarIcons.sunMaxFill : BarIcons.sunMax,
+                on: night,
+                colour: macOrange,
+              ),
+              title: context.tr('Night Light'),
+              detail: context.tr(night ? 'On' : 'Off'),
+              trailing: MacSwitch(
+                value: night,
+                onChanged: (_) => NightLight.toggle(),
+              ),
+              onTap: NightLight.toggle,
+            ),
+          ),
+          const MacDivider(),
+          MacRow(
+            title: context.tr('Display & Input'),
+            height: 32,
+            trailing: BarGlyph(
+              _showDisplayAndInput
+                  ? BarIcons.chevronUp
+                  : BarIcons.chevronDown,
+              size: 12,
+              color: theme.colors.textSecondary,
+            ),
+            onTap: () =>
+                setState(() => _showDisplayAndInput = !_showDisplayAndInput),
+          ),
+          Reveal(
+            open: _showDisplayAndInput,
+            child: const Padding(
+              padding: EdgeInsets.only(top: 4, bottom: 4),
+              child: DisplayOutputsQuickSection(compact: true),
+            ),
+          ),
+          const MacDivider(),
+          MacRow(
+            title: context.tr('Display Settings…'),
+            height: 32,
+            onTap: widget.onSettings,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1118,132 +1204,57 @@ class BatteryPopover extends ConsumerWidget {
       child: _Popover(
         children: <Widget>[
           MacHeader(
-          title: context.tr('Battery'),
-          trailing: Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: Text(
-              battery.capacity == null ? '' : '${battery.capacity}%',
-              style: BarType.title.copyWith(
-                fontSize: 14,
-                color: theme.colors.textSecondary,
-                fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+            title: context.tr('Battery'),
+            trailing: Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Text(
+                battery.capacity == null ? '' : '${battery.capacity}%',
+                style: BarType.title.copyWith(
+                  fontSize: 14,
+                  color: theme.colors.textSecondary,
+                  fontFeatures: const <FontFeature>[
+                    FontFeature.tabularFigures(),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
-          child: Text(
-            context.tr(
-              onAc ? 'Power Source: Power Adapter' : 'Power Source: Battery',
-            ),
-            style: BarType.caption.copyWith(
-              fontSize: 12,
-              color: theme.colors.textSecondary,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+            child: Text(
+              context.tr(
+                onAc ? 'Power Source: Power Adapter' : 'Power Source: Battery',
+              ),
+              style: BarType.caption.copyWith(
+                fontSize: 12,
+                color: theme.colors.textSecondary,
+              ),
             ),
           ),
-        ),
-        if (power.systemAvailable) ...<Widget>[
+          if (power.systemAvailable) ...<Widget>[
+            const MacDivider(),
+            MacSection(context.tr('Energy Mode')),
+            for (final (profile, label, icon)
+                in const <(String, String, IconData)>[
+                  ('power-save', 'Low Power', BarIcons.batteryEmpty),
+                  ('balanced', 'Automatic', BarIcons.battery75),
+                  ('performance', 'High Power', BarIcons.boltFill),
+                ])
+              MacRow(
+                leading: MacDisc(icon: icon, on: power.systemProfile == profile),
+                title: context.tr(label),
+                onTap: () => ref
+                    .read(desktopPowerModesProvider.notifier)
+                    .selectSystemProfile(profile),
+              ),
+          ],
           const MacDivider(),
-          MacSection(context.tr('Energy Mode')),
-          for (final (profile, label, icon)
-              in const <(String, String, IconData)>[
-                ('power-save', 'Low Power', BarIcons.batteryEmpty),
-                ('balanced', 'Automatic', BarIcons.battery75),
-                ('performance', 'High Power', BarIcons.boltFill),
-              ])
-            MacRow(
-              leading: MacDisc(icon: icon, on: power.systemProfile == profile),
-              title: context.tr(label),
-              onTap: () => ref
-                  .read(desktopPowerModesProvider.notifier)
-                  .selectSystemProfile(profile),
-            ),
-        ],
-        const MacDivider(),
-        MacRow(
-          title: context.tr('Battery Settings…'),
-          height: 32,
-          onTap: onSettings,
-        ),
-      ],
-    ),
-    );
-  }
-}
-
-/// The texts copied this session, newest first. Choosing one copies it again.
-class ClipboardPopover extends StatelessWidget {
-  const ClipboardPopover({required this.onClose, super.key});
-
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    return ValueListenableBuilder<List<String>>(
-      valueListenable: clipboardWatch,
-      builder: (context, items, _) => _Popover(
-        children: <Widget>[
-          MacHeader(
-            title: context.tr('Clipboard History'),
-            trailing: items.isEmpty
-                ? null
-                : Pressable(
-                    onTap: clipboardWatch.clear,
-                    wash: true,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Text(
-                        context.tr('Clear'),
-                        style: BarType.menuRow.copyWith(
-                          color: theme.colors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ),
-          ),
-          if (!clipboardWatch.available)
-            _Note(context.tr('wl-clipboard is not installed.'))
-          else if (items.isEmpty)
-            _Note(context.tr('Text you copy will appear here.'))
-          else
-            _Scroll(
-              maxHeight: 340,
-              children: <Widget>[
-                for (final text in items)
-                  MacRow(
-                    key: ValueKey<String>(text),
-                    title: clipboardPreview(text),
-                    detail: text.length > 120
-                        ? context.tr('{} characters', text.length)
-                        : null,
-                    trailing: Pressable(
-                      onTap: () => clipboardWatch.remove(text),
-                      scale: Pressable.small,
-                      wash: true,
-                      shape: KitStyle.of(context).disc(22),
-                      child: Padding(
-                        padding: const EdgeInsets.all(6),
-                        child: BarGlyph(
-                          BarIcons.xmark,
-                          size: 10,
-                          color: theme.colors.textTertiary,
-                        ),
-                      ),
-                    ),
-                    onTap: () {
-                      clipboardWatch.copy(text);
-                      onClose();
-                    },
-                  ),
-              ],
-            ),
+          const BatteryHealthDetails(compact: true),
           const MacDivider(),
-          _Note(
-            context.tr(
-              'Kept in memory until the shell restarts. Passwords marked secret by a password manager are skipped.',
-            ),
+          MacRow(
+            title: context.tr('Battery Settings…'),
+            height: 32,
+            onTap: onSettings,
           ),
         ],
       ),
@@ -1251,156 +1262,152 @@ class ClipboardPopover extends StatelessWidget {
   }
 }
 
-/// Compact downward-floating tray shelf anchored beneath the bar toggle.
-class TrayPopover extends ConsumerStatefulWidget {
-  const TrayPopover({
-    required this.services,
-    required this.settings,
+/// Rich clipboard history popover backed by Denial SDK's native clipboard
+/// history service, respecting the configured clipboard limit.
+class ClipboardPopover extends ConsumerWidget {
+  const ClipboardPopover({
     required this.onClose,
+    this.maxItems,
+    this.onBack,
     super.key,
   });
 
-  final ShellServices services;
-  final BarSettings settings;
   final VoidCallback onClose;
+  final int? maxItems;
+  final VoidCallback? onBack;
 
   @override
-  ConsumerState<TrayPopover> createState() => _TrayPopoverState();
-}
-
-class _TrayPopoverState extends ConsumerState<TrayPopover> {
-  Timer? _autoClose;
-  bool _hovered = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _arm();
-  }
-
-  @override
-  void didUpdateWidget(TrayPopover oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.settings.collapseAutoSeconds !=
-        widget.settings.collapseAutoSeconds) {
-      _arm();
-    }
-  }
-
-  @override
-  void dispose() {
-    _autoClose?.cancel();
-    super.dispose();
-  }
-
-  void _arm() {
-    _autoClose?.cancel();
-    final seconds =
-        (ref.read(barSettingsProvider).value ?? widget.settings)
-            .collapseAutoSeconds;
-    if (seconds <= 0 || _hovered) return;
-    _autoClose = Timer(Duration(seconds: seconds), () {
-      if (mounted && !_hovered) widget.onClose();
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final style = KitStyle.of(context);
-    final density = style.density.clamp(0.75, 1.35);
-    final trayIds = ref.watch(widget.services.trayItemIds);
-    trayNames.resolve(trayIds);
-    // The panel outlives the settings it was opened with.
-    final settings =
-        ref.watch(barSettingsProvider).value ?? widget.settings;
-    final folded = partitionTrayIds(
-      trayIds,
-      settings: settings,
-      resolveKey: (id) => trayNames.of(id).key,
-      usageCounts: trayUsage.counts,
-    ).folded;
-    final ink = theme.colors.textPrimary;
-    final capsule = settings.trayFoldInForce == BarTrayFold.floatingBar;
-    return MouseRegion(
-      onEnter: (_) {
-        _hovered = true;
-        _autoClose?.cancel();
-      },
-      onExit: (_) {
-        _hovered = false;
-        _arm();
-      },
-      child: Listener(
-        onPointerDown: (_) => _arm(),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: (capsule ? 10 : 8) * density,
-            vertical: (capsule ? 5 : 6) * density,
-          ),
-          child: folded.isEmpty
-              ? _Note(context.tr('No folded tray icons.'))
-              : capsule
-              ? SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      for (var i = 0; i < folded.length; i++) ...<Widget>[
-                        if (i > 0) SizedBox(width: 4 * density),
-                        Tooltip(
-                          message: trayNames.of(folded[i]).title,
-                          child: SizedBox(
-                            width: 28,
-                            height: 28,
-                            child: Center(
-                              child: buildTrayIcons(
-                                context,
-                                services: widget.services,
-                                settings: settings,
-                                ink: ink,
-                                itemIds: <String>[folded[i]],
-                                maxExtent: 22,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                )
-              : Wrap(
-                  spacing: 6 * density,
-                  runSpacing: 6 * density,
-                  alignment: WrapAlignment.center,
-                  children: <Widget>[
-                    for (final id in folded)
-                      Tooltip(
-                        message: trayNames.of(id).title,
-                        child: Container(
-                          width: 30,
-                          height: 30,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: ink.withValues(alpha: 0.06),
-                            borderRadius: BorderRadius.circular(
-                              style.corner(8),
-                            ),
-                          ),
-                          child: buildTrayIcons(
-                            context,
-                            services: widget.services,
-                            settings: settings,
-                            ink: ink,
-                            itemIds: <String>[id],
-                            maxExtent: 24,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-        ),
-      ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final limit =
+        maxItems ??
+        ref.watch(barSettingsProvider).value?.clipboardLimit ??
+        BarMetric.clipboardLimit;
+    return ClipboardRichPopover(
+      maxItems: limit,
+      onBack: onBack,
+      onClose: onClose,
     );
   }
 }
+
+/// Opens [CaffeinePopover] anchored to [anchor] via [showBarPanel].
+void showCaffeinePopover({
+  required WidgetRef ref,
+  required GlobalKey anchor,
+  PanelEdge side = PanelEdge.top,
+  double barHeight = BarTokens.height,
+  BarPanelAnchor placement = BarPanelAnchor.centred,
+  VoidCallback? onBack,
+}) {
+  showBarPanel(
+    ref: ref,
+    panelId: 'caffeine',
+    anchor: anchor,
+    side: side,
+    barHeight: barHeight,
+    width: popoverWidth,
+    placement: placement,
+    builder: (_, close) => CaffeinePopover(onBack: onBack, onClose: close),
+  );
+}
+
+/// Opens [SystemVitalsPopover] anchored to [anchor] via [showBarPanel].
+void showSystemVitalsPopover({
+  required WidgetRef ref,
+  required GlobalKey anchor,
+  required ShellServices services,
+  PanelEdge side = PanelEdge.top,
+  double barHeight = BarTokens.height,
+  BarPanelAnchor placement = BarPanelAnchor.centred,
+  VoidCallback? onOpenSettings,
+  VoidCallback? onBack,
+}) {
+  showBarPanel(
+    ref: ref,
+    panelId: 'vitals',
+    anchor: anchor,
+    side: side,
+    barHeight: barHeight,
+    width: 320,
+    placement: placement,
+    builder: (_, close) => SystemVitalsPopover(
+      services: services,
+      onBack: onBack,
+      onOpenSettings: onOpenSettings == null
+          ? null
+          : () {
+              close();
+              onOpenSettings();
+            },
+    ),
+  );
+}
+
+/// Opens [PowerModePopover] anchored to [anchor] via [showBarPanel].
+void showPowerModePopover({
+  required WidgetRef ref,
+  required GlobalKey anchor,
+  PanelEdge side = PanelEdge.top,
+  double barHeight = BarTokens.height,
+  BarPanelAnchor placement = BarPanelAnchor.centred,
+  VoidCallback? onBack,
+}) {
+  showBarPanel(
+    ref: ref,
+    panelId: 'powermode',
+    anchor: anchor,
+    side: side,
+    barHeight: barHeight,
+    width: popoverWidth,
+    placement: placement,
+    builder: (_, _) => PowerModePopover(onBack: onBack),
+  );
+}
+
+/// Opens [ShortcutsPopover] anchored to [anchor] via [showBarPanel].
+void showShortcutsPopover({
+  required WidgetRef ref,
+  required GlobalKey anchor,
+  PanelEdge side = PanelEdge.top,
+  double barHeight = BarTokens.height,
+  BarPanelAnchor placement = BarPanelAnchor.centred,
+  VoidCallback? onBack,
+}) {
+  showBarPanel(
+    ref: ref,
+    panelId: 'shortcuts',
+    anchor: anchor,
+    side: side,
+    barHeight: barHeight,
+    width: 340,
+    placement: placement,
+    builder: (_, _) => ShortcutsPopover(onBack: onBack),
+  );
+}
+
+/// Opens [ClipboardPopover] anchored to [anchor] via [showBarPanel].
+void showClipboardPopover({
+  required WidgetRef ref,
+  required GlobalKey anchor,
+  PanelEdge side = PanelEdge.top,
+  double barHeight = BarTokens.height,
+  BarPanelAnchor placement = BarPanelAnchor.centred,
+  int? maxItems,
+  VoidCallback? onBack,
+}) {
+  showBarPanel(
+    ref: ref,
+    panelId: 'clipboard',
+    anchor: anchor,
+    side: side,
+    barHeight: barHeight,
+    width: 320,
+    placement: placement,
+    builder: (_, close) => ClipboardPopover(
+      maxItems: maxItems,
+      onBack: onBack,
+      onClose: close,
+    ),
+  );
+}
+

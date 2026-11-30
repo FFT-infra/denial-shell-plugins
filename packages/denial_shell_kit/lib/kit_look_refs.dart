@@ -14,8 +14,9 @@ import 'kit_look.dart';
 import 'kit_material.dart';
 import 'kit_palette.dart';
 
-/// After Noctalia's default: solid, softly rounded surfaces in a deep
-/// indigo with a pale gold accent, little shadow, panels that scale in.
+/// Noctalia default dark preset: indigo-tinted opaque surfaces with
+/// solid, softly rounded surfaces in a deep indigo with a pale gold accent,
+/// little shadow, panels that scale in.
 const KitLook _noctalia = KitLook(
   id: 'noctalia',
   label: 'Noctalia style',
@@ -44,7 +45,7 @@ const KitLook _noctalia = KitLook(
   },
 );
 
-/// After DankMaterialShell's default (also matching dux-shell): Material 3
+/// Material 3 desktop look:
 /// tones with the baseline purple, large corners, filled accent rows, lively
 /// springs.
 const KitLook _material = KitLook(
@@ -81,8 +82,8 @@ const KitLook _material = KitLook(
   },
 );
 
-/// After HyprPanel's default: Catppuccin Mocha / Latte following system
-/// appearance, flat and solid, heavier type, panels that fade in.
+/// HyprPanel default look: Catppuccin Mocha
+/// dark, flat and solid, heavier type, panels that fade in.
 const KitLook _hyprpanel = KitLook(
   id: 'hyprpanel',
   label: 'HyprPanel style',
@@ -104,8 +105,8 @@ const KitLook _hyprpanel = KitLook(
   dock: <String, Object?>{'radius': 12, 'indicator': 'line', 'magnify': false},
 );
 
-/// After Caelestia Shell's default: minimal rounded fused bar and drawer in
-/// Material-tinted deep indigo / mist lavender tones.
+/// Caelestia dark preset look:
+/// minimal rounded fused bar and drawer in Material-tinted deep plum-rose dark.
 const KitLook _caelestia = KitLook(
   id: 'caelestia',
   label: 'Caelestia style',
@@ -137,8 +138,9 @@ const KitLook _caelestia = KitLook(
   },
 );
 
-/// After Ax-Shell's default: solid pills coloured from the wallpaper,
-/// round corners, panels that slide out with an overshoot.
+/// Ax-Shell default look: dark
+/// solid pills coloured from the wallpaper + black top-edge notch, round
+/// corners, panels that slide out with an overshoot.
 const KitLook _axShell = KitLook(
   id: 'axshell',
   label: 'Ax-Shell style',
@@ -192,8 +194,9 @@ const KitLook _plasma = KitLook(
   },
 );
 
-/// After GNOME Shell's default: Adwaita, following system light/dark, solid
-/// rounded popovers that scale in, a rounded dash.
+/// After GNOME Shell's default (`gnome-shell`): always-dark Adwaita shell
+/// chrome (pure black top bar, dark rounded popovers and dash) even when
+/// desktop apps run in light mode.
 const KitLook _gnome = KitLook(
   id: 'gnome',
   label: 'GNOME style',
@@ -301,7 +304,7 @@ const KitLook _cutefish = KitLook(
     'indicator': 'dot',
     'iconSize': 44,
     'magnify': false,
-    'opacity': 0.76,
+    'opacity': 0.44,
   },
 );
 

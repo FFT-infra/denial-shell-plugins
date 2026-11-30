@@ -103,7 +103,7 @@ void main() {
         denial.endPadding == DockSettings.edgePadding &&
         denial.gap == DockSettings.gap &&
         denial.edgeMargin == 10 &&
-        denial.magnifyRange == DockSettings.magnificationRadius &&
+        denial.magnifyRange == DockSettings.defaultMagnificationRadius &&
         denial.shape == DockShape.floating &&
         denial.markerColor == DockMarkerColor.auto,
     'denial keeps the old numbers',

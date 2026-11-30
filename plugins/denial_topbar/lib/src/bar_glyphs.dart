@@ -5,8 +5,7 @@ import 'package:flutter/widgets.dart';
 
 /// The two-switch Control Centre mark macOS 27 draws in the menu bar.
 ///
-/// SF Symbols has no exact match, so this reproduces shell27's `cc` path
-/// (`MacBar.qml`): a hollow pill with its knob on the left, over a solid pill
+/// Custom Control Centre toggle glyph: a hollow pill with its knob on the left, over a solid pill
 /// whose knob is punched out on the right. Drawn at 18 × 18 like the reference
 /// and scaled to whatever the caller asks for.
 class ControlCentreGlyph extends StatelessWidget {
@@ -82,7 +81,7 @@ class _ControlCentrePainter extends CustomPainter {
 
 /// The Wi-Fi mark at three signal strengths.
 ///
-/// shell27 draws its own `WifiGlyph` because the SF Symbol set has no
+/// Custom stepped Wi-Fi arc painter for consistent subpixel weight since SF Symbols has no
 /// strength-dependent variant in the icon font. This ports that shape: three
 /// arcs over a dot, with the weakest strength dropping the outer arc.
 class WifiGlyph extends StatelessWidget {
@@ -130,7 +129,7 @@ class _WifiPainter extends CustomPainter {
       ..strokeWidth = 1.5 * weight
       ..strokeCap = StrokeCap.round;
     const centre = Offset(8.5, 11.2);
-    // Radii from the innermost arc out, as shell27's `WifiGlyph`.
+    // Radii from the innermost arc out.
     const radii = <double>[3.1, 6.0, 8.9];
     for (var index = 0; index < strength && index < radii.length; index++) {
       canvas.drawArc(

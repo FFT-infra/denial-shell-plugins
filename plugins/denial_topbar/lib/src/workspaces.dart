@@ -1,11 +1,15 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:denial_flutter_sdk/panels.dart';
 import 'package:denial_flutter_sdk/services.dart';
+import 'package:denial_flutter_sdk/state.dart';
+import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_shell_kit/kit_motion.dart';
 import 'package:denial_shell_kit/kit_springs.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -16,14 +20,50 @@ import 'debug_remote.dart';
 import 'workspace_overview.dart';
 import 'workspace_overview_layout.dart';
 
-IndicatorMetrics _metrics(BarWorkspaceStyle style) => switch (style) {
-  BarWorkspaceStyle.dots => const IndicatorMetrics.dots(),
-  BarWorkspaceStyle.numbers => const IndicatorMetrics.numbers(),
-};
+IndicatorMetrics _metricsFor(
+  BarWorkspaceStyle style, {
+  WorkspaceLabelStyle? indicatorStyle,
+  bool gnome = false,
+}) {
+  final effective =
+      indicatorStyle ??
+      (style == BarWorkspaceStyle.numbers
+          ? WorkspaceLabelStyle.numbers
+          : WorkspaceLabelStyle.dots);
+  return switch (effective) {
+    WorkspaceLabelStyle.dots =>
+      gnome ? const IndicatorMetrics.gnome() : const IndicatorMetrics.dots(),
+    WorkspaceLabelStyle.numbers ||
+    WorkspaceLabelStyle.pills => const IndicatorMetrics.numbers(),
+    WorkspaceLabelStyle.roman => const IndicatorMetrics.roman(),
+    WorkspaceLabelStyle.kanji => const IndicatorMetrics.kanji(),
+  };
+}
 
 /// Length of the indicator along the bar, so a host can size itself first.
-double workspacesExtent(int count, BarWorkspaceStyle style) =>
-    _metrics(style).extent(count);
+double workspacesExtent(
+  int count,
+  BarWorkspaceStyle style, {
+  bool gnome = false,
+  WorkspaceLabelStyle? indicatorStyle,
+  bool showEmpty = true,
+  Set<int> occupied = const <int>{},
+  int active = 1,
+}) {
+  final visibleCount = showEmpty
+      ? count
+      : visibleWorkspacesFor(
+          count,
+          active,
+          occupied,
+          showEmpty: false,
+        ).length;
+  return _metricsFor(
+    style,
+    indicatorStyle: indicatorStyle,
+    gnome: gnome,
+  ).extent(visibleCount);
+}
 
 /// The workspace indicator. The current space is a droplet that slides
 /// between the marks and stretches on the way; spaces with windows are
@@ -61,36 +101,88 @@ class _BarWorkspacesState extends ConsumerState<BarWorkspaces>
   static const KitSpringTuning _follow = KitSpringTuning(200, 0.78);
 
   final GlobalKey _key = GlobalKey();
+  final Map<int, GlobalKey> _pillKeys = <int, GlobalKey>{};
   late final KitSpring _head = KitSpring(0, _lead);
   late final KitSpring _tail = KitSpring(0, _follow);
   late final KitSprings _springs = KitSprings(this, <KitSpring>[
     _head,
     _tail,
   ], tolerance: 0.002);
+
   Timer? _intent;
+  StreamSubscription<Offset>? _cursorSub;
+  WorkspaceHoverSession? _hoverSession;
   DateTime _lastStep = DateTime(0);
   double _swiped = 0;
+  bool _pointerOverStrip = false;
+  int? _hoveredWorkspace;
 
   @override
   void initState() {
     super.initState();
     debugCommand.addListener(_debug);
+    kitOpenPanel.addListener(_panelChanged);
+    kitPressTargets.add(_pressTargetAt);
   }
 
   void _debug() {
     if (mounted && debugWords().firstOrNull == 'spaces') _openSpaces();
   }
 
+  void _panelChanged() {
+    if (!mounted) return;
+    if (kitOpenPanel.value != OverviewTuning.panelId) {
+      _clearHoverSession();
+      if (!_pointerOverStrip && _hoveredWorkspace != null) {
+        setState(() => _hoveredWorkspace = null);
+      }
+    }
+  }
+
+  void _clearHoverSession() {
+    _cursorSub?.cancel();
+    _cursorSub = null;
+    _hoverSession?.dispose();
+    _hoverSession = null;
+  }
+
   @override
   void dispose() {
+    kitPressTargets.remove(_pressTargetAt);
+    kitOpenPanel.removeListener(_panelChanged);
     debugCommand.removeListener(_debug);
     _intent?.cancel();
+    _clearHoverSession();
     _springs.dispose();
     super.dispose();
   }
 
-  void _follows(int active, KitStyle style, bool reduced) {
-    final target = active.toDouble();
+  VoidCallback? _pressTargetAt(Offset position) {
+    if (!mounted || kitOpenPanel.value != OverviewTuning.panelId) return null;
+    final rect = kitSceneRect(_key);
+    if (rect == null || !rect.contains(position)) return null;
+    final session = _hoverSession;
+    // When a hover-opened preview is open, clicking a mark on the strip acts
+    // on that mark; when pinned overview is open, clicking outside dismisses.
+    if (session == null || session.pinned) return null;
+    return () {
+      if (!mounted) return;
+      final box = _key.currentContext?.findRenderObject();
+      if (box is RenderBox &&
+          box.hasSize &&
+          rect.width > 0 &&
+          rect.height > 0) {
+        final local = Offset(
+          (position.dx - rect.left) / rect.width * box.size.width,
+          (position.dy - rect.top) / rect.height * box.size.height,
+        );
+        _handleTapAt(local);
+      }
+    };
+  }
+
+  void _follows(int activeSlot, KitStyle style, bool reduced) {
+    final target = activeSlot.toDouble();
     if (_head.target == 0) {
       // First sight of the workspace: the droplet is simply there.
       _head
@@ -109,37 +201,131 @@ class _BarWorkspacesState extends ConsumerState<BarWorkspaces>
     _springs.kick(reduceMotion: reduced);
   }
 
-  void _tapped(TapUpDetails details) {
-    final status = ref.read(widget.services.workspace(widget.monitorId));
-    final at = widget.vertical
-        ? details.localPosition.dy
-        : details.localPosition.dx;
-    final workspace = _metrics(
+  List<int> _visible(WorkspaceStatus status) => visibleWorkspacesFor(
+    status.count,
+    status.active,
+    status.occupied,
+    showEmpty: widget.settings.workspaceShowEmpty,
+  );
+
+  int _workspaceAtLocal(Offset localPosition, WorkspaceStatus status) {
+    final visible = _visible(status);
+    if (visible.isEmpty) return status.active;
+    if (widget.settings.workspaceIndicatorStyle == WorkspaceLabelStyle.pills) {
+      final stripBox = _key.currentContext?.findRenderObject();
+      if (stripBox is RenderBox) {
+        final global = stripBox.localToGlobal(localPosition);
+        var best = visible.first;
+        var bestDist = double.infinity;
+        for (final ws in visible) {
+          final pillBox = _pillKeys[ws]?.currentContext?.findRenderObject();
+          if (pillBox is! RenderBox || !pillBox.hasSize) continue;
+          final pillOrigin = pillBox.localToGlobal(Offset.zero);
+          final rect = pillOrigin & pillBox.size;
+          if (rect.contains(global)) return ws;
+          final d = widget.vertical
+              ? (rect.center.dy - global.dy).abs()
+              : (rect.center.dx - global.dx).abs();
+          if (d < bestDist) {
+            bestDist = d;
+            best = ws;
+          }
+        }
+        return best;
+      }
+    }
+    final at = widget.vertical ? localPosition.dy : localPosition.dx;
+    final arch = KitStyle.of(context).archetype;
+    final gnome = arch == KitShellArchetype.gnome && !widget.vertical;
+    final activeSlot = (visible.indexOf(status.active) + 1)
+        .clamp(1, visible.length)
+        .toInt();
+    final slot = _metricsFor(
       widget.settings.workspaceStyle,
-    ).workspaceAt(at, status.count, status.active);
+      indicatorStyle: widget.settings.workspaceIndicatorStyle,
+      gnome: gnome,
+    ).workspaceAt(at, visible.length, activeSlot);
+    return visible[(slot - 1).clamp(0, visible.length - 1).toInt()];
+  }
+
+  void _updateHoveredAt(Offset localPosition) {
+    final status = ref.read(widget.services.workspace(widget.monitorId));
+    if (status.count <= 0) return;
+    final ws = _workspaceAtLocal(localPosition, status);
+    _hoverSession?.hoveredWorkspace.value = ws;
+    if (_hoveredWorkspace != ws) {
+      setState(() => _hoveredWorkspace = ws);
+    }
+  }
+
+  void _onCursorMove(Offset globalPos) {
+    final session = _hoverSession;
+    if (!mounted ||
+        session == null ||
+        session.pinned ||
+        kitOpenPanel.value != OverviewTuning.panelId) {
+      return;
+    }
+    final rect = kitSceneRect(_key);
+    if (rect == null) return;
+    final inStrip = rect.inflate(4).contains(globalPos);
+    session.setIndicatorHovered(inStrip);
+    if (inStrip) {
+      final box = _key.currentContext?.findRenderObject();
+      if (box is RenderBox &&
+          box.hasSize &&
+          rect.width > 0 &&
+          rect.height > 0) {
+        final local = Offset(
+          (globalPos.dx - rect.left) / rect.width * box.size.width,
+          (globalPos.dy - rect.top) / rect.height * box.size.height,
+        );
+        _updateHoveredAt(local);
+      }
+    } else if (_hoveredWorkspace != null) {
+      setState(() => _hoveredWorkspace = null);
+    }
+  }
+
+  void _handleTapAt(Offset localPosition) {
+    _intent?.cancel();
+    _intent = null;
+    final status = ref.read(widget.services.workspace(widget.monitorId));
+    if (status.count <= 0) return;
+    final workspace = _workspaceAtLocal(localPosition, status);
     if (workspace != status.active) {
       _go(workspace);
-    } else if (widget.settings.workspacePreview) {
+    } else if (widget.settings.workspaceTapActiveOpensOverview) {
       _openSpaces();
     }
   }
+
+  void _tapped(TapUpDetails details) => _handleTapAt(details.localPosition);
 
   void _go(int workspace) => widget.services.switchWorkspace(
     monitorId: widget.monitorId,
     workspaceId: workspace,
   );
 
-  void _step(int by) {
+  void _step(int delta) {
     final status = ref.read(widget.services.workspace(widget.monitorId));
-    final next = status.active + by;
-    if (next < 1 || next > status.count) return;
-    _go(next);
+    final next = stepWorkspace(
+      active: status.active,
+      count: status.count,
+      delta: delta,
+      wrap: widget.settings.workspaceScrollWrap,
+      reverse: widget.settings.workspaceScrollReverse,
+    );
+    if (next != null) _go(next);
   }
 
   void _scroll(PointerSignalEvent event) {
+    _intent?.cancel();
+    _intent = null;
     if (!widget.settings.workspaceScroll || event is! PointerScrollEvent) {
       return;
     }
+    if (HardwareKeyboard.instance.isShiftPressed) return;
     final delta = event.scrollDelta.dy.abs() >= event.scrollDelta.dx.abs()
         ? event.scrollDelta.dy
         : event.scrollDelta.dx;
@@ -150,6 +336,8 @@ class _BarWorkspacesState extends ConsumerState<BarWorkspaces>
   }
 
   void _swipe(DragUpdateDetails details) {
+    _intent?.cancel();
+    _intent = null;
     if (!widget.settings.workspaceScroll) return;
     _swiped += details.primaryDelta ?? 0;
     if (_swiped.abs() < 22) return;
@@ -157,9 +345,54 @@ class _BarWorkspacesState extends ConsumerState<BarWorkspaces>
     _swiped = 0;
   }
 
+  void _openHoverPreview() {
+    _intent?.cancel();
+    _intent = null;
+    if (!mounted || !_pointerOverStrip) return;
+    if (kitOpenPanel.value != null) return;
+    _clearHoverSession();
+
+    final status = ref.read(widget.services.workspace(widget.monitorId));
+    final session = WorkspaceHoverSession(
+      openedByHover: true,
+      hoverClose: widget.settings.workspacePreviewHoverClose,
+      leaveGrace: widget.settings.workspacePreviewLeaveGrace,
+      onDismiss: () {
+        if (mounted) closeKitPanel(OverviewTuning.panelId);
+      },
+      initialWorkspace: _hoveredWorkspace ?? status.active,
+    )..setIndicatorHovered(true);
+    _hoverSession = session;
+    _cursorSub = ref
+        .read(denialBridgeProvider)
+        .cursorPositions
+        .listen(_onCursorMove);
+
+    showWorkspacePreview(
+      ref: ref,
+      context: context,
+      anchor: _key,
+      services: widget.services,
+      monitorId: widget.monitorId,
+      side: widget.side,
+      barHeight: widget.barHeight,
+      mode: widget.settings.workspacePreviewMode,
+      hoverSession: session,
+    );
+  }
+
   void _openSpaces() {
     _intent?.cancel();
-    if (kitOpenPanel.value == OverviewTuning.panelId) return;
+    _intent = null;
+    final session = _hoverSession;
+    if (session != null &&
+        !session.pinned &&
+        kitOpenPanel.value == OverviewTuning.panelId) {
+      _clearHoverSession();
+      closeKitPanel(OverviewTuning.panelId);
+    } else if (kitOpenPanel.value == OverviewTuning.panelId) {
+      return;
+    }
     showWorkspaceOverview(
       ref: ref,
       context: context,
@@ -177,53 +410,272 @@ class _BarWorkspacesState extends ConsumerState<BarWorkspaces>
     if (!ref.watch(services.workspacesEnabled)) return const SizedBox.shrink();
     final status = ref.watch(services.workspace(widget.monitorId));
     if (status.count <= 0) return const SizedBox.shrink();
+
+    final theme = context.shellTheme;
     final style = KitStyle.of(context);
-    final numbers = widget.settings.workspaceStyle == BarWorkspaceStyle.numbers;
-    final metrics = _metrics(widget.settings.workspaceStyle);
-    _follows(status.active, style, KitMotion.reduced(context));
-    final along = metrics.extent(status.count);
-    final across = metrics.dot + 12;
+    final arch = style.archetype;
+    final cosmic = arch == KitShellArchetype.cosmic;
+    final gnome = arch == KitShellArchetype.gnome && !widget.vertical;
+    final indicatorStyle = widget.settings.workspaceIndicatorStyle;
+    final visible = _visible(status);
+    final activeSlot = (visible.indexOf(status.active) + 1)
+        .clamp(1, math.max(1, visible.length))
+        .toInt();
+    final accentPill =
+        arch == KitShellArchetype.axshell ||
+        arch == KitShellArchetype.caelestia ||
+        cosmic;
+    final activeColor = accentPill ? style.accent(theme) : widget.ink;
+
+    Widget visual;
+    if (indicatorStyle == WorkspaceLabelStyle.pills) {
+      _pillKeys.removeWhere((k, _) => !visible.contains(k));
+      for (final ws in visible) {
+        _pillKeys.putIfAbsent(ws, GlobalKey.new);
+      }
+      visual = _PillsStrip(
+        visible: visible,
+        active: status.active,
+        occupied: status.occupied,
+        hoveredWorkspace: _hoveredWorkspace,
+        showWindowDots: widget.settings.workspaceShowWindowDots,
+        names: widget.settings.workspaceNames,
+        vertical: widget.vertical,
+        ink: widget.ink,
+        activeColor: activeColor,
+        onAccentInk: style.onAccent(theme),
+        corner: style.corner(7),
+        pillKeys: _pillKeys,
+      );
+    } else {
+      final metrics = _metricsFor(
+        widget.settings.workspaceStyle,
+        indicatorStyle: indicatorStyle,
+        gnome: gnome,
+      );
+      _follows(activeSlot, style, KitMotion.reduced(context));
+      final along = metrics.extent(visible.length);
+      final across = metrics.dot + 12;
+      final isLabelMode = indicatorStyle != WorkspaceLabelStyle.dots;
+      visual = CustomPaint(
+        size: widget.vertical ? Size(across, along) : Size(along, across),
+        painter: _IndicatorPainter(
+          springs: _springs,
+          head: _head,
+          tail: _tail,
+          metrics: metrics,
+          visible: visible,
+          active: status.active,
+          hoveredWorkspace: _hoveredWorkspace,
+          occupied: status.occupied,
+          showWindowDots: widget.settings.workspaceShowWindowDots,
+          indicatorStyle: indicatorStyle,
+          ink: widget.ink,
+          activePill: accentPill ? style.accent(theme) : null,
+          vertical: widget.vertical,
+          isLabelMode: isLabelMode,
+          omarchy: arch == KitShellArchetype.omarchy,
+          cosmic: cosmic,
+          gnome: gnome,
+          pillInk: style.onAccent(theme),
+          corner: style.corner(isLabelMode ? 6 : metrics.dot / 2),
+          type: BarType.caption.copyWith(fontSize: 12),
+        ),
+      );
+    }
 
     return MouseRegion(
-      onEnter: (_) {
+      onEnter: (event) {
+        _pointerOverStrip = true;
+        _updateHoveredAt(event.localPosition);
+        if (_hoverSession != null &&
+            !_hoverSession!.pinned &&
+            kitOpenPanel.value == OverviewTuning.panelId) {
+          _hoverSession!.setIndicatorHovered(true);
+          return;
+        }
         if (!widget.settings.workspacePreview) return;
+        // Do not open hover preview if another unrelated panel is open.
+        if (kitOpenPanel.value != null) return;
         _intent?.cancel();
-        _intent = Timer(const Duration(milliseconds: 450), () {
-          if (mounted) _openSpaces();
+        _intent = Timer(widget.settings.workspacePreviewDelay, () {
+          if (mounted && _pointerOverStrip && kitOpenPanel.value == null) {
+            _openHoverPreview();
+          }
         });
       },
-      onExit: (_) => _intent?.cancel(),
+      onHover: (event) {
+        _pointerOverStrip = true;
+        _updateHoveredAt(event.localPosition);
+      },
+      onExit: (_) {
+        _pointerOverStrip = false;
+        _intent?.cancel();
+        _intent = null;
+        // When a hover-opened popup layer mounts over the bar, MouseRegion
+        // emits a synthetic onExit; cursorPositions tracks the real pointer.
+        if (_hoverSession != null &&
+            !_hoverSession!.pinned &&
+            kitOpenPanel.value == OverviewTuning.panelId) {
+          return;
+        }
+        if (_hoveredWorkspace != null) {
+          setState(() => _hoveredWorkspace = null);
+        }
+      },
       child: Listener(
         onPointerSignal: _scroll,
-        onPointerDown: (_) => _intent?.cancel(),
+        onPointerDown: (_) {
+          _intent?.cancel();
+          _intent = null;
+        },
         child: GestureDetector(
           key: _key,
           behavior: HitTestBehavior.opaque,
           onTapUp: _tapped,
           onLongPress: _openSpaces,
           onSecondaryTap: _openSpaces,
-          onHorizontalDragStart: widget.vertical ? null : (_) => _swiped = 0,
+          onHorizontalDragStart: widget.vertical
+              ? null
+              : (_) {
+                  _intent?.cancel();
+                  _intent = null;
+                  _swiped = 0;
+                },
           onHorizontalDragUpdate: widget.vertical ? null : _swipe,
-          onVerticalDragStart: widget.vertical ? (_) => _swiped = 0 : null,
+          onVerticalDragStart: widget.vertical
+              ? (_) {
+                  _intent?.cancel();
+                  _intent = null;
+                  _swiped = 0;
+                }
+              : null,
           onVerticalDragUpdate: widget.vertical ? _swipe : null,
-          child: CustomPaint(
-            size: widget.vertical ? Size(across, along) : Size(along, across),
-            painter: _IndicatorPainter(
-              springs: _springs,
-              head: _head,
-              tail: _tail,
-              metrics: metrics,
-              count: status.count,
-              active: status.active,
-              occupied: status.occupied,
-              ink: widget.ink,
-              vertical: widget.vertical,
-              numbers: numbers,
-              corner: style.corner(numbers ? 6 : metrics.dot / 2),
-              type: BarType.caption.copyWith(fontSize: 12),
+          child: visual,
+        ),
+      ),
+    );
+  }
+}
+
+class _PillsStrip extends StatelessWidget {
+  const _PillsStrip({
+    required this.visible,
+    required this.active,
+    required this.occupied,
+    required this.hoveredWorkspace,
+    required this.showWindowDots,
+    required this.names,
+    required this.vertical,
+    required this.ink,
+    required this.activeColor,
+    required this.onAccentInk,
+    required this.corner,
+    required this.pillKeys,
+  });
+
+  final List<int> visible;
+  final int active;
+  final Set<int> occupied;
+  final int? hoveredWorkspace;
+  final bool showWindowDots;
+  final Map<int, String> names;
+  final bool vertical;
+  final Color ink;
+  final Color activeColor;
+  final Color onAccentInk;
+  final double corner;
+  final Map<int, GlobalKey> pillKeys;
+
+  @override
+  Widget build(BuildContext context) {
+    final children = <Widget>[
+      for (var i = 0; i < visible.length; i++) ...<Widget>[
+        if (i > 0) SizedBox(width: vertical ? 0 : 3, height: vertical ? 3 : 0),
+        _pill(context, visible[i]),
+      ],
+    ];
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: vertical ? 2 : 3,
+        vertical: vertical ? 3 : 2,
+      ),
+      child: vertical
+          ? Column(mainAxisSize: MainAxisSize.min, children: children)
+          : Row(mainAxisSize: MainAxisSize.min, children: children),
+    );
+  }
+
+  Widget _pill(BuildContext context, int ws) {
+    final isActive = ws == active;
+    final isHovered = ws == hoveredWorkspace && !isActive;
+    final isOccupied = occupied.contains(ws);
+    final label = WorkspaceNames.formatLabel(
+      ws,
+      style: WorkspaceLabelStyle.pills,
+      names: names,
+      maxCustomLength: vertical ? 3 : 10,
+    );
+    final useAccentInk = isActive && activeColor != ink;
+    final fill = isActive
+        ? activeColor.withValues(alpha: useAccentInk ? 0.92 : 0.22)
+        : isHovered
+        ? ink.withValues(alpha: 0.12)
+        : (isOccupied && showWindowDots
+              ? ink.withValues(alpha: 0.07)
+              : const Color(0x00000000));
+    final textColor = useAccentInk
+        ? onAccentInk
+        : ink.withValues(
+            alpha: isActive
+                ? 0.98
+                : (isHovered ? 0.92 : (isOccupied ? 0.80 : 0.48)),
+          );
+    return AnimatedContainer(
+      key: pillKeys[ws],
+      duration: KitMotion.duration(context, KitMotion.fill),
+      curve: KitMotion.outCubic,
+      constraints: BoxConstraints(maxWidth: vertical ? 40 : 84),
+      padding: EdgeInsets.symmetric(
+        horizontal: vertical ? 4 : 7,
+        vertical: 2.5,
+      ),
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(corner),
+        border: isActive && !useAccentInk
+            ? Border.all(color: ink.withValues(alpha: 0.24), width: 0.8)
+            : null,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: BarType.caption.copyWith(
+                fontSize: 11,
+                fontWeight: isActive
+                    ? FontWeight.w700
+                    : (isOccupied ? FontWeight.w500 : FontWeight.w400),
+                color: textColor,
+              ),
             ),
           ),
-        ),
+          if (showWindowDots && isOccupied && !isActive) ...<Widget>[
+            const SizedBox(width: 3),
+            Container(
+              width: 3.5,
+              height: 3.5,
+              decoration: BoxDecoration(
+                color: ink.withValues(alpha: 0.68),
+                shape: BoxShape.circle,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -235,12 +687,20 @@ class _IndicatorPainter extends CustomPainter {
     required this.head,
     required this.tail,
     required this.metrics,
-    required this.count,
+    required this.visible,
     required this.active,
+    required this.hoveredWorkspace,
     required this.occupied,
+    required this.showWindowDots,
+    required this.indicatorStyle,
     required this.ink,
+    required this.activePill,
     required this.vertical,
-    required this.numbers,
+    required this.isLabelMode,
+    required this.omarchy,
+    required this.cosmic,
+    required this.gnome,
+    required this.pillInk,
     required this.corner,
     required this.type,
   }) : super(repaint: springs);
@@ -249,12 +709,20 @@ class _IndicatorPainter extends CustomPainter {
   final KitSpring head;
   final KitSpring tail;
   final IndicatorMetrics metrics;
-  final int count;
+  final List<int> visible;
   final int active;
+  final int? hoveredWorkspace;
   final Set<int> occupied;
+  final bool showWindowDots;
+  final WorkspaceLabelStyle indicatorStyle;
   final Color ink;
+  final Color? activePill;
   final bool vertical;
-  final bool numbers;
+  final bool isLabelMode;
+  final bool omarchy;
+  final bool cosmic;
+  final bool gnome;
+  final Color pillInk;
   final double corner;
   final TextStyle type;
 
@@ -269,6 +737,8 @@ class _IndicatorPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final count = visible.length;
+    if (count <= 0) return;
     final across = vertical ? size.width : size.height;
     final thick = metrics.dot;
     final top = (across - thick) / 2;
@@ -280,16 +750,158 @@ class _IndicatorPainter extends CustomPainter {
       radius,
     );
 
-    if (numbers) {
-      canvas.drawRRect(body, Paint()..color = ink.withValues(alpha: 0.22));
+    if (isLabelMode) {
+      if (omarchy) {
+        // Omarchy: crisp numbers/labels without boxes, active replaced by
+        // small solid rounded-square glyph.
+        for (var i = 1; i <= count; i++) {
+          final ws = visible[i - 1];
+          final near = metrics.weight(i, at);
+          final full = occupied.contains(ws);
+          final hovered = hoveredWorkspace == ws;
+          final centre = _point(metrics.centre(i, at, count), across / 2);
+          if (near > 0.5) {
+            final glyph = RRect.fromRectAndRadius(
+              Rect.fromCenter(center: centre, width: 7.5, height: 7.5),
+              const Radius.circular(1.5),
+            );
+            canvas.drawRRect(glyph, Paint()..color = ink);
+          } else {
+            if (hovered) {
+              canvas.drawRRect(
+                RRect.fromRectAndRadius(
+                  _rect(
+                    metrics.centre(i, at, count) - thick / 2,
+                    top,
+                    thick,
+                    thick,
+                  ),
+                  radius,
+                ),
+                Paint()..color = ink.withValues(alpha: 0.14),
+              );
+            }
+            final label = WorkspaceNames.formatIndex(ws, indicatorStyle);
+            final painter = TextPainter(
+              text: TextSpan(
+                text: label,
+                style: type.copyWith(
+                  fontSize: indicatorStyle == WorkspaceLabelStyle.roman
+                      ? 10.5
+                      : 11.5,
+                  fontWeight: FontWeight.w500,
+                  color: ink.withValues(
+                    alpha: hovered ? 0.96 : (full ? 0.92 : 0.46),
+                  ),
+                ),
+              ),
+              textDirection: TextDirection.ltr,
+            )..layout();
+            painter.paint(
+              canvas,
+              centre - Offset(painter.width / 2, painter.height / 2),
+            );
+            painter.dispose();
+          }
+        }
+        return;
+      }
+      if (cosmic) {
+        for (var i = 1; i <= count; i++) {
+          final ws = visible[i - 1];
+          final near = metrics.weight(i, at);
+          final full = occupied.contains(ws);
+          final hovered = hoveredWorkspace == ws;
+          final cx = metrics.centre(i, at, count);
+          final pillRect = RRect.fromRectAndRadius(
+            _rect(cx - thick / 2, top, thick, thick),
+            Radius.circular(thick / 2),
+          );
+          if (near > 0.5) {
+            final pillColor = activePill ?? ink;
+            canvas.drawRRect(
+              pillRect,
+              Paint()..color = pillColor.withValues(alpha: 0.24),
+            );
+            canvas.drawRRect(
+              pillRect.deflate(0.6),
+              Paint()
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 1.2
+                ..color = pillColor,
+            );
+          } else if (hovered) {
+            canvas.drawRRect(
+              pillRect,
+              Paint()..color = ink.withValues(alpha: 0.14),
+            );
+          } else if (showWindowDots && full) {
+            canvas.drawRRect(
+              pillRect.deflate(0.6),
+              Paint()
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 0.8
+                ..color = ink.withValues(alpha: 0.28),
+            );
+          }
+          final label = WorkspaceNames.formatIndex(ws, indicatorStyle);
+          final painter = TextPainter(
+            text: TextSpan(
+              text: label,
+              style: type.copyWith(
+                fontSize: indicatorStyle == WorkspaceLabelStyle.roman
+                    ? 10.5
+                    : 12,
+                fontWeight: near > 0.5 ? FontWeight.w700 : FontWeight.w500,
+                color: near > 0.5
+                    ? (activePill ?? ink)
+                    : ink.withValues(
+                        alpha: hovered ? 0.95 : (full ? 0.90 : 0.48),
+                      ),
+              ),
+            ),
+            textDirection: TextDirection.ltr,
+          )..layout();
+          final centre = _point(cx, across / 2);
+          painter.paint(
+            canvas,
+            centre - Offset(painter.width / 2, painter.height / 2),
+          );
+          painter.dispose();
+        }
+        return;
+      }
+      if (corner <= 0.5) {
+        // Square/tiling bars: crisp 2px bottom indicator line.
+        final line = _rect(drop.start + 3, top + thick - 1.5, drop.length - 6, 2);
+        canvas.drawRect(line, Paint()..color = ink.withValues(alpha: 0.92));
+      } else {
+        canvas.drawRRect(body, Paint()..color = ink.withValues(alpha: 0.22));
+      }
       for (var i = 1; i <= count; i++) {
+        final ws = visible[i - 1];
         final near = metrics.weight(i, at);
-        final full = occupied.contains(i);
-        final rest = full ? 0.8 : 0.4;
+        final full = occupied.contains(ws);
+        final hovered = hoveredWorkspace == ws;
+        final rest = hovered ? 0.92 : (full ? 0.8 : 0.4);
+        final cx = metrics.centre(i, at, count);
+        if (hovered && near < 0.5) {
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              _rect(cx - thick / 2, top, thick, thick),
+              radius,
+            ),
+            Paint()..color = ink.withValues(alpha: 0.12),
+          );
+        }
+        final label = WorkspaceNames.formatIndex(ws, indicatorStyle);
         final painter = TextPainter(
           text: TextSpan(
-            text: '$i',
+            text: label,
             style: type.copyWith(
+              fontSize: indicatorStyle == WorkspaceLabelStyle.roman
+                  ? 10.5
+                  : 12,
               fontWeight: near > 0.5
                   ? FontWeight.w700
                   : (full ? FontWeight.w500 : FontWeight.w400),
@@ -298,16 +910,16 @@ class _IndicatorPainter extends CustomPainter {
           ),
           textDirection: TextDirection.ltr,
         )..layout();
-        final centre = _point(metrics.centre(i, at, count), across / 2);
+        final centre = _point(cx, across / 2);
         painter.paint(
           canvas,
           centre - Offset(painter.width / 2, painter.height / 2),
         );
         painter.dispose();
-        // A workspace with windows carries a pip beside its number.
-        if (full && near < 0.5) {
+        // A workspace with windows carries a pip beside its label.
+        if (showWindowDots && full && near < 0.5) {
           canvas.drawCircle(
-            _point(metrics.centre(i, at, count), top + thick + 2.5),
+            _point(cx, top + thick + 2.5),
             1.2,
             Paint()..color = ink.withValues(alpha: 0.7),
           );
@@ -316,13 +928,71 @@ class _IndicatorPainter extends CustomPainter {
       return;
     }
 
+    if (gnome) {
+      const gnomePillH = 8.0;
+      const gnomeDot = 6.0;
+      final gnomeTop = (across - gnomePillH) / 2;
+      final dotTop = (across - gnomeDot) / 2;
+      final dotR = Radius.circular(gnomeDot / 2);
+      for (var i = 1; i <= count; i++) {
+        final ws = visible[i - 1];
+        final near = metrics.weight(i, at);
+        if (near > 0.65) continue;
+        final hovered = hoveredWorkspace == ws;
+        final cx = metrics.centre(i, at, count);
+        if (hovered) {
+          canvas.drawCircle(
+            _point(cx, across / 2),
+            gnomeDot * 0.9,
+            Paint()..color = ink.withValues(alpha: 0.20),
+          );
+        }
+        final mark = RRect.fromRectAndRadius(
+          _rect(cx - gnomeDot / 2, dotTop, gnomeDot, gnomeDot),
+          dotR,
+        );
+        canvas.drawRRect(
+          mark,
+          Paint()
+            ..color = ink.withValues(
+              alpha: hovered
+                  ? 0.85
+                  : (showWindowDots && occupied.contains(ws) ? 0.55 : 0.35),
+            ),
+        );
+      }
+      final activeBody = RRect.fromRectAndRadius(
+        _rect(drop.start, gnomeTop, drop.length, gnomePillH),
+        const Radius.circular(gnomePillH / 2),
+      );
+      canvas.drawRRect(activeBody, Paint()..color = ink);
+      return;
+    }
+
     for (var i = 1; i <= count; i++) {
+      final ws = visible[i - 1];
+      final hovered = hoveredWorkspace == ws;
+      final cx = metrics.centre(i, at, count);
       final mark = RRect.fromRectAndRadius(
-        _rect(metrics.centre(i, at, count) - thick / 2, top, thick, thick),
+        _rect(cx - thick / 2, top, thick, thick),
         radius,
       );
-      if (occupied.contains(i)) {
-        canvas.drawRRect(mark, Paint()..color = ink.withValues(alpha: 0.72));
+      if (hovered) {
+        canvas.drawRRect(
+          mark.inflate(2.5),
+          Paint()..color = ink.withValues(alpha: 0.22),
+        );
+      }
+      if (!showWindowDots) {
+        canvas.drawRRect(
+          mark,
+          Paint()..color = ink.withValues(alpha: hovered ? 0.82 : 0.52),
+        );
+      } else if (occupied.contains(ws)) {
+        canvas.drawRRect(
+          mark,
+          Paint()..color = ink.withValues(alpha: hovered ? 0.92 : 0.72),
+        );
       } else {
         // An empty workspace is a ring, so it differs in shape and not only
         // in strength.
@@ -331,23 +1001,40 @@ class _IndicatorPainter extends CustomPainter {
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.2
-            ..color = ink.withValues(alpha: 0.45),
+            ..color = ink.withValues(alpha: hovered ? 0.80 : 0.45),
         );
       }
     }
-    canvas.drawRRect(body, Paint()..color = ink);
+    canvas.drawRRect(body, Paint()..color = activePill ?? ink);
   }
 
   @override
   bool shouldRepaint(_IndicatorPainter old) =>
       old.metrics != metrics ||
-      old.count != count ||
+      old.visible.length != visible.length ||
+      !_listEquals(old.visible, visible) ||
       old.active != active ||
+      old.hoveredWorkspace != hoveredWorkspace ||
       old.occupied.length != occupied.length ||
       !old.occupied.containsAll(occupied) ||
+      old.showWindowDots != showWindowDots ||
+      old.indicatorStyle != indicatorStyle ||
       old.ink != ink ||
+      old.activePill != activePill ||
       old.vertical != vertical ||
-      old.numbers != numbers ||
+      old.isLabelMode != isLabelMode ||
+      old.omarchy != omarchy ||
+      old.cosmic != cosmic ||
+      old.gnome != gnome ||
+      old.pillInk != pillInk ||
       old.corner != corner ||
       old.type != type;
+
+  static bool _listEquals(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
 }

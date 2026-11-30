@@ -92,7 +92,7 @@ void main() {
         omarchy.barHeight == 26 &&
         omarchy.workspaceStyle == BarWorkspaceStyle.numbers &&
         !omarchy.showsIsland &&
-        omarchy.zones.start.single == 'workspaces' &&
+        omarchy.zones.start.join(',') == 'system,workspaces' &&
         omarchy.zones.center.single == 'clock' &&
         omarchy.zones.end.single == 'status',
     'Omarchy is a solid strip with no island',
@@ -128,6 +128,17 @@ void main() {
   _expect(
     modified(omarchy.withWorkspacePlacement(BarWorkspacePlacement.hidden)),
     'hiding the switcher does',
+  );
+
+  // trayFold participates in layoutJson() and applyLayoutJson() / withLayout().
+  final drawer = defaults.applyLayoutJson(<String, Object?>{
+    ...defaults.layoutJson(),
+    'trayFold': 'labeledDrawer',
+  });
+  _expect(
+    drawer.trayFold == BarTrayFold.labeledDrawer &&
+        drawer.layoutJson()['trayFold'] == 'labeledDrawer',
+    'trayFold round-trips through layoutJson and applyLayoutJson',
   );
   stdout.writeln('All bar preset tests passed.');
 }

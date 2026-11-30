@@ -257,13 +257,15 @@ class _PressableState extends State<Pressable> {
         onTap: enabled ? widget.onTap : null,
         onLongPress: enabled ? widget.onLongPress : null,
         onSecondaryTap: enabled ? widget.onSecondaryTap : null,
-        child: Sprung(
-          target: _pressed && enabled ? widget.scale : 1,
-          tuning: style.pressTuning,
-          builder: (context, value, child) =>
-              Transform.scale(scale: value, child: child),
-          child: shown,
-        ),
+        child: widget.scale == 1
+            ? shown
+            : Sprung(
+                target: _pressed && enabled ? widget.scale : 1,
+                tuning: style.pressTuning,
+                builder: (context, value, child) =>
+                    Transform.scale(scale: value, child: child),
+                child: shown,
+              ),
       ),
     );
   }

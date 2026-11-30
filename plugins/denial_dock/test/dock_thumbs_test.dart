@@ -60,10 +60,7 @@ Uint8List _makeJpegWithExif(int width, int height, int orientation) {
 }
 
 Future<void> main() async {
-  final home = Platform.environment['HOME'];
-  final root = home != null && Directory('$home/Lab/Bridge/tmp').existsSync()
-      ? Directory('$home/Lab/Bridge/tmp')
-      : Directory.systemTemp;
+  final root = Directory.systemTemp;
   final dir = Directory(
     '${root.path}/dock_thumbs_test_${DateTime.now().microsecondsSinceEpoch}',
   )..createSync(recursive: true);
@@ -81,8 +78,8 @@ Future<void> main() async {
     final tallFile = File('${dir.path}/tall.png')
       ..writeAsBytesSync(_makePng(200, 1000));
     _expect(
-      DockStackThumbs.aspectRatio(tallFile.path) == 0.55,
-      'clamps ultra-tall ratio to 0.55',
+      DockStackThumbs.aspectRatio(tallFile.path) == 0.42,
+      'clamps ultra-tall ratio to 0.42',
     );
 
     // 2. JPEG EXIF orientation 6 swaps 1600x900 -> 900/1600 = 0.5625
@@ -141,12 +138,16 @@ MimeType=application/pdf;image/tiff;
           sandboxed.program == 'timeout' &&
           sandboxed.args.contains('--kill-after=2') &&
           sandboxed.args.contains('bwrap') &&
+          sandboxed.args.contains('--ro-bind-try') &&
+          sandboxed.args.contains('/bin') &&
           sandboxed.args.contains('--unshare-net') &&
           sandboxed.args.contains('--unshare-pid') &&
           sandboxed.args.contains('--unshare-ipc') &&
           sandboxed.args.contains('--clearenv') &&
-          sandboxed.args.contains('--die-with-parent'),
-      'wraps thumbnailer in strict bwrap sandbox with timeout escalation',
+          sandboxed.args.contains('--die-with-parent') &&
+          sandboxed.args.indexOf('--tmpfs') <
+              sandboxed.args.indexOf('/tmp/a.pdf'),
+      'wraps thumbnailer in strict bwrap sandbox with /tmp before binds and /bin',
     );
     final noBwrapRegistry = ThumbnailerRegistry(
       entries: <ThumbnailerEntry>[entry],
@@ -166,6 +167,7 @@ MimeType=application/pdf;image/tiff;
     );
 
     // 3b. Corrupt PNG with malicious 32-bit chunk length must never OOM
+    // in either aspect-ratio parsing OR tEXt chunk scanning.
     final corruptPng = File('${dir.path}/corrupt.png')
       ..writeAsBytesSync(<int>[
         0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
@@ -179,7 +181,36 @@ MimeType=application/pdf;image/tiff;
       DockStackThumbs.aspectRatio(corruptPng.path) != null,
       'corrupt PNG header does not throw or OOM',
     );
+    _expect(
+      DockStackThumbs.readTextChunksForTest(corruptPng.path).isEmpty,
+      'corrupt PNG 0xFFFFFFF0 tEXt chunk is rejected without OOM',
+    );
+    // 3c. Post-IDAT tEXt chunk must still be discovered via O(1) IDAT seek.
+    final postIdatPng = File('${dir.path}/post_idat.png')
+      ..writeAsBytesSync(<int>[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+        0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 0, 0, 0, 0,
+        // 4-byte dummy IDAT chunk + 4-byte CRC
+        0x00, 0x00, 0x00, 0x04, 0x49, 0x44, 0x41, 0x54,
+        1, 2, 3, 4, 0, 0, 0, 0,
+        // Post-IDAT tEXt chunk: "Thumb::URI\0file:///a.pdf" (24 bytes = 0x18)
+        0x00, 0x00, 0x00, 0x18, 0x74, 0x45, 0x58, 0x74,
+        ...'Thumb::URI'.codeUnits, 0, ...'file:///a.pdf'.codeUnits,
+        0, 0, 0, 0,
+      ]);
+    _expect(
+      DockStackThumbs.readTextChunksForTest(postIdatPng.path)['Thumb::URI'] ==
+          'file:///a.pdf',
+      'post-IDAT tEXt metadata is discovered without scanning pixel bytes',
+    );
     DockStackThumbs.cancelPending();
+
+    // 3d. warm() must clear stale so DockStackView never enters a rebuild loop.
+    DockStackThumbs.invalidate();
+    _expect(DockStackThumbs.stale, 'index starts stale after invalidate');
+    await DockStackThumbs.warm();
+    _expect(!DockStackThumbs.stale, 'warm() clears stale immediately');
 
     // 4. Dedup, failure memory (memory + disk), mtime retry, cache hit
     DockStackThumbs.invalidate();
@@ -238,6 +269,18 @@ MimeType=application/pdf;image/tiff;
     final statusHit = await DockStackThumbs.resolveForTest(pdfFile.path);
     _expect(statusHit == DockThumbStatus.ready, 'own cache hit ready');
     _expect(calls == 2, 'cache hit spawns 0 processes ($calls)');
+
+    // Freedesktop MD5 hash matches RFC 1321 standard test vectors.
+    final abcHash = DockStackThumbs.md5HexForTest('abc');
+    _expect(
+      abcHash == '900150983cd24fb0d6963f7d28e17f72',
+      'MD5 digest matches RFC 1321 vector ($abcHash)',
+    );
+    final uriHash = DockStackThumbs.md5HexForTest('file:///tmp/demo%20clip.mp4');
+    _expect(
+      uriHash == '418be73233f09d2f9c2c0cbf147a6879',
+      'MD5 digest matches freedesktop URI hash ($uriHash)',
+    );
 
     stdout.writeln('All dock thumbnail tests passed.');
   } finally {

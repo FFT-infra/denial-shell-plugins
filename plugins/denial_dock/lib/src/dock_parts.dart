@@ -12,6 +12,7 @@ final List<KitPart> _dockParts = <KitPart>[
     (DockPart.stacks, 'Folders and files'),
     (DockPart.trash, 'Trash'),
     (DockPart.divider, 'Separator'),
+    (DockPart.spacer, 'Spacer'),
   ])
     KitPart(
       id: id,

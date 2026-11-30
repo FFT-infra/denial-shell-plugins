@@ -2,57 +2,68 @@ import 'dart:math' as math;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:denial_flutter_sdk/models.dart' show PanelEdge;
-import 'package:denial_flutter_sdk/settings.dart';
 import 'package:denial_flutter_sdk/services.dart';
+import 'package:denial_flutter_sdk/settings.dart';
 import 'package:denial_flutter_sdk/state.dart' show displayLayoutProvider;
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_shell_kit/kit_controls.dart';
+import 'package:denial_shell_kit/kit_custom_modules.dart';
 import 'package:denial_shell_kit/kit_dock_link.dart';
 import 'package:denial_shell_kit/kit_host.dart';
+import 'package:denial_shell_kit/kit_l10n.dart';
+import 'package:denial_shell_kit/kit_module_editor.dart';
 import 'package:denial_shell_kit/kit_motion.dart';
+import 'package:denial_shell_kit/kit_options_ui.dart';
 import 'package:denial_shell_kit/kit_part.dart';
+import 'package:denial_shell_kit/kit_pressable.dart';
 import 'package:denial_shell_kit/kit_settings.dart';
+import 'package:denial_shell_kit/kit_settings_ui.dart';
+import 'package:denial_shell_kit/kit_store.dart';
 import 'package:denial_shell_kit/kit_style.dart';
+import 'package:denial_shell_kit/kit_tiles.dart';
 import 'package:denial_shell_kit/shell_preset.dart';
+import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_icons.dart';
 import '../bar_preferences.dart';
+import '../bar_reserve.dart';
 import '../bar_segments.dart';
 import '../bar_settings.dart';
+import '../bar_status.dart' show TrayFoldBus;
 import '../bar_tokens.dart';
-import '../bar_type.dart';
 import '../island/island.dart'
     show
         islandHomeActionCatalog,
         islandHomeActions,
         setIslandHomeActions;
 import '../island/island_options.dart';
-import '../tray_names.dart';
 import '../l10n.dart';
+import '../tray_names.dart';
 import 'look_page.dart';
-import 'mac_kit.dart';
+import 'mac_kit.dart' show macBlue, macOrange, macPurple;
 import 'part_drop.dart';
-import 'setting_bits.dart' show SettingSlider;
 
 part 'bar_layout_page.dart';
 
-/// The ids the bar's pages have in the shell's settings window, in the
-/// order of the panel's own pages.
+/// Canonical page ids registered by `denial_topbar` inside Shell Settings.
+///
+/// `bar.clock` was merged into `bar.items` (`kitSettingsPageAliases` preserves
+/// deep links to `'bar.clock'`).
 const List<String> barSettingsPageIds = <String>[
   'bar.appearance',
   'bar.layout',
+  'bar.items',
   'bar.island',
   'bar.workspaces',
-  'bar.items',
-  'bar.clock',
 ];
 
 const List<(String, String, List<String>, int)> _barPageMeta =
     <(String, String, List<String>, int)>[
       (
         'Shell',
-        'Choose presets, visual looks, motion speed and auto-hide behaviour.',
+        'Choose presets, visual looks, surface materials, motion speed and shell scale.',
         <String>[
           'appearance',
           'look',
@@ -60,36 +71,169 @@ const List<(String, String, List<String>, int)> _barPageMeta =
           'preset',
           'speed',
           'motion',
-          'autohide',
+          'glass',
+          'scale',
+          'saturate',
+          'dock',
           '外观',
           '预设',
           '主题',
           '动效',
-          '自动隐藏',
+          '玻璃',
+          '缩放',
+          '饱和度',
+          '程序坞',
         ],
         100,
       ),
       (
         'Menu Bar',
-        'Pick a shell preset, arrange zones and assign shared Dock parts.',
+        'Set bar edge, auto-hide, zone layout, shape, measures and shared Dock parts.',
         <String>[
           'layout',
-          'preset',
+          'position',
+          'edge',
+          'side',
+          'autohide',
+          'dodge',
+          'reveal',
+          'hide',
+          'delay',
           'shape',
           'strip',
           'floating',
           'islands',
           'zones',
           'parts',
-          'dock',
+          'options',
+          'custom module',
+          'waybar',
+          'script',
+          'compact',
+          'windowTitle',
+          'taskbar',
+          'privacy',
+          'caffeine',
+          'vitals',
+          'media',
+          'clipboard',
+          'command palette',
+          'gesture',
+          'double click',
+          'middle click',
+          'height',
           '布局',
-          '预设',
+          '位置',
+          '自动隐藏',
+          '避让',
+          '延迟',
           '形状',
           '通栏',
           '灵动群岛',
           '部件',
+          '选项',
+          '自定义模块',
+          '脚本',
+          '紧凑',
+          '窗口标题',
+          '任务栏',
+          '防休眠',
+          '系统监测',
+          '命令面板',
+          '空白处',
+          '手势',
+          '双击',
+          '中键',
+          '高度',
         ],
         110,
+      ),
+      (
+        'Menu Bar',
+        'Configure bar items, clock format, Notification Center and system tray folding.',
+        <String>[
+          'tray',
+          'items',
+          'status',
+          'clock',
+          '24h',
+          'seconds',
+          'format',
+          'date',
+          'weekday',
+          'notification',
+          'control center',
+          'columns',
+          'dnd',
+          'custom tile',
+          'quick actions',
+          'app icon',
+          'tooltip',
+          'widget',
+          'vitals',
+          'cpu',
+          'ram',
+          'gpu',
+          'temp',
+          'net',
+          'window title',
+          'scroll',
+          'keyboard',
+          'unread',
+          'wifi',
+          'bluetooth',
+          'volume',
+          'battery',
+          'clipboard',
+          'fold',
+          'collapse',
+          'divider',
+          'highlight',
+          'inline',
+          'drawer',
+          'shelf',
+          'hover pill',
+          'always hidden',
+          'arrange',
+          'tier',
+          'reorder',
+          'builtin status',
+          '托盘',
+          '收纳',
+          '折叠',
+          '分隔线',
+          '高亮',
+          '抽屉',
+          '悬浮条',
+          '始终隐藏',
+          '排列',
+          '层级',
+          '排序',
+          '状态图标',
+          '状态',
+          '时钟',
+          '24小时',
+          '秒',
+          '自定义格式',
+          '日期',
+          '通知中心',
+          '控制中心',
+          '自定义磁贴',
+          '快捷操作',
+          '应用图标',
+          '悬停提示',
+          '系统监测',
+          '滚动',
+          '电量',
+          '剪贴板',
+          '命令面板',
+          '搜索',
+          '启动器',
+          '计算器',
+          '手势',
+          '空白处',
+        ],
+        120,
       ),
       (
         'Menu Bar',
@@ -98,68 +242,60 @@ const List<(String, String, List<String>, int)> _barPageMeta =
           'island',
           'activity',
           'media',
+          'lyrics',
           'timer',
           'notification',
           'charging',
+          'notch',
+          'label',
+          'hover',
+          'intent',
+          'grace',
+          'hud',
+          'scroll',
           '灵动岛',
           '实时活动',
           '播放',
+          '歌词',
           '计时器',
           '充电',
+          '刘海',
+          '悬停',
+          '缓冲',
         ],
-        120,
+        130,
       ),
       (
-        'Workspaces',
+        'Menu Bar',
         'Configure the workspace switcher, overview gestures and virtual desktops.',
         <String>[
           'workspace',
           'desktop',
           'overview',
+          'preview',
+          'tooltip',
+          'hover',
+          'delay',
+          'grace',
           'dots',
           'numbers',
+          'roman',
+          'kanji',
+          'pills',
+          'names',
           'scroll',
+          'wrap',
+          'reverse',
+          'wallpaper',
+          'minimised',
           '工作区',
           '桌面',
           '总览',
-        ],
-        150,
-      ),
-      (
-        'Menu Bar',
-        'Choose status icons, tray collection style and per-app tray visibility.',
-        <String>[
-          'tray',
-          'items',
-          'status',
-          'wifi',
-          'bluetooth',
-          'volume',
-          'battery',
-          'clipboard',
-          'fold',
-          '托盘',
-          '收纳',
-          '状态',
-          '电量',
-          '剪贴板',
-        ],
-        130,
-      ),
-      (
-        'Notifications & Control Centre',
-        'Set clock display options and Notification Center behaviour.',
-        <String>[
-          'clock',
-          'date',
-          'weekday',
-          'notification',
-          'widget',
-          'control',
-          '时钟',
-          '日期',
-          '通知中心',
-          '小组件',
+          '预览',
+          '名称',
+          '罗马数字',
+          '汉字',
+          '壁纸',
         ],
         140,
       ),
@@ -167,8 +303,7 @@ const List<(String, String, List<String>, int)> _barPageMeta =
 
 List<KitSettingsPage>? _barPages;
 
-/// Offers the bar's pages to the shell's settings window. The look, the
-/// presets and the layout concern the whole shell, so they come first.
+/// Offers the bar's pages to the shell's settings window.
 void registerBarSettingsPages(ShellServices services) {
   final pages = _barPages ??= <KitSettingsPage>[
     for (var index = 0; index < barSettingsPageIds.length; index++)
@@ -182,40 +317,27 @@ void registerBarSettingsPages(ShellServices services) {
         icon: _BarSettingsPanelState._pages[index].$2,
         colour: _BarSettingsPanelState._pages[index].$3,
         order: _barPageMeta[index].$4,
-        builder: (context) => BarSettingsPanel(
-          services: services,
-          embedded: index,
-          onClose: () {},
-          maxHeight: double.infinity,
-        ),
+        builder: (context) =>
+            BarSettingsPanel(services: services, pageIndex: index),
       ),
   ];
   kitSettingsPages.register(pages);
   registerLookPage();
+  registerKitModuleStudioPage();
 }
 
 typedef _Save = void Function(BarSettings Function(BarSettings) change);
 
-/// The bar's settings: a sidebar of pages on the left, the page on the right.
+/// One page of the bar & shell settings embedded inside [showKitSettings].
 class BarSettingsPanel extends ConsumerStatefulWidget {
   const BarSettingsPanel({
-    required this.onClose,
-    required this.maxHeight,
+    required this.pageIndex,
     this.services,
-    this.initialPage = 0,
-    this.embedded,
     super.key,
   });
 
-  /// When set, the panel is that one page with no window around it: the
-  /// shell's settings window supplies the sidebar and the title.
-  final int? embedded;
-
-  /// Lists the tray's items when given.
   final ShellServices? services;
-  final int initialPage;
-  final VoidCallback onClose;
-  final double maxHeight;
+  final int pageIndex;
 
   @override
   ConsumerState<BarSettingsPanel> createState() => _BarSettingsPanelState();
@@ -226,22 +348,22 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
       <(String, IconData, Color)>[
         ('Appearance', BarIcons.paintbrushFill, macBlue),
         ('Layout', BarIcons.rectangle3, Color(0xff30a46c)),
-        ('Dynamic Island', BarIcons.capsuleFill, Color(0xff1c1c1e)),
-        ('Workspaces', BarIcons.squareGrid, macPurple),
-        ('Menu Bar Items', BarIcons.appBadgeFill, Color(0xff8e8e93)),
-        ('Clock & Notifications', BarIcons.clock, macRed),
+        ('Menu Bar Items', BarIcons.appBadgeFill, macOrange),
+        ('Dynamic Island', BarIcons.capsuleFill, macPurple),
+        ('Workspaces', BarIcons.squareGrid, Color(0xff32ade6)),
       ];
 
-  late final int _page = (widget.embedded ?? widget.initialPage).clamp(
-    0,
-    _pages.length - 1,
-  );
+  int get _page => widget.pageIndex.clamp(0, _pages.length - 1);
 
-  void _namesChanged() => setState(() {});
+  void _changed() {
+    if (mounted) setState(() {});
+  }
 
-  /// Puts the menu bar's own preferences back to defaults without wiping
-  /// shared shell presets, look, dock settings, scale, or motion speed.
-  void _restore() {
+  void _restoreBarDefaults() {
+    kitSaturate.value = true;
+    kitTileRegistry.loadCustomJson(const <Object>[]);
+    kitCustomBarModules.loadJson(const <Object>[]);
+    setIslandHomeActions(const <String>[]);
     ref
         .read(barSettingsProvider.notifier)
         .save((s) => BarSettings(recentsClearedAt: s.recentsClearedAt));
@@ -250,61 +372,39 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
   @override
   void initState() {
     super.initState();
-    trayNames.addListener(_namesChanged);
-    trayUsage.addListener(_namesChanged);
-    kitShellScale.addListener(_namesChanged);
-    kitSurfaceMode.addListener(_namesChanged);
-    kitGlassPreset.addListener(_namesChanged);
-    kitGlassOpacity.addListener(_namesChanged);
-    kitGlassRefraction.addListener(_namesChanged);
-    kitSpeed.addListener(_namesChanged);
-    kitPanelStyle.addListener(_namesChanged);
-    kitWidgetStyle.addListener(_namesChanged);
+    trayNames.addListener(_changed);
+    trayUsage.addListener(_changed);
+    kitShellScale.addListener(_changed);
+    kitSurfaceMode.addListener(_changed);
+    kitSaturate.addListener(_changed);
+    kitGlassPreset.addListener(_changed);
+    kitGlassOpacity.addListener(_changed);
+    kitGlassRefraction.addListener(_changed);
+    kitGlassTint.addListener(_changed);
+    kitSpeed.addListener(_changed);
+    kitPanelStyle.addListener(_changed);
+    kitWidgetStyle.addListener(_changed);
+    kitBarMode.addListener(_changed);
+    kitDockEnabled.addListener(_changed);
   }
 
   @override
   void dispose() {
-    trayNames.removeListener(_namesChanged);
-    trayUsage.removeListener(_namesChanged);
-    kitShellScale.removeListener(_namesChanged);
-    kitSurfaceMode.removeListener(_namesChanged);
-    kitGlassPreset.removeListener(_namesChanged);
-    kitGlassOpacity.removeListener(_namesChanged);
-    kitGlassRefraction.removeListener(_namesChanged);
-    kitSpeed.removeListener(_namesChanged);
-    kitPanelStyle.removeListener(_namesChanged);
-    kitWidgetStyle.removeListener(_namesChanged);
+    trayNames.removeListener(_changed);
+    trayUsage.removeListener(_changed);
+    kitShellScale.removeListener(_changed);
+    kitSurfaceMode.removeListener(_changed);
+    kitSaturate.removeListener(_changed);
+    kitGlassPreset.removeListener(_changed);
+    kitGlassOpacity.removeListener(_changed);
+    kitGlassRefraction.removeListener(_changed);
+    kitGlassTint.removeListener(_changed);
+    kitSpeed.removeListener(_changed);
+    kitPanelStyle.removeListener(_changed);
+    kitWidgetStyle.removeListener(_changed);
+    kitBarMode.removeListener(_changed);
+    kitDockEnabled.removeListener(_changed);
     super.dispose();
-  }
-
-  List<Widget> _arrangeGroups(List<Widget> items, bool twoColumn) {
-    if (!twoColumn) return items;
-    final out = <Widget>[];
-    var i = 0;
-    while (i < items.length) {
-      final current = items[i];
-      if (current is _Group &&
-          !current.fullWidth &&
-          i + 1 < items.length &&
-          items[i + 1] is _Group &&
-          !(items[i + 1] as _Group).fullWidth) {
-        out.add(
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Expanded(child: current),
-              const SizedBox(width: 14),
-              Expanded(child: items[i + 1]),
-            ],
-          ),
-        );
-        i += 2;
-      } else {
-        out.add(current);
-        i += 1;
-      }
-    }
-    return out;
   }
 
   @override
@@ -317,69 +417,12 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
     final body = switch (_page) {
       0 => _appearance(context, settings, save),
       1 => <Widget>[_LayoutPage(settings: settings, save: save)],
-      2 => _island(context, settings, save),
-      3 => _workspaces(context, settings, save),
-      4 => _items(context, settings, save),
-      _ => _clock(context, settings, save),
+      2 => _itemsAndClock(context, settings, save),
+      3 => _island(context, settings, save),
+      _ => _workspaces(context, settings, save),
     };
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final twoColumn = _page != 1 && constraints.maxWidth >= 700;
-        final arranged = _arrangeGroups(body, twoColumn);
-        return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 6, 20, 22),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              ...arranged,
-              // The window's own sidebar has no room for it, so the reset
-              // sits at the foot of the first page.
-              if (_page == 0)
-                _Group(
-                  fullWidth: true,
-                  note: context.tr(
-                    'Menu Bar Defaults resets top bar layout and items; Shell Overrides clears surface material, panel style, glass sliders, speed and custom scale.',
-                  ),
-                  children: <Widget>[
-                    _Row(
-                      label: context.tr('Menu Bar'),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          SizedBox(
-                            width: 148,
-                            child: _TextButton(
-                              label: context.tr('Reset Shell Overrides'),
-                              onTap: () {
-                                kitSurfaceMode.value = null;
-                                kitPanelStyle.value = null;
-                                kitGlassPreset.value = KitGlassPreset.system;
-                                kitGlassOpacity.value = 0.42;
-                                kitGlassRefraction.value = 1.0;
-                                kitSpeed.value = 1.0;
-                                kitShellScale.value = null;
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          SizedBox(
-                            width: 152,
-                            child: _TextButton(
-                              label: context.tr('Restore Bar Defaults'),
-                              onTap: _restore,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-            ],
-          ),
-        );
-      },
-    );
+    return KitSettingsScrollView(children: body);
   }
 
   List<Widget> _appearance(BuildContext context, BarSettings s, _Save save) {
@@ -387,161 +430,140 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
     final activeStyle = KitStyle.of(context);
     final currentPreset = ShellPreset.byId(kitPreset.value);
     final looks = <KitStyle>[...KitStyle.builtins, ...KitStyle.user];
+    final sysOff = theme.transparencyMode == ShellTransparencyMode.off;
+
     return <Widget>[
-      // A preset saved, updated or deleted, or the dock rearranged, changes
-      // which card is in force without touching the bar's own settings.
       ListenableBuilder(
         listenable: Listenable.merge(<Listenable>[
           kitPreset,
           kitPresets,
+          kitStyle,
           kitDock,
           kitBarMode,
         ]),
         builder: (context, _) => _PresetShelf(settings: s),
       ),
-      _Group(
+      KitSettingsSection(
         title: context.tr('Look only'),
-        fullWidth: true,
         resetLabel: context.tr('Edit Look…'),
         onReset: () => openKitSettingsPage('bar.look'),
         note: context.tr(
           'A look changes colours, glass, corners, type and motion and leaves the layout where it is. The preset above chose “{}”.',
-          context.tr(KitStyle.byId(currentPreset.look).label),
+          kitTr(context, KitStyle.byId(currentPreset.look).label),
         ),
         children: <Widget>[
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 10,
               children: <Widget>[
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: <Widget>[
-                    for (final style in looks)
-                      _LookCard(
-                        look: style,
-                        label: style.custom ? style.label : context.tr(style.label),
-                        selected: style.id == activeStyle.id,
-                        onTap: () => kitStyle.choose(style),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          _Row(
-            label: context.tr('Motion speed'),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                if (kitSpeed.value != 1)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Pressable(
-                      onTap: () => kitSpeed.value = 1,
-                      scale: 0.96,
-                      child: Text(
-                        context.tr('Reset'),
-                        style: BarType.caption.copyWith(
-                          color: activeStyle.accent(theme),
-                        ),
-                      ),
-                    ),
+                for (final style in looks)
+                  _LookCard(
+                    look: style,
+                    label: style.custom
+                        ? style.label
+                        : kitTr(context, style.label),
+                    selected: style.id == activeStyle.id,
+                    onTap: () => kitStyle.choose(style),
                   ),
-                _Segments<double>(
-                  value: kitSpeed.value,
-                  options: const <(double, String)>[
-                    (0.5, '0.5×'),
-                    (0.75, '0.75×'),
-                    (1, '1×'),
-                    (1.5, '1.5×'),
-                    (2, '2×'),
-                  ],
-                  onChanged: (speed) => kitSpeed.value = speed,
-                ),
               ],
             ),
           ),
-          Builder(
-            builder: (context) {
-              final override = kitSurfaceMode.value;
-              final activeMode = activeStyle.surfaceMode;
-              final sysOff =
-                  theme.transparencyMode == ShellTransparencyMode.off;
-              final note = sysOff
-                  ? context.tr(
-                      'Denial system transparency is off, so all surfaces stay solid.',
-                    )
-                  : context.tr(
-                      'Follow System mirrors Denial; Liquid Glass reads Denial refraction, thickness & quality live. Turning off Denial transparency always falls back to Solid.',
-                    );
-              return _Row(
-                label: context.tr('Surface material'),
-                note: note,
-                enabled: !sysOff,
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    if (override != null)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: Pressable(
-                          onTap: () => kitSurfaceMode.value = null,
-                          scale: 0.96,
-                          child: Text(
-                            context.tr('As look'),
-                            style: BarType.caption.copyWith(
-                              color: activeStyle.accent(theme),
-                            ),
-                          ),
-                        ),
-                      ),
-                    _Segments<KitSurfaceMode>(
-                      value: activeMode,
-                      options: <(KitSurfaceMode, String)>[
-                        (KitSurfaceMode.system, context.tr('Follow system')),
-                        (KitSurfaceMode.liquidGlass, context.tr('Liquid Glass')),
-                        (KitSurfaceMode.glass, context.tr('Glass')),
-                        (KitSurfaceMode.blur, context.tr('Blur')),
-                        (KitSurfaceMode.solid, context.tr('Solid')),
-                      ],
-                      onChanged: (mode) => kitSurfaceMode.value = mode,
-                    ),
-                  ],
-                ),
-              );
-            },
+        ],
+      ),
+      KitSettingsSection(
+        title: context.tr('Surface & Motion'),
+        children: <Widget>[
+          KitSettingsSegmentedRow<double>(
+            label: context.tr('Motion speed'),
+            value: kitSpeed.value,
+            onReset: kitSpeed.value != 1 ? () => kitSpeed.value = 1 : null,
+            options: const <KitSegmentOption<double>>[
+              KitSegmentOption<double>(value: 0.5, label: '0.5×'),
+              KitSegmentOption<double>(value: 0.75, label: '0.75×'),
+              KitSegmentOption<double>(value: 1, label: '1×'),
+              KitSegmentOption<double>(value: 1.5, label: '1.5×'),
+              KitSegmentOption<double>(value: 2, label: '2×'),
+            ],
+            onChanged: (speed) => kitSpeed.value = speed,
           ),
-          if (theme.transparencyMode != ShellTransparencyMode.off &&
+          KitSettingsSegmentedRow<KitSurfaceMode>(
+            label: context.tr('Surface material'),
+            note: sysOff
+                ? context.tr(
+                    'Denial system transparency is off, so all surfaces stay solid.',
+                  )
+                : context.tr(
+                    'Follow System mirrors Denial; Liquid Glass reads Denial refraction, thickness & quality live. Turning off Denial transparency always falls back to Solid.',
+                  ),
+            enabled: !sysOff,
+            value: activeStyle.surfaceMode,
+            onReset: kitSurfaceMode.value != null
+                ? () => kitSurfaceMode.value = null
+                : null,
+            options: <KitSegmentOption<KitSurfaceMode>>[
+              KitSegmentOption<KitSurfaceMode>(
+                value: KitSurfaceMode.system,
+                label: context.tr('Follow system'),
+              ),
+              KitSegmentOption<KitSurfaceMode>(
+                value: KitSurfaceMode.liquidGlass,
+                label: context.tr('Liquid Glass'),
+              ),
+              KitSegmentOption<KitSurfaceMode>(
+                value: KitSurfaceMode.glass,
+                label: context.tr('Glass'),
+              ),
+              KitSegmentOption<KitSurfaceMode>(
+                value: KitSurfaceMode.blur,
+                label: context.tr('Blur'),
+              ),
+              KitSegmentOption<KitSurfaceMode>(
+                value: KitSurfaceMode.solid,
+                label: context.tr('Solid'),
+              ),
+            ],
+            onChanged: (mode) => kitSurfaceMode.value = mode,
+          ),
+          if (!sysOff &&
               activeStyle.surfaceMode == KitSurfaceMode.liquidGlass) ...<Widget>[
-            _Row(
+            KitSettingsSegmentedRow<KitGlassPreset>(
               label: context.tr('Liquid Glass style'),
               note: context.tr(
                 'Clear matches macOS 26 transparent glass; Tinted increases frost for legibility; Custom unlocks manual opacity and refraction.',
               ),
+              value: kitGlassPreset.value,
               onReset: kitGlassPreset.value != KitGlassPreset.system
                   ? () => kitGlassPreset.value = KitGlassPreset.system
                   : null,
-              trailing: _Segments<KitGlassPreset>(
-                value: kitGlassPreset.value,
-                options: <(KitGlassPreset, String)>[
-                  (KitGlassPreset.system, context.tr('Follow system')),
-                  (KitGlassPreset.clear, context.tr('Clear glass')),
-                  (KitGlassPreset.tinted, context.tr('Tinted')),
-                  (KitGlassPreset.custom, context.tr('Custom')),
-                ],
-                onChanged: (preset) => kitGlassPreset.value = preset,
-              ),
+              options: <KitSegmentOption<KitGlassPreset>>[
+                KitSegmentOption<KitGlassPreset>(
+                  value: KitGlassPreset.system,
+                  label: context.tr('Follow system'),
+                ),
+                KitSegmentOption<KitGlassPreset>(
+                  value: KitGlassPreset.clear,
+                  label: context.tr('Clear glass'),
+                ),
+                KitSegmentOption<KitGlassPreset>(
+                  value: KitGlassPreset.tinted,
+                  label: context.tr('Tinted'),
+                ),
+                KitSegmentOption<KitGlassPreset>(
+                  value: KitGlassPreset.custom,
+                  label: context.tr('Custom'),
+                ),
+              ],
+              onChanged: (preset) => kitGlassPreset.value = preset,
             ),
             if (kitGlassPreset.value == KitGlassPreset.custom) ...<Widget>[
-              SettingSlider(
+              KitSettingsSlider(
                 label: context.tr('Glass opacity'),
                 value: kitGlassOpacity.value,
                 min: 0.10,
                 max: 0.90,
                 step: 0.02,
-                commitOnRelease: true,
                 text: (v) => '${(v * 100).round()}%',
                 resetLabel: context.tr('Reset'),
                 onReset: (kitGlassOpacity.value - 0.42).abs() > 0.01
@@ -549,13 +571,12 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                     : null,
                 onChanged: (v) => kitGlassOpacity.value = v,
               ),
-              SettingSlider(
+              KitSettingsSlider(
                 label: context.tr('Refraction strength'),
                 value: kitGlassRefraction.value,
                 min: 0.0,
                 max: 1.5,
                 step: 0.05,
-                commitOnRelease: true,
                 text: (v) => '${(v * 100).round()}%',
                 resetLabel: context.tr('Reset'),
                 onReset: (kitGlassRefraction.value - 1.0).abs() > 0.02
@@ -564,71 +585,89 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                 onChanged: (v) => kitGlassRefraction.value = v,
               ),
             ],
+            KitSettingsToggle(
+              label: context.tr('Accent-tinted glass'),
+              note: context.tr(
+                'Neutral clear glass matches macOS 26/27; enable to wash glass panels with the active accent colour.',
+              ),
+              value: kitGlassTint.value,
+              onReset: kitGlassTint.value
+                  ? () => kitGlassTint.value = false
+                  : null,
+              onChanged: (v) => kitGlassTint.value = v,
+            ),
           ],
-          Builder(
-            builder: (context) {
-              final override = kitPanelStyle.value;
-              final active = activeStyle.panelStyle;
-              return _Row(
-                label: context.tr('Control Center style'),
-                note: context.tr(
-                  'Floating draws independent glass modules like macOS 26; Framed, Anchored and Attached match classic desktop shells.',
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    if (override != null)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: Pressable(
-                          onTap: () => kitPanelStyle.value = null,
-                          scale: 0.96,
-                          child: Text(
-                            context.tr('As look'),
-                            style: BarType.caption.copyWith(
-                              color: activeStyle.accent(theme),
-                            ),
-                          ),
-                        ),
-                      ),
-                    _Segments<KitPanelStyle>(
-                      value: active,
-                      options: <(KitPanelStyle, String)>[
-                        (KitPanelStyle.floating, context.tr('Floating')),
-                        (KitPanelStyle.framed, context.tr('Framed')),
-                        (KitPanelStyle.anchored, context.tr('Anchored')),
-                        (KitPanelStyle.attached, context.tr('Attached')),
-                      ],
-                      onChanged: (p) => kitPanelStyle.value = p,
-                    ),
-                  ],
-                ),
-              );
-            },
+          KitSettingsToggle(
+            label: context.tr('Backdrop saturation'),
+            note: context.tr(
+              'Boosts wallpaper colours behind frosted glass surfaces.',
+            ),
+            enabled: !sysOff,
+            value: kitSaturate.value,
+            onReset: !kitSaturate.value ? () => kitSaturate.value = true : null,
+            onChanged: (v) => kitSaturate.value = v,
           ),
-          _Row(
+          KitSettingsSegmentedRow<KitPanelStyle>(
+            label: context.tr('Control Center style'),
+            note: context.tr(
+              'Floating draws independent glass modules like macOS 26; Framed, Anchored and Attached match classic desktop shells.',
+            ),
+            value: activeStyle.panelStyle,
+            onReset: kitPanelStyle.value != null
+                ? () => kitPanelStyle.value = null
+                : null,
+            options: <KitSegmentOption<KitPanelStyle>>[
+              KitSegmentOption<KitPanelStyle>(
+                value: KitPanelStyle.floating,
+                label: context.tr('Floating'),
+              ),
+              KitSegmentOption<KitPanelStyle>(
+                value: KitPanelStyle.framed,
+                label: context.tr('Framed'),
+              ),
+              KitSegmentOption<KitPanelStyle>(
+                value: KitPanelStyle.anchored,
+                label: context.tr('Anchored'),
+              ),
+              KitSegmentOption<KitPanelStyle>(
+                value: KitPanelStyle.attached,
+                label: context.tr('Attached'),
+              ),
+            ],
+            onChanged: (p) => kitPanelStyle.value = p,
+          ),
+          KitSettingsSegmentedRow<KitWidgetStyle?>(
             label: context.tr('Widget cards'),
             note: context.tr(
-              'Glass matches the active surface material; Color uses distinct paper and tinted widget cards.',
+              'Auto follows the active look (e.g. Color cards for macOS, Glass for Denial).',
             ),
-            onReset: kitWidgetStyle.value != KitWidgetStyle.glass
-                ? () => kitWidgetStyle.value = KitWidgetStyle.glass
+            value: kitWidgetStyle.value,
+            onReset: kitWidgetStyle.value != null
+                ? () => kitWidgetStyle.value = null
                 : null,
-            trailing: _Segments<KitWidgetStyle>(
-              value: kitWidgetStyle.value,
-              options: <(KitWidgetStyle, String)>[
-                (KitWidgetStyle.glass, context.tr('Glass')),
-                (KitWidgetStyle.color, context.tr('Color')),
-              ],
-              onChanged: (w) => kitWidgetStyle.value = w,
-            ),
+            options: <KitSegmentOption<KitWidgetStyle?>>[
+              KitSegmentOption<KitWidgetStyle?>(
+                value: null,
+                label: context.tr('Follow look'),
+              ),
+              KitSegmentOption<KitWidgetStyle?>(
+                value: KitWidgetStyle.glass,
+                label: context.tr('Glass'),
+              ),
+              KitSegmentOption<KitWidgetStyle?>(
+                value: KitWidgetStyle.color,
+                label: context.tr('Color'),
+              ),
+            ],
+            onChanged: (w) => kitWidgetStyle.value = w,
           ),
           Builder(
             builder: (context) {
               final layout = ref.watch(displayLayoutProvider);
               final mainId = layout?.mainOutput?.monitorId;
-              final hostScale =
-                  mainId == null ? 1.0 : layout!.shellScaleOf(mainId);
+              final hostScale = mainId == null
+                  ? 1.0
+                  : layout!.shellScaleOf(mainId);
               final hostPct = (hostScale * 100).round();
               final override = kitShellScale.value;
               final effective = resolveKitScale(hostScale, override);
@@ -638,34 +677,34 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                       'System {}',
                       '$hostPct% × ${(override / hostScale * 100).round()}% → ${(effective * 100).round()}%',
                     );
-              return _Row(
+              return KitSettingsSegmentedRow<double?>(
                 label: context.tr('Shell scale'),
                 note: note,
+                value: override,
                 onReset: override != null
                     ? () => kitShellScale.value = null
                     : null,
-                trailing: _Segments<double?>(
-                  value: override,
-                  options: <(double?, String)>[
-                    (null, context.tr('Follow system')),
-                    (0.85, '85%'),
-                    (1.0, '100%'),
-                    (1.10, '110%'),
-                    (1.25, '125%'),
-                  ],
-                  onChanged: (scale) => kitShellScale.value = scale,
-                ),
+                options: <KitSegmentOption<double?>>[
+                  KitSegmentOption<double?>(
+                    value: null,
+                    label: context.tr('Follow system'),
+                  ),
+                  const KitSegmentOption<double?>(value: 0.85, label: '85%'),
+                  const KitSegmentOption<double?>(value: 1.0, label: '100%'),
+                  const KitSegmentOption<double?>(value: 1.10, label: '110%'),
+                  const KitSegmentOption<double?>(value: 1.25, label: '125%'),
+                ],
+                onChanged: (scale) => kitShellScale.value = scale,
               );
             },
           ),
           if (kitShellScale.value != null)
-            SettingSlider(
+            KitSettingsSlider(
               label: context.tr('Custom shell scale'),
               value: kitShellScale.value!,
               min: 0.75,
               max: 1.50,
               step: 0.05,
-              commitOnRelease: true,
               text: (v) => '${(v * 100).round()}%',
               resetLabel: context.tr('Reset'),
               onReset: () => kitShellScale.value = null,
@@ -673,44 +712,71 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
             ),
         ],
       ),
-      _Group(
-        title: context.tr('Auto-hide'),
-        resetLabel: s.autoHide ? context.tr('Reset') : null,
-        onReset: s.autoHide
-            ? () => save(
-                (s) => s.copyWith(
-                  autoHide: false,
-                  autoHideDelayMs: barAutoHideDelayDefault,
-                ),
-              )
-            : null,
+      KitSettingsSection(
+        title: context.tr('Shell Surfaces'),
         note: context.tr(
-          'The bar slides away and returns when the pointer or a finger touches its strip at the screen edge. Windows keep that strip free.',
+          'With the bar hidden or reduced to its island, a Dock that always shows keeps its edge free of windows. Presets set their recommended Dock default, and you can override it anytime.',
         ),
         children: <Widget>[
-          _Switch(
-            label: context.tr('Automatically hide and show the menu bar'),
-            value: s.autoHide,
-            onChanged: (v) => save((s) => s.copyWith(autoHide: v)),
+          KitSettingsSegmentedRow<KitBarMode>(
+            label: context.tr('Top bar'),
+            value: kitBarMode.value,
+            options: <KitSegmentOption<KitBarMode>>[
+              KitSegmentOption<KitBarMode>(
+                value: KitBarMode.shown,
+                label: context.tr('Shown'),
+              ),
+              KitSegmentOption<KitBarMode>(
+                value: KitBarMode.islandOnly,
+                label: context.tr('Island only'),
+              ),
+              KitSegmentOption<KitBarMode>(
+                value: KitBarMode.hidden,
+                label: context.tr('Hidden'),
+              ),
+            ],
+            onChanged: (mode) => kitBarMode.value = mode,
           ),
-          _Row(
-            label: context.tr('Reveal delay'),
-            enabled: s.autoHide,
-            note: s.autoHide
-                ? null
-                : context.tr(
-                    'Turn on “Automatically hide and show the menu bar” to set a reveal delay.',
-                  ),
-            trailing: _Segments<int>(
-              value: s.autoHideDelayMs <= 60
-                  ? 0
-                  : (s.autoHideDelayMs <= 250 ? 120 : 400),
-              options: <(int, String)>[
-                (0, context.tr('None')),
-                (120, context.tr('Short')),
-                (400, context.tr('Long')),
+          KitSettingsToggle(
+            label: context.tr('Show the Dock'),
+            value: kitDockEnabled.value,
+            onChanged: (v) => kitDockEnabled.value = v,
+          ),
+        ],
+      ),
+      KitSettingsSection(
+        title: context.tr('Reset'),
+        note: context.tr(
+          'Menu Bar Defaults resets top bar layout and items; Shell Overrides clears surface material, panel style, glass sliders, speed and custom scale.',
+        ),
+        children: <Widget>[
+          KitSettingsRow(
+            label: context.tr('Restore defaults'),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                KitSettingsButton(
+                  label: context.tr('Reset Shell Overrides'),
+                  onTap: () {
+                    kitSurfaceMode.value = null;
+                    kitPanelStyle.value = null;
+                    kitWidgetStyle.value = null;
+                    kitSaturate.value = true;
+                    kitGlassPreset.value = KitGlassPreset.system;
+                    kitGlassOpacity.value = 0.42;
+                    kitGlassRefraction.value = 1.0;
+                    kitGlassTint.value = false;
+                    kitSpeed.value = 1.0;
+                    kitShellScale.value = null;
+                  },
+                ),
+                const SizedBox(width: 8),
+                KitSettingsButton(
+                  label: context.tr('Restore Bar Defaults'),
+                  danger: true,
+                  onTap: _restoreBarDefaults,
+                ),
               ],
-              onChanged: (v) => save((s) => s.copyWith(autoHideDelayMs: v)),
             ),
           ),
         ],
@@ -718,7 +784,6 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
     ];
   }
 
-  /// Why an island option is out of reach, in words.
   String _why(BuildContext context, IslandWhy why) => context.tr(switch (why) {
     IslandWhy.barHidden => 'The bar is hidden.',
     IslandWhy.barNotOnTop =>
@@ -738,62 +803,68 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
   });
 
   List<Widget> _island(BuildContext context, BarSettings s, _Save save) {
-    final side = ref.watch(
-      shellSettingsProvider.select((v) => v.layout.systemBarSide),
+    final hostSide = ref.watch(
+      shellSettingsProvider.select((v) => effectiveTopBarSide(v.layout)),
     );
-    // Every dependency between these switches is decided in one place.
-    final options = IslandOptions(
-      s,
-      mode: kitBarModeInForce,
-      top: side == PanelEdge.top || side == PanelEdge.hidden,
-    );
-    // The reason the whole page is out of reach is said once, above it;
-    // a row says only what is particular to it.
+    final side = s.barSide.resolve(hostSide);
+    final isTop = side == PanelEdge.top || side == PanelEdge.hidden;
+    final options = IslandOptions(s, mode: kitBarModeInForce, top: isTop);
     final absent = options.present ? null : options[IslandOption.media].why;
     String? note(IslandOption option) {
       final why = options[option].why;
       return why == null || why == absent ? null : _why(context, why);
     }
 
-    _Switch toggle(IslandOption option, String label) {
+    KitSettingsToggle toggle(IslandOption option, String label) {
       final state = options[option];
-      return _Switch(
+      return KitSettingsToggle(
         label: context.tr(label),
         value: state.on,
         enabled: state.enabled,
         note: note(option),
-        onChanged: (v) =>
-            save((s) => IslandOptions(s, mode: options.mode, top: true)
-                .set(option, v)),
+        onChanged: (v) => save(
+          (s) => IslandOptions(s, mode: options.mode, top: isTop)
+              .set(option, v),
+        ),
       );
     }
 
     return <Widget>[
-      Padding(
-        padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-        child: Text(
-          absent != null
-              ? _why(context, absent)
-              : options.workspacesLost
-              ? context.tr(
-                  'The workspace switcher is set to ride in the island, so it shows nowhere while the island is off.',
+      if (absent != null)
+        KitSettingsBanner(
+          message: _why(context, absent),
+          accentTone: absent == IslandWhy.islandOff,
+          actionLabel: absent == IslandWhy.islandOff
+              ? kitTr(context, 'Enable')
+              : null,
+          onAction: absent == IslandWhy.islandOff
+              ? () => save(
+                  (s) => IslandOptions(s, mode: options.mode, top: isTop)
+                      .set(IslandOption.shown, true),
                 )
-              : context.tr(
-                  'Pressing and holding opens it too; click outside or press Esc to close it.',
-                ),
-          style: BarType.caption.copyWith(
-            height: 1.35,
-            color: context.shellTheme.colors.textSecondary,
+              : null,
+        )
+      else if (options.workspacesLost)
+        KitSettingsBanner(
+          message: context.tr(
+            'The workspace switcher is set to ride in the island, so it shows nowhere while the island is off.',
+          ),
+          accentTone: true,
+        )
+      else
+        KitSettingsBanner(
+          message: context.tr(
+            'Pressing and holding opens it too; click outside or press Esc to close it.',
           ),
         ),
-      ),
-      _Group(
+      KitSettingsSection(
+        title: context.tr('Dynamic Island'),
         note: context.tr(
           'The island sits in the middle of a bar at the top of the screen. Click or tap it to open the activity; drag down to pull it open.',
         ),
         children: <Widget>[
           toggle(IslandOption.shown, 'Show Dynamic Island'),
-          _Switch(
+          KitSettingsToggle(
             label: context.tr('Notch-style island'),
             value: s.islandNotch,
             enabled: options.present,
@@ -804,96 +875,252 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                 : note(IslandOption.shown),
             onChanged: (v) => save((s) => s.copyWith(islandNotch: v)),
           ),
+          _InlineTextSettingRow(
+            label: context.tr('Idle notch label'),
+            note: context.tr('Optional text displayed inside the resting island.'),
+            hint: context.tr('Default (blank)'),
+            value: s.islandNotchLabel ?? '',
+            enabled: options.present,
+            maxLength: 32,
+            onChanged: (v) => save((s) => s.copyWith(islandNotchLabel: v)),
+          ),
           toggle(IslandOption.hoverPeek, 'Open when the pointer rests on it'),
-          toggle(IslandOption.hoverFade, 'Fade away under the pointer'),
-          toggle(IslandOption.cursorAbsorb, 'Absorb cursor on hover'),
-          _Pair(
-            _timing(
-              context,
-              label: context.tr('Fade after the pointer rests for'),
-              value: s.islandFadeDelayMs,
-              min: BarMetric.islandFadeDelayMsMin,
-              max: BarMetric.islandFadeDelayMsMax,
-              step: 50,
-              enabled: options[IslandOption.fadeDelay].enabled,
-              why: note(IslandOption.fadeDelay),
-              onChanged: (v) => save((s) => s.copyWith(islandFadeDelayMs: v)),
+          KitSettingsPair(
+            first: KitSettingsSlider(
+              label: context.tr('Hover intent delay'),
+              value: s.islandHoverIntentMs.toDouble(),
+              min: BarMetric.islandHoverIntentMsMin.toDouble(),
+              max: BarMetric.islandHoverIntentMsMax.toDouble(),
+              step: 20,
+              enabled: options.inForce(IslandOption.hoverPeek),
+              text: (v) => context.tr('{} ms', v.round()),
+              onReset: s.islandHoverIntentMs != BarMetric.islandHoverIntentMs
+                  ? () => save(
+                      (s) => s.copyWith(
+                        islandHoverIntentMs: BarMetric.islandHoverIntentMs,
+                      ),
+                    )
+                  : null,
+              onChanged: (v) =>
+                  save((s) => s.copyWith(islandHoverIntentMs: v.round())),
             ),
-            _timing(
-              context,
-              label: context.tr('Press and hold to open after'),
-              value: s.islandLongPressMs,
-              min: BarMetric.islandLongPressMsMin,
-              max: BarMetric.islandLongPressMsMax,
+            second: KitSettingsSlider(
+              label: context.tr('Leave grace delay'),
+              value: s.islandLeaveGraceMs.toDouble(),
+              min: BarMetric.islandLeaveGraceMsMin.toDouble(),
+              max: BarMetric.islandLeaveGraceMsMax.toDouble(),
               step: 10,
-              enabled: options[IslandOption.longPress].enabled,
-              why: note(IslandOption.longPress),
-              onChanged: (v) => save((s) => s.copyWith(islandLongPressMs: v)),
+              enabled: options.present,
+              text: (v) => context.tr('{} ms', v.round()),
+              onReset: s.islandLeaveGraceMs != BarMetric.islandLeaveGraceMs
+                  ? () => save(
+                      (s) => s.copyWith(
+                        islandLeaveGraceMs: BarMetric.islandLeaveGraceMs,
+                      ),
+                    )
+                  : null,
+              onChanged: (v) =>
+                  save((s) => s.copyWith(islandLeaveGraceMs: v.round())),
             ),
           ),
-          _Cell(
-            label: context.tr('Width at rest'),
-            detail: options.present
-                ? (s.islandWidth == BarMetric.islandWidth
-                      ? context.tr('As the look has it')
-                      : '${s.islandWidth}%')
-                : (note(IslandOption.shown) ?? ''),
-            enabled: options.present,
-            child: MacSlider(
-              inList: true,
-              value:
-                  (s.islandWidth - BarMetric.islandWidthMin) /
-                  (BarMetric.islandWidthMax - BarMetric.islandWidthMin),
-              onChanged: (v) {
-                final next =
-                    ((BarMetric.islandWidthMin +
-                                    v *
-                                        (BarMetric.islandWidthMax -
-                                            BarMetric.islandWidthMin)) /
-                                10)
-                            .round() *
-                        10;
-                if (next != s.islandWidth) {
-                  save((s) => s.copyWith(islandWidth: next));
-                }
-              },
+          toggle(IslandOption.hoverFade, 'Fade away under the pointer'),
+          toggle(IslandOption.cursorAbsorb, 'Absorb cursor on hover'),
+          KitSettingsPair(
+            first: KitSettingsSlider(
+              label: context.tr('Fade after the pointer rests for'),
+              value: s.islandFadeDelayMs.toDouble(),
+              min: BarMetric.islandFadeDelayMsMin.toDouble(),
+              max: BarMetric.islandFadeDelayMsMax.toDouble(),
+              step: 50,
+              enabled: options[IslandOption.fadeDelay].enabled,
+              note: note(IslandOption.fadeDelay),
+              text: (v) => context.tr('{} ms', v.round()),
+              onChanged: (v) =>
+                  save((s) => s.copyWith(islandFadeDelayMs: v.round())),
             ),
+            second: KitSettingsSlider(
+              label: context.tr('Press and hold to open after'),
+              value: s.islandLongPressMs.toDouble(),
+              min: BarMetric.islandLongPressMsMin.toDouble(),
+              max: BarMetric.islandLongPressMsMax.toDouble(),
+              step: 10,
+              enabled: options[IslandOption.longPress].enabled,
+              note: note(IslandOption.longPress),
+              text: (v) => context.tr('{} ms', v.round()),
+              onChanged: (v) =>
+                  save((s) => s.copyWith(islandLongPressMs: v.round())),
+            ),
+          ),
+          KitSettingsSegmentedRow<BarIslandScrollAction>(
+            label: context.tr('Scroll action'),
+            enabled: options.present,
+            value: s.islandScrollAction,
+            onReset: s.islandScrollAction != BarIslandScrollAction.volume
+                ? () => save(
+                    (s) => s.copyWith(
+                      islandScrollAction: BarIslandScrollAction.volume,
+                    ),
+                  )
+                : null,
+            options: <KitSegmentOption<BarIslandScrollAction>>[
+              KitSegmentOption<BarIslandScrollAction>(
+                value: BarIslandScrollAction.volume,
+                label: context.tr('Volume'),
+              ),
+              KitSegmentOption<BarIslandScrollAction>(
+                value: BarIslandScrollAction.brightness,
+                label: context.tr('Brightness'),
+              ),
+              KitSegmentOption<BarIslandScrollAction>(
+                value: BarIslandScrollAction.track,
+                label: context.tr('Track'),
+              ),
+              KitSegmentOption<BarIslandScrollAction>(
+                value: BarIslandScrollAction.none,
+                label: context.tr('None'),
+              ),
+            ],
+            onChanged: (v) => save((s) => s.copyWith(islandScrollAction: v)),
+          ),
+          KitSettingsSlider(
+            label: context.tr('Scroll step'),
+            value: s.islandScrollStep,
+            min: BarMetric.islandScrollStepMin,
+            max: BarMetric.islandScrollStepMax,
+            step: 0.01,
+            enabled:
+                options.present &&
+                (s.islandScrollAction == BarIslandScrollAction.volume ||
+                    s.islandScrollAction == BarIslandScrollAction.brightness),
+            text: (v) => '${(v * 100).round()}%',
+            onReset:
+                (s.islandScrollStep - BarMetric.islandScrollStep).abs() > 0.005
+                ? () => save(
+                    (s) => s.copyWith(
+                      islandScrollStep: BarMetric.islandScrollStep,
+                    ),
+                  )
+                : null,
+            onChanged: (v) => save((s) => s.copyWith(islandScrollStep: v)),
+          ),
+          KitSettingsSlider(
+            label: context.tr('Width at rest'),
+            value: s.islandWidth.toDouble(),
+            min: BarMetric.islandWidthMin.toDouble(),
+            max: BarMetric.islandWidthMax.toDouble(),
+            step: 10,
+            enabled: options.present,
+            text: (v) => v.round() == BarMetric.islandWidth
+                ? context.tr('As the look has it')
+                : '${v.round()}%',
+            onReset: s.islandWidth != BarMetric.islandWidth
+                ? () => save((s) => s.copyWith(islandWidth: BarMetric.islandWidth))
+                : null,
+            onChanged: (v) => save((s) => s.copyWith(islandWidth: v.round())),
           ),
         ],
       ),
-      _Group(
+      KitSettingsSection(
         title: context.tr('Live Activities'),
         note: context.tr(
           'Denial still shows its own volume and brightness display: a plugin cannot replace it.',
         ),
         children: <Widget>[
           toggle(IslandOption.media, 'Now Playing'),
+          KitSettingsToggle(
+            label: context.tr('Show track lyrics'),
+            value: s.islandLyricsEnabled,
+            enabled: options.inForce(IslandOption.media),
+            onReset: !s.islandLyricsEnabled
+                ? () => save((s) => s.copyWith(islandLyricsEnabled: true))
+                : null,
+            onChanged: (v) => save((s) => s.copyWith(islandLyricsEnabled: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Fetch online lyrics'),
+            note: context.tr(
+              'Look up synced lyrics online when local metadata has none.',
+            ),
+            value: s.islandOnlineLyrics,
+            enabled:
+                options.inForce(IslandOption.media) && s.islandLyricsEnabled,
+            onReset: s.islandOnlineLyrics
+                ? () => save((s) => s.copyWith(islandOnlineLyrics: false))
+                : null,
+            onChanged: (v) => save((s) => s.copyWith(islandOnlineLyrics: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Show lyrics in compact pill'),
+            note: context.tr(
+              'Show the active lyric line beside the artwork in the compact media island.',
+            ),
+            value: s.islandCompactLyrics,
+            enabled:
+                options.inForce(IslandOption.media) && s.islandLyricsEnabled,
+            onReset: s.islandCompactLyrics
+                ? () => save((s) => s.copyWith(islandCompactLyrics: false))
+                : null,
+            onChanged: (v) => save((s) => s.copyWith(islandCompactLyrics: v)),
+          ),
           toggle(IslandOption.notifications, 'Notifications'),
           toggle(IslandOption.charging, 'Charging and low battery'),
           toggle(IslandOption.hud, 'Volume and brightness'),
+          KitSettingsSlider(
+            label: context.tr('HUD hold duration'),
+            value: s.islandHudHoldMs.toDouble(),
+            min: BarMetric.islandHudHoldMsMin.toDouble(),
+            max: BarMetric.islandHudHoldMsMax.toDouble(),
+            step: 100,
+            enabled: options.inForce(IslandOption.hud),
+            text: (v) => context.tr('{} ms', v.round()),
+            onReset: s.islandHudHoldMs != BarMetric.islandHudHoldMs
+                ? () => save(
+                    (s) => s.copyWith(islandHudHoldMs: BarMetric.islandHudHoldMs),
+                  )
+                : null,
+            onChanged: (v) =>
+                save((s) => s.copyWith(islandHudHoldMs: v.round())),
+          ),
           toggle(IslandOption.recording, 'Screen recording'),
           toggle(IslandOption.timer, 'Timer'),
           toggle(IslandOption.progress, 'Downloads and file copies'),
           toggle(IslandOption.status, 'Bluetooth, Wi-Fi and Focus changes'),
-          _Row(
+          KitSettingsSlider(
+            label: context.tr('Status hold duration'),
+            value: s.islandStatusHoldMs.toDouble(),
+            min: BarMetric.islandStatusHoldMsMin.toDouble(),
+            max: BarMetric.islandStatusHoldMsMax.toDouble(),
+            step: 100,
+            enabled: options.inForce(IslandOption.status),
+            text: (v) => context.tr('{} ms', v.round()),
+            onReset: s.islandStatusHoldMs != BarMetric.islandStatusHoldMs
+                ? () => save(
+                    (s) => s.copyWith(
+                      islandStatusHoldMs: BarMetric.islandStatusHoldMs,
+                    ),
+                  )
+                : null,
+            onChanged: (v) =>
+                save((s) => s.copyWith(islandStatusHoldMs: v.round())),
+          ),
+          KitSettingsSlider(
             label: context.tr('Keep a notification for'),
             enabled: options[IslandOption.noticeHold].enabled,
             note: note(IslandOption.noticeHold),
-            trailing: _Segments<int>(
-              value: s.islandNoticeSeconds <= 3
-                  ? 3
-                  : (s.islandNoticeSeconds <= 5 ? 5 : 8),
-              options: <(int, String)>[
-                for (final n in const <int>[3, 5, 8])
-                  (n, context.tr('{} s', n)),
-              ],
-              onChanged: (v) =>
-                  save((s) => s.copyWith(islandNoticeSeconds: v)),
-            ),
+            value: s.islandNoticeSeconds.toDouble().clamp(2, 12),
+            min: 2,
+            max: 12,
+            step: 1,
+            text: (v) => context.tr('{} s', v.round()),
+            onReset: s.islandNoticeSeconds != 5
+                ? () => save((s) => s.copyWith(islandNoticeSeconds: 5))
+                : null,
+            onChanged: (v) =>
+                save((s) => s.copyWith(islandNoticeSeconds: v.round())),
           ),
         ],
       ),
-      _Group(
+      KitSettingsSection(
         title: context.tr('Several Activities'),
         note: context.tr(
           'Downloads and file copies come from applications that report progress to docks. Timers start from the Timer control in Control Centre or from the home card.',
@@ -902,7 +1129,7 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
           toggle(IslandOption.split, 'Show other activities beside the island'),
           toggle(IslandOption.swipe, 'Swipe sideways to switch activities'),
           toggle(IslandOption.home, 'Open a home card from the resting island'),
-          _Row(
+          KitSettingsSegmentedRow<int>(
             label: context.tr('Timers on the home card'),
             enabled:
                 options.inForce(IslandOption.home) &&
@@ -912,79 +1139,65 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                     options.inForce(IslandOption.timer)
                 ? null
                 : context.tr('Needs the home card and the Timer activity.'),
-            trailing: _Segments<int>(
-              value: s.islandTimerSet,
-              options: <(int, String)>[
-                for (var i = 0; i < BarMetric.islandTimerSets.length; i++)
-                  (i, BarMetric.islandTimerSets[i].join(' · ')),
-              ],
-              onChanged: (v) => save((s) => s.copyWith(islandTimerSet: v)),
-            ),
+            value: s.islandTimerSet,
+            options: <KitSegmentOption<int>>[
+              for (var i = 0; i < BarMetric.islandTimerSets.length; i++)
+                KitSegmentOption<int>(
+                  value: i,
+                  label: BarMetric.islandTimerSets[i].join(' · '),
+                ),
+            ],
+            onChanged: (v) => save((s) => s.copyWith(islandTimerSet: v)),
           ),
-          _Cell(
-            label: context.tr('Home card shortcuts'),
-            detail: options.inForce(IslandOption.home)
-                ? context.tr('Pick up to 5')
-                : context.tr('Turn on the home card first.'),
-            enabled: options.inForce(IslandOption.home),
-            child: ValueListenableBuilder<List<String>>(
-              valueListenable: islandHomeActions,
-              builder: (context, selected, _) {
-                final theme = context.shellTheme;
-                final style = KitStyle.of(context);
-                return Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(
                   children: <Widget>[
-                    for (final item in islandHomeActionCatalog)
-                      () {
-                        final on = selected.contains(item.$1);
-                        return Pressable(
-                          onTap: options.inForce(IslandOption.home)
-                              ? () {
-                                  if (on && selected.length <= 1) return;
-                                  if (!on && selected.length >= 5) return;
-                                  final next = on
-                                      ? selected
-                                          .where((id) => id != item.$1)
-                                          .toList()
-                                      : <String>[...selected, item.$1];
-                                  setIslandHomeActions(next);
-                                }
-                              : null,
-                          scale: 0.94,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: on
-                                  ? style.accent(theme)
-                                  : theme.colors.textPrimary.withValues(
-                                      alpha: 0.08,
-                                    ),
-                              borderRadius: BorderRadius.circular(
-                                style.corner(8),
-                              ),
-                            ),
-                            child: Text(
-                              context.tr(item.$2),
-                              style: BarType.caption.copyWith(
-                                fontSize: 11.5,
-                                fontWeight:
-                                    on ? FontWeight.w600 : FontWeight.w500,
-                                color: on
-                                    ? style.onPlate(theme)
-                                    : theme.colors.textPrimary,
-                              ),
-                            ),
-                          ),
-                        );
-                      }(),
+                    Expanded(
+                      child: Text(
+                        context.tr('Home card shortcuts'),
+                        style: KitSettingsType.rowLabel(context),
+                      ),
+                    ),
+                    Text(
+                      options.inForce(IslandOption.home)
+                          ? context.tr('Pick up to 5')
+                          : context.tr('Turn on the home card first.'),
+                      style: KitSettingsType.note(context),
+                    ),
                   ],
-                );
-              },
+                ),
+                const SizedBox(height: 8),
+                ValueListenableBuilder<List<String>>(
+                  valueListenable: islandHomeActions,
+                  builder: (context, selected, _) => Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: <Widget>[
+                      for (final item in islandHomeActionCatalog)
+                        KitSettingsChip(
+                          label: context.tr(item.$2),
+                          selected: selected.contains(item.$1),
+                          enabled: options.inForce(IslandOption.home),
+                          onTap: () {
+                            final on = selected.contains(item.$1);
+                            if (on && selected.length <= 1) return;
+                            if (!on && selected.length >= 5) return;
+                            final next = on
+                                ? selected
+                                      .where((id) => id != item.$1)
+                                      .toList()
+                                : <String>[...selected, item.$1];
+                            setIslandHomeActions(next);
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -997,51 +1210,121 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
     final shell = ref.read(shellSettingsProvider.notifier);
     final placement = s.workspacesShownIn;
     final shown = placement != BarWorkspacePlacement.hidden;
+    final previewModified =
+        !s.workspacePreview ||
+        s.workspacePreviewMode != BarWorkspacePreviewMode.overview ||
+        s.workspacePreviewDelayMs != BarMetric.workspacePreviewDelayMs ||
+        !s.workspacePreviewHoverClose ||
+        s.workspacePreviewLeaveGraceMs != BarMetric.workspacePreviewLeaveGraceMs;
+    final overviewModified =
+        !s.overviewShowMinimised ||
+        !s.overviewShowWallpaper ||
+        !s.overviewCloseOnSwitch ||
+        !s.overviewMiddleClickCloses ||
+        !s.overviewLiveCurrentWorkspace ||
+        !s.overviewLiveOtherWorkspaces ||
+        s.overviewLiveLimit != BarMetric.overviewLiveLimit ||
+        s.overviewShowWindowTitles != BarOverviewWindowTitles.hover ||
+        s.overviewCardSize != BarOverviewCardSize.standard ||
+        s.overviewCardWidth != 300;
+    final maxNamedIndex = s.workspaceNames.keys.fold<int>(0, math.max);
+    final nameSlots = math.max(layout.workspaceCount, maxNamedIndex);
+
     return <Widget>[
-      _Group(
+      KitSettingsSection(
+        title: context.tr('Indicator'),
+        note: context.tr(
+          'In the overview, tap a desktop to go there, or drag a window onto another desktop to move it. Hold or right-click the indicator to open it at any time.',
+        ),
         children: <Widget>[
-          _Row(
+          KitSettingsSegmentedRow<BarWorkspacePlacement?>(
             label: context.tr('Show in'),
-            // No option is lit while the layout page holds the switcher in
-            // the centre.
-            trailing: _Segments<BarWorkspacePlacement?>(
-              value: placement,
-              options: <(BarWorkspacePlacement?, String)>[
-                (BarWorkspacePlacement.island, context.tr('Island')),
-                (BarWorkspacePlacement.leading, context.tr('Left')),
-                (BarWorkspacePlacement.trailing, context.tr('Right')),
-                (BarWorkspacePlacement.hidden, context.tr('Hidden')),
-              ],
-              onChanged: (v) {
-                if (v != null) save((s) => s.withWorkspacePlacement(v));
-              },
-            ),
+            value: placement,
+            options: <KitSegmentOption<BarWorkspacePlacement?>>[
+              KitSegmentOption<BarWorkspacePlacement?>(
+                value: BarWorkspacePlacement.island,
+                label: context.tr('Island'),
+              ),
+              KitSegmentOption<BarWorkspacePlacement?>(
+                value: BarWorkspacePlacement.leading,
+                label: context.tr('Left'),
+              ),
+              KitSegmentOption<BarWorkspacePlacement?>(
+                value: BarWorkspacePlacement.trailing,
+                label: context.tr('Right'),
+              ),
+              KitSegmentOption<BarWorkspacePlacement?>(
+                value: BarWorkspacePlacement.hidden,
+                label: context.tr('Hidden'),
+              ),
+            ],
+            onChanged: (v) {
+              if (v != null) save((s) => s.withWorkspacePlacement(v));
+            },
           ),
-          _Row(
+          KitSettingsSegmentedRow<WorkspaceLabelStyle>(
             label: context.tr('Style'),
             enabled: shown,
+            expanded: true,
             note: shown
                 ? null
                 : context.tr(
                     'Choose where to show the workspace switcher above first.',
                   ),
-            trailing: _Segments<BarWorkspaceStyle>(
-              value: s.workspaceStyle,
-              options: <(BarWorkspaceStyle, String)>[
-                (BarWorkspaceStyle.dots, context.tr('Dots')),
-                (BarWorkspaceStyle.numbers, context.tr('Numbers')),
-              ],
-              onChanged: (v) => save((s) => s.copyWith(workspaceStyle: v)),
-            ),
+            value: s.workspaceIndicatorStyle,
+            onReset: s.workspaceIndicatorStyle != WorkspaceLabelStyle.dots
+                ? () => save(
+                    (s) => s.copyWith(
+                      workspaceIndicatorStyle: WorkspaceLabelStyle.dots,
+                    ),
+                  )
+                : null,
+            options: <KitSegmentOption<WorkspaceLabelStyle>>[
+              KitSegmentOption<WorkspaceLabelStyle>(
+                value: WorkspaceLabelStyle.dots,
+                label: context.tr('Dots'),
+              ),
+              KitSegmentOption<WorkspaceLabelStyle>(
+                value: WorkspaceLabelStyle.numbers,
+                label: context.tr('Numbers'),
+              ),
+              KitSegmentOption<WorkspaceLabelStyle>(
+                value: WorkspaceLabelStyle.roman,
+                label: context.tr('Roman'),
+              ),
+              KitSegmentOption<WorkspaceLabelStyle>(
+                value: WorkspaceLabelStyle.kanji,
+                label: context.tr('Kanji'),
+              ),
+              KitSegmentOption<WorkspaceLabelStyle>(
+                value: WorkspaceLabelStyle.pills,
+                label: context.tr('Pills'),
+              ),
+            ],
+            onChanged: (v) =>
+                save((s) => s.copyWith(workspaceIndicatorStyle: v)),
           ),
-        ],
-      ),
-      _Group(
-        note: context.tr(
-          'In the overview, tap a desktop to go there, or drag a window onto another desktop to move it. Hold or right-click the indicator to open it at any time.',
-        ),
-        children: <Widget>[
-          _Switch(
+          KitSettingsToggle(
+            label: context.tr('Show empty workspaces'),
+            value: s.workspaceShowEmpty,
+            enabled: shown,
+            onChanged: (v) => save((s) => s.copyWith(workspaceShowEmpty: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Show window dots'),
+            value: s.workspaceShowWindowDots,
+            enabled: shown,
+            onChanged: (v) =>
+                save((s) => s.copyWith(workspaceShowWindowDots: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Tap active workspace to open overview'),
+            value: s.workspaceTapActiveOpensOverview,
+            enabled: shown,
+            onChanged: (v) =>
+                save((s) => s.copyWith(workspaceTapActiveOpensOverview: v)),
+          ),
+          KitSettingsToggle(
             label: context.tr('Scroll or swipe on the indicator to switch'),
             value: s.workspaceScroll,
             enabled: shown,
@@ -1052,8 +1335,38 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                   ),
             onChanged: (v) => save((s) => s.copyWith(workspaceScroll: v)),
           ),
-          _Switch(
-            label: context.tr('Show the overview when the pointer rests'),
+          KitSettingsToggle(
+            label: context.tr('Wrap around when scrolling past ends'),
+            value: s.workspaceScrollWrap,
+            enabled: shown && s.workspaceScroll,
+            onChanged: (v) => save((s) => s.copyWith(workspaceScrollWrap: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Reverse scroll direction'),
+            value: s.workspaceScrollReverse,
+            enabled: shown && s.workspaceScroll,
+            onChanged: (v) =>
+                save((s) => s.copyWith(workspaceScrollReverse: v)),
+          ),
+        ],
+      ),
+      KitSettingsSection(
+        title: context.tr('Hover Preview'),
+        onReset: previewModified
+            ? () => save(
+                (s) => s.copyWith(
+                  workspacePreview: true,
+                  workspacePreviewMode: BarWorkspacePreviewMode.overview,
+                  workspacePreviewDelayMs: BarMetric.workspacePreviewDelayMs,
+                  workspacePreviewHoverClose: true,
+                  workspacePreviewLeaveGraceMs:
+                      BarMetric.workspacePreviewLeaveGraceMs,
+                ),
+              )
+            : null,
+        children: <Widget>[
+          KitSettingsToggle(
+            label: context.tr('Show preview when the pointer rests'),
             value: s.workspacePreview,
             enabled: shown,
             note: shown
@@ -1063,59 +1376,201 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                   ),
             onChanged: (v) => save((s) => s.copyWith(workspacePreview: v)),
           ),
+          KitSettingsSegmentedRow<BarWorkspacePreviewMode>(
+            label: context.tr('Preview mode'),
+            enabled: shown && s.workspacePreview,
+            value: s.workspacePreviewMode,
+            options: <KitSegmentOption<BarWorkspacePreviewMode>>[
+              KitSegmentOption<BarWorkspacePreviewMode>(
+                value: BarWorkspacePreviewMode.overview,
+                label: context.tr('Overview'),
+              ),
+              KitSegmentOption<BarWorkspacePreviewMode>(
+                value: BarWorkspacePreviewMode.focusedSpace,
+                label: context.tr('Focused space'),
+              ),
+              KitSegmentOption<BarWorkspacePreviewMode>(
+                value: BarWorkspacePreviewMode.tooltip,
+                label: context.tr('Tooltip'),
+              ),
+            ],
+            onChanged: (v) =>
+                save((s) => s.copyWith(workspacePreviewMode: v)),
+          ),
+          KitSettingsPair(
+            first: KitSettingsSlider(
+              label: context.tr('Hover delay'),
+              value: s.workspacePreviewDelayMs.toDouble(),
+              min: BarMetric.workspacePreviewDelayMsMin.toDouble(),
+              max: BarMetric.workspacePreviewDelayMsMax.toDouble(),
+              step: 20,
+              enabled: shown && s.workspacePreview,
+              text: (v) => context.tr('{} ms', v.round()),
+              onChanged: (v) =>
+                  save((s) => s.copyWith(workspacePreviewDelayMs: v.round())),
+            ),
+            second: KitSettingsSlider(
+              label: context.tr('Leave grace'),
+              value: s.workspacePreviewLeaveGraceMs.toDouble(),
+              min: BarMetric.workspacePreviewLeaveGraceMsMin.toDouble(),
+              max: BarMetric.workspacePreviewLeaveGraceMsMax.toDouble(),
+              step: 10,
+              enabled:
+                  shown && s.workspacePreview && s.workspacePreviewHoverClose,
+              text: (v) => context.tr('{} ms', v.round()),
+              onChanged: (v) => save(
+                (s) => s.copyWith(workspacePreviewLeaveGraceMs: v.round()),
+              ),
+            ),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Close preview when pointer leaves'),
+            value: s.workspacePreviewHoverClose,
+            enabled: shown && s.workspacePreview,
+            onChanged: (v) =>
+                save((s) => s.copyWith(workspacePreviewHoverClose: v)),
+          ),
         ],
       ),
-      _Group(
-        title: context.tr('Overview'),
-        resetLabel:
-            !s.overviewShowMinimised ||
-                    !s.overviewMiddleClickCloses ||
-                    !s.overviewLiveOtherWorkspaces ||
-                    s.overviewLiveLimit != 6 ||
-                    s.overviewCardWidth != 300
-                ? context.tr('Reset')
-                : null,
-        onReset: () => save(
-          (s) => s.copyWith(
-            overviewShowMinimised: true,
-            overviewMiddleClickCloses: true,
-            overviewLiveOtherWorkspaces: true,
-            overviewLiveLimit: 6,
-            overviewCardWidth: 300,
-          ),
+      KitSettingsSection(
+        title: context.tr('Workspace Names'),
+        note: context.tr(
+          'Optional custom labels shown on workspace pills, tooltips and overview cards.',
         ),
+        onReset: s.workspaceNames.isNotEmpty
+            ? () => save(
+                (s) => s.copyWith(workspaceNames: const <int, String>{}),
+              )
+            : null,
         children: <Widget>[
-          _Switch(
+          for (var index = 1; index <= nameSlots; index++)
+            _InlineTextSettingRow(
+              label: context.tr('Desktop {}', index),
+              hint: WorkspaceNames.formatIndex(
+                index,
+                s.workspaceIndicatorStyle == WorkspaceLabelStyle.dots
+                    ? WorkspaceLabelStyle.numbers
+                    : s.workspaceIndicatorStyle,
+              ),
+              value: s.workspaceName(index) ?? '',
+              maxLength: 24,
+              onChanged: (val) =>
+                  save((s) => s.withWorkspaceName(index, val)),
+            ),
+        ],
+      ),
+      KitSettingsSection(
+        title: context.tr('Overview'),
+        resetLabel: overviewModified ? context.tr('Reset') : null,
+        onReset: overviewModified
+            ? () => save(
+                (s) => s.copyWith(
+                  overviewShowMinimised: true,
+                  overviewShowWallpaper: true,
+                  overviewCloseOnSwitch: true,
+                  overviewMiddleClickCloses: true,
+                  overviewLiveCurrentWorkspace: true,
+                  overviewLiveOtherWorkspaces: true,
+                  overviewLiveLimit: BarMetric.overviewLiveLimit,
+                  overviewShowWindowTitles: BarOverviewWindowTitles.hover,
+                  overviewCardSize: BarOverviewCardSize.standard,
+                  overviewCardWidth: 300,
+                ),
+              )
+            : null,
+        children: <Widget>[
+          KitSettingsToggle(
             label: context.tr('Show minimised windows'),
             value: s.overviewShowMinimised,
             onChanged: (v) =>
                 save((s) => s.copyWith(overviewShowMinimised: v)),
           ),
-          _Switch(
-            label: context.tr('Live thumbnails on other desktops'),
-            value: s.overviewLiveOtherWorkspaces,
+          KitSettingsToggle(
+            label: context.tr('Show wallpaper backdrop'),
+            value: s.overviewShowWallpaper,
             onChanged: (v) =>
-                save((s) => s.copyWith(overviewLiveOtherWorkspaces: v)),
+                save((s) => s.copyWith(overviewShowWallpaper: v)),
           ),
-          _Switch(
+          KitSettingsToggle(
+            label: context.tr('Close overview on switch'),
+            value: s.overviewCloseOnSwitch,
+            onChanged: (v) =>
+                save((s) => s.copyWith(overviewCloseOnSwitch: v)),
+          ),
+          KitSettingsToggle(
             label: context.tr('Middle-click a thumbnail to close window'),
             value: s.overviewMiddleClickCloses,
             onChanged: (v) =>
                 save((s) => s.copyWith(overviewMiddleClickCloses: v)),
           ),
-          _Row(
+          KitSettingsSegmentedRow<BarOverviewWindowTitles>(
+            label: context.tr('Window titles'),
+            value: s.overviewShowWindowTitles,
+            options: <KitSegmentOption<BarOverviewWindowTitles>>[
+              KitSegmentOption<BarOverviewWindowTitles>(
+                value: BarOverviewWindowTitles.hover,
+                label: context.tr('Hover'),
+              ),
+              KitSegmentOption<BarOverviewWindowTitles>(
+                value: BarOverviewWindowTitles.always,
+                label: context.tr('Always'),
+              ),
+              KitSegmentOption<BarOverviewWindowTitles>(
+                value: BarOverviewWindowTitles.never,
+                label: context.tr('Never'),
+              ),
+            ],
+            onChanged: (v) =>
+                save((s) => s.copyWith(overviewShowWindowTitles: v)),
+          ),
+          KitSettingsSegmentedRow<BarOverviewCardSize>(
+            label: context.tr('Card density'),
+            value: s.overviewCardSize,
+            options: <KitSegmentOption<BarOverviewCardSize>>[
+              KitSegmentOption<BarOverviewCardSize>(
+                value: BarOverviewCardSize.compact,
+                label: context.tr('Compact'),
+              ),
+              KitSegmentOption<BarOverviewCardSize>(
+                value: BarOverviewCardSize.standard,
+                label: context.tr('Standard'),
+              ),
+              KitSegmentOption<BarOverviewCardSize>(
+                value: BarOverviewCardSize.large,
+                label: context.tr('Large'),
+              ),
+            ],
+            onChanged: (v) => save((s) => s.copyWith(overviewCardSize: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Live preview for current desktop'),
+            value: s.overviewLiveCurrentWorkspace,
+            onChanged: (v) =>
+                save((s) => s.copyWith(overviewLiveCurrentWorkspace: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Live thumbnails on other desktops'),
+            value: s.overviewLiveOtherWorkspaces,
+            onChanged: (v) =>
+                save((s) => s.copyWith(overviewLiveOtherWorkspaces: v)),
+          ),
+          KitSettingsRow(
             label: context.tr('Live thumbnails per desktop'),
-            onReset: s.overviewLiveLimit != 6
-                ? () => save((s) => s.copyWith(overviewLiveLimit: 6))
+            onReset: s.overviewLiveLimit != BarMetric.overviewLiveLimit
+                ? () => save(
+                    (s) => s.copyWith(
+                      overviewLiveLimit: BarMetric.overviewLiveLimit,
+                    ),
+                  )
                 : null,
-            trailing: _Stepper(
+            trailing: KitSettingsStepper(
               value: s.overviewLiveLimit,
-              min: 1,
-              max: 12,
+              min: BarMetric.overviewLiveLimitMin,
+              max: BarMetric.overviewLiveLimitMax,
               onChanged: (v) => save((s) => s.copyWith(overviewLiveLimit: v)),
             ),
           ),
-          SettingSlider(
+          KitSettingsSlider(
             label: context.tr('Overview card size'),
             value: s.overviewCardWidth,
             min: 200,
@@ -1130,21 +1585,21 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
           ),
         ],
       ),
-      _Group(
+      KitSettingsSection(
         title: context.tr('System'),
         children: <Widget>[
-          _Switch(
+          KitSettingsToggle(
             label: context.tr('Use workspaces'),
             value: layout.workspacesEnabled,
             onChanged: shell.setWorkspacesEnabled,
           ),
-          _Row(
+          KitSettingsRow(
             label: context.tr('Number of desktops'),
             enabled: layout.workspacesEnabled,
             note: layout.workspacesEnabled
                 ? null
                 : context.tr('Enable “Use workspaces” first.'),
-            trailing: _Stepper(
+            trailing: KitSettingsStepper(
               value: layout.workspaceCount,
               min: minimumWorkspaceCount,
               max: maximumWorkspaceCount,
@@ -1199,55 +1654,409 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
     _ => s.copyWith(showSettingsButton: v),
   };
 
-  List<Widget> _items(BuildContext context, BarSettings s, _Save save) {
+  static const List<(String, String, IconData)> _collapsibleStatusCatalog =
+      <(String, String, IconData)>[
+        ('status.wifi', 'Wi-Fi', BarIcons.wifi),
+        ('status.bluetooth', 'Bluetooth', BarIcons.bluetooth),
+        ('status.battery', 'Battery', BarIcons.batteryFull),
+        ('status.volume', 'Sound', BarIcons.speaker3Fill),
+        ('status.caffeine', 'Caffeine', Icons.coffee_rounded),
+        ('status.clipboard', 'Clipboard History', BarIcons.clipboard),
+        ('status.vitals', 'System Vitals', BarIcons.cpu),
+        ('status.media', 'Now Playing', BarIcons.playFill),
+        ('status.mic', 'Microphone', Icons.mic_rounded),
+        ('status.keyboard', 'Keyboard layout', BarIcons.globe),
+        ('status.bell', 'Notifications', BarIcons.bellFill),
+        ('status.privacy', 'Privacy', BarIcons.eyeSlash),
+      ];
+
+  Widget _buildTrayTierOrderSection(
+    BuildContext context, {
+    required BarSettings s,
+    required _Save save,
+    required ShellServices? services,
+    required List<String> trayIds,
+  }) {
+    final liveByKey = <String, String>{};
+    final liveKeys = <String>[];
+    for (final id in trayIds) {
+      final key = trayNames.of(id).key;
+      if (!liveByKey.containsKey(key)) {
+        liveByKey[key] = id;
+        liveKeys.add(key);
+      }
+    }
+    final builtinByKey = <String, (String, IconData)>{
+      for (final (key, label, icon) in _collapsibleStatusCatalog)
+        key: (label, icon),
+    };
+    final offlineSniKeys = <String>[
+      for (final key in <String>{
+        ...s.trayShown,
+        ...s.trayHidden,
+        ...s.trayAlwaysHidden,
+        ...s.trayNever,
+        ...s.trayOrder,
+      })
+        if (!key.startsWith('status.') && !liveByKey.containsKey(key)) key,
+    ];
+    final availableKeys = <String>[
+      ...liveKeys,
+      for (final item in _collapsibleStatusCatalog) item.$1,
+      ...offlineSniKeys,
+    ];
+    final availableSet = availableKeys.toSet();
+    final orderedKeys = <String>[];
+    final emitted = <String>{};
+    for (final raw in s.trayOrder) {
+      if (availableSet.contains(raw) && emitted.add(raw)) {
+        orderedKeys.add(raw);
+      }
+    }
+    for (final key in availableKeys) {
+      if (emitted.add(key)) orderedKeys.add(key);
+    }
+
+    final shownSet = s.trayShown;
+    final hiddenSet = s.trayHidden.toSet();
+    final alwaysHiddenSet = s.trayAlwaysHidden;
+    final neverSet = s.trayNever.toSet();
+    final hasRules =
+        shownSet.isNotEmpty ||
+        hiddenSet.isNotEmpty ||
+        alwaysHiddenSet.isNotEmpty ||
+        neverSet.isNotEmpty ||
+        s.trayOrder.isNotEmpty;
+
+    void moveItem(String key, int delta) {
+      final currentIndex = orderedKeys.indexOf(key);
+      if (currentIndex < 0) return;
+      final targetIndex = currentIndex + delta;
+      if (targetIndex < 0 || targetIndex >= orderedKeys.length) return;
+      final update = reorderTrayItem(
+        key: key,
+        targetIndex: targetIndex,
+        currentKeys: orderedKeys,
+        order: s.trayOrder,
+        shown: shownSet,
+        hidden: hiddenSet,
+        alwaysHidden: alwaysHiddenSet,
+        never: neverSet,
+      );
+      save((cur) => cur.withTrayRulesUpdate(update));
+    }
+
+    return KitSettingsSection(
+      title: context.tr('Selective Item Tiers & Order'),
+      note: context.tr(
+        'Choose Auto, Shown, Hidden, Always Hidden, or Never per tray icon and status module. Always Hidden items stay hidden until secondary reveal; Never hides items completely.',
+      ),
+      resetLabel: hasRules ? context.tr('Reset') : null,
+      onReset: hasRules
+          ? () => save(
+              (cur) => cur.copyWith(
+                trayShown: const <String>{},
+                trayHidden: const <String>[],
+                trayAlwaysHidden: const <String>{},
+                trayNever: const <String>[],
+                trayOrder: const <String>[],
+              ),
+            )
+          : null,
+      children: <Widget>[
+        for (var i = 0; i < orderedKeys.length; i++)
+          () {
+            final key = orderedKeys[i];
+            final liveId = liveByKey[key];
+            final builtin = builtinByKey[key];
+            final isBuiltin = builtin != null;
+            final isOffline = liveId == null && !isBuiltin;
+            final enabled = isBuiltin
+                ? s.trayCollapseBuiltinStatus
+                : s.showTray;
+            final label = liveId != null
+                ? trayNames.of(liveId).title
+                : isBuiltin
+                ? context.tr(builtin.$1)
+                : key;
+            final tier = effectiveTrayItemTier(
+              key,
+              shownPins: shownSet,
+              hiddenSet: hiddenSet,
+              alwaysHiddenSet: alwaysHiddenSet,
+              neverSet: neverSet,
+            );
+            return IgnorePointer(
+              ignoring: !enabled,
+              child: AnimatedOpacity(
+                duration: KitMotion.duration(context, KitMotion.fill),
+                opacity: enabled ? 1 : 0.42,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          if (liveId != null && services != null)
+                            IgnorePointer(
+                              child: services.buildSystemTray(
+                                context,
+                                horizontal: true,
+                                itemIds: <String>[liveId],
+                              ),
+                            )
+                          else if (isBuiltin)
+                            BarGlyph(
+                              builtin.$2,
+                              size: 15,
+                              color: context.shellTheme.colors.textPrimary,
+                            )
+                          else
+                            Icon(
+                              Icons.extension_outlined,
+                              size: 15,
+                              color: context.shellTheme.colors.textTertiary,
+                            ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: KitSettingsType.rowLabel(context),
+                            ),
+                          ),
+                          if (isBuiltin)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: Text(
+                                context.tr('Status'),
+                                style: KitSettingsType.note(context),
+                              ),
+                            )
+                          else if (isOffline)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: Text(
+                                context.tr('Offline'),
+                                style: KitSettingsType.note(context),
+                              ),
+                            ),
+                          _SmallIconButton(
+                            icon: Icons.keyboard_arrow_up_rounded,
+                            onTap: i > 0 ? () => moveItem(key, -1) : () {},
+                          ),
+                          const SizedBox(width: 4),
+                          _SmallIconButton(
+                            icon: Icons.keyboard_arrow_down_rounded,
+                            onTap: i < orderedKeys.length - 1
+                                ? () => moveItem(key, 1)
+                                : () {},
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      KitSegmentedControl<TrayItemTier>(
+                        value: tier,
+                        expanded: true,
+                        enabled: enabled,
+                        options: <KitSegmentOption<TrayItemTier>>[
+                          KitSegmentOption<TrayItemTier>(
+                            value: TrayItemTier.auto,
+                            label: context.tr('Auto'),
+                          ),
+                          KitSegmentOption<TrayItemTier>(
+                            value: TrayItemTier.shown,
+                            label: context.tr('Shown'),
+                          ),
+                          KitSegmentOption<TrayItemTier>(
+                            value: TrayItemTier.hidden,
+                            label: context.tr('Hidden'),
+                          ),
+                          KitSegmentOption<TrayItemTier>(
+                            value: TrayItemTier.alwaysHidden,
+                            label: context.tr('Always Hidden'),
+                          ),
+                          KitSegmentOption<TrayItemTier>(
+                            value: TrayItemTier.never,
+                            label: context.tr('Never'),
+                          ),
+                        ],
+                        onChanged: (nextTier) =>
+                            save((cur) => cur.withTrayItemTier(key, nextTier)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }(),
+      ],
+    );
+  }
+
+  List<Widget> _itemsAndClock(BuildContext context, BarSettings s, _Save save) {
     final services = widget.services;
     final trayIds = services == null
         ? const <String>[]
         : ref.watch(services.trayItemIds);
     trayNames.resolve(trayIds);
-    bool listed(List<String> keys, String id) =>
-        keys.contains(trayNames.of(id).key) || keys.contains(id);
-    void place(String id, int section) {
-      final key = trayNames.of(id).key;
-      bool other(String entry) => entry != key && entry != id;
-      save(
-        (s) => s.copyWith(
-          trayHidden: <String>[
-            ...s.trayHidden.where(other),
-            if (section == 1) key,
-          ],
-          trayNever: <String>[
-            ...s.trayNever.where(other),
-            if (section == 2) key,
-          ],
-        ),
-      );
-    }
 
     final order = <String>[
       ...<String>{...s.statusOrder, ..._statusItems.keys},
     ].where(_statusItems.containsKey).toList();
     final foldingActive =
-        s.collapseItems || s.trayHidden.isNotEmpty || s.trayAutoHideByFreq;
+        s.collapseItems ||
+        s.trayHidden.isNotEmpty ||
+        s.trayAlwaysHidden.isNotEmpty ||
+        s.trayAutoHideByFreq ||
+        s.trayCollapseBuiltinStatus;
+    final trayCollapseModified =
+        s.collapseItems ||
+        s.trayFold != BarTrayFold.inline ||
+        s.collapseAutoSeconds != 15 ||
+        s.trayAutoHideByFreq ||
+        s.trayAutoHideThreshold != 3 ||
+        !s.trayShowDivider ||
+        !s.trayHighlightHidden ||
+        s.trayInlineHoverExpand ||
+        !s.trayExpandOnScroll ||
+        !s.trayAutoRehideOnOutsideClick ||
+        s.trayCollapseBuiltinStatus;
+    const vitalsCatalog = <(String, String)>[
+      ('cpu', 'CPU'),
+      ('ram', 'Memory'),
+      ('gpu', 'GPU'),
+      ('temp', 'Temperature'),
+      ('net', 'Network'),
+    ];
     return <Widget>[
-      _Group(
+      KitSettingsSection(
         title: context.tr('Left side'),
         children: <Widget>[
-          _Switch(
+          KitSettingsToggle(
             label: context.tr('System menu'),
             value: s.hasPart(BarPart.system),
             onChanged: (v) => save((s) => s.withPart(BarPart.system, v)),
           ),
-          _Switch(
+          KitSettingsToggle(
             label: context.tr('Application name'),
             value: s.hasPart(BarPart.app),
             onChanged: (v) => save((s) => s.withPart(BarPart.app, v)),
           ),
+          KitSettingsToggle(
+            label: context.tr('Show app icon beside application name'),
+            value: s.barShowAppIcon,
+            enabled: s.hasPart(BarPart.app),
+            onReset: s.barShowAppIcon
+                ? () => save((s) => s.copyWith(barShowAppIcon: false))
+                : null,
+            onChanged: (v) => save((s) => s.copyWith(barShowAppIcon: v)),
+          ),
         ],
       ),
-      _Group(
+      KitSettingsSection(
+        title: context.tr('Window Title & Vitals'),
+        children: <Widget>[
+          KitSettingsToggle(
+            label: context.tr('Show app icon in window title'),
+            value: s.windowTitleShowIcon,
+            onReset: !s.windowTitleShowIcon
+                ? () => save((s) => s.copyWith(windowTitleShowIcon: true))
+                : null,
+            onChanged: (v) => save((s) => s.copyWith(windowTitleShowIcon: v)),
+          ),
+          KitSettingsSlider(
+            label: context.tr('Window title max width'),
+            value: s.windowTitleMaxWidth,
+            min: BarMetric.windowTitleMaxWidthMin,
+            max: BarMetric.windowTitleMaxWidthMax,
+            step: 10,
+            text: (v) => '${v.round()} px',
+            onReset: s.windowTitleMaxWidth != BarMetric.windowTitleMaxWidth
+                ? () => save(
+                    (s) => s.copyWith(
+                      windowTitleMaxWidth: BarMetric.windowTitleMaxWidth,
+                    ),
+                  )
+                : null,
+            onChanged: (v) => save((s) => s.copyWith(windowTitleMaxWidth: v)),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        context.tr('Vitals metrics'),
+                        style: KitSettingsType.rowLabel(context),
+                      ),
+                    ),
+                    if (s.vitalsMetrics.join(',') !=
+                        defaultVitalsMetrics.join(','))
+                      Pressable(
+                        onTap: () => save(
+                          (s) => s.copyWith(vitalsMetrics: defaultVitalsMetrics),
+                        ),
+                        scale: 0.96,
+                        child: Text(
+                          context.tr('Reset'),
+                          style: KitSettingsType.caption(
+                            context,
+                            color: KitStyle.of(context).accent(
+                              context.shellTheme,
+                            ),
+                          ).copyWith(fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final (id, label) in vitalsCatalog)
+                      KitSettingsChip(
+                        label: context.tr(label),
+                        selected: s.vitalsMetrics.contains(id),
+                        onTap: () {
+                          final on = s.vitalsMetrics.contains(id);
+                          if (on && s.vitalsMetrics.length <= 1) return;
+                          final nextSet = s.vitalsMetrics.toSet();
+                          if (on) {
+                            nextSet.remove(id);
+                          } else {
+                            nextSet.add(id);
+                          }
+                          final ordered = <String>[
+                            for (final item in vitalsCatalog)
+                              if (nextSet.contains(item.$1)) item.$1,
+                          ];
+                          save((s) => s.copyWith(vitalsMetrics: ordered));
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Show icons in vitals pill'),
+            value: s.vitalsShowIcons,
+            onReset: !s.vitalsShowIcons
+                ? () => save((s) => s.copyWith(vitalsShowIcons: true))
+                : null,
+            onChanged: (v) => save((s) => s.copyWith(vitalsShowIcons: v)),
+          ),
+        ],
+      ),
+      KitSettingsSection(
         title: context.tr('Right side'),
-        fullWidth: true,
         note: context.tr(
           'Drag the handle to change the order in the menu bar.',
         ),
@@ -1264,75 +2073,375 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
           ),
         ],
       ),
-      _Group(
+      KitSettingsSection(
+        title: context.tr('Clock & Notifications'),
+        note: context.tr(
+          'Widgets are arranged from the Edit Widgets button at the bottom of the column; Control Centre has its own Edit Controls button.',
+        ),
         children: <Widget>[
-          _Switch(
-            label: context.tr('Show a stop button while recording the screen'),
-            value: s.showRecording,
-            onChanged: (v) => save((s) => s.copyWith(showRecording: v)),
+          KitSettingsToggle(
+            label: context.tr('24-hour clock'),
+            value: s.clockFormat24h,
+            onReset: !s.clockFormat24h
+                ? () => save((s) => s.copyWith(clockFormat24h: true))
+                : null,
+            onChanged: (v) => save((s) => s.copyWith(clockFormat24h: v)),
           ),
-          _Switch(
-            label: context.tr('Show a dot while the microphone is in use'),
-            value: s.showMic,
-            onChanged: (v) => save((s) => s.copyWith(showMic: v)),
+          KitSettingsToggle(
+            label: context.tr('Show seconds'),
+            value: s.clockShowSeconds,
+            onReset: s.clockShowSeconds
+                ? () => save((s) => s.copyWith(clockShowSeconds: false))
+                : null,
+            onChanged: (v) => save((s) => s.copyWith(clockShowSeconds: v)),
           ),
-          _Switch(
-            label: context.tr('Show places and servers in Recent Items'),
-            value: s.recentPlaces,
-            onChanged: (v) => save((s) => s.copyWith(recentPlaces: v)),
+          KitSettingsToggle(
+            label: context.tr('Show the date'),
+            value: s.clockShowDate,
+            onReset: !s.clockShowDate
+                ? () => save((s) => s.copyWith(clockShowDate: true))
+                : null,
+            onChanged: (v) => save((s) => s.copyWith(clockShowDate: v)),
           ),
-          _Switch(
-            label: context.tr('Show names when the pointer rests on an item'),
-            value: s.tooltips,
-            onChanged: (v) => save((s) => s.copyWith(tooltips: v)),
+          KitSettingsToggle(
+            label: context.tr('Show the day of the week'),
+            value: s.clockShowWeekday,
+            enabled: s.clockShowDate,
+            note: s.clockShowDate
+                ? null
+                : context.tr('Turn on “Show the date” first.'),
+            onReset: !s.clockShowWeekday
+                ? () => save((s) => s.copyWith(clockShowWeekday: true))
+                : null,
+            onChanged: (v) => save((s) => s.copyWith(clockShowWeekday: v)),
+          ),
+          _InlineTextSettingRow(
+            label: context.tr('Custom clock format'),
+            note: context.tr(
+              'Optional pattern (e.g. HH:mm:ss, EEE d MMM); leave blank for system format.',
+            ),
+            hint: 'HH:mm · EEE d MMM',
+            value: s.clockCustomFormat ?? '',
+            maxLength: 40,
+            onChanged: (v) => save((s) => s.copyWith(clockCustomFormat: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Open notifications and widgets from the clock'),
+            value: s.mergedNotificationCenter,
+            onReset: !s.mergedNotificationCenter
+                ? () => save((s) => s.copyWith(mergedNotificationCenter: true))
+                : null,
+            onChanged: (v) =>
+                save((s) => s.copyWith(mergedNotificationCenter: v)),
+          ),
+          KitSettingsSegmentedRow<int>(
+            label: context.tr('Notification Center widget columns'),
+            value: s.ncWidgetColumns,
+            onReset: s.ncWidgetColumns != BarMetric.ncWidgetColumns
+                ? () => save(
+                    (s) => s.copyWith(
+                      ncWidgetColumns: BarMetric.ncWidgetColumns,
+                    ),
+                  )
+                : null,
+            options: <KitSegmentOption<int>>[
+              for (
+                var cols = BarMetric.ncWidgetColumnsMin;
+                cols <= BarMetric.ncWidgetColumnsMax;
+                cols++
+              )
+                KitSegmentOption<int>(value: cols, label: '$cols'),
+            ],
+            onChanged: (v) => save((s) => s.copyWith(ncWidgetColumns: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Show Do Not Disturb toggle in header'),
+            value: s.ncShowDndToggle,
+            onReset: !s.ncShowDndToggle
+                ? () => save((s) => s.copyWith(ncShowDndToggle: true))
+                : null,
+            onChanged: (v) => save((s) => s.copyWith(ncShowDndToggle: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Show search and app filter bar in Notification Centre'),
+            value: s.ncShowFilterBar,
+            onReset: s.ncShowFilterBar
+                ? () => save((s) => s.copyWith(ncShowFilterBar: false))
+                : null,
+            onChanged: (v) => save((s) => s.copyWith(ncShowFilterBar: v)),
+          ),
+          KitSettingsSegmentedRow<bool?>(
+            label: context.tr('Control Centre power strip'),
+            value: s.ccShowPowerRow,
+            onReset: s.ccShowPowerRow != null
+                ? () => save((s) => s.copyWith(ccShowPowerRow: null))
+                : null,
+            options: <KitSegmentOption<bool?>>[
+              KitSegmentOption<bool?>(
+                value: null,
+                label: context.tr('Follow look'),
+              ),
+              KitSegmentOption<bool?>(
+                value: true,
+                label: context.tr('Shown'),
+              ),
+              KitSegmentOption<bool?>(
+                value: false,
+                label: context.tr('Hidden'),
+              ),
+            ],
+            onChanged: (v) => save((s) => s.copyWith(ccShowPowerRow: v)),
+          ),
+          KitSettingsSegmentedRow<BarCcSliderReading>(
+            label: context.tr('Slider percentage'),
+            value: s.ccSliderReading,
+            onReset: s.ccSliderReading != BarCcSliderReading.followLook
+                ? () => save(
+                    (s) => s.copyWith(
+                      ccSliderReading: BarCcSliderReading.followLook,
+                    ),
+                  )
+                : null,
+            options: <KitSegmentOption<BarCcSliderReading>>[
+              KitSegmentOption<BarCcSliderReading>(
+                value: BarCcSliderReading.followLook,
+                label: context.tr('Follow look'),
+              ),
+              KitSegmentOption<BarCcSliderReading>(
+                value: BarCcSliderReading.whileDragging,
+                label: context.tr('While dragging'),
+              ),
+              KitSegmentOption<BarCcSliderReading>(
+                value: BarCcSliderReading.always,
+                label: context.tr('Always'),
+              ),
+              KitSegmentOption<BarCcSliderReading>(
+                value: BarCcSliderReading.hidden,
+                label: context.tr('Hidden'),
+              ),
+            ],
+            onChanged: (v) => save((s) => s.copyWith(ccSliderReading: v)),
+          ),
+          KitSettingsSegmentedRow<BarCcDetailLayout>(
+            label: context.tr('Control Centre detail style'),
+            value: s.ccDetailLayout,
+            onReset: s.ccDetailLayout != BarCcDetailLayout.followLook
+                ? () => save(
+                    (s) => s.copyWith(
+                      ccDetailLayout: BarCcDetailLayout.followLook,
+                    ),
+                  )
+                : null,
+            options: <KitSegmentOption<BarCcDetailLayout>>[
+              KitSegmentOption<BarCcDetailLayout>(
+                value: BarCcDetailLayout.followLook,
+                label: context.tr('Follow look'),
+              ),
+              KitSegmentOption<BarCcDetailLayout>(
+                value: BarCcDetailLayout.compactPopover,
+                label: context.tr('Compact'),
+              ),
+              KitSegmentOption<BarCcDetailLayout>(
+                value: BarCcDetailLayout.fullPanel,
+                label: context.tr('Expanded'),
+              ),
+            ],
+            onChanged: (v) => save((s) => s.copyWith(ccDetailLayout: v)),
+          ),
+          KitSettingsSegmentedRow<BarCcGlassContrast>(
+            label: context.tr('Floating module contrast'),
+            value: s.ccGlassContrast,
+            onReset: s.ccGlassContrast != BarCcGlassContrast.followPreset
+                ? () => save(
+                    (s) => s.copyWith(
+                      ccGlassContrast: BarCcGlassContrast.followPreset,
+                    ),
+                  )
+                : null,
+            options: <KitSegmentOption<BarCcGlassContrast>>[
+              KitSegmentOption<BarCcGlassContrast>(
+                value: BarCcGlassContrast.followPreset,
+                label: context.tr('Follow look'),
+              ),
+              KitSegmentOption<BarCcGlassContrast>(
+                value: BarCcGlassContrast.smoked,
+                label: context.tr('Smoked'),
+              ),
+              KitSegmentOption<BarCcGlassContrast>(
+                value: BarCcGlassContrast.clear,
+                label: context.tr('Clear glass'),
+              ),
+            ],
+            onChanged: (v) => save((s) => s.copyWith(ccGlassContrast: v)),
           ),
         ],
       ),
-      _Group(
-        title: context.tr('System tray'),
-        fullWidth: true,
-        // The per-item choices below are the user's own list and are not
-        // part of what this group puts back.
-        resetLabel: s.collapseItems ||
-                s.trayFold != BarTrayFold.inline ||
-                s.collapseAutoSeconds != 15 ||
-                s.trayAutoHideByFreq ||
-                s.trayAutoHideThreshold != 3
-            ? context.tr('Reset')
+      _CustomTilesSection(settings: s, save: save),
+      _QuickActionsCustomSection(settings: s, save: save),
+      KitSettingsSection(
+        title: context.tr('Tray & Menu Bar Collapse'),
+        resetLabel: trayCollapseModified ? context.tr('Reset') : null,
+        onReset: trayCollapseModified
+            ? () => save(
+                (s) => s.copyWith(
+                  collapseItems: false,
+                  trayFold: BarTrayFold.inline,
+                  collapseAutoSeconds: 15,
+                  trayAutoHideByFreq: false,
+                  trayAutoHideThreshold: 3,
+                  trayShowDivider: true,
+                  trayHighlightHidden: true,
+                  trayInlineHoverExpand: false,
+                  trayExpandOnScroll: true,
+                  trayAutoRehideOnOutsideClick: true,
+                  trayCollapseBuiltinStatus: false,
+                ),
+              )
             : null,
-        onReset: () => save(
-          (s) => s.copyWith(
-            collapseItems: false,
-            trayFold: BarTrayFold.inline,
-            collapseAutoSeconds: 15,
-            trayAutoHideByFreq: false,
-            trayAutoHideThreshold: 3,
-          ),
-        ),
         children: <Widget>[
-          _Switch(
+          KitSettingsToggle(
             label: context.tr('Icons in colour'),
             value: s.trayColour,
             enabled: s.showTray,
             note: s.showTray
                 ? null
-                : context.tr('Enable System tray above to change icon appearance.'),
+                : context.tr(
+                    'Enable System tray above to change icon appearance.',
+                  ),
             onChanged: (v) => save((s) => s.copyWith(trayColour: v)),
           ),
-          _Switch(
+          KitSettingsToggle(
             label: context.tr('Collect tray icons'),
             value: s.collapseItems,
             enabled: s.showTray,
             note: !s.showTray
                 ? context.tr('System tray is turned off.')
-                : s.trayHidden.isNotEmpty
+                : s.trayHidden.isNotEmpty || s.trayAlwaysHidden.isNotEmpty
                 ? context.tr(
                     'Items marked Hidden below are collected either way; this adds every other icon.',
                   )
                 : null,
             onChanged: (v) => save((s) => s.copyWith(collapseItems: v)),
           ),
-          _Switch(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        context.tr('Collapse style'),
+                        style: KitSettingsType.rowLabel(context),
+                      ),
+                    ),
+                    if (s.trayFold != BarTrayFold.inline)
+                      Pressable(
+                        onTap: () => save(
+                          (s) => s.copyWith(trayFold: BarTrayFold.inline),
+                        ),
+                        scale: 0.96,
+                        child: Text(
+                          context.tr('Reset'),
+                          style: KitSettingsType.caption(
+                            context,
+                            color: KitStyle.of(context).accent(
+                              context.shellTheme,
+                            ),
+                          ).copyWith(fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                  ],
+                ),
+                if (!s.showTray)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      context.tr('System tray is turned off.'),
+                      style: KitSettingsType.caption(context),
+                    ),
+                  )
+                else if (s.trayFold == BarTrayFold.controlCenter &&
+                    !s.showControlCenter)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      context.tr(
+                        'Control Centre is off in the menu bar, so the icons open in a grid instead.',
+                      ),
+                      style: KitSettingsType.caption(context),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final (mode, label) in <(BarTrayFold, String)>[
+                      (BarTrayFold.inline, context.tr('macOS 27 Inline')),
+                      (BarTrayFold.hover, context.tr('Waybar Hover Pill')),
+                      (BarTrayFold.floatingBar, context.tr('Floating Shelf')),
+                      (BarTrayFold.popover, context.tr('Windows Grid')),
+                      (
+                        BarTrayFold.labeledDrawer,
+                        context.tr('KDE Labeled Drawer'),
+                      ),
+                      (BarTrayFold.controlCenter, context.tr('Control Center')),
+                    ])
+                      KitSettingsChip(
+                        label: label,
+                        selected: s.trayFold == mode,
+                        enabled: s.showTray,
+                        onTap: () => save((s) => s.copyWith(trayFold: mode)),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Show divider'),
+            value: s.trayShowDivider,
+            enabled: s.showTray,
+            onChanged: (v) => save((s) => s.copyWith(trayShowDivider: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Highlight hidden zone'),
+            value: s.trayHighlightHidden,
+            enabled: s.showTray,
+            onChanged: (v) => save((s) => s.copyWith(trayHighlightHidden: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Expand inline on hover'),
+            value: s.trayInlineHoverExpand,
+            enabled: s.showTray && s.trayFold == BarTrayFold.inline,
+            onChanged: (v) =>
+                save((s) => s.copyWith(trayInlineHoverExpand: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Expand on scroll'),
+            value: s.trayExpandOnScroll,
+            enabled: s.showTray,
+            onChanged: (v) => save((s) => s.copyWith(trayExpandOnScroll: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Re-hide on outside click'),
+            value: s.trayAutoRehideOnOutsideClick,
+            enabled: s.showTray,
+            onChanged: (v) =>
+                save((s) => s.copyWith(trayAutoRehideOnOutsideClick: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Include built-in status items in collapse'),
+            note: context.tr(
+              'Allow Wi-Fi, Bluetooth, Battery, Volume, and other status pills to tier and collapse alongside tray icons.',
+            ),
+            value: s.trayCollapseBuiltinStatus,
+            onChanged: (v) =>
+                save((s) => s.copyWith(trayCollapseBuiltinStatus: v)),
+          ),
+          KitSettingsToggle(
             label: context.tr('Auto-hide by usage frequency'),
             value: s.trayAutoHideByFreq,
             enabled: s.showTray,
@@ -1343,7 +2452,7 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                   ),
             onChanged: (v) => save((s) => s.copyWith(trayAutoHideByFreq: v)),
           ),
-          _Row(
+          KitSettingsRow(
             label: context.tr('Usage threshold'),
             enabled: s.showTray && s.trayAutoHideByFreq,
             note: !s.showTray
@@ -1356,57 +2465,24 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
             onReset: s.trayAutoHideThreshold != 3
                 ? () => save((s) => s.copyWith(trayAutoHideThreshold: 3))
                 : null,
-            trailing: _Stepper(
+            trailing: KitSettingsStepper(
               value: s.trayAutoHideThreshold,
               min: 1,
-              max: 10,
+              max: 20,
               onChanged: (v) =>
                   save((s) => s.copyWith(trayAutoHideThreshold: v)),
             ),
           ),
           if (trayUsage.counts.isNotEmpty)
-            _Row(
+            KitSettingsRow(
               label: context.tr('Usage history'),
               note: context.tr('{} recorded', trayUsage.counts.length),
-              trailing: SizedBox(
-                width: 112,
-                child: _TextButton(
-                  label: context.tr('Clear history'),
-                  onTap: trayUsage.clear,
-                ),
+              trailing: KitSettingsButton(
+                label: context.tr('Clear history'),
+                onTap: trayUsage.clear,
               ),
             ),
-          _Row(
-            label: context.tr('Collection style'),
-            enabled: s.showTray && foldingActive,
-            note: !s.showTray
-                ? context.tr('System tray is turned off.')
-                : !foldingActive
-                ? context.tr(
-                    'Turn on folding or set an item below to Hidden first.',
-                  )
-                : s.trayFold == BarTrayFold.controlCenter &&
-                      !s.showControlCenter
-                ? context.tr(
-                    'Control Centre is off in the menu bar, so the icons open in a grid instead.',
-                  )
-                : null,
-            onReset: s.trayFold != BarTrayFold.inline
-                ? () => save((s) => s.copyWith(trayFold: BarTrayFold.inline))
-                : null,
-            trailing: _Segments<BarTrayFold>(
-              value: s.trayFold,
-              options: <(BarTrayFold, String)>[
-                (BarTrayFold.inline, context.tr('Arrow')),
-                (BarTrayFold.hover, context.tr('Hover')),
-                (BarTrayFold.floatingBar, context.tr('Floating bar')),
-                (BarTrayFold.popover, context.tr('Grid')),
-                (BarTrayFold.controlCenter, context.tr('Control Centre')),
-              ],
-              onChanged: (v) => save((s) => s.copyWith(trayFold: v)),
-            ),
-          ),
-          _Row(
+          KitSettingsSlider(
             label: context.tr('Fold again after'),
             enabled:
                 s.showTray &&
@@ -1423,264 +2499,427 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                     'Not used while icons sit inside Control Centre.',
                   )
                 : null,
+            value: s.collapseAutoSeconds.toDouble().clamp(0, 120),
+            min: 0,
+            max: 120,
+            step: 5,
+            text: (v) => v.round() == 0
+                ? context.tr('Never')
+                : context.tr('{} s', v.round()),
             onReset: s.collapseAutoSeconds != 15
                 ? () => save((s) => s.copyWith(collapseAutoSeconds: 15))
                 : null,
-            trailing: _Segments<int>(
-              value: const <int>[0, 5, 15, 30].contains(s.collapseAutoSeconds)
-                  ? s.collapseAutoSeconds
-                  : 15,
-              options: <(int, String)>[
-                for (final n in const <int>[5, 15, 30])
-                  (n, context.tr('{} s', n)),
-                (0, context.tr('Never')),
-              ],
-              onChanged: (v) => save((s) => s.copyWith(collapseAutoSeconds: v)),
+            onChanged: (v) =>
+                save((s) => s.copyWith(collapseAutoSeconds: v.round())),
+          ),
+          KitSettingsRow(
+            label: context.tr('Arrange Icons on Menu Bar'),
+            note: context.tr(
+              'Toggle live drag-reorder and divider shifting directly on the menu bar.',
+            ),
+            enabled: s.showTray,
+            trailing: ValueListenableBuilder<bool>(
+              valueListenable: TrayFoldBus.arrangeMode,
+              builder: (context, active, _) => KitSettingsButton(
+                label: active
+                    ? context.tr('Done Arranging')
+                    : context.tr('Arrange Icons'),
+                primary: active,
+                onTap: s.showTray ? TrayFoldBus.toggleArrangeMode : null,
+              ),
             ),
           ),
         ],
       ),
-      if (trayIds.isNotEmpty)
-        _Group(
-          title: context.tr('Tray items'),
-          fullWidth: true,
-          note: context.tr(
-            'Hidden items wait behind the arrow; items set to Never are not drawn at all. The list shows what is in the tray right now.',
-          ),
-          children: <Widget>[
-            for (final id in trayIds)
-              _Row(
-                label: trayNames.of(id).title,
-                enabled: s.showTray,
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    IgnorePointer(
-                      child: services!.buildSystemTray(
-                        context,
-                        horizontal: true,
-                        itemIds: <String>[id],
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    _Segments<int>(
-                      value: listed(s.trayNever, id)
-                          ? 2
-                          : (listed(s.trayHidden, id) ? 1 : 0),
-                      options: <(int, String)>[
-                        (0, context.tr('Shown')),
-                        (1, context.tr('Hidden')),
-                        (2, context.tr('Never')),
-                      ],
-                      onChanged: (v) => place(id, v),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      _Group(
-        title: context.tr('Battery'),
+      _buildTrayTierOrderSection(
+        context,
+        s: s,
+        save: save,
+        services: services,
+        trayIds: trayIds,
+      ),
+      KitSettingsSection(
+        title: context.tr('Indicators & Menus'),
         children: <Widget>[
-          _Switch(
+          KitSettingsPair(
+            first: KitSettingsSlider(
+              label: context.tr('Volume scroll step'),
+              value: s.statusScrollVolumeStep,
+              min: BarMetric.statusScrollStepMin,
+              max: BarMetric.statusScrollStepMax,
+              step: 0.01,
+              text: (v) => '${(v * 100).round()}%',
+              onReset:
+                  (s.statusScrollVolumeStep - BarMetric.statusScrollStep)
+                          .abs() >
+                      0.005
+                  ? () => save(
+                      (s) => s.copyWith(
+                        statusScrollVolumeStep: BarMetric.statusScrollStep,
+                      ),
+                    )
+                  : null,
+              onChanged: (v) =>
+                  save((s) => s.copyWith(statusScrollVolumeStep: v)),
+            ),
+            second: KitSettingsSlider(
+              label: context.tr('Brightness scroll step'),
+              value: s.statusScrollBrightnessStep,
+              min: BarMetric.statusScrollStepMin,
+              max: BarMetric.statusScrollStepMax,
+              step: 0.01,
+              text: (v) => '${(v * 100).round()}%',
+              onReset:
+                  (s.statusScrollBrightnessStep - BarMetric.statusScrollStep)
+                          .abs() >
+                      0.005
+                  ? () => save(
+                      (s) => s.copyWith(
+                        statusScrollBrightnessStep: BarMetric.statusScrollStep,
+                      ),
+                    )
+                  : null,
+              onChanged: (v) =>
+                  save((s) => s.copyWith(statusScrollBrightnessStep: v)),
+            ),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Always show keyboard layout'),
+            note: s.showKeyboard
+                ? context.tr(
+                    'Keep the layout badge visible even when only one layout is active.',
+                  )
+                : context.tr('Enable Keyboard layout in the list above first.'),
+            value: s.keyboardAlwaysShow,
+            enabled: s.showKeyboard,
+            onReset: s.keyboardAlwaysShow
+                ? () => save((s) => s.copyWith(keyboardAlwaysShow: false))
+                : null,
+            onChanged: (v) => save((s) => s.copyWith(keyboardAlwaysShow: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Show unread count badge'),
+            note: s.showNotifications
+                ? null
+                : context.tr('Enable Notifications in the list above first.'),
+            value: s.bellShowUnreadCount,
+            enabled: s.showNotifications,
+            onReset: !s.bellShowUnreadCount
+                ? () => save((s) => s.copyWith(bellShowUnreadCount: true))
+                : null,
+            onChanged: (v) => save((s) => s.copyWith(bellShowUnreadCount: v)),
+          ),
+          KitSettingsSlider(
+            label: context.tr('Clipboard history limit'),
+            value: s.clipboardLimit.toDouble(),
+            min: BarMetric.clipboardLimitMin.toDouble(),
+            max: BarMetric.clipboardLimitMax.toDouble(),
+            step: 5,
+            text: (v) => '${v.round()}',
+            onReset: s.clipboardLimit != BarMetric.clipboardLimit
+                ? () => save(
+                    (s) => s.copyWith(clipboardLimit: BarMetric.clipboardLimit),
+                  )
+                : null,
+            onChanged: (v) =>
+                save((s) => s.copyWith(clipboardLimit: v.round())),
+          ),
+          KitSettingsToggle(
             label: context.tr('Show percentage'),
-            value: s.showBatteryPercent,
-            enabled: s.showBattery,
             note: s.showBattery
                 ? null
                 : context.tr('Enable Battery in the list above first.'),
+            value: s.showBatteryPercent,
+            enabled: s.showBattery,
             onReset: s.showBatteryPercent
                 ? () => save((s) => s.copyWith(showBatteryPercent: false))
                 : null,
             onChanged: (v) => save((s) => s.copyWith(showBatteryPercent: v)),
           ),
+          KitSettingsToggle(
+            label: context.tr('Show signal & band in Wi-Fi menu'),
+            note: context.tr(
+              'Clean single-line rows match macOS 26/27; enable for signal strength and frequency details.',
+            ),
+            value: s.popoverNetworkDetails,
+            onReset: s.popoverNetworkDetails
+                ? () => save((s) => s.copyWith(popoverNetworkDetails: false))
+                : null,
+            onChanged: (v) =>
+                save((s) => s.copyWith(popoverNetworkDetails: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Show a stop button while recording the screen'),
+            value: s.showRecording,
+            onChanged: (v) => save((s) => s.copyWith(showRecording: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Show a dot while the microphone is in use'),
+            value: s.showMic,
+            onChanged: (v) => save((s) => s.copyWith(showMic: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Show places and servers in Recent Items'),
+            value: s.recentPlaces,
+            onChanged: (v) => save((s) => s.copyWith(recentPlaces: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Show names when the pointer rests on an item'),
+            value: s.barTooltipEnabled,
+            onReset: !s.barTooltipEnabled
+                ? () => save((s) => s.copyWith(barTooltipEnabled: true))
+                : null,
+            onChanged: (v) => save((s) => s.copyWith(barTooltipEnabled: v)),
+          ),
+          KitSettingsSlider(
+            label: context.tr('Tooltip hover delay'),
+            value: s.barTooltipDelayMs.toDouble(),
+            min: BarMetric.barTooltipDelayMsMin.toDouble(),
+            max: BarMetric.barTooltipDelayMsMax.toDouble(),
+            step: 50,
+            enabled: s.barTooltipEnabled,
+            text: (v) => v.round() == 0
+                ? context.tr('None')
+                : context.tr('{} ms', v.round()),
+            onReset: s.barTooltipDelayMs != BarMetric.barTooltipDelayMs
+                ? () => save(
+                    (s) => s.copyWith(
+                      barTooltipDelayMs: BarMetric.barTooltipDelayMs,
+                    ),
+                  )
+                : null,
+            onChanged: (v) =>
+                save((s) => s.copyWith(barTooltipDelayMs: v.round())),
+          ),
+        ],
+      ),
+      KitSettingsSection(
+        title: context.tr('Command Palette'),
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        context.tr('Palette Providers'),
+                        style: KitSettingsType.rowLabel(context),
+                      ),
+                    ),
+                    if (s.paletteProviders.join(',') !=
+                        defaultPaletteProviders.join(','))
+                      Pressable(
+                        onTap: () => save(
+                          (s) => s.copyWith(
+                            paletteProviders: defaultPaletteProviders,
+                          ),
+                        ),
+                        scale: 0.96,
+                        child: Text(
+                          context.tr('Reset'),
+                          style: KitSettingsType.caption(
+                            context,
+                            color: KitStyle.of(context).accent(
+                              context.shellTheme,
+                            ),
+                          ).copyWith(fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final (id, label) in const <(String, String)>[
+                      ('apps', 'Apps'),
+                      ('windows', 'Windows'),
+                      ('actions', 'Actions'),
+                      ('calculator', 'Calculator'),
+                      ('clipboard', 'Clipboard'),
+                      ('commands', 'Commands'),
+                    ])
+                      KitSettingsChip(
+                        label: context.tr(label),
+                        selected: s.paletteProviders.contains(id),
+                        onTap: () {
+                          final on = s.paletteProviders.contains(id);
+                          if (on && s.paletteProviders.length <= 1) return;
+                          final nextSet = s.paletteProviders.toSet();
+                          if (on) {
+                            nextSet.remove(id);
+                          } else {
+                            nextSet.add(id);
+                          }
+                          final ordered = <String>[
+                            for (final p in defaultPaletteProviders)
+                              if (nextSet.contains(p)) p,
+                          ];
+                          save((s) => s.copyWith(paletteProviders: ordered));
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          KitSettingsSlider(
+            label: context.tr('Max Results'),
+            value: s.paletteMaxResults.toDouble(),
+            min: BarMetric.paletteMaxResultsMin.toDouble(),
+            max: BarMetric.paletteMaxResultsMax.toDouble(),
+            step: 1,
+            text: (v) => '${v.round()}',
+            onReset: s.paletteMaxResults != BarMetric.paletteMaxResults
+                ? () => save(
+                    (s) => s.copyWith(
+                      paletteMaxResults: BarMetric.paletteMaxResults,
+                    ),
+                  )
+                : null,
+            onChanged: (v) =>
+                save((s) => s.copyWith(paletteMaxResults: v.round())),
+          ),
+          KitSettingsSlider(
+            label: context.tr('Palette Width'),
+            value: s.paletteWidth,
+            min: BarMetric.paletteWidthMin,
+            max: BarMetric.paletteWidthMax,
+            step: 20,
+            text: (v) => '${v.round()} px',
+            onReset: (s.paletteWidth - BarMetric.paletteWidth).abs() > 1
+                ? () => save(
+                    (s) => s.copyWith(paletteWidth: BarMetric.paletteWidth),
+                  )
+                : null,
+            onChanged: (v) => save((s) => s.copyWith(paletteWidth: v)),
+          ),
+        ],
+      ),
+      KitSettingsSection(
+        title: context.tr('Bar Gestures'),
+        children: <Widget>[
+          for (final (title, current, onPick)
+              in <(
+                String,
+                BarEmptyClickAction,
+                ValueChanged<BarEmptyClickAction>,
+              )>[
+                (
+                  'Double-click empty bar',
+                  s.barEmptyDoubleClickAction,
+                  (v) => save((s) => s.copyWith(barEmptyDoubleClickAction: v)),
+                ),
+                (
+                  'Middle-click empty bar',
+                  s.barEmptyMiddleClickAction,
+                  (v) => save((s) => s.copyWith(barEmptyMiddleClickAction: v)),
+                ),
+              ])
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          context.tr(title),
+                          style: KitSettingsType.rowLabel(context),
+                        ),
+                      ),
+                      if (current != BarEmptyClickAction.none)
+                        Pressable(
+                          onTap: () => onPick(BarEmptyClickAction.none),
+                          scale: 0.96,
+                          child: Text(
+                            context.tr('Reset'),
+                            style: KitSettingsType.caption(
+                              context,
+                              color: KitStyle.of(context).accent(
+                                context.shellTheme,
+                              ),
+                            ).copyWith(fontWeight: FontWeight.w500),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: <Widget>[
+                      for (final (action, label)
+                          in const <(BarEmptyClickAction, String)>[
+                            (BarEmptyClickAction.none, 'None'),
+                            (BarEmptyClickAction.overview, 'Overview'),
+                            (
+                              BarEmptyClickAction.commandPalette,
+                              'Command Palette',
+                            ),
+                            (BarEmptyClickAction.controlCentre, 'Control Center'),
+                            (BarEmptyClickAction.notifications, 'Notifications'),
+                            (BarEmptyClickAction.toggleAutoHide, 'Auto-Hide'),
+                            (BarEmptyClickAction.toggleDnd, 'Do Not Disturb'),
+                            (BarEmptyClickAction.toggleCaffeine, 'Caffeine'),
+                            (
+                              BarEmptyClickAction.toggleTrayFold,
+                              'Expand / Collapse Tray',
+                            ),
+                            (BarEmptyClickAction.lockScreen, 'Lock Screen'),
+                          ])
+                        KitSettingsChip(
+                          label: context.tr(label),
+                          selected: current == action,
+                          onTap: () => onPick(action),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          KitSettingsSegmentedRow<BarEmptyScrollAction>(
+            label: context.tr('Scroll empty bar'),
+            value: s.barEmptyScrollAction,
+            onReset: s.barEmptyScrollAction != BarEmptyScrollAction.none
+                ? () => save(
+                    (s) => s.copyWith(
+                      barEmptyScrollAction: BarEmptyScrollAction.none,
+                    ),
+                  )
+                : null,
+            options: <KitSegmentOption<BarEmptyScrollAction>>[
+              KitSegmentOption<BarEmptyScrollAction>(
+                value: BarEmptyScrollAction.none,
+                label: context.tr('None'),
+              ),
+              KitSegmentOption<BarEmptyScrollAction>(
+                value: BarEmptyScrollAction.switchWorkspace,
+                label: context.tr('Workspaces'),
+              ),
+              KitSegmentOption<BarEmptyScrollAction>(
+                value: BarEmptyScrollAction.volume,
+                label: context.tr('Volume'),
+              ),
+              KitSegmentOption<BarEmptyScrollAction>(
+                value: BarEmptyScrollAction.brightness,
+                label: context.tr('Brightness'),
+              ),
+            ],
+            onChanged: (v) => save((s) => s.copyWith(barEmptyScrollAction: v)),
+          ),
         ],
       ),
     ];
   }
-
-  List<Widget> _clock(
-    BuildContext context,
-    BarSettings s,
-    _Save save,
-  ) => <Widget>[
-    _Group(
-      title: context.tr('Clock'),
-      children: <Widget>[
-        _Switch(
-          label: context.tr('Show the date'),
-          value: s.showClockDate,
-          onReset: !s.showClockDate
-              ? () => save((s) => s.copyWith(showClockDate: true))
-              : null,
-          onChanged: (v) => save((s) => s.copyWith(showClockDate: v)),
-        ),
-        _Switch(
-          label: context.tr('Show the day of the week'),
-          value: s.clockWeekday,
-          enabled: s.showClockDate,
-          note: s.showClockDate
-              ? null
-              : context.tr('Turn on “Show the date” first.'),
-          onReset: !s.clockWeekday
-              ? () => save((s) => s.copyWith(clockWeekday: true))
-              : null,
-          onChanged: (v) => save((s) => s.copyWith(clockWeekday: v)),
-        ),
-      ],
-    ),
-    _Group(
-      title: context.tr('Notification Center'),
-      note: context.tr(
-        'Widgets are arranged from the Edit Widgets button at the bottom of the column; Control Centre has its own Edit Controls button.',
-      ),
-      children: <Widget>[
-        _Switch(
-          label: context.tr('Open notifications and widgets from the clock'),
-          value: s.mergedNotificationCenter,
-          onReset: !s.mergedNotificationCenter
-              ? () => save((s) => s.copyWith(mergedNotificationCenter: true))
-              : null,
-          onChanged: (v) =>
-              save((s) => s.copyWith(mergedNotificationCenter: v)),
-        ),
-      ],
-    ),
-  ];
 }
 
-/// A length of time in milliseconds, set with a slider.
-Widget _timing(
-  BuildContext context, {
-  required String label,
-  required int value,
-  required int min,
-  required int max,
-  required int step,
-  required bool enabled,
-  String? why,
-  required ValueChanged<int> onChanged,
-}) => _Cell(
-  label: label,
-  detail: enabled ? context.tr('{} ms', value) : (why ?? context.tr('{} ms', value)),
-  enabled: enabled,
-  child: MacSlider(
-    inList: true,
-    value: ((value - min) / (max - min)).clamp(0.0, 1.0),
-    onChanged: (v) {
-      final next = (((min + v * (max - min)) / step).round() * step).clamp(
-        min,
-        max,
-      );
-      if (next != value) onChanged(next);
-    },
-  ),
-);
-
-class _Group extends StatelessWidget {
-  const _Group({
-    required this.children,
-    this.title,
-    this.note,
-    this.onReset,
-    this.resetLabel,
-    this.fullWidth = false,
-  });
-
-  final String? title;
-  final String? note;
-  final VoidCallback? onReset;
-  final String? resetLabel;
-  final bool fullWidth;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          if (title != null || onReset != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 0, 4, 7),
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: title != null
-                        ? Text(
-                            title!,
-                            style: BarType.section.copyWith(
-                              color: theme.colors.textSecondary,
-                            ),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                  if (onReset != null && resetLabel != null)
-                    Pressable(
-                      onTap: onReset,
-                      scale: 0.96,
-                      child: Text(
-                        resetLabel!,
-                        style: BarType.caption.copyWith(
-                          color: KitStyle.of(context).accent(theme),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          Container(
-            decoration: BoxDecoration(
-              color: theme.colors.textPrimary.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(
-                KitStyle.of(context).corner(11),
-              ),
-              border: Border.all(
-                color: theme.colors.textPrimary.withValues(alpha: 0.07),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                for (var i = 0; i < children.length; i++) ...<Widget>[
-                  if (i > 0)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: SizedBox(
-                        height: 1,
-                        child: ColoredBox(
-                          color: theme.colors.textPrimary.withValues(
-                            alpha: 0.07,
-                          ),
-                        ),
-                      ),
-                    ),
-                  children[i],
-                ],
-              ],
-            ),
-          ),
-          if (note != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 7, 4, 0),
-              child: Text(
-                note!,
-                style: BarType.caption.copyWith(
-                  height: 1.35,
-                  color: theme.colors.textTertiary,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// One look as a small sample of itself: a panel in the look's own fill,
-/// corners, line and type, with a control in its accent.
+/// Visual thumbnail tile representing one [KitStyle] look.
 class _LookCard extends StatelessWidget {
   const _LookCard({
     required this.look,
@@ -1694,7 +2933,7 @@ class _LookCard extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  static const double width = 104;
+  static const double width = 108;
 
   @override
   Widget build(BuildContext context) {
@@ -1726,10 +2965,10 @@ class _LookCard extends StatelessWidget {
                 ),
               ),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 9),
                 decoration: BoxDecoration(
                   color: own.colors.panelBackground.withValues(
-                    alpha: look.opaque ? 1 : 0.72,
+                    alpha: look.opaque ? 1 : 0.78,
                   ),
                   borderRadius: BorderRadius.circular(corner),
                   border: Border.all(
@@ -1762,323 +3001,23 @@ class _LookCard extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 5),
             Text(
               label,
               textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: BarType.caption.copyWith(
+              style: KitSettingsType.caption(
+                context,
+                color: selected
+                    ? theme.colors.textPrimary
+                    : theme.colors.textSecondary,
+              ).copyWith(
                 fontSize: 11.5,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                color: theme.colors.textPrimary,
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Row extends StatelessWidget {
-  const _Row({
-    required this.label,
-    required this.trailing,
-    this.enabled = true,
-    this.note,
-    this.onReset,
-  });
-
-  final String label;
-  final Widget trailing;
-  final bool enabled;
-
-  /// Why the row cannot be changed, said under its label.
-  final String? note;
-
-  /// Optional per-item reset action shown beside [trailing].
-  final VoidCallback? onReset;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final control = onReset == null
-        ? trailing
-        : Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: Pressable(
-                  onTap: onReset,
-                  scale: 0.96,
-                  child: Text(
-                    context.tr('Reset'),
-                    style: BarType.caption.copyWith(
-                      color: KitStyle.of(context).accent(theme),
-                    ),
-                  ),
-                ),
-              ),
-              trailing,
-            ],
-          );
-    return IgnorePointer(
-      ignoring: !enabled,
-      child: AnimatedOpacity(
-        duration: KitMotion.duration(context, KitMotion.fill),
-        opacity: enabled ? 1 : 0.4,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 42),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: LayoutBuilder(
-              builder: (context, constraints) => Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          label,
-                          style: BarType.menuRow.copyWith(
-                            color: theme.colors.textPrimary,
-                          ),
-                        ),
-                        if (note != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Text(
-                              note!,
-                              style: BarType.caption.copyWith(
-                                height: 1.3,
-                                color: theme.colors.textSecondary,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  // A wider face makes a wider control: it shrinks before it
-                  // runs out of the row.
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: math.max(0, constraints.maxWidth - 12 - 96),
-                    ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerRight,
-                      child: control,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Switch extends StatelessWidget {
-  const _Switch({
-    required this.label,
-    required this.value,
-    required this.onChanged,
-    this.enabled = true,
-    this.note,
-    this.onReset,
-  });
-
-  final String label;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-  final bool enabled;
-  final String? note;
-  final VoidCallback? onReset;
-
-  @override
-  Widget build(BuildContext context) {
-    return _Row(
-      label: label,
-      enabled: enabled,
-      note: note,
-      onReset: onReset,
-      trailing: Transform.scale(
-        scale: 0.86,
-        alignment: Alignment.centerRight,
-        child: MacSwitch(value: value, onChanged: onChanged),
-      ),
-    );
-  }
-}
-
-class _Segments<T> extends StatelessWidget {
-  const _Segments({
-    required this.value,
-    required this.options,
-    required this.onChanged,
-  });
-
-  final T value;
-  final List<(T, String)> options;
-  final ValueChanged<T> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final ink = theme.colors.textPrimary;
-    return Container(
-      height: 28,
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: ink.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(KitStyle.of(context).corner(8)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          for (final (option, label) in options)
-            Pressable(
-              onTap: option == value ? null : () => onChanged(option),
-              scale: 0.95,
-              child: AnimatedContainer(
-                duration: KitMotion.duration(context, KitMotion.turn),
-                curve: KitMotion.outCubic,
-                height: 24,
-                constraints: const BoxConstraints(minWidth: 46),
-                padding: const EdgeInsets.symmetric(horizontal: 11),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: option == value
-                      ? ink.withValues(alpha: 0.20)
-                      : ink.withValues(alpha: 0),
-                  borderRadius: BorderRadius.circular(
-                    KitStyle.of(context).corner(6),
-                  ),
-                ),
-                child: Text(
-                  label,
-                  style: BarType.caption.copyWith(
-                    fontSize: 12,
-                    fontWeight: option == value
-                        ? FontWeight.w600
-                        : FontWeight.w400,
-                    color: ink,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Stepper extends StatelessWidget {
-  const _Stepper({
-    required this.value,
-    required this.min,
-    required this.max,
-    required this.onChanged,
-  });
-
-  final int value;
-  final int min;
-  final int max;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final ink = theme.colors.textPrimary;
-    Widget button(IconData icon, int next) {
-      final enabled = next >= min && next <= max;
-      return Pressable(
-        onTap: enabled ? () => onChanged(next) : null,
-        scale: 0.85,
-        child: SizedBox(
-          width: 30,
-          height: 24,
-          child: BarGlyph(
-            icon,
-            size: 11,
-            color: ink.withValues(alpha: enabled ? 1 : 0.3),
-          ),
-        ),
-      );
-    }
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Text(
-          '$value',
-          style: BarType.menuRow.copyWith(
-            color: ink,
-            fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-          ),
-        ),
-        const SizedBox(width: 10),
-        Container(
-          height: 28,
-          padding: const EdgeInsets.all(2),
-          decoration: BoxDecoration(
-            color: ink.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(KitStyle.of(context).corner(8)),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              button(BarIcons.minus, value - 1),
-              SizedBox(
-                width: 1,
-                height: 14,
-                child: ColoredBox(color: ink.withValues(alpha: 0.15)),
-              ),
-              button(BarIcons.plus, value + 1),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _TextButton extends StatelessWidget {
-  const _TextButton({required this.label, required this.onTap});
-
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    return Pressable(
-      onTap: onTap,
-      scale: 0.96,
-      child: Container(
-        height: 28,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: theme.colors.textPrimary.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(KitStyle.of(context).corner(8)),
-        ),
-        // A wider face still fits the button.
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            label,
-            maxLines: 1,
-            style: BarType.caption.copyWith(
-              fontSize: 12,
-              color: theme.colors.textPrimary,
-            ),
-          ),
         ),
       ),
     );
@@ -2092,7 +3031,7 @@ typedef _OrderRow = ({
   ValueChanged<bool> onChanged,
 });
 
-/// Rows that are reordered by dragging the handle at their end.
+/// Drag-reorderable list of status items using canonical [KitSwitch].
 class _OrderList extends StatefulWidget {
   const _OrderList({
     required this.ids,
@@ -2109,7 +3048,7 @@ class _OrderList extends StatefulWidget {
 }
 
 class _OrderListState extends State<_OrderList> {
-  static const double _h = 42;
+  static const double _h = 44;
   List<String>? _order;
   String? _dragId;
   double _dragTop = 0;
@@ -2139,6 +3078,7 @@ class _OrderListState extends State<_OrderList> {
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
+    final style = KitStyle.of(context);
     final ink = theme.colors.textPrimary;
     final order = _order ?? widget.ids;
 
@@ -2164,14 +3104,14 @@ class _OrderListState extends State<_OrderList> {
                     theme.colors.surfaceContainer,
                   )
                 : ink.withValues(alpha: 0),
-            borderRadius: BorderRadius.circular(KitStyle.of(context).corner(9)),
+            borderRadius: BorderRadius.circular(style.corner(9)),
             boxShadow: dragging
-                ? KitStyle.of(context).cast(const <BoxShadow>[
+                ? style.cast(const <BoxShadow>[
                     BoxShadow(color: Color(0x44000000), blurRadius: 12),
                   ])
                 : null,
           ),
-          padding: const EdgeInsets.only(left: 12, right: 4),
+          padding: const EdgeInsets.only(left: 14, right: 6),
           child: Row(
             children: <Widget>[
               SizedBox(
@@ -2184,13 +3124,13 @@ class _OrderListState extends State<_OrderList> {
                   data.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: BarType.menuRow.copyWith(color: ink),
+                  style: KitSettingsType.rowLabel(context),
                 ),
               ),
               Transform.scale(
-                scale: 0.86,
+                scale: 0.88,
                 alignment: Alignment.centerRight,
-                child: MacSwitch(value: data.value, onChanged: data.onChanged),
+                child: KitSwitch(value: data.value, onChanged: data.onChanged),
               ),
               MouseRegion(
                 cursor: SystemMouseCursors.grab,
@@ -2207,10 +3147,12 @@ class _OrderListState extends State<_OrderList> {
                   child: SizedBox(
                     width: 36,
                     height: _h,
-                    child: BarGlyph(
-                      BarIcons.lineHorizontal3,
-                      size: 14,
-                      color: theme.colors.textTertiary,
+                    child: Center(
+                      child: Icon(
+                        Icons.drag_handle_rounded,
+                        size: 16,
+                        color: theme.colors.textTertiary,
+                      ),
                     ),
                   ),
                 ),
@@ -2231,6 +3173,722 @@ class _OrderListState extends State<_OrderList> {
           if (_dragId != null) row(_dragId!),
         ],
       ),
+    );
+  }
+}
+
+class _InlineTextSettingRow extends StatefulWidget {
+  const _InlineTextSettingRow({
+    required this.label,
+    required this.value,
+    required this.hint,
+    required this.onChanged,
+    this.note,
+    this.enabled = true,
+    this.maxLength = 40,
+  });
+
+  final String label;
+  final String value;
+  final String hint;
+  final String? note;
+  final bool enabled;
+  final int maxLength;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_InlineTextSettingRow> createState() => _InlineTextSettingRowState();
+}
+
+class _InlineTextSettingRowState extends State<_InlineTextSettingRow> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.value,
+  );
+  bool _suppress = false;
+  late String _lastEmitted = widget.value;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_onTextChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant _InlineTextSettingRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.value != oldWidget.value &&
+        widget.value != _lastEmitted &&
+        widget.value != _controller.text) {
+      _suppress = true;
+      _controller.value = TextEditingValue(
+        text: widget.value,
+        selection: TextSelection.collapsed(offset: widget.value.length),
+      );
+      _lastEmitted = widget.value;
+      _suppress = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller
+      ..removeListener(_onTextChanged)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _onTextChanged() {
+    if (_suppress) return;
+    final next = _controller.text;
+    _lastEmitted = next;
+    widget.onChanged(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return KitSettingsRow(
+      label: widget.label,
+      note: widget.note,
+      enabled: widget.enabled,
+      onReset: widget.enabled && widget.value.isNotEmpty
+          ? () {
+              _suppress = true;
+              _controller.clear();
+              _lastEmitted = '';
+              _suppress = false;
+              widget.onChanged('');
+            }
+          : null,
+      trailing: SizedBox(
+        width: 190,
+        child: KitSettingsTextField(
+          controller: _controller,
+          hint: widget.hint,
+          autofocus: false,
+          maxLength: widget.maxLength,
+          onSubmitted: () => widget.onChanged(_controller.text),
+        ),
+      ),
+    );
+  }
+}
+
+class _CustomTilesSection extends StatefulWidget {
+  const _CustomTilesSection({required this.settings, required this.save});
+
+  final BarSettings settings;
+  final _Save save;
+
+  @override
+  State<_CustomTilesSection> createState() => _CustomTilesSectionState();
+}
+
+class _CustomTilesSectionState extends State<_CustomTilesSection> {
+  static const List<(String, String, IconData)> _iconChoices =
+      <(String, String, IconData)>[
+        ('terminal', 'Terminal', Icons.terminal_rounded),
+        ('bolt', 'Bolt', BarIcons.boltFill),
+        ('play.fill', 'Media', BarIcons.playFill),
+        ('folder', 'Folder', BarIcons.folder),
+        ('globe', 'Network', BarIcons.globe),
+        ('gearshape', 'Settings', BarIcons.gear),
+        ('camera', 'Camera', BarIcons.camera),
+        ('cup.and.saucer', 'Caffeine', Icons.coffee_rounded),
+      ];
+
+  static const List<int?> _accentChoices = <int?>[
+    null,
+    0x0a84ff,
+    0x30d158,
+    0xff9f0a,
+    0xff453a,
+    0xbf5af2,
+    0x64d2ff,
+  ];
+
+  bool _editingForm = false;
+  String? _editingId;
+  KitCustomTileKind _kind = KitCustomTileKind.command;
+  String _iconName = 'terminal';
+  bool _isToggle = false;
+  KitTileSize _defaultSize = KitTileSize.s2x1;
+  int? _accentRgb;
+
+  final TextEditingController _titleCtrl = TextEditingController();
+  final TextEditingController _subtitleCtrl = TextEditingController();
+  final TextEditingController _commandCtrl = TextEditingController();
+  final TextEditingController _offCommandCtrl = TextEditingController();
+  final TextEditingController _statusCommandCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _subtitleCtrl.dispose();
+    _commandCtrl.dispose();
+    _offCommandCtrl.dispose();
+    _statusCommandCtrl.dispose();
+    super.dispose();
+  }
+
+  List<KitCustomTileDef> get _defs => <KitCustomTileDef>[
+    for (final raw in widget.settings.ccCustomTiles)
+      ?KitCustomTileDef.fromJson(raw),
+  ];
+
+  void _openCreate() {
+    setState(() {
+      _editingForm = true;
+      _editingId = null;
+      _kind = KitCustomTileKind.command;
+      _iconName = 'terminal';
+      _isToggle = false;
+      _defaultSize = KitTileSize.s2x1;
+      _accentRgb = null;
+      _titleCtrl.clear();
+      _subtitleCtrl.clear();
+      _commandCtrl.clear();
+      _offCommandCtrl.clear();
+      _statusCommandCtrl.clear();
+    });
+  }
+
+  void _openEdit(KitCustomTileDef def) {
+    setState(() {
+      _editingForm = true;
+      _editingId = def.id;
+      _kind = def.kind;
+      _iconName = def.iconName ?? 'terminal';
+      _isToggle = def.isToggle;
+      _defaultSize = def.defaultSize;
+      _accentRgb = def.accentRgb;
+      _titleCtrl.text = def.title;
+      _subtitleCtrl.text = def.subtitle;
+      _commandCtrl.text = def.command;
+      _offCommandCtrl.text = def.offCommand;
+      _statusCommandCtrl.text = def.statusCommand;
+    });
+  }
+
+  void _saveTile() {
+    final title = _titleCtrl.text.trim();
+    final command = _commandCtrl.text.trim();
+    if (title.isEmpty || command.isEmpty) return;
+
+    final existing = _defs;
+    final id = _editingId ?? kitTileRegistry.freshCustomId(title);
+    final def = KitCustomTileDef(
+      id: id,
+      title: title,
+      kind: _kind,
+      subtitle: _subtitleCtrl.text.trim(),
+      iconName: _iconName,
+      command: command,
+      offCommand: _kind == KitCustomTileKind.command && _isToggle
+          ? _offCommandCtrl.text.trim()
+          : '',
+      statusCommand: _kind == KitCustomTileKind.command && _isToggle
+          ? _statusCommandCtrl.text.trim()
+          : '',
+      isToggle: _kind == KitCustomTileKind.command && _isToggle,
+      accentRgb: _accentRgb,
+      defaultSize: _defaultSize,
+    );
+    kitTileRegistry.registerCustom(def);
+
+    final updatedDefs = <KitCustomTileDef>[
+      for (final item in existing)
+        if (item.id == id) def else item,
+      if (!existing.any((item) => item.id == id)) def,
+    ];
+    widget.save((s) {
+      final controls = s.controls.contains(id)
+          ? s.controls
+          : <String>[...s.controls, id];
+      return s.copyWith(
+        ccCustomTiles: <Map<String, Object?>>[
+          for (final item in updatedDefs) item.toJson(),
+        ],
+        controls: controls,
+      );
+    });
+    setState(() {
+      _editingForm = false;
+      _editingId = null;
+    });
+  }
+
+  void _deleteTile(String id) {
+    kitTileRegistry.removeCustom(id);
+    final remaining = _defs.where((d) => d.id != id).toList();
+    widget.save(
+      (s) => s.copyWith(
+        ccCustomTiles: <Map<String, Object?>>[
+          for (final item in remaining) item.toJson(),
+        ],
+        controls: s.controls.where((c) => c != id).toList(),
+      ),
+    );
+    if (_editingId == id) {
+      setState(() {
+        _editingForm = false;
+        _editingId = null;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final defs = _defs;
+    return KitSettingsSection(
+      title: context.tr('Control Center Custom Tiles'),
+      note: context.tr(
+        'Create custom shell-command toggles or app shortcut tiles shown in Control Centre.',
+      ),
+      trailing: KitSettingsButton(
+        label: _editingForm
+            ? context.tr('Cancel')
+            : context.tr('+ Add Custom Tile'),
+        onTap: () => _editingForm
+            ? setState(() {
+                _editingForm = false;
+                _editingId = null;
+              })
+            : _openCreate(),
+      ),
+      children: <Widget>[
+        if (defs.isEmpty && !_editingForm)
+          KitSettingsRow(
+            label: context.tr('No custom tiles yet'),
+            note: context.tr(
+              'Tap “+ Add Custom Tile” to run a command or launch a shortcut from Control Centre.',
+            ),
+            trailing: const SizedBox.shrink(),
+          ),
+        for (final def in defs)
+          KitSettingsRow(
+            leading: Icon(
+              _iconForTileName(def.iconName),
+              size: 16,
+              color: def.accentRgb != null
+                  ? Color(0xff000000 | def.accentRgb!)
+                  : theme.colors.textSecondary,
+            ),
+            label: def.title,
+            note: def.subtitle.isNotEmpty ? def.subtitle : def.command,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                KitSettingsButton(
+                  label: context.tr('Edit'),
+                  onTap: () => _openEdit(def),
+                ),
+                const SizedBox(width: 6),
+                KitSettingsButton(
+                  label: context.tr('Remove'),
+                  danger: true,
+                  onTap: () => _deleteTile(def.id),
+                ),
+              ],
+            ),
+          ),
+        if (_editingForm)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        context.tr('Tile type'),
+                        style: KitSettingsType.rowLabel(context),
+                      ),
+                    ),
+                    KitSegmentedControl<KitCustomTileKind>(
+                      value: _kind,
+                      options: <KitSegmentOption<KitCustomTileKind>>[
+                        KitSegmentOption<KitCustomTileKind>(
+                          value: KitCustomTileKind.command,
+                          label: context.tr('Command'),
+                        ),
+                        KitSegmentOption<KitCustomTileKind>(
+                          value: KitCustomTileKind.shortcut,
+                          label: context.tr('Shortcut'),
+                        ),
+                      ],
+                      onChanged: (v) => setState(() => _kind = v),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                KitSettingsTextField(
+                  controller: _titleCtrl,
+                  hint: context.tr('Tile title'),
+                  autofocus: false,
+                  maxLength: 32,
+                  onSubmitted: _saveTile,
+                ),
+                const SizedBox(height: 8),
+                KitSettingsTextField(
+                  controller: _subtitleCtrl,
+                  hint: context.tr('Subtitle (optional)'),
+                  autofocus: false,
+                  maxLength: 48,
+                  onSubmitted: _saveTile,
+                ),
+                const SizedBox(height: 8),
+                KitSettingsTextField(
+                  controller: _commandCtrl,
+                  hint: _kind == KitCustomTileKind.command
+                      ? context.tr('Shell command (e.g. warp-cli connect)')
+                      : context.tr('Command to launch'),
+                  autofocus: false,
+                  maxLength: 160,
+                  onSubmitted: _saveTile,
+                ),
+                if (_kind == KitCustomTileKind.command) ...<Widget>[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          context.tr('Toggleable state'),
+                          style: KitSettingsType.rowLabel(context),
+                        ),
+                      ),
+                      KitSwitch(
+                        value: _isToggle,
+                        onChanged: (v) => setState(() => _isToggle = v),
+                      ),
+                    ],
+                  ),
+                  if (_isToggle) ...<Widget>[
+                    const SizedBox(height: 8),
+                    KitSettingsTextField(
+                      controller: _offCommandCtrl,
+                      hint: context.tr('Off command (optional)'),
+                      autofocus: false,
+                      maxLength: 160,
+                      onSubmitted: _saveTile,
+                    ),
+                    const SizedBox(height: 8),
+                    KitSettingsTextField(
+                      controller: _statusCommandCtrl,
+                      hint: context.tr('Status check command (exit 0 = active)'),
+                      autofocus: false,
+                      maxLength: 160,
+                      onSubmitted: _saveTile,
+                    ),
+                  ],
+                ],
+                const SizedBox(height: 10),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        context.tr('Default size'),
+                        style: KitSettingsType.rowLabel(context),
+                      ),
+                    ),
+                    KitSegmentedControl<KitTileSize>(
+                      value: _defaultSize,
+                      options: const <KitSegmentOption<KitTileSize>>[
+                        KitSegmentOption<KitTileSize>(
+                          value: KitTileSize.s1x1,
+                          label: '1×1',
+                        ),
+                        KitSegmentOption<KitTileSize>(
+                          value: KitTileSize.s2x1,
+                          label: '2×1',
+                        ),
+                      ],
+                      onChanged: (v) => setState(() => _defaultSize = v),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final (name, label, icon) in _iconChoices)
+                      KitSettingsChip(
+                        label: context.tr(label),
+                        icon: icon,
+                        selected: _iconName == name,
+                        onTap: () => setState(() => _iconName = name),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: <Widget>[
+                    Text(
+                      context.tr('Accent colour'),
+                      style: KitSettingsType.caption(context),
+                    ),
+                    for (final rgb in _accentChoices)
+                      KitSettingsSwatch(
+                        color: rgb == null
+                            ? KitStyle.of(context).accent(theme)
+                            : Color(0xff000000 | rgb),
+                        selected: _accentRgb == rgb,
+                        onTap: () => setState(() => _accentRgb = rgb),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: <Widget>[
+                    KitSettingsButton(
+                      label: context.tr('Cancel'),
+                      onTap: () => setState(() {
+                        _editingForm = false;
+                        _editingId = null;
+                      }),
+                    ),
+                    const SizedBox(width: 8),
+                    KitSettingsButton(
+                      label: context.tr('Save'),
+                      primary: true,
+                      onTap: _saveTile,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  static IconData _iconForTileName(String? name) => switch (name) {
+    'bolt' => BarIcons.boltFill,
+    'play.fill' => BarIcons.playFill,
+    'folder' => BarIcons.folder,
+    'globe' => BarIcons.globe,
+    'gearshape' => BarIcons.gear,
+    'camera' => BarIcons.camera,
+    'cup.and.saucer' => Icons.coffee_rounded,
+    _ => Icons.terminal_rounded,
+  };
+}
+
+class _QuickActionsCustomSection extends StatefulWidget {
+  const _QuickActionsCustomSection({required this.settings, required this.save});
+
+  final BarSettings settings;
+  final _Save save;
+
+  @override
+  State<_QuickActionsCustomSection> createState() =>
+      _QuickActionsCustomSectionState();
+}
+
+class _QuickActionsCustomSectionState
+    extends State<_QuickActionsCustomSection> {
+  static const List<(String, String, IconData)> _iconChoices =
+      <(String, String, IconData)>[
+        ('terminal', 'Terminal', Icons.terminal_rounded),
+        ('bolt', 'Bolt', BarIcons.boltFill),
+        ('folder', 'Folder', BarIcons.folder),
+        ('globe', 'Network', BarIcons.globe),
+        ('gearshape', 'Settings', BarIcons.gear),
+        ('camera', 'Camera', BarIcons.camera),
+        ('play.fill', 'Media', BarIcons.playFill),
+      ];
+
+  bool _editing = false;
+  String? _editingId;
+  String _iconName = 'terminal';
+  final TextEditingController _labelCtrl = TextEditingController();
+  final TextEditingController _commandCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _labelCtrl.dispose();
+    _commandCtrl.dispose();
+    super.dispose();
+  }
+
+  void _openCreate() {
+    setState(() {
+      _editing = true;
+      _editingId = null;
+      _iconName = 'terminal';
+      _labelCtrl.clear();
+      _commandCtrl.clear();
+    });
+  }
+
+  void _openEdit(Map<String, Object?> item) {
+    setState(() {
+      _editing = true;
+      _editingId = item['id'] as String?;
+      _iconName = (item['iconName'] as String?) ?? 'terminal';
+      _labelCtrl.text = (item['label'] as String?) ?? '';
+      _commandCtrl.text = (item['command'] as String?) ?? '';
+    });
+  }
+
+  String _freshActionId(String label) {
+    final slug = label
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    final base = slug.isEmpty ? 'action' : slug;
+    final taken = <String>{
+      for (final entry in widget.settings.quickActionsCustom)
+        if (entry['id'] is String) entry['id'] as String,
+    };
+    var candidate = 'qa_$base';
+    var n = 2;
+    while (taken.contains(candidate)) {
+      candidate = 'qa_${base}_$n';
+      n++;
+    }
+    return candidate;
+  }
+
+  void _saveAction() {
+    final label = _labelCtrl.text.trim();
+    final command = _commandCtrl.text.trim();
+    if (label.isEmpty || command.isEmpty) return;
+    final id = _editingId ?? _freshActionId(label);
+    widget.save(
+      (s) => s.withQuickActionCustom(<String, Object?>{
+        'id': id,
+        'label': label,
+        'iconName': _iconName,
+        'command': command,
+      }),
+    );
+    setState(() {
+      _editing = false;
+      _editingId = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final actions = widget.settings.quickActionsCustom;
+    final theme = context.shellTheme;
+    return KitSettingsSection(
+      title: context.tr('Quick Actions Widget Shortcuts'),
+      note: context.tr(
+        'Custom command buttons displayed inside the Quick Actions Notification Center widget.',
+      ),
+      trailing: KitSettingsButton(
+        label: _editing ? context.tr('Cancel') : context.tr('+ Add Action'),
+        onTap: () => _editing
+            ? setState(() {
+                _editing = false;
+                _editingId = null;
+              })
+            : _openCreate(),
+      ),
+      children: <Widget>[
+        if (actions.isEmpty && !_editing)
+          KitSettingsRow(
+            label: context.tr('Using default Quick Actions'),
+            note: context.tr(
+              'Tap “+ Add Action” to define custom command shortcuts.',
+            ),
+            trailing: const SizedBox.shrink(),
+          ),
+        for (final item in actions)
+          if (item['id'] is String && item['label'] is String)
+            KitSettingsRow(
+              leading: Icon(
+                _CustomTilesSectionState._iconForTileName(
+                  item['iconName'] as String?,
+                ),
+                size: 16,
+                color: theme.colors.textSecondary,
+              ),
+              label: item['label'] as String,
+              note: item['command'] as String?,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  KitSettingsButton(
+                    label: context.tr('Edit'),
+                    onTap: () => _openEdit(item),
+                  ),
+                  const SizedBox(width: 6),
+                  KitSettingsButton(
+                    label: context.tr('Remove'),
+                    danger: true,
+                    onTap: () => widget.save(
+                      (s) => s.withoutQuickActionCustom(item['id'] as String),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        if (_editing)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                KitSettingsTextField(
+                  controller: _labelCtrl,
+                  hint: context.tr('Action label'),
+                  autofocus: false,
+                  maxLength: 28,
+                  onSubmitted: _saveAction,
+                ),
+                const SizedBox(height: 8),
+                KitSettingsTextField(
+                  controller: _commandCtrl,
+                  hint: context.tr('Command to launch'),
+                  autofocus: false,
+                  maxLength: 160,
+                  onSubmitted: _saveAction,
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final (name, label, icon) in _iconChoices)
+                      KitSettingsChip(
+                        label: context.tr(label),
+                        icon: icon,
+                        selected: _iconName == name,
+                        onTap: () => setState(() => _iconName = name),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: <Widget>[
+                    KitSettingsButton(
+                      label: context.tr('Cancel'),
+                      onTap: () => setState(() {
+                        _editing = false;
+                        _editingId = null;
+                      }),
+                    ),
+                    const SizedBox(width: 8),
+                    KitSettingsButton(
+                      label: context.tr('Save'),
+                      primary: true,
+                      onTap: _saveAction,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

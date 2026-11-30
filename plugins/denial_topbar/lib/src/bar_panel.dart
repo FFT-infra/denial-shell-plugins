@@ -23,6 +23,9 @@ enum BarPanelAnchor {
 
   /// The control centre, at the screen's trailing side with its own inset.
   trailing,
+
+  /// Centred horizontally on the screen (e.g. Ax-Shell's top-centre notch drawer).
+  sceneCenter,
 }
 
 /// Opens one bar panel at a time; the open panel's own item closes it.
@@ -63,10 +66,11 @@ void showBarPanel({
       BarPanelAnchor.dropdown => KitPanelAlign.anchorStart,
       BarPanelAnchor.centred => KitPanelAlign.anchorCenter,
       BarPanelAnchor.clock || BarPanelAnchor.trailing => KitPanelAlign.sceneEnd,
+      BarPanelAnchor.sceneCenter => KitPanelAlign.sceneCenter,
     },
     alignOffset: switch (placement) {
       BarPanelAnchor.dropdown => BarTokens.menuDropOffsetX,
-      BarPanelAnchor.centred => 0,
+      BarPanelAnchor.centred || BarPanelAnchor.sceneCenter => 0,
       BarPanelAnchor.clock => 8,
       BarPanelAnchor.trailing => BarTokens.controlCenterInset,
     },

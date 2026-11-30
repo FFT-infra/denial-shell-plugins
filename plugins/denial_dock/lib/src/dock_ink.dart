@@ -1,3 +1,5 @@
+import 'package:denial_shell_kit/kit_color_math.dart';
+
 /// Which ink reads on the dock's plate as it actually shows.
 ///
 /// A translucent plate is mostly what lies behind it: the macOS look's
@@ -16,7 +18,7 @@ abstract final class DockInk {
 
   /// The luminance of a colour, weighing its channels as the eye does.
   static double luminance(double r, double g, double b) =>
-      r * 0.2126 + g * 0.7152 + b * 0.0722;
+      kitRec709Luminance(r, g, b);
 
   /// The luminance the plate shows with: a fill of luminance [fill] laid at
   /// [opacity] over a backdrop of luminance [backdrop].

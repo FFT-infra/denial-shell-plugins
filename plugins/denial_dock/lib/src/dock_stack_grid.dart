@@ -25,24 +25,26 @@ class DockGridCell {
 /// Finder switches from Fan to Grid on the same rule — a fan that would run off
 /// the screen becomes a grid — so the two views are one feature, not two.
 abstract final class DockStackGrid {
-  /// Cell edge: a 48 px icon with room to breathe.
-  static const double cell = 76;
+  /// Cell edge (`92pt`): holds a crisp `58pt` natural-aspect preview + caption
+  /// while keeping `columnsFor(400) == 4` (`(400 - 28) / 92 = 4.04`).
+  static const double cell = 92;
 
   /// Padding inside the panel.
-  static const double pad = 12;
+  static const double pad = 14;
 
   /// Gap between the panel and the dock capsule.
-  static const double gap = 10;
+  static const double gap = 12;
 
   /// Columns are capped so a wide screen does not open a single endless row.
   static const int maxColumns = 8;
   static const int minColumns = 2;
 
   /// Columns that fit in [width] at [cell] size.
-  static int columnsFor(double width) {
+  static int columnsFor(double width, {int maxColumns = DockStackGrid.maxColumns}) {
+    final cap = maxColumns.clamp(minColumns, DockStackGrid.maxColumns);
     if (width <= 0) return minColumns;
     final fit = ((width - pad * 2) / cell).floor();
-    return fit.clamp(minColumns, maxColumns);
+    return fit.clamp(minColumns, cap);
   }
 
   /// The grid for [count] items in a panel [width] wide and [height] tall.
@@ -63,8 +65,12 @@ abstract final class DockStackGrid {
     required int count,
     required double width,
     required double maxHeight,
+    int maxColumns = DockStackGrid.maxColumns,
   }) {
-    final columns = math.max(1, math.min(count, columnsFor(width)));
+    final columns = math.max(
+      1,
+      math.min(count, columnsFor(width, maxColumns: maxColumns)),
+    );
     final rows = math.max(1, (count / columns).ceil());
     final cells = <DockGridCell>[
       for (var i = 0; i < count; i++)
@@ -89,12 +95,19 @@ abstract final class DockStackGrid {
   }
 
   /// The cell under [point], given the scroll offset applied to the content.
+  /// When [width] / [height] are provided, rejects hits outside the visible
+  /// grid viewport so scrolled-off cells never intercept taps on headers/desktop.
   static int? hitTest(
     List<DockGridCell> cells,
     double x,
     double y, {
     double scroll = 0,
+    double? width,
+    double? height,
   }) {
+    if (x < 0 || y < 0) return null;
+    if (width != null && x > width) return null;
+    if (height != null && y > height) return null;
     for (final cell in cells) {
       if (x >= cell.left &&
           x <= cell.right &&

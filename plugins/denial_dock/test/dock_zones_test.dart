@@ -125,7 +125,7 @@ Future<void> main() async {
     'shape': 'floating',
     'align': 'packed',
     'magnification': true,
-    'visibility': 'smart',
+    'visibility': 'always',
   };
   final same = defaults.withLayout(usual);
   _expect(same.zones == defaults.zones, 'the usual layout is the default');
@@ -227,8 +227,10 @@ Future<void> main() async {
         DockSlotKind.launcher => 'launcher',
         DockSlotKind.folder => 'folder',
         DockSlotKind.file => 'file',
+        DockSlotKind.shortcut => 'shortcut:${slot.shortcut!.id}',
         DockSlotKind.trash => 'trash',
         DockSlotKind.divider => '|${slot.dividerKey}',
+        DockSlotKind.spacer => 'spacer:${slot.dividerKey}',
         DockSlotKind.part => slot.partId!,
       },
   ];
@@ -355,6 +357,32 @@ Future<void> main() async {
     spread: start,
   );
   _expect(narrow.extent > 200, 'too long: one packed group');
+
+  // DockPart.spacer is registered and repeatable, and emits spacer slots.
+  _expect(
+    DockPart.repeats(DockPart.spacer) && DockPart.all.contains(DockPart.spacer),
+    'spacer is a registered repeatable dock part',
+  );
+  final spacerSlots = DockSections.build(
+    entryCount: 1,
+    isPinned: (_) => true,
+    settings: DockSettings(
+      explicitZones: const DockZones(
+        leading: [DockPart.launcher, DockPart.spacer, DockPart.spacer],
+        trailing: [DockPart.trash],
+      ),
+    ),
+  );
+  final spacerRendered = [
+    for (final s in spacerSlots)
+      if (s.kind == DockSlotKind.spacer) s.dividerKey ?? '',
+  ];
+  _expect(
+    spacerRendered.length == 2 &&
+        spacerRendered[0] != spacerRendered[1] &&
+        spacerSlots.any((s) => s.kind == DockSlotKind.spacer && !s.growable),
+    'repeated spacer slots get distinct keys and do not grow',
+  );
 }
 
 bool _sameMap(Map<String, Object?> a, Map<String, Object?> b) =>

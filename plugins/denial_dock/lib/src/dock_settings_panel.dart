@@ -1,164 +1,227 @@
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:denial_flutter_sdk/theme.dart';
-import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
+import 'package:denial_shell_kit/kit_controls.dart';
+import 'package:denial_shell_kit/kit_l10n.dart';
+import 'package:denial_shell_kit/kit_palette.dart';
+import 'package:denial_shell_kit/kit_part.dart';
+import 'package:denial_shell_kit/kit_pressable.dart';
+import 'package:denial_shell_kit/kit_settings.dart';
+import 'package:denial_shell_kit/kit_settings_ui.dart';
+import 'package:denial_shell_kit/kit_style.dart';
+import 'package:flutter/material.dart' show Icons;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'dock_extras.dart';
+import 'dock_extras_item.dart' show dockShortcutIcon;
+import 'dock_file_picker.dart';
 import 'dock_look.dart';
 import 'dock_look_style.dart';
 import 'dock_metrics.dart';
 import 'dock_preferences.dart';
-import 'dock_stack_files.dart' show DockStackFiles;
 import 'dock_stack_view.dart' show stackFileColor, stackFileIcon;
 
-import 'package:denial_shell_kit/glass_card.dart';
-import 'package:denial_shell_kit/kit_motion.dart';
-import 'package:denial_shell_kit/kit_pressable.dart';
-import 'package:denial_shell_kit/kit_settings.dart';
-import 'package:denial_shell_kit/kit_springs.dart';
-import 'package:denial_shell_kit/kit_style.dart';
-
-const double _rowHeight = 48;
-const double _cardRadius = 12;
-const double _sheetRadius = 22;
-const Duration _quick = KitMotion.ease;
-
-Duration _motion(BuildContext context, Duration duration) =>
-    KitMotion.duration(context, duration);
-
-TextStyle _labelStyle(ShellThemeData theme) => theme.text.cardTitle.inLook.copyWith(
-  color: theme.colors.textPrimary,
-  fontWeight: FontWeight.w500,
-);
-
-TextStyle _captionStyle(ShellThemeData theme, [Color? color]) =>
-    theme.text.systemBarCaption.inLook.copyWith(
-      color: color ?? theme.colors.textTertiary,
-      height: 1.45,
-      letterSpacing: 0.1,
-    );
-
-TextStyle _sectionStyle(ShellThemeData theme) =>
-    theme.text.systemBarCaption.inLook.copyWith(
-      color: theme.colors.textTertiary,
-      fontWeight: FontWeight.w700,
-      letterSpacing: 0.8,
-      height: 1.2,
-    );
-
-TextStyle _valueStyle(ShellThemeData theme, Color color) =>
-    theme.text.systemBarValue.inLook.copyWith(color: color, letterSpacing: 0);
-
-/// Denial gives plugins no settings page, so the sheet is a managed shell popup
-/// with the scene barrier, focus, Escape and outside-tap dismissal for free.
-/// The dock's pages as the shell's settings window lists them, in the order
-/// of the panel's own pages.
-const List<({String id, String en, String zh, IconData icon, List<String> keywords})>
+/// The Dock's 3 cohesive pages inside Shell Settings (consolidated from 8
+/// fragmented pages; legacy page ids resolve transparently via
+/// `kitSettingsPageAliases`).
+const List<
+  ({
+    String id,
+    String en,
+    String zh,
+    String subEn,
+    String subZh,
+    IconData icon,
+    Color colour,
+    List<String> keywords,
+  })
+>
 dockSettingsPageInfo = [
   (
-    id: 'dock.visibility',
-    en: 'Visibility',
-    zh: '显示与隐藏',
+    id: 'dock.behavior',
+    en: 'Position & Behavior',
+    zh: '位置与交互',
+    subEn:
+        'Choose screen edge, auto-hide delays, click actions, wheel scrolling and window previews.',
+    subZh: '设置程序坞屏幕位置、自动隐藏延迟、点击与滚轮手势以及窗口预览。',
     icon: Icons.visibility_outlined,
-    keywords: ['autohide', 'show', 'delay', 'hide', 'automatically', '自动隐藏', '延迟', '显示'],
+    colour: Color(0xff0a84ff),
+    keywords: [
+      'autohide',
+      'touch',
+      'swipe',
+      '触控',
+      '滑动',
+      '长按',
+      'volume',
+      'shortcut',
+      'command',
+      'url',
+      'indicator',
+      'attention',
+      '音量',
+      '快捷方式',
+      '命令',
+      'show',
+      'delay',
+      'hide',
+      'edge',
+      'bottom',
+      'left',
+      'right',
+      'top',
+      'click',
+      'scroll',
+      'wheel',
+      'minimize',
+      'preview',
+      'menu',
+      'shift',
+      'ctrl',
+      'empty',
+      'double click',
+      'follow cursor',
+      'hotkey',
+      'shortcut',
+      'dwell',
+      'tooltip',
+      'columns',
+      'monitor',
+      '自动隐藏',
+      '延迟',
+      '位置',
+      '底部',
+      '点击',
+      '双击',
+      '滚轮',
+      '预览',
+      '最小化',
+      '快捷键',
+      '显示器',
+      '跟随光标',
+      '列数',
+    ],
   ),
   (
-    id: 'dock.clicks',
-    en: 'Clicks and Wheel',
-    zh: '点击与滚轮',
-    icon: Icons.mouse_outlined,
-    keywords: ['click', 'scroll', 'wheel', 'minimize', 'launch', '点击', '滚轮', '最小化'],
-  ),
-  (
-    id: 'dock.appearance',
-    en: 'Icons & Magnification',
-    zh: '图标与放大',
+    id: 'dock.style',
+    en: 'Style, Icons & Markers',
+    zh: '样式、图标与标记',
+    subEn:
+        'Tune capsule backplate, glass blur, icon size, magnification, tinting and running markers.',
+    subZh: '调整程序坞底板形状、玻璃材质、图标大小与放大效果以及运行状态标记。',
     icon: Icons.palette_outlined,
-    keywords: ['size', 'icon', 'magnification', 'spacing', 'bounce', '图标', '大小', '放大', '间距'],
+    colour: Color(0xffbf5af2),
+    keywords: [
+      'size',
+      'icon',
+      'magnification',
+      'scale',
+      'lift',
+      'hover',
+      'hop',
+      'pulse',
+      'spacing',
+      'blur',
+      'glass',
+      'border',
+      'radius',
+      'margin',
+      'shadow',
+      'opacity',
+      'defloat',
+      'badge',
+      'dot',
+      'running',
+      'indicator',
+      'focused',
+      'progress',
+      '图标',
+      '放大',
+      '底板',
+      '模糊',
+      '圆角',
+      '阴影',
+      '角标',
+      '运行标记',
+      '悬停动画',
+    ],
   ),
   (
-    id: 'dock.backplate',
-    en: 'Backplate & Glass',
-    zh: '底板与材质',
-    icon: Icons.rounded_corner,
-    keywords: ['blur', 'glass', 'border', 'radius', 'shadow', 'opacity', '底板', '模糊', '圆角', '阴影'],
-  ),
-  (
-    id: 'dock.markers',
-    en: 'Markers & Badges',
-    zh: '标记与角标',
-    icon: Icons.circle_notifications_outlined,
-    keywords: ['badge', 'dot', 'running', 'indicator', 'progress', '角标', '运行指示', '进度'],
-  ),
-  (
-    id: 'dock.windows',
-    en: 'Windows & Menus',
-    zh: '窗口与菜单',
-    icon: Icons.web_asset_outlined,
-    keywords: ['preview', 'taskbar', 'title', 'menu', 'recent', '预览', '任务栏', '窗口', '菜单'],
-  ),
-  (
-    id: 'dock.layout',
-    en: 'Position & Layout',
-    zh: '位置与布局',
-    icon: Icons.dashboard_customize_outlined,
-    keywords: ['edge', 'bottom', 'left', 'right', 'alignment', 'parts', '位置', '底部', '布局', '部件'],
-  ),
-  (
-    id: 'dock.folders',
-    en: 'Folders & Stacks',
-    zh: '文件夹与堆栈',
+    id: 'dock.content',
+    en: 'Parts, Recents & Folders',
+    zh: '部件、最近与文件夹',
+    subEn:
+        'Arrange launcher, dividers, spacers, trash, recent apps and pinned folder stacks on the Dock.',
+    subZh: '管理启动台、分隔线、留白、废纸篓、最近使用应用以及固定在程序坞上的文件夹堆栈。',
     icon: Icons.folder_outlined,
-    keywords: ['folder', 'stack', 'fan', 'grid', 'trash', '文件夹', '堆栈', '扇形', '网格', '废纸篓'],
+    colour: Color(0xff30a46c),
+    keywords: [
+      'launcher',
+      'folder',
+      'stack',
+      'fan',
+      'grid',
+      'list',
+      'sort',
+      'stacked',
+      'hidden',
+      'fan',
+      'grid',
+      'columns',
+      'presets',
+      'downloads',
+      'documents',
+      'trash',
+      'recent',
+      'unpinned',
+      'alignment',
+      'lock',
+      'parts',
+      'zones',
+      'divider',
+      'spacer',
+      '启动台',
+      '文件夹',
+      '堆栈',
+      '排序',
+      '废纸篓',
+      '最近',
+      '布局',
+      '锁定',
+      '分隔线',
+      '留白',
+    ],
   ),
 ];
 
 List<KitSettingsPage>? _dockPages;
 
-/// Offers the dock's pages to the shell's settings window, after those of
-/// the bar.
+/// Registers the Dock's pages in the shared Shell Settings window.
+/// Safe to call repeatedly (idempotent).
 void registerDockSettingsPages() {
   final pages = _dockPages ??= [
     for (final (index, info) in dockSettingsPageInfo.indexed)
       KitSettingsPage(
         id: info.id,
-        title: (context) =>
-            Localizations.maybeLocaleOf(context)?.languageCode == 'zh'
-            ? info.zh
-            : info.en,
-        group: (context) =>
-            Localizations.maybeLocaleOf(context)?.languageCode == 'zh'
-            ? '程序坞'
-            : 'Dock',
+        title: (context) => kitIsChinese(context) ? info.zh : info.en,
+        group: (context) => kitTr(context, 'Dock'),
+        subtitle: (context) => kitIsChinese(context) ? info.subZh : info.subEn,
         keywords: info.keywords,
         icon: info.icon,
-        colour: const Color(0xff5e6ad2),
+        colour: info.colour,
         order: 300 + index * 10,
-        builder: (context) =>
-            DockSettingsPanel(onClose: () {}, embeddedPage: index),
+        builder: (context) => DockSettingsPanel(pageIndex: index),
       ),
   ];
   kitSettingsPages.register(pages);
 }
 
+/// Embedded Dock settings page rendered inside [showKitSettings].
 class DockSettingsPanel extends ConsumerStatefulWidget {
-  const DockSettingsPanel({
-    required this.onClose,
-    this.initialPage = 0,
-    this.embeddedPage,
-    super.key,
-  });
+  const DockSettingsPanel({required this.pageIndex, super.key});
 
-  final VoidCallback onClose;
-  final int initialPage;
-
-  /// When set, the panel is that one page with no sheet around it: the
-  /// shell's settings window supplies the list of pages and the title.
-  final int? embeddedPage;
+  final int pageIndex;
 
   @override
   ConsumerState<DockSettingsPanel> createState() => _DockSettingsPanelState();
@@ -167,30 +230,47 @@ class DockSettingsPanel extends ConsumerStatefulWidget {
 class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
   String? _browsePath;
   bool _showHidden = false;
-  late int _page = widget.initialPage;
-  final ScrollController _bodyScroll = ScrollController();
-  final ScrollController _browserScroll = ScrollController();
+  (int zone, int index)? _pickedPart;
+  int _addZoneTarget = 1;
+  final TextEditingController _shortcutLabelController = TextEditingController();
+  final TextEditingController _shortcutCommandController =
+      TextEditingController();
+  String _shortcutIcon = 'terminal';
+  bool _shortcutIsUrl = false;
+  String? _editingShortcutId;
+  bool _shortcutComposerOpen = false;
+  final TextEditingController _groupNameController = TextEditingController();
+  String? _editingGroupId;
+  bool _groupComposerOpen = false;
+  final Set<String> _groupDraftApps = <String>{};
 
-  bool get _zh => Localizations.localeOf(context).languageCode == 'zh';
+  bool get _zh => kitIsChinese(context);
+
+  String _t(String en, String zh) => _zh ? zh : en;
 
   DockSettingsController get _controller =>
       ref.read(dockSettingsProvider.notifier);
 
-  void _styleChanged() {
+  void _shellChanged() {
     if (mounted) setState(() {});
   }
 
   @override
   void initState() {
     super.initState();
-    kitStyle.addListener(_styleChanged);
+    kitStyle.addListener(_shellChanged);
+    kitDockEnabled.addListener(_shellChanged);
+    kitParts.addListener(_shellChanged);
   }
 
   @override
   void dispose() {
-    kitStyle.removeListener(_styleChanged);
-    _bodyScroll.dispose();
-    _browserScroll.dispose();
+    _shortcutLabelController.dispose();
+    _shortcutCommandController.dispose();
+    _groupNameController.dispose();
+    kitStyle.removeListener(_shellChanged);
+    kitDockEnabled.removeListener(_shellChanged);
+    kitParts.removeListener(_shellChanged);
     super.dispose();
   }
 
@@ -199,1609 +279,2609 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
     return home != null && home.startsWith('/') ? home : '/';
   }
 
+  String _delayText(int ms) =>
+      ms == 0 ? _t('At once', '立即') : _t('$ms ms', '$ms 毫秒');
+
+  static const List<String> _tintPalette = <String>[
+    '#0a84ff',
+    '#a855f7',
+    '#ec4899',
+    '#10b981',
+    '#f59e0b',
+    '#ef4444',
+  ];
+
   @override
   Widget build(BuildContext context) {
     final settings =
         ref.watch(dockSettingsProvider).value ?? DockSettings.defaults;
-    final embedded = widget.embeddedPage;
-    if (embedded != null) {
-      if (_browsePath != null) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _ActionRow(
-              icon: Icons.arrow_back_rounded,
-              label: _zh ? '返回' : 'Back',
-              margin: const EdgeInsets.fromLTRB(14, 4, 14, 0),
-              radius: 8,
-              onTap: () => setState(() => _browsePath = null),
-            ),
-            Expanded(child: _buildBrowser(context)),
-          ],
-        );
-      }
-      final pages = _pages(settings);
-      return _pageScroll(
-        context,
-        pages[embedded.clamp(0, pages.length - 1)].sections,
-      );
+    if (_browsePath != null) {
+      return _buildBrowser(context);
     }
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = math.min(
-          700.0,
-          math.max(280.0, constraints.maxWidth - 32),
-        );
-        final height = math.min(
-          620.0,
-          math.max(260.0, constraints.maxHeight - 48),
-        );
-        return Center(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {},
-            child: SizedBox(
-              width: width,
-              height: height,
-              child: _buildShell(context, settings),
-            ),
+
+    final dockDisabled = !kitDockEnabled.value;
+    final sections = <Widget>[
+      if (dockDisabled)
+        KitSettingsBanner(
+          message: _t(
+            'The Dock is currently hidden by the active preset or Shell settings.',
+            '当前预设或外壳设置已隐藏程序坞。开启后即可在屏幕上显示并实时预览更改。',
           ),
-        );
+          accentTone: true,
+          actionLabel: _t('Enable Dock', '开启程序坞'),
+          onAction: () => kitDockEnabled.value = true,
+        ),
+      ...switch (widget.pageIndex) {
+        0 => _behaviorPage(context, settings),
+        1 => _stylePage(context, settings),
+        _ => _contentPage(context, settings),
       },
-    );
+    ];
+
+    return KitSettingsScrollView(children: sections);
   }
 
-  Widget _buildShell(BuildContext context, DockSettings settings) {
-    final theme = context.shellTheme;
-    final browsing = _browsePath != null;
-    return GlassCard(
-      radius: _sheetRadius,
-      minOpacity: 0.9,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _header(context, browsing),
-          SizedBox(height: 1, child: ColoredBox(color: theme.colors.hairline)),
-          Expanded(
-            child: AnimatedSwitcher(
-              duration: _motion(context, KitMotion.enterLarge),
-              switchInCurve: Motion.standard,
-              switchOutCurve: Motion.standard,
-              layoutBuilder: (current, previous) => Stack(
-                fit: StackFit.expand,
-                children: [...previous, ?current],
+  List<Widget> _behaviorPage(BuildContext context, DockSettings settings) {
+    final hides = settings.visibility != DockVisibilityMode.always;
+    return <Widget>[
+      KitSettingsSection(
+        title: _t('Position & Visibility', '位置与显示方式'),
+        note: _t(
+          'Smart hide retracts only when a window reaches the Dock; auto-hide stays away until the pointer touches the screen edge.',
+          '智能隐藏仅在窗口遮挡程序坞时收起；自动隐藏则常驻收起，指针触碰屏幕边缘时滑出。',
+        ),
+        children: <Widget>[
+          KitSettingsSegmentedRow<DockPosition>(
+            label: _t('Screen edge', '屏幕位置'),
+            expanded: true,
+            value: settings.position,
+            options: <KitSegmentOption<DockPosition>>[
+              KitSegmentOption<DockPosition>(
+                value: DockPosition.left,
+                label: _t('Left', '左边'),
+                icon: Icons.align_horizontal_left,
               ),
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0.02, 0),
-                    end: Offset.zero,
-                  ).animate(animation),
-                  child: child,
-                ),
+              KitSegmentOption<DockPosition>(
+                value: DockPosition.bottom,
+                label: _t('Bottom', '底部'),
+                icon: Icons.vertical_align_bottom,
               ),
-              child: browsing
-                  ? _buildBrowser(context, key: const ValueKey('browser'))
-                  : _buildBody(
-                      context,
-                      settings,
-                      key: const ValueKey('settings'),
+              KitSegmentOption<DockPosition>(
+                value: DockPosition.top,
+                label: _t('Top', '顶部'),
+                icon: Icons.vertical_align_top,
+              ),
+              KitSegmentOption<DockPosition>(
+                value: DockPosition.right,
+                label: _t('Right', '右边'),
+                icon: Icons.align_horizontal_right,
+              ),
+            ],
+            onChanged: (v) => _controller.setPosition(v),
+          ),
+          KitSettingsSegmentedRow<DockVisibilityMode>(
+            label: _t('Visibility', '显示方式'),
+            expanded: true,
+            value: settings.visibility,
+            options: <KitSegmentOption<DockVisibilityMode>>[
+              KitSegmentOption<DockVisibilityMode>(
+                value: DockVisibilityMode.smart,
+                label: _t('Smart hide', '智能隐藏'),
+                icon: Icons.visibility_off_outlined,
+              ),
+              KitSegmentOption<DockVisibilityMode>(
+                value: DockVisibilityMode.always,
+                label: _t('Always show', '始终显示'),
+                icon: Icons.visibility_outlined,
+              ),
+              KitSegmentOption<DockVisibilityMode>(
+                value: DockVisibilityMode.persistent,
+                label: _t('Auto-hide', '自动隐藏'),
+                icon: Icons.vertical_align_bottom,
+              ),
+            ],
+            onChanged: (v) => _controller.setVisibility(v),
+          ),
+          KitSettingsSegmentedRow<DockHideScope>(
+            label: _t('Windows that hide the Dock', '触发收起的窗口'),
+            expanded: true,
+            enabled: settings.visibility == DockVisibilityMode.smart,
+            note: settings.visibility == DockVisibilityMode.smart
+                ? null
+                : _t(
+                    'Only applies under Smart hide.',
+                    '仅在「智能隐藏」模式下生效。',
+                  ),
+            value: settings.hideScope,
+            options: <KitSegmentOption<DockHideScope>>[
+              KitSegmentOption<DockHideScope>(
+                value: DockHideScope.all,
+                label: _t('Any window', '所有窗口'),
+                icon: Icons.select_all,
+              ),
+              KitSegmentOption<DockHideScope>(
+                value: DockHideScope.active,
+                label: _t('Focused window', '当前窗口'),
+                icon: Icons.filter_center_focus,
+              ),
+              KitSegmentOption<DockHideScope>(
+                value: DockHideScope.maximized,
+                label: _t('Maximized', '最大化窗口'),
+                icon: Icons.crop_square,
+              ),
+            ],
+            onChanged: (v) => _controller.setHideScope(v),
+          ),
+          KitSettingsPair(
+            first: KitSettingsSlider(
+              label: _t('Delay before showing', '出现前等待'),
+              note: hides
+                  ? null
+                  : _t(
+                      'Smart hide or Auto-hide only.',
+                      '仅智能隐藏或自动隐藏可用。',
                     ),
+              value: settings.revealDelayMs.toDouble(),
+              min: 0,
+              max: DockSettings.maxRevealDelayMs.toDouble(),
+              step: DockSettings.delayStepMs.toDouble(),
+              text: (v) => _delayText(v.round()),
+              enabled: hides,
+              onChanged: (v) => _controller.setRevealDelayMs(v.round()),
             ),
+            second: KitSettingsSlider(
+              label: _t('Delay before hiding', '收起前等待'),
+              note: hides
+                  ? null
+                  : _t(
+                      'Smart hide or Auto-hide only.',
+                      '仅智能隐藏或自动隐藏可用。',
+                    ),
+              value: settings.hideDelayMs.toDouble(),
+              min: 0,
+              max: DockSettings.maxHideDelayMs.toDouble(),
+              step: DockSettings.delayStepMs.toDouble(),
+              text: (v) => _delayText(v.round()),
+              enabled: hides,
+              onChanged: (v) => _controller.setHideDelayMs(v.round()),
+            ),
+          ),
+          KitSettingsToggle(
+            label: _t('Show a handle while hidden', '收起时显示边缘提示条'),
+            note: hides
+                ? null
+                : _t(
+                    'Only applies while Smart hide or Auto-hide is active.',
+                    '仅在自动或智能隐藏时显示边缘提示条。',
+                  ),
+            enabled: hides,
+            value: settings.revealIndicator,
+            onChanged: (v) => _controller.setRevealIndicator(show: v),
+          ),
+          KitSettingsSlider(
+            label: _t('Auto-hide overlap depth', '触发隐藏重叠深度'),
+            note: hides
+                ? _t(
+                    'How far a window must enter the Dock area before hiding.',
+                    '窗口需要覆盖程序坞边缘多少像素才触发自动收起。',
+                  )
+                : _t(
+                    'Only applies while Smart hide or Auto-hide is active.',
+                    '仅在智能隐藏或自动隐藏时生效。',
+                  ),
+            value: settings.autoHideEdgeDepth,
+            min: DockSettings.minAutoHideEdgeDepth,
+            max: DockSettings.maxAutoHideEdgeDepth,
+            step: DockSettings.autoHideEdgeDepthStep,
+            enabled: hides,
+            text: (v) => '${v.round()} px',
+            onReset:
+                settings.autoHideEdgeDepth !=
+                    DockSettings.defaultAutoHideEdgeDepth
+                ? () => _controller.setAutoHideEdgeDepth(
+                    DockSettings.defaultAutoHideEdgeDepth,
+                  )
+                : null,
+            onChanged: (v) => _controller.setAutoHideEdgeDepth(v),
+          ),
+          KitSettingsToggle(
+            label: _t(
+              'Keep clear of a bar on the same edge',
+              '避开同一边上的顶栏',
+            ),
+            note: _t(
+              'When a bar holds the same edge, the Dock sits inside it.',
+              '顶栏或其他面板占用同一条边时，程序坞让到其内侧。',
+            ),
+            value: settings.avoidReservedEdge,
+            onChanged: (v) => _controller.setAvoidReservedEdge(avoid: v),
+          ),
+          KitSettingsSegmentedRow<DockMonitorMode>(
+            label: _t('Monitor mode', '显示器显示模式'),
+            note: _t(
+              'Choose all monitors, primary monitor only, or follow the active pointer.',
+              '选择在所有显示器、仅主显示器或随光标所在显示器显示程序坞。',
+            ),
+            expanded: true,
+            value: settings.monitorMode,
+            options: <KitSegmentOption<DockMonitorMode>>[
+              KitSegmentOption<DockMonitorMode>(
+                value: DockMonitorMode.all,
+                label: _t('All Monitors', '所有显示器'),
+                icon: Icons.monitor_outlined,
+              ),
+              KitSegmentOption<DockMonitorMode>(
+                value: DockMonitorMode.primaryOnly,
+                label: _t('Primary Only', '仅主显示器'),
+                icon: Icons.desktop_windows_outlined,
+              ),
+              KitSegmentOption<DockMonitorMode>(
+                value: DockMonitorMode.followCursor,
+                label: _t('Follow Cursor', '跟随光标'),
+                icon: Icons.mouse_outlined,
+              ),
+            ],
+            onChanged: (v) => _controller.setMonitorMode(v),
+          ),
+          KitSettingsToggle(
+            label: _t(
+              'Only windows on this monitor',
+              '仅显示当前显示器的窗口',
+            ),
+            note: _t(
+              'Filter running apps and windows to the monitor hosting each Dock.',
+              '每个程序坞仅显示所属显示器上的运行应用与窗口。',
+            ),
+            value: settings.currentMonitorOnly,
+            onChanged: (v) => _controller.setCurrentMonitorOnly(only: v),
+          ),
+          KitSettingsToggle(
+            label: _t(
+              'Only windows on this workspace',
+              '仅显示当前工作区的窗口',
+            ),
+            value: settings.currentWorkspaceOnly,
+            onChanged: (v) => _controller.setCurrentWorkspaceOnly(only: v),
           ),
         ],
       ),
-    );
-  }
-
-  Widget _header(BuildContext context, bool browsing) {
-    final theme = context.shellTheme;
-    final colors = theme.colors;
-    final swap = _motion(context, KitMotion.enter);
-    final titleStyle = theme.text.base.inLook.copyWith(
-      color: colors.textPrimary,
-      fontWeight: FontWeight.w700,
-      letterSpacing: -0.1,
-      height: 1.2,
-    );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 0, 10, 0),
-      child: SizedBox(
-        height: 56,
-        child: Row(
-          children: [
-            AnimatedSwitcher(
-              duration: swap,
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation,
-                child: ScaleTransition(
-                  scale: Tween<double>(begin: 0.9, end: 1).animate(animation),
-                  child: child,
-                ),
-              ),
-              child: browsing
-                  ? _IconButton(
-                      key: const ValueKey('back'),
-                      icon: Icons.arrow_back_rounded,
-                      tooltip: _zh ? '返回' : 'Back',
-                      onPressed: () => setState(() => _browsePath = null),
-                    )
-                  : DecoratedBox(
-                      key: const ValueKey('badge'),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            theme.kitAccent.withValues(alpha: 0.2),
-                            theme.kitAccent.withValues(alpha: 0.1),
-                          ],
-                        ),
-                        borderRadius: BorderRadius.circular(kitStyle.value.radius(theme, 8)),
-                        border: Border.all(
-                          color: theme.kitAccent.withValues(alpha: 0.2),
-                        ),
-                      ),
-                      child: SizedBox(
-                        width: 30,
-                        height: 30,
-                        child: Icon(
-                          Icons.tune_rounded,
-                          size: 16,
-                          color: theme.kitAccent,
-                        ),
-                      ),
-                    ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  AnimatedSwitcher(
-                    duration: swap,
-                    layoutBuilder: (current, previous) => Stack(
-                      alignment: AlignmentDirectional.centerStart,
-                      children: [...previous, ?current],
-                    ),
-                    transitionBuilder: (child, animation) => FadeTransition(
-                      opacity: animation,
-                      child: SlideTransition(
-                        position: Tween<Offset>(
-                          begin: const Offset(0, 0.18),
-                          end: Offset.zero,
-                        ).animate(animation),
-                        child: child,
-                      ),
-                    ),
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        browsing
-                            ? (_zh ? '选择文件夹' : 'Choose a folder')
-                            : (_zh ? 'Dock 设置' : 'Dock settings'),
-                        key: ValueKey(browsing),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: titleStyle,
-                      ),
-                    ),
-                  ),
-                  if (browsing)
-                    Text(
-                      _browsePath!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: _captionStyle(theme),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 6),
-            _IconButton(
-              icon: Icons.close_rounded,
-              tooltip: _zh ? '关闭' : 'Close',
-              onPressed: widget.onClose,
-            ),
-          ],
+      KitSettingsSection(
+        title: _t('Clicks, Modifiers & Wheel', '点击、修饰键与滚轮'),
+        note: _t(
+          'System shortcuts list "Activate Dock application 1–9"; configure what they do below.',
+          '系统快捷键提供「激活 Dock 第 1–9 个应用」，可在下方自定义触发行为。',
         ),
+        children: <Widget>[
+          KitSettingsSegmentedRow<DockClickAction>(
+            label: _t('Clicking an open application', '左键点击已打开的应用'),
+            expanded: true,
+            value: settings.clickAction,
+            options: <KitSegmentOption<DockClickAction>>[
+              KitSegmentOption<DockClickAction>(
+                value: DockClickAction.minimize,
+                label: _t('Minimize', '最小化'),
+                icon: Icons.vertical_align_bottom,
+              ),
+              KitSegmentOption<DockClickAction>(
+                value: DockClickAction.cycle,
+                label: _t('Cycle windows', '切换窗口'),
+                icon: Icons.swap_horiz,
+              ),
+              KitSegmentOption<DockClickAction>(
+                value: DockClickAction.previews,
+                label: _t('Previews', '窗口预览'),
+                icon: Icons.view_carousel_outlined,
+              ),
+              KitSegmentOption<DockClickAction>(
+                value: DockClickAction.raise,
+                label: _t('Raise only', '仅前置'),
+                icon: Icons.flip_to_front,
+              ),
+            ],
+            onChanged: (v) => _controller.setClickAction(v),
+          ),
+          KitSettingsSegmentedRow<DockMiddleClickAction>(
+            label: _t(
+              'Middle-clicking an open application',
+              '中键点击已打开的应用',
+            ),
+            expanded: true,
+            value: settings.middleClickAction,
+            options: <KitSegmentOption<DockMiddleClickAction>>[
+              KitSegmentOption<DockMiddleClickAction>(
+                value: DockMiddleClickAction.newWindow,
+                label: _t('New window', '新窗口'),
+                icon: Icons.open_in_new,
+              ),
+              KitSegmentOption<DockMiddleClickAction>(
+                value: DockMiddleClickAction.close,
+                label: _t('Close', '关闭窗口'),
+                icon: Icons.close,
+              ),
+              KitSegmentOption<DockMiddleClickAction>(
+                value: DockMiddleClickAction.minimize,
+                label: _t('Minimize', '最小化'),
+                icon: Icons.vertical_align_bottom,
+              ),
+              KitSegmentOption<DockMiddleClickAction>(
+                value: DockMiddleClickAction.nothing,
+                label: _t('Nothing', '不操作'),
+                icon: Icons.block,
+              ),
+            ],
+            onChanged: (v) => _controller.setMiddleClickAction(v),
+          ),
+          KitSettingsSegmentedRow<DockModifierClickAction>(
+            label: _t('Shift + Click on application', 'Shift + 左键点击应用'),
+            expanded: true,
+            value: settings.shiftClickAction,
+            options: _modifierClickOptions(),
+            onChanged: (v) => _controller.setShiftClickAction(v),
+          ),
+          KitSettingsSegmentedRow<DockModifierClickAction>(
+            label: _t('Ctrl + Click on application', 'Ctrl + 左键点击应用'),
+            expanded: true,
+            value: settings.ctrlClickAction,
+            options: _modifierClickOptions(),
+            onChanged: (v) => _controller.setCtrlClickAction(v),
+          ),
+          KitSettingsSegmentedRow<DockEmptyClickAction>(
+            label: _t('Clicking empty Dock space', '点击程序坞空白处'),
+            expanded: true,
+            value: settings.emptyClickAction,
+            options: <KitSegmentOption<DockEmptyClickAction>>[
+              KitSegmentOption<DockEmptyClickAction>(
+                value: DockEmptyClickAction.none,
+                label: _t('Do nothing', '不操作'),
+                icon: Icons.block,
+              ),
+              KitSegmentOption<DockEmptyClickAction>(
+                value: DockEmptyClickAction.launcher,
+                label: _t('Launcher', '启动台'),
+                icon: Icons.apps_rounded,
+              ),
+              KitSegmentOption<DockEmptyClickAction>(
+                value: DockEmptyClickAction.overview,
+                label: _t('Overview', '总览'),
+                icon: Icons.dashboard_outlined,
+              ),
+            ],
+            onChanged: (v) => _controller.setEmptyClickAction(v),
+          ),
+          KitSettingsSegmentedRow<DockEmptyClickAction>(
+            label: _t('Double-clicking empty Dock space', '双击程序坞空白处'),
+            expanded: true,
+            value: settings.emptyDoubleClickAction,
+            options: <KitSegmentOption<DockEmptyClickAction>>[
+              KitSegmentOption<DockEmptyClickAction>(
+                value: DockEmptyClickAction.none,
+                label: _t('Do nothing', '不操作'),
+                icon: Icons.block,
+              ),
+              KitSegmentOption<DockEmptyClickAction>(
+                value: DockEmptyClickAction.launcher,
+                label: _t('Launcher', '启动台'),
+                icon: Icons.apps_rounded,
+              ),
+              KitSegmentOption<DockEmptyClickAction>(
+                value: DockEmptyClickAction.overview,
+                label: _t('Overview', '总览'),
+                icon: Icons.dashboard_outlined,
+              ),
+            ],
+            onChanged: (v) => _controller.setEmptyDoubleClickAction(v),
+          ),
+          KitSettingsSegmentedRow<DockEmptyScrollAction>(
+            label: _t('Scrolling empty Dock space', '在程序坞空白处滚轮'),
+            expanded: true,
+            value: settings.emptyScrollAction,
+            options: <KitSegmentOption<DockEmptyScrollAction>>[
+              KitSegmentOption<DockEmptyScrollAction>(
+                value: DockEmptyScrollAction.none,
+                label: _t('Follow Dock setting', '跟随程序坞设置'),
+                icon: Icons.block,
+              ),
+              KitSegmentOption<DockEmptyScrollAction>(
+                value: DockEmptyScrollAction.switchWorkspace,
+                label: _t('Switch workspace', '切换工作区'),
+                icon: Icons.swap_vert,
+              ),
+              KitSegmentOption<DockEmptyScrollAction>(
+                value: DockEmptyScrollAction.volume,
+                label: _t('Adjust volume', '调节音量'),
+                icon: Icons.volume_up_outlined,
+              ),
+            ],
+            onChanged: (v) => _controller.setEmptyScrollAction(v),
+          ),
+          KitSettingsSegmentedRow<DockHotkeyAction>(
+            label: _t('Shortcut 1–9 action', '快捷键 1–9 行为'),
+            expanded: true,
+            value: settings.hotkeyAction,
+            options: <KitSegmentOption<DockHotkeyAction>>[
+              KitSegmentOption<DockHotkeyAction>(
+                value: DockHotkeyAction.activate,
+                label: _t('Activate', '激活/切换'),
+                icon: Icons.touch_app_outlined,
+              ),
+              KitSegmentOption<DockHotkeyAction>(
+                value: DockHotkeyAction.previews,
+                label: _t('Previews', '窗口预览'),
+                icon: Icons.view_carousel_outlined,
+              ),
+              KitSegmentOption<DockHotkeyAction>(
+                value: DockHotkeyAction.newWindow,
+                label: _t('New window', '新窗口'),
+                icon: Icons.open_in_new,
+              ),
+            ],
+            onChanged: (v) => _controller.setHotkeyAction(v),
+          ),
+          KitSettingsSegmentedRow<DockScrollAction>(
+            label: _t('Scrolling over the Dock', '在程序坞上滚动滚轮'),
+            expanded: true,
+            value: settings.scrollAction,
+            options: <KitSegmentOption<DockScrollAction>>[
+              KitSegmentOption<DockScrollAction>(
+                value: DockScrollAction.nothing,
+                label: _t('Do nothing', '不操作'),
+                icon: Icons.block,
+              ),
+              KitSegmentOption<DockScrollAction>(
+                value: DockScrollAction.cycleWindows,
+                label: _t('Cycle windows', '切换窗口'),
+                icon: Icons.swap_vert,
+              ),
+              KitSegmentOption<DockScrollAction>(
+                value: DockScrollAction.switchWorkspace,
+                label: _t('Switch workspace', '切换工作区'),
+                icon: Icons.space_dashboard_outlined,
+              ),
+              KitSegmentOption<DockScrollAction>(
+                value: DockScrollAction.volume,
+                label: _t('Volume', '调节音量'),
+                icon: Icons.volume_up_outlined,
+              ),
+            ],
+            onChanged: (v) => _controller.setScrollAction(v),
+          ),
+          KitSettingsToggle(
+            label: _t('Reverse scroll direction', '反向滚动'),
+            note: settings.scrollAction != DockScrollAction.nothing
+                ? null
+                : _t(
+                    'Choose a scroll action above first.',
+                    '请先在上方启用滚轮操作。',
+                  ),
+            enabled: settings.scrollAction != DockScrollAction.nothing,
+            value: settings.scrollReversed,
+            onChanged: (v) => _controller.setScrollReversed(reversed: v),
+          ),
+          KitSettingsToggle(
+            label: _t(
+              'Wrap around at the last workspace',
+              '滚到尽头时循环到另一端',
+            ),
+            note: settings.scrollAction == DockScrollAction.switchWorkspace
+                ? null
+                : _t(
+                    'Only applies when scrolling switches workspaces.',
+                    '仅在滚轮设为「切换工作区」时生效。',
+                  ),
+            enabled: settings.scrollAction == DockScrollAction.switchWorkspace,
+            value: settings.scrollWraps,
+            onChanged: (v) => _controller.setScrollWraps(wraps: v),
+          ),
+        ],
       ),
-    );
+      KitSettingsSection(
+        title: _t('Window Previews & Menus', '窗口预览与菜单'),
+        children: <Widget>[
+          KitSettingsSegmentedRow<DockPreviewStyle>(
+            label: _t('Preview layout', '预览样式'),
+            value: settings.previewStyle,
+            options: <KitSegmentOption<DockPreviewStyle>>[
+              KitSegmentOption<DockPreviewStyle>(
+                value: DockPreviewStyle.cards,
+                label: _t('Card row', '横排卡片'),
+              ),
+              KitSegmentOption<DockPreviewStyle>(
+                value: DockPreviewStyle.stack,
+                label: _t('Stacked list', '竖排列表'),
+              ),
+            ],
+            onChanged: (v) => _controller.setPreviewStyle(v),
+          ),
+          KitSettingsPair(
+            first: KitSettingsSlider(
+              label: _t('Delay before previews', '停留多久后弹出预览'),
+              value: settings.previewDelayMs.toDouble(),
+              min: 0,
+              max: DockSettings.maxPreviewDelayMs.toDouble(),
+              step: DockSettings.previewDelayStepMs.toDouble(),
+              text: (v) => _delayText(v.round()),
+              onChanged: (v) => _controller.setPreviewDelayMs(v.round()),
+            ),
+            second: KitSettingsSlider(
+              label: _t('Tooltip label delay', '图标名称提示延迟'),
+              value: settings.labelDwellMs.toDouble(),
+              min: DockSettings.minLabelDwellMs.toDouble(),
+              max: DockSettings.maxLabelDwellMs.toDouble(),
+              step: DockSettings.labelDwellStepMs.toDouble(),
+              text: (v) => _delayText(v.round()),
+              onReset: settings.labelDwellMs != DockSettings.defaultLabelDwellMs
+                  ? () => _controller.setLabelDwellMs(
+                      DockSettings.defaultLabelDwellMs,
+                    )
+                  : null,
+              onChanged: (v) => _controller.setLabelDwellMs(v.round()),
+            ),
+          ),
+          KitSettingsPair(
+            first: KitSettingsSlider(
+              label: _t('Preview hover focus delay', '预览悬停切换延迟'),
+              value: settings.previewHoverDelayMs.toDouble(),
+              min: DockSettings.minPreviewHoverDelayMs.toDouble(),
+              max: DockSettings.maxPreviewHoverDelayMs.toDouble(),
+              step: DockSettings.previewHoverDelayStepMs.toDouble(),
+              text: (v) => _delayText(v.round()),
+              onReset:
+                  settings.previewHoverDelayMs !=
+                      DockSettings.defaultPreviewHoverDelayMs
+                  ? () => _controller.setPreviewHoverDelayMs(
+                      DockSettings.defaultPreviewHoverDelayMs,
+                    )
+                  : null,
+              onChanged: (v) => _controller.setPreviewHoverDelayMs(v.round()),
+            ),
+            second: KitSettingsSlider(
+              label: _t('Preview thumbnail width', '预览缩略图宽度'),
+              value: settings.previewThumbSize,
+              min: DockSettings.minPreviewThumbSize,
+              max: DockSettings.maxPreviewThumbSize,
+              step: DockSettings.previewThumbSizeStep,
+              text: (v) => '${v.round()} px',
+              onReset:
+                  settings.previewThumbSize !=
+                      DockSettings.defaultPreviewThumbSize
+                  ? () => _controller.setPreviewThumbSize(
+                      DockSettings.defaultPreviewThumbSize,
+                    )
+                  : null,
+              onChanged: (v) => _controller.setPreviewThumbSize(v),
+            ),
+          ),
+          KitSettingsRow(
+            label: _t('Max cards per preview row', '每行最大预览卡片数'),
+            note: settings.previewStyle == DockPreviewStyle.cards
+                ? null
+                : _t('Applies to Card row preview layout.', '仅在「横排卡片」预览样式下生效。'),
+            enabled: settings.previewStyle == DockPreviewStyle.cards,
+            trailing: KitSettingsStepper(
+              value: settings.previewMaxColumns,
+              min: DockSettings.minPreviewMaxColumns,
+              max: DockSettings.maxPreviewMaxColumns,
+              onChanged: (v) => _controller.setPreviewMaxColumns(v),
+            ),
+          ),
+          KitSettingsToggle(
+            label: _t('Show close button on previews', '在窗口预览上显示关闭按钮'),
+            value: settings.previewShowCloseButton,
+            onChanged: (v) => _controller.setPreviewShowCloseButton(show: v),
+          ),
+          KitSettingsSegmentedRow<DockPreviewHover>(
+            label: _t('Resting on a preview', '指针停在预览上'),
+            value: settings.previewHover,
+            options: <KitSegmentOption<DockPreviewHover>>[
+              KitSegmentOption<DockPreviewHover>(
+                value: DockPreviewHover.highlight,
+                label: _t('Highlight', '突出显示'),
+              ),
+              KitSegmentOption<DockPreviewHover>(
+                value: DockPreviewHover.focus,
+                label: _t('Switch', '切换窗口'),
+              ),
+              KitSegmentOption<DockPreviewHover>(
+                value: DockPreviewHover.nothing,
+                label: _t('Nothing', '不操作'),
+              ),
+            ],
+            onChanged: (v) => _controller.setPreviewHover(v),
+          ),
+          KitSettingsToggle(
+            label: _t(
+              'Middle-click a preview to close window',
+              '中键点击预览关闭窗口',
+            ),
+            value: settings.previewMiddleClose,
+            onChanged: (v) => _controller.setPreviewMiddleClose(close: v),
+          ),
+          KitSettingsToggle(
+            label: _t(
+              'Show minimized window thumbnails',
+              '末端显示最小化窗口缩略图',
+            ),
+            note: _t(
+              'Keep live thumbnails of minimized windows at the trailing end.',
+              '像 macOS 一样在程序坞末端显示已最小化窗口的实时缩略图。',
+            ),
+            value: settings.showMinimizedWindows,
+            onChanged: (v) => _controller.setShowMinimizedWindows(show: v),
+          ),
+          KitSettingsToggle(
+            label: _t(
+              'List application actions in the menu',
+              '右键菜单中显示应用快捷操作',
+            ),
+            value: settings.showDesktopActions,
+            onChanged: (v) => _controller.setShowDesktopActions(show: v),
+          ),
+        ],
+      ),
+      KitSettingsSection(
+        title: _t('Touch & Tablet', '触控与平板交互'),
+        note: _t(
+          'Tune edge swipes, touch scrubbing, long-press behavior and finger hit targets.',
+          '自定义边缘滑动呼出、指尖滑过放大、长按菜单与小按钮触控热区。',
+        ),
+        children: <Widget>[
+          KitSettingsToggle(
+            label: _t(
+              'Swipe from screen edge to reveal or hide Dock',
+              '从屏幕边缘内滑呼出 / 外滑收起程序坞',
+            ),
+            value: settings.touchEdgeSwipeReveal,
+            onChanged: (v) => _controller.setTouchEdgeSwipeReveal(reveal: v),
+          ),
+          KitSettingsSlider(
+            label: _t('Edge swipe distance', '边缘滑动触发距离'),
+            value: settings.touchEdgeSwipeThreshold,
+            min: DockSettings.minTouchEdgeSwipeThreshold,
+            max: DockSettings.maxTouchEdgeSwipeThreshold,
+            step: DockSettings.touchEdgeSwipeThresholdStep,
+            enabled: settings.touchEdgeSwipeReveal,
+            text: (v) => '${v.round()} px',
+            onReset:
+                settings.touchEdgeSwipeThreshold !=
+                    DockSettings.defaultTouchEdgeSwipeThreshold
+                ? () => _controller.setTouchEdgeSwipeThreshold(
+                    DockSettings.defaultTouchEdgeSwipeThreshold,
+                  )
+                : null,
+            onChanged: (v) => _controller.setTouchEdgeSwipeThreshold(v),
+          ),
+          KitSettingsToggle(
+            label: _t(
+              'Magnify & clear label while scrubbing with finger',
+              '指尖划过时放大并上移名称提示',
+            ),
+            value: settings.touchMagnify,
+            onChanged: (v) => _controller.setTouchMagnify(magnify: v),
+          ),
+          KitSettingsSlider(
+            label: _t('Touch long-press delay', '长按触发时间'),
+            value: settings.touchLongPressMs.toDouble(),
+            min: DockSettings.minTouchLongPressMs.toDouble(),
+            max: DockSettings.maxTouchLongPressMs.toDouble(),
+            step: DockSettings.touchLongPressStepMs.toDouble(),
+            text: (v) => _delayText(v.round()),
+            onReset:
+                settings.touchLongPressMs != DockSettings.defaultTouchLongPressMs
+                ? () => _controller.setTouchLongPressMs(
+                    DockSettings.defaultTouchLongPressMs,
+                  )
+                : null,
+            onChanged: (v) => _controller.setTouchLongPressMs(v.round()),
+          ),
+          KitSettingsSegmentedRow<DockTouchLongPressAction>(
+            label: _t('Touch long-press action', '长按应用图标行为'),
+            expanded: true,
+            value: settings.touchLongPressAction,
+            options: <KitSegmentOption<DockTouchLongPressAction>>[
+              KitSegmentOption<DockTouchLongPressAction>(
+                value: DockTouchLongPressAction.menuAndDrag,
+                label: _t('Menu & Drag', '菜单与拖动'),
+              ),
+              KitSegmentOption<DockTouchLongPressAction>(
+                value: DockTouchLongPressAction.dragOnly,
+                label: _t('Drag only', '仅拖动'),
+              ),
+              KitSegmentOption<DockTouchLongPressAction>(
+                value: DockTouchLongPressAction.menuOnly,
+                label: _t('Menu only', '仅菜单'),
+              ),
+              KitSegmentOption<DockTouchLongPressAction>(
+                value: DockTouchLongPressAction.previews,
+                label: _t('Previews', '窗口预览'),
+              ),
+            ],
+            onChanged: (v) => _controller.setTouchLongPressAction(v),
+          ),
+          KitSettingsSegmentedRow<DockTouchSwipeAction>(
+            label: _t('Swipe inward on app icon', '从应用图标向屏幕内滑动'),
+            expanded: true,
+            value: settings.touchSwipeInwardAction,
+            options: <KitSegmentOption<DockTouchSwipeAction>>[
+              KitSegmentOption<DockTouchSwipeAction>(
+                value: DockTouchSwipeAction.previews,
+                label: _t('Previews', '窗口预览'),
+              ),
+              KitSegmentOption<DockTouchSwipeAction>(
+                value: DockTouchSwipeAction.newWindow,
+                label: _t('New window', '新窗口'),
+              ),
+              KitSegmentOption<DockTouchSwipeAction>(
+                value: DockTouchSwipeAction.menu,
+                label: _t('Menu', '菜单'),
+              ),
+              KitSegmentOption<DockTouchSwipeAction>(
+                value: DockTouchSwipeAction.none,
+                label: _t('Off', '关闭'),
+              ),
+            ],
+            onChanged: (v) => _controller.setTouchSwipeInwardAction(v),
+          ),
+          KitSettingsSlider(
+            label: _t('Touch target padding', '小按钮触控热区扩展'),
+            note: _t(
+              'Expands touch hit targets on preview close buttons and the resize divider.',
+              '扩大预览关闭按钮与尺寸分隔线的触控点击范围。',
+            ),
+            value: settings.touchHitSlop,
+            min: DockSettings.minTouchHitSlop,
+            max: DockSettings.maxTouchHitSlop,
+            step: DockSettings.touchHitSlopStep,
+            text: (v) => '${v.round()} px',
+            onReset: settings.touchHitSlop != DockSettings.defaultTouchHitSlop
+                ? () => _controller.setTouchHitSlop(
+                    DockSettings.defaultTouchHitSlop,
+                  )
+                : null,
+            onChanged: (v) => _controller.setTouchHitSlop(v),
+          ),
+        ],
+      ),
+    ];
   }
 
-  String _delayText(int ms) =>
-      ms == 0 ? (_zh ? '立即' : 'At once') : (_zh ? '$ms 毫秒' : '$ms ms');
+  List<KitSegmentOption<DockModifierClickAction>> _modifierClickOptions() =>
+      <KitSegmentOption<DockModifierClickAction>>[
+        KitSegmentOption<DockModifierClickAction>(
+          value: DockModifierClickAction.newWindow,
+          label: _t('New window', '新窗口'),
+        ),
+        KitSegmentOption<DockModifierClickAction>(
+          value: DockModifierClickAction.minimize,
+          label: _t('Minimize', '最小化'),
+        ),
+        KitSegmentOption<DockModifierClickAction>(
+          value: DockModifierClickAction.close,
+          label: _t('Close', '关闭'),
+        ),
+        KitSegmentOption<DockModifierClickAction>(
+          value: DockModifierClickAction.previews,
+          label: _t('Previews', '预览'),
+        ),
+        KitSegmentOption<DockModifierClickAction>(
+          value: DockModifierClickAction.none,
+          label: _t('Normal', '常规'),
+        ),
+      ];
 
-  /// The settings, one page per category. A narrow sheet stacks the pages
-  /// into the single column it had before.
-  List<({String title, IconData icon, List<Widget> sections})> _pages(
-    DockSettings settings,
-  ) {
-    final hides = settings.visibility != DockVisibilityMode.always;
-    const gap = SizedBox(height: 22);
+  List<Widget> _stylePage(BuildContext context, DockSettings settings) {
+    final theme = context.shellTheme;
+    final activeStyle = KitStyle.of(context);
     final look = dockLookNow(settings);
     final fit = dockMetricsNow(settings, look.shape);
-    final followLabel = _zh ? '跟随外观' : 'Follow the look';
+    final effectiveIconMode = dockIconModeNow(settings);
     final floating = look.shape == DockShape.floating;
     final radiusLive = floating || look.defloatOnTouch;
-    String px(double value) => '${value.round()}';
-    String percent(double value) => '${(value * 100).round()}%';
-    return [
-      (
-        title: _zh ? '显示与隐藏' : 'Visibility',
-        icon: Icons.visibility_outlined,
-        sections: [
-          _SettingsSection(
-            title: _zh ? '显示方式' : 'Visibility',
-            footer: _zh
-                ? '智能隐藏只在窗口挡住 Dock 时收起；自动隐藏则一直收起，指针碰到屏幕边缘才出现。'
-                : 'Smart hide retracts only when a window reaches the '
-                      'dock; auto-hide stays away until the pointer '
-                      'touches the screen edge.',
-            children: [
-              _SegmentedField<DockVisibilityMode>(
-                value: settings.visibility,
-                options: [
-                  (
-                    DockVisibilityMode.smart,
-                    _zh ? '智能隐藏' : 'Smart hide',
-                    Icons.visibility_off_outlined,
-                  ),
-                  (
-                    DockVisibilityMode.always,
-                    _zh ? '始终显示' : 'Always show',
-                    Icons.visibility_outlined,
-                  ),
-                  (
-                    DockVisibilityMode.persistent,
-                    _zh ? '自动隐藏' : 'Auto-hide',
-                    Icons.vertical_align_bottom,
-                  ),
-                ],
-                onChanged: (value) => _controller.setVisibility(value),
-              ),
-              _SegmentedField<DockHideScope>(
-                label: _zh ? '哪些窗口会让 Dock 收起' : 'Windows that hide the dock',
-                value: settings.hideScope,
-                options: [
-                  (
-                    DockHideScope.all,
-                    _zh ? '所有窗口' : 'Any window',
-                    Icons.select_all,
-                  ),
-                  (
-                    DockHideScope.active,
-                    _zh ? '当前窗口' : 'Focused window',
-                    Icons.filter_center_focus,
-                  ),
-                  (
-                    DockHideScope.maximized,
-                    _zh ? '最大化窗口' : 'Maximized',
-                    Icons.crop_square,
-                  ),
-                ],
-                onChanged: (value) => _controller.setHideScope(value),
-              ),
-              _SliderRow(
-                label: _zh ? '出现前等待' : 'Delay before showing',
-                note: hides
-                    ? null
-                    : (_zh
-                          ? '选择「智能隐藏」或「自动隐藏」后可调节。'
-                          : 'Available under Smart hide or Auto-hide.'),
-                value: settings.revealDelayMs.toDouble(),
-                min: 0,
-                max: DockSettings.maxRevealDelayMs.toDouble(),
-                divisions:
-                    DockSettings.maxRevealDelayMs ~/ DockSettings.delayStepMs,
-                display: _delayText(settings.revealDelayMs),
-                describe: (value) => _delayText(value.round()),
-                enabled: hides,
-                onChanged: (value) =>
-                    _controller.setRevealDelayMs(value.round()),
-              ),
-              _SliderRow(
-                label: _zh ? '收起前等待' : 'Delay before hiding',
-                note: hides
-                    ? null
-                    : (_zh
-                          ? '选择「智能隐藏」或「自动隐藏」后可调节。'
-                          : 'Available under Smart hide or Auto-hide.'),
-                value: settings.hideDelayMs.toDouble(),
-                min: 0,
-                max: DockSettings.maxHideDelayMs.toDouble(),
-                divisions:
-                    DockSettings.maxHideDelayMs ~/ DockSettings.delayStepMs,
-                display: _delayText(settings.hideDelayMs),
-                describe: (value) => _delayText(value.round()),
-                enabled: hides,
-                onChanged: (value) => _controller.setHideDelayMs(value.round()),
-              ),
-              _ToggleRow(
-                label: _zh ? '收起时显示提示条' : 'Show a handle while hidden',
-                note: hides
-                    ? null
-                    : (_zh
-                          ? '仅在 Dock 自动或智能隐藏时显示边缘提示条。'
-                          : 'Only applies while Smart hide or Auto-hide is active.'),
-                enabled: hides,
-                value: settings.revealIndicator,
-                onChanged: (value) =>
-                    _controller.setRevealIndicator(show: value),
-              ),
-            ],
-          ),
-          gap,
-          _SettingsSection(
-            title: _zh ? '置于屏幕上的位置' : 'Position on screen',
-            footer: _zh
-                ? '顶栏或其他面板占用同一条边时，Dock 会让到它的内侧。'
-                : 'When a bar holds the same edge, the dock sits inside '
-                      'it.',
-            children: [
-              _SegmentedField<DockPosition>(
-                value: settings.position,
-                options: [
-                  (
-                    DockPosition.left,
-                    _zh ? '左边' : 'Left',
-                    Icons.align_horizontal_left,
-                  ),
-                  (
-                    DockPosition.bottom,
-                    _zh ? '底部' : 'Bottom',
-                    Icons.vertical_align_bottom,
-                  ),
-                  (
-                    DockPosition.top,
-                    _zh ? '顶部' : 'Top',
-                    Icons.vertical_align_top,
-                  ),
-                  (
-                    DockPosition.right,
-                    _zh ? '右边' : 'Right',
-                    Icons.align_horizontal_right,
-                  ),
-                ],
-                onChanged: (value) => _controller.setPosition(value),
-              ),
-              _ToggleRow(
-                label: _zh
-                    ? '避开同一边上的顶栏'
-                    : 'Keep clear of a bar on the same edge',
-                value: settings.avoidReservedEdge,
-                onChanged: (value) =>
-                    _controller.setAvoidReservedEdge(avoid: value),
-              ),
-              _ToggleRow(
-                label: _zh ? '在所有显示器上显示' : 'Show on all monitors',
-                note: _zh
-                    ? '关闭时仅在主显示器显示程序坞。'
-                    : 'When off, the dock stays on the primary monitor.',
-                value: settings.allMonitors,
-                onChanged: (value) => _controller.setAllMonitors(all: value),
-              ),
-              _ToggleRow(
-                label: _zh
-                    ? '右侧显示最小化窗口缩略图'
-                    : 'Show minimized window thumbnails',
-                note: _zh
-                    ? '像 macOS 一样在程序坞末端显示已最小化窗口的实时缩略图。'
-                    : 'Keep live thumbnails of minimized windows at the trailing end.',
-                value: settings.showMinimizedWindows,
-                onChanged: (value) =>
-                    _controller.setShowMinimizedWindows(show: value),
-              ),
-            ],
+    final followLabel = kitTr(context, 'Follow Look');
+
+    String px(double v) => '${v.round()} px';
+    String percent(double v) => '${(v * 100).round()}%';
+
+    Widget lookSlider({
+      required String label,
+      required String keyName,
+      required double value,
+      required double min,
+      required double max,
+      required double step,
+      required String Function(double v) text,
+      String? note,
+      bool enabled = true,
+    }) {
+      final overridden =
+          settings.look.containsKey(keyName) ||
+          (settings.lookByStyle[activeStyle.id]?.containsKey(keyName) ?? false);
+      return KitSettingsSlider(
+        label: label,
+        note: note,
+        value: value,
+        min: min,
+        max: max,
+        step: step,
+        text: text,
+        enabled: enabled,
+        commitOnRelease: false,
+        resetLabel: followLabel,
+        onReset: overridden ? () => _controller.setLook(keyName, null) : null,
+        onChanged: (next) => _controller.setLook(keyName, next),
+      );
+    }
+
+    return <Widget>[
+      KitSettingsSection(
+        title: _t('Shell Look', '外壳外观'),
+        children: <Widget>[
+          KitSettingsActionRow(
+            icon: Icons.auto_awesome_outlined,
+            label: _t('Active look', '当前外壳外观'),
+            note: _t(
+              'Dock colours, corners and blur follow the shared Shell Look unless overridden below.',
+              '程序坞的配色、圆角与模糊默认跟随外壳外观，下方仅需按需微调。',
+            ),
+            trailingText: activeStyle.custom
+                ? activeStyle.label
+                : kitTr(context, activeStyle.label),
+            onTap: () => openKitSettingsPage('bar.appearance'),
           ),
         ],
       ),
-      (
-        title: _zh ? '点击与滚轮' : 'Clicks and wheel',
-        icon: Icons.mouse_outlined,
-        sections: [
-          _SettingsSection(
-            title: _zh ? '点击' : 'Clicks',
-            footer: _zh
-                ? '没有窗口的应用，左键和中键都会启动它。'
-                : 'An application with no window starts on either '
-                      'button.',
-            children: [
-              _SegmentedField<DockClickAction>(
-                label: _zh ? '点击已打开的应用' : 'Clicking an open application',
-                value: settings.clickAction,
-                options: [
-                  (
-                    DockClickAction.minimize,
-                    _zh ? '最小化' : 'Minimize',
-                    Icons.vertical_align_bottom,
-                  ),
-                  (
-                    DockClickAction.cycle,
-                    _zh ? '切换窗口' : 'Cycle windows',
-                    Icons.swap_horiz,
-                  ),
-                  (
-                    DockClickAction.previews,
-                    _zh ? '窗口预览' : 'Previews',
-                    Icons.view_carousel_outlined,
-                  ),
-                  (
-                    DockClickAction.raise,
-                    _zh ? '仅前置' : 'Raise only',
-                    Icons.flip_to_front,
-                  ),
-                ],
-                onChanged: (value) => _controller.setClickAction(value),
+      KitSettingsSection(
+        title: _t('Shape & Backplate', '底板形状与材质'),
+        resetLabel: followLabel,
+        onReset: () => _controller.resetLook(),
+        note: _t(
+          'Unmodified sliders follow the active look. Blur is visible while Denial system transparency is on.',
+          '未改动的项自动跟随当前外壳外观；模糊效果仅在系统开启透明效果时可见。',
+        ),
+        children: <Widget>[
+          KitSettingsSegmentedRow<DockShape>(
+            label: _t('Shape', '底板形状'),
+            expanded: true,
+            value: look.shape,
+            options: <KitSegmentOption<DockShape>>[
+              KitSegmentOption<DockShape>(
+                value: DockShape.floating,
+                label: _t('Floating', '悬浮胶囊'),
+                icon: Icons.crop_7_5,
               ),
-              _SegmentedField<DockMiddleClickAction>(
-                label: _zh
-                    ? '中键点击已打开的应用'
-                    : 'Middle-clicking an open application',
-                value: settings.middleClickAction,
-                options: [
-                  (
-                    DockMiddleClickAction.newWindow,
-                    _zh ? '新窗口' : 'New window',
-                    Icons.open_in_new,
-                  ),
-                  (
-                    DockMiddleClickAction.close,
-                    _zh ? '关闭窗口' : 'Close',
-                    Icons.close,
-                  ),
-                  (
-                    DockMiddleClickAction.minimize,
-                    _zh ? '最小化' : 'Minimize',
-                    Icons.vertical_align_bottom,
-                  ),
-                  (
-                    DockMiddleClickAction.nothing,
-                    _zh ? '不操作' : 'Nothing',
-                    Icons.block,
-                  ),
-                ],
-                onChanged: (value) => _controller.setMiddleClickAction(value),
+              KitSegmentOption<DockShape>(
+                value: DockShape.bar,
+                label: _t('Edge bar', '贴边通栏'),
+                icon: Icons.horizontal_rule,
               ),
             ],
+            onChanged: (v) => _controller.setLook(DockLook.shapeKey, v.name),
           ),
-          gap,
-          _SettingsSection(
-            title: _zh ? '滚轮' : 'Wheel',
-            children: [
-              _SegmentedField<DockScrollAction>(
-                label: _zh ? '在 Dock 上滚动滚轮' : 'Scrolling over the dock',
-                value: settings.scrollAction,
-                options: [
-                  (
-                    DockScrollAction.nothing,
-                    _zh ? '不操作' : 'Do nothing',
-                    Icons.block,
-                  ),
-                  (
-                    DockScrollAction.cycleWindows,
-                    _zh ? '切换窗口' : 'Cycle windows',
-                    Icons.swap_vert,
-                  ),
-                  (
-                    DockScrollAction.switchWorkspace,
-                    _zh ? '切换工作区' : 'Switch workspace',
-                    Icons.space_dashboard_outlined,
-                  ),
-                ],
-                onChanged: (value) => _controller.setScrollAction(value),
-              ),
-              _ToggleRow(
-                label: _zh ? '反向滚动' : 'Reverse scroll direction',
-                note: settings.scrollAction != DockScrollAction.nothing
-                    ? null
-                    : (_zh
-                          ? '请先在上方启用滚轮操作。'
-                          : 'Choose a scroll action above first.'),
-                value: settings.scrollReversed,
-                enabled: settings.scrollAction != DockScrollAction.nothing,
-                onChanged: (value) =>
-                    _controller.setScrollReversed(reversed: value),
-              ),
-              _ToggleRow(
-                label: _zh
-                    ? '滚到尽头时循环到另一端'
-                    : 'Wrap around at the last workspace',
-                note: settings.scrollAction == DockScrollAction.switchWorkspace
-                    ? null
-                    : (_zh
-                          ? '仅在滚轮设为「切换工作区」时生效。'
-                          : 'Only applies when scrolling switches workspaces.'),
-                value: settings.scrollWraps,
-                enabled:
-                    settings.scrollAction == DockScrollAction.switchWorkspace,
-                onChanged: (value) => _controller.setScrollWraps(wraps: value),
-              ),
-            ],
+          KitSettingsToggle(
+            label: _t('Snap flush when a window touches', '触窗贴边变形'),
+            note: _t(
+              'Floats with rounded corners on the desktop and flattens into an edge bar when a window touches it.',
+              '桌面空闲时以悬浮圆角显示，有窗口贴近边缘时自动平铺贴边。',
+            ),
+            value: look.defloatOnTouch,
+            onChanged: (v) =>
+                _controller.setLook(DockLook.defloatOnTouchKey, v),
           ),
-          gap,
-          _SettingsSection(
-            title: _zh ? '快捷键' : 'Shortcuts',
-            children: [
-              _NoteRow(
-                text: _zh
-                    ? '系统设置的快捷键里有「激活 Dock 第 1–9 个应用」，绑定后相当于点击对应图标。'
-                    : 'System shortcuts list "Activate Dock application '
-                          '1–9"; a bound one acts as a click on that icon.',
-              ),
-            ],
+          KitSettingsToggle(
+            label: _t(
+              'Show window titles on an edge bar',
+              '通栏上显示窗口标题',
+            ),
+            note: look.shape == DockShape.bar
+                ? null
+                : _t(
+                    'Switch Shape to Edge bar first.',
+                    '将底板形状切换为「贴边通栏」后可用。',
+                  ),
+            enabled: look.shape == DockShape.bar,
+            value: fit.taskTitles,
+            onChanged: (v) =>
+                _controller.setLook(DockMetrics.taskTitlesKey, v),
           ),
-        ],
-      ),
-      (
-        title: _zh ? '外观' : 'Appearance',
-        icon: Icons.palette_outlined,
-        sections: [
-          _SettingsSection(
-            title: _zh ? '风格' : 'Style',
-            footer: _zh
-                ? '与顶栏共用同一套外壳外观（支持全部内置与自定义外观）。'
-                : 'Shared with the top bar — all built-in and custom looks are available here.',
-            children: [
-              _LookGrid(
-                selected: kitStyle.value,
-                looks: <KitStyle>[...KitStyle.builtins, ...KitStyle.user],
-                onChanged: kitStyle.choose,
-              ),
-            ],
+          KitSettingsPair(
+            first: lookSlider(
+              label: _t('Blur', '模糊强度'),
+              keyName: DockLook.blurKey,
+              value: look.blur,
+              min: DockLook.minBlur,
+              max: DockLook.maxBlur,
+              step: DockLook.blurStep,
+              text: percent,
+            ),
+            second: lookSlider(
+              label: _t('Opacity', '不透明度'),
+              keyName: DockLook.opacityKey,
+              value: look.opacity ?? theme.effectivePanelOpacity,
+              min: DockLook.minOpacity,
+              max: DockLook.maxOpacity,
+              step: DockLook.opacityStep,
+              text: (v) =>
+                  look.opacity == null ? _t('System', '跟随系统') : percent(v),
+            ),
           ),
-          gap,
-          _SettingsSection(
-            title: _zh ? '大小' : 'Size',
-            children: [
-              _SliderRow(
-                label: _zh ? '大小' : 'Size',
-                value: fit.iconSize,
-                min: DockSettings.minIconSize,
-                max: DockSettings.maxIconSize,
-                divisions:
-                    ((DockSettings.maxIconSize - DockSettings.minIconSize) /
-                            DockSettings.iconSizeStep)
-                        .round(),
-                display: '${fit.iconSize.round()}',
-                describe: (value) => '${value.round()}',
-                onChanged: (value) => _controller.setIconSize(value),
-                resetLabel: followLabel,
-                onReset: settings.chosen.contains(DockMetrics.iconSizeKey)
-                    ? () => _controller.followLook(const [
-                        DockMetrics.iconSizeKey,
-                      ])
-                    : null,
-                reserveReset: true,
+          KitSettingsSegmentedRow<DockTint>(
+            label: _t('Tint', '底板着色'),
+            value: look.tint,
+            options: <KitSegmentOption<DockTint>>[
+              KitSegmentOption<DockTint>(
+                value: DockTint.theme,
+                label: _t('Theme', '跟随主题'),
               ),
-              _SegmentedField<int>(
-                label: _zh ? '悬停反馈' : 'Under the pointer',
-                value: fit.magnify
-                    ? 0
-                    : fit.highlight
-                    ? 1
-                    : 2,
-                options: [
-                  (0, _zh ? '放大' : 'Magnify', Icons.zoom_in),
-                  (1, _zh ? '高亮' : 'Highlight', Icons.highlight_alt),
-                  (2, _zh ? '无' : 'None', Icons.block),
-                ],
-                onChanged: (value) => _controller.setHoverFeedback(
-                  magnify: value == 0,
-                  highlight: value == 1,
-                ),
+              KitSegmentOption<DockTint>(
+                value: DockTint.accent,
+                label: _t('Accent', '壁纸强调色'),
               ),
-              if (look.shape == DockShape.bar)
-                _NoteRow(
-                  text: _zh
-                      ? '贴边通栏不放大图标，指针下的格子改为高亮。换回悬浮圆角后这里的选择生效。'
-                      : 'An edge bar never magnifies: the cell under the '
-                            'pointer lights up instead. This choice applies '
-                            'again on a floating dock.',
-                ),
-              _SliderRow(
-                label: _zh ? '放大程度' : 'Magnification amount',
-                note: fit.magnify
-                    ? null
-                    : (_zh
-                          ? '请先在上方将悬停反馈设为「放大」（贴边通栏不支持放大）。'
-                          : 'Set hover feedback to Magnify on a floating dock first.'),
-                value: fit.magnifyAmount,
-                min: DockSettings.minMagnificationAmount,
-                max: DockSettings.maxMagnificationAmount,
-                divisions:
-                    ((DockSettings.maxMagnificationAmount -
-                                DockSettings.minMagnificationAmount) /
-                            DockSettings.magnificationAmountStep)
-                        .round(),
-                display: fit.magnifyAmount == 0
-                    ? (_zh ? '关闭' : 'Off')
-                    : '${(fit.magnifyAmount * 100).round()}%',
-                describe: (value) => value == 0
-                    ? (_zh ? '关闭' : 'Off')
-                    : '${(value * 100).round()}%',
-                enabled: fit.magnify,
-                onChanged: (value) => _controller.setMagnificationAmount(value),
-                resetLabel: followLabel,
-                onReset: settings.chosen.contains(DockMetrics.magnifyAmountKey)
-                    ? () => _controller.followLook(const [
-                        DockMetrics.magnifyAmountKey,
-                      ])
-                    : null,
-                reserveReset: true,
-              ),
-              _lookSlider(
-                settings,
-                label: _zh ? '放大范围' : 'Magnification reach',
-                note: fit.magnify
-                    ? null
-                    : (_zh
-                          ? '开启图标放大后可调整波及范围。'
-                          : 'Available while magnification is enabled.'),
-                keyName: DockLook.magnifyRangeKey,
-                value: look.magnifyRange,
-                min: DockLook.minMagnifyRange,
-                max: DockLook.maxMagnifyRange,
-                step: DockLook.magnifyRangeStep,
-                text: px,
-                enabled: fit.magnify,
-              ),
-              _ActionRow(
-                icon: Icons.style_outlined,
-                label: _zh
-                    ? '大小与悬停反馈跟随外观'
-                    : 'Let size and pointer feedback follow the look',
-                onTap: () => _controller.followLook(const [
-                  DockMetrics.iconSizeKey,
-                  DockMetrics.magnifyKey,
-                  DockMetrics.magnifyAmountKey,
-                  DockMetrics.highlightKey,
-                ]),
+              KitSegmentOption<DockTint>(
+                value: DockTint.custom,
+                label: _t('Custom', '自定深浅'),
               ),
             ],
+            onChanged: (v) => _controller.setLook(DockLook.tintKey, v.name),
           ),
-          gap,
-          _SettingsSection(
-            title: _zh ? '图标' : 'Icons',
-            children: [
-              _SegmentedField<DockAppearance>(
-                label: _zh ? '图标样式' : 'Icon style',
-                value: settings.appearance,
-                options: [
-                  (DockAppearance.macos, 'macOS', Icons.grid_view_rounded),
-                  (
-                    DockAppearance.denial,
-                    'Denial',
-                    Icons.auto_awesome_mosaic_outlined,
+          if (look.tint == DockTint.custom)
+            lookSlider(
+              label: _t('Shade', '自定深浅'),
+              keyName: DockLook.tintShadeKey,
+              value: look.tintShade,
+              min: DockLook.minShade,
+              max: DockLook.maxShade,
+              step: DockLook.shadeStep,
+              text: percent,
+            ),
+          KitSettingsPair(
+            first: KitSettingsSlider(
+              label: _t('Corner radius', '圆角半径'),
+              note: radiusLive
+                  ? null
+                  : _t('Floating or snap-flush only.', '仅悬浮或触窗变形可用。'),
+              value: settings.cornerRadiusOverride ?? look.radius,
+              min: DockSettings.minOverrideRadius,
+              max: DockSettings.maxOverrideRadius,
+              step: DockLook.radiusStep,
+              text: px,
+              enabled: radiusLive,
+              commitOnRelease: false,
+              resetLabel: followLabel,
+              onReset: settings.cornerRadiusOverride != null
+                  ? () => _controller.setCornerRadiusOverride(null)
+                  : null,
+              onChanged: (v) => _controller.setCornerRadiusOverride(v),
+            ),
+            second: lookSlider(
+              label: _t('Shadow', '阴影强度'),
+              keyName: DockLook.shadowKey,
+              value: look.shadow,
+              min: DockLook.minShadow,
+              max: DockLook.maxShadow,
+              step: DockLook.shadowStep,
+              text: (v) => v == 0 ? _t('Off', '关闭') : percent(v),
+            ),
+          ),
+          KitSettingsToggle(
+            label: _t('Border', '底板描边'),
+            value: look.border,
+            onChanged: (v) => _controller.setLook(DockLook.borderKey, v),
+          ),
+          if (look.border)
+            lookSlider(
+              label: _t('Border width', '描边粗细'),
+              keyName: DockLook.borderWidthKey,
+              value: look.borderWidth,
+              min: DockLook.minBorderWidth,
+              max: DockLook.maxBorderWidth,
+              step: DockLook.borderWidthStep,
+              text: (v) => '${v.toStringAsFixed(1)} px',
+            ),
+          KitSettingsPair(
+            first: lookSlider(
+              label: _t('Padding', '底板内边距'),
+              keyName: DockLook.paddingKey,
+              value: look.padding,
+              min: DockLook.minPadding,
+              max: DockLook.maxPadding,
+              step: DockLook.paddingStep,
+              text: px,
+            ),
+            second: lookSlider(
+              label: _t('Icon spacing', '图标间距'),
+              keyName: DockLook.gapKey,
+              value: look.gap,
+              min: DockLook.minGap,
+              max: DockLook.maxGap,
+              step: DockLook.gapStep,
+              text: px,
+            ),
+          ),
+          KitSettingsSlider(
+            label: _t('Distance from the edge', '离屏幕边缘距离'),
+            note: radiusLive
+                ? null
+                : _t(
+                    'Floating shape or snap-flush only.',
+                    '仅悬浮胶囊或触窗贴边变形时生效。',
                   ),
-                ],
-                onChanged: (value) => _controller.setAppearance(value),
-              ),
-              _SegmentedField<DockIconMode>(
-                label: _zh ? '图标' : 'Icons',
-                value: settings.iconMode,
-                options: [
-                  (
-                    DockIconMode.color,
-                    _zh ? '彩色' : 'Colour',
-                    Icons.palette_outlined,
-                  ),
-                  (
-                    DockIconMode.grayscale,
-                    _zh ? '灰度' : 'Greyscale',
-                    Icons.tonality_outlined,
-                  ),
-                  (
-                    DockIconMode.tinted,
-                    _zh ? '着色' : 'Tinted',
-                    Icons.colorize_outlined,
-                  ),
-                ],
-                onChanged: (value) => _controller.setIconMode(value),
-              ),
-              _SliderRow(
-                label: _zh ? '图标强度' : 'Icon strength',
-                note: settings.iconMode != DockIconMode.color
-                    ? null
-                    : (_zh
-                          ? '选择「灰度」或「着色」图标模式后可调节。'
-                          : 'Available in Greyscale or Tinted icon mode.'),
-                value: settings.iconOpacity,
-                min: DockSettings.minIconOpacity,
-                max: 1,
-                divisions:
-                    ((1 - DockSettings.minIconOpacity) /
-                            DockSettings.iconOpacityStep)
-                        .round(),
-                display: '${(settings.iconOpacity * 100).round()}%',
-                describe: (value) => '${(value * 100).round()}%',
-                enabled: settings.iconMode != DockIconMode.color,
-                onChanged: (value) => _controller.setIconOpacity(value),
-              ),
-              _TintRow(
-                label: _zh ? '着色颜色' : 'Tint colour',
-                note: settings.iconMode == DockIconMode.tinted
-                    ? null
-                    : (_zh
-                          ? '选择「着色」图标模式后可选颜色。'
-                          : 'Available in Tinted icon mode.'),
-                accentLabel: _zh ? '强调色' : 'Accent',
-                value: settings.tintColor,
-                accent: context.shellTheme.kitAccent,
-                enabled: settings.iconMode == DockIconMode.tinted,
-                onChanged: (value) => _controller.setTintColor(value),
-              ),
-              _SegmentedField<DockLaunchFeedback>(
-                label: _zh ? '启动时' : 'While an app starts',
-                value: settings.launchFeedback,
-                options: [
-                  (
-                    DockLaunchFeedback.hop,
-                    _zh ? '跳动' : 'Hop',
-                    Icons.vertical_align_top,
-                  ),
-                  (
-                    DockLaunchFeedback.pulse,
-                    _zh ? '呼吸' : 'Pulse',
-                    Icons.blur_on,
-                  ),
-                  (DockLaunchFeedback.none, _zh ? '无' : 'None', Icons.block),
-                ],
-                onChanged: (value) => _controller.setLaunchFeedback(value),
-              ),
-            ],
+            value: settings.floatingMarginOverride ?? look.edgeMargin,
+            min: DockSettings.minOverrideMargin,
+            max: DockSettings.maxOverrideMargin,
+            step: DockLook.edgeMarginStep,
+            text: px,
+            enabled: radiusLive,
+            commitOnRelease: false,
+            resetLabel: followLabel,
+            onReset: settings.floatingMarginOverride != null
+                ? () => _controller.setFloatingMarginOverride(null)
+                : null,
+            onChanged: (v) => _controller.setFloatingMarginOverride(v),
+          ),
+          KitSettingsSlider(
+            label: _t('Base edge inset', '默认边缘留距'),
+            note: _t(
+              'Baseline screen-edge inset when no look-specific margin override is active.',
+              '未设置上方覆盖边距时的默认边缘基准距离。',
+            ),
+            value: settings.baseInset,
+            min: DockSettings.minBaseInset,
+            max: DockSettings.maxBaseInset,
+            step: DockSettings.baseInsetStep,
+            text: px,
+            commitOnRelease: false,
+            onReset: settings.baseInset != DockSettings.defaultBaseInset
+                ? () => _controller.setBaseInset(DockSettings.defaultBaseInset)
+                : null,
+            onChanged: (v) => _controller.setBaseInset(v),
           ),
         ],
       ),
-      (
-        title: _zh ? '底板' : 'Backplate',
-        icon: Icons.rounded_corner,
-        sections: [
-          _SettingsSection(
-            title: _zh ? '材质' : 'Material',
-            footer: _zh
-                ? '未改动的项跟随所选风格的默认值。模糊只在系统开启了透明效果时可见。'
-                : 'Anything left alone follows the chosen style. The blur '
-                      'shows only while the system has transparency on.',
-            children: [
-              _SegmentedField<DockShape>(
-                label: _zh ? '形状' : 'Shape',
-                value: look.shape,
-                options: [
-                  (
-                    DockShape.floating,
-                    _zh ? '悬浮圆角' : 'Floating',
-                    Icons.crop_7_5,
-                  ),
-                  (
-                    DockShape.bar,
-                    _zh ? '贴边通栏' : 'Edge bar',
-                    Icons.horizontal_rule,
-                  ),
-                ],
-                onChanged: (value) =>
-                    _controller.setLook(DockLook.shapeKey, value.name),
-              ),
-              _ToggleRow(
-                label: _zh
-                    ? '通栏上显示窗口标题'
-                    : 'Show window titles on an edge bar',
-                note: look.shape == DockShape.bar
-                    ? null
-                    : (_zh
-                          ? '将形状切换为「贴边通栏」后可用。'
-                          : 'Switch Shape to Edge bar first.'),
-                value: fit.taskTitles,
-                enabled: look.shape == DockShape.bar,
-                onChanged: (value) =>
-                    _controller.setLook(DockMetrics.taskTitlesKey, value),
-              ),
-              _lookSlider(
-                settings,
-                label: _zh ? '模糊强度' : 'Blur',
-                keyName: DockLook.blurKey,
-                value: look.blur,
-                min: DockLook.minBlur,
-                max: DockLook.maxBlur,
-                step: DockLook.blurStep,
-                text: percent,
-              ),
-              _lookSlider(
-                settings,
-                label: _zh ? '不透明度' : 'Opacity',
-                keyName: DockLook.opacityKey,
-                value:
-                    look.opacity ?? context.shellTheme.effectivePanelOpacity,
-                min: DockLook.minOpacity,
-                max: DockLook.maxOpacity,
-                step: DockLook.opacityStep,
-                text: percent,
-                display: look.opacity == null
-                    ? (_zh ? '跟随系统' : 'System')
-                    : null,
-              ),
-              _SegmentedField<DockTint>(
-                label: _zh ? '着色' : 'Tint',
-                value: look.tint,
-                options: [
-                  (
-                    DockTint.theme,
-                    _zh ? '跟随主题' : 'Theme',
-                    Icons.brightness_6_outlined,
-                  ),
-                  (
-                    DockTint.accent,
-                    _zh ? '壁纸强调色' : 'Wallpaper accent',
-                    Icons.wallpaper_outlined,
-                  ),
-                  (DockTint.custom, _zh ? '自定深浅' : 'Custom', Icons.tonality),
-                ],
-                onChanged: (value) =>
-                    _controller.setLook(DockLook.tintKey, value.name),
-              ),
-              _lookSlider(
-                settings,
-                label: _zh ? '深浅' : 'Shade',
-                note: look.tint == DockTint.custom
-                    ? null
-                    : (_zh
-                          ? '将着色设为「自定深浅」后可调节。'
-                          : 'Select Custom tint above first.'),
-                keyName: DockLook.tintShadeKey,
-                value: look.tintShade,
-                min: DockLook.minShade,
-                max: DockLook.maxShade,
-                step: DockLook.shadeStep,
-                text: percent,
-                enabled: look.tint == DockTint.custom,
-              ),
-            ],
+      KitSettingsSection(
+        title: _t('Icons & Magnification', '图标与悬停放大'),
+        resetLabel: followLabel,
+        onReset: () => _controller.followLook(const [
+          DockMetrics.iconSizeKey,
+          DockMetrics.magnifyKey,
+          DockMetrics.magnifyAmountKey,
+          DockMetrics.highlightKey,
+        ]),
+        children: <Widget>[
+          KitSettingsSlider(
+            label: _t('Icon size', '图标大小'),
+            value: fit.iconSize,
+            min: DockSettings.minIconSize,
+            max: DockSettings.maxIconSize,
+            step: DockSettings.iconSizeStep,
+            commitOnRelease: false,
+            text: px,
+            resetLabel: followLabel,
+            onReset: settings.chosen.contains(DockMetrics.iconSizeKey)
+                ? () => _controller.followLook(const [DockMetrics.iconSizeKey])
+                : null,
+            onChanged: (v) => _controller.setIconSize(v),
           ),
-          gap,
-          _SettingsSection(
-            title: _zh ? '轮廓' : 'Outline',
-            children: [
-              _lookSlider(
-                settings,
-                label: _zh ? '圆角' : 'Corner radius',
-                note: radiusLive
-                    ? null
-                    : (_zh
-                          ? '仅悬浮圆角形状（或触窗贴边变形）支持调节圆角。'
-                          : 'Floating shape (or defloat-on-touch) only.'),
-                keyName: DockLook.radiusKey,
-                value: look.radius,
-                min: DockLook.minRadius,
-                max: DockLook.maxRadius,
-                step: DockLook.radiusStep,
-                text: px,
-                enabled: radiusLive,
+          KitSettingsSegmentedRow<DockHoverAnimationStyle>(
+            label: _t('Hover animation', '悬停动画效果'),
+            expanded: true,
+            note: look.shape == DockShape.bar &&
+                    settings.hoverAnimationStyle ==
+                        DockHoverAnimationStyle.magnify
+                ? _t(
+                    'An edge bar disables wave magnification; Hop/Pulse or floating capsule remain active.',
+                    '贴边通栏不放大图标；可切换跳动/呼吸效果或在悬浮胶囊下启用放大。',
+                  )
+                : null,
+            value: settings.hoverAnimationStyle,
+            options: <KitSegmentOption<DockHoverAnimationStyle>>[
+              KitSegmentOption<DockHoverAnimationStyle>(
+                value: DockHoverAnimationStyle.magnify,
+                label: _t('Magnify', '放大'),
               ),
-              _ToggleRow(
-                label: _zh ? '描边' : 'Border',
-                value: look.border,
-                onChanged: (value) =>
-                    _controller.setLook(DockLook.borderKey, value),
+              KitSegmentOption<DockHoverAnimationStyle>(
+                value: DockHoverAnimationStyle.hop,
+                label: _t('Hop', '跳动'),
               ),
-              _lookSlider(
-                settings,
-                label: _zh ? '描边粗细' : 'Border width',
-                note: look.border
-                    ? null
-                    : (_zh ? '请先开启「描边」。' : 'Enable Border above first.'),
-                keyName: DockLook.borderWidthKey,
-                value: look.borderWidth,
-                min: DockLook.minBorderWidth,
-                max: DockLook.maxBorderWidth,
-                step: DockLook.borderWidthStep,
-                text: (value) => value.toStringAsFixed(1),
-                enabled: look.border,
+              KitSegmentOption<DockHoverAnimationStyle>(
+                value: DockHoverAnimationStyle.pulse,
+                label: _t('Pulse', '呼吸'),
               ),
-              _lookSlider(
-                settings,
-                label: _zh ? '阴影' : 'Shadow',
-                keyName: DockLook.shadowKey,
-                value: look.shadow,
-                min: DockLook.minShadow,
-                max: DockLook.maxShadow,
-                step: DockLook.shadowStep,
-                text: (value) =>
-                    value == 0 ? (_zh ? '关闭' : 'Off') : percent(value),
+              KitSegmentOption<DockHoverAnimationStyle>(
+                value: DockHoverAnimationStyle.none,
+                label: _t('None', '无'),
               ),
             ],
+            onChanged: (v) => _controller.setHoverAnimationStyle(v),
           ),
-          gap,
-          _SettingsSection(
-            title: _zh ? '间距' : 'Spacing',
-            children: [
-              _lookSlider(
-                settings,
-                label: _zh ? '底板内边距' : 'Padding',
-                keyName: DockLook.paddingKey,
-                value: look.padding,
-                min: DockLook.minPadding,
-                max: DockLook.maxPadding,
-                step: DockLook.paddingStep,
-                text: px,
+          KitSettingsToggle(
+            label: _t('Highlight hovered icon cell', '悬停时高亮图标底色'),
+            value: fit.highlight,
+            onChanged: (v) =>
+                _controller.setLook(DockMetrics.highlightKey, v),
+          ),
+          KitSettingsPair(
+            first: KitSettingsSlider(
+              label: _t('Magnification amount', '放大程度'),
+              note: settings.hoverAnimationStyle ==
+                          DockHoverAnimationStyle.magnify &&
+                      fit.magnify
+                  ? null
+                  : _t('Magnify animation on floating Dock only.', '需选择「放大」动画。'),
+              value: fit.magnifyAmount,
+              min: DockSettings.minMagnificationAmount,
+              max: DockSettings.maxMagnificationAmount,
+              step: DockSettings.magnificationAmountStep,
+              commitOnRelease: false,
+              text: (v) => v == 0 ? _t('Off', '关闭') : percent(v),
+              enabled: settings.hoverAnimationStyle ==
+                      DockHoverAnimationStyle.magnify &&
+                  fit.magnify,
+              resetLabel: followLabel,
+              onReset: settings.chosen.contains(DockMetrics.magnifyAmountKey)
+                  ? () => _controller.followLook(const [
+                      DockMetrics.magnifyAmountKey,
+                    ])
+                  : null,
+              onChanged: (v) => _controller.setMagnificationAmount(v),
+            ),
+            second: KitSettingsSlider(
+              label: _t('Magnification radius', '放大波及半径'),
+              note: settings.hoverAnimationStyle ==
+                          DockHoverAnimationStyle.magnify &&
+                      fit.magnify
+                  ? null
+                  : _t('Magnify mode only.', '开启图标放大后可调。'),
+              value: settings.magnificationRadius,
+              min: DockSettings.minMagnificationRadius,
+              max: DockSettings.maxMagnificationRadius,
+              step: DockSettings.magnificationRadiusStep,
+              commitOnRelease: false,
+              text: px,
+              enabled: settings.hoverAnimationStyle ==
+                      DockHoverAnimationStyle.magnify &&
+                  fit.magnify,
+              onReset: settings.magnificationRadius !=
+                      DockSettings.defaultMagnificationRadius
+                  ? () => _controller.setMagnificationRadius(
+                      DockSettings.defaultMagnificationRadius,
+                    )
+                  : null,
+              onChanged: (v) => _controller.setMagnificationRadius(v),
+            ),
+          ),
+          KitSettingsPair(
+            first: KitSettingsSlider(
+              label: _t('Max magnification scale', '最大放大倍率'),
+              value: settings.maxScale,
+              min: DockSettings.minMaxScale,
+              max: DockSettings.maxMaxScale,
+              step: DockSettings.maxScaleStep,
+              commitOnRelease: false,
+              text: (v) => '${v.toStringAsFixed(1)}×',
+              enabled: settings.hoverAnimationStyle ==
+                      DockHoverAnimationStyle.magnify &&
+                  fit.magnify,
+              onReset: settings.maxScale != DockSettings.defaultMaxScale
+                  ? () => _controller.setMaxScale(DockSettings.defaultMaxScale)
+                  : null,
+              onChanged: (v) => _controller.setMaxScale(v),
+            ),
+            second: KitSettingsSlider(
+              label: _t('Hover lift ratio', '悬停上浮比例'),
+              value: settings.liftRatio,
+              min: DockSettings.minLiftRatio,
+              max: DockSettings.maxLiftRatio,
+              step: DockSettings.liftRatioStep,
+              commitOnRelease: false,
+              text: percent,
+              enabled: settings.hoverAnimationStyle ==
+                      DockHoverAnimationStyle.magnify &&
+                  fit.magnify,
+              onReset: settings.liftRatio != DockSettings.defaultLiftRatio
+                  ? () =>
+                        _controller.setLiftRatio(DockSettings.defaultLiftRatio)
+                  : null,
+              onChanged: (v) => _controller.setLiftRatio(v),
+            ),
+          ),
+          KitSettingsSegmentedRow<DockAppearance>(
+            label: _t('Icon style', '图标样式'),
+            value: settings.appearance,
+            options: const <KitSegmentOption<DockAppearance>>[
+              KitSegmentOption<DockAppearance>(
+                value: DockAppearance.macos,
+                label: 'macOS',
               ),
-              _lookSlider(
-                settings,
-                label: _zh ? '图标间距' : 'Icon spacing',
-                keyName: DockLook.gapKey,
-                value: look.gap,
-                min: DockLook.minGap,
-                max: DockLook.maxGap,
-                step: DockLook.gapStep,
-                text: px,
-              ),
-              _lookSlider(
-                settings,
-                label: _zh ? '离屏幕边缘' : 'Distance from the edge',
-                note: radiusLive
-                    ? null
-                    : (_zh
-                          ? '仅悬浮圆角形状（或触窗贴边变形）支持边缘间距。'
-                          : 'Floating shape (or defloat-on-touch) only.'),
-                keyName: DockLook.edgeMarginKey,
-                value: look.edgeMargin,
-                min: DockLook.minEdgeMargin,
-                max: DockLook.maxEdgeMargin,
-                step: DockLook.edgeMarginStep,
-                text: px,
-                enabled: radiusLive,
-              ),
-              _ActionRow(
-                icon: Icons.restart_alt,
-                label: _zh ? '全部恢复默认' : 'Restore all defaults',
-                onTap: () => _controller.resetLook(),
+              KitSegmentOption<DockAppearance>(
+                value: DockAppearance.denial,
+                label: 'Denial',
               ),
             ],
+            onChanged: (v) => _controller.setAppearance(v),
           ),
-        ],
-      ),
-      (
-        title: _zh ? '标记与角标' : 'Markers and badges',
-        icon: Icons.circle_notifications_outlined,
-        sections: [
-          _SettingsSection(
-            title: _zh ? '运行状态' : 'Running state',
-            children: [
-              _SegmentedField<DockIndicatorStyle>(
-                label: _zh ? '运行标记' : 'Running marker',
-                value: fit.indicator,
-                options: [
-                  (
-                    DockIndicatorStyle.dot,
-                    _zh ? '圆点' : 'Dots',
-                    Icons.fiber_manual_record_outlined,
+          KitSettingsSegmentedRow<DockIconMode>(
+            label: _t('Icon color mode', '图标色彩模式'),
+            note: settings.iconMode == DockIconMode.color &&
+                    effectiveIconMode != DockIconMode.color
+                ? _t(
+                    'Currently tinted by the active Shell Look.',
+                    '当前由外壳外观接管着色效果。',
+                  )
+                : null,
+            value: effectiveIconMode,
+            options: <KitSegmentOption<DockIconMode>>[
+              KitSegmentOption<DockIconMode>(
+                value: DockIconMode.color,
+                label: _t('Color', '彩色'),
+              ),
+              KitSegmentOption<DockIconMode>(
+                value: DockIconMode.grayscale,
+                label: _t('Grayscale', '灰度'),
+              ),
+              KitSegmentOption<DockIconMode>(
+                value: DockIconMode.tinted,
+                label: _t('Tinted', '着色'),
+              ),
+            ],
+            onChanged: (v) => _controller.setIconMode(v),
+          ),
+          if (effectiveIconMode != DockIconMode.color)
+            KitSettingsSlider(
+              label: _t('Icon strength', '着色强度'),
+              value: settings.iconOpacity,
+              min: DockSettings.minIconOpacity,
+              max: 1.0,
+              step: DockSettings.iconOpacityStep,
+              commitOnRelease: false,
+              text: percent,
+              onChanged: (v) => _controller.setIconOpacity(v),
+            ),
+          if (effectiveIconMode == DockIconMode.tinted)
+            KitSettingsRow(
+              label: _t('Tint color', '着色颜色'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  KitSettingsChip(
+                    label: _t('Accent', '强调色'),
+                    selected: settings.tintColor == null,
+                    swatches: <Color>[activeStyle.accent(theme)],
+                    onTap: () => _controller.setTintColor(null),
                   ),
-                  (
-                    DockIndicatorStyle.line,
-                    _zh ? '横条' : 'Line',
-                    Icons.horizontal_rule,
-                  ),
-                  (
-                    DockIndicatorStyle.pill,
-                    _zh ? '胶囊' : 'Pill',
-                    Icons.remove,
-                  ),
-                  (
-                    DockIndicatorStyle.dashes,
-                    _zh ? '短线' : 'Dashes',
-                    Icons.more_horiz,
-                  ),
-                  (
-                    DockIndicatorStyle.segments,
-                    _zh ? '分段' : 'Segments',
-                    Icons.power_input,
-                  ),
-                  (DockIndicatorStyle.none, _zh ? '无' : 'None', Icons.block),
+                  const SizedBox(width: 8),
+                  for (final hex in _tintPalette)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: KitSettingsSwatch(
+                        color: Color(0xff000000 | (kitParseRgb(hex) ?? 0x0a84ff)),
+                        selected: settings.tintColor == hex,
+                        onTap: () => _controller.setTintColor(hex),
+                      ),
+                    ),
                 ],
-                onChanged: (value) => _controller.setIndicatorStyle(value),
               ),
-              if (settings.chosen.contains(DockMetrics.indicatorKey))
-                _ActionRow(
-                  icon: Icons.style_outlined,
-                  label: _zh
-                      ? '运行标记跟随外观'
-                      : 'Let the running marker follow the look',
-                  onTap: () => _controller.followLook(const [
-                    DockMetrics.indicatorKey,
-                  ]),
-                ),
-              _SegmentedField<DockMarkerColor>(
-                label: _zh ? '标记颜色' : 'Marker colour',
-                value: look.markerColor,
-                options: [
-                  (
-                    DockMarkerColor.auto,
-                    _zh ? '自动' : 'Automatic',
-                    Icons.auto_awesome_outlined,
-                  ),
-                  (
-                    DockMarkerColor.accent,
-                    _zh ? '强调色' : 'Accent',
-                    Icons.palette_outlined,
-                  ),
-                  (
-                    DockMarkerColor.ink,
-                    _zh ? '文字色' : 'Text colour',
-                    Icons.contrast,
-                  ),
-                ],
-                onChanged: (value) =>
-                    _controller.setLook(DockLook.markerColorKey, value.name),
+            ),
+          KitSettingsSegmentedRow<DockLaunchFeedback>(
+            label: _t('While an app starts', '应用启动动效'),
+            value: settings.launchFeedback,
+            options: <KitSegmentOption<DockLaunchFeedback>>[
+              KitSegmentOption<DockLaunchFeedback>(
+                value: DockLaunchFeedback.hop,
+                label: _t('Hop', '跳动'),
               ),
-              _ToggleRow(
-                label: _zh
-                    ? '没打开时淡出固定的 App'
-                    : 'Fade pinned apps that are not running',
-                value: settings.dimInactivePinned,
-                onChanged: (value) =>
-                    _controller.setDimInactivePinned(dim: value),
+              KitSegmentOption<DockLaunchFeedback>(
+                value: DockLaunchFeedback.pulse,
+                label: _t('Pulse', '呼吸'),
+              ),
+              KitSegmentOption<DockLaunchFeedback>(
+                value: DockLaunchFeedback.none,
+                label: _t('None', '无'),
               ),
             ],
-          ),
-          gap,
-          _SettingsSection(
-            title: _zh ? '应用发布的状态' : 'What applications report',
-            footer: _zh
-                ? '进度和提醒来自应用自己发布的 Unity LauncherEntry 信号，不发布的应用不会显示。声音标记需要每隔几秒查询一次混音器。'
-                : 'Progress and attention come from the Unity '
-                      'LauncherEntry signals an application sends itself. '
-                      'The sound marker asks the mixer every few seconds.',
-            children: [
-              _ToggleRow(
-                label: _zh ? '显示通知角标' : 'Show notification badges',
-                value: settings.showBadges,
-                onChanged: (value) => _controller.setShowBadges(show: value),
-              ),
-              _ToggleRow(
-                label: _zh ? '在图标上显示进度条' : 'Show progress on icons',
-                value: settings.showProgress,
-                onChanged: (value) => _controller.setShowProgress(show: value),
-              ),
-              _ToggleRow(
-                label: _zh
-                    ? '应用请求注意时跳动'
-                    : 'Hop when an application wants attention',
-                value: settings.showAttention,
-                onChanged: (value) => _controller.setShowAttention(show: value),
-              ),
-              _ToggleRow(
-                label: _zh
-                    ? '正在发声的应用显示喇叭'
-                    : 'Mark applications that play sound',
-                value: settings.showAudioIndicator,
-                onChanged: (value) =>
-                    _controller.setShowAudioIndicator(show: value),
-              ),
-            ],
+            onChanged: (v) => _controller.setLaunchFeedback(v),
           ),
         ],
       ),
-      (
-        title: _zh ? '窗口与菜单' : 'Windows and menus',
-        icon: Icons.web_asset_outlined,
-        sections: [
-          _SettingsSection(
-            title: _zh ? '窗口预览' : 'Window previews',
-            children: [
-              _SegmentedField<DockPreviewStyle>(
-                label: _zh ? '窗口预览' : 'Window previews',
-                value: settings.previewStyle,
-                options: [
-                  (
-                    DockPreviewStyle.cards,
-                    _zh ? '横排卡片' : 'Card row',
-                    Icons.view_carousel_outlined,
-                  ),
-                  (
-                    DockPreviewStyle.stack,
-                    _zh ? '竖排列表' : 'Stacked list',
-                    Icons.view_agenda_outlined,
-                  ),
-                ],
-                onChanged: (value) => _controller.setPreviewStyle(value),
+      KitSettingsSection(
+        title: _t('Running Markers & Badges', '运行标记与状态角标'),
+        resetLabel: settings.chosen.contains(DockMetrics.indicatorKey)
+            ? followLabel
+            : null,
+        onReset: settings.chosen.contains(DockMetrics.indicatorKey)
+            ? () => _controller.followLook(const [DockMetrics.indicatorKey])
+            : null,
+        note: _t(
+          'Progress bars and attention bounce use Unity LauncherEntry signals; the sound indicator checks the audio mixer.',
+          '进度条与提醒跳动来自应用发布的 LauncherEntry 信号；发声标记定时查询混音器。',
+        ),
+        children: <Widget>[
+          KitSettingsSegmentedRow<DockIndicatorStyle>(
+            label: _t('Running marker', '运行标记样式'),
+            expanded: true,
+            value: fit.indicator,
+            options: <KitSegmentOption<DockIndicatorStyle>>[
+              KitSegmentOption<DockIndicatorStyle>(
+                value: DockIndicatorStyle.dot,
+                label: _t('Dots', '圆点'),
               ),
-              _SliderRow(
-                label: _zh ? '停留多久后弹出预览' : 'Delay before previews',
-                value: settings.previewDelayMs.toDouble(),
-                min: 0,
-                max: DockSettings.maxPreviewDelayMs.toDouble(),
-                divisions:
-                    DockSettings.maxPreviewDelayMs ~/
-                    DockSettings.previewDelayStepMs,
-                display: _delayText(settings.previewDelayMs),
-                describe: (value) => _delayText(value.round()),
-                onChanged: (value) =>
-                    _controller.setPreviewDelayMs(value.round()),
+              KitSegmentOption<DockIndicatorStyle>(
+                value: DockIndicatorStyle.line,
+                label: _t('Line', '横条'),
               ),
-              _SegmentedField<DockPreviewHover>(
-                label: _zh ? '指针停在预览上' : 'Resting on a preview',
-                value: settings.previewHover,
-                options: [
-                  (
-                    DockPreviewHover.highlight,
-                    _zh ? '突出显示' : 'Highlight',
-                    Icons.visibility_outlined,
-                  ),
-                  (
-                    DockPreviewHover.focus,
-                    _zh ? '切换窗口' : 'Switch',
-                    Icons.flip_to_front,
-                  ),
-                  (
-                    DockPreviewHover.nothing,
-                    _zh ? '不操作' : 'Nothing',
-                    Icons.block,
-                  ),
-                ],
-                onChanged: (value) => _controller.setPreviewHover(value),
+              KitSegmentOption<DockIndicatorStyle>(
+                value: DockIndicatorStyle.pill,
+                label: _t('Pill', '胶囊'),
               ),
-              _ToggleRow(
-                label: _zh ? '中键点预览关闭窗口' : 'Middle-click a preview to close it',
-                value: settings.previewMiddleClose,
-                onChanged: (value) =>
-                    _controller.setPreviewMiddleClose(close: value),
+              KitSegmentOption<DockIndicatorStyle>(
+                value: DockIndicatorStyle.dashes,
+                label: _t('Dashes', '短线'),
+              ),
+              KitSegmentOption<DockIndicatorStyle>(
+                value: DockIndicatorStyle.segments,
+                label: _t('Segments', '分段'),
+              ),
+              KitSegmentOption<DockIndicatorStyle>(
+                value: DockIndicatorStyle.none,
+                label: _t('None', '无'),
               ),
             ],
+            onChanged: (v) => _controller.setIndicatorStyle(v),
           ),
-          gap,
-          _SettingsSection(
-            title: _zh ? '窗口与菜单' : 'Windows and menus',
-            children: [
-              _ToggleRow(
-                label: _zh ? '只显示当前工作区的窗口' : 'Only windows on this workspace',
-                value: settings.currentWorkspaceOnly,
-                onChanged: (value) =>
-                    _controller.setCurrentWorkspaceOnly(only: value),
+          KitSettingsSegmentedRow<DockMarkerColor>(
+            label: _t('Marker color', '标记颜色'),
+            value: look.markerColor,
+            options: <KitSegmentOption<DockMarkerColor>>[
+              KitSegmentOption<DockMarkerColor>(
+                value: DockMarkerColor.auto,
+                label: _t('Auto', '自动'),
               ),
-              _ToggleRow(
-                label: _zh
-                    ? '图标菜单里显示应用的快捷操作'
-                    : 'List application actions in the menu',
-                value: settings.showDesktopActions,
-                onChanged: (value) =>
-                    _controller.setShowDesktopActions(show: value),
+              KitSegmentOption<DockMarkerColor>(
+                value: DockMarkerColor.accent,
+                label: _t('Accent', '强调色'),
+              ),
+              KitSegmentOption<DockMarkerColor>(
+                value: DockMarkerColor.ink,
+                label: _t('Ink', '文字色'),
               ),
             ],
+            onChanged: (v) =>
+                _controller.setLook(DockLook.markerColorKey, v.name),
           ),
-        ],
-      ),
-      (
-        title: _zh ? '布局' : 'Layout',
-        icon: Icons.dashboard_customize_outlined,
-        sections: [
-          _SettingsSection(
-            title: _zh ? '布局' : 'Layout',
-            footer: _zh
-                ? '锁定后不能拖动图标排序、拖出移除，也不能拖分隔线改大小。'
-                : 'A locked dock ignores drags: no reordering, no removing, '
-                      'no resizing by the divider.',
-            children: [
-              _SegmentedField<DockSide>(
-                label: _zh ? '启动台' : 'Launcher',
-                value: settings.launcherSide,
-                options: [
-                  (
-                    DockSide.left,
-                    _zh ? '左侧' : 'Left',
-                    Icons.align_horizontal_left,
-                  ),
-                  (
-                    DockSide.right,
-                    _zh ? '右侧' : 'Right',
-                    Icons.align_horizontal_right,
-                  ),
-                  (
-                    DockSide.hidden,
-                    _zh ? '隐藏' : 'Hidden',
-                    Icons.visibility_off,
-                  ),
-                ],
-                onChanged: (value) => _controller.setLauncherSide(value),
+          KitSettingsSegmentedRow<DockIndicatorPosition>(
+            label: _t('Indicator position', '运行标记位置'),
+            value: settings.indicatorPosition,
+            options: <KitSegmentOption<DockIndicatorPosition>>[
+              KitSegmentOption<DockIndicatorPosition>(
+                value: DockIndicatorPosition.edge,
+                label: _t('Screen edge', '贴近屏幕边'),
               ),
-              _SegmentedField<DockSide>(
-                label: _zh ? '文件夹与回收站' : 'Folders and Trash',
-                value: settings.extrasSide,
-                options: [
-                  (
-                    DockSide.left,
-                    _zh ? '左侧' : 'Left',
-                    Icons.align_horizontal_left,
-                  ),
-                  (
-                    DockSide.right,
-                    _zh ? '右侧' : 'Right',
-                    Icons.align_horizontal_right,
-                  ),
-                  (
-                    DockSide.hidden,
-                    _zh ? '隐藏' : 'Hidden',
-                    Icons.visibility_off,
-                  ),
-                ],
-                onChanged: (value) => _controller.setExtrasSide(value),
+              KitSegmentOption<DockIndicatorPosition>(
+                value: DockIndicatorPosition.underIcon,
+                label: _t('Under icon', '紧贴图标'),
               ),
-              _ToggleRow(
-                label: _zh ? '显示回收站' : 'Show Trash',
-                value: settings.showTrash,
-                onChanged: (value) => _controller.setShowTrash(show: value),
-              ),
-              // Only an edge bar has room to spread its ends apart.
-              if (!floating)
-                _SegmentedField<DockAlign>(
-                label: _zh ? '贴边通栏里的应用' : 'Applications on an edge bar',
-                value: settings.align,
-                options: [
-                  (
-                    DockAlign.packed,
-                    _zh ? '整体居中' : 'One group',
-                    Icons.align_horizontal_center,
-                  ),
-                  (
-                    DockAlign.center,
-                    _zh ? '两端分开，居中' : 'Ends apart, centred',
-                    Icons.format_align_center,
-                  ),
-                  (
-                    DockAlign.start,
-                    _zh ? '两端分开，靠起始' : 'Ends apart, at the start',
-                    Icons.format_align_left,
-                  ),
-                ],
-                onChanged: (value) =>
-                    _controller.applyLayout({'align': value.key}),
-              ),
-              _ToggleRow(
-                label: _zh ? '锁定 Dock 内容' : 'Lock the dock',
-                value: settings.lockItems,
-                onChanged: (value) => _controller.setLockItems(locked: value),
+              KitSegmentOption<DockIndicatorPosition>(
+                value: DockIndicatorPosition.opposite,
+                label: _t('Opposite side', '图标对侧'),
               ),
             ],
+            onChanged: (v) => _controller.setIndicatorPosition(v),
           ),
-          gap,
-          _SettingsSection(
-            title: _zh ? '建议与最近使用' : 'Suggestions and recents',
-            children: [
-              _ToggleRow(
-                label: _zh
-                    ? '显示建议 App 和最近使用的 App'
-                    : 'Show suggested and recent apps',
-                value: settings.showSuggestions,
-                onChanged: (value) =>
-                    _controller.setShowSuggestions(show: value),
-              ),
-              _SliderRow(
-                label: _zh ? '最近 App 数量' : 'Recent app count',
-                note: settings.showSuggestions
-                    ? null
-                    : (_zh
-                          ? '开启「显示建议 App 和最近使用的 App」后生效。'
-                          : 'Enable suggested and recent apps above first.'),
-                value: settings.recentCount.toDouble(),
-                min: DockSettings.minRecentCount.toDouble(),
-                max: DockSettings.maxRecentCount.toDouble(),
-                divisions:
-                    DockSettings.maxRecentCount - DockSettings.minRecentCount,
-                display: '${settings.recentCount}',
-                describe: (value) => '${value.round()}',
-                enabled: settings.showSuggestions,
-                onChanged: (value) => _controller.setRecentCount(value.round()),
-              ),
-            ],
+          KitSettingsSlider(
+            label: _t('Indicator scale', '运行标记大小'),
+            value: settings.indicatorSize,
+            min: DockSettings.minIndicatorSize,
+            max: DockSettings.maxIndicatorSize,
+            step: DockSettings.indicatorSizeStep,
+            commitOnRelease: false,
+            text: percent,
+            onReset: settings.indicatorSize != DockSettings.defaultIndicatorSize
+                ? () => _controller.setIndicatorSize(
+                    DockSettings.defaultIndicatorSize,
+                  )
+                : null,
+            onChanged: (v) => _controller.setIndicatorSize(v),
           ),
-        ],
-      ),
-      (
-        title: _zh ? '文件夹' : 'Folders',
-        icon: Icons.folder_outlined,
-        sections: [
-          _SettingsSection(
-            title: _zh ? '文件夹快捷方式' : 'Folder shortcuts',
-            footer: _zh
-                ? '点文件夹图标会展开它的内容；要打开文件夹本身，用图标菜单里的「打开」。'
-                : 'A click fans a folder out; open the folder itself from '
-                      'its menu.',
-            children: [
-              if (settings.folders.isEmpty && settings.files.isEmpty)
-                _NoteRow(text: _zh ? '还没有添加文件夹或文件。' : 'Nothing added yet.'),
-              for (final folder in settings.folders)
-                _FolderRow(
-                  folder: folder,
-                  removeTooltip: _zh ? '移除' : 'Remove',
-                  onRemove: () => _controller.removeFolder(folder.path),
-                ),
-              for (final file in settings.files)
-                _FileRow(
-                  file: file,
-                  removeTooltip: _zh ? '移除' : 'Remove',
-                  onRemove: () => _controller.removeFile(file.path),
-                ),
-              _ActionRow(
-                icon: Icons.create_new_folder_outlined,
-                label: _zh ? '添加文件夹或文件…' : 'Add folder or file…',
-                onTap: () => setState(() {
-                  _browsePath = _home();
-                  _showHidden = false;
-                }),
+          KitSettingsToggle(
+            label: _t(
+              'Highlight focused application marker',
+              '突出显示当前焦点应用标记',
+            ),
+            value: settings.distinctFocusedIndicator,
+            onChanged: (v) =>
+                _controller.setDistinctFocusedIndicator(distinct: v),
+          ),
+          KitSettingsToggle(
+            label: _t(
+              'Fade pinned apps that are not running',
+              '淡出未运行的固定应用',
+            ),
+            value: settings.dimInactivePinned,
+            onChanged: (v) => _controller.setDimInactivePinned(dim: v),
+          ),
+          KitSettingsToggle(
+            label: _t('Show notification badges', '显示通知角标'),
+            value: settings.showBadges,
+            onChanged: (v) => _controller.setShowBadges(show: v),
+          ),
+          KitSettingsToggle(
+            label: _t('Show progress on icons', '在图标上显示进度条'),
+            value: settings.showProgress,
+            onChanged: (v) => _controller.setShowProgress(show: v),
+          ),
+          KitSettingsToggle(
+            label: _t('Urgent application cue', '应用请求注意时提醒'),
+            value: settings.showAttention,
+            onChanged: (v) => _controller.setShowAttention(show: v),
+          ),
+          KitSettingsSegmentedRow<DockAttentionStyle>(
+            label: _t('Attention cue style', '注意提醒效果'),
+            enabled: settings.showAttention,
+            value: settings.attentionStyle,
+            options: <KitSegmentOption<DockAttentionStyle>>[
+              KitSegmentOption<DockAttentionStyle>(
+                value: DockAttentionStyle.bounce,
+                label: _t('Bounce', '跳动'),
+              ),
+              KitSegmentOption<DockAttentionStyle>(
+                value: DockAttentionStyle.glow,
+                label: _t('Glow', '呼吸光环'),
+              ),
+              KitSegmentOption<DockAttentionStyle>(
+                value: DockAttentionStyle.badge,
+                label: _t('Badge', '角标提示'),
+              ),
+              KitSegmentOption<DockAttentionStyle>(
+                value: DockAttentionStyle.none,
+                label: _t('None', '无'),
               ),
             ],
+            onChanged: (v) => _controller.setAttentionStyle(v),
+          ),
+          KitSettingsToggle(
+            label: _t('Mark apps playing audio', '正在发声的应用显示喇叭'),
+            value: settings.showAudioIndicator,
+            onChanged: (v) => _controller.setShowAudioIndicator(show: v),
           ),
         ],
       ),
     ];
   }
 
-  /// A slider for one number of the capsule's look. Its reset button shows
-  /// once the user has moved it off the style's own value.
-  Widget _lookSlider(
-    DockSettings settings, {
-    required String label,
-    required String keyName,
-    required double value,
-    required double min,
-    required double max,
-    required double step,
-    required String Function(double value) text,
-    String? display,
-    String? note,
-    bool enabled = true,
-  }) => _SliderRow(
-    label: label,
-    note: note,
-    value: value,
-    min: min,
-    max: max,
-    divisions: ((max - min) / step).round(),
-    display: display ?? text(value),
-    describe: text,
-    enabled: enabled,
-    onChanged: (next) => _controller.setLook(keyName, next),
-    resetLabel: _zh ? '恢复默认' : 'Restore default',
-    onReset:
-        settings.look.containsKey(keyName) ||
-            (settings.lookByStyle[kitStyle.value.id]?.containsKey(keyName) ??
-                false)
-        ? () => _controller.setLook(keyName, null)
-        : null,
-    reserveReset: true,
-  );
+  (String, IconData) _dockPartLabel(String id) => switch (id) {
+    DockPart.launcher => (_t('Launcher', '启动台'), Icons.apps_rounded),
+    DockPart.stacks => (
+      _t('Folders & files', '文件夹与文件'),
+      Icons.folder_outlined,
+    ),
+    DockPart.trash => (_t('Trash', '废纸篓'), Icons.delete_outline_rounded),
+    DockPart.divider => (_t('Divider', '分隔线'), Icons.vertical_align_center),
+    DockPart.spacer => (_t('Spacer', '留白'), Icons.space_bar_rounded),
+    _ => (
+      kitTr(context, kitParts[id]?.label ?? id),
+      Icons.extension_outlined,
+    ),
+  };
 
-  Widget _pageScroll(BuildContext context, List<Widget> children) {
-    final theme = context.shellTheme;
-    final sections = <Widget>[
-      for (final child in children)
-        if (child is! SizedBox) child,
+  void _movePickedPart(DockZones zones, int by) {
+    final picked = _pickedPart;
+    if (picked == null) return;
+    final lists = <List<String>>[
+      List<String>.of(zones.leading),
+      List<String>.of(zones.trailing),
     ];
-    return _ScrollEdgeFade(
-      controller: _bodyScroll,
-      child: RawScrollbar(
-        controller: _bodyScroll,
-        thumbColor: theme.colors.textPrimary.withValues(alpha: 0.22),
-        thickness: 5,
-        radius: Radius.circular(kitStyle.value.pill(5)),
-        crossAxisMargin: 2,
-        minThumbLength: 36,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final twoColumn =
-                constraints.maxWidth >= 700 && sections.length >= 2;
-            final arranged = !twoColumn
-                ? children
-                : <Widget>[
-                    for (var i = 0; i < sections.length; i += 2) ...[
-                      if (i > 0) const SizedBox(height: 18),
-                      if (i + 1 < sections.length)
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(child: sections[i]),
-                            const SizedBox(width: 14),
-                            Expanded(child: sections[i + 1]),
-                          ],
-                        )
-                      else
-                        sections[i],
-                    ],
-                  ];
-            return SingleChildScrollView(
-              controller: _bodyScroll,
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+    final (zone, at) = picked;
+    if (zone < 0 || zone > 1 || at < 0 || at >= lists[zone].length) return;
+    final to = at + by;
+    if (to >= 0 && to < lists[zone].length) {
+      final item = lists[zone].removeAt(at);
+      lists[zone].insert(to, item);
+      setState(() => _pickedPart = (zone, to));
+    } else {
+      final targetZone = zone + by;
+      if (targetZone < 0 || targetZone > 1) return;
+      final item = lists[zone].removeAt(at);
+      final place = by > 0 ? 0 : lists[targetZone].length;
+      lists[targetZone].insert(place, item);
+      setState(() => _pickedPart = (targetZone, place));
+    }
+    _controller.setZones(DockZones(leading: lists[0], trailing: lists[1]));
+  }
+
+  void _removePickedPart(DockZones zones) {
+    final picked = _pickedPart;
+    if (picked == null) return;
+    final lists = <List<String>>[
+      List<String>.of(zones.leading),
+      List<String>.of(zones.trailing),
+    ];
+    if (picked.$1 < 0 ||
+        picked.$1 > 1 ||
+        picked.$2 < 0 ||
+        picked.$2 >= lists[picked.$1].length) {
+      return;
+    }
+    lists[picked.$1].removeAt(picked.$2);
+    setState(() => _pickedPart = null);
+    _controller.setZones(DockZones(leading: lists[0], trailing: lists[1]));
+  }
+
+  void _addDockPart(DockZones zones, String id) {
+    final lists = <List<String>>[
+      List<String>.of(zones.leading),
+      List<String>.of(zones.trailing),
+    ];
+    final single = !DockPart.repeats(id) && (kitParts[id]?.single ?? true);
+    if (single) {
+      for (final list in lists) {
+        list.remove(id);
+      }
+    }
+    final target = _addZoneTarget.clamp(0, 1);
+    lists[target].add(id);
+    setState(() => _pickedPart = (target, lists[target].length - 1));
+    _controller.setZones(DockZones(leading: lists[0], trailing: lists[1]));
+  }
+
+  List<Widget> _contentPage(BuildContext context, DockSettings settings) {
+    final look = dockLookNow(settings);
+    final floating = look.shape == DockShape.floating;
+    final theme = context.shellTheme;
+    final zones = settings.zones;
+    final zoneLists = <List<String>>[zones.leading, zones.trailing];
+    var picked = _pickedPart;
+    if (picked != null &&
+        (picked.$1 < 0 ||
+            picked.$1 > 1 ||
+            picked.$2 < 0 ||
+            picked.$2 >= zoneLists[picked.$1].length)) {
+      picked = null;
+    }
+    final pickedId =
+        picked == null ? null : zoneLists[picked.$1][picked.$2];
+    final availableParts = <String>[
+      for (final id in <String>[
+        ...DockPart.all,
+        ...kitParts.idsFor(KitHostKind.dock),
+      ])
+        if (DockPart.repeats(id) ||
+            ((kitParts[id]?.single ?? true) && !zones.contains(id)))
+          id,
+    ];
+    // Deduplicate while preserving order.
+    final seenPalette = <String>{};
+    final palette = <String>[
+      for (final id in availableParts)
+        if (seenPalette.add(id)) id,
+    ];
+    final presetFolders = DockExtras.presetFolders();
+
+    return <Widget>[
+      KitSettingsSection(
+        title: _t('Dock Parts & Zones', '部件与区域布局'),
+        note: _t(
+          'Choose sides or arrange parts, dividers and spacers before and after your apps. A locked Dock ignores drags on the bar itself.',
+          '可快速切换两侧，或在「前置 / 后置」区域中自由排序、添加分隔线、留白及插件部件；锁定后将禁止直接拖拽程序坞。',
+        ),
+        children: <Widget>[
+          KitSettingsSegmentedRow<DockSide>(
+            label: _t('Launcher', '启动台'),
+            value: settings.launcherSide,
+            options: <KitSegmentOption<DockSide>>[
+              KitSegmentOption<DockSide>(
+                value: DockSide.left,
+                label: _t('Left', '左侧'),
+              ),
+              KitSegmentOption<DockSide>(
+                value: DockSide.right,
+                label: _t('Right', '右侧'),
+              ),
+              KitSegmentOption<DockSide>(
+                value: DockSide.hidden,
+                label: _t('Hidden', '隐藏'),
+              ),
+            ],
+            onChanged: (v) => _controller.setLauncherSide(v),
+          ),
+          KitSettingsSegmentedRow<DockSide>(
+            label: _t('Folders & Trash', '文件夹与废纸篓'),
+            value: settings.extrasSide,
+            options: <KitSegmentOption<DockSide>>[
+              KitSegmentOption<DockSide>(
+                value: DockSide.left,
+                label: _t('Left', '左侧'),
+              ),
+              KitSegmentOption<DockSide>(
+                value: DockSide.right,
+                label: _t('Right', '右侧'),
+              ),
+              KitSegmentOption<DockSide>(
+                value: DockSide.hidden,
+                label: _t('Hidden', '隐藏'),
+              ),
+            ],
+            onChanged: (v) => _controller.setExtrasSide(v),
+          ),
+          KitSettingsToggle(
+            label: _t('Show Trash', '显示废纸篓'),
+            value: settings.showTrash,
+            onChanged: (v) => _controller.setShowTrash(show: v),
+          ),
+          for (var z = 0; z < 2; z++)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  SizedBox(
+                    width: 68,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        z == 0 ? _t('Before', '前置区域') : _t('After', '后置区域'),
+                        style: KitSettingsType.caption(context),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: zoneLists[z].isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text(
+                              _t('Empty', '空'),
+                              style: KitSettingsType.note(context),
+                            ),
+                          )
+                        : Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: <Widget>[
+                              for (var at = 0; at < zoneLists[z].length; at++)
+                                () {
+                                  final (label, icon) =
+                                      _dockPartLabel(zoneLists[z][at]);
+                                  return KitSettingsChip(
+                                    label: label,
+                                    icon: icon,
+                                    selected: picked == (z, at),
+                                    onTap: () => setState(
+                                      () => _pickedPart = picked == (z, at)
+                                          ? null
+                                          : (z, at),
+                                    ),
+                                  );
+                                }(),
+                            ],
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          KitSettingsRow(
+            label: pickedId == null
+                ? _t('Select a part above to reorder', '点选上方部件以调整顺序')
+                : _dockPartLabel(pickedId).$1,
+            enabled: pickedId != null,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                KitSettingsButton(
+                  label: _t('Left', '左移'),
+                  icon: Icons.chevron_left_rounded,
+                  onTap: picked == null ? null : () => _movePickedPart(zones, -1),
+                ),
+                const SizedBox(width: 6),
+                KitSettingsButton(
+                  label: _t('Right', '右移'),
+                  icon: Icons.chevron_right_rounded,
+                  onTap: picked == null ? null : () => _movePickedPart(zones, 1),
+                ),
+                const SizedBox(width: 6),
+                KitSettingsButton(
+                  label: _t('Remove', '移除'),
+                  danger: true,
+                  onTap: picked == null ? null : () => _removePickedPart(zones),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        _t('Add part, divider or spacer to', '添加部件、分隔线或留白到'),
+                        style: KitSettingsType.rowLabel(context),
+                      ),
+                    ),
+                    KitSegmentedControl<int>(
+                      value: _addZoneTarget,
+                      options: <KitSegmentOption<int>>[
+                        KitSegmentOption<int>(
+                          value: 0,
+                          label: _t('Before', '前置'),
+                        ),
+                        KitSegmentOption<int>(
+                          value: 1,
+                          label: _t('After', '后置'),
+                        ),
+                      ],
+                      onChanged: (z) => setState(() => _addZoneTarget = z),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final id in palette)
+                      () {
+                        final (label, _) = _dockPartLabel(id);
+                        return KitSettingsChip(
+                          label: label,
+                          icon: Icons.add_rounded,
+                          selected: false,
+                          onTap: () => _addDockPart(zones, id),
+                        );
+                      }(),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (settings.explicitZones != null)
+            KitSettingsRow(
+              label: _t(
+                'Follow quick side switches',
+                '恢复跟随上方快捷位置开关',
+              ),
+              trailing: KitSettingsButton(
+                label: _t('Reset', '还原'),
+                onTap: () {
+                  setState(() => _pickedPart = null);
+                  _controller.clearExplicitZones();
+                },
+              ),
+            ),
+          if (!floating)
+            KitSettingsSegmentedRow<DockAlign>(
+              label: _t('Edge bar alignment', '贴边通栏对齐方式'),
+              expanded: true,
+              value: settings.align,
+              options: <KitSegmentOption<DockAlign>>[
+                KitSegmentOption<DockAlign>(
+                  value: DockAlign.packed,
+                  label: _t('One group', '整体居中'),
+                  icon: Icons.align_horizontal_center,
+                ),
+                KitSegmentOption<DockAlign>(
+                  value: DockAlign.center,
+                  label: _t('Centered', '两端分开，居中'),
+                  icon: Icons.format_align_center,
+                ),
+                KitSegmentOption<DockAlign>(
+                  value: DockAlign.start,
+                  label: _t('At the start', '两端分开，靠起始'),
+                  icon: Icons.format_align_left,
+                ),
+              ],
+              onChanged: (v) => _controller.applyLayout({'align': v.key}),
+            ),
+          KitSettingsToggle(
+            label: _t('Lock the Dock', '锁定程序坞内容'),
+            value: settings.lockItems,
+            onChanged: (v) => _controller.setLockItems(locked: v),
+          ),
+        ],
+      ),
+      KitSettingsSection(
+        title: _t('Running Apps, Suggestions & Recents', '运行应用、建议与最近使用'),
+        children: <Widget>[
+          KitSettingsToggle(
+            label: _t('Show unpinned running apps', '显示未固定的运行中应用'),
+            note: _t(
+              'When off, only pinned applications appear on the Dock.',
+              '关闭后程序坞仅显示已固定的应用图标。',
+            ),
+            value: settings.showUnpinnedRunning,
+            onChanged: (v) => _controller.setShowUnpinnedRunning(show: v),
+          ),
+          KitSettingsToggle(
+            label: _t(
+              'Show suggested and recent apps',
+              '显示建议与最近使用的应用',
+            ),
+            value: settings.showSuggestions,
+            onChanged: (v) => _controller.setShowSuggestions(show: v),
+          ),
+          KitSettingsSlider(
+            label: _t('Recent app count', '最近应用数量'),
+            note: settings.showSuggestions
+                ? null
+                : _t(
+                    'Enable suggested and recent apps above first.',
+                    '开启「显示建议与最近使用的应用」后生效。',
+                  ),
+            value: settings.recentCount.toDouble(),
+            min: DockSettings.minRecentCount.toDouble(),
+            max: DockSettings.maxRecentCount.toDouble(),
+            step: 1,
+            text: (v) => '${v.round()}',
+            enabled: settings.showSuggestions,
+            onChanged: (v) => _controller.setRecentCount(v.round()),
+          ),
+        ],
+      ),
+      KitSettingsSection(
+        title: _t('Folders & Files', '文件夹与文件堆栈'),
+        note: _t(
+          'Clicking a folder fans out its contents; customize each folder view, sort order and stack icon below.',
+          '点按文件夹图标展开堆栈内容；可在下方为每个文件夹单独设置展开方式、排序和叠放样式。',
+        ),
+        children: <Widget>[
+          KitSettingsToggle(
+            label: _t('Show hidden files in stacks', '在文件夹叠放中显示隐藏文件'),
+            note: _t(
+              'Include dotfiles when opening pinned folder fans, grids, lists, and submenus.',
+              '在文件夹扇形、网格、列表及子菜单中显示以圆点开头的隐藏文件。',
+            ),
+            value: settings.folderShowHiddenFiles,
+            onChanged: (v) => _controller.setFolderShowHiddenFiles(show: v),
+          ),
+          KitSettingsSlider(
+            label: _t('Max fan items', '扇形展开最大项数'),
+            note: _t(
+              'Auto folder stacks switch to Grid when more items exist than this limit.',
+              '设为自动视图时，超过该数量的文件夹将自动切换为网格展开。',
+            ),
+            value: settings.folderMaxFanItems.toDouble(),
+            min: DockSettings.minFolderMaxFanItems.toDouble(),
+            max: DockSettings.maxFolderMaxFanItems.toDouble(),
+            step: 1,
+            text: (v) => '${v.round()}',
+            onReset:
+                settings.folderMaxFanItems !=
+                    DockSettings.defaultFolderMaxFanItems
+                ? () => _controller.setFolderMaxFanItems(
+                    DockSettings.defaultFolderMaxFanItems,
+                  )
+                : null,
+            onChanged: (v) => _controller.setFolderMaxFanItems(v.round()),
+          ),
+          KitSettingsSlider(
+            label: _t('Grid columns', '网格列数'),
+            value: settings.folderGridColumns.toDouble(),
+            min: DockSettings.minFolderGridColumns.toDouble(),
+            max: DockSettings.maxFolderGridColumns.toDouble(),
+            step: 1,
+            text: (v) => '${v.round()}',
+            onReset:
+                settings.folderGridColumns !=
+                    DockSettings.defaultFolderGridColumns
+                ? () => _controller.setFolderGridColumns(
+                    DockSettings.defaultFolderGridColumns,
+                  )
+                : null,
+            onChanged: (v) => _controller.setFolderGridColumns(v.round()),
+          ),
+          if (presetFolders.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: arranged,
+                children: <Widget>[
+                  Text(
+                    _t('Quick-add preset folders', '快速添加常用文件夹'),
+                    style: KitSettingsType.caption(context),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: <Widget>[
+                      for (final preset in presetFolders)
+                        () {
+                          final pinned = settings.folders.any(
+                            (f) =>
+                                normalizeFolderPath(f.path) ==
+                                normalizeFolderPath(preset.path),
+                          );
+                          final label = _t(preset.en, preset.zh);
+                          return KitSettingsChip(
+                            label: label,
+                            icon: pinned
+                                ? Icons.check_rounded
+                                : Icons.create_new_folder_outlined,
+                            selected: pinned,
+                            onTap: () {
+                              if (pinned) {
+                                _controller.removeFolder(preset.path);
+                              } else {
+                                _controller.addFolder(
+                                  DockFolder(path: preset.path, label: label),
+                                );
+                              }
+                            },
+                          );
+                        }(),
+                    ],
+                  ),
+                ],
               ),
-            );
-          },
-        ),
+            ),
+          if (settings.folders.isEmpty && settings.files.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+              child: Text(
+                _t('Nothing added yet.', '还没有添加文件夹或文件。'),
+                style: KitSettingsType.caption(context),
+              ),
+            ),
+          for (final folder in settings.folders) ...<Widget>[
+            KitSettingsRow(
+              leading: Icon(
+                Icons.folder_rounded,
+                size: 18,
+                color: KitStyle.of(context).accent(theme),
+              ),
+              label: folder.label,
+              note: folder.path,
+              trailing: KitSettingsButton(
+                label: _t('Remove', '移除'),
+                danger: true,
+                onTap: () => _controller.removeFolder(folder.path),
+              ),
+            ),
+            KitSettingsSegmentedRow<DockStackMode>(
+              label: _t('${folder.label} · View as', '${folder.label} · 展开方式'),
+              value: folder.view,
+              options: <KitSegmentOption<DockStackMode>>[
+                KitSegmentOption<DockStackMode>(
+                  value: DockStackMode.auto,
+                  label: _t('Auto', '自动'),
+                ),
+                KitSegmentOption<DockStackMode>(
+                  value: DockStackMode.fan,
+                  label: _t('Fan', '扇状'),
+                ),
+                KitSegmentOption<DockStackMode>(
+                  value: DockStackMode.grid,
+                  label: _t('Grid', '网格'),
+                ),
+                KitSegmentOption<DockStackMode>(
+                  value: DockStackMode.list,
+                  label: _t('List', '列表'),
+                ),
+              ],
+              onChanged: (v) => _controller.setFolderView(folder.path, v),
+            ),
+            KitSettingsSegmentedRow<DockStackSortMode>(
+              label: _t('${folder.label} · Sort by', '${folder.label} · 排序方式'),
+              value: folder.sort,
+              options: <KitSegmentOption<DockStackSortMode>>[
+                KitSegmentOption<DockStackSortMode>(
+                  value: DockStackSortMode.name,
+                  label: _t('Name', '名称'),
+                ),
+                KitSegmentOption<DockStackSortMode>(
+                  value: DockStackSortMode.added,
+                  label: _t('Added', '添加'),
+                ),
+                KitSegmentOption<DockStackSortMode>(
+                  value: DockStackSortMode.modified,
+                  label: _t('Modified', '修改'),
+                ),
+                KitSegmentOption<DockStackSortMode>(
+                  value: DockStackSortMode.kind,
+                  label: _t('Kind', '种类'),
+                ),
+                if (folder.sort == DockStackSortMode.manual)
+                  KitSegmentOption<DockStackSortMode>(
+                    value: DockStackSortMode.manual,
+                    label: _t('Custom', '自定'),
+                  ),
+              ],
+              onChanged: (v) => _controller.setFolderSort(folder.path, v),
+            ),
+            KitSettingsToggle(
+              label: _t('${folder.label} · Display as stack', '${folder.label} · 显示为叠放'),
+              value: folder.stacked,
+              onChanged: (v) => _controller.setFolderStacked(folder.path, v),
+            ),
+          ],
+          for (final file in settings.files)
+            KitSettingsRow(
+              leading: Icon(
+                stackFileIcon(file.path),
+                size: 18,
+                color: stackFileColor(file.path),
+              ),
+              label: file.label,
+              note: file.path,
+              trailing: KitSettingsButton(
+                label: _t('Remove', '移除'),
+                danger: true,
+                onTap: () => _controller.removeFile(file.path),
+              ),
+            ),
+          KitSettingsActionRow(
+            icon: Icons.create_new_folder_outlined,
+            label: _t('Choose folder with system dialog…', '通过系统对话框选择文件夹…'),
+            onTap: () async {
+              final picked = await DockFilePicker.pickFolder(
+                chinese: _zh,
+                initialDirectory: _home(),
+              );
+              if (!mounted) return;
+              if (picked != null) {
+                await _controller.addFolder(
+                  DockFolder(
+                    path: picked,
+                    label: DockFilePicker.displayLabel(picked),
+                  ),
+                );
+              } else {
+                setState(() {
+                  _browsePath = _home();
+                  _showHidden = false;
+                });
+              }
+            },
+          ),
+          KitSettingsActionRow(
+            icon: Icons.note_add_outlined,
+            label: _t('Choose file with system dialog…', '通过系统对话框选择文件…'),
+            onTap: () async {
+              final picked = await DockFilePicker.pickFile(
+                chinese: _zh,
+                initialDirectory: _home(),
+              );
+              if (!mounted) return;
+              if (picked != null) {
+                await _controller.addFile(
+                  DockFile(
+                    path: picked,
+                    label: DockFilePicker.displayLabel(picked),
+                  ),
+                );
+              } else {
+                setState(() {
+                  _browsePath = _home();
+                  _showHidden = false;
+                });
+              }
+            },
+          ),
+          KitSettingsActionRow(
+            icon: Icons.folder_open_outlined,
+            label: _t('Browse folders & files inline…', '在设置内浏览文件夹与文件…'),
+            onTap: () => setState(() {
+              _browsePath = _home();
+              _showHidden = false;
+            }),
+          ),
+        ],
       ),
-    );
+      _buildAppGroupsSection(context, settings),
+      _buildCustomShortcutsSection(context, settings),
+      KitSettingsSection(
+        title: _t('Reset', '重置'),
+        note: _t(
+          'Restores Dock visibility, clicks, style and layout to defaults while keeping your pinned apps and folders.',
+          '将程序坞的显示、交互、样式与布局恢复默认，同时保留你固定的应用与文件夹。',
+        ),
+        children: <Widget>[
+          KitSettingsRow(
+            label: _t('Restore Dock Defaults', '恢复程序坞默认设置'),
+            trailing: KitSettingsButton(
+              label: _t('Restore Defaults', '恢复默认'),
+              danger: true,
+              onTap: () => _controller.resetAllDefaults(),
+            ),
+          ),
+        ],
+      ),
+    ];
   }
 
-  Widget _buildBody(BuildContext context, DockSettings settings, {Key? key}) {
+  void _openGroupComposer([DockAppGroup? existing]) {
+    setState(() {
+      _editingGroupId = existing?.id;
+      _groupNameController.text = existing?.name ?? '';
+      _groupDraftApps
+        ..clear()
+        ..addAll(existing?.appIds ?? const <String>[]);
+      _groupComposerOpen = true;
+    });
+  }
+
+  void _saveGroupComposer() {
+    final name = _groupNameController.text.trim();
+    if (name.isEmpty) return;
+    final id =
+        _editingGroupId ??
+        'group_${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
+    _controller.upsertAppGroup(
+      DockAppGroup(
+        id: id,
+        name: name,
+        appIds: _groupDraftApps.toList(growable: false),
+      ),
+    );
+    setState(() {
+      _groupComposerOpen = false;
+      _editingGroupId = null;
+      _groupNameController.clear();
+      _groupDraftApps.clear();
+    });
+  }
+
+  Widget _buildAppGroupsSection(BuildContext context, DockSettings settings) {
     final theme = context.shellTheme;
-    final pages = _pages(settings);
-    return LayoutBuilder(
-      key: key,
-      builder: (context, constraints) {
-        if (constraints.maxWidth < _twoPaneWidth) {
-          return _pageScroll(context, [
-            for (final (index, page) in pages.indexed) ...[
-              if (index > 0) const SizedBox(height: 22),
-              ...page.sections,
-            ],
-          ]);
-        }
-        final selected = _page.clamp(0, pages.length - 1);
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              width: 204,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final (index, page) in pages.indexed)
-                      _CategoryItem(
-                        icon: page.icon,
-                        label: page.title,
-                        selected: index == selected,
-                        onTap: () {
-                          if (index == selected) return;
-                          setState(() => _page = index);
-                          if (_bodyScroll.hasClients) _bodyScroll.jumpTo(0);
-                        },
+    final accent = KitStyle.of(context).accent(theme);
+    return KitSettingsSection(
+      title: _t('App Folders', '应用分组文件夹'),
+      note: _t(
+        'Group multiple apps into a single 2×2 Dock folder tile that expands into a grid on tap.',
+        '将多个应用归拢为一个 2×2 缩略图标分组，点击展开应用网格。',
+      ),
+      children: <Widget>[
+        if (settings.appGroups.isEmpty && !_groupComposerOpen)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            child: Text(
+              _t('No app folders yet.', '还没有应用分组文件夹。'),
+              style: KitSettingsType.caption(context),
+            ),
+          ),
+        for (final group in settings.appGroups)
+          KitSettingsRow(
+            leading: Icon(Icons.apps_rounded, size: 18, color: accent),
+            label: group.name,
+            note: _t(
+              '${group.appIds.length} apps',
+              '${group.appIds.length} 个应用',
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                KitSettingsButton(
+                  label: _t('Edit', '编辑'),
+                  onTap: () => _openGroupComposer(group),
+                ),
+                const SizedBox(width: 6),
+                KitSettingsButton(
+                  label: _t('Remove', '移除'),
+                  danger: true,
+                  onTap: () {
+                    if (_editingGroupId == group.id) {
+                      setState(() {
+                        _groupComposerOpen = false;
+                        _editingGroupId = null;
+                      });
+                    }
+                    _controller.removeAppGroup(group.id);
+                  },
+                ),
+              ],
+            ),
+          ),
+        if (_groupComposerOpen)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  _editingGroupId == null
+                      ? _t('New App Folder', '新建应用分组')
+                      : _t('Edit App Folder', '编辑应用分组'),
+                  style: KitSettingsType.caption(context),
+                ),
+                const SizedBox(height: 8),
+                KitSettingsTextField(
+                  controller: _groupNameController,
+                  hint: _t('Folder name (e.g. Productivity)', '分组名称（如 效率工具）'),
+                  autofocus: true,
+                  maxLength: 40,
+                  onSubmitted: _saveGroupComposer,
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  _t('Select pinned apps to include:', '选择要放入分组的已固定应用：'),
+                  style: KitSettingsType.caption(context),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final pin in settings.pinned)
+                      KitSettingsChip(
+                        label: pin.name,
+                        selected: _groupDraftApps.contains(pin.id),
+                        onTap: () => setState(() {
+                          if (!_groupDraftApps.remove(pin.id)) {
+                            _groupDraftApps.add(pin.id);
+                          }
+                        }),
                       ),
                   ],
                 ),
-              ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: <Widget>[
+                    KitSettingsButton(
+                      label: _t('Cancel', '取消'),
+                      onTap: () => setState(() {
+                        _groupComposerOpen = false;
+                        _editingGroupId = null;
+                      }),
+                    ),
+                    const SizedBox(width: 8),
+                    KitSettingsButton(
+                      label: _editingGroupId == null
+                          ? _t('Create Folder', '创建分组')
+                          : _t('Save', '保存'),
+                      primary: true,
+                      onTap: _saveGroupComposer,
+                    ),
+                  ],
+                ),
+              ],
             ),
-            SizedBox(width: 1, child: ColoredBox(color: theme.colors.hairline)),
-            Expanded(child: _pageScroll(context, pages[selected].sections)),
-          ],
-        );
-      },
+          )
+        else
+          KitSettingsActionRow(
+            icon: Icons.create_new_folder_outlined,
+            label: _t('Create app folder…', '新建应用分组文件夹…'),
+            onTap: () => _openGroupComposer(),
+          ),
+      ],
     );
   }
 
-  Widget _buildBrowser(BuildContext context, {Key? key}) {
+  void _openShortcutComposer([DockCustomShortcut? existing]) {
+    setState(() {
+      _editingShortcutId = existing?.id;
+      _shortcutLabelController.text = existing?.label ?? '';
+      _shortcutCommandController.text = existing?.command ?? '';
+      _shortcutIcon = existing?.iconName ?? 'terminal';
+      _shortcutIsUrl = existing?.isUrl ?? false;
+      _shortcutComposerOpen = true;
+    });
+  }
+
+  void _saveShortcutComposer() {
+    final cmd = _shortcutCommandController.text.trim();
+    if (cmd.isEmpty) return;
+    final label = _shortcutLabelController.text.trim().isEmpty
+        ? cmd
+        : _shortcutLabelController.text.trim();
+    final id =
+        _editingShortcutId ??
+        'shortcut_${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
+    _controller.addCustomShortcut(
+      DockCustomShortcut(
+        id: id,
+        label: label,
+        command: cmd,
+        iconName: _shortcutIcon,
+        isUrl: _shortcutIsUrl,
+      ),
+    );
+    setState(() {
+      _shortcutComposerOpen = false;
+      _editingShortcutId = null;
+      _shortcutLabelController.clear();
+      _shortcutCommandController.clear();
+    });
+  }
+
+  Widget _buildCustomShortcutsSection(
+    BuildContext context,
+    DockSettings settings,
+  ) {
+    final theme = context.shellTheme;
+    const iconOptions = <(String id, String en, String zh)>[
+      ('terminal', 'Terminal', '终端'),
+      ('globe', 'Web / URL', '网页'),
+      ('code', 'Code', '代码'),
+      ('bolt', 'Script', '脚本'),
+      ('folder', 'Folder', '目录'),
+      ('play', 'Run', '运行'),
+      ('settings', 'Tool', '工具'),
+      ('screenshot', 'Capture', '截图'),
+      ('music', 'Media', '媒体'),
+      ('search', 'Search', '搜索'),
+    ];
+    return KitSettingsSection(
+      title: _t('Custom Shortcuts', '自定义快捷方式'),
+      note: _t(
+        'Pin shell commands, scripts, or web URLs directly onto the Dock.',
+        '将终端命令、脚本或网页链接直接固定到程序坞。',
+      ),
+      children: <Widget>[
+        if (settings.customShortcuts.isEmpty && !_shortcutComposerOpen)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            child: Text(
+              _t('No custom shortcuts yet.', '还没有自定义快捷方式。'),
+              style: KitSettingsType.caption(context),
+            ),
+          ),
+        for (final shortcut in settings.customShortcuts)
+          KitSettingsRow(
+            leading: Icon(
+              shortcut.isUrl && shortcut.iconName == 'terminal'
+                  ? Icons.public_rounded
+                  : dockShortcutIcon(shortcut.iconName),
+              size: 18,
+              color: KitStyle.of(context).accent(theme),
+            ),
+            label: shortcut.label,
+            note: shortcut.isUrl
+                ? 'URL · ${shortcut.command}'
+                : shortcut.command,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                KitSettingsButton(
+                  label: _t('Edit', '编辑'),
+                  onTap: () => _openShortcutComposer(shortcut),
+                ),
+                const SizedBox(width: 6),
+                KitSettingsButton(
+                  label: _t('Remove', '移除'),
+                  danger: true,
+                  onTap: () {
+                    if (_editingShortcutId == shortcut.id) {
+                      setState(() {
+                        _shortcutComposerOpen = false;
+                        _editingShortcutId = null;
+                      });
+                    }
+                    _controller.removeCustomShortcut(shortcut.id);
+                  },
+                ),
+              ],
+            ),
+          ),
+        if (_shortcutComposerOpen)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  _editingShortcutId == null
+                      ? _t('New Shortcut', '新建快捷方式')
+                      : _t('Edit Shortcut', '编辑快捷方式'),
+                  style: KitSettingsType.caption(context),
+                ),
+                const SizedBox(height: 8),
+                KitSettingsTextField(
+                  controller: _shortcutLabelController,
+                  hint: _t('Label (e.g. Terminal)', '名称（如 终端）'),
+                  autofocus: true,
+                  maxLength: 60,
+                  onSubmitted: _saveShortcutComposer,
+                ),
+                const SizedBox(height: 8),
+                KitSettingsTextField(
+                  controller: _shortcutCommandController,
+                  hint: _t(
+                    'Command or URL (e.g. foot, https://...)',
+                    '命令或网址（如 foot、https://…）',
+                  ),
+                  autofocus: false,
+                  maxLength: 240,
+                  onSubmitted: _saveShortcutComposer,
+                ),
+                const SizedBox(height: 8),
+                KitSettingsToggle(
+                  label: _t('Open as web URL / path', '作为网址或路径打开'),
+                  value: _shortcutIsUrl,
+                  onChanged: (v) => setState(() {
+                    _shortcutIsUrl = v;
+                    if (v && _shortcutIcon == 'terminal') {
+                      _shortcutIcon = 'globe';
+                    }
+                  }),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final entry in iconOptions)
+                      KitSettingsChip(
+                        label: _t(entry.$2, entry.$3),
+                        icon: dockShortcutIcon(entry.$1),
+                        selected: _shortcutIcon == entry.$1,
+                        onTap: () => setState(() => _shortcutIcon = entry.$1),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: <Widget>[
+                    KitSettingsButton(
+                      label: _t('Cancel', '取消'),
+                      onTap: () => setState(() {
+                        _shortcutComposerOpen = false;
+                        _editingShortcutId = null;
+                      }),
+                    ),
+                    const SizedBox(width: 8),
+                    KitSettingsButton(
+                      label: _editingShortcutId == null
+                          ? _t('Add Shortcut', '添加快捷方式')
+                          : _t('Save', '保存'),
+                      primary: true,
+                      onTap: _saveShortcutComposer,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          )
+        else
+          KitSettingsActionRow(
+            icon: Icons.add_circle_outline_rounded,
+            label: _t('Add custom command or URL…', '添加自定义命令或网址…'),
+            onTap: () => _openShortcutComposer(),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildBrowser(BuildContext context) {
     final theme = context.shellTheme;
     final colors = theme.colors;
     final path = _browsePath ?? _home();
     final directories = DockExtras.listDirectories(path);
-    final visible = [
+    final visible = <String>[
       for (final directory in directories)
         if (_showHidden || !_basename(directory).startsWith('.')) directory,
     ];
-    // Files are pinnable too, so the same browser lists them below the
-    // folders: the dock lets one file sit beside the stacks.
     final files = DockExtras.listFiles(path, hidden: _showHidden);
     final parent = _parentOf(path);
+    final browserPresets = DockExtras.presetFolders();
+
     return Column(
-      key: key,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 12, 22, 10),
+          child: Row(
+            children: <Widget>[
+              KitSettingsButton(
+                label: _t('Back', '返回'),
+                icon: Icons.arrow_back_rounded,
+                onTap: () => setState(() => _browsePath = null),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  path,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: KitSettingsType.caption(context),
+                ),
+              ),
+              const SizedBox(width: 12),
+              KitSettingsButton(
+                label: _t('Add this folder', '添加此文件夹'),
+                icon: Icons.add_rounded,
+                primary: true,
+                onTap: () {
+                  final label = folderLabel(
+                    path,
+                    home: _home(),
+                    homeLabel: _t('Home', '主目录'),
+                  );
+                  _controller.addFolder(DockFolder(path: path, label: label));
+                  setState(() => _browsePath = null);
+                },
+              ),
+            ],
+          ),
+        ),
+        SizedBox(height: 1, child: ColoredBox(color: colors.hairline)),
         Expanded(
-          child: _ScrollEdgeFade(
-            controller: _browserScroll,
-            child: RawScrollbar(
-              controller: _browserScroll,
-              thumbColor: colors.textPrimary.withValues(alpha: 0.22),
-              thickness: 5,
-              radius: Radius.circular(kitStyle.value.pill(5)),
-              crossAxisMargin: 2,
-              minThumbLength: 36,
-              child: ListView(
-                controller: _browserScroll,
-                padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-                children: [
-                  _ToggleRow(
-                    label: _zh ? '显示隐藏项' : 'Show hidden items',
+          child: KitSettingsScrollView(
+            padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
+            children: <Widget>[
+              if (browserPresets.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: <Widget>[
+                      for (final preset in browserPresets)
+                        KitSettingsChip(
+                          label: _t(preset.en, preset.zh),
+                          icon: Icons.folder_special_outlined,
+                          selected:
+                              normalizeFolderPath(path) ==
+                              normalizeFolderPath(preset.path),
+                          onTap: () => setState(() => _browsePath = preset.path),
+                        ),
+                    ],
+                  ),
+                ),
+              KitSettingsSection(
+                children: <Widget>[
+                  KitSettingsToggle(
+                    label: _t('Show hidden items', '显示隐藏项'),
                     value: _showHidden,
-                    margin: const EdgeInsets.symmetric(horizontal: 4),
-                    radius: 8,
-                    onChanged: (value) => setState(() => _showHidden = value),
+                    onChanged: (v) => setState(() => _showHidden = v),
                   ),
                   if (parent != null)
-                    _ActionRow(
+                    KitSettingsActionRow(
                       icon: Icons.drive_file_move_outline,
                       label: '..',
-                      margin: const EdgeInsets.symmetric(horizontal: 4),
-                      radius: 8,
                       onTap: () => setState(() => _browsePath = parent),
                     ),
                   for (final directory in visible)
-                    _ActionRow(
+                    KitSettingsActionRow(
                       icon: Icons.folder_outlined,
                       label: _basename(directory),
-                      margin: const EdgeInsets.symmetric(horizontal: 4),
-                      radius: 8,
                       onTap: () => setState(() => _browsePath = directory),
                     ),
                   for (final file in files)
-                    _ActionRow(
-                      icon: Icons.insert_drive_file_outlined,
+                    KitSettingsRow(
+                      leading: Icon(
+                        stackFileIcon(file),
+                        size: 16,
+                        color: stackFileColor(file),
+                      ),
                       label: _basename(file),
-                      margin: const EdgeInsets.symmetric(horizontal: 4),
-                      radius: 8,
                       onTap: () {
                         _controller.addFile(
                           DockFile(path: file, label: _basename(file)),
                         );
                         setState(() => _browsePath = null);
                       },
+                      trailing: Pressable(
+                        onTap: () {
+                          _controller.addFile(
+                            DockFile(path: file, label: _basename(file)),
+                          );
+                          setState(() => _browsePath = null);
+                        },
+                        child: Text(
+                          _t('Add', '添加'),
+                          style: KitSettingsType.caption(
+                            context,
+                            color: KitStyle.of(context).accent(theme),
+                          ).copyWith(fontWeight: FontWeight.w600),
+                        ),
+                      ),
                     ),
                   if (visible.isEmpty && files.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 16,
-                        vertical: 40,
+                        vertical: 28,
                       ),
-                      child: Column(
-                        children: [
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: colors.textPrimary.withValues(alpha: 0.05),
-                              borderRadius: kitStyle.value.disc(46),
-                            ),
-                            child: SizedBox(
-                              width: 46,
-                              height: 46,
-                              child: Icon(
-                                Icons.folder_off_outlined,
-                                size: 22,
-                                color: colors.textTertiary,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            _zh
-                                ? '这里没有可添加的子文件夹或文件。'
-                                : 'No folders or files here.',
-                            textAlign: TextAlign.center,
-                            style: _captionStyle(theme),
-                          ),
-                        ],
+                      child: Text(
+                        _t(
+                          'No folders or files here.',
+                          '这里没有可添加的子文件夹或文件。',
+                        ),
+                        textAlign: TextAlign.center,
+                        style: KitSettingsType.caption(context),
                       ),
                     ),
                 ],
-              ),
-            ),
-          ),
-        ),
-        SizedBox(height: 1, child: ColoredBox(color: colors.hairline)),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  path,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: _captionStyle(theme),
-                ),
-              ),
-              const SizedBox(width: 10),
-              _PillButton(
-                label: _zh ? '添加此文件夹' : 'Add this folder',
-                primary: true,
-                onTap: () {
-                  final label = folderLabel(
-                    path,
-                    home: _home(),
-                    homeLabel: _zh ? '主目录' : 'Home',
-                  );
-                  _controller.addFolder(DockFolder(path: path, label: label));
-                  setState(() => _browsePath = null);
-                },
               ),
             ],
           ),
@@ -1828,1871 +2908,5 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
     final index = trimmed.lastIndexOf('/');
     if (index <= 0) return '/';
     return trimmed.substring(0, index);
-  }
-}
-
-class _ScrollEdgeFade extends StatefulWidget {
-  const _ScrollEdgeFade({required this.controller, required this.child});
-
-  final ScrollController controller;
-  final Widget child;
-
-  @override
-  State<_ScrollEdgeFade> createState() => _ScrollEdgeFadeState();
-}
-
-class _ScrollEdgeFadeState extends State<_ScrollEdgeFade> {
-  static const double _extent = 18;
-  double _top = 0;
-  double _bottom = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.controller.addListener(_sync);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
-  }
-
-  @override
-  void didUpdateWidget(covariant _ScrollEdgeFade oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller == widget.controller) return;
-    oldWidget.controller.removeListener(_sync);
-    widget.controller.addListener(_sync);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
-  }
-
-  @override
-  void dispose() {
-    widget.controller.removeListener(_sync);
-    super.dispose();
-  }
-
-  void _sync() {
-    if (!mounted) return;
-    if (SchedulerBinding.instance.schedulerPhase ==
-        SchedulerPhase.persistentCallbacks) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
-      return;
-    }
-    final controller = widget.controller;
-    var top = 0.0;
-    var bottom = 0.0;
-    if (controller.hasClients) {
-      final position = controller.position;
-      top = (position.pixels / 24).clamp(0.0, 1.0);
-      bottom = ((position.maxScrollExtent - position.pixels) / 24).clamp(
-        0.0,
-        1.0,
-      );
-    }
-    if ((top - _top).abs() < 0.01 && (bottom - _bottom).abs() < 0.01) return;
-    setState(() {
-      _top = top;
-      _bottom = bottom;
-    });
-  }
-
-  /// The shell delivers wheel events as pointer signals, but the scroll view
-  /// does not always claim them. Driving the controller here keeps the sheet
-  /// scrolling with the wheel; an inner scrollable still wins the resolver.
-  void _handlePointerSignal(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
-    final controller = widget.controller;
-    if (!controller.hasClients) return;
-    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
-      final position = controller.position;
-      final target = (position.pixels + event.scrollDelta.dy).clamp(
-        position.minScrollExtent,
-        position.maxScrollExtent,
-      );
-      if (target == position.pixels) return;
-      controller.jumpTo(target);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Listener(
-      onPointerSignal: _handlePointerSignal,
-      child: NotificationListener<ScrollMetricsNotification>(
-        onNotification: (_) {
-          _sync();
-          return false;
-        },
-        child: ShaderMask(
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (rect) {
-            final start = (_extent / math.max(1, rect.height)).clamp(0.0, 0.5);
-            return LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Colors.white.withValues(alpha: 1 - _top),
-                Colors.white,
-                Colors.white,
-                Colors.white.withValues(alpha: 1 - _bottom),
-              ],
-              stops: [0, start, 1 - start, 1],
-            ).createShader(rect);
-          },
-          child: widget.child,
-        ),
-      ),
-    );
-  }
-}
-
-/// Below this the sheet has no room for a category list beside the page.
-const double _twoPaneWidth = 600;
-
-class _CategoryItem extends StatelessWidget {
-  const _CategoryItem({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final colors = theme.colors;
-    final shape = BorderRadius.circular(KitStyle.of(context).radius(theme, 9));
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
-      child: Semantics(
-        button: true,
-        selected: selected,
-        label: label,
-        child: Pressable(
-            onTap: onTap,
-            scale: Pressable.large,
-            wash: !selected,
-            shape: shape,
-            child: AnimatedContainer(
-              duration: _motion(context, _quick),
-              height: 36,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                borderRadius: shape,
-                color: theme.kitAccent.withValues(alpha: selected ? 0.18 : 0),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    icon,
-                    size: 16,
-                    color: selected ? theme.kitAccent : colors.textSecondary,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ExcludeSemantics(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: _labelStyle(theme).copyWith(
-                          color: colors.textPrimary,
-                          fontWeight: selected
-                              ? FontWeight.w600
-                              : FontWeight.w400,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SettingsSection extends StatelessWidget {
-  const _SettingsSection({
-    required this.title,
-    required this.children,
-    this.footer,
-  });
-
-  final String title;
-  final List<Widget> children;
-  final String? footer;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final colors = theme.colors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-          child: Semantics(
-            header: true,
-            child: Text(title.toUpperCase(), style: _sectionStyle(theme)),
-          ),
-        ),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                colors.textPrimary.withValues(alpha: 0.055),
-                colors.textPrimary.withValues(alpha: 0.035),
-              ],
-            ),
-            borderRadius: BorderRadius.circular(kitStyle.value.radius(theme, _cardRadius)),
-            border: Border.all(color: colors.hairlineSoft),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(kitStyle.value.radius(theme, _cardRadius)),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var index = 0; index < children.length; index++) ...[
-                  if (index > 0)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 12),
-                      child: SizedBox(
-                        height: 1,
-                        child: ColoredBox(color: colors.hairlineSoft),
-                      ),
-                    ),
-                  children[index],
-                ],
-              ],
-            ),
-          ),
-        ),
-        if (footer != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-            child: Text(footer!, style: _captionStyle(theme)),
-          ),
-      ],
-    );
-  }
-}
-
-class _SegmentedField<T> extends StatelessWidget {
-  const _SegmentedField({
-    required this.value,
-    required this.options,
-    required this.onChanged,
-    this.label,
-  });
-
-  final T value;
-  final List<(T, String, IconData)> options;
-  final ValueChanged<T> onChanged;
-  final String? label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (label != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(3, 0, 3, 9),
-              child: Text(
-                label!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: _labelStyle(theme),
-              ),
-            ),
-          _SlidingSegments<T>(
-            value: value,
-            options: options,
-            onChanged: onChanged,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SlidingSegments<T> extends StatefulWidget {
-  const _SlidingSegments({
-    required this.value,
-    required this.options,
-    required this.onChanged,
-  });
-
-  final T value;
-  final List<(T, String, IconData)> options;
-  final ValueChanged<T> onChanged;
-
-  @override
-  State<_SlidingSegments<T>> createState() => _SlidingSegmentsState<T>();
-}
-
-class _SlidingSegmentsState<T> extends State<_SlidingSegments<T>>
-    with SingleTickerProviderStateMixin<_SlidingSegments<T>> {
-  static const double _inset = 3;
-
-  /// The plate crossing to the chosen segment. Denial lets it run a little
-  /// past and come back; a look that is not liquid lands dead-beat. Being a
-  /// kit spring it also follows the shell's speed, and turns round from
-  /// where it is when the choice changes mid-flight.
-  static const KitSpringTuning _cross = KitSpringTuning(460, 0.79);
-
-  late final KitSpring _at = KitSpring(_target, _cross);
-  late final KitSprings _slide = KitSprings(this, <KitSpring>[_at]);
-  int _pressedIndex = -1;
-
-  double get _target => _positionFor(_selectedIndex);
-
-  int get _selectedIndex {
-    final index = widget.options.indexWhere(
-      (option) => option.$1 == widget.value,
-    );
-    return index < 0 ? 0 : index;
-  }
-
-  double _positionFor(int index) {
-    final count = widget.options.length;
-    return count < 2 ? 0 : index / (count - 1);
-  }
-
-  @override
-  void dispose() {
-    _slide.dispose();
-    super.dispose();
-  }
-
-  @override
-  void didUpdateWidget(covariant _SlidingSegments<T> oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.options.length != widget.options.length) {
-      _at.target = _target;
-      _slide.kick(reduceMotion: true);
-      return;
-    }
-    if (oldWidget.value != widget.value) _settle();
-  }
-
-  void _settle() {
-    _at
-      ..tune(KitStyle.of(context).spring(_cross))
-      ..target = _target;
-    _slide.kick(reduceMotion: KitMotion.reduced(context));
-  }
-
-  int _indexAt(double dx, double width) {
-    final count = widget.options.length;
-    final inner = math.max(1.0, width - _inset * 2);
-    final t = ((dx - _inset) / inner).clamp(0.0, 1.0);
-    return (t * count).floor().clamp(0, count - 1);
-  }
-
-  void _select(int index) {
-    if (index < 0 || index >= widget.options.length) return;
-    final next = widget.options[index].$1;
-    if (next == widget.value) return;
-    widget.onChanged(next);
-  }
-
-  void _clearPress() {
-    if (_pressedIndex < 0) return;
-    setState(() => _pressedIndex = -1);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final colors = theme.colors;
-    final count = widget.options.length;
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.maxWidth;
-          return KitKeyStop(
-            onStep: (by) => _select(_selectedIndex + by),
-            shape: BorderRadius.circular(
-              KitStyle.of(context).radius(theme, 11),
-            ),
-            child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            dragStartBehavior: DragStartBehavior.down,
-            onTapDown: (details) => setState(
-              () => _pressedIndex = _indexAt(details.localPosition.dx, width),
-            ),
-            onTapUp: (details) {
-              _select(_indexAt(details.localPosition.dx, width));
-              _clearPress();
-            },
-            onTapCancel: _clearPress,
-            onHorizontalDragStart: (details) =>
-                _select(_indexAt(details.localPosition.dx, width)),
-            onHorizontalDragUpdate: (details) =>
-                _select(_indexAt(details.localPosition.dx, width)),
-            onHorizontalDragEnd: (_) => _clearPress(),
-            onHorizontalDragCancel: _clearPress,
-            child: Container(
-              height: 36,
-              padding: const EdgeInsets.all(_inset),
-              decoration: BoxDecoration(
-                color: colors.textPrimary.withValues(alpha: 0.05),
-                borderRadius: BorderRadius.circular(kitStyle.value.radius(theme, 11)),
-                border: Border.all(color: colors.hairlineSoft),
-              ),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned.fill(
-                    child: AnimatedScale(
-                      scale: _pressedIndex >= 0 ? 0.985 : 1,
-                      duration: _motion(context, _quick),
-                      curve: Motion.standard,
-                      child: AnimatedBuilder(
-                        animation: _slide,
-                        builder: (context, child) => Align(
-                          alignment: Alignment(
-                            -1 + 2 * _at.value.clamp(0.0, 1.0),
-                            0,
-                          ),
-                          child: FractionallySizedBox(
-                            widthFactor: 1 / count,
-                            heightFactor: 1,
-                            child: child,
-                          ),
-                        ),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Color.alphaBlend(
-                                  theme.kitAccent.withValues(alpha: 0.24),
-                                  colors.surfaceContainerHigh,
-                                ),
-                                Color.alphaBlend(
-                                  theme.kitAccent.withValues(alpha: 0.14),
-                                  colors.surfaceContainerHigh,
-                                ),
-                              ],
-                            ),
-                            borderRadius: BorderRadius.circular(kitStyle.value.radius(theme, 8)),
-                            border: Border.all(
-                              color: theme.kitAccent.withValues(alpha: 0.28),
-                            ),
-                            boxShadow: kitStyle.value.cast([
-                              BoxShadow(
-                                color: colors.shadow,
-                                blurRadius: 6,
-                                offset: const Offset(0, 1.5),
-                              ),
-                            ]),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned.fill(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var index = 0; index < count; index++)
-                          Expanded(
-                            child: _Segment(
-                              label: widget.options[index].$2,
-                              icon: widget.options[index].$3,
-                              selected: index == _selectedIndex,
-                              pressed: index == _pressedIndex,
-                              showIcon: width >= 300,
-                              onSelect: () => _select(index),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _Segment extends StatefulWidget {
-  const _Segment({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.pressed,
-    required this.onSelect,
-    required this.showIcon,
-  });
-
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final bool pressed;
-  final VoidCallback onSelect;
-  final bool showIcon;
-
-  @override
-  State<_Segment> createState() => _SegmentState();
-}
-
-class _SegmentState extends State<_Segment> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final colors = theme.colors;
-    final foreground = widget.selected
-        ? theme.kitAccent
-        : _hovered
-        ? colors.textPrimary
-        : colors.textSecondary;
-    final quick = _motion(context, _quick);
-    return Semantics(
-      button: true,
-      selected: widget.selected,
-      inMutuallyExclusiveGroup: true,
-      label: widget.label,
-      onTap: widget.onSelect,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: AnimatedContainer(
-          duration: quick,
-          curve: Motion.standard,
-          margin: const EdgeInsets.symmetric(horizontal: 1),
-          decoration: BoxDecoration(
-            color: _hovered && !widget.selected
-                ? colors.textPrimary.withValues(alpha: 0.05)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(kitStyle.value.radius(theme, 8)),
-          ),
-          child: AnimatedScale(
-            scale: widget.pressed ? 0.96 : 1,
-            duration: quick,
-            curve: Motion.standard,
-            child: AnimatedOpacity(
-              opacity: widget.pressed && !widget.selected ? 0.5 : 1,
-              duration: quick,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  if (widget.showIcon) ...[
-                    TweenAnimationBuilder<Color?>(
-                      tween: ColorTween(end: foreground),
-                      duration: quick,
-                      curve: Motion.standard,
-                      builder: (context, color, _) => AnimatedScale(
-                        scale: widget.selected ? 1.06 : 1,
-                        duration: quick,
-                        curve: Motion.standard,
-                        child: Icon(
-                          widget.icon,
-                          size: 14,
-                          color: color ?? foreground,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                  ],
-                  Flexible(
-                    child: AnimatedDefaultTextStyle(
-                      duration: quick,
-                      curve: Motion.standard,
-                      style: theme.text.systemBarCaption.inLook.copyWith(
-                        color: foreground,
-                        height: 1.2,
-                        letterSpacing: 0.1,
-                        fontWeight: widget.selected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                      ),
-                      child: Text(
-                        widget.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ToggleRow extends StatelessWidget {
-  const _ToggleRow({
-    required this.label,
-    required this.value,
-    required this.onChanged,
-    this.note,
-    this.enabled = true,
-    this.margin = EdgeInsets.zero,
-    this.radius = 0,
-  });
-
-  final String label;
-  final String? note;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  /// A row whose setting only matters under another choice stays visible but
-  /// inert, so the panel does not reflow as options change.
-  final bool enabled;
-  final EdgeInsetsGeometry margin;
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    void toggle() {
-      if (enabled) onChanged(!value);
-    }
-
-    return Semantics(
-      container: true,
-      button: true,
-      toggled: value,
-      enabled: enabled,
-      label: label,
-      onTap: toggle,
-      child: ExcludeSemantics(
-        child: Opacity(
-          opacity: enabled ? 1 : KitFeedback.disabledOpacity,
-          child: _HoverSurface(
-            height: note == null ? _rowHeight : null,
-            minHeight: _rowHeight,
-            padding: note == null
-                ? const EdgeInsets.symmetric(horizontal: 12)
-                : const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            margin: margin,
-            radius: radius,
-            onTap: toggle,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: _labelStyle(theme),
-                      ),
-                      if (note != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 2),
-                          child: Text(
-                            note!,
-                            style: _captionStyle(
-                              theme,
-                              theme.colors.textSecondary,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                _DockSwitch(value: value),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DockSwitch extends StatefulWidget {
-  const _DockSwitch({required this.value});
-
-  final bool value;
-
-  @override
-  State<_DockSwitch> createState() => _DockSwitchState();
-}
-
-class _DockSwitchState extends State<_DockSwitch>
-    with SingleTickerProviderStateMixin {
-  static const double _width = 44;
-  static const double _height = 26;
-  static const double _inset = 3;
-  static const double _thumb = _height - _inset * 2;
-
-  late final KitSpring _at = KitSpring(
-    widget.value ? 1 : 0,
-    kitStyle.value.toggle,
-  );
-  late final KitSprings _slide = KitSprings(this, <KitSpring>[_at]);
-  bool _hovered = false;
-  bool _pressed = false;
-
-  @override
-  void dispose() {
-    _slide.dispose();
-    super.dispose();
-  }
-
-  @override
-  void didUpdateWidget(covariant _DockSwitch oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.value == widget.value) return;
-    // The look's own switch spring, the one the bar's switches cross on.
-    _at
-      ..tune(KitStyle.of(context).toggle)
-      ..target = widget.value ? 1.0 : 0.0;
-    _slide.kick(reduceMotion: KitMotion.reduced(context));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final colors = theme.colors;
-    final quick = _motion(context, _quick);
-    return Listener(
-      onPointerDown: (_) => setState(() => _pressed = true),
-      onPointerUp: (_) => setState(() => _pressed = false),
-      onPointerCancel: (_) => setState(() => _pressed = false),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() {
-          _hovered = false;
-          _pressed = false;
-        }),
-        child: AnimatedBuilder(
-          animation: _slide,
-          builder: (context, _) {
-            final t = _at.value.clamp(0.0, 1.0);
-            final track = Color.lerp(
-              colors.textPrimary.withValues(alpha: 0.16),
-              theme.kitAccent,
-              t,
-            )!;
-            final border = Color.lerp(colors.hairlineSoft, theme.kitAccent, t)!;
-            final thumbLeft = _inset + (_width - _inset * 2 - _thumb) * t;
-            final scale = _pressed ? 1.12 : (_hovered ? 1.05 : 1.0);
-            return SizedBox(
-              width: _width,
-              height: _height,
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: Color.alphaBlend(
-                          colors.textPrimary.withValues(
-                            alpha: _hovered ? 0.04 : 0,
-                          ),
-                          track,
-                        ),
-                        borderRadius: BorderRadius.circular(
-                          kitStyle.value.pill(_height),
-                        ),
-                        border: Border.all(color: border),
-                        boxShadow: kitStyle.value.cast([
-                          BoxShadow(
-                            color: colors.shadow,
-                            blurRadius: 2,
-                            offset: const Offset(0, 1),
-                          ),
-                        ]),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: thumbLeft,
-                    top: _inset,
-                    width: _thumb,
-                    height: _thumb,
-                    child: AnimatedScale(
-                      scale: scale,
-                      duration: quick,
-                      curve: Motion.standard,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          borderRadius: kitStyle.value.disc(_thumb),
-                          color: colors.sliderThumb,
-                          border: Border.all(
-                            color: colors.textPrimary.withValues(alpha: 0.08),
-                          ),
-                          boxShadow: kitStyle.value.cast([
-                            BoxShadow(
-                              color: colors.shadow,
-                              blurRadius: 3,
-                              offset: const Offset(0, 1),
-                            ),
-                          ]),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-/// Picks the tinted-mode colour from a short swatch row. The first swatch is
-/// the shell accent, so a fresh install follows the theme without storing a
-/// colour.
-class _TintRow extends StatelessWidget {
-  const _TintRow({
-    required this.label,
-    required this.accentLabel,
-    required this.value,
-    required this.accent,
-    required this.enabled,
-    required this.onChanged,
-    this.note,
-  });
-
-  final String label;
-  final String? note;
-  final String accentLabel;
-  final String? value;
-  final Color accent;
-  final bool enabled;
-  final ValueChanged<String?> onChanged;
-
-  static const List<String> _swatches = [
-    '#a855f7',
-    '#3b82f6',
-    '#10b981',
-    '#f59e0b',
-    '#ef4444',
-    '#ec4899',
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final colors = theme.colors;
-    final selected = value?.toLowerCase();
-    return AnimatedOpacity(
-      duration: _motion(context, _quick),
-      opacity: enabled ? 1 : KitFeedback.disabledOpacity,
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: note == null ? 0 : 8,
-        ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: _labelStyle(theme).copyWith(
-                        color:
-                            enabled ? colors.textPrimary : colors.textSecondary,
-                      ),
-                    ),
-                    if (note != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(
-                          note!,
-                          style: _captionStyle(theme, colors.textSecondary),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              for (final (index, swatch) in _swatches.indexed) ...[
-                if (index > 0) const SizedBox(width: 8),
-                _Swatch(
-                  color: Color(
-                    0xFF000000 | int.parse(swatch.substring(1), radix: 16),
-                  ),
-                  selected: selected == swatch,
-                  enabled: enabled,
-                  onTap: () => onChanged(swatch),
-                ),
-              ],
-              const SizedBox(width: 8),
-              _Swatch(
-                color: accent,
-                selected: selected == null,
-                enabled: enabled,
-                onTap: () => onChanged(null),
-                semanticLabel: accentLabel,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Swatch extends StatelessWidget {
-  const _Swatch({
-    required this.color,
-    required this.selected,
-    required this.enabled,
-    required this.onTap,
-    this.semanticLabel,
-  });
-
-  final Color color;
-  final bool selected;
-  final bool enabled;
-  final VoidCallback onTap;
-  final String? semanticLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: semanticLabel,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: enabled ? onTap : null,
-        child: SizedBox(
-          width: 22,
-          height: 22,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: kitStyle.value.disc(22),
-              border: Border.all(
-                color: selected
-                    ? theme.colors.textPrimary
-                    : theme.colors.hairline,
-                width: selected ? 2 : 1,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SliderRow extends StatelessWidget {
-  const _SliderRow({
-    required this.label,
-    required this.value,
-    required this.min,
-    required this.max,
-    required this.divisions,
-    required this.display,
-    required this.describe,
-    required this.onChanged,
-    this.note,
-    this.enabled = true,
-    this.onReset,
-    this.resetLabel = '',
-    this.reserveReset = false,
-  });
-
-  final String label;
-  final String? note;
-  final double value;
-  final double min;
-  final double max;
-  final int divisions;
-  final String display;
-  final String Function(double value) describe;
-  final ValueChanged<double> onChanged;
-  final bool enabled;
-
-  /// Puts the value back on its default; null while it is already there.
-  final VoidCallback? onReset;
-  final String resetLabel;
-
-  /// Keeps room for the reset button, so the row does not shift when the
-  /// button comes and goes.
-  final bool reserveReset;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final colors = theme.colors;
-    final labelStyle = _labelStyle(theme)
-        .copyWith(color: enabled ? colors.textPrimary : colors.textSecondary);
-    final valueStyle = _valueStyle(
-      theme,
-      enabled ? colors.textSecondary : colors.textTertiary,
-    );
-    return AnimatedOpacity(
-      duration: _motion(context, _quick),
-      opacity: enabled ? 1 : KitFeedback.disabledOpacity,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final slider = _DockSlider(
-            semanticLabel: label,
-            semanticValue: display,
-            describe: describe,
-            value: value,
-            min: min,
-            max: max,
-            divisions: divisions,
-            enabled: enabled,
-            onChanged: onChanged,
-          );
-          final readout = Text(
-            display,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.right,
-            style: valueStyle,
-          );
-          final reset = !reserveReset
-              ? null
-              : SizedBox.square(
-                  dimension: 26,
-                  child: onReset == null
-                      ? null
-                      : _IconButton(
-                          icon: Icons.restart_alt,
-                          tooltip: resetLabel,
-                          onPressed: onReset!,
-                          size: 26,
-                          iconSize: 15,
-                        ),
-                );
-          final labelBlock = Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: labelStyle,
-              ),
-              if (note != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text(
-                    note!,
-                    style: _captionStyle(theme, colors.textSecondary),
-                  ),
-                ),
-            ],
-          );
-          if (constraints.maxWidth < 360) {
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(child: labelBlock),
-                      const SizedBox(width: 10),
-                      SizedBox(width: 52, child: readout),
-                      ?reset,
-                    ],
-                  ),
-                  const SizedBox(height: 1),
-                  slider,
-                ],
-              ),
-            );
-          }
-          return Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: note == null ? 0 : 8,
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 52),
-              child: Row(
-                children: [
-                  Expanded(child: labelBlock),
-                  const SizedBox(width: 14),
-                  SizedBox(
-                    width: (constraints.maxWidth * 0.48).clamp(120.0, 210.0),
-                    child: slider,
-                  ),
-                  const SizedBox(width: 12),
-                  SizedBox(width: 52, child: readout),
-                  ?reset,
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _DockSlider extends StatefulWidget {
-  const _DockSlider({
-    required this.semanticLabel,
-    required this.semanticValue,
-    required this.describe,
-    required this.value,
-    required this.min,
-    required this.max,
-    required this.divisions,
-    required this.enabled,
-    required this.onChanged,
-  });
-
-  final String semanticLabel;
-  final String semanticValue;
-  final String Function(double value) describe;
-  final double value;
-  final double min;
-  final double max;
-  final int divisions;
-  final bool enabled;
-  final ValueChanged<double> onChanged;
-
-  @override
-  State<_DockSlider> createState() => _DockSliderState();
-}
-
-class _DockSliderState extends State<_DockSlider> {
-  static const double _thumbSize = 18;
-  static const double _trackHeight = 4;
-  static const double _height = 32;
-
-  bool _hovered = false;
-  bool _pressed = false;
-
-  double get _fraction {
-    if (widget.max <= widget.min) return 0;
-    return ((widget.value - widget.min) / (widget.max - widget.min)).clamp(
-      0.0,
-      1.0,
-    );
-  }
-
-  void _seek(double dx, double width) {
-    if (!widget.enabled || width <= 0) return;
-    final travel = math.max(1.0, width - _thumbSize);
-    final t = ((dx - _thumbSize / 2) / travel).clamp(0.0, 1.0);
-    var next = widget.min + (widget.max - widget.min) * t;
-    if (widget.divisions > 0) {
-      final step = (widget.max - widget.min) / widget.divisions;
-      next = widget.min + ((next - widget.min) / step).round() * step;
-    }
-    widget.onChanged(next.clamp(widget.min, widget.max).toDouble());
-  }
-
-  String _preview(int direction) {
-    final step = widget.divisions > 0
-        ? (widget.max - widget.min) / widget.divisions
-        : (widget.max - widget.min) / 20;
-    return widget.describe(
-      (widget.value + step * direction)
-          .clamp(widget.min, widget.max)
-          .toDouble(),
-    );
-  }
-
-  void _step(int direction) {
-    if (!widget.enabled) return;
-    final step = widget.divisions > 0
-        ? (widget.max - widget.min) / widget.divisions
-        : (widget.max - widget.min) / 20;
-    widget.onChanged(
-      (widget.value + step * direction)
-          .clamp(widget.min, widget.max)
-          .toDouble(),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final colors = theme.colors;
-    final t = _fraction;
-    final active = widget.enabled;
-    final quick = _motion(context, _quick);
-    return Semantics(
-      slider: true,
-      enabled: active,
-      label: widget.semanticLabel,
-      value: widget.semanticValue,
-      increasedValue: _preview(1),
-      decreasedValue: _preview(-1),
-      onIncrease: active ? () => _step(1) : null,
-      onDecrease: active ? () => _step(-1) : null,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.maxWidth;
-          final travel = math.max(0.0, width - _thumbSize);
-          final center = _thumbSize / 2 + travel * t;
-          return KitKeyStop(
-            enabled: active,
-            onStep: _step,
-            child: MouseRegion(
-            cursor: active ? SystemMouseCursors.click : MouseCursor.defer,
-            onEnter: (_) => setState(() => _hovered = true),
-            onExit: (_) => setState(() {
-              _hovered = false;
-              _pressed = false;
-            }),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              dragStartBehavior: DragStartBehavior.down,
-              onTapDown: active
-                  ? (details) {
-                      setState(() => _pressed = true);
-                      _seek(details.localPosition.dx, width);
-                    }
-                  : null,
-              onTapUp: active ? (_) => setState(() => _pressed = false) : null,
-              onTapCancel: active
-                  ? () => setState(() => _pressed = false)
-                  : null,
-              onHorizontalDragStart: active
-                  ? (details) {
-                      setState(() => _pressed = true);
-                      _seek(details.localPosition.dx, width);
-                    }
-                  : null,
-              onHorizontalDragUpdate: active
-                  ? (details) => _seek(details.localPosition.dx, width)
-                  : null,
-              onHorizontalDragEnd: active
-                  ? (_) => setState(() => _pressed = false)
-                  : null,
-              onHorizontalDragCancel: active
-                  ? () => setState(() => _pressed = false)
-                  : null,
-              child: TweenAnimationBuilder<double>(
-                tween: Tween<double>(
-                  end: _hovered || _pressed ? 6.0 : _trackHeight,
-                ),
-                duration: quick,
-                curve: Motion.standard,
-                builder: (context, trackHeight, _) {
-                  return SizedBox(
-                    height: _height,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          top: (_height - trackHeight) / 2,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: colors.textPrimary.withValues(
-                                alpha: active ? 0.15 : 0.07,
-                              ),
-                              borderRadius: BorderRadius.circular(
-                                trackHeight / 2,
-                              ),
-                            ),
-                            child: SizedBox(height: trackHeight),
-                          ),
-                        ),
-                        Positioned(
-                          left: 0,
-                          top: (_height - trackHeight) / 2,
-                          width: center,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  theme.kitAccent.withValues(
-                                    alpha: active ? 0.85 : 0.35,
-                                  ),
-                                  theme.kitAccent.withValues(
-                                    alpha: active ? 1 : 0.4,
-                                  ),
-                                ],
-                              ),
-                              borderRadius: BorderRadius.circular(
-                                trackHeight / 2,
-                              ),
-                            ),
-                            child: SizedBox(height: trackHeight),
-                          ),
-                        ),
-                        Positioned(
-                          left: center - 16,
-                          top: (_height - 32) / 2,
-                          width: 32,
-                          height: 32,
-                          child: IgnorePointer(
-                            child: AnimatedOpacity(
-                              duration: quick,
-                              opacity: _hovered || _pressed ? 1 : 0,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  borderRadius: kitStyle.value.disc(32),
-                                  color: theme.kitAccent.withValues(
-                                    alpha: _pressed ? 0.2 : 0.14,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          left: center - _thumbSize / 2,
-                          top: (_height - _thumbSize) / 2,
-                          width: _thumbSize,
-                          height: _thumbSize,
-                          child: IgnorePointer(
-                            child: AnimatedScale(
-                              scale: _pressed ? 1.12 : (_hovered ? 1.06 : 1),
-                              duration: quick,
-                              curve: Motion.standard,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  borderRadius: kitStyle.value.disc(_thumbSize),
-                                  color: active
-                                      ? colors.sliderThumb
-                                      : colors.surfaceContainerHigh,
-                                  border: Border.all(
-                                    color: colors.textPrimary.withValues(
-                                      alpha: 0.08,
-                                    ),
-                                  ),
-                                  boxShadow: kitStyle.value.cast([
-                                    BoxShadow(
-                                      color: colors.shadow,
-                                      blurRadius: 4,
-                                      offset: const Offset(0, 1),
-                                    ),
-                                  ]),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _ActionRow extends StatelessWidget {
-  const _ActionRow({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.margin = EdgeInsets.zero,
-    this.radius = 0,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final EdgeInsetsGeometry margin;
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final colors = theme.colors;
-    return Semantics(
-      container: true,
-      button: true,
-      label: label,
-      onTap: onTap,
-      child: ExcludeSemantics(
-        child: _HoverSurface(
-          height: _rowHeight,
-          margin: margin,
-          radius: radius,
-          onTap: onTap,
-          child: Row(
-            children: [
-              _Glyph(icon: icon),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: _labelStyle(theme),
-                ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 16,
-                color: colors.textTertiary,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Glyph extends StatelessWidget {
-  const _Glyph({required this.icon, this.tint});
-
-  final IconData icon;
-  final Color? tint;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final colors = theme.colors;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.textPrimary.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(kitStyle.value.radius(theme, 7)),
-      ),
-      child: SizedBox(
-        width: 26,
-        height: 26,
-        child: Icon(icon, size: 15, color: tint ?? colors.textSecondary),
-      ),
-    );
-  }
-}
-
-class _NoteRow extends StatelessWidget {
-  const _NoteRow({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      child: Text(text, style: _captionStyle(theme)),
-    );
-  }
-}
-
-class _FolderRow extends StatelessWidget {
-  const _FolderRow({
-    required this.folder,
-    required this.removeTooltip,
-    required this.onRemove,
-  });
-
-  final DockFolder folder;
-  final String removeTooltip;
-  final VoidCallback onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final colors = theme.colors;
-    return Semantics(
-      label: '${folder.label}, ${folder.path}',
-      child: _HoverSurface(
-        height: _rowHeight,
-        padding: const EdgeInsets.fromLTRB(12, 0, 6, 0),
-        child: Row(
-          children: [
-            _Glyph(icon: Icons.folder_rounded, tint: theme.kitAccent),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    folder.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.text.cardTitle.inLook.copyWith(
-                      color: colors.textPrimary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 1),
-                  Text(
-                    folder.path,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: _captionStyle(theme),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 6),
-            _IconButton(
-              icon: Icons.remove_circle_outline,
-              tooltip: removeTooltip,
-              size: 28,
-              iconSize: 16,
-              onPressed: onRemove,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// A pinned single file, listed under the folder shortcuts.
-class _FileRow extends StatelessWidget {
-  const _FileRow({
-    required this.file,
-    required this.removeTooltip,
-    required this.onRemove,
-  });
-
-  final DockFile file;
-  final String removeTooltip;
-  final VoidCallback onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final colors = theme.colors;
-    return Semantics(
-      label: '${file.label}, ${file.path}',
-      child: _HoverSurface(
-        height: _rowHeight,
-        padding: const EdgeInsets.fromLTRB(12, 0, 6, 0),
-        child: Row(
-          children: [
-            _Glyph(
-              icon: stackFileIcon(DockStackFiles.extensionOf(file.path)),
-              tint: stackFileColor(DockStackFiles.extensionOf(file.path)),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    file.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.text.cardTitle.inLook.copyWith(
-                      color: colors.textPrimary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 1),
-                  Text(
-                    file.path,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: _captionStyle(theme),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 6),
-            _IconButton(
-              icon: Icons.remove_circle_outline,
-              tooltip: removeTooltip,
-              size: 28,
-              iconSize: 16,
-              onPressed: onRemove,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _HoverSurface extends StatefulWidget {
-  const _HoverSurface({
-    required this.child,
-    this.onTap,
-    this.height = _rowHeight,
-    this.minHeight,
-    this.width,
-    this.margin = EdgeInsets.zero,
-    this.radius = 0,
-    this.padding = const EdgeInsets.symmetric(horizontal: 12),
-    this.alignment = AlignmentDirectional.centerStart,
-    this.scaleOnPress = false,
-  });
-
-  final Widget child;
-  final VoidCallback? onTap;
-  final double? height;
-  final double? minHeight;
-  final double? width;
-  final EdgeInsetsGeometry margin;
-  final double radius;
-  final EdgeInsetsGeometry padding;
-  final AlignmentGeometry alignment;
-  final bool scaleOnPress;
-
-  @override
-  State<_HoverSurface> createState() => _HoverSurfaceState();
-}
-
-class _HoverSurfaceState extends State<_HoverSurface> {
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.shellTheme.colors;
-    final shape = BorderRadius.circular(
-      KitStyle.of(context).corner(widget.radius),
-    );
-    // The kit's press: the row gives on the look's spring where asked to,
-    // and takes a ring from the keyboard. The fill is the row's own, so its
-    // margin stays outside it.
-    return Padding(
-      padding: widget.margin,
-      child: Pressable(
-        onTap: widget.onTap,
-        scale: widget.scaleOnPress ? Pressable.large : 1,
-        shape: shape,
-        builder: (context, hovered, pressed) => AnimatedContainer(
-          duration: _motion(context, Motion.tile),
-          curve: Motion.standard,
-          height: widget.height,
-          constraints: widget.minHeight == null
-              ? null
-              : BoxConstraints(minHeight: widget.minHeight!),
-          width: widget.width,
-          padding: widget.padding,
-          alignment: widget.alignment,
-          decoration: BoxDecoration(
-            color: colors.textPrimary.withValues(
-              alpha: KitFeedback.wash(
-                hovered: hovered,
-                pressed: pressed,
-                enabled: widget.onTap != null,
-              ),
-            ),
-            borderRadius: shape,
-          ),
-          child: widget.child,
-        ),
-        child: const SizedBox.shrink(),
-      ),
-    );
-  }
-}
-
-class _LookGrid extends StatelessWidget {
-  const _LookGrid({
-    required this.selected,
-    required this.looks,
-    required this.onChanged,
-  });
-
-  final KitStyle selected;
-  final List<KitStyle> looks;
-  final ValueChanged<KitStyle> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final active = KitStyle.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final look in looks)
-            Builder(
-              builder: (context) {
-                final isSelected = look.id == selected.id;
-                final own = look.themed(theme);
-                final accent = look.accent(own);
-                return Pressable(
-                  onTap: () => onChanged(look),
-                  scale: 0.96,
-                  child: AnimatedContainer(
-                    duration: _motion(context, _quick),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 7,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? active.accent(theme).withValues(alpha: 0.16)
-                          : theme.colors.textPrimary.withValues(alpha: 0.05),
-                      borderRadius: BorderRadius.circular(active.corner(9)),
-                      border: Border.all(
-                        width: isSelected ? 1.5 : 1,
-                        color: isSelected
-                            ? active.accent(theme)
-                            : theme.colors.hairline,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 10,
-                          height: 10,
-                          decoration: BoxDecoration(
-                            color: accent,
-                            borderRadius: active.disc(10),
-                          ),
-                        ),
-                        const SizedBox(width: 7),
-                        Text(
-                          look.label,
-                          style: _captionStyle(
-                            theme,
-                            isSelected
-                                ? theme.colors.textPrimary
-                                : theme.colors.textSecondary,
-                          ).copyWith(
-                            fontWeight: isSelected
-                                ? FontWeight.w600
-                                : FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _IconButton extends StatelessWidget {
-  const _IconButton({
-    required this.icon,
-    required this.tooltip,
-    required this.onPressed,
-    this.size = 30,
-    this.iconSize = 17,
-    super.key,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onPressed;
-  final double size;
-  final double iconSize;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.shellTheme.colors;
-    return Semantics(
-      button: true,
-      label: tooltip,
-      onTap: onPressed,
-      child: _HoverSurface(
-        width: size,
-        height: size,
-        radius: 8,
-        padding: EdgeInsets.zero,
-        alignment: Alignment.center,
-        scaleOnPress: true,
-        onTap: onPressed,
-        child: Icon(icon, size: iconSize, color: colors.textSecondary),
-      ),
-    );
-  }
-}
-
-class _PillButton extends StatelessWidget {
-  const _PillButton({
-    required this.label,
-    required this.onTap,
-    this.primary = false,
-  });
-
-  final String label;
-  final VoidCallback onTap;
-  final bool primary;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final colors = theme.colors;
-    final style = KitStyle.of(context);
-    final shape = BorderRadius.circular(style.pill(30));
-    return Semantics(
-      button: true,
-      label: label,
-      onTap: onTap,
-      child: Pressable(
-        onTap: onTap,
-        scale: Pressable.large,
-        wash: primary,
-        shape: shape,
-        builder: (context, hovered, pressed) => AnimatedContainer(
-          duration: _motion(context, _quick),
-          curve: Motion.standard,
-          height: 30,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: primary
-                ? style.accent(theme)
-                : colors.textPrimary.withValues(
-                    alpha: KitFeedback.plate(
-                      0.08,
-                      hovered: hovered,
-                      pressed: pressed,
-                    ),
-                  ),
-            borderRadius: shape,
-            border: primary ? null : Border.all(color: colors.hairlineSoft),
-          ),
-          child: Text(
-            label,
-            maxLines: 1,
-            style: theme.text.systemBarCaption.inLook.copyWith(
-              color: primary ? style.onAccent(theme) : colors.textPrimary,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-        child: const SizedBox.shrink(),
-      ),
-    );
   }
 }

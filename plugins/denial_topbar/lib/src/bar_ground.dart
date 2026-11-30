@@ -1,6 +1,8 @@
 import 'package:denial_flutter_sdk/effects.dart';
 import 'package:denial_flutter_sdk/models.dart' show PanelEdge;
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_shell_kit/kit_bar_backdrop.dart';
+import 'package:denial_shell_kit/kit_color_math.dart';
 import 'package:denial_shell_kit/kit_glass.dart';
 import 'package:denial_shell_kit/kit_material.dart';
 import 'package:denial_shell_kit/kit_style.dart';
@@ -14,13 +16,13 @@ import 'bar_tokens.dart';
 ///
 /// macOS 27 draws no background by default: titles and status items sit
 /// straight on the wallpaper, and the system picks black or white ink from
-/// what is behind them [S30][S29]. Turning the background on adds a veil
-/// tinted to the appearance, never to the wallpaper, which is what shell27's
+/// what is behind them. Turning the background on adds a veil
+/// tinted to the appearance, never to the wallpaper, using a layered
 /// `#1E1E1E` / `#F5F5F7` pair does. `glass` is the compositor's backdrop blur
 /// for people who want the Tahoe look back.
 ///
 /// With no veil at all the type can still land on a busy wallpaper, so a
-/// short gradient feather sits under the strip exactly like shell27's
+/// short gradient feather sits under the strip as a contrast
 /// `barFeather`: 30% at the top edge fading to nothing 14 below.
 class BarGroundLayer extends StatelessWidget {
   const BarGroundLayer({
@@ -51,13 +53,14 @@ class BarGroundLayer extends StatelessWidget {
   final Widget child;
 
   static double luminanceOf(Color color) =>
-      color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722;
+      kitRec709Luminance(color.r, color.g, color.b);
 
-  static bool isDark(Color color) =>
-      luminanceOf(color) <= BarTokens.plateLuminanceThreshold;
+  static bool isDark(Color color) => KitBarBackdrop.prefersWhite(
+    KitBarBackdrop.relativeLuminance(color.r * 255, color.g * 255, color.b * 255),
+  );
 
   /// The veil matches the wallpaper's own lightness: a dark wallpaper gets
-  /// the dark neutral, a light one the light neutral. shell27 `content`.
+  /// the dark neutral, a light one the light neutral.
   static Color plateFor(Color backdrop) => isDark(backdrop)
       ? const Color(BarTokens.plateDark)
       : const Color(BarTokens.plateLight);
@@ -67,10 +70,14 @@ class BarGroundLayer extends StatelessWidget {
   static Color baseFor(
     Color backdrop,
     BarSettings settings,
-    ShellThemeData theme,
-  ) => switch (settings.groundTint) {
+    ShellThemeData theme, {
+    KitShellArchetype? archetype,
+  }) => switch (settings.groundTint) {
     BarGroundTint.wallpaper => plateFor(backdrop),
-    BarGroundTint.panel => theme.colors.panelBackground.withValues(alpha: 1),
+    BarGroundTint.panel =>
+      theme.brightness == Brightness.dark && archetype?.darkBarPlateRgb != null
+          ? Color(0xff000000 | archetype!.darkBarPlateRgb!)
+          : theme.colors.panelBackground.withValues(alpha: 1),
     BarGroundTint.accent =>
       Color.lerp(plateFor(backdrop), theme.kitAccent, 0.22) ??
           plateFor(backdrop),
@@ -92,11 +99,12 @@ class BarGroundLayer extends StatelessWidget {
   static Color inkFor(
     Color backdrop,
     BarSettings settings,
-    ShellThemeData theme,
-  ) => inkOn(
+    ShellThemeData theme, {
+    KitShellArchetype? archetype,
+  }) => inkOn(
     settings.ground == BarGround.none
         ? backdrop
-        : baseFor(backdrop, settings, theme),
+        : baseFor(backdrop, settings, theme, archetype: archetype),
   );
 
   Widget _wrapGlass(
@@ -136,10 +144,35 @@ class BarGroundLayer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ground = settings.ground;
-    if (ground == BarGround.none) return child;
+    if (ground == BarGround.none) {
+      final backdropStyle = KitBarBackdrop.styleForSample(
+        KitBarBackdrop.sampleColor(
+          red: backdrop.r * 255,
+          green: backdrop.g * 255,
+          blue: backdrop.b * 255,
+        ),
+      );
+      if (!backdropStyle.gradientVisible) return child;
+      final topColor = Color(backdropStyle.gradientArgb);
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: side == PanelEdge.bottom
+                ? Alignment.bottomCenter
+                : Alignment.topCenter,
+            end: side == PanelEdge.bottom
+                ? Alignment.topCenter
+                : Alignment.bottomCenter,
+            colors: <Color>[topColor, topColor.withValues(alpha: 0)],
+          ),
+        ),
+        child: child,
+      );
+    }
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
-    final base = fill ?? baseFor(backdrop, settings, theme);
+    final base =
+        fill ?? baseFor(backdrop, settings, theme, archetype: style.archetype);
     final double effectiveOpacity;
     if (ground == BarGround.glass && style.surfaceMode == KitSurfaceMode.solid) {
       effectiveOpacity = 1.0;
@@ -379,34 +412,37 @@ class _SegmentClipper extends CustomClipper<Path> {
       oldClipper.edges != edges || oldClipper.horizontal != horizontal;
 }
 
-/// The soft fade shell27 paints when the bar is completely clear.
+/// The soft fade painted when the bar is completely clear.
 ///
 /// The tint is the veil colour, not the ink: a white wash sits under black
-/// type and a black wash under white type, which is what shell27's `barFeather`
+/// type and a black wash under white type as a feather backdrop
 /// does. It is skipped whenever a veil already does that job.
 class BarFeather extends StatelessWidget {
   const BarFeather({
     required this.tint,
     required this.height,
     required this.visible,
+    this.side = PanelEdge.top,
     super.key,
   });
 
   final Color tint;
   final double height;
   final bool visible;
+  final PanelEdge side;
 
   @override
   Widget build(BuildContext context) {
     if (!visible) return const SizedBox.shrink();
+    final bottom = side == PanelEdge.bottom;
     return IgnorePointer(
       child: SizedBox(
         height: height + 14,
         child: DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
+              begin: bottom ? Alignment.bottomCenter : Alignment.topCenter,
+              end: bottom ? Alignment.topCenter : Alignment.bottomCenter,
               colors: <Color>[
                 tint.withValues(alpha: 0.30),
                 tint.withValues(alpha: 0.20),

@@ -66,7 +66,7 @@ abstract final class DockRecentDocs {
       final parsed = parseXbel(xml);
       final existing = <DockRecentDocument>[];
       for (final doc in parsed) {
-        if (existing.length >= 60) break;
+        if (existing.length >= 200) break;
         try {
           if (await File(doc.path).exists()) existing.add(doc);
         } on FileSystemException {
@@ -162,17 +162,20 @@ abstract final class DockRecentDocs {
 
   static bool _matches(List<String> apps, Set<String> needles) {
     for (final app in apps) {
-      final norm = app
+      final trimmed = app
           .trim()
           .toLowerCase()
-          .replaceFirst(RegExp(r'\.desktop$'), '')
-          .replaceAll(RegExp(r'[\s._-]+'), '');
-      if (norm.isEmpty) continue;
+          .replaceFirst(RegExp(r'\.desktop$'), '');
+      if (trimmed.isEmpty) continue;
+      final norm = trimmed.replaceAll(RegExp(r'[\s._-]+'), '');
       if (needles.contains(norm)) return true;
-      for (final needle in needles) {
-        if (needle.length >= 4 && norm.contains(needle)) {
-          return true;
-        }
+      // Match whole space/dot/dash/underscore-delimited tokens instead of
+      // arbitrary interior substrings (avoids e.g. `code` matching `decoder`).
+      final tokens = trimmed
+          .split(RegExp(r'[\s._-]+'))
+          .where((t) => t.isNotEmpty);
+      for (final tok in tokens) {
+        if (needles.contains(tok)) return true;
       }
     }
     return false;
