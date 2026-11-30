@@ -825,19 +825,15 @@ class _DockLabelBubble extends StatelessWidget {
       tween: Tween<double>(begin: 0, end: 1),
       duration: KitMotion.duration(context, KitMotion.fade),
       curve: KitMotion.outCubic,
-      builder: (context, shown, child) => Opacity(
-        opacity: shown,
-        child: Transform.scale(
-          scale: 0.9 + 0.1 * shown,
-          alignment: !horizontal
-              ? (tailLeading ? Alignment.topCenter : Alignment.bottomCenter)
-              : tailLeading
-              ? Alignment.centerLeft
-              : Alignment.centerRight,
-          child: child,
-        ),
+      builder: (context, shown, _) => Transform.scale(
+        scale: 0.9 + 0.1 * shown,
+        alignment: !horizontal
+            ? (tailLeading ? Alignment.topCenter : Alignment.bottomCenter)
+            : tailLeading
+            ? Alignment.centerLeft
+            : Alignment.centerRight,
+        child: _bubble(theme, fontSize, padV, padH, tailSize, height, shown),
       ),
-      child: _bubble(theme, fontSize, padV, padH, tailSize, height),
     );
   }
 
@@ -848,6 +844,7 @@ class _DockLabelBubble extends StatelessWidget {
     double padH,
     double tailSize,
     double height,
+    double alpha,
   ) {
     final style = kitStyle.value;
     final tag = shape == DockLabelShape.tag;
@@ -855,14 +852,18 @@ class _DockLabelBubble extends StatelessWidget {
     final palette = DockStackPalette.of(
       dark: theme.brightness == Brightness.dark,
     );
-    final fillColor = mac ? palette.pillFill : background;
-    final edgeColor = mac
+    final rawFill = mac ? palette.pillFill : background;
+    final rawEdge = mac
         ? palette.pillEdge
         : (tag ? style.border(theme) : border);
-    final inkColor = mac ? palette.pillInk : foreground;
+    final rawInk = mac ? palette.pillInk : foreground;
+    final fillColor = rawFill.withValues(alpha: rawFill.a * alpha);
+    final edgeColor = rawEdge.withValues(alpha: rawEdge.a * alpha);
+    final inkColor = rawInk.withValues(alpha: rawInk.a * alpha);
     final r = tag ? style.corner(8) : style.pill(height);
     final blurEnabled =
         mac &&
+        alpha > 0.02 &&
         theme.backdropBlurEnabled &&
         theme.transparencyMode != ShellTransparencyMode.off;
 
@@ -901,8 +902,8 @@ class _DockLabelBubble extends StatelessWidget {
     if (blurEnabled) {
       final filter = KitGlass.filterFor(
         theme,
-        sigma: 13,
-        saturation: 1.25,
+        sigma: 13 * alpha,
+        saturation: 1.0 + 0.25 * alpha,
         cornerRadius: r,
       );
       content = ClipPath(

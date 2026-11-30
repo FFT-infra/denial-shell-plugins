@@ -176,4 +176,55 @@ abstract final class KitBarBackdrop {
       gradientArgb: gradientArgb,
     );
   }
+
+  /// macOS-tuned menu-bar foreground polarity and soft top protective gradient.
+  ///
+  /// Real macOS strongly favours crisp white menu-bar glyphs (with a subtle
+  /// drop shadow) across dark, mid-tone, and busy wallpapers, switching to
+  /// black only when the sampled wallpaper strip behind the bar is genuinely
+  /// bright and calm.
+  static KitBarBackdropStyle macStyleForSample(KitBarBackdropSample sample) {
+    if (!sample.valid) {
+      return const KitBarBackdropStyle(useLightForeground: true);
+    }
+    final luminance = relativeLuminance(sample.red, sample.green, sample.blue);
+    final busy = sample.detail >= busyDetailThreshold;
+    final useLight = luminance <= 0.44 || (busy && luminance <= 0.56);
+    final gradientVisible =
+        busy || (luminance > 0.14 && luminance < (useLight ? 0.58 : 0.72));
+    return KitBarBackdropStyle(
+      useLightForeground: useLight,
+      gradientVisible: gradientVisible,
+      gradientArgb: !gradientVisible
+          ? 0x00000000
+          : (useLight ? 0x3d000000 : 0x4dffffff),
+    );
+  }
+
+  /// Alpha-composites a translucent [overlay] (`alpha` in 0..1) over [under]
+  /// in sRGB space and returns a sample representing the perceived backdrop.
+  static KitBarBackdropSample compositeOverSample({
+    required double overlayRed,
+    required double overlayGreen,
+    required double overlayBlue,
+    required double overlayAlpha,
+    required KitBarBackdropSample under,
+  }) {
+    final a = overlayAlpha.clamp(0.0, 1.0);
+    if (!under.valid || a >= 0.999) {
+      return sampleColor(
+        red: overlayRed,
+        green: overlayGreen,
+        blue: overlayBlue,
+      );
+    }
+    final inv = 1.0 - a;
+    return KitBarBackdropSample(
+      valid: true,
+      red: (overlayRed * a + under.red * inv).clamp(0.0, 255.0),
+      green: (overlayGreen * a + under.green * inv).clamp(0.0, 255.0),
+      blue: (overlayBlue * a + under.blue * inv).clamp(0.0, 255.0),
+      detail: under.detail * inv,
+    );
+  }
 }

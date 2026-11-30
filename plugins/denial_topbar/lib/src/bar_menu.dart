@@ -527,7 +527,12 @@ class _MenuCard extends StatelessWidget {
       card = TweenAnimationBuilder<double>(
         tween: Tween<double>(begin: 0, end: 1),
         duration: KitMotion.duration(context, KitMotion.tap),
-        builder: (context, t, child) => Opacity(opacity: t, child: child),
+        curve: KitMotion.outCubic,
+        builder: (context, t, child) => Transform.scale(
+          scale: 0.96 + 0.04 * t,
+          alignment: Alignment.topLeft,
+          child: child,
+        ),
         child: card,
       );
     }

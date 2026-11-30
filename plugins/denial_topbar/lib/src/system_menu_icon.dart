@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:denial_shell_kit/kit_cached_vector.dart';
 import 'package:flutter/widgets.dart';
 
 import 'bar_icons.dart';
@@ -88,8 +89,10 @@ class SystemMenuGlyph extends StatelessWidget {
     if (resolved == 'grid' && !colorful) {
       return BarGlyph(BarIcons.squareGrid, size: size, color: ink);
     }
-    return CustomPaint(
-      size: Size.square(size),
+    return KitCachedVector(
+      cacheKey: ('sys_icon', resolved, ink.toARGB32(), colorful),
+      width: size,
+      height: size,
       painter: _SystemVectorIconPainter(
         iconId: resolved,
         color: ink,
@@ -103,31 +106,29 @@ class SystemMenuGlyph extends StatelessWidget {
     final path = customImagePath.trim();
     if (path.isNotEmpty) {
       final file = File(path);
-      if (file.existsSync()) {
-        if (colorful) {
-          return ClipRRect(
-            borderRadius: BorderRadius.circular(size * 0.22),
-            child: Image.file(
-              file,
-              width: size,
-              height: size,
-              fit: BoxFit.cover,
-              filterQuality: FilterQuality.high,
-              errorBuilder: (_, _, _) => _buildBuiltin(),
-            ),
-          );
-        }
-        return Image.file(
+      if (colorful) {
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(size * 0.22),
+          child: Image.file(
+            file,
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            filterQuality: FilterQuality.high,
+            errorBuilder: (_, _, _) => _buildBuiltin(),
+          ),
+        );
+      }
+      return Image.file(
           file,
           width: size,
           height: size,
-          color: ink,
-          colorBlendMode: BlendMode.srcIn,
-          fit: BoxFit.contain,
-          filterQuality: FilterQuality.high,
-          errorBuilder: (_, _, _) => _buildBuiltin(),
-        );
-      }
+        color: ink,
+        colorBlendMode: BlendMode.srcIn,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.high,
+        errorBuilder: (_, _, _) => _buildBuiltin(),
+      );
     }
     return _buildBuiltin();
   }

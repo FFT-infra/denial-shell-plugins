@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:denial_shell_kit/kit_cached_vector.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:flutter/widgets.dart';
 
@@ -21,13 +22,11 @@ class ControlCentreGlyph extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final weight = KitStyle.of(context).look.iconWeight;
-    return SizedBox(
+    return KitCachedVector(
+      cacheKey: ('cc_glyph', color.toARGB32(), (weight * 100).round()),
       width: size,
       height: size,
-      child: CustomPaint(
-        painter: _ControlCentrePainter(color, weight),
-        isComplex: false,
-      ),
+      painter: _ControlCentrePainter(color, weight),
     );
   }
 }
@@ -101,13 +100,12 @@ class WifiGlyph extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final weight = KitStyle.of(context).look.iconWeight;
-    return SizedBox(
+    final bars = strength.clamp(0, 3);
+    return KitCachedVector(
+      cacheKey: ('wifi_glyph', color.toARGB32(), bars, (weight * 100).round()),
       width: size * 17 / 13,
       height: size,
-      child: CustomPaint(
-        painter: _WifiPainter(color, strength.clamp(0, 3), weight),
-        isComplex: false,
-      ),
+      painter: _WifiPainter(color, bars, weight),
     );
   }
 }
@@ -123,24 +121,29 @@ class _WifiPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final unit = size.height / 13;
     canvas.scale(unit);
-    final paint = Paint()
+    final activePaint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5 * weight
+      ..strokeWidth = 1.65 * weight
       ..strokeCap = StrokeCap.round;
-    const centre = Offset(8.5, 11.2);
-    // Radii from the innermost arc out.
-    const radii = <double>[3.1, 6.0, 8.9];
-    for (var index = 0; index < strength && index < radii.length; index++) {
+    final dimPaint = Paint()
+      ..color = color.withValues(alpha: color.a * 0.28)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.65 * weight
+      ..strokeCap = StrokeCap.round;
+    const centre = Offset(8.5, 11.4);
+    // Radii from the innermost arc out, tuned to macOS 90-degree SF Symbol fan.
+    const radii = <double>[3.2, 6.1, 9.0];
+    for (var index = 0; index < radii.length; index++) {
       canvas.drawArc(
         Rect.fromCircle(center: centre, radius: radii[index]),
-        math.pi * 1.22,
-        math.pi * 0.56,
+        math.pi * 1.25,
+        math.pi * 0.50,
         false,
-        paint,
+        index < strength ? activePaint : dimPaint,
       );
     }
-    canvas.drawCircle(centre, 1.15, Paint()..color = color);
+    canvas.drawCircle(centre, 1.32, Paint()..color = color);
   }
 
   @override

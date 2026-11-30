@@ -4,6 +4,7 @@ import 'package:denial_flutter_sdk/system_services.dart'
     show MprisPlaybackState;
 import 'package:denial_shell_kit/kit_motion.dart';
 import 'package:denial_shell_kit/kit_springs.dart';
+import 'package:denial_shell_kit/kit_cached_vector.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -277,9 +278,20 @@ class BatteryGlyph extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final weight = KitStyle.of(context).look.iconWeight;
-    return CustomPaint(
-      size: Size(width, width * 0.48),
-      painter: _BatteryPainter(level, colour, fill ?? colour, charging, weight),
+    final fillColour = fill ?? colour;
+    final bucketLevel = (level.clamp(0.0, 1.0) * 100).round();
+    return KitCachedVector(
+      cacheKey: (
+        'battery_glyph',
+        bucketLevel,
+        colour.toARGB32(),
+        fillColour.toARGB32(),
+        charging,
+        (weight * 100).round(),
+      ),
+      width: width,
+      height: width * 0.48,
+      painter: _BatteryPainter(level, colour, fillColour, charging, weight),
     );
   }
 }

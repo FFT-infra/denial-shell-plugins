@@ -2637,18 +2637,15 @@ class _DockItemWidgetState extends State<DockItemWidget>
               KitMotion.enterLarge,
             ),
             curve: KitMotion.outCubic,
-            builder: (context, t, child) => Opacity(
-              opacity: t,
-              child: Transform.scale(
-                scale: 0.96 + 0.04 * t,
-                alignment: switch (widget.position) {
-                  DockPosition.bottom => Alignment.bottomCenter,
-                  DockPosition.top => Alignment.topCenter,
-                  DockPosition.left => Alignment.centerLeft,
-                  DockPosition.right => Alignment.centerRight,
-                },
-                child: child,
-              ),
+            builder: (context, t, child) => Transform.scale(
+              scale: 0.96 + 0.04 * t,
+              alignment: switch (widget.position) {
+                DockPosition.bottom => Alignment.bottomCenter,
+                DockPosition.top => Alignment.topCenter,
+                DockPosition.left => Alignment.centerLeft,
+                DockPosition.right => Alignment.centerRight,
+              },
+              child: child,
             ),
             child: ShellInputRegion(
               debugLabel: 'Dock window previews',
@@ -2936,18 +2933,15 @@ class _DockItemWidgetState extends State<DockItemWidget>
               KitMotion.enterLarge,
             ),
             curve: KitMotion.outCubic,
-            builder: (context, t, child) => Opacity(
-              opacity: t,
-              child: Transform.scale(
-                scale: 0.96 + 0.04 * t,
-                alignment: switch (widget.position) {
-                  DockPosition.bottom => Alignment.bottomCenter,
-                  DockPosition.top => Alignment.topCenter,
-                  DockPosition.left => Alignment.centerLeft,
-                  DockPosition.right => Alignment.centerRight,
-                },
-                child: child,
-              ),
+            builder: (context, t, child) => Transform.scale(
+              scale: 0.96 + 0.04 * t,
+              alignment: switch (widget.position) {
+                DockPosition.bottom => Alignment.bottomCenter,
+                DockPosition.top => Alignment.topCenter,
+                DockPosition.left => Alignment.centerLeft,
+                DockPosition.right => Alignment.centerRight,
+              },
+              child: child,
             ),
             child: ShellInputRegion(
               debugLabel: 'Dock window previews',

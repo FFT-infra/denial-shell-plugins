@@ -177,20 +177,17 @@ class _AboutArtwork extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (imagePath.isNotEmpty) {
-      final file = File(imagePath);
-      if (file.existsSync()) {
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(radius),
-          child: Image.file(
-            file,
-            height: height,
-            width: double.infinity,
-            fit: fit,
-            errorBuilder: (_, _, _) =>
-                _BuiltInChassisArt(chassis: chassis, height: height),
-          ),
-        );
-      }
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: Image.file(
+          File(imagePath),
+          height: height,
+          width: double.infinity,
+          fit: fit,
+          errorBuilder: (_, _, _) =>
+              _BuiltInChassisArt(chassis: chassis, height: height),
+        ),
+      );
     }
     return _BuiltInChassisArt(chassis: chassis, height: height);
   }

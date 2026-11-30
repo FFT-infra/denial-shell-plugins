@@ -1278,4 +1278,9 @@ const Map<String, String> zh = <String, String>{
   'Custom system menu icon': '自定义系统菜单图标',
   'Optional PNG/JPEG/WebP path (overrides built-in icon)':
       '可选 PNG/JPEG/WebP 图片路径（设置后覆盖内置图标）',
+  'Bar foreground': '顶栏前景颜色',
+  'Light': '浅色',
+  'Dark': '深色',
+  'Not Charging': '未在充电',
+  'Power Source: Power Adapter (Not Charging)': '电源：电源适配器（旁路供电）',
 };

@@ -1206,7 +1206,13 @@ class BatteryPopover extends ConsumerWidget {
     final battery = ref.watch(services.battery);
     final upower = ref.watch(upowerProvider);
     final power = ref.watch(desktopPowerModesProvider);
-    final onAc = battery.charging || upower.snapshot?.onBattery == false;
+    final onAc =
+        battery.charging || battery.held || upower.snapshot?.onBattery == false;
+    final powerSourceLabel = battery.held && !battery.charging
+        ? 'Power Source: Power Adapter (Not Charging)'
+        : onAc
+        ? 'Power Source: Power Adapter'
+        : 'Power Source: Battery';
     return SingleChildScrollView(
       child: _Popover(
         children: <Widget>[
@@ -1229,9 +1235,7 @@ class BatteryPopover extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
             child: Text(
-              context.tr(
-                onAc ? 'Power Source: Power Adapter' : 'Power Source: Battery',
-              ),
+              context.tr(powerSourceLabel),
               style: BarType.caption.copyWith(
                 fontSize: 12,
                 color: theme.colors.textSecondary,
