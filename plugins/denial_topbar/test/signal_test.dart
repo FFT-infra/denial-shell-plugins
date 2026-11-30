@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:denial_topbar/src/signal.dart';
 
 void main() {
-  // shell27's thresholds: > 66 draws all three arcs, > 33 two, else one.
+  // Thresholds: > 66 draws all three arcs, > 33 two, else one.
   _expect(wifiSignalArcs(100) == 3, 'full strength');
   _expect(wifiSignalArcs(67) == 3, 'just above the top threshold');
   _expect(wifiSignalArcs(66) == 2, 'at the top threshold');

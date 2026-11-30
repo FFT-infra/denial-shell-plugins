@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
+import 'package:denial_shell_kit/detached_run.dart';
 
 class RecentDocument {
   const RecentDocument({
@@ -159,7 +162,5 @@ List<String> readRecentApplicationIds() {
 }
 
 void openPath(String path) {
-  Process.start('xdg-open', <String>[
-    path,
-  ], mode: ProcessStartMode.detached).then((_) {}, onError: (_) {});
+  unawaited(spawnDetachedFireAndForget('xdg-open', <String>[path]));
 }

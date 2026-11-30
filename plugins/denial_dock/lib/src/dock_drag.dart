@@ -51,7 +51,7 @@ enum DockRemoval {
   dismissRecent,
 }
 
-/// Pure helpers for pinned-icon drag reorder, mirroring NextKDE's remove-then-
+/// Pure helpers for pinned-icon drag reorder using remove-then-insert
 /// insert model and the nearest-slot rule used by the dock preview.
 abstract final class DockDrag {
   /// How far a finger or pen may wander and still count as resting on the

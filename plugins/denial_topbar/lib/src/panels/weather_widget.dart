@@ -56,30 +56,101 @@ class _WeatherData {
   final DateTime fetchedAt;
 }
 
+/// Public read-only snapshot of cached weather for desktop dashboards
+/// (`HyprPanel`, `Caelestia`, `Noctalia`, `Ax-Shell`).
+class WeatherSummary {
+  const WeatherSummary({
+    required this.city,
+    required this.tempC,
+    required this.highC,
+    required this.lowC,
+    required this.humidity,
+    required this.windKmh,
+    required this.code,
+    required this.condition,
+    required this.icon,
+    required this.fetchedAt,
+  });
+
+  factory WeatherSummary._fromData(_WeatherData d) {
+    final (icon, condition) = _describeWmo(d.code);
+    return WeatherSummary(
+      city: d.city,
+      tempC: d.tempC.round(),
+      highC: d.highC.round(),
+      lowC: d.lowC.round(),
+      humidity: d.humidity,
+      windKmh: d.windKmh.round(),
+      code: d.code,
+      condition: condition,
+      icon: icon,
+      fetchedAt: d.fetchedAt,
+    );
+  }
+
+  final String city;
+  final int tempC;
+  final int highC;
+  final int lowC;
+  final int humidity;
+  final int windKmh;
+  final int code;
+  final String condition;
+  final IconData icon;
+  final DateTime fetchedAt;
+}
+
+/// Current cached weather summary, or null if not fetched yet.
+WeatherSummary? get cachedWeatherSummary => _WeatherCache.last == null
+    ? null
+    : WeatherSummary._fromData(_WeatherCache.last!);
+
+/// Fetches or returns the 30-minute cached weather summary for the active city.
+Future<WeatherSummary?> fetchWeatherSummary({bool force = false}) async {
+  final data = await _WeatherCache.fetch(
+    widgetWeatherCity.value,
+    force: force,
+  );
+  return data == null ? null : WeatherSummary._fromData(data);
+}
+
 abstract final class _WeatherCache {
   static _WeatherData? last;
   static String? lastError;
   static Future<_WeatherData?>? _inFlight;
+  static String? _inFlightCity;
 
   static void invalidate() {
     last = null;
     lastError = null;
+    _inFlight = null;
+    _inFlightCity = null;
   }
 
-  static Future<_WeatherData?> fetch(String city, {bool force = false}) async {
+  static Future<_WeatherData?> fetch(
+    String city, {
+    bool force = false,
+    Duration maxAge = const Duration(minutes: 30),
+  }) async {
     final now = DateTime.now();
+    final key = city.trim().toLowerCase();
     if (!force &&
         last != null &&
-        last!.city.toLowerCase() == city.toLowerCase() &&
-        now.difference(last!.fetchedAt) < const Duration(minutes: 30)) {
+        last!.city.toLowerCase() == key &&
+        now.difference(last!.fetchedAt) < maxAge) {
       return last;
     }
-    if (_inFlight != null) return _inFlight;
-    _inFlight = _doFetch(city);
+    if (!force && _inFlight != null && _inFlightCity == key) return _inFlight;
+    final job = _doFetch(city);
+    _inFlight = job;
+    _inFlightCity = key;
     try {
-      return await _inFlight;
+      return await job;
     } finally {
-      _inFlight = null;
+      if (identical(_inFlight, job)) {
+        _inFlight = null;
+        _inFlightCity = null;
+      }
     }
   }
 
@@ -172,16 +243,21 @@ abstract final class _WeatherCache {
 }
 
 /// Weather widget (Small 1×1, Medium 2×1, Large 2×2) backed by Open-Meteo
-/// with a 30-minute cache, inline city editor, and graceful offline fallback.
+/// with configurable city, °C/°F unit, custom refresh interval, inline city
+/// editor, and graceful offline fallback.
 class WeatherWidget extends StatefulWidget {
   const WeatherWidget({
     this.size = KitWidgetSize.medium,
     this.glass = true,
+    this.options = const <String, Object?>{},
+    this.onOptionsChanged,
     super.key,
   });
 
   final KitWidgetSize size;
   final bool glass;
+  final Map<String, Object?> options;
+  final ValueChanged<Map<String, Object?>>? onOptionsChanged;
 
   @override
   State<WeatherWidget> createState() => _WeatherWidgetState();
@@ -192,19 +268,72 @@ class _WeatherWidgetState extends State<WeatherWidget> {
   bool _loading = false;
   bool _editingCity = false;
   final TextEditingController _cityCtrl = TextEditingController();
+  Timer? _refreshTimer;
+
+  String get _activeCity {
+    final raw = widget.options['city'];
+    if (raw is String && raw.trim().isNotEmpty) return raw.trim();
+    return widgetWeatherCity.value;
+  }
+
+  bool get _useFahrenheit {
+    final raw = widget.options['unit'];
+    return raw is String && raw.trim().toLowerCase() == 'f';
+  }
+
+  Duration get _refreshInterval {
+    final sec = widget.options['refreshSeconds'];
+    if (sec is num && sec.isFinite && sec > 0) {
+      return Duration(seconds: sec.round().clamp(60, 86400));
+    }
+    final min = widget.options['refreshMinutes'];
+    if (min is num && min.isFinite && min > 0) {
+      return Duration(minutes: min.round().clamp(5, 1440));
+    }
+    return const Duration(minutes: 30);
+  }
+
+  int _displayTemp(double tempC) =>
+      _useFahrenheit ? (tempC * 9 / 5 + 32).round() : tempC.round();
 
   @override
   void initState() {
     super.initState();
     widgetWeatherCity.addListener(_onCityChanged);
+    _armTimer();
     unawaited(_load());
   }
 
   @override
+  void didUpdateWidget(covariant WeatherWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final oldCity = oldWidget.options['city'];
+    final newCity = widget.options['city'];
+    final oldInterval =
+        '${oldWidget.options['refreshMinutes']}:${oldWidget.options['refreshSeconds']}';
+    final newInterval =
+        '${widget.options['refreshMinutes']}:${widget.options['refreshSeconds']}';
+    if (oldInterval != newInterval) {
+      _armTimer();
+    }
+    if (oldCity != newCity) {
+      unawaited(_load(force: true));
+    }
+  }
+
+  @override
   void dispose() {
+    _refreshTimer?.cancel();
     widgetWeatherCity.removeListener(_onCityChanged);
     _cityCtrl.dispose();
     super.dispose();
+  }
+
+  void _armTimer() {
+    _refreshTimer?.cancel();
+    _refreshTimer = Timer.periodic(_refreshInterval, (_) {
+      if (mounted) unawaited(_load(force: true));
+    });
   }
 
   void _onCityChanged() {
@@ -215,8 +344,9 @@ class _WeatherWidgetState extends State<WeatherWidget> {
   Future<void> _load({bool force = false}) async {
     if (mounted) setState(() => _loading = true);
     final res = await _WeatherCache.fetch(
-      widgetWeatherCity.value,
+      _activeCity,
       force: force,
+      maxAge: _refreshInterval,
     );
     if (!mounted) return;
     setState(() {
@@ -228,7 +358,13 @@ class _WeatherWidgetState extends State<WeatherWidget> {
   void _commitCity() {
     final next = _cityCtrl.text.trim();
     setState(() => _editingCity = false);
-    if (next.isNotEmpty) setWidgetWeatherCity(next);
+    if (next.isNotEmpty) {
+      setWidgetWeatherCity(next);
+      widget.onOptionsChanged?.call(<String, Object?>{
+        ...widget.options,
+        'city': next,
+      });
+    }
   }
 
   @override
@@ -242,7 +378,7 @@ class _WeatherWidgetState extends State<WeatherWidget> {
     final accent = style.accent(theme);
     final data = _data;
     final (icon, condKey) = _describeWmo(data?.code ?? 0);
-    final cityLabel = data?.city ?? widgetWeatherCity.value;
+    final cityLabel = data?.city ?? _activeCity;
 
     if (_editingCity) {
       return Padding(
@@ -331,7 +467,10 @@ class _WeatherWidgetState extends State<WeatherWidget> {
       );
     }
 
-    final tempText = data == null ? '--°' : '${data.tempC.round()}°';
+    final unitSuffix = _useFahrenheit ? 'F' : '';
+    final tempText = data == null
+        ? '--°'
+        : '${_displayTemp(data.tempC)}°$unitSuffix';
     final condText = data == null
         ? context.tr(_loading ? 'Updating…' : (_WeatherCache.lastError ?? 'Offline'))
         : context.tr(condKey);
@@ -395,7 +534,7 @@ class _WeatherWidgetState extends State<WeatherWidget> {
               Expanded(
                 child: Pressable(
                   onTap: () {
-                    _cityCtrl.text = widgetWeatherCity.value;
+                    _cityCtrl.text = _activeCity;
                     setState(() => _editingCity = true);
                   },
                   shape: BorderRadius.circular(6),
@@ -462,7 +601,7 @@ class _WeatherWidgetState extends State<WeatherWidget> {
                   ),
                   if (data != null)
                     Text(
-                      'H:${data.highC.round()}°  L:${data.lowC.round()}°',
+                      'H:${_displayTemp(data.highC)}°  L:${_displayTemp(data.lowC)}°',
                       style: BarType.caption.copyWith(fontSize: 11, color: sub),
                     ),
                 ],

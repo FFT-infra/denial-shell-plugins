@@ -364,6 +364,13 @@ class KitLook {
     this.surfaceMode,
     this.panelStyle,
     this.archetype = KitShellArchetype.denial,
+    this.switchVariant,
+    this.sliderVariant,
+    this.dockLauncherIcon,
+    this.ncLayout,
+    this.widgetStyleDefault,
+    this.flatDockMenu,
+    this.ccShowPowerRow = true,
     this.shadow = 1,
     this.materials = KitMaterials.shell,
     this.liquid = false,
@@ -398,26 +405,28 @@ class KitLook {
     pressTuning: KitSpringTuning(520, 0.42),
   );
 
-  /// macOS: the system blue, Inter, fixed corners, Liquid Glass by default
-  /// (switchable to frosted glass or blur), and a short settle with no
-  /// overshoot.
+  /// macOS: Tahoe Liquid Glass, authentic system Apple Blue (#007aff) active
+  /// controls/switches/glyphs without blue menu row bars, crisp colour widget
+  /// cards, Inter, and fixed corners.
   static const KitLook mac = KitLook(
     id: 'mac',
     label: 'macOS',
     accentSource: KitAccentSource.fixed,
-    accentRgb: 0x0a84ff,
+    accentRgb: 0x007aff,
     fontFamily: 'Inter',
     fontPackage: 'denial_topbar',
     scaleCorners: false,
     surfaceMode: KitSurfaceMode.liquidGlass,
     panelStyle: KitPanelStyle.floating,
     archetype: KitShellArchetype.macos,
+    widgetStyleDefault: KitWidgetStyle.color,
+    ccShowPowerRow: false,
     panelGrow: KitSpringTuning(620, 1),
     panelShrink: KitSpringTuning(900, 1),
     beadWidth: 0.96,
     beadHeight: 0.96,
     pressTuning: KitSpringTuning(620, 1),
-    accentMenuRows: true,
+    accentMenuRows: false,
     materials: KitMaterials.mac,
     dockKin: 'mac',
   );
@@ -462,30 +471,35 @@ class KitLook {
     dockKin: 'terminal',
   );
 
-  /// Omarchy: Tokyo Night dark & Latte-day crisp strip, fixed-width font,
-  /// square geometry without borders or drop shadows.
+  /// Omarchy: Solitude neutral monochrome slate palette (follows system
+  /// dark/light by default without blue cast), fixed-width font, 0-radius
+  /// geometry, crisp border, subtle 0.97 zoom+fade, no shadow.
   static const KitLook omarchy = KitLook(
     id: 'omarchy',
     label: 'Omarchy style',
-    palette: KitPalette.tokyoNight,
+    palette: KitPalette.solitude,
     accentSource: KitAccentSource.palette,
     fontFamily: 'JetBrainsMono',
     fontPackage: 'denial_flutter_sdk',
     fontScale: 0.93,
     scaleCorners: false,
     cornerScale: 0,
-    borderWidth: 0,
+    borderWidth: 1.5,
+    borderTone: KitBorderTone.hairline,
     opaque: true,
     panelStyle: KitPanelStyle.anchored,
     archetype: KitShellArchetype.omarchy,
     materials: KitMaterials.omarchy,
     shadow: 0,
-    accentMenuRows: true,
-    panelGrow: KitSpringTuning(1100, 1),
-    panelShrink: KitSpringTuning(1400, 1),
-    pressTuning: KitSpringTuning(1000, 1),
-    switchTuning: KitSpringTuning(1000, 1),
-    pace: 1.5,
+    accentMenuRows: false,
+    entry: KitPanelEntry.zoom,
+    beadWidth: 0.97,
+    beadHeight: 0.97,
+    panelGrow: KitSpringTuning(760, 1),
+    panelShrink: KitSpringTuning(1100, 1),
+    pressTuning: KitSpringTuning(900, 1),
+    switchTuning: KitSpringTuning(900, 1),
+    pace: 1.25,
     dockKin: 'terminal',
     dock: <String, Object?>{
       'radius': 0,
@@ -618,6 +632,27 @@ class KitLook {
   /// Shell-wide Control Centre / Notification Centre / popover archetype.
   final KitShellArchetype archetype;
 
+  /// Optional explicit switch geometry override (`null` follows [archetype]).
+  final KitSwitchVariant? switchVariant;
+
+  /// Optional explicit slider geometry override (`null` follows [archetype]).
+  final KitSliderVariant? sliderVariant;
+
+  /// Optional explicit Dock launcher glyph override (`null` follows [archetype]).
+  final KitDockLauncherIcon? dockLauncherIcon;
+
+  /// Optional explicit Notification Centre layout override (`null` follows [archetype]).
+  final KitNcLayout? ncLayout;
+
+  /// Optional default widget card style (`null` defaults to [KitWidgetStyle.glass]).
+  final KitWidgetStyle? widgetStyleDefault;
+
+  /// Optional flat vs bubble-tailed Dock context menu override (`null` follows [archetype]).
+  final bool? flatDockMenu;
+
+  /// Whether Control Centre shows the bottom session power row by default.
+  final bool ccShowPowerRow;
+
   /// How much of the usual shadow a panel casts, 0 to 1.
   final double shadow;
 
@@ -706,6 +741,14 @@ class KitLook {
     'surfaceMode': effectiveSurfaceMode.name,
     'panelStyle': effectivePanelStyle.name,
     'archetype': archetype.name,
+    if (switchVariant != null) 'switchVariant': switchVariant!.name,
+    if (sliderVariant != null) 'sliderVariant': sliderVariant!.name,
+    if (dockLauncherIcon != null) 'dockLauncherIcon': dockLauncherIcon!.name,
+    if (ncLayout != null) 'ncLayout': ncLayout!.name,
+    if (widgetStyleDefault != null)
+      'widgetStyleDefault': widgetStyleDefault!.name,
+    if (flatDockMenu != null) 'flatDockMenu': flatDockMenu,
+    'ccShowPowerRow': ccShowPowerRow,
     'shadow': shadow,
     'materials': KitMaterialJson.table(materials),
     'motion': <String, Object?>{
@@ -815,6 +858,47 @@ class KitLook {
           KitPanelStyle.tryParse(json['panelStyle']) ?? base.panelStyle,
       archetype:
           KitShellArchetype.tryParse(json['archetype']) ?? base.archetype,
+      switchVariant: json.containsKey('switchVariant')
+          ? (json['switchVariant'] == null
+                ? null
+                : _named(
+                    json['switchVariant'],
+                    KitSwitchVariant.values,
+                    base.switchVariant ?? base.archetype.switchVariant,
+                  ))
+          : base.switchVariant,
+      sliderVariant: json.containsKey('sliderVariant')
+          ? (json['sliderVariant'] == null
+                ? null
+                : _named(
+                    json['sliderVariant'],
+                    KitSliderVariant.values,
+                    base.sliderVariant ?? base.archetype.sliderVariant,
+                  ))
+          : base.sliderVariant,
+      dockLauncherIcon: json.containsKey('dockLauncherIcon')
+          ? (json['dockLauncherIcon'] == null
+                ? null
+                : _named(
+                    json['dockLauncherIcon'],
+                    KitDockLauncherIcon.values,
+                    base.dockLauncherIcon ?? base.archetype.dockLauncherIcon,
+                  ))
+          : base.dockLauncherIcon,
+      ncLayout: json.containsKey('ncLayout')
+          ? KitNcLayout.tryParse(json['ncLayout'])
+          : base.ncLayout,
+      widgetStyleDefault: json.containsKey('widgetStyleDefault')
+          ? KitWidgetStyle.tryParse(json['widgetStyleDefault'])
+          : base.widgetStyleDefault,
+      flatDockMenu: json.containsKey('flatDockMenu')
+          ? (json['flatDockMenu'] is bool
+                ? json['flatDockMenu'] as bool
+                : null)
+          : base.flatDockMenu,
+      ccShowPowerRow: json['ccShowPowerRow'] is bool
+          ? json['ccShowPowerRow'] as bool
+          : base.ccShowPowerRow,
       shadow: _number(json['shadow'], 0, 1, base.shadow),
       materials: KitMaterialJson.parseTable(json['materials'], base.materials),
       liquid: liquid is bool ? liquid : base.liquid,

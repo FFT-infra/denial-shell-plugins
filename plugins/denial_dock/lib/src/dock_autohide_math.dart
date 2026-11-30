@@ -1,7 +1,7 @@
 import 'dock_settings.dart' show DockHideScope, DockPosition;
 
 /// Smart-hide collision policy, kept free of `dart:ui` and SDK imports so it
-/// runs under plain `dart run`. Ported from NextKDE's DockAutoHideMath.mjs.
+/// runs directly under plain `dart run` for deterministic unit tests.
 ///
 /// A window only hides the dock when it reaches the dock's own rectangle, not
 /// the whole screen edge, and hysteresis keeps a window parked on the boundary
@@ -97,7 +97,7 @@ Box overlapDepth(
   DockPosition.left => () {
     final d = depth.clamp(0.0, rect.width - 1);
     return (
-      left: rect.left + d,
+      left: rect.left,
       top: rect.top,
       width: rect.width - d,
       height: rect.height,
@@ -106,7 +106,7 @@ Box overlapDepth(
   DockPosition.right => () {
     final d = depth.clamp(0.0, rect.width - 1);
     return (
-      left: rect.left,
+      left: rect.left + d,
       top: rect.top,
       width: rect.width - d,
       height: rect.height,

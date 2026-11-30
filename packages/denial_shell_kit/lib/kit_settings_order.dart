@@ -1,9 +1,11 @@
-/// The order of the pages in the shell's settings window, kept free of
-/// Flutter so it runs as an ordinary Dart test.
+/// The order of the pages and extensible groups in the shell's settings
+/// window, kept free of Flutter so it runs as an ordinary Dart test.
 ///
 /// Pages are sorted by [orderOf], lowest first. Pages with the same order
 /// stay as they were given, which is the order their plugins registered
 /// them in.
+library;
+
 List<T> kitOrderPages<T>(
   Iterable<T> pages, {
   required int Function(T page) orderOf,
@@ -18,14 +20,124 @@ List<T> kitOrderPages<T>(
   return <T>[for (final (_, page) in indexed) page];
 }
 
+/// Legacy page id aliases kept for debug remotes, shortcuts, and deep links
+/// after consolidating fragmented settings pages.
+const Map<String, String> kitSettingsPageAliases = <String, String>{
+  'bar.clock': 'bar.items',
+  'dock.visibility': 'dock.behavior',
+  'dock.clicks': 'dock.behavior',
+  'dock.windows': 'dock.behavior',
+  'dock.appearance': 'dock.style',
+  'dock.backplate': 'dock.style',
+  'dock.markers': 'dock.style',
+  'dock.layout': 'dock.content',
+  'dock.folders': 'dock.content',
+};
+
+/// Metadata for an extensible settings sidebar group.
+class KitSettingsGroup {
+  const KitSettingsGroup({
+    required this.id,
+    required this.label,
+    this.order = 500,
+  });
+
+  final String id;
+  final String label;
+  final int order;
+}
+
+/// Pure-Dart registry of settings sidebar groups so any plugin can declare
+/// custom groups without editing a closed switch statement in `kit_settings.dart`.
+class KitSettingsGroupRegistry {
+  KitSettingsGroupRegistry() {
+    for (final group in defaults) {
+      _groups[group.id] = group;
+    }
+  }
+
+  static const List<KitSettingsGroup> defaults = <KitSettingsGroup>[
+    KitSettingsGroup(id: 'shell', label: 'Shell', order: 50),
+    KitSettingsGroup(id: 'bar', label: 'Menu Bar', order: 100),
+    KitSettingsGroup(id: 'dock', label: 'Dock', order: 200),
+  ];
+
+  final Map<String, KitSettingsGroup> _groups = <String, KitSettingsGroup>{};
+  final List<void Function()> _listeners = <void Function()>[];
+
+  void addListener(void Function() listener) => _listeners.add(listener);
+  void removeListener(void Function() listener) => _listeners.remove(listener);
+
+  void _notify() {
+    for (final listener in List<void Function()>.of(_listeners)) {
+      listener();
+    }
+  }
+
+  List<KitSettingsGroup> get all =>
+      kitOrderPages(_groups.values, orderOf: (g) => g.order);
+
+  KitSettingsGroup? byId(String id) => _groups[id];
+
+  /// Registers or updates a sidebar group [id] with display [label].
+  void register(String id, {required String label, int order = 500}) {
+    if (id.isEmpty) return;
+    final next = KitSettingsGroup(id: id, label: label, order: order);
+    final prev = _groups[id];
+    if (prev != null && prev.label == next.label && prev.order == next.order) {
+      return;
+    }
+    _groups[id] = next;
+    _notify();
+  }
+
+  /// Resolves the display label for [groupId], preserving unknown group IDs
+  /// verbatim instead of mapping them to a closed default.
+  String labelFor(String groupId) => _groups[groupId]?.label ?? groupId;
+
+  /// Returns the registered sort order for [groupId], or [fallback].
+  int orderFor(String groupId, {int fallback = 500}) =>
+      _groups[groupId]?.order ?? fallback;
+}
+
+/// Shared settings group registry across Denial shell plugins.
+final KitSettingsGroupRegistry kitSettingsGroups = KitSettingsGroupRegistry();
+
+/// Extracts the canonical group id for [pageId], preferring an explicit
+/// non-empty [groupId] and otherwise using the plugin prefix before `.`.
+/// Unknown ids are preserved verbatim.
+String kitSettingsGroupId(String pageId, {String? groupId}) {
+  if (groupId != null && groupId.trim().isNotEmpty) {
+    return groupId.trim();
+  }
+  final dot = pageId.indexOf('.');
+  return dot <= 0 ? pageId : pageId.substring(0, dot);
+}
+
 /// Where the page called [wanted] is among [ids]. A page that is not there,
 /// because its plugin is not running, opens the first one instead; an id
-/// that names only a plugin, such as `dock`, opens that plugin's first page.
-int kitPageIndex(List<String> ids, String? wanted) {
+/// that names only a plugin or group, such as `dock`, opens that group's
+/// first page. Legacy ids listed in [aliases] resolve transparently to their
+/// canonical id.
+int kitPageIndex(
+  List<String> ids,
+  String? wanted, {
+  Map<String, String> aliases = kitSettingsPageAliases,
+  String? Function(String id)? groupOf,
+}) {
   if (wanted == null || ids.isEmpty) return 0;
   final exact = ids.indexOf(wanted);
   if (exact >= 0) return exact;
-  final group = ids.indexWhere((id) => id.startsWith('$wanted.'));
+  final mapped = aliases[wanted];
+  if (mapped != null) {
+    final aliasIndex = ids.indexOf(mapped);
+    if (aliasIndex >= 0) return aliasIndex;
+  }
+  final group = ids.indexWhere(
+    (id) =>
+        id.startsWith('$wanted.') ||
+        (groupOf != null && groupOf(id) == wanted),
+  );
   return group >= 0 ? group : 0;
 }
 

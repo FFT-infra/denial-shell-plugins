@@ -1,6 +1,6 @@
 /// Extensible widget catalog, sizing math, and custom widget definitions.
 ///
-/// Inspired by macOS Notification Centre widgets and NextKDE's DeskCenter
+/// Desktop notification-centre and grid widget registry with snap-to-grid
 /// registry (`DeskCenterConfigService` + `WidgetResizeHandle`): supports built-in
 /// S/M/L widgets as well as user-defined custom command, shortcut, and note
 /// widgets persisted as JSON.
@@ -9,6 +9,10 @@
 library;
 
 import 'dart:math' as math;
+
+import 'kit_options.dart';
+
+export 'kit_options.dart';
 
 /// Standard widget grid footprints on the 2-column Notification Centre grid.
 enum KitWidgetSize {
@@ -74,6 +78,21 @@ enum KitCustomWidgetKind {
   };
 }
 
+/// Visual output format for custom command/metric widgets.
+enum KitCustomWidgetFormat {
+  text,
+  gauge,
+  badge,
+  progress;
+
+  static KitCustomWidgetFormat parse(Object? value) => switch (value) {
+    'gauge' => KitCustomWidgetFormat.gauge,
+    'badge' => KitCustomWidgetFormat.badge,
+    'progress' => KitCustomWidgetFormat.progress,
+    _ => KitCustomWidgetFormat.text,
+  };
+}
+
 /// A user-defined custom widget persisted in shell config JSON.
 class KitCustomWidgetDef {
   const KitCustomWidgetDef({
@@ -81,10 +100,15 @@ class KitCustomWidgetDef {
     required this.title,
     required this.kind,
     this.subtitle = '',
+    this.iconName,
     this.command = '',
     this.noteText = '',
     this.refreshSeconds = 30,
     this.accentRgb,
+    this.format = KitCustomWidgetFormat.text,
+    this.showHeader = true,
+    this.unit = '',
+    this.maxValue,
     this.supportedSizes = const <KitWidgetSize>[
       KitWidgetSize.small,
       KitWidgetSize.medium,
@@ -97,10 +121,15 @@ class KitCustomWidgetDef {
   final String title;
   final KitCustomWidgetKind kind;
   final String subtitle;
+  final String? iconName;
   final String command;
   final String noteText;
   final int refreshSeconds;
   final int? accentRgb;
+  final KitCustomWidgetFormat format;
+  final bool showHeader;
+  final String unit;
+  final double? maxValue;
   final List<KitWidgetSize> supportedSizes;
   final KitWidgetSize defaultSize;
 
@@ -108,21 +137,36 @@ class KitCustomWidgetDef {
     String? title,
     KitCustomWidgetKind? kind,
     String? subtitle,
+    String? iconName,
+    bool clearIconName = false,
     String? command,
     String? noteText,
     int? refreshSeconds,
     int? accentRgb,
+    bool clearAccentRgb = false,
+    KitCustomWidgetFormat? format,
+    bool? showHeader,
+    String? unit,
+    double? maxValue,
+    bool clearMaxValue = false,
+    List<KitWidgetSize>? supportedSizes,
+    KitWidgetSize? defaultSize,
   }) => KitCustomWidgetDef(
     id: id,
     title: title ?? this.title,
     kind: kind ?? this.kind,
     subtitle: subtitle ?? this.subtitle,
+    iconName: clearIconName ? null : (iconName ?? this.iconName),
     command: command ?? this.command,
     noteText: noteText ?? this.noteText,
     refreshSeconds: refreshSeconds ?? this.refreshSeconds,
-    accentRgb: accentRgb ?? this.accentRgb,
-    supportedSizes: supportedSizes,
-    defaultSize: defaultSize,
+    accentRgb: clearAccentRgb ? null : (accentRgb ?? this.accentRgb),
+    format: format ?? this.format,
+    showHeader: showHeader ?? this.showHeader,
+    unit: unit ?? this.unit,
+    maxValue: clearMaxValue ? null : (maxValue ?? this.maxValue),
+    supportedSizes: supportedSizes ?? this.supportedSizes,
+    defaultSize: defaultSize ?? this.defaultSize,
   );
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -130,10 +174,15 @@ class KitCustomWidgetDef {
     'title': title,
     'kind': kind.name,
     if (subtitle.isNotEmpty) 'subtitle': subtitle,
+    if (iconName != null && iconName!.isNotEmpty) 'iconName': iconName,
     if (command.isNotEmpty) 'command': command,
     if (noteText.isNotEmpty) 'noteText': noteText,
     'refreshSeconds': refreshSeconds,
     if (accentRgb != null) 'accentRgb': accentRgb,
+    'format': format.name,
+    'showHeader': showHeader,
+    if (unit.isNotEmpty) 'unit': unit,
+    if (maxValue != null) 'maxValue': maxValue,
     'defaultSize': defaultSize.name,
   };
 
@@ -146,17 +195,26 @@ class KitCustomWidgetDef {
     }
     final refresh = raw['refreshSeconds'];
     final rgb = raw['accentRgb'];
+    final iconName = raw['iconName'];
+    final maxVal = raw['maxValue'];
     return KitCustomWidgetDef(
       id: id.startsWith('custom.') ? id : 'custom.$id',
       title: title,
       kind: KitCustomWidgetKind.parse(raw['kind']),
       subtitle: raw['subtitle'] is String ? raw['subtitle'] as String : '',
+      iconName: iconName is String && iconName.isNotEmpty ? iconName : null,
       command: raw['command'] is String ? raw['command'] as String : '',
       noteText: raw['noteText'] is String ? raw['noteText'] as String : '',
       refreshSeconds: refresh is num
           ? refresh.round().clamp(0, 3600)
           : 30,
       accentRgb: rgb is int ? rgb : null,
+      format: KitCustomWidgetFormat.parse(raw['format']),
+      showHeader: raw['showHeader'] is bool ? raw['showHeader'] as bool : true,
+      unit: raw['unit'] is String ? raw['unit'] as String : '',
+      maxValue: maxVal is num && maxVal.isFinite && maxVal > 0
+          ? maxVal.toDouble()
+          : null,
       defaultSize:
           KitWidgetSize.tryParse(raw['defaultSize']) ?? KitWidgetSize.medium,
     );
@@ -172,6 +230,9 @@ class KitWidgetSpec {
     required this.supportedSizes,
     required this.defaultSize,
     this.description = '',
+    this.iconName,
+    this.defaultOptions = const <String, Object?>{},
+    this.optionsSchema = const <KitPartOption>[],
     this.custom,
   });
 
@@ -181,10 +242,19 @@ class KitWidgetSpec {
   final List<KitWidgetSize> supportedSizes;
   final KitWidgetSize defaultSize;
   final String description;
+  final String? iconName;
+  final Map<String, Object?> defaultOptions;
+  final List<KitPartOption> optionsSchema;
   final KitCustomWidgetDef? custom;
 
   bool get isCustom => custom != null;
   bool get resizable => supportedSizes.length > 1;
+  bool get hasOptions => optionsSchema.isNotEmpty;
+
+  /// Resolves effective widget options from [optionsSchema], [defaultOptions],
+  /// and stored [overrides].
+  Map<String, Object?> resolveOptions([Map<String, Object?>? overrides]) =>
+      resolveKitOptions(optionsSchema, defaultOptions, overrides);
 
   /// Resolves a stored `(w, h)` to the nearest supported size for this widget.
   KitWidgetSize clampSize(int w, int h) {
@@ -201,7 +271,7 @@ class KitWidgetSpec {
   }
 }
 
-/// Magnetic corner-resize snapping math (NextKDE `WidgetResizeHandle` style):
+/// Magnetic corner-resize snapping math:
 /// given the starting size, pointer drag delta `(dx, dy)`, cell side, and gap,
 /// snaps cleanly to the closest supported [KitWidgetSize].
 KitWidgetSize snapWidgetResize({
@@ -250,6 +320,7 @@ class KitWidgetRegistry {
       id: 'calendar',
       title: 'Calendar',
       description: 'Today and monthly calendar grid',
+      iconName: 'calendar',
       category: KitWidgetCategory.essentials,
       supportedSizes: <KitWidgetSize>[
         KitWidgetSize.small,
@@ -257,11 +328,24 @@ class KitWidgetRegistry {
         KitWidgetSize.large,
       ],
       defaultSize: KitWidgetSize.medium,
+      optionsSchema: <KitPartOption>[
+        KitPartOption.toggle(
+          key: 'mondayFirst',
+          label: 'Start week on Monday',
+          defaultValue: true,
+        ),
+        KitPartOption.toggle(
+          key: 'showWeekNumbers',
+          label: 'Show week numbers',
+          defaultValue: false,
+        ),
+      ],
     ),
     KitWidgetSpec(
       id: 'clock',
       title: 'Clock',
       description: 'Analog or digital local clock',
+      iconName: 'clock',
       category: KitWidgetCategory.essentials,
       supportedSizes: <KitWidgetSize>[
         KitWidgetSize.small,
@@ -269,11 +353,29 @@ class KitWidgetRegistry {
         KitWidgetSize.large,
       ],
       defaultSize: KitWidgetSize.small,
+      optionsSchema: <KitPartOption>[
+        KitPartOption.toggle(
+          key: 'digital',
+          label: 'Digital face',
+          defaultValue: false,
+        ),
+        KitPartOption.toggle(
+          key: 'format24h',
+          label: '24-hour time',
+          defaultValue: true,
+        ),
+        KitPartOption.toggle(
+          key: 'showSeconds',
+          label: 'Show seconds',
+          defaultValue: false,
+        ),
+      ],
     ),
     KitWidgetSpec(
       id: 'worldclock',
       title: 'World Clock',
       description: 'Multiple city dials with day/night faces',
+      iconName: 'globe',
       category: KitWidgetCategory.essentials,
       supportedSizes: <KitWidgetSize>[
         KitWidgetSize.small,
@@ -286,6 +388,7 @@ class KitWidgetRegistry {
       id: 'weather',
       title: 'Weather',
       description: 'Current conditions and forecast for your city',
+      iconName: 'sun.max.fill',
       category: KitWidgetCategory.essentials,
       supportedSizes: <KitWidgetSize>[
         KitWidgetSize.small,
@@ -293,11 +396,29 @@ class KitWidgetRegistry {
         KitWidgetSize.large,
       ],
       defaultSize: KitWidgetSize.medium,
+      optionsSchema: <KitPartOption>[
+        KitPartOption.text(
+          key: 'city',
+          label: 'City',
+          defaultValue: 'Beijing',
+          placeholder: 'Beijing',
+        ),
+        KitPartOption.choice(
+          key: 'unit',
+          label: 'Temperature unit',
+          defaultValue: 'c',
+          choices: <KitOptionChoice>[
+            KitOptionChoice(value: 'c', label: '°C'),
+            KitOptionChoice(value: 'f', label: '°F'),
+          ],
+        ),
+      ],
     ),
     KitWidgetSpec(
       id: 'battery',
       title: 'Battery',
       description: 'Host and peripheral charge levels',
+      iconName: 'battery.full',
       category: KitWidgetCategory.system,
       supportedSizes: <KitWidgetSize>[
         KitWidgetSize.small,
@@ -309,7 +430,45 @@ class KitWidgetRegistry {
     KitWidgetSpec(
       id: 'cpu',
       title: 'System Monitor',
-      description: 'CPU, memory, temperature and load',
+      description: 'CPU, GPU, memory, swap, temperature and load',
+      iconName: 'cpu',
+      category: KitWidgetCategory.system,
+      supportedSizes: <KitWidgetSize>[
+        KitWidgetSize.small,
+        KitWidgetSize.medium,
+        KitWidgetSize.large,
+      ],
+      defaultSize: KitWidgetSize.medium,
+      optionsSchema: <KitPartOption>[
+        KitPartOption.intRange(
+          key: 'pollMs',
+          label: 'Refresh interval',
+          defaultValue: 2000,
+          min: 500,
+          max: 10000,
+          step: 500,
+          unit: 'ms',
+        ),
+      ],
+    ),
+    KitWidgetSpec(
+      id: 'storage',
+      title: 'Storage',
+      description: 'Mounted filesystems, disk usage and free capacity',
+      iconName: 'internaldrive',
+      category: KitWidgetCategory.system,
+      supportedSizes: <KitWidgetSize>[
+        KitWidgetSize.small,
+        KitWidgetSize.medium,
+        KitWidgetSize.large,
+      ],
+      defaultSize: KitWidgetSize.medium,
+    ),
+    KitWidgetSpec(
+      id: 'network',
+      title: 'Network',
+      description: 'Active interface, SSID and live throughput sparkline',
+      iconName: 'network',
       category: KitWidgetCategory.system,
       supportedSizes: <KitWidgetSize>[
         KitWidgetSize.small,
@@ -322,6 +481,19 @@ class KitWidgetRegistry {
       id: 'media',
       title: 'Now Playing',
       description: 'Playback artwork, controls and output switch',
+      iconName: 'play.fill',
+      category: KitWidgetCategory.media,
+      supportedSizes: <KitWidgetSize>[
+        KitWidgetSize.medium,
+        KitWidgetSize.large,
+      ],
+      defaultSize: KitWidgetSize.medium,
+    ),
+    KitWidgetSpec(
+      id: 'audio',
+      title: 'Audio Mixer',
+      description: 'Per-app volume sliders and output device switcher',
+      iconName: 'speaker.wave.3',
       category: KitWidgetCategory.media,
       supportedSizes: <KitWidgetSize>[
         KitWidgetSize.medium,
@@ -333,6 +505,7 @@ class KitWidgetRegistry {
       id: 'timer',
       title: 'Timer',
       description: 'Quick countdown synced with Dynamic Island',
+      iconName: 'timer',
       category: KitWidgetCategory.productivity,
       supportedSizes: <KitWidgetSize>[
         KitWidgetSize.small,
@@ -341,11 +514,63 @@ class KitWidgetRegistry {
       defaultSize: KitWidgetSize.medium,
     ),
     KitWidgetSpec(
+      id: 'pomodoro',
+      title: 'Pomodoro',
+      description: 'Focus and break cycles synced with Dynamic Island & DND',
+      iconName: 'timer',
+      category: KitWidgetCategory.productivity,
+      supportedSizes: <KitWidgetSize>[
+        KitWidgetSize.small,
+        KitWidgetSize.medium,
+        KitWidgetSize.large,
+      ],
+      defaultSize: KitWidgetSize.medium,
+      optionsSchema: <KitPartOption>[
+        KitPartOption.intRange(
+          key: 'focusMinutes',
+          label: 'Focus duration',
+          defaultValue: 25,
+          min: 5,
+          max: 90,
+          step: 5,
+          unit: 'm',
+        ),
+        KitPartOption.intRange(
+          key: 'breakMinutes',
+          label: 'Break duration',
+          defaultValue: 5,
+          min: 1,
+          max: 30,
+          step: 1,
+          unit: 'm',
+        ),
+        KitPartOption.toggle(
+          key: 'autoDnd',
+          label: 'Enable Do Not Disturb while focusing',
+          defaultValue: false,
+        ),
+      ],
+    ),
+    KitWidgetSpec(
       id: 'reminders',
       title: 'Reminders',
       description: 'Checkable local tasks and quick notes',
+      iconName: 'checkmark',
       category: KitWidgetCategory.productivity,
       supportedSizes: <KitWidgetSize>[
+        KitWidgetSize.medium,
+        KitWidgetSize.large,
+      ],
+      defaultSize: KitWidgetSize.medium,
+    ),
+    KitWidgetSpec(
+      id: 'notes',
+      title: 'Notes',
+      description: 'Inline editable scratchpad saved automatically',
+      iconName: 'note.text',
+      category: KitWidgetCategory.productivity,
+      supportedSizes: <KitWidgetSize>[
+        KitWidgetSize.small,
         KitWidgetSize.medium,
         KitWidgetSize.large,
       ],
@@ -355,12 +580,332 @@ class KitWidgetRegistry {
       id: 'quickactions',
       title: 'Quick Actions',
       description: 'Fast toggles for theme, night light and capture',
+      iconName: 'square.grid',
       category: KitWidgetCategory.productivity,
       supportedSizes: <KitWidgetSize>[
         KitWidgetSize.small,
         KitWidgetSize.medium,
       ],
       defaultSize: KitWidgetSize.medium,
+    ),
+    KitWidgetSpec(
+      id: 'shortcuts',
+      title: 'Shortcuts',
+      description: 'Searchable compositor keybindings cheat-sheet',
+      iconName: 'keyboard',
+      category: KitWidgetCategory.productivity,
+      supportedSizes: <KitWidgetSize>[
+        KitWidgetSize.medium,
+        KitWidgetSize.large,
+      ],
+      defaultSize: KitWidgetSize.large,
+    ),
+    KitWidgetSpec(
+      id: 'wallpaper',
+      title: 'Wallpaper',
+      description: 'Quick wallpaper picker and theme toggle',
+      iconName: 'photo',
+      category: KitWidgetCategory.essentials,
+      supportedSizes: <KitWidgetSize>[
+        KitWidgetSize.medium,
+        KitWidgetSize.large,
+      ],
+      defaultSize: KitWidgetSize.medium,
+    ),
+    KitWidgetSpec(
+      id: 'launcher',
+      title: 'App Launcher',
+      description: 'Pinned favorite applications and quick commands',
+      iconName: 'square.grid.2x2',
+      category: KitWidgetCategory.productivity,
+      supportedSizes: <KitWidgetSize>[
+        KitWidgetSize.small,
+        KitWidgetSize.medium,
+        KitWidgetSize.large,
+      ],
+      defaultSize: KitWidgetSize.medium,
+    ),
+    KitWidgetSpec(
+      id: 'calculator',
+      title: 'Calculator',
+      description: 'Quick math expression evaluator and keypad',
+      iconName: 'calculate',
+      category: KitWidgetCategory.productivity,
+      supportedSizes: <KitWidgetSize>[
+        KitWidgetSize.small,
+        KitWidgetSize.medium,
+        KitWidgetSize.large,
+      ],
+      defaultSize: KitWidgetSize.medium,
+      optionsSchema: <KitPartOption>[
+        KitPartOption.toggle(
+          key: 'showHistory',
+          label: 'Show History',
+          defaultValue: true,
+        ),
+      ],
+    ),
+    KitWidgetSpec(
+      id: 'colorpicker',
+      title: 'Color Picker',
+      description: 'Sample screen pixel colors and copy HEX/RGB/HSL',
+      iconName: 'colorize',
+      category: KitWidgetCategory.productivity,
+      supportedSizes: <KitWidgetSize>[
+        KitWidgetSize.small,
+        KitWidgetSize.medium,
+        KitWidgetSize.large,
+      ],
+      defaultSize: KitWidgetSize.small,
+      optionsSchema: <KitPartOption>[
+        KitPartOption.choice(
+          key: 'defaultFormat',
+          label: 'Default Format',
+          defaultValue: 'hex',
+          choices: <KitOptionChoice>[
+            KitOptionChoice(value: 'hex', label: 'HEX'),
+            KitOptionChoice(value: 'rgb', label: 'RGB'),
+            KitOptionChoice(value: 'hsl', label: 'HSL'),
+          ],
+        ),
+      ],
+    ),
+    KitWidgetSpec(
+      id: 'updates',
+      title: 'System Updates',
+      description: 'Pending DNF and Flatpak package updates',
+      iconName: 'system_update',
+      category: KitWidgetCategory.system,
+      supportedSizes: <KitWidgetSize>[
+        KitWidgetSize.small,
+        KitWidgetSize.medium,
+        KitWidgetSize.large,
+      ],
+      defaultSize: KitWidgetSize.medium,
+      optionsSchema: <KitPartOption>[
+        KitPartOption.toggle(
+          key: 'includeFlatpak',
+          label: 'Include Flatpak',
+          defaultValue: true,
+        ),
+      ],
+    ),
+    KitWidgetSpec(
+      id: 'processes',
+      title: 'Top Processes',
+      description: 'Live CPU and memory consumers with quick terminate',
+      iconName: 'memory',
+      category: KitWidgetCategory.system,
+      supportedSizes: <KitWidgetSize>[
+        KitWidgetSize.medium,
+        KitWidgetSize.large,
+      ],
+      defaultSize: KitWidgetSize.large,
+      optionsSchema: <KitPartOption>[
+        KitPartOption.choice(
+          key: 'sortBy',
+          label: 'Sort By',
+          defaultValue: 'cpu',
+          choices: <KitOptionChoice>[
+            KitOptionChoice(value: 'cpu', label: 'CPU'),
+            KitOptionChoice(value: 'memory', label: 'Memory'),
+          ],
+        ),
+        KitPartOption.intRange(
+          key: 'maxRows',
+          label: 'Max Rows',
+          defaultValue: 6,
+          min: 3,
+          max: 12,
+        ),
+      ],
+    ),
+    KitWidgetSpec(
+      id: 'sysinfo',
+      title: 'System Info',
+      description: 'OS, kernel, uptime, CPU, GPU and memory summary',
+      iconName: 'info',
+      category: KitWidgetCategory.system,
+      supportedSizes: <KitWidgetSize>[
+        KitWidgetSize.medium,
+        KitWidgetSize.large,
+      ],
+      defaultSize: KitWidgetSize.medium,
+      optionsSchema: <KitPartOption>[
+        KitPartOption.toggle(
+          key: 'showKernel',
+          label: 'Show Kernel',
+          defaultValue: true,
+        ),
+      ],
+    ),
+    KitWidgetSpec(
+      id: 'stopwatch',
+      title: 'Stopwatch',
+      description: 'Precision timer with split laps',
+      iconName: 'timer',
+      category: KitWidgetCategory.productivity,
+      supportedSizes: <KitWidgetSize>[
+        KitWidgetSize.small,
+        KitWidgetSize.medium,
+        KitWidgetSize.large,
+      ],
+      defaultSize: KitWidgetSize.medium,
+      optionsSchema: <KitPartOption>[
+        KitPartOption.toggle(
+          key: 'showLaps',
+          label: 'Show Laps',
+          defaultValue: true,
+        ),
+      ],
+    ),
+    KitWidgetSpec(
+      id: 'wifi',
+      title: 'Wi-Fi',
+      description: 'Quick wireless toggle and network switcher',
+      iconName: 'wifi',
+      category: KitWidgetCategory.system,
+      supportedSizes: <KitWidgetSize>[
+        KitWidgetSize.small,
+        KitWidgetSize.medium,
+      ],
+      defaultSize: KitWidgetSize.medium,
+      optionsSchema: <KitPartOption>[
+        KitPartOption.toggle(
+          key: 'showIp',
+          label: 'Show IP Address',
+          defaultValue: true,
+        ),
+      ],
+    ),
+    KitWidgetSpec(
+      id: 'bluetooth',
+      title: 'Bluetooth',
+      description: 'Quick Bluetooth toggle and paired devices',
+      iconName: 'bluetooth',
+      category: KitWidgetCategory.system,
+      supportedSizes: <KitWidgetSize>[
+        KitWidgetSize.small,
+        KitWidgetSize.medium,
+      ],
+      defaultSize: KitWidgetSize.medium,
+      optionsSchema: <KitPartOption>[
+        KitPartOption.toggle(
+          key: 'showBattery',
+          label: 'Show Battery',
+          defaultValue: true,
+        ),
+      ],
+    ),
+    KitWidgetSpec(
+      id: 'todo',
+      title: 'Todo List',
+      description: 'Quick tasks with check-off, filters, and persisted items',
+      iconName: 'checklist',
+      category: KitWidgetCategory.productivity,
+      supportedSizes: <KitWidgetSize>[
+        KitWidgetSize.small,
+        KitWidgetSize.medium,
+        KitWidgetSize.large,
+      ],
+      defaultSize: KitWidgetSize.medium,
+      optionsSchema: <KitPartOption>[
+        KitPartOption.toggle(
+          key: 'showCompleted',
+          label: 'Show Completed',
+          defaultValue: true,
+        ),
+      ],
+    ),
+    KitWidgetSpec(
+      id: 'countdown',
+      title: 'Countdown',
+      description: 'Days and hours remaining until upcoming milestones',
+      iconName: 'event',
+      category: KitWidgetCategory.productivity,
+      supportedSizes: <KitWidgetSize>[
+        KitWidgetSize.small,
+        KitWidgetSize.medium,
+        KitWidgetSize.large,
+      ],
+      defaultSize: KitWidgetSize.medium,
+      optionsSchema: <KitPartOption>[
+        KitPartOption.toggle(
+          key: 'showHours',
+          label: 'Show Hours',
+          defaultValue: true,
+        ),
+      ],
+    ),
+    KitWidgetSpec(
+      id: 'vpn',
+      title: 'VPN & Tailscale',
+      description: 'Active WireGuard/OpenVPN/Tailscale tunnels and quick controls',
+      iconName: 'vpn_lock',
+      category: KitWidgetCategory.system,
+      supportedSizes: <KitWidgetSize>[
+        KitWidgetSize.small,
+        KitWidgetSize.medium,
+        KitWidgetSize.large,
+      ],
+      defaultSize: KitWidgetSize.medium,
+      optionsSchema: <KitPartOption>[
+        KitPartOption.text(
+          key: 'connectCommand',
+          label: 'Connect Command',
+          defaultValue: '',
+          placeholder: 'tailscale up',
+        ),
+        KitPartOption.text(
+          key: 'disconnectCommand',
+          label: 'Disconnect Command',
+          defaultValue: '',
+          placeholder: 'tailscale down',
+        ),
+      ],
+    ),
+    KitWidgetSpec(
+      id: 'tally',
+      title: 'Counters',
+      description: 'Named habit or work counters with goal progress',
+      iconName: 'exposure_plus_1',
+      category: KitWidgetCategory.productivity,
+      supportedSizes: <KitWidgetSize>[
+        KitWidgetSize.small,
+        KitWidgetSize.medium,
+        KitWidgetSize.large,
+      ],
+      defaultSize: KitWidgetSize.small,
+      optionsSchema: <KitPartOption>[
+        KitPartOption.intRange(
+          key: 'defaultGoal',
+          label: 'Default Goal',
+          defaultValue: 8,
+          min: 1,
+          max: 100,
+          step: 1,
+        ),
+      ],
+    ),
+    KitWidgetSpec(
+      id: 'batteries',
+      title: 'Device Batteries',
+      description: 'Multi-device charge rings and live watt draw via UPower',
+      iconName: 'battery_charging_full',
+      category: KitWidgetCategory.system,
+      supportedSizes: <KitWidgetSize>[
+        KitWidgetSize.small,
+        KitWidgetSize.medium,
+        KitWidgetSize.large,
+      ],
+      defaultSize: KitWidgetSize.medium,
+      optionsSchema: <KitPartOption>[
+        KitPartOption.toggle(
+          key: 'showWatts',
+          label: 'Show Watts',
+          defaultValue: true,
+        ),
+      ],
     ),
   ];
 
@@ -391,6 +936,13 @@ class KitWidgetRegistry {
     _notify();
   }
 
+  /// Removes a registered non-builtin (or previously registered) widget spec.
+  void unregister(String id) {
+    if (_specs.remove(id) != null) {
+      _notify();
+    }
+  }
+
   /// Registers or updates a user custom widget.
   void registerCustom(KitCustomWidgetDef def, {bool notify = true}) {
     _specs[def.id] = KitWidgetSpec(
@@ -403,6 +955,7 @@ class KitWidgetRegistry {
               KitCustomWidgetKind.shortcut => 'Quick launch shortcut',
               KitCustomWidgetKind.note => 'Sticky note card',
             },
+      iconName: def.iconName,
       category: KitWidgetCategory.custom,
       supportedSizes: def.supportedSizes,
       defaultSize: def.defaultSize,

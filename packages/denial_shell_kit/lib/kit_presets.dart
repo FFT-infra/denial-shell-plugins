@@ -64,32 +64,48 @@ class KitPresetsNotifier extends ValueNotifier<List<ShellPreset>> {
     });
   }
 
-  /// [preset] as a document, with its look inside when the user made it.
-  String export(ShellPreset preset) {
+  /// [preset] as a document, with its look inside when the user made it and
+  /// optional portable [extras] payloads.
+  String export(
+    ShellPreset preset, {
+    Map<String, Object?> extras = const <String, Object?>{},
+  }) {
     final look = KitStyle.byId(preset.look);
     return ShellPresetFile(
       preset,
       look: look.custom && look.id == preset.look ? look.look.toJson() : null,
+      extras: extras,
     ).encode();
   }
 
-  /// Reads a preset from [text] and keeps it under a new id. A look that
-  /// came with it is kept too, unless the user already has that very look;
-  /// a preset naming a look this shell lacks takes Denial's. Throws a
-  /// [ShellPresetException] when [text] is no preset.
-  ShellPreset import(String text) {
+  /// Exports [preset] together with portable shell extension [extras]
+  /// (`customBarModules`, `ccCustomTiles`, `customWidgets`, `partOptions`,
+  /// `widgetOptions`, `workspaceNames`, `controls`, `widgets`, `tileSizes`,
+  /// `dockCustomShortcuts`, etc.).
+  String exportBundle(
+    ShellPreset preset, {
+    Map<String, Object?> extras = const <String, Object?>{},
+  }) => export(preset, extras: extras);
+
+  /// Reads a preset (and any bundled extension `extras`) from [text], keeping
+  /// the preset under a fresh id.
+  ({ShellPreset preset, Map<String, Object?> extras}) importBundle(
+    String text,
+  ) {
     final file = ShellPresetFile.decode(text);
     var look = file.preset.look;
     final carried = file.look;
     if (carried != null && KitLook.builtin(look) == null) {
       final base = carried['base'];
-      final under = KitLook.builtin(base is String ? base : null) ??
-          KitLook.denial;
+      final under =
+          KitLook.builtin(base is String ? base : null) ?? KitLook.denial;
       final label = carried['label'];
       var read = KitLook.fromJson(<String, Object?>{
         ...carried,
         'base': under.id,
-        'label': label is String && label.isNotEmpty ? label : file.preset.label,
+        'label': label is String && label.isNotEmpty
+            ? label
+            : file.preset.label,
       }, base: under);
       final same = kitLooks.value
           .where((one) => one.id == read.id && one.look == read)
@@ -105,13 +121,22 @@ class KitPresetsNotifier extends ValueNotifier<List<ShellPreset>> {
     }
     final preset = file.preset.renamed(id: freshId(), look: look);
     save(preset);
-    return preset;
+    return (preset: preset, extras: file.extras);
   }
+
+  /// Reads a preset from [text] and keeps it under a new id. A look that
+  /// came with it is kept too, unless the user already has that very look;
+  /// a preset naming a look this shell lacks takes Denial's. Throws a
+  /// [ShellPresetException] when [text] is no preset.
+  ShellPreset import(String text) => importBundle(text).preset;
 
   /// Writes [preset] into the presets directory and returns the file, or
   /// null when there is nowhere to write or the write failed. A file of the
   /// same name is replaced.
-  File? exportFile(ShellPreset preset) {
+  File? exportFile(
+    ShellPreset preset, {
+    Map<String, Object?> extras = const <String, Object?>{},
+  }) {
     final directory = kitStore.presetsDirectory;
     if (directory == null) return null;
     try {
@@ -120,7 +145,7 @@ class KitPresetsNotifier extends ValueNotifier<List<ShellPreset>> {
         '${directory.path}/${ShellPresetFile.fileName(preset.label)}',
       );
       final temp = File('${file.path}.$pid.tmp')
-        ..writeAsStringSync('${export(preset)}\n');
+        ..writeAsStringSync('${export(preset, extras: extras)}\n');
       temp.renameSync(file.path);
       return file;
     } on FileSystemException {

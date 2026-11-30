@@ -3,12 +3,19 @@ import 'dart:math' as math;
 
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_shell_kit/detached_run.dart';
+import 'package:denial_shell_kit/kit_layer.dart';
 import 'package:denial_shell_kit/kit_store.dart';
+import 'package:denial_shell_kit/kit_style.dart';
 import 'package:denial_shell_kit/kit_widgets.dart';
+import 'package:flutter/material.dart'
+    show InputBorder, InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../bar_icons.dart';
 import '../bar_type.dart';
 import '../l10n.dart';
+import 'mac_kit.dart';
 import 'nc_parts.dart';
 
 /// Curated city catalog users can cycle/toggle for World Clock.
@@ -25,35 +32,64 @@ const List<(String, String)> worldClockCatalog = <(String, String)>[
   ('Seoul', 'Asia/Seoul'),
   ('Dubai', 'Asia/Dubai'),
   ('Toronto', 'America/Toronto'),
+  ('San Francisco', 'America/Los_Angeles'),
+  ('Chicago', 'America/Chicago'),
+  ('Hong Kong', 'Asia/Hong_Kong'),
+  ('Taipei', 'Asia/Taipei'),
+  ('Mumbai', 'Asia/Kolkata'),
+  ('Zurich', 'Europe/Zurich'),
+  ('São Paulo', 'America/Sao_Paulo'),
 ];
 
-/// Persisted list of `(city, zone)` pairs shown by World Clock (max 4).
+/// Parses a list of `(city, zone)` pairs from persisted JSON options.
+List<(String, String)> parseWorldClockCities(Object? raw) {
+  if (raw is! List) return const <(String, String)>[];
+  final parsed = <(String, String)>[];
+  final seen = <String>{};
+  for (final entry in raw) {
+    if (entry is Map && entry['c'] is String && entry['z'] is String) {
+      final city = (entry['c'] as String).trim();
+      final zone = (entry['z'] as String).trim();
+      if (city.isNotEmpty && zone.isNotEmpty && seen.add('$city|$zone')) {
+        parsed.add((city, zone));
+      }
+    } else if (entry is String) {
+      final zone = entry.trim();
+      if (zone.isEmpty) continue;
+      final found = worldClockCatalog.where((e) => e.$2 == zone).firstOrNull;
+      final city = found?.$1 ?? zone.split('/').last.replaceAll('_', ' ');
+      if (seen.add('$city|$zone')) {
+        parsed.add((city, zone));
+      }
+    }
+  }
+  return parsed;
+}
+
+/// Serializes `(city, zone)` pairs into JSON-compatible maps.
+List<Map<String, String>> worldClockCitiesToJson(
+  List<(String, String)> cities,
+) => <Map<String, String>>[
+  for (final (city, zone) in cities) <String, String>{'c': city, 'z': zone},
+];
+
+/// Persisted list of `(city, zone)` pairs shown by World Clock (supports >4 cities).
 final ValueNotifier<List<(String, String)>> worldClockCities =
     ValueNotifier<List<(String, String)>>(_loadStoredWorldCities());
 
 List<(String, String)> _loadStoredWorldCities() {
-  final raw = kitStore.read()['widgetWorldCities'];
-  if (raw is List) {
-    final parsed = <(String, String)>[];
-    for (final entry in raw) {
-      if (entry is Map && entry['c'] is String && entry['z'] is String) {
-        parsed.add((entry['c'] as String, entry['z'] as String));
-      }
-    }
-    if (parsed.isNotEmpty) return parsed.take(4).toList(growable: false);
-  }
+  final parsed = parseWorldClockCities(kitStore.read()['widgetWorldCities']);
+  if (parsed.isNotEmpty) return List<(String, String)>.unmodifiable(parsed);
   return WorldClock.defaultCities;
 }
 
 void setWorldClockCities(List<(String, String)> next) {
   final list = next.isEmpty
       ? WorldClock.defaultCities
-      : next.take(4).toList(growable: false);
+      : List<(String, String)>.unmodifiable(next);
   worldClockCities.value = list;
   WorldClock.invalidate();
-  kitStore.put('widgetWorldCities', <Map<String, String>>[
-    for (final (city, zone) in list) <String, String>{'c': city, 'z': zone},
-  ]);
+  kitStore.put('widgetWorldCities', worldClockCitiesToJson(list));
 }
 
 /// One city's local time, read through the host's own zoneinfo.
@@ -86,30 +122,47 @@ class WorldClock {
   /// in its first frame.
   static List<WorldClock> last = const <WorldClock>[];
   static int _lastMinuteKey = -1;
+  static String _lastCityKey = '';
   static Future<List<WorldClock>>? _inFlight;
 
   static void invalidate() {
     last = const <WorldClock>[];
     _lastMinuteKey = -1;
+    _lastCityKey = '';
   }
 
+  static String _keyFor(List<(String, String)> list) =>
+      list.map((e) => '${e.$1}|${e.$2}').join(',');
+
   /// Reads all configured cities in one batched detached `sh` command (cached
-  /// per wall-clock minute; coalesces concurrent reads; never caches failure).
-  static Future<List<WorldClock>> read(DateTime now) {
+  /// per wall-clock minute + city list; coalesces concurrent reads; never caches failure).
+  static Future<List<WorldClock>> read(
+    DateTime now, {
+    List<(String, String)>? citiesOverride,
+  }) {
+    final list = citiesOverride != null && citiesOverride.isNotEmpty
+        ? citiesOverride
+        : cities;
+    final cityKey = _keyFor(list);
     final minuteKey = now.millisecondsSinceEpoch ~/ 60000;
-    if (last.isNotEmpty && minuteKey == _lastMinuteKey) {
+    if (last.isNotEmpty &&
+        minuteKey == _lastMinuteKey &&
+        cityKey == _lastCityKey) {
       return Future<List<WorldClock>>.value(last);
     }
-    return _inFlight ??= _readFresh(now, minuteKey).whenComplete(() {
-      _inFlight = null;
-    });
+    return _inFlight ??= _readFresh(now, minuteKey, list, cityKey).whenComplete(
+      () {
+        _inFlight = null;
+      },
+    );
   }
 
   static Future<List<WorldClock>> _readFresh(
     DateTime now,
     int minuteKey,
+    List<(String, String)> list,
+    String cityKey,
   ) async {
-    final list = cities;
     final localDay = DateTime(now.year, now.month, now.day);
     final script = <String>[
       for (final (_, zone) in list)
@@ -139,6 +192,7 @@ class WorldClock {
     }
     if (clocks.isNotEmpty) {
       _lastMinuteKey = minuteKey;
+      _lastCityKey = cityKey;
       last = clocks;
     }
     return last;
@@ -148,17 +202,23 @@ class WorldClock {
       "'${value.replaceAll("'", "'\\''")}'";
 }
 
-/// The World Clock widget: Small (1×1) shows the primary city dial; Medium
-/// (2×1) shows up to 4 compact dials in a row; Large (2×2) shows a 2×2 grid.
+/// The World Clock widget: Small (1×1) shows the primary city dial (tap to
+/// cycle when >1 city); Medium (2×1) shows up to 4 compact dials per page with
+/// page cycling when >4 cities are configured; Large (2×2) shows a 2×2 grid
+/// or scrollable 2-column grid when >4 cities are configured.
 class WorldClockCard extends StatefulWidget {
   const WorldClockCard({
     this.size = KitWidgetSize.medium,
     this.glass = false,
+    this.options = const <String, Object?>{},
+    this.onOptionsChanged,
     super.key,
   });
 
   final KitWidgetSize size;
   final bool glass;
+  final Map<String, Object?> options;
+  final ValueChanged<Map<String, Object?>>? onOptionsChanged;
 
   @override
   State<WorldClockCard> createState() => _WorldClockCardState();
@@ -167,6 +227,12 @@ class WorldClockCard extends StatefulWidget {
 class _WorldClockCardState extends State<WorldClockCard> {
   List<WorldClock> _clocks = WorldClock.last;
   Timer? _tick;
+  int _page = 0;
+
+  List<(String, String)> get _configuredCities {
+    final fromOpts = parseWorldClockCities(widget.options['cities']);
+    return fromOpts.isNotEmpty ? fromOpts : WorldClock.cities;
+  }
 
   @override
   void initState() {
@@ -178,6 +244,15 @@ class _WorldClockCardState extends State<WorldClockCard> {
   }
 
   @override
+  void didUpdateWidget(covariant WorldClockCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.options['cities'] != widget.options['cities']) {
+      _page = 0;
+      unawaited(_refresh());
+    }
+  }
+
+  @override
   void dispose() {
     worldClockCities.removeListener(_onCitiesChanged);
     _tick?.cancel();
@@ -185,12 +260,16 @@ class _WorldClockCardState extends State<WorldClockCard> {
   }
 
   void _onCitiesChanged() {
+    _page = 0;
     if (mounted) unawaited(_refresh());
   }
 
   Future<void> _refresh() async {
-    final clocks = await WorldClock.read(DateTime.now());
-    if (!mounted || identical(clocks, _clocks)) return;
+    final clocks = await WorldClock.read(
+      DateTime.now(),
+      citiesOverride: _configuredCities,
+    );
+    if (!mounted) return;
     setState(() => _clocks = clocks);
   }
 
@@ -201,10 +280,17 @@ class _WorldClockCardState extends State<WorldClockCard> {
     final secondary = widget.glass
         ? theme.colors.textSecondary
         : NcLook.onNightDim;
-    if (_clocks.isEmpty) {
+    final cities = _configuredCities;
+    final matchesCities =
+        _clocks.length == cities.length &&
+        [
+          for (var i = 0; i < cities.length; i++)
+            _clocks[i].city == cities[i].$1 && _clocks[i].zone == cities[i].$2,
+        ].every((ok) => ok);
+    if (_clocks.isEmpty || !matchesCities) {
       final now = DateTime.now();
       final placeholder = <WorldClock>[
-        for (final (city, zone) in WorldClock.cities)
+        for (final (city, zone) in cities)
           WorldClock(
             city: city,
             zone: zone,
@@ -228,78 +314,147 @@ class _WorldClockCardState extends State<WorldClockCard> {
     Color secondary,
   ) {
     if (widget.size == KitWidgetSize.small) {
-      return Padding(
-        padding: const EdgeInsets.all(14),
-        child: _Dial(
-          clock: clocks.first,
-          primary: primary,
-          secondary: secondary,
-          large: true,
+      final idx = _page % clocks.length;
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: clocks.length > 1
+            ? () => setState(() => _page = (_page + 1) % clocks.length)
+            : null,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: _Dial(
+            clock: clocks[idx],
+            primary: primary,
+            secondary: secondary,
+            large: true,
+          ),
         ),
       );
     }
     if (widget.size == KitWidgetSize.large) {
+      if (clocks.length <= 4) {
+        return Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            children: <Widget>[
+              Expanded(
+                child: Row(
+                  children: <Widget>[
+                    for (final clock in clocks.take(2))
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.all(6),
+                          child: _Dial(
+                            clock: clock,
+                            primary: primary,
+                            secondary: secondary,
+                            large: true,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (clocks.length > 2)
+                Expanded(
+                  child: Row(
+                    children: <Widget>[
+                      for (final clock in clocks.skip(2).take(2))
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: _Dial(
+                              clock: clock,
+                              primary: primary,
+                              secondary: secondary,
+                              large: true,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        );
+      }
       return Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(12),
+        child: GridView.builder(
+          padding: EdgeInsets.zero,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            childAspectRatio: 1.05,
+          ),
+          itemCount: clocks.length,
+          itemBuilder: (context, index) => Padding(
+            padding: const EdgeInsets.all(4),
+            child: _Dial(
+              clock: clocks[index],
+              primary: primary,
+              secondary: secondary,
+              large: true,
+            ),
+          ),
+        ),
+      );
+    }
+
+    // Medium (2×1): paginate in groups of 4 if >4 cities configured.
+    final pages = math.max(1, (clocks.length + 3) ~/ 4);
+    final curPage = _page % pages;
+    final visible = clocks.skip(curPage * 4).take(4).toList(growable: false);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: pages > 1
+          ? () => setState(() => _page = (curPage + 1) % pages)
+          : null,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
         child: Column(
           children: <Widget>[
             Expanded(
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  for (final clock in clocks.take(2))
+                  for (final clock in visible)
                     Expanded(
                       child: Padding(
-                        padding: const EdgeInsets.all(6),
+                        padding: const EdgeInsets.symmetric(horizontal: 5),
                         child: _Dial(
                           clock: clock,
                           primary: primary,
                           secondary: secondary,
-                          large: true,
                         ),
                       ),
                     ),
                 ],
               ),
             ),
-            Expanded(
-              child: Row(
+            if (pages > 1) ...<Widget>[
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
-                  for (final clock in clocks.skip(2).take(2))
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.all(6),
-                        child: _Dial(
-                          clock: clock,
-                          primary: primary,
-                          secondary: secondary,
-                          large: true,
-                        ),
+                  for (var p = 0; p < pages; p++)
+                    Container(
+                      width: p == curPage ? 10 : 4,
+                      height: 4,
+                      margin: const EdgeInsets.symmetric(horizontal: 2),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(2),
+                        color: p == curPage
+                            ? primary
+                            : secondary.withValues(alpha: 0.45),
                       ),
                     ),
                 ],
               ),
-            ),
+            ],
           ],
         ),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          for (final clock in clocks)
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 5),
-                child: _Dial(
-                  clock: clock,
-                  primary: primary,
-                  secondary: secondary,
-                ),
-              ),
-            ),
-        ],
       ),
     );
   }
@@ -426,4 +581,303 @@ class _DialPainter extends CustomPainter {
       old.minute != minute ||
       old.face != face ||
       old.ink != ink;
+}
+
+/// Opens a multi-city picker dialog allowing any number of World Clock cities
+/// (>4 supported) plus custom city/timezone entries.
+void showWorldClockCityPickerDialog({
+  required WidgetRef ref,
+  List<(String, String)>? initialCities,
+  ValueChanged<List<(String, String)>>? onSaved,
+}) {
+  showKitDialog(
+    ref: ref,
+    width: 380,
+    keyName: 'denial_topbar.world_clock_picker',
+    debugLabel: 'World clock cities',
+    builder: (context, close) => WorldClockCityPicker(
+      initialCities: initialCities ?? worldClockCities.value,
+      onSave: (cities) {
+        setWorldClockCities(cities);
+        onSaved?.call(cities);
+        close();
+      },
+      onClose: close,
+    ),
+  );
+}
+
+/// Interactive multi-select city picker for [WorldClockCard].
+class WorldClockCityPicker extends StatefulWidget {
+  const WorldClockCityPicker({
+    required this.initialCities,
+    required this.onSave,
+    this.onClose,
+    super.key,
+  });
+
+  final List<(String, String)> initialCities;
+  final ValueChanged<List<(String, String)>> onSave;
+  final VoidCallback? onClose;
+
+  @override
+  State<WorldClockCityPicker> createState() => _WorldClockCityPickerState();
+}
+
+class _WorldClockCityPickerState extends State<WorldClockCityPicker> {
+  late final List<(String, String)> _selected = List<(String, String)>.of(
+    widget.initialCities.isEmpty
+        ? WorldClock.defaultCities
+        : widget.initialCities,
+  );
+  final TextEditingController _cityCtrl = TextEditingController();
+  final TextEditingController _zoneCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _cityCtrl.dispose();
+    _zoneCtrl.dispose();
+    super.dispose();
+  }
+
+  bool _contains((String, String) entry) =>
+      _selected.any((e) => e.$1 == entry.$1 && e.$2 == entry.$2);
+
+  void _toggle((String, String) entry) {
+    setState(() {
+      final idx = _selected.indexWhere(
+        (e) => e.$1 == entry.$1 && e.$2 == entry.$2,
+      );
+      if (idx >= 0) {
+        if (_selected.length > 1) _selected.removeAt(idx);
+      } else {
+        _selected.add(entry);
+      }
+    });
+  }
+
+  void _addCustom() {
+    final city = _cityCtrl.text.trim();
+    final zone = _zoneCtrl.text.trim();
+    if (city.isEmpty || zone.isEmpty) return;
+    if (!_contains((city, zone))) {
+      setState(() => _selected.add((city, zone)));
+    }
+    _cityCtrl.clear();
+    _zoneCtrl.clear();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final accent = style.accent(theme);
+    final ink = theme.colors.textPrimary;
+
+    Widget inputField(TextEditingController ctrl, String hint) => Container(
+      height: 30,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        color: ink.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(style.corner(8)),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: TextField(
+          controller: ctrl,
+          style: BarType.caption.copyWith(fontSize: 12, color: ink),
+          decoration: InputDecoration(
+            isDense: true,
+            border: InputBorder.none,
+            hintText: hint,
+            hintStyle: BarType.caption.copyWith(
+              fontSize: 12,
+              color: theme.colors.textTertiary,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 500),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    context.tr('World Clock Cities'),
+                    style: BarType.title.copyWith(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: ink,
+                    ),
+                  ),
+                ),
+                Text(
+                  '${_selected.length}',
+                  style: BarType.caption.copyWith(
+                    color: accent,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: <Widget>[
+                        for (final entry in worldClockCatalog)
+                          Pressable(
+                            onTap: () => _toggle(entry),
+                            scale: Pressable.small,
+                            wash: true,
+                            shape: BorderRadius.circular(style.pill(26)),
+                            child: Container(
+                              height: 26,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _contains(entry)
+                                    ? accent
+                                    : ink.withValues(alpha: 0.08),
+                                borderRadius: BorderRadius.circular(
+                                  style.pill(26),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  if (_contains(entry)) ...<Widget>[
+                                    BarGlyph(
+                                      BarIcons.checkmark,
+                                      size: 10,
+                                      color: style.onAccent(theme),
+                                    ),
+                                    const SizedBox(width: 4),
+                                  ],
+                                  Text(
+                                    context.tr(entry.$1),
+                                    style: BarType.caption.copyWith(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: _contains(entry)
+                                          ? style.onAccent(theme)
+                                          : ink,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: inputField(_cityCtrl, context.tr('City')),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: inputField(_zoneCtrl, 'Asia/Tokyo'),
+                        ),
+                        const SizedBox(width: 6),
+                        Pressable(
+                          onTap: _addCustom,
+                          scale: Pressable.small,
+                          wash: true,
+                          shape: BorderRadius.circular(style.corner(8)),
+                          child: Container(
+                            height: 30,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: ink.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(
+                                style.corner(8),
+                              ),
+                            ),
+                            child: Text(
+                              context.tr('Add'),
+                              style: BarType.caption.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: ink,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: <Widget>[
+                if (widget.onClose != null)
+                  Pressable(
+                    onTap: widget.onClose,
+                    scale: Pressable.small,
+                    wash: true,
+                    shape: BorderRadius.circular(style.pill(28)),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      child: Text(
+                        context.tr('Cancel'),
+                        style: BarType.caption.copyWith(
+                          color: theme.colors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                const SizedBox(width: 8),
+                Pressable(
+                  onTap: () => widget.onSave(
+                    List<(String, String)>.unmodifiable(_selected),
+                  ),
+                  scale: Pressable.small,
+                  wash: true,
+                  shape: BorderRadius.circular(style.pill(28)),
+                  child: Container(
+                    height: 28,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: accent,
+                      borderRadius: BorderRadius.circular(style.pill(28)),
+                    ),
+                    child: Text(
+                      context.tr('Save'),
+                      style: BarType.caption.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: style.onAccent(theme),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

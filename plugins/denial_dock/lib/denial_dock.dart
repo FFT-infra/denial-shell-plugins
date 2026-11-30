@@ -4,17 +4,20 @@ library;
 import 'package:denial_flutter_sdk/actions.dart';
 import 'package:denial_flutter_sdk/surfaces.dart';
 import 'package:denial_sdk/composition.dart';
+import 'package:denial_shell_kit/kit_host.dart';
+import 'package:denial_shell_kit/kit_panel_place.dart' show KitEdge;
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:flutter/widgets.dart';
 
 import 'src/dock_container.dart';
 import 'src/dock_hotkeys.dart';
+import 'src/dock_settings_panel.dart' show registerDockSettingsPages;
 
 /// A floating, macOS-style dock for Denial.
 ///
 /// The compositor reserves only the top bar, so the dock sits above windows and
-/// retracts while a window covers its strip. Magnification uses the NextKDE
-/// smootherstep wave with real layout growth.
+/// retracts while a window covers its strip. Magnification uses a smootherstep
+/// wave with real layout growth.
 @Provides(ShellSurface)
 final class DockPlugin implements ShellSurface {
   const DockPlugin();
@@ -52,6 +55,10 @@ final class DockPlugin implements ShellSurface {
 
   @override
   Widget build(BuildContext context, {required ShellSurfaceContext surface}) {
+    // Register Dock pages unconditionally so Shell Settings always offers Dock
+    // configuration (including turning the Dock back on) even in presets where
+    // `kitDockEnabled` starts false.
+    registerDockSettingsPages();
     // Switched off, the surface holds no widget and so no input region:
     // nothing shows and every touch falls through to the windows.
     return ValueListenableBuilder<bool>(
@@ -66,6 +73,30 @@ final class DockPlugin implements ShellSurface {
               ),
             )
           : const SizedBox.shrink(),
+    );
+  }
+}
+
+/// Independent work-area reservation for Denial 0.6.11+ multi-edge support.
+/// When the Dock is enabled and set to Always Shown, maximized and tiled
+/// windows automatically leave room for the Dock's edge alongside the top bar.
+@Provides(ShellWorkArea)
+final class DockWorkArea implements ShellWorkArea {
+  const DockWorkArea();
+
+  @override
+  ShellWorkAreaReservation? reserve(ShellLayoutSettings settings) {
+    final dock = kitDockReservation();
+    if (dock == null) return null;
+    return ShellWorkAreaReservation(
+      edge: switch (dock.edge) {
+        KitEdge.top => PanelEdge.top,
+        KitEdge.bottom => PanelEdge.bottom,
+        KitEdge.left => PanelEdge.left,
+        KitEdge.right => PanelEdge.right,
+      },
+      thickness: dock.thickness,
+      outputNames: settings.systemBarOutputNames,
     );
   }
 }
@@ -144,4 +175,60 @@ final class ActivateDockAppEight extends _ActivateDockApp {
 @Provides(ShellAction)
 final class ActivateDockAppNine extends _ActivateDockApp {
   const ActivateDockAppNine() : super(9);
+}
+
+@Provides(ShellAction)
+final class ToggleDockVisibility implements ShellAction {
+  const ToggleDockVisibility();
+
+  @override
+  String get id => 'denial_dock.toggleDockVisibility';
+
+  @override
+  String get provider => 'Dock';
+
+  bool _chinese(BuildContext context) =>
+      Localizations.localeOf(context).languageCode == 'zh';
+
+  @override
+  String label(BuildContext context) =>
+      _chinese(context) ? '显示或隐藏 Dock' : 'Toggle Dock Visibility';
+
+  @override
+  String description(BuildContext context) => _chinese(context)
+      ? '开启或关闭屏幕上的程序坞显示'
+      : 'Show or hide the Dock on screen';
+
+  @override
+  void invoke(ShellActionContext context) {
+    kitDockEnabled.value = !kitDockEnabled.value;
+    DockHotkeys.toggleVisibility(monitorId: context.monitorId);
+  }
+}
+
+@Provides(ShellAction)
+final class ToggleDockAutoHide implements ShellAction {
+  const ToggleDockAutoHide();
+
+  @override
+  String get id => 'denial_dock.toggleDockAutoHide';
+
+  @override
+  String get provider => 'Dock';
+
+  bool _chinese(BuildContext context) =>
+      Localizations.localeOf(context).languageCode == 'zh';
+
+  @override
+  String label(BuildContext context) =>
+      _chinese(context) ? '切换 Dock 自动隐藏' : 'Toggle Dock Auto-Hide';
+
+  @override
+  String description(BuildContext context) => _chinese(context)
+      ? '在始终显示与智能/自动隐藏之间切换程序坞'
+      : 'Switch the Dock between always shown and hiding';
+
+  @override
+  void invoke(ShellActionContext context) =>
+      DockHotkeys.toggleAutoHide(monitorId: context.monitorId);
 }

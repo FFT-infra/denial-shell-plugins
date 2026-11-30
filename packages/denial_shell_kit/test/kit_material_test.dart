@@ -170,7 +170,7 @@ void main() {
         mac.popover.dark.sigma == 10 &&
         mac.popover.dark.outer!.width == 0.5 &&
         mac.popover.dark.inner!.width == 1 &&
-        mac.popover.dark.shadow!.dy == 7 &&
+        mac.popover.dark.shadow!.dy == 8 &&
         mac.menu.dark.sigma == 13 &&
         mac.menu.dark.radius == 11 &&
         mac.card.light.sigma == 12 &&

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:denial_topbar/src/bar_settings.dart';
@@ -19,6 +20,23 @@ void main() {
   _expect(_eq(defaults.zones.end, ['status', 'clock']), 'default end');
   _expect(defaults.showsIsland, 'default island');
   _expect(defaults.workspacesInIsland, 'switcher rides in the island');
+
+  // New BarPart constants are registered in BarPart.all & BarPart.known.
+  for (final id in const <String>[
+    BarPart.windowTitle,
+    BarPart.taskbar,
+    BarPart.privacy,
+    BarPart.caffeine,
+    BarPart.vitals,
+    BarPart.media,
+    BarPart.clipboard,
+    BarPart.commandPalette,
+  ]) {
+    _expect(
+      BarPart.all.contains(id) && BarPart.known(id) && BarPart.valid(id),
+      'new BarPart constant $id is known and valid',
+    );
+  }
 
   // The older placement settings decide the zones while none are stored.
   BarZones legacy(Map<String, dynamic> json) =>
@@ -66,24 +84,51 @@ void main() {
   _expect(BarPart.gapBetween('status', 'clock'), 'gap before the clock');
   _expect(!BarPart.gapBetween('gap', 'workspaces'), 'a gap adds none');
 
-  // Stored zones are cleaned on the way in.
+  // Stored zones are cleaned on the way in: unknown bare ids and invalid
+  // status.* ids are dropped, while custom.* and plugin-namespaced KitParts
+  // are preserved.
   final stored = BarSettings.fromJson(<String, dynamic>{
-    'start': ['workspaces', 'bogus', 'clock', 'island', 7],
+    'start': [
+      'workspaces',
+      'bogus',
+      'windowTitle',
+      'clock',
+      'island',
+      'custom.cpu_temp',
+      7,
+    ],
     'center': ['clock', 'island', 'spacer', 'spacer'],
-    'end': ['status.wifi', 'status', 'status.wifi', 'status.nope'],
+    'end': [
+      'status.wifi',
+      'status',
+      'status.wifi',
+      'status.nope',
+      'dock.launcher',
+      'vitals',
+    ],
   });
   _expect(stored.explicitZones != null, 'zones are read');
   _expect(
-    _eq(stored.zones.start, ['workspaces', 'clock']),
-    'unknown ids and a stray island are dropped',
+    _eq(stored.zones.start, [
+      'workspaces',
+      'windowTitle',
+      'clock',
+      'custom.cpu_temp',
+    ]),
+    'unknown bare ids and a stray island are dropped while custom.* stays',
   );
   _expect(
     _eq(stored.zones.center, ['island', 'spacer', 'spacer']),
     'a part appears once, a spacer may repeat',
   );
   _expect(
-    _eq(stored.zones.end, ['status.wifi', 'status']),
-    'a status item appears once',
+    _eq(stored.zones.end, [
+      'status.wifi',
+      'status',
+      'dock.launcher',
+      'vitals',
+    ]),
+    'a status item appears once, valid external & new parts stay',
   );
   _expect(
     stored.zones.loneStatusItems.single == 'wifi',
@@ -92,6 +137,24 @@ void main() {
   _expect(!stored.workspacesInIsland, 'a placed switcher leaves the island');
   _expect(BarPart.statusItemOf('status.battery') == 'battery', 'item id');
   _expect(BarPart.statusItemOf('status') == null, 'the cluster is no item');
+
+  // Dynamically registered KitParts (including bare ids) survive sanitized().
+  BarPart.registerPart('registered_widget');
+  try {
+    final withReg = const BarZones(
+      start: ['registered_widget', 'registered_widget', 'bogus'],
+    ).sanitized();
+    _expect(
+      _eq(withReg.start, ['registered_widget']),
+      'registered KitPart survives sanitization once',
+    );
+  } finally {
+    BarPart.unregisterPart('registered_widget');
+  }
+  _expect(
+    const BarZones(start: ['registered_widget']).sanitized().start.isEmpty,
+    'unregistered bare id is dropped again',
+  );
 
   // One key is enough to mean the bar was arranged.
   _expect(
@@ -121,6 +184,55 @@ void main() {
   _expect(
     BarSettings.fromJson(json).zones == defaults.zones,
     'and the bar follows the older settings again',
+  );
+
+  // Per-part options: copyWith, lookup helpers, JSON round-trip, equality.
+  final zonedOpts = const BarZones(
+    start: ['windowTitle', 'custom.script'],
+    center: ['island'],
+    end: ['vitals', 'clock'],
+  )
+      .withPartOption(BarPart.clock, 'format24h', false)
+      .withPartOption(BarPart.clock, 'showSeconds', true)
+      .withPartOptions('custom.script', <String, Object?>{
+        'cmd': 'uptime -p',
+        'intervalSec': 10,
+      });
+  _expect(
+    zonedOpts.optionOf<bool>(BarPart.clock, 'format24h') == false &&
+        zonedOpts.optionOf<bool>(BarPart.clock, 'showSeconds') == true &&
+        zonedOpts.optionsFor('custom.script')['cmd'] == 'uptime -p' &&
+        zonedOpts.optionOf<int>('custom.script', 'intervalSec') == 10,
+    'BarZones partOptions lookup helpers work',
+  );
+  final clearedOpt = zonedOpts.withPartOption(BarPart.clock, 'format24h', null);
+  _expect(
+    !clearedOpt.optionsFor(BarPart.clock).containsKey('format24h') &&
+        clearedOpt.optionOf<bool>(BarPart.clock, 'showSeconds') == true,
+    'setting option to null removes only that key',
+  );
+  final encodedZones = jsonDecode(jsonEncode(zonedOpts.toJson()))
+      as Map<String, dynamic>;
+  final decodedZones = BarZones.fromJson(encodedZones);
+  _expect(decodedZones == zonedOpts, 'BarZones JSON round-trip with partOptions');
+  _expect(
+    decodedZones.withoutPartOptions('custom.script').optionsFor('custom.script').isEmpty,
+    'withoutPartOptions clears options for that part',
+  );
+  final invalidOpts = BarZones.fromJson(<String, dynamic>{
+    'start': ['clock'],
+    'partOptions': <String, Object?>{
+      'bogus': <String, Object?>{'x': 1},
+      'status.nope': <String, Object?>{'x': 1},
+      'clock': <String, Object?>{'nan': double.nan, 'ok': 'yes'},
+    },
+  });
+  _expect(
+    !invalidOpts.partOptions.containsKey('bogus') &&
+        !invalidOpts.partOptions.containsKey('status.nope') &&
+        invalidOpts.optionOf<String>('clock', 'ok') == 'yes' &&
+        !invalidOpts.optionsFor('clock').containsKey('nan'),
+    'partOptions sanitization drops invalid keys and non-finite numbers',
   );
 
   // Editing.

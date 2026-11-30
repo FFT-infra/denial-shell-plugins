@@ -7,11 +7,6 @@ import 'dock_settings.dart';
 
 export 'dock_settings.dart';
 
-/// Height of the plugin's surface. It covers the capsule, the magnification
-/// headroom, the launch bounce and the name label, and stays clear of the top
-/// bar even at the largest icon size.
-const double dockSurfaceHeight = 180.0;
-
 final dockSettingsProvider =
     AsyncNotifierProvider<DockSettingsController, DockSettings>(
       DockSettingsController.new,
@@ -20,6 +15,8 @@ final dockSettingsProvider =
 class DockSettingsController extends AsyncNotifier<DockSettings> {
   late DockPreferencesStore _store;
   Future<void> _writes = Future.value();
+  DockSettings? _pendingWrite;
+  bool _writeScheduled = false;
 
   @override
   Future<DockSettings> build() {
@@ -162,21 +159,43 @@ class DockSettingsController extends AsyncNotifier<DockSettings> {
     );
   });
 
-  /// Puts the whole look back on the preset of the shell look in force.
+  /// Puts backplate cosmetic overrides back on the preset of the active look.
   Future<void> resetLook() => _update((current) {
     final styleId = kitStyle.value.id;
     final nextMap = <String, Map<String, Object?>>{...current.lookByStyle}
       ..remove(styleId);
     return current.copyWith(
-      // The dock's shape is a matter of layout, not of the look: it stays.
       look: <String, Object?>{
         for (final key in const [DockLook.shapeKey, DockMetrics.taskTitlesKey])
           if (current.look.containsKey(key)) key: current.look[key],
       },
       lookByStyle: Map.unmodifiable(nextMap),
-      chosen: const {},
     );
   });
+
+  /// Restores Dock behaviour, style, and layout settings to defaults while
+  /// preserving the user's pinned apps, folders, and files.
+  Future<void> resetAllDefaults() => _update(
+    (current) => DockSettings.defaults.copyWith(
+      pinned: current.pinned,
+      folders: current.folders,
+      files: current.files,
+      customShortcuts: current.customShortcuts,
+      appGroups: current.appGroups,
+      recentsOrder: current.recentsOrder,
+      parkedRecents: current.parkedRecents,
+      dismissedSuggestions: current.dismissedSuggestions,
+    ),
+  );
+
+  Future<void> upsertAppGroup(DockAppGroup group) =>
+      _update((current) => current.withUpsertedAppGroup(group));
+
+  Future<void> removeAppGroup(String id) =>
+      _update((current) => current.withoutAppGroup(id));
+
+  Future<void> removeAppFromGroup(String groupId, String appId) =>
+      _update((current) => current.withoutAppInGroup(groupId, appId));
 
   Future<void> setPreviewDelayMs(int delay) =>
       _update((current) => current.copyWith(previewDelayMs: delay));
@@ -296,11 +315,150 @@ class DockSettingsController extends AsyncNotifier<DockSettings> {
   Future<void> setFolderSort(String path, DockStackSortMode sort) =>
       _update((current) => current.withFolderStack(path, sort: sort));
 
-  Future<void> setAllMonitors({required bool all}) =>
-      _update((current) => current.copyWith(allMonitors: all));
+  Future<void> setAllMonitors({required bool all}) => _update(
+    (current) => current.copyWith(
+      monitorMode: all ? DockMonitorMode.all : DockMonitorMode.primaryOnly,
+    ),
+  );
+
+  Future<void> setMonitorMode(DockMonitorMode mode) =>
+      _update((current) => current.copyWith(monitorMode: mode));
 
   Future<void> setShowMinimizedWindows({required bool show}) =>
       _update((current) => current.copyWith(showMinimizedWindows: show));
+
+  Future<void> setLabelDwellMs(int ms) =>
+      _update((current) => current.copyWith(labelDwellMs: ms));
+
+  Future<void> setMaxScale(double scale) =>
+      _update((current) => current.copyWith(maxScale: scale));
+
+  Future<void> setMagnificationRadius(double radius) =>
+      _update((current) => current.copyWith(magnificationRadius: radius));
+
+  Future<void> setLiftRatio(double ratio) =>
+      _update((current) => current.copyWith(liftRatio: ratio));
+
+  Future<void> setHoverAnimationStyle(DockHoverAnimationStyle style) => _update(
+    (current) => current.copyWith(
+      hoverAnimationStyle: style,
+      magnification: style == DockHoverAnimationStyle.magnify
+          ? true
+          : (style == DockHoverAnimationStyle.none ? false : null),
+    ),
+  );
+
+  Future<void> setShowUnpinnedRunning({required bool show}) =>
+      _update((current) => current.copyWith(showUnpinnedRunning: show));
+
+  Future<void> setCurrentMonitorOnly({required bool only}) =>
+      _update((current) => current.copyWith(currentMonitorOnly: only));
+
+  Future<void> setPreviewMaxColumns(int columns) =>
+      _update((current) => current.copyWith(previewMaxColumns: columns));
+
+  Future<void> setPreviewShowCloseButton({required bool show}) =>
+      _update((current) => current.copyWith(previewShowCloseButton: show));
+
+  Future<void> setShiftClickAction(DockModifierClickAction action) =>
+      _update((current) => current.copyWith(shiftClickAction: action));
+
+  Future<void> setCtrlClickAction(DockModifierClickAction action) =>
+      _update((current) => current.copyWith(ctrlClickAction: action));
+
+  Future<void> setEmptyClickAction(DockEmptyClickAction action) =>
+      _update((current) => current.copyWith(emptyClickAction: action));
+
+  Future<void> setEmptyDoubleClickAction(DockEmptyClickAction action) =>
+      _update((current) => current.copyWith(emptyDoubleClickAction: action));
+
+  Future<void> setEmptyScrollAction(DockEmptyScrollAction action) =>
+      _update((current) => current.copyWith(emptyScrollAction: action));
+
+  Future<void> setFolderShowHiddenFiles({required bool show}) =>
+      _update((current) => current.copyWith(folderShowHiddenFiles: show));
+
+  Future<void> setFolderMaxFanItems(int count) =>
+      _update((current) => current.copyWith(folderMaxFanItems: count));
+
+  Future<void> setFolderGridColumns(int columns) =>
+      _update((current) => current.copyWith(folderGridColumns: columns));
+
+  Future<void> setHotkeyAction(DockHotkeyAction action) =>
+      _update((current) => current.copyWith(hotkeyAction: action));
+
+  Future<void> setCornerRadiusOverride(double? radius) => _update(
+    (current) => radius == null
+        ? current.copyWith(clearCornerRadiusOverride: true)
+        : current.copyWith(cornerRadiusOverride: radius),
+  );
+
+  Future<void> setFloatingMarginOverride(double? margin) => _update(
+    (current) => margin == null
+        ? current.copyWith(clearFloatingMarginOverride: true)
+        : current.copyWith(floatingMarginOverride: margin),
+  );
+
+  Future<void> setDistinctFocusedIndicator({required bool distinct}) =>
+      _update((current) => current.copyWith(distinctFocusedIndicator: distinct));
+
+  Future<void> addCustomShortcut(DockCustomShortcut shortcut) =>
+      _update((current) => current.withCustomShortcut(shortcut));
+
+  Future<void> removeCustomShortcut(String id) =>
+      _update((current) => current.withoutCustomShortcut(id));
+
+  Future<void> setPreviewHoverDelayMs(int ms) =>
+      _update((current) => current.copyWith(previewHoverDelayMs: ms));
+
+  Future<void> setPreviewThumbSize(double size) =>
+      _update((current) => current.copyWith(previewThumbSize: size));
+
+  Future<void> setIndicatorPosition(DockIndicatorPosition pos) =>
+      _update((current) => current.copyWith(indicatorPosition: pos));
+
+  Future<void> setIndicatorSize(double size) =>
+      _update((current) => current.copyWith(indicatorSize: size));
+
+  Future<void> setAttentionStyle(DockAttentionStyle style) =>
+      _update((current) => current.copyWith(attentionStyle: style));
+
+  Future<void> setAutoHideEdgeDepth(double depth) =>
+      _update((current) => current.copyWith(autoHideEdgeDepth: depth));
+
+  Future<void> setBaseInset(double inset) =>
+      _update((current) => current.copyWith(baseInset: inset));
+
+  Future<void> setTouchEdgeSwipeReveal({required bool reveal}) =>
+      _update((current) => current.copyWith(touchEdgeSwipeReveal: reveal));
+
+  Future<void> setTouchEdgeSwipeThreshold(double threshold) =>
+      _update((current) => current.copyWith(touchEdgeSwipeThreshold: threshold));
+
+  Future<void> setTouchMagnify({required bool magnify}) =>
+      _update((current) => current.copyWith(touchMagnify: magnify));
+
+  Future<void> setTouchLongPressMs(int ms) =>
+      _update((current) => current.copyWith(touchLongPressMs: ms));
+
+  Future<void> setTouchLongPressAction(DockTouchLongPressAction action) =>
+      _update((current) => current.copyWith(touchLongPressAction: action));
+
+  Future<void> setTouchSwipeInwardAction(DockTouchSwipeAction action) =>
+      _update((current) => current.copyWith(touchSwipeInwardAction: action));
+
+  Future<void> setTouchHitSlop(double slop) =>
+      _update((current) => current.copyWith(touchHitSlop: slop));
+
+  Future<void> setZones(DockZones zones) => _update(
+    (current) => current.withLayout(<String, Object?>{
+      'leading': zones.leading,
+      'trailing': zones.trailing,
+    }),
+  );
+
+  Future<void> clearExplicitZones() =>
+      _update((current) => current.copyWith(clearZones: true));
 
   /// Saves a dragged order and switches the folder to it, since a custom order
   /// only means anything under the `manual` sort.
@@ -339,21 +497,32 @@ class DockSettingsController extends AsyncNotifier<DockSettings> {
       );
 
   Future<void> _update(DockSettings Function(DockSettings) update) {
+    if (!ref.mounted) return Future.value();
+    // Until the file has been read there is nothing to update. Writing
+    // defaults here would erase the stored settings.
+    final current = state.value;
+    if (current == null) return Future.value();
+    final next = update(current);
+    if (identical(next, current)) return Future.value();
+    // Optimistically update UI state immediately so sliders and toggles stay
+    // 120Hz responsive while disk persistence coalesces in the background.
+    state = AsyncData(next);
+    _pendingWrite = next;
+    if (_writeScheduled) return _writes;
+    _writeScheduled = true;
     final operation = _writes.then((_) async {
-      if (!ref.mounted) return;
-      // Until the file has been read there is nothing to update. Writing
-      // defaults here would erase the stored settings.
-      final current = state.value;
-      if (current == null) return;
-      final next = update(current);
-      await _store.write(next);
-      if (!ref.mounted) return;
-      state = AsyncData(next);
+      while (_pendingWrite != null) {
+        final snapshot = _pendingWrite!;
+        _pendingWrite = null;
+        await _store.write(snapshot);
+      }
+      _writeScheduled = false;
     });
-    // A failed write is reported to the caller but must not poison later saves.
     _writes = operation.then<void>(
       (_) {},
-      onError: (Object _, StackTrace _) {},
+      onError: (Object _, StackTrace _) {
+        _writeScheduled = false;
+      },
     );
     return operation;
   }

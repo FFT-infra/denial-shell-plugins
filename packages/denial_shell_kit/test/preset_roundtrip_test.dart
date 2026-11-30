@@ -144,10 +144,17 @@ void main() {
     'segments end zone splits into multiple arrow segments',
   );
 
-  // 4. KitGlassPreset serialization check.
+  // 4. KitGlassPreset serialization & macOS default look check.
   for (final gp in KitGlassPreset.values) {
     _expect(KitGlassPreset.tryParse(gp.name) == gp, 'glass preset ${gp.name} round-trips');
   }
+  _expect(
+    KitLook.mac.accentSource == KitAccentSource.fixed &&
+        KitLook.mac.accentRgb == 0x007aff &&
+        !KitLook.mac.accentMenuRows &&
+        !KitLook.mac.ccShowPowerRow,
+    'KitLook.mac preserves authentic Apple Blue controls with neutral menus',
+  );
 
   // 5. All reference looks carry non-default per-family material tables and
   // explicit data-driven archetypes that round-trip through JSON.
@@ -167,6 +174,50 @@ void main() {
   _expect(
     customMac.archetype == KitShellArchetype.macos,
     'custom look cloned from mac retains macos archetype via data field',
+  );
+
+  // 6. Portable preset bundle round-trip with arbitrary extension payloads.
+  final bundledExtras = <String, Object?>{
+    'customBarModules': <Object?>[
+      <String, Object?>{'id': 'custom.ip', 'label': 'IP', 'command': 'ip -br a'},
+    ],
+    'ccCustomTiles': <Object?>[
+      <String, Object?>{'id': 'custom.vpn', 'title': 'VPN'},
+    ],
+    'customWidgets': <Object?>[
+      <String, Object?>{'id': 'custom.note', 'title': 'Note', 'kind': 'note'},
+    ],
+    'partOptions': <String, Object?>{
+      'clock': <String, Object?>{'showSeconds': true},
+    },
+    'widgetOptions': <String, Object?>{
+      'weather': <String, Object?>{'unit': 'f'},
+    },
+    'workspaceNames': <String, Object?>{'1': 'Code', '2': 'Web'},
+    'controls': <String>['wifi', 'bluetooth', 'caffeine'],
+    'widgets': <String>['calendar', 'updates'],
+    'tileSizes': <String>['wifi:2x1'],
+    'dockCustomShortcuts': <Object?>[
+      <String, Object?>{'id': 'sc1', 'label': 'Docs', 'command': 'https://example.com'},
+    ],
+    'thirdPartyPlugin': <String, Object?>{'enabled': true},
+  };
+  final bundleText = ShellPresetFile(
+    ShellPreset.denial.renamed(id: 'bundle-1', label: 'Full Bundle'),
+    extras: bundledExtras,
+  ).encode();
+  final decodedBundle = ShellPresetFile.decode(bundleText);
+  for (final key in kitPresetExtensionKeys) {
+    _expect(
+      decodedBundle.extras.containsKey(key),
+      'bundle round-trip preserves $key',
+    );
+  }
+  _expect(
+    (decodedBundle.extras['thirdPartyPlugin'] as Map)['enabled'] == true &&
+        (decodedBundle.extras['workspaceNames'] as Map)['1'] == 'Code' &&
+        (decodedBundle.extras['controls'] as List).length == 3,
+    'bundle round-trip preserves values and arbitrary extra keys',
   );
 
   if (exitCode == 0) {

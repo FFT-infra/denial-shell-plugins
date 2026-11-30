@@ -8,13 +8,17 @@ import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_shell_kit/continuous_corners.dart';
 import 'package:denial_shell_kit/kit_glass.dart';
+import 'package:denial_shell_kit/kit_host.dart';
 import 'package:denial_shell_kit/kit_material.dart';
 import 'package:denial_shell_kit/kit_motion.dart';
 import 'package:denial_shell_kit/kit_springs.dart';
+import 'package:denial_shell_kit/kit_store.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:denial_shell_kit/kit_widgets.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart'
+    show InputBorder, InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -28,14 +32,19 @@ import '../bar_tokens.dart';
 import '../bar_type.dart';
 import '../debug_remote.dart';
 import '../l10n.dart';
+import 'calendar_widget.dart';
 import 'mac_kit.dart';
 import 'nc_card.dart';
 import 'nc_motion.dart';
 import 'nc_parts.dart';
 import 'tile_grid.dart';
+import 'weather_widget.dart'
+    show WeatherSummary, cachedWeatherSummary, fetchWeatherSummary;
 import 'widget_gallery.dart';
 import 'widgets.dart';
 import 'world_clock_card.dart';
+
+part 'nc_shell_views.dart';
 
 double get notificationCenterWidth => NcLook.layout.width;
 
@@ -61,6 +70,8 @@ void showNotificationCenter({
   if (closeKitPanel(panelId)) return;
   final style = kitStyle.value;
   final arch = style.archetype;
+  final ncLayout = style.ncLayout;
+  final explicitLayout = style.look.ncLayout;
   final anchorRect = anchor == null ? null : kitSceneRect(anchor);
   final fallbackCanvas =
       Offset.zero & (MediaQuery.maybeSizeOf(ref.context) ?? const Size(1440, 900));
@@ -71,7 +82,7 @@ void showNotificationCenter({
   );
   final sceneWidth = out.rect.width;
 
-  if (anchor != null && arch == KitShellArchetype.gnome) {
+  if (anchor != null && ncLayout == KitNcLayout.dualPane) {
     final dualWidth = math.min(640.0, sceneWidth - 24);
     showBarPanel(
       ref: ref,
@@ -91,7 +102,7 @@ void showNotificationCenter({
     return;
   }
 
-  if (anchor != null && arch == KitShellArchetype.windows) {
+  if (anchor != null && ncLayout == KitNcLayout.bottomCard) {
     showBarPanel(
       ref: ref,
       panelId: panelId,
@@ -111,7 +122,7 @@ void showNotificationCenter({
     return;
   }
 
-  if (arch == KitShellArchetype.caelestia) {
+  if (ncLayout == KitNcLayout.sideDrawer) {
     showKitLayer(
       ref: ref,
       keyName: kitPanelKey,
@@ -128,32 +139,109 @@ void showNotificationCenter({
     return;
   }
 
-  final framedArchetype =
-      arch != KitShellArchetype.macos &&
-      arch != KitShellArchetype.denial &&
-      arch != KitShellArchetype.cutefish;
+  if (explicitLayout == null &&
+      anchor != null &&
+      arch == KitShellArchetype.hyprpanel) {
+    showBarPanel(
+      ref: ref,
+      panelId: panelId,
+      anchor: anchor,
+      side: side,
+      barHeight: barHeight,
+      placement: BarPanelAnchor.clock,
+      width: math.min(352.0, sceneWidth - 16),
+      builder: (context, close) => _HyprPanelClockMenu(
+        services: services,
+        side: side,
+        barHeight: barHeight,
+        onClose: close,
+      ),
+    );
+    return;
+  }
+
+  if (explicitLayout == null &&
+      anchor != null &&
+      arch == KitShellArchetype.omarchy) {
+    showBarPanel(
+      ref: ref,
+      panelId: panelId,
+      anchor: anchor,
+      side: side,
+      barHeight: barHeight,
+      placement: BarPanelAnchor.centred,
+      gap: style.panelStyle == KitPanelStyle.attached ? 0 : null,
+      width: math.min(336.0, sceneWidth - 16),
+      builder: (context, close) => _OmarchyClockPanel(
+        services: services,
+        side: side,
+        barHeight: barHeight,
+        onClose: close,
+      ),
+    );
+    return;
+  }
+
+  if (explicitLayout == null &&
+      anchor != null &&
+      arch == KitShellArchetype.plasma) {
+    showBarPanel(
+      ref: ref,
+      panelId: panelId,
+      anchor: anchor,
+      side: side,
+      barHeight: barHeight,
+      placement: BarPanelAnchor.clock,
+      width: math.min(540.0, sceneWidth - 24),
+      builder: (context, close) => _PlasmaDigitalClockPanel(
+        services: services,
+        side: side,
+        barHeight: barHeight,
+        onClose: close,
+      ),
+    );
+    return;
+  }
+
+  final isTaskbarDenial =
+      kitBarModeInForce == KitBarMode.hidden && arch == KitShellArchetype.denial;
+  if (explicitLayout == null &&
+      anchor != null &&
+      (arch == KitShellArchetype.material ||
+          arch == KitShellArchetype.noctalia ||
+          arch == KitShellArchetype.cosmic ||
+          arch == KitShellArchetype.cutefish ||
+          isTaskbarDenial)) {
+    final dockRight = isTaskbarDenial || arch == KitShellArchetype.cutefish;
+    showBarPanel(
+      ref: ref,
+      panelId: panelId,
+      anchor: anchor,
+      side: side,
+      barHeight: barHeight,
+      gap: style.panelStyle == KitPanelStyle.attached ? 0 : null,
+      placement: dockRight ? BarPanelAnchor.clock : BarPanelAnchor.centred,
+      width: math.min(368.0, sceneWidth - 16),
+      builder: (context, close) => _DesktopDateNotifPanel(
+        services: services,
+        side: side,
+        barHeight: barHeight,
+        onClose: close,
+      ),
+    );
+    return;
+  }
+
   if (anchor != null &&
-      (NcMotion.hangs(square: style.square, anchored: true) ||
-          framedArchetype)) {
-    // Plasma, COSMIC, HyprPanel, Material, and Noctalia natively include a
-    // Do Not Disturb switch in their notification surfaces; Omarchy does not.
-    final showDnd =
-        arch == KitShellArchetype.plasma ||
-        arch == KitShellArchetype.cosmic ||
-        arch == KitShellArchetype.hyprpanel ||
-        arch == KitShellArchetype.material ||
-        arch == KitShellArchetype.noctalia;
-    // Plasma, COSMIC, HyprPanel, and Omarchy are notification-focused surfaces
-    // without a macOS desktop-widget grid inside the notification flyout.
-    final includeWidgets =
-        widgets &&
-        arch != KitShellArchetype.plasma &&
-        arch != KitShellArchetype.cosmic &&
-        arch != KitShellArchetype.hyprpanel &&
-        arch != KitShellArchetype.omarchy;
-    final placement =
-        arch == KitShellArchetype.plasma ||
-            arch == KitShellArchetype.axshell
+      (ncLayout == KitNcLayout.framedPanel ||
+          NcMotion.hangs(square: style.square, anchored: true))) {
+    final ncShowDnd =
+        ref.read(barSettingsProvider).value?.ncShowDndToggle ?? true;
+    final showDnd = ncShowDnd && arch.notificationCenterShowsDnd;
+    final includeWidgets = widgets && arch.notificationCenterShowsWidgets;
+    final placement = arch.centersNotificationCenter
+        ? BarPanelAnchor.sceneCenter
+        : arch.anchorsNotificationCenterAtClock
         ? BarPanelAnchor.clock
         : BarPanelAnchor.centred;
     showBarPanel(
@@ -162,7 +250,11 @@ void showNotificationCenter({
       anchor: anchor,
       side: side,
       barHeight: barHeight,
-      gap: style.panelStyle == KitPanelStyle.attached ? 0 : null,
+      gap: arch.centersNotificationCenter
+          ? -2
+          : style.panelStyle == KitPanelStyle.attached
+          ? 0
+          : null,
       placement: placement,
       width: NcMotion.hangWidth(
         plate: NcLook.layout.width,
@@ -215,15 +307,16 @@ class _Column extends ConsumerStatefulWidget {
     required this.widgets,
     required this.onClose,
     this.framed = false,
-    this.showDndToggle = false,
+    this.showDndToggle,
     this.showHeader = true,
   });
 
   /// Hung in a framed panel under a bar item; see [NcHost.framed].
   final bool framed;
 
-  /// Only shown for shell archetypes that natively place a DND switch in NC.
-  final bool showDndToggle;
+  /// Explicit override for DND switch visibility (`null` follows
+  /// [BarSettings.ncShowDndToggle]).
+  final bool? showDndToggle;
 
   /// Whether to render the top "Notification Center" title / Clear header.
   /// Disabled when embedded inside `_GnomeDateMenu` which renders its own
@@ -281,6 +374,10 @@ class _ColumnState extends ConsumerState<_Column>
   List<DesktopNotificationGroup> _groups = const <DesktopNotificationGroup>[];
   final Set<String> _seen = <String>{};
   final Set<String> _fresh = <String>{};
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _query = '';
+  String? _appFilter;
+  final Set<String> _collapsedGroups = <String>{};
 
   // ── What is leaving ──
   final Map<String, _Going> _groupsGoing = <String, _Going>{};
@@ -309,11 +406,17 @@ class _ColumnState extends ConsumerState<_Column>
   @override
   bool get framed => widget.framed;
 
+  void _onWidgetsMetaChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
     _controller = ref.read(desktopNotificationsProvider.notifier);
     debugCommand.addListener(_debug);
+    kitWidgetStyle.addListener(_onWidgetsMetaChanged);
+    kitWidgetRegistry.addListener(_onWidgetsMetaChanged);
     if (framed) {
       // The panel that frames it does the coming and going.
       _slide.value = 1;
@@ -378,6 +481,8 @@ class _ColumnState extends ConsumerState<_Column>
   void dispose() {
     _hostLayer?.interceptBack?.call(null);
     debugCommand.removeListener(_debug);
+    kitWidgetStyle.removeListener(_onWidgetsMetaChanged);
+    kitWidgetRegistry.removeListener(_onWidgetsMetaChanged);
     _layer?.removeStatusListener(_onStatus);
     _clearTimer?.cancel();
     if (_live == this) {
@@ -412,6 +517,8 @@ class _ColumnState extends ConsumerState<_Column>
     _keys.dispose();
     _scope.dispose();
     _scroll.dispose();
+    _searchCtrl.dispose();
+    closeKitDialog(widgetGalleryDialogKey);
     super.dispose();
   }
 
@@ -511,21 +618,29 @@ class _ColumnState extends ConsumerState<_Column>
     List<String> order, {
     KitCustomWidgetDef? editingCustom,
   }) {
+    List<String> liveOrder() =>
+        ref.read(barSettingsProvider).value?.widgets ?? order;
     showWidgetGalleryDialog(
       ref: ref,
       services: services,
-      activeIds: order,
+      activeIds: liveOrder(),
+      keepPanelOpen: true,
       editingCustom: editingCustom,
       onAdd: (id, size) {
         _resizeTo(id, TileSize(size.w, size.h));
-        if (!order.contains(id)) {
-          _save(<String>[...order, id]);
+        final cur = liveOrder();
+        if (!cur.contains(id)) {
+          _save(<String>[...cur, id]);
         }
       },
-      onRemoveFromGrid: (id) => _save(<String>[
-        for (final other in order)
-          if (other != id) other,
-      ]),
+      onRemoveFromGrid: (id) {
+        final cur = liveOrder();
+        _save(<String>[
+          for (final other in cur)
+            if (other != id) other,
+        ]);
+      },
+      onResizeActive: (id, size) => _resizeTo(id, TileSize(size.w, size.h)),
     );
   }
 
@@ -552,22 +667,37 @@ class _ColumnState extends ConsumerState<_Column>
           label: context.tr(
             widgetClockDigital.value ? 'Analog Clock' : 'Digital Clock',
           ),
-          onTap: () => setWidgetClockDigital(!widgetClockDigital.value),
+          onTap: () {
+            final next = !widgetClockDigital.value;
+            setWidgetClockDigital(next);
+            ref
+                .read(barSettingsProvider.notifier)
+                .save((s) => s.withWidgetOption('clock', 'digital', next));
+          },
         ),
       if (id == 'worldclock')
         NcMenuItem(
-          label: context.tr('Cycle World Clock Cities'),
+          label: context.tr('Configure Cities…'),
           onTap: () {
-            final curCities = worldClockCities.value;
-            final startIdx = worldClockCatalog.indexWhere(
-              (e) => e.$2 == curCities.first.$2,
+            final opts =
+                (ref.read(barSettingsProvider).value ?? BarSettings.defaults)
+                    .widgetOptionsFor('worldclock');
+            final fromOpts = parseWorldClockCities(opts['cities']);
+            showWorldClockCityPickerDialog(
+              ref: ref,
+              initialCities: fromOpts.isNotEmpty
+                  ? fromOpts
+                  : worldClockCities.value,
+              onSaved: (cities) => ref
+                  .read(barSettingsProvider.notifier)
+                  .save(
+                    (s) => s.withWidgetOption(
+                      'worldclock',
+                      'cities',
+                      worldClockCitiesToJson(cities),
+                    ),
+                  ),
             );
-            final nextStart = (startIdx + 1) % worldClockCatalog.length;
-            final nextList = <(String, String)>[
-              for (var i = 0; i < 4; i++)
-                worldClockCatalog[(nextStart + i) % worldClockCatalog.length],
-            ];
-            setWorldClockCities(nextList);
           },
         ),
       if (spec.custom != null) ...<NcMenuItem>[
@@ -589,12 +719,12 @@ class _ColumnState extends ConsumerState<_Column>
       ],
       NcMenuItem(
         label: context.tr(
-          kitWidgetStyle.value == KitWidgetStyle.glass
+          KitStyle.of(context).widgetStyle == KitWidgetStyle.glass
               ? 'Use Color Cards'
               : 'Use Glass Cards',
         ),
         onTap: () => kitWidgetStyle.value =
-            kitWidgetStyle.value == KitWidgetStyle.glass
+            KitStyle.of(context).widgetStyle == KitWidgetStyle.glass
             ? KitWidgetStyle.color
             : KitWidgetStyle.glass,
       ),
@@ -616,26 +746,27 @@ class _ColumnState extends ConsumerState<_Column>
   List<Widget> _widgets(BuildContext context, double width) {
     ensureCustomWidgetsLoaded();
     final theme = context.shellTheme;
-    final wStyle = kitWidgetStyle.value;
-    final sizes = parseTileSizes(
-      ref.watch(
-        barSettingsProvider.select(
-          (state) => state.value?.tileSizes ?? const <String>[],
-        ),
-      ),
-    );
-    final order = ref.watch(
-      barSettingsProvider.select(
-        (state) => state.value?.widgets ?? defaultWidgets,
-      ),
+    final wStyle = KitStyle.of(context).widgetStyle;
+    final settings =
+        ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
+    final sizes = parseTileSizes(settings.tileSizes);
+    final order = settings.widgets;
+    final columns = settings.ncWidgetColumns.clamp(
+      BarMetric.ncWidgetColumnsMin,
+      BarMetric.ncWidgetColumnsMax,
     );
     final shown = <String>[
       for (final id in order)
         if (widgetTileSize(id, sizes) != null) id,
     ];
-    final side = NcMotion.widgetCell(width);
-    final cell = Size.square(side);
     const gap = NcMotion.widgetGap;
+    final cellW = columns == NcMotion.widgetColumns
+        ? NcMotion.widgetCell(width)
+        : math.max(0.0, (width - (columns - 1) * gap) / columns);
+    final cellH = columns == 1
+        ? NcMotion.widgetCell(width)
+        : (columns == 3 ? math.max(cellW, 148.0) : cellW);
+    final cell = Size(cellW, cellH);
     final Widget grid;
     if (_ready) {
       grid = TileGrid(
@@ -656,18 +787,23 @@ class _ColumnState extends ConsumerState<_Column>
                 child: buildBarWidget(
                   id,
                   services,
-                  side,
+                  cellW,
                   size: resolveWidgetSize(id, sizes)!,
                   widgetStyle: wStyle,
+                  options: settings.widgetOptionsFor(id),
+                  onOptionsChanged: (next) => ref
+                      .read(barSettingsProvider.notifier)
+                      .save((s) => s.withWidgetOptions(id, next)),
                   onClosePanel: onClose,
                 ),
               ),
             ),
         ],
-        columns: NcMotion.widgetColumns,
+        columns: columns,
         cell: cell,
         gap: gap,
         editing: _editing,
+        onRequestEdit: () => setState(() => _editing = true),
         onReorder: _save,
         onRemove: (id) => _save(<String>[
           for (final other in order)
@@ -680,8 +816,11 @@ class _ColumnState extends ConsumerState<_Column>
       // when they arrive.
       final rows = packTiles(<TileSize>[
         for (final id in shown) widgetTileSize(id, sizes)!,
-      ], NcMotion.widgetColumns).rows;
-      grid = SizedBox(height: NcMotion.widgetsHeight(rows, width));
+      ], columns).rows;
+      final placeholderH = rows <= 0
+          ? 0.0
+          : rows * cell.height + (rows - 1) * gap;
+      grid = SizedBox(height: placeholderH);
     }
     return <Widget>[
       grid,
@@ -815,7 +954,8 @@ class _ColumnState extends ConsumerState<_Column>
   /// The cards the keyboard can land on, top to bottom.
   List<int> _focusable() => <int>[
     for (final group in _groups)
-      if (!_groupsGoing.containsKey(group.key))
+      if (!_groupsGoing.containsKey(group.key) &&
+          !_collapsedGroups.contains(group.key))
         for (final record in group.members)
           if (!_cardsGoing.containsKey(record.notification.id) &&
               (_nodes[record.notification.id]?.canRequestFocus ?? false) &&
@@ -971,16 +1111,84 @@ class _ColumnState extends ConsumerState<_Column>
   /// The round controls that stand on the wallpaper.
   static const double _floatDot = 28;
 
+  static Timer? _timedDndTimer;
+  static DateTime? _timedDndUntil;
+
+  bool _dndPickerOpen = false;
+  late final Set<String> _mutedApps = _loadMutedApps();
+
+  static Set<String> _loadMutedApps() {
+    final raw = kitStore.read()['ncMutedApps'];
+    if (raw is! List) return <String>{};
+    return <String>{
+      for (final item in raw)
+        if (item is String && item.trim().isNotEmpty) item.trim(),
+    };
+  }
+
+  void _toggleMuteApp(String appName) {
+    setState(() {
+      if (!_mutedApps.remove(appName)) {
+        _mutedApps.add(appName);
+      }
+    });
+    kitStore.put('ncMutedApps', _mutedApps.toList(growable: false));
+  }
+
+  void _scheduleTimedDnd(Duration? duration) {
+    _timedDndTimer?.cancel();
+    _timedDndTimer = null;
+    if (duration == null) {
+      _timedDndUntil = null;
+      ref.read(desktopNotificationsProvider.notifier).setDoNotDisturb(false);
+    } else {
+      final until = DateTime.now().add(duration);
+      _timedDndUntil = until;
+      ref.read(desktopNotificationsProvider.notifier).setDoNotDisturb(true);
+      final notifier = ref.read(desktopNotificationsProvider.notifier);
+      _timedDndTimer = Timer(duration, () {
+        _timedDndTimer = null;
+        _timedDndUntil = null;
+        notifier.setDoNotDisturb(false);
+      });
+    }
+    setState(() => _dndPickerOpen = false);
+  }
+
+  String _focusLabel(BuildContext context, bool dnd) {
+    final base = context.tr('Focus');
+    final until = _timedDndUntil;
+    if (!dnd || until == null) return base;
+    final rem = until.difference(DateTime.now());
+    if (rem <= Duration.zero) return base;
+    final mins = (rem.inSeconds / 60).ceil();
+    if (mins >= 60) {
+      final hrs = (mins / 60).floor();
+      return '$base · ${hrs}h';
+    }
+    return '$base · ${mins}m';
+  }
+
   /// The heading, written straight on the wallpaper, and the round button
   /// that clears the list. The button says what it does under the pointer.
   Widget _title(BuildContext context, bool canClear) {
-    final dnd = widget.showDndToggle
+    final style = KitStyle.of(context);
+    final bool showDnd =
+        widget.showDndToggle ??
+        ((!framed && style.archetype == KitShellArchetype.macos)
+            ? false
+            : ref.watch(
+                barSettingsProvider.select<bool>(
+                  (s) => s.value?.ncShowDndToggle ?? true,
+                ),
+              ));
+    final dnd = showDnd
         ? ref.watch(
             desktopNotificationsProvider.select((s) => s.doNotDisturb),
           )
         : false;
     final theme = context.shellTheme;
-    final style = KitStyle.of(context);
+    final accent = style.accent(theme);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         NcCard.reach + 8,
@@ -988,81 +1196,337 @@ class _ColumnState extends ConsumerState<_Column>
         NcCard.reach + 2,
         0,
       ),
-      child: SizedBox(
-        height: 34,
-        child: Row(
-          children: <Widget>[
-            Expanded(
-              child: Text(
-                context.tr('Notification Center'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: BarType.title.copyWith(
-                  fontSize: framed ? 16 : 22,
-                  fontWeight: FontWeight.w700,
-                  color: ncGroundInk(context, framed: framed),
-                  shadows: ncGroundShadow(context),
-                ),
-              ),
-            ),
-            if (widget.showDndToggle) ...<Widget>[
-              Pressable(
-                onTap: () => ref
-                    .read(desktopNotificationsProvider.notifier)
-                    .toggleDoNotDisturb(),
-                shape: BorderRadius.circular(style.corner(12)),
-                child: Container(
-                  height: 26,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  decoration: BoxDecoration(
-                    color: dnd
-                        ? style.accent(theme)
-                        : theme.colors.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(style.corner(12)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          SizedBox(
+            height: 34,
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    context.tr('Notification Center'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: BarType.title.copyWith(
+                      fontSize: framed ? 16 : 22,
+                      fontWeight: FontWeight.w700,
+                      color: ncGroundInk(context, framed: framed),
+                      shadows: ncGroundShadow(context),
+                    ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      BarGlyph(
-                        BarIcons.moonFill,
-                        size: 12,
+                ),
+                if (showDnd) ...<Widget>[
+                  Pressable(
+                    onTap: () {
+                      if (dnd) {
+                        _scheduleTimedDnd(null);
+                      } else {
+                        ref
+                            .read(desktopNotificationsProvider.notifier)
+                            .setDoNotDisturb(true);
+                      }
+                    },
+                    onSecondaryTap: () =>
+                        setState(() => _dndPickerOpen = !_dndPickerOpen),
+                    onLongPress: () =>
+                        setState(() => _dndPickerOpen = !_dndPickerOpen),
+                    scale: Pressable.small,
+                    wash: true,
+                    shape: BorderRadius.circular(style.pill(26)),
+                    child: Container(
+                      height: 26,
+                      padding: const EdgeInsets.symmetric(horizontal: 9),
+                      decoration: BoxDecoration(
                         color: dnd
+                            ? accent
+                            : framed
+                            ? theme.colors.surfaceContainerHigh
+                            : ncFloatFill(theme),
+                        borderRadius: BorderRadius.circular(style.pill(26)),
+                        border: framed || dnd
+                            ? null
+                            : ncChipBorder(context),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          BarGlyph(
+                            BarIcons.moonFill,
+                            size: 12,
+                            color: dnd
+                                ? style.onAccent(theme)
+                                : theme.colors.textSecondary,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            _focusLabel(context, dnd),
+                            style: BarType.caption.copyWith(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: dnd
+                                  ? style.onAccent(theme)
+                                  : theme.colors.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Pressable(
+                    onTap: () =>
+                        setState(() => _dndPickerOpen = !_dndPickerOpen),
+                    scale: Pressable.small,
+                    wash: true,
+                    shape: BorderRadius.circular(style.pill(26)),
+                    child: Container(
+                      width: 26,
+                      height: 26,
+                      decoration: BoxDecoration(
+                        color: _dndPickerOpen
+                            ? accent
+                            : framed
+                            ? theme.colors.surfaceContainerHigh
+                            : ncFloatFill(theme),
+                        borderRadius: BorderRadius.circular(style.pill(26)),
+                        border: framed || _dndPickerOpen
+                            ? null
+                            : ncChipBorder(context),
+                      ),
+                      child: BarGlyph(
+                        BarIcons.clock,
+                        size: 12,
+                        color: _dndPickerOpen
                             ? style.onAccent(theme)
                             : theme.colors.textSecondary,
                       ),
-                      const SizedBox(width: 4),
-                      Text(
-                        context.tr('Focus'),
-                        style: BarType.caption.copyWith(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: dnd
-                              ? style.onAccent(theme)
-                              : theme.colors.textSecondary,
-                        ),
-                      ),
-                    ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                IgnorePointer(
+                  ignoring: !canClear,
+                  child: AnimatedOpacity(
+                    duration: KitMotion.duration(context, KitMotion.fill),
+                    opacity: canClear ? 1 : 0,
+                    child: NcDot(
+                      extent: _floatDot,
+                      floating: true,
+                      label: context.tr('Clear All'),
+                      enabled: canClear,
+                      onTap: _clearAll,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 6),
-            ],
-            IgnorePointer(
-              ignoring: !canClear,
-              child: AnimatedOpacity(
-                duration: KitMotion.duration(context, KitMotion.fill),
-                opacity: canClear ? 1 : 0,
-                child: NcDot(
-                  extent: _floatDot,
-                  floating: true,
-                  label: context.tr('Clear All'),
-                  enabled: canClear,
-                  onTap: _clearAll,
-                ),
+              ],
+            ),
+          ),
+          if (showDnd && _dndPickerOpen) ...<Widget>[
+            const SizedBox(height: 6),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: <Widget>[
+                  _FilterPill(
+                    label: context.tr('30 min'),
+                    selected: false,
+                    accent: accent,
+                    framed: framed,
+                    onTap: () => _scheduleTimedDnd(const Duration(minutes: 30)),
+                  ),
+                  const SizedBox(width: 6),
+                  _FilterPill(
+                    label: context.tr('1 hour'),
+                    selected: false,
+                    accent: accent,
+                    framed: framed,
+                    onTap: () => _scheduleTimedDnd(const Duration(hours: 1)),
+                  ),
+                  const SizedBox(width: 6),
+                  _FilterPill(
+                    label: context.tr('Tomorrow'),
+                    selected: false,
+                    accent: accent,
+                    framed: framed,
+                    onTap: () {
+                      final now = DateTime.now();
+                      var next8 = DateTime(now.year, now.month, now.day, 8);
+                      if (!next8.isAfter(now)) {
+                        next8 = next8.add(const Duration(days: 1));
+                      }
+                      _scheduleTimedDnd(next8.difference(now));
+                    },
+                  ),
+                  if (dnd) ...<Widget>[
+                    const SizedBox(width: 6),
+                    _FilterPill(
+                      label: context.tr('Off'),
+                      selected: true,
+                      accent: accent,
+                      framed: framed,
+                      onTap: () => _scheduleTimedDnd(null),
+                    ),
+                  ],
+                ],
               ),
             ),
           ],
-        ),
+        ],
+      ),
+    );
+  }
+
+  bool _matchesFilter(DesktopNotificationGroup group) {
+    final appName = ncAppName(group.newest.notification);
+    if (_appFilter != null) {
+      if (appName != _appFilter) return false;
+    } else if (_mutedApps.contains(appName)) {
+      return false;
+    }
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    for (final rec in group.members) {
+      final n = rec.notification;
+      if (n.summary.toLowerCase().contains(q) ||
+          n.body.toLowerCase().contains(q) ||
+          n.appName.toLowerCase().contains(q) ||
+          n.sender.toLowerCase().contains(q)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  Widget _filterBar(
+    BuildContext context,
+    List<DesktopNotificationGroup> allGroups,
+  ) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final accent = style.accent(theme);
+    final appNames = <String>[
+      ...<String>{for (final g in allGroups) ncAppName(g.newest.notification)},
+    ];
+    if (_appFilter != null && !appNames.contains(_appFilter)) {
+      appNames.insert(0, _appFilter!);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        NcCard.reach + 2,
+        8,
+        NcCard.reach + 2,
+        2,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Container(
+            height: 30,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: framed
+                  ? theme.colors.surfaceContainerHigh
+                  : ncFloatFill(theme),
+              borderRadius: BorderRadius.circular(style.pill(30)),
+              border: framed ? null : ncChipBorder(context),
+            ),
+            child: Row(
+              children: <Widget>[
+                BarGlyph(
+                  BarIcons.search,
+                  size: 12,
+                  color: theme.colors.textSecondary,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: TextField(
+                      controller: _searchCtrl,
+                      onChanged: (v) => setState(() => _query = v),
+                      style: BarType.caption.copyWith(
+                        fontSize: 12,
+                        color: theme.colors.textPrimary,
+                      ),
+                      decoration: InputDecoration(
+                        isCollapsed: true,
+                        border: InputBorder.none,
+                        hintText: context.tr('Filter notifications…'),
+                        hintStyle: BarType.caption.copyWith(
+                          fontSize: 12,
+                          color: theme.colors.textTertiary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (_query.isNotEmpty)
+                  Pressable(
+                    onTap: () {
+                      _searchCtrl.clear();
+                      setState(() => _query = '');
+                    },
+                    scale: Pressable.small,
+                    wash: true,
+                    shape: style.disc(20),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: BarGlyph(
+                        BarIcons.xmark,
+                        size: 10,
+                        color: theme.colors.textSecondary,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (appNames.length > 1 || _appFilter != null) ...<Widget>[
+            const SizedBox(height: 6),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: <Widget>[
+                  _FilterPill(
+                    label: context.tr('All'),
+                    selected: _appFilter == null,
+                    accent: accent,
+                    framed: framed,
+                    onTap: () => setState(() => _appFilter = null),
+                  ),
+                  for (final name in appNames) ...<Widget>[
+                    const SizedBox(width: 6),
+                    _FilterPill(
+                      label: _mutedApps.contains(name) ? '$name (×)' : name,
+                      selected: _appFilter == name,
+                      accent: accent,
+                      framed: framed,
+                      onTap: () => setState(
+                        () => _appFilter = _appFilter == name ? null : name,
+                      ),
+                    ),
+                  ],
+                  if (_appFilter != null) ...<Widget>[
+                    const SizedBox(width: 6),
+                    _FilterPill(
+                      label: _mutedApps.contains(_appFilter)
+                          ? context.tr('Unmute')
+                          : context.tr('Mute App'),
+                      selected: _mutedApps.contains(_appFilter),
+                      accent: accent,
+                      framed: framed,
+                      onTap: () => _toggleMuteApp(_appFilter!),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -1082,6 +1546,14 @@ class _ColumnState extends ConsumerState<_Column>
         : (_closing ? _groups : const <DesktopNotificationGroup>[], 0);
     final groups = rawGroups;
     if (!_closing) _groups = groups;
+    final filteredGroups = groups.where(_matchesFilter).toList(growable: false);
+    final ncWidgetColumns = widgets
+        ? ref.watch(
+            barSettingsProvider.select(
+              (s) => s.value?.ncWidgetColumns ?? BarMetric.ncWidgetColumns,
+            ),
+          )
+        : BarMetric.ncWidgetColumns;
     // Whatever is listed here has been seen, including what arrives while
     // the column is open. The state may not change during a build, and the
     // column is not rebuilt for it while it slides.
@@ -1097,10 +1569,10 @@ class _ColumnState extends ConsumerState<_Column>
       });
     }
     // The newest stacks are listed; the older ones wait behind a pill.
-    final listed = NcMotion.groupsListed(groups.length, all: _all);
-    final shown = groups.sublist(0, listed);
+    final listed = NcMotion.groupsListed(filteredGroups.length, all: _all);
+    final shown = filteredGroups.sublist(0, listed);
     var older = 0;
-    for (final group in groups.skip(listed)) {
+    for (final group in filteredGroups.skip(listed)) {
       older += group.members.length;
     }
     // A stack that turns up once the column is open grows into its place,
@@ -1119,6 +1591,9 @@ class _ColumnState extends ConsumerState<_Column>
     // The cards are [plate] wide and stand [NcLook.edge] from the screen's
     // edge. The column's own box is wider by what a card's close dot reaches
     // past its plate.
+    final desiredPlate = ncWidgetColumns == 3 && !framed
+        ? math.max(NcLook.layout.width, 500.0)
+        : NcLook.layout.width;
     final plate = framed
         ? NcMotion.hangPlate(
             width: NcMotion.hangWidth(
@@ -1128,7 +1603,7 @@ class _ColumnState extends ConsumerState<_Column>
             ),
             reach: NcCard.reach,
           )
-        : math.min(NcLook.layout.width, scene.width - NcLook.layout.edge * 2);
+        : math.min(desiredPlate, scene.width - NcLook.layout.edge * 2);
     final width = plate + NcCard.reach * 2;
     final inset = NcLook.layout.edge - NcCard.reach;
     final onLeft = side == PanelEdge.left;
@@ -1148,23 +1623,38 @@ class _ColumnState extends ConsumerState<_Column>
     ];
     final canClear = !_clearing && staying.any((group) => group.clearable);
 
+    final showFilterBar = ref.watch(
+      barSettingsProvider.select((s) => s.value?.ncShowFilterBar ?? false),
+    );
     final rows = <Widget>[
       if (notifications && widget.showHeader)
         KeyedSubtree(
           key: const ValueKey<String>('title'),
           child: _title(context, canClear),
         ),
+      if (showFilterBar &&
+          notifications &&
+          widget.showHeader &&
+          (groups.isNotEmpty || _query.isNotEmpty || _appFilter != null))
+        KeyedSubtree(
+          key: const ValueKey<String>('filter'),
+          child: _filterBar(context, groups),
+        ),
       if (notifications || !widgets)
         NcPresence(
           key: const ValueKey<String>('empty'),
           // Once the list is really empty, so it follows a Clear All rather
           // than opening its room among cards that are still going.
-          present: groups.isEmpty,
+          present: filteredGroups.isEmpty,
           child: SizedBox(
             height: widgets ? 46 : 72,
             child: Center(
               child: Text(
-                context.tr('No Notifications'),
+                context.tr(
+                  groups.isEmpty
+                      ? 'No Notifications'
+                      : 'No matching notifications',
+                ),
                 style: BarType.menuRow.copyWith(
                   color: ncGroundInk(context, dim: true, framed: framed),
                   shadows: ncGroundShadow(context),
@@ -1186,13 +1676,20 @@ class _ColumnState extends ConsumerState<_Column>
             services: services,
             going: _cardsGoing,
             leaving: _groupsGoing.containsKey(group.key),
+            showGroupHeader: widget.showHeader && shown.length > 1 ||
+                group.members.length > 1,
+            collapsed: _collapsedGroups.contains(group.key),
+            onToggleCollapsed: () => setState(() {
+              if (!_collapsedGroups.add(group.key)) {
+                _collapsedGroups.remove(group.key);
+              }
+            }),
             onActivate: (id) {
               _controller.invokeDefaultAction(id);
               onClose();
             },
             onAction: (id, key) {
               _controller.invokeAction(id, key);
-              onClose();
             },
             onClearCard: _clearCard,
             onCardGone: _cardGone,
@@ -1492,7 +1989,7 @@ class _Surface extends StatelessWidget {
     final framed = host.framed;
     final radius = style.outer(theme, NcLook.widgetRadius);
     if (fill == null &&
-        kitWidgetStyle.value == KitWidgetStyle.glass &&
+        style.widgetStyle == KitWidgetStyle.glass &&
         !framed) {
       return Listener(
         behavior: HitTestBehavior.opaque,
@@ -1536,6 +2033,57 @@ class _Surface extends StatelessWidget {
   }
 }
 
+class _FilterPill extends StatelessWidget {
+  const _FilterPill({
+    required this.label,
+    required this.selected,
+    required this.accent,
+    required this.framed,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final Color accent;
+  final bool framed;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    return NcTap(
+      onTap: onTap,
+      scale: 0.94,
+      builder: (context, hovered, pressed, focused) => DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(style.pill(ncPillHeight)),
+          color: selected
+              ? accent
+              : framed
+              ? theme.colors.surfaceContainerHigh
+              : ncFloatFill(theme, hovered: hovered || pressed),
+          border: selected
+              ? null
+              : ncChipBorder(context, focused: focused),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: NcChip.style(theme).copyWith(
+              fontSize: 11.5,
+              color: selected ? style.onAccent(theme) : theme.colors.textPrimary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// One application's notifications. Two or more sit as a stack: the newest
 /// card whole, and the lower edges of two more showing under it. A tap fans
 /// the stack open.
@@ -1554,6 +2102,9 @@ class _GroupStack extends StatefulWidget {
     required this.onClearCard,
     required this.onCardGone,
     required this.onClearGroup,
+    this.showGroupHeader = false,
+    this.collapsed = false,
+    this.onToggleCollapsed,
   });
 
   final DesktopNotificationGroup group;
@@ -1564,6 +2115,9 @@ class _GroupStack extends StatefulWidget {
 
   /// The whole group is on its way out.
   final bool leaving;
+  final bool showGroupHeader;
+  final bool collapsed;
+  final VoidCallback? onToggleCollapsed;
   final ValueChanged<int> onActivate;
   final void Function(int id, String key) onAction;
   final void Function(int id, bool swiped) onClearCard;
@@ -1713,728 +2267,158 @@ class _GroupStackState extends State<_GroupStack>
     final group = widget.group;
     final count = group.members.length;
     final built = _spread ? count : 1;
+    final showCollapsibleHeader = widget.showGroupHeader && !_spread;
 
     // Laid out from the bottom up, so the list reads back to front: a card
     // is painted over the ones behind it, and the front card over them all.
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      verticalDirection: VerticalDirection.up,
       children: <Widget>[
-        ValueListenableBuilder<double>(
-          valueListenable: _t,
-          builder: (context, t, _) =>
-              SizedBox(height: NcMotion.peekRoom(count, t)),
-        ),
-        for (var index = built - 1; index >= 0; index--) _member(index),
-        if (_spread)
-          ValueListenableBuilder<double>(
-            valueListenable: _t,
-            builder: (context, t, child) {
-              final shown = t.clamp(0.0, 1.0);
-              return ClipRect(
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  heightFactor: shown,
-                  child: Opacity(
-                    opacity: shown,
-                    child: IgnorePointer(ignoring: shown < 0.5, child: child),
-                  ),
-                ),
-              );
-            },
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                NcCard.reach + 8,
-                14,
-                NcCard.reach + 2,
-                0,
-              ),
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      ncAppName(group.newest.notification),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: BarType.title.copyWith(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: ncGroundInk(context),
-                        shadows: ncGroundShadow(context),
-                      ),
-                    ),
-                  ),
-                  NcChip(
-                    label: context.tr('Show Less'),
-                    enabled: _open,
-                    onTap: () => _setOpen(false),
-                  ),
-                  if (group.clearable) ...<Widget>[
-                    const SizedBox(width: 6),
-                    NcChip(
-                      label: context.tr('Clear'),
-                      enabled: _open,
-                      onTap: () => widget.onClearGroup(false),
-                    ),
-                  ],
-                ],
-              ),
+        if (showCollapsibleHeader)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              NcCard.reach + 8,
+              12,
+              NcCard.reach + 2,
+              0,
             ),
-          ),
-      ],
-    );
-  }
-}
-
-/// GNOME Shell centered-clock dual-pane popover: left notification list with
-/// Do Not Disturb switch and Clear button; right date heading and interactive
-/// month calendar.
-class _GnomeDateMenu extends ConsumerWidget {
-  const _GnomeDateMenu({
-    required this.services,
-    required this.side,
-    required this.barHeight,
-    required this.onClose,
-  });
-
-  final ShellServices services;
-  final PanelEdge side;
-  final double barHeight;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = context.shellTheme;
-    final dnd = ref.watch(
-      desktopNotificationsProvider.select((s) => s.doNotDisturb),
-    );
-    final hasAny = ref.watch(
-      desktopNotificationsProvider.select((s) => s.groups.isNotEmpty),
-    );
-    return SizedBox(
-      height: 416,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Expanded(
-            flex: 11,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            child: Row(
               children: <Widget>[
                 Expanded(
-                  child: _Column(
-                    services: services,
-                    side: side,
-                    barHeight: barHeight,
-                    notifications: true,
-                    widgets: false,
-                    framed: true,
-                    showHeader: false,
-                    onClose: onClose,
-                  ),
-                ),
-                Container(
-                  height: 46,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      top: BorderSide(color: theme.colors.hairline, width: 0.8),
-                    ),
-                  ),
-                  child: Row(
-                    children: <Widget>[
-                      Text(
-                        context.tr('Do Not Disturb'),
-                        style: BarType.menuRow.copyWith(
-                          color: theme.colors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      MacSwitch(
-                        value: dnd,
-                        onChanged: (_) => ref
-                            .read(desktopNotificationsProvider.notifier)
-                            .toggleDoNotDisturb(),
-                      ),
-                      const Spacer(),
-                      Pressable(
-                        onTap: hasAny
-                            ? () => ref
-                                  .read(desktopNotificationsProvider.notifier)
-                                  .clearAll()
-                            : null,
-                        shape: BorderRadius.circular(14),
-                        child: Container(
-                          height: 28,
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: theme.colors.surfaceContainerHigh,
-                            borderRadius: BorderRadius.circular(14),
+                  child: NcTap(
+                    onTap: widget.onToggleCollapsed ?? () {},
+                    scale: 0.98,
+                    builder: (context, hovered, pressed, focused) => Row(
+                      children: <Widget>[
+                        AnimatedRotation(
+                          duration: KitMotion.duration(
+                            context,
+                            KitMotion.enter,
                           ),
+                          turns: widget.collapsed ? 0 : 0.25,
+                          child: BarGlyph(
+                            BarIcons.chevronRight,
+                            size: 11,
+                            color: ncGroundInk(context, dim: true),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
                           child: Text(
-                            context.tr('Clear'),
-                            style: BarType.caption.copyWith(
-                              fontSize: 12,
-                              color: hasAny
-                                  ? theme.colors.textPrimary
-                                  : theme.colors.textTertiary,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Container(width: 1, color: theme.colors.hairline),
-          const SizedBox(
-            width: 268,
-            child: Padding(
-              padding: EdgeInsets.all(14),
-              child: _CompactMonthCalendar(),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Windows 11 Fluent Notification Centre: two separate stacked Fluent cards —
-/// Notifications (with DND + Clear All) above a collapsible month calendar card.
-class _WindowsNotificationCenter extends ConsumerStatefulWidget {
-  const _WindowsNotificationCenter({
-    required this.services,
-    required this.side,
-    required this.barHeight,
-    required this.onClose,
-  });
-
-  final ShellServices services;
-  final PanelEdge side;
-  final double barHeight;
-  final VoidCallback onClose;
-
-  @override
-  ConsumerState<_WindowsNotificationCenter> createState() =>
-      _WindowsNotificationCenterState();
-}
-
-class _WindowsNotificationCenterState
-    extends ConsumerState<_WindowsNotificationCenter> {
-  bool _calendarOpen = true;
-  late DateTime _now = DateTime.now();
-  Timer? _dayTick;
-
-  @override
-  void initState() {
-    super.initState();
-    _dayTick = Timer.periodic(const Duration(seconds: 30), (_) {
-      final cur = DateTime.now();
-      if (cur.day != _now.day || cur.month != _now.month || cur.year != _now.year) {
-        if (mounted) setState(() => _now = cur);
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _dayTick?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final style = KitStyle.of(context);
-    final material = kitMaterialOf(context, KitTier.popover);
-    final radius = style.outer(theme, BarTokens.popoverRadius);
-    final zh = Localizations.maybeLocaleOf(context)?.languageCode == 'zh';
-    final dateTitle = zh
-        ? '${_now.month}月${_now.day}日'
-        : '${_enMonths[_now.month - 1]} ${_now.day}';
-    return BackdropGroup(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          KitGlass(
-            material: material,
-            tier: KitTier.popover,
-            radius: radius,
-            grouped: true,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 330),
-              child: _Column(
-                services: widget.services,
-                side: widget.side,
-                barHeight: widget.barHeight,
-                notifications: true,
-                widgets: false,
-                framed: true,
-                showDndToggle: true,
-                onClose: widget.onClose,
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          KitGlass(
-            material: material,
-            tier: KitTier.popover,
-            radius: radius,
-            grouped: true,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
-                  child: Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: Text(
-                          dateTitle,
-                          style: BarType.title.copyWith(
-                            fontSize: 13.5,
-                            color: theme.colors.textPrimary,
-                          ),
-                        ),
-                      ),
-                      Pressable(
-                        onTap: () =>
-                            setState(() => _calendarOpen = !_calendarOpen),
-                        shape: BorderRadius.circular(5),
-                        child: Container(
-                          width: 26,
-                          height: 26,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: theme.colors.surfaceContainerHigh,
-                            borderRadius: BorderRadius.circular(5),
-                            border: Border.all(
-                              color: theme.colors.hairline,
-                              width: 0.8,
-                            ),
-                          ),
-                          child: AnimatedRotation(
-                            turns: _calendarOpen ? 0 : 0.5,
-                            duration: KitMotion.duration(
-                              context,
-                              KitMotion.enter,
-                            ),
-                            child: BarGlyph(
-                              BarIcons.chevronDown,
-                              size: 11,
-                              color: theme.colors.textPrimary,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Reveal(
-                  open: _calendarOpen,
-                  child: const Padding(
-                    padding: EdgeInsets.fromLTRB(14, 0, 14, 14),
-                    child: _CompactMonthCalendar(showHeader: false),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Caelestia full-height right-edge M3 notification sidebar
-/// (`caelestia/modules/sidebar/NotifDock.qml`): notification count header,
-/// "All up to date!" empty state, bottom-right Clear All FAB, no macOS widgets.
-class _CaelestiaNotifSidebar extends ConsumerWidget {
-  const _CaelestiaNotifSidebar({
-    required this.services,
-    required this.side,
-    required this.barHeight,
-    required this.onClose,
-  });
-
-  final ShellServices services;
-  final PanelEdge side;
-  final double barHeight;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = context.shellTheme;
-    final style = KitStyle.of(context);
-    final accent = style.accent(theme);
-    final onAccent = style.onAccent(theme);
-    final state = ref.watch(desktopNotificationsProvider);
-    final groups = state.groups;
-    final total = groups.fold<int>(0, (acc, g) => acc + g.members.length);
-    final clearable = groups.any((g) => g.clearable);
-    final topPad = side == PanelEdge.top ? barHeight + 8 : 12.0;
-    final bottomPad = side == PanelEdge.bottom ? barHeight + 8 : 12.0;
-
-    return Align(
-      alignment: side == PanelEdge.left
-          ? Alignment.centerLeft
-          : Alignment.centerRight,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          side == PanelEdge.left ? barHeight + 8 : 12,
-          topPad,
-          side == PanelEdge.right ? barHeight + 8 : 12,
-          bottomPad,
-        ),
-        child: SizedBox(
-          width: 360,
-          child: KitGlass(
-            material: kitMaterialOf(context, KitTier.popover),
-            tier: KitTier.popover,
-            radius: style.outer(theme, 24),
-            fade: KitLayer.of(context).animation,
-            child: Stack(
-              children: <Widget>[
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 16, 14, 10),
-                      child: Row(
-                        children: <Widget>[
-                          Text(
-                            context.tr('Notifications'),
+                            ncAppName(group.newest.notification),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: BarType.title.copyWith(
-                              fontSize: 16,
+                              fontSize: 13.5,
                               fontWeight: FontWeight.w700,
-                              color: theme.colors.textPrimary,
+                              color: ncGroundInk(context),
+                              shadows: ncGroundShadow(context),
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: accent.withValues(alpha: 0.18),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              '$total',
-                              style: BarType.caption.copyWith(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: accent,
-                              ),
-                            ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '$count',
+                          style: BarType.caption.copyWith(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: ncGroundInk(context, dim: true),
+                            shadows: ncGroundShadow(context),
                           ),
-                          const Spacer(),
-                          Pressable(
-                            onTap: onClose,
-                            shape: BorderRadius.circular(14),
-                            wash: true,
-                            child: Padding(
-                              padding: const EdgeInsets.all(6),
-                              child: BarGlyph(
-                                BarIcons.xmark,
-                                size: 12,
-                                color: theme.colors.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                    Container(height: 1, color: theme.colors.hairline),
-                    Expanded(
-                      child: groups.isEmpty
-                          ? Center(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  Container(
-                                    width: 48,
-                                    height: 48,
-                                    decoration: BoxDecoration(
-                                      color: accent.withValues(alpha: 0.14),
-                                      borderRadius: BorderRadius.circular(24),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: BarGlyph(
-                                      BarIcons.bell,
-                                      size: 20,
-                                      color: accent,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Text(
-                                    context.tr('All up to date!'),
-                                    style: BarType.title.copyWith(
-                                      fontSize: 13.5,
-                                      color: theme.colors.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            )
-                          : _Column(
-                              services: services,
-                              side: side,
-                              barHeight: barHeight,
-                              notifications: true,
-                              widgets: false,
-                              framed: true,
-                              showDndToggle: false,
-                              showHeader: false,
-                              onClose: onClose,
-                            ),
-                    ),
-                  ],
+                  ),
                 ),
-                if (clearable)
-                  Positioned(
-                    right: 16,
-                    bottom: 16,
-                    child: Pressable(
-                      onTap: () => ref
-                          .read(desktopNotificationsProvider.notifier)
-                          .clearAll(),
-                      shape: BorderRadius.circular(18),
-                      child: Container(
-                        height: 36,
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        decoration: BoxDecoration(
-                          color: accent,
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            BarGlyph(
-                              BarIcons.trash,
-                              size: 13,
-                              color: onAccent,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              context.tr('Clear All'),
-                              style: BarType.caption.copyWith(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: onAccent,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                if (group.clearable)
+                  NcDot(
+                    onTap: () => widget.onClearGroup(false),
+                    floating: true,
+                    label: context.tr('Clear'),
                   ),
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-const List<String> _enMonths = <String>[
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
-class _CompactMonthCalendar extends StatefulWidget {
-  const _CompactMonthCalendar({this.showHeader = true});
-
-  final bool showHeader;
-
-  @override
-  State<_CompactMonthCalendar> createState() => _CompactMonthCalendarState();
-}
-
-class _CompactMonthCalendarState extends State<_CompactMonthCalendar> {
-  late DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
-
-  void _step(int delta) =>
-      setState(() => _month = DateTime(_month.year, _month.month + delta));
-
-  void _jumpToday() {
-    final now = DateTime.now();
-    setState(() => _month = DateTime(now.year, now.month));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final style = KitStyle.of(context);
-    final today = DateTime.now();
-    final zh = Localizations.maybeLocaleOf(context)?.languageCode == 'zh';
-    final first = DateTime(_month.year, _month.month, 1);
-    final daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
-    // Monday-first to stay consistent with CalendarWidget across all panels.
-    final leadBlanks = first.weekday - 1; // Mon = 0 .. Sun = 6
-    final monthTitle = zh
-        ? '${_month.year}年${_month.month}月'
-        : '${_enMonths[_month.month - 1]} ${_month.year}';
-    final weekdays = zh
-        ? const <String>['一', '二', '三', '四', '五', '六', '日']
-        : const <String>['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-    final accent = style.accent(theme);
-    final onAccent = style.onAccent(theme);
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        if (widget.showHeader) ...<Widget>[
-          Pressable(
-            onTap: _jumpToday,
-            shape: BorderRadius.circular(8),
-            wash: true,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: Text(
-                zh
-                    ? '${today.month}月${today.day}日'
-                    : '${_enMonths[today.month - 1]} ${today.day}',
-                style: BarType.title.copyWith(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  color: theme.colors.textPrimary,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-        ],
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: Text(
-                monthTitle,
-                style: BarType.title.copyWith(
-                  fontSize: 12.5,
-                  color: theme.colors.textPrimary,
-                ),
-              ),
-            ),
-            Pressable(
-              onTap: () => _step(-1),
-              shape: BorderRadius.circular(12),
-              wash: true,
-              child: Padding(
-                padding: const EdgeInsets.all(5),
-                child: BarGlyph(
-                  BarIcons.chevronLeft,
-                  size: 11,
-                  color: theme.colors.textSecondary,
-                ),
-              ),
-            ),
-            Pressable(
-              onTap: () => _step(1),
-              shape: BorderRadius.circular(12),
-              wash: true,
-              child: Padding(
-                padding: const EdgeInsets.all(5),
-                child: BarGlyph(
-                  BarIcons.chevronRight,
-                  size: 11,
-                  color: theme.colors.textSecondary,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: <Widget>[
-            for (final wd in weekdays)
-              Expanded(
-                child: Center(
-                  child: Text(
-                    wd,
-                    style: BarType.caption.copyWith(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      color: theme.colors.textTertiary,
+        AnimatedSize(
+          duration: KitMotion.duration(context, KitMotion.enter),
+          curve: KitMotion.outCubic,
+          alignment: Alignment.topCenter,
+          child: widget.collapsed
+              ? const SizedBox(width: double.infinity, height: 0)
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  verticalDirection: VerticalDirection.up,
+                  children: <Widget>[
+                    ValueListenableBuilder<double>(
+                      valueListenable: _t,
+                      builder: (context, t, _) =>
+                          SizedBox(height: NcMotion.peekRoom(count, t)),
                     ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        for (var row = 0; row < 6; row++)
-          if (row * 7 - leadBlanks < daysInMonth)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 3),
-              child: Row(
-                children: <Widget>[
-                  for (var col = 0; col < 7; col++)
-                    Expanded(
-                      child: Builder(
-                        builder: (context) {
-                          final day = row * 7 + col - leadBlanks + 1;
-                          if (day < 1 || day > daysInMonth) {
-                            return const SizedBox(height: 26);
-                          }
-                          final isToday =
-                              _month.year == today.year &&
-                              _month.month == today.month &&
-                              day == today.day;
-                          return Center(
-                            child: Container(
-                              width: 26,
-                              height: 26,
-                              alignment: Alignment.center,
-                              decoration: isToday
-                                  ? BoxDecoration(
-                                      color: accent,
-                                      borderRadius: style.disc(26),
-                                    )
-                                  : null,
-                              child: Text(
-                                '$day',
-                                style: BarType.caption.copyWith(
-                                  fontSize: 11.5,
-                                  fontWeight: isToday
-                                      ? FontWeight.w700
-                                      : FontWeight.w400,
-                                  color: isToday
-                                      ? onAccent
-                                      : theme.colors.textPrimary,
-                                  fontFeatures: const <FontFeature>[
-                                    FontFeature.tabularFigures(),
-                                  ],
+                    for (var index = built - 1; index >= 0; index--)
+                      _member(index),
+                    if (_spread)
+                      ValueListenableBuilder<double>(
+                        valueListenable: _t,
+                        builder: (context, t, child) {
+                          final shown = t.clamp(0.0, 1.0);
+                          return ClipRect(
+                            child: Align(
+                              alignment: Alignment.topCenter,
+                              heightFactor: shown,
+                              child: Opacity(
+                                opacity: shown,
+                                child: IgnorePointer(
+                                  ignoring: shown < 0.5,
+                                  child: child,
                                 ),
                               ),
                             ),
                           );
                         },
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            NcCard.reach + 8,
+                            14,
+                            NcCard.reach + 2,
+                            0,
+                          ),
+                          child: Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: Text(
+                                  ncAppName(group.newest.notification),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: BarType.title.copyWith(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: ncGroundInk(context),
+                                    shadows: ncGroundShadow(context),
+                                  ),
+                                ),
+                              ),
+                              NcChip(
+                                label: context.tr('Show Less'),
+                                enabled: _open,
+                                onTap: () => _setOpen(false),
+                              ),
+                              if (group.clearable) ...<Widget>[
+                                const SizedBox(width: 6),
+                                NcChip(
+                                  label: context.tr('Clear'),
+                                  enabled: _open,
+                                  onTap: () => widget.onClearGroup(false),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
-                ],
-              ),
-            ),
+                  ],
+                ),
+        ),
       ],
     );
   }

@@ -1,5 +1,6 @@
-import 'dart:convert';
 import 'dart:io';
+
+import 'package:denial_shell_kit/kit_store.dart';
 
 import 'dock_look.dart';
 import 'dock_metrics.dart';
@@ -116,7 +117,7 @@ enum DockHideScope {
   };
 }
 
-/// What a wheel turn over the dock does, as in Dash to Dock's scroll action.
+/// What a pointer wheel turn over the dock does.
 enum DockScrollAction {
   nothing,
 
@@ -124,12 +125,16 @@ enum DockScrollAction {
   cycleWindows,
 
   /// Move to the neighbouring workspace.
-  switchWorkspace;
+  switchWorkspace,
+
+  /// Adjust system audio output volume.
+  volume;
 
   String get key => switch (this) {
     DockScrollAction.nothing => 'nothing',
     DockScrollAction.cycleWindows => 'cycle-windows',
     DockScrollAction.switchWorkspace => 'switch-workspace',
+    DockScrollAction.volume => 'volume',
   };
 
   static DockScrollAction parse(
@@ -137,8 +142,9 @@ enum DockScrollAction {
     DockScrollAction fallback = DockScrollAction.nothing,
   }) => switch (value) {
     'cycle-windows' => DockScrollAction.cycleWindows,
-    'switch-workspace' => DockScrollAction.switchWorkspace,
-    'nothing' => DockScrollAction.nothing,
+    'switch-workspace' || 'workspace' => DockScrollAction.switchWorkspace,
+    'volume' => DockScrollAction.volume,
+    'nothing' || 'none' => DockScrollAction.nothing,
     _ => fallback,
   };
 }
@@ -313,7 +319,7 @@ enum DockIconMode {
 /// Which icon language the dock's own items speak.
 ///
 /// [macos] draws a stacked folder, a wire trash can and a Launchpad grid, the
-/// shapes the reference screenshot shows. [denial] keeps the accent-tinted
+/// silhouettes. [denial] keeps the accent-tinted
 /// rounded tile the dock shipped with, so the old look stays one setting away.
 enum DockAppearance {
   macos,
@@ -325,6 +331,208 @@ enum DockAppearance {
     Object? value, {
     DockAppearance fallback = DockAppearance.macos,
   }) => value == 'denial' ? DockAppearance.denial : fallback;
+}
+
+/// How an icon responds visually when the pointer hovers over it.
+enum DockHoverAnimationStyle {
+  magnify,
+  hop,
+  pulse,
+  none;
+
+  String get key => name;
+
+  static DockHoverAnimationStyle parse(
+    Object? value, {
+    DockHoverAnimationStyle fallback = DockHoverAnimationStyle.magnify,
+  }) => switch (value) {
+    'magnify' => DockHoverAnimationStyle.magnify,
+    'hop' => DockHoverAnimationStyle.hop,
+    'pulse' => DockHoverAnimationStyle.pulse,
+    'none' => DockHoverAnimationStyle.none,
+    _ => fallback,
+  };
+}
+
+/// Where the running indicator sits relative to its icon.
+enum DockIndicatorPosition {
+  edge,
+  opposite,
+  underIcon;
+
+  String get key => name;
+
+  static DockIndicatorPosition parse(
+    Object? value, {
+    DockIndicatorPosition fallback = DockIndicatorPosition.edge,
+  }) => switch (value) {
+    'edge' => DockIndicatorPosition.edge,
+    'opposite' => DockIndicatorPosition.opposite,
+    'underIcon' || 'under-icon' => DockIndicatorPosition.underIcon,
+    _ => fallback,
+  };
+}
+
+/// Visual cue when an application requests urgent attention.
+enum DockAttentionStyle {
+  bounce,
+  glow,
+  badge,
+  none;
+
+  String get key => name;
+
+  static DockAttentionStyle parse(
+    Object? value, {
+    DockAttentionStyle fallback = DockAttentionStyle.bounce,
+  }) => switch (value) {
+    'bounce' => DockAttentionStyle.bounce,
+    'glow' => DockAttentionStyle.glow,
+    'badge' => DockAttentionStyle.badge,
+    'none' => DockAttentionStyle.none,
+    _ => fallback,
+  };
+}
+
+/// What a touch long-press on a Dock app icon does.
+enum DockTouchLongPressAction {
+  menuAndDrag,
+  dragOnly,
+  menuOnly,
+  previews;
+
+  String get key => name;
+
+  static DockTouchLongPressAction parse(
+    Object? value, {
+    DockTouchLongPressAction fallback = DockTouchLongPressAction.menuAndDrag,
+  }) => switch (value) {
+    'menuAndDrag' => DockTouchLongPressAction.menuAndDrag,
+    'dragOnly' => DockTouchLongPressAction.dragOnly,
+    'menuOnly' => DockTouchLongPressAction.menuOnly,
+    'previews' => DockTouchLongPressAction.previews,
+    _ => fallback,
+  };
+}
+
+/// What swiping inward from a Dock app icon triggers.
+enum DockTouchSwipeAction {
+  previews,
+  newWindow,
+  menu,
+  none;
+
+  String get key => name;
+
+  static DockTouchSwipeAction parse(
+    Object? value, {
+    DockTouchSwipeAction fallback = DockTouchSwipeAction.previews,
+  }) => switch (value) {
+    'previews' => DockTouchSwipeAction.previews,
+    'newWindow' => DockTouchSwipeAction.newWindow,
+    'menu' => DockTouchSwipeAction.menu,
+    'none' => DockTouchSwipeAction.none,
+    _ => fallback,
+  };
+}
+
+/// What clicking an application with a modifier key (Shift or Ctrl) does.
+enum DockModifierClickAction {
+  newWindow,
+  minimize,
+  close,
+  previews,
+  none;
+
+  String get key => name;
+
+  static DockModifierClickAction parse(
+    Object? value, {
+    DockModifierClickAction fallback = DockModifierClickAction.none,
+  }) => switch (value) {
+    'newWindow' || 'new-window' => DockModifierClickAction.newWindow,
+    'minimize' => DockModifierClickAction.minimize,
+    'close' => DockModifierClickAction.close,
+    'previews' => DockModifierClickAction.previews,
+    'none' || 'nothing' => DockModifierClickAction.none,
+    _ => fallback,
+  };
+}
+
+/// What clicking empty background space on the Dock capsule does.
+enum DockEmptyClickAction {
+  none,
+  launcher,
+  overview;
+
+  String get key => name;
+
+  static DockEmptyClickAction parse(
+    Object? value, {
+    DockEmptyClickAction fallback = DockEmptyClickAction.none,
+  }) => switch (value) {
+    'none' => DockEmptyClickAction.none,
+    'launcher' => DockEmptyClickAction.launcher,
+    'overview' => DockEmptyClickAction.overview,
+    _ => fallback,
+  };
+}
+
+/// What scrolling over empty background space on the Dock capsule does.
+enum DockEmptyScrollAction {
+  none,
+  switchWorkspace,
+  volume;
+
+  String get key => name;
+
+  static DockEmptyScrollAction parse(
+    Object? value, {
+    DockEmptyScrollAction fallback = DockEmptyScrollAction.none,
+  }) => switch (value) {
+    'none' => DockEmptyScrollAction.none,
+    'switchWorkspace' => DockEmptyScrollAction.switchWorkspace,
+    'volume' => DockEmptyScrollAction.volume,
+    _ => fallback,
+  };
+}
+
+/// Which monitor(s) display the Dock surface.
+enum DockMonitorMode {
+  all,
+  primaryOnly,
+  followCursor;
+
+  String get key => name;
+
+  static DockMonitorMode parse(
+    Object? value, {
+    DockMonitorMode fallback = DockMonitorMode.all,
+  }) => switch (value) {
+    'all' => DockMonitorMode.all,
+    'primaryOnly' => DockMonitorMode.primaryOnly,
+    'followCursor' => DockMonitorMode.followCursor,
+    _ => fallback,
+  };
+}
+
+/// What pressing `activate_1..9` shortcuts does on the target application slot.
+enum DockHotkeyAction {
+  activate,
+  previews,
+  newWindow;
+
+  String get key => name;
+
+  static DockHotkeyAction parse(
+    Object? value, {
+    DockHotkeyAction fallback = DockHotkeyAction.activate,
+  }) => switch (value) {
+    'activate' => DockHotkeyAction.activate,
+    'previews' => DockHotkeyAction.previews,
+    'newWindow' || 'new-window' => DockHotkeyAction.newWindow,
+    _ => fallback,
+  };
 }
 
 /// Tinted-mode colours are stored as lowercase `#rrggbb`; anything else means
@@ -413,6 +621,153 @@ extension DockStackSortModeKey on DockStackSortMode {
     'manual' => DockStackSortMode.manual,
     _ => DockStackSortMode.added,
   };
+}
+
+/// A user-created folder on the Dock grouping multiple application IDs into a
+/// single 2x2 mini-grid tile that expands into a popover app grid on tap.
+class DockAppGroup {
+  const DockAppGroup({
+    required this.id,
+    required this.name,
+    required this.appIds,
+  });
+
+  final String id;
+  final String name;
+  final List<String> appIds;
+
+  DockAppGroup copyWith({
+    String? id,
+    String? name,
+    List<String>? appIds,
+  }) => DockAppGroup(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    appIds: appIds ?? this.appIds,
+  );
+
+  Map<String, Object> toJson() => <String, Object>{
+    'id': id,
+    'name': name,
+    'appIds': appIds,
+  };
+
+  static DockAppGroup? fromJson(Object? value) {
+    if (value is! Map) return null;
+    final rawName = value['name'];
+    if (rawName is! String || rawName.trim().isEmpty) return null;
+    final name = rawName.trim();
+    final rawId = value['id'];
+    final id = rawId is String && rawId.trim().isNotEmpty
+        ? rawId.trim()
+        : 'group_${name.hashCode.toUnsigned(32)}';
+    final rawApps = value['appIds'];
+    final appIds = <String>[];
+    final seen = <String>{};
+    if (rawApps is List) {
+      for (final item in rawApps) {
+        if (item is String && item.trim().isNotEmpty) {
+          final cleaned = item.trim();
+          if (seen.add(cleaned)) appIds.add(cleaned);
+        }
+      }
+    }
+    return DockAppGroup(
+      id: id,
+      name: name,
+      appIds: List<String>.unmodifiable(appIds),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is DockAppGroup &&
+      other.id == id &&
+      other.name == name &&
+      other.appIds.length == appIds.length &&
+      Iterable<int>.generate(
+        appIds.length,
+      ).every((i) => other.appIds[i] == appIds[i]);
+
+  @override
+  int get hashCode => Object.hash(id, name, Object.hashAll(appIds));
+}
+
+/// A user-defined command, script, or URL shortcut pinned on the Dock.
+class DockCustomShortcut {
+  const DockCustomShortcut({
+    required this.id,
+    required this.label,
+    required this.command,
+    this.iconName = 'terminal',
+    this.isUrl = false,
+  });
+
+  final String id;
+  final String label;
+  final String command;
+  final String iconName;
+  final bool isUrl;
+
+  DockCustomShortcut copyWith({
+    String? id,
+    String? label,
+    String? command,
+    String? iconName,
+    bool? isUrl,
+  }) => DockCustomShortcut(
+    id: id ?? this.id,
+    label: label ?? this.label,
+    command: command ?? this.command,
+    iconName: iconName ?? this.iconName,
+    isUrl: isUrl ?? this.isUrl,
+  );
+
+  Map<String, Object> toJson() => <String, Object>{
+    'id': id,
+    'label': label,
+    'command': command,
+    'iconName': iconName,
+    if (isUrl) 'isUrl': true,
+  };
+
+  static DockCustomShortcut? fromJson(Object? value) {
+    if (value is! Map) return null;
+    final rawCommand = value['command'];
+    if (rawCommand is! String || rawCommand.trim().isEmpty) return null;
+    final command = rawCommand.trim();
+    final rawLabel = value['label'];
+    final label = rawLabel is String && rawLabel.trim().isNotEmpty
+        ? rawLabel.trim()
+        : command;
+    final rawId = value['id'];
+    final id = rawId is String && rawId.trim().isNotEmpty
+        ? rawId.trim()
+        : 'shortcut_${command.hashCode.toUnsigned(32)}';
+    final rawIcon = value['iconName'];
+    final iconName = rawIcon is String && rawIcon.trim().isNotEmpty
+        ? rawIcon.trim()
+        : 'terminal';
+    return DockCustomShortcut(
+      id: id,
+      label: label,
+      command: command,
+      iconName: iconName,
+      isUrl: value['isUrl'] == true,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is DockCustomShortcut &&
+      other.id == id &&
+      other.label == label &&
+      other.command == command &&
+      other.iconName == iconName &&
+      other.isUrl == isUrl;
+
+  @override
+  int get hashCode => Object.hash(id, label, command, iconName, isUrl);
 }
 
 /// A single file pinned to the accessory end of the dock, the way macOS lets
@@ -519,7 +874,7 @@ String normalizeFolderPath(String path) {
 class DockSettings {
   const DockSettings({
     this.pinned = defaultPins,
-    this.visibility = DockVisibilityMode.smart,
+    this.visibility = DockVisibilityMode.always,
     this.clickAction = DockClickAction.minimize,
     this.iconSize = defaultIconSize,
     this.magnification = true,
@@ -562,14 +917,56 @@ class DockSettings {
     this.currentWorkspaceOnly = false,
     this.previewMiddleClose = false,
     this.avoidReservedEdge = true,
-    this.allMonitors = true,
+    bool? allMonitors,
+    DockMonitorMode? monitorMode,
     this.showMinimizedWindows = true,
     this.look = const {},
     this.lookByStyle = const {},
     this.chosen = const {},
     this.explicitZones,
     this.align = DockAlign.packed,
-  });
+    this.labelDwellMs = defaultLabelDwellMs,
+    this.maxScale = defaultMaxScale,
+    this.magnificationRadius = defaultMagnificationRadius,
+    this.liftRatio = defaultLiftRatio,
+    this.hoverAnimationStyle = DockHoverAnimationStyle.magnify,
+    this.showUnpinnedRunning = true,
+    this.currentMonitorOnly = false,
+    this.previewMaxColumns = defaultPreviewMaxColumns,
+    this.previewShowCloseButton = true,
+    this.shiftClickAction = DockModifierClickAction.newWindow,
+    this.ctrlClickAction = DockModifierClickAction.none,
+    this.emptyClickAction = DockEmptyClickAction.none,
+    this.hotkeyAction = DockHotkeyAction.activate,
+    this.cornerRadiusOverride,
+    this.floatingMarginOverride,
+    this.distinctFocusedIndicator = true,
+    this.customShortcuts = const [],
+    this.appGroups = const [],
+    this.previewHoverDelayMs = defaultPreviewHoverDelayMs,
+    this.previewThumbSize = defaultPreviewThumbSize,
+    this.indicatorPosition = DockIndicatorPosition.edge,
+    this.indicatorSize = defaultIndicatorSize,
+    this.attentionStyle = DockAttentionStyle.bounce,
+    this.autoHideEdgeDepth = defaultAutoHideEdgeDepth,
+    this.baseInset = defaultBaseInset,
+    this.touchEdgeSwipeReveal = true,
+    this.touchEdgeSwipeThreshold = defaultTouchEdgeSwipeThreshold,
+    this.touchMagnify = true,
+    this.touchLongPressMs = defaultTouchLongPressMs,
+    this.touchLongPressAction = DockTouchLongPressAction.menuAndDrag,
+    this.touchSwipeInwardAction = DockTouchSwipeAction.previews,
+    this.touchHitSlop = defaultTouchHitSlop,
+    this.folderShowHiddenFiles = false,
+    this.folderMaxFanItems = defaultFolderMaxFanItems,
+    this.folderGridColumns = defaultFolderGridColumns,
+    this.emptyDoubleClickAction = DockEmptyClickAction.none,
+    this.emptyScrollAction = DockEmptyScrollAction.none,
+  }) : monitorMode =
+           monitorMode ??
+           (allMonitors == false
+               ? DockMonitorMode.primaryOnly
+               : DockMonitorMode.all);
 
   /// Base icon edge before magnification.
   static const double defaultIconSize = 48.0;
@@ -588,9 +985,67 @@ class DockSettings {
   static const double minMagnificationAmount = 0.0;
   static const double maxMagnificationAmount = 1.0;
   static const double magnificationAmountStep = 0.1;
-  static const double maxScale = 1.6;
-  static const double magnificationRadius = 140.0;
-  static const double liftRatio = 0.25;
+  static const double defaultMaxScale = 1.6;
+  static const double minMaxScale = 1.1;
+  static const double maxMaxScale = 2.4;
+  static const double maxScaleStep = 0.1;
+  static const double defaultMagnificationRadius = 140.0;
+  static const double minMagnificationRadius = 60.0;
+  static const double maxMagnificationRadius = 280.0;
+  static const double magnificationRadiusStep = 10.0;
+  static const double defaultLiftRatio = 0.25;
+  static const double minLiftRatio = 0.0;
+  static const double maxLiftRatio = 0.6;
+  static const double liftRatioStep = 0.05;
+  static const int defaultLabelDwellMs = 250;
+  static const int minLabelDwellMs = 0;
+  static const int maxLabelDwellMs = 1000;
+  static const int labelDwellStepMs = 25;
+  static const int defaultPreviewMaxColumns = 4;
+  static const int minPreviewMaxColumns = 1;
+  static const int maxPreviewMaxColumns = 8;
+  static const double minOverrideRadius = 0.0;
+  static const double maxOverrideRadius = 40.0;
+  static const double minOverrideMargin = 0.0;
+  static const double maxOverrideMargin = 40.0;
+  static const int defaultPreviewHoverDelayMs = 300;
+  static const int minPreviewHoverDelayMs = 0;
+  static const int maxPreviewHoverDelayMs = 1200;
+  static const int previewHoverDelayStepMs = 25;
+  static const double defaultPreviewThumbSize = 180.0;
+  static const double minPreviewThumbSize = 110.0;
+  static const double maxPreviewThumbSize = 320.0;
+  static const double previewThumbSizeStep = 10.0;
+  static const double defaultIndicatorSize = 1.0;
+  static const double minIndicatorSize = 0.6;
+  static const double maxIndicatorSize = 1.8;
+  static const double indicatorSizeStep = 0.1;
+  static const double defaultAutoHideEdgeDepth = 12.0;
+  static const double minAutoHideEdgeDepth = 4.0;
+  static const double maxAutoHideEdgeDepth = 32.0;
+  static const double autoHideEdgeDepthStep = 2.0;
+  static const double defaultBaseInset = 10.0;
+  static const double minBaseInset = 0.0;
+  static const double maxBaseInset = 32.0;
+  static const double baseInsetStep = 2.0;
+  static const double defaultTouchEdgeSwipeThreshold = 28.0;
+  static const double minTouchEdgeSwipeThreshold = 12.0;
+  static const double maxTouchEdgeSwipeThreshold = 80.0;
+  static const double touchEdgeSwipeThresholdStep = 2.0;
+  static const int defaultTouchLongPressMs = 420;
+  static const int minTouchLongPressMs = 200;
+  static const int maxTouchLongPressMs = 900;
+  static const int touchLongPressStepMs = 20;
+  static const double defaultTouchHitSlop = 6.0;
+  static const double minTouchHitSlop = 0.0;
+  static const double maxTouchHitSlop = 16.0;
+  static const double touchHitSlopStep = 1.0;
+  static const int defaultFolderMaxFanItems = 10;
+  static const int minFolderMaxFanItems = 4;
+  static const int maxFolderMaxFanItems = 20;
+  static const int defaultFolderGridColumns = 5;
+  static const int minFolderGridColumns = 3;
+  static const int maxFolderGridColumns = 8;
   static const double minIconOpacity = 0.1;
   static const double iconOpacityStep = 0.1;
 
@@ -640,7 +1095,7 @@ class DockSettings {
   final DockPreviewStyle previewStyle;
 
   /// Fades a pinned application that has no window, so the running ones read
-  /// first. Omarchy's dock does this; macOS and Dash to Dock do not.
+  /// first; off by default to preserve standard Dock click focus.
   final bool dimInactivePinned;
 
   /// Focuses a window as the pointer reaches its preview, in either preview
@@ -798,9 +1253,11 @@ class DockSettings {
   /// edge it sits on.
   final bool avoidReservedEdge;
 
-  /// Shows the dock on every connected monitor rather than the primary output
-  /// only.
-  final bool allMonitors;
+  /// Which monitor(s) show the Dock surface.
+  final DockMonitorMode monitorMode;
+
+  /// Legacy compatibility view of [monitorMode].
+  bool get allMonitors => monitorMode == DockMonitorMode.all;
 
   /// Lists minimized windows as live thumbnail tiles on the accessory side of
   /// the dock.
@@ -813,6 +1270,117 @@ class DockSettings {
 
   /// Where the applications sit along a dock that lies on its whole edge.
   final DockAlign align;
+
+  /// Delay before the hover name tooltip appears.
+  final int labelDwellMs;
+
+  /// Peak magnification multiplier at full magnification amount.
+  final double maxScale;
+
+  /// Spatial reach of the magnification wave along the Dock axis.
+  final double magnificationRadius;
+
+  /// Share of growth lifted away from the screen edge when magnified.
+  final double liftRatio;
+
+  /// Animation style applied when hovering an icon.
+  final DockHoverAnimationStyle hoverAnimationStyle;
+
+  /// Whether unpinned running applications appear on the Dock.
+  final bool showUnpinnedRunning;
+
+  /// Whether running apps/windows are filtered to the Dock's own monitor.
+  final bool currentMonitorOnly;
+
+  /// Maximum preview cards per row in card preview mode.
+  final int previewMaxColumns;
+
+  /// Whether window preview cards/rows show a close button.
+  final bool previewShowCloseButton;
+
+  /// Action taken on Shift+Click of an application icon.
+  final DockModifierClickAction shiftClickAction;
+
+  /// Action taken on Ctrl+Click of an application icon.
+  final DockModifierClickAction ctrlClickAction;
+
+  /// Action taken when clicking empty capsule space.
+  final DockEmptyClickAction emptyClickAction;
+
+  /// Action taken when invoking `activate_1..9` shortcuts.
+  final DockHotkeyAction hotkeyAction;
+
+  /// Optional corner radius override; null follows the active look.
+  final double? cornerRadiusOverride;
+
+  /// Optional floating edge margin override; null follows the active look.
+  final double? floatingMarginOverride;
+
+  /// Whether the focused application's running indicator is visually distinct.
+  final bool distinctFocusedIndicator;
+
+  /// User-defined command, script, or URL shortcuts pinned on the Dock.
+  final List<DockCustomShortcut> customShortcuts;
+
+  /// User-created application folders (2x2 mini-grid tiles) pinned on the Dock.
+  final List<DockAppGroup> appGroups;
+
+  /// Hover dwell inside an open preview panel before switching focus / emphasizing.
+  final int previewHoverDelayMs;
+
+  /// Target card/thumbnail width in window preview popups.
+  final double previewThumbSize;
+
+  /// Where the running indicator is positioned relative to the icon.
+  final DockIndicatorPosition indicatorPosition;
+
+  /// Scale multiplier applied to running indicators.
+  final double indicatorSize;
+
+  /// Visual style for urgent application attention requests.
+  final DockAttentionStyle attentionStyle;
+
+  /// How far a window must overlap the dock edge to trigger auto-hide.
+  final double autoHideEdgeDepth;
+
+  /// Base screen-edge inset used when floating or as initial layout margin.
+  final double baseInset;
+
+  /// Swipe inward from edge to reveal auto-hidden Dock, outward to dismiss.
+  final bool touchEdgeSwipeReveal;
+
+  /// Pixel threshold for edge and inward-icon touch swipes.
+  final double touchEdgeSwipeThreshold;
+
+  /// Wave magnification and thumb-cleared label while scrubbing with touch.
+  final bool touchMagnify;
+
+  /// Hold duration (ms) before touch long-press triggers.
+  final int touchLongPressMs;
+
+  /// Action taken on touch long-press of a Dock app icon.
+  final DockTouchLongPressAction touchLongPressAction;
+
+  /// Action taken when swiping inward from a Dock app icon.
+  final DockTouchSwipeAction touchSwipeInwardAction;
+
+  /// Extra touch hit padding for small targets (close X, resize divider, stacks).
+  final double touchHitSlop;
+
+  /// Whether hidden dotfiles appear inside Dock folder stacks and submenus.
+  final bool folderShowHiddenFiles;
+
+  /// Maximum entries fanned out from a folder stack before switching to Grid.
+  final int folderMaxFanItems;
+
+  /// Maximum columns used when displaying a folder stack in Grid view.
+  final int folderGridColumns;
+
+  /// Action triggered when double-clicking empty Dock capsule background.
+  final DockEmptyClickAction emptyDoubleClickAction;
+
+  /// Action triggered when scrolling over empty Dock capsule background.
+  final DockEmptyScrollAction emptyScrollAction;
 
   static bool? _leads(DockSide side) => switch (side) {
     DockSide.left => true,
@@ -919,7 +1487,11 @@ class DockSettings {
   /// Capsule height with no magnification.
   double get capsuleHeight => iconSize + padding * 2;
 
-  bool get hasExtras => showTrash || folders.isNotEmpty || files.isNotEmpty;
+  bool get hasExtras =>
+      showTrash ||
+      folders.isNotEmpty ||
+      files.isNotEmpty ||
+      customShortcuts.isNotEmpty;
 
   DockSettings copyWith({
     List<DockPin>? pinned,
@@ -971,9 +1543,50 @@ class DockSettings {
     bool? previewMiddleClose,
     bool? avoidReservedEdge,
     bool? allMonitors,
+    DockMonitorMode? monitorMode,
     bool? showMinimizedWindows,
     DockZones? zones,
+    bool clearZones = false,
     DockAlign? align,
+    int? labelDwellMs,
+    double? maxScale,
+    double? magnificationRadius,
+    double? liftRatio,
+    DockHoverAnimationStyle? hoverAnimationStyle,
+    bool? showUnpinnedRunning,
+    bool? currentMonitorOnly,
+    int? previewMaxColumns,
+    bool? previewShowCloseButton,
+    DockModifierClickAction? shiftClickAction,
+    DockModifierClickAction? ctrlClickAction,
+    DockEmptyClickAction? emptyClickAction,
+    DockHotkeyAction? hotkeyAction,
+    double? cornerRadiusOverride,
+    bool clearCornerRadiusOverride = false,
+    double? floatingMarginOverride,
+    bool clearFloatingMarginOverride = false,
+    bool? distinctFocusedIndicator,
+    List<DockCustomShortcut>? customShortcuts,
+    List<DockAppGroup>? appGroups,
+    int? previewHoverDelayMs,
+    double? previewThumbSize,
+    DockIndicatorPosition? indicatorPosition,
+    double? indicatorSize,
+    DockAttentionStyle? attentionStyle,
+    double? autoHideEdgeDepth,
+    double? baseInset,
+    bool? touchEdgeSwipeReveal,
+    double? touchEdgeSwipeThreshold,
+    bool? touchMagnify,
+    int? touchLongPressMs,
+    DockTouchLongPressAction? touchLongPressAction,
+    DockTouchSwipeAction? touchSwipeInwardAction,
+    double? touchHitSlop,
+    bool? folderShowHiddenFiles,
+    int? folderMaxFanItems,
+    int? folderGridColumns,
+    DockEmptyClickAction? emptyDoubleClickAction,
+    DockEmptyScrollAction? emptyScrollAction,
   }) => DockSettings(
     pinned: pinned ?? this.pinned,
     visibility: visibility ?? this.visibility,
@@ -1027,7 +1640,11 @@ class DockSettings {
     currentWorkspaceOnly: currentWorkspaceOnly ?? this.currentWorkspaceOnly,
     previewMiddleClose: previewMiddleClose ?? this.previewMiddleClose,
     avoidReservedEdge: avoidReservedEdge ?? this.avoidReservedEdge,
-    allMonitors: allMonitors ?? this.allMonitors,
+    monitorMode:
+        monitorMode ??
+        (allMonitors != null
+            ? (allMonitors ? DockMonitorMode.all : DockMonitorMode.primaryOnly)
+            : this.monitorMode),
     showMinimizedWindows: showMinimizedWindows ?? this.showMinimizedWindows,
     look: look ?? this.look,
     lookByStyle: lookByStyle ?? this.lookByStyle,
@@ -1046,14 +1663,81 @@ class DockSettings {
                 if (magnificationAmount != null) DockMetrics.magnifyAmountKey,
                 if (indicatorStyle != null) DockMetrics.indicatorKey,
               })),
-    explicitZones:
-        zones ??
-        _zonesAfter(
-          launcherSide: launcherSide,
-          extrasSide: extrasSide,
-          showTrash: showTrash,
-        ),
+    explicitZones: clearZones
+        ? null
+        : (zones ??
+              _zonesAfter(
+                launcherSide: launcherSide,
+                extrasSide: extrasSide,
+                showTrash: showTrash,
+              )),
     align: align ?? this.align,
+    labelDwellMs: clampLabelDwellMs(labelDwellMs ?? this.labelDwellMs),
+    maxScale: clampMaxScale(maxScale ?? this.maxScale),
+    magnificationRadius: clampMagnificationRadius(
+      magnificationRadius ?? this.magnificationRadius,
+    ),
+    liftRatio: clampLiftRatio(liftRatio ?? this.liftRatio),
+    hoverAnimationStyle: hoverAnimationStyle ?? this.hoverAnimationStyle,
+    showUnpinnedRunning: showUnpinnedRunning ?? this.showUnpinnedRunning,
+    currentMonitorOnly: currentMonitorOnly ?? this.currentMonitorOnly,
+    previewMaxColumns: clampPreviewMaxColumns(
+      previewMaxColumns ?? this.previewMaxColumns,
+    ),
+    previewShowCloseButton:
+        previewShowCloseButton ?? this.previewShowCloseButton,
+    shiftClickAction: shiftClickAction ?? this.shiftClickAction,
+    ctrlClickAction: ctrlClickAction ?? this.ctrlClickAction,
+    emptyClickAction: emptyClickAction ?? this.emptyClickAction,
+    hotkeyAction: hotkeyAction ?? this.hotkeyAction,
+    cornerRadiusOverride: clearCornerRadiusOverride
+        ? null
+        : clampOptionalRadius(cornerRadiusOverride ?? this.cornerRadiusOverride),
+    floatingMarginOverride: clearFloatingMarginOverride
+        ? null
+        : clampOptionalMargin(
+            floatingMarginOverride ?? this.floatingMarginOverride,
+          ),
+    distinctFocusedIndicator:
+        distinctFocusedIndicator ?? this.distinctFocusedIndicator,
+    customShortcuts: customShortcuts ?? this.customShortcuts,
+    appGroups: appGroups ?? this.appGroups,
+    previewHoverDelayMs: clampPreviewHoverDelayMs(
+      previewHoverDelayMs ?? this.previewHoverDelayMs,
+    ),
+    previewThumbSize: clampPreviewThumbSize(
+      previewThumbSize ?? this.previewThumbSize,
+    ),
+    indicatorPosition: indicatorPosition ?? this.indicatorPosition,
+    indicatorSize: clampIndicatorSize(indicatorSize ?? this.indicatorSize),
+    attentionStyle: attentionStyle ?? this.attentionStyle,
+    autoHideEdgeDepth: clampAutoHideEdgeDepth(
+      autoHideEdgeDepth ?? this.autoHideEdgeDepth,
+    ),
+    baseInset: clampBaseInset(baseInset ?? this.baseInset),
+    touchEdgeSwipeReveal: touchEdgeSwipeReveal ?? this.touchEdgeSwipeReveal,
+    touchEdgeSwipeThreshold: clampTouchEdgeSwipeThreshold(
+      touchEdgeSwipeThreshold ?? this.touchEdgeSwipeThreshold,
+    ),
+    touchMagnify: touchMagnify ?? this.touchMagnify,
+    touchLongPressMs: clampTouchLongPressMs(
+      touchLongPressMs ?? this.touchLongPressMs,
+    ),
+    touchLongPressAction: touchLongPressAction ?? this.touchLongPressAction,
+    touchSwipeInwardAction:
+        touchSwipeInwardAction ?? this.touchSwipeInwardAction,
+    touchHitSlop: clampTouchHitSlop(touchHitSlop ?? this.touchHitSlop),
+    folderShowHiddenFiles:
+        folderShowHiddenFiles ?? this.folderShowHiddenFiles,
+    folderMaxFanItems: clampFolderMaxFanItems(
+      folderMaxFanItems ?? this.folderMaxFanItems,
+    ),
+    folderGridColumns: clampFolderGridColumns(
+      folderGridColumns ?? this.folderGridColumns,
+    ),
+    emptyDoubleClickAction:
+        emptyDoubleClickAction ?? this.emptyDoubleClickAction,
+    emptyScrollAction: emptyScrollAction ?? this.emptyScrollAction,
   );
 
   /// Stored zones after one of the side settings changed: the part the
@@ -1093,8 +1777,87 @@ class DockSettings {
         .toDouble();
   }
 
+  static int clampLabelDwellMs(int value) =>
+      value.clamp(minLabelDwellMs, maxLabelDwellMs);
+
+  static double clampMaxScale(double value) {
+    if (!value.isFinite) return defaultMaxScale;
+    return value.clamp(minMaxScale, maxMaxScale).toDouble();
+  }
+
+  static double clampMagnificationRadius(double value) {
+    if (!value.isFinite) return defaultMagnificationRadius;
+    return value
+        .clamp(minMagnificationRadius, maxMagnificationRadius)
+        .toDouble();
+  }
+
+  static double clampLiftRatio(double value) {
+    if (!value.isFinite) return defaultLiftRatio;
+    return value.clamp(minLiftRatio, maxLiftRatio).toDouble();
+  }
+
+  static int clampPreviewMaxColumns(int value) =>
+      value.clamp(minPreviewMaxColumns, maxPreviewMaxColumns);
+
+  static double? clampOptionalRadius(double? value) {
+    if (value == null || !value.isFinite) return null;
+    return value.clamp(minOverrideRadius, maxOverrideRadius).toDouble();
+  }
+
+  static double? clampOptionalMargin(double? value) {
+    if (value == null || !value.isFinite) return null;
+    return value.clamp(minOverrideMargin, maxOverrideMargin).toDouble();
+  }
+
+  static int clampPreviewHoverDelayMs(int value) =>
+      value.clamp(minPreviewHoverDelayMs, maxPreviewHoverDelayMs);
+
+  static double clampPreviewThumbSize(double value) {
+    if (!value.isFinite) return defaultPreviewThumbSize;
+    return value.clamp(minPreviewThumbSize, maxPreviewThumbSize).toDouble();
+  }
+
+  static double clampIndicatorSize(double value) {
+    if (!value.isFinite) return defaultIndicatorSize;
+    return value.clamp(minIndicatorSize, maxIndicatorSize).toDouble();
+  }
+
+  static double clampAutoHideEdgeDepth(double value) {
+    if (!value.isFinite) return defaultAutoHideEdgeDepth;
+    return value.clamp(minAutoHideEdgeDepth, maxAutoHideEdgeDepth).toDouble();
+  }
+
+  static double clampBaseInset(double value) {
+    if (!value.isFinite) return defaultBaseInset;
+    return value.clamp(minBaseInset, maxBaseInset).toDouble();
+  }
+
+  static double clampTouchEdgeSwipeThreshold(double value) {
+    if (!value.isFinite) return defaultTouchEdgeSwipeThreshold;
+    return value
+        .clamp(minTouchEdgeSwipeThreshold, maxTouchEdgeSwipeThreshold)
+        .toDouble();
+  }
+
+  static int clampTouchLongPressMs(int value) =>
+      value.clamp(minTouchLongPressMs, maxTouchLongPressMs);
+
+  static double clampTouchHitSlop(double value) {
+    if (!value.isFinite) return defaultTouchHitSlop;
+    return value.clamp(minTouchHitSlop, maxTouchHitSlop).toDouble();
+  }
+
+  static int clampFolderMaxFanItems(int value) =>
+      value.clamp(minFolderMaxFanItems, maxFolderMaxFanItems);
+
+  static int clampFolderGridColumns(int value) =>
+      value.clamp(minFolderGridColumns, maxFolderGridColumns);
+
   double get effectiveMaxScale =>
-      magnification ? 1.0 + (maxScale - 1.0) * magnificationAmount : 1.0;
+      magnification && hoverAnimationStyle == DockHoverAnimationStyle.magnify
+      ? 1.0 + (maxScale - 1.0) * magnificationAmount
+      : 1.0;
 
   DockSettings withFolder(DockFolder folder) {
     final path = normalizeFolderPath(folder.path);
@@ -1163,6 +1926,68 @@ class DockSettings {
     files: List.unmodifiable(files.where((file) => file.path != path)),
   );
 
+  /// Adds or replaces a custom command/URL shortcut, preserving order on edit.
+  DockSettings withCustomShortcut(DockCustomShortcut shortcut) {
+    final cmd = shortcut.command.trim();
+    if (cmd.isEmpty) return this;
+    final label = shortcut.label.trim().isEmpty ? cmd : shortcut.label.trim();
+    final id = shortcut.id.trim().isEmpty
+        ? 'shortcut_${cmd.hashCode.toUnsigned(32)}'
+        : shortcut.id.trim();
+    final cleaned = shortcut.copyWith(id: id, label: label, command: cmd);
+    final idx = customShortcuts.indexWhere((s) => s.id == id);
+    final next = <DockCustomShortcut>[...customShortcuts];
+    if (idx >= 0) {
+      next[idx] = cleaned;
+    } else {
+      next.add(cleaned);
+    }
+    return copyWith(customShortcuts: List.unmodifiable(next));
+  }
+
+  DockSettings withoutCustomShortcut(String id) => copyWith(
+    customShortcuts: List.unmodifiable(
+      customShortcuts.where((shortcut) => shortcut.id != id),
+    ),
+  );
+
+  DockSettings withUpsertedAppGroup(DockAppGroup group) {
+    final name = group.name.trim();
+    if (name.isEmpty) return this;
+    final id = group.id.trim().isEmpty
+        ? 'group_${name.hashCode.toUnsigned(32)}'
+        : group.id.trim();
+    final cleaned = group.copyWith(
+      id: id,
+      name: name,
+      appIds: List<String>.unmodifiable(group.appIds.toSet()),
+    );
+    final idx = appGroups.indexWhere((g) => g.id == id);
+    final next = <DockAppGroup>[...appGroups];
+    if (idx >= 0) {
+      next[idx] = cleaned;
+    } else {
+      next.add(cleaned);
+    }
+    return copyWith(appGroups: List.unmodifiable(next));
+  }
+
+  DockSettings withoutAppGroup(String id) => copyWith(
+    appGroups: List.unmodifiable(appGroups.where((g) => g.id != id)),
+  );
+
+  DockSettings withoutAppInGroup(String groupId, String appId) {
+    final idx = appGroups.indexWhere((g) => g.id == groupId);
+    if (idx < 0) return this;
+    final current = appGroups[idx];
+    final nextApps = current.appIds
+        .where((id) => id != appId)
+        .toList(growable: false);
+    final next = <DockAppGroup>[...appGroups];
+    next[idx] = current.copyWith(appIds: List<String>.unmodifiable(nextApps));
+    return copyWith(appGroups: List.unmodifiable(next));
+  }
+
   DockSettings withoutFolder(String path) {
     final key = normalizeFolderPath(path);
     return copyWith(
@@ -1213,6 +2038,28 @@ class DockSettings {
         if (folder == null) continue;
         if (!seenFolders.add(normalizeFolderPath(folder.path))) continue;
         folders.add(folder);
+      }
+    }
+    final storedShortcuts = json['customShortcuts'];
+    final customShortcuts = <DockCustomShortcut>[];
+    final seenShortcuts = <String>{};
+    if (storedShortcuts is List) {
+      for (final entry in storedShortcuts) {
+        final shortcut = DockCustomShortcut.fromJson(entry);
+        if (shortcut == null) continue;
+        if (!seenShortcuts.add(shortcut.id)) continue;
+        customShortcuts.add(shortcut);
+      }
+    }
+    final storedGroups = json['appGroups'];
+    final appGroups = <DockAppGroup>[];
+    final seenGroups = <String>{};
+    if (storedGroups is List) {
+      for (final entry in storedGroups) {
+        final group = DockAppGroup.fromJson(entry);
+        if (group == null) continue;
+        if (!seenGroups.add(group.id)) continue;
+        appGroups.add(group);
       }
     }
     final storedDismissed = json['dismissedSuggestions'];
@@ -1374,9 +2221,12 @@ class DockSettings {
       avoidReservedEdge: json['avoidReservedEdge'] is bool
           ? json['avoidReservedEdge'] as bool
           : true,
-      allMonitors: json['allMonitors'] is bool
-          ? json['allMonitors'] as bool
-          : true,
+      monitorMode: DockMonitorMode.parse(
+        json['monitorMode'],
+        fallback: json['allMonitors'] == false
+            ? DockMonitorMode.primaryOnly
+            : DockMonitorMode.all,
+      ),
       showMinimizedWindows: json['showMinimizedWindows'] is bool
           ? json['showMinimizedWindows'] as bool
           : true,
@@ -1391,6 +2241,147 @@ class DockSettings {
             )
           : null,
       align: DockAlign.parse(json['align']),
+      labelDwellMs: clampLabelDwellMs(
+        json['labelDwellMs'] is num
+            ? (json['labelDwellMs'] as num).toInt()
+            : defaultLabelDwellMs,
+      ),
+      maxScale: clampMaxScale(
+        json['maxScale'] is num
+            ? (json['maxScale'] as num).toDouble()
+            : defaultMaxScale,
+      ),
+      magnificationRadius: clampMagnificationRadius(
+        json['magnificationRadius'] is num
+            ? (json['magnificationRadius'] as num).toDouble()
+            : (json['look'] is Map &&
+                      (json['look'] as Map)[DockLook.magnifyRangeKey] is num
+                  ? ((json['look'] as Map)[DockLook.magnifyRangeKey] as num)
+                        .toDouble()
+                  : defaultMagnificationRadius),
+      ),
+      liftRatio: clampLiftRatio(
+        json['liftRatio'] is num
+            ? (json['liftRatio'] as num).toDouble()
+            : defaultLiftRatio,
+      ),
+      hoverAnimationStyle: DockHoverAnimationStyle.parse(
+        json['hoverAnimationStyle'],
+      ),
+      showUnpinnedRunning: json['showUnpinnedRunning'] is bool
+          ? json['showUnpinnedRunning'] as bool
+          : true,
+      currentMonitorOnly: json['currentMonitorOnly'] is bool
+          ? json['currentMonitorOnly'] as bool
+          : false,
+      previewMaxColumns: clampPreviewMaxColumns(
+        json['previewMaxColumns'] is num
+            ? (json['previewMaxColumns'] as num).toInt()
+            : defaultPreviewMaxColumns,
+      ),
+      previewShowCloseButton: json['previewShowCloseButton'] is bool
+          ? json['previewShowCloseButton'] as bool
+          : true,
+      shiftClickAction: DockModifierClickAction.parse(
+        json['shiftClickAction'],
+        fallback: DockModifierClickAction.newWindow,
+      ),
+      ctrlClickAction: DockModifierClickAction.parse(
+        json['ctrlClickAction'],
+        fallback: DockModifierClickAction.none,
+      ),
+      emptyClickAction: DockEmptyClickAction.parse(json['emptyClickAction']),
+      hotkeyAction: DockHotkeyAction.parse(json['hotkeyAction']),
+      cornerRadiusOverride: clampOptionalRadius(
+        json['cornerRadiusOverride'] is num
+            ? (json['cornerRadiusOverride'] as num).toDouble()
+            : null,
+      ),
+      floatingMarginOverride: clampOptionalMargin(
+        json['floatingMarginOverride'] is num
+            ? (json['floatingMarginOverride'] as num).toDouble()
+            : null,
+      ),
+      distinctFocusedIndicator: json['distinctFocusedIndicator'] is bool
+          ? json['distinctFocusedIndicator'] as bool
+          : true,
+      customShortcuts: List.unmodifiable(customShortcuts),
+      appGroups: List.unmodifiable(appGroups),
+      previewHoverDelayMs: clampPreviewHoverDelayMs(
+        json['previewHoverDelayMs'] is num
+            ? (json['previewHoverDelayMs'] as num).toInt()
+            : defaultPreviewHoverDelayMs,
+      ),
+      previewThumbSize: clampPreviewThumbSize(
+        json['previewThumbSize'] is num
+            ? (json['previewThumbSize'] as num).toDouble()
+            : defaultPreviewThumbSize,
+      ),
+      indicatorPosition: DockIndicatorPosition.parse(
+        json['indicatorPosition'],
+      ),
+      indicatorSize: clampIndicatorSize(
+        json['indicatorSize'] is num
+            ? (json['indicatorSize'] as num).toDouble()
+            : defaultIndicatorSize,
+      ),
+      attentionStyle: DockAttentionStyle.parse(json['attentionStyle']),
+      autoHideEdgeDepth: clampAutoHideEdgeDepth(
+        json['autoHideEdgeDepth'] is num
+            ? (json['autoHideEdgeDepth'] as num).toDouble()
+            : defaultAutoHideEdgeDepth,
+      ),
+      baseInset: clampBaseInset(
+        json['baseInset'] is num
+            ? (json['baseInset'] as num).toDouble()
+            : defaultBaseInset,
+      ),
+      touchEdgeSwipeReveal: json['touchEdgeSwipeReveal'] is bool
+          ? json['touchEdgeSwipeReveal'] as bool
+          : true,
+      touchEdgeSwipeThreshold: clampTouchEdgeSwipeThreshold(
+        json['touchEdgeSwipeThreshold'] is num
+            ? (json['touchEdgeSwipeThreshold'] as num).toDouble()
+            : defaultTouchEdgeSwipeThreshold,
+      ),
+      touchMagnify: json['touchMagnify'] is bool
+          ? json['touchMagnify'] as bool
+          : true,
+      touchLongPressMs: clampTouchLongPressMs(
+        json['touchLongPressMs'] is num
+            ? (json['touchLongPressMs'] as num).toInt()
+            : defaultTouchLongPressMs,
+      ),
+      touchLongPressAction: DockTouchLongPressAction.parse(
+        json['touchLongPressAction'],
+      ),
+      touchSwipeInwardAction: DockTouchSwipeAction.parse(
+        json['touchSwipeInwardAction'],
+      ),
+      touchHitSlop: clampTouchHitSlop(
+        json['touchHitSlop'] is num
+            ? (json['touchHitSlop'] as num).toDouble()
+            : defaultTouchHitSlop,
+      ),
+      folderShowHiddenFiles: json['folderShowHiddenFiles'] is bool
+          ? json['folderShowHiddenFiles'] as bool
+          : false,
+      folderMaxFanItems: clampFolderMaxFanItems(
+        json['folderMaxFanItems'] is num
+            ? (json['folderMaxFanItems'] as num).toInt()
+            : defaultFolderMaxFanItems,
+      ),
+      folderGridColumns: clampFolderGridColumns(
+        json['folderGridColumns'] is num
+            ? (json['folderGridColumns'] as num).toInt()
+            : defaultFolderGridColumns,
+      ),
+      emptyDoubleClickAction: DockEmptyClickAction.parse(
+        json['emptyDoubleClickAction'],
+      ),
+      emptyScrollAction: DockEmptyScrollAction.parse(
+        json['emptyScrollAction'],
+      ),
     );
   }
 }
@@ -1398,43 +2389,24 @@ class DockSettings {
 /// Atomic, plugin-owned preferences. Unknown keys survive an update and a
 /// malformed file is surfaced instead of being silently replaced.
 class DockPreferencesStore {
-  DockPreferencesStore(this.file);
+  DockPreferencesStore(this.file) : _io = KitJsonFileStore(file);
 
   final File file;
-  int _sequence = 0;
+  final KitJsonFileStore _io;
 
   static File defaultFile() {
-    final env = Platform.environment;
-    final configured = env['XDG_CONFIG_HOME'];
-    final home = env['HOME'];
-    final root = configured != null && configured.startsWith('/')
-        ? configured
-        : home != null && home.startsWith('/')
-        ? '$home/.config'
-        : null;
-    if (root == null) {
+    final resolved = KitJsonFileStore.pluginFile('denial_dock.json');
+    if (resolved == null) {
       throw const FileSystemException('No configuration directory');
     }
-    return File('$root/denial/plugins/denial_dock.json');
+    return resolved;
   }
 
-  Future<Map<String, dynamic>> _readJson() async {
-    try {
-      final value = jsonDecode(await file.readAsString());
-      if (value is! Map<String, dynamic>) {
-        throw const FormatException('Expected a JSON object');
-      }
-      return value;
-    } on FileSystemException catch (error) {
-      if (error.osError?.errorCode == 2) return {};
-      rethrow;
-    }
-  }
-
-  Future<DockSettings> read() async => DockSettings.fromJson(await _readJson());
+  Future<DockSettings> read() async =>
+      DockSettings.fromJson(await _io.readAsync(strict: true));
 
   Future<void> write(DockSettings settings) async {
-    final json = await _readJson();
+    final json = await _io.readAsync(strict: true);
     json['pinnedApplications'] = settings.pinned
         .map((pin) => pin.toJson())
         .toList();
@@ -1502,6 +2474,7 @@ class DockPreferencesStore {
     json['currentWorkspaceOnly'] = settings.currentWorkspaceOnly;
     json['previewMiddleClose'] = settings.previewMiddleClose;
     json['avoidReservedEdge'] = settings.avoidReservedEdge;
+    json['monitorMode'] = settings.monitorMode.key;
     json['allMonitors'] = settings.allMonitors;
     json['showMinimizedWindows'] = settings.showMinimizedWindows;
     if (settings.look.isEmpty) {
@@ -1530,16 +2503,63 @@ class DockPreferencesStore {
     } else {
       json['align'] = settings.align.key;
     }
-    await file.parent.create(recursive: true);
-    final temp = File('${file.path}.$pid.${_sequence++}.tmp');
-    try {
-      await temp.writeAsString(
-        '${const JsonEncoder.withIndent('  ').convert(json)}\n',
-        flush: true,
-      );
-      await temp.rename(file.path);
-    } finally {
-      if (await temp.exists()) await temp.delete();
+    json['labelDwellMs'] = settings.labelDwellMs;
+    json['maxScale'] = settings.maxScale;
+    json['magnificationRadius'] = settings.magnificationRadius;
+    json['liftRatio'] = settings.liftRatio;
+    json['hoverAnimationStyle'] = settings.hoverAnimationStyle.key;
+    json['showUnpinnedRunning'] = settings.showUnpinnedRunning;
+    json['currentMonitorOnly'] = settings.currentMonitorOnly;
+    json['previewMaxColumns'] = settings.previewMaxColumns;
+    json['previewShowCloseButton'] = settings.previewShowCloseButton;
+    json['shiftClickAction'] = settings.shiftClickAction.key;
+    json['ctrlClickAction'] = settings.ctrlClickAction.key;
+    json['emptyClickAction'] = settings.emptyClickAction.key;
+    json['hotkeyAction'] = settings.hotkeyAction.key;
+    if (settings.cornerRadiusOverride case final radius?) {
+      json['cornerRadiusOverride'] = radius;
+    } else {
+      json.remove('cornerRadiusOverride');
     }
+    if (settings.floatingMarginOverride case final margin?) {
+      json['floatingMarginOverride'] = margin;
+    } else {
+      json.remove('floatingMarginOverride');
+    }
+    json['distinctFocusedIndicator'] = settings.distinctFocusedIndicator;
+    if (settings.customShortcuts.isEmpty) {
+      json.remove('customShortcuts');
+    } else {
+      json['customShortcuts'] = settings.customShortcuts
+          .map((shortcut) => shortcut.toJson())
+          .toList();
+    }
+    if (settings.appGroups.isEmpty) {
+      json.remove('appGroups');
+    } else {
+      json['appGroups'] = settings.appGroups
+          .map((group) => group.toJson())
+          .toList();
+    }
+    json['previewHoverDelayMs'] = settings.previewHoverDelayMs;
+    json['previewThumbSize'] = settings.previewThumbSize;
+    json['indicatorPosition'] = settings.indicatorPosition.key;
+    json['indicatorSize'] = settings.indicatorSize;
+    json['attentionStyle'] = settings.attentionStyle.key;
+    json['autoHideEdgeDepth'] = settings.autoHideEdgeDepth;
+    json['baseInset'] = settings.baseInset;
+    json['touchEdgeSwipeReveal'] = settings.touchEdgeSwipeReveal;
+    json['touchEdgeSwipeThreshold'] = settings.touchEdgeSwipeThreshold;
+    json['touchMagnify'] = settings.touchMagnify;
+    json['touchLongPressMs'] = settings.touchLongPressMs;
+    json['touchLongPressAction'] = settings.touchLongPressAction.key;
+    json['touchSwipeInwardAction'] = settings.touchSwipeInwardAction.key;
+    json['touchHitSlop'] = settings.touchHitSlop;
+    json['folderShowHiddenFiles'] = settings.folderShowHiddenFiles;
+    json['folderMaxFanItems'] = settings.folderMaxFanItems;
+    json['folderGridColumns'] = settings.folderGridColumns;
+    json['emptyDoubleClickAction'] = settings.emptyDoubleClickAction.key;
+    json['emptyScrollAction'] = settings.emptyScrollAction.key;
+    await _io.writeAsync(json);
   }
 }

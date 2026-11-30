@@ -20,6 +20,24 @@ abstract final class KitRequests {
   static const String notificationCentre = 'notificationCentre';
   static const String settings = 'settings';
 
+  /// Workspace overview and navigation requests.
+  static const String workspaceOverview = 'workspaceOverview';
+  static const String nextWorkspace = 'nextWorkspace';
+  static const String prevWorkspace = 'prevWorkspace';
+
+  /// Quick shell panels, toggles, and surface actions.
+  static const String clipboard = 'clipboard';
+  static const String caffeine = 'caffeine';
+  static const String dnd = 'dnd';
+  static const String widgetGallery = 'widgetGallery';
+  static const String toggleIsland = 'toggleIsland';
+  static const String toggleBarAutoHide = 'toggleBarAutoHide';
+  static const String toggleDockVisibility = 'toggleDockVisibility';
+  static const String toggleDockAutoHide = 'toggleDockAutoHide';
+  static const String toggleTrayFold = 'toggleTrayFold';
+  static const String toggleTrayAlwaysHidden = 'toggleTrayAlwaysHidden';
+  static const String commandPalette = 'commandPalette';
+
   /// Cross-plugin search/launcher entry point. Spotlight or another launcher
   /// plugin may register a handler via [registerSearchHandler]; when none is
   /// registered, [triggerSearch] falls back to the host launcher callback.

@@ -360,7 +360,11 @@ class DockMetrics {
 
   /// How large icons get under the pointer: 1 when nothing grows.
   double get maxScale =>
-      magnify ? 1.0 + (DockSettings.maxScale - 1.0) * magnifyAmount : 1.0;
+      magnify ? 1.0 + (DockSettings.defaultMaxScale - 1.0) * magnifyAmount : 1.0;
+
+  /// How large icons get under the pointer given a custom [peakScale] ceiling.
+  double maxScaleFor(double peakScale) =>
+      magnify ? 1.0 + (peakScale - 1.0) * magnifyAmount : 1.0;
 
   /// These metrics for a dock of [shape]. A dock lying along its whole edge
   /// is a taskbar: nothing grows, the cell under the pointer lights up, the

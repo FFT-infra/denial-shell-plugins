@@ -146,4 +146,40 @@ void main() {
       '${mode.name} without a dock is shown',
     );
   }
+
+  // Multi-edge reservations (Denial 0.6.11+): bar + pinned dock coexist.
+  final multi = resolveKitReservations(
+    barMode: KitBarMode.shown,
+    barEdge: KitEdge.top,
+    barThickness: 33,
+    dock: pinned,
+  );
+  _expect(
+    multi.length == 2 &&
+        multi[0] ==
+            const KitReservation(
+              owner: KitReserver.bar,
+              edge: KitEdge.top,
+              thickness: 33,
+            ) &&
+        multi[1] ==
+            const KitReservation(
+              owner: KitReserver.dock,
+              edge: KitEdge.bottom,
+              thickness: 68,
+            ),
+    'multi-edge reservations include both bar and pinned dock: $multi',
+  );
+
+  // Hiding dock does not add a second reservation.
+  final barOnly = resolveKitReservations(
+    barMode: KitBarMode.shown,
+    barEdge: KitEdge.top,
+    barThickness: 33,
+    dock: hiding,
+  );
+  _expect(
+    barOnly.length == 1 && barOnly.first.owner == KitReserver.bar,
+    'hiding dock adds no reservation alongside shown bar: $barOnly',
+  );
 }

@@ -108,9 +108,6 @@ void applyShellPreset(WidgetRef ref, ShellPreset preset, {bool fresh = false}) {
       .save((settings) => settings.withLayout(next.bar));
 }
 
-/// Drops what every preset remembers.
-void forgetShellPresets() => kitStore.put('presets', <String, Object?>{});
-
 /// Whether the shell has been changed since [preset] was applied. The dock
 /// counts while one runs.
 bool shellPresetModified(ShellPreset preset, BarSettings settings) =>

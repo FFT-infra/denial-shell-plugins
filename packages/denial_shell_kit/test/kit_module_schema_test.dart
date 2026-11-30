@@ -1,0 +1,119 @@
+import 'package:denial_shell_kit/kit_module_schema.dart';
+
+void _expect(bool condition, String message) {
+  if (!condition) throw StateError('kit_module_schema_test failed: $message');
+}
+
+void main() {
+  // 1. All 12 blueprints survive JSON export/import round-trip.
+  _expect(KitModBlueprints.all.length == 12, 'expected 12 blueprints');
+  for (final bp in KitModBlueprints.all) {
+    final encoded = bp.exportJsonString();
+    final imported = KitModSpec.importJsonString(encoded);
+    _expect(
+      imported.error == null && imported.spec != null,
+      '${bp.id} import error: ${imported.error}',
+    );
+    _expect(imported.spec!.id == bp.id, '${bp.id} id preserved');
+    _expect(imported.spec!.name == bp.name, '${bp.id} name preserved');
+    _expect(
+      imported.spec!.hosts.length == bp.hosts.length,
+      '${bp.id} hosts preserved',
+    );
+    _expect(
+      imported.spec!.variants.length == bp.variants.length,
+      '${bp.id} variants preserved',
+    );
+  }
+
+  // 2. Invalid JSON reports friendly error.
+  final badJson = KitModSpec.importJsonString('{not json');
+  _expect(badJson.spec == null && badJson.error != null, 'rejects malformed JSON');
+
+  // 3. Template / pipes / number / bool / series evaluators.
+  final rendered = evalKitModTemplate(
+    'CPU {{system.cpu}}% · {{media.title | upper}} · {{wifi.missing | default:Offline}} · Count {{state.count}}',
+    kitModSampleContext,
+  );
+  _expect(
+    rendered == 'CPU 28% · MIDNIGHT CITY · Offline · Count 3',
+    'template interpolation + pipes: $rendered',
+  );
+  _expect(
+    evalKitModNumber('{{battery.percent}}', kitModSampleContext) == 76,
+    'number eval parses binding',
+  );
+  _expect(
+    evalKitModBool('system.cpu >= 28', kitModSampleContext) &&
+        evalKitModBool('system.cpu <= 28', kitModSampleContext) &&
+        evalKitModBool('media.title != None', kitModSampleContext),
+    'comparison >=, <=, != evaluate true',
+  );
+  _expect(
+    !evalKitModBool('!state.active', kitModSampleContext),
+    'negated bool evaluates false',
+  );
+  final series = evalKitModSeries('{{system.cpuHistory}}', kitModSampleContext);
+  _expect(series.length == 10 && series.first == 18, 'series eval extracts list');
+
+  // 3b. Native atom, scroll action, listen mode, and multi-host variant round-trip.
+  final multi = KitModBlueprints.mediaMultiSurface;
+  _expect(
+    multi.rootFor(KitModHost.bar).id == 'bar_root' &&
+        multi.rootFor(KitModHost.widget).kind == KitModNodeKind.atom &&
+        multi.rootFor(KitModHost.widget).atomId == 'media.player' &&
+        multi.rootFor(KitModHost.bar).onScrollUp?.target == 'mediaPrevious',
+    'rootFor resolves host variant and scroll actions',
+  );
+  final restoredMulti = KitModSpec.fromJson(multi.toJson())!;
+  _expect(
+    restoredMulti.rootFor(KitModHost.bar).onScrollDown?.target == 'mediaNext' &&
+        restoredMulti.withVariant(KitModHost.bar, null).variants.isEmpty,
+    'variants & withVariant work cleanly',
+  );
+  final listenDs = KitModDataSource.fromJson(<String, Object?>{
+    'id': 'stream',
+    'kind': 'shell',
+    'command': 'pactl subscribe',
+    'mode': 'listen',
+  })!;
+  _expect(
+    listenDs.mode == 'listen' && listenDs.toJson()['mode'] == 'listen',
+    'listen data source mode round-trips',
+  );
+
+  // 4. Immutable tree edits (findById / insertChild / replaceById / removeById).
+  final root = KitModBlueprints.batteryRing.root;
+  _expect(root.findById('ring')?.kind == KitModNodeKind.ring, 'findById locates ring');
+  final withChild = root.insertChild(
+    'root',
+    const KitModNode(id: 'extra', kind: KitModNodeKind.text, text: 'Health 99%'),
+  );
+  _expect(
+    withChild.findById('extra')?.text == 'Health 99%',
+    'insertChild adds child',
+  );
+  final edited = withChild.replaceById(
+    'extra',
+    (n) => n.copyWith(text: 'Health 100%'),
+  );
+  _expect(
+    edited.findById('extra')?.text == 'Health 100%',
+    'replaceById updates child',
+  );
+  final removed = edited.removeById('extra');
+  _expect(removed.findById('extra') == null, 'removeById deletes child');
+
+  // 5. Registry state & CRUD.
+  final id = kitModules.freshId('Test Counter');
+  _expect(id.startsWith('mod.test_counter'), 'freshId formats slug: $id');
+  final custom = KitModBlueprints.quickCounter.copyWith(id: id, name: 'Test');
+  kitModules.upsert(custom);
+  _expect(kitModules.byId(id) != null, 'upsert stores module');
+  kitModules.incrementStateKey(custom, 'count', 5);
+  _expect(kitModules.stateFor(custom)['count'] == 5, 'incrementStateKey updates state');
+  kitModules.toggleStateKey(custom, 'active');
+  _expect(kitModules.stateFor(custom)['active'] == true, 'toggleStateKey toggles bool');
+  kitModules.remove(id);
+  _expect(kitModules.byId(id) == null, 'remove deletes module');
+}

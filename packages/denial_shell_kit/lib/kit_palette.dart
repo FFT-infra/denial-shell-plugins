@@ -230,20 +230,20 @@ class KitPalette {
     ),
   );
 
-  /// Tokyo Night: official `folke/tokyonight.nvim` Night (dark) & Day (light).
+  /// Tokyo Night palette (dark night & matching day light counterpart).
   static const KitPalette tokyoNight = KitPalette(
     id: 'tokyo-night',
     label: 'Tokyo Night',
     dark: KitTones(
-      background: 0x16161e,
-      surface: 0x1a1b26,
-      raised: 0x292e42,
+      background: 0x101218,
+      surface: 0x161720,
+      raised: 0x1f2230,
       text: 0xc0caf5,
-      subtext: 0xa9b1d6,
+      subtext: 0x9aa5ce,
       faint: 0x565f89,
-      outline: 0x414868,
+      outline: 0x3b4057,
       accent: 0x7aa2f7,
-      onAccent: 0x16161e,
+      onAccent: 0x101218,
     ),
     light: KitTones(
       background: 0xd0d5e3,
@@ -254,6 +254,35 @@ class KitPalette {
       faint: 0x848cb5,
       outline: 0xa8aecb,
       accent: 0x2e7de9,
+      onAccent: 0xffffff,
+    ),
+  );
+
+  /// Omarchy monochrome palette: dark neutral charcoal/slate surfaces
+  /// paired with a pure neutral light counterpart (zero blue cast).
+  static const KitPalette solitude = KitPalette(
+    id: 'solitude',
+    label: 'Solitude',
+    dark: KitTones(
+      background: 0x0c0e10,
+      surface: 0x101315,
+      raised: 0x22272c,
+      text: 0xcacccc,
+      subtext: 0x9ea4aa,
+      faint: 0x6c737a,
+      outline: 0x4b4e55,
+      accent: 0x9fa5a9,
+      onAccent: 0x0c0e10,
+    ),
+    light: KitTones(
+      background: 0xf5f5f5,
+      surface: 0xffffff,
+      raised: 0xe8e8e8,
+      text: 0x000000,
+      subtext: 0x3a3a3a,
+      faint: 0x6e6e6e,
+      outline: 0xc0c0c0,
+      accent: 0x6e6e6e,
       onAccent: 0xffffff,
     ),
   );
@@ -509,7 +538,7 @@ class KitPalette {
     ),
   );
 
-  /// Crisp frosted neutrals with sky blue, after Cutefish OS (`cutefish-fishui/src/ui/theme.cpp`).
+  /// Crisp frosted neutrals with sky blue accents (Cutefish palette).
   static const KitPalette cutefish = KitPalette(
     id: 'cutefish',
     label: 'Cutefish',
@@ -537,7 +566,7 @@ class KitPalette {
     ),
   );
 
-  /// Caelestia: official `services/Colours.qml` Material 3 plum-rose dark
+  /// Caelestia: Material 3 plum-rose dark
   /// palette with matching rose-mist light counterpart.
   static const KitPalette caelestia = KitPalette(
     id: 'caelestia',
@@ -566,11 +595,42 @@ class KitPalette {
     ),
   );
 
+  /// Jade Horse palette:
+  /// deep jade dark surface with mint-jade accent and soft celadon light mode.
+  static const KitPalette jadeHorse = KitPalette(
+    id: 'jade-horse',
+    label: 'Jade Horse',
+    dark: KitTones(
+      background: 0x0f1e19,
+      surface: 0x142620,
+      raised: 0x203b31,
+      text: 0xdfede5,
+      subtext: 0xbed6c9,
+      faint: 0x91ad9f,
+      outline: 0x64887b,
+      accent: 0x8bcbb1,
+      onAccent: 0x0f1e19,
+    ),
+    light: KitTones(
+      background: 0xe6f0eb,
+      surface: 0xf4faf7,
+      raised: 0xd9e8e1,
+      text: 0x142620,
+      subtext: 0x355348,
+      faint: 0x5c7c70,
+      outline: 0xaec6bc,
+      accent: 0x2b7a62,
+      onAccent: 0xffffff,
+    ),
+  );
+
   static const List<KitPalette> all = <KitPalette>[
     graphite,
     catppuccin,
     gruvbox,
     tokyoNight,
+    solitude,
+    jadeHorse,
     nord,
     everforest,
     rosePine,

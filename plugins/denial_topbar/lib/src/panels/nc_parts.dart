@@ -70,19 +70,34 @@ abstract class NcHost {
   bool get framed;
 }
 
-/// Ink for what the column writes on its ground: light on the dimmed
-/// wallpaper, the theme's own in a framed panel.
+/// Ink for what the column writes on its ground: adapts to light/dark
+/// appearance when unframed so headings remain legible over both light app
+/// windows and desktop wallpapers.
 Color ncGroundInk(BuildContext context, {bool dim = false, bool? framed}) {
+  final theme = context.shellTheme;
   if (!(framed ?? NcScope.of(context).framed)) {
-    return dim ? NcLook.onWallpaperDim : NcLook.onWallpaper;
+    if (theme.brightness == Brightness.dark) {
+      return dim ? NcLook.onWallpaperDim : NcLook.onWallpaper;
+    }
+    return dim
+        ? theme.colors.textSecondary.withValues(alpha: 0.88)
+        : theme.colors.textPrimary;
   }
-  final colors = context.shellTheme.colors;
+  final colors = theme.colors;
   return dim ? colors.textSecondary : colors.textPrimary;
 }
 
-/// The shadow that lifts such ink off a picture; a panel needs none.
-List<Shadow>? ncGroundShadow(BuildContext context) =>
-    NcScope.of(context).framed ? null : NcLook.onWallpaperShadow;
+/// The shadow that lifts unframed ink off a wallpaper or window; a framed panel
+/// needs none.
+List<Shadow>? ncGroundShadow(BuildContext context) {
+  if (NcScope.of(context).framed) return null;
+  if (context.shellTheme.brightness == Brightness.dark) {
+    return NcLook.onWallpaperShadow;
+  }
+  return const <Shadow>[
+    Shadow(color: Color(0xccffffff), blurRadius: 6),
+  ];
+}
 
 /// What the centre looks like, where the kit's look has no field for it.
 /// Corners still go through [KitStyle.radius] and colours through the theme;
@@ -513,13 +528,7 @@ class NcPlate extends StatelessWidget {
           );
     final plan = resolved.plan;
     if (!framed && blur && plan.mode == KitSurfaceMode.liquidGlass) {
-      final preset = kitGlassPreset.value;
-      final cap = KitGlass.liquidGlassOpacity(theme, tier: KitTier.card);
-      if (preset == KitGlassPreset.custom || preset == KitGlassPreset.tinted) {
-        fill = fill.withValues(alpha: cap);
-      } else if (fill.a > cap) {
-        fill = fill.withValues(alpha: cap);
-      }
+      fill = KitGlass.applyLiquidAlpha(fill, theme, tier: KitTier.card);
     }
     final solid = plan.mode == KitSurfaceMode.solid
         ? fill.withValues(alpha: 1)
@@ -560,8 +569,23 @@ class NcPlate extends StatelessWidget {
       repaint: repaint,
     );
     final ImageFilterConfig? directConfig = blurs ? resolved.directConfig : null;
-    final liquidDirect =
-        directConfig != null && plan.mode == KitSurfaceMode.liquidGlass;
+    final useContinuous = KitGlass.usesContinuousCorners(
+      continuous: true,
+      filtered: directConfig != null,
+      mode: plan.mode,
+    );
+    final useGrouped = plan.mode != KitSurfaceMode.liquidGlass;
+    Widget buildBackdrop() => useGrouped
+        ? BackdropFilter.grouped(
+            filterConfig: directConfig!,
+            blendMode: BlendMode.srcOver,
+            child: const SizedBox.expand(),
+          )
+        : BackdropFilter(
+            filterConfig: directConfig!,
+            blendMode: BlendMode.srcOver,
+            child: const SizedBox.expand(),
+          );
     return CustomPaint(
       painter: layer(true),
       foregroundPainter: layer(false),
@@ -570,27 +594,19 @@ class NcPlate extends StatelessWidget {
           : directConfig != null
           ? FadeTransition(
               opacity: glass,
-              child: liquidDirect
+              child: !useContinuous
                   ? ClipRRect(
                       borderRadius: BorderRadius.circular(radius),
                       clipBehavior: Clip.antiAlias,
-                      child: BackdropFilter.grouped(
-                        filterConfig: directConfig,
-                        blendMode: BlendMode.srcOver,
-                        child: const SizedBox.expand(),
-                      ),
+                      child: buildBackdrop(),
                     )
                   : ClipPath(
                       clipper: _PlateClip(radius),
-                      child: BackdropFilter.grouped(
-                        filterConfig: directConfig,
-                        blendMode: BlendMode.srcOver,
-                        child: const SizedBox.expand(),
-                      ),
+                      child: buildBackdrop(),
                     ),
             )
           : ShellBackdropBlur(
-              grouped: true,
+              grouped: useGrouped,
               strength: plan.strength.clamp(0.0, 1.0),
               borderRadius: BorderRadius.circular(radius),
               // Faded by the blur itself; at nothing it is not composited.

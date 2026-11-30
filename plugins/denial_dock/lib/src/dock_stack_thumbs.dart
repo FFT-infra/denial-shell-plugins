@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert' show utf8;
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:denial_shell_kit/detached_run.dart';
 
+import 'dock_text_thumb.dart';
 import 'dock_thumbnailer_registry.dart';
 
 /// A thumbnail found for a file: where the image is and what version of the
@@ -190,8 +193,8 @@ abstract final class DockStackThumbs {
     if (_imageExtensions.contains(extension)) return file;
     final index = _index;
     if (index != null) {
-      final path = index.entries[Uri.file(file).toString()];
-      if (path != null) return path;
+      final hit = index.entries[Uri.file(file).toString()];
+      if (hit != null) return hit.path;
     }
     return null;
   }
@@ -207,10 +210,13 @@ abstract final class DockStackThumbs {
   static double? aspectRatio(String path) {
     if (_aspectCache.containsKey(path)) return _aspectCache[path];
     final ratio = _readAspectRatio(path);
-    if (_aspectCache.length > 512) _aspectCache.clear();
-    _aspectCache[path] = ratio;
+    _putAspect(path, ratio);
     return ratio;
   }
+
+  /// Exposes bounded PNG `tEXt` chunk scanning for unit tests.
+  static Map<String, String> readTextChunksForTest(String path) =>
+      _readTextChunks(path);
 
   /// Schedules background thumbnail resolution (cache check, aspect ratio read,
   /// and sandboxed `.thumbnailer` generation on miss) for [paths].
@@ -220,6 +226,7 @@ abstract final class DockStackThumbs {
   static Future<void> request(Iterable<String> paths) {
     final list = paths.toList(growable: false);
     if (list.isEmpty) return Future<void>.value();
+    unawaited(DockTextThumb.request(list));
     final gen = _generation;
     return Future<void>(() async {
       if (stale) await warm();
@@ -326,9 +333,10 @@ abstract final class DockStackThumbs {
       // Ignore and continue to fail check.
     }
 
-    // 4. Negative (failure) cache on disk keyed by mtime + size.
+    // 4. Negative (failure) cache on disk keyed by mtime + size (v3 invalidates
+    // earlier slow multi-frame video fails in favor of fast keyframe seek).
     final failFile = File('$cacheDir/fail/$name.fail');
-    final versionStamp = '$mtimeMs|${stat.size}';
+    final versionStamp = 'v3|$mtimeMs|${stat.size}';
     if (_matchesFailMarker(failFile, versionStamp)) {
       _putRecord(file, _ThumbRecord(key: key, status: DockThumbStatus.failed));
       return false;
@@ -372,7 +380,9 @@ abstract final class DockStackThumbs {
   ) {
     if (registry.match(file) != null) return true;
     if (_videoExtensions.contains(ext)) return registry.hasExec('ffmpeg');
-    if (_pdfExtensions.contains(ext)) return registry.hasExec('mutool');
+    if (_pdfExtensions.contains(ext)) {
+      return registry.hasExec('mutool') || registry.hasExec('gs');
+    }
     return false;
   }
 
@@ -399,7 +409,7 @@ abstract final class DockStackThumbs {
     final jobDir = Directory('$cacheDir/.job-$name-$nonce');
     final tmpPath = '${jobDir.path}/out.png';
     final failPath = '$cacheDir/fail/$name.fail';
-    final stamp = '${job.mtime.millisecondsSinceEpoch}|${job.size}';
+    final stamp = 'v3|${job.mtime.millisecondsSinceEpoch}|${job.size}';
 
     try {
       jobDir.createSync(recursive: true);
@@ -472,9 +482,9 @@ abstract final class DockStackThumbs {
   static void _markFailed(_PendingJob job, String failPath, String stamp) {
     final current = _records[job.filePath];
     if (current == null || current.key == job.key) {
-      _records[job.filePath] = _ThumbRecord(
-        key: job.key,
-        status: DockThumbStatus.failed,
+      _putRecord(
+        job.filePath,
+        _ThumbRecord(key: job.key, status: DockThumbStatus.failed),
       );
     }
     try {
@@ -489,6 +499,8 @@ abstract final class DockStackThumbs {
   static bool _matchesFailMarker(File failFile, String expectedStamp) {
     try {
       if (!failFile.existsSync()) return false;
+      final age = DateTime.now().difference(failFile.statSync().modified);
+      if (age >= const Duration(hours: 24)) return false;
       return failFile.readAsStringSync().trim() == expectedStamp;
     } on FileSystemException {
       return false;
@@ -502,9 +514,61 @@ abstract final class DockStackThumbs {
     required String outputDir,
   }) async {
     final runner = processRunnerOverride ?? _defaultRunner;
-    // 1. Prefer registered freedesktop `.thumbnailer`. When a matching entry
-    // exists, run it alone (never silently drop the sandbox or run a second
-    // process when the registered thumbnailer fails).
+    final ext = _extension(inputPath);
+
+    // 1. For video files, prefer self-contained `ffmpeg` inside bwrap with
+    // fast keyframe seek (`-ss 0.25`) so 4K/2.8K clips extract a cover in ~25ms
+    // instead of buffering 24 full-res frames via `thumbnail=n=24`; fall back
+    // to frame 0 for ultra-short clips (< 0.25s).
+    if (_videoExtensions.contains(ext) && registry.hasExec('ffmpeg')) {
+      for (final args in <List<String>>[
+        <String>[
+          'ffmpeg',
+          '-nostdin',
+          '-loglevel',
+          'error',
+          '-y',
+          '-ss',
+          '0.25',
+          '-i',
+          inputPath,
+          '-frames:v',
+          '1',
+          '-vf',
+          'scale=$_thumbPixelSize:-1',
+          tmpOutputPath,
+        ],
+        <String>[
+          'ffmpeg',
+          '-nostdin',
+          '-loglevel',
+          'error',
+          '-y',
+          '-i',
+          inputPath,
+          '-frames:v',
+          '1',
+          '-vf',
+          'scale=$_thumbPixelSize:-1',
+          tmpOutputPath,
+        ],
+      ]) {
+        final cmd = registry.buildCommand(
+          args,
+          inputPath: inputPath,
+          outputDir: outputDir,
+        );
+        if (!cmd.sandboxed || cmd.program.isEmpty) return false;
+        final rc = await runner(cmd.program, cmd.args);
+        if (rc == 0) {
+          final f = File(tmpOutputPath);
+          if (f.existsSync() && f.lengthSync() > 0) return true;
+        }
+      }
+      return false;
+    }
+
+    // 2. Registered freedesktop `.thumbnailer` (PDFs, images, office docs, etc.).
     final entry = registry.match(inputPath);
     if (entry != null) {
       final argv = entry.expand(
@@ -522,33 +586,7 @@ abstract final class DockStackThumbs {
       return await runner(cmd.program, cmd.args) == 0;
     }
 
-    // 2. Explicit fallbacks for video (ffmpeg) and PDF (mutool draw),
-    // still wrapped in bwrap when available.
-    final ext = _extension(inputPath);
-    if (_videoExtensions.contains(ext) && registry.hasExec('ffmpeg')) {
-      final cmd = registry.buildCommand(
-        <String>[
-          'ffmpeg',
-          '-nostdin',
-          '-loglevel',
-          'error',
-          '-y',
-          '-ss',
-          '0',
-          '-i',
-          inputPath,
-          '-frames:v',
-          '1',
-          '-vf',
-          'scale=$_thumbPixelSize:-1',
-          tmpOutputPath,
-        ],
-        inputPath: inputPath,
-        outputDir: outputDir,
-      );
-      if (!cmd.sandboxed || cmd.program.isEmpty) return false;
-      return await runner(cmd.program, cmd.args) == 0;
-    }
+    // 3. Explicit PDF fallbacks (`mutool`, `gs`), wrapped in bwrap.
     if (_pdfExtensions.contains(ext) && registry.hasExec('mutool')) {
       final cmd = registry.buildCommand(
         <String>[
@@ -569,11 +607,37 @@ abstract final class DockStackThumbs {
       if (!cmd.sandboxed || cmd.program.isEmpty) return false;
       return await runner(cmd.program, cmd.args) == 0;
     }
+    if (_pdfExtensions.contains(ext) && registry.hasExec('gs')) {
+      final cmd = registry.buildCommand(
+        <String>[
+          'gs',
+          '-dSAFER',
+          '-dBATCH',
+          '-dNOPAUSE',
+          '-q',
+          '-sDEVICE=png16m',
+          '-r96',
+          '-dFirstPage=1',
+          '-dLastPage=1',
+          '-sOutputFile=$tmpOutputPath',
+          inputPath,
+        ],
+        inputPath: inputPath,
+        outputDir: outputDir,
+      );
+      if (!cmd.sandboxed || cmd.program.isEmpty) return false;
+      return await runner(cmd.program, cmd.args) == 0;
+    }
     return false;
   }
 
   static Future<int> _defaultRunner(String program, List<String> args) async {
-    final res = await runDetached(program, args);
+    final res = await runDetached(
+      program,
+      args,
+      timeout: const Duration(seconds: 15),
+      maxOutputBytes: 65536,
+    );
     return res.exitCode;
   }
 
@@ -597,7 +661,7 @@ abstract final class DockStackThumbs {
         final data = ByteData.sublistView(head);
         final w = data.getUint32(16);
         final h = data.getUint32(20);
-        if (w > 0 && h > 0) return (w / h).clamp(0.55, 1.85);
+        if (w > 0 && h > 0) return (w / h).clamp(0.42, 3.0);
         return null;
       }
       // WebP RIFF
@@ -614,16 +678,16 @@ abstract final class DockStackThumbs {
         if (chunk == 'VP8X') {
           final w = 1 + (head[24] | (head[25] << 8) | (head[26] << 16));
           final h = 1 + (head[27] | (head[28] << 8) | (head[29] << 16));
-          if (w > 0 && h > 0) return (w / h).clamp(0.55, 1.85);
+          if (w > 0 && h > 0) return (w / h).clamp(0.42, 3.0);
         } else if (chunk == 'VP8L') {
           final b0 = head[21], b1 = head[22], b2 = head[23], b3 = head[24];
           final w = 1 + (b0 | ((b1 & 0x3F) << 8));
           final h = 1 + ((b1 >> 6) | (b2 << 2) | ((b3 & 0x0F) << 10));
-          if (w > 0 && h > 0) return (w / h).clamp(0.55, 1.85);
+          if (w > 0 && h > 0) return (w / h).clamp(0.42, 3.0);
         } else if (chunk == 'VP8 ') {
           final w = (head[26] | (head[27] << 8)) & 0x3FFF;
           final h = (head[28] | (head[29] << 8)) & 0x3FFF;
-          if (w > 0 && h > 0) return (w / h).clamp(0.55, 1.85);
+          if (w > 0 && h > 0) return (w / h).clamp(0.42, 3.0);
         }
         return null;
       }
@@ -677,7 +741,7 @@ abstract final class DockStackThumbs {
                 w = h;
                 h = tmp;
               }
-              if (w > 0 && h > 0) return (w / h).clamp(0.55, 1.85);
+              if (w > 0 && h > 0) return (w / h).clamp(0.42, 3.0);
             }
             return null;
           }
@@ -732,30 +796,149 @@ abstract final class DockStackThumbs {
     final cached = _index;
     return cached == null ||
         _indexedAt == null ||
-        DateTime.now().difference(_indexedAt!).inSeconds.abs() >= 30;
+        DateTime.now().difference(_indexedAt!).inSeconds.abs() >= 120;
   }
 
-  /// Builds the thumbnail index and loads the system `.thumbnailer` registry.
+  /// Builds the thumbnail index and loads the system `.thumbnailer` registry
+  /// off the UI isolate so opening a folder stack never stalls a frame.
   static Future<void> warm() {
     if (!stale) return Future<void>.value();
-    return _warming ??= Future(() {
+    return _warming ??= () async {
       try {
         _ensureRegistry();
-        _loadIndex();
+        final roots = _thumbnailRoots();
+        final scanned = await Isolate.run(() => _scanSharedThumbnails(roots));
+        _index = _ThumbIndex(scanned);
+        _indexedAt = DateTime.now();
       } finally {
         _warming = null;
       }
-    });
+    }();
   }
 
   static String? _lookupShared(String file, DateTime mtime) {
+    final uri = Uri.file(file).toString();
+    if (cacheDirOverride == null) {
+      final hash = _md5Hex(utf8.encode(uri));
+      for (final root in _thumbnailRoots()) {
+        for (final size in _sizes) {
+          final candidate = '$root/$size/$hash.png';
+          try {
+            final f = File(candidate);
+            if (!f.existsSync() || f.lengthSync() <= 0) continue;
+            final meta = _readPngMeta(candidate);
+            if (meta.version == null || !meta.version!.isBefore(mtime)) {
+              return candidate;
+            }
+          } on FileSystemException {
+            continue;
+          }
+        }
+      }
+    }
     final index = _index;
     if (index == null) return null;
-    final path = index.entries[Uri.file(file).toString()];
-    if (path == null) return null;
-    final version = _stamp(path);
-    if (version != null && version.isBefore(mtime)) return null;
-    return path;
+    final hit = index.entries[uri];
+    if (hit == null) return null;
+    if (hit.version != null && hit.version!.isBefore(mtime)) return null;
+    return hit.path;
+  }
+
+  /// Exposes RFC 1321 MD5 hex digest for unit tests verifying freedesktop
+  /// URI hash compatibility.
+  static String md5HexForTest(String input) => _md5Hex(utf8.encode(input));
+
+  static const List<int> _md5S = <int>[
+    7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
+    5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
+    4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+    6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
+  ];
+
+  static const List<int> _md5K = <int>[
+    0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee,
+    0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501,
+    0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be,
+    0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821,
+    0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa,
+    0xd62f105d, 0x02441453, 0xd8a1e681, 0xe7d3fbc8,
+    0x21e1cde6, 0xc33707d6, 0xf4d50d87, 0x455a14ed,
+    0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a,
+    0xfffa3942, 0x8771f681, 0x6d9d6122, 0xfde5380c,
+    0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70,
+    0x289b7ec6, 0xeaa127fa, 0xd4ef3085, 0x04881d05,
+    0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665,
+    0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039,
+    0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,
+    0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1,
+    0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391,
+  ];
+
+  static String _md5Hex(List<int> input) {
+    final len = input.length;
+    final paddedLen = ((len + 8) ~/ 64 + 1) * 64;
+    final msg = Uint8List(paddedLen)..setAll(0, input);
+    msg[len] = 0x80;
+    final bitLen = len * 8;
+    final view = ByteData.sublistView(msg);
+    view.setUint32(paddedLen - 8, bitLen & 0xffffffff, Endian.little);
+    view.setUint32(paddedLen - 4, (bitLen >> 32) & 0xffffffff, Endian.little);
+
+    var a0 = 0x67452301;
+    var b0 = 0xefcdab89;
+    var c0 = 0x98badcfe;
+    var d0 = 0x10325476;
+
+    for (var offset = 0; offset < paddedLen; offset += 64) {
+      final m = List<int>.generate(
+        16,
+        (j) => view.getUint32(offset + j * 4, Endian.little),
+        growable: false,
+      );
+      var a = a0;
+      var b = b0;
+      var c = c0;
+      var d = d0;
+      for (var i = 0; i < 64; i++) {
+        int f;
+        int g;
+        if (i < 16) {
+          f = (b & c) | ((~b) & d);
+          g = i;
+        } else if (i < 32) {
+          f = (d & b) | ((~d) & c);
+          g = (5 * i + 1) & 15;
+        } else if (i < 48) {
+          f = b ^ c ^ d;
+          g = (3 * i + 5) & 15;
+        } else {
+          f = c ^ (b | (~d));
+          g = (7 * i) & 15;
+        }
+        f &= 0xffffffff;
+        final sum = (a + f + _md5K[i] + m[g]) & 0xffffffff;
+        a = d;
+        d = c;
+        c = b;
+        final s = _md5S[i];
+        final rot = ((sum << s) | (sum >>> (32 - s))) & 0xffffffff;
+        b = (b + rot) & 0xffffffff;
+      }
+      a0 = (a0 + a) & 0xffffffff;
+      b0 = (b0 + b) & 0xffffffff;
+      c0 = (c0 + c) & 0xffffffff;
+      d0 = (d0 + d) & 0xffffffff;
+    }
+
+    String hexLe(int v) {
+      final b = StringBuffer();
+      for (var i = 0; i < 4; i++) {
+        b.write(((v >> (i * 8)) & 0xff).toRadixString(16).padLeft(2, '0'));
+      }
+      return b.toString();
+    }
+
+    return '${hexLe(a0)}${hexLe(b0)}${hexLe(c0)}${hexLe(d0)}';
   }
 
   /// Synchronous lookup kept for legacy tests; checks freedesktop cache only
@@ -765,11 +948,11 @@ abstract final class DockStackThumbs {
     if (stat == null) return null;
     final index = _loadIndex();
     final uri = Uri.file(file).toString();
-    final path = index[uri];
-    if (path != null) {
-      final version = _stamp(path);
+    final hit = index[uri];
+    if (hit != null) {
+      final version = hit.version;
       if (version == null || !version.isBefore(stat.modified)) {
-        return DockThumbnail(path, knownVersion: version);
+        return DockThumbnail(hit.path, knownVersion: version);
       }
     }
     unawaited(request(<String>[file]));
@@ -787,22 +970,20 @@ abstract final class DockStackThumbs {
     _registry = null;
   }
 
-  static Map<String, String> _loadIndex() {
-    final now = DateTime.now();
-    final cached = _index;
-    if (cached != null &&
-        _indexedAt != null &&
-        now.difference(_indexedAt!).inSeconds.abs() < 120) {
-      return cached.entries;
-    }
-    final entries = <String, String>{};
+  static List<String> _thumbnailRoots() {
     final home = Platform.environment['HOME'];
-    final roots = <String>[
+    return <String>[
       if (Platform.environment['XDG_CACHE_HOME'] case final String cache)
         '$cache/thumbnails'
       else if (home != null)
         '$home/.cache/thumbnails',
     ];
+  }
+
+  static Map<String, ({String path, DateTime? version})> _scanSharedThumbnails(
+    List<String> roots,
+  ) {
+    final entries = <String, ({String path, DateTime? version})>{};
     for (final root in roots) {
       for (final size in _sizes) {
         final directory = Directory('$root/$size');
@@ -817,10 +998,25 @@ abstract final class DockStackThumbs {
           final meta = _readPngMeta(entity.path);
           final uri = meta.uri;
           if (uri == null) continue;
-          entries.putIfAbsent(uri, () => entity.path);
+          entries.putIfAbsent(
+            uri,
+            () => (path: entity.path, version: meta.version),
+          );
         }
       }
     }
+    return entries;
+  }
+
+  static Map<String, ({String path, DateTime? version})> _loadIndex() {
+    final now = DateTime.now();
+    final cached = _index;
+    if (cached != null &&
+        _indexedAt != null &&
+        now.difference(_indexedAt!).inSeconds.abs() < 120) {
+      return cached.entries;
+    }
+    final entries = _scanSharedThumbnails(_thumbnailRoots());
     _index = _ThumbIndex(entries);
     _indexedAt = now;
     return entries;
@@ -836,8 +1032,6 @@ abstract final class DockStackThumbs {
           : DateTime.fromMillisecondsSinceEpoch(mtime * 1000),
     );
   }
-
-  static DateTime? _stamp(String path) => _readPngMeta(path).version;
 
   static Map<String, String> _readTextChunks(String path) {
     final out = <String, String>{};
@@ -905,14 +1099,21 @@ abstract final class DockStackThumbs {
     return '$cache/denial_dock/thumbnails';
   }
 
-  /// Deletes generated thumbnails untouched for [maxAge].
+  /// Deletes generated thumbnails untouched for [maxAge] in a background isolate.
   static void sweepCache({Duration maxAge = const Duration(days: 60)}) {
     final directory = _ownCacheDir();
     if (directory == null) return;
+    final maxAgeMs = maxAge.inMilliseconds;
     unawaited(
-      Future(() {
-        final cutoff = DateTime.now().subtract(maxAge);
-        for (final dirPath in <String>[directory, '$directory/fail']) {
+      Isolate.run(() {
+        final cutoff = DateTime.now().subtract(
+          Duration(milliseconds: maxAgeMs),
+        );
+        final failCutoff = DateTime.now().subtract(const Duration(hours: 24));
+        for (final (dirPath, limit) in <(String, DateTime)>[
+          (directory, cutoff),
+          ('$directory/fail', failCutoff),
+        ]) {
           final List<FileSystemEntity> files;
           try {
             files = Directory(dirPath).listSync(followLinks: false);
@@ -922,7 +1123,7 @@ abstract final class DockStackThumbs {
           for (final entity in files) {
             if (entity is! File) continue;
             try {
-              if (entity.statSync().modified.isBefore(cutoff)) {
+              if (entity.statSync().modified.isBefore(limit)) {
                 entity.deleteSync();
               }
             } on FileSystemException {
@@ -935,12 +1136,18 @@ abstract final class DockStackThumbs {
   }
 
   static String _stableName(String path) {
-    var hash = 0x811c9dc5;
+    // Two independent 32-bit FNV-1a lanes give a 64-bit collision-resistant
+    // filename key without relying on 64-bit wraparound arithmetic.
+    var h1 = 0x811c9dc5;
+    var h2 = 0x9e3779b9;
     for (final unit in path.codeUnits) {
-      hash ^= unit;
-      hash = (hash * 0x01000193) & 0xffffffff;
+      h1 ^= unit;
+      h1 = (h1 * 0x01000193) & 0xffffffff;
+      h2 ^= (unit + 0x51);
+      h2 = (h2 * 0x85ebca6b) & 0xffffffff;
     }
-    return hash.toRadixString(16).padLeft(8, '0');
+    return '${h1.toRadixString(16).padLeft(8, '0')}'
+        '${h2.toRadixString(16).padLeft(8, '0')}';
   }
 
   static String _extension(String path) {
@@ -963,5 +1170,5 @@ abstract final class DockStackThumbs {
 class _ThumbIndex {
   const _ThumbIndex(this.entries);
 
-  final Map<String, String> entries;
+  final Map<String, ({String path, DateTime? version})> entries;
 }

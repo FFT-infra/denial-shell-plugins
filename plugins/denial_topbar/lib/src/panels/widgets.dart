@@ -10,10 +10,12 @@ import 'package:denial_flutter_sdk/system_services.dart'
     show systemActionsServiceProvider;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_shell_kit/detached_run.dart';
+import 'package:denial_shell_kit/kit_layer.dart' show showKitDialog;
 import 'package:denial_shell_kit/kit_motion.dart';
 import 'package:denial_shell_kit/kit_settings.dart';
 import 'package:denial_shell_kit/kit_store.dart';
 import 'package:denial_shell_kit/kit_style.dart';
+import 'package:denial_shell_kit/kit_widget_builders.dart';
 import 'package:denial_shell_kit/kit_widgets.dart';
 import 'package:flutter/material.dart'
     show InputBorder, InputDecoration, Material, MaterialType, TextField;
@@ -21,16 +23,31 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_icons.dart';
+import '../bar_preferences.dart' show barSettingsProvider;
 import '../bar_type.dart';
 import '../island/island_timer.dart';
 import '../l10n.dart';
 import '../media_art.dart';
 import '../night_light.dart';
+import '../system_telemetry.dart';
 import 'calendar_widget.dart';
+import 'extra_popovers.dart' show CalculatorWidgetCard;
+import 'linux_widgets.dart';
 import 'mac_kit.dart';
 import 'nc_parts.dart';
 import 'popovers.dart';
+import 'productivity_widgets.dart';
 import 'tile_grid.dart';
+import 'utility_widgets.dart'
+    show
+        AudioMixerWidgetCard,
+        LauncherShortcutsWidgetCard,
+        NotesScratchpadWidgetCard,
+        PomodoroWidgetCard,
+        ShortcutsPopover,
+        ShortcutsWidgetCard,
+        WallpaperQuickWidgetCard;
+import 'vitals_widgets.dart' show NetworkWidgetCard, StorageWidgetCard;
 import 'weather_widget.dart';
 import 'world_clock_card.dart';
 
@@ -62,19 +79,80 @@ void setWidgetClockDigital(bool digital) {
   kitStore.put('widgetClockDigital', digital);
 }
 
-IconData widgetIconFor(String id) => switch (id) {
-  'calendar' || 'date' => BarIcons.calendar,
-  'worldclock' => BarIcons.globe,
-  'weather' => BarIcons.sunMaxFill,
-  'clock' => BarIcons.clock,
-  'battery' => BarIcons.batteryFull,
-  'cpu' => BarIcons.cpu,
-  'media' => BarIcons.playFill,
-  'timer' => BarIcons.timer,
-  'reminders' => BarIcons.checkmark,
-  'quickactions' => BarIcons.squareGrid,
-  _ => BarIcons.doc,
-};
+/// Maps a declarative SF-style [iconName] from `denial_shell_kit` specs into a
+/// vendored [BarIcons] glyph.
+IconData barIconForName(String? name, {IconData fallback = BarIcons.doc}) {
+  if (name == null || name.isEmpty) return fallback;
+  return switch (name) {
+    'calendar' => BarIcons.calendar,
+    'globe' => BarIcons.globe,
+    'sun.max.fill' => BarIcons.sunMaxFill,
+    'sun.max' => BarIcons.sunMax,
+    'clock' => BarIcons.clock,
+    'battery.full' => BarIcons.batteryFull,
+    'cpu' || 'memory' => BarIcons.cpu,
+    'internaldrive' || 'folder' => BarIcons.folder,
+    'network' || 'wifi' => BarIcons.wifi,
+    'bluetooth' => BarIcons.bluetooth,
+    'play.fill' || 'play' => BarIcons.playFill,
+    'speaker.wave.3' || 'speaker.wave.3.fill' => BarIcons.speaker3Fill,
+    'timer' || 'stopwatch' || 'event' => BarIcons.timer,
+    'checkmark' || 'checklist' => BarIcons.checkmark,
+    'exposure_plus_1' => BarIcons.plus,
+    'vpn_lock' => BarIcons.globe,
+    'battery_charging_full' => BarIcons.batteryFull,
+    'note.text' || 'doc' => BarIcons.doc,
+    'square.grid' || 'square.grid.2x2' => BarIcons.squareGrid,
+    'keyboard' => BarIcons.capslock,
+    'photo' || 'paintbrush' || 'eyedropper' || 'colorize' =>
+      BarIcons.paintbrushFill,
+    'calculate' => BarIcons.grid,
+    'moon.fill' || 'moon' => BarIcons.moonFill,
+    'cup.and.saucer' || 'bolt' || 'bolt.circle' || 'terminal' =>
+      BarIcons.boltFill,
+    'circle.lefthalf.filled' => BarIcons.circleHalf,
+    'camera' => BarIcons.camera,
+    'doc.on.clipboard' || 'clipboard' => BarIcons.clipboard,
+    'record.circle' => BarIcons.circleFill,
+    'lock.rotation' || 'lock.fill' || 'lock' => BarIcons.lockFill,
+    'rectangle.and.hand.point.up.left' ||
+    'slider.horizontal.3' => BarIcons.sliderHorizontal3,
+    'desktopcomputer' || 'info' || 'info.circle' => BarIcons.desktopcomputer,
+    'system_update' || 'arrow.down.circle' => BarIcons.arrowDown,
+    'magnifyingglass' || 'search' => BarIcons.search,
+    'gearshape' || 'gear' => BarIcons.gear,
+    'power' => BarIcons.power,
+    _ => fallback,
+  };
+}
+
+IconData widgetIconFor(String id) {
+  final spec = kitWidgetRegistry.byId(id);
+  final fallback = switch (id) {
+    'calendar' || 'date' => BarIcons.calendar,
+    'worldclock' => BarIcons.globe,
+    'weather' => BarIcons.sunMaxFill,
+    'clock' => BarIcons.clock,
+    'battery' || 'batteries' => BarIcons.batteryFull,
+    'cpu' || 'processes' => BarIcons.cpu,
+    'sysinfo' => BarIcons.desktopcomputer,
+    'storage' => BarIcons.folder,
+    'network' || 'wifi' || 'vpn' => BarIcons.wifi,
+    'bluetooth' => BarIcons.bluetooth,
+    'media' => BarIcons.playFill,
+    'audio' => BarIcons.speaker3Fill,
+    'timer' || 'pomodoro' || 'stopwatch' || 'countdown' => BarIcons.timer,
+    'reminders' || 'todo' => BarIcons.checkmark,
+    'notes' => BarIcons.doc,
+    'quickactions' || 'launcher' => BarIcons.squareGrid,
+    'shortcuts' => BarIcons.capslock,
+    'wallpaper' || 'colorpicker' => BarIcons.paintbrushFill,
+    'updates' => BarIcons.arrowDown,
+    'calculator' || 'tally' => BarIcons.grid,
+    _ => BarIcons.doc,
+  };
+  return barIconForName(spec?.iconName, fallback: fallback);
+}
 
 /// The key a widget's chosen size is stored under.
 String widgetSizeKey(String id) => 'w.$id';
@@ -125,58 +203,216 @@ Color? widgetPlate(
 }
 
 /// Builds a widget for a grid whose cells are [cell] on a side.
+/// Checks [kitWidgetBuilders] first so plugin-registered builders render
+/// dynamically before falling back to custom or built-in cards.
 Widget buildBarWidget(
   String id,
   ShellServices services,
   double cell, {
   required KitWidgetSize size,
   KitWidgetStyle widgetStyle = KitWidgetStyle.glass,
+  Map<String, Object?> options = const <String, Object?>{},
+  ValueChanged<Map<String, Object?>>? onOptionsChanged,
   VoidCallback? onClosePanel,
 }) {
   ensureCustomWidgetsLoaded();
   final spec = kitWidgetRegistry.byId(id);
-  if (spec?.custom != null) {
-    return _CustomWidgetCard(
-      def: spec!.custom!,
-      size: size,
-      onClosePanel: onClosePanel,
-    );
-  }
-  return switch (id) {
-    'calendar' => CalendarWidget(size: size),
-    'date' => const CalendarWidget(size: KitWidgetSize.small),
-    'worldclock' => WorldClockCard(
-      size: size,
-      glass: widgetStyle == KitWidgetStyle.glass,
-    ),
-    'weather' => WeatherWidget(
-      size: size,
-      glass: widgetStyle == KitWidgetStyle.glass,
-    ),
-    'clock' => _ClockWidget(size: size),
-    'battery' => _BatteryWidget(services: services, size: size),
-    'cpu' => _SystemWidget(services: services, size: size),
-    'media' => _MediaWidget(
-      services: services,
-      art: size == KitWidgetSize.large ? cell * 0.72 : cell - 28,
-      size: size,
-    ),
-    'timer' => _TimerWidget(size: size),
-    'reminders' => _RemindersWidget(size: size),
-    'quickactions' => _QuickActionsWidget(
-      size: size,
-      onClosePanel: onClosePanel,
-    ),
-    _ => const SizedBox.shrink(),
-  };
+  final resolvedOptions = spec?.resolveOptions(options) ?? options;
+  final buildContext = KitWidgetBuildContext(
+    id: id,
+    size: size,
+    cell: cell,
+    options: resolvedOptions,
+    onOptionsChanged: onOptionsChanged,
+    onClosePanel: onClosePanel,
+    services: services,
+    widgetStyle: widgetStyle,
+  );
+
+  return KitWidgetView(
+    id: id,
+    widget: buildContext,
+    fallback: (_) {
+      if (spec?.custom != null) {
+        return _CustomWidgetCard(
+          def: spec!.custom!,
+          size: size,
+          onClosePanel: onClosePanel,
+        );
+      }
+      return switch (id) {
+        'calendar' => CalendarWidget(size: size, options: resolvedOptions),
+        'date' => CalendarWidget(
+          size: KitWidgetSize.small,
+          options: resolvedOptions,
+        ),
+        'worldclock' => WorldClockCard(
+          size: size,
+          glass: widgetStyle == KitWidgetStyle.glass,
+          options: resolvedOptions,
+          onOptionsChanged: onOptionsChanged,
+        ),
+        'weather' => WeatherWidget(
+          size: size,
+          glass: widgetStyle == KitWidgetStyle.glass,
+          options: resolvedOptions,
+          onOptionsChanged: onOptionsChanged,
+        ),
+        'clock' => _ClockWidget(
+          size: size,
+          rawOptions: options,
+          options: resolvedOptions,
+          onOptionsChanged: onOptionsChanged,
+        ),
+        'battery' => _BatteryWidget(services: services, size: size),
+        'cpu' => _SystemWidget(
+          services: services,
+          size: size,
+          options: resolvedOptions,
+        ),
+        'storage' => StorageWidgetCard(size: size, options: resolvedOptions),
+        'network' => NetworkWidgetCard(size: size, options: resolvedOptions),
+        'media' => _MediaWidget(
+          services: services,
+          art: size == KitWidgetSize.large ? cell * 0.72 : cell - 28,
+          size: size,
+        ),
+        'audio' => AudioMixerWidgetCard(
+          services: services,
+          size: size,
+          options: resolvedOptions,
+        ),
+        'timer' => _TimerWidget(size: size, options: resolvedOptions),
+        'pomodoro' => PomodoroWidgetCard(
+          size: size,
+          options: resolvedOptions,
+          onOptionsChanged: onOptionsChanged,
+        ),
+        'reminders' => _RemindersWidget(size: size),
+        'notes' => NotesScratchpadWidgetCard(
+          size: size,
+          options: resolvedOptions,
+          onOptionsChanged: onOptionsChanged,
+        ),
+        'quickactions' => _QuickActionsWidget(
+          size: size,
+          onClosePanel: onClosePanel,
+        ),
+        'shortcuts' => _ShortcutsWidgetWrapper(
+          size: size,
+          options: resolvedOptions,
+        ),
+        'wallpaper' => WallpaperQuickWidgetCard(
+          size: size,
+          options: resolvedOptions,
+          onOptionsChanged: onOptionsChanged,
+          onClosePanel: onClosePanel,
+        ),
+        'launcher' => LauncherShortcutsWidgetCard(
+          services: services,
+          size: size,
+          options: resolvedOptions,
+          onOptionsChanged: onOptionsChanged,
+          onClosePanel: onClosePanel,
+        ),
+        'calculator' => CalculatorWidgetCard(
+          size: size,
+          options: resolvedOptions,
+          onOptionsChanged: onOptionsChanged,
+        ),
+        'colorpicker' => ColorPickerWidgetCard(
+          size: size,
+          options: resolvedOptions,
+          onOptionsChanged: onOptionsChanged,
+        ),
+        'updates' => UpdatesWidgetCard(size: size, options: resolvedOptions),
+        'processes' => ProcessesWidgetCard(
+          size: size,
+          options: resolvedOptions,
+        ),
+        'sysinfo' => SystemInfoWidgetCard(
+          size: size,
+          services: services,
+          options: resolvedOptions,
+        ),
+        'stopwatch' => StopwatchWidgetCard(
+          size: size,
+          options: resolvedOptions,
+        ),
+        'wifi' => WifiQuickWidgetCard(
+          services: services,
+          size: size,
+          options: resolvedOptions,
+        ),
+        'bluetooth' => BluetoothQuickWidgetCard(
+          services: services,
+          size: size,
+          options: resolvedOptions,
+        ),
+        'todo' => TodoWidgetCard(
+          size: size,
+          options: resolvedOptions,
+          onOptionsChanged: onOptionsChanged,
+        ),
+        'countdown' => CountdownWidgetCard(
+          size: size,
+          options: resolvedOptions,
+          onOptionsChanged: onOptionsChanged,
+        ),
+        'vpn' => VpnStatusWidgetCard(
+          size: size,
+          options: resolvedOptions,
+        ),
+        'tally' => TallyWidgetCard(
+          size: size,
+          options: resolvedOptions,
+          onOptionsChanged: onOptionsChanged,
+        ),
+        'batteries' => DeviceBatteriesWidgetCard(
+          services: services,
+          size: size,
+          options: resolvedOptions,
+        ),
+        _ => const SizedBox.shrink(),
+      };
+    },
+  );
 }
 
-// ── Clock Widget (S / M / L + Analog/Digital toggle) ──
-
-class _ClockWidget extends StatefulWidget {
-  const _ClockWidget({required this.size});
+class _ShortcutsWidgetWrapper extends ConsumerWidget {
+  const _ShortcutsWidgetWrapper({required this.size, required this.options});
 
   final KitWidgetSize size;
+  final Map<String, Object?> options;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ShortcutsWidgetCard(
+    size: size,
+    options: options,
+    onOpenPopover: () => showKitDialog(
+      ref: ref,
+      width: 340,
+      keyName: 'denial_topbar.shortcuts_popover',
+      debugLabel: 'Shortcuts cheat-sheet',
+      builder: (_, close) => ShortcutsPopover(onBack: close),
+    ),
+  );
+}
+
+// ── Clock Widget (S / M / L + Analog/Digital + 24h/Seconds options) ──
+
+class _ClockWidget extends StatefulWidget {
+  const _ClockWidget({
+    required this.size,
+    this.rawOptions = const <String, Object?>{},
+    this.options = const <String, Object?>{},
+    this.onOptionsChanged,
+  });
+
+  final KitWidgetSize size;
+  final Map<String, Object?> rawOptions;
+  final Map<String, Object?> options;
+  final ValueChanged<Map<String, Object?>>? onOptionsChanged;
 
   @override
   State<_ClockWidget> createState() => _ClockWidgetState();
@@ -202,13 +438,36 @@ class _ClockWidgetState extends State<_ClockWidget> {
 
   String _two(int v) => v.toString().padLeft(2, '0');
 
+  String _hourText(DateTime now, {required bool format24h}) {
+    if (format24h) return _two(now.hour);
+    final h = ((now.hour + 11) % 12) + 1;
+    return '$h';
+  }
+
+  void _toggleDigital(bool next) {
+    setWidgetClockDigital(next);
+    widget.onOptionsChanged?.call(<String, Object?>{
+      ...widget.options,
+      'digital': next,
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final now = DateTime.now();
+    final format24h = widget.options['format24h'] != false;
+    final showSeconds = widget.options['showSeconds'] == true;
+    final hasExplicitDigital = widget.rawOptions['digital'] is bool;
     return ValueListenableBuilder<bool>(
       valueListenable: widgetClockDigital,
-      builder: (context, digital, _) {
+      builder: (context, storedDigital, _) {
+        final digital = hasExplicitDigital
+            ? widget.rawOptions['digital'] == true
+            : storedDigital;
+        final hmText = '${_hourText(now, format24h: format24h)}:${_two(now.minute)}';
+        final amPm = format24h ? '' : (now.hour >= 12 ? ' PM' : ' AM');
+        final hmsText = '$hmText:${_two(now.second)}$amPm';
         final face = RepaintBoundary(
           child: CustomPaint(
             painter: _ClockPainter(
@@ -222,7 +481,7 @@ class _ClockWidgetState extends State<_ClockWidget> {
         if (widget.size == KitWidgetSize.small) {
           if (digital) {
             return GestureDetector(
-              onDoubleTap: () => setWidgetClockDigital(false),
+              onDoubleTap: () => _toggleDigital(false),
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(
@@ -240,7 +499,7 @@ class _ClockWidgetState extends State<_ClockWidget> {
                     const Spacer(),
                     _Fit(
                       child: Text(
-                        '${_two(now.hour)}:${_two(now.minute)}',
+                        hmText,
                         style: BarType.display.copyWith(
                           fontSize: 40,
                           height: 1.05,
@@ -254,7 +513,7 @@ class _ClockWidgetState extends State<_ClockWidget> {
                       ),
                     ),
                     Text(
-                      ':${_two(now.second)} · ${now.timeZoneName}',
+                      ':${_two(now.second)}$amPm · ${now.timeZoneName}',
                       style: BarType.caption.copyWith(
                         fontSize: 11,
                         color: theme.colors.textSecondary,
@@ -269,7 +528,7 @@ class _ClockWidgetState extends State<_ClockWidget> {
             );
           }
           return GestureDetector(
-            onDoubleTap: () => setWidgetClockDigital(true),
+            onDoubleTap: () => _toggleDigital(true),
             child: Padding(padding: const EdgeInsets.all(12), child: face),
           );
         }
@@ -285,7 +544,7 @@ class _ClockWidgetState extends State<_ClockWidget> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  '${_two(now.hour)}:${_two(now.minute)}:${_two(now.second)}',
+                  showSeconds || format24h ? hmsText : '$hmText$amPm',
                   style: BarType.display.copyWith(
                     fontSize: 32,
                     fontWeight: FontWeight.w300,
@@ -337,7 +596,7 @@ class _ClockWidgetState extends State<_ClockWidget> {
                     ),
                     _Fit(
                       child: Text(
-                        '${_two(now.hour)}:${_two(now.minute)}',
+                        showSeconds ? hmsText : '$hmText$amPm',
                         style: BarType.display.copyWith(
                           fontSize: 40,
                           height: 1.15,
@@ -950,11 +1209,22 @@ class _SysStats {
 
   static _SysStats cached = const _SysStats();
   static DateTime _lastRead = DateTime.fromMillisecondsSinceEpoch(0);
+  static Future<_SysStats>? _inFlight;
 
-  static Future<_SysStats> read() async {
+  static Future<_SysStats> read() {
     final now = DateTime.now();
-    if (now.difference(_lastRead).inMilliseconds < 2500) return cached;
-    _lastRead = now;
+    if (_inFlight != null) return _inFlight!;
+    if (now.difference(_lastRead).inMilliseconds < 2500) {
+      return Future<_SysStats>.value(cached);
+    }
+    final job = _readNow(now);
+    _inFlight = job;
+    return job.whenComplete(() {
+      if (identical(_inFlight, job)) _inFlight = null;
+    });
+  }
+
+  static Future<_SysStats> _readNow(DateTime now) async {
     double memRatio = 0;
     String memText = '--';
     String loadText = '--';
@@ -981,6 +1251,7 @@ class _SysStats {
       final parts = raw.split(' ');
       if (parts.length >= 2) loadText = '${parts[0]} · ${parts[1]}';
     } catch (_) {}
+    _lastRead = now;
     return cached = _SysStats(
       memRatio: memRatio,
       memText: memText,
@@ -990,10 +1261,15 @@ class _SysStats {
 }
 
 class _SystemWidget extends ConsumerStatefulWidget {
-  const _SystemWidget({required this.services, required this.size});
+  const _SystemWidget({
+    required this.services,
+    required this.size,
+    this.options = const <String, Object?>{},
+  });
 
   final ShellServices services;
   final KitWidgetSize size;
+  final Map<String, Object?> options;
 
   @override
   ConsumerState<_SystemWidget> createState() => _SystemWidgetState();
@@ -1003,11 +1279,46 @@ class _SystemWidgetState extends ConsumerState<_SystemWidget> {
   _SysStats _stats = _SysStats.cached;
   Timer? _tick;
 
+  int get _pollMs {
+    final raw = widget.options['pollMs'];
+    return raw is num && raw.isFinite ? raw.round().clamp(500, 10000) : 2000;
+  }
+
   @override
   void initState() {
     super.initState();
     _poll();
-    _tick = Timer.periodic(const Duration(seconds: 3), (_) => _poll());
+    _syncPoll();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref
+            .read(systemTelemetryProvider.notifier)
+            .setPollInterval(Duration(milliseconds: _pollMs));
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _SystemWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.options['pollMs'] != widget.options['pollMs']) {
+      _syncPoll();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref
+              .read(systemTelemetryProvider.notifier)
+              .setPollInterval(Duration(milliseconds: _pollMs));
+        }
+      });
+    }
+  }
+
+  void _syncPoll() {
+    _tick?.cancel();
+    _tick = Timer.periodic(
+      Duration(milliseconds: math.max(1000, _pollMs)),
+      (_) => _poll(),
+    );
   }
 
   @override
@@ -1026,46 +1337,93 @@ class _SystemWidgetState extends ConsumerState<_SystemWidget> {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final cpu = ref.watch(widget.services.cpu);
-    final load = cpu.current;
-    final temperature = cpu.temperatureC;
+    final gpus = ref.watch(widget.services.gpus);
+    final telemetry = ref.watch(systemTelemetryProvider);
+    final load = cpu.current ?? telemetry.cpuUsage;
+    final temperature = cpu.temperatureC ?? telemetry.temperatureC;
+    final cpuHistory = cpu.history.length > 1
+        ? cpu.history
+        : telemetry.cpuHistory;
+    final gpu = gpus.firstOrNull;
+    final gpuLoad = gpu?.series.current;
+    final gpuTemp = gpu?.series.temperatureC;
+    final mem = telemetry.memory;
+    final memRatio = mem.ramTotalBytes > 0 ? mem.ramUsageRatio : _stats.memRatio;
+    final memText = mem.ramTotalBytes > 0
+        ? '${mem.ramUsedGiB.toStringAsFixed(1)}/${mem.ramTotalGiB.toStringAsFixed(0)}G'
+        : _stats.memText;
+    final swapText = mem.hasSwap
+        ? '${mem.swapUsedGiB.toStringAsFixed(1)}/${mem.swapTotalGiB.toStringAsFixed(1)}G'
+        : null;
+    final hasNetSpark =
+        telemetry.totalRxHistory.length > 1 ||
+        telemetry.totalTxHistory.length > 1;
     final accent = style.accent(theme);
     final colour = (load ?? 0) > 0.8 ? macRed : accent;
 
     if (widget.size == KitWidgetSize.small) {
+      final cap = gpuLoad != null
+          ? 'GPU ${(gpuLoad * 100).round()}%${gpuTemp != null ? ' · ${gpuTemp.round()}°' : ''}'
+          : (temperature == null
+                ? context.tr('Processor')
+                : '${temperature.round()}°C');
       return _Gauge(
         level: load ?? 0,
         colour: colour,
         icon: BarIcons.cpu,
         value: load == null ? '--' : '${(load * 100).round()}%',
-        caption: temperature == null
-            ? context.tr('Processor')
-            : '${temperature.round()}°C',
+        caption: cap,
       );
     }
 
     if (widget.size == KitWidgetSize.large) {
-      Widget quad(String label, String val, double? pct, Color c) => Container(
-        padding: const EdgeInsets.all(10),
+      Widget quad(
+        String label,
+        String val,
+        double? pct,
+        Color c, {
+        String? sub,
+      }) => Container(
+        padding: const EdgeInsets.all(9),
         decoration: BoxDecoration(
           color: theme.colors.textPrimary.withValues(alpha: 0.06),
-          borderRadius: BorderRadius.circular(style.corner(14)),
+          borderRadius: BorderRadius.circular(style.corner(13)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(
-              label,
-              style: BarType.caption.copyWith(
-                fontSize: 11,
-                color: theme.colors.textSecondary,
-              ),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: BarType.caption.copyWith(
+                      fontSize: 10.5,
+                      color: theme.colors.textSecondary,
+                    ),
+                  ),
+                ),
+                if (sub != null)
+                  Text(
+                    sub,
+                    style: BarType.caption.copyWith(
+                      fontSize: 10,
+                      color: theme.colors.textTertiary,
+                      fontFeatures: const <FontFeature>[
+                        FontFeature.tabularFigures(),
+                      ],
+                    ),
+                  ),
+              ],
             ),
             const Spacer(),
             _Fit(
               child: Text(
                 val,
                 style: BarType.title.copyWith(
-                  fontSize: 20,
+                  fontSize: 18,
                   fontWeight: FontWeight.w600,
                   color: theme.colors.textPrimary,
                   fontFeatures: const <FontFeature>[
@@ -1075,7 +1433,7 @@ class _SystemWidgetState extends ConsumerState<_SystemWidget> {
               ),
             ),
             if (pct != null) ...<Widget>[
-              const SizedBox(height: 6),
+              const SizedBox(height: 5),
               ClipRRect(
                 borderRadius: BorderRadius.circular(3),
                 child: SizedBox(
@@ -1110,17 +1468,31 @@ class _SystemWidgetState extends ConsumerState<_SystemWidget> {
               children: <Widget>[
                 BarGlyph(BarIcons.cpu, size: 15, color: accent),
                 const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    context.tr('System Monitor'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: BarType.title.copyWith(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: theme.colors.textPrimary,
+                    ),
+                  ),
+                ),
                 Text(
-                  context.tr('System Monitor'),
-                  style: BarType.title.copyWith(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: theme.colors.textPrimary,
+                  _stats.loadText,
+                  style: BarType.caption.copyWith(
+                    fontSize: 10.5,
+                    color: theme.colors.textTertiary,
+                    fontFeatures: const <FontFeature>[
+                      FontFeature.tabularFigures(),
+                    ],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Expanded(
               child: Row(
                 children: <Widget>[
@@ -1130,15 +1502,19 @@ class _SystemWidgetState extends ConsumerState<_SystemWidget> {
                       load == null ? '--' : '${(load * 100).round()}%',
                       load ?? 0,
                       colour,
+                      sub: temperature == null
+                          ? null
+                          : '${temperature.round()}°C',
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: quad(
                       context.tr('Memory'),
-                      _stats.memText,
-                      _stats.memRatio,
+                      memText,
+                      memRatio,
                       macPurple,
+                      sub: swapText != null ? 'SW $swapText' : null,
                     ),
                   ),
                 ],
@@ -1149,32 +1525,95 @@ class _SystemWidgetState extends ConsumerState<_SystemWidget> {
               child: Row(
                 children: <Widget>[
                   Expanded(
-                    child: quad(
-                      context.tr('Temperature'),
-                      temperature == null ? '--' : '${temperature.round()}°C',
-                      temperature == null ? null : (temperature / 100).clamp(0, 1),
-                      (temperature ?? 0) > 75 ? macRed : macOrange,
-                    ),
+                    child: gpu != null
+                        ? quad(
+                            'GPU · ${gpu.label}',
+                            gpuLoad == null
+                                ? '--'
+                                : '${(gpuLoad * 100).round()}%',
+                            gpuLoad ?? 0,
+                            (gpuLoad ?? 0) > 0.85 ? macRed : macOrange,
+                            sub: gpuTemp == null ? null : '${gpuTemp.round()}°C',
+                          )
+                        : quad(
+                            context.tr('Temperature'),
+                            temperature == null
+                                ? '--'
+                                : '${temperature.round()}°C',
+                            temperature == null
+                                ? null
+                                : (temperature / 100).clamp(0, 1),
+                            (temperature ?? 0) > 75 ? macRed : macOrange,
+                          ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: quad(
-                      context.tr('Load'),
-                      _stats.loadText,
-                      null,
-                      macGreen,
-                    ),
+                    child: mem.hasSwap
+                        ? quad(
+                            context.tr('Swap'),
+                            swapText!,
+                            mem.swapUsageRatio,
+                            macBlue,
+                            sub: '${(mem.swapUsageRatio * 100).round()}%',
+                          )
+                        : quad(
+                            context.tr('Network'),
+                            '↓ ${SystemTelemetryParsers.formatRate(telemetry.totalRxBytesPerSec)}',
+                            null,
+                            macGreen,
+                            sub:
+                                '↑ ${SystemTelemetryParsers.formatRate(telemetry.totalTxBytesPerSec)}',
+                          ),
                   ),
                 ],
               ),
             ),
-            if (cpu.history.length > 1) ...<Widget>[
-              const SizedBox(height: 10),
+            if (cpuHistory.length > 1 || hasNetSpark) ...<Widget>[
+              const SizedBox(height: 8),
+              Row(
+                children: <Widget>[
+                  Text(
+                    '↓ ${SystemTelemetryParsers.formatRate(telemetry.totalRxBytesPerSec)}  ↑ ${SystemTelemetryParsers.formatRate(telemetry.totalTxBytesPerSec)}',
+                    style: BarType.caption.copyWith(
+                      fontSize: 10,
+                      color: theme.colors.textSecondary,
+                      fontFeatures: const <FontFeature>[
+                        FontFeature.tabularFigures(),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 3),
               SizedBox(
-                height: 36,
-                child: CustomPaint(
-                  painter: _SparkPainter(samples: cpu.history, colour: colour),
-                  child: const SizedBox.expand(),
+                height: 28,
+                child: Row(
+                  children: <Widget>[
+                    if (cpuHistory.length > 1)
+                      Expanded(
+                        child: CustomPaint(
+                          painter: _SparkPainter(
+                            samples: cpuHistory,
+                            colour: colour,
+                          ),
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                    if (cpuHistory.length > 1 && hasNetSpark)
+                      const SizedBox(width: 8),
+                    if (hasNetSpark)
+                      Expanded(
+                        child: CustomPaint(
+                          painter: _DualNetSparkPainter(
+                            rxSamples: telemetry.totalRxHistory,
+                            txSamples: telemetry.totalTxHistory,
+                            rxColour: macGreen,
+                            txColour: macBlue,
+                          ),
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ],
@@ -1187,14 +1626,26 @@ class _SystemWidgetState extends ConsumerState<_SystemWidget> {
     return _Gauge(
       wide: true,
       lines: <String>[
-        '${context.tr('Memory')}: ${_stats.memText}',
+        '${context.tr('Memory')}: $memText${swapText != null ? ' · SW $swapText' : ''}',
+        if (gpu != null)
+          'GPU ${gpu.label}: ${gpuLoad == null ? '--' : '${(gpuLoad * 100).round()}%'}${gpuTemp != null ? ' · ${gpuTemp.round()}°C' : ''}',
       ],
-      extra: cpu.history.length > 1
+      extra: hasNetSpark
           ? CustomPaint(
-              painter: _SparkPainter(samples: cpu.history, colour: colour),
+              painter: _DualNetSparkPainter(
+                rxSamples: telemetry.totalRxHistory,
+                txSamples: telemetry.totalTxHistory,
+                rxColour: macGreen,
+                txColour: macBlue,
+              ),
               child: const SizedBox.expand(),
             )
-          : null,
+          : (cpuHistory.length > 1
+                ? CustomPaint(
+                    painter: _SparkPainter(samples: cpuHistory, colour: colour),
+                    child: const SizedBox.expand(),
+                  )
+                : null),
       level: load ?? 0,
       colour: colour,
       icon: BarIcons.cpu,
@@ -1483,9 +1934,13 @@ class _MediaWidget extends ConsumerWidget {
 // ── Timer Widget (S / M — synced with Dynamic Island islandTimer) ──
 
 class _TimerWidget extends StatefulWidget {
-  const _TimerWidget({required this.size});
+  const _TimerWidget({
+    required this.size,
+    this.options = const <String, Object?>{},
+  });
 
   final KitWidgetSize size;
+  final Map<String, Object?> options;
 
   @override
   State<_TimerWidget> createState() => _TimerWidgetState();
@@ -1493,6 +1948,30 @@ class _TimerWidget extends StatefulWidget {
 
 class _TimerWidgetState extends State<_TimerWidget> {
   Timer? _tick;
+
+  int get _defaultMinutes {
+    final raw = widget.options['defaultMinutes'];
+    return raw is num && raw.isFinite ? raw.round().clamp(1, 180) : 5;
+  }
+
+  List<int> get _presets {
+    final raw = widget.options['presets'];
+    final parsed = <int>[];
+    if (raw is List) {
+      for (final item in raw) {
+        if (item is num && item.isFinite && item > 0) {
+          parsed.add(item.round().clamp(1, 180));
+        }
+      }
+    } else if (raw is String && raw.trim().isNotEmpty) {
+      for (final part in raw.split(',')) {
+        final v = int.tryParse(part.trim());
+        if (v != null && v > 0) parsed.add(v.clamp(1, 180));
+      }
+    }
+    if (parsed.isEmpty) return const <int>[1, 5, 10, 15];
+    return parsed.take(4).toList(growable: false);
+  }
 
   void _syncTimer() {
     final running = islandTimer.active && !islandTimer.paused;
@@ -1537,22 +2016,24 @@ class _TimerWidgetState extends State<_TimerWidget> {
     final progress = active && total > 0
         ? (rem.inSeconds / total).clamp(0.0, 1.0)
         : 0.0;
+    final defMins = _defaultMinutes;
+    final presets = _presets;
 
     if (widget.size == KitWidgetSize.small) {
       return Pressable(
         onTap: () => active
             ? islandTimer.toggle(now)
-            : islandTimer.start(const Duration(minutes: 5), now),
+            : islandTimer.start(Duration(minutes: defMins), now),
         scale: Pressable.large,
         wash: true,
         child: _Gauge(
           level: progress,
           colour: macOrange,
           icon: active && !paused ? BarIcons.pauseFill : BarIcons.timer,
-          value: active ? clockSpan(rem) : '5:00',
-          caption: context.tr(
-            active ? (paused ? 'Paused' : 'Running') : 'Tap for 5m',
-          ),
+          value: active ? clockSpan(rem) : '$defMins:00',
+          caption: active
+              ? context.tr(paused ? 'Paused' : 'Running')
+              : context.tr('Tap for {}m', defMins),
         ),
       );
     }
@@ -1628,12 +2109,12 @@ class _TimerWidgetState extends State<_TimerWidget> {
           const SizedBox(height: 10),
           Row(
             children: <Widget>[
-              for (final mins in const <int>[1, 5, 10, 15]) ...<Widget>[
-                if (mins != 1) const SizedBox(width: 6),
+              for (var i = 0; i < presets.length; i++) ...<Widget>[
+                if (i > 0) const SizedBox(width: 6),
                 Expanded(
                   child: pill(
-                    context.tr('{}m', mins),
-                    () => islandTimer.start(Duration(minutes: mins), now),
+                    context.tr('{}m', presets[i]),
+                    () => islandTimer.start(Duration(minutes: presets[i]), now),
                   ),
                 ),
               ],
@@ -1972,7 +2453,13 @@ class _QuickActionsWidget extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
+    final accent = style.accent(theme);
     final dark = ref.watch(shellSettingsProvider.select(kitSystemIsDark));
+    final customActionsRaw = ref.watch(
+      barSettingsProvider.select(
+        (s) => s.value?.quickActionsCustom ?? const <Map<String, Object?>>[],
+      ),
+    );
 
     Widget btn(
       IconData icon,
@@ -2019,10 +2506,36 @@ class _QuickActionsWidget extends ConsumerWidget {
       ),
     );
 
+    final customButtons = <Widget>[];
+    for (final raw in customActionsRaw) {
+      final rawLabel = raw['label'];
+      final rawCmd = raw['command'];
+      if (rawLabel is! String || rawCmd is! String) continue;
+      final label = rawLabel.trim();
+      final cmd = rawCmd.trim();
+      if (label.isEmpty || cmd.isEmpty) continue;
+      final iconName = raw['iconName'];
+      customButtons.add(
+        btn(
+          barIconForName(
+            iconName is String ? iconName : null,
+            fallback: BarIcons.boltFill,
+          ),
+          label,
+          false,
+          accent,
+          () {
+            onClosePanel?.call();
+            spawnDetachedFireAndForget('sh', <String>['-c', cmd]);
+          },
+        ),
+      );
+    }
+
     return ValueListenableBuilder<bool>(
       valueListenable: NightLight.enabled,
       builder: (context, night, _) {
-        final actions = <Widget>[
+        final defaults = <Widget>[
           btn(
             BarIcons.circleHalf,
             context.tr('Dark Mode'),
@@ -2059,38 +2572,51 @@ class _QuickActionsWidget extends ConsumerWidget {
           ),
         ];
 
+        final actions = customButtons.isEmpty
+            ? defaults
+            : <Widget>[
+                ...customButtons,
+                if (customButtons.length < 4)
+                  ...defaults.take(4 - customButtons.length),
+              ];
+
+        Widget buildRow(List<Widget> rowItems, double gap) => Row(
+          children: <Widget>[
+            for (var i = 0; i < rowItems.length; i++) ...<Widget>[
+              if (i > 0) SizedBox(width: gap),
+              Expanded(child: rowItems[i]),
+            ],
+          ],
+        );
+
+        final slots = actions.take(8).toList(growable: false);
         return Padding(
           padding: const EdgeInsets.all(10),
           child: size == KitWidgetSize.small
               ? Column(
                   children: <Widget>[
+                    Expanded(child: buildRow(slots.sublist(0, 2), 6)),
+                    const SizedBox(height: 6),
+                    Expanded(child: buildRow(slots.sublist(2, 4), 6)),
+                  ],
+                )
+              : slots.length <= 4
+              ? buildRow(slots, 8)
+              : Column(
+                  children: <Widget>[
                     Expanded(
-                      child: Row(
-                        children: <Widget>[
-                          Expanded(child: actions[0]),
-                          const SizedBox(width: 6),
-                          Expanded(child: actions[1]),
-                        ],
+                      child: buildRow(
+                        slots.sublist(0, (slots.length + 1) ~/ 2),
+                        8,
                       ),
                     ),
                     const SizedBox(height: 6),
                     Expanded(
-                      child: Row(
-                        children: <Widget>[
-                          Expanded(child: actions[2]),
-                          const SizedBox(width: 6),
-                          Expanded(child: actions[3]),
-                        ],
+                      child: buildRow(
+                        slots.sublist((slots.length + 1) ~/ 2),
+                        8,
                       ),
                     ),
-                  ],
-                )
-              : Row(
-                  children: <Widget>[
-                    for (var i = 0; i < actions.length; i++) ...<Widget>[
-                      if (i > 0) const SizedBox(width: 8),
-                      Expanded(child: actions[i]),
-                    ],
                   ],
                 ),
         );
@@ -2143,12 +2669,16 @@ class _CustomWidgetCardState extends State<_CustomWidgetCard> {
         oldWidget.def.refreshSeconds != widget.def.refreshSeconds) {
       _tick?.cancel();
       _tick = null;
+      _runGen++;
+      _running = false;
       _killRunning();
       _output = _outputCache[widget.def.id] ?? '';
       _failed = false;
       _startIfCommand();
     }
   }
+
+  int _runGen = 0;
 
   void _startIfCommand() {
     if (widget.def.kind == KitCustomWidgetKind.command &&
@@ -2196,6 +2726,7 @@ class _CustomWidgetCardState extends State<_CustomWidgetCard> {
   Future<void> _runCommand() async {
     if (widget.def.command.isEmpty || _running) return;
     _running = true;
+    final gen = _runGen;
     final id = widget.def.id;
     try {
       final res = await runDetached(
@@ -2203,8 +2734,17 @@ class _CustomWidgetCardState extends State<_CustomWidgetCard> {
         <String>['-c', widget.def.command],
         timeout: _commandTimeout,
         maxOutputBytes: _commandMaxBytes,
-        onStart: (pid) => _runningPid = pid,
+        onStart: (pid) {
+          if (gen == _runGen) {
+            _runningPid = pid;
+          } else {
+            try {
+              Process.killPid(pid, ProcessSignal.sigterm);
+            } catch (_) {}
+          }
+        },
       );
+      if (gen != _runGen) return;
       _runningPid = null;
       if (!mounted || widget.def.id != id) return;
       if (res.exitCode == 124) {
@@ -2228,19 +2768,29 @@ class _CustomWidgetCardState extends State<_CustomWidgetCard> {
             : (ok ? '' : 'exit ${res.exitCode}');
       });
     } catch (_) {
-      _runningPid = null;
+      if (gen == _runGen) _runningPid = null;
     } finally {
-      _running = false;
+      if (gen == _runGen) _running = false;
     }
   }
+
+  static final RegExp _numPattern = RegExp(r'-?\d+(?:\.\d+)?');
 
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
-    final accent = style.accent(theme);
+    final accent = widget.def.accentRgb != null
+        ? Color(0xff000000 | widget.def.accentRgb!)
+        : style.accent(theme);
     final def = widget.def;
-    final bodyText = switch (def.kind) {
+    final fallbackIcon = switch (def.kind) {
+      KitCustomWidgetKind.shortcut => BarIcons.playFill,
+      KitCustomWidgetKind.command => BarIcons.cpu,
+      KitCustomWidgetKind.note => BarIcons.doc,
+    };
+    final icon = barIconForName(def.iconName, fallback: fallbackIcon);
+    final rawText = switch (def.kind) {
       KitCustomWidgetKind.command =>
         _output.isEmpty ? context.tr('Tap to run') : _output,
       KitCustomWidgetKind.shortcut =>
@@ -2248,59 +2798,229 @@ class _CustomWidgetCardState extends State<_CustomWidgetCard> {
       KitCustomWidgetKind.note =>
         def.noteText.isNotEmpty ? def.noteText : context.tr('Empty note'),
     };
+    final unitSuffix = def.unit.isNotEmpty
+        ? (def.unit.startsWith('%') || def.unit.startsWith('°')
+              ? def.unit
+              : ' ${def.unit}')
+        : '';
+    final numMatch = _output.isEmpty ? null : _numPattern.firstMatch(_output);
+    final parsedNum = numMatch == null ? null : double.tryParse(numMatch.group(0)!);
+    final maxVal = (def.maxValue != null && def.maxValue! > 0)
+        ? def.maxValue!
+        : 100.0;
+    final ratio = parsedNum == null
+        ? 0.0
+        : (parsedNum / maxVal).clamp(0.0, 1.0);
+    final formattedValue = parsedNum != null
+        ? '${parsedNum == parsedNum.roundToDouble() ? parsedNum.toInt() : parsedNum.toStringAsFixed(1)}$unitSuffix'
+        : (_output.isEmpty
+              ? '--'
+              : (def.unit.isNotEmpty && !_output.endsWith(def.unit)
+                    ? '$_output$unitSuffix'
+                    : _output));
+
+    Widget header() => Row(
+      children: <Widget>[
+        BarGlyph(icon, size: 14, color: accent),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            def.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: BarType.title.copyWith(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: theme.colors.textPrimary,
+            ),
+          ),
+        ),
+      ],
+    );
+
+    Widget content;
+    switch (def.format) {
+      case KitCustomWidgetFormat.gauge:
+        content = _Gauge(
+          wide: widget.size != KitWidgetSize.small,
+          level: ratio,
+          colour: _failed ? macRed : accent,
+          icon: icon,
+          value: formattedValue,
+          caption: def.showHeader
+              ? def.title
+              : (def.subtitle.isNotEmpty ? def.subtitle : def.title),
+          lines: widget.size != KitWidgetSize.small && def.subtitle.isNotEmpty
+              ? <String>[def.subtitle]
+              : const <String>[],
+        );
+      case KitCustomWidgetFormat.badge:
+        content = Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (def.showHeader) header(),
+              const Spacer(),
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: (_failed ? macRed : accent).withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(style.pill(32)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      if (!def.showHeader) ...<Widget>[
+                        BarGlyph(
+                          icon,
+                          size: 16,
+                          color: _failed ? macRed : accent,
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      Flexible(
+                        child: Text(
+                          formattedValue,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: BarType.display.copyWith(
+                            fontSize: widget.size == KitWidgetSize.small
+                                ? 20
+                                : 26,
+                            fontWeight: FontWeight.w700,
+                            color: _failed ? macRed : accent,
+                            fontFeatures: const <FontFeature>[
+                              FontFeature.tabularFigures(),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const Spacer(),
+              if (def.subtitle.isNotEmpty || !def.showHeader)
+                Text(
+                  def.subtitle.isNotEmpty ? def.subtitle : def.title,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: BarType.caption.copyWith(
+                    fontSize: 11.5,
+                    color: theme.colors.textSecondary,
+                  ),
+                ),
+            ],
+          ),
+        );
+      case KitCustomWidgetFormat.progress:
+        content = Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (def.showHeader) ...<Widget>[
+                header(),
+                const Spacer(),
+              ] else
+                const Spacer(),
+              _Fit(
+                child: Text(
+                  formattedValue,
+                  style: BarType.display.copyWith(
+                    fontSize: widget.size == KitWidgetSize.small ? 26 : 32,
+                    fontWeight: FontWeight.w600,
+                    color: _failed ? macRed : theme.colors.textPrimary,
+                    fontFeatures: const <FontFeature>[
+                      FontFeature.tabularFigures(),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: SizedBox(
+                  height: 6,
+                  child: Stack(
+                    children: <Widget>[
+                      ColoredBox(
+                        color: theme.colors.textPrimary.withValues(alpha: 0.12),
+                        child: const SizedBox.expand(),
+                      ),
+                      FractionallySizedBox(
+                        widthFactor: ratio,
+                        child: ColoredBox(
+                          color: _failed ? macRed : accent,
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (def.subtitle.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 4),
+                Text(
+                  def.subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: BarType.caption.copyWith(
+                    fontSize: 11,
+                    color: theme.colors.textSecondary,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      case KitCustomWidgetFormat.text:
+        final displayBody =
+            def.kind == KitCustomWidgetKind.command &&
+                _output.isNotEmpty &&
+                unitSuffix.isNotEmpty &&
+                !_output.endsWith(def.unit)
+            ? '$_output$unitSuffix'
+            : rawText;
+        content = Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              if (def.showHeader) ...<Widget>[
+                header(),
+                const SizedBox(height: 8),
+              ],
+              Expanded(
+                child: Text(
+                  displayBody,
+                  maxLines: widget.size == KitWidgetSize.large ? 8 : 4,
+                  overflow: TextOverflow.ellipsis,
+                  style: BarType.caption.copyWith(
+                    fontSize: 12.5,
+                    height: 1.35,
+                    color: _failed
+                        ? const Color(0xffff453a)
+                        : theme.colors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+    }
+
     return Pressable(
       onTap: def.kind == KitCustomWidgetKind.note ? null : _onTap,
       scale: Pressable.large,
       wash: def.kind != KitCustomWidgetKind.note,
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                BarGlyph(
-                  def.kind == KitCustomWidgetKind.shortcut
-                      ? BarIcons.playFill
-                      : def.kind == KitCustomWidgetKind.command
-                      ? BarIcons.cpu
-                      : BarIcons.doc,
-                  size: 14,
-                  color: accent,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    def.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: BarType.title.copyWith(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color: theme.colors.textPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: Text(
-                bodyText,
-                maxLines: widget.size == KitWidgetSize.large ? 8 : 4,
-                overflow: TextOverflow.ellipsis,
-                style: BarType.caption.copyWith(
-                  fontSize: 12.5,
-                  height: 1.35,
-                  color: _failed
-                      ? const Color(0xffff453a)
-                      : theme.colors.textSecondary,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+      child: content,
     );
   }
 }
@@ -2309,6 +3029,73 @@ String _span(BuildContext context, Duration span) {
   final hours = span.inHours, minutes = span.inMinutes % 60;
   final short = context.tr('{} min', minutes);
   return hours > 0 ? '${context.tr('{} h', hours)} $short' : short;
+}
+
+class _DualNetSparkPainter extends CustomPainter {
+  const _DualNetSparkPainter({
+    required this.rxSamples,
+    required this.txSamples,
+    required this.rxColour,
+    required this.txColour,
+  });
+
+  final List<double> rxSamples;
+  final List<double> txSamples;
+  final Color rxColour;
+  final Color txColour;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    var peak = 1024.0;
+    for (final v in rxSamples) {
+      if (v > peak) peak = v;
+    }
+    for (final v in txSamples) {
+      if (v > peak) peak = v;
+    }
+    _draw(canvas, size, txSamples, peak, txColour, 0.10);
+    _draw(canvas, size, rxSamples, peak, rxColour, 0.18);
+  }
+
+  void _draw(
+    Canvas canvas,
+    Size size,
+    List<double> samples,
+    double peak,
+    Color colour,
+    double fillAlpha,
+  ) {
+    if (samples.length < 2) return;
+    final step = size.width / math.max(1, samples.length - 1);
+    final line = Path();
+    for (var i = 0; i < samples.length; i++) {
+      final x = step * i;
+      final norm = (samples[i] / peak).clamp(0.0, 1.0);
+      final y = size.height - 1 - norm * (size.height - 2);
+      i == 0 ? line.moveTo(x, y) : line.lineTo(x, y);
+    }
+    final area = Path.from(line)
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas
+      ..drawPath(area, Paint()..color = colour.withValues(alpha: fillAlpha))
+      ..drawPath(
+        line,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..strokeJoin = StrokeJoin.round
+          ..color = colour,
+      );
+  }
+
+  @override
+  bool shouldRepaint(_DualNetSparkPainter old) =>
+      old.rxSamples != rxSamples ||
+      old.txSamples != txSamples ||
+      old.rxColour != rxColour ||
+      old.txColour != txColour;
 }
 
 class _SparkPainter extends CustomPainter {

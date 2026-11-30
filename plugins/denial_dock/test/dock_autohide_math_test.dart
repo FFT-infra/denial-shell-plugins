@@ -108,17 +108,20 @@ void main() {
   _expect(secondBottom.left == 1280 + 760, 'second monitor centred');
   _expect(secondBottom.right == 1280 + 1160, 'second monitor inside output');
 
-  // Overlap depth trims the edge the dock is anchored to, so a window that
-  // merely touches the screen edge is not a conflict.
-  final window = (left: 100.0, top: 700.0, width: 300.0, height: 100.0);
-  final trimmedBottom = overlapDepth(window, position: DockPosition.bottom);
+  // Overlap depth trims the inner (desktop-facing) edge of the dock body so a
+  // window that merely grazes the dock does not trigger auto-hide.
+  final dockBox = (left: 100.0, top: 700.0, width: 300.0, height: 100.0);
+  final trimmedBottom = overlapDepth(dockBox, position: DockPosition.bottom);
   _expect(trimmedBottom.top == 712, 'bottom trims the top edge');
   _expect(trimmedBottom.height == 88, 'bottom keeps the rest');
 
-  final trimmedLeft = overlapDepth(window, position: DockPosition.left);
-  _expect(trimmedLeft.left == 112 && trimmedLeft.width == 288, 'left trims');
-  final trimmedRight = overlapDepth(window, position: DockPosition.right);
-  _expect(trimmedRight.left == 100 && trimmedRight.width == 288, 'right trims');
+  final trimmedTop = overlapDepth(dockBox, position: DockPosition.top);
+  _expect(trimmedTop.top == 700 && trimmedTop.height == 88, 'top trims bottom edge');
+
+  final trimmedLeft = overlapDepth(dockBox, position: DockPosition.left);
+  _expect(trimmedLeft.left == 100 && trimmedLeft.width == 288, 'left trims right edge');
+  final trimmedRight = overlapDepth(dockBox, position: DockPosition.right);
+  _expect(trimmedRight.left == 112 && trimmedRight.width == 288, 'right trims left edge');
 
   // A rectangle thinner than the depth collapses to one pixel instead of
   // producing a negative height.

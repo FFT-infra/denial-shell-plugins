@@ -149,10 +149,16 @@ class KitGlass extends StatelessWidget {
       ShellGlassConfiguration.minimumRefraction,
       ShellGlassConfiguration.maximumRefraction,
     );
+    final dark = theme.brightness == Brightness.dark;
+    final accentTint = kitGlassTint.value;
+    final tintColor = accentTint
+        ? theme.kitAccent
+        : (dark ? const Color(0xff1e1e24) : const Color(0xffffffff));
     final tintBoost = switch (preset) {
-      KitGlassPreset.clear => 0.40,
-      KitGlassPreset.tinted => 1.25,
-      _ => 1.0,
+      KitGlassPreset.clear => accentTint ? 0.35 : 0.14,
+      KitGlassPreset.tinted => accentTint ? 1.15 : 0.55,
+      KitGlassPreset.system => accentTint ? 1.0 : 0.16,
+      KitGlassPreset.custom => accentTint ? 1.0 : 0.16,
     };
     final corner = cornerRadius > 0
         ? Radius.circular(cornerRadius)
@@ -169,7 +175,7 @@ class KitGlass extends StatelessWidget {
       refraction: refraction,
       dispersion: g.dispersion,
       saturation: kitSaturate.value ? 1 + (g.saturation - 1) * s : 1,
-      tint: theme.kitAccent,
+      tint: tintColor,
       tintStrength: (g.tintStrength * s * tintBoost).clamp(
         ShellGlassConfiguration.minimumTintStrength,
         ShellGlassConfiguration.maximumTintStrength,
@@ -215,6 +221,35 @@ class KitGlass extends StatelessWidget {
     };
     return math.max(minOpacity, target);
   }
+
+  /// Applies the canonical [KitSurfaceMode.liquidGlass] fill-alpha cap to
+  /// [base] for the active [kitGlassPreset] so every glass plate (`KitGlass`,
+  /// `NcPlate`, etc.) shares one identical Liquid Glass opacity rule.
+  static Color applyLiquidAlpha(
+    Color base,
+    ShellThemeData theme, {
+    required KitTier tier,
+    double minOpacity = 0,
+  }) {
+    final preset = kitGlassPreset.value;
+    final cap = liquidGlassOpacity(theme, tier: tier, minOpacity: minOpacity);
+    if (preset == KitGlassPreset.custom || preset == KitGlassPreset.tinted) {
+      return base.withValues(alpha: cap);
+    }
+    return base.a > cap ? base.withValues(alpha: cap) : base;
+  }
+
+  /// Whether a surface should clip/paint with continuous-curvature superellipse
+  /// corners rather than circular [RRect] corners.
+  ///
+  /// Vulkan Liquid Glass renders circular RRect lenses natively via
+  /// `ImageFilterConfig.glass`; using circular `ClipRRect` matches the shader
+  /// bevel and avoids Stagecraft `split_draws`.
+  static bool usesContinuousCorners({
+    required bool continuous,
+    required bool filtered,
+    required KitSurfaceMode mode,
+  }) => continuous && !(filtered && mode == KitSurfaceMode.liquidGlass);
 
   /// Shared backdrop resolution used by [KitGlass], `NcPlate`, and
   /// `BarGroundLayer` so all surfaces obey the exact same five-mode material
@@ -324,20 +359,42 @@ class KitGlass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fade = this.fade;
+    if (fade == null) {
+      return _buildGlass(context, 1.0);
+    }
+    return AnimatedBuilder(
+      animation: fade,
+      builder: (context, _) => _buildGlass(context, fade.value.clamp(0.0, 1.0)),
+    );
+  }
+
+  Widget _buildGlass(BuildContext context, double alpha) {
+    if (alpha <= 0.002) {
+      // Keep the subtree mounted and laid out at zero paint/raster cost so
+      // cross-fading faces and initial frames never re-inflate on transition.
+      return Visibility(
+        visible: false,
+        maintainState: true,
+        maintainAnimation: true,
+        maintainSize: true,
+        child: child ?? const SizedBox.expand(),
+      );
+    }
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final material = this.material;
-    final fade = this.fade;
     // Keep foreground controls out of the backdrop filter's intermediate layer
     // (matching Denial SDK's ShellBackdropBlur.separateChild guidance).
     final separate = this.separate ?? true;
+    final fading = alpha < 0.999;
     final resolved = resolveBackdrop(
       context,
       material: material,
       radius: radius,
       tier: tier,
       surfaceMode: surfaceMode,
-      blurScale: blurScale,
+      blurScale: fading ? blurScale * alpha : blurScale,
     );
     final plan = resolved.plan;
     var tone = fill;
@@ -349,13 +406,7 @@ class KitGlass extends StatelessWidget {
     // `theme.glass.opacity` and active Liquid Glass preset (System / Clear /
     // Tinted / Custom) so the Vulkan refractive shader shines through cleanly.
     if (plan.mode == KitSurfaceMode.liquidGlass && blur && minOpacity < 0.85) {
-      final preset = kitGlassPreset.value;
-      final cap = liquidGlassOpacity(theme, tier: tier, minOpacity: minOpacity);
-      if (preset == KitGlassPreset.custom || preset == KitGlassPreset.tinted) {
-        tone = tone.withValues(alpha: cap);
-      } else if (tone.a > cap) {
-        tone = tone.withValues(alpha: cap);
-      }
+      tone = applyLiquidAlpha(tone, theme, tier: tier, minOpacity: minOpacity);
     }
     final filtered =
         blur && plan.blurs && tone.a < 1 && plan.mode != KitSurfaceMode.solid;
@@ -368,6 +419,9 @@ class KitGlass extends StatelessWidget {
         tone.a < material.solid) {
       tone = tone.withValues(alpha: material.solid);
     }
+    if (fading) {
+      tone = tone.withValues(alpha: tone.a * alpha);
+    }
 
     final cast = material.shadow;
     final lift = cast == null || !cast.byLook ? 1.0 : elevation;
@@ -376,44 +430,68 @@ class KitGlass extends StatelessWidget {
     final shadows = <BoxShadow>[
       if (cast != null && shadowTone != null && strength > 0)
         BoxShadow(
-          color: shadowTone.withValues(alpha: shadowTone.a * strength),
+          color: shadowTone.withValues(alpha: shadowTone.a * strength * alpha),
           blurRadius: cast.blur * lift,
           offset: Offset(0, cast.dy * lift),
         ),
     ];
-    // Liquid Glass draws its own refractive specular rim in the Vulkan shader;
-    // suppress duplicate plugin borders unless the user zeroed edgeStrength.
+    // Liquid Glass draws its own refractive specular rim in the Vulkan shader,
+    // while GLES fallback relies on a clean subtle glass outline & highlight rim.
     final suppressRims = filtered && plan.mode == KitSurfaceMode.liquidGlass;
     final pureBlur = filtered && plan.mode == KitSurfaceMode.blur;
     final darkSurface = theme.brightness == Brightness.dark;
-    final outer = suppressRims || pureBlur
-        ? null
-        : _lineOf(material.outer, theme, style);
-    final inner = suppressRims
-        ? (theme.glass.edgeStrength < 0.1
-              ? _lineOf(
-                  KitLine(
-                    KitTone(KitTone.white, darkSurface ? 0.12 : 0.24),
-                    width: 0.75,
-                  ),
-                  theme,
-                  style,
-                )
-              : null)
-        : pureBlur
-        ? _lineOf(
-            const KitLine(KitTone.of(KitRole.hairline), width: 1),
-            theme,
-            style,
-          )
-        : _lineOf(material.inner, theme, style);
+    _Line? scaleLine(_Line? l) {
+      if (l == null || !fading) return l;
+      return (
+        color: l.color.withValues(alpha: l.color.a * alpha),
+        width: l.width,
+        edges: l.edges,
+        tail: l.tail,
+        reach: l.reach,
+      );
+    }
+    final outer = scaleLine(
+      suppressRims
+          ? (tier == KitTier.dock
+                ? null
+                : _lineOf(
+                    KitLine(
+                      KitTone(KitTone.black, darkSurface ? 0.36 : 0.20),
+                      width: darkSurface ? 0.55 : 0.60,
+                    ),
+                    theme,
+                    style,
+                  ))
+          : pureBlur
+          ? null
+          : _lineOf(material.outer, theme, style),
+    );
+    final inner = scaleLine(
+      suppressRims
+          ? _lineOf(
+              KitLine(
+                KitTone(KitTone.white, darkSurface ? 0.20 : 0.72),
+                width: 0.85,
+                edges: material.inner?.edges ?? KitEdges.all,
+              ),
+              theme,
+              style,
+            )
+          : pureBlur
+          ? _lineOf(
+              const KitLine(KitTone.of(KitRole.hairline), width: 1),
+              theme,
+              style,
+            )
+          : _lineOf(material.inner, theme, style),
+    );
     final corners = BorderRadius.circular(radius);
-    // Vulkan Liquid Glass renders circular RRect lenses natively via
-    // ImageFilterConfig.glass; clipping with ClipRRect instead of a 68-vertex
-    // ClipPath matches the shader bevel and avoids Stagecraft split_draws.
-    final useContinuous =
-        material.continuous && !(filtered && plan.mode == KitSurfaceMode.liquidGlass);
-    Widget under = DecoratedBox(
+    final useContinuous = usesContinuousCorners(
+      continuous: material.continuous,
+      filtered: filtered,
+      mode: plan.mode,
+    );
+    final Widget under = DecoratedBox(
       decoration: ShapeDecoration(
         // Always use a hardware RRect shape for soft blurred drop shadows so
         // Impeller uses its analytical RRect shadow fast path.
@@ -430,8 +508,10 @@ class KitGlass extends StatelessWidget {
               ),
             ),
     );
-    if (fade != null) under = FadeTransition(opacity: fade, child: under);
 
+    final Widget? fadedChild = child == null
+        ? null
+        : (fading ? Opacity(opacity: alpha, child: child) : child);
     final Widget surface = CustomPaint(
       painter: _SurfacePainter(
         radius: radius,
@@ -439,33 +519,40 @@ class KitGlass extends StatelessWidget {
         fill: tone,
         line: inner,
       ),
-      child: child ?? const SizedBox.expand(),
+      child: fadedChild ?? const SizedBox.expand(),
     );
     Widget plate;
     if (filtered && plan.direct && resolved.directConfig != null) {
       final config = resolved.directConfig!;
-      // Laid out as the shell's own backdrop is: a steady one replaces what
-      // is behind it, a fading one blends over it.
+      // Always use `srcOver` so `BackdropFilter` honours rounded `ClipRRect`
+      // masks cleanly under both GLES and Vulkan without leaking square corner
+      // bounding-box artifacts on circular/pill tiles when `fade == null`.
       final inside = separate ? const SizedBox.expand() : surface;
-      final mode = fade == null ? ui.BlendMode.src : ui.BlendMode.srcOver;
-      final Widget backdrop = grouped
+      const mode = ui.BlendMode.srcOver;
+      // `ImageFilterConfig.glass` carries per-card corner radii and local
+      // refraction geometry, so sharing a single `BackdropGroup` pass breaks
+      // backdrop blur on floating multi-card surfaces (Control Centre / NC).
+      final useGrouped = grouped && plan.mode != KitSurfaceMode.liquidGlass;
+      final Widget backdrop = useGrouped
           ? BackdropFilter.grouped(
               filterConfig: config,
               blendMode: mode,
               child: inside,
             )
           : BackdropFilter(filterConfig: config, blendMode: mode, child: inside);
-      Widget faded(Widget value) =>
-          fade == null ? value : FadeTransition(opacity: fade, child: value);
+      // Do NOT wrap `BackdropFilter` in `FadeTransition` / `OpacityLayer`:
+      // toggling opacity (`1.0 <-> 0.999`) cuts off compositor backdrop
+      // sampling and flashes the tile on click/fade. Fill, rims, shadows,
+      // blurScale, and `fadedChild` already fade smoothly with `alpha`.
       plate = separate
           ? Stack(
               fit: StackFit.passthrough,
               children: [
-                Positioned.fill(child: faded(backdrop)),
-                faded(surface),
+                Positioned.fill(child: backdrop),
+                surface,
               ],
             )
-          : faded(backdrop);
+          : backdrop;
       if (!useContinuous) {
         plate = ClipRRect(
           borderRadius: corners,
@@ -476,16 +563,16 @@ class KitGlass extends StatelessWidget {
     } else {
       plate = ShellBackdropBlur(
         blur: filtered,
-        grouped: grouped,
+        grouped: grouped && plan.mode != KitSurfaceMode.liquidGlass,
         strength: plan.strength.clamp(0.0, 1.0).toDouble(),
         separateChild: separate,
         borderRadius: corners,
-        opacity: fade,
         child: surface,
       );
     }
     return Stack(
       fit: StackFit.passthrough,
+      clipBehavior: Clip.none,
       children: [
         Positioned.fill(child: IgnorePointer(child: under)),
         if (useContinuous)

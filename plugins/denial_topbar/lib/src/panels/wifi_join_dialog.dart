@@ -12,15 +12,14 @@ import 'mac_kit.dart';
 
 /// The "Join “SSID”" dialog.
 ///
-/// Ports NextKDE `NetworkPanel.qml`'s `networkDialogOverlay`. The reference
-/// deliberately makes this a system dialog rather than an inline row: it closes
+/// Presented as a dedicated system modal rather than an inline row: it closes
 /// the Wi-Fi list first, then shows a 420 × 292 card with a 30 pt cancel ring
 /// top-left, a 30 pt join ring top-right, a 58 × 48 blue Wi-Fi glyph, the
 /// network's name at 18 bold, a 42 pt password field on a 14-radius pill, a
 /// "✓ Password saved / Change / Forget" strip for a known profile, and the
 /// "stored securely by NetworkManager" footnote.
 ///
-/// The reference's note on focus is the reason this is a separate popup at all:
+/// Separate popup hosting is intentional for keyboard focus:
 /// the field has to own keyboard focus, and a field nested in a scrolling list
 /// competes with the list for it. Denial's popup host captures the keyboard
 /// (`ShellKeyboardPolicy.capture`) and its `FocusScope` requests focus, so the
@@ -35,7 +34,7 @@ class WifiJoinDialog extends ConsumerStatefulWidget {
   final WifiNetwork network;
   final VoidCallback onClose;
 
-  /// NextKDE sizes the card `min(420, overlay - 44)`; 292 is its personal
+  /// Standard card dimensions: 420 wide and 292 personal
   /// (non-enterprise) height.
   static const double width = 420;
   static const double height = 292;
