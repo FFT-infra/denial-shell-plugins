@@ -142,12 +142,16 @@ class _AboutSystemDialogState extends ConsumerState<AboutSystemDialog> {
                 ),
               ),
           const SizedBox(height: 20),
-          DialogButton(
-            label: context.tr('More Info…'),
-            onTap: () {
-              widget.onClose();
-              widget.onMoreInfo?.call();
-            },
+          Center(
+            child: IntrinsicWidth(
+              child: DialogButton(
+                label: context.tr('More Info…'),
+                onTap: () {
+                  widget.onClose();
+                  widget.onMoreInfo?.call();
+                },
+              ),
+            ),
           ),
         ],
       ),
