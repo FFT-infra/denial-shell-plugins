@@ -837,6 +837,7 @@ class BarSettings {
     this.barCompactMode = false,
     this.barStatusScrollActions = true,
     this.systemMenuIcon = 'auto',
+    this.systemMenuIconColorful = false,
     this.systemMenuShowShellSettings = true,
     this.systemMenuShowWallpaper = false,
     this.systemMenuShowCaffeine = false,
@@ -1126,6 +1127,7 @@ class BarSettings {
   final bool barCompactMode;
   final bool barStatusScrollActions;
   final String systemMenuIcon;
+  final bool systemMenuIconColorful;
   final bool systemMenuShowShellSettings;
   final bool systemMenuShowWallpaper;
   final bool systemMenuShowCaffeine;
@@ -1796,6 +1798,7 @@ class BarSettings {
     bool? barCompactMode,
     bool? barStatusScrollActions,
     String? systemMenuIcon,
+    bool? systemMenuIconColorful,
     bool? systemMenuShowShellSettings,
     bool? systemMenuShowWallpaper,
     bool? systemMenuShowCaffeine,
@@ -2107,6 +2110,8 @@ class BarSettings {
       systemMenuIcon: systemMenuIcon == null
           ? this.systemMenuIcon
           : sanitizeSystemMenuIcon(systemMenuIcon),
+      systemMenuIconColorful:
+          systemMenuIconColorful ?? this.systemMenuIconColorful,
       systemMenuShowShellSettings:
           systemMenuShowShellSettings ?? this.systemMenuShowShellSettings,
       systemMenuShowWallpaper:
@@ -2558,6 +2563,7 @@ class BarSettings {
       barCompactMode: flag('barCompactMode', false),
       barStatusScrollActions: flag('barStatusScrollActions', true),
       systemMenuIcon: sanitizeSystemMenuIcon(json['systemMenuIcon']),
+      systemMenuIconColorful: flag('systemMenuIconColorful', false),
       systemMenuShowShellSettings: flag('systemMenuShowShellSettings', true),
       systemMenuShowWallpaper: flag('systemMenuShowWallpaper', false),
       systemMenuShowCaffeine: flag('systemMenuShowCaffeine', false),
@@ -2782,6 +2788,7 @@ class BarSettings {
     json['barCompactMode'] = barCompactMode;
     json['barStatusScrollActions'] = barStatusScrollActions;
     json['systemMenuIcon'] = systemMenuIcon;
+    json['systemMenuIconColorful'] = systemMenuIconColorful;
     json['systemMenuShowShellSettings'] = systemMenuShowShellSettings;
     json['systemMenuShowWallpaper'] = systemMenuShowWallpaper;
     json['systemMenuShowCaffeine'] = systemMenuShowCaffeine;

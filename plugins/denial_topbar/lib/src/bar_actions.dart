@@ -136,16 +136,16 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       _ => ('Are you sure you want to shut down now?', 'Shut Down'),
     };
     final power = ref.read(sessionPowerProvider.notifier);
-    final iconId =
-        (ref.read(barSettingsProvider).value ?? BarSettings.defaults)
-            .systemMenuIcon;
+    final barSettings =
+        ref.read(barSettingsProvider).value ?? BarSettings.defaults;
     showKitDialog(
       ref: ref,
       width: ConfirmDialog.width,
       builder: (context, close) => ConfirmDialog(
         mark: SystemMenuGlyph(
-          iconId: iconId,
+          iconId: barSettings.systemMenuIcon,
           ink: context.shellTheme.colors.textPrimary,
+          colorful: barSettings.systemMenuIconColorful,
           size: 52,
         ),
         title: context.tr(title),
@@ -808,7 +808,11 @@ class _HostedBarPartState extends ConsumerState<_HostedBarPart>
     if (id == BarPart.system) {
       return BarSystemMenu(
         key: _systemKey,
-        glyph: SystemMenuGlyph(iconId: settings.systemMenuIcon, ink: ink),
+        glyph: SystemMenuGlyph(
+          iconId: settings.systemMenuIcon,
+          ink: ink,
+          colorful: settings.systemMenuIconColorful,
+        ),
         open: _openPanelId == 'system',
         ink: ink,
         onToggle: _openSystemMenu,
