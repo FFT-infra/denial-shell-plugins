@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/rendering.dart';
@@ -32,10 +33,10 @@ class KitMorph extends MultiChildRenderObjectWidget {
   }) : super(children: <Widget>[home, ?detail]);
 
   static double floatingHomeOpacity(double progress) =>
-      (1 - kitPhase(progress, 0.0, 0.30)).clamp(0.0, 1.0);
+      (1 - kitPhase(progress, 0.0, 0.24)).clamp(0.0, 1.0);
 
   static double floatingDetailOpacity(double progress) =>
-      kitPhase(progress, 0.22, 0.74).clamp(0.0, 1.0);
+      kitPhase(progress, 0.18, 0.72).clamp(0.0, 1.0);
 
   final double progress;
 
@@ -130,11 +131,17 @@ class _RenderKitMorph extends RenderBox
     markNeedsLayout();
   }
 
+  bool _fixedHeight = false;
+
   double _progress;
   set progress(double value) {
     if (value == _progress) return;
     _progress = value;
-    markNeedsLayout();
+    if (_fixedHeight && !_fadeChildren) {
+      markNeedsPaint();
+    } else {
+      markNeedsLayout();
+    }
   }
 
   Rect? _from;
@@ -202,6 +209,7 @@ class _RenderKitMorph extends RenderBox
     final detail = _detail?..layout(inner, parentUsesSize: true);
     (home.parentData! as _MorphParentData).offset = Offset.zero;
     if (detail == null) {
+      _fixedHeight = false;
       _frame = Offset.zero & home.size;
       _targetRect = _frame;
       size = constraints.constrain(home.size);
@@ -212,6 +220,7 @@ class _RenderKitMorph extends RenderBox
         !_fadeChildren &&
         _anchorDetailToTile &&
         detail.size.height < home.size.height;
+    _fixedHeight = compactFloating;
     final double targetTop = (compactFloating && _from != null)
         ? (_from!.top - 4.0).clamp(0.0, home.size.height - detail.size.height)
         : 0.0;
@@ -251,24 +260,17 @@ class _RenderKitMorph extends RenderBox
       offset,
     ) {
       if (!_fadeChildren) {
-        final tc = t.clamp(0.0, 1.0);
-        final slide = _from == null
-            ? const Offset(0, -10)
-            : Offset(
-                ((_from!.center.dx - _targetRect.center.dx) * 0.16)
-                    .clamp(-18.0, 18.0),
-                ((_from!.center.dy - _targetRect.center.dy) * 0.16)
-                    .clamp(-22.0, 22.0),
-              );
+        final tc = Curves.easeOutCubic.transform(t.clamp(0.0, 1.0));
         final leaving = KitMorph.floatingHomeOpacity(t);
         if (leaving > 0.002) {
-          context.paintChild(home, offset - slide * (0.35 * tc));
+          context.paintChild(home, offset);
         }
         final arriving = KitMorph.floatingDetailOpacity(t);
         if (arriving <= 0.002) return;
+        final maxUp = math.min(4.0, _targetRect.top);
         context.paintChild(
           detail,
-          offset + _targetRect.topLeft + slide * (1.0 - tc),
+          offset + _targetRect.topLeft + Offset(0, -maxUp * (1.0 - tc)),
         );
         return;
       }
