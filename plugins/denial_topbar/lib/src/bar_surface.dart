@@ -67,7 +67,6 @@ import 'island/island_skin.dart';
 import 'l10n.dart';
 import 'panels/about_dialog.dart';
 import 'panels/bar_settings_panel.dart';
-import 'panels/command_palette.dart';
 import 'panels/control_center.dart';
 import 'panels/custom_bar_module.dart';
 import 'panels/dialogs.dart';
@@ -129,10 +128,8 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     registerTopbarModAtoms(_services);
     syncKitDeclarativeModules();
     registerKitModShellActionHandler(_handleModShellAction);
-    _modTelemetryTimer = Timer.periodic(
-      const Duration(seconds: 2),
-      (_) => _pushModTelemetry(),
-    );
+    kitModTelemetry.addSubscriberListener(_syncModTelemetry);
+    _syncModTelemetry();
     // Another plugin asks for the about box by name; it opens on the output
     // the request names, or on every bar's when it names none.
     _requests = KitRequests.stream.listen((request) {
@@ -200,6 +197,29 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
   Timer? _hideTimer;
   Timer? _revealTimer;
   Timer? _modTelemetryTimer;
+  ProviderSubscription<SystemTelemetryState>? _modTelemetrySub;
+
+  void _syncModTelemetry([bool? hasSubscribers]) {
+    final active = hasSubscribers ?? kitModTelemetry.hasSubscribers;
+    if (!mounted || !active) {
+      _modTelemetryTimer?.cancel();
+      _modTelemetryTimer = null;
+      _modTelemetrySub?.close();
+      _modTelemetrySub = null;
+      return;
+    }
+    _modTelemetrySub ??= ref.listenManual<SystemTelemetryState>(
+      systemTelemetryProvider,
+      (_, _) => _pushModTelemetry(),
+    );
+    if (_modTelemetryTimer == null) {
+      scheduleMicrotask(_pushModTelemetry);
+      _modTelemetryTimer = Timer.periodic(
+        const Duration(seconds: 2),
+        (_) => _pushModTelemetry(),
+      );
+    }
+  }
 
   Future<void> _handleModShellAction(String actionId, String arg) async {
     if (!mounted) return;
@@ -503,14 +523,6 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
             },
           );
         }
-      case BarRequests.commandPalette:
-        if (KitRequests.take(request)) {
-          showCommandPalette(
-            ref: ref,
-            services: _services,
-            monitorId: widget.monitorId,
-          );
-        }
       default:
         if (request.name.startsWith(BarRequests.workspacePrefix)) {
           final slot = int.tryParse(
@@ -621,13 +633,18 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
   bool get _autoHide =>
       _autoHideActiveFor(ref.read(barSettingsProvider).value ?? BarSettings.defaults);
 
-  void _armHide([Duration? after]) {
+  void _armHide([Duration? after, bool touch = false]) {
     _hideTimer?.cancel();
     _hideTimer = null;
     final settings =
         ref.read(barSettingsProvider).value ?? BarSettings.defaults;
     if (!_autoHideActiveFor(settings) || _hidden) return;
-    _hideTimer = Timer(after ?? settings.barHideDelay, () {
+    final delay =
+        after ??
+        (touch
+            ? Duration(milliseconds: math.max(4000, settings.barHideDelayMs))
+            : settings.barHideDelay);
+    _hideTimer = Timer(delay, () {
       _hideTimer = null;
       if (!mounted || !_autoHide) return;
       if (_overBar || _overIsland || _overSensor || kitOpenPanel.value != null) {
@@ -646,7 +663,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     void show() {
       if (!mounted) return;
       setState(() => _hidden = false);
-      if (touch) _armHide(settings.barHideDelay);
+      if (touch) _armHide(null, true);
     }
 
     if (touch || settings.barRevealDelayMs <= 0) {
@@ -671,9 +688,12 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
 
   @override
   void dispose() {
+    kitModTelemetry.removeSubscriberListener(_syncModTelemetry);
     _hideTimer?.cancel();
     _revealTimer?.cancel();
     _modTelemetryTimer?.cancel();
+    _modTelemetrySub?.close();
+    _modTelemetrySub = null;
     _requests?.cancel();
     kitOpenPanel.removeListener(_panelChanged);
     debugCommand.removeListener(_debug);
@@ -735,7 +755,6 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
       case 'close':
         closeKitPanel();
         closeAllKitDialogs();
-        closeCommandPalette();
         closeKitSettings();
       case 'dark':
         setKitSystemDarkMode(ref, true);
@@ -784,12 +803,6 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
         ref
             .read(barSettingsProvider.notifier)
             .save((s) => s.copyWith(collapseItems: true, trayFold: fold));
-      case 'palette':
-        showCommandPalette(
-          ref: ref,
-          services: _services,
-          monitorId: widget.monitorId,
-        );
     }
   }
 
@@ -800,12 +813,6 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
       case BarEmptyClickAction.overview:
         KitRequests.send(
           BarRequests.workspaceOverview,
-          monitorId: widget.monitorId,
-        );
-      case BarEmptyClickAction.commandPalette:
-        showCommandPalette(
-          ref: ref,
-          services: _services,
           monitorId: widget.monitorId,
         );
       case BarEmptyClickAction.controlCentre:
@@ -1062,6 +1069,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
         ink: part.ink,
         horizontal: _horizontal,
         onToggle: _openSystemMenu,
+        onOpenLauncher: _services.toggleLauncher,
       ),
       BarPart.workspaces: (part) => KeyedSubtree(
         key: _workspacesKey,
@@ -1161,34 +1169,6 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
           maxItems: settings.clipboardLimit,
         ),
       ),
-      BarPart.commandPalette: (part) {
-        final showLabel = part.options['showLabel'] == true;
-        return BarButton(
-          ink: part.ink,
-          height: bodyHeight,
-          width: _horizontal ? null : bodyHeight,
-          open: _openPanelId == KitRequests.commandPalette,
-          tooltip: context.tr('Command Palette'),
-          onTap: () => showCommandPalette(
-            ref: ref,
-            services: _services,
-            monitorId: widget.monitorId,
-          ),
-          child: showLabel && _horizontal
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    BarGlyph(BarIcons.search, size: 13, color: part.ink),
-                    const SizedBox(width: 5),
-                    Text(
-                      context.tr('Command Palette'),
-                      style: BarType.value.copyWith(color: part.ink),
-                    ),
-                  ],
-                )
-              : BarGlyph(BarIcons.search, size: 14, color: part.ink),
-        );
-      },
       BarPart.status: (part) => status.view(ink: part.ink, omit: loneStatus),
       for (final item in barStatusItems)
         BarPart.statusItem(item): (part) => item == 'tray' &&
@@ -1395,7 +1375,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
           child: Listener(
             onPointerDown: (event) {
               if (event.kind != PointerDeviceKind.mouse) {
-                _armHide();
+                _armHide(null, true);
               }
             },
             child: GestureDetector(
@@ -1405,14 +1385,6 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
                 panelId: 'context',
                 at: details.globalPosition,
                 entries: (context) => <BarMenuEntry>[
-                  BarMenuItem(
-                    label: context.tr('Command Palette…'),
-                    onSelected: () => showCommandPalette(
-                      ref: ref,
-                      services: _services,
-                      monitorId: widget.monitorId,
-                    ),
-                  ),
                   BarMenuItem(
                     label: context.tr('Menu Bar Settings…'),
                     onSelected: _openBarSettings,

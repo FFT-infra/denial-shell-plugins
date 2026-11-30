@@ -1106,7 +1106,7 @@ const Map<String, String> zh = <String, String>{
   'Shift+Right-click to pin or move': 'Shift+右键固定或移动图标',
   'Tray Settings…': '托盘设置…',
 
-  // Wave 5: Command Palette, Bar Gestures & Productivity/Power Widgets
+  // Bar Gestures, Productivity/Power Widgets & System Menu / About
   'Action': '操作',
   'Actions': '操作',
   'Add Todo': '添加待办',
@@ -1116,8 +1116,6 @@ const Map<String, String> zh = <String, String>{
   'Auto-Hide': '自动隐藏',
   'Bar Gestures': '顶栏空白处手势',
   'Clear Done': '清除已完成',
-  'Command Palette': '命令面板',
-  'Command Palette…': '命令面板…',
   'Commands': '命令',
   'Completed': '已完成',
   'Countdown': '倒数日',
@@ -1127,22 +1125,15 @@ const Map<String, String> zh = <String, String>{
   'Double-click empty bar': '双击顶栏空白处',
   'Event title…': '事件名称…',
   'Expand / Collapse Tray': '展开 / 收起托盘',
-  'Max Results': '最大结果数',
   'Menu Bar & Dock': '菜单栏与程序坞',
   'Middle-click empty bar': '中键点击顶栏空白处',
   'New counter…': '新建计数器…',
   'No matching items': '无匹配项',
   'No matching results': '无匹配结果',
   'Notification Centre': '通知中心',
-  'Palette Providers': '搜索数据来源',
-  'Palette Width': '命令面板宽度',
   'Pending': '待办',
-  'Prefixes: > command · w: windows · a: actions · c: clipboard':
-      '前缀：> 命令 · w: 窗口 · a: 操作 · c: 剪贴板',
   'Run shell command': '运行 Shell 命令',
   'Scroll empty bar': '顶栏空白处滚轮',
-  'Search apps, windows, math, > command…':
-      '搜索应用、窗口、计算公式、> 命令…',
   'Toggle Caffeine': '切换防休眠',
   'Toggle Night Light': '切换夜览模式',
   'Toggle Overflow Tray': '展开/收起折叠托盘',
@@ -1241,4 +1232,32 @@ const Map<String, String> zh = <String, String>{
   'Show lyrics in compact pill': '紧凑态胶囊显示滚动歌词',
   'Show the active lyric line beside the artwork in the compact media island.':
       '播放音乐时在紧凑态灵动岛封面旁显示当前同步歌词。',
+  'Log Out “{}”…': '退出登录“{}”…',
+  'Log Out “{}”': '退出登录“{}”',
+  'Disk': '磁盘',
+  'Graphics': '图形卡',
+  'Host': '主机名',
+  'This System': '本机',
+  'More Info…': '更多信息…',
+  'Scroll status icons for volume & brightness': '滚动状态栏图标调节音量与亮度',
+  'Adjust volume or screen brightness by scrolling over the speaker or brightness icon.':
+      '在音量或亮度图标上滑动滚轮以直接调节数值。',
+  'System Menu': '系统菜单',
+  'Optional shortcut rows inside the top-left System Menu.':
+      '在左上角系统菜单中显示的可选快捷入口。',
+  'Show Shell Settings…': '显示“外壳设置…”',
+  'Show Change Wallpaper…': '显示“更换壁纸…”',
+  'Show Caffeine': '显示“防休眠”',
+  'Show Shortcuts Cheat Sheet': '显示“快捷键速览”',
+  'Use a photo of your hardware or a custom illustration, and choose which Fastfetch fields appear.':
+      '替换为设备照片或自定义图片，并选择要展示的 Fastfetch 硬件字段。',
+  'Custom device artwork': '自定义设备图片',
+  'Optional PNG/JPEG/WebP path (leave blank for built-in artwork)':
+      '可选 PNG/JPEG/WebP 图片路径（留空则显示内置设备插画）',
+  'Choose Image…': '选择图片…',
+  'Image fit': '图片适配方式',
+  'Contain': '完整容纳',
+  'Cover': '裁切填充',
+  'Image height': '图片高度',
+  'Displayed fields': '展示字段',
 };

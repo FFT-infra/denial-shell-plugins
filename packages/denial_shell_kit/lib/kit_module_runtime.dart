@@ -206,7 +206,42 @@ class KitModTelemetryStore extends ChangeNotifier {
     if (changed) notifyListeners();
   }
 
+  final Set<void Function(bool hasSubscribers)> _subscriberListeners =
+      <void Function(bool hasSubscribers)>{};
+
   bool get hasSubscribers => hasListeners;
+
+  void addSubscriberListener(void Function(bool hasSubscribers) listener) =>
+      _subscriberListeners.add(listener);
+
+  void removeSubscriberListener(void Function(bool hasSubscribers) listener) =>
+      _subscriberListeners.remove(listener);
+
+  void _notifySubscribersChanged() {
+    final active = hasListeners;
+    for (final listener
+        in List<void Function(bool hasSubscribers)>.of(_subscriberListeners)) {
+      listener(active);
+    }
+  }
+
+  @override
+  void addListener(VoidCallback listener) {
+    final had = hasListeners;
+    super.addListener(listener);
+    if (!had && hasListeners) {
+      _notifySubscribersChanged();
+    }
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    final had = hasListeners;
+    super.removeListener(listener);
+    if (had && !hasListeners) {
+      _notifySubscribersChanged();
+    }
+  }
 
   Map<String, Object?> snapshot() {
     final now = DateTime.now();
