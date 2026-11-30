@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
@@ -39,6 +40,7 @@ class SystemMenuGlyph extends StatelessWidget {
     required this.ink,
     this.size = BarTokens.systemMenuGlyph,
     this.colorful = false,
+    this.customImagePath = '',
     super.key,
   });
 
@@ -46,9 +48,9 @@ class SystemMenuGlyph extends StatelessWidget {
   final Color ink;
   final double size;
   final bool colorful;
+  final String customImagePath;
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildBuiltin() {
     final resolved = resolveSystemMenuIconId(iconId);
     if (resolved == 'fedora') {
       if (colorful) {
@@ -94,6 +96,40 @@ class SystemMenuGlyph extends StatelessWidget {
         colorful: colorful,
       ),
     );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final path = customImagePath.trim();
+    if (path.isNotEmpty) {
+      final file = File(path);
+      if (file.existsSync()) {
+        if (colorful) {
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(size * 0.22),
+            child: Image.file(
+              file,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              filterQuality: FilterQuality.high,
+              errorBuilder: (_, _, _) => _buildBuiltin(),
+            ),
+          );
+        }
+        return Image.file(
+          file,
+          width: size,
+          height: size,
+          color: ink,
+          colorBlendMode: BlendMode.srcIn,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.high,
+          errorBuilder: (_, _, _) => _buildBuiltin(),
+        );
+      }
+    }
+    return _buildBuiltin();
   }
 }
 

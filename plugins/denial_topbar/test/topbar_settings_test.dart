@@ -746,6 +746,7 @@ Future<void> main() async {
     _expect(
       defaults.barStatusScrollActions &&
           defaults.systemMenuIcon == 'auto' &&
+          defaults.systemMenuIconPath.isEmpty &&
           !defaults.systemMenuIconColorful &&
           defaults.systemMenuShowShellSettings &&
           !defaults.systemMenuShowWallpaper &&
@@ -764,6 +765,7 @@ Future<void> main() async {
     final customized = defaults.copyWith(
       barStatusScrollActions: false,
       systemMenuIcon: 'apple',
+      systemMenuIconPath: '  /tmp/my-logo.png  ',
       systemMenuIconColorful: true,
       systemMenuShowShellSettings: false,
       systemMenuShowWallpaper: true,
@@ -781,6 +783,7 @@ Future<void> main() async {
     _expect(
       !customized.barStatusScrollActions &&
           customized.systemMenuIcon == 'apple' &&
+          customized.systemMenuIconPath == '/tmp/my-logo.png' &&
           customized.systemMenuIconColorful &&
           defaults.copyWith(systemMenuIcon: 'invalid-icon').systemMenuIcon ==
               'auto' &&
@@ -802,6 +805,7 @@ Future<void> main() async {
     _expect(
       !rereadCustom.barStatusScrollActions &&
           rereadCustom.systemMenuIcon == 'apple' &&
+          rereadCustom.systemMenuIconPath == '/tmp/my-logo.png' &&
           rereadCustom.systemMenuIconColorful &&
           !rereadCustom.systemMenuShowShellSettings &&
           rereadCustom.systemMenuShowWallpaper &&

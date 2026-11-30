@@ -1073,6 +1073,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
           iconId: settings.systemMenuIcon,
           ink: part.ink,
           colorful: settings.systemMenuIconColorful,
+          customImagePath: settings.systemMenuIconPath,
         ),
         open: _openPanelId == 'system',
         ink: part.ink,
