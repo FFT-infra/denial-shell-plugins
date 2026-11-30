@@ -49,3 +49,5 @@ flutter:
     # The OFL requires the licence to travel with the font.
     - assets/Inter-OFL.txt
     - assets/CupertinoIcons-LICENSE.txt
+  shaders:
+    - shaders/island_blob.frag

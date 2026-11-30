@@ -26,7 +26,7 @@
 ## 运行前提
 
 - Denial 0.6.8+（Flutter 3.47.5 / Dart 3.13 插件运行时）。
-- Dock 刻意不注册 `ShellWorkArea` 以确保顶栏稳定管理边缘工作区。
+- Dock 注册 `ShellWorkArea`，在 Denial 的多插件工作区集合机制下与顶栏各自保留对应屏幕边缘。
 - 缩略图与桌面打开可选依赖：`bwrap`（沙箱隔离生成）、`ffmpeg`（视频封面）、`mutool` 或 `gs` / `papers-thumbnailer`（PDF 封面）、`xdg-open` / `gio`。
 
 ## 安装

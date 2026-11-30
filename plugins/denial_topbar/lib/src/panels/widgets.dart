@@ -757,7 +757,10 @@ class _RingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RingPainter old) =>
-      old.level != level || old.colour != colour || old.track != track;
+      old.level != level ||
+      old.colour != colour ||
+      old.track != track ||
+      old.stroke != stroke;
 }
 
 class _Gauge extends StatelessWidget {
