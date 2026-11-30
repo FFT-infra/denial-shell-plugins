@@ -1988,10 +1988,15 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                         style: KitSettingsType.rowLabel(context),
                       ),
                     ),
-                    if (s.systemMenuIcon != 'auto')
+                    if (s.systemMenuIcon != 'auto' ||
+                        s.systemMenuIconPath.isNotEmpty)
                       Pressable(
-                        onTap: () =>
-                            save((s) => s.copyWith(systemMenuIcon: 'auto')),
+                        onTap: () => save(
+                          (s) => s.copyWith(
+                            systemMenuIcon: 'auto',
+                            systemMenuIconPath: '',
+                          ),
+                        ),
                         scale: 0.96,
                         child: Text(
                           context.tr('Reset'),
@@ -2013,15 +2018,30 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                     for (final item in systemMenuIconCatalog)
                       _SystemIconChoiceChip(
                         meta: item,
-                        selected: s.systemMenuIcon == item.id,
+                        selected:
+                            s.systemMenuIconPath.isEmpty &&
+                            s.systemMenuIcon == item.id,
                         colorful: s.systemMenuIconColorful,
-                        onTap: () =>
-                            save((s) => s.copyWith(systemMenuIcon: item.id)),
+                        onTap: () => save(
+                          (s) => s.copyWith(
+                            systemMenuIcon: item.id,
+                            systemMenuIconPath: '',
+                          ),
+                        ),
                       ),
                   ],
                 ),
               ],
             ),
+          ),
+          _AboutImagePickerRow(
+            label: context.tr('Custom system menu icon'),
+            hint: context.tr(
+              'Optional PNG/JPEG/WebP path (overrides built-in icon)',
+            ),
+            path: s.systemMenuIconPath,
+            onChanged: (path) =>
+                save((s) => s.copyWith(systemMenuIconPath: path)),
           ),
           KitSettingsToggle(
             label: context.tr('Colorful system menu icon'),
@@ -4066,10 +4086,14 @@ class _AboutImagePickerRow extends StatefulWidget {
   const _AboutImagePickerRow({
     required this.path,
     required this.onChanged,
+    this.label,
+    this.hint,
   });
 
   final String path;
   final ValueChanged<String> onChanged;
+  final String? label;
+  final String? hint;
 
   @override
   State<_AboutImagePickerRow> createState() => _AboutImagePickerRowState();
@@ -4133,7 +4157,7 @@ class _AboutImagePickerRowState extends State<_AboutImagePickerRow> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
-            context.tr('Custom device artwork'),
+            widget.label ?? context.tr('Custom device artwork'),
             style: KitSettingsType.rowLabel(context),
           ),
           const SizedBox(height: 8),
@@ -4144,9 +4168,11 @@ class _AboutImagePickerRowState extends State<_AboutImagePickerRow> {
                   controller: _controller,
                   autofocus: false,
                   maxLength: 512,
-                  hint: context.tr(
-                    'Optional PNG/JPEG/WebP path (leave blank for built-in artwork)',
-                  ),
+                  hint:
+                      widget.hint ??
+                      context.tr(
+                        'Optional PNG/JPEG/WebP path (leave blank for built-in artwork)',
+                      ),
                   onSubmitted: () => widget.onChanged(_controller.text.trim()),
                 ),
               ),
