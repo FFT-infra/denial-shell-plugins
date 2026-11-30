@@ -79,6 +79,7 @@ class KitGlass extends StatelessWidget {
     this.blur = true,
     this.grouped = false,
     this.fade,
+    this.fadeBlur = true,
     this.separate,
     this.tier = KitTier.popover,
     this.surfaceMode,
@@ -114,6 +115,10 @@ class KitGlass extends StatelessWidget {
 
   /// Fades the shadow, the backdrop and the content together.
   final Animation<double>? fade;
+
+  /// Whether fading also scales backdrop blur sigma. Set false for steady-in-place
+  /// home tiles during an internal page swap so GPU filters stay cached.
+  final bool fadeBlur;
 
   /// Whether the fill and the content are painted after the backdrop, out
   /// of the filter's own layer. Unless said, a steady surface does and a
@@ -398,7 +403,7 @@ class KitGlass extends StatelessWidget {
       radius: radius,
       tier: tier,
       surfaceMode: surfaceMode,
-      blurScale: fading ? blurScale * alpha : blurScale,
+      blurScale: (fading && fadeBlur) ? blurScale * alpha : blurScale,
     );
     final plan = resolved.plan;
     var tone = fill;
