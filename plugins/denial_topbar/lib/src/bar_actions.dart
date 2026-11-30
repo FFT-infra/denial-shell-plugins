@@ -92,12 +92,23 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         barSettingsPageIds[page.clamp(0, barSettingsPageIds.length - 1)],
   );
 
+  void _openSettingsPage(String? page) {
+    final binary = Platform.environment['DENIAL_SETTINGS_BINARY']?.trim();
+    final executable = binary == null || binary.isEmpty
+        ? 'denial-settings'
+        : binary;
+    ref.read(denialBridgeProvider).launchApplication(<String>[
+      executable,
+      if (page != null) '--page=$page',
+    ]);
+  }
+
   void _openAbout() {
     showKitDialog(
       ref: ref,
       width: AboutSystemDialog.width,
       builder: (context, close) => AboutSystemDialog(
-        onMoreInfo: _services.openPowerSettings,
+        onMoreInfo: () => _openSettingsPage('about'),
         onClose: close,
       ),
     );
