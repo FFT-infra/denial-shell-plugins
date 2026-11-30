@@ -749,7 +749,10 @@ class _AnalogClockPainter extends CustomPainter {
   bool shouldRepaint(_AnalogClockPainter old) =>
       old.now.second != now.second ||
       old.now.minute != now.minute ||
-      old.handColor != handColor;
+      old.dialColor != dialColor ||
+      old.tickColor != tickColor ||
+      old.handColor != handColor ||
+      old.secondColor != secondColor;
 }
 
 class _BatteryRingAtom extends ConsumerWidget {
@@ -839,5 +842,8 @@ class _BatteryRingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BatteryRingPainter old) =>
-      old.fraction != fraction || old.activeColor != activeColor;
+      old.fraction != fraction ||
+      old.trackColor != trackColor ||
+      old.activeColor != activeColor ||
+      old.strokeWidth != strokeWidth;
 }

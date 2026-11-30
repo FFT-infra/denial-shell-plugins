@@ -8,6 +8,7 @@ import 'package:denial_shell_kit/glass_card.dart';
 import 'package:denial_shell_kit/kit_glass.dart';
 import 'package:denial_shell_kit/kit_material.dart';
 import 'package:denial_shell_kit/kit_motion.dart';
+import 'package:denial_shell_kit/kit_sdf.dart';
 import 'package:denial_shell_kit/kit_springs.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:flutter/foundation.dart';
@@ -70,34 +71,21 @@ abstract class NcHost {
   bool get framed;
 }
 
-/// Ink for what the column writes on its ground: adapts to light/dark
-/// appearance when unframed so headings remain legible over both light app
-/// windows and desktop wallpapers.
+/// Ink for what the column writes on its ground: crisp light ink on the dimmed
+/// wallpaper (matching macOS in both light and dark modes), and the theme's
+/// own ink inside a framed panel.
 Color ncGroundInk(BuildContext context, {bool dim = false, bool? framed}) {
-  final theme = context.shellTheme;
   if (!(framed ?? NcScope.of(context).framed)) {
-    if (theme.brightness == Brightness.dark) {
-      return dim ? NcLook.onWallpaperDim : NcLook.onWallpaper;
-    }
-    return dim
-        ? theme.colors.textSecondary.withValues(alpha: 0.88)
-        : theme.colors.textPrimary;
+    return dim ? NcLook.onWallpaperDim : NcLook.onWallpaper;
   }
-  final colors = theme.colors;
+  final colors = context.shellTheme.colors;
   return dim ? colors.textSecondary : colors.textPrimary;
 }
 
 /// The shadow that lifts unframed ink off a wallpaper or window; a framed panel
 /// needs none.
-List<Shadow>? ncGroundShadow(BuildContext context) {
-  if (NcScope.of(context).framed) return null;
-  if (context.shellTheme.brightness == Brightness.dark) {
-    return NcLook.onWallpaperShadow;
-  }
-  return const <Shadow>[
-    Shadow(color: Color(0xccffffff), blurRadius: 6),
-  ];
-}
+List<Shadow>? ncGroundShadow(BuildContext context) =>
+    NcScope.of(context).framed ? null : NcLook.onWallpaperShadow;
 
 /// What the centre looks like, where the kit's look has no field for it.
 /// Corners still go through [KitStyle.radius] and colours through the theme;
@@ -527,8 +515,17 @@ class NcPlate extends StatelessWidget {
             tier: KitTier.card,
           );
     final plan = resolved.plan;
+    final dark = theme.brightness == Brightness.dark;
     if (!framed && blur && plan.mode == KitSurfaceMode.liquidGlass) {
-      fill = KitGlass.applyLiquidAlpha(fill, theme, tier: KitTier.card);
+      // Keep macOS notification cards bright, legible milky frosted glass over
+      // the dimmed column scrim rather than letting low system opacity wash
+      // them into muddy grey.
+      fill = KitGlass.applyLiquidAlpha(
+        fill,
+        theme,
+        tier: KitTier.card,
+        minOpacity: dark ? 0.50 : 0.68,
+      );
     }
     final solid = plan.mode == KitSurfaceMode.solid
         ? fill.withValues(alpha: 1)
@@ -541,9 +538,25 @@ class NcPlate extends StatelessWidget {
         fill.a < 1 &&
         plan.blurs &&
         plan.mode != KitSurfaceMode.solid;
-    final suppressLine =
-        blurs && plan.mode == KitSurfaceMode.liquidGlass && !framed;
+    final liquidCard = blurs && plan.mode == KitSurfaceMode.liquidGlass && !framed;
+    final lineColor = liquidCard
+        ? Color.fromRGBO(255, 255, 255, dark ? 0.22 : 0.72)
+        : framed
+        ? theme.colors.hairline
+        : style.border(theme);
+    final lineWidth = liquidCard
+        ? 0.85
+        : framed
+        ? 1.0
+        : style.borderWidth;
     final repaint = Listenable.merge(<Listenable>[unfold, glass]);
+    final ImageFilterConfig? directConfig = blurs ? resolved.directConfig : null;
+    final useContinuous = KitGlass.usesContinuousCorners(
+      continuous: true,
+      filtered: directConfig != null,
+      mode: plan.mode,
+    );
+    final useGrouped = plan.mode != KitSurfaceMode.liquidGlass;
     _PlatePainter layer(bool under) => _PlatePainter(
       under: under,
       index: index,
@@ -556,25 +569,14 @@ class NcPlate extends StatelessWidget {
       solid: solid,
       // On the wallpaper a card is a panel of its own and takes the look's
       // line; in a framed panel the frame has that, and a card a hairline.
-      line: framed ? theme.colors.hairline : style.border(theme),
-      lineWidth: suppressLine
-          ? 0
-          : framed
-          ? 1
-          : style.borderWidth,
+      line: lineColor,
+      lineWidth: lineWidth,
       shadow: theme.colors.shadow.withValues(
         alpha: framed ? 0 : NcLook.shadow * style.shadow,
       ),
       ring: ring ? style.accent(theme) : null,
       repaint: repaint,
     );
-    final ImageFilterConfig? directConfig = blurs ? resolved.directConfig : null;
-    final useContinuous = KitGlass.usesContinuousCorners(
-      continuous: true,
-      filtered: directConfig != null,
-      mode: plan.mode,
-    );
-    final useGrouped = plan.mode != KitSurfaceMode.liquidGlass;
     Widget buildBackdrop() => useGrouped
         ? BackdropFilter.grouped(
             filterConfig: directConfig!,
@@ -586,33 +588,77 @@ class NcPlate extends StatelessWidget {
             blendMode: BlendMode.srcOver,
             child: const SizedBox.expand(),
           );
+    // Do NOT wrap BackdropFilter in FadeTransition / OpacityLayer (which cuts
+    // off compositor backdrop sampling during slide/fade). Gate directly on
+    // glass.value while the foreground fill smoothly lerps solid -> fill.
+    final Widget? backdrop = !blurs
+        ? null
+        : directConfig != null
+        ? AnimatedBuilder(
+            animation: glass,
+            builder: (context, child) =>
+                glass.value <= 0.01 ? const SizedBox.expand() : child!,
+            child: !useContinuous
+                ? ClipRRect(
+                    borderRadius: BorderRadius.circular(radius),
+                    clipBehavior: Clip.antiAlias,
+                    child: buildBackdrop(),
+                  )
+                : ClipPath(
+                    clipper: _PlateClip(radius),
+                    child: buildBackdrop(),
+                  ),
+          )
+        : ShellBackdropBlur(
+            grouped: useGrouped,
+            strength: plan.strength.clamp(0.0, 1.0),
+            borderRadius: BorderRadius.circular(radius),
+            // Faded by the blur itself; at nothing it is not composited.
+            opacity: glass,
+            child: const SizedBox.expand(),
+          );
+    // Top / standalone cards (index == 0, no focus ring) paint their fill and
+    // hairline analytically via KitSdfSurface so corners and rims have smooth
+    // 256-level anti-aliasing on Denial's single-sample root output targets.
+    if (index == 0 && !ring) {
+      return CustomPaint(
+        painter: layer(true),
+        child: Stack(
+          fit: StackFit.passthrough,
+          children: <Widget>[
+            ?backdrop,
+            Positioned.fill(
+              child: AnimatedBuilder(
+                animation: glass,
+                builder: (context, _) {
+                  final tone = Color.lerp(
+                    solid,
+                    blurs ? fill : solid,
+                    glass.value,
+                  )!;
+                  return KitSdfSurface(
+                    radius: radius,
+                    continuous: useContinuous,
+                    fill: tone,
+                    strokeColor: lineColor,
+                    strokeWidth: lineWidth,
+                    outside: false,
+                    edges: KitEdges.all,
+                    tail: 0,
+                    reach: 0,
+                    fallback: (canvas, size) => layer(false).paint(canvas, size),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return CustomPaint(
       painter: layer(true),
       foregroundPainter: layer(false),
-      child: !blurs
-          ? null
-          : directConfig != null
-          ? FadeTransition(
-              opacity: glass,
-              child: !useContinuous
-                  ? ClipRRect(
-                      borderRadius: BorderRadius.circular(radius),
-                      clipBehavior: Clip.antiAlias,
-                      child: buildBackdrop(),
-                    )
-                  : ClipPath(
-                      clipper: _PlateClip(radius),
-                      child: buildBackdrop(),
-                    ),
-            )
-          : ShellBackdropBlur(
-              grouped: useGrouped,
-              strength: plan.strength.clamp(0.0, 1.0),
-              borderRadius: BorderRadius.circular(radius),
-              // Faded by the blur itself; at nothing it is not composited.
-              opacity: glass,
-              child: const SizedBox.expand(),
-            ),
+      child: backdrop,
     );
   }
 }

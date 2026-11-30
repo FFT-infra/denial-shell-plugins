@@ -1013,8 +1013,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
               return fit(
                 _Round(
                   icon: BarIcons.circleHalf,
-                  on: false,
-                  stateless: true,
+                  on: dark,
                   colour: const Color(0xff636366),
                   onTap: () => setKitSystemDarkMode(ref, !dark),
                 ),

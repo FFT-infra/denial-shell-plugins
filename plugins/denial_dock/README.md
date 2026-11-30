@@ -26,7 +26,7 @@ Settings live in `~/.config/denial/plugins/denial_dock.json`; shared shell kit s
 ## Requirements
 
 - Denial 0.6.8+ / Flutter 3.47.5 / Dart 3.13 plugin runtime.
-- `denial_dock` intentionally does not claim `ShellWorkArea` so `denial_topbar` keeps exclusive edge reservation.
+- `denial_dock` provides `ShellWorkArea` to reserve its active edge alongside `denial_topbar` under Denial's multi-plugin work-area collection.
 - Optional runtime utilities for folder/file features: `bwrap` (sandboxed thumbnail generation), `ffmpeg` (video covers), `mutool` or `gs` / `papers-thumbnailer` (PDF previews), `xdg-open` / `gio`.
 
 ## Install

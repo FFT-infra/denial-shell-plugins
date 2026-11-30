@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import 'continuous_corners.dart';
 import 'kit_material.dart';
+import 'kit_sdf.dart';
 import 'kit_style.dart';
 
 /// The material of [tier] in the look and the appearance in force.
@@ -242,14 +243,17 @@ class KitGlass extends StatelessWidget {
   /// Whether a surface should clip/paint with continuous-curvature superellipse
   /// corners rather than circular [RRect] corners.
   ///
-  /// Vulkan Liquid Glass renders circular RRect lenses natively via
-  /// `ImageFilterConfig.glass`; using circular `ClipRRect` matches the shader
-  /// bevel and avoids Stagecraft `split_draws`.
+  /// Both Stagecraft Vulkan (`clip_coverage.glsl`) and Impeller GLES
+  /// (`can_defer_round_rect` / `AnalyticRRect`) provide 1 px analytic corner
+  /// anti-aliasing exclusively for circular `ClipRRect` backdrops, whereas
+  /// `ClipPath` falls back to binary 0/1 clipping on Denial's single-sample
+  /// output targets. Keep circular `ClipRRect` on all filtered backdrops and
+  /// use continuous corners on opaque/unfiltered surfaces.
   static bool usesContinuousCorners({
     required bool continuous,
     required bool filtered,
     required KitSurfaceMode mode,
-  }) => continuous && !(filtered && mode == KitSurfaceMode.liquidGlass);
+  }) => continuous && !filtered;
 
   /// Shared backdrop resolution used by [KitGlass], `NcPlate`, and
   /// `BarGroundLayer` so all surfaces obey the exact same five-mode material
@@ -452,7 +456,7 @@ class KitGlass extends StatelessWidget {
     }
     final outer = scaleLine(
       suppressRims
-          ? (tier == KitTier.dock
+          ? (tier == KitTier.dock || material.outer == null
                 ? null
                 : _lineOf(
                     KitLine(
@@ -468,21 +472,25 @@ class KitGlass extends StatelessWidget {
     );
     final inner = scaleLine(
       suppressRims
-          ? _lineOf(
-              KitLine(
-                KitTone(KitTone.white, darkSurface ? 0.20 : 0.72),
-                width: 0.85,
-                edges: material.inner?.edges ?? KitEdges.all,
-              ),
-              theme,
-              style,
-            )
+          ? (material.inner == null
+                ? null
+                : _lineOf(
+                    KitLine(
+                      KitTone(KitTone.white, darkSurface ? 0.20 : 0.72),
+                      width: 0.85,
+                      edges: material.inner?.edges ?? KitEdges.all,
+                    ),
+                    theme,
+                    style,
+                  ))
           : pureBlur
-          ? _lineOf(
-              const KitLine(KitTone.of(KitRole.hairline), width: 1),
-              theme,
-              style,
-            )
+          ? (material.inner == null
+                ? null
+                : _lineOf(
+                    const KitLine(KitTone.of(KitRole.hairline), width: 1),
+                    theme,
+                    style,
+                  ))
           : _lineOf(material.inner, theme, style),
     );
     final corners = BorderRadius.circular(radius);
@@ -500,23 +508,47 @@ class KitGlass extends StatelessWidget {
       ),
       child: outer == null
           ? null
-          : CustomPaint(
-              painter: _OuterLinePainter(
-                radius: radius,
-                continuous: useContinuous,
-                line: outer,
+          : KitSdfSurface(
+              radius: radius,
+              continuous: useContinuous,
+              fill: const Color(0x00000000),
+              strokeColor: outer.color,
+              strokeWidth: outer.width,
+              outside: true,
+              edges: outer.edges,
+              tail: 0,
+              reach: 0,
+              fallback: (canvas, size) => _strokeLine(
+                canvas,
+                Offset.zero & size,
+                radius,
+                useContinuous,
+                outer,
+                outside: true,
               ),
             ),
     );
 
+    final Color resolvedTone = tone;
     final Widget? fadedChild = child == null
         ? null
         : (fading ? Opacity(opacity: alpha, child: child) : child);
-    final Widget surface = CustomPaint(
-      painter: _SurfacePainter(
+    final Widget surface = KitSdfSurface(
+      radius: radius,
+      continuous: useContinuous,
+      fill: resolvedTone,
+      strokeColor: inner?.color ?? const Color(0x00000000),
+      strokeWidth: inner?.width ?? 0,
+      outside: false,
+      edges: inner?.edges ?? KitEdges.all,
+      tail: inner?.tail ?? 0,
+      reach: inner?.reach ?? 0,
+      fallback: (canvas, size) => _paintSurfaceFallback(
+        canvas,
+        size,
         radius: radius,
         continuous: useContinuous,
-        fill: tone,
+        fill: resolvedTone,
         line: inner,
       ),
       child: fadedChild ?? const SizedBox.expand(),
@@ -633,90 +665,54 @@ void _strokeLine(
   );
 }
 
-class _OuterLinePainter extends CustomPainter {
-  const _OuterLinePainter({
-    required this.radius,
-    required this.continuous,
-    required this.line,
-  });
-
-  final double radius;
-  final bool continuous;
-  final _Line line;
-
-  @override
-  void paint(Canvas canvas, Size size) =>
-      _strokeLine(canvas, Offset.zero & size, radius, continuous, line, outside: true);
-
-  @override
-  bool shouldRepaint(_OuterLinePainter old) =>
-      old.radius != radius || old.continuous != continuous || old.line != line;
-}
-
-class _SurfacePainter extends CustomPainter {
-  const _SurfacePainter({
-    required this.radius,
-    required this.continuous,
-    required this.fill,
-    required this.line,
-  });
-
-  final double radius;
-  final bool continuous;
-  final Color fill;
-  final _Line? line;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final line = this.line;
-    if (!continuous && line == null) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, Radius.circular(radius)),
-        Paint()..color = fill,
-      );
-      return;
-    }
-    final shape = _shape(rect, radius, continuous);
-    canvas.drawPath(shape, Paint()..color = fill);
-    if (line == null) return;
-    if (line.tail > 0 && line.reach > 0 && line.edges == KitEdges.topBottom) {
-      // The glow behind a rim: from each long side inward.
-      final wide = rect.width >= rect.height;
-      final glow = line.color.withValues(alpha: line.tail);
-      final clear = line.color.withValues(alpha: 0);
-      canvas
-        ..save()
-        ..clipPath(shape);
-      for (final far in const <bool>[false, true]) {
-        final Rect band;
-        final Offset from, to;
-        if (wide) {
-          final top = far ? rect.bottom - line.reach : rect.top;
-          band = Rect.fromLTWH(rect.left, top, rect.width, line.reach);
-          from = far ? band.bottomCenter : band.topCenter;
-          to = far ? band.topCenter : band.bottomCenter;
-        } else {
-          final left = far ? rect.right - line.reach : rect.left;
-          band = Rect.fromLTWH(left, rect.top, line.reach, rect.height);
-          from = far ? band.centerRight : band.centerLeft;
-          to = far ? band.centerLeft : band.centerRight;
-        }
-        canvas.drawRect(
-          band,
-          Paint()
-            ..shader = ui.Gradient.linear(from, to, <Color>[glow, clear]),
-        );
-      }
-      canvas.restore();
-    }
-    _strokeLine(canvas, rect, radius, continuous, line, outside: false);
+void _paintSurfaceFallback(
+  Canvas canvas,
+  Size size, {
+  required double radius,
+  required bool continuous,
+  required Color fill,
+  required _Line? line,
+}) {
+  final rect = Offset.zero & size;
+  if (!continuous && line == null) {
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, Radius.circular(radius)),
+      Paint()..color = fill,
+    );
+    return;
   }
-
-  @override
-  bool shouldRepaint(_SurfacePainter old) =>
-      old.radius != radius ||
-      old.continuous != continuous ||
-      old.fill != fill ||
-      old.line != line;
+  final shape = _shape(rect, radius, continuous);
+  canvas.drawPath(shape, Paint()..color = fill);
+  if (line == null) return;
+  if (line.tail > 0 && line.reach > 0 && line.edges == KitEdges.topBottom) {
+    // The glow behind a rim: from each long side inward.
+    final wide = rect.width >= rect.height;
+    final glow = line.color.withValues(alpha: line.tail);
+    final clear = line.color.withValues(alpha: 0);
+    canvas
+      ..save()
+      ..clipPath(shape);
+    for (final far in const <bool>[false, true]) {
+      final Rect band;
+      final Offset from, to;
+      if (wide) {
+        final top = far ? rect.bottom - line.reach : rect.top;
+        band = Rect.fromLTWH(rect.left, top, rect.width, line.reach);
+        from = far ? band.bottomCenter : band.topCenter;
+        to = far ? band.topCenter : band.bottomCenter;
+      } else {
+        final left = far ? rect.right - line.reach : rect.left;
+        band = Rect.fromLTWH(left, rect.top, line.reach, rect.height);
+        from = far ? band.centerRight : band.centerLeft;
+        to = far ? band.centerLeft : band.centerRight;
+      }
+      canvas.drawRect(
+        band,
+        Paint()
+          ..shader = ui.Gradient.linear(from, to, <Color>[glow, clear]),
+      );
+    }
+    canvas.restore();
+  }
+  _strokeLine(canvas, rect, radius, continuous, line, outside: false);
 }

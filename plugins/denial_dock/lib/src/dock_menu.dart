@@ -284,6 +284,12 @@ class DockMenuPanel extends StatelessWidget {
     final fill = !blurred && tone.a < material.solid
         ? tone.withValues(alpha: material.solid)
         : tone;
+    final tailFill =
+        blurred &&
+            (style.surfaceMode == KitSurfaceMode.liquidGlass ||
+                theme.transparencyMode == ShellTransparencyMode.glass)
+        ? KitGlass.applyLiquidAlpha(fill, theme, tier: KitTier.menu)
+        : fill;
     // A tail has to be stroked as one outline with its panel, so only a
     // tail-less panel takes the card's continuous corners and shadow.
     final panel = !outlined
@@ -314,7 +320,7 @@ class DockMenuPanel extends StatelessWidget {
         DockMenuTail.down || DockMenuTail.up => Alignment(tailAlignment * 2 - 1, 0),
         _ => Alignment(0, tailAlignment * 2 - 1),
       },
-      child: tailed ? DockTail(tail: tail, color: fill) : null,
+      child: tailed ? DockTail(tail: tail, color: tailFill) : null,
     );
     final body = switch (tail) {
       DockMenuTail.down => Column(
