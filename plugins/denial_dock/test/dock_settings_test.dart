@@ -178,6 +178,7 @@ void main() {
     revealIndicator: false,
     launchFeedback: DockLaunchFeedback.pulse,
     indicatorStyle: DockIndicatorStyle.line,
+    hoverPreviews: false,
     previewStyle: DockPreviewStyle.stack,
     dimInactivePinned: true,
     previewHover: DockPreviewHover.focus,
@@ -205,6 +206,7 @@ void main() {
     'revealIndicator': settings.revealIndicator,
     'launchFeedback': settings.launchFeedback.key,
     'indicatorStyle': settings.indicatorStyle.key,
+    'hoverPreviews': settings.hoverPreviews,
     'previewStyle': settings.previewStyle.key,
     'dimInactivePinned': settings.dimInactivePinned,
     'previewHover': settings.previewHover.key,
@@ -239,6 +241,7 @@ void main() {
     decoded.indicatorStyle == DockIndicatorStyle.line,
     'round trip indicator style',
   );
+  _expect(!decoded.hoverPreviews, 'round trip hover previews');
   _expect(
     decoded.previewStyle == DockPreviewStyle.stack,
     'round trip preview style',
@@ -319,6 +322,7 @@ void main() {
   );
   _expect(
     DockSettings.defaults.indicatorStyle == DockIndicatorStyle.dot &&
+        DockSettings.defaults.hoverPreviews &&
         DockSettings.defaults.previewStyle == DockPreviewStyle.cards &&
         DockSettings.defaults.launchFeedback == DockLaunchFeedback.hop &&
         !DockSettings.defaults.dimInactivePinned &&

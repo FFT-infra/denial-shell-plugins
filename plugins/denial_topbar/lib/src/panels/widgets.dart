@@ -1198,67 +1198,7 @@ class _BatteryDeviceRow extends StatelessWidget {
   }
 }
 
-// ── System Monitor Widget (S / M / L — async cached /proc/meminfo & /proc/loadavg) ──
-
-class _SysStats {
-  const _SysStats({this.memRatio = 0, this.memText = '--', this.loadText = '--'});
-
-  final double memRatio;
-  final String memText;
-  final String loadText;
-
-  static _SysStats cached = const _SysStats();
-  static DateTime _lastRead = DateTime.fromMillisecondsSinceEpoch(0);
-  static Future<_SysStats>? _inFlight;
-
-  static Future<_SysStats> read() {
-    final now = DateTime.now();
-    if (_inFlight != null) return _inFlight!;
-    if (now.difference(_lastRead).inMilliseconds < 2500) {
-      return Future<_SysStats>.value(cached);
-    }
-    final job = _readNow(now);
-    _inFlight = job;
-    return job.whenComplete(() {
-      if (identical(_inFlight, job)) _inFlight = null;
-    });
-  }
-
-  static Future<_SysStats> _readNow(DateTime now) async {
-    double memRatio = 0;
-    String memText = '--';
-    String loadText = '--';
-    try {
-      final memLines = await File('/proc/meminfo').readAsLines();
-      int totalKb = 0;
-      int availKb = 0;
-      for (final line in memLines) {
-        if (line.startsWith('MemTotal:')) {
-          totalKb = int.tryParse(line.split(RegExp(r'\s+'))[1]) ?? 0;
-        } else if (line.startsWith('MemAvailable:')) {
-          availKb = int.tryParse(line.split(RegExp(r'\s+'))[1]) ?? 0;
-        }
-      }
-      if (totalKb > 0) {
-        final usedKb = math.max(0, totalKb - availKb);
-        memRatio = (usedKb / totalKb).clamp(0.0, 1.0);
-        memText =
-            '${(usedKb / 1048576).toStringAsFixed(1)}/${(totalKb / 1048576).toStringAsFixed(0)}G';
-      }
-    } catch (_) {}
-    try {
-      final raw = (await File('/proc/loadavg').readAsString()).trim();
-      final parts = raw.split(' ');
-      if (parts.length >= 2) loadText = '${parts[0]} · ${parts[1]}';
-    } catch (_) {}
-    _lastRead = now;
-    return cached = _SysStats(
-      memRatio: memRatio,
-      memText: memText,
-      loadText: loadText,
-    );
-  }
-}
+// ── System Monitor Widget (S / M / L — backed by shared systemTelemetryProvider) ──
 
 class _SystemWidget extends ConsumerStatefulWidget {
   const _SystemWidget({
@@ -1276,9 +1216,6 @@ class _SystemWidget extends ConsumerStatefulWidget {
 }
 
 class _SystemWidgetState extends ConsumerState<_SystemWidget> {
-  _SysStats _stats = _SysStats.cached;
-  Timer? _tick;
-
   int get _pollMs {
     final raw = widget.options['pollMs'];
     return raw is num && raw.isFinite ? raw.round().clamp(500, 10000) : 2000;
@@ -1287,8 +1224,6 @@ class _SystemWidgetState extends ConsumerState<_SystemWidget> {
   @override
   void initState() {
     super.initState();
-    _poll();
-    _syncPoll();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         ref
@@ -1302,7 +1237,6 @@ class _SystemWidgetState extends ConsumerState<_SystemWidget> {
   void didUpdateWidget(covariant _SystemWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.options['pollMs'] != widget.options['pollMs']) {
-      _syncPoll();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           ref
@@ -1311,25 +1245,6 @@ class _SystemWidgetState extends ConsumerState<_SystemWidget> {
         }
       });
     }
-  }
-
-  void _syncPoll() {
-    _tick?.cancel();
-    _tick = Timer.periodic(
-      Duration(milliseconds: math.max(1000, _pollMs)),
-      (_) => _poll(),
-    );
-  }
-
-  @override
-  void dispose() {
-    _tick?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _poll() async {
-    final next = await _SysStats.read();
-    if (mounted) setState(() => _stats = next);
   }
 
   @override
@@ -1348,10 +1263,10 @@ class _SystemWidgetState extends ConsumerState<_SystemWidget> {
     final gpuLoad = gpu?.series.current;
     final gpuTemp = gpu?.series.temperatureC;
     final mem = telemetry.memory;
-    final memRatio = mem.ramTotalBytes > 0 ? mem.ramUsageRatio : _stats.memRatio;
+    final memRatio = mem.ramTotalBytes > 0 ? mem.ramUsageRatio : 0.0;
     final memText = mem.ramTotalBytes > 0
         ? '${mem.ramUsedGiB.toStringAsFixed(1)}/${mem.ramTotalGiB.toStringAsFixed(0)}G'
-        : _stats.memText;
+        : '--';
     final swapText = mem.hasSwap
         ? '${mem.swapUsedGiB.toStringAsFixed(1)}/${mem.swapTotalGiB.toStringAsFixed(1)}G'
         : null;
@@ -1480,16 +1395,17 @@ class _SystemWidgetState extends ConsumerState<_SystemWidget> {
                     ),
                   ),
                 ),
-                Text(
-                  _stats.loadText,
-                  style: BarType.caption.copyWith(
-                    fontSize: 10.5,
-                    color: theme.colors.textTertiary,
-                    fontFeatures: const <FontFeature>[
-                      FontFeature.tabularFigures(),
-                    ],
+                if (temperature != null)
+                  Text(
+                    '${temperature.round()}°C',
+                    style: BarType.caption.copyWith(
+                      fontSize: 10.5,
+                      color: theme.colors.textTertiary,
+                      fontFeatures: const <FontFeature>[
+                        FontFeature.tabularFigures(),
+                      ],
+                    ),
                   ),
-                ),
               ],
             ),
             const SizedBox(height: 8),

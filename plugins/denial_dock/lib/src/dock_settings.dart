@@ -33,8 +33,7 @@ enum DockSide {
 
 /// What a click on an application whose window is already in front does.
 enum DockClickAction {
-  /// Clicking the front-most application minimizes its active window, the
-  /// macOS default.
+  /// Clicking the front-most application minimizes its active window.
   minimize,
 
   /// Clicking the front-most application focuses its next window, in stable
@@ -45,7 +44,8 @@ enum DockClickAction {
   /// to Dock's "show window previews" does. One window behaves as [minimize].
   previews,
 
-  /// A click only ever brings the application forward; it never minimizes.
+  /// A click only ever brings the application forward without minimizing, matching
+  /// macOS Dock click behaviour.
   raise;
 
   String get key => switch (this) {
@@ -887,6 +887,7 @@ class DockSettings {
     this.revealIndicator = true,
     this.launchFeedback = DockLaunchFeedback.hop,
     this.indicatorStyle = DockIndicatorStyle.dot,
+    this.hoverPreviews = true,
     this.previewStyle = DockPreviewStyle.cards,
     this.dimInactivePinned = false,
     this.previewHover = DockPreviewHover.highlight,
@@ -1092,6 +1093,9 @@ class DockSettings {
 
   final DockLaunchFeedback launchFeedback;
   final DockIndicatorStyle indicatorStyle;
+
+  /// Whether hovering an application icon opens window previews automatically.
+  final bool hoverPreviews;
   final DockPreviewStyle previewStyle;
 
   /// Fades a pinned application that has no window, so the running ones read
@@ -1510,6 +1514,7 @@ class DockSettings {
     DockLaunchFeedback? launchFeedback,
     DockIndicatorStyle? indicatorStyle,
     Set<String>? chosen,
+    bool? hoverPreviews,
     DockPreviewStyle? previewStyle,
     bool? dimInactivePinned,
     DockPreviewHover? previewHover,
@@ -1604,6 +1609,7 @@ class DockSettings {
     revealIndicator: revealIndicator ?? this.revealIndicator,
     launchFeedback: launchFeedback ?? this.launchFeedback,
     indicatorStyle: indicatorStyle ?? this.indicatorStyle,
+    hoverPreviews: hoverPreviews ?? this.hoverPreviews,
     previewStyle: previewStyle ?? this.previewStyle,
     dimInactivePinned: dimInactivePinned ?? this.dimInactivePinned,
     previewHover: previewHover ?? this.previewHover,
@@ -2142,6 +2148,9 @@ class DockSettings {
                 ? (json['showIndicators'] as bool ? 'dot' : 'none')
                 : null),
       ),
+      hoverPreviews: json['hoverPreviews'] is bool
+          ? json['hoverPreviews'] as bool
+          : true,
       previewStyle: DockPreviewStyle.parse(json['previewStyle']),
       dimInactivePinned: json['dimInactivePinned'] is bool
           ? json['dimInactivePinned'] as bool
@@ -2427,6 +2436,7 @@ class DockPreferencesStore {
     json['revealIndicator'] = settings.revealIndicator;
     json['launchFeedback'] = settings.launchFeedback.key;
     json['indicatorStyle'] = settings.indicatorStyle.key;
+    json['hoverPreviews'] = settings.hoverPreviews;
     json['previewStyle'] = settings.previewStyle.key;
     json['dimInactivePinned'] = settings.dimInactivePinned;
     json['previewHover'] = settings.previewHover.key;

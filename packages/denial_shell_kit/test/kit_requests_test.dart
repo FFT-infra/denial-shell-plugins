@@ -22,7 +22,6 @@ Future<void> main() async {
     KitRequests.toggleDockAutoHide,
     KitRequests.toggleTrayFold,
     KitRequests.toggleTrayAlwaysHidden,
-    KitRequests.commandPalette,
     KitRequests.search,
   ];
   _expect(

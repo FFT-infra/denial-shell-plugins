@@ -97,10 +97,7 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       ref: ref,
       width: AboutSystemDialog.width,
       builder: (context, close) => AboutSystemDialog(
-        mark: _DistroGlyph(
-          ink: context.shellTheme.colors.textPrimary,
-          size: 64,
-        ),
+        onMoreInfo: _services.openPowerSettings,
         onClose: close,
       ),
     );
@@ -162,6 +159,7 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       anchor: _systemKey,
       vertical: !_horizontal,
       fromRight: _side == PanelEdge.right,
+      flushWithoutLeading: true,
       entries: (context) => systemMenuEntries(
         context,
         ref,
@@ -187,11 +185,6 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           side: _side,
           barHeight: _bodyHeight,
           placement: BarPanelAnchor.dropdown,
-        ),
-        onCommandPalette: () => showCommandPalette(
-          ref: ref,
-          services: _services,
-          monitorId: _environment.output.monitorId,
         ),
       ),
     );
@@ -804,6 +797,7 @@ class _HostedBarPartState extends ConsumerState<_HostedBarPart>
         open: _openPanelId == 'system',
         ink: ink,
         onToggle: _openSystemMenu,
+        onOpenLauncher: _services.toggleLauncher,
       );
     }
     if (id == BarPart.workspaces) {

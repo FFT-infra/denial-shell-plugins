@@ -77,6 +77,7 @@ void showBarMenu({
   Offset? at,
   bool vertical = false,
   bool fromRight = false,
+  bool flushWithoutLeading = false,
 }) {
   if (kitOpenPanel.value == panelId) {
     closeKitPanel();
@@ -96,6 +97,7 @@ void showBarMenu({
       anchor: rect,
       vertical: vertical,
       fromRight: fromRight,
+      flushWithoutLeading: flushWithoutLeading,
       entries: entries(context),
       close: close,
     ),
@@ -109,6 +111,7 @@ class _MenuTree extends StatefulWidget {
     required this.fromRight,
     required this.entries,
     required this.close,
+    this.flushWithoutLeading = false,
   });
 
   final Rect anchor;
@@ -116,6 +119,7 @@ class _MenuTree extends StatefulWidget {
   final bool fromRight;
   final List<BarMenuEntry> entries;
   final VoidCallback close;
+  final bool flushWithoutLeading;
 
   @override
   State<_MenuTree> createState() => _MenuTreeState();
@@ -313,6 +317,7 @@ class _MenuTreeState extends State<_MenuTree> {
       highlight: _highlight[0],
       openIndex: _openIndex,
       maxHeight: rootMaxHeight,
+      flushWithoutLeading: widget.flushWithoutLeading,
       onHover: (index) => _hover(0, index),
       onTap: (index) => _activate(0, index),
       onOpenRowRect: _rowRect,
@@ -431,6 +436,7 @@ class _MenuCard extends StatelessWidget {
     required this.maxHeight,
     required this.onHover,
     required this.onTap,
+    this.flushWithoutLeading = false,
     this.onOpenRowRect,
     this.appear = false,
     super.key,
@@ -440,6 +446,7 @@ class _MenuCard extends StatelessWidget {
   final int? highlight;
   final int? openIndex;
   final double maxHeight;
+  final bool flushWithoutLeading;
   final ValueChanged<int?> onHover;
   final ValueChanged<int> onTap;
   final ValueChanged<Rect>? onOpenRowRect;
@@ -475,7 +482,12 @@ class _MenuCard extends StatelessWidget {
                       BarMenuHeader(:final label) => _Header(label: label),
                       final BarMenuItem item => _Row(
                         item: item,
-                        lead: hasLead,
+                        lead:
+                            hasLead &&
+                            (!flushWithoutLeading ||
+                                item.leading != null ||
+                                item.icon != null ||
+                                item.checked),
                         active: highlight == index || openIndex == index,
                         reportRect: openIndex == index ? onOpenRowRect : null,
                         onHover: () => onHover(index),

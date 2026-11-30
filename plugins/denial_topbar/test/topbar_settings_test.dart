@@ -742,49 +742,73 @@ Future<void> main() async {
       'optional strings clear cleanly',
     );
 
-    // Wave 5: Command Palette & Bar Empty-Space Gestures persistence + clamping.
+    // Bar gestures, system menu, status scroll, and About dialog persistence + clamping.
     _expect(
-      defaults.paletteProviders.join(',') ==
-              defaultPaletteProviders.join(',') &&
-          defaults.paletteMaxResults == BarMetric.paletteMaxResults &&
-          defaults.paletteWidth == BarMetric.paletteWidth &&
+      defaults.barStatusScrollActions &&
+          defaults.systemMenuShowShellSettings &&
+          !defaults.systemMenuShowWallpaper &&
+          !defaults.systemMenuShowCaffeine &&
+          !defaults.systemMenuShowShortcuts &&
+          defaults.aboutImagePath.isEmpty &&
+          defaults.aboutImageFit == 'contain' &&
+          defaults.aboutImageHeight == BarMetric.aboutImageHeight &&
+          defaults.aboutImageRadius == BarMetric.aboutImageRadius &&
+          defaults.aboutFields.join(',') == defaultAboutFields.join(',') &&
           defaults.barEmptyDoubleClickAction == BarEmptyClickAction.none &&
           defaults.barEmptyMiddleClickAction == BarEmptyClickAction.none &&
           defaults.barEmptyScrollAction == BarEmptyScrollAction.none,
-      'wave-5 command palette and gesture defaults',
+      'about, system menu, and gesture defaults',
     );
-    final wave5 = defaults.copyWith(
-      paletteProviders: const <String>[
-        'apps',
-        'unknownProvider',
-        'calculator',
-        'apps',
-      ],
-      paletteMaxResults: 99,
-      paletteWidth: 1000,
-      barEmptyDoubleClickAction: BarEmptyClickAction.commandPalette,
+    final customized = defaults.copyWith(
+      barStatusScrollActions: false,
+      systemMenuShowShellSettings: false,
+      systemMenuShowWallpaper: true,
+      systemMenuShowCaffeine: true,
+      systemMenuShowShortcuts: true,
+      aboutImagePath: '  /tmp/custom-device.png  ',
+      aboutImageFit: 'cover',
+      aboutImageHeight: 999,
+      aboutImageRadius: -12,
+      aboutFields: const <String>['chip', 'bogusField', 'os', 'chip'],
+      barEmptyDoubleClickAction: BarEmptyClickAction.overview,
       barEmptyMiddleClickAction: BarEmptyClickAction.toggleTrayFold,
       barEmptyScrollAction: BarEmptyScrollAction.switchWorkspace,
     );
     _expect(
-      wave5.paletteProviders.join(',') == 'apps,calculator' &&
-          wave5.paletteMaxResults == BarMetric.paletteMaxResultsMax &&
-          wave5.paletteWidth == BarMetric.paletteWidthMax,
-      'wave-5 clamping and provider sanitization',
+      !customized.barStatusScrollActions &&
+          !customized.systemMenuShowShellSettings &&
+          customized.systemMenuShowWallpaper &&
+          customized.systemMenuShowCaffeine &&
+          customized.systemMenuShowShortcuts &&
+          customized.aboutImagePath == '/tmp/custom-device.png' &&
+          customized.aboutImageFit == 'cover' &&
+          customized.aboutImageHeight == BarMetric.aboutImageHeightMax &&
+          customized.aboutImageRadius == BarMetric.aboutImageRadiusMin &&
+          customized.aboutFields.join(',') == 'chip,os' &&
+          BarEmptyClickAction.parse('commandPalette') ==
+              BarEmptyClickAction.none,
+      'about clamping, field sanitization, and removed commandPalette fallback',
     );
-    await BarPreferencesStore(file).write(wave5);
-    final rereadWave5 = await BarPreferencesStore(file).read();
+    await BarPreferencesStore(file).write(customized);
+    final rereadCustom = await BarPreferencesStore(file).read();
     _expect(
-      rereadWave5.paletteProviders.join(',') == 'apps,calculator' &&
-          rereadWave5.paletteMaxResults == BarMetric.paletteMaxResultsMax &&
-          rereadWave5.paletteWidth == BarMetric.paletteWidthMax &&
-          rereadWave5.barEmptyDoubleClickAction ==
-              BarEmptyClickAction.commandPalette &&
-          rereadWave5.barEmptyMiddleClickAction ==
+      !rereadCustom.barStatusScrollActions &&
+          !rereadCustom.systemMenuShowShellSettings &&
+          rereadCustom.systemMenuShowWallpaper &&
+          rereadCustom.systemMenuShowCaffeine &&
+          rereadCustom.systemMenuShowShortcuts &&
+          rereadCustom.aboutImagePath == '/tmp/custom-device.png' &&
+          rereadCustom.aboutImageFit == 'cover' &&
+          rereadCustom.aboutImageHeight == BarMetric.aboutImageHeightMax &&
+          rereadCustom.aboutImageRadius == BarMetric.aboutImageRadiusMin &&
+          rereadCustom.aboutFields.join(',') == 'chip,os' &&
+          rereadCustom.barEmptyDoubleClickAction ==
+              BarEmptyClickAction.overview &&
+          rereadCustom.barEmptyMiddleClickAction ==
               BarEmptyClickAction.toggleTrayFold &&
-          rereadWave5.barEmptyScrollAction ==
+          rereadCustom.barEmptyScrollAction ==
               BarEmptyScrollAction.switchWorkspace,
-      'wave-5 command palette and gestures round-trip',
+      'about, system menu, and gestures round-trip',
     );
 
     _expect(

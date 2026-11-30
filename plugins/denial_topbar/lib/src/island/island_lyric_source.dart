@@ -40,6 +40,10 @@ class _ListenerAwareNotifier<T> extends ValueNotifier<T> {
 /// The 250 ms position timer runs strictly while at least one widget is
 /// subscribed to [line] AND playback is active — zero wakeups while collapsed.
 class IslandLyricSource implements IslandSubline {
+  IslandLyricSource({this.allowOnline = true});
+
+  final bool allowOnline;
+
   static const int _largest = 512 * 1024;
   static const int _maxCacheEntries = 48;
   static final Map<String, List<LyricLine>> _onlineCache =
@@ -141,7 +145,7 @@ class IslandLyricSource implements IslandSubline {
       // through to online lookup below.
     }
     if (asked != _asked) return;
-    if (lines.isEmpty && title.trim().isNotEmpty) {
+    if (allowOnline && lines.isEmpty && title.trim().isNotEmpty) {
       lines = await _fetchLrcLib(
         title: title.trim(),
         artist: artist.trim(),

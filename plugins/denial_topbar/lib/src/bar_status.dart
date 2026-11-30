@@ -349,7 +349,11 @@ class BarStatusCluster extends ConsumerWidget {
             );
             return Listener(
               onPointerSignal: (event) {
-                if (event is! PointerScrollEvent || !audible) return;
+                if (!settings.barStatusScrollActions ||
+                    event is! PointerScrollEvent ||
+                    !audible) {
+                  return;
+                }
                 final dy = event.scrollDelta.dy;
                 if (dy == 0) return;
                 final step = settings.statusScrollVolumeStep;
@@ -419,7 +423,10 @@ class BarStatusCluster extends ConsumerWidget {
             );
             return Listener(
               onPointerSignal: (event) {
-                if (event is! PointerScrollEvent) return;
+                if (!settings.barStatusScrollActions ||
+                    event is! PointerScrollEvent) {
+                  return;
+                }
                 final dy = event.scrollDelta.dy;
                 if (dy == 0) return;
                 final step = settings.statusScrollBrightnessStep;
@@ -616,7 +623,10 @@ class BarStatusCluster extends ConsumerWidget {
       if (settings.showControlCenter)
         'controlcenter': Listener(
           onPointerSignal: (event) {
-            if (event is! PointerScrollEvent) return;
+            if (!settings.barStatusScrollActions ||
+                event is! PointerScrollEvent) {
+              return;
+            }
             final dy = event.scrollDelta.dy;
             if (dy == 0) return;
             final step = settings.statusScrollBrightnessStep;
