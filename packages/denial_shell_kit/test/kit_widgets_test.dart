@@ -49,11 +49,9 @@ void main() {
     'stopwatch',
     'wifi',
     'bluetooth',
-    'todo',
     'countdown',
     'vpn',
     'tally',
-    'batteries',
   ]) {
     final spec = reg.byId(id);
     _expect(spec != null, 'builtin widget $id registered');

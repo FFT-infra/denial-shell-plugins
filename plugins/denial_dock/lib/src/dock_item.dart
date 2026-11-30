@@ -75,6 +75,7 @@ class DockItemWidget extends StatefulWidget {
     this.markerOffset = 2.5,
     this.cellExtent,
     this.title,
+    this.hoverPreviews = true,
     required this.previewStyle,
     required this.previewHover,
     this.previewDelayMs = DockSettings.defaultPreviewDelayMs,
@@ -196,6 +197,7 @@ class DockItemWidget extends StatefulWidget {
 
   /// What a task button says beside its icon; null shows the icon alone.
   final String? title;
+  final bool hoverPreviews;
   final DockPreviewStyle previewStyle;
 
   /// Focuses a previewed window when the pointer moves onto its row.
@@ -615,9 +617,10 @@ class _DockItemWidgetState extends State<DockItemWidget>
   /// Taskbar styles and stacked previews open on any running app (`>= 1`
   /// window); standard floating cards open when an app has `>= 2` windows.
   bool get _wantsPreviews =>
-      (_isTaskbar || widget.previewStyle == DockPreviewStyle.stack)
-      ? widget.windows.isNotEmpty
-      : widget.windows.length > 1;
+      widget.hoverPreviews &&
+      ((_isTaskbar || widget.previewStyle == DockPreviewStyle.stack)
+          ? widget.windows.isNotEmpty
+          : widget.windows.length > 1);
 
   void _enter() {
     _hidePreviewTimer?.cancel();

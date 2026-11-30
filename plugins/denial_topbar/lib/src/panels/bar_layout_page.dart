@@ -75,8 +75,6 @@ IconData _iconForPartName(String? name) => switch (name?.toLowerCase()) {
       return ('Now Playing', BarIcons.playFill);
     case BarPart.clipboard:
       return ('Clipboard', BarIcons.clipboard);
-    case BarPart.commandPalette:
-      return ('Command Palette', BarIcons.search);
     case BarPart.status:
       return ('Status items', BarIcons.rectangle3);
     case BarPart.spacer:
@@ -1584,7 +1582,6 @@ class _BarSketch extends CustomPainter {
     BarPart.vitals => 8,
     BarPart.media => 10,
     BarPart.island => 14,
-    BarPart.commandPalette => 6,
     BarPart.spacer => 5,
     BarPart.separator || BarPart.gap => 1,
     _ => 4,

@@ -1,11 +1,11 @@
 # Denial Top Bar
 
-A modular, customizable menu bar plugin for [Denial](https://github.com/denialwm/denial), featuring a spring-driven Dynamic Island, floating Liquid Glass Control Centre, interactive Notification Centre & Widgets, Command Palette, Workspace Overview, and visual Custom Module Studio.
+A modular, customizable menu bar plugin for [Denial](https://github.com/denialwm/denial), featuring a spring-driven Dynamic Island, floating Liquid Glass Control Centre, interactive Notification Centre & Widgets, Workspace Overview, and visual Custom Module Studio.
 
 ## Features
 
 - **Menu Bar & Part Composition**:
-  - Supports top, bottom, left, and right edges, attached or floating strip modes, directional arrow-cap or pill segments, per-part styling, and empty-space gestures (overview, command palette, control centre, notifications, dock/tray actions, wheel volume/workspace switching).
+  - Supports top, bottom, left, and right edges, attached or floating strip modes, directional arrow-cap or pill segments, per-part styling, and empty-space gestures (overview, launcher, control centre, notifications, dock/tray actions, wheel volume/workspace switching).
   - Configurable left/center/right zones with system menu, active application title/icon, workspace indicator styles, system vitals (CPU, memory, GPU, temperature, network), keyboard layout switcher, collapsible frequency-aware system tray, privacy indicators (screen recording pill & microphone dot), and clock/calendar.
 - **Dynamic Island**:
   - Hosts live activities including Now Playing (artwork, equalizer, track controls, local `.lrc` & optional online lyrics, plus optional compact-pill rolling lyrics), volume/brightness HUDs with boundary bounce, charging/battery alerts, notifications, active timers, screen recording duration, and Unity `LauncherEntry` progress.
@@ -16,8 +16,7 @@ A modular, customizable menu bar plugin for [Denial](https://github.com/denialwm
 - **Notification Centre & Widgets Gallery**:
   - Grouped notifications with inline sender action buttons, Do Not Disturb toggle, and optional search/app filter bar.
   - Multi-column resizable Widget Grid (`S`, `M`, `L`) including World Clock, Calendar, Weather, Battery, CPU/Memory System Monitor, Now Playing, Pomodoro/Timer, Notes, Calculator, Todo List, and custom command/shortcut/note widgets with a side-by-side two-column Widget Gallery (`Glass` / `Color` style switcher).
-- **Command Palette & Workspace Overview**:
-  - Search applications, open windows, shell actions, math calculations, clipboard history, and shell commands (`>` prefix).
+- **Workspace Overview**:
   - Live multi-workspace window grid overview with configurable card sizes, wallpaper toggle, and workspace renaming.
 - **Settings, Look Presets & Custom Module Studio**:
   - Resizable settings window with live search, built-in desktop style presets, Look Studio palette/geometry editor, 5 surface material modes, per-preset change memory, and a declarative Custom Module Studio for building reusable bar, control centre, dock, or widget modules.

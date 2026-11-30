@@ -17,6 +17,7 @@ import 'package:denial_shell_kit/kit_style.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../bar_glyphs.dart';
 import '../bar_icons.dart';
 import '../bar_panel.dart';
 import '../bar_preferences.dart';
@@ -25,6 +26,7 @@ import '../bar_tokens.dart';
 import '../bar_type.dart';
 import '../l10n.dart';
 import '../night_light.dart';
+import '../signal.dart';
 import 'caffeine_popover.dart';
 import 'dialogs.dart';
 import 'extra_popovers.dart';
@@ -176,6 +178,11 @@ class _WifiPopoverState extends ConsumerState<WifiPopover> {
           icon: BarIcons.wifi,
           on: network.connected,
           size: 30,
+          glyphBuilder: (color) => WifiGlyph(
+            size: 13,
+            color: color,
+            strength: wifiSignalArcs(network.strength),
+          ),
         ),
         title: network.ssid,
         detail: busy

@@ -36,7 +36,6 @@ abstract final class KitRequests {
   static const String toggleDockAutoHide = 'toggleDockAutoHide';
   static const String toggleTrayFold = 'toggleTrayFold';
   static const String toggleTrayAlwaysHidden = 'toggleTrayAlwaysHidden';
-  static const String commandPalette = 'commandPalette';
 
   /// Cross-plugin search/launcher entry point. Spotlight or another launcher
   /// plugin may register a handler via [registerSearchHandler]; when none is

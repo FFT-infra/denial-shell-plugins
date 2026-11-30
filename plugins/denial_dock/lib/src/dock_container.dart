@@ -2027,6 +2027,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
               launcherLabel,
               chinese,
               isTaskbar: isTaskbar,
+              hoverPreviews: settings.hoverPreviews,
               previewStyle: settings.previewStyle,
             ),
         ];
@@ -3413,6 +3414,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
                   : _motion.launchFeedback(settings.launchFeedback),
               indicatorStyle: _fit.indicator,
               markerColor: _look.markerColor,
+              hoverPreviews: settings.hoverPreviews,
               previewStyle: settings.previewStyle,
               previewHover: settings.previewHover,
               previewDelayMs: settings.previewDelayMs,
@@ -3498,6 +3500,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
     String launcherLabel,
     bool chinese, {
     required bool isTaskbar,
+    required bool hoverPreviews,
     required DockPreviewStyle previewStyle,
   }) {
     final spec = specs[index];
@@ -3506,9 +3509,10 @@ class _DockContainerState extends ConsumerState<DockContainer>
       _SlotKind.app => () {
         final entry = entries[spec.entry!];
         final wantsPreview =
-            (isTaskbar || previewStyle == DockPreviewStyle.stack)
-            ? entry.windows.isNotEmpty
-            : entry.windows.length > 1;
+            hoverPreviews &&
+            ((isTaskbar || previewStyle == DockPreviewStyle.stack)
+                ? entry.windows.isNotEmpty
+                : entry.windows.length > 1);
         if (wantsPreview) return null;
         return _LabelTarget(
           // Keyed by application identity, not slot index: pinning or closing an

@@ -68,7 +68,6 @@ void main() {
     'Hide Always Hidden',
     'Reveal Always Hidden',
     'Keyboard',
-    'Command Palette',
     'Bar Gestures',
     'Todo List',
     'Countdown',

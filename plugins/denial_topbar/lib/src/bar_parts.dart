@@ -38,7 +38,6 @@ const Set<String> _anywhere = <String>{
   BarPart.vitals,
   BarPart.media,
   BarPart.clipboard,
-  BarPart.commandPalette,
   BarPart.status,
 };
 
@@ -545,20 +544,6 @@ _PartMeta _metaForBarPart(String id) {
           key: 'showCount',
           label: 'Show Entry Count',
           defaultValue: true,
-        ),
-      ],
-    ),
-    BarPart.commandPalette => const _PartMeta(
-      label: 'Command Palette',
-      iconName: 'magnifyingglass',
-      description: 'Unified launcher, window switcher, calculator, and command runner',
-      category: KitPartCategory.navigation,
-      defaultOptions: <String, Object?>{'showLabel': false},
-      optionsSchema: <KitPartOption>[
-        KitPartOption.toggle(
-          key: 'showLabel',
-          label: 'Show Label',
-          defaultValue: false,
         ),
       ],
     ),

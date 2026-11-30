@@ -123,6 +123,9 @@ class DockSettingsController extends AsyncNotifier<DockSettings> {
     ),
   );
 
+  Future<void> setHoverPreviews({required bool enabled}) =>
+      _update((current) => current.copyWith(hoverPreviews: enabled));
+
   Future<void> setPreviewStyle(DockPreviewStyle style) =>
       _update((current) => current.copyWith(previewStyle: style));
 

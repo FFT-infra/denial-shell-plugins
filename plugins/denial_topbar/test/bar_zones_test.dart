@@ -30,7 +30,6 @@ void main() {
     BarPart.vitals,
     BarPart.media,
     BarPart.clipboard,
-    BarPart.commandPalette,
   ]) {
     _expect(
       BarPart.all.contains(id) && BarPart.known(id) && BarPart.valid(id),

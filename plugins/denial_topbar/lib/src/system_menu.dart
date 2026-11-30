@@ -1,9 +1,9 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_shell_kit/kit_layer.dart';
-import 'package:denial_shell_kit/kit_requests.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +12,7 @@ import 'bar_button.dart';
 import 'bar_icons.dart';
 import 'bar_menu.dart';
 import 'bar_preferences.dart';
+import 'bar_settings.dart';
 import 'bar_tokens.dart';
 import 'bar_type.dart';
 import 'caffeine.dart';
@@ -25,6 +26,7 @@ class BarSystemMenu extends StatelessWidget {
     required this.open,
     required this.ink,
     required this.onToggle,
+    this.onOpenLauncher,
     this.horizontal = true,
     super.key,
   });
@@ -33,6 +35,7 @@ class BarSystemMenu extends StatelessWidget {
   final bool open;
   final Color ink;
   final VoidCallback onToggle;
+  final VoidCallback? onOpenLauncher;
   final bool horizontal;
 
   @override
@@ -43,7 +46,8 @@ class BarSystemMenu extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10),
         open: open,
         ink: ink,
-        onTap: onToggle,
+        onTap: onOpenLauncher ?? onToggle,
+        onSecondaryTap: onOpenLauncher != null ? onToggle : null,
         child: Text(
           context.tr('Applications'),
           maxLines: 1,
@@ -61,6 +65,7 @@ class BarSystemMenu extends StatelessWidget {
       open: open,
       ink: ink,
       onTap: onToggle,
+      onSecondaryTap: onOpenLauncher,
       child: SizedBox(
         width: BarTokens.systemMenuGlyph,
         height: BarTokens.systemMenuGlyph,
@@ -192,14 +197,23 @@ List<BarMenuEntry> systemMenuEntries(
   required ValueChanged<SessionPowerAction> onConfirm,
   VoidCallback? onCaffeine,
   VoidCallback? onShortcuts,
-  VoidCallback? onCommandPalette,
 }) {
+  final settings = ref.read(barSettingsProvider).value ?? BarSettings.defaults;
   final session = ref.read(sessionPowerProvider);
   final power = ref.read(sessionPowerProvider.notifier);
   final caffeine = ref.read(caffeineProvider);
-  bool canLogOut() =>
+  bool can(SessionPowerAction action) =>
       session.busyAction == null &&
-      session.availabilityFor(SessionPowerAction.logout).enabled;
+      session.availabilityFor(action).enabled;
+  final userName =
+      (Platform.environment['USER'] ?? Platform.environment['LOGNAME'] ?? '')
+          .trim();
+
+  Future<void> triggerImmediate(SessionPowerAction action) async {
+    await power.request(action);
+    await power.confirm();
+  }
+
   return <BarMenuEntry>[
     BarMenuItem(
       label: context.tr('About This System'),
@@ -212,49 +226,46 @@ List<BarMenuEntry> systemMenuEntries(
       icon: BarIcons.gear,
       onSelected: services.openPowerSettings,
     ),
-    BarMenuItem(
-      label: context.tr('Shell Settings…'),
-      icon: BarIcons.sliderHorizontal3,
-      onSelected: onBarSettings,
-    ),
-    BarMenuItem(
-      label: context.tr('Change Wallpaper…'),
-      icon: BarIcons.paintbrushFill,
-      onSelected: () =>
-          unawaited(ref.read(denialBridgeProvider).openWallpaperSelector()),
-    ),
-    const BarMenuSeparator(),
-    BarMenuItem(
-      label: context.tr('Caffeine'),
-      icon: caffeine.active ? BarIcons.boltFill : BarIcons.bolt,
-      checked: caffeine.active,
-      badge: caffeine.isTimed ? caffeine.formattedRemaining : null,
-      onSelected: () => unawaited(ref.read(caffeineProvider.notifier).toggle()),
-      alternate: onCaffeine == null
-          ? null
-          : BarMenuItem(
-              label: context.tr('Keep Awake'),
-              icon: BarIcons.boltFill,
-              onSelected: onCaffeine,
+    if (settings.systemMenuShowShellSettings)
+      BarMenuItem(
+        label: context.tr('Shell Settings…'),
+        icon: BarIcons.sliderHorizontal3,
+        onSelected: onBarSettings,
+      ),
+    if (settings.systemMenuShowWallpaper)
+      BarMenuItem(
+        label: context.tr('Change Wallpaper…'),
+        icon: BarIcons.paintbrushFill,
+        onSelected: () =>
+            unawaited(ref.read(denialBridgeProvider).openWallpaperSelector()),
+      ),
+    if (settings.systemMenuShowCaffeine)
+      BarMenuItem(
+        label: context.tr('Caffeine'),
+        icon: caffeine.active ? BarIcons.boltFill : BarIcons.bolt,
+        checked: caffeine.active,
+        badge: caffeine.isTimed ? caffeine.formattedRemaining : null,
+        onSelected: () => unawaited(ref.read(caffeineProvider.notifier).toggle()),
+        alternate: onCaffeine == null
+            ? null
+            : BarMenuItem(
+                label: context.tr('Keep Awake'),
+                icon: BarIcons.boltFill,
+                onSelected: onCaffeine,
+              ),
+      ),
+    if (settings.systemMenuShowShortcuts)
+      BarMenuItem(
+        label: context.tr('Shortcuts Cheat Sheet'),
+        icon: BarIcons.squareGrid,
+        onSelected:
+            onShortcuts ??
+            () => showKitDialog(
+              ref: ref,
+              width: 380,
+              builder: (_, _) => const ShortcutsPopover(),
             ),
-    ),
-    BarMenuItem(
-      label: context.tr('Shortcuts Cheat Sheet'),
-      icon: BarIcons.squareGrid,
-      onSelected:
-          onShortcuts ??
-          () => showKitDialog(
-            ref: ref,
-            width: 380,
-            builder: (_, _) => const ShortcutsPopover(),
-          ),
-    ),
-    BarMenuItem(
-      label: context.tr('Command Palette…'),
-      icon: BarIcons.search,
-      onSelected:
-          onCommandPalette ?? () => KitRequests.send('commandPalette'),
-    ),
+      ),
     const BarMenuSeparator(),
     BarMenuItem(
       label: context.tr('Recent Items'),
@@ -271,21 +282,51 @@ List<BarMenuEntry> systemMenuEntries(
               onSelected: onForceQuitFront,
             ),
     ),
-    // Sleep, restart, shut down and lock live in the control centre; log out
-    // stays here, where it has always been and where the reference keeps it.
     const BarMenuSeparator(),
     BarMenuItem(
-      label: context.tr('Log Out…'),
-      enabled: canLogOut(),
-      onSelected: () => onConfirm(SessionPowerAction.logout),
-      // Held with the alternate key, it logs out without asking.
+      label: context.tr('Sleep'),
+      enabled: can(SessionPowerAction.suspend),
+      onSelected: () => unawaited(power.request(SessionPowerAction.suspend)),
+    ),
+    BarMenuItem(
+      label: context.tr('Restart…'),
+      enabled: can(SessionPowerAction.reboot),
+      onSelected: () => onConfirm(SessionPowerAction.reboot),
       alternate: BarMenuItem(
-        label: context.tr('Log Out'),
-        enabled: canLogOut(),
-        onSelected: () async {
-          await power.request(SessionPowerAction.logout);
-          await power.confirm();
-        },
+        label: context.tr('Restart'),
+        enabled: can(SessionPowerAction.reboot),
+        onSelected: () => unawaited(triggerImmediate(SessionPowerAction.reboot)),
+      ),
+    ),
+    BarMenuItem(
+      label: context.tr('Shut Down…'),
+      enabled: can(SessionPowerAction.powerOff),
+      onSelected: () => onConfirm(SessionPowerAction.powerOff),
+      alternate: BarMenuItem(
+        label: context.tr('Shut Down'),
+        enabled: can(SessionPowerAction.powerOff),
+        onSelected: () =>
+            unawaited(triggerImmediate(SessionPowerAction.powerOff)),
+      ),
+    ),
+    const BarMenuSeparator(),
+    BarMenuItem(
+      label: context.tr('Lock Screen'),
+      enabled: can(SessionPowerAction.lock),
+      onSelected: () => unawaited(power.request(SessionPowerAction.lock)),
+    ),
+    BarMenuItem(
+      label: userName.isEmpty
+          ? context.tr('Log Out…')
+          : context.tr('Log Out “{}”…', userName),
+      enabled: can(SessionPowerAction.logout),
+      onSelected: () => onConfirm(SessionPowerAction.logout),
+      alternate: BarMenuItem(
+        label: userName.isEmpty
+            ? context.tr('Log Out')
+            : context.tr('Log Out “{}”', userName),
+        enabled: can(SessionPowerAction.logout),
+        onSelected: () => unawaited(triggerImmediate(SessionPowerAction.logout)),
       ),
     ),
   ];

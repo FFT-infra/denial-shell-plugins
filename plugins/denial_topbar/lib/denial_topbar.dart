@@ -435,16 +435,3 @@ final class ToggleTrayAlwaysHidden extends _BarAction {
         '临时显示设为“始终隐藏”的菜单栏与托盘图标',
       );
 }
-
-@Provides(ShellAction)
-final class OpenCommandPalette extends _BarAction {
-  const OpenCommandPalette()
-    : super(
-        BarRequests.commandPalette,
-        'Open Command Palette',
-        '打开命令面板',
-        'Opens the unified launcher, window switcher, calculator, and command runner',
-        '打开集成应用启动、窗口切换、计算器与命令执行的统一面板',
-        actionId: 'openCommandPalette',
-      );
-}

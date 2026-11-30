@@ -777,6 +777,18 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
       KitSettingsSection(
         title: _t('Window Previews & Menus', '窗口预览与菜单'),
         children: <Widget>[
+          KitSettingsToggle(
+            label: _t('Show window previews on hover', '悬停时显示窗口预览'),
+            note: _t(
+              'Open multi-window previews when resting the cursor on a Dock icon.',
+              '鼠标悬停在多窗口应用图标上时自动展开窗口预览卡片。',
+            ),
+            value: settings.hoverPreviews,
+            onReset: !settings.hoverPreviews
+                ? () => _controller.setHoverPreviews(enabled: true)
+                : null,
+            onChanged: (v) => _controller.setHoverPreviews(enabled: v),
+          ),
           KitSettingsSegmentedRow<DockPreviewStyle>(
             label: _t('Preview layout', '预览样式'),
             value: settings.previewStyle,

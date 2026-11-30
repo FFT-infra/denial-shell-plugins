@@ -798,26 +798,6 @@ class KitWidgetRegistry {
       ],
     ),
     KitWidgetSpec(
-      id: 'todo',
-      title: 'Todo List',
-      description: 'Quick tasks with check-off, filters, and persisted items',
-      iconName: 'checklist',
-      category: KitWidgetCategory.productivity,
-      supportedSizes: <KitWidgetSize>[
-        KitWidgetSize.small,
-        KitWidgetSize.medium,
-        KitWidgetSize.large,
-      ],
-      defaultSize: KitWidgetSize.medium,
-      optionsSchema: <KitPartOption>[
-        KitPartOption.toggle(
-          key: 'showCompleted',
-          label: 'Show Completed',
-          defaultValue: true,
-        ),
-      ],
-    ),
-    KitWidgetSpec(
       id: 'countdown',
       title: 'Countdown',
       description: 'Days and hours remaining until upcoming milestones',
@@ -884,26 +864,6 @@ class KitWidgetRegistry {
           min: 1,
           max: 100,
           step: 1,
-        ),
-      ],
-    ),
-    KitWidgetSpec(
-      id: 'batteries',
-      title: 'Device Batteries',
-      description: 'Multi-device charge rings and live watt draw via UPower',
-      iconName: 'battery_charging_full',
-      category: KitWidgetCategory.system,
-      supportedSizes: <KitWidgetSize>[
-        KitWidgetSize.small,
-        KitWidgetSize.medium,
-        KitWidgetSize.large,
-      ],
-      defaultSize: KitWidgetSize.medium,
-      optionsSchema: <KitPartOption>[
-        KitPartOption.toggle(
-          key: 'showWatts',
-          label: 'Show Watts',
-          defaultValue: true,
         ),
       ],
     ),

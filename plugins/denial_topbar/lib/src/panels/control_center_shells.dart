@@ -25,6 +25,7 @@ import '../caffeine.dart';
 import '../l10n.dart';
 import '../media_art.dart';
 import '../night_light.dart';
+import '../system_telemetry.dart';
 import 'calendar_widget.dart' show CompactMonthCalendar, calendarDayLabel;
 import 'mac_kit.dart';
 import 'popovers.dart'
@@ -85,9 +86,6 @@ class _ShellControlCenterViewState
   double _preMuteVol = 0.5;
   double _cpuLoad = 0.0;
   double _ramLoad = 0.0;
-  int _prevCpuTotal = 0;
-  int _prevCpuIdle = 0;
-  Timer? _statsTimer;
 
   KitShellArchetype get archetype => widget.archetype;
   ShellServices get services => widget.services;
@@ -101,30 +99,12 @@ class _ShellControlCenterViewState
   GlobalKey? _keyFor(String id) =>
       widget.tileKeys?.putIfAbsent(id, GlobalKey.new);
 
-  static final RegExp _ws = RegExp(r'\s+');
   static final String _userHost = _resolveUserHost();
 
   static String _resolveUserHost() {
     final user = Platform.environment['USER'] ?? 'user';
     final host = Platform.localHostname;
     return host.isEmpty ? user : '$user@$host';
-  }
-
-  bool _sampling = false;
-
-  void _syncStatsTimer() {
-    if (archetype.ccNeedsStatsTimer) {
-      if (_statsTimer == null) {
-        unawaited(_sampleStats());
-        _statsTimer = Timer.periodic(
-          const Duration(seconds: 2),
-          (_) => unawaited(_sampleStats()),
-        );
-      }
-    } else {
-      _statsTimer?.cancel();
-      _statsTimer = null;
-    }
   }
 
   void _loadWeather({bool force = false}) {
@@ -141,7 +121,6 @@ class _ShellControlCenterViewState
   @override
   void initState() {
     super.initState();
-    _syncStatsTimer();
     _loadWeather();
   }
 
@@ -149,55 +128,7 @@ class _ShellControlCenterViewState
   void didUpdateWidget(covariant ShellControlCenterView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.archetype != widget.archetype) {
-      _syncStatsTimer();
       _loadWeather();
-    }
-  }
-
-  @override
-  void dispose() {
-    _statsTimer?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _sampleStats() async {
-    if (_sampling) return;
-    _sampling = true;
-    try {
-      final stat = await File('/proc/stat').readAsString();
-      final line = stat.split('\n').first.trim().split(_ws);
-      if (line.length >= 5) {
-        final nums = <int>[
-          for (var i = 1; i < line.length; i++) int.tryParse(line[i]) ?? 0,
-        ];
-        final idle = (nums.length > 3 ? nums[3] : 0) +
-            (nums.length > 4 ? nums[4] : 0);
-        final total = nums.fold<int>(0, (a, b) => a + b);
-        if (_prevCpuTotal > 0 && total > _prevCpuTotal) {
-          final dt = total - _prevCpuTotal;
-          final di = idle - _prevCpuIdle;
-          _cpuLoad = ((dt - di) / dt).clamp(0.0, 1.0);
-        }
-        _prevCpuTotal = total;
-        _prevCpuIdle = idle;
-      }
-      final mem = await File('/proc/meminfo').readAsString();
-      var memTotal = 0;
-      var memAvail = 0;
-      for (final row in mem.split('\n')) {
-        if (row.startsWith('MemTotal:')) {
-          memTotal = int.tryParse(row.split(_ws)[1]) ?? 0;
-        } else if (row.startsWith('MemAvailable:')) {
-          memAvail = int.tryParse(row.split(_ws)[1]) ?? 0;
-        }
-      }
-      if (memTotal > 0) {
-        _ramLoad = ((memTotal - memAvail) / memTotal).clamp(0.0, 1.0);
-      }
-      if (mounted) setState(() {});
-    } catch (_) {
-    } finally {
-      _sampling = false;
     }
   }
 
@@ -216,6 +147,11 @@ class _ShellControlCenterViewState
 
   @override
   Widget build(BuildContext context) {
+    if (archetype.ccNeedsStatsTimer) {
+      final telemetry = ref.watch(systemTelemetryProvider);
+      _cpuLoad = (telemetry.cpuUsage ?? 0.0).clamp(0.0, 1.0);
+      _ramLoad = telemetry.memory.ramUsageRatio.clamp(0.0, 1.0);
+    }
     final child = switch (archetype) {
       KitShellArchetype.cutefish => _buildCutefish(context, ref),
       KitShellArchetype.gnome => _buildGnome(context, ref),

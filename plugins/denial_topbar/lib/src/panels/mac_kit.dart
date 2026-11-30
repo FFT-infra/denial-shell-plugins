@@ -74,6 +74,7 @@ class MacDisc extends StatelessWidget {
     this.meaning = false,
     this.onGlassCard = false,
     this.child,
+    this.glyphBuilder,
     super.key,
   });
 
@@ -91,6 +92,7 @@ class MacDisc extends StatelessWidget {
   /// (solid accent disc + white glyph).
   final bool onGlassCard;
   final Widget? child;
+  final Widget Function(Color color)? glyphBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -174,6 +176,7 @@ class MacDisc extends StatelessWidget {
         radius: shape,
         child: Center(
           child:
+              glyphBuilder?.call(glyphColor) ??
               child ??
               MacGlyph(icon, size: size * 0.5, color: glyphColor),
         ),

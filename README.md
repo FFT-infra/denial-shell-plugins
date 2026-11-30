@@ -1,12 +1,12 @@
 # Denial Shell Plugins
 
-Modular desktop shell plugins for [Denial](https://github.com/denialwm/denial), providing a macOS-inspired Menu Bar, Dynamic Island, Control Centre, Notification Centre & Widgets, Command Palette, Workspace Overview, and a wave-magnified Dock.
+Modular desktop shell plugins for [Denial](https://github.com/denialwm/denial), providing a macOS-inspired Menu Bar, Dynamic Island, Control Centre, Notification Centre & Widgets, Workspace Overview, and a wave-magnified Dock.
 
 Each plugin is an independent Dart package backed by a shared UI/look kit, so you can install either plugin alone or run both together as one cohesive desktop shell.
 
 | Package | Path | Purpose |
 | --- | --- | --- |
-| `denial_topbar` | [`plugins/denial_topbar`](plugins/denial_topbar) | Configurable Menu Bar (all four edges, floating/attached), Dynamic Island with live activities, modular Liquid Glass Control Centre with two-column gallery, Notification Centre & interactive Widgets, Command Palette, and Workspace Overview. |
+| `denial_topbar` | [`plugins/denial_topbar`](plugins/denial_topbar) | Configurable Menu Bar (all four edges, floating/attached), Dynamic Island with live activities, modular Liquid Glass Control Centre with two-column gallery, Notification Centre & interactive Widgets, and Workspace Overview. |
 | `denial_dock` | [`plugins/denial_dock`](plugins/denial_dock) | Floating Dock with smootherstep wave magnification, window previews & stack switcher, minimized window live thumbnails, pinned/running/recents slots, folder stacks (Fan/Grid/List with thumbnails), file pins, and smart auto-hide. |
 | `denial_shell_kit` | [`packages/denial_shell_kit`](packages/denial_shell_kit) | Shared kit: 5 surface material modes (Follow System, Liquid Glass, Glass, Blur, Solid), adaptive presets & Look Studio, single-clock motion springs, popup/dialog layer manager, declarative Custom Module Studio, and shared storage. |
 
@@ -16,7 +16,7 @@ Each plugin is an independent Dart package backed by a shared UI/look kit, so yo
 
 Both plugins run inside Denial's shell process and share `denial_shell_kit`, so look, material, scale, and motion changes synchronize live across the entire desktop:
 
-- **Native work area ownership**: `denial_topbar` provides `ShellWorkArea` on whichever edge it occupies (Denial allows one provider per edge). `denial_dock` intentionally reserves no work area and can avoid the bar's edge automatically (`avoidReservedEdge`).
+- **Native work area ownership**: `denial_topbar` provides `ShellWorkArea` on whichever edge it occupies (Denial allows one provider per edge), and `denial_dock` provides `DockWorkArea` while automatically avoiding the bar's edge (`avoidReservedEdge`).
 - **Shared configuration**: Appearance presets, palette tokens, surface material overrides, Liquid Glass parameters, custom declarative modules, and motion speed live in `~/.config/denial/plugins/denial_shell_kit.json`. Per-plugin layout and feature toggles stay in `denial_topbar.json` and `denial_dock.json`.
 - **Modular presets without lock-in**: Built-in presets apply cohesive geometry, chrome, and palette tokens while leaving every module toggle, slider style, Control Centre layout, and Custom Module Studio building block independently customizable.
 

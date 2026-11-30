@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:denial_shell_kit/detached_run.dart';
+import 'package:denial_shell_kit/kit_recent_docs.dart';
 
 class RecentDocument {
   const RecentDocument({
@@ -21,69 +22,37 @@ class RecentDocument {
   }
 }
 
-final RegExp _bookmark = RegExp(
-  r'<bookmark\s+href="([^"]+)"([^>]*)>(.*?)</bookmark>',
-  dotAll: true,
-);
-final RegExp _modified = RegExp(r'modified="([^"]+)"');
-final RegExp _mime = RegExp(r'<mime:mime-type\s+type="([^"]+)"');
-
 /// Local files from a `recently-used.xbel` document, newest first.
-List<RecentDocument> parseRecentDocuments(String xbel) {
-  final documents = <RecentDocument>[];
-  for (final match in _bookmark.allMatches(xbel)) {
-    final uri = Uri.tryParse(match.group(1)!.replaceAll('&amp;', '&'));
-    if (uri == null ||
-        uri.scheme != 'file' ||
-        uri.hasQuery ||
-        uri.hasFragment) {
-      continue;
-    }
-    final stamp = _modified.firstMatch(match.group(2)!)?.group(1);
-    final modified = stamp == null ? null : DateTime.tryParse(stamp);
-    if (modified == null) continue;
-    documents.add(
-      RecentDocument(
-        path: uri.toFilePath(),
-        modified: modified,
-        directory:
-            _mime.firstMatch(match.group(3)!)?.group(1) == 'inode/directory',
-      ),
-    );
-  }
-  documents.sort((a, b) => b.modified.compareTo(a.modified));
-  return documents;
-}
+List<RecentDocument> parseRecentDocuments(String xbel) => <RecentDocument>[
+  for (final doc in KitRecentDocs.parseXbel(xbel))
+    RecentDocument(
+      path: doc.path,
+      modified: doc.modified,
+      directory: doc.directory,
+    ),
+];
 
 String? _home() {
   final home = Platform.environment['HOME'];
   return home != null && home.startsWith('/') ? home : null;
 }
 
+/// Reads recent local documents from the shared async mtime-cached XBEL index
+/// without blocking the UI thread on synchronous filesystem reads.
 List<RecentDocument> readRecentDocuments({
   int limit = 10,
   DateTime? clearedAt,
 }) {
-  final home = _home();
-  if (home == null) return const <RecentDocument>[];
-  final env = Platform.environment['XDG_DATA_HOME'];
-  final root = env != null && env.startsWith('/') ? env : '$home/.local/share';
-  try {
-    final all = parseRecentDocuments(
-      File('$root/recently-used.xbel').readAsStringSync(),
-    );
-    return all
-        .where(
-          (document) =>
-              (clearedAt == null || document.modified.isAfter(clearedAt)) &&
-              FileSystemEntity.typeSync(document.path) !=
-                  FileSystemEntityType.notFound,
-        )
-        .take(limit)
-        .toList();
-  } on FileSystemException {
-    return const <RecentDocument>[];
-  }
+  KitRecentDocs.warmUp();
+  return <RecentDocument>[
+    for (final doc in KitRecentDocs.cached)
+      if (clearedAt == null || doc.modified.isAfter(clearedAt))
+        RecentDocument(
+          path: doc.path,
+          modified: doc.modified,
+          directory: doc.directory,
+        ),
+  ].take(limit).toList();
 }
 
 class Place {

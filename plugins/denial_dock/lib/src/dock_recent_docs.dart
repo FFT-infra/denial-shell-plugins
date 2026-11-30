@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'package:denial_shell_kit/kit_recent_docs.dart';
 
 /// One recent local document associated with an application from
 /// `~/.local/share/recently-used.xbel`.
@@ -16,14 +16,15 @@ class DockRecentDocument {
   final List<String> applications;
 }
 
-/// Async parser and mtime-cached index for `~/.local/share/recently-used.xbel`.
-///
-/// Safe for UI callers: `forAppCached` performs zero filesystem IO, while
-/// `load` refreshes the cache asynchronously when the XBEL file's mtime changes.
+/// Async parser and mtime-cached index for `~/.local/share/recently-used.xbel`,
+/// backed by shared [KitRecentDocs].
 abstract final class DockRecentDocs {
-  static List<DockRecentDocument> _cached = const <DockRecentDocument>[];
-  static DateTime? _cachedMtime;
-  static Future<void>? _loading;
+  static DockRecentDocument _wrap(KitRecentDocument doc) => DockRecentDocument(
+    path: doc.path,
+    name: doc.name,
+    modified: doc.modified,
+    applications: doc.applications,
+  );
 
   /// Purely in-memory lookup of recent documents for an application.
   static List<DockRecentDocument> forAppCached({
@@ -31,13 +32,14 @@ abstract final class DockRecentDocs {
     required String name,
     int limit = 5,
   }) {
-    if (_cached.isEmpty) return const <DockRecentDocument>[];
+    final docs = KitRecentDocs.cached;
+    if (docs.isEmpty) return const <DockRecentDocument>[];
     final needles = _needles(appId, name);
     if (needles.isEmpty) return const <DockRecentDocument>[];
     final hits = <DockRecentDocument>[];
-    for (final doc in _cached) {
-      if (_matches(doc.applications, needles)) {
-        hits.add(doc);
+    for (final doc in docs) {
+      if (doc.applications.isNotEmpty && _matches(doc.applications, needles)) {
+        hits.add(_wrap(doc));
         if (hits.length >= limit) break;
       }
     }
@@ -50,97 +52,16 @@ abstract final class DockRecentDocs {
     required String name,
     int limit = 5,
   }) async {
-    await (_loading ??= _refresh());
+    await KitRecentDocs.load();
     return forAppCached(appId: appId, name: name, limit: limit);
   }
 
-  static Future<void> _refresh() async {
-    try {
-      final path = _xbelPath();
-      if (path == null) return;
-      final file = File(path);
-      if (!await file.exists()) return;
-      final stat = await file.stat();
-      if (_cachedMtime != null && _cachedMtime == stat.modified) return;
-      final xml = await file.readAsString();
-      final parsed = parseXbel(xml);
-      final existing = <DockRecentDocument>[];
-      for (final doc in parsed) {
-        if (existing.length >= 200) break;
-        try {
-          if (await File(doc.path).exists()) existing.add(doc);
-        } on FileSystemException {
-          continue;
-        }
-      }
-      _cached = existing;
-      _cachedMtime = stat.modified;
-    } on Object {
-      // Malformed or missing XBEL is non-fatal.
-    } finally {
-      _loading = null;
-    }
-  }
-
-  static String? _xbelPath() {
-    final env = Platform.environment;
-    final dataHome = env['XDG_DATA_HOME'];
-    if (dataHome != null && dataHome.startsWith('/')) {
-      return '$dataHome/recently-used.xbel';
-    }
-    final home = env['HOME'];
-    if (home == null || !home.startsWith('/')) return null;
-    return '$home/.local/share/recently-used.xbel';
-  }
-
-  static final RegExp _bookmarkRe = RegExp(
-    r'<bookmark\s+([^>]+)>([\s\S]*?)</bookmark>',
-  );
-  static final RegExp _hrefRe = RegExp(r'href="([^"]+)"');
-  static final RegExp _modifiedRe = RegExp(r'modified="([^"]+)"');
-  static final RegExp _appRe = RegExp(
-    r'<bookmark:application\s+[^>]*name="([^"]+)"',
-  );
-
   /// Parses freedesktop XBEL XML into newest-first [DockRecentDocument]s.
   /// Pure Dart, exposed for unit tests.
-  static List<DockRecentDocument> parseXbel(String xml) {
-    final docs = <DockRecentDocument>[];
-    for (final match in _bookmarkRe.allMatches(xml)) {
-      final attrs = match.group(1) ?? '';
-      final body = match.group(2) ?? '';
-      final href = _hrefRe.firstMatch(attrs)?.group(1);
-      if (href == null || !href.startsWith('file://')) continue;
-      final String path;
-      try {
-        path = Uri.parse(_unescapeXml(href)).toFilePath();
-      } on Object {
-        continue;
-      }
-      if (path.isEmpty) continue;
-      final name = path.split('/').last;
-      if (name.isEmpty) continue;
-      final modText = _modifiedRe.firstMatch(attrs)?.group(1);
-      final modified =
-          (modText != null ? DateTime.tryParse(modText) : null) ??
-          DateTime.fromMillisecondsSinceEpoch(0);
-      final apps = <String>[
-        for (final appMatch in _appRe.allMatches(body))
-          _unescapeXml(appMatch.group(1) ?? '').trim(),
-      ]..removeWhere((s) => s.isEmpty);
-      if (apps.isEmpty) continue;
-      docs.add(
-        DockRecentDocument(
-          path: path,
-          name: name,
-          modified: modified,
-          applications: apps,
-        ),
-      );
-    }
-    docs.sort((a, b) => b.modified.compareTo(a.modified));
-    return docs;
-  }
+  static List<DockRecentDocument> parseXbel(String xml) => <DockRecentDocument>[
+    for (final doc in KitRecentDocs.parseXbel(xml))
+      if (doc.applications.isNotEmpty) _wrap(doc),
+  ];
 
   static Set<String> _needles(String appId, String name) {
     final out = <String>{};
@@ -169,8 +90,6 @@ abstract final class DockRecentDocs {
       if (trimmed.isEmpty) continue;
       final norm = trimmed.replaceAll(RegExp(r'[\s._-]+'), '');
       if (needles.contains(norm)) return true;
-      // Match whole space/dot/dash/underscore-delimited tokens instead of
-      // arbitrary interior substrings (avoids e.g. `code` matching `decoder`).
       final tokens = trimmed
           .split(RegExp(r'[\s._-]+'))
           .where((t) => t.isNotEmpty);
@@ -180,11 +99,4 @@ abstract final class DockRecentDocs {
     }
     return false;
   }
-
-  static String _unescapeXml(String value) => value
-      .replaceAll('&amp;', '&')
-      .replaceAll('&quot;', '"')
-      .replaceAll('&apos;', "'")
-      .replaceAll('&lt;', '<')
-      .replaceAll('&gt;', '>');
 }

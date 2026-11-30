@@ -28,7 +28,6 @@ abstract final class BarRequests {
   static const String takeScreenshot = 'takeScreenshot';
   static const String toggleTrayFold = 'toggleTrayFold';
   static const String toggleTrayAlwaysHidden = 'toggleTrayAlwaysHidden';
-  static const String commandPalette = 'commandPalette';
 }
 
 /// Where the workspace switcher lives.
@@ -438,13 +437,13 @@ abstract final class BarMetric {
   static const int barTooltipDelayMsMax = 2000;
   static const int barTooltipDelayMs = 600;
 
-  static const int paletteMaxResultsMin = 4;
-  static const int paletteMaxResultsMax = 24;
-  static const int paletteMaxResults = 10;
+  static const double aboutImageHeightMin = 64;
+  static const double aboutImageHeightMax = 240;
+  static const double aboutImageHeight = 128;
 
-  static const double paletteWidthMin = 420;
-  static const double paletteWidthMax = 820;
-  static const double paletteWidth = 560;
+  static const double aboutImageRadiusMin = 0;
+  static const double aboutImageRadiusMax = 48;
+  static const double aboutImageRadius = 16;
 
   static const double textScaleMin = 0.8;
   static const double textScaleMax = 1.4;
@@ -593,29 +592,31 @@ const List<String> defaultStatusOrder = barStatusItems;
 
 const List<String> defaultVitalsMetrics = <String>['cpu', 'ram', 'temp'];
 
-const List<String> defaultPaletteProviders = <String>[
-  'apps',
-  'windows',
-  'actions',
-  'calculator',
-  'clipboard',
-  'commands',
+const List<String> defaultAboutFields = <String>[
+  'chip',
+  'memory',
+  'disk',
+  'display',
+  'os',
 ];
 
-const Set<String> _knownPaletteProviders = <String>{
-  'apps',
-  'windows',
-  'actions',
-  'calculator',
-  'clipboard',
-  'commands',
+const Set<String> _knownAboutFields = <String>{
+  'chip',
+  'gpu',
+  'memory',
+  'disk',
+  'display',
+  'os',
+  'kernel',
+  'host',
+  'uptime',
+  'shell',
 };
 
 /// Action triggered when double-clicking or middle-clicking empty bar space.
 enum BarEmptyClickAction {
   none,
   overview,
-  commandPalette,
   controlCentre,
   notifications,
   toggleAutoHide,
@@ -628,7 +629,6 @@ enum BarEmptyClickAction {
 
   static BarEmptyClickAction parse(Object? value) => switch (value) {
     'overview' => BarEmptyClickAction.overview,
-    'commandPalette' => BarEmptyClickAction.commandPalette,
     'controlCentre' => BarEmptyClickAction.controlCentre,
     'notifications' => BarEmptyClickAction.notifications,
     'toggleAutoHide' => BarEmptyClickAction.toggleAutoHide,
@@ -657,18 +657,21 @@ enum BarEmptyScrollAction {
   };
 }
 
-List<String> _sanitizePaletteProviders(Object? raw) {
-  if (raw is! List) return defaultPaletteProviders;
+List<String> _sanitizeAboutFields(Object? raw) {
+  if (raw is! List) return defaultAboutFields;
   final out = <String>[];
   for (final item in raw) {
     if (item is String &&
-        _knownPaletteProviders.contains(item) &&
+        _knownAboutFields.contains(item) &&
         !out.contains(item)) {
       out.add(item);
     }
   }
   return List<String>.unmodifiable(out);
 }
+
+String _sanitizeAboutImageFit(Object? raw) =>
+    raw == 'cover' ? 'cover' : 'contain';
 
 const Object _keep = Object();
 
@@ -830,9 +833,16 @@ class BarSettings {
     this.barTooltipDelayMs = BarMetric.barTooltipDelayMs,
     this.barShowAppIcon = false,
     this.barCompactMode = false,
-    this.paletteProviders = defaultPaletteProviders,
-    this.paletteMaxResults = BarMetric.paletteMaxResults,
-    this.paletteWidth = BarMetric.paletteWidth,
+    this.barStatusScrollActions = true,
+    this.systemMenuShowShellSettings = true,
+    this.systemMenuShowWallpaper = false,
+    this.systemMenuShowCaffeine = false,
+    this.systemMenuShowShortcuts = false,
+    this.aboutImagePath = '',
+    this.aboutImageFit = 'contain',
+    this.aboutImageHeight = BarMetric.aboutImageHeight,
+    this.aboutImageRadius = BarMetric.aboutImageRadius,
+    this.aboutFields = defaultAboutFields,
     this.barEmptyDoubleClickAction = BarEmptyClickAction.none,
     this.barEmptyMiddleClickAction = BarEmptyClickAction.none,
     this.barEmptyScrollAction = BarEmptyScrollAction.none,
@@ -1111,9 +1121,16 @@ class BarSettings {
   final int barTooltipDelayMs;
   final bool barShowAppIcon;
   final bool barCompactMode;
-  final List<String> paletteProviders;
-  final int paletteMaxResults;
-  final double paletteWidth;
+  final bool barStatusScrollActions;
+  final bool systemMenuShowShellSettings;
+  final bool systemMenuShowWallpaper;
+  final bool systemMenuShowCaffeine;
+  final bool systemMenuShowShortcuts;
+  final String aboutImagePath;
+  final String aboutImageFit;
+  final double aboutImageHeight;
+  final double aboutImageRadius;
+  final List<String> aboutFields;
   final BarEmptyClickAction barEmptyDoubleClickAction;
   final BarEmptyClickAction barEmptyMiddleClickAction;
   final BarEmptyScrollAction barEmptyScrollAction;
@@ -1773,9 +1790,16 @@ class BarSettings {
     int? barTooltipDelayMs,
     bool? barShowAppIcon,
     bool? barCompactMode,
-    List<String>? paletteProviders,
-    int? paletteMaxResults,
-    double? paletteWidth,
+    bool? barStatusScrollActions,
+    bool? systemMenuShowShellSettings,
+    bool? systemMenuShowWallpaper,
+    bool? systemMenuShowCaffeine,
+    bool? systemMenuShowShortcuts,
+    String? aboutImagePath,
+    String? aboutImageFit,
+    double? aboutImageHeight,
+    double? aboutImageRadius,
+    List<String>? aboutFields,
     BarEmptyClickAction? barEmptyDoubleClickAction,
     BarEmptyClickAction? barEmptyMiddleClickAction,
     BarEmptyScrollAction? barEmptyScrollAction,
@@ -2073,17 +2097,31 @@ class BarSettings {
       ),
       barShowAppIcon: barShowAppIcon ?? this.barShowAppIcon,
       barCompactMode: barCompactMode ?? this.barCompactMode,
-      paletteProviders: paletteProviders == null
-          ? this.paletteProviders
-          : _sanitizePaletteProviders(paletteProviders),
-      paletteMaxResults: (paletteMaxResults ?? this.paletteMaxResults).clamp(
-        BarMetric.paletteMaxResultsMin,
-        BarMetric.paletteMaxResultsMax,
+      barStatusScrollActions:
+          barStatusScrollActions ?? this.barStatusScrollActions,
+      systemMenuShowShellSettings:
+          systemMenuShowShellSettings ?? this.systemMenuShowShellSettings,
+      systemMenuShowWallpaper:
+          systemMenuShowWallpaper ?? this.systemMenuShowWallpaper,
+      systemMenuShowCaffeine:
+          systemMenuShowCaffeine ?? this.systemMenuShowCaffeine,
+      systemMenuShowShortcuts:
+          systemMenuShowShortcuts ?? this.systemMenuShowShortcuts,
+      aboutImagePath: (aboutImagePath ?? this.aboutImagePath).trim(),
+      aboutImageFit: aboutImageFit == null
+          ? this.aboutImageFit
+          : _sanitizeAboutImageFit(aboutImageFit),
+      aboutImageHeight: (aboutImageHeight ?? this.aboutImageHeight).clamp(
+        BarMetric.aboutImageHeightMin,
+        BarMetric.aboutImageHeightMax,
       ),
-      paletteWidth: (paletteWidth ?? this.paletteWidth).clamp(
-        BarMetric.paletteWidthMin,
-        BarMetric.paletteWidthMax,
+      aboutImageRadius: (aboutImageRadius ?? this.aboutImageRadius).clamp(
+        BarMetric.aboutImageRadiusMin,
+        BarMetric.aboutImageRadiusMax,
       ),
+      aboutFields: aboutFields == null
+          ? this.aboutFields
+          : _sanitizeAboutFields(aboutFields),
       barEmptyDoubleClickAction:
           barEmptyDoubleClickAction ?? this.barEmptyDoubleClickAction,
       barEmptyMiddleClickAction:
@@ -2510,19 +2548,28 @@ class BarSettings {
       ),
       barShowAppIcon: flag('barShowAppIcon', false),
       barCompactMode: flag('barCompactMode', false),
-      paletteProviders: _sanitizePaletteProviders(json['paletteProviders']),
-      paletteMaxResults: whole(
-        'paletteMaxResults',
-        BarMetric.paletteMaxResultsMin,
-        BarMetric.paletteMaxResultsMax,
-        BarMetric.paletteMaxResults,
+      barStatusScrollActions: flag('barStatusScrollActions', true),
+      systemMenuShowShellSettings: flag('systemMenuShowShellSettings', true),
+      systemMenuShowWallpaper: flag('systemMenuShowWallpaper', false),
+      systemMenuShowCaffeine: flag('systemMenuShowCaffeine', false),
+      systemMenuShowShortcuts: flag('systemMenuShowShortcuts', false),
+      aboutImagePath: json['aboutImagePath'] is String
+          ? (json['aboutImagePath'] as String).trim()
+          : '',
+      aboutImageFit: _sanitizeAboutImageFit(json['aboutImageFit']),
+      aboutImageHeight: within(
+        'aboutImageHeight',
+        BarMetric.aboutImageHeightMin,
+        BarMetric.aboutImageHeightMax,
+        BarMetric.aboutImageHeight,
       ),
-      paletteWidth: within(
-        'paletteWidth',
-        BarMetric.paletteWidthMin,
-        BarMetric.paletteWidthMax,
-        BarMetric.paletteWidth,
+      aboutImageRadius: within(
+        'aboutImageRadius',
+        BarMetric.aboutImageRadiusMin,
+        BarMetric.aboutImageRadiusMax,
+        BarMetric.aboutImageRadius,
       ),
+      aboutFields: _sanitizeAboutFields(json['aboutFields']),
       barEmptyDoubleClickAction: BarEmptyClickAction.parse(
         json['barEmptyDoubleClickAction'],
       ),
@@ -2724,9 +2771,20 @@ class BarSettings {
     json['barTooltipDelayMs'] = barTooltipDelayMs;
     json['barShowAppIcon'] = barShowAppIcon;
     json['barCompactMode'] = barCompactMode;
-    json['paletteProviders'] = List<String>.of(paletteProviders);
-    json['paletteMaxResults'] = paletteMaxResults;
-    json['paletteWidth'] = paletteWidth;
+    json['barStatusScrollActions'] = barStatusScrollActions;
+    json['systemMenuShowShellSettings'] = systemMenuShowShellSettings;
+    json['systemMenuShowWallpaper'] = systemMenuShowWallpaper;
+    json['systemMenuShowCaffeine'] = systemMenuShowCaffeine;
+    json['systemMenuShowShortcuts'] = systemMenuShowShortcuts;
+    if (aboutImagePath.isEmpty) {
+      json.remove('aboutImagePath');
+    } else {
+      json['aboutImagePath'] = aboutImagePath;
+    }
+    json['aboutImageFit'] = aboutImageFit;
+    json['aboutImageHeight'] = aboutImageHeight;
+    json['aboutImageRadius'] = aboutImageRadius;
+    json['aboutFields'] = List<String>.of(aboutFields);
     json['barEmptyDoubleClickAction'] = barEmptyDoubleClickAction.key;
     json['barEmptyMiddleClickAction'] = barEmptyMiddleClickAction.key;
     json['barEmptyScrollAction'] = barEmptyScrollAction.key;

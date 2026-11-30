@@ -222,8 +222,7 @@ const Map<String, String> _zh = <String, String>{
   'Expand on Scroll': '滚轮展开',
   'Re-hide on Outside Click': '点击外部自动收起',
 
-  // Command Palette & Wave 5 productivity/gestures
-  'Command Palette': '命令面板',
+  // Wave 5 productivity/gestures
   'Todo List': '待办清单',
   'Countdown': '倒数日',
   'VPN & Tailscale': 'VPN 与 Tailscale',
@@ -236,9 +235,6 @@ const Map<String, String> _zh = <String, String>{
   'All Monitors': '全部显示器',
   'Primary Monitor Only': '仅主显示器',
   'Follow Cursor': '跟随光标所在屏',
-  'Palette Providers': '命令面板来源',
-  'Max Results': '最大结果数',
-  'Palette Width': '面板宽度',
   'Show Completed': '显示已完成',
   'Show Hours': '显示小时',
   'Show Watts': '显示功率',

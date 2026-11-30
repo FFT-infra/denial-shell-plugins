@@ -6,6 +6,7 @@ import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/settings.dart';
 import 'package:denial_flutter_sdk/state.dart' show displayLayoutProvider;
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_shell_kit/detached_run.dart';
 import 'package:denial_shell_kit/kit_controls.dart';
 import 'package:denial_shell_kit/kit_custom_modules.dart';
 import 'package:denial_shell_kit/kit_dock_link.dart';
@@ -117,7 +118,9 @@ const List<(String, String, List<String>, int)> _barPageMeta =
           'vitals',
           'media',
           'clipboard',
-          'command palette',
+          'system menu',
+          'about',
+          'status scroll',
           'gesture',
           'double click',
           'middle click',
@@ -2541,6 +2544,18 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
       KitSettingsSection(
         title: context.tr('Indicators & Menus'),
         children: <Widget>[
+          KitSettingsToggle(
+            label: context.tr('Scroll status icons for volume & brightness'),
+            note: context.tr(
+              'Adjust volume or screen brightness by scrolling over the speaker or brightness icon.',
+            ),
+            value: s.barStatusScrollActions,
+            onReset: !s.barStatusScrollActions
+                ? () => save((s) => s.copyWith(barStatusScrollActions: true))
+                : null,
+            onChanged: (v) =>
+                save((s) => s.copyWith(barStatusScrollActions: v)),
+          ),
           KitSettingsPair(
             first: KitSettingsSlider(
               label: context.tr('Volume scroll step'),
@@ -2694,8 +2709,113 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
         ],
       ),
       KitSettingsSection(
-        title: context.tr('Command Palette'),
+        title: context.tr('System Menu'),
+        note: context.tr(
+          'Optional shortcut rows inside the top-left System Menu.',
+        ),
         children: <Widget>[
+          KitSettingsToggle(
+            label: context.tr('Show Shell Settings…'),
+            value: s.systemMenuShowShellSettings,
+            onReset: !s.systemMenuShowShellSettings
+                ? () => save(
+                    (s) => s.copyWith(systemMenuShowShellSettings: true),
+                  )
+                : null,
+            onChanged: (v) =>
+                save((s) => s.copyWith(systemMenuShowShellSettings: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Show Change Wallpaper…'),
+            value: s.systemMenuShowWallpaper,
+            onReset: s.systemMenuShowWallpaper
+                ? () => save((s) => s.copyWith(systemMenuShowWallpaper: false))
+                : null,
+            onChanged: (v) =>
+                save((s) => s.copyWith(systemMenuShowWallpaper: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Show Caffeine'),
+            value: s.systemMenuShowCaffeine,
+            onReset: s.systemMenuShowCaffeine
+                ? () => save((s) => s.copyWith(systemMenuShowCaffeine: false))
+                : null,
+            onChanged: (v) =>
+                save((s) => s.copyWith(systemMenuShowCaffeine: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Show Shortcuts Cheat Sheet'),
+            value: s.systemMenuShowShortcuts,
+            onReset: s.systemMenuShowShortcuts
+                ? () => save((s) => s.copyWith(systemMenuShowShortcuts: false))
+                : null,
+            onChanged: (v) =>
+                save((s) => s.copyWith(systemMenuShowShortcuts: v)),
+          ),
+        ],
+      ),
+      KitSettingsSection(
+        title: context.tr('About This System'),
+        note: context.tr(
+          'Use a photo of your hardware or a custom illustration, and choose which Fastfetch fields appear.',
+        ),
+        children: <Widget>[
+          _AboutImagePickerRow(
+            path: s.aboutImagePath,
+            onChanged: (path) => save((s) => s.copyWith(aboutImagePath: path)),
+          ),
+          KitSettingsSegmentedRow<String>(
+            label: context.tr('Image fit'),
+            value: s.aboutImageFit,
+            onReset: s.aboutImageFit != 'contain'
+                ? () => save((s) => s.copyWith(aboutImageFit: 'contain'))
+                : null,
+            options: <KitSegmentOption<String>>[
+              KitSegmentOption<String>(
+                value: 'contain',
+                label: context.tr('Contain'),
+              ),
+              KitSegmentOption<String>(
+                value: 'cover',
+                label: context.tr('Cover'),
+              ),
+            ],
+            onChanged: (v) => save((s) => s.copyWith(aboutImageFit: v)),
+          ),
+          KitSettingsPair(
+            first: KitSettingsSlider(
+              label: context.tr('Image height'),
+              value: s.aboutImageHeight,
+              min: BarMetric.aboutImageHeightMin,
+              max: BarMetric.aboutImageHeightMax,
+              step: 4,
+              text: (v) => '${v.round()} px',
+              onReset: (s.aboutImageHeight - BarMetric.aboutImageHeight).abs() > 1
+                  ? () => save(
+                      (s) => s.copyWith(
+                        aboutImageHeight: BarMetric.aboutImageHeight,
+                      ),
+                    )
+                  : null,
+              onChanged: (v) => save((s) => s.copyWith(aboutImageHeight: v)),
+            ),
+            second: KitSettingsSlider(
+              label: context.tr('Corner radius'),
+              value: s.aboutImageRadius,
+              min: BarMetric.aboutImageRadiusMin,
+              max: BarMetric.aboutImageRadiusMax,
+              step: 2,
+              text: (v) => '${v.round()} px',
+              onReset: (s.aboutImageRadius - BarMetric.aboutImageRadius).abs() > 1
+                  ? () => save(
+                      (s) => s.copyWith(
+                        aboutImageRadius: BarMetric.aboutImageRadius,
+                      ),
+                    )
+                  : null,
+              onChanged: (v) => save((s) => s.copyWith(aboutImageRadius: v)),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
             child: Column(
@@ -2705,17 +2825,15 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                   children: <Widget>[
                     Expanded(
                       child: Text(
-                        context.tr('Palette Providers'),
+                        context.tr('Displayed fields'),
                         style: KitSettingsType.rowLabel(context),
                       ),
                     ),
-                    if (s.paletteProviders.join(',') !=
-                        defaultPaletteProviders.join(','))
+                    if (s.aboutFields.join(',') !=
+                        defaultAboutFields.join(','))
                       Pressable(
                         onTap: () => save(
-                          (s) => s.copyWith(
-                            paletteProviders: defaultPaletteProviders,
-                          ),
+                          (s) => s.copyWith(aboutFields: defaultAboutFields),
                         ),
                         scale: 0.96,
                         child: Text(
@@ -2736,67 +2854,52 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                   runSpacing: 6,
                   children: <Widget>[
                     for (final (id, label) in const <(String, String)>[
-                      ('apps', 'Apps'),
-                      ('windows', 'Windows'),
-                      ('actions', 'Actions'),
-                      ('calculator', 'Calculator'),
-                      ('clipboard', 'Clipboard'),
-                      ('commands', 'Commands'),
+                      ('chip', 'Chip'),
+                      ('gpu', 'Graphics'),
+                      ('memory', 'Memory'),
+                      ('disk', 'Disk'),
+                      ('display', 'Display'),
+                      ('os', 'OS'),
+                      ('kernel', 'Kernel'),
+                      ('host', 'Host'),
+                      ('uptime', 'Uptime'),
+                      ('shell', 'Shell'),
                     ])
                       KitSettingsChip(
                         label: context.tr(label),
-                        selected: s.paletteProviders.contains(id),
+                        selected: s.aboutFields.contains(id),
                         onTap: () {
-                          final on = s.paletteProviders.contains(id);
-                          if (on && s.paletteProviders.length <= 1) return;
-                          final nextSet = s.paletteProviders.toSet();
+                          final on = s.aboutFields.contains(id);
+                          if (on && s.aboutFields.length <= 1) return;
+                          final nextSet = s.aboutFields.toSet();
                           if (on) {
                             nextSet.remove(id);
                           } else {
                             nextSet.add(id);
                           }
-                          final ordered = <String>[
-                            for (final p in defaultPaletteProviders)
-                              if (nextSet.contains(p)) p,
+                          const allOrder = <String>[
+                            'chip',
+                            'gpu',
+                            'memory',
+                            'disk',
+                            'display',
+                            'os',
+                            'kernel',
+                            'host',
+                            'uptime',
+                            'shell',
                           ];
-                          save((s) => s.copyWith(paletteProviders: ordered));
+                          final ordered = <String>[
+                            for (final f in allOrder)
+                              if (nextSet.contains(f)) f,
+                          ];
+                          save((s) => s.copyWith(aboutFields: ordered));
                         },
                       ),
                   ],
                 ),
               ],
             ),
-          ),
-          KitSettingsSlider(
-            label: context.tr('Max Results'),
-            value: s.paletteMaxResults.toDouble(),
-            min: BarMetric.paletteMaxResultsMin.toDouble(),
-            max: BarMetric.paletteMaxResultsMax.toDouble(),
-            step: 1,
-            text: (v) => '${v.round()}',
-            onReset: s.paletteMaxResults != BarMetric.paletteMaxResults
-                ? () => save(
-                    (s) => s.copyWith(
-                      paletteMaxResults: BarMetric.paletteMaxResults,
-                    ),
-                  )
-                : null,
-            onChanged: (v) =>
-                save((s) => s.copyWith(paletteMaxResults: v.round())),
-          ),
-          KitSettingsSlider(
-            label: context.tr('Palette Width'),
-            value: s.paletteWidth,
-            min: BarMetric.paletteWidthMin,
-            max: BarMetric.paletteWidthMax,
-            step: 20,
-            text: (v) => '${v.round()} px',
-            onReset: (s.paletteWidth - BarMetric.paletteWidth).abs() > 1
-                ? () => save(
-                    (s) => s.copyWith(paletteWidth: BarMetric.paletteWidth),
-                  )
-                : null,
-            onChanged: (v) => save((s) => s.copyWith(paletteWidth: v)),
           ),
         ],
       ),
@@ -2858,10 +2961,6 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                           in const <(BarEmptyClickAction, String)>[
                             (BarEmptyClickAction.none, 'None'),
                             (BarEmptyClickAction.overview, 'Overview'),
-                            (
-                              BarEmptyClickAction.commandPalette,
-                              'Command Palette',
-                            ),
                             (BarEmptyClickAction.controlCentre, 'Control Center'),
                             (BarEmptyClickAction.notifications, 'Notifications'),
                             (BarEmptyClickAction.toggleAutoHide, 'Auto-Hide'),
@@ -3889,6 +3988,117 @@ class _QuickActionsCustomSectionState
             ),
           ),
       ],
+    );
+  }
+}
+
+class _AboutImagePickerRow extends StatefulWidget {
+  const _AboutImagePickerRow({
+    required this.path,
+    required this.onChanged,
+  });
+
+  final String path;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_AboutImagePickerRow> createState() => _AboutImagePickerRowState();
+}
+
+class _AboutImagePickerRowState extends State<_AboutImagePickerRow> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.path,
+  );
+  bool _picking = false;
+
+  @override
+  void didUpdateWidget(covariant _AboutImagePickerRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.path != oldWidget.path && _controller.text != widget.path) {
+      _controller.text = widget.path;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickFile() async {
+    if (_picking) return;
+    setState(() => _picking = true);
+    try {
+      String chosen = '';
+      final zenity = await runDetached('zenity', const <String>[
+        '--file-selection',
+        '--file-filter=Images | *.png *.jpg *.jpeg *.webp *.gif',
+      ]);
+      if (zenity.exitCode == 0 && zenity.stdout.trim().isNotEmpty) {
+        chosen = zenity.stdout.trim().split('\n').first.trim();
+      } else {
+        final kdialog = await runDetached('kdialog', const <String>[
+          '--getopenfilename',
+          '.',
+          'Images (*.png *.jpg *.jpeg *.webp *.gif)',
+        ]);
+        if (kdialog.exitCode == 0 && kdialog.stdout.trim().isNotEmpty) {
+          chosen = kdialog.stdout.trim().split('\n').first.trim();
+        }
+      }
+      if (chosen.isNotEmpty && mounted) {
+        _controller.text = chosen;
+        widget.onChanged(chosen);
+      }
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            context.tr('Custom device artwork'),
+            style: KitSettingsType.rowLabel(context),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: KitSettingsTextField(
+                  controller: _controller,
+                  autofocus: false,
+                  maxLength: 512,
+                  hint: context.tr(
+                    'Optional PNG/JPEG/WebP path (leave blank for built-in artwork)',
+                  ),
+                  onSubmitted: () => widget.onChanged(_controller.text.trim()),
+                ),
+              ),
+              const SizedBox(width: 8),
+              KitSettingsButton(
+                label: context.tr('Choose Image…'),
+                onTap: _picking ? null : _pickFile,
+              ),
+              if (widget.path.isNotEmpty) ...<Widget>[
+                const SizedBox(width: 6),
+                KitSettingsButton(
+                  label: context.tr('Reset'),
+                  onTap: () {
+                    _controller.clear();
+                    widget.onChanged('');
+                  },
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

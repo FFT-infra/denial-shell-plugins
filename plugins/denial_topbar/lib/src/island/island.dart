@@ -1,9 +1,8 @@
 import 'dart:async';
-import 'dart:io' show File, Platform;
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter, lerpDouble;
 
-import 'package:dbus/dbus.dart';
 import 'package:denial_flutter_sdk/input.dart';
 import 'package:denial_flutter_sdk/models.dart';
 import 'package:denial_flutter_sdk/services.dart';
@@ -22,7 +21,6 @@ import 'package:denial_shell_kit/kit_springs.dart';
 import 'package:denial_shell_kit/kit_store.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:denial_shell_kit/launcher_entry_bus.dart';
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -41,7 +39,6 @@ import '../panels/popovers.dart' show outputDeviceIcon;
 import 'island_cards.dart';
 import 'island_engine.dart';
 import 'island_lyric_source.dart';
-import 'island_lyrics.dart';
 import 'island_motion.dart';
 import 'island_parts.dart';
 import 'island_shape.dart';
@@ -193,7 +190,7 @@ class Island extends ConsumerStatefulWidget {
 class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
   final IslandEngine _engine = IslandEngine();
   final IslandLyricSource _lyrics = IslandLyricSource();
-  final _LocalLyricSubline _localLyrics = _LocalLyricSubline();
+  final IslandLyricSource _localLyrics = IslandLyricSource(allowOnline: false);
   final DateTime _born = DateTime.now();
   late final IslandLevelGate _volumeGate = IslandLevelGate(born: _born);
   late final IslandLevelGate _brightnessGate = IslandLevelGate(born: _born);
@@ -2740,109 +2737,4 @@ class _CursorSheenPainter extends CustomPainter {
   @override
   bool shouldRepaint(_CursorSheenPainter old) =>
       old.center != center || old.color != color;
-}
-
-/// Offline-only lyric reader (MPRIS `xesam:asText` + sibling `.lrc`) used when
-/// `islandLyricsEnabled` is true and `islandOnlineLyrics` is disabled.
-class _LocalLyricSubline implements IslandSubline {
-  static const int _largest = 512 * 1024;
-
-  late final ValueNotifier<String?> _line = ValueNotifier<String?>(null)
-    ..addListener(_syncTick);
-  DBusClient? _client;
-  Timer? _tick;
-  MprisPlaybackState? _playback;
-  List<LyricLine> _lines = const <LyricLine>[];
-  String _track = '';
-  int _asked = 0;
-
-  @override
-  ValueListenable<String?> get line => _line;
-
-  void follow(MprisPlaybackState? playback) {
-    _playback = playback;
-    final track = playback == null || !playback.available
-        ? ''
-        : '${playback.serviceName}\n${playback.title}\n${playback.album}\n'
-              '${playback.length.inMilliseconds}';
-    if (track != _track) {
-      _track = track;
-      _lines = const <LyricLine>[];
-      final asked = ++_asked;
-      scheduleMicrotask(() {
-        if (asked != _asked) return;
-        _line.value = null;
-        if (track.isNotEmpty) unawaited(_load(playback!, asked));
-      });
-    }
-    _syncTick();
-  }
-
-  void _syncTick() {
-    final runs = _lines.isNotEmpty && (_playback?.playing ?? false);
-    if (runs && _tick == null) {
-      final asked = _asked;
-      scheduleMicrotask(() {
-        if (asked == _asked) _show();
-      });
-      _tick = Timer.periodic(const Duration(milliseconds: 250), (_) => _show());
-    } else if (!runs) {
-      _tick?.cancel();
-      _tick = null;
-    }
-  }
-
-  void _show() {
-    final playback = _playback;
-    _line.value = playback == null || _lines.isEmpty
-        ? null
-        : lyricAt(_lines, playback.positionAt(DateTime.now()));
-  }
-
-  Future<void> _load(MprisPlaybackState playback, int asked) async {
-    var lines = const <LyricLine>[];
-    try {
-      final client = _client ??= DBusClient.session();
-      final found = await DBusRemoteObject(
-        client,
-        name: playback.serviceName,
-        path: DBusObjectPath('/org/mpris/MediaPlayer2'),
-      )
-          .getProperty('org.mpris.MediaPlayer2.Player', 'Metadata')
-          .timeout(const Duration(seconds: 3));
-      String text(String name) {
-        if (found is! DBusDict) return '';
-        var value = found.children[DBusString(name)];
-        while (value is DBusVariant) {
-          value = value.value;
-        }
-        return value is DBusString ? value.value : '';
-      }
-
-      lines = parseLrc(text('xesam:asText'));
-      final path = lines.isEmpty ? lrcBeside(text('xesam:url')) : null;
-      if (path != null) {
-        final file = File(path);
-        if (await file.exists() && await file.length() <= _largest) {
-          lines = parseLrc(await file.readAsString());
-        }
-      }
-    } on Object {
-      // Ignore player D-Bus / file read errors in offline lyric mode.
-    }
-    if (asked != _asked) return;
-    _lines = lines;
-    _syncTick();
-    if (_lines.isNotEmpty) _show();
-  }
-
-  void dispose() {
-    _asked++;
-    _tick?.cancel();
-    _tick = null;
-    unawaited(_client?.close());
-    _client = null;
-    _line.removeListener(_syncTick);
-    _line.dispose();
-  }
 }
