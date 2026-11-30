@@ -153,6 +153,9 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     }
     scheduleMicrotask(() {
       if (!mounted) return;
+      // Prewarm session power capabilities once on startup so the first open
+      // of the System Menu already has resolved logind availability.
+      ref.read(sessionPowerProvider);
       final initial = ref.read(barSettingsProvider).value;
       if (initial != null) {
         syncCustomBarParts(initial.customBarModules);
@@ -1069,6 +1072,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
         glyph: SystemMenuGlyph(
           iconId: settings.systemMenuIcon,
           ink: part.ink,
+          colorful: settings.systemMenuIconColorful,
         ),
         open: _openPanelId == 'system',
         ink: part.ink,
@@ -2139,23 +2143,18 @@ class _AppMenuPart extends ConsumerWidget {
         ),
       );
     }
-    final title = KeyedSubtree(
+    return KeyedSubtree(
       key: bar._appKey,
       child: BarTitle(
         label: appName,
         ink: ink,
         bold: bold,
         icon: icon,
+        maxWidth: horizontal ? maxWidth : null,
         open: bar._openPanelId == 'app',
         onTap: onTap,
       ),
     );
-    return horizontal
-        ? ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: maxWidth),
-            child: title,
-          )
-        : title;
   }
 
   void _openMenu(

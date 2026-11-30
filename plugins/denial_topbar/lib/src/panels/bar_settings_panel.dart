@@ -143,7 +143,8 @@ const List<(String, String, List<String>, int)> _barPageMeta =
           '任务栏',
           '防休眠',
           '系统监测',
-          '命令面板',
+          '系统菜单',
+          '关于本机',
           '空白处',
           '手势',
           '双击',
@@ -183,6 +184,14 @@ const List<(String, String, List<String>, int)> _barPageMeta =
           'window title',
           'scroll',
           'keyboard',
+          'system menu',
+          'about',
+          'apple',
+          'colorful',
+          '系统菜单',
+          '关于本机',
+          '图标',
+          '彩色图标',
           'unread',
           'wifi',
           'bluetooth',
@@ -1961,6 +1970,261 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
         ],
       ),
       KitSettingsSection(
+        title: context.tr('System Menu'),
+        note: context.tr(
+          'Optional shortcut rows inside the top-left System Menu.',
+        ),
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        context.tr('System Menu icon'),
+                        style: KitSettingsType.rowLabel(context),
+                      ),
+                    ),
+                    if (s.systemMenuIcon != 'auto')
+                      Pressable(
+                        onTap: () =>
+                            save((s) => s.copyWith(systemMenuIcon: 'auto')),
+                        scale: 0.96,
+                        child: Text(
+                          context.tr('Reset'),
+                          style: KitSettingsType.caption(
+                            context,
+                            color: KitStyle.of(context).accent(
+                              context.shellTheme,
+                            ),
+                          ).copyWith(fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final item in systemMenuIconCatalog)
+                      _SystemIconChoiceChip(
+                        meta: item,
+                        selected: s.systemMenuIcon == item.id,
+                        colorful: s.systemMenuIconColorful,
+                        onTap: () =>
+                            save((s) => s.copyWith(systemMenuIcon: item.id)),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Colorful system menu icon'),
+            note: context.tr(
+              'Use brand or multi-color styling instead of matching the bar text color.',
+            ),
+            value: s.systemMenuIconColorful,
+            onReset: s.systemMenuIconColorful
+                ? () => save((s) => s.copyWith(systemMenuIconColorful: false))
+                : null,
+            onChanged: (v) =>
+                save((s) => s.copyWith(systemMenuIconColorful: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Show Shell Settings…'),
+            value: s.systemMenuShowShellSettings,
+            onReset: !s.systemMenuShowShellSettings
+                ? () => save(
+                    (s) => s.copyWith(systemMenuShowShellSettings: true),
+                  )
+                : null,
+            onChanged: (v) =>
+                save((s) => s.copyWith(systemMenuShowShellSettings: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Show Change Wallpaper…'),
+            value: s.systemMenuShowWallpaper,
+            onReset: s.systemMenuShowWallpaper
+                ? () => save((s) => s.copyWith(systemMenuShowWallpaper: false))
+                : null,
+            onChanged: (v) =>
+                save((s) => s.copyWith(systemMenuShowWallpaper: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Show Caffeine'),
+            value: s.systemMenuShowCaffeine,
+            onReset: s.systemMenuShowCaffeine
+                ? () => save((s) => s.copyWith(systemMenuShowCaffeine: false))
+                : null,
+            onChanged: (v) =>
+                save((s) => s.copyWith(systemMenuShowCaffeine: v)),
+          ),
+          KitSettingsToggle(
+            label: context.tr('Show Shortcuts Cheat Sheet'),
+            value: s.systemMenuShowShortcuts,
+            onReset: s.systemMenuShowShortcuts
+                ? () => save((s) => s.copyWith(systemMenuShowShortcuts: false))
+                : null,
+            onChanged: (v) =>
+                save((s) => s.copyWith(systemMenuShowShortcuts: v)),
+          ),
+        ],
+      ),
+      KitSettingsSection(
+        title: context.tr('About This System'),
+        note: context.tr(
+          'Use a photo of your hardware or a custom illustration, and choose which Fastfetch fields appear.',
+        ),
+        children: <Widget>[
+          _AboutImagePickerRow(
+            path: s.aboutImagePath,
+            onChanged: (path) => save((s) => s.copyWith(aboutImagePath: path)),
+          ),
+          KitSettingsSegmentedRow<String>(
+            label: context.tr('Image fit'),
+            value: s.aboutImageFit,
+            onReset: s.aboutImageFit != 'contain'
+                ? () => save((s) => s.copyWith(aboutImageFit: 'contain'))
+                : null,
+            options: <KitSegmentOption<String>>[
+              KitSegmentOption<String>(
+                value: 'contain',
+                label: context.tr('Contain'),
+              ),
+              KitSegmentOption<String>(
+                value: 'cover',
+                label: context.tr('Cover'),
+              ),
+            ],
+            onChanged: (v) => save((s) => s.copyWith(aboutImageFit: v)),
+          ),
+          KitSettingsPair(
+            first: KitSettingsSlider(
+              label: context.tr('Image height'),
+              value: s.aboutImageHeight,
+              min: BarMetric.aboutImageHeightMin,
+              max: BarMetric.aboutImageHeightMax,
+              step: 4,
+              text: (v) => '${v.round()} px',
+              onReset: (s.aboutImageHeight - BarMetric.aboutImageHeight).abs() > 1
+                  ? () => save(
+                      (s) => s.copyWith(
+                        aboutImageHeight: BarMetric.aboutImageHeight,
+                      ),
+                    )
+                  : null,
+              onChanged: (v) => save((s) => s.copyWith(aboutImageHeight: v)),
+            ),
+            second: KitSettingsSlider(
+              label: context.tr('Corner radius'),
+              value: s.aboutImageRadius,
+              min: BarMetric.aboutImageRadiusMin,
+              max: BarMetric.aboutImageRadiusMax,
+              step: 2,
+              text: (v) => '${v.round()} px',
+              onReset: (s.aboutImageRadius - BarMetric.aboutImageRadius).abs() > 1
+                  ? () => save(
+                      (s) => s.copyWith(
+                        aboutImageRadius: BarMetric.aboutImageRadius,
+                      ),
+                    )
+                  : null,
+              onChanged: (v) => save((s) => s.copyWith(aboutImageRadius: v)),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        context.tr('Displayed fields'),
+                        style: KitSettingsType.rowLabel(context),
+                      ),
+                    ),
+                    if (s.aboutFields.join(',') !=
+                        defaultAboutFields.join(','))
+                      Pressable(
+                        onTap: () => save(
+                          (s) => s.copyWith(aboutFields: defaultAboutFields),
+                        ),
+                        scale: 0.96,
+                        child: Text(
+                          context.tr('Reset'),
+                          style: KitSettingsType.caption(
+                            context,
+                            color: KitStyle.of(context).accent(
+                              context.shellTheme,
+                            ),
+                          ).copyWith(fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final (id, label) in const <(String, String)>[
+                      ('chip', 'Chip'),
+                      ('gpu', 'Graphics'),
+                      ('memory', 'Memory'),
+                      ('disk', 'Disk'),
+                      ('display', 'Display'),
+                      ('os', 'OS'),
+                      ('kernel', 'Kernel'),
+                      ('host', 'Host'),
+                      ('uptime', 'Uptime'),
+                      ('shell', 'Shell'),
+                    ])
+                      KitSettingsChip(
+                        label: context.tr(label),
+                        selected: s.aboutFields.contains(id),
+                        onTap: () {
+                          final on = s.aboutFields.contains(id);
+                          if (on && s.aboutFields.length <= 1) return;
+                          final nextSet = s.aboutFields.toSet();
+                          if (on) {
+                            nextSet.remove(id);
+                          } else {
+                            nextSet.add(id);
+                          }
+                          const allOrder = <String>[
+                            'chip',
+                            'gpu',
+                            'memory',
+                            'disk',
+                            'display',
+                            'os',
+                            'kernel',
+                            'host',
+                            'uptime',
+                            'shell',
+                          ];
+                          final ordered = <String>[
+                            for (final f in allOrder)
+                              if (nextSet.contains(f)) f,
+                          ];
+                          save((s) => s.copyWith(aboutFields: ordered));
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      KitSettingsSection(
         title: context.tr('Window Title & Vitals'),
         children: <Widget>[
           KitSettingsToggle(
@@ -2706,248 +2970,6 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                 : null,
             onChanged: (v) =>
                 save((s) => s.copyWith(barTooltipDelayMs: v.round())),
-          ),
-        ],
-      ),
-      KitSettingsSection(
-        title: context.tr('System Menu'),
-        note: context.tr(
-          'Optional shortcut rows inside the top-left System Menu.',
-        ),
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        context.tr('System Menu icon'),
-                        style: KitSettingsType.rowLabel(context),
-                      ),
-                    ),
-                    if (s.systemMenuIcon != 'auto')
-                      Pressable(
-                        onTap: () =>
-                            save((s) => s.copyWith(systemMenuIcon: 'auto')),
-                        scale: 0.96,
-                        child: Text(
-                          context.tr('Reset'),
-                          style: KitSettingsType.caption(
-                            context,
-                            color: KitStyle.of(context).accent(
-                              context.shellTheme,
-                            ),
-                          ).copyWith(fontWeight: FontWeight.w500),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: <Widget>[
-                    for (final item in systemMenuIconCatalog)
-                      _SystemIconChoiceChip(
-                        meta: item,
-                        selected: s.systemMenuIcon == item.id,
-                        onTap: () =>
-                            save((s) => s.copyWith(systemMenuIcon: item.id)),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          KitSettingsToggle(
-            label: context.tr('Show Shell Settings…'),
-            value: s.systemMenuShowShellSettings,
-            onReset: !s.systemMenuShowShellSettings
-                ? () => save(
-                    (s) => s.copyWith(systemMenuShowShellSettings: true),
-                  )
-                : null,
-            onChanged: (v) =>
-                save((s) => s.copyWith(systemMenuShowShellSettings: v)),
-          ),
-          KitSettingsToggle(
-            label: context.tr('Show Change Wallpaper…'),
-            value: s.systemMenuShowWallpaper,
-            onReset: s.systemMenuShowWallpaper
-                ? () => save((s) => s.copyWith(systemMenuShowWallpaper: false))
-                : null,
-            onChanged: (v) =>
-                save((s) => s.copyWith(systemMenuShowWallpaper: v)),
-          ),
-          KitSettingsToggle(
-            label: context.tr('Show Caffeine'),
-            value: s.systemMenuShowCaffeine,
-            onReset: s.systemMenuShowCaffeine
-                ? () => save((s) => s.copyWith(systemMenuShowCaffeine: false))
-                : null,
-            onChanged: (v) =>
-                save((s) => s.copyWith(systemMenuShowCaffeine: v)),
-          ),
-          KitSettingsToggle(
-            label: context.tr('Show Shortcuts Cheat Sheet'),
-            value: s.systemMenuShowShortcuts,
-            onReset: s.systemMenuShowShortcuts
-                ? () => save((s) => s.copyWith(systemMenuShowShortcuts: false))
-                : null,
-            onChanged: (v) =>
-                save((s) => s.copyWith(systemMenuShowShortcuts: v)),
-          ),
-        ],
-      ),
-      KitSettingsSection(
-        title: context.tr('About This System'),
-        note: context.tr(
-          'Use a photo of your hardware or a custom illustration, and choose which Fastfetch fields appear.',
-        ),
-        children: <Widget>[
-          _AboutImagePickerRow(
-            path: s.aboutImagePath,
-            onChanged: (path) => save((s) => s.copyWith(aboutImagePath: path)),
-          ),
-          KitSettingsSegmentedRow<String>(
-            label: context.tr('Image fit'),
-            value: s.aboutImageFit,
-            onReset: s.aboutImageFit != 'contain'
-                ? () => save((s) => s.copyWith(aboutImageFit: 'contain'))
-                : null,
-            options: <KitSegmentOption<String>>[
-              KitSegmentOption<String>(
-                value: 'contain',
-                label: context.tr('Contain'),
-              ),
-              KitSegmentOption<String>(
-                value: 'cover',
-                label: context.tr('Cover'),
-              ),
-            ],
-            onChanged: (v) => save((s) => s.copyWith(aboutImageFit: v)),
-          ),
-          KitSettingsPair(
-            first: KitSettingsSlider(
-              label: context.tr('Image height'),
-              value: s.aboutImageHeight,
-              min: BarMetric.aboutImageHeightMin,
-              max: BarMetric.aboutImageHeightMax,
-              step: 4,
-              text: (v) => '${v.round()} px',
-              onReset: (s.aboutImageHeight - BarMetric.aboutImageHeight).abs() > 1
-                  ? () => save(
-                      (s) => s.copyWith(
-                        aboutImageHeight: BarMetric.aboutImageHeight,
-                      ),
-                    )
-                  : null,
-              onChanged: (v) => save((s) => s.copyWith(aboutImageHeight: v)),
-            ),
-            second: KitSettingsSlider(
-              label: context.tr('Corner radius'),
-              value: s.aboutImageRadius,
-              min: BarMetric.aboutImageRadiusMin,
-              max: BarMetric.aboutImageRadiusMax,
-              step: 2,
-              text: (v) => '${v.round()} px',
-              onReset: (s.aboutImageRadius - BarMetric.aboutImageRadius).abs() > 1
-                  ? () => save(
-                      (s) => s.copyWith(
-                        aboutImageRadius: BarMetric.aboutImageRadius,
-                      ),
-                    )
-                  : null,
-              onChanged: (v) => save((s) => s.copyWith(aboutImageRadius: v)),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        context.tr('Displayed fields'),
-                        style: KitSettingsType.rowLabel(context),
-                      ),
-                    ),
-                    if (s.aboutFields.join(',') !=
-                        defaultAboutFields.join(','))
-                      Pressable(
-                        onTap: () => save(
-                          (s) => s.copyWith(aboutFields: defaultAboutFields),
-                        ),
-                        scale: 0.96,
-                        child: Text(
-                          context.tr('Reset'),
-                          style: KitSettingsType.caption(
-                            context,
-                            color: KitStyle.of(context).accent(
-                              context.shellTheme,
-                            ),
-                          ).copyWith(fontWeight: FontWeight.w500),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: <Widget>[
-                    for (final (id, label) in const <(String, String)>[
-                      ('chip', 'Chip'),
-                      ('gpu', 'Graphics'),
-                      ('memory', 'Memory'),
-                      ('disk', 'Disk'),
-                      ('display', 'Display'),
-                      ('os', 'OS'),
-                      ('kernel', 'Kernel'),
-                      ('host', 'Host'),
-                      ('uptime', 'Uptime'),
-                      ('shell', 'Shell'),
-                    ])
-                      KitSettingsChip(
-                        label: context.tr(label),
-                        selected: s.aboutFields.contains(id),
-                        onTap: () {
-                          final on = s.aboutFields.contains(id);
-                          if (on && s.aboutFields.length <= 1) return;
-                          final nextSet = s.aboutFields.toSet();
-                          if (on) {
-                            nextSet.remove(id);
-                          } else {
-                            nextSet.add(id);
-                          }
-                          const allOrder = <String>[
-                            'chip',
-                            'gpu',
-                            'memory',
-                            'disk',
-                            'display',
-                            'os',
-                            'kernel',
-                            'host',
-                            'uptime',
-                            'shell',
-                          ];
-                          final ordered = <String>[
-                            for (final f in allOrder)
-                              if (nextSet.contains(f)) f,
-                          ];
-                          save((s) => s.copyWith(aboutFields: ordered));
-                        },
-                      ),
-                  ],
-                ),
-              ],
-            ),
           ),
         ],
       ),
@@ -4155,11 +4177,13 @@ class _SystemIconChoiceChip extends StatelessWidget {
   const _SystemIconChoiceChip({
     required this.meta,
     required this.selected,
+    required this.colorful,
     required this.onTap,
   });
 
   final SystemMenuIconMeta meta;
   final bool selected;
+  final bool colorful;
   final VoidCallback onTap;
 
   @override
@@ -4196,7 +4220,12 @@ class _SystemIconChoiceChip extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            SystemMenuGlyph(iconId: meta.id, size: 14, ink: fg),
+            SystemMenuGlyph(
+              iconId: meta.id,
+              size: 14,
+              ink: fg,
+              colorful: colorful,
+            ),
             const SizedBox(width: 6),
             Text(
               context.tr(meta.label),

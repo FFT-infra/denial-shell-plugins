@@ -30,24 +30,48 @@ const List<SystemMenuIconMeta> systemMenuIconCatalog = <SystemMenuIconMeta>[
   SystemMenuIconMeta(id: 'spark', label: 'Spark'),
 ];
 
-/// Monochrome system-menu mark rendered in [ink]. Supports automatic OS
-/// detection (`'auto'`) as well as built-in Apple, distro, and minimal glyphs.
+/// System-menu mark rendered in [ink] (monochrome by default) or full brand
+/// colors when [colorful] is enabled. Supports automatic OS detection (`'auto'`)
+/// as well as built-in Apple, distro, and minimal glyphs.
 class SystemMenuGlyph extends StatelessWidget {
   const SystemMenuGlyph({
     required this.iconId,
     required this.ink,
     this.size = BarTokens.systemMenuGlyph,
+    this.colorful = false,
     super.key,
   });
 
   final String iconId;
   final Color ink;
   final double size;
+  final bool colorful;
 
   @override
   Widget build(BuildContext context) {
     final resolved = resolveSystemMenuIconId(iconId);
     if (resolved == 'fedora') {
+      if (colorful) {
+        return Container(
+          width: size,
+          height: size,
+          decoration: const BoxDecoration(
+            color: Color(0xFF3C6EB4),
+            shape: BoxShape.circle,
+          ),
+          alignment: Alignment.center,
+          child: Image.asset(
+            'assets/distro-fedora.png',
+            width: size * 0.72,
+            height: size * 0.72,
+            color: const Color(0xFFFFFFFF),
+            filterQuality: FilterQuality.high,
+            package: 'denial_topbar',
+            errorBuilder: (context, error, stack) =>
+                BarGlyph(BarIcons.circleFill, size: size, color: ink),
+          ),
+        );
+      }
       return Image.asset(
         'assets/distro-fedora.png',
         width: size,
@@ -59,21 +83,30 @@ class SystemMenuGlyph extends StatelessWidget {
             BarGlyph(BarIcons.circleFill, size: size, color: ink),
       );
     }
-    if (resolved == 'grid') {
+    if (resolved == 'grid' && !colorful) {
       return BarGlyph(BarIcons.squareGrid, size: size, color: ink);
     }
     return CustomPaint(
       size: Size.square(size),
-      painter: _SystemVectorIconPainter(iconId: resolved, color: ink),
+      painter: _SystemVectorIconPainter(
+        iconId: resolved,
+        color: ink,
+        colorful: colorful,
+      ),
     );
   }
 }
 
 class _SystemVectorIconPainter extends CustomPainter {
-  const _SystemVectorIconPainter({required this.iconId, required this.color});
+  const _SystemVectorIconPainter({
+    required this.iconId,
+    required this.color,
+    required this.colorful,
+  });
 
   final String iconId;
   final Color color;
+  final bool colorful;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -94,37 +127,48 @@ class _SystemVectorIconPainter extends CustomPainter {
 
     switch (iconId) {
       case 'apple':
-        _paintApple(canvas, s, fill);
+        _paintApple(canvas, s, fill, colorful: colorful);
       case 'arch':
+        if (colorful) fill.color = const Color(0xFF1793D1);
         _paintArch(canvas, s, fill);
       case 'ubuntu':
+        if (colorful) {
+          fill.color = const Color(0xFFE95420);
+          stroke.color = const Color(0xFFE95420);
+        }
         _paintUbuntu(canvas, s, fill, stroke);
       case 'debian':
+        if (colorful) stroke.color = const Color(0xFFA81D33);
         _paintDebian(canvas, s, stroke);
       case 'nixos':
-        _paintNixOs(canvas, s, stroke);
+        _paintNixOs(canvas, s, stroke, colorful: colorful);
       case 'manjaro':
+        if (colorful) fill.color = const Color(0xFF35BF5C);
         _paintManjaro(canvas, s, fill);
+      case 'grid':
+        _paintColorfulGrid(canvas, s);
       case 'terminal':
-        _paintTerminal(canvas, s, fill, stroke);
+        _paintTerminal(canvas, s, fill, stroke, colorful: colorful);
       case 'spark':
-        _paintSpark(canvas, s, fill);
+        _paintSpark(canvas, s, fill, colorful: colorful);
       default:
-        _paintDenial(canvas, s, fill, stroke);
+        _paintDenial(canvas, s, fill, stroke, colorful: colorful);
     }
     canvas.restore();
   }
 
-  static void _paintApple(Canvas canvas, double s, Paint fill) {
-    // Leaf tilted above the cleft.
+  static void _paintApple(
+    Canvas canvas,
+    double s,
+    Paint fill, {
+    required bool colorful,
+  }) {
     final leaf = Path()
       ..moveTo(s * 0.52, s * 0.23)
       ..cubicTo(s * 0.52, s * 0.11, s * 0.62, s * 0.04, s * 0.69, s * 0.05)
       ..cubicTo(s * 0.69, s * 0.16, s * 0.60, s * 0.24, s * 0.52, s * 0.23)
       ..close();
-    canvas.drawPath(leaf, fill);
 
-    // Classic bitten apple silhouette via even-odd bite cutout.
     final body = Path()
       ..fillType = PathFillType.evenOdd
       ..moveTo(s * 0.50, s * 0.29)
@@ -138,7 +182,34 @@ class _SystemVectorIconPainter extends CustomPainter {
       ..cubicTo(s * 0.77, s * 0.27, s * 0.64, s * 0.26, s * 0.56, s * 0.29)
       ..cubicTo(s * 0.53, s * 0.30, s * 0.52, s * 0.30, s * 0.50, s * 0.29)
       ..close();
-    canvas.drawPath(body, fill);
+
+    if (!colorful) {
+      canvas.drawPath(leaf, fill);
+      canvas.drawPath(body, fill);
+      return;
+    }
+
+    // Classic 6-stripe retro rainbow Apple mark.
+    canvas.drawPath(leaf, Paint()..color = const Color(0xFF61BB46));
+    const stripes = <Color>[
+      Color(0xFF61BB46),
+      Color(0xFFFDB827),
+      Color(0xFFF5821F),
+      Color(0xFFE03A3E),
+      Color(0xFF963D97),
+      Color(0xFF009DDC),
+    ];
+    canvas.save();
+    canvas.clipPath(body);
+    final top = s * 0.26;
+    final bandH = (s * 0.96 - top) / stripes.length;
+    for (var i = 0; i < stripes.length; i++) {
+      canvas.drawRect(
+        Rect.fromLTWH(0, top + i * bandH, s, bandH + 0.5),
+        Paint()..color = stripes[i],
+      );
+    }
+    canvas.restore();
   }
 
   static void _paintArch(Canvas canvas, double s, Paint fill) {
@@ -194,11 +265,21 @@ class _SystemVectorIconPainter extends CustomPainter {
     canvas.drawPath(swirl, stroke);
   }
 
-  static void _paintNixOs(Canvas canvas, double s, Paint stroke) {
+  static void _paintNixOs(
+    Canvas canvas,
+    double s,
+    Paint stroke, {
+    required bool colorful,
+  }) {
     stroke.strokeWidth = math.max(1.4, s * 0.105);
     final cx = s * 0.5;
     final cy = s * 0.5;
     for (var i = 0; i < 6; i++) {
+      if (colorful) {
+        stroke.color = i.isEven
+            ? const Color(0xFF5277C3)
+            : const Color(0xFF7EBAE4);
+      }
       canvas.save();
       canvas.translate(cx, cy);
       canvas.rotate(i * math.pi / 3);
@@ -221,7 +302,6 @@ class _SystemVectorIconPainter extends CustomPainter {
     final pad = s * 0.13;
     final colW = s * 0.21;
     final gap = s * 0.055;
-    // Left L-arm top + leg.
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromLTWH(pad, pad, colW * 2 + gap, colW),
@@ -236,7 +316,6 @@ class _SystemVectorIconPainter extends CustomPainter {
       ),
       fill,
     );
-    // Middle lower bar.
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromLTWH(
@@ -249,7 +328,6 @@ class _SystemVectorIconPainter extends CustomPainter {
       ),
       fill,
     );
-    // Right full bar.
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromLTWH(pad + (colW + gap) * 2, pad, colW, s - pad * 2),
@@ -259,15 +337,53 @@ class _SystemVectorIconPainter extends CustomPainter {
     );
   }
 
-  static void _paintTerminal(Canvas canvas, double s, Paint fill, Paint stroke) {
-    stroke.strokeWidth = math.max(1.4, s * 0.10);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(s * 0.12, s * 0.18, s * 0.76, s * 0.64),
-        Radius.circular(s * 0.14),
-      ),
-      stroke,
+  static void _paintColorfulGrid(Canvas canvas, double s) {
+    final pad = s * 0.14;
+    final gap = s * 0.10;
+    final cell = (s - pad * 2 - gap) / 2;
+    final r = Radius.circular(cell * 0.32);
+    const colors = <Color>[
+      Color(0xFFFF453A),
+      Color(0xFF30D158),
+      Color(0xFF0A84FF),
+      Color(0xFFFF9F0A),
+    ];
+    for (var i = 0; i < 4; i++) {
+      final row = i ~/ 2;
+      final col = i % 2;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(
+            pad + col * (cell + gap),
+            pad + row * (cell + gap),
+            cell,
+            cell,
+          ),
+          r,
+        ),
+        Paint()..color = colors[i],
+      );
+    }
+  }
+
+  static void _paintTerminal(
+    Canvas canvas,
+    double s,
+    Paint fill,
+    Paint stroke, {
+    required bool colorful,
+  }) {
+    final frame = RRect.fromRectAndRadius(
+      Rect.fromLTWH(s * 0.12, s * 0.18, s * 0.76, s * 0.64),
+      Radius.circular(s * 0.14),
     );
+    stroke.strokeWidth = math.max(1.4, s * 0.10);
+    if (colorful) {
+      canvas.drawRRect(frame, Paint()..color = const Color(0xFF232730));
+      stroke.color = const Color(0xFF30D158);
+    } else {
+      canvas.drawRRect(frame, stroke);
+    }
     final prompt = Path()
       ..moveTo(s * 0.28, s * 0.39)
       ..lineTo(s * 0.42, s * 0.50)
@@ -280,7 +396,12 @@ class _SystemVectorIconPainter extends CustomPainter {
     );
   }
 
-  static void _paintSpark(Canvas canvas, double s, Paint fill) {
+  static void _paintSpark(
+    Canvas canvas,
+    double s,
+    Paint fill, {
+    required bool colorful,
+  }) {
     final p = Path()
       ..moveTo(s * 0.50, s * 0.08)
       ..quadraticBezierTo(s * 0.54, s * 0.46, s * 0.92, s * 0.50)
@@ -288,12 +409,29 @@ class _SystemVectorIconPainter extends CustomPainter {
       ..quadraticBezierTo(s * 0.46, s * 0.54, s * 0.08, s * 0.50)
       ..quadraticBezierTo(s * 0.46, s * 0.46, s * 0.50, s * 0.08)
       ..close();
+    if (colorful) {
+      fill.shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: <Color>[Color(0xFFFFD60A), Color(0xFFFF9F0A), Color(0xFFFF375F)],
+      ).createShader(Rect.fromLTWH(0, 0, s, s));
+    }
     canvas.drawPath(p, fill);
   }
 
-  static void _paintDenial(Canvas canvas, double s, Paint fill, Paint stroke) {
+  static void _paintDenial(
+    Canvas canvas,
+    double s,
+    Paint fill,
+    Paint stroke, {
+    required bool colorful,
+  }) {
     final center = Offset(s * 0.50, s * 0.50);
     stroke.strokeWidth = math.max(1.5, s * 0.115);
+    if (colorful) {
+      stroke.color = const Color(0xFF0A84FF);
+      fill.color = const Color(0xFF5E5CE6);
+    }
     canvas.drawCircle(center, s * 0.34, stroke);
     final inner = Path()
       ..moveTo(s * 0.50, s * 0.29)
@@ -306,5 +444,7 @@ class _SystemVectorIconPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SystemVectorIconPainter oldDelegate) =>
-      oldDelegate.iconId != iconId || oldDelegate.color != color;
+      oldDelegate.iconId != iconId ||
+      oldDelegate.color != color ||
+      oldDelegate.colorful != colorful;
 }
