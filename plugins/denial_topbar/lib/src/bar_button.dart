@@ -170,6 +170,7 @@ class _BarButtonState extends State<BarButton> {
       width: widget.width,
       height: widget.height,
       child: Center(
+        widthFactor: widget.width == null ? 1.0 : null,
         child: AnimatedContainer(
           duration: KitMotion.duration(context, Motion.pill),
           curve: KitMotion.out,
@@ -178,7 +179,7 @@ class _BarButtonState extends State<BarButton> {
               : widget.width! - BarTokens.itemInsetX * 2,
           height: widget.height - BarTokens.itemInsetY * 2,
           padding: widget.width == null ? widget.padding : EdgeInsets.zero,
-          alignment: Alignment.center,
+          alignment: widget.width == null ? null : Alignment.center,
           decoration: BoxDecoration(
             // A held item is a shade past a hovered one, so a press reads
             // on a pointer as well as under a finger, which never hovers.
@@ -212,7 +213,9 @@ class _BarButtonState extends State<BarButton> {
               ),
             ),
           ),
-          child: widget.child,
+          child: widget.width == null
+              ? Center(widthFactor: 1.0, child: widget.child)
+              : widget.child,
         ),
       ),
     );

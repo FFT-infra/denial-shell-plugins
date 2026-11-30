@@ -16,6 +16,7 @@ class BarTitle extends StatelessWidget {
     required this.ink,
     this.bold = false,
     this.icon,
+    this.maxWidth,
     this.onTap,
     this.open = false,
     super.key,
@@ -26,6 +27,7 @@ class BarTitle extends StatelessWidget {
   final String label;
   final Color ink;
   final bool bold;
+  final double? maxWidth;
   final VoidCallback? onTap;
   final bool open;
 
@@ -43,16 +45,22 @@ class BarTitle extends StatelessWidget {
         child: SizedBox.square(dimension: 18, child: icon),
       );
     }
+    final text = Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: (bold ? BarType.appName : BarType.item).copyWith(color: ink),
+    );
     return BarButton(
       onTap: onTap,
       open: open,
       ink: ink,
-      child: Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: (bold ? BarType.appName : BarType.item).copyWith(color: ink),
-      ),
+      child: maxWidth != null
+          ? ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxWidth!),
+              child: text,
+            )
+          : text,
     );
   }
 }

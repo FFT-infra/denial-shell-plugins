@@ -1272,4 +1272,7 @@ const Map<String, String> zh = <String, String>{
   'Denial': 'Denial',
   'Apps Grid': '应用网格',
   'Spark': '星芒',
+  'Colorful system menu icon': '彩色系统菜单图标',
+  'Use brand or multi-color styling instead of matching the bar text color.':
+      '使用品牌色或多色样式，关闭时默认跟随顶栏文字单色。',
 };
