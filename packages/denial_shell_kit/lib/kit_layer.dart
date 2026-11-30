@@ -1033,6 +1033,11 @@ class KitPanelFrame extends StatelessWidget {
                         child: KitCard(
                           radius: radius,
                           fill: cardColor,
+                          minOpacity: glass
+                              ? (theme.brightness == Brightness.dark
+                                    ? 0.56
+                                    : 0.65)
+                              : 0,
                           elevation: menu ? 0.7 : 1,
                           tier: menu ? KitTier.menu : KitTier.popover,
                           child: child,
