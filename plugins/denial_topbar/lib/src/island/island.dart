@@ -11,7 +11,6 @@ import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/system_services.dart'
     show systemActionsServiceProvider;
 import 'package:denial_sdk/system.dart' show BatteryStatus;
-import 'package:denial_shell_kit/continuous_corners.dart';
 import 'package:denial_shell_kit/kit_control_math.dart';
 import 'package:denial_shell_kit/kit_layer.dart'
     show kitOpenPanel, kitPressTargets;
@@ -41,6 +40,7 @@ import 'island_engine.dart';
 import 'island_lyric_source.dart';
 import 'island_motion.dart';
 import 'island_parts.dart';
+import 'island_sdf.dart';
 import 'island_shape.dart';
 import 'island_skin.dart';
 import 'island_subline.dart';
@@ -1656,97 +1656,97 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
             ? BarTokens.islandContentBlur * (1 - cardShown)
             : 0.0;
 
-        final content = ClipPath(
-          clipper: widget.notch
-              ? _NotchClipper(radius: radius)
-              : ContinuousCornersClipper(radius: radius),
-          child: Stack(
-            children: <Widget>[
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: h,
+        final showSheen =
+            !expanded &&
+            !yields &&
+            !settings.islandHoverFade &&
+            settings.islandCursorAbsorb &&
+            hover > 0.01;
+        final sheenCenter = showSheen
+            ? Offset(
+                width * (0.5 + _pullX.value.clamp(-1.1, 1.1) * 0.48),
+                h * (0.5 + _pullY.value.clamp(-1.1, 1.1) * 0.45),
+              )
+            : Offset.zero;
+        final sheenColor = showSheen
+            ? _skin.ink.withValues(alpha: 0.13 * hover.clamp(0.0, 1.0))
+            : const Color(0x00000000);
+
+        final contentStack = Stack(
+          children: <Widget>[
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: h,
+              child: IgnorePointer(
+                ignoring: faceShown < 0.5,
+                child: Opacity(
+                  opacity: faceShown,
+                  child: Transform.scale(
+                    scale: 0.9 + 0.1 * faceShown,
+                    child: OverflowBox(
+                      minWidth: compact,
+                      maxWidth: compact,
+                      child: faceLayer,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (cardLayer != null && cardShown > 0)
+              Positioned.fill(
                 child: IgnorePointer(
-                  ignoring: faceShown < 0.5,
+                  ignoring: cardShown < 0.5,
                   child: Opacity(
-                    opacity: faceShown,
+                    opacity: cardShown,
                     child: Transform.scale(
-                      scale: 0.9 + 0.1 * faceShown,
-                      child: OverflowBox(
-                        minWidth: compact,
-                        maxWidth: compact,
-                        child: faceLayer,
+                      alignment: Alignment.topCenter,
+                      scale:
+                          BarTokens.islandContentScale +
+                          (1 - BarTokens.islandContentScale) * cardShown,
+                      child: ImageFiltered(
+                        enabled: blur > 0.3,
+                        imageFilter: ImageFilter.blur(
+                          sigmaX: blur,
+                          sigmaY: blur,
+                        ),
+                        child: OverflowBox(
+                          alignment: Alignment.topCenter,
+                          minWidth: cardSize.width,
+                          maxWidth: cardSize.width,
+                          minHeight: cardSize.height,
+                          maxHeight: cardSize.height,
+                          child: cardLayer,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-              if (cardLayer != null && cardShown > 0)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    ignoring: cardShown < 0.5,
-                    child: Opacity(
-                      opacity: cardShown,
-                      child: Transform.scale(
-                        alignment: Alignment.topCenter,
-                        scale:
-                            BarTokens.islandContentScale +
-                            (1 - BarTokens.islandContentScale) * cardShown,
-                        child: ImageFiltered(
-                          enabled: blur > 0.3,
-                          imageFilter: ImageFilter.blur(
-                            sigmaX: blur,
-                            sigmaY: blur,
-                          ),
-                          child: OverflowBox(
-                            alignment: Alignment.topCenter,
-                            minWidth: cardSize.width,
-                            maxWidth: cardSize.width,
-                            minHeight: cardSize.height,
-                            maxHeight: cardSize.height,
-                            child: cardLayer,
-                          ),
-                        ),
-                      ),
-                    ),
+            if (_hasCover(tc > 0 ? _card : kind))
+              Positioned(
+                left: lerpDouble(coverInset + 1, _I.pad, tc)!,
+                top: lerpDouble(coverInset, _I.pad, tc)!,
+                child: IgnorePointer(
+                  child: IslandCover(
+                    url: coverUrl,
+                    size: coverSize,
+                    radius: _skin.corner(lerpDouble(5, 14, tc)!, coverSize),
                   ),
                 ),
-              if (_hasCover(tc > 0 ? _card : kind))
-                Positioned(
-                  left: lerpDouble(coverInset + 1, _I.pad, tc)!,
-                  top: lerpDouble(coverInset, _I.pad, tc)!,
-                  child: IgnorePointer(
-                    child: IslandCover(
-                      url: coverUrl,
-                      size: coverSize,
-                      radius: _skin.corner(lerpDouble(5, 14, tc)!, coverSize),
-                    ),
-                  ),
-                ),
-              if (!expanded &&
-                  !yields &&
-                  !settings.islandHoverFade &&
-                  settings.islandCursorAbsorb &&
-                  hover > 0.01)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: _CursorSheenPainter(
-                        center: Offset(
-                          width * (0.5 + _pullX.value.clamp(-1.1, 1.1) * 0.48),
-                          h * (0.5 + _pullY.value.clamp(-1.1, 1.1) * 0.45),
-                        ),
-                        color: _skin.ink.withValues(
-                          alpha: 0.13 * hover.clamp(0.0, 1.0),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
+              ),
+          ],
         );
+        final content = widget.notch
+            ? ClipPath(
+                clipper: _NotchClipper(radius: radius),
+                child: contentStack,
+              )
+            : ClipRRect(
+                borderRadius: BorderRadius.circular(radius),
+                child: contentStack,
+              );
 
         // Hide the OS cursor inside the resting pill only while actively
         // hovering it with cursor absorption enabled, never during hover-fade
@@ -1871,6 +1871,20 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
           );
         }
 
+        final drops = <IslandDrop>[
+          if (hasBubble)
+            IslandDrop(
+              Rect.fromLTWH(bubbleAt, 0, h, h),
+              islandNeck(split),
+            ),
+          if (hasBubbleLeft)
+            IslandDrop(
+              Rect.fromLTWH(bubbleLeftAt, 0, h, h),
+              islandNeck(splitLeft),
+            ),
+        ];
+        final bodyRect = Rect.fromLTWH(reach, 0, width, height);
+        final bubbleR = _skin.pill(h);
         final island = SizedBox(
           width: width + reach * 2,
           height: height,
@@ -1878,27 +1892,18 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
             clipBehavior: Clip.none,
             children: <Widget>[
               Positioned.fill(
-                child: CustomPaint(
-                  painter: IslandBlobPainter(
-                    body: Rect.fromLTWH(reach, 0, width, height),
-                    radius: radius,
-                    drops: <IslandDrop>[
-                      if (hasBubble)
-                        IslandDrop(
-                          Rect.fromLTWH(bubbleAt, 0, h, h),
-                          islandNeck(split),
-                        ),
-                      if (hasBubbleLeft)
-                        IslandDrop(
-                          Rect.fromLTWH(bubbleLeftAt, 0, h, h),
-                          islandNeck(splitLeft),
-                        ),
-                    ],
-                    bubbleRadius: _skin.pill(h),
-                    shadow: tc,
-                    skin: _skin,
-                    notch: widget.notch,
-                  ),
+                child: IslandSdfSurface(
+                  body: bodyRect,
+                  radius: radius,
+                  drops: drops,
+                  bubbleRadius: bubbleR,
+                  shadow: tc,
+                  skin: _skin,
+                  notch: widget.notch,
+                  sheenCenter: sheenCenter,
+                  sheenRadius: showSheen ? 44.0 : 0.0,
+                  sheenColor: sheenColor,
+                  pass: IslandSdfPass.fillOnly,
                 ),
               ),
               Positioned(
@@ -1911,6 +1916,21 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
               if (hasBubble) bubbleAtop(bubbleAt, split, rightBubble),
               if (hasBubbleLeft)
                 bubbleAtop(bubbleLeftAt, splitLeft, leftBubble),
+              if (_skin.edgeWidth > 0 && _skin.edge.a > 0)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: IslandSdfSurface(
+                      body: bodyRect,
+                      radius: radius,
+                      drops: drops,
+                      bubbleRadius: bubbleR,
+                      shadow: 0,
+                      skin: _skin,
+                      notch: widget.notch,
+                      pass: IslandSdfPass.rimOnly,
+                    ),
+                  ),
+                ),
             ],
           ),
         );
@@ -2715,26 +2735,4 @@ class _NotchClipper extends CustomClipper<Path> {
 
   @override
   bool shouldReclip(_NotchClipper old) => old.radius != radius;
-}
-
-class _CursorSheenPainter extends CustomPainter {
-  const _CursorSheenPainter({required this.center, required this.color});
-
-  final Offset center;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty || color.a <= 0.001) return;
-    const radius = 44.0;
-    final rect = Rect.fromCircle(center: center, radius: radius);
-    final shader = RadialGradient(
-      colors: <Color>[color, color.withValues(alpha: 0)],
-    ).createShader(rect);
-    canvas.drawRect(rect, Paint()..shader = shader);
-  }
-
-  @override
-  bool shouldRepaint(_CursorSheenPainter old) =>
-      old.center != center || old.color != color;
 }

@@ -7,6 +7,7 @@ import 'package:denial_shell_kit/kit_style.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/material.dart';
 
+import 'dock_icon_cache.dart';
 import 'dock_pile.dart';
 import 'dock_stack_style.dart';
 import 'dock_text_thumb.dart';
@@ -389,12 +390,17 @@ class DockFolderIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final emblem = DockFolderEmblem.forPath(folderPath);
+    final accent = context.shellTheme.kitAccent;
     return SizedBox.square(
       dimension: size,
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          CustomPaint(painter: _FolderPainter(context.shellTheme.kitAccent)),
+          DockCachedVectorIcon(
+            cacheKey: ('folder', accent.toARGB32()),
+            size: size,
+            painter: _FolderPainter(accent),
+          ),
           if (emblem != null)
             Align(
               alignment: const Alignment(0, 0.16),
@@ -533,9 +539,10 @@ class DockTrashIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: size,
-      child: CustomPaint(painter: _TrashPainter(pressed, full)),
+    return DockCachedVectorIcon(
+      cacheKey: ('trash', pressed, full),
+      size: size,
+      painter: _TrashPainter(pressed, full),
     );
   }
 }
@@ -663,9 +670,10 @@ class DockLaunchpadIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: size,
-      child: CustomPaint(painter: _LaunchpadPainter(pressed)),
+    return DockCachedVectorIcon(
+      cacheKey: ('launchpad', pressed),
+      size: size,
+      painter: _LaunchpadPainter(pressed),
     );
   }
 }
@@ -774,9 +782,10 @@ class DockWindowsStartIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: size,
-      child: CustomPaint(painter: _WindowsStartPainter(pressed)),
+    return DockCachedVectorIcon(
+      cacheKey: ('win_start', pressed),
+      size: size,
+      painter: _WindowsStartPainter(pressed),
     );
   }
 }
@@ -896,8 +905,9 @@ class DockPlasmaStartIcon extends StatelessWidget {
         color: pressed ? accent.withValues(alpha: 0.22) : const Color(0x00000000),
         borderRadius: BorderRadius.circular(6),
       ),
-      child: CustomPaint(
-        size: Size.square(size * 0.62),
+      child: DockCachedVectorIcon(
+        cacheKey: ('plasma_start', (pressed ? accent : ink).toARGB32()),
+        size: size * 0.62,
         painter: _PlasmaKickoffPainter(ink: pressed ? accent : ink),
       ),
     );
