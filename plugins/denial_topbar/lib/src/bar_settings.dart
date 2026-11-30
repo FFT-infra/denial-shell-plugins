@@ -837,6 +837,7 @@ class BarSettings {
     this.barCompactMode = false,
     this.barStatusScrollActions = true,
     this.systemMenuIcon = 'auto',
+    this.systemMenuIconPath = '',
     this.systemMenuIconColorful = false,
     this.systemMenuShowShellSettings = true,
     this.systemMenuShowWallpaper = false,
@@ -1127,6 +1128,7 @@ class BarSettings {
   final bool barCompactMode;
   final bool barStatusScrollActions;
   final String systemMenuIcon;
+  final String systemMenuIconPath;
   final bool systemMenuIconColorful;
   final bool systemMenuShowShellSettings;
   final bool systemMenuShowWallpaper;
@@ -1798,6 +1800,7 @@ class BarSettings {
     bool? barCompactMode,
     bool? barStatusScrollActions,
     String? systemMenuIcon,
+    String? systemMenuIconPath,
     bool? systemMenuIconColorful,
     bool? systemMenuShowShellSettings,
     bool? systemMenuShowWallpaper,
@@ -2110,6 +2113,7 @@ class BarSettings {
       systemMenuIcon: systemMenuIcon == null
           ? this.systemMenuIcon
           : sanitizeSystemMenuIcon(systemMenuIcon),
+      systemMenuIconPath: (systemMenuIconPath ?? this.systemMenuIconPath).trim(),
       systemMenuIconColorful:
           systemMenuIconColorful ?? this.systemMenuIconColorful,
       systemMenuShowShellSettings:
@@ -2563,6 +2567,9 @@ class BarSettings {
       barCompactMode: flag('barCompactMode', false),
       barStatusScrollActions: flag('barStatusScrollActions', true),
       systemMenuIcon: sanitizeSystemMenuIcon(json['systemMenuIcon']),
+      systemMenuIconPath: json['systemMenuIconPath'] is String
+          ? (json['systemMenuIconPath'] as String).trim()
+          : '',
       systemMenuIconColorful: flag('systemMenuIconColorful', false),
       systemMenuShowShellSettings: flag('systemMenuShowShellSettings', true),
       systemMenuShowWallpaper: flag('systemMenuShowWallpaper', false),
@@ -2788,6 +2795,11 @@ class BarSettings {
     json['barCompactMode'] = barCompactMode;
     json['barStatusScrollActions'] = barStatusScrollActions;
     json['systemMenuIcon'] = systemMenuIcon;
+    if (systemMenuIconPath.isEmpty) {
+      json.remove('systemMenuIconPath');
+    } else {
+      json['systemMenuIconPath'] = systemMenuIconPath;
+    }
     json['systemMenuIconColorful'] = systemMenuIconColorful;
     json['systemMenuShowShellSettings'] = systemMenuShowShellSettings;
     json['systemMenuShowWallpaper'] = systemMenuShowWallpaper;
