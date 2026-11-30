@@ -317,11 +317,10 @@ class IslandBlobPainter extends CustomPainter {
   final IslandSkin skin;
   final bool notch;
 
-  /// Builds a single continuous notch perimeter matching `DynamicNotchKit` /
-  /// Notch cutout geometry: top concave ears curving seamlessly into the
-  /// vertical walls and rounded bottom corners, with zero internal vertical
-  /// seams. When [closed] is false, omits the top screen-bezel edge for crisp
-  /// perimeter stroking.
+  /// Builds a single continuous notch cutout perimeter with top concave ears
+  /// curving seamlessly into the vertical walls and rounded bottom corners, with
+  /// zero internal vertical seams. When [closed] is false, omits the top
+  /// screen-bezel edge for crisp perimeter stroking.
   static Path notchPath(Rect body, double radius, {bool closed = true}) {
     final r = radius.clamp(0.0, math.min(body.width, body.height) / 2);
     final flare = math.min(14.0, math.min(body.height * 0.48, r * 0.65 + 4.0));
