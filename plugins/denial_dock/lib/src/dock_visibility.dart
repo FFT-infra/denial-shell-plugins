@@ -20,9 +20,9 @@ enum DockVisibilityMode {
   };
 
   static DockVisibilityMode parse(Object? value) => switch (value) {
-    'always' => DockVisibilityMode.always,
+    'smart' => DockVisibilityMode.smart,
     'persistent' => DockVisibilityMode.persistent,
-    _ => DockVisibilityMode.smart,
+    _ => DockVisibilityMode.always,
   };
 }
 

@@ -2,7 +2,10 @@ import 'package:denial_flutter_sdk/services.dart' show ShellServices;
 import 'package:denial_flutter_sdk/surfaces.dart' show ShellSurfaceEnvironment;
 import 'package:flutter/widgets.dart';
 
+import 'kit_options.dart';
 import 'kit_panel_place.dart';
+
+export 'kit_options.dart';
 
 /// How much room a host gives one part.
 enum KitDensity {
@@ -15,6 +18,17 @@ enum KitDensity {
 
 /// The kinds of host a part can be placed in.
 enum KitHostKind { bar, dock }
+
+/// Canonical category identifiers for [KitPart] grouping in layout editors.
+abstract final class KitPartCategory {
+  static const String navigation = 'navigation';
+  static const String status = 'status';
+  static const String media = 'media';
+  static const String layout = 'layout';
+  static const String utility = 'utility';
+  static const String dock = 'dock';
+  static const String custom = 'custom';
+}
 
 /// What a host tells a part about the place it is drawn in.
 @immutable
@@ -84,6 +98,11 @@ class KitPart {
     this.hosts = const <KitHostKind>{KitHostKind.bar},
     this.densities = const <KitDensity>{KitDensity.bar},
     this.label,
+    this.iconName,
+    this.description = '',
+    this.category,
+    this.defaultOptions = const <String, Object?>{},
+    this.optionsSchema = const <KitPartOption>[],
   });
 
   final String id;
@@ -98,11 +117,34 @@ class KitPart {
   /// Its name in a layout editor, in English; the editor translates it.
   final String? label;
 
+  /// Optional symbolic icon name for layout editors and part pickers.
+  final String? iconName;
+
+  /// Optional short description shown in part pickers and inspectors.
+  final String description;
+
+  /// Optional category identifier (see [KitPartCategory]).
+  final String? category;
+
+  /// Default per-placement option values.
+  final Map<String, Object?> defaultOptions;
+
+  /// Declarative schema describing user-editable options for this part.
+  final List<KitPartOption> optionsSchema;
+
   /// Whether one host may show it only once. A spacer may repeat; a clock
   /// may not, because its popup hangs from one place.
   final bool single;
 
   final Widget Function(BuildContext context, KitPartContext part) build;
+
+  /// Whether this part exposes user-configurable options.
+  bool get hasOptions => optionsSchema.isNotEmpty;
+
+  /// Resolves effective placement options by combining [optionsSchema],
+  /// [defaultOptions], and any stored [overrides].
+  Map<String, Object?> resolveOptions([Map<String, Object?>? overrides]) =>
+      resolveKitOptions(optionsSchema, defaultOptions, overrides);
 }
 
 /// Every part the running plugins offer. A host listens, so the order in
@@ -124,6 +166,12 @@ class KitParts extends ChangeNotifier {
       if (part.hosts.contains(kind)) part.id,
   ];
 
+  /// The registered [KitPart] descriptors a host of [kind] can place.
+  List<KitPart> partsFor(KitHostKind kind) => <KitPart>[
+    for (final part in _parts.values)
+      if (part.hosts.contains(kind)) part,
+  ];
+
   /// Adds [parts], replacing any registered under the same id.
   void register(Iterable<KitPart> parts) {
     var changed = false;
@@ -133,6 +181,13 @@ class KitParts extends ChangeNotifier {
       changed = true;
     }
     if (changed) notifyListeners();
+  }
+
+  /// Removes a previously registered part by [id].
+  void unregister(String id) {
+    if (_parts.remove(id) != null) {
+      notifyListeners();
+    }
   }
 }
 

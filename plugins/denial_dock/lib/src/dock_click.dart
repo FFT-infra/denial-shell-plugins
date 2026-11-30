@@ -2,6 +2,15 @@ import 'dock_settings.dart';
 
 enum DockClickKind { activate, minimize, previews, nothing }
 
+enum DockModifierResult {
+  normal,
+  newWindow,
+  minimize,
+  close,
+  previews,
+  nothing,
+}
+
 /// What a click on a running application should do, decided from the windows
 /// the dock already knows about. Kept free of Flutter so the rule can be tested
 /// directly.
@@ -116,4 +125,42 @@ abstract final class DockClick {
     if (count == 1) return 0;
     return down ? (activeIndex + 1) % count : (activeIndex - 1 + count) % count;
   }
+
+  /// Resolves what Shift+Click or Ctrl+Click should do given [shift] and [ctrl]
+  /// states and whether the application currently has open windows.
+  static DockModifierResult resolveModifier({
+    required bool shift,
+    required bool ctrl,
+    required DockModifierClickAction shiftAction,
+    required DockModifierClickAction ctrlAction,
+    required bool hasWindows,
+  }) {
+    final chosen = shift
+        ? shiftAction
+        : (ctrl ? ctrlAction : DockModifierClickAction.none);
+    if (chosen == DockModifierClickAction.none) {
+      return DockModifierResult.normal;
+    }
+    return switch (chosen) {
+      DockModifierClickAction.newWindow => DockModifierResult.newWindow,
+      DockModifierClickAction.minimize =>
+        hasWindows ? DockModifierResult.minimize : DockModifierResult.nothing,
+      DockModifierClickAction.close =>
+        hasWindows ? DockModifierResult.close : DockModifierResult.nothing,
+      DockModifierClickAction.previews =>
+        hasWindows ? DockModifierResult.previews : DockModifierResult.nothing,
+      DockModifierClickAction.none => DockModifierResult.normal,
+    };
+  }
+
+  /// Resolves what `activate_1..9` should do for [action] given [hasWindows].
+  static DockClickKind resolveHotkey({
+    required DockHotkeyAction action,
+    required bool hasWindows,
+  }) => switch (action) {
+    DockHotkeyAction.activate => DockClickKind.activate,
+    DockHotkeyAction.previews =>
+      hasWindows ? DockClickKind.previews : DockClickKind.activate,
+    DockHotkeyAction.newWindow => DockClickKind.nothing,
+  };
 }

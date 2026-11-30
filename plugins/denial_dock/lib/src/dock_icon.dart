@@ -1,5 +1,7 @@
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_shell_kit/kit_color_math.dart';
 import 'package:denial_shell_kit/kit_motion.dart';
+import 'package:denial_shell_kit/kit_palette.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:flutter/material.dart';
 
@@ -8,40 +10,10 @@ import 'dock_settings.dart' show DockIconMode;
 /// The tinted mode's colour: a stored `#rrggbb`, or the shell accent when the
 /// setting is empty.
 Color dockTintColor(String? stored, Color accent) {
-  if (stored == null || stored.length != 7 || !stored.startsWith('#')) {
-    return accent;
-  }
-  final value = int.tryParse(stored.substring(1), radix: 16);
+  final value = stored != null && stored.startsWith('#')
+      ? kitParseRgb(stored)
+      : null;
   return value == null ? accent : Color(0xFF000000 | value);
-}
-
-/// Tinted mode as a colour matrix: luminance drives a black-to-accent ramp.
-/// A matrix runs in the raster shader, while [BlendMode.color] needs a
-/// saveLayer with an advanced blend per icon and stalled the compositor.
-List<double> _tintMatrix(Color accent) {
-  const lr = 0.2126, lg = 0.7152, lb = 0.0722;
-  return <double>[
-    lr * accent.r,
-    lg * accent.r,
-    lb * accent.r,
-    0,
-    0,
-    lr * accent.g,
-    lg * accent.g,
-    lb * accent.g,
-    0,
-    0,
-    lr * accent.b,
-    lg * accent.b,
-    lb * accent.b,
-    0,
-    0,
-    0,
-    0,
-    0,
-    1,
-    0,
-  ];
 }
 
 /// Paints a host-provided application icon in the configured mode. The host
@@ -73,32 +45,18 @@ class DockIcon extends StatelessWidget {
       child: switch (mode) {
         DockIconMode.color => child,
         DockIconMode.grayscale => ColorFiltered(
-          colorFilter: const ColorFilter.matrix(<double>[
-            0.2126,
-            0.7152,
-            0.0722,
-            0,
-            0,
-            0.2126,
-            0.7152,
-            0.0722,
-            0,
-            0,
-            0.2126,
-            0.7152,
-            0.0722,
-            0,
-            0,
-            0,
-            0,
-            0,
-            1,
-            0,
-          ]),
+          colorFilter: ColorFilter.matrix(kitDesaturateMatrix(1.0)),
           child: child,
         ),
         DockIconMode.tinted => ColorFiltered(
-          colorFilter: ColorFilter.matrix(_tintMatrix(accent)),
+          colorFilter: ColorFilter.matrix(
+            kitTintMatrix(
+              tintR: accent.r,
+              tintG: accent.g,
+              tintB: accent.b,
+              amount: 1.0,
+            ),
+          ),
           child: child,
         ),
       },
@@ -138,7 +96,7 @@ class DockTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final radius = BorderRadius.circular(
-      kitStyle.value.radius(theme, size * 0.24),
+      KitStyle.of(context).radius(theme, size * 0.24),
     );
     final picture = fill;
     return AnimatedContainer(

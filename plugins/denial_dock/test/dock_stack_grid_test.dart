@@ -83,6 +83,32 @@ void main() {
         0,
     'scrolling the content down brings the first cell under that point',
   );
+  // Scrolled-off cells above y=0 or below y=height must never intercept hits
+  // when viewport bounds are supplied.
+  _expect(
+    DockStackGrid.hitTest(
+          many.cells,
+          first.centerX,
+          -10,
+          scroll: DockStackGrid.cell.toDouble(),
+          width: many.width,
+          height: many.height,
+        ) ==
+        null,
+    'scrolled-off cell above viewport does not hit',
+  );
+  _expect(
+    DockStackGrid.hitTest(
+          many.cells,
+          first.centerX,
+          many.height + 10,
+          scroll: 0,
+          width: many.width,
+          height: many.height,
+        ) ==
+        null,
+    'cell below viewport does not hit',
+  );
 
   // An empty folder still lays out one empty row without dividing by zero.
   final empty = DockStackGrid.layout(count: 0, width: 400, maxHeight: 800);

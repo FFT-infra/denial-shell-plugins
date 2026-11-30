@@ -15,7 +15,7 @@ import 'bar_type.dart';
 
 /// One clickable slot in the menu bar.
 ///
-/// Transcribes shell27 `MacBar.qml`'s menu-title delegate: the box is 28 high,
+/// Menu-title pill delegate: the box is 28 logical px high,
 /// the hover plate is `width - 2` × `height - 6` with radius 12, filled
 /// `bpal.hover` (black 0.09 on a light bar, white 0.14 on a dark one). The
 /// plate stays lit while the item's popover is open, which is how macOS shows
@@ -59,6 +59,9 @@ class BarButton extends StatefulWidget {
 
   /// Whether a resting pointer brings up an item's name.
   static bool tips = true;
+
+  /// Hover delay in milliseconds before showing a bar button tooltip.
+  static int tipDelayMs = 600;
 
   /// The tap action of the bar item under [position], if any.
   static VoidCallback? targetAt(Offset position) {
@@ -105,7 +108,12 @@ class _BarButtonState extends State<BarButton> {
     if (label == null || label.isEmpty || !BarButton.tips || widget.open) {
       return;
     }
-    _tipDelay = Timer(const Duration(milliseconds: 700), () {
+    final delayMs = BarButton.tipDelayMs;
+    if (delayMs <= 0) {
+      if (mounted && _hovered && !_pressed) _showTip(label);
+      return;
+    }
+    _tipDelay = Timer(Duration(milliseconds: delayMs), () {
       if (mounted && _hovered && !_pressed) _showTip(label);
     });
   }
@@ -156,7 +164,7 @@ class _BarButtonState extends State<BarButton> {
     final ink = widget.ink ?? context.shellTheme.colors.textPrimary;
     final darkInk = BarGroundLayer.isDark(ink);
     final active = _hovered || _pressed || widget.open;
-    // shell27's plate is inset inside the 28-high box: `width - 2`,
+    // Hover plate is inset inside the 28-high box: `width - 2`,
     // `height - 6`, so the wash never touches the strip's edges.
     Widget content = SizedBox(
       width: widget.width,

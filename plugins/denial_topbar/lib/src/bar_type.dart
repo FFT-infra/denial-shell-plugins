@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 
 /// Type for the menu bar and its panels.
 ///
-/// shell27 draws the bar at 14 pt (menu titles, clock) and the dropdown at
+/// Typographic scale draws the bar at 14 pt (menu titles, clock) and the dropdown at
 /// 13 pt with a 12 pt shortcut column. The family comes from the look: the
 /// shell's own; Inter, vendored under `assets/` so the macOS look keeps its
 /// proportions without shipping SF Pro; or JetBrains Mono, which the SDK
@@ -47,10 +47,10 @@ abstract final class BarType {
     fontWeight: kitStyle.value.weight(weight),
   );
 
-  /// A menu bar title: shell27 `font.pixelSize: 14`.
+  /// A menu bar title (`14` pt).
   static TextStyle get item => _style(14, FontWeight.w400);
 
-  /// The active app's name: 14 DemiBold, which is what shell27 sets and what
+  /// The active app's name: 14 DemiBold matching system bar hierarchy and
   /// the HIG requires of the app menu.
   static TextStyle get appName => _style(14, FontWeight.w600);
 
@@ -62,10 +62,10 @@ abstract final class BarType {
     spacing: 0.1,
   ).copyWith(fontFeatures: const <FontFeature>[FontFeature.tabularFigures()]);
 
-  /// A dropdown row: shell27 `font.pixelSize: 13`.
+  /// A dropdown row (`13` pt).
   static TextStyle get menuRow => _style(13, FontWeight.w400);
 
-  /// A dropdown row's shortcut column: shell27 `font.pixelSize: 12`.
+  /// A dropdown row's shortcut column (`12` pt).
   static TextStyle get shortcut => _style(12, FontWeight.w400);
 
   /// Secondary text: dates, detail lines.
@@ -80,10 +80,10 @@ abstract final class BarType {
   /// A small label under an icon in Control Centre.
   static TextStyle get cellLabel => _style(10, FontWeight.w400);
 
-  /// The battery percentage in the bar: shell27 `font.pixelSize: 12`.
+  /// The battery percentage in the bar (`12` pt).
   static TextStyle get batteryPercent => _style(12, FontWeight.w400);
 
-  /// A popover section heading: shell27 `12` DemiBold.
+  /// A popover section heading (`12` pt DemiBold).
   static TextStyle get section => _style(12, FontWeight.w600);
 
   /// The island's compact label.

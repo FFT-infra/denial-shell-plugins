@@ -94,7 +94,7 @@ void main() {
         m.magnifyAmount >= 0 &&
             m.magnifyAmount <= 1 &&
             m.maxScale >= 1 &&
-            m.maxScale <= DockSettings.maxScale &&
+            m.maxScale <= DockSettings.defaultMaxScale &&
             (m.magnify || m.maxScale == 1),
         '$at magnification',
       );

@@ -95,8 +95,49 @@ class KitReservation {
 KitBarMode barModeInForce(KitBarMode chosen, {required bool dock}) =>
     dock ? chosen : KitBarMode.shown;
 
-/// Decides the reservation. A bar that draws its strip comes first; with no
-/// strip, a dock that stays on screen reserves its own edge; otherwise
+/// Decides all active work-area reservations for Denial 0.6.11+, where the
+/// compositor accepts multiple [ShellWorkArea] edges simultaneously.
+///
+/// The bar reserves its edge when drawn in [KitBarMode.shown]. A pinned dock
+/// also reserves its own edge (even alongside a shown bar!). When both occupy
+/// the exact same edge, both entries are returned so the compositor applies the
+/// thickest reservation on that edge.
+List<KitReservation> resolveKitReservations({
+  required KitBarMode barMode,
+  required KitEdge? barEdge,
+  required double barThickness,
+  required KitHostState? dock,
+}) {
+  final out = <KitReservation>[];
+  if (barMode == KitBarMode.shown &&
+      barEdge != null &&
+      barThickness.isFinite &&
+      barThickness > 0) {
+    out.add(
+      KitReservation(
+        owner: KitReserver.bar,
+        edge: barEdge,
+        thickness: barThickness,
+      ),
+    );
+  }
+  if (dock != null &&
+      dock.pinned &&
+      dock.thickness.isFinite &&
+      dock.thickness > 0) {
+    out.add(
+      KitReservation(
+        owner: KitReserver.dock,
+        edge: dock.edge,
+        thickness: dock.thickness,
+      ),
+    );
+  }
+  return List<KitReservation>.unmodifiable(out);
+}
+
+/// Decides the primary reservation. A bar that draws its strip comes first;
+/// with no strip, a dock that stays on screen reserves its own edge; otherwise
 /// nothing is reserved and windows take the whole output.
 ///
 /// [barEdge] is null when the system's settings hide the bar. [dock] is null
@@ -107,25 +148,11 @@ KitReservation? resolveKitReservation({
   required double barThickness,
   required KitHostState? dock,
 }) {
-  if (barMode == KitBarMode.shown &&
-      barEdge != null &&
-      barThickness.isFinite &&
-      barThickness > 0) {
-    return KitReservation(
-      owner: KitReserver.bar,
-      edge: barEdge,
-      thickness: barThickness,
-    );
-  }
-  if (dock != null &&
-      dock.pinned &&
-      dock.thickness.isFinite &&
-      dock.thickness > 0) {
-    return KitReservation(
-      owner: KitReserver.dock,
-      edge: dock.edge,
-      thickness: dock.thickness,
-    );
-  }
-  return null;
+  final all = resolveKitReservations(
+    barMode: barMode,
+    barEdge: barEdge,
+    barThickness: barThickness,
+    dock: dock,
+  );
+  return all.isEmpty ? null : all.first;
 }

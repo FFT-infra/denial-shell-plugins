@@ -1,0 +1,1393 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:denial_flutter_sdk/theme.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import 'kit_control_math.dart';
+import 'kit_motion.dart';
+import 'kit_pressable.dart';
+import 'kit_springs.dart';
+import 'kit_style.dart';
+
+/// Canonical shell switch used across Topbar, Control Centre, and Settings.
+///
+/// Geometry, track, border, and knob adapt declaratively from
+/// `KitStyle.of(context).archetype.switchVariant`. Supports tap, drag, flick,
+/// and keyboard Enter/Space activation with spring choreography.
+class KitSwitch extends StatefulWidget {
+  const KitSwitch({
+    required this.value,
+    required this.onChanged,
+    this.busy = false,
+    super.key,
+  });
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final bool busy;
+
+  @override
+  State<KitSwitch> createState() => _KitSwitchState();
+}
+
+class _KitSwitchState extends State<KitSwitch>
+    with SingleTickerProviderStateMixin {
+  static const double _capsuleWidth = 46;
+  static const double _capsulePad = 2;
+  static const double _swell = 4;
+  static const Duration _patience = Duration(milliseconds: 1200);
+
+  late final KitSpring _at = KitSpring(
+    widget.value ? 1 : -1,
+    kitStyle.value.toggle,
+  );
+  late final KitSpring _held = KitSpring(0, kitStyle.value.pressTuning);
+  late final KitSprings _springs = KitSprings(this, <KitSpring>[_at, _held]);
+
+  double? _drag;
+  bool? _wanted;
+  Timer? _giveUp;
+  bool _focused = false;
+
+  bool get _ring => _focused && keyboardInput.value;
+  bool get _target => _wanted ?? widget.value;
+  bool get _enabled => widget.onChanged != null && !widget.busy;
+
+  void _inputChanged() {
+    if (_focused && mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    watchKitInput();
+    keyboardInput.addListener(_inputChanged);
+  }
+
+  void _kick() => _springs.kick(reduceMotion: KitMotion.reduced(context));
+
+  void _head() {
+    _at.target = _drag ?? (_target ? 1 : -1);
+    _kick();
+  }
+
+  void _hold(bool held) {
+    _held.target = held ? 1 : 0;
+    _kick();
+  }
+
+  void _choose(bool next) {
+    _giveUp?.cancel();
+    if (next == widget.value) {
+      setState(() => _wanted = null);
+    } else {
+      setState(() => _wanted = next);
+      _giveUp = Timer(_patience, () {
+        if (!mounted) return;
+        setState(() => _wanted = null);
+        _head();
+      });
+      widget.onChanged?.call(next);
+    }
+    _head();
+  }
+
+  @override
+  void didUpdateWidget(KitSwitch old) {
+    super.didUpdateWidget(old);
+    if (old.value != widget.value) {
+      _wanted = null;
+      _giveUp?.cancel();
+    }
+    if (_drag == null) _head();
+  }
+
+  @override
+  void dispose() {
+    keyboardInput.removeListener(_inputChanged);
+    _giveUp?.cancel();
+    _springs.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final enabled = _enabled;
+    final variant = style.switchVariant;
+    _at.tune(style.toggle);
+    _held.tune(style.pressTuning);
+    final drag = _drag;
+    final on = drag != null ? drag > 0 : _target;
+    final inked = style.liquid || style.flat;
+
+    final double trackW = switch (variant) {
+      KitSwitchVariant.omarchy => 36.0,
+      KitSwitchVariant.fluent || KitSwitchVariant.cosmic => 40.0,
+      KitSwitchVariant.material3 => 44.0,
+      KitSwitchVariant.capsule => _capsuleWidth,
+    };
+    final double trackH = switch (variant) {
+      KitSwitchVariant.omarchy => 18.0,
+      KitSwitchVariant.fluent || KitSwitchVariant.cosmic => 20.0,
+      KitSwitchVariant.material3 => 24.0,
+      KitSwitchVariant.capsule => 26.0,
+    };
+    final double pad = switch (variant) {
+      KitSwitchVariant.omarchy => 2.0,
+      KitSwitchVariant.fluent || KitSwitchVariant.cosmic => 3.0,
+      KitSwitchVariant.material3 => on ? 3.0 : 5.0,
+      KitSwitchVariant.capsule => _capsulePad,
+    };
+    final double knobW = switch (variant) {
+      KitSwitchVariant.omarchy ||
+      KitSwitchVariant.fluent ||
+      KitSwitchVariant.cosmic => 12.0,
+      KitSwitchVariant.material3 => on ? 18.0 : 12.0,
+      KitSwitchVariant.capsule => inked ? 22.0 : 28.0,
+    };
+    final double knobH = switch (variant) {
+      KitSwitchVariant.omarchy ||
+      KitSwitchVariant.fluent ||
+      KitSwitchVariant.cosmic => 12.0,
+      KitSwitchVariant.material3 => on ? 18.0 : 12.0,
+      KitSwitchVariant.capsule => 22.0,
+    };
+    final double trackRadius = variant == KitSwitchVariant.omarchy
+        ? 0.0
+        : style.pill(trackH);
+    final double knobRadius = variant == KitSwitchVariant.omarchy
+        ? 0.0
+        : style.pill(knobH);
+    final travel = math.max(1.0, trackW - pad * 2 - knobW);
+
+    final Color activeTrack = variant == KitSwitchVariant.omarchy
+        ? theme.colors.textPrimary.withValues(alpha: 0.18)
+        : style.accent(theme);
+    final Color idleTrack = switch (variant) {
+      KitSwitchVariant.omarchy => theme.colors.textPrimary.withValues(
+        alpha: 0.04,
+      ),
+      KitSwitchVariant.fluent => const Color(0x00000000),
+      KitSwitchVariant.cosmic => theme.colors.textPrimary.withValues(
+        alpha: 0.14,
+      ),
+      KitSwitchVariant.material3 => theme.colors.surfaceContainerHigh,
+      KitSwitchVariant.capsule => theme.colors.textPrimary.withValues(
+        alpha: 0.18,
+      ),
+    };
+    final BoxBorder? trackBorder = switch (variant) {
+      KitSwitchVariant.omarchy => Border.all(
+        color: theme.colors.textPrimary.withValues(alpha: on ? 0.65 : 0.40),
+        width: 1,
+      ),
+      KitSwitchVariant.fluent => Border.all(
+        color: on
+            ? style.accent(theme)
+            : theme.colors.textSecondary.withValues(alpha: 0.72),
+        width: 1.2,
+      ),
+      KitSwitchVariant.cosmic => Border.all(
+        color: on ? style.accent(theme) : theme.colors.hairline,
+        width: 1,
+      ),
+      KitSwitchVariant.material3 => Border.all(
+        color: on ? style.accent(theme) : theme.colors.hairline,
+        width: 1.5,
+      ),
+      KitSwitchVariant.capsule => style.controlLine(theme),
+    };
+    final Color knobColor = switch (variant) {
+      KitSwitchVariant.omarchy => theme.colors.textPrimary.withValues(
+        alpha: on ? 1.0 : 0.65,
+      ),
+      KitSwitchVariant.fluent ||
+      KitSwitchVariant.cosmic ||
+      KitSwitchVariant.material3 =>
+        on ? style.onAccent(theme) : theme.colors.textSecondary,
+      KitSwitchVariant.capsule =>
+        !inked
+            ? const Color(0xffffffff)
+            : on
+            ? style.onAccent(theme)
+            : theme.colors.textPrimary.withValues(alpha: 0.82),
+    };
+    final bool castShadow =
+        variant == KitSwitchVariant.capsule && !inked;
+
+    return Opacity(
+      opacity: enabled ? 1 : 0.55,
+      child: FocusableActionDetector(
+        enabled: enabled,
+        mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+        shortcuts: kitActivateKeys,
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              _choose(!_target);
+              return null;
+            },
+          ),
+        },
+        onFocusChange: (value) {
+          if (value != _focused) setState(() => _focused = value);
+        },
+        child: Listener(
+          onPointerDown: enabled ? (_) => _hold(true) : null,
+          onPointerUp: (_) => _hold(false),
+          onPointerCancel: (_) => _hold(false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: enabled ? () => _choose(!_target) : null,
+            onHorizontalDragStart: enabled
+                ? (_) => setState(
+                    () => _drag = _at.value.clamp(-1.0, 1.0).toDouble(),
+                  )
+                : null,
+            onHorizontalDragUpdate: enabled
+                ? (details) {
+                    final next = switchDragTo(
+                      _drag ?? _at.value,
+                      details.delta.dx,
+                      travel,
+                    );
+                    _at
+                      ..value = next
+                      ..target = next
+                      ..velocity = 0;
+                    setState(() => _drag = next);
+                  }
+                : null,
+            onHorizontalDragEnd: enabled
+                ? (details) {
+                    final at = _drag ?? _at.value;
+                    _drag = null;
+                    _choose(
+                      switchRelease(
+                        at: at,
+                        velocity: details.primaryVelocity ?? 0,
+                      ),
+                    );
+                  }
+                : null,
+            onHorizontalDragCancel: () {
+              if (_drag == null) return;
+              setState(() => _drag = null);
+              _head();
+            },
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(trackRadius),
+                border: Border.all(
+                  color: style.accent(theme).withValues(alpha: _ring ? 1 : 0),
+                  width: 2,
+                  strokeAlign: BorderSide.strokeAlignOutside,
+                ),
+              ),
+              child: SizedBox(
+                width: trackW,
+                height: trackH,
+                child: LiquidFill(
+                  level: drag != null ? (drag + 1) / 2 : (_target ? 1 : 0),
+                  sideways: true,
+                  color: activeTrack,
+                  base: idleTrack,
+                  radius: BorderRadius.circular(trackRadius),
+                  child: Container(
+                    foregroundDecoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(trackRadius),
+                      border: trackBorder,
+                    ),
+                    padding: EdgeInsets.all(pad),
+                    child: AnimatedBuilder(
+                      animation: _springs,
+                      builder: (context, _) => Align(
+                        alignment: Alignment(_at.value, 0),
+                        child: Container(
+                          width:
+                              knobW +
+                              (variant == KitSwitchVariant.omarchy
+                                      ? 0
+                                      : _swell * 0.6) *
+                                  math.max(0, _held.value),
+                          height: knobH,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(knobRadius),
+                            color: knobColor,
+                            boxShadow: castShadow
+                                ? style.cast(const <BoxShadow>[
+                                    BoxShadow(
+                                      color: Color(0x33000000),
+                                      blurRadius: 4,
+                                      offset: Offset(0, 1),
+                                    ),
+                                  ])
+                                : null,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Canonical archetype-aware slider shared across Topbar, Control Centre,
+/// and Shell Settings.
+class KitSlider extends StatefulWidget {
+  const KitSlider({
+    required this.value,
+    required this.onChanged,
+    this.onChangeStart,
+    this.onChangeEnd,
+    this.leadingWidget,
+    this.trailingWidget,
+    this.height = 18,
+    this.inList = false,
+    this.enabled = true,
+    super.key,
+  });
+
+  final double value;
+  final bool enabled;
+  final ValueChanged<double> onChanged;
+  final VoidCallback? onChangeStart;
+  final ValueChanged<double>? onChangeEnd;
+  final Widget? leadingWidget;
+  final Widget? trailingWidget;
+  final double height;
+  final bool inList;
+
+  @override
+  State<KitSlider> createState() => _KitSliderState();
+}
+
+class _KitSliderState extends State<KitSlider>
+    with SingleTickerProviderStateMixin {
+  static const KitSpringTuning _follow = KitSpringTuning(420, 1);
+  static const Duration _echoWait = Duration(milliseconds: 400);
+  static const Duration _stepWait = Duration(milliseconds: 300);
+
+  late final KitSpring _shown = KitSpring(
+    widget.value.clamp(0.0, 1.0).toDouble(),
+    _follow,
+  );
+  late final KitSpring _held = KitSpring(0, kitStyle.value.pressTuning);
+  late final KitSprings _springs = KitSprings(this, <KitSpring>[_shown, _held]);
+  final ValueNotifier<int> _poke = ValueNotifier<int>(0);
+
+  double? _pending;
+  double? _stepping;
+  Timer? _stepEnd;
+  double? _echo;
+  Timer? _echoEnd;
+  bool _dragging = false;
+  bool _focused = false;
+  double _width = 0;
+
+  bool get _ring => _focused && keyboardInput.value;
+  double get _knob => widget.height * 1.5;
+
+  void _inputChanged() {
+    if (_focused && mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    watchKitInput();
+    keyboardInput.addListener(_inputChanged);
+  }
+
+  void _kick() => _springs.kick(reduceMotion: KitMotion.reduced(context));
+
+  void _followTo(double value) {
+    final next = value.clamp(0.0, 1.0).toDouble();
+    if (_shown.target == next) return;
+    _shown.target = next;
+    _kick();
+  }
+
+  void _put(double value) {
+    _shown
+      ..value = value
+      ..target = value
+      ..velocity = 0;
+    _poke.value++;
+  }
+
+  void _expectEcho(double value) {
+    _echo = value;
+    _echoEnd?.cancel();
+    _echoEnd = Timer(_echoWait, () {
+      _echo = null;
+      if (mounted) _followTo(widget.value);
+    });
+  }
+
+  void _grab(double dx) {
+    final next = sliderValueAt(dx, _width, _knob);
+    if (_pending == null) {
+      _finishSteps();
+      _echoEnd?.cancel();
+      _echo = null;
+      widget.onChangeStart?.call();
+      _held.target = 1;
+      _kick();
+    }
+    _pending = next;
+    _put(next);
+    widget.onChanged(next);
+  }
+
+  void _release() {
+    final value = _pending;
+    if (value == null) return;
+    _pending = null;
+    _expectEcho(value);
+    _held.target = 0;
+    _kick();
+    widget.onChangeEnd?.call(value);
+  }
+
+  void _step(double delta) {
+    if (_pending != null || delta == 0) return;
+    final from = _stepping ?? _echo ?? widget.value;
+    final next = sliderNudge(from, delta);
+    if (_stepping == null) {
+      _echoEnd?.cancel();
+      _echo = null;
+      widget.onChangeStart?.call();
+    }
+    _stepping = next;
+    _followTo(next);
+    widget.onChanged(next);
+    _stepEnd?.cancel();
+    _stepEnd = Timer(_stepWait, _finishSteps);
+  }
+
+  void _finishSteps() {
+    final value = _stepping;
+    _stepEnd?.cancel();
+    if (value == null) return;
+    _stepping = null;
+    if (mounted) _expectEcho(value);
+    widget.onChangeEnd?.call(value);
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.arrowLeft) {
+      _step(-sliderKeyStep);
+    } else if (key == LogicalKeyboardKey.arrowRight) {
+      _step(sliderKeyStep);
+    } else if (key == LogicalKeyboardKey.home) {
+      _step(-1);
+    } else if (key == LogicalKeyboardKey.end) {
+      _step(1);
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  void _onSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent) return;
+    GestureBinding.instance.pointerSignalResolver.register(event, (event) {
+      final scroll = (event as PointerScrollEvent).scrollDelta;
+      _step(sliderWheelDelta(scroll.dx, scroll.dy));
+    });
+  }
+
+  @override
+  void didUpdateWidget(KitSlider old) {
+    super.didUpdateWidget(old);
+    if (_pending != null || _stepping != null) return;
+    final echo = _echo;
+    if (echo != null) {
+      if ((widget.value - echo).abs() > 0.015) return;
+      _echo = null;
+      _echoEnd?.cancel();
+    }
+    _followTo(widget.value);
+  }
+
+  @override
+  void dispose() {
+    keyboardInput.removeListener(_inputChanged);
+    _echoEnd?.cancel();
+    _stepEnd?.cancel();
+    final open = _stepping ?? _pending;
+    final end = widget.onChangeEnd;
+    if (open != null && end != null) scheduleMicrotask(() => end(open));
+    _springs.dispose();
+    _poke.dispose();
+    super.dispose();
+  }
+
+  Widget _surface(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final paint = CustomPaint(
+      painter: _KitSliderPainter(
+        repaint: Listenable.merge(<Listenable>[_springs, _poke]),
+        shown: _shown,
+        held: _held,
+        knobHeight: widget.height,
+        accent: style.accent(theme),
+        ink: theme.colors.textPrimary,
+        panelBg: theme.colors.surfaceContainer,
+        archetype: style.archetype,
+        variant: style.sliderVariant,
+        ring: _ring,
+        square: style.square,
+        flat: style.flat,
+        shade: style.shadow,
+        capsuleTrack:
+            !widget.inList &&
+            !style.square &&
+            !style.flat &&
+            !style.archetype.usesCustomControlCenter,
+        dark: theme.brightness == Brightness.dark,
+      ),
+      child: SizedBox(height: widget.height + 14, width: double.infinity),
+    );
+    if (widget.inList) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (d) => _grab(d.localPosition.dx),
+        onTapUp: (_) => _release(),
+        onTapCancel: () {
+          if (!_dragging) _release();
+        },
+        onHorizontalDragStart: (d) {
+          _dragging = true;
+          _grab(d.localPosition.dx);
+        },
+        onHorizontalDragUpdate: (d) => _grab(d.localPosition.dx),
+        onHorizontalDragEnd: (_) {
+          _dragging = false;
+          _release();
+        },
+        onHorizontalDragCancel: () {
+          _dragging = false;
+          _release();
+        },
+        child: paint,
+      );
+    }
+    return Listener(
+      onPointerSignal: _onSignal,
+      child: RawGestureDetector(
+        behavior: HitTestBehavior.opaque,
+        gestures: <Type, GestureRecognizerFactory>{
+          _KitEagerSlide: GestureRecognizerFactoryWithHandlers<_KitEagerSlide>(
+            _KitEagerSlide.new,
+            (recognizer) {
+              recognizer
+                ..onDown = ((d) => _grab(d.localPosition.dx))
+                ..onUpdate = ((d) => _grab(d.localPosition.dx))
+                ..onEnd = ((_) => _release())
+                ..onCancel = _release;
+            },
+          ),
+        },
+        child: paint,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _held.tune(KitStyle.of(context).pressTuning);
+    final row = Row(
+      children: <Widget>[
+        ?widget.leadingWidget,
+        Expanded(
+          child: Focus(
+            canRequestFocus: widget.enabled,
+            onKeyEvent: _onKey,
+            onFocusChange: (focused) {
+              if (focused != _focused) setState(() => _focused = focused);
+            },
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                _width = constraints.maxWidth;
+                return _surface(context);
+              },
+            ),
+          ),
+        ),
+        ?widget.trailingWidget,
+      ],
+    );
+    return IgnorePointer(
+      ignoring: !widget.enabled,
+      child: AnimatedOpacity(
+        opacity: widget.enabled ? 1 : 0.4,
+        duration: KitMotion.duration(context, KitMotion.tap),
+        child: row,
+      ),
+    );
+  }
+}
+
+class _KitEagerSlide extends HorizontalDragGestureRecognizer {
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    resolve(GestureDisposition.accepted);
+  }
+}
+
+class _KitSliderPainter extends CustomPainter {
+  _KitSliderPainter({
+    required Listenable repaint,
+    required this.shown,
+    required this.held,
+    required this.knobHeight,
+    required this.accent,
+    required this.ink,
+    required this.panelBg,
+    required this.archetype,
+    required this.variant,
+    required this.ring,
+    required this.square,
+    required this.flat,
+    required this.shade,
+    this.capsuleTrack = false,
+    this.dark = false,
+  }) : super(repaint: repaint);
+
+  final KitSpring shown;
+  final KitSpring held;
+  final double knobHeight;
+  final Color accent;
+  final Color ink;
+  final Color panelBg;
+  final KitShellArchetype archetype;
+  final KitSliderVariant variant;
+  final bool ring;
+  final bool square;
+  final bool flat;
+  final double shade;
+  final bool capsuleTrack;
+  final bool dark;
+
+  static const Color _white = Color(0xffffffff);
+  static const Color _black = Color(0xff000000);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final h = knobHeight;
+    final swell = held.value;
+    final glass = swell.clamp(0.0, 1.0).toDouble();
+    final cy = size.height / 2;
+
+    switch (variant) {
+      case KitSliderVariant.omarchy:
+        _paintOmarchy(canvas, size, cy, glass);
+      case KitSliderVariant.fluent:
+        _paintFluent(canvas, size, cy, glass);
+      case KitSliderVariant.m3Expressive:
+        _paintExpressive(canvas, size, cy, glass, isAx: false);
+      case KitSliderVariant.axExpressive:
+        _paintExpressive(canvas, size, cy, glass, isAx: true);
+      case KitSliderVariant.thinTrack:
+        _paintThinTrack(canvas, size, cy, glass);
+      case KitSliderVariant.capsuleGlass:
+        _paintCapsuleGlass(canvas, size, cy, h, swell, glass);
+    }
+  }
+
+  void _paintOmarchy(Canvas canvas, Size size, double cy, double glass) {
+    const trackH = 4.0;
+    final knobD = 12.0 + 1.8 * glass;
+    final cx = sliderCentreFor(shown.value, size.width, knobD);
+    const r = Radius.circular(2);
+    canvas.drawRRect(
+      RRect.fromLTRBR(0, cy - trackH / 2, size.width, cy + trackH / 2, r),
+      Paint()..color = ink.withValues(alpha: 0.16),
+    );
+    canvas.drawRRect(
+      RRect.fromLTRBR(0, cy - trackH / 2, cx, cy + trackH / 2, r),
+      Paint()..color = ink,
+    );
+    final center = Offset(cx, cy);
+    canvas.drawCircle(center, knobD / 2 + 1.5, Paint()..color = panelBg);
+    canvas.drawCircle(center, knobD / 2, Paint()..color = ink);
+    if (ring) {
+      _drawRing(
+        canvas,
+        RRect.fromRectAndRadius(
+          Rect.fromCircle(center: center, radius: knobD / 2),
+          Radius.circular(knobD / 2),
+        ),
+      );
+    }
+  }
+
+  void _paintFluent(Canvas canvas, Size size, double cy, double glass) {
+    const trackH = 4.0;
+    const knobD = 18.0;
+    final cx = sliderCentreFor(shown.value, size.width, knobD);
+    const r = Radius.circular(2);
+    canvas.drawRRect(
+      RRect.fromLTRBR(0, cy - trackH / 2, size.width, cy + trackH / 2, r),
+      Paint()..color = ink.withValues(alpha: dark ? 0.22 : 0.18),
+    );
+    canvas.drawRRect(
+      RRect.fromLTRBR(0, cy - trackH / 2, cx, cy + trackH / 2, r),
+      Paint()..color = accent,
+    );
+    final center = Offset(cx, cy);
+    canvas.drawCircle(
+      center,
+      knobD / 2,
+      Paint()..color = dark ? const Color(0xff454545) : _white,
+    );
+    canvas.drawCircle(
+      center,
+      knobD / 2,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = (dark ? _white : _black).withValues(alpha: 0.18),
+    );
+    canvas.drawCircle(center, 4.5 + 1.5 * glass, Paint()..color = accent);
+    if (ring) {
+      _drawRing(
+        canvas,
+        RRect.fromRectAndRadius(
+          Rect.fromCircle(center: center, radius: knobD / 2),
+          const Radius.circular(knobD / 2),
+        ),
+      );
+    }
+  }
+
+  void _paintExpressive(
+    Canvas canvas,
+    Size size,
+    double cy,
+    double glass, {
+    required bool isAx,
+  }) {
+    final trackH = isAx ? 14.0 : 8.0;
+    const handleW = 4.0;
+    final handleH = (isAx ? 22.0 : 20.0) + 2.0 * glass;
+    final cx = sliderCentreFor(shown.value, size.width, handleW + 8);
+    const gap = 4.0;
+    final r = Radius.circular(isAx ? 7 : 4);
+    if (cx + gap < size.width) {
+      canvas.drawRRect(
+        RRect.fromLTRBR(
+          math.min(size.width, cx + gap),
+          cy - trackH / 2,
+          size.width,
+          cy + trackH / 2,
+          r,
+        ),
+        Paint()
+          ..color = isAx
+              ? ink.withValues(alpha: dark ? 0.14 : 0.12)
+              : accent.withValues(alpha: dark ? 0.22 : 0.20),
+      );
+    }
+    if (cx - gap > 0) {
+      canvas.drawRRect(
+        RRect.fromLTRBR(
+          0,
+          cy - trackH / 2,
+          math.max(0, cx - gap),
+          cy + trackH / 2,
+          r,
+        ),
+        Paint()..color = accent,
+      );
+    }
+    final handle = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: Offset(cx, cy), width: handleW, height: handleH),
+      const Radius.circular(2),
+    );
+    if (isAx) {
+      canvas.drawRRect(
+        handle.inflate(2),
+        Paint()..color = dark ? _black : _white,
+      );
+    }
+    canvas.drawRRect(handle, Paint()..color = accent);
+    if (ring) _drawRing(canvas, handle);
+  }
+
+  void _paintThinTrack(Canvas canvas, Size size, double cy, double glass) {
+    final isGnome = archetype == KitShellArchetype.gnome;
+    final isPlasma = archetype == KitShellArchetype.plasma;
+    final isCosmic = archetype == KitShellArchetype.cosmic;
+    final trackH = (isGnome || isPlasma || isCosmic) ? 4.0 : 6.0;
+    final knobD = ((isGnome || isPlasma) ? 16.0 : 14.0) + 2.0 * glass;
+    final cx = sliderCentreFor(shown.value, size.width, knobD);
+    final r = Radius.circular(trackH / 2);
+    canvas.drawRRect(
+      RRect.fromLTRBR(0, cy - trackH / 2, size.width, cy + trackH / 2, r),
+      Paint()..color = ink.withValues(alpha: dark ? 0.18 : 0.16),
+    );
+    canvas.drawRRect(
+      RRect.fromLTRBR(0, cy - trackH / 2, cx, cy + trackH / 2, r),
+      Paint()..color = accent,
+    );
+    final center = Offset(cx, cy);
+    if (shade > 0 && !isCosmic) {
+      canvas.drawCircle(
+        center + const Offset(0, 1),
+        knobD / 2,
+        Paint()
+          ..color = _black.withValues(alpha: 0.22 * shade)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+      );
+    }
+    canvas.drawCircle(
+      center,
+      knobD / 2,
+      Paint()..color = isCosmic ? accent : _white,
+    );
+    if (!isCosmic && (isPlasma || !dark)) {
+      canvas.drawCircle(
+        center,
+        knobD / 2,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = isPlasma ? 1.4 : 0.8
+          ..color = isPlasma ? accent : _black.withValues(alpha: 0.16),
+      );
+    }
+    if (ring) {
+      _drawRing(
+        canvas,
+        RRect.fromRectAndRadius(
+          Rect.fromCircle(center: center, radius: knobD / 2),
+          Radius.circular(knobD / 2),
+        ),
+      );
+    }
+  }
+
+  void _paintCapsuleGlass(
+    Canvas canvas,
+    Size size,
+    double cy,
+    double h,
+    double swell,
+    double glass,
+  ) {
+    final macCapsule = capsuleTrack && archetype == KitShellArchetype.macos;
+    final track = macCapsule ? (h * 0.34) : (capsuleTrack ? (h * 0.44) : (h / 3));
+    final knobRestW = macCapsule
+        ? h * 1.24
+        : (capsuleTrack ? h * 1.32 : h * 1.5);
+    final knobRestH = macCapsule ? h * 0.74 : (capsuleTrack ? h * 0.88 : h);
+    final centre = sliderCentreFor(shown.value, size.width, knobRestW);
+    final fill = macCapsule
+        ? _white
+        : capsuleTrack
+        ? Color.lerp(_white, accent, 0.10 * glass)!
+        : Color.lerp(accent, _black, 0.24 * glass)!;
+    final groove = ink.withValues(
+      alpha: macCapsule
+          ? (dark ? 0.24 : 0.16)
+          : (capsuleTrack ? (dark ? 0.20 : 0.15) : 0.16),
+    );
+    final radius = Radius.circular(square ? 0 : track / 2);
+
+    final trackRect = RRect.fromLTRBR(
+      0,
+      cy - track / 2,
+      size.width,
+      cy + track / 2,
+      radius,
+    );
+    canvas.drawRRect(trackRect, Paint()..color = groove);
+    canvas.drawRRect(
+      RRect.fromLTRBR(0, cy - track / 2, centre, cy + track / 2, radius),
+      Paint()..color = fill,
+    );
+    if (capsuleTrack) {
+      canvas.drawRRect(
+        trackRect.deflate(0.35),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.7
+          ..color = (dark ? _white : _black).withValues(
+            alpha: dark ? 0.18 : 0.08,
+          ),
+      );
+    }
+
+    final knobHeightNow = knobRestH + (h / 4) * swell;
+    final box = Rect.fromCenter(
+      center: Offset(centre, cy),
+      width: knobRestW + (h / 3) * swell,
+      height: knobHeightNow,
+    );
+    final knob = RRect.fromRectAndRadius(
+      box,
+      Radius.circular(square ? 0 : knobHeightNow / 2),
+    );
+
+    if (flat) {
+      canvas.drawRRect(knob, Paint()..color = Color.lerp(ink, accent, glass)!);
+      if (ring) _drawRing(canvas, knob);
+      return;
+    }
+
+    canvas
+      ..save()
+      ..clipPath(
+        Path.combine(
+          PathOperation.difference,
+          Path()..addRect(box.inflate(24)),
+          Path()..addRRect(knob),
+        ),
+      )
+      ..drawRRect(
+        knob.shift(const Offset(0, 1)),
+        Paint()
+          ..color = _black.withValues(alpha: (0.26 - 0.08 * glass) * shade)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 2.5 + 2.5 * glass),
+      )
+      ..restore();
+
+    canvas
+      ..save()
+      ..clipRRect(knob);
+    if (glass > 0) {
+      final thick = track * (1 + 1.5 * glass);
+      canvas
+        ..drawRect(
+          Rect.fromLTRB(centre, cy - thick / 2, box.right, cy + thick / 2),
+          Paint()..color = groove,
+        )
+        ..drawRect(
+          Rect.fromLTRB(box.left, cy - thick / 2, centre, cy + thick / 2),
+          Paint()..color = fill,
+        );
+    }
+    canvas.drawRect(
+      box,
+      Paint()..color = _white.withValues(alpha: 1 - 0.84 * glass),
+    );
+    if (glass > 0) {
+      canvas.drawRect(
+        Rect.fromLTRB(box.left, box.top, box.right, cy),
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: <Color>[
+              _white.withValues(alpha: 0.34 * glass),
+              _white.withValues(alpha: 0),
+            ],
+          ).createShader(box),
+      );
+    }
+    canvas.restore();
+
+    if (glass > 0) {
+      canvas.drawRRect(
+        knob.deflate(0.6),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: <Color>[
+              _white.withValues(alpha: 0.95 * glass),
+              _white.withValues(alpha: 0.4 * glass),
+            ],
+          ).createShader(box),
+      );
+    }
+    if (ring) _drawRing(canvas, knob);
+  }
+
+  void _drawRing(Canvas canvas, RRect knob) => canvas.drawRRect(
+    knob.inflate(3),
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..color = accent,
+  );
+
+  @override
+  bool shouldRepaint(_KitSliderPainter old) =>
+      old.knobHeight != knobHeight ||
+      old.accent != accent ||
+      old.ink != ink ||
+      old.panelBg != panelBg ||
+      old.archetype != archetype ||
+      old.variant != variant ||
+      old.ring != ring ||
+      old.square != square ||
+      old.flat != flat ||
+      old.shade != shade ||
+      old.capsuleTrack != capsuleTrack ||
+      old.dark != dark;
+}
+
+/// Option item for [KitSegmentedControl].
+@immutable
+class KitSegmentOption<T> {
+  const KitSegmentOption({
+    required this.value,
+    required this.label,
+    this.icon,
+  });
+
+  final T value;
+  final String label;
+  final IconData? icon;
+}
+
+/// Canonical segmented control shared across Topbar and Dock settings.
+///
+/// Supports both compact inline pills (`expanded: false`) and full-width
+/// spring-sliding plates with icons (`expanded: true`), plus arrow-key stepping
+/// via [KitKeyStop].
+class KitSegmentedControl<T> extends StatelessWidget {
+  const KitSegmentedControl({
+    required this.value,
+    required this.options,
+    required this.onChanged,
+    this.expanded = false,
+    this.enabled = true,
+    super.key,
+  });
+
+  final T value;
+  final List<KitSegmentOption<T>> options;
+  final ValueChanged<T> onChanged;
+  final bool expanded;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    if (options.isEmpty) return const SizedBox.shrink();
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final ink = theme.colors.textPrimary;
+    final dark = theme.brightness == Brightness.dark;
+    final activeIndex = math.max(
+      0,
+      options.indexWhere((o) => o.value == value),
+    );
+    final outerRadius = BorderRadius.circular(style.corner(8));
+    final innerRadius = BorderRadius.circular(style.corner(6));
+
+    void stepBy(int delta) {
+      if (!enabled || options.length < 2) return;
+      final next = (activeIndex + delta).clamp(0, options.length - 1);
+      if (next != activeIndex) onChanged(options[next].value);
+    }
+
+    if (!expanded) {
+      return KitKeyStop(
+        enabled: enabled,
+        shape: outerRadius,
+        onStep: stepBy,
+        child: Container(
+          height: 30,
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            color: ink.withValues(alpha: dark ? 0.08 : 0.06),
+            borderRadius: outerRadius,
+            border: Border.all(
+              color: ink.withValues(alpha: dark ? 0.08 : 0.09),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              for (final option in options)
+                _CompactSegmentButton(
+                  label: option.label,
+                  icon: option.icon,
+                  selected: option.value == value,
+                  enabled: enabled,
+                  radius: innerRadius,
+                  onTap: () => onChanged(option.value),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // Expanded full-width variant with smooth sliding active plate.
+    return KitKeyStop(
+      enabled: enabled,
+      shape: outerRadius,
+      onStep: stepBy,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth.isFinite
+              ? constraints.maxWidth
+              : options.length * 100.0;
+          const pad = 3.0;
+          final innerW = math.max(0.0, width - pad * 2);
+          final segW = innerW / options.length;
+          final showIcon = segW >= 78;
+          final activeFill = style.flat
+              ? style.accent(theme).withValues(alpha: dark ? 0.24 : 0.16)
+              : dark
+              ? ink.withValues(alpha: 0.16)
+              : const Color(0xffffffff);
+          final activeBorder = style.flat
+              ? style.accent(theme).withValues(alpha: 0.65)
+              : dark
+              ? ink.withValues(alpha: 0.16)
+              : ink.withValues(alpha: 0.12);
+
+          return Container(
+            height: 36,
+            padding: const EdgeInsets.all(pad),
+            decoration: BoxDecoration(
+              color: ink.withValues(alpha: dark ? 0.07 : 0.055),
+              borderRadius: outerRadius,
+              border: Border.all(
+                color: ink.withValues(alpha: dark ? 0.08 : 0.09),
+              ),
+            ),
+            child: Stack(
+              children: <Widget>[
+                AnimatedPositioned(
+                  duration: KitMotion.duration(context, KitMotion.turn),
+                  curve: KitMotion.outCubic,
+                  left: activeIndex * segW,
+                  top: 0,
+                  bottom: 0,
+                  width: segW,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: activeFill,
+                      borderRadius: innerRadius,
+                      border: Border.all(color: activeBorder, width: 0.9),
+                      boxShadow: dark || style.flat
+                          ? null
+                          : const <BoxShadow>[
+                              BoxShadow(
+                                color: Color(0x16000000),
+                                blurRadius: 4,
+                                offset: Offset(0, 1),
+                              ),
+                            ],
+                    ),
+                  ),
+                ),
+                Row(
+                  children: <Widget>[
+                    for (final option in options)
+                      Expanded(
+                        child: _ExpandedSegmentButton(
+                          label: option.label,
+                          icon: showIcon ? option.icon : null,
+                          selected: option.value == value,
+                          enabled: enabled,
+                          radius: innerRadius,
+                          onTap: () => onChanged(option.value),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _CompactSegmentButton extends StatelessWidget {
+  const _CompactSegmentButton({
+    required this.label,
+    required this.selected,
+    required this.enabled,
+    required this.radius,
+    required this.onTap,
+    this.icon,
+  });
+
+  final String label;
+  final IconData? icon;
+  final bool selected;
+  final bool enabled;
+  final BorderRadius radius;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final ink = theme.colors.textPrimary;
+    final dark = theme.brightness == Brightness.dark;
+    final bg = !selected
+        ? const Color(0x00000000)
+        : style.flat
+        ? style.accent(theme).withValues(alpha: dark ? 0.26 : 0.16)
+        : dark
+        ? ink.withValues(alpha: 0.18)
+        : const Color(0xffffffff);
+    final fg = selected ? ink : theme.colors.textSecondary;
+
+    return Pressable(
+      onTap: !enabled || selected ? null : onTap,
+      scale: 0.96,
+      shape: radius,
+      child: AnimatedContainer(
+        duration: KitMotion.duration(context, KitMotion.turn),
+        curve: KitMotion.outCubic,
+        height: 24,
+        constraints: const BoxConstraints(minWidth: 42),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: radius,
+          border: selected && style.flat
+              ? Border.all(
+                  color: style.accent(theme).withValues(alpha: 0.6),
+                  width: 0.8,
+                )
+              : null,
+          boxShadow: selected && !dark && !style.flat
+              ? const <BoxShadow>[
+                  BoxShadow(
+                    color: Color(0x14000000),
+                    blurRadius: 3,
+                    offset: Offset(0, 1),
+                  ),
+                ]
+              : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (icon != null) ...<Widget>[
+              Icon(icon, size: 13, color: fg),
+              const SizedBox(width: 5),
+            ],
+            Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                fontFamily: style.fontFamily,
+                package: style.fontFamily == null ? null : style.fontPackage,
+                fontFamilyFallback: const <String>[
+                  'Source Han Sans CN',
+                  'Noto Sans CJK SC',
+                ],
+                fontSize: 12 * style.fontScale,
+                fontWeight: style.weight(
+                  selected ? FontWeight.w600 : FontWeight.w400,
+                ),
+                height: 1.2,
+                color: fg,
+                decoration: TextDecoration.none,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ExpandedSegmentButton extends StatelessWidget {
+  const _ExpandedSegmentButton({
+    required this.label,
+    required this.selected,
+    required this.enabled,
+    required this.radius,
+    required this.onTap,
+    this.icon,
+  });
+
+  final String label;
+  final IconData? icon;
+  final bool selected;
+  final bool enabled;
+  final BorderRadius radius;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final fg = selected
+        ? theme.colors.textPrimary
+        : theme.colors.textSecondary;
+    return Pressable(
+      onTap: !enabled || selected ? null : onTap,
+      scale: 0.98,
+      wash: !selected,
+      shape: radius,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              if (icon != null) ...<Widget>[
+                Icon(
+                  icon,
+                  size: 14,
+                  color: selected ? style.accent(theme) : fg,
+                ),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: style.fontFamily,
+                    package:
+                        style.fontFamily == null ? null : style.fontPackage,
+                    fontFamilyFallback: const <String>[
+                      'Source Han Sans CN',
+                      'Noto Sans CJK SC',
+                    ],
+                    fontSize: 12.5 * style.fontScale,
+                    fontWeight: style.weight(
+                      selected ? FontWeight.w600 : FontWeight.w400,
+                    ),
+                    height: 1.2,
+                    color: fg,
+                    decoration: TextDecoration.none,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

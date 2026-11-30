@@ -60,6 +60,7 @@ class IslandSkin {
     KitStyle style,
     ShellThemeData theme, {
     bool dark = true,
+    bool notch = false,
   }) {
     final accent = style.accent(theme);
     const black = Color(BarTokens.islandFill);
@@ -67,7 +68,17 @@ class IslandSkin {
     final Color ink;
     final Color edge;
     final double edgeWidth;
-    if (style.look.opaque) {
+    // Hardware-style Dynamic Island / Notch bodies (macOS, Denial/Soft, and
+    // any top-edge notch such as Ax-Shell) stay obsidian black with white ink
+    // in both light and dark modes so the cutout blends seamlessly with a
+    // top-edge hardware bezel. Only opaque non-Apple desktop themes render a
+    // surface-matched pill.
+    final alwaysBlack =
+        notch ||
+        !style.look.opaque ||
+        style.archetype == KitShellArchetype.macos ||
+        style.archetype == KitShellArchetype.denial;
+    if (!alwaysBlack) {
       // A panel of this look, as its table of materials fills and lines it.
       final panel = style.materials.tier(KitTier.popover).of(dark: dark);
       fill = kitToneColor(panel.fill, theme, style).withValues(alpha: 1);
@@ -102,12 +113,16 @@ class IslandSkin {
     );
   }
 
-  static IslandSkin of(BuildContext context) {
+  static IslandSkin of(BuildContext context, {bool notch = false}) {
+    final scoped = context
+        .dependOnInheritedWidgetOfExactType<IslandSkinScope>();
+    if (scoped != null && !notch) return scoped.skin;
     final theme = context.shellTheme;
     return IslandSkin.resolve(
       KitStyle.of(context),
       theme,
       dark: theme.brightness == Brightness.dark,
+      notch: notch,
     );
   }
 
@@ -184,4 +199,15 @@ class IslandSkin {
   @override
   int get hashCode =>
       Object.hash(style, fill, ink, edge, edgeWidth, shadow, accent, onAccent);
+}
+
+/// Propagates the resolved [IslandSkin] (including notch state) to every
+/// descendant inside `Island` so cards and parts share one canonical skin.
+class IslandSkinScope extends InheritedWidget {
+  const IslandSkinScope({required this.skin, required super.child, super.key});
+
+  final IslandSkin skin;
+
+  @override
+  bool updateShouldNotify(IslandSkinScope oldWidget) => oldWidget.skin != skin;
 }

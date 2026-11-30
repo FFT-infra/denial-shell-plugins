@@ -10,14 +10,23 @@ abstract final class DockPart {
   /// A hairline; it may appear any number of times.
   static const String divider = 'dock.divider';
 
+  /// An invisible spacing block; it may appear any number of times.
+  static const String spacer = 'dock.spacer';
+
   static const String _prefix = 'dock.';
 
-  static const List<String> all = <String>[launcher, stacks, trash, divider];
+  static const List<String> all = <String>[
+    launcher,
+    stacks,
+    trash,
+    divider,
+    spacer,
+  ];
 
   /// Whether [id] is in the dock's own name space.
   static bool own(String id) => id.startsWith(_prefix);
 
-  static bool repeats(String id) => id == divider;
+  static bool repeats(String id) => id == divider || id == spacer;
 }
 
 /// Where the applications sit along a dock that lies on its whole edge.

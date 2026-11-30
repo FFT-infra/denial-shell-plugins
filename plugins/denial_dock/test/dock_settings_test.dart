@@ -4,10 +4,10 @@ import 'dart:io';
 import 'package:denial_dock/src/dock_settings.dart';
 
 void main() {
-  // Defaults: empty dock, smart hide, minimize, launcher leading, trash on.
+  // Defaults: empty dock, always shown, minimize, launcher leading, trash on.
   const defaults = DockSettings.defaults;
   _expect(defaults.pinned.isEmpty, 'default pins');
-  _expect(defaults.visibility == DockVisibilityMode.smart, 'default hide');
+  _expect(defaults.visibility == DockVisibilityMode.always, 'default always');
   _expect(defaults.clickAction == DockClickAction.minimize, 'default click');
   _expect(defaults.iconSize == 48, 'default size');
   _expect(defaults.magnification, 'default magnification');
@@ -387,7 +387,7 @@ void main() {
     ],
   });
   _expect(garbage.pinned.isEmpty, 'garbage pins');
-  _expect(garbage.visibility == DockVisibilityMode.smart, 'garbage hide');
+  _expect(garbage.visibility == DockVisibilityMode.always, 'garbage always');
   _expect(garbage.clickAction == DockClickAction.minimize, 'garbage click');
   _expect(garbage.iconSize == 48, 'garbage size');
   _expect(garbage.magnification, 'garbage magnification');

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:denial_shell_kit/kit_material.dart';
 import 'package:denial_shell_kit/kit_motion.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:denial_flutter_sdk/input.dart';
@@ -14,7 +15,6 @@ import 'package:flutter/gestures.dart'
         PointerDeviceKind,
         PointerScrollEvent,
         PointerSignalEvent,
-        kLongPressTimeout,
         kPrimaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -37,6 +37,7 @@ import 'dock_motion.dart';
 import 'dock_recent_docs.dart';
 import 'dock_scroll.dart';
 import 'dock_settings.dart';
+import 'dock_touch_math.dart';
 
 /// Windows `MouseHoverSize`, 4 px.
 const double _hoverRestExtent = 4;
@@ -77,6 +78,7 @@ class DockItemWidget extends StatefulWidget {
     required this.previewStyle,
     required this.previewHover,
     this.previewDelayMs = DockSettings.defaultPreviewDelayMs,
+    this.dockShape = DockShape.floating,
     required this.dimInactivePinned,
     required this.badge,
     required this.progress,
@@ -94,6 +96,30 @@ class DockItemWidget extends StatefulWidget {
     required this.onOverlayChanged,
     required this.previewOwner,
     required this.onPreviewOwnerChanged,
+    this.hoverAnimationStyle = DockHoverAnimationStyle.magnify,
+    this.previewMaxColumns = DockSettings.defaultPreviewMaxColumns,
+    this.previewShowCloseButton = true,
+    this.shiftClickAction = DockModifierClickAction.newWindow,
+    this.ctrlClickAction = DockModifierClickAction.none,
+    this.hotkeyAction = DockHotkeyAction.activate,
+    this.distinctFocusedIndicator = true,
+    this.outputs = const <({int monitorId, String name})>[],
+    this.workspaceByWindowId = const <int, int>{},
+    this.onMoveToWorkspace,
+    this.onMoveToOutput,
+    this.onForceQuit,
+    this.previewHoverDelayMs = DockSettings.defaultPreviewHoverDelayMs,
+    this.previewThumbSize = DockSettings.defaultPreviewThumbSize,
+    this.indicatorPosition = DockIndicatorPosition.edge,
+    this.indicatorSize = DockSettings.defaultIndicatorSize,
+    this.attentionStyle = DockAttentionStyle.bounce,
+    this.onAdjustVolume,
+    this.arranging = false,
+    this.touchLongPressMs = DockSettings.defaultTouchLongPressMs,
+    this.touchLongPressAction = DockTouchLongPressAction.menuAndDrag,
+    this.touchSwipeInwardAction = DockTouchSwipeAction.previews,
+    this.touchEdgeSwipeThreshold = DockSettings.defaultTouchEdgeSwipeThreshold,
+    this.touchHitSlop = DockSettings.defaultTouchHitSlop,
     this.onDragStart,
     this.onDragUpdate,
     this.onDragEnd,
@@ -177,6 +203,7 @@ class DockItemWidget extends StatefulWidget {
 
   /// How long the pointer rests on the icon before its previews open.
   final int previewDelayMs;
+  final DockShape dockShape;
 
   /// Fades a pinned icon that has no window.
   final bool dimInactivePinned;
@@ -227,6 +254,31 @@ class DockItemWidget extends StatefulWidget {
 
   /// Keeps the dock expanded while a menu or preview tray is open.
   final ValueChanged<bool> onOverlayChanged;
+
+  final DockHoverAnimationStyle hoverAnimationStyle;
+  final int previewMaxColumns;
+  final bool previewShowCloseButton;
+  final DockModifierClickAction shiftClickAction;
+  final DockModifierClickAction ctrlClickAction;
+  final DockHotkeyAction hotkeyAction;
+  final bool distinctFocusedIndicator;
+  final int previewHoverDelayMs;
+  final double previewThumbSize;
+  final DockIndicatorPosition indicatorPosition;
+  final double indicatorSize;
+  final DockAttentionStyle attentionStyle;
+  final ValueChanged<int>? onAdjustVolume;
+  final bool arranging;
+  final int touchLongPressMs;
+  final DockTouchLongPressAction touchLongPressAction;
+  final DockTouchSwipeAction touchSwipeInwardAction;
+  final double touchEdgeSwipeThreshold;
+  final double touchHitSlop;
+  final List<({int monitorId, String name})> outputs;
+  final Map<int, int> workspaceByWindowId;
+  final void Function(int windowId, int workspaceId)? onMoveToWorkspace;
+  final void Function(int windowId, int monitorId)? onMoveToOutput;
+  final Future<void> Function()? onForceQuit;
 
   /// Pinned icons can be dragged along the dock to reorder, or away from the
   /// screen edge to remove them. Null on unpinned running entries. The
@@ -279,6 +331,8 @@ class _DockItemWidgetState extends State<DockItemWidget>
   /// as a click.
   Timer? _longPressTimer;
   bool _longPressFired = false;
+  bool _touchSwipeFired = false;
+  bool _touchOpenedPreviews = false;
 
   /// Press feedback: a light wash that appears on press and fades out, as in
   /// the reference docks.
@@ -316,6 +370,10 @@ class _DockItemWidgetState extends State<DockItemWidget>
   /// Hops the icon for as long as the application asks for attention.
   late final AnimationController _attention;
 
+  /// Drives hover hop/pulse animations when [DockHoverAnimationStyle] is set.
+  late final AnimationController _hoverAnim;
+  bool _itemHovered = false;
+
   /// The desktop file's actions, read when the menu first opens.
   List<DesktopAction>? _desktopActions;
 
@@ -344,6 +402,14 @@ class _DockItemWidgetState extends State<DockItemWidget>
       // The attention rhythm is a loop, so only the speed scales it: under
       // reduced motion the icon holds still and dims in the same rhythm.
       duration: KitMotion.now.scaled(DockMotion.attentionPeriod),
+    );
+    _hoverAnim = AnimationController(
+      vsync: this,
+      duration: KitMotion.now.scaled(
+        widget.hoverAnimationStyle == DockHoverAnimationStyle.pulse
+            ? const Duration(milliseconds: 850)
+            : const Duration(milliseconds: 360),
+      ),
     );
     if (widget.attention) unawaited(_attention.repeat());
     widget.activation.addListener(_onActivation);
@@ -374,7 +440,23 @@ class _DockItemWidgetState extends State<DockItemWidget>
         (launch == null || request.key != appIdentity(launch))) {
       return;
     }
-    _activate();
+    switch (DockClick.resolveHotkey(
+      action: widget.hotkeyAction,
+      hasWindows: widget.windows.isNotEmpty,
+    )) {
+      case DockClickKind.activate:
+        _activate();
+      case DockClickKind.previews:
+        if (_previewsOpen) {
+          _closeOverlay();
+        } else {
+          _showPreviewTimer?.cancel();
+          _showPreviewTimer = null;
+          _showPreviews();
+        }
+      case DockClickKind.minimize || DockClickKind.nothing:
+        unawaited(_launch());
+    }
   }
 
   @override
@@ -401,9 +483,25 @@ class _DockItemWidgetState extends State<DockItemWidget>
           ..value = 0;
       }
     }
-    if (widget.motion.pace.speed != oldWidget.motion.pace.speed) {
+    if (widget.motion.pace.speed != oldWidget.motion.pace.speed ||
+        widget.hoverAnimationStyle != oldWidget.hoverAnimationStyle) {
       // A loop keeps its rhythm; only a new speed changes its period.
       _attention.duration = KitMotion.now.scaled(DockMotion.attentionPeriod);
+      _hoverAnim.duration = KitMotion.now.scaled(
+        widget.hoverAnimationStyle == DockHoverAnimationStyle.pulse
+            ? const Duration(milliseconds: 850)
+            : const Duration(milliseconds: 360),
+      );
+      if (widget.hoverAnimationStyle != DockHoverAnimationStyle.hop &&
+          widget.hoverAnimationStyle != DockHoverAnimationStyle.pulse) {
+        _hoverAnim
+          ..stop()
+          ..value = 0;
+      } else if (_itemHovered &&
+          widget.hoverAnimationStyle == DockHoverAnimationStyle.pulse &&
+          !_hoverAnim.isAnimating) {
+        unawaited(_hoverAnim.repeat(reverse: true));
+      }
     }
     if (widget.launchId != oldWidget.launchId ||
         widget.appId != oldWidget.appId) {
@@ -446,6 +544,7 @@ class _DockItemWidgetState extends State<DockItemWidget>
     widget.activation.removeListener(_onActivation);
     unawaited(_debug?.cancel());
     _attention.dispose();
+    _hoverAnim.dispose();
     // Give the counted hold back, or the dock never retracts again.
     if (_overlayOpen) widget.onOverlayChanged(false);
     _focus.dispose();
@@ -462,6 +561,9 @@ class _DockItemWidgetState extends State<DockItemWidget>
     }
     if (action == DockScrollAction.switchWorkspace &&
         widget.workspaceStatus.count <= 1) {
+      return;
+    }
+    if (action == DockScrollAction.volume && widget.onAdjustVolume == null) {
       return;
     }
     final step = widget.scrollGate.feed(
@@ -497,13 +599,23 @@ class _DockItemWidgetState extends State<DockItemWidget>
             monitorId: widget.monitorId,
             workspaceId: target,
           );
+        case DockScrollAction.volume:
+          widget.onAdjustVolume?.call(direction);
       }
     });
   }
 
-  /// The card row needs two windows to be worth opening; the stack opens for
-  /// a single window too, as Omarchy's does.
-  bool get _wantsPreviews => widget.previewStyle == DockPreviewStyle.stack
+  bool get _isTaskbar {
+    final arch = KitStyle.of(context).archetype;
+    return widget.dockShape == DockShape.bar ||
+        arch == KitShellArchetype.windows ||
+        arch == KitShellArchetype.plasma;
+  }
+
+  /// Taskbar styles and stacked previews open on any running app (`>= 1`
+  /// window); standard floating cards open when an app has `>= 2` windows.
+  bool get _wantsPreviews =>
+      (_isTaskbar || widget.previewStyle == DockPreviewStyle.stack)
       ? widget.windows.isNotEmpty
       : widget.windows.length > 1;
 
@@ -511,6 +623,19 @@ class _DockItemWidgetState extends State<DockItemWidget>
     _hidePreviewTimer?.cancel();
     _hidePreviewTimer = null;
     _hoverRestPoint = null;
+    if (!_itemHovered && !widget.dragging) {
+      _itemHovered = true;
+      switch (widget.hoverAnimationStyle) {
+        case DockHoverAnimationStyle.hop:
+          if (!widget.motion.reduced) {
+            unawaited(_hoverAnim.forward(from: 0));
+          }
+        case DockHoverAnimationStyle.pulse:
+          unawaited(_hoverAnim.repeat(reverse: true));
+        case DockHoverAnimationStyle.magnify || DockHoverAnimationStyle.none:
+          break;
+      }
+    }
     if (widget.dragging || _menuOpen || !_wantsPreviews) return;
     // Every icon waits out its own dwell; a neighbour that opened at once
     // flashed a panel for each icon the pointer crossed.
@@ -544,6 +669,14 @@ class _DockItemWidgetState extends State<DockItemWidget>
   void _leave() {
     _showPreviewTimer?.cancel();
     _showPreviewTimer = null;
+    if (_itemHovered) {
+      _itemHovered = false;
+      if (widget.hoverAnimationStyle == DockHoverAnimationStyle.pulse) {
+        _hoverAnim
+          ..stop()
+          ..value = 0;
+      }
+    }
     if (!_previewsOpen) return;
     _scheduleHide();
   }
@@ -572,11 +705,12 @@ class _DockItemWidgetState extends State<DockItemWidget>
     }
   }
 
-  void _showPreviews() {
+  void _showPreviews({bool fromTouch = false}) {
     if (_previewsOpen || widget.windows.isEmpty) return;
     setState(() {
       _previewsOpen = true;
       _menuOpen = false;
+      _touchOpenedPreviews = fromTouch;
       _previewWindows = widget.windows;
     });
     if (!_portal.isShowing) _portal.show();
@@ -640,6 +774,7 @@ class _DockItemWidgetState extends State<DockItemWidget>
     setState(() {
       _menuOpen = false;
       _previewsOpen = false;
+      _touchOpenedPreviews = false;
     });
     _portal.hide();
     widget.onOverlayChanged(false);
@@ -684,6 +819,7 @@ class _DockItemWidgetState extends State<DockItemWidget>
     _longPressTimer?.cancel();
     _longPressTimer = null;
     _longPressFired = false;
+    _touchSwipeFired = false;
     _press = null;
     if (event.buttons != kPrimaryButton) return;
     _pressDown();
@@ -691,8 +827,15 @@ class _DockItemWidgetState extends State<DockItemWidget>
     _pressKind = _pointerKind(event.kind);
     _pressPointer = event.pointer;
     if (_pressKind == DockPointerKind.touch) {
-      // The SDK exposes no long-press time of its own, so this is Flutter's.
-      _longPressTimer = Timer(kLongPressTimeout, _pointerRested);
+      if (widget.arranging && widget.onDragStart != null && !widget.dragging) {
+        _press = DockPress.lifted;
+        widget.onDragStart!(event.position);
+      } else {
+        _longPressTimer = Timer(
+          Duration(milliseconds: widget.touchLongPressMs),
+          _pointerRested,
+        );
+      }
     }
   }
 
@@ -705,8 +848,29 @@ class _DockItemWidgetState extends State<DockItemWidget>
     if (DockDrag.pressRested(press, _pressKind) != DockPress.lifted) return;
     // Whatever the release does now, it is not a click.
     _longPressFired = true;
+    switch (widget.touchLongPressAction) {
+      case DockTouchLongPressAction.menuOnly:
+        _press = null;
+        _openMenu();
+        return;
+      case DockTouchLongPressAction.previews:
+        _press = null;
+        if (widget.windows.isNotEmpty) {
+          _showPreviews(fromTouch: true);
+        } else {
+          _openMenu();
+        }
+        return;
+      case DockTouchLongPressAction.dragOnly:
+      case DockTouchLongPressAction.menuAndDrag:
+        break;
+    }
     final start = widget.onDragStart;
     if (start == null) {
+      if (widget.touchLongPressAction == DockTouchLongPressAction.dragOnly) {
+        _press = null;
+        return;
+      }
       // Locked items cannot be picked up, so there is nothing to tell apart
       // and the menu opens under the finger, as it does without the lock.
       _press = null;
@@ -734,7 +898,39 @@ class _DockItemWidgetState extends State<DockItemWidget>
         event.pointer != _pressPointer) {
       return;
     }
-    final next = DockDrag.leftRest((event.position - origin).distance)
+    final delta = event.position - origin;
+    if (!_touchSwipeFired &&
+        !widget.arranging &&
+        (press == DockPress.down || press == DockPress.swipe) &&
+        widget.touchSwipeInwardAction != DockTouchSwipeAction.none &&
+        DockTouchMath.isInwardIconSwipe(
+          widget.position,
+          dx: delta.dx,
+          dy: delta.dy,
+          threshold: widget.touchEdgeSwipeThreshold,
+        )) {
+      _touchSwipeFired = true;
+      _longPressFired = true;
+      _longPressTimer?.cancel();
+      _longPressTimer = null;
+      _press = DockPress.swipe;
+      switch (widget.touchSwipeInwardAction) {
+        case DockTouchSwipeAction.previews:
+          if (widget.windows.isNotEmpty) {
+            _showPreviews(fromTouch: true);
+          } else {
+            unawaited(_launch());
+          }
+        case DockTouchSwipeAction.newWindow:
+          unawaited(_launch());
+        case DockTouchSwipeAction.menu:
+          _openMenu();
+        case DockTouchSwipeAction.none:
+          break;
+      }
+      return;
+    }
+    final next = DockDrag.leftRest(delta.distance)
         ? DockDrag.pressTravelled(press, _pressKind)
         : press;
     _press = next;
@@ -777,7 +973,9 @@ class _DockItemWidgetState extends State<DockItemWidget>
     switch (end) {
       case DockPressEnd.menu:
         widget.onDragCancel?.call();
-        _openMenu();
+        if (widget.touchLongPressAction != DockTouchLongPressAction.dragOnly) {
+          _openMenu();
+        }
       case DockPressEnd.drop:
         widget.onDragEnd?.call();
       case DockPressEnd.none:
@@ -803,6 +1001,51 @@ class _DockItemWidgetState extends State<DockItemWidget>
   List<ApplicationWindow> get _cycleWindows =>
       DockClick.stable(widget.windows, (window) => window.id);
 
+  void _handlePrimaryTap() {
+    final keyboard = HardwareKeyboard.instance;
+    final modifier = DockClick.resolveModifier(
+      shift: keyboard.isShiftPressed,
+      ctrl: keyboard.isControlPressed,
+      shiftAction: widget.shiftClickAction,
+      ctrlAction: widget.ctrlClickAction,
+      hasWindows: widget.windows.isNotEmpty,
+    );
+    switch (modifier) {
+      case DockModifierResult.normal:
+        _activate();
+      case DockModifierResult.newWindow:
+        unawaited(_launch());
+      case DockModifierResult.minimize:
+        final windows = widget.windows;
+        if (windows.isEmpty) return;
+        final activeIndex = DockClick.activeIndex(
+          windows.map((window) => window.active),
+        );
+        final target = windows[activeIndex < 0 ? 0 : activeIndex];
+        widget.services.minimizeWindow(target.id);
+        _closeOverlay();
+      case DockModifierResult.close:
+        final windows = widget.windows;
+        if (windows.isEmpty) return;
+        final activeIndex = DockClick.activeIndex(
+          windows.map((window) => window.active),
+        );
+        final target = windows[activeIndex < 0 ? 0 : activeIndex];
+        _closeOverlay();
+        widget.onCloseWindows([target.id]);
+      case DockModifierResult.previews:
+        if (_previewsOpen) {
+          _closeOverlay();
+        } else {
+          _showPreviewTimer?.cancel();
+          _showPreviewTimer = null;
+          _showPreviews();
+        }
+      case DockModifierResult.nothing:
+        break;
+    }
+  }
+
   /// Clicking an application follows macOS: a stopped application starts, a
   /// front-most one minimizes or cycles to its next window, and one in the
   /// background comes forward.
@@ -819,8 +1062,14 @@ class _DockItemWidgetState extends State<DockItemWidget>
     final activeIndex = DockClick.activeIndex(
       windows.map((window) => window.active),
     );
+    final clickAction =
+        _isTaskbar &&
+            windows.length > 1 &&
+            widget.clickAction == DockClickAction.minimize
+        ? DockClickAction.previews
+        : widget.clickAction;
     final click = DockClick.resolve(
-      action: widget.clickAction,
+      action: clickAction,
       count: windows.length,
       activeIndex: activeIndex,
       minimized: windows.map((window) => window.minimized),
@@ -1034,12 +1283,15 @@ class _DockItemWidgetState extends State<DockItemWidget>
       // crossed its thumbnail; a pointer sweeping the panel would otherwise
       // raise every window it passed. The ring follows at once, the switch
       // waits for the pointer to settle.
-      _hoverSwitchTimer = Timer(const Duration(milliseconds: 250), () {
-        _hoverSwitchTimer = null;
-        if (!mounted || !_previewsOpen || _hoverPreview != id) return;
-        _emphasisEnter(id);
-        widget.services.activateWindow(id);
-      });
+      _hoverSwitchTimer = Timer(
+        Duration(milliseconds: widget.previewHoverDelayMs),
+        () {
+          _hoverSwitchTimer = null;
+          if (!mounted || !_previewsOpen || _hoverPreview != id) return;
+          _emphasisEnter(id);
+          widget.services.activateWindow(id);
+        },
+      );
       return;
     }
     if (_hoverPreview == id) setState(() => _hoverPreview = null);
@@ -1050,13 +1302,16 @@ class _DockItemWidgetState extends State<DockItemWidget>
     if (_emphasisWindow == id) return;
     _clearEmphasis();
     _emphasisWindow = id;
-    _emphasisTimer = Timer(const Duration(milliseconds: 300), () {
-      if (!mounted || _emphasisWindow != id) return;
-      _emphasisRelease = widget.services.emphasizeWindow(
-        id,
-        monitorId: widget.monitorId,
-      );
-    });
+    _emphasisTimer = Timer(
+      Duration(milliseconds: widget.previewHoverDelayMs),
+      () {
+        if (!mounted || _emphasisWindow != id) return;
+        _emphasisRelease = widget.services.emphasizeWindow(
+          id,
+          monitorId: widget.monitorId,
+        );
+      },
+    );
   }
 
   void _emphasisLeave(int id) {
@@ -1090,43 +1345,84 @@ class _DockItemWidgetState extends State<DockItemWidget>
         style == DockIndicatorStyle.line ||
         style == DockIndicatorStyle.segments;
     // A bar as thick as a dot would be a slab.
-    final thickness = bar
+    final baseThickness = bar
         ? math.min(metrics.markerSize, 3.0)
         : metrics.markerSize;
+    final thickness = baseThickness * widget.indicatorSize;
     // How far past the icon's edge the marker's far side lies.
     final reach = widget.markerOffset + thickness / 2;
     final horizontal = !widget.position.isVertical;
     final square = KitStyle.of(context).square;
-    Widget along(Widget child, {double inset = 0}) => switch (widget.position) {
-      DockPosition.bottom => Positioned(
-        left: inset,
-        right: inset,
-        bottom: -reach,
-        height: thickness,
-        child: child,
-      ),
-      DockPosition.top => Positioned(
-        left: inset,
-        right: inset,
-        top: -reach,
-        height: thickness,
-        child: child,
-      ),
-      DockPosition.left => Positioned(
-        top: inset,
-        bottom: inset,
-        left: -reach,
-        width: thickness,
-        child: child,
-      ),
-      DockPosition.right => Positioned(
-        top: inset,
-        bottom: inset,
-        right: -reach,
-        width: thickness,
-        child: child,
-      ),
-    };
+    Widget along(Widget child, {double inset = 0}) {
+      if (widget.indicatorPosition == DockIndicatorPosition.underIcon) {
+        return switch (widget.position) {
+          DockPosition.bottom => Positioned(
+            left: inset,
+            right: inset,
+            bottom: 1,
+            height: thickness,
+            child: child,
+          ),
+          DockPosition.top => Positioned(
+            left: inset,
+            right: inset,
+            top: 1,
+            height: thickness,
+            child: child,
+          ),
+          DockPosition.left => Positioned(
+            top: inset,
+            bottom: inset,
+            left: 1,
+            width: thickness,
+            child: child,
+          ),
+          DockPosition.right => Positioned(
+            top: inset,
+            bottom: inset,
+            right: 1,
+            width: thickness,
+            child: child,
+          ),
+        };
+      }
+      final opposite =
+          widget.indicatorPosition == DockIndicatorPosition.opposite;
+      return switch (widget.position) {
+        DockPosition.bottom => Positioned(
+          left: inset,
+          right: inset,
+          top: opposite ? -reach : null,
+          bottom: opposite ? null : -reach,
+          height: thickness,
+          child: child,
+        ),
+        DockPosition.top => Positioned(
+          left: inset,
+          right: inset,
+          bottom: opposite ? -reach : null,
+          top: opposite ? null : -reach,
+          height: thickness,
+          child: child,
+        ),
+        DockPosition.left => Positioned(
+          top: inset,
+          bottom: inset,
+          right: opposite ? -reach : null,
+          left: opposite ? null : -reach,
+          width: thickness,
+          child: child,
+        ),
+        DockPosition.right => Positioned(
+          top: inset,
+          bottom: inset,
+          left: opposite ? -reach : null,
+          right: opposite ? null : -reach,
+          width: thickness,
+          child: child,
+        ),
+      };
+    }
     if (bar) {
       final pieces = style == DockIndicatorStyle.segments
           ? math.min(4, math.max(1, count))
@@ -1160,7 +1456,7 @@ class _DockItemWidgetState extends State<DockItemWidget>
         (dashes
             ? thickness * 2.2
             : pill
-            ? metrics.markerLength
+            ? metrics.markerLength * widget.indicatorSize
             : thickness) *
         stretch;
     final spacing = thickness * 0.45;
@@ -1191,6 +1487,7 @@ class _DockItemWidgetState extends State<DockItemWidget>
     final running = widget.windows.isNotEmpty;
     final inactivePin = widget.dimInactivePinned && widget.pinned && !running;
     final active = widget.windows.any((window) => window.active);
+    final focusedIndicator = active && widget.distinctFocusedIndicator;
     final size = widget.size;
     final dark = theme.brightness == Brightness.dark;
     final liquid = KitStyle.of(context).liquid;
@@ -1200,7 +1497,7 @@ class _DockItemWidgetState extends State<DockItemWidget>
         ? _buildIndicator(
             color: switch (widget.markerColor) {
               DockMarkerColor.auto =>
-                active
+                focusedIndicator
                     ? theme.kitAccent
                     : colors.textPrimary.withValues(
                         alpha: widget.metrics.markerAlphaFor(dark: dark),
@@ -1209,13 +1506,13 @@ class _DockItemWidgetState extends State<DockItemWidget>
               DockMarkerColor.ink => colors.textPrimary.withValues(
                 alpha: widget.metrics.markerAlphaFor(
                   dark: dark,
-                  front: active,
+                  front: focusedIndicator,
                 ),
               ),
             },
             count: widget.windows.length,
             style: widget.indicatorStyle,
-            front: active,
+            front: focusedIndicator,
           )
         : null;
 
@@ -1290,7 +1587,7 @@ class _DockItemWidgetState extends State<DockItemWidget>
                       _longPressFired = false;
                       return;
                     }
-                    _activate();
+                    _handlePrimaryTap();
                   },
                   onSecondaryTapDown: (_) =>
                       _menuOpen ? _closeOverlay() : _openMenu(),
@@ -1336,14 +1633,18 @@ class _DockItemWidgetState extends State<DockItemWidget>
                   child: Container(
                       width: widget.cellExtent ?? size,
                       height: size,
-                      decoration: _keyFocused
+                      decoration: (_keyFocused || (widget.arranging && !widget.dragging))
                           ? BoxDecoration(
                               borderRadius: BorderRadius.circular(
                                 kitStyle.value.corner(12),
                               ),
                               border: Border.all(
-                                color: context.shellTheme.kitAccent,
-                                width: 1.8,
+                                color: _keyFocused
+                                    ? context.shellTheme.kitAccent
+                                    : context.shellTheme.kitAccent.withValues(
+                                        alpha: 0.55,
+                                      ),
+                                width: _keyFocused ? 1.8 : 1.2,
                               ),
                             )
                           : null,
@@ -1354,26 +1655,91 @@ class _DockItemWidgetState extends State<DockItemWidget>
                           child: Row(
                             children: [
                               AnimatedBuilder(
-                    animation: _attention,
-                    builder: (context, child) => Transform.translate(
-                      // One hop at the start of each period, then a rest.
-                      offset:
-                          offset +
-                          _away *
-                              widget.motion.attentionLift(
-                                _attention.value,
-                                size,
-                              ),
-                      // With reduced motion nothing hops, and the dock has no
-                      // still marker for attention, so the icon dims in the
-                      // same rhythm instead.
-                      child: Opacity(
-                        opacity: widget.motion.attentionOpacity(
-                          _attention.value,
+                    animation: Listenable.merge(<Listenable>[
+                      _attention,
+                      _hoverAnim,
+                    ]),
+                    builder: (context, child) {
+                      final hoverT = _hoverAnim.value;
+                      final hoverHopLift =
+                          widget.hoverAnimationStyle ==
+                                  DockHoverAnimationStyle.hop &&
+                              !widget.motion.reduced &&
+                              hoverT > 0 &&
+                              hoverT < 1
+                          ? math.sin(hoverT * math.pi) * size * 0.22
+                          : 0.0;
+                      final pulseWave =
+                          widget.hoverAnimationStyle ==
+                              DockHoverAnimationStyle.pulse
+                          ? 0.5 - 0.5 * math.cos(hoverT * math.pi)
+                          : 0.0;
+                      final pulseScale =
+                          !widget.motion.reduced &&
+                              widget.hoverAnimationStyle ==
+                                  DockHoverAnimationStyle.pulse &&
+                              _itemHovered
+                          ? 1.0 + 0.07 * pulseWave
+                          : 1.0;
+                      final pulseOpacity =
+                          widget.motion.reduced &&
+                              widget.hoverAnimationStyle ==
+                                  DockHoverAnimationStyle.pulse &&
+                              _itemHovered
+                          ? 1.0 - 0.20 * pulseWave
+                          : 1.0;
+                      final bounceLift =
+                          widget.attentionStyle == DockAttentionStyle.bounce
+                          ? widget.motion.attentionLift(_attention.value, size)
+                          : 0.0;
+                      final bounceOpacity =
+                          widget.attentionStyle == DockAttentionStyle.bounce
+                          ? widget.motion.attentionOpacity(_attention.value)
+                          : 1.0;
+                      final glowAlpha =
+                          widget.attention &&
+                              widget.attentionStyle == DockAttentionStyle.glow
+                          ? 0.35 +
+                              0.45 *
+                                  (0.5 -
+                                      0.5 *
+                                          math.cos(
+                                            _attention.value * 2 * math.pi,
+                                          ))
+                          : 0.0;
+                      return Transform.translate(
+                        // One hop at the start of each period, then a rest.
+                        offset: offset + _away * (bounceLift + hoverHopLift),
+                        // With reduced motion nothing hops, and the dock has no
+                        // still marker for attention, so the icon dims in the
+                        // same rhythm instead.
+                        child: Transform.scale(
+                          scale: pulseScale,
+                          child: Opacity(
+                            opacity: bounceOpacity * pulseOpacity,
+                            child: glowAlpha > 0
+                                ? DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(
+                                        size * 0.24,
+                                      ),
+                                      boxShadow: <BoxShadow>[
+                                        BoxShadow(
+                                          color: theme.kitAccent.withValues(
+                                            alpha: glowAlpha,
+                                          ),
+                                          blurRadius: size * 0.28,
+                                          spreadRadius: 1,
+                                        ),
+                                      ],
+                                    ),
+                                    child: child,
+                                  )
+                                : child,
+                          ),
                         ),
-                        child: child,
-                      ),
-                    ),
+                      );
+                    },
                     child: SizedBox(
                       width: size,
                       height: size,
@@ -1423,6 +1789,26 @@ class _DockItemWidgetState extends State<DockItemWidget>
                                 count: widget.badge,
                                 size: math.max(16, size * 0.36),
                                 style: theme.text.systemBarCaption.inLook,
+                              ),
+                            )
+                          else if (widget.attention &&
+                              widget.attentionStyle ==
+                                  DockAttentionStyle.badge &&
+                              !widget.dragging)
+                            Positioned(
+                              top: -size * 0.04,
+                              right: -size * 0.04,
+                              child: Container(
+                                width: math.max(10, size * 0.22),
+                                height: math.max(10, size * 0.22),
+                                decoration: BoxDecoration(
+                                  color: theme.kitAccent,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: colors.background,
+                                    width: 1.5,
+                                  ),
+                                ),
                               ),
                             ),
                           if (progress != null && !widget.dragging)
@@ -1601,14 +1987,170 @@ class _DockItemWidgetState extends State<DockItemWidget>
     return (anchor: anchor, output: output.isEmpty ? scene : output);
   }
 
+  ApplicationWindow? get _targetWindow {
+    if (widget.windows.isEmpty) return null;
+    for (final window in widget.windows) {
+      if (window.active) return window;
+    }
+    return widget.windows.first;
+  }
+
+  List<Widget> _buildWindowList(bool chinese, ShellColorScheme colors) {
+    if (widget.windows.isEmpty) return const <Widget>[];
+    final shown = _shownWindows.take(8);
+    return <Widget>[
+      for (final window in shown)
+        DockMenuRow(
+          icon: window.minimized
+              ? Icons.minimize_rounded
+              : window.active
+              ? Icons.check
+              : Icons.crop_square,
+          label: window.title.trim().isEmpty
+              ? (chinese ? '未命名窗口' : 'Untitled window')
+              : window.title,
+          onMiddleTap: () {
+            if (widget.windows.length <= 1) _closeOverlay();
+            widget.onCloseWindows([window.id]);
+          },
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  if (window.minimized) {
+                    _activateWindow(window.id);
+                  } else {
+                    widget.services.minimizeWindow(window.id);
+                    _closeOverlay();
+                  }
+                },
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: Icon(
+                    window.minimized
+                        ? Icons.open_in_full_rounded
+                        : Icons.remove_rounded,
+                    size: 14,
+                    color: colors.textSecondary,
+                  ),
+                ),
+              ),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  if (widget.windows.length <= 1) _closeOverlay();
+                  widget.onCloseWindows([window.id]);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 14,
+                    color: colors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          onTap: () {
+            _closeOverlay();
+            _activateWindow(window.id);
+          },
+        ),
+      if (widget.windows.length > 8)
+        DockMenuRow(
+          icon: Icons.window_outlined,
+          label: chinese ? '显示所有窗口' : 'Show all windows',
+          onTap: _showPreviews,
+        ),
+    ];
+  }
+
+  List<Widget> _buildMoveSubmenus(bool chinese) {
+    final target = _targetWindow;
+    if (target == null) return const <Widget>[];
+    final wsCount = widget.workspaceStatus.count;
+    final canMoveWorkspace = wsCount > 1 && widget.onMoveToWorkspace != null;
+    final canMoveOutput =
+        widget.outputs.length > 1 && widget.onMoveToOutput != null;
+    if (!canMoveWorkspace && !canMoveOutput) return const <Widget>[];
+    final currentWorkspace = widget.workspaceByWindowId[target.id];
+    return <Widget>[
+      if (canMoveWorkspace)
+        DockMenuSubmenuRow(
+          icon: Icons.space_dashboard_outlined,
+          label: chinese ? '移动到工作区' : 'Move to Workspace',
+          submenu: (context) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var ws = 1; ws <= wsCount; ws++)
+                DockMenuRow(
+                  icon: Icons.looks_one_outlined,
+                  label: chinese ? '工作区 $ws' : 'Workspace $ws',
+                  selected: currentWorkspace == ws,
+                  onTap: () {
+                    _closeOverlay();
+                    widget.onMoveToWorkspace!(target.id, ws);
+                  },
+                ),
+            ],
+          ),
+        ),
+      if (canMoveOutput)
+        DockMenuSubmenuRow(
+          icon: Icons.monitor_outlined,
+          label: chinese ? '移动到显示器' : 'Move to Display',
+          submenu: (context) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final output in widget.outputs)
+                DockMenuRow(
+                  icon: Icons.desktop_windows_outlined,
+                  label: output.name,
+                  selected: output.monitorId == widget.monitorId,
+                  onTap: () {
+                    _closeOverlay();
+                    widget.onMoveToOutput!(target.id, output.monitorId);
+                  },
+                ),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  Widget? _buildForceQuitRow(bool chinese) {
+    final forceQuit = widget.onForceQuit;
+    if (widget.windows.isEmpty || forceQuit == null) return null;
+    return DockMenuRow(
+      icon: Icons.dangerous_outlined,
+      label: chinese ? '强制退出' : 'Force Quit',
+      onTap: () {
+        _closeOverlay();
+        unawaited(forceQuit());
+      },
+    );
+  }
+
   Widget _buildMenu(BuildContext context, OverlayChildLayoutInfo layout) {
     final geometry = _geometry(layout);
     final output = geometry.output;
     final theme = context.shellTheme;
     final colors = theme.colors;
     final chinese = Localizations.localeOf(context).languageCode == 'zh';
+    final arch = KitStyle.of(context).archetype;
+    final isWindows = arch == KitShellArchetype.windows;
+    final isPlasma = arch == KitShellArchetype.plasma;
+    final isGnome = arch == KitShellArchetype.gnome;
+    final isTaskbarBar = widget.dockShape == DockShape.bar;
+    final flatDesktopMenu =
+        isWindows || isPlasma || isGnome || isTaskbarBar;
     final width = math.min(
-      dockLookMetrics.menuWidth,
+      isWindows ? 252.0 : dockLookMetrics.menuWidth,
       math.max(0.0, output.width - 16),
     );
     final placement = dockMenuAnchor(
@@ -1623,7 +2165,31 @@ class _DockItemWidgetState extends State<DockItemWidget>
       DockPosition.top => math.max(0.0, output.bottom - geometry.anchor.bottom - 16),
       DockPosition.left || DockPosition.right => math.max(0.0, output.height - 16),
     };
-    final radius = dockMenuRadius(context);
+    final radius = isWindows ? BorderRadius.circular(8) : dockMenuRadius(context);
+    final pinLabel = isWindows || isTaskbarBar
+        ? (widget.pinned
+              ? (chinese ? '从任务栏取消固定' : 'Unpin from taskbar')
+              : (chinese ? '固定到任务栏' : 'Pin to taskbar'))
+        : isPlasma
+        ? (widget.pinned
+              ? (chinese ? '从任务管理器取消固定' : 'Unpin from Task Manager')
+              : (chinese ? '固定到任务管理器' : 'Pin to Task Manager'))
+        : isGnome
+        ? (widget.pinned
+              ? (chinese ? '取消固定' : 'Unpin')
+              : (chinese ? '固定到常用栏' : 'Pin to Dash'))
+        : (widget.pinned
+              ? (chinese ? '从 Dock 中移除' : 'Remove from Dock')
+              : (chinese ? '保留在 Dock' : 'Keep in Dock'));
+    final closeLabel = isWindows || isTaskbarBar
+        ? (widget.windows.length > 1
+              ? (chinese ? '关闭全部窗口' : 'Close all windows')
+              : (chinese ? '关闭窗口' : 'Close window'))
+        : isPlasma
+        ? (widget.windows.length > 1
+              ? (chinese ? '关闭全部' : 'Close All')
+              : (chinese ? '关闭' : 'Close'))
+        : (chinese ? '退出' : 'Quit');
     return ShellInputRegion(
       debugLabel: 'Dock application menu',
       pointerPolicy: ShellPointerPolicy.fullScene,
@@ -1649,178 +2215,281 @@ class _DockItemWidgetState extends State<DockItemWidget>
                 child: DockMenuPanel(
                   radius: radius,
                   maxHeight: maxHeight,
-                  tail: placement.tail,
+                  tail: flatDesktopMenu ? DockMenuTail.none : placement.tail,
                   tailAlignment: placement.tailAlignment,
                   child: SingleChildScrollView(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      padding: EdgeInsets.symmetric(vertical: isWindows ? 0 : 4),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(14, 8, 14, 6),
-                            child: Text(
-                              widget.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.text.systemBarCaption.inLook.copyWith(
-                                color: colors.textTertiary,
+                          if (isWindows) ...[
+                            if (widget.windows.isNotEmpty) ...[
+                              DockMenuSectionLabel(
+                                chinese ? '打开的窗口' : 'Open Windows',
                               ),
-                            ),
-                          ),
-                          // macOS lists the app's windows first, by title, and
-                          // a click brings that window forward. The list is the
-                          // menu's whole point when an app has several, so it
-                          // sits above everything else rather than behind a
-                          // "show all windows" row.
-                          for (final window in _shownWindows.take(8))
-                            DockMenuRow(
-                              icon: window.minimized
-                                  ? Icons.minimize_rounded
-                                  : window.active
-                                  ? Icons.check
-                                  : Icons.crop_square,
-                              label: window.title.trim().isEmpty
-                                  ? (chinese ? '未命名窗口' : 'Untitled window')
-                                  : window.title,
-                              trailing: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () {
-                                  if (window.minimized) {
-                                    _activateWindow(window.id);
-                                  } else {
-                                    widget.services.minimizeWindow(window.id);
-                                    _closeOverlay();
-                                  }
-                                },
-                                child: Padding(
-                                  padding: const EdgeInsets.only(left: 6),
-                                  child: Icon(
-                                    window.minimized
-                                        ? Icons.open_in_full_rounded
-                                        : Icons.remove_rounded,
-                                    size: 14,
-                                    color: colors.textSecondary,
-                                  ),
-                                ),
-                              ),
-                              onTap: () {
-                                _closeOverlay();
-                                _activateWindow(window.id);
-                              },
-                            ),
-                          if (widget.windows.length > 8)
-                            DockMenuRow(
-                              icon: Icons.window_outlined,
-                              label: chinese ? '显示所有窗口' : 'Show all windows',
-                              onTap: _showPreviews,
-                            ),
-                          if (widget.windows.isNotEmpty) DockMenuSeparator(),
-                          if (_recentDocs.isNotEmpty) ...[
-                            DockMenuSectionLabel(
-                              chinese ? '最近文档' : 'Recent Documents',
-                            ),
-                            for (final doc in _recentDocs.take(5))
-                              DockMenuRow(
-                                icon: Icons.description_outlined,
-                                label: doc.name,
-                                onTap: () {
-                                  _closeOverlay();
-                                  unawaited(DockExtras.openPath(doc.path));
-                                },
-                              ),
-                            DockMenuSeparator(),
-                          ],
-                          DockMenuSubmenuRow(
-                            icon: Icons.tune,
-                            label: chinese ? '选项' : 'Options',
-                            submenu: (context) => Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
+                              ..._buildWindowList(chinese, colors),
+                              ..._buildMoveSubmenus(chinese),
+                              const DockMenuSeparator(),
+                            ],
+                            if (_recentDocs.isNotEmpty) ...[
+                              DockMenuSectionLabel(chinese ? '最近' : 'Recent'),
+                              for (final doc in _recentDocs.take(5))
                                 DockMenuRow(
-                                  icon: widget.pinned
-                                      ? Icons.push_pin
-                                      : Icons.push_pin_outlined,
-                                  label: widget.pinned
-                                      ? (chinese
-                                            ? '从 Dock 中移除'
-                                            : 'Remove from Dock')
-                                      : (chinese ? '保留在 Dock' : 'Keep in Dock'),
+                                  icon: Icons.insert_drive_file_outlined,
+                                  label: doc.name,
                                   onTap: () {
                                     _closeOverlay();
-                                    widget.onTogglePin();
+                                    unawaited(DockExtras.openPath(doc.path));
                                   },
                                 ),
-                                if (widget.windows.isNotEmpty)
+                            ],
+                            if (widget.showDesktopActions &&
+                                (_desktopActions?.isNotEmpty ?? false)) ...[
+                              if (_recentDocs.isNotEmpty) DockMenuSeparator(),
+                              DockMenuSectionLabel(chinese ? '任务' : 'Tasks'),
+                              for (final action
+                                  in _desktopActions ?? const <DesktopAction>[])
+                                DockMenuRow(
+                                  icon: Icons.arrow_forward_rounded,
+                                  label: action.name,
+                                  onTap: () {
+                                    _closeOverlay();
+                                    unawaited(DesktopActions.run(action));
+                                  },
+                                ),
+                            ],
+                            if (_recentDocs.isNotEmpty ||
+                                (widget.showDesktopActions &&
+                                    (_desktopActions?.isNotEmpty ?? false)))
+                              DockMenuSeparator(),
+                            Container(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              color: colors.surfaceContainerLow.withValues(
+                                alpha: 0.65,
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
                                   DockMenuRow(
-                                    icon: Icons.vertical_align_bottom,
-                                    label: widget.windows.length > 1
-                                        ? (chinese
-                                              ? '最小化全部窗口'
-                                              : 'Minimize all windows')
-                                        : (chinese ? '最小化' : 'Minimize'),
-                                    onTap: _minimizeAll,
+                                    leading: SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: widget.services
+                                          .buildApplicationIcon(
+                                            context,
+                                            widget.appId,
+                                          ),
+                                    ),
+                                    label: widget.name,
+                                    onTap: () {
+                                      _closeOverlay();
+                                      _launch();
+                                    },
                                   ),
-                                // Closing sits last in the submenu, as in
-                                // macOS: it is the only entry that can discard
-                                // unsaved work.
-                                if (widget.windows.isNotEmpty)
+                                  if (widget.windows.isNotEmpty)
+                                    DockMenuRow(
+                                      icon: Icons.open_in_new,
+                                      label: chinese ? '新建窗口' : 'New Window',
+                                      onTap: () {
+                                        _closeOverlay();
+                                        _launch();
+                                      },
+                                    ),
                                   DockMenuRow(
-                                    icon: Icons.close,
-                                    label: widget.windows.length > 1
-                                        ? (chinese
-                                              ? '关闭全部窗口'
-                                              : 'Close all windows')
-                                        : (chinese ? '关闭窗口' : 'Close window'),
-                                    onTap: _closeWindows,
+                                    icon: widget.pinned
+                                        ? Icons.push_pin
+                                        : Icons.push_pin_outlined,
+                                    label: pinLabel,
+                                    onTap: () {
+                                      _closeOverlay();
+                                      widget.onTogglePin();
+                                    },
                                   ),
-                              ],
+                                  if (widget.windows.isNotEmpty)
+                                    DockMenuRow(
+                                      icon: Icons.close_rounded,
+                                      label: closeLabel,
+                                      onTap: _closeWindows,
+                                    ),
+                                  ?_buildForceQuitRow(chinese),
+                                ],
+                              ),
                             ),
-                          ),
-                          DockMenuSeparator(),
-                          DockMenuRow(
-                            icon: Icons.open_in_new,
-                            label: widget.windows.isEmpty
-                                ? (chinese ? '打开' : 'Open')
-                                : (chinese ? '新窗口' : 'New window'),
-                            onTap: () {
-                              _closeOverlay();
-                              _launch();
-                            },
-                          ),
-                          if (widget.showDesktopActions)
-                            for (final action
-                                in _desktopActions ?? const <DesktopAction>[])
+                          ] else ...[
+                            if (!flatDesktopMenu)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(14, 8, 14, 6),
+                                child: Text(
+                                  widget.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.text.systemBarCaption.inLook
+                                      .copyWith(color: colors.textTertiary),
+                                ),
+                              ),
+                            ..._buildWindowList(chinese, colors),
+                            ..._buildMoveSubmenus(chinese),
+                            if (widget.windows.isNotEmpty) DockMenuSeparator(),
+                            if (_recentDocs.isNotEmpty) ...[
+                              DockMenuSectionLabel(
+                                chinese ? '最近文档' : 'Recent Documents',
+                              ),
+                              for (final doc in _recentDocs.take(5))
+                                DockMenuRow(
+                                  icon: Icons.description_outlined,
+                                  label: doc.name,
+                                  onTap: () {
+                                    _closeOverlay();
+                                    unawaited(DockExtras.openPath(doc.path));
+                                  },
+                                ),
+                              DockMenuSeparator(),
+                            ],
+                            if (flatDesktopMenu) ...[
+                              if (widget.showDesktopActions)
+                                for (final action
+                                    in _desktopActions ??
+                                        const <DesktopAction>[])
+                                  DockMenuRow(
+                                    icon: Icons.bolt_outlined,
+                                    label: action.name,
+                                    onTap: () {
+                                      _closeOverlay();
+                                      unawaited(DesktopActions.run(action));
+                                    },
+                                  ),
+                              if (widget.showDesktopActions &&
+                                  (_desktopActions?.isNotEmpty ?? false))
+                                DockMenuSeparator(),
                               DockMenuRow(
-                                icon: Icons.bolt_outlined,
-                                label: action.name,
+                                icon: Icons.open_in_new,
+                                label: widget.windows.isEmpty
+                                    ? (chinese ? '打开' : 'Open')
+                                    : (chinese ? '新建窗口' : 'New Window'),
                                 onTap: () {
                                   _closeOverlay();
-                                  unawaited(DesktopActions.run(action));
+                                  _launch();
                                 },
                               ),
-                          // Quit closes the menu, last and on its own, where
-                          // macOS keeps it: every window of the application
-                          // is asked to close, which is all a compositor can
-                          // do to make an application leave.
-                          if (widget.windows.isNotEmpty) ...[
-                            DockMenuSeparator(),
-                            DockMenuRow(
-                              icon: Icons.power_settings_new,
-                              label: chinese ? '退出' : 'Quit',
-                              onTap: _closeWindows,
-                            ),
+                              DockMenuRow(
+                                icon: widget.pinned
+                                    ? Icons.push_pin
+                                    : Icons.push_pin_outlined,
+                                label: pinLabel,
+                                onTap: () {
+                                  _closeOverlay();
+                                  widget.onTogglePin();
+                                },
+                              ),
+                              if (isPlasma && widget.windows.isNotEmpty)
+                                DockMenuRow(
+                                  icon: Icons.vertical_align_bottom,
+                                  label: widget.windows.length > 1
+                                      ? (chinese
+                                            ? '最小化全部窗口'
+                                            : 'Minimize All')
+                                      : (chinese ? '最小化' : 'Minimize'),
+                                  onTap: _minimizeAll,
+                                ),
+                              if (widget.windows.isNotEmpty) ...[
+                                DockMenuSeparator(),
+                                DockMenuRow(
+                                  icon: Icons.close,
+                                  label: closeLabel,
+                                  onTap: _closeWindows,
+                                ),
+                                ?_buildForceQuitRow(chinese),
+                              ],
+                            ] else ...[
+                              DockMenuSubmenuRow(
+                                icon: Icons.tune,
+                                label: chinese ? '选项' : 'Options',
+                                submenu: (context) => Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    DockMenuRow(
+                                      icon: widget.pinned
+                                          ? Icons.push_pin
+                                          : Icons.push_pin_outlined,
+                                      label: pinLabel,
+                                      onTap: () {
+                                        _closeOverlay();
+                                        widget.onTogglePin();
+                                      },
+                                    ),
+                                    if (widget.windows.isNotEmpty)
+                                      DockMenuRow(
+                                        icon: Icons.vertical_align_bottom,
+                                        label: widget.windows.length > 1
+                                            ? (chinese
+                                                  ? '最小化全部窗口'
+                                                  : 'Minimize all windows')
+                                            : (chinese ? '最小化' : 'Minimize'),
+                                        onTap: _minimizeAll,
+                                      ),
+                                    if (widget.windows.isNotEmpty)
+                                      DockMenuRow(
+                                        icon: Icons.close,
+                                        label: widget.windows.length > 1
+                                            ? (chinese
+                                                  ? '关闭全部窗口'
+                                                  : 'Close all windows')
+                                            : (chinese
+                                                  ? '关闭窗口'
+                                                  : 'Close window'),
+                                        onTap: _closeWindows,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              DockMenuSeparator(),
+                              DockMenuRow(
+                                icon: Icons.open_in_new,
+                                label: widget.windows.isEmpty
+                                    ? (chinese ? '打开' : 'Open')
+                                    : (chinese ? '新窗口' : 'New window'),
+                                onTap: () {
+                                  _closeOverlay();
+                                  _launch();
+                                },
+                              ),
+                              if (widget.showDesktopActions)
+                                for (final action
+                                    in _desktopActions ??
+                                        const <DesktopAction>[])
+                                  DockMenuRow(
+                                    icon: Icons.bolt_outlined,
+                                    label: action.name,
+                                    onTap: () {
+                                      _closeOverlay();
+                                      unawaited(DesktopActions.run(action));
+                                    },
+                                  ),
+                              if (widget.windows.isNotEmpty) ...[
+                                DockMenuSeparator(),
+                                DockMenuRow(
+                                  icon: Icons.power_settings_new,
+                                  label: closeLabel,
+                                  onTap: _closeWindows,
+                                ),
+                                ?_buildForceQuitRow(chinese),
+                              ],
+                            ],
                           ],
                           if (_launchError case final error?)
                             Padding(
                               padding: const EdgeInsets.fromLTRB(14, 6, 14, 8),
                               child: Text(
                                 error,
-                                style: theme.text.systemBarCaption.inLook.copyWith(
-                                  color: colors.performanceWarning,
-                                ),
+                                style: theme.text.systemBarCaption.inLook
+                                    .copyWith(
+                                      color: colors.performanceWarning,
+                                    ),
                               ),
                             ),
                         ],
@@ -1881,16 +2550,52 @@ class _DockItemWidgetState extends State<DockItemWidget>
       _clearEmphasis();
       return const SizedBox.shrink();
     }
+    final arch = KitStyle.of(context).archetype;
+    final headerOnTop = _isTaskbar;
+    final cardRadius = arch == KitShellArchetype.windows
+        ? 8.0
+        : arch == KitShellArchetype.plasma
+        ? 6.0
+        : headerOnTop
+        ? 8.0
+        : 16.0;
     final sizes = [
       for (final window in windows)
-        _previewSize(window.previewSize, math.min(240.0, available), maxHeight),
+        _previewSize(
+          window.previewSize,
+          math.min(widget.previewThumbSize, available),
+          maxHeight,
+        ),
     ];
-    final cardHeight = sizes.map((size) => size.height + 22).reduce(math.max);
-    final contentWidth =
-        sizes.fold<double>(0.0, (sum, size) => sum + size.width) +
-        (sizes.length - 1) * 8;
+    final cols = math.max(
+      1,
+      math.min(windows.length, widget.previewMaxColumns),
+    );
+    final rows = (windows.length / cols).ceil();
+    final cardHeight = sizes
+        .map((size) => size.height + (headerOnTop ? 30 : 22))
+        .reduce(math.max);
+    final rowWidths = <double>[
+      for (var r = 0; r < rows; r++)
+        () {
+          final start = r * cols;
+          final end = math.min(windows.length, start + cols);
+          var w = 0.0;
+          for (var i = start; i < end; i++) {
+            w += sizes[i].width;
+          }
+          return w + (end - start - 1) * 8;
+        }(),
+    ];
+    final contentWidth = rowWidths.reduce(math.max);
     final width = math.min(available, contentWidth + 16);
-    final height = cardHeight + 16;
+    final maxPanelHeight = side
+        ? math.max(0.0, output.height - 16)
+        : widget.position == DockPosition.top
+        ? math.max(0.0, output.bottom - geometry.anchor.bottom - 24)
+        : math.max(0.0, geometry.anchor.top - output.top - 24);
+    final desiredHeight = rows * cardHeight + (rows - 1) * 8 + 16;
+    final height = math.min(maxPanelHeight, desiredHeight);
     final left = switch (widget.position) {
       DockPosition.bottom || DockPosition.top =>
         (geometry.anchor.center.dx - width / 2).clamp(
@@ -1948,94 +2653,48 @@ class _DockItemWidgetState extends State<DockItemWidget>
                 onEnter: (_) => _setPreviewsHovered(true),
                 onExit: (_) => _setPreviewsHovered(false),
                 child: GlassCard(
-                  radius: 16,
+                  tier: headerOnTop ? KitTier.popover : KitTier.menu,
+                  radius: cardRadius,
                   blurStrength: 0.65,
                   child: Padding(
                     padding: const EdgeInsets.all(8),
                     child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          for (final (index, window) in windows.indexed) ...[
-                            if (index > 0) const SizedBox(width: 8),
-                            SizedBox(
-                              width: sizes[index].width,
-                              height: cardHeight,
-                              child: MouseRegion(
-                                onEnter: (_) =>
-                                    _previewHover(window.id, inside: true),
-                                onExit: (_) =>
-                                    _previewHover(window.id, inside: false),
-                                child: Semantics(
-                                  label: window.title,
-                                  button: true,
-                                  child: GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onTap: () => _activateWindow(window.id),
-                                    onTertiaryTapUp: widget.previewMiddleClose
-                                        ? (_) =>
-                                              widget.onCloseWindows([window.id])
-                                        : null,
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        Expanded(
-                                          child: Stack(
-                                            fit: StackFit.expand,
-                                            children: [
-                                              _PreviewFrame(
-                                                radius: BorderRadius.circular(kitStyle.value.radius(theme, 10)),
-                                                hovered:
-                                                    _hoverPreview == window.id,
-                                                accent: theme.kitAccent,
-                                                child: ColoredBox(
-                                                  color: theme.cardColor(
-                                                    theme
-                                                        .colors
-                                                        .surfaceContainerHigh,
-                                                  ),
-                                                  child: widget.services
-                                                      .buildWindowPreview(
-                                                        context,
-                                                        window.id,
-                                                      ),
-                                                ),
-                                              ),
-                                              if (_hoverPreview == window.id)
-                                                Positioned(
-                                                  top: 4,
-                                                  right: 4,
-                                                  child: _PreviewCloseButton(
-                                                    onTap: () =>
-                                                        widget.onCloseWindows([
-                                                          window.id,
-                                                        ]),
-                                                  ),
-                                                ),
-                                            ],
-                                          ),
-                                        ),
-                                        const SizedBox(height: 5),
-                                        Text(
-                                          window.title,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          textAlign: TextAlign.center,
-                                          style: theme.text.systemBarCaption.inLook
-                                              .copyWith(
-                                                color: theme.colors.textPrimary,
-                                              ),
-                                        ),
-                                      ],
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (var r = 0; r < rows; r++) ...[
+                              if (r > 0) const SizedBox(height: 8),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  for (
+                                    var index = r * cols;
+                                    index <
+                                        math.min(windows.length, (r + 1) * cols);
+                                    index++
+                                  ) ...[
+                                    if (index > r * cols)
+                                      const SizedBox(width: 8),
+                                    SizedBox(
+                                      width: sizes[index].width,
+                                      height: cardHeight,
+                                      child: _buildPreviewCard(
+                                        context,
+                                        theme: theme,
+                                        arch: arch,
+                                        window: windows[index],
+                                        headerOnTop: headerOnTop,
+                                      ),
                                     ),
-                                  ),
-                                ),
+                                  ],
+                                ],
                               ),
-                            ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                   ),
@@ -2047,6 +2706,140 @@ class _DockItemWidgetState extends State<DockItemWidget>
       ],
     );
   }
+
+  Widget _buildPreviewCard(
+    BuildContext context, {
+    required ShellThemeData theme,
+    required KitShellArchetype arch,
+    required ApplicationWindow window,
+    required bool headerOnTop,
+  }) => MouseRegion(
+    onEnter: (_) => _previewHover(window.id, inside: true),
+    onExit: (_) => _previewHover(window.id, inside: false),
+    child: Semantics(
+      label: window.title,
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _activateWindow(window.id),
+        onTertiaryTapUp: widget.previewMiddleClose
+            ? (_) => widget.onCloseWindows([window.id])
+            : null,
+        child: headerOnTop
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Windows 11 Fluent / Plasma top title bar:
+                  // small icon + left-aligned title + optional × close button.
+                  SizedBox(
+                    height: 24,
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: widget.services.buildApplicationIcon(
+                            context,
+                            widget.appId,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            window.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.text.systemBarCaption.inLook.copyWith(
+                              fontSize: 11.5,
+                              color: theme.colors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        if (widget.previewShowCloseButton) ...[
+                          const SizedBox(width: 4),
+                          _WindowsPreviewCloseButton(
+                            dangerRed: arch == KitShellArchetype.windows,
+                            hitSlop: widget.touchHitSlop,
+                            onTap: () => widget.onCloseWindows([window.id]),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Expanded(
+                    child: _PreviewFrame(
+                      radius: BorderRadius.circular(
+                        arch == KitShellArchetype.windows ? 4 : 3,
+                      ),
+                      hovered: _hoverPreview == window.id,
+                      active: window.active,
+                      accent: theme.kitAccent,
+                      child: ColoredBox(
+                        color: theme.cardColor(
+                          theme.colors.surfaceContainerHigh,
+                        ),
+                        child: widget.services.buildWindowPreview(
+                          context,
+                          window.id,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        _PreviewFrame(
+                          radius: BorderRadius.circular(
+                            kitStyle.value.radius(theme, 10),
+                          ),
+                          hovered: _hoverPreview == window.id,
+                          accent: theme.kitAccent,
+                          child: ColoredBox(
+                            color: theme.cardColor(
+                              theme.colors.surfaceContainerHigh,
+                            ),
+                            child: widget.services.buildWindowPreview(
+                              context,
+                              window.id,
+                            ),
+                          ),
+                        ),
+                        if (widget.previewShowCloseButton &&
+                            (_hoverPreview == window.id ||
+                                _touchOpenedPreviews))
+                          Positioned(
+                            top: 4,
+                            right: 4,
+                            child: _PreviewCloseButton(
+                              hitSlop: widget.touchHitSlop,
+                              onTap: () => widget.onCloseWindows([window.id]),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    window.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: theme.text.systemBarCaption.inLook.copyWith(
+                      color: theme.colors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    ),
+  );
 
   /// The vertical style: a narrow column of rows anchored to the icon, each
   /// row a thumbnail with its title underneath and a close badge on hover.
@@ -2064,7 +2857,10 @@ class _DockItemWidgetState extends State<DockItemWidget>
     const pad = 6.0;
     const gap = 6.0;
     const titleHeight = 15.0;
-    final thumbWidth = math.min(230.0, math.max(120.0, output.width * 0.28));
+    final thumbWidth = math.min(
+      widget.previewThumbSize,
+      math.max(110.0, output.width - 32),
+    );
     final maxThumbHeight = side
         ? math.max(
             0.0,
@@ -2180,6 +2976,9 @@ class _DockItemWidgetState extends State<DockItemWidget>
                               ),
                               onActivate: () => _activateWindow(window.id),
                               onClose: () => widget.onCloseWindows([window.id]),
+                              showCloseButton: widget.previewShowCloseButton,
+                              alwaysShowCloseButton: _touchOpenedPreviews,
+                              hitSlop: widget.touchHitSlop,
                               middleClose: widget.previewMiddleClose,
                               hovered: _hoverPreview == window.id,
                               onHover: (inside) =>
@@ -2211,10 +3010,16 @@ class _PreviewRow extends StatelessWidget {
     required this.preview,
     required this.onActivate,
     required this.onClose,
+    required this.showCloseButton,
+    this.alwaysShowCloseButton = false,
+    this.hitSlop = 0,
     required this.middleClose,
     required this.onHover,
   });
 
+  final bool showCloseButton;
+  final bool alwaysShowCloseButton;
+  final double hitSlop;
   final bool middleClose;
 
   final ApplicationWindow window;
@@ -2259,11 +3064,14 @@ class _PreviewRow extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (hovered)
+                    if (showCloseButton && (hovered || alwaysShowCloseButton))
                       Positioned(
                         top: 4,
                         right: 4,
-                        child: _PreviewCloseButton(onTap: onClose),
+                        child: _PreviewCloseButton(
+                          hitSlop: hitSlop,
+                          onTap: onClose,
+                        ),
                       ),
                   ],
                 ),
@@ -2293,10 +3101,12 @@ class _PreviewFrame extends StatelessWidget {
     required this.hovered,
     required this.accent,
     required this.child,
+    this.active = false,
   });
 
   final BorderRadius radius;
   final bool hovered;
+  final bool active;
   final Color accent;
   final Widget child;
 
@@ -2312,14 +3122,31 @@ class _PreviewFrame extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             ClipRRect(borderRadius: radius, child: child),
-            if (t > 0)
+            if (active || t > 0)
               IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     borderRadius: radius,
                     border: Border.all(
-                      color: accent.withValues(alpha: 0.9 * t),
-                      width: 1.5,
+                      color: accent.withValues(
+                        alpha: math.max(active ? 0.42 : 0.0, 0.9 * t),
+                      ),
+                      width: t > 0 ? 1.5 : 1,
+                    ),
+                  ),
+                ),
+              ),
+            if (active)
+              Positioned(
+                left: 14,
+                right: 14,
+                bottom: 2,
+                child: IgnorePointer(
+                  child: Container(
+                    height: 2,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.85),
+                      borderRadius: BorderRadius.circular(1),
                     ),
                   ),
                 ),
@@ -2333,9 +3160,10 @@ class _PreviewFrame extends StatelessWidget {
 }
 
 class _PreviewCloseButton extends StatelessWidget {
-  const _PreviewCloseButton({required this.onTap});
+  const _PreviewCloseButton({required this.onTap, this.hitSlop = 0});
 
   final VoidCallback onTap;
+  final double hitSlop;
 
   @override
   Widget build(BuildContext context) {
@@ -2344,21 +3172,24 @@ class _PreviewCloseButton extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Semantics(
-        label: chinese ? '关闭窗口' : 'Close window',
-        button: true,
-        child: Container(
-          width: 18,
-          height: 18,
-          decoration: BoxDecoration(
-            borderRadius: kitStyle.value.disc(18),
-            color: theme.colors.background.withValues(alpha: 0.72),
-            border: Border.all(color: theme.colors.hairline),
-          ),
-          child: Icon(
-            Icons.close_rounded,
-            size: 11,
-            color: theme.colors.textPrimary,
+      child: Padding(
+        padding: EdgeInsets.all(hitSlop.clamp(0.0, 12.0)),
+        child: Semantics(
+          label: chinese ? '关闭窗口' : 'Close window',
+          button: true,
+          child: Container(
+            width: 18,
+            height: 18,
+            decoration: BoxDecoration(
+              borderRadius: kitStyle.value.disc(18),
+              color: theme.colors.background.withValues(alpha: 0.72),
+              border: Border.all(color: theme.colors.hairline),
+            ),
+            child: Icon(
+              Icons.close_rounded,
+              size: 11,
+              color: theme.colors.textPrimary,
+            ),
           ),
         ),
       ),
@@ -2476,4 +3307,62 @@ Size _previewSize(Size source, double maxWidth, double maxHeight) {
   final ratio = !source.isEmpty && source.isFinite ? source.aspectRatio : 1.5;
   final height = math.min(maxHeight, maxWidth / ratio);
   return Size(height * ratio, height);
+}
+
+/// Top-right close button inside Windows 11 Fluent / Plasma taskbar window
+/// thumbnail previews; highlights red (`#c42b1c`) on hover in Windows 11.
+class _WindowsPreviewCloseButton extends StatefulWidget {
+  const _WindowsPreviewCloseButton({
+    required this.onTap,
+    this.dangerRed = true,
+    this.hitSlop = 0,
+  });
+
+  final VoidCallback onTap;
+  final bool dangerRed;
+  final double hitSlop;
+
+  @override
+  State<_WindowsPreviewCloseButton> createState() =>
+      _WindowsPreviewCloseButtonState();
+}
+
+class _WindowsPreviewCloseButtonState
+    extends State<_WindowsPreviewCloseButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final bg = _hovered
+        ? (widget.dangerRed
+              ? const Color(0xffc42b1c)
+              : theme.colors.textPrimary.withValues(alpha: 0.14))
+        : const Color(0x00000000);
+    final fg = _hovered && widget.dangerRed
+        ? const Color(0xffffffff)
+        : theme.colors.textSecondary;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: widget.hitSlop * 0.4),
+          child: Container(
+            width: 22,
+            height: 22,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Icon(Icons.close_rounded, size: 13, color: fg),
+          ),
+        ),
+      ),
+    );
+  }
 }

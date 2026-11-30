@@ -4,7 +4,7 @@
 /// stream of small deltas that would otherwise walk several workspaces in one
 /// swipe. The gate accumulates small deltas into one step, refuses to fire
 /// again for [deadTimeMs], and drops anything that arrives inside that window
-/// instead of banking it for later — Dash to Dock's rule.
+/// instead of banking it for later.
 class DockScrollGate {
   DockScrollGate({
     this.deadTimeMs = 200,
@@ -19,7 +19,7 @@ class DockScrollGate {
   final double stepPixels;
 
   /// A touchpad swipe is finer-grained and keeps going; it needs a longer
-  /// travel before it counts as one step, as DankMaterialShell does.
+  /// travel before it counts as one discrete wheel step.
   final double touchpadPixels;
 
   double _accumulated = 0;

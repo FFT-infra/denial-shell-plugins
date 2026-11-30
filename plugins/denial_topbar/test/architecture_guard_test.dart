@@ -1,0 +1,116 @@
+import 'dart:io';
+
+import 'package:denial_shell_kit/kit_panel_style.dart';
+
+void _expect(bool condition, String message) {
+  if (!condition) throw StateError('Architecture guard failed: $message');
+}
+
+/// Checks whether any `dispose()` method body in [source] invokes `ref.read(`.
+bool _hasRefReadInDispose(String source) {
+  final disposePattern = RegExp(r'\bvoid\s+dispose\s*\(\s*\)\s*\{');
+  for (final match in disposePattern.allMatches(source)) {
+    var depth = 0;
+    var index = match.end - 1;
+    final start = index;
+    while (index < source.length) {
+      final ch = source.codeUnitAt(index);
+      if (ch == 0x7b /* { */) {
+        depth++;
+      } else if (ch == 0x7d /* } */) {
+        depth--;
+        if (depth == 0) {
+          final body = source.substring(start, index + 1);
+          if (body.contains('ref.read(')) return true;
+          break;
+        }
+      }
+      index++;
+    }
+  }
+  return false;
+}
+
+/// Enforces `denial_topbar` architectural invariants:
+/// 1. No cross-plugin imports (`package:denial_dock/`).
+/// 2. No raw `Process.run`, `Process.runSync`, or `Process.start` in `lib/`
+///    (all subprocesses must go through `denial_shell_kit/detached_run.dart`).
+/// 3. No `ref.read(` inside `dispose()` (throws on unmounted ConsumerState).
+/// 4. No duplicate `useCustomShell` capability checks outside SSOT.
+/// 5. No deleted legacy settings widget files (`setting_bits.dart`,
+///    `bar_settings_widgets.dart`, `tethered.dart`).
+/// 6. Every `usesCustomControlCenter` archetype has a handler in
+///    `control_center_shells.dart`.
+/// 7. `pubspec.yaml` stays pinned at `version: 0.0.0`.
+void main() {
+  final libDir = Directory('lib');
+  if (!libDir.existsSync()) {
+    throw StateError('Run from plugins/denial_topbar');
+  }
+
+  final dockImport = RegExp(r'package:denial_dock/');
+  final rawProcess = RegExp(r'\bProcess\.(run|runSync|start)\s*\(');
+  final duplicateCustomCheck = RegExp(
+    r'archetype\s*!=\s*KitShellArchetype\.macos\s*&&\s*archetype\s*!=\s*KitShellArchetype\.denial',
+  );
+
+  for (final entity in libDir.listSync(recursive: true)) {
+    if (entity is! File || !entity.path.endsWith('.dart')) continue;
+    final text = entity.readAsStringSync();
+    _expect(
+      !dockImport.hasMatch(text),
+      '${entity.path} must not import denial_dock directly',
+    );
+    _expect(
+      !rawProcess.hasMatch(text),
+      '${entity.path} must use denial_shell_kit/detached_run.dart instead of raw Process.*',
+    );
+    _expect(
+      !_hasRefReadInDispose(text),
+      '${entity.path} must not call ref.read() inside dispose()',
+    );
+    _expect(
+      !duplicateCustomCheck.hasMatch(text),
+      '${entity.path} must use KitShellArchetype.usesCustomControlCenter',
+    );
+  }
+
+  for (final removed in const <String>[
+    'lib/src/panels/setting_bits.dart',
+    'lib/src/panels/bar_settings_widgets.dart',
+    'lib/src/tethered.dart',
+  ]) {
+    _expect(
+      !File(removed).existsSync(),
+      'Deleted duplicate file $removed must not return',
+    );
+  }
+
+  final ccShells = File(
+    'lib/src/panels/control_center_shells.dart',
+  ).readAsStringSync();
+  for (final arch in KitShellArchetype.values) {
+    if (!arch.usesCustomControlCenter) continue;
+    _expect(
+      ccShells.contains('KitShellArchetype.${arch.name} =>'),
+      'control_center_shells.dart missing dispatch for ${arch.name}',
+    );
+  }
+
+  for (final ncPath in const <String>[
+    'lib/src/panels/notification_center.dart',
+    'lib/src/panels/nc_shell_views.dart',
+  ]) {
+    final ncFile = File(ncPath).readAsStringSync();
+    _expect(
+      !ncFile.contains('_CompactMonthCalendar') && !ncFile.contains('_enMonths'),
+      '$ncPath must use canonical CompactMonthCalendar from calendar_widget.dart',
+    );
+  }
+
+  final pubspec = File('pubspec.yaml').readAsStringSync();
+  _expect(
+    RegExp(r'^version:\s*0\.0\.0\s*$', multiLine: true).hasMatch(pubspec),
+    'plugins/denial_topbar/pubspec.yaml must keep version: 0.0.0',
+  );
+}

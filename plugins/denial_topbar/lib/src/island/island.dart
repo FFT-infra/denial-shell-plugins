@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io' show File, Platform;
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter, lerpDouble;
 
+import 'package:dbus/dbus.dart';
 import 'package:denial_flutter_sdk/input.dart';
 import 'package:denial_flutter_sdk/models.dart';
 import 'package:denial_flutter_sdk/services.dart';
@@ -20,6 +22,7 @@ import 'package:denial_shell_kit/kit_springs.dart';
 import 'package:denial_shell_kit/kit_store.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:denial_shell_kit/launcher_entry_bus.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -38,6 +41,7 @@ import '../panels/popovers.dart' show outputDeviceIcon;
 import 'island_cards.dart';
 import 'island_engine.dart';
 import 'island_lyric_source.dart';
+import 'island_lyrics.dart';
 import 'island_motion.dart';
 import 'island_parts.dart';
 import 'island_shape.dart';
@@ -76,7 +80,7 @@ List<String> _readIslandHomeActions() {
       for (final id in raw)
         if (id is String && valid.contains(id)) id,
     ];
-    if (parsed.isNotEmpty) return parsed;
+    if (parsed.isNotEmpty) return parsed.take(5).toList();
   }
   return defaultIslandHomeActions;
 }
@@ -93,7 +97,9 @@ void ensureIslandHomeActionsLoaded() {
 }
 
 void setIslandHomeActions(List<String> ids) {
-  final next = ids.isEmpty ? defaultIslandHomeActions : List<String>.of(ids);
+  final next = ids.isEmpty
+      ? defaultIslandHomeActions
+      : ids.take(5).toList(growable: false);
   islandHomeActions.value = next;
   kitStore.put('islandHomeActions', next);
 }
@@ -111,7 +117,6 @@ abstract final class _I {
   static const double cover = 20;
   static const double bigCover = 60;
   static const double pad = 18;
-  static const Duration hudHold = Duration(seconds: 2);
   static const Duration chargeHold = Duration(seconds: 3);
   static const Duration lowHold = Duration(seconds: 5);
 
@@ -119,7 +124,6 @@ abstract final class _I {
   static const double leanX = 6.5;
   static const double leanY = 2.8;
   static const Duration trackHold = Duration(seconds: 3);
-  static const Duration statusHold = Duration(milliseconds: 2600);
   static const Duration settle = Duration(seconds: 6);
 
   /// How many reporting applications the progress card lists.
@@ -151,6 +155,7 @@ class Island extends ConsumerStatefulWidget {
     this.onNotifications,
     this.subline,
     this.notch = false,
+    this.toggleSignal,
     super.key,
   });
 
@@ -178,6 +183,9 @@ class Island extends ConsumerStatefulWidget {
   final IslandSubline? subline;
   final bool notch;
 
+  /// Fires when an external action/hotkey asks to expand or collapse the island.
+  final Listenable? toggleSignal;
+
   @override
   ConsumerState<Island> createState() => _IslandState();
 }
@@ -185,6 +193,7 @@ class Island extends ConsumerStatefulWidget {
 class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
   final IslandEngine _engine = IslandEngine();
   final IslandLyricSource _lyrics = IslandLyricSource();
+  final _LocalLyricSubline _localLyrics = _LocalLyricSubline();
   final DateTime _born = DateTime.now();
   late final IslandLevelGate _volumeGate = IslandLevelGate(born: _born);
   late final IslandLevelGate _brightnessGate = IslandLevelGate(born: _born);
@@ -484,11 +493,14 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     kitOpenPanel.addListener(_onPanel);
+    widget.toggleSignal?.addListener(_onToggleSignal);
     islandHomeActions.addListener(_onHomeActions);
     NightLight.enabled.addListener(_onNightLight);
     _timerSeen = islandTimer.finishedAt;
     islandTimer.addListener(_onTimer);
     micWatch.addListener(_onMic);
+    _lyrics.line.addListener(_onCompactLyric);
+    _localLyrics.line.addListener(_onCompactLyric);
     debugCommand.addListener(_debug);
     // The closing card's content is dropped once the outline is home.
     // It can come to rest inside a build (reduced motion settles at once),
@@ -512,8 +524,51 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
   }
 
   @override
+  void didUpdateWidget(covariant Island oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.toggleSignal != oldWidget.toggleSignal) {
+      oldWidget.toggleSignal?.removeListener(_onToggleSignal);
+      widget.toggleSignal?.addListener(_onToggleSignal);
+    }
+    if (widget.settings.islandHoverFade != oldWidget.settings.islandHoverFade) {
+      if (widget.settings.islandHoverFade) {
+        _intent?.cancel();
+        _absorbRelease?.cancel();
+        _absorbRelease = null;
+        if (_hovered && !_engine.expanded) _armDwell();
+      } else {
+        _dwell?.cancel();
+        _dwell = null;
+        _dwelt = false;
+      }
+    }
+    if (!widget.settings.islandCursorAbsorb &&
+        oldWidget.settings.islandCursorAbsorb) {
+      _absorbRelease?.cancel();
+      _absorbRelease = null;
+      _pull = Offset.zero;
+    }
+  }
+
+  void _onToggleSignal() {
+    if (!mounted) return;
+    _setOpen(!_engine.expanded);
+  }
+
+  void _onCompactLyric() {
+    if (!mounted || !widget.settings.islandCompactLyrics || _engine.expanded) {
+      return;
+    }
+    setState(() {});
+  }
+
+  @override
   void dispose() {
+    widget.toggleSignal?.removeListener(_onToggleSignal);
+    _lyrics.line.removeListener(_onCompactLyric);
+    _localLyrics.line.removeListener(_onCompactLyric);
     _lyrics.dispose();
+    _localLyrics.dispose();
     kitOpenPanel.removeListener(_onPanel);
     islandHomeActions.removeListener(_onHomeActions);
     NightLight.enabled.removeListener(_onNightLight);
@@ -738,25 +793,52 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
       _kick(_shape);
       _kick(_feel);
     }
-    _show(IslandKind.hud, 'level', _I.hudHold);
+    _show(IslandKind.hud, 'level', widget.settings.islandHudHold);
   }
 
-  /// Scroll wheel over the collapsed pill adjusts master volume, or display
-  /// brightness while Shift is held. Yields to in-island workspace scrolling
+  DateTime _lastTrackScroll = DateTime(0);
+
+  /// Scroll wheel over the collapsed pill performs [BarSettings.islandScrollAction]
+  /// (`volume`, `brightness`, `track`, or `none`) using [BarSettings.islandScrollStep],
+  /// or adjusts brightness while Shift is held. Yields to in-island workspace scrolling
   /// when the resting pill is displaying workspace dots.
   void _onScroll(PointerScrollEvent event) {
-    if (_engine.expanded || _yields || !widget.settings.activityHud) return;
+    if (_engine.expanded || _yields) return;
+    final settings = widget.settings;
+    final action = settings.islandScrollAction;
+    if (action == BarIslandScrollAction.none) return;
     final dy = event.scrollDelta.dy;
     if (dy.abs() < 0.1) return;
     final shift = HardwareKeyboard.instance.isShiftPressed;
     if (!shift &&
         _engine.kind == IslandKind.home &&
         widget.workspace != null &&
-        widget.settings.workspaceScroll) {
+        settings.workspaceScroll) {
       return;
     }
-    final step = dy < 0 ? 0.05 : -0.05;
-    if (shift) {
+
+    if (!shift && action == BarIslandScrollAction.track) {
+      final now = _now;
+      if (now.difference(_lastTrackScroll) < const Duration(milliseconds: 220)) {
+        return;
+      }
+      _lastTrackScroll = now;
+      final commands = ref.read(_services.mediaCommands);
+      if (dy < 0) {
+        _wentBack = now;
+        unawaited(commands.previous());
+      } else {
+        _wentBack = null;
+        unawaited(commands.next());
+      }
+      return;
+    }
+
+    final stepMagnitude = settings.islandScrollStep;
+    final step = dy < 0 ? stepMagnitude : -stepMagnitude;
+    final useBrightness =
+        shift || action == BarIslandScrollAction.brightness;
+    if (useBrightness) {
       final layout = ref.read(displayLayoutProvider);
       final output = layout?.outputs
           .where((o) => o.monitorId == widget.monitorId)
@@ -769,7 +851,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
       final notifier = ref.read(displayBrightnessProvider.notifier);
       notifier.setLevel(output, next);
       notifier.commitLevel(output, next);
-      _hud(BarIcons.sunMaxFill, next);
+      if (settings.activityHud) _hud(BarIcons.sunMaxFill, next);
     } else {
       if (!ref.read(_services.volumeAvailable)) return;
       final cur = ref.read(_services.volume);
@@ -777,12 +859,14 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
       _services.beginVolumeInteraction();
       _services.setVolume(next);
       _services.commitVolume(next);
-      _hud(
-        next <= 0.001
-            ? BarIcons.speakerSlashFill
-            : (next < 0.5 ? BarIcons.speaker1Fill : BarIcons.speaker3Fill),
-        next,
-      );
+      if (settings.activityHud) {
+        _hud(
+          next <= 0.001
+              ? BarIcons.speakerSlashFill
+              : (next < 0.5 ? BarIcons.speaker1Fill : BarIcons.speaker3Fill),
+          next,
+        );
+      }
     }
   }
 
@@ -792,7 +876,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     String label, {
     String detail = '',
     Color? tint,
-    Duration hold = _I.statusHold,
+    Duration? hold,
   }) {
     // Sources report their first state as a change while the shell starts.
     if (_now.difference(_born) < _I.settle) return;
@@ -801,7 +885,11 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     _statusTint = tint;
     _statusLabel = label;
     _statusDetail = detail;
-    _show(IslandKind.status, '$label $detail', hold);
+    _show(
+      IslandKind.status,
+      '$label $detail',
+      hold ?? widget.settings.islandStatusHold,
+    );
   }
 
   /// Turns to the next activity or page, or the previous one.
@@ -980,14 +1068,41 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     return width;
   }
 
-  double _compactWidth(IslandKind kind, String label) => switch (kind) {
+  static final String _notchHost = () {
+    final user = Platform.environment['USER'] ?? 'user';
+    final host = Platform.localHostname;
+    return host.isEmpty ? user : '$user@$host';
+  }();
+
+  String get _notchText {
+    final custom = widget.settings.islandNotchLabel?.trim();
+    return custom != null && custom.isNotEmpty ? custom : _notchHost;
+  }
+
+  double _compactWidth(
+    IslandKind kind,
+    String label, {
+    String compactLyric = '',
+  }) => switch (kind) {
     IslandKind.home =>
-      widget.workspace == null
-          ? _rest
-          : math.max(_rest, widget.workspaceWidth + 24),
+      widget.workspace != null
+          ? math.max(_rest, widget.workspaceWidth + 24)
+          : widget.notch
+          ? math.max(
+              _rest,
+              (_measure(_notchText, BarType.islandLabel) + 36).clamp(
+                112.0,
+                210.0,
+              ),
+            )
+          : _rest,
     // An activity never makes the pill narrower than it rests: on a long
     // pill it shows at the two ends, as beside a camera housing.
-    IslandKind.media => math.max(_rest, _I.media),
+    IslandKind.media => compactLyric.isEmpty
+        ? math.max(_rest, _I.media)
+        : (_measure(compactLyric, BarType.islandLabel.copyWith(fontSize: 11.5)) +
+                  78)
+              .clamp(math.max(_rest, _I.media), _I.textMax + 40),
     IslandKind.hud => math.max(_rest, _I.hud),
     IslandKind.charging => math.max(_rest, _I.charging),
     IslandKind.timer || IslandKind.recording => math.max(
@@ -1018,6 +1133,10 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
 
   void _enter(PointerEnterEvent event) {
     _leave?.cancel();
+    _absorbRelease?.cancel();
+    _absorbRelease = null;
+    _cursor?.cancel();
+    _cursor = null;
     // Coming back into a region the island had given up is not a new visit.
     if (_hovered) return;
     _hovered = true;
@@ -1047,9 +1166,14 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
         _engine.tap == IslandTap.open &&
         _engine.opens != IslandKind.home) {
       _intent?.cancel();
-      _intent = Timer(BarTokens.islandHoverIntent, () {
-        if (mounted && _hovered) _setOpen(true, pinned: false);
-      });
+      final delay = settings.islandHoverIntent;
+      if (delay <= Duration.zero) {
+        _setOpen(true, pinned: false);
+      } else {
+        _intent = Timer(delay, () {
+          if (mounted && _hovered) _setOpen(true, pinned: false);
+        });
+      }
     }
     _sync();
   }
@@ -1063,11 +1187,15 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     if (_yields && _within(event.position)) return;
     // Cursor absorption: require a tiny extra bit of travel (~5 px) beyond
     // the pill edge before releasing the absorbed state — without mutating
-    // hit-region Padding or shifting layout.
+    // hit-region Padding or shifting layout. Keep pointer release immediate
+    // whenever hover-fade or a fade wait is active so an invisible cursor is
+    // never trapped.
     final absorb =
         !_engine.expanded &&
         !_yields &&
+        !_pressed &&
         !widget.settings.islandHoverFade &&
+        _dwell == null &&
         widget.settings.islandCursorAbsorb;
     if (absorb && _within(event.position, slack: 5.5)) {
       _cursor ??= ref.read(denialBridgeProvider).cursorPositions.listen((at) {
@@ -1102,13 +1230,14 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     _dwelt = false;
     _news = false;
     _dwell?.cancel();
+    _dwell = null;
     _intent?.cancel();
     _cursor?.cancel();
     _cursor = null;
     _engine.release(_now);
     if (_engine.expanded && !_engine.pinned) {
       _leave?.cancel();
-      _leave = Timer(BarTokens.islandLeaveGrace, () {
+      _leave = Timer(widget.settings.islandLeaveGrace, () {
         if (mounted && !_hovered) _setOpen(false);
       });
     }
@@ -1296,11 +1425,19 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     final settings = widget.settings;
     final style = KitStyle.of(context);
     final feel = IslandFeel.of(style);
-    _skin = IslandSkin.of(context);
+    _skin = IslandSkin.of(context, notch: widget.notch);
     final playback = ref.watch(_services.media).value;
-    // Lyrics are looked for only while the playback card can show them.
+    // Lyrics are looked for only while the playback card can show them and
+    // lyrics are enabled; online lookup only runs when allowed.
+    final wantLyrics =
+        settings.activityMedia &&
+        widget.subline == null &&
+        settings.islandLyricsEnabled;
     _lyrics.follow(
-      settings.activityMedia && widget.subline == null ? playback : null,
+      wantLyrics && settings.islandOnlineLyrics ? playback : null,
+    );
+    _localLyrics.follow(
+      wantLyrics && !settings.islandOnlineLyrics ? playback : null,
     );
     final recording = ref.watch(
       screenRecordingProvider.select((state) => state.recording),
@@ -1338,7 +1475,18 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     final battery = ref.watch(_services.battery);
     final kind = _engine.kind;
     final h = widget.height;
+    final activeLyricSource = settings.islandOnlineLyrics
+        ? _lyrics
+        : _localLyrics;
+    final compactLyric =
+        (settings.islandCompactLyrics &&
+            settings.islandLyricsEnabled &&
+            playing)
+        ? (widget.subline?.line.value ?? activeLyricSource.line.value ?? '')
+              .trim()
+        : '';
     final label = switch (kind) {
+      IslandKind.media => compactLyric,
       IslandKind.track => playback?.title ?? '',
       IslandKind.notice => (note?.summary ?? '').replaceAll('\n', ' '),
       IslandKind.status => _statusLabel,
@@ -1348,7 +1496,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
       ),
       _ => '',
     };
-    final compact = _compactWidth(kind, label);
+    final compact = _compactWidth(kind, label, compactLyric: compactLyric);
     final beside = settings.islandSplit
         ? _engine.bubbles
         : const <IslandKind>[];
@@ -1370,6 +1518,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     // moves sideways, a passing item rises over what it interrupts and sinks
     // away again, a new track follows the transport button that asked for it.
     final faceKey = switch (kind) {
+      IslandKind.media when compactLyric.isNotEmpty => 'media/lyrics',
       IslandKind.track => 'track/$label',
       _ => '${kind.name}/${_engine.transient?.id ?? ''}',
     };
@@ -1475,10 +1624,13 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
         // mimic swallowing the pointer mass.
         final charge = _charge.value.clamp(-0.2, 1.2) * (1 - _content.value);
         final tc = islandOpenShare(_h.value, h, cardSize.height);
+        final waitingFade =
+            settings.islandHoverFade && (_dwell?.isActive ?? false);
         final absorbActive =
             !expanded &&
             !yields &&
             !settings.islandHoverFade &&
+            !waitingFade &&
             settings.islandCursorAbsorb;
         final hover = _hoverFeel.value * (1 - tc);
         final absorbElongation = absorbActive
@@ -1599,13 +1751,17 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
           ),
         );
 
-        // Hide the OS cursor inside the resting pill only when it isn't
-        // showing interactive workspace dots (so dot selection is never blind).
-        // Keep hit-region geometry constant across hover transitions (no
-        // dynamic Padding relayout or bubble-gap overlap).
+        // Hide the OS cursor inside the resting pill only while actively
+        // hovering it with cursor absorption enabled, never during hover-fade
+        // dwell waits, pending exit release, or over interactive workspace dots.
         final overWorkspaces =
             _engine.kind == IslandKind.home && widget.workspace != null;
-        final hideCursor = absorbActive && !overWorkspaces;
+        final hideCursor =
+            absorbActive &&
+            _hovered &&
+            !_pressed &&
+            _absorbRelease == null &&
+            !overWorkspaces;
         final body = ShellInputRegion(
           debugLabel: 'denial_topbar.island',
           // Faded, the island gives its place up: the window underneath
@@ -1767,21 +1923,24 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
         // All of it turns about the middle of the pill's own row.
         final lean = Offset(_pullX.value, _pullY.value) * (1 - tc);
         final hudBump = _hudEdge.value * (1 - tc);
-        return Transform.translate(
-          offset: Offset(
-            lean.dx * _I.leanX + hudBump * 5.0,
-            lean.dy * _I.leanY,
-          ),
-          child: Transform(
-            alignment: Alignment(0, h / height - 1),
-            transform: Matrix4.diagonal3Values(
-              1 + 0.05 * hover - 0.03 * press + _pop.value + hudBump.abs() * 0.035,
-              1 + 0.09 * hover - 0.09 * press + _pop.value - hudBump.abs() * 0.025,
-              1,
+        return IslandSkinScope(
+          skin: _skin,
+          child: Transform.translate(
+            offset: Offset(
+              lean.dx * _I.leanX + hudBump * 5.0,
+              lean.dy * _I.leanY,
             ),
-            child: veil <= 0.001
-                ? island
-                : Opacity(opacity: 1 - veil, child: island),
+            child: Transform(
+              alignment: Alignment(0, h / height - 1),
+              transform: Matrix4.diagonal3Values(
+                1 + 0.05 * hover - 0.03 * press + _pop.value + hudBump.abs() * 0.035,
+                1 + 0.09 * hover - 0.09 * press + _pop.value - hudBump.abs() * 0.025,
+                1,
+              ),
+              child: veil <= 0.001
+                  ? island
+                  : Opacity(opacity: 1 - veil, child: island),
+            ),
           ),
         );
       },
@@ -1886,16 +2045,55 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     const gap = SizedBox(width: _I.cover + 8);
     switch (kind) {
       case null || IslandKind.home:
-        return widget.workspace == null
-            ? const SizedBox.expand()
-            : Center(child: widget.workspace);
+        if (widget.workspace != null) {
+          return Center(child: widget.workspace);
+        }
+        if (widget.notch) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Text(
+                _notchText,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: BarType.islandLabel.copyWith(
+                  fontSize: 11.5,
+                  color: _skin.ink,
+                ),
+              ),
+            ),
+          );
+        }
+        return const SizedBox.expand();
       case IslandKind.media:
         return Padding(
           padding: EdgeInsets.symmetric(horizontal: edge),
           child: Row(
             children: <Widget>[
               gap,
-              const Spacer(),
+              if (label.isNotEmpty)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: IslandSwap(
+                      from: const Offset(0, 1),
+                      distance: 6,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        label,
+                        key: ValueKey<String>(label),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: BarType.islandLabel.copyWith(
+                          fontSize: 11.5,
+                          color: _skin.ink,
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              else
+                const Spacer(),
               IslandEqualizer(
                 playing: playback?.playing ?? false,
                 colour: _skin.tone(_skin.ink),
@@ -2017,44 +2215,37 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
             color: _skin.ink,
           ),
         );
-        final Widget animatedGlyph;
-        if (isMute) {
-          animatedGlyph = TweenAnimationBuilder<double>(
-            key: ValueKey<String>('mute-$_hudStep'),
-            tween: Tween<double>(begin: 0, end: 1),
-            duration: KitMotion.duration(
-              context,
-              const Duration(milliseconds: 300),
-            ),
-            builder: (context, t, child) => Transform.translate(
-              offset: Offset(math.sin(t * math.pi * 4) * (1 - t) * 4.5, 0),
-              child: child,
-            ),
-            child: baseGlyph,
-          );
-        } else if (isSun) {
-          animatedGlyph = Sprung(
-            target: _hudLevel,
-            tuning: IslandFeel.of(KitStyle.of(context)).level,
-            builder: (context, v, child) => Transform.rotate(
-              angle: v * math.pi * 0.75,
-              child: Transform.scale(
-                scale: 0.86 + v.clamp(0.0, 1.0) * 0.24,
-                child: child,
+        // Keep one stable widget subtree across mute/volume/brightness ticks so
+        // IslandSwap morphs cleanly instead of unmounting on mute transitions.
+        final Widget animatedGlyph = TweenAnimationBuilder<double>(
+          key: isMute
+              ? ValueKey<String>('mute-$_hudStep')
+              : const ValueKey<String>('hud-steady'),
+          tween: Tween<double>(begin: 0, end: 1),
+          duration: isMute
+              ? KitMotion.duration(
+                  context,
+                  const Duration(milliseconds: 300),
+                )
+              : Duration.zero,
+          builder: (context, t, child) {
+            final shakeX = isMute
+                ? math.sin(t * math.pi * 4) * (1 - t) * 4.5
+                : 0.0;
+            final angle = isSun ? _hudLevel * math.pi * 0.75 : 0.0;
+            final scale = isSun
+                ? 0.86 + _hudLevel.clamp(0.0, 1.0) * 0.24
+                : 1.0;
+            return Transform.translate(
+              offset: Offset(shakeX, 0),
+              child: Transform.rotate(
+                angle: angle,
+                child: Transform.scale(scale: scale, child: child),
               ),
-            ),
-            child: baseGlyph,
-          );
-        } else {
-          // Keep IslandSwap identity stable across volume ticks so crossing
-          // mute/low/high thresholds morphs smoothly instead of unmounting.
-          animatedGlyph = Sprung(
-            target: _hudLevel,
-            tuning: IslandFeel.of(KitStyle.of(context)).level,
-            builder: (context, _, child) => child!,
-            child: baseGlyph,
-          );
-        }
+            );
+          },
+          child: baseGlyph,
+        );
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 13),
           child: Row(
@@ -2469,6 +2660,9 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
             .where((d) => d.available || d.active)
             .toList();
         final output = availableOutputs.where((d) => d.active).firstOrNull;
+        final IslandSubline lyricSource = widget.settings.islandOnlineLyrics
+            ? _lyrics
+            : _localLyrics;
         return IslandMediaCard(
           playback: playback,
           onPrevious: () {
@@ -2481,7 +2675,8 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
             commands.next();
           },
           turn: _trackTurn,
-          subline: (widget.subline ?? _lyrics).line,
+          subline: widget.subline?.line ??
+              (widget.settings.islandLyricsEnabled ? lyricSource.line : null),
           output: output == null
               ? ''
               : (output.description.isEmpty
@@ -2545,4 +2740,109 @@ class _CursorSheenPainter extends CustomPainter {
   @override
   bool shouldRepaint(_CursorSheenPainter old) =>
       old.center != center || old.color != color;
+}
+
+/// Offline-only lyric reader (MPRIS `xesam:asText` + sibling `.lrc`) used when
+/// `islandLyricsEnabled` is true and `islandOnlineLyrics` is disabled.
+class _LocalLyricSubline implements IslandSubline {
+  static const int _largest = 512 * 1024;
+
+  late final ValueNotifier<String?> _line = ValueNotifier<String?>(null)
+    ..addListener(_syncTick);
+  DBusClient? _client;
+  Timer? _tick;
+  MprisPlaybackState? _playback;
+  List<LyricLine> _lines = const <LyricLine>[];
+  String _track = '';
+  int _asked = 0;
+
+  @override
+  ValueListenable<String?> get line => _line;
+
+  void follow(MprisPlaybackState? playback) {
+    _playback = playback;
+    final track = playback == null || !playback.available
+        ? ''
+        : '${playback.serviceName}\n${playback.title}\n${playback.album}\n'
+              '${playback.length.inMilliseconds}';
+    if (track != _track) {
+      _track = track;
+      _lines = const <LyricLine>[];
+      final asked = ++_asked;
+      scheduleMicrotask(() {
+        if (asked != _asked) return;
+        _line.value = null;
+        if (track.isNotEmpty) unawaited(_load(playback!, asked));
+      });
+    }
+    _syncTick();
+  }
+
+  void _syncTick() {
+    final runs = _lines.isNotEmpty && (_playback?.playing ?? false);
+    if (runs && _tick == null) {
+      final asked = _asked;
+      scheduleMicrotask(() {
+        if (asked == _asked) _show();
+      });
+      _tick = Timer.periodic(const Duration(milliseconds: 250), (_) => _show());
+    } else if (!runs) {
+      _tick?.cancel();
+      _tick = null;
+    }
+  }
+
+  void _show() {
+    final playback = _playback;
+    _line.value = playback == null || _lines.isEmpty
+        ? null
+        : lyricAt(_lines, playback.positionAt(DateTime.now()));
+  }
+
+  Future<void> _load(MprisPlaybackState playback, int asked) async {
+    var lines = const <LyricLine>[];
+    try {
+      final client = _client ??= DBusClient.session();
+      final found = await DBusRemoteObject(
+        client,
+        name: playback.serviceName,
+        path: DBusObjectPath('/org/mpris/MediaPlayer2'),
+      )
+          .getProperty('org.mpris.MediaPlayer2.Player', 'Metadata')
+          .timeout(const Duration(seconds: 3));
+      String text(String name) {
+        if (found is! DBusDict) return '';
+        var value = found.children[DBusString(name)];
+        while (value is DBusVariant) {
+          value = value.value;
+        }
+        return value is DBusString ? value.value : '';
+      }
+
+      lines = parseLrc(text('xesam:asText'));
+      final path = lines.isEmpty ? lrcBeside(text('xesam:url')) : null;
+      if (path != null) {
+        final file = File(path);
+        if (await file.exists() && await file.length() <= _largest) {
+          lines = parseLrc(await file.readAsString());
+        }
+      }
+    } on Object {
+      // Ignore player D-Bus / file read errors in offline lyric mode.
+    }
+    if (asked != _asked) return;
+    _lines = lines;
+    _syncTick();
+    if (_lines.isNotEmpty) _show();
+  }
+
+  void dispose() {
+    _asked++;
+    _tick?.cancel();
+    _tick = null;
+    unawaited(_client?.close());
+    _client = null;
+    _line.removeListener(_syncTick);
+    _line.dispose();
+  }
 }

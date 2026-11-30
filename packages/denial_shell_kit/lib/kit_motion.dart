@@ -1,3 +1,5 @@
+import 'package:denial_flutter_sdk/shell_theme.dart'
+    show ShellTheme, liquidMotionReducedOf;
 import 'package:flutter/widgets.dart';
 
 import 'kit_motion_pace.dart';
@@ -109,16 +111,33 @@ abstract final class KitMotion {
   /// One cycle of the equaliser.
   static const Duration wave = Duration(milliseconds: 2400);
 
-  /// The one read of the system's reduced-motion flag in the shell. The
-  /// platform value is the fallback for a context with no [MediaQuery], such
-  /// as a state before its first build.
-  static bool reduced(BuildContext context) =>
-      MediaQuery.maybeDisableAnimationsOf(context) ??
-      WidgetsBinding
-          .instance
-          .platformDispatcher
-          .accessibilityFeatures
-          .disableAnimations;
+  /// Cached value of the host's `ShellThemeData.liquidAnimations` flag for
+  /// context-free callers ([now], [timedNow], spring tickers).
+  static bool _hostLiquidAnimations = true;
+
+  /// Updates the cached host liquid-animation flag (called automatically by
+  /// [reduced] whenever a [BuildContext] is read).
+  static void syncLiquidAnimations(bool enabled) {
+    _hostLiquidAnimations = enabled;
+  }
+
+  /// The one read of the system's reduced-motion and liquid-animation flags in
+  /// the shell (Denial 0.6.11+ [liquidMotionReducedOf]). The platform value is
+  /// the fallback for a context with no [MediaQuery], such as a state before
+  /// its first build.
+  static bool reduced(BuildContext context) {
+    final theme = ShellTheme.of(context);
+    _hostLiquidAnimations = theme.liquidAnimations;
+    if (MediaQuery.maybeOf(context) != null) {
+      return liquidMotionReducedOf(context);
+    }
+    return WidgetsBinding
+            .instance
+            .platformDispatcher
+            .accessibilityFeatures
+            .disableAnimations ||
+        !theme.liquidAnimations;
+  }
 
   /// The speed multiplier in force, without the context needed to read the
   /// reduced-motion flag.
@@ -133,11 +152,13 @@ abstract final class KitMotion {
   /// initState, or the spring ticker, which runs outside any build.
   static KitMotionPace get now => KitMotionPace(
     speed: kitSpeed.value,
-    reduced: WidgetsBinding
-        .instance
-        .platformDispatcher
-        .accessibilityFeatures
-        .disableAnimations,
+    reduced:
+        WidgetsBinding
+            .instance
+            .platformDispatcher
+            .accessibilityFeatures
+            .disableAnimations ||
+        !_hostLiquidAnimations,
   );
 
   /// The pace of a transition that plays once: the user's speed times the
@@ -158,15 +179,17 @@ abstract final class KitMotion {
   );
 
   /// The curve of something settling into place: a hair past and home where
-  /// the look is liquid, straight in everywhere else.
+  /// the look is liquid and liquid animations are enabled, straight in
+  /// everywhere else.
   static Curve settleCurve(BuildContext context) =>
-      KitStyle.of(context).liquid ? spring : outCubic;
+      KitStyle.of(context).liquid && !reduced(context) ? spring : outCubic;
 
   /// The curve of something growing: a little past its size where the look
-  /// is liquid, straight to it everywhere else. Only for the way in or the
-  /// release; a press and a way out take [outCubic] or [inCubic].
+  /// is liquid and liquid animations are enabled, straight to it everywhere
+  /// else. Only for the way in or the release; a press and a way out take
+  /// [outCubic] or [inCubic].
   static Curve growCurve(BuildContext context) =>
-      KitStyle.of(context).liquid ? outBack : outCubic;
+      KitStyle.of(context).liquid && !reduced(context) ? outBack : outCubic;
 
   /// [nominal] with the user's speed and the look's pace applied; zero under
   /// reduced motion.

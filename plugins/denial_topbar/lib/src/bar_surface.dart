@@ -1,20 +1,22 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show PointerDeviceKind;
 
 import 'package:denial_flutter_sdk/input.dart';
 import 'package:denial_flutter_sdk/localization.dart';
 import 'package:denial_flutter_sdk/models.dart';
 import 'package:denial_flutter_sdk/services.dart';
+import 'package:denial_flutter_sdk/settings.dart';
 import 'package:denial_flutter_sdk/shell.dart' show ShellOverlayHost;
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/surfaces.dart';
 import 'package:denial_flutter_sdk/system_services.dart' show WifiNetwork;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_flutter_sdk/wallpaper.dart';
+import 'package:denial_shell_kit/kit_custom_modules.dart';
 import 'package:denial_shell_kit/kit_dock_link.dart';
 import 'package:denial_shell_kit/kit_host.dart';
 import 'package:denial_shell_kit/kit_look_motion.dart';
+import 'package:denial_shell_kit/kit_module_runtime.dart';
 import 'package:denial_shell_kit/kit_springs.dart' show Sprung;
 import 'package:denial_shell_kit/kit_style.dart'
     show
@@ -26,14 +28,17 @@ import 'package:denial_shell_kit/kit_style.dart'
         kitShellScale,
         kitStyle,
         resolveKitScale,
+        kitSystemIsDark,
         setKitSystemDarkMode;
 import 'package:denial_shell_kit/shell_preset.dart';
 import 'package:denial_shell_kit/kit_part.dart';
 import 'package:denial_shell_kit/kit_requests.dart';
 import 'package:denial_shell_kit/kit_settings.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'active_window.dart';
 import 'app_menu.dart';
 import 'app_menus.dart';
 import 'bar_button.dart';
@@ -50,7 +55,10 @@ import 'bar_settings.dart';
 import 'bar_status.dart';
 import 'bar_tokens.dart';
 import 'bar_type.dart';
+import 'caffeine.dart';
 import 'clock_label.dart';
+import 'mod_atoms.dart';
+import 'night_light.dart';
 import 'tray_names.dart';
 import 'island/island.dart';
 import 'island/island_motion.dart';
@@ -59,12 +67,19 @@ import 'island/island_skin.dart';
 import 'l10n.dart';
 import 'panels/about_dialog.dart';
 import 'panels/bar_settings_panel.dart';
+import 'panels/command_palette.dart';
 import 'panels/control_center.dart';
+import 'panels/custom_bar_module.dart';
 import 'panels/dialogs.dart';
 import 'panels/notification_center.dart';
 import 'panels/popovers.dart';
+import 'panels/tile_grid.dart';
+import 'panels/widget_gallery.dart';
 import 'panels/wifi_join_dialog.dart';
+import 'screen_tools.dart';
 import 'system_menu.dart';
+import 'system_telemetry.dart';
+import 'workspace_overview.dart';
 import 'workspaces.dart';
 
 part 'bar_actions.dart';
@@ -75,8 +90,8 @@ const double barShadowExtent = BarTokens.shadowExtent;
 
 /// The macOS 27 menu bar.
 ///
-/// Ports NextKDE `KitWindow.qml`'s composition — system menu, app menu, status
-/// cluster, clock — with revo-shell's Dynamic Island in the centre. The strip
+/// Top bar composition — system menu, app menu, status cluster, clock —
+/// with a centered Dynamic Island slot. The strip
 /// itself keeps macOS's own treatment: no plate by default, type drawn
 /// straight on the wallpaper with the ink chosen against it.
 class TopBarSurface extends ConsumerStatefulWidget {
@@ -111,22 +126,20 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     kitOpenPanel.addListener(_panelChanged);
     registerBarParts(outside: _hostedBarPart);
     registerBarSettingsPages(widget.services);
+    registerTopbarModAtoms(_services);
+    syncKitDeclarativeModules();
+    registerKitModShellActionHandler(_handleModShellAction);
+    _modTelemetryTimer = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => _pushModTelemetry(),
+    );
     // Another plugin asks for the about box by name; it opens on the output
     // the request names, or on every bar's when it names none.
     _requests = KitRequests.stream.listen((request) {
       if (!mounted) return;
       final monitor = request.monitorId;
       if (monitor != null && monitor != widget.monitorId) return;
-      switch (request.name) {
-        case KitRequests.about:
-          _openAbout();
-        case KitRequests.controlCentre:
-          if (KitRequests.take(request)) _status?.onControlCenter();
-        case KitRequests.notificationCentre:
-          if (KitRequests.take(request)) _clockTap?.call();
-        case KitRequests.settings:
-          if (KitRequests.take(request)) _openBarSettings();
-      }
+      _handleRequest(request);
     });
     startDebugRemote();
     debugCommand.addListener(_debug);
@@ -139,6 +152,13 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     if (kitDockAwaited.value) {
       Timer(const Duration(seconds: 3), () => kitDockAwaited.value = false);
     }
+    scheduleMicrotask(() {
+      if (!mounted) return;
+      final initial = ref.read(barSettingsProvider).value;
+      if (initial != null) {
+        syncCustomBarParts(initial.customBarModules);
+      }
+    });
     _syncReservation();
   }
 
@@ -167,6 +187,8 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
   StreamSubscription<KitRequest>? _requests;
 
   final ValueNotifier<double> _islandReserved = ValueNotifier<double>(58);
+  final ValueNotifier<int> _islandToggleSignal = ValueNotifier<int>(0);
+  BarAutoHideMode _lastAutoHideMode = BarAutoHideMode.always;
 
   bool _hidden = false;
 
@@ -177,48 +199,472 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
   bool _overSensor = false;
   Timer? _hideTimer;
   Timer? _revealTimer;
+  Timer? _modTelemetryTimer;
+
+  Future<void> _handleModShellAction(String actionId, String arg) async {
+    if (!mounted) return;
+    switch (actionId) {
+      case 'toggleDnd':
+        ref.read(desktopNotificationsProvider.notifier).toggleDoNotDisturb();
+      case 'toggleWifi':
+        final on =
+            ref.read(networkConnectivityProvider).snapshot.wirelessEnabled;
+        unawaited(
+          ref.read(networkConnectivityProvider.notifier).setWirelessEnabled(!on),
+        );
+      case 'toggleBluetooth':
+        ref.read(bluetoothProvider.notifier).togglePower();
+      case 'toggleCaffeine':
+        unawaited(ref.read(caffeineProvider.notifier).toggle());
+      case 'toggleDarkMode':
+        final dark = kitSystemIsDark(ref.read(shellSettingsProvider));
+        setKitSystemDarkMode(ref, !dark);
+      case 'toggleNightLight':
+        unawaited(NightLight.toggle());
+      case 'adjustVolume':
+        if (!ref.read(_services.volumeAvailable)) return;
+        final deltaPct = double.tryParse(arg.trim()) ?? 5;
+        final next = (ref.read(_services.volume) + deltaPct / 100.0)
+            .clamp(0.0, 1.0)
+            .toDouble();
+        _services.beginVolumeInteraction();
+        _services.setVolume(next);
+        _services.commitVolume(next);
+      case 'setVolume':
+        if (!ref.read(_services.volumeAvailable)) return;
+        final pct = double.tryParse(arg.trim()) ?? 50;
+        final next = (pct > 1.0 ? pct / 100.0 : pct).clamp(0.0, 1.0).toDouble();
+        _services.beginVolumeInteraction();
+        _services.setVolume(next);
+        _services.commitVolume(next);
+      case 'adjustBrightness':
+        final output =
+            ref.read(displayLayoutProvider)?.mainOutput ?? _environment.output;
+        final current =
+            ref.read(displayBrightnessProvider).levels[output.monitorId] ?? 1.0;
+        final deltaPct = double.tryParse(arg.trim()) ?? 5;
+        final next = (current + deltaPct / 100.0).clamp(0.05, 1.0).toDouble();
+        final ctrl = ref.read(displayBrightnessProvider.notifier);
+        ctrl.setLevel(output, next);
+        ctrl.commitLevel(output, next);
+      case 'setBrightness':
+        final output =
+            ref.read(displayLayoutProvider)?.mainOutput ?? _environment.output;
+        final pct = double.tryParse(arg.trim()) ?? 70;
+        final next = (pct > 1.0 ? pct / 100.0 : pct).clamp(0.05, 1.0).toDouble();
+        final ctrl = ref.read(displayBrightnessProvider.notifier);
+        ctrl.setLevel(output, next);
+        ctrl.commitLevel(output, next);
+      case 'switchWorkspace':
+        final trimmed = arg.trim().toLowerCase();
+        if (trimmed == 'prev' || trimmed == '-1') {
+          _stepWorkspace(-1);
+        } else {
+          final targetId = int.tryParse(trimmed);
+          if (targetId != null && targetId > 0) {
+            _services.switchWorkspace(
+              monitorId: widget.monitorId,
+              workspaceId: targetId,
+            );
+          } else {
+            _stepWorkspace(1);
+          }
+        }
+      case 'mediaPlayPause':
+        ref.read(_services.mediaCommands).playPause();
+      case 'mediaNext':
+        ref.read(_services.mediaCommands).next();
+      case 'mediaPrevious':
+        ref.read(_services.mediaCommands).previous();
+      case 'screenshotRegion':
+        await ScreenTools.captureRegion();
+      case 'screenshotFull':
+        await ScreenTools.captureFull();
+      case 'pickColor':
+        await ScreenTools.pickColor();
+      case 'toggleControlCenter':
+        _status?.onControlCenter();
+      case 'toggleNotificationCenter':
+        _clockTap?.call();
+      case 'openSettings':
+        _openBarSettings(pageId: arg.isNotEmpty ? arg : null);
+    }
+  }
+
+  void _pushModTelemetry() {
+    if (!mounted || !kitModTelemetry.hasSubscribers) return;
+    final battery = ref.read(_services.battery);
+    final sys = ref.read(systemTelemetryProvider);
+    final volume = ref.read(_services.volume);
+    final bright = ref.read(displayBrightnessProvider).levels[widget.monitorId];
+    final wifi = ref.read(_services.connectedWifi);
+    final bt = ref.read(bluetoothProvider);
+    final notif = ref.read(desktopNotificationsProvider);
+    final ws = ref.read(_services.workspace(widget.monitorId));
+    final media = ref.read(_services.media).value;
+
+    final btConnected = <String>[
+      for (final d in bt.devices)
+        if (d.connected) d.name,
+    ];
+    final mediaLen = media?.length.inMilliseconds ?? 0;
+    final mediaPos = media?.positionAt(DateTime.now()).inMilliseconds ?? 0;
+    final mediaPct = mediaLen > 0
+        ? ((mediaPos / mediaLen) * 100).round().clamp(0, 100)
+        : 0;
+    final rxKib = sys.totalRxBytesPerSec / 1024;
+    final netRxLabel = rxKib >= 1024
+        ? '${(rxKib / 1024).toStringAsFixed(1)} MB/s'
+        : '${rxKib.round()} KB/s';
+
+    kitModTelemetry.updateAll(<String, Map<String, Object?>>{
+      'battery': <String, Object?>{
+        'percent': battery.capacity ?? 100,
+        'status': battery.charging ? 'Charging' : 'On Battery',
+      },
+      'system': <String, Object?>{
+        'cpu': ((sys.cpuUsage ?? 0) * 100).round().clamp(0, 100),
+        'ram': (sys.memory.ramUsageRatio * 100).round().clamp(0, 100),
+        'temp': (sys.temperatureC ?? 0).round(),
+        'netRx': netRxLabel,
+        'cpuHistory': <double>[
+          for (final sample in sys.cpuHistory) (sample * 100).clamp(0.0, 100.0),
+        ],
+      },
+      'audio': <String, Object?>{
+        'volume': (volume * 100).round().clamp(0, 100),
+      },
+      'display': <String, Object?>{
+        'brightness': ((bright ?? 1.0) * 100).round().clamp(0, 100),
+      },
+      'wifi': <String, Object?>{'ssid': wifi?.ssid ?? 'Offline'},
+      'bluetooth': <String, Object?>{
+        'summary': !bt.available
+            ? 'Unavailable'
+            : !bt.powered
+            ? 'Off'
+            : (btConnected.isEmpty ? 'On' : btConnected.join(', ')),
+      },
+      'notifications': <String, Object?>{
+        'unread': notif.unreadCount,
+        'dnd': notif.doNotDisturb,
+      },
+      'workspaces': <String, Object?>{'active': ws.active},
+      'media': <String, Object?>{
+        'title': media?.title ?? '',
+        'artist': media?.artistLabel ?? '',
+        'progress': mediaPct,
+        'playing': media?.playing ?? false,
+      },
+    });
+  }
+
+  void _handleRequest(KitRequest request) {
+    switch (request.name) {
+      case KitRequests.about:
+        _openAbout();
+      case KitRequests.controlCentre:
+        if (KitRequests.take(request)) _status?.onControlCenter();
+      case KitRequests.notificationCentre:
+        if (KitRequests.take(request)) _clockTap?.call();
+      case KitRequests.settings:
+        if (KitRequests.take(request)) _openBarSettings();
+      case BarRequests.workspaceOverview:
+        if (KitRequests.take(request)) {
+          if (kitOpenPanel.value == OverviewTuning.panelId) {
+            closeKitPanel();
+          } else {
+            final anchor = _workspacesKey.currentContext != null
+                ? _workspacesKey
+                : (_systemKey.currentContext != null ? _systemKey : _clockKey);
+            showWorkspaceOverview(
+              ref: ref,
+              context: context,
+              anchor: anchor,
+              services: _services,
+              monitorId: widget.monitorId,
+              side: _side,
+              barHeight: _bodyHeight,
+            );
+          }
+        }
+      case BarRequests.nextWorkspace:
+        if (KitRequests.take(request)) _stepWorkspace(1);
+      case BarRequests.prevWorkspace:
+        if (KitRequests.take(request)) _stepWorkspace(-1);
+      case BarRequests.toggleIsland:
+        if (KitRequests.take(request)) _islandToggleSignal.value++;
+      case BarRequests.clipboard:
+        if (KitRequests.take(request)) {
+          if (_clipboardKey.currentContext != null) {
+            final settings =
+                ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+            showClipboardPopover(
+              ref: ref,
+              anchor: _clipboardKey,
+              side: _side,
+              barHeight: _bodyHeight,
+              maxItems: settings.clipboardLimit,
+            );
+          } else {
+            _status?.onClipboard();
+          }
+        }
+      case BarRequests.caffeine:
+        if (KitRequests.take(request)) {
+          unawaited(ref.read(caffeineProvider.notifier).toggle());
+        }
+      case BarRequests.dnd:
+        if (KitRequests.take(request)) {
+          ref.read(desktopNotificationsProvider.notifier).toggleDoNotDisturb();
+        }
+      case BarRequests.toggleBarAutoHide:
+        if (KitRequests.take(request)) {
+          final current =
+              ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+          final nextMode = current.barAutoHideMode == BarAutoHideMode.never
+              ? _lastAutoHideMode
+              : BarAutoHideMode.never;
+          if (current.barAutoHideMode != BarAutoHideMode.never) {
+            _lastAutoHideMode = current.barAutoHideMode;
+          }
+          unawaited(
+            ref
+                .read(barSettingsProvider.notifier)
+                .save((s) => s.copyWith(barAutoHideMode: nextMode)),
+          );
+        }
+      case BarRequests.toggleTrayFold:
+        if (KitRequests.take(request)) {
+          final settings =
+              ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+          final fold = _effectiveTrayFold(settings);
+          if (fold == BarTrayFold.floatingBar ||
+              fold == BarTrayFold.popover ||
+              fold == BarTrayFold.labeledDrawer) {
+            if (_openPanelId == 'tray') {
+              closeKitPanel();
+            } else {
+              _status?.onTray?.call();
+            }
+          } else if (fold == BarTrayFold.controlCenter) {
+            _status?.onControlCenter();
+          } else {
+            TrayFoldBus.toggle();
+          }
+        }
+      case BarRequests.toggleTrayAlwaysHidden:
+        if (KitRequests.take(request)) {
+          final settings =
+              ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+          final fold = _effectiveTrayFold(settings);
+          if ((fold == BarTrayFold.floatingBar ||
+                  fold == BarTrayFold.popover ||
+                  fold == BarTrayFold.labeledDrawer) &&
+              _openPanelId != 'tray') {
+            _status?.onTray?.call();
+          }
+          TrayFoldBus.toggleAlwaysHidden();
+        }
+      case BarRequests.widgetGallery:
+        if (KitRequests.take(request)) {
+          final settings =
+              ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+          showWidgetGalleryDialog(
+            ref: ref,
+            services: _services,
+            activeIds: settings.widgets,
+            onAdd: (id, size) {
+              unawaited(
+                ref.read(barSettingsProvider.notifier).save((cur) {
+                  final sizes = parseTileSizes(cur.tileSizes)
+                    ..[id] = TileSize(size.w, size.h);
+                  final nextWidgets = cur.widgets.contains(id)
+                      ? cur.widgets
+                      : <String>[...cur.widgets, id];
+                  return cur.copyWith(
+                    widgets: nextWidgets,
+                    tileSizes: writeTileSizes(sizes),
+                  );
+                }),
+              );
+            },
+            onRemoveFromGrid: (id) {
+              unawaited(
+                ref.read(barSettingsProvider.notifier).save(
+                  (cur) => cur.copyWith(
+                    widgets: <String>[
+                      for (final other in cur.widgets)
+                        if (other != id) other,
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        }
+      case BarRequests.commandPalette:
+        if (KitRequests.take(request)) {
+          showCommandPalette(
+            ref: ref,
+            services: _services,
+            monitorId: widget.monitorId,
+          );
+        }
+      default:
+        if (request.name.startsWith(BarRequests.workspacePrefix)) {
+          final slot = int.tryParse(
+            request.name.substring(BarRequests.workspacePrefix.length),
+          );
+          if (slot != null && slot >= 1 && KitRequests.take(request)) {
+            final status = ref.read(_services.workspace(widget.monitorId));
+            if (status.count > 0) {
+              _services.switchWorkspace(
+                monitorId: widget.monitorId,
+                workspaceId: slot.clamp(1, status.count),
+              );
+            }
+          }
+        }
+    }
+  }
+
+  BarTrayFold _effectiveTrayFold(BarSettings settings) {
+    final trayOpts = settings.partOptionsFor(BarPart.statusItem('tray'));
+    final statusOpts = settings.partOptionsFor(BarPart.status);
+    final raw = trayOpts['trayFold'] ?? statusOpts['trayFold'];
+    return raw is String
+        ? BarTrayFold.parse(raw, fallback: settings.trayFoldInForce)
+        : settings.trayFoldInForce;
+  }
+
+  void _stepWorkspace(int delta) {
+    final status = ref.read(_services.workspace(widget.monitorId));
+    if (status.count <= 0) return;
+    final settings =
+        ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+    var next = status.active + delta;
+    if (next < 1) {
+      next = settings.workspaceScrollWrap ? status.count : 1;
+    } else if (next > status.count) {
+      next = settings.workspaceScrollWrap ? 1 : status.count;
+    }
+    if (next != status.active) {
+      _services.switchWorkspace(monitorId: widget.monitorId, workspaceId: next);
+    }
+  }
+
+  Rect _barStripRect(BarSettings settings) {
+    final bounds =
+        ref.read(_services.monitorBounds(widget.monitorId)) ??
+        widget.environment.output.logicalRect;
+    final thickness =
+        settings.barHeight ?? widget.environment.settings.layout.systemBarThickness;
+    final side = settings.barSide.resolve(
+      effectiveTopBarSide(widget.environment.settings.layout),
+    );
+    return ShellSurfacePlacement.edgeBounds(bounds, side, thickness);
+  }
+
+  bool _windowOverlapsBar(
+    DenialWindow window,
+    Rect barRect, {
+    required bool onlyMaximized,
+  }) {
+    if (window.maximized || window.fullscreen) return true;
+    if (onlyMaximized) return false;
+    final geom = window.geometry;
+    if (geom == null) return false;
+    return geom.overlaps(barRect);
+  }
+
+  bool _autoHideActiveFor(BarSettings settings) {
+    switch (settings.barAutoHideMode) {
+      case BarAutoHideMode.never:
+        return false;
+      case BarAutoHideMode.always:
+        return true;
+      case BarAutoHideMode.dodgeActive:
+      case BarAutoHideMode.dodgeMaximized:
+      case BarAutoHideMode.dodgeAll:
+        final shell = ref.read(shellControllerProvider);
+        final activeSpace = ref.read(_services.workspace(widget.monitorId)).active;
+        final barRect = _barStripRect(settings);
+        if (settings.barAutoHideMode == BarAutoHideMode.dodgeActive) {
+          final fg = _activeBarApp(watch: false)?.window;
+          if (fg == null ||
+              fg.minimized ||
+              !fg.isUserApp ||
+              fg.monitorId != widget.monitorId ||
+              fg.workspaceId != activeSpace) {
+            return false;
+          }
+          return _windowOverlapsBar(fg, barRect, onlyMaximized: false);
+        }
+        final onlyMax =
+            settings.barAutoHideMode == BarAutoHideMode.dodgeMaximized;
+        for (final w in shell.openAppWindows) {
+          if (w.minimized ||
+              !w.isUserApp ||
+              w.monitorId != widget.monitorId ||
+              w.workspaceId != activeSpace) {
+            continue;
+          }
+          if (_windowOverlapsBar(w, barRect, onlyMaximized: onlyMax)) {
+            return true;
+          }
+        }
+        return false;
+    }
+  }
 
   bool get _autoHide =>
-      (ref.read(barSettingsProvider).value ?? BarSettings.defaults).autoHide;
+      _autoHideActiveFor(ref.read(barSettingsProvider).value ?? BarSettings.defaults);
 
-  void _armHide([Duration after = const Duration(milliseconds: 700)]) {
+  void _armHide([Duration? after]) {
     _hideTimer?.cancel();
-    if (!_autoHide || _hidden) return;
-    _hideTimer = Timer(after, () {
+    _hideTimer = null;
+    final settings =
+        ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+    if (!_autoHideActiveFor(settings) || _hidden) return;
+    _hideTimer = Timer(after ?? settings.barHideDelay, () {
+      _hideTimer = null;
       if (!mounted || !_autoHide) return;
-      if (_overBar || _overIsland || kitOpenPanel.value != null) return;
+      if (_overBar || _overIsland || _overSensor || kitOpenPanel.value != null) {
+        return;
+      }
       setState(() => _hidden = true);
     });
   }
 
   void _reveal({bool touch = false}) {
     _revealTimer?.cancel();
+    _revealTimer = null;
     if (!_hidden) return;
     final settings =
         ref.read(barSettingsProvider).value ?? BarSettings.defaults;
     void show() {
       if (!mounted) return;
       setState(() => _hidden = false);
-      if (touch) _armHide(const Duration(seconds: 4));
+      if (touch) _armHide(settings.barHideDelay);
     }
 
-    if (touch || settings.autoHideDelayMs <= 0) {
+    if (touch || settings.barRevealDelayMs <= 0) {
       show();
     } else {
-      _revealTimer = Timer(
-        Duration(milliseconds: settings.autoHideDelayMs),
-        show,
-      );
+      _revealTimer = Timer(settings.barRevealDelay, show);
     }
   }
 
   void _hover() {
     if (_overBar || _overIsland) {
       _hideTimer?.cancel();
+      _hideTimer = null;
     } else if (_overSensor) {
       _reveal();
     } else {
       _revealTimer?.cancel();
+      _revealTimer = null;
       _armHide();
     }
   }
@@ -227,6 +673,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
   void dispose() {
     _hideTimer?.cancel();
     _revealTimer?.cancel();
+    _modTelemetryTimer?.cancel();
     _requests?.cancel();
     kitOpenPanel.removeListener(_panelChanged);
     debugCommand.removeListener(_debug);
@@ -237,13 +684,17 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     kitDockAwaited.removeListener(_shellChanged);
     kitShellScale.removeListener(_shellChanged);
     _islandReserved.dispose();
+    _islandToggleSignal.dispose();
     super.dispose();
   }
 
   @override
   PanelEdge get _side {
-    final side = widget.environment.settings.layout.systemBarSide;
-    return side == null || side == PanelEdge.hidden ? PanelEdge.top : side;
+    final settings =
+        ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+    return settings.barSide.resolve(
+      effectiveTopBarSide(widget.environment.settings.layout),
+    );
   }
 
   /// How far the bar reaches from its screen edge as laid out, so a panel
@@ -269,6 +720,9 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
   @override
   ShellSurfaceEnvironment get _environment => widget.environment;
 
+  @override
+  int get _monitorId => widget.monitorId;
+
   BarStatusCluster? _status;
   VoidCallback? _clockTap;
 
@@ -280,6 +734,9 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     switch (words.first) {
       case 'close':
         closeKitPanel();
+        closeAllKitDialogs();
+        closeCommandPalette();
+        closeKitSettings();
       case 'dark':
         setKitSystemDarkMode(ref, true);
       case 'light':
@@ -313,7 +770,11 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
       case 'about':
         _openAbout();
       case 'settings':
-        _openBarSettings(page: number);
+        if (words.length > 1 && int.tryParse(words[1]) == null) {
+          showKitSettings(ref: ref, page: words[1]);
+        } else {
+          _openBarSettings(page: number);
+        }
       case 'tray':
         status.onTray?.call();
       case 'trayfold':
@@ -323,6 +784,87 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
         ref
             .read(barSettingsProvider.notifier)
             .save((s) => s.copyWith(collapseItems: true, trayFold: fold));
+      case 'palette':
+        showCommandPalette(
+          ref: ref,
+          services: _services,
+          monitorId: widget.monitorId,
+        );
+    }
+  }
+
+  void _runEmptyBarClick(BarEmptyClickAction action) {
+    switch (action) {
+      case BarEmptyClickAction.none:
+        return;
+      case BarEmptyClickAction.overview:
+        KitRequests.send(
+          BarRequests.workspaceOverview,
+          monitorId: widget.monitorId,
+        );
+      case BarEmptyClickAction.commandPalette:
+        showCommandPalette(
+          ref: ref,
+          services: _services,
+          monitorId: widget.monitorId,
+        );
+      case BarEmptyClickAction.controlCentre:
+        _status?.onControlCenter();
+      case BarEmptyClickAction.notifications:
+        _clockTap?.call();
+      case BarEmptyClickAction.toggleAutoHide:
+        KitRequests.send(
+          BarRequests.toggleBarAutoHide,
+          monitorId: widget.monitorId,
+        );
+      case BarEmptyClickAction.toggleDnd:
+        ref.read(desktopNotificationsProvider.notifier).toggleDoNotDisturb();
+      case BarEmptyClickAction.toggleCaffeine:
+        unawaited(ref.read(caffeineProvider.notifier).toggle());
+      case BarEmptyClickAction.toggleTrayFold:
+        KitRequests.send(
+          BarRequests.toggleTrayFold,
+          monitorId: widget.monitorId,
+        );
+      case BarEmptyClickAction.lockScreen:
+        unawaited(
+          ref.read(sessionPowerProvider.notifier).request(SessionPowerAction.lock),
+        );
+    }
+  }
+
+  void _runEmptyBarScroll(BarEmptyScrollAction action, double dy) {
+    if (dy == 0 || action == BarEmptyScrollAction.none) return;
+    switch (action) {
+      case BarEmptyScrollAction.none:
+        return;
+      case BarEmptyScrollAction.switchWorkspace:
+        final settings =
+            ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+        final dir = dy > 0 ? 1 : -1;
+        _stepWorkspace(settings.workspaceScrollReverse ? -dir : dir);
+      case BarEmptyScrollAction.volume:
+        if (!ref.read(_services.volumeAvailable)) return;
+        final settings =
+            ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+        final current = ref.read(_services.volume);
+        final step = settings.statusScrollVolumeStep;
+        final next = (current + (dy < 0 ? step : -step)).clamp(0.0, 1.0).toDouble();
+        _services.beginVolumeInteraction();
+        _services.setVolume(next);
+        _services.commitVolume(next);
+      case BarEmptyScrollAction.brightness:
+        final settings =
+            ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+        final state = ref.read(displayBrightnessProvider);
+        final current = state.levels[_environment.output.monitorId];
+        if (current == null) return;
+        final step = settings.statusScrollBrightnessStep;
+        final next = (current + (dy < 0 ? step : -step)).clamp(0.05, 1.0).toDouble();
+        ref.read(displayBrightnessProvider.notifier).setLevel(
+          _environment.output,
+          next,
+        );
     }
   }
 
@@ -330,6 +872,22 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
   Widget build(BuildContext context) {
     final settings =
         ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
+    if (customBarPartsNeedSync(settings.customBarModules)) {
+      final modules = settings.customBarModules;
+      scheduleMicrotask(() {
+        if (mounted) syncCustomBarParts(modules);
+      });
+    }
+    if (settings.barAutoHideMode != BarAutoHideMode.never &&
+        settings.barAutoHideMode != BarAutoHideMode.always) {
+      ref.watch(
+        shellControllerProvider.select(
+          (s) => (s.foregroundWindow, s.openAppWindows),
+        ),
+      );
+      ref.watch(_services.windows(widget.monitorId));
+      ref.watch(_services.desktopVisible);
+    }
     final thickness =
         settings.barHeight ?? widget.environment.settings.layout.systemBarThickness;
     final theme = context.shellTheme;
@@ -337,49 +895,90 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     final margin = _marginOf(settings);
     final bodyHeight = math.max(BarTokens.height, thickness - margin * 2);
     final wallpaper = ref.watch(wallpaperAccentProvider).color;
-    final ink = BarGroundLayer.inkFor(wallpaper, settings, theme);
+    final style = KitStyle.of(context);
+    final ink = BarGroundLayer.inkFor(
+      wallpaper,
+      settings,
+      theme,
+      archetype: style.archetype,
+    );
     final zones = settings.zones;
     // A bar that draws only its island has one whatever the layout says.
     final mode = kitBarModeInForce;
     // What the island's switches come to as things stand is decided in one
     // place, which the settings page draws from too.
+    final islandPartOpts = settings.partOptionsFor(BarPart.island);
+    final effectiveIslandSettings = islandPartOpts.isEmpty
+        ? settings
+        : settings.copyWith(
+            islandHoverPeek: islandPartOpts['hoverPeek'] is bool
+                ? islandPartOpts['hoverPeek'] as bool
+                : null,
+            islandHoverFade: islandPartOpts['hoverFade'] is bool
+                ? islandPartOpts['hoverFade'] as bool
+                : null,
+            islandSplit: islandPartOpts['split'] is bool
+                ? islandPartOpts['split'] as bool
+                : null,
+            islandWidth: (islandPartOpts['widthPercent'] as num?)?.round(),
+          );
     final islandOptions = IslandOptions(
-      settings,
+      effectiveIslandSettings,
       mode: mode,
       top: _side == PanelEdge.top,
     );
     final islandAvailable = islandOptions.present;
-    final style = KitStyle.of(context);
     final density = style.density.clamp(0.75, 1.35);
+    final compact = settings.barCompactMode;
     final workspaceInIsland = settings.workspacesInIsland;
-    final gap = settings.partGap * density;
+    final gap = settings.partGap * density * (compact ? 0.55 : 1.0);
 
     final workspaceStatus = ref.watch(_services.workspace(widget.monitorId));
     final workspaceEnabled = ref.watch(_services.workspacesEnabled);
     final islandWorkspaceWidth = workspaceEnabled && workspaceStatus.count > 0
-        ? workspacesExtent(workspaceStatus.count, settings.workspaceStyle) + 4.0
+        ? workspacesExtent(
+                workspaceStatus.count,
+                settings.workspaceStyle,
+                gnome: style.archetype == KitShellArchetype.gnome && _horizontal,
+              ) +
+              4.0
         : 0.0;
 
     void clockTap() => _openClock(settings);
-    Widget clockIn(Color clockInk) => _BarClockPart(
+    Widget clockIn(KitPartContext part) => _BarClockPart(
       clockKey: _clockKey,
       services: _services,
       settings: settings,
-      ink: clockInk,
+      options: part.options,
+      ink: part.ink,
       vertical: !_horizontal,
       crossExtent: bodyHeight,
       open: _openPanelId == 'clock',
       onTap: clockTap,
-      dateLabel: _dateLabel,
+      resolveParts: (ctx, now) => _clockParts(
+        ctx,
+        settings: settings,
+        now: now,
+        options: part.options,
+      ),
     );
 
-    BarButton.tips = settings.tooltips && _horizontal;
+    BarButton.tips = settings.barTooltipEnabled && _horizontal;
+    BarButton.tipDelayMs = settings.barTooltipDelayMs;
     _clockTap = clockTap;
+    final statusPartOpts = settings.partOptionsFor(BarPart.status);
+    final statusSpacing = statusPartOpts['compact'] == true
+        ? 2.0
+        : ((statusPartOpts['spacing'] as num?)
+                  ?.toDouble()
+                  .clamp(0.0, 16.0) ??
+              (compact ? math.min(gap, 3.0) : gap));
+    final statusSettings = _statusSettings(settings, statusPartOpts);
     final status = _statusFor(
-      settings: settings,
+      settings: statusSettings,
       ink: ink,
       crossExtent: bodyHeight,
-      spacing: gap,
+      spacing: statusSpacing,
     );
 
     // macOS measures 31 pt on a machine whose bar is taller than 24; on a
@@ -393,6 +992,10 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
           );
 
     _status = status;
+    final islandWorkspaceSettings = _workspaceSettings(
+      settings,
+      settings.partOptionsFor(BarPart.workspaces),
+    );
     final island = islandAvailable
         ? Island(
             services: _services,
@@ -400,16 +1003,22 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
             settings: islandOptions.effective,
             height: islandHeight,
             reserved: _islandReserved,
-            dateLabelFor: (ctx, now) => _dateLabel(ctx, settings, now),
+            dateLabelFor: (ctx, now) =>
+                _dateLabel(ctx, settings, now),
             onControlCenter: status.onControlCenter,
             onNotifications: clockTap,
             notch: settings.islandNotch && _side == PanelEdge.top,
+            toggleSignal: _islandToggleSignal,
             workspace: workspaceInIsland
                 ? BarWorkspaces(
                     services: _services,
                     monitorId: widget.monitorId,
-                    ink: IslandSkin.of(context).ink,
-                    settings: settings,
+                    ink: IslandSkin.of(
+                      context,
+                      notch: settings.islandNotch && _side == PanelEdge.top,
+                    ).ink,
+                    settings: islandWorkspaceSettings,
+                    side: _side,
                     barHeight: bodyHeight,
                   )
                 : null,
@@ -444,29 +1053,153 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     // What each part draws in this bar. A part is given the ink of the spot
     // it lands on, and keeps its anchor wherever that is.
     final loneStatus = zones.loneStatusItems;
+    final allSiblings = zones.parts.toList(growable: false);
     final builders = <String, BarPartBuilder>{
       BarPart.system: (part) => BarSystemMenu(
         key: _systemKey,
         glyph: _DistroGlyph(ink: part.ink),
         open: _openPanelId == 'system',
         ink: part.ink,
+        horizontal: _horizontal,
         onToggle: _openSystemMenu,
       ),
-      BarPart.workspaces: (part) => BarWorkspaces(
-        services: _services,
-        monitorId: widget.monitorId,
-        ink: part.ink,
-        settings: settings,
-        vertical: !_horizontal,
-        side: _side,
-        barHeight: bodyHeight,
+      BarPart.workspaces: (part) => KeyedSubtree(
+        key: _workspacesKey,
+        child: BarWorkspaces(
+          services: _services,
+          monitorId: widget.monitorId,
+          ink: part.ink,
+          settings: _workspaceSettings(settings, part.options),
+          vertical: !_horizontal,
+          side: _side,
+          barHeight: bodyHeight,
+        ),
       ),
-      BarPart.app: (part) => _AppMenuPart(bar: this, ink: part.ink),
-      BarPart.clock: (part) => clockIn(part.ink),
+      BarPart.app: (part) =>
+          _AppMenuPart(bar: this, ink: part.ink, options: part.options),
+      BarPart.windowTitle: (part) =>
+          _WindowTitlePart(bar: this, ink: part.ink, options: part.options),
+      BarPart.taskbar: (part) =>
+          _TaskbarPart(bar: this, ink: part.ink, options: part.options),
+      BarPart.clock: clockIn,
+      BarPart.privacy: (part) => BarPrivacyPill(
+        ink: part.ink,
+        alwaysShow: part.options['alwaysShowDot'] == true,
+        horizontal: _horizontal,
+        crossExtent: bodyHeight,
+      ),
+      BarPart.caffeine: (part) => BarCaffeinePill(
+        key: _caffeineKey,
+        ink: part.ink,
+        open: _openPanelId == 'caffeine',
+        horizontal: _horizontal,
+        crossExtent: bodyHeight,
+        showCountdown: part.options['showCountdown'] is bool
+            ? part.options['showCountdown'] as bool
+            : true,
+        onTap: () => showCaffeinePopover(
+          ref: ref,
+          anchor: _caffeineKey,
+          side: _side,
+          barHeight: _bodyHeight,
+        ),
+        onToggle: () => unawaited(ref.read(caffeineProvider.notifier).toggle()),
+      ),
+      BarPart.vitals: (part) => BarVitalsPill(
+        key: _vitalsKey,
+        services: _services,
+        settings: settings,
+        ink: part.ink,
+        open: _openPanelId == 'vitals',
+        horizontal: _horizontal,
+        crossExtent: bodyHeight,
+        metrics: part.options['metrics'] is List
+            ? (part.options['metrics'] as List).whereType<String>().toList()
+            : null,
+        showIcons: part.options['showIcons'] is bool
+            ? part.options['showIcons'] as bool
+            : null,
+        onTap: () => showSystemVitalsPopover(
+          ref: ref,
+          anchor: _vitalsKey,
+          services: _services,
+          side: _side,
+          barHeight: _bodyHeight,
+          onOpenSettings: () {
+            closeKitPanel();
+            _openBarSettings(pageId: 'bar.items');
+          },
+        ),
+      ),
+      BarPart.media: (part) => BarMediaPill(
+        services: _services,
+        ink: part.ink,
+        horizontal: _horizontal,
+        crossExtent: bodyHeight,
+        maxWidth: (part.options['maxWidth'] as num?)?.toDouble() ?? 170,
+        showArtist: part.options['showArtist'] is bool
+            ? part.options['showArtist'] as bool
+            : false,
+        scrollSeek: part.options['scrollSeek'] is bool
+            ? part.options['scrollSeek'] as bool
+            : true,
+      ),
+      BarPart.clipboard: (part) => BarClipboardPill(
+        key: _clipboardKey,
+        ink: part.ink,
+        open: _openPanelId == 'clipboard',
+        horizontal: _horizontal,
+        crossExtent: bodyHeight,
+        showCount: part.options['showCount'] is bool
+            ? part.options['showCount'] as bool
+            : true,
+        onTap: () => showClipboardPopover(
+          ref: ref,
+          anchor: _clipboardKey,
+          side: _side,
+          barHeight: _bodyHeight,
+          maxItems: settings.clipboardLimit,
+        ),
+      ),
+      BarPart.commandPalette: (part) {
+        final showLabel = part.options['showLabel'] == true;
+        return BarButton(
+          ink: part.ink,
+          height: bodyHeight,
+          width: _horizontal ? null : bodyHeight,
+          open: _openPanelId == KitRequests.commandPalette,
+          tooltip: context.tr('Command Palette'),
+          onTap: () => showCommandPalette(
+            ref: ref,
+            services: _services,
+            monitorId: widget.monitorId,
+          ),
+          child: showLabel && _horizontal
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    BarGlyph(BarIcons.search, size: 13, color: part.ink),
+                    const SizedBox(width: 5),
+                    Text(
+                      context.tr('Command Palette'),
+                      style: BarType.value.copyWith(color: part.ink),
+                    ),
+                  ],
+                )
+              : BarGlyph(BarIcons.search, size: 14, color: part.ink),
+        );
+      },
       BarPart.status: (part) => status.view(ink: part.ink, omit: loneStatus),
       for (final item in barStatusItems)
-        BarPart.statusItem(item): (part) =>
-            status.view(ink: part.ink, only: item),
+        BarPart.statusItem(item): (part) => item == 'tray' &&
+                part.options.isNotEmpty
+            ? _statusFor(
+                settings: _statusSettings(settings, part.options),
+                ink: part.ink,
+                crossExtent: bodyHeight,
+                spacing: statusSpacing,
+              ).view(ink: part.ink, only: item)
+            : status.view(ink: part.ink, only: item),
       // The island itself floats over the bar; in the row it only holds its
       // width open.
       BarPart.island: (_) => ValueListenableBuilder<double>(
@@ -481,7 +1214,46 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
               SizedBox(width: math.max(0.0, value)),
         ),
       ),
+      for (final id in allSiblings)
+        if (BarPart.isCustom(id))
+          id: (part) {
+            final def =
+                kitCustomBarModules.byId(id) ??
+                _findCustomModule(settings.customBarModules, id);
+            if (def == null) return const SizedBox.shrink();
+            return CustomBarModulePill(
+              def: def,
+              ink: part.ink,
+              horizontal: _horizontal,
+              crossExtent: bodyHeight,
+            );
+          },
     };
+
+    KitPartContext partContextFor(String id, Color partInk) {
+      final kitPart = kitParts[id];
+      final overrides = settings.partOptionsFor(id);
+      final baseDefaults = _effectivePartDefaults(
+        id,
+        settings,
+        kitPart?.defaultOptions ?? const <String, Object?>{},
+      );
+      final options = kitPart != null
+          ? resolveKitOptions(kitPart.optionsSchema, baseDefaults, overrides)
+          : resolveKitOptions(const <KitPartOption>[], baseDefaults, overrides);
+      return KitPartContext(
+        edge: _side.kitEdge,
+        axis: _horizontal ? Axis.horizontal : Axis.vertical,
+        crossExtent: bodyHeight,
+        ink: partInk,
+        options: options,
+        hostExtent: _bodyHeight,
+        siblings: allSiblings,
+        monitorId: widget.monitorId,
+        services: _services,
+        environment: _environment,
+      );
+    }
 
     /// The widgets of one zone, in order, with the bar's gaps between them.
     /// [flexible] lets a spacer take the room left; a zone that sizes itself
@@ -492,18 +1264,14 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
       required bool flexible,
     }) {
       final pillActive = settings.partPill != BarPartPill.none;
-      final part = KitPartContext(
-        edge: _side.kitEdge,
-        axis: _horizontal ? Axis.horizontal : Axis.vertical,
-        crossExtent: bodyHeight,
-        ink: pillActive ? theme.colors.textPrimary : ink,
-      );
+      final resolvedInk = pillActive ? theme.colors.textPrimary : ink;
       final widgets = <Widget>[];
       for (var index = 0; index < ids.length; index++) {
         final id = ids[index];
         if (index > 0 && BarPart.gapBetween(ids[index - 1], id)) {
           widgets.add(SizedBox.square(dimension: gap));
         }
+        final part = partContextFor(id, resolvedInk);
         widgets.add(switch (id) {
           BarPart.spacer =>
             flexible
@@ -518,6 +1286,11 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
           // Status cluster wraps each individual status item in its own pill
           // inside BarStatusCluster rather than fusing the whole cluster.
           BarPart.status => KitPartView(id: id, part: part),
+          BarPart.clock
+              when style.archetype == KitShellArchetype.hyprpanel &&
+                  settings.partPill == BarPartPill.split &&
+                  _horizontal =>
+            KitPartView(id: id, part: part),
           _ => pillActive
               ? barPartPillBox(
                   pill: settings.partPill,
@@ -549,48 +1322,109 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     final radius = attached || settings.cap == BarCap.square
         ? BorderRadius.zero
         : BorderRadius.circular(settings.cornerRadius);
-    final pad = settings.contentPadding * density;
+    final pad = settings.contentPadding * density * (compact ? 0.65 : 1.0);
     EdgeInsets along(double before, double after) => _horizontal
         ? EdgeInsets.only(left: before, right: after)
         : EdgeInsets.only(top: before, bottom: after);
 
     /// Reports the pointer and takes the bar's own menu over one plate.
-    Widget interactive(int plate, String label, Widget child) =>
-        ShellInputRegion(
-          debugLabel: label,
-          child: MouseRegion(
-            onEnter: (_) {
-              _overPlates.add(plate);
-              _hover();
-            },
-            onExit: (_) {
-              _overPlates.remove(plate);
-              _hover();
-            },
-            child: Listener(
-              onPointerDown: (event) {
-                if (event.kind != PointerDeviceKind.mouse) {
-                  _armHide(const Duration(seconds: 4));
-                }
-              },
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onSecondaryTapUp: (details) => showBarMenu(
-                  ref: ref,
-                  panelId: 'context',
-                  at: details.globalPosition,
-                  entries: (context) => <BarMenuEntry>[
-                    BarMenuItem(
-                      label: context.tr('Menu Bar Settings…'),
-                      onSelected: _openBarSettings,
+    final hasEmptyGestures =
+        settings.barEmptyDoubleClickAction != BarEmptyClickAction.none ||
+        settings.barEmptyMiddleClickAction != BarEmptyClickAction.none ||
+        settings.barEmptyScrollAction != BarEmptyScrollAction.none;
+
+    Widget interactive(int plate, String label, Widget child) {
+      final bodyChild = hasEmptyGestures
+          ? Stack(
+              fit: StackFit.passthrough,
+              children: <Widget>[
+                Positioned.fill(
+                  child: Listener(
+                    behavior: HitTestBehavior.opaque,
+                    onPointerDown:
+                        settings.barEmptyMiddleClickAction ==
+                            BarEmptyClickAction.none
+                        ? null
+                        : (event) {
+                            if (event.buttons & kMiddleMouseButton != 0) {
+                              _runEmptyBarClick(
+                                settings.barEmptyMiddleClickAction,
+                              );
+                            }
+                          },
+                    onPointerSignal:
+                        settings.barEmptyScrollAction ==
+                            BarEmptyScrollAction.none
+                        ? null
+                        : (event) {
+                            if (event is PointerScrollEvent) {
+                              _runEmptyBarScroll(
+                                settings.barEmptyScrollAction,
+                                event.scrollDelta.dy,
+                              );
+                            }
+                          },
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onDoubleTap:
+                          settings.barEmptyDoubleClickAction ==
+                              BarEmptyClickAction.none
+                          ? null
+                          : () => _runEmptyBarClick(
+                              settings.barEmptyDoubleClickAction,
+                            ),
+                      child: const SizedBox.expand(),
                     ),
-                  ],
+                  ),
                 ),
-                child: child,
+                child,
+              ],
+            )
+          : child;
+      return ShellInputRegion(
+        debugLabel: label,
+        child: MouseRegion(
+          onEnter: (_) {
+            _overPlates.add(plate);
+            _hover();
+          },
+          onExit: (_) {
+            _overPlates.remove(plate);
+            _hover();
+          },
+          child: Listener(
+            onPointerDown: (event) {
+              if (event.kind != PointerDeviceKind.mouse) {
+                _armHide();
+              }
+            },
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onSecondaryTapUp: (details) => showBarMenu(
+                ref: ref,
+                panelId: 'context',
+                at: details.globalPosition,
+                entries: (context) => <BarMenuEntry>[
+                  BarMenuItem(
+                    label: context.tr('Command Palette…'),
+                    onSelected: () => showCommandPalette(
+                      ref: ref,
+                      services: _services,
+                      monitorId: widget.monitorId,
+                    ),
+                  ),
+                  BarMenuItem(
+                    label: context.tr('Menu Bar Settings…'),
+                    onSelected: _openBarSettings,
+                  ),
+                ],
               ),
+              child: bodyChild,
             ),
           ),
-        );
+        ),
+      );
+    }
 
     final separate = settings.shape == BarShape.islands;
     // A plate that went away under the pointer never reported it leaving.
@@ -601,7 +1435,12 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     );
     final Widget content;
     if (separate) {
-      final base = BarGroundLayer.baseFor(wallpaper, settings, theme);
+      final base = BarGroundLayer.baseFor(
+        wallpaper,
+        settings,
+        theme,
+        archetype: style.archetype,
+      );
       final alternate = BarGroundLayer.alternateFor(base, theme);
       final plain = settings.ground == BarGround.none;
 
@@ -650,19 +1489,47 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
             ],
           );
         } else {
-          plate = BarGroundLayer(
-            settings: settings,
-            borderRadius: radius,
-            backdrop: wallpaper,
-            child: Padding(
-              padding: along(pad, pad),
-              child: Flex(
-                direction: axis,
-                mainAxisSize: MainAxisSize.min,
-                children: row(ids, ink, flexible: false),
+          final runs = BarZones.segments(ids);
+          if (runs.length > 1) {
+            final sepGap = math.max(gap, 6.0);
+            plate = Flex(
+              direction: axis,
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                for (var index = 0; index < runs.length; index++) ...<Widget>[
+                  if (index > 0) SizedBox.square(dimension: sepGap),
+                  BarGroundLayer(
+                    settings: settings,
+                    borderRadius: radius,
+                    backdrop: wallpaper,
+                    child: Padding(
+                      padding: along(pad, pad),
+                      child: Flex(
+                        direction: axis,
+                        mainAxisSize: MainAxisSize.min,
+                        children: row(runs[index], ink, flexible: false),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            );
+          } else {
+            plate = BarGroundLayer(
+              settings: settings,
+              borderRadius: radius,
+              backdrop: wallpaper,
+              child: Padding(
+                padding: along(pad, pad),
+                child: Flex(
+                  direction: axis,
+                  mainAxisSize: MainAxisSize.min,
+                  children: row(ids, ink, flexible: false),
+                ),
               ),
-            ),
-          );
+            );
+          }
         }
         return interactive(
           zone,
@@ -689,7 +1556,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
       final centre = row(centreIds, ink, flexible: false);
       content = _BarRow(
         horizontal: _horizontal,
-        leading: row(zones.start, ink, flexible: true),
+        leading: row(zones.start, ink, flexible: _horizontal),
         centre: centre.isEmpty
             ? null
             : centre.length == 1
@@ -699,22 +1566,24 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
                 mainAxisSize: MainAxisSize.min,
                 children: centre,
               ),
-        trailing: row(zones.end, ink, flexible: true),
+        trailing: row(zones.end, ink, flexible: _horizontal),
         bodyHeight: bodyHeight,
       );
     }
 
-    // shell27: `leftRow.x: 8`, `rightRow.rightMargin: 6`.
+    // Edge insets: left 8 px, right 6 px.
     final inset = settings.endInset;
     final padding = !_horizontal
-        ? EdgeInsets.symmetric(vertical: inset ?? BarTokens.insetLeft)
+        ? EdgeInsets.symmetric(
+            vertical: inset ?? (compact ? 5.0 : BarTokens.insetLeft),
+          )
         : attached
         ? EdgeInsets.only(
-            left: inset ?? BarTokens.insetLeft,
-            right: inset ?? BarTokens.insetRight,
+            left: inset ?? (compact ? 5.0 : BarTokens.insetLeft),
+            right: inset ?? (compact ? 4.0 : BarTokens.insetRight),
           )
         : EdgeInsets.symmetric(
-            horizontal: inset ?? BarTokens.insetFloating,
+            horizontal: inset ?? (compact ? 9.0 : BarTokens.insetFloating),
           );
 
     Widget hosted = BarHost(builders: builders, child: content);
@@ -762,12 +1631,13 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
       );
     }
 
-    // shell27's `barFeather`: with no veil the type can land on a busy
+    // Top feather wash: with no veil the type can land on a busy
     // wallpaper, so a short gradient sits under the strip.
     final feather = BarFeather(
       tint: BarGroundLayer.plateFor(wallpaper),
       height: bodyHeight,
       visible: settings.ground == BarGround.none && _horizontal,
+      side: _side,
     );
 
     final stripAlignment = switch (_side) {
@@ -790,7 +1660,13 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
               // surface already reserves.
               clipBehavior: Clip.none,
               children: <Widget>[
-                Positioned(left: 0, right: 0, top: 0, child: feather),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: _side == PanelEdge.bottom ? null : 0,
+                  bottom: _side == PanelEdge.bottom ? 0 : null,
+                  child: feather,
+                ),
                 bar,
               ],
             ),
@@ -827,8 +1703,21 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
       ],
     );
 
-    final hidden = settings.autoHide && _hidden;
-    if (settings.autoHide && !_hidden && _hideTimer == null) _armHide();
+    final autoHideActive = _autoHideActiveFor(settings);
+    if (!autoHideActive) {
+      _hideTimer?.cancel();
+      _hideTimer = null;
+      if (_hidden) {
+        scheduleMicrotask(() {
+          if (mounted && _hidden && !_autoHide) {
+            setState(() => _hidden = false);
+          }
+        });
+      }
+    } else if (!_hidden && _hideTimer == null) {
+      _armHide();
+    }
+    final hidden = autoHideActive && _hidden;
     final away = thickness + barShadowExtent;
     final direction = switch (_side) {
       PanelEdge.bottom => const Offset(0, 1),
@@ -887,13 +1776,17 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
         ? widget.environment.shellScale
         : 1.0;
     if (widget.environment.isMainOutput) {
-      ref.listen<double?>(
-        barSettingsProvider.select((v) => v.value?.barHeight),
+      ref.listen<(double?, BarSide?)>(
+        barSettingsProvider.select(
+          (v) => (v.value?.barHeight, v.value?.barSide),
+        ),
         (_, _) => _syncReservation(),
       );
       rememberBarReserveContext(
         hostScale: hostScale,
         barHeight: settings.barHeight,
+        barSide: settings.barSide,
+        layoutSystemBarSide: widget.environment.settings.layout.systemBarSide,
       );
     }
     final effectiveScale = resolveKitScale(hostScale, kitShellScale.value);
@@ -918,13 +1811,87 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     );
   }
 
+  static KitCustomBarModuleDef? _findCustomModule(
+    List<Map<String, Object?>> rawModules,
+    String id,
+  ) {
+    for (final raw in rawModules) {
+      final def = KitCustomBarModuleDef.fromJson(raw);
+      if (def != null && def.id == id) return def;
+    }
+    return null;
+  }
+
+  static Map<String, Object?> _effectivePartDefaults(
+    String id,
+    BarSettings settings,
+    Map<String, Object?> registeredDefaults,
+  ) {
+    return switch (id) {
+      BarPart.app => <String, Object?>{
+        ...registeredDefaults,
+        'showIcon': settings.barShowAppIcon,
+      },
+      BarPart.clock => <String, Object?>{
+        ...registeredDefaults,
+        'format24h': settings.clockFormat24h,
+        'showSeconds': settings.clockShowSeconds,
+        'showWeekday': settings.clockShowWeekday,
+        'showDate': settings.clockShowDate,
+        'customFormat': settings.clockCustomFormat ?? '',
+      },
+      BarPart.windowTitle => <String, Object?>{
+        ...registeredDefaults,
+        'maxWidth': settings.windowTitleMaxWidth.round(),
+        'showIcon': settings.windowTitleShowIcon,
+      },
+      BarPart.vitals => <String, Object?>{
+        ...registeredDefaults,
+        'metrics': settings.vitalsMetrics,
+        'showIcons': settings.vitalsShowIcons,
+      },
+      BarPart.workspaces => <String, Object?>{
+        ...registeredDefaults,
+        'showEmpty': settings.workspaceShowEmpty,
+        'showWindowDots': settings.workspaceShowWindowDots,
+        'scrollSwitch': settings.workspaceScroll,
+      },
+      BarPart.status => <String, Object?>{
+        ...registeredDefaults,
+        'trayFold': settings.trayFoldInForce.key,
+        'showDivider': settings.trayShowDivider,
+        'highlightHidden': settings.trayHighlightHidden,
+      },
+      'status.tray' => <String, Object?>{
+        ...registeredDefaults,
+        'colour': settings.trayColour,
+        'collapse': settings.collapseItems,
+        'trayFold': settings.trayFoldInForce.key,
+        'showDivider': settings.trayShowDivider,
+        'highlightHidden': settings.trayHighlightHidden,
+      },
+      BarPart.island => <String, Object?>{
+        ...registeredDefaults,
+        'hoverPeek': settings.islandHoverPeek,
+        'hoverFade': settings.islandHoverFade,
+        'split': settings.islandSplit,
+        'widthPercent': settings.islandWidth,
+      },
+      _ => registeredDefaults,
+    };
+  }
+
   /// The app's own name from the shell's catalog, falling back to the id's
-  /// last segment the way revo-shell does.
+  /// last dot-delimited segment.
   static String _appName(
     Iterable<LaunchableApplication> applications,
     DenialWindow window,
+  ) => _appNameForId(applications, window.appId);
+
+  static String _appNameForId(
+    Iterable<LaunchableApplication> applications,
+    String appId,
   ) {
-    final appId = window.appId;
     if (appId.isEmpty) return 'Denial';
     final name = applications.firstWhere(
       (application) =>
@@ -946,94 +1913,560 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
 
 /// Watches [services.clock] in isolation so minute/second ticks only rebuild
 /// the clock widget instead of the entire top bar.
-class _BarClockPart extends ConsumerWidget {
+class _BarClockPart extends ConsumerStatefulWidget {
   const _BarClockPart({
     required this.clockKey,
     required this.services,
     required this.settings,
+    required this.options,
     required this.ink,
     required this.vertical,
     required this.crossExtent,
     required this.open,
     required this.onTap,
-    required this.dateLabel,
+    required this.resolveParts,
+    this.tile = false,
+    this.tileHeight = 44,
   });
 
   final GlobalKey clockKey;
   final ShellServices services;
   final BarSettings settings;
+  final Map<String, Object?> options;
   final Color ink;
   final bool vertical;
   final double crossExtent;
   final bool open;
   final VoidCallback onTap;
-  final String Function(BuildContext, BarSettings, DateTime) dateLabel;
+  final bool tile;
+  final double tileHeight;
+  final ({String time, String date, bool showDate, bool needsSeconds}) Function(
+    BuildContext context,
+    DateTime now,
+  )
+  resolveParts;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final now = ref.watch(services.clock).value ?? DateTime.now();
+  ConsumerState<_BarClockPart> createState() => _BarClockPartState();
+}
+
+class _BarClockPartState extends ConsumerState<_BarClockPart> {
+  Timer? _secondTick;
+
+  @override
+  void dispose() {
+    _secondTick?.cancel();
+    super.dispose();
+  }
+
+  void _syncSecondTicker(bool needsSeconds) {
+    if (needsSeconds && _secondTick == null) {
+      _secondTick = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() {});
+      });
+    } else if (!needsSeconds && _secondTick != null) {
+      _secondTick?.cancel();
+      _secondTick = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final serviceNow = ref.watch(widget.services.clock).value;
+    final probe = widget.resolveParts(context, serviceNow ?? DateTime.now());
+    _syncSecondTicker(probe.needsSeconds);
+    final now = probe.needsSeconds
+        ? DateTime.now()
+        : (serviceNow ?? DateTime.now());
+    final resolved = probe.needsSeconds
+        ? widget.resolveParts(context, now)
+        : probe;
+    final style = KitStyle.of(context);
+    if (widget.tile) {
+      return _TileClock(
+        key: widget.clockKey,
+        time: resolved.time,
+        date: resolved.showDate ? resolved.date : '',
+        ink: widget.ink,
+        height: widget.tileHeight,
+        open: widget.open,
+        onTap: widget.onTap,
+      );
+    }
+    if (style.archetype == KitShellArchetype.hyprpanel &&
+        widget.settings.partPill == BarPartPill.split &&
+        !widget.vertical) {
+      final dark = context.shellTheme.brightness == Brightness.dark;
+      final cPink = dark ? const Color(0xfff5c2e7) : const Color(0xffea76cb);
+      final label = resolved.showDate && resolved.date.isNotEmpty
+          ? '${resolved.date}  ${resolved.time}'
+          : resolved.time;
+      return HyprSplitBadge(
+        key: widget.clockKey,
+        tint: cPink,
+        label: label,
+        tooltip: label,
+        open: widget.open,
+        onTap: widget.onTap,
+        maxLabelWidth: 168,
+        icon: BarGlyph(
+          BarIcons.calendar,
+          size: 13,
+          color: dark ? const Color(0xff1e1e2e) : const Color(0xffffffff),
+        ),
+      );
+    }
     return BarClock(
-      key: clockKey,
-      time: services.strings(context).time(now),
-      date: dateLabel(context, settings, now),
-      showDate: settings.showClockDate,
-      vertical: vertical,
-      crossExtent: crossExtent,
-      ink: ink,
-      open: open,
-      onTap: onTap,
+      key: widget.clockKey,
+      time: resolved.time,
+      date: resolved.date,
+      showDate: resolved.showDate,
+      vertical: widget.vertical,
+      crossExtent: widget.crossExtent,
+      ink: widget.ink,
+      open: widget.open,
+      onTap: widget.onTap,
     );
   }
+}
+
+typedef _ActiveBarApp = ({
+  int id,
+  String appId,
+  String title,
+  DenialWindow? window,
+});
+
+_ActiveBarApp? _resolveActiveBarApp(
+  WidgetRef ref,
+  ShellServices services,
+  int monitorId, {
+  required bool watch,
+}) {
+  final desktopVisible = watch
+      ? ref.watch(services.desktopVisible)
+      : ref.read(services.desktopVisible);
+  final windows = watch
+      ? ref.watch(services.windows(monitorId))
+      : ref.read(services.windows(monitorId));
+  final picked = resolveActiveBarWindow(
+    monitorWindows: <ActiveWindowCandidate>[
+      for (final w in windows)
+        ActiveWindowCandidate(
+          id: w.id,
+          appId: w.appId,
+          title: w.title,
+          active: w.active,
+          minimized: w.minimized,
+        ),
+    ],
+    desktopVisible: desktopVisible,
+  );
+  if (picked == null) return null;
+  final shell = watch
+      ? ref.watch(shellControllerProvider)
+      : ref.read(shellControllerProvider);
+  final raw = shell.windowByObjectId(picked.id);
+  final DenialWindow? window =
+      raw != null && raw.isUserApp && !raw.minimized ? raw : null;
+  return (
+    id: picked.id,
+    appId: picked.appId,
+    title: picked.title,
+    window: window,
+  );
 }
 
 /// The focused application's name in bold, and nothing after it: the
 /// compositor exposes no application menus, so the bar draws no titles it
 /// could not open.
 class _AppMenuPart extends ConsumerWidget {
-  const _AppMenuPart({required this.bar, required this.ink});
+  const _AppMenuPart({
+    required this.bar,
+    required this.ink,
+    this.options = const <String, Object?>{},
+  });
 
   final _TopBarSurfaceState bar;
   final Color ink;
+  final Map<String, Object?> options;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final services = bar._services;
     final horizontal = bar._horizontal;
-    final window = ref.watch(shellControllerProvider).foregroundWindow;
-    if (window == null) {
+    final settings =
+        ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
+    final showIcon = options['showIcon'] is bool
+        ? options['showIcon'] as bool
+        : settings.barShowAppIcon;
+    final bold = options['bold'] is bool ? options['bold'] as bool : true;
+    final maxWidth =
+        (options['maxWidth'] as num?)?.toDouble().clamp(80.0, 420.0) ?? 220.0;
+    final compact = settings.barCompactMode;
+    final active = _resolveActiveBarApp(
+      ref,
+      services,
+      bar.widget.monitorId,
+      watch: true,
+    );
+    if (active == null) {
       return horizontal
-          ? BarTitle(label: 'Denial', ink: ink, bold: true)
+          ? BarTitle(label: 'Denial', ink: ink, bold: bold)
           : const SizedBox.shrink();
     }
-    final appName = _TopBarSurfaceState._appName(
+    final appName = _TopBarSurfaceState._appNameForId(
       ref.watch(services.applications),
-      window,
+      active.appId,
     );
-    return KeyedSubtree(
+    final window = active.window;
+    final VoidCallback? onTap = window == null
+        ? null
+        : () => _openMenu(context, ref, window, appName, services, horizontal);
+    final Widget? icon = !horizontal
+        ? services.buildApplicationIcon(context, active.appId)
+        : null;
+    if (horizontal && showIcon) {
+      return KeyedSubtree(
+        key: bar._appKey,
+        child: BarButton(
+          open: bar._openPanelId == 'app',
+          ink: ink,
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 6 : BarTokens.itemPadding,
+          ),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: maxWidth),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                SizedBox.square(
+                  dimension: 15,
+                  child: services.buildApplicationIcon(context, active.appId),
+                ),
+                SizedBox(width: compact ? 4 : 6),
+                Flexible(
+                  child: Text(
+                    appName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: (bold ? BarType.appName : BarType.item).copyWith(
+                      color: ink,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    final title = KeyedSubtree(
       key: bar._appKey,
       child: BarTitle(
         label: appName,
         ink: ink,
-        bold: true,
-        icon: horizontal
-            ? null
-            : services.buildApplicationIcon(context, window.appId),
+        bold: bold,
+        icon: icon,
         open: bar._openPanelId == 'app',
-        onTap: () => showBarMenu(
-          ref: ref,
-          panelId: 'app',
-          anchor: bar._appKey,
-          vertical: !horizontal,
-          fromRight: bar._side == PanelEdge.right,
-          entries: (context) => appMenuEntries(
-            context,
-            ref,
-            window: window,
-            appName: appName,
-            services: services,
-          ),
+        onTap: onTap,
+      ),
+    );
+    return horizontal
+        ? ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: maxWidth),
+            child: title,
+          )
+        : title;
+  }
+
+  void _openMenu(
+    BuildContext context,
+    WidgetRef ref,
+    DenialWindow window,
+    String appName,
+    ShellServices services,
+    bool horizontal,
+  ) {
+    showBarMenu(
+      ref: ref,
+      panelId: 'app',
+      anchor: bar._appKey,
+      vertical: !horizontal,
+      fromRight: bar._side == PanelEdge.right,
+      entries: (context) => appMenuEntries(
+        context,
+        ref,
+        window: window,
+        appName: appName,
+        services: services,
+      ),
+    );
+  }
+}
+
+/// Focused window title bar module (`BarPart.windowTitle`) with optional app
+/// icon, configurable primary click action (`menu`/`minimize`/`close`/`none`),
+/// right-click window menu, and middle-click minimize.
+class _WindowTitlePart extends ConsumerWidget {
+  const _WindowTitlePart({
+    required this.bar,
+    required this.ink,
+    this.options = const <String, Object?>{},
+  });
+
+  final _TopBarSurfaceState bar;
+  final Color ink;
+  final Map<String, Object?> options;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final services = bar._services;
+    final horizontal = bar._horizontal;
+    final settings =
+        ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
+    final maxWidth =
+        (options['maxWidth'] as num?)?.toDouble().clamp(
+          BarMetric.windowTitleMaxWidthMin,
+          BarMetric.windowTitleMaxWidthMax,
+        ) ??
+        settings.windowTitleMaxWidth;
+    final showIcon = options['showIcon'] is bool
+        ? options['showIcon'] as bool
+        : settings.windowTitleShowIcon;
+    final clickAction = options['clickAction'] is String
+        ? options['clickAction'] as String
+        : 'menu';
+    final active = _resolveActiveBarApp(
+      ref,
+      services,
+      bar.widget.monitorId,
+      watch: true,
+    );
+    if (active == null) return const SizedBox.shrink();
+    final appName = _TopBarSurfaceState._appNameForId(
+      ref.watch(services.applications),
+      active.appId,
+    );
+    final title = active.title.trim().isNotEmpty ? active.title.trim() : appName;
+    final window = active.window;
+
+    void openWindowMenu() {
+      if (window == null) return;
+      showBarMenu(
+        ref: ref,
+        panelId: 'windowTitle',
+        anchor: bar._windowTitleKey,
+        vertical: !horizontal,
+        fromRight: bar._side == PanelEdge.right,
+        entries: (context) => appMenuEntries(
+          context,
+          ref,
+          window: window,
+          appName: appName,
+          services: services,
+        ),
+      );
+    }
+
+    final VoidCallback? onTap = switch (clickAction) {
+      'menu' => window == null ? null : openWindowMenu,
+      'minimize' => () => services.minimizeWindow(active.id),
+      'close' => window == null
+          ? null
+          : () => ref.read(shellControllerProvider.notifier).closeWindow(window),
+      _ => null,
+    };
+
+    return KeyedSubtree(
+      key: bar._windowTitleKey,
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (event) {
+          if (event.kind == PointerDeviceKind.mouse &&
+              (event.buttons & kMiddleMouseButton) != 0) {
+            services.minimizeWindow(active.id);
+          }
+        },
+        child: BarButton(
+          open: bar._openPanelId == 'windowTitle',
+          ink: ink,
+          tooltip: title,
+          onTap: onTap,
+          onSecondaryTap: window == null ? null : openWindowMenu,
+          padding: horizontal
+              ? EdgeInsets.symmetric(horizontal: settings.barCompactMode ? 5 : 8)
+              : EdgeInsets.zero,
+          width: horizontal ? null : 30,
+          child: !horizontal
+              ? SizedBox.square(
+                  dimension: 16,
+                  child: services.buildApplicationIcon(context, active.appId),
+                )
+              : ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxWidth),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      if (showIcon) ...<Widget>[
+                        SizedBox.square(
+                          dimension: 15,
+                          child: services.buildApplicationIcon(
+                            context,
+                            active.appId,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      Flexible(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: BarType.item.copyWith(color: ink),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
         ),
       ),
+    );
+  }
+}
+
+/// Compact running-window taskbar chips (`BarPart.taskbar`) on the active
+/// monitor/workspace with click focus/minimize and middle-click close.
+class _TaskbarPart extends ConsumerWidget {
+  const _TaskbarPart({
+    required this.bar,
+    required this.ink,
+    this.options = const <String, Object?>{},
+  });
+
+  final _TopBarSurfaceState bar;
+  final Color ink;
+  final Map<String, Object?> options;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final services = bar._services;
+    final horizontal = bar._horizontal;
+    final currentWorkspaceOnly = options['currentWorkspaceOnly'] is bool
+        ? options['currentWorkspaceOnly'] as bool
+        : true;
+    final showTitle = options['showTitle'] is bool
+        ? options['showTitle'] as bool
+        : true;
+    final maxItems = (options['maxItems'] as num?)?.round().clamp(2, 16) ?? 8;
+    final shell = ref.watch(shellControllerProvider);
+    final compact =
+        (ref.watch(barSettingsProvider).value ?? BarSettings.defaults)
+            .barCompactMode;
+    final activeSpace = ref.watch(services.workspace(bar.widget.monitorId)).active;
+    final apps = ref.watch(services.applications);
+    final windows = <DenialWindow>[
+      for (final w in shell.openAppWindows)
+        if (w.isUserApp &&
+            w.monitorId == bar.widget.monitorId &&
+            (!currentWorkspaceOnly || w.workspaceId == activeSpace))
+          w,
+    ].take(maxItems).toList(growable: false);
+    if (windows.isEmpty) return const SizedBox.shrink();
+    final fgId = shell.foregroundWindow?.objectId;
+
+    return Flex(
+      direction: horizontal ? Axis.horizontal : Axis.vertical,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        for (var i = 0; i < windows.length; i++) ...<Widget>[
+          if (i > 0) const SizedBox.square(dimension: 2),
+          () {
+            final win = windows[i];
+            final focused = win.objectId == fgId && !win.minimized;
+            final appName = _TopBarSurfaceState._appName(apps, win);
+            final label = win.title.trim().isNotEmpty
+                ? win.title.trim()
+                : appName;
+            return Listener(
+              key: ValueKey<int>(win.objectId),
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (event) {
+                if (event.kind == PointerDeviceKind.mouse &&
+                    (event.buttons & kMiddleMouseButton) != 0) {
+                  ref.read(shellControllerProvider.notifier).closeWindow(win);
+                }
+              },
+              child: Opacity(
+                opacity: win.minimized ? 0.55 : 1.0,
+                child: BarButton(
+                  ink: ink,
+                  open: focused,
+                  tooltip: label,
+                  width: !horizontal
+                      ? 30
+                      : (!showTitle ? 28 : null),
+                  padding: horizontal && showTitle
+                      ? EdgeInsets.symmetric(horizontal: compact ? 5 : 7)
+                      : EdgeInsets.zero,
+                  onTap: () {
+                    if (focused) {
+                      services.minimizeWindow(win.windowId);
+                    } else {
+                      if (win.workspaceId != activeSpace) {
+                        services.switchWorkspace(
+                          monitorId: bar.widget.monitorId,
+                          workspaceId: win.workspaceId,
+                        );
+                      }
+                      services.activateWindow(win.objectId);
+                    }
+                  },
+                  child: horizontal && showTitle
+                      ? ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 112),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              SizedBox.square(
+                                dimension: 14,
+                                child: services.buildApplicationIcon(
+                                  context,
+                                  win.appId,
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Flexible(
+                                child: Text(
+                                  label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: BarType.caption.copyWith(
+                                    fontSize: 11.5,
+                                    fontWeight: focused
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                    color: ink,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : SizedBox.square(
+                          dimension: 16,
+                          child: services.buildApplicationIcon(
+                            context,
+                            win.appId,
+                          ),
+                        ),
+                ),
+              ),
+            );
+          }(),
+        ],
+      ],
     );
   }
 }
@@ -1099,7 +2532,7 @@ class _BarRow extends StatelessWidget {
           // alignment has nothing left to move.
           minWidth: 0,
           maxWidth: double.infinity,
-          // shell27's left row has no explicit spacing; the titles butt up
+          // Left row has no explicit spacing; item pills butt up
           // against each other and each carries its own 20 pt of padding.
           child: Row(mainAxisSize: MainAxisSize.min, children: children),
         ),
@@ -1112,11 +2545,33 @@ class _BarRow extends StatelessWidget {
     if (!horizontal) {
       return Column(
         children: <Widget>[
-          ...leading,
-          const Spacer(),
+          Expanded(
+            child: ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.topCenter,
+                minHeight: 0,
+                maxHeight: double.infinity,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: leading,
+                ),
+              ),
+            ),
+          ),
           ?centre,
-          const Spacer(),
-          ...trailing,
+          Expanded(
+            child: ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.bottomCenter,
+                minHeight: 0,
+                maxHeight: double.infinity,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: trailing,
+                ),
+              ),
+            ),
+          ),
         ],
       );
     }

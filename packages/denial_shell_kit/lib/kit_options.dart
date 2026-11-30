@@ -1,0 +1,262 @@
+/// Pure-Dart declarative option schema shared by parts, widgets, and tiles.
+///
+/// Kept free of Flutter imports so registries and tests run directly under
+/// `dart`.
+library;
+
+/// Input control kinds supported by declarative option schemas.
+enum KitPartOptionKind {
+  /// Boolean on/off switch.
+  toggle,
+
+  /// Integer slider / stepper within `[min, max]`.
+  intRange,
+
+  /// Floating-point slider within `[min, max]`.
+  doubleRange,
+
+  /// Single choice among [KitOptionChoice] values.
+  choice,
+
+  /// Ordered subset of [KitOptionChoice] values (`List<String>`).
+  multiChoice,
+
+  /// Single-line text or format string.
+  text,
+}
+
+/// One selectable value in a `choice` or `multiChoice` option.
+class KitOptionChoice {
+  const KitOptionChoice({required this.value, required this.label});
+
+  final String value;
+  final String label;
+}
+
+/// Declarative descriptor for a single configurable option on a [KitPart],
+/// [KitWidgetSpec], or [KitTileSpec].
+class KitPartOption {
+  const KitPartOption({
+    required this.key,
+    required this.label,
+    required this.kind,
+    this.defaultValue,
+    this.description = '',
+    this.min,
+    this.max,
+    this.step,
+    this.unit = '',
+    this.choices = const <KitOptionChoice>[],
+    this.placeholder = '',
+    this.maxLength,
+  });
+
+  /// Boolean switch option.
+  const KitPartOption.toggle({
+    required this.key,
+    required this.label,
+    bool this.defaultValue = false,
+    this.description = '',
+  }) : kind = KitPartOptionKind.toggle,
+       min = null,
+       max = null,
+       step = null,
+       unit = '',
+       choices = const <KitOptionChoice>[],
+       placeholder = '',
+       maxLength = null;
+
+  /// Integer range slider / stepper option.
+  const KitPartOption.intRange({
+    required this.key,
+    required this.label,
+    required int this.defaultValue,
+    required int this.min,
+    required int this.max,
+    int this.step = 1,
+    this.unit = '',
+    this.description = '',
+  }) : kind = KitPartOptionKind.intRange,
+       choices = const <KitOptionChoice>[],
+       placeholder = '',
+       maxLength = null;
+
+  /// Floating-point range slider option.
+  const KitPartOption.doubleRange({
+    required this.key,
+    required this.label,
+    required double this.defaultValue,
+    required double this.min,
+    required double this.max,
+    double? this.step,
+    this.unit = '',
+    this.description = '',
+  }) : kind = KitPartOptionKind.doubleRange,
+       choices = const <KitOptionChoice>[],
+       placeholder = '',
+       maxLength = null;
+
+  /// Enumerated string choice option.
+  const KitPartOption.choice({
+    required this.key,
+    required this.label,
+    required String this.defaultValue,
+    required this.choices,
+    this.description = '',
+  }) : kind = KitPartOptionKind.choice,
+       min = null,
+       max = null,
+       step = null,
+       unit = '',
+       placeholder = '',
+       maxLength = null;
+
+  /// Multi-select string list option.
+  const KitPartOption.multiChoice({
+    required this.key,
+    required this.label,
+    required List<String> this.defaultValue,
+    required this.choices,
+    this.description = '',
+  }) : kind = KitPartOptionKind.multiChoice,
+       min = null,
+       max = null,
+       step = null,
+       unit = '',
+       placeholder = '',
+       maxLength = null;
+
+  /// Free-form text or format string option.
+  const KitPartOption.text({
+    required this.key,
+    required this.label,
+    String this.defaultValue = '',
+    this.placeholder = '',
+    this.maxLength,
+    this.description = '',
+  }) : kind = KitPartOptionKind.text,
+       min = null,
+       max = null,
+       step = null,
+       unit = '',
+       choices = const <KitOptionChoice>[];
+
+  final String key;
+  final String label;
+  final KitPartOptionKind kind;
+  final Object? defaultValue;
+  final String description;
+  final num? min;
+  final num? max;
+  final num? step;
+  final String unit;
+  final List<KitOptionChoice> choices;
+  final String placeholder;
+  final int? maxLength;
+
+  /// Validates and normalizes an incoming [raw] value against this option's
+  /// constraints, falling back to [defaultValue] when invalid.
+  Object? sanitize(Object? raw) {
+    final dv = defaultValue;
+    final minVal = min;
+    final maxLen = maxLength;
+    switch (kind) {
+      case KitPartOptionKind.toggle:
+        if (raw is bool) return raw;
+        return dv is bool ? dv : false;
+
+      case KitPartOptionKind.intRange:
+        final fallback = dv is int ? dv : (minVal?.round() ?? 0);
+        if (raw is! num || !raw.isFinite) return _clampInt(fallback);
+        return _clampInt(raw.round());
+
+      case KitPartOptionKind.doubleRange:
+        final fallback = dv is num
+            ? dv.toDouble()
+            : (minVal?.toDouble() ?? 0.0);
+        if (raw is! num || !raw.isFinite) return _clampDouble(fallback);
+        return _clampDouble(raw.toDouble());
+
+      case KitPartOptionKind.choice:
+        final allowed = <String>{for (final c in choices) c.value};
+        if (raw is String && (allowed.isEmpty || allowed.contains(raw))) {
+          return raw;
+        }
+        return dv is String
+            ? dv
+            : (choices.isNotEmpty ? choices.first.value : '');
+
+      case KitPartOptionKind.multiChoice:
+        final allowed = <String>{for (final c in choices) c.value};
+        if (raw is Iterable) {
+          final seen = <String>{};
+          final out = <String>[];
+          for (final item in raw) {
+            if (item is! String) continue;
+            if (allowed.isNotEmpty && !allowed.contains(item)) continue;
+            if (seen.add(item)) out.add(item);
+          }
+          return out;
+        }
+        if (dv is List<String>) {
+          return List<String>.of(dv);
+        }
+        return const <String>[];
+
+      case KitPartOptionKind.text:
+        if (raw is String) {
+          if (maxLen != null && maxLen > 0 && raw.length > maxLen) {
+            return raw.substring(0, maxLen);
+          }
+          return raw;
+        }
+        return dv is String ? dv : '';
+    }
+  }
+
+  int _clampInt(int value) {
+    var out = value;
+    final minVal = min;
+    final maxVal = max;
+    if (minVal != null && out < minVal.round()) out = minVal.round();
+    if (maxVal != null && out > maxVal.round()) out = maxVal.round();
+    return out;
+  }
+
+  double _clampDouble(double value) {
+    var out = value;
+    final minVal = min;
+    final maxVal = max;
+    if (minVal != null && out < minVal.toDouble()) out = minVal.toDouble();
+    if (maxVal != null && out > maxVal.toDouble()) out = maxVal.toDouble();
+    return out;
+  }
+}
+
+/// Resolves effective options by layering [schema] defaults, [defaultOptions],
+/// and sanitized [overrides].
+Map<String, Object?> resolveKitOptions(
+  List<KitPartOption> schema,
+  Map<String, Object?> defaultOptions, [
+  Map<String, Object?>? overrides,
+]) {
+  final out = <String, Object?>{};
+  for (final opt in schema) {
+    out[opt.key] = opt.sanitize(opt.defaultValue);
+  }
+  for (final entry in defaultOptions.entries) {
+    out[entry.key] = entry.value;
+  }
+  if (overrides != null) {
+    final byKey = <String, KitPartOption>{
+      for (final opt in schema) opt.key: opt,
+    };
+    for (final entry in overrides.entries) {
+      final descriptor = byKey[entry.key];
+      out[entry.key] = descriptor != null
+          ? descriptor.sanitize(entry.value)
+          : entry.value;
+    }
+  }
+  return Map<String, Object?>.unmodifiable(out);
+}

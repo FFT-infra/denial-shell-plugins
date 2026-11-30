@@ -41,6 +41,7 @@ typedef KitPressTarget = VoidCallback? Function(Offset position);
 final Set<KitPressTarget> kitPressTargets = <KitPressTarget>{};
 
 _KitLayerState? _currentPanel;
+final Map<String, _KitLayerState> _openDialogs = <String, _KitLayerState>{};
 
 /// The rectangle of [key]'s widget on the screen, once it is laid out.
 Rect? kitSceneRect(GlobalKey key) {
@@ -249,6 +250,7 @@ void showKitLayer({
   bool dismissOnOutsideTap = true,
   bool passthrough = false,
   bool contentEndsClose = false,
+  bool trackDialog = false,
   Color? scrim,
   Offset? near,
 }) {
@@ -278,6 +280,8 @@ void showKitLayer({
         : ShellKeyboardPolicy.capture,
     builder: (context, popup) => KitThemed(
       child: _KitLayerHost(
+        keyName: keyName,
+        trackDialog: trackDialog,
         outside: outside,
         panelId: panelId,
         open: open,
@@ -295,6 +299,8 @@ void showKitLayer({
 
 class _KitLayerHost extends StatefulWidget {
   const _KitLayerHost({
+    required this.keyName,
+    required this.trackDialog,
     required this.panelId,
     required this.outside,
     required this.open,
@@ -307,6 +313,8 @@ class _KitLayerHost extends StatefulWidget {
     required this.builder,
   });
 
+  final String keyName;
+  final bool trackDialog;
   final Offset? near;
   final String? panelId;
   final Stream<Object?>? outside;
@@ -330,6 +338,7 @@ class _KitLayerState extends State<_KitLayerHost>
   // this state being recreated.
   late final AnimationController _controller = AnimationController(
     vsync: this,
+    value: 0.005,
     duration: KitMotion.timedNow.duration(widget.open),
     reverseDuration: KitMotion.timedNow.duration(widget.close),
   );
@@ -351,12 +360,21 @@ class _KitLayerState extends State<_KitLayerHost>
       scheduleMicrotask(() {
         if (_currentPanel == this) kitOpenPanel.value = widget.panelId;
       });
+    } else if (widget.trackDialog) {
+      _openDialogs[widget.keyName] = this;
     }
-    _controller.forward();
+    // Let frame 0 mount and lay out the layer at alpha ~0.005 before ticking
+    // the animation clock so initial open never skips straight to 90%.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_closing) _controller.forward();
+    });
   }
 
   @override
   void dispose() {
+    if (_openDialogs[widget.keyName] == this) {
+      _openDialogs.remove(widget.keyName);
+    }
     _outsideSub?.cancel();
     _closeGuard?.cancel();
     _release();
@@ -536,6 +554,21 @@ bool closeKitPanel([String? panelId]) {
   return true;
 }
 
+/// Closes an open dialog registered under [keyName] (with exit animation).
+bool closeKitDialog(String keyName) {
+  final current = _openDialogs[keyName];
+  if (current == null) return false;
+  current.dismiss();
+  return true;
+}
+
+/// Closes all currently open tracked dialogs (with exit animation).
+void closeAllKitDialogs() {
+  for (final dialog in List<_KitLayerState>.of(_openDialogs.values)) {
+    dialog.dismiss();
+  }
+}
+
 /// A window in the middle of the screen: an about box, a password prompt, a
 /// plugin's settings.
 void showKitDialog({
@@ -545,8 +578,14 @@ void showKitDialog({
   String keyName = kitDialogKey,
   String? debugLabel,
   bool dismissOnOutsideTap = true,
+  bool closeOpenPanel = true,
+  Alignment alignment = Alignment.center,
+  EdgeInsets insetPadding = const EdgeInsets.symmetric(
+    horizontal: 16,
+    vertical: 32,
+  ),
 }) {
-  closeKitPanel();
+  if (closeOpenPanel) closeKitPanel();
   showKitLayer(
     ref: ref,
     keyName: keyName,
@@ -554,8 +593,13 @@ void showKitDialog({
     open: KitMotion.enterLarge,
     close: KitMotion.fill,
     dismissOnOutsideTap: dismissOnOutsideTap,
-    builder: (context, close) =>
-        KitWindow(width: width, child: builder(context, close)),
+    trackDialog: true,
+    builder: (context, close) => KitWindow(
+      width: width,
+      alignment: alignment,
+      insetPadding: insetPadding,
+      child: builder(context, close),
+    ),
   );
 }
 
@@ -569,12 +613,17 @@ class KitSwell extends StatefulWidget {
     required this.alignment,
     required this.child,
     this.fadeOnly = false,
+    this.slideOnly = false,
     this.bead,
     super.key,
   });
 
   final Alignment alignment;
   final bool fadeOnly;
+
+  /// When true, uses a 1:1 pixel-aligned translation instead of scale transforms
+  /// so frameless Liquid Glass modules keep live backdrop blur on every frame.
+  final bool slideOnly;
 
   /// The share of its size the card starts from, in place of the look's.
   final Size? bead;
@@ -604,7 +653,13 @@ class _KitSwellState extends State<KitSwell>
     }
     if (!_started) {
       _started = true;
-      _head(layer.status != AnimationStatus.reverse);
+      if (layer.status == AnimationStatus.reverse) {
+        _head(false);
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _layer?.status != AnimationStatus.reverse) _head(true);
+        });
+      }
     }
   }
 
@@ -635,11 +690,20 @@ class _KitSwellState extends State<KitSwell>
     final bead = widget.bead ?? style.panelBead;
     // A card that names its own bead grows from it whatever the look.
     final entry = widget.bead != null ? KitPanelEntry.grow : style.entry;
-    if (entry == KitPanelEntry.fade) return widget.child;
+    if (!widget.slideOnly && entry == KitPanelEntry.fade) return widget.child;
     return AnimatedBuilder(
       animation: _springs,
       builder: (context, child) {
         final grown = _grow.value;
+        if (widget.slideOnly) {
+          return Transform.translate(
+            offset: translationOnPixelGrid(
+              Offset(0, widget.alignment.y * 8 * (1 - grown)),
+              devicePixelRatio: MediaQuery.maybeDevicePixelRatioOf(context),
+            ),
+            child: child,
+          );
+        }
         switch (entry) {
           case KitPanelEntry.slide:
             // From the side the card hangs by, the way it opens.
@@ -738,10 +802,21 @@ class _KitCardGroupMarker extends InheritedWidget {
 /// A centred window. Drag it by a [KitWindowHandle], or anywhere while the
 /// Super key is held.
 class KitWindow extends StatefulWidget {
-  const KitWindow({required this.width, required this.child, super.key});
+  const KitWindow({
+    required this.width,
+    required this.child,
+    this.alignment = Alignment.center,
+    this.insetPadding = const EdgeInsets.symmetric(
+      horizontal: 16,
+      vertical: 32,
+    ),
+    super.key,
+  });
 
   final double width;
   final Widget child;
+  final Alignment alignment;
+  final EdgeInsets insetPadding;
 
   @override
   State<KitWindow> createState() => KitWindowState();
@@ -783,19 +858,28 @@ class KitWindowState extends State<KitWindow> {
   @override
   Widget build(BuildContext context) {
     final scene = MediaQuery.sizeOf(context);
-    return Center(
-      child: Transform.translate(
-        offset: translationOnPixelGrid(
-          _offset,
-          devicePixelRatio: MediaQuery.maybeDevicePixelRatioOf(context),
-        ),
-        child: KitSwell(
-          alignment: Alignment.center,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: math.min(widget.width, scene.width - 32),
-              maxHeight: scene.height - 64,
-            ),
+    return Padding(
+      padding: widget.insetPadding,
+      child: Align(
+        alignment: widget.alignment,
+        child: Transform.translate(
+          offset: translationOnPixelGrid(
+            _offset,
+            devicePixelRatio: MediaQuery.maybeDevicePixelRatioOf(context),
+          ),
+          child: KitSwell(
+            alignment: widget.alignment,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: math.min(
+                  widget.width,
+                  math.max(120.0, scene.width - widget.insetPadding.horizontal),
+                ),
+                maxHeight: math.max(
+                  120.0,
+                  scene.height - widget.insetPadding.vertical,
+                ),
+              ),
             child: Listener(
               behavior: HitTestBehavior.opaque,
               onPointerMove: _super
@@ -816,6 +900,7 @@ class KitWindowState extends State<KitWindow> {
           ),
         ),
       ),
+    ),
     );
   }
 }
@@ -939,6 +1024,7 @@ class KitPanelFrame extends StatelessWidget {
                   place.originY,
                 ),
                 fadeOnly: menu,
+                slideOnly: frameless,
                 bead: bead,
                 child: frameless
                     ? child

@@ -30,8 +30,9 @@ void main() {
   final noctalia = defaults.withLayout(ShellPreset.noctalia.bar);
   _expect(
     noctalia.barHeight == 34 &&
-        noctalia.concaveEdge &&
-        noctalia.partPill == BarPartPill.uniform,
+        noctalia.shape == BarShape.floating &&
+        !noctalia.concaveEdge &&
+        noctalia.partPill == BarPartPill.none,
     'Noctalia applies verified structural layout',
   );
   final material = defaults.withLayout(ShellPreset.material.bar);

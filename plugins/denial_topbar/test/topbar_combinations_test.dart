@@ -13,8 +13,8 @@ void _sound(BarSettings s, String what) {
   final zones = s.zones;
   final once = <String>{};
   for (final id in zones.parts) {
-    _expect(BarPart.known(id), '$what: unknown part $id');
-    if (id == BarPart.spacer || id == BarPart.separator || id == BarPart.gap) {
+    _expect(BarPart.valid(id), '$what: invalid part $id');
+    if (BarPart.repeats(id)) {
       continue;
     }
     _expect(once.add(id), '$what: $id twice');
@@ -57,6 +57,18 @@ void main() {
   // preset and back.
   final starts = <(String, BarSettings)>[
     ('plain', BarSettings.defaults),
+    (
+      'customParts',
+      BarSettings.defaults
+          .copyWith(
+            zones: const BarZones(
+              start: <String>[BarPart.system, BarPart.windowTitle, 'custom.net'],
+              center: <String>[BarPart.island],
+              end: <String>[BarPart.vitals, BarPart.caffeine, BarPart.clock],
+            ),
+          )
+          .withPartOption('custom.net', 'interface', 'wlan0'),
+    ),
     for (final preset in ShellPreset.all)
       (preset.id, BarSettings.defaults.withLayout(preset.bar)),
   ];

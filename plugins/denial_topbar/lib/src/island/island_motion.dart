@@ -318,13 +318,13 @@ class IslandBlobPainter extends CustomPainter {
   final bool notch;
 
   /// Builds a single continuous notch perimeter matching `DynamicNotchKit` /
-  /// `Atoll` `NotchShape.swift`: top concave ears curving seamlessly into the
+  /// Notch cutout geometry: top concave ears curving seamlessly into the
   /// vertical walls and rounded bottom corners, with zero internal vertical
   /// seams. When [closed] is false, omits the top screen-bezel edge for crisp
   /// perimeter stroking.
   static Path notchPath(Rect body, double radius, {bool closed = true}) {
     final r = radius.clamp(0.0, math.min(body.width, body.height) / 2);
-    final flare = math.min(12.0, math.min(body.height * 0.45, r * 0.55 + 4.0));
+    final flare = math.min(14.0, math.min(body.height * 0.48, r * 0.65 + 4.0));
     final path = Path()
       ..moveTo(body.left - flare, body.top)
       ..quadraticBezierTo(body.left, body.top, body.left, body.top + flare)

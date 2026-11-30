@@ -6,7 +6,7 @@ import 'bar_type.dart';
 
 /// A menu bar title.
 ///
-/// shell27 `MacBar.qml`: every title box is `tl.implicitWidth + 20` wide and
+/// Menu bar title box metrics: every title box is `tl.implicitWidth + 20` wide and
 /// 28 high, with the text centred; the active app's title is DemiBold at 14
 /// and the rest are regular at 14. `BarButton` draws the `width - 2` ×
 /// `height - 6` hover plate inside that box.
@@ -59,7 +59,7 @@ class BarTitle extends StatelessWidget {
 
 /// The clock at the trailing edge.
 ///
-/// shell27 `clockText`: `ddd d MMM` then two spaces then the time, in 14 pt
+/// Clock text format: `ddd d MMM` then two spaces then the time, in 14 pt
 /// DemiBold with `letterSpacing: 0.1`. The box is `implicitWidth + 16`.
 class BarClock extends StatelessWidget {
   const BarClock({

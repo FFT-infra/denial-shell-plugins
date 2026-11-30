@@ -14,11 +14,17 @@ enum DockSlotKind {
   /// A single pinned file.
   file,
 
+  /// A user-defined command, script, or URL shortcut.
+  shortcut,
+
   /// The trash can.
   trash,
 
   /// A hairline separator between groups.
   divider,
+
+  /// An invisible fixed spacer inside a zone.
+  spacer,
 
   /// A part another plugin registered, drawn in a cell of its own.
   part,
@@ -29,6 +35,7 @@ class DockSectionSlot {
     : kind = DockSlotKind.app,
       folder = null,
       file = null,
+      shortcut = null,
       dividerKey = null,
       partId = null;
 
@@ -37,6 +44,7 @@ class DockSectionSlot {
       index = null,
       folder = null,
       file = null,
+      shortcut = null,
       dividerKey = null,
       partId = null;
 
@@ -44,6 +52,7 @@ class DockSectionSlot {
     : kind = DockSlotKind.folder,
       index = null,
       file = null,
+      shortcut = null,
       dividerKey = null,
       partId = null;
 
@@ -51,6 +60,15 @@ class DockSectionSlot {
     : kind = DockSlotKind.file,
       index = null,
       folder = null,
+      shortcut = null,
+      dividerKey = null,
+      partId = null;
+
+  const DockSectionSlot.shortcut(this.shortcut)
+    : kind = DockSlotKind.shortcut,
+      index = null,
+      folder = null,
+      file = null,
       dividerKey = null,
       partId = null;
 
@@ -59,6 +77,7 @@ class DockSectionSlot {
       index = null,
       folder = null,
       file = null,
+      shortcut = null,
       dividerKey = null,
       partId = null;
 
@@ -67,6 +86,15 @@ class DockSectionSlot {
       index = null,
       folder = null,
       file = null,
+      shortcut = null,
+      partId = null;
+
+  const DockSectionSlot.spacer(this.dividerKey)
+    : kind = DockSlotKind.spacer,
+      index = null,
+      folder = null,
+      file = null,
+      shortcut = null,
       partId = null;
 
   const DockSectionSlot.part(this.partId)
@@ -74,6 +102,7 @@ class DockSectionSlot {
       index = null,
       folder = null,
       file = null,
+      shortcut = null,
       dividerKey = null;
 
   final DockSlotKind kind;
@@ -87,6 +116,9 @@ class DockSectionSlot {
   /// File record for [DockSlotKind.file].
   final DockFile? file;
 
+  /// Custom command/URL shortcut record for [DockSlotKind.shortcut].
+  final DockCustomShortcut? shortcut;
+
   /// Stable identity for a divider, so the layout and the widget tree agree on
   /// which line moved.
   final String? dividerKey;
@@ -95,7 +127,9 @@ class DockSectionSlot {
   final String? partId;
 
   bool get growable =>
-      kind != DockSlotKind.divider && kind != DockSlotKind.part;
+      kind != DockSlotKind.divider &&
+      kind != DockSlotKind.spacer &&
+      kind != DockSlotKind.part;
 }
 
 /// Places applications, the launcher, folders and the trash can into the macOS
@@ -155,6 +189,7 @@ abstract final class DockSections {
   ) {
     final slots = <DockSectionSlot>[];
     var dividers = 0;
+    var spacers = 0;
     for (final id in ids) {
       switch (id) {
         case DockPart.launcher:
@@ -166,10 +201,15 @@ abstract final class DockSections {
           for (final file in settings.files) {
             slots.add(DockSectionSlot.file(file));
           }
+          for (final shortcut in settings.customShortcuts) {
+            slots.add(DockSectionSlot.shortcut(shortcut));
+          }
         case DockPart.trash:
           slots.add(const DockSectionSlot.trash());
         case DockPart.divider:
           slots.add(DockSectionSlot.divider('$name.${dividers++}'));
+        case DockPart.spacer:
+          slots.add(DockSectionSlot.spacer('$name.spacer.${spacers++}'));
         default:
           if (!DockPart.own(id)) slots.add(DockSectionSlot.part(id));
       }

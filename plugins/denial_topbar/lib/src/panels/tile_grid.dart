@@ -54,6 +54,7 @@ class TileGrid extends StatefulWidget {
     required this.editing,
     required this.onReorder,
     required this.onRemove,
+    this.onRequestEdit,
     this.showEntrance = true,
     super.key,
   });
@@ -65,6 +66,7 @@ class TileGrid extends StatefulWidget {
   final bool editing;
   final ValueChanged<List<String>> onReorder;
   final ValueChanged<String> onRemove;
+  final VoidCallback? onRequestEdit;
   final bool showEntrance;
 
   @override
@@ -83,7 +85,7 @@ class _TileGridState extends State<TileGrid>
   List<String>? _order;
   DateTime _swapped = DateTime(0);
 
-  // Magnetic corner resize state (NextKDE WidgetResizeHandle style).
+  // Magnetic corner resize state with snap-on-drag preview.
   String? _resizeId;
   Offset _resizeDelta = Offset.zero;
   TileSize? _resizePreview;
@@ -276,19 +278,21 @@ class _TileGridState extends State<TileGrid>
       final rect = rects[tile.id]!;
       final dragging = _dragId == tile.id;
       final resizing = _resizeId == tile.id;
-      // Lay out child at its target footprint and clip during AnimatedPositioned
-      // transitions so S<->M<->L resizes never trigger intermediate RenderFlex
-      // overflows while the box animates smoothly.
-      Widget body = ClipRect(
-        child: OverflowBox(
-          alignment: Alignment.topLeft,
-          minWidth: rect.width,
-          maxWidth: rect.width,
-          minHeight: rect.height,
-          maxHeight: rect.height,
-          child: IgnorePointer(ignoring: widget.editing, child: tile.child),
-        ),
+      // Lay out child at its target footprint; only clip while actively
+      // editing/resizing so S<->M<->L transitions never trigger intermediate
+      // RenderFlex overflows, while leaving normal steady-state tiles unclipped
+      // so soft circular and pill drop shadows feather naturally outside bounds.
+      Widget body = OverflowBox(
+        alignment: Alignment.topLeft,
+        minWidth: rect.width,
+        maxWidth: rect.width,
+        minHeight: rect.height,
+        maxHeight: rect.height,
+        child: IgnorePointer(ignoring: widget.editing, child: tile.child),
       );
+      if (widget.editing || resizing) {
+        body = ClipRect(child: body);
+      }
       if (widget.editing) {
         final canResize =
             tile.onResize != null ||
@@ -373,14 +377,18 @@ class _TileGridState extends State<TileGrid>
           ],
         );
       }
-      // Support right-click / context menu in both normal and edit modes.
-      if (tile.onSecondaryTap != null) {
+      // Support right-click / context menu and long-press to enter edit mode.
+      if (tile.onSecondaryTap != null ||
+          (!widget.editing && widget.onRequestEdit != null)) {
         body = GestureDetector(
           behavior: HitTestBehavior.translucent,
-          onSecondaryTapUp: (details) {
-            final pos = details.globalPosition;
-            tile.onSecondaryTap!(Rect.fromLTWH(pos.dx, pos.dy, 1, 1));
-          },
+          onLongPress: !widget.editing ? widget.onRequestEdit : null,
+          onSecondaryTapUp: tile.onSecondaryTap == null
+              ? null
+              : (details) {
+                  final pos = details.globalPosition;
+                  tile.onSecondaryTap!(Rect.fromLTWH(pos.dx, pos.dy, 1, 1));
+                },
           child: body,
         );
       }
@@ -425,16 +433,42 @@ class _TileGridState extends State<TileGrid>
           })()
         : null;
     final accent = KitStyle.of(context).accent(context.shellTheme);
+    final dragRect =
+        dragIndex >= 0 ? rects[tiles[dragIndex].id] : null;
     return AnimatedSize(
       duration: KitMotion.loop(context, KitMotion.travel),
       curve: KitMotion.outCubic,
       alignment: Alignment.topCenter,
+      clipBehavior: Clip.none,
       child: SizedBox(
         width: totalW,
         height: height,
         child: Stack(
           clipBehavior: Clip.none,
           children: <Widget>[
+            if (dragRect != null)
+              AnimatedPositioned(
+                duration: KitMotion.duration(context, KitMotion.tap),
+                curve: KitMotion.outCubic,
+                left: dragRect.left,
+                top: dragRect.top,
+                width: dragRect.width,
+                height: dragRect.height,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(
+                        KitStyle.of(context).corner(22),
+                      ),
+                      border: Border.all(
+                        color: accent.withValues(alpha: 0.50),
+                        width: 1.5,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             for (var i = 0; i < tiles.length; i++)
               if (i != dragIndex) tileOf(i),
             if (dragIndex >= 0) tileOf(dragIndex),
@@ -510,32 +544,51 @@ class _Badge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = KitStyle.of(context);
+    final dark = context.shellTheme.brightness == Brightness.dark;
+    final fill = colour ??
+        (dark ? const Color(0xe63a3a3c) : const Color(0xebf2f2f7));
+    final ink = colour != null
+        ? const Color(0xffffffff)
+        : (dark ? const Color(0xffffffff) : const Color(0xff1c1c1e));
     return Pressable(
       onTap: onTap,
       scale: Pressable.small,
       wash: true,
       shape: style.disc(26),
       child: Padding(
-        padding: const EdgeInsets.all(3),
+        padding: const EdgeInsets.all(2),
         child: Container(
-          width: 20,
-          height: 20,
+          width: 22,
+          height: 22,
           decoration: BoxDecoration(
-            borderRadius: style.disc(20),
-            color: colour ?? const Color(0xff8e8e93),
+            borderRadius: style.disc(22),
+            color: fill,
+            border: colour != null
+                ? null
+                : Border.all(
+                    color: (dark
+                            ? const Color(0xffffffff)
+                            : const Color(0xff000000))
+                        .withValues(alpha: dark ? 0.18 : 0.10),
+                    width: 0.7,
+                  ),
             boxShadow: style.cast(const <BoxShadow>[
-              BoxShadow(color: Color(0x40000000), blurRadius: 4),
+              BoxShadow(
+                color: Color(0x36000000),
+                blurRadius: 5,
+                offset: Offset(0, 1.5),
+              ),
             ]),
           ),
-          child: BarGlyph(icon, size: 11, color: const Color(0xffffffff)),
+          child: BarGlyph(icon, size: 11, color: ink),
         ),
       ),
     );
   }
 }
 
-/// NextKDE-inspired magnetic corner resize handle: tap cycles sizes, drag
-/// stretches a live magnetic grid outline that snaps to supported footprints.
+/// Curved bottom-right magnetic corner resize handle
+/// corner arc that highlights on hover/drag; tap cycles sizes, drag snaps live.
 class _MagneticResizeHandle extends StatefulWidget {
   const _MagneticResizeHandle({
     required this.onTap,
@@ -554,15 +607,27 @@ class _MagneticResizeHandle extends StatefulWidget {
 }
 
 class _MagneticResizeHandleState extends State<_MagneticResizeHandle> {
+  bool _hovered = false;
   bool _dragging = false;
   Offset _moved = Offset.zero;
 
   @override
   Widget build(BuildContext context) {
+    final theme = context.shellTheme;
     final style = KitStyle.of(context);
-    final accent = style.accent(context.shellTheme);
+    final accent = style.accent(theme);
+    final dark = theme.brightness == Brightness.dark;
+    final arcColor = _dragging
+        ? accent
+        : _hovered
+        ? accent.withValues(alpha: 0.90)
+        : (dark
+              ? const Color(0xffffffff).withValues(alpha: 0.62)
+              : const Color(0xff1c1c1e).withValues(alpha: 0.45));
     return MouseRegion(
       cursor: SystemMouseCursors.resizeUpLeftDownRight,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
       child: RawGestureDetector(
         behavior: HitTestBehavior.opaque,
         gestures: <Type, GestureRecognizerFactory>{
@@ -571,7 +636,7 @@ class _MagneticResizeHandleState extends State<_MagneticResizeHandle> {
             (recognizer) {
               recognizer.onStart = (_) {
                 _moved = Offset.zero;
-                _dragging = true;
+                setState(() => _dragging = true);
                 widget.onDragStart();
               };
               recognizer.onUpdate = (d) {
@@ -580,39 +645,54 @@ class _MagneticResizeHandleState extends State<_MagneticResizeHandle> {
               };
               recognizer.onEnd = (_) {
                 final tap = _moved.distance < 6;
-                _dragging = false;
+                setState(() => _dragging = false);
                 widget.onDragEnd();
                 if (tap) widget.onTap();
               };
               recognizer.onCancel = () {
-                _dragging = false;
+                setState(() => _dragging = false);
                 widget.onDragEnd();
               };
             },
           ),
         },
-        child: Padding(
-          padding: const EdgeInsets.all(6),
-          child: Container(
-            width: 22,
-            height: 22,
-            decoration: BoxDecoration(
-              borderRadius: style.disc(22),
-              color: _dragging ? accent : const Color(0xff636366),
-              boxShadow: style.cast(const <BoxShadow>[
-                BoxShadow(color: Color(0x48000000), blurRadius: 5),
-              ]),
-            ),
-            child: const BarGlyph(
-              BarIcons.resize,
-              size: 11,
-              color: Color(0xffffffff),
-            ),
+        child: SizedBox(
+          width: 26,
+          height: 26,
+          child: CustomPaint(
+            painter: _CornerArcPainter(color: arcColor),
           ),
         ),
       ),
     );
   }
+}
+
+class _CornerArcPainter extends CustomPainter {
+  const _CornerArcPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final shadow = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 4.6
+      ..color = const Color(0x28000000);
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 3.0
+      ..color = color;
+    final rect = Rect.fromLTWH(2, 2, size.width - 6, size.height - 6);
+    canvas
+      ..drawArc(rect, 0.08, math.pi / 2 - 0.16, false, shadow)
+      ..drawArc(rect, 0.08, math.pi / 2 - 0.16, false, stroke);
+  }
+
+  @override
+  bool shouldRepaint(_CornerArcPainter old) => old.color != color;
 }
 
 class TileChoice {
@@ -708,37 +788,42 @@ class TileEditButton extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.strong = false,
+    this.glassPill = false,
     super.key,
   });
 
   final String label;
   final VoidCallback onTap;
   final bool strong;
+  final bool glassPill;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
+    final h = glassPill ? 24.0 : 28.0;
     return Pressable(
       onTap: onTap,
       scale: Pressable.large,
       wash: true,
-      shape: BorderRadius.circular(style.pill(28)),
+      shape: BorderRadius.circular(style.pill(h)),
       child: Container(
-        height: 28,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+        height: h,
+        padding: EdgeInsets.symmetric(horizontal: glassPill ? 12 : 14),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: strong
               ? style.accent(theme)
+              : glassPill
+              ? const Color(0x00000000)
               : theme.colors.textPrimary.withValues(alpha: 0.10),
-          borderRadius: BorderRadius.circular(style.pill(28)),
-          border: strong ? null : style.controlLine(theme),
+          borderRadius: BorderRadius.circular(style.pill(h)),
+          border: (strong || glassPill) ? null : style.controlLine(theme),
         ),
         child: Text(
           label,
           style: BarType.caption.copyWith(
-            fontSize: 12,
+            fontSize: glassPill ? 11.5 : 12,
             fontWeight: FontWeight.w600,
             color: strong ? style.onAccent(theme) : theme.colors.textPrimary,
           ),

@@ -16,17 +16,23 @@ import 'bar_icons.dart';
 import 'bar_settings.dart';
 import 'bar_tokens.dart';
 import 'bar_type.dart';
+import 'caffeine.dart';
+import 'clipboard_watch.dart';
 import 'island/island_parts.dart' show BatteryGlyph;
 import 'l10n.dart';
-import 'clipboard_watch.dart';
 import 'mic_watch.dart';
+import 'panels/mac_kit.dart' show macOrange, macRed;
 import 'panels/popovers.dart';
 import 'signal.dart';
+import 'system_telemetry.dart';
+import 'tray_fold_bar.dart';
 import 'tray_names.dart';
+
+export 'tray_fold_bar.dart' show TrayFoldBus, buildTrayIcons;
 
 /// One status item.
 ///
-/// shell27 sizes each item by its own content: tray 26, Wi-Fi / bell / volume /
+/// Status area item widths: tray 26, Wi-Fi / bell / volume /
 /// Bluetooth 28, Control Centre 38, the clock `implicitWidth + 16`. The glyph
 /// inside is 15–16 and the plate is the bar's own `width - 2 × height - 6`
 /// wash, so a status item reads exactly like a menu title.
@@ -68,7 +74,7 @@ class BarStatusCell extends StatelessWidget {
 ///
 /// Order follows macOS 27's menu bar extras: tray, then the connectivity
 /// glyph, the battery, notifications, Control Centre and the bar's own
-/// settings button. NextKDE's `BarStatusArea.qml` supplies the order and the
+/// settings button, arranged in canonical macOS status order with
 /// trailing table; the swap puts Control Centre where macOS keeps it.
 class BarStatusCluster extends ConsumerWidget {
   const BarStatusCluster({
@@ -217,101 +223,61 @@ class BarStatusCluster extends ConsumerWidget {
           )];
     final showKeyboardCell =
         settings.showKeyboard &&
-        (keyboardLayouts.length > 1 ||
+        (settings.keyboardAlwaysShow ||
+            keyboardLayouts.length > 1 ||
             (textInput?.inputMethod ?? false) ||
             (textInput?.active ?? false));
 
     double span(double width) => horizontal ? width : crossExtent;
     final percent = settings.showBatteryPercent && horizontal;
+    final arrangeMode = ref.watch(_trayArrangeModeProvider);
     final sorting =
+        settings.collapseItems ||
         settings.trayNever.isNotEmpty ||
         settings.trayHidden.isNotEmpty ||
-        settings.trayAutoHideByFreq;
+        settings.trayShown.isNotEmpty ||
+        settings.trayAlwaysHidden.isNotEmpty ||
+        settings.trayOrder.isNotEmpty ||
+        settings.trayAutoHideByFreq ||
+        settings.trayCollapseBuiltinStatus ||
+        arrangeMode;
     if (sorting) {
       trayNames.resolve(trayIds);
       ref.watch(_trayNamesProvider);
     }
-    if (settings.trayAutoHideByFreq) {
+    if (settings.trayAutoHideByFreq ||
+        settings.trayOrder.isNotEmpty ||
+        settings.collapseItems) {
       ref.watch(_trayUsageProvider);
     }
-    final part = partitionTrayIds(
-      trayIds,
-      settings: settings,
-      resolveKey: (id) => trayNames.of(id).key,
-      usageCounts: trayUsage.counts,
-    );
-    final hasFolded = part.folded.isNotEmpty;
-    final inBarFold =
-        hasFolded &&
-        (settings.trayFoldInForce == BarTrayFold.inline ||
-            settings.trayFoldInForce == BarTrayFold.hover);
-    final popoverFold =
-        hasFolded &&
-        (settings.trayFoldInForce == BarTrayFold.popover ||
-            settings.trayFoldInForce == BarTrayFold.floatingBar);
-    final showTrayCell =
-        settings.showTray &&
-        trayVisible &&
-        (part.visible.isNotEmpty || inBarFold || popoverFold);
-    Widget tray(List<String> ids) => buildTrayIcons(
-      context,
-      services: services,
-      settings: settings,
-      ink: ink,
-      itemIds: ids,
-      horizontal: horizontal,
-      crossExtent: crossExtent,
-    );
+
+    final splitBadges = settings.partPill == BarPartPill.split && horizontal;
+    final dark = context.shellTheme.brightness == Brightness.dark;
+    final cMauve = dark ? const Color(0xffcba6f7) : const Color(0xff8839ef);
+    final cSky = dark ? const Color(0xff89dceb) : const Color(0xff04a5e5);
+    final cRed = dark ? const Color(0xfff38ba8) : const Color(0xffd20f39);
+    final cYellow = dark ? const Color(0xfff9e2af) : const Color(0xffdf8e1d);
 
     final byId = <String, Widget>{
-      if (showTrayCell)
-        'tray': Flex(
-          direction: horizontal ? Axis.horizontal : Axis.vertical,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            if (inBarFold)
-              _TrayFold(
-                ink: ink,
-                enabled: true,
-                expandOnHover: settings.trayFoldInForce == BarTrayFold.hover,
-                autoSeconds: settings.collapseAutoSeconds,
-                horizontal: horizontal,
-                crossExtent: crossExtent,
-                child: tray(part.folded),
-              ),
-            if (popoverFold)
-              GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onSecondaryTapUp: onTraySettings == null
-                    ? null
-                    : (_) => onTraySettings!(),
-                child: BarStatusCell(
-                  key: trayKey,
-                  ink: ink,
-                  width: span(24),
-                  onTap: onTray,
-                  open: openPanel == 'tray',
-                  tooltip: context.tr('Tray items'),
-                  child: AnimatedRotation(
-                    duration: KitMotion.duration(context, KitMotion.travel),
-                    curve: KitMotion.outCubic,
-                    turns: (horizontal ? 0 : -0.25) +
-                        (openPanel == 'tray' ? 0.5 : 0),
-                    child: BarGlyph(
-                      BarIcons.chevronDown,
-                      size: 12,
-                      color: ink.withValues(alpha: 0.85),
-                    ),
-                  ),
-                ),
-              ),
-            if (part.visible.isNotEmpty) tray(part.visible),
-          ],
-        ),
       if (settings.showWifi)
         'wifi': Consumer(
           builder: (context, ref, _) {
             final wifi = ref.watch(services.connectedWifi);
+            if (splitBadges) {
+              return HyprSplitBadge(
+                key: wifiKey,
+                tint: cMauve,
+                label: wifi?.ssid ?? context.tr('Off'),
+                tooltip: wifi?.ssid ?? 'Wi-Fi',
+                open: openPanel == 'wifi',
+                onTap: onWifi,
+                icon: BarGlyph(
+                  wifi == null ? BarIcons.wifiSlash : BarIcons.wifi,
+                  size: 13,
+                  color: dark ? const Color(0xff1e1e2e) : const Color(0xffffffff),
+                ),
+              );
+            }
             return BarStatusCell(
               key: wifiKey,
               ink: ink,
@@ -339,6 +305,21 @@ class BarStatusCluster extends ConsumerWidget {
             final powered = ref.watch(
               bluetoothProvider.select((state) => state.powered),
             );
+            if (splitBadges) {
+              return HyprSplitBadge(
+                key: bluetoothKey,
+                tint: cSky,
+                label: context.tr(powered ? 'On' : 'Off'),
+                tooltip: context.tr('Bluetooth'),
+                open: openPanel == 'bluetooth',
+                onTap: onBluetooth,
+                icon: BarGlyph(
+                  BarIcons.bluetooth,
+                  size: 13,
+                  color: dark ? const Color(0xff1e1e2e) : const Color(0xffffffff),
+                ),
+              );
+            }
             return BarStatusCell(
               key: bluetoothKey,
               ink: ink,
@@ -371,32 +352,59 @@ class BarStatusCluster extends ConsumerWidget {
                 if (event is! PointerScrollEvent || !audible) return;
                 final dy = event.scrollDelta.dy;
                 if (dy == 0) return;
-                final delta = dy < 0 ? 0.05 : -0.05;
+                final step = settings.statusScrollVolumeStep;
+                final delta = dy < 0 ? step : -step;
                 final next = (volume + delta).clamp(0.0, 1.0).toDouble();
+                services.beginVolumeInteraction();
                 services.setVolume(next);
+                services.commitVolume(next);
               },
-              child: BarStatusCell(
-                key: volumeKey,
-                ink: ink,
-                width: span(BarTokens.statusCellWidth),
-                onTap: onVolume,
-                tooltip: audible
-                    ? '${context.tr('Sound')} ${(volume * 100).round()}%'
-                    : '${context.tr('Sound')} · ${context.tr('Unavailable')}',
-                open: openPanel == 'volume',
-                child: BarGlyph(
-                  headphones
-                      ? BarIcons.headphones
-                      : volume <= 0.001
-                      ? BarIcons.speakerSlashFill
-                      : (volume < 0.34
-                            ? BarIcons.volumeDown
-                            : BarIcons.volumeUp),
-                  size: BarTokens.statusIconSize,
-                  // Dim until an audio service has reported a level.
-                  color: audible ? ink : ink.withValues(alpha: 0.45),
-                ),
-              ),
+              child: splitBadges
+                  ? HyprSplitBadge(
+                      key: volumeKey,
+                      tint: cRed,
+                      label: audible ? '${(volume * 100).round()}%' : '--',
+                      tooltip: audible
+                          ? '${context.tr('Sound')} ${(volume * 100).round()}%'
+                          : '${context.tr('Sound')} · ${context.tr('Unavailable')}',
+                      open: openPanel == 'volume',
+                      onTap: onVolume,
+                      icon: BarGlyph(
+                        headphones
+                            ? BarIcons.headphones
+                            : volume <= 0.001
+                            ? BarIcons.speakerSlashFill
+                            : (volume < 0.34
+                                  ? BarIcons.volumeDown
+                                  : BarIcons.volumeUp),
+                        size: 13,
+                        color: dark
+                            ? const Color(0xff1e1e2e)
+                            : const Color(0xffffffff),
+                      ),
+                    )
+                  : BarStatusCell(
+                      key: volumeKey,
+                      ink: ink,
+                      width: span(BarTokens.statusCellWidth),
+                      onTap: onVolume,
+                      tooltip: audible
+                          ? '${context.tr('Sound')} ${(volume * 100).round()}%'
+                          : '${context.tr('Sound')} · ${context.tr('Unavailable')}',
+                      open: openPanel == 'volume',
+                      child: BarGlyph(
+                        headphones
+                            ? BarIcons.headphones
+                            : volume <= 0.001
+                            ? BarIcons.speakerSlashFill
+                            : (volume < 0.34
+                                  ? BarIcons.volumeDown
+                                  : BarIcons.volumeUp),
+                        size: BarTokens.statusIconSize,
+                        // Dim until an audio service has reported a level.
+                        color: audible ? ink : ink.withValues(alpha: 0.45),
+                      ),
+                    ),
             );
           },
         ),
@@ -414,34 +422,57 @@ class BarStatusCluster extends ConsumerWidget {
                 if (event is! PointerScrollEvent) return;
                 final dy = event.scrollDelta.dy;
                 if (dy == 0) return;
-                _stepPrimaryBrightness(ref, dy < 0 ? 0.05 : -0.05);
+                final step = settings.statusScrollBrightnessStep;
+                _stepPrimaryBrightness(ref, dy < 0 ? step : -step);
               },
-              child: BarStatusCell(
-                key: batteryKey,
-                ink: ink,
-                width: span(percent ? 63 : 39),
-                onTap: onBattery,
-                tooltip: '${context.tr('Battery')} ${battery.capacity ?? 0}%',
-                open: openPanel == 'battery',
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    if (percent)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 5),
-                        child: Text(
-                          '${battery.capacity ?? 0}%',
-                          style: BarType.batteryPercent.copyWith(color: ink),
-                        ),
+              child: splitBadges
+                  ? HyprSplitBadge(
+                      key: batteryKey,
+                      tint: cYellow,
+                      label: '${battery.capacity ?? 0}%',
+                      tooltip:
+                          '${context.tr('Battery')} ${battery.capacity ?? 0}%',
+                      open: openPanel == 'battery',
+                      onTap: onBattery,
+                      icon: BarGlyph(
+                        (battery.charging || plugged)
+                            ? BarIcons.boltFill
+                            : BarIcons.battery75,
+                        size: 13,
+                        color: dark
+                            ? const Color(0xff1e1e2e)
+                            : const Color(0xffffffff),
                       ),
-                    BatteryGlyph(
-                      level: (battery.capacity ?? 0) / 100,
-                      colour: ink,
-                      charging: battery.charging || plugged,
+                    )
+                  : BarStatusCell(
+                      key: batteryKey,
+                      ink: ink,
+                      width: span(percent ? 63 : 39),
+                      onTap: onBattery,
+                      tooltip:
+                          '${context.tr('Battery')} ${battery.capacity ?? 0}%',
+                      open: openPanel == 'battery',
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          if (percent)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 5),
+                              child: Text(
+                                '${battery.capacity ?? 0}%',
+                                style: BarType.batteryPercent.copyWith(
+                                  color: ink,
+                                ),
+                              ),
+                            ),
+                          BatteryGlyph(
+                            level: (battery.capacity ?? 0) / 100,
+                            colour: ink,
+                            charging: battery.charging || plugged,
+                          ),
+                        ],
+                      ),
                     ),
-                  ],
-                ),
-              ),
             );
           },
         ),
@@ -501,35 +532,83 @@ class BarStatusCluster extends ConsumerWidget {
             final unread = ref.watch(
               desktopNotificationsProvider.select((state) => state.unreadCount),
             );
-            return BarStatusCell(
-              key: notificationsKey,
-              ink: ink,
-              width: span(BarTokens.statusCellWidth),
-              onTap: onNotifications,
-              tooltip: context.tr('Notifications'),
-              open: openPanel == 'notifications',
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: <Widget>[
-                  BarGlyph(
-                    unread > 0 ? BarIcons.bellFill : BarIcons.bell,
-                    size: BarTokens.statusIconSize,
-                    color: ink,
-                  ),
-                  if (unread > 0)
-                    Positioned(
-                      right: -3,
-                      top: -2,
-                      child: Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: const Color(0xffff453a),
-                          borderRadius: KitStyle.of(context).disc(7),
-                        ),
-                      ),
+            final dnd = ref.watch(
+              desktopNotificationsProvider.select((state) => state.doNotDisturb),
+            );
+            final showCount = settings.bellShowUnreadCount && unread > 0;
+            return Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (event) {
+                if (event.kind == PointerDeviceKind.mouse &&
+                    (event.buttons & kMiddleMouseButton) != 0) {
+                  ref
+                      .read(desktopNotificationsProvider.notifier)
+                      .toggleDoNotDisturb();
+                }
+              },
+              child: BarStatusCell(
+                key: notificationsKey,
+                ink: ink,
+                width: span(
+                  showCount && unread > 9
+                      ? BarTokens.statusCellWidth + 6
+                      : BarTokens.statusCellWidth,
+                ),
+                onTap: onNotifications,
+                tooltip: dnd
+                    ? '${context.tr('Notifications')} (${context.tr('Do Not Disturb')})'
+                    : context.tr('Notifications'),
+                open: openPanel == 'notifications',
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: <Widget>[
+                    BarGlyph(
+                      dnd
+                          ? BarIcons.bellSlash
+                          : (unread > 0 ? BarIcons.bellFill : BarIcons.bell),
+                      size: BarTokens.statusIconSize,
+                      color: dnd ? ink.withValues(alpha: 0.55) : ink,
                     ),
-                ],
+                    if (unread > 0)
+                      Positioned(
+                        right: showCount ? -6 : -3,
+                        top: showCount ? -4 : -2,
+                        child: showCount
+                            ? Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 3.5,
+                                  vertical: 0.5,
+                                ),
+                                constraints: const BoxConstraints(minWidth: 13),
+                                decoration: BoxDecoration(
+                                  color: macRed,
+                                  borderRadius: KitStyle.of(context).disc(13),
+                                ),
+                                child: Text(
+                                  unread > 99 ? '99+' : '$unread',
+                                  textAlign: TextAlign.center,
+                                  style: BarType.caption.copyWith(
+                                    fontSize: 9,
+                                    height: 1.15,
+                                    fontWeight: FontWeight.w700,
+                                    color: const Color(0xffffffff),
+                                    fontFeatures: const <FontFeature>[
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              )
+                            : Container(
+                                width: 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                  color: macRed,
+                                  borderRadius: KitStyle.of(context).disc(7),
+                                ),
+                              ),
+                      ),
+                  ],
+                ),
               ),
             );
           },
@@ -540,7 +619,8 @@ class BarStatusCluster extends ConsumerWidget {
             if (event is! PointerScrollEvent) return;
             final dy = event.scrollDelta.dy;
             if (dy == 0) return;
-            _stepPrimaryBrightness(ref, dy < 0 ? 0.05 : -0.05);
+            final step = settings.statusScrollBrightnessStep;
+            _stepPrimaryBrightness(ref, dy < 0 ? step : -step);
           },
           child: BarStatusCell(
             key: controlCenterKey,
@@ -591,30 +671,267 @@ class BarStatusCluster extends ConsumerWidget {
         ? ref.watch(_micProvider)
         : const <String>[];
     final pillActive = settings.partPill != BarPartPill.none;
+    final cellGap = pillActive ? (spacing < 4 ? 4.0 : spacing) : spacing;
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
+    final isWindowsCluster =
+        style.archetype == KitShellArchetype.windows &&
+        horizontal &&
+        this.only == null;
+    const winClusterIds = <String>{'wifi', 'volume', 'battery'};
+    bool touchesKey(String key) =>
+        settings.trayShown.contains(key) ||
+        settings.trayHidden.contains(key) ||
+        settings.trayAlwaysHidden.contains(key) ||
+        settings.trayNever.contains(key) ||
+        settings.trayOrder.contains(key);
+    final winCustomised =
+        settings.collapseItems ||
+        (settings.trayCollapseBuiltinStatus &&
+            (touchesKey('status.wifi') ||
+                touchesKey('status.volume') ||
+                touchesKey('status.battery')));
+    final activeClusterIds = isWindowsCluster && !winCustomised
+        ? <String>[
+            for (final id in <String>{...settings.statusOrder, ...byId.keys})
+              if (winClusterIds.contains(id) &&
+                  byId[id] != null &&
+                  !omit.contains(id))
+                id,
+          ]
+        : const <String>[];
+    final mergeWinCluster = activeClusterIds.length >= 2;
+
+    // Unified SNI + collapsible built-in status partitioning.
+    final includeBuiltinInFold =
+        this.only == null &&
+        settings.trayCollapseBuiltinStatus &&
+        !omit.contains('tray');
+    final activeSniIds = (settings.showTray && trayVisible)
+        ? trayIds
+        : const <String>[];
+    final sniIdsByKey = <String, List<String>>{};
+    final poolKeys = <String>[];
+    for (final id in activeSniIds) {
+      final key = trayNames.of(id).key;
+      final bucket = sniIdsByKey.putIfAbsent(key, () => <String>[]);
+      if (bucket.isEmpty) poolKeys.add(key);
+      bucket.add(id);
+    }
+
+    final collapsibleStatusIds = <String>{};
+    if (includeBuiltinInFold) {
+      for (final id in <String>{...settings.statusOrder, ...byId.keys}) {
+        if (byId[id] == null || omit.contains(id)) continue;
+        if (id == 'tray' || id == 'controlcenter') continue;
+        if (mergeWinCluster && winClusterIds.contains(id)) continue;
+        final key = 'status.$id';
+        if (isTrayNonCollapsibleKey(key)) continue;
+        collapsibleStatusIds.add(id);
+        poolKeys.add(key);
+      }
+      if (micUsers.isNotEmpty && touchesKey('status.mic')) {
+        collapsibleStatusIds.add('mic');
+        poolKeys.add('status.mic');
+      }
+    }
+
+    final part = partitionTrayAndStatusItems(
+      settings,
+      poolKeys,
+      usageCounts: trayUsage.counts,
+    );
+
+    Widget buildMicCell() => BarStatusCell(
+      ink: ink,
+      width: span(20),
+      tooltip: '${context.tr('Microphone in use')}: ${micUsers.join(', ')}',
+      child: Container(
+        width: 7,
+        height: 7,
+        decoration: BoxDecoration(
+          color: const Color(0xffff9f0a),
+          borderRadius: style.disc(7),
+        ),
+      ),
+    );
+
+    final consumedSni = <String, int>{};
+    List<TrayFoldEntry> materializeEntries(List<String> keys) {
+      final out = <TrayFoldEntry>[];
+      for (final rawKey in keys) {
+        final key = canonicalTrayItemKey(rawKey);
+        final sniList = sniIdsByKey[key];
+        if (sniList != null && sniList.isNotEmpty) {
+          final start = consumedSni[key] ?? 0;
+          for (var i = start; i < sniList.length; i++) {
+            final id = sniList[i];
+            out.add(
+              TrayFoldEntry(
+                key: key,
+                instanceId: 'sni:$id',
+                title: trayNames.of(id).title,
+                sniId: id,
+                builder: (ctx) => buildTrayIcons(
+                  ctx,
+                  services: services,
+                  settings: settings,
+                  ink: ink,
+                  itemIds: <String>[id],
+                  horizontal: horizontal,
+                  crossExtent: crossExtent,
+                ),
+              ),
+            );
+          }
+          consumedSni[key] = sniList.length;
+        } else if (key.startsWith('status.')) {
+          final statusId = key.substring('status.'.length);
+          if (!collapsibleStatusIds.contains(statusId)) continue;
+          final rawWidget = statusId == 'mic' ? buildMicCell() : byId[statusId];
+          if (rawWidget == null) continue;
+          out.add(
+            TrayFoldEntry(
+              key: key,
+              instanceId: key,
+              title: trayStatusDisplayTitle(context, key),
+              builder: (_) => _wrapCell(
+                id: statusId,
+                pill: settings.partPill,
+                theme: theme,
+                style: style,
+                horizontal: horizontal,
+                child: rawWidget,
+              ),
+            ),
+          );
+        }
+      }
+      return out;
+    }
+
+    final hiddenEntries = materializeEntries(part.hidden);
+    final alwaysHiddenEntries = materializeEntries(part.alwaysHidden);
+    final shownEntries = materializeEntries(part.shown);
+
+    final foldMode = settings.trayFoldInForce;
+    final inBarFoldMode =
+        foldMode == BarTrayFold.inline || foldMode == BarTrayFold.hover;
+    final popoverFoldMode =
+        part.hasCollapsed &&
+        (foldMode == BarTrayFold.popover ||
+            foldMode == BarTrayFold.floatingBar ||
+            foldMode == BarTrayFold.labeledDrawer);
+
+    final hasTrayContent =
+        part.hasCollapsed ||
+        shownEntries.isNotEmpty ||
+        (arrangeMode && (settings.showTray || includeBuiltinInFold)) ||
+        (settings.collapseItems && (activeSniIds.isNotEmpty || includeBuiltinInFold));
+
+    if (hasTrayContent) {
+      if (inBarFoldMode) {
+        final foldWidget = TrayFoldBar(
+          ink: ink,
+          settings: settings,
+          hiddenEntries: hiddenEntries,
+          alwaysHiddenEntries: alwaysHiddenEntries,
+          shownEntries: shownEntries,
+          horizontal: horizontal,
+          crossExtent: crossExtent,
+          spacing: cellGap,
+          hoverDrawer: foldMode == BarTrayFold.hover,
+          onOpenSettings: onTraySettings,
+        );
+        byId['tray'] = includeBuiltinInFold
+            ? foldWidget
+            : _wrapCell(
+                id: 'tray',
+                pill: settings.partPill,
+                theme: theme,
+                style: style,
+                horizontal: horizontal,
+                child: foldWidget,
+              );
+      } else {
+        final trayRow = Flex(
+          direction: horizontal ? Axis.horizontal : Axis.vertical,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (popoverFoldMode)
+              GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onSecondaryTapUp: (details) => showTrayHandleMenu(
+                  ref: ref,
+                  settings: settings,
+                  globalPosition: details.globalPosition,
+                  hasHidden: hiddenEntries.isNotEmpty,
+                  hasAlwaysHidden: alwaysHiddenEntries.isNotEmpty,
+                  expanded: openPanel == 'tray',
+                  alwaysHiddenRevealed: false,
+                  onToggleExpand: onTray ?? () {},
+                  onToggleAlwaysHidden: TrayFoldBus.toggleAlwaysHidden,
+                  vertical: !horizontal,
+                  onOpenSettings: onTraySettings,
+                ),
+                child: BarStatusCell(
+                  key: trayKey,
+                  ink: ink,
+                  width: span(24),
+                  onTap: onTray,
+                  open: openPanel == 'tray',
+                  tooltip: context.tr('Tray items'),
+                  child: AnimatedRotation(
+                    duration: KitMotion.duration(context, KitMotion.travel),
+                    curve: KitMotion.outCubic,
+                    turns: (horizontal ? 0 : -0.25) +
+                        (openPanel == 'tray' ? 0.5 : 0),
+                    child: BarGlyph(
+                      BarIcons.chevronDown,
+                      size: 12,
+                      color: ink.withValues(alpha: 0.85),
+                    ),
+                  ),
+                ),
+              ),
+            if (shownEntries.isNotEmpty || arrangeMode)
+              TrayFoldBar(
+                ink: ink,
+                settings: settings,
+                hiddenEntries: const <TrayFoldEntry>[],
+                alwaysHiddenEntries: const <TrayFoldEntry>[],
+                shownEntries: shownEntries,
+                horizontal: horizontal,
+                crossExtent: crossExtent,
+                spacing: cellGap,
+                showCollapseControls: false,
+                onOpenSettings: onTraySettings,
+              ),
+          ],
+        );
+        byId['tray'] = includeBuiltinInFold
+            ? trayRow
+            : _wrapCell(
+                id: 'tray',
+                pill: settings.partPill,
+                theme: theme,
+                style: style,
+                horizontal: horizontal,
+                child: trayRow,
+              );
+      }
+    }
+
+    var winClusterInserted = false;
     final pillCells = <Widget>[
-      if (micUsers.isNotEmpty)
+      if (micUsers.isNotEmpty && !collapsibleStatusIds.contains('mic'))
         _wrapCell(
           id: 'mic',
           pill: settings.partPill,
           theme: theme,
           style: style,
           horizontal: horizontal,
-          child: BarStatusCell(
-            ink: ink,
-            width: span(20),
-            tooltip:
-                '${context.tr('Microphone in use')}: ${micUsers.join(', ')}',
-            child: Container(
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(
-                color: const Color(0xffff9f0a),
-                borderRadius: style.disc(7),
-              ),
-            ),
-          ),
+          child: buildMicCell(),
         ),
       if (settings.showRecording && recording)
         _wrapCell(
@@ -648,31 +965,72 @@ class BarStatusCluster extends ConsumerWidget {
           ),
         ),
       for (final id in <String>{...settings.statusOrder, ...byId.keys})
-        if (byId[id] != null && !omit.contains(id))
-          _wrapCell(
-            id: id,
-            pill: settings.partPill,
-            theme: theme,
-            style: style,
-            horizontal: horizontal,
-            child: byId[id]!,
-          ),
+        if (byId[id] != null &&
+            !omit.contains(id) &&
+            !collapsibleStatusIds.contains(id))
+          if (id == 'tray')
+            byId['tray']!
+          else if (mergeWinCluster && winClusterIds.contains(id))
+            if (!winClusterInserted && (winClusterInserted = true))
+              _wrapCell(
+                id: 'controlcenter',
+                pill: settings.partPill,
+                theme: theme,
+                style: style,
+                horizontal: horizontal,
+                child: _Win11QuickSettingsCluster(
+                  anchorKey: !settings.showControlCenter
+                      ? controlCenterKey
+                      : null,
+                  ink: ink,
+                  open: openPanel == 'controlcenter',
+                  tooltip: context.tr('Control Centre'),
+                  onPrimaryTap: onControlCenter,
+                  items: <Widget>[
+                    for (final cid in activeClusterIds)
+                      GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onSecondaryTapUp: (_) {
+                          if (cid == 'wifi') onWifi();
+                          if (cid == 'volume') onVolume();
+                          if (cid == 'battery') onBattery();
+                        },
+                        child: AbsorbPointer(
+                          absorbing: true,
+                          child: byId[cid]!,
+                        ),
+                      ),
+                  ],
+                ),
+              )
+            else
+              ...const <Widget>[]
+          else
+            _wrapCell(
+              id: id,
+              pill: settings.partPill,
+              theme: theme,
+              style: style,
+              horizontal: horizontal,
+              child: byId[id]!,
+            ),
     ];
     final only = this.only;
     final rendered = only != null
         ? <Widget>[
             if (byId[only] != null)
-              _wrapCell(
-                id: only,
-                pill: settings.partPill,
-                theme: theme,
-                style: style,
-                horizontal: horizontal,
-                child: byId[only]!,
-              ),
+              only == 'tray'
+                  ? byId['tray']!
+                  : _wrapCell(
+                      id: only,
+                      pill: settings.partPill,
+                      theme: theme,
+                      style: style,
+                      horizontal: horizontal,
+                      child: byId[only]!,
+                    ),
           ]
         : pillCells;
-    final cellGap = pillActive ? (spacing < 4 ? 4.0 : spacing) : spacing;
 
     return Flex(
       direction: horizontal ? Axis.horizontal : Axis.vertical,
@@ -705,18 +1063,145 @@ class BarStatusCluster extends ConsumerWidget {
     required KitStyle style,
     required bool horizontal,
     required Widget child,
-  }) => pill == BarPartPill.none
-      ? child
-      : barPartPillBox(
-          pill: pill,
-          theme: theme,
-          style: style,
-          id: id,
-          bodyHeight: BarTokens.height,
-          horizontal: horizontal,
-          compact: true,
-          child: child,
-        );
+  }) {
+    if (pill == BarPartPill.none) return child;
+    // HyprPanel split status modules already render their own two-tone pastel
+    // icon cap + live text badge (`HyprSplitBadge`).
+    if (pill == BarPartPill.split &&
+        horizontal &&
+        (id == 'wifi' || id == 'bluetooth' || id == 'volume' || id == 'battery')) {
+      return child;
+    }
+    return barPartPillBox(
+      pill: pill,
+      theme: theme,
+      style: style,
+      id: id,
+      bodyHeight: BarTokens.height,
+      horizontal: horizontal,
+      compact: true,
+      child: child,
+    );
+  }
+}
+
+/// HyprPanel two-tone split status module:
+/// solid vibrant pastel icon cap on the left + dark surface body with live
+/// pastel-tinted label on the right.
+class HyprSplitBadge extends StatelessWidget {
+  const HyprSplitBadge({
+    required this.tint,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    required this.tooltip,
+    this.open = false,
+    this.maxLabelWidth = 72,
+    super.key,
+  });
+
+  final Color tint;
+  final Widget icon;
+  final String label;
+  final VoidCallback onTap;
+  final String tooltip;
+  final bool open;
+  final double maxLabelWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final radius = style.corner(6);
+    final bodyBg = open
+        ? tint.withValues(alpha: 0.24)
+        : theme.colors.surfaceContainerHigh;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Tooltip(
+        message: tooltip,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(radius),
+            child: Container(
+              height: BarTokens.height - 4,
+              decoration: BoxDecoration(
+                color: bodyBg,
+                borderRadius: BorderRadius.circular(radius),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Container(
+                    width: 24,
+                    height: double.infinity,
+                    color: tint,
+                    alignment: Alignment.center,
+                    child: icon,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 7),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: maxLabelWidth),
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: BarType.caption.copyWith(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: tint,
+                          fontFeatures: const <FontFeature>[
+                            FontFeature.tabularFigures(),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Windows 11 unified Quick Settings system-tray pill: groups Wi-Fi, Volume,
+/// and Battery icons in one hoverable trigger whose primary tap opens Quick
+/// Settings while secondary-clicking individual icons opens their popovers.
+class _Win11QuickSettingsCluster extends StatelessWidget {
+  const _Win11QuickSettingsCluster({
+    required this.ink,
+    required this.open,
+    required this.tooltip,
+    required this.onPrimaryTap,
+    required this.items,
+    this.anchorKey,
+  });
+
+  final GlobalKey? anchorKey;
+  final Color ink;
+  final bool open;
+  final String tooltip;
+  final VoidCallback onPrimaryTap;
+  final List<Widget> items;
+
+  @override
+  Widget build(BuildContext context) {
+    return BarButton(
+      key: anchorKey,
+      ink: ink,
+      open: open,
+      tooltip: tooltip,
+      onTap: onPrimaryTap,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(mainAxisSize: MainAxisSize.min, children: items),
+    );
+  }
 }
 
 /// Draws a per-part pill around a bar module or individual status item.
@@ -746,18 +1231,26 @@ Widget barPartPillBox({
     BarPartPill.none => 0.0,
   };
   final tint = switch (pill) {
-    BarPartPill.tinted => _paletteModuleTint(id, style.accent(theme), dark),
-    BarPartPill.split => _paletteModuleTint(id, style.accent(theme), dark),
+    BarPartPill.tinted => _paletteModuleTint(
+      id,
+      style.accent(theme),
+      dark,
+      archetype: style.archetype,
+    ),
+    BarPartPill.split => _paletteModuleTint(
+      id,
+      style.accent(theme),
+      dark,
+      archetype: style.archetype,
+    ),
     _ => null,
   };
   final hPad = compact ? (horizontal ? 3.0 : 1.0) : (horizontal ? 6.0 : 2.0);
   final vPad = compact ? (horizontal ? 0.0 : 2.0) : (horizontal ? 0.0 : 4.0);
-  if (pill == BarPartPill.split && tint != null) {
-    final capColor = Color.alphaBlend(
-      tint.withValues(alpha: dark ? 0.36 : 0.28),
-      base,
-    );
-    final bodyColor = base.withValues(alpha: dark ? 0.88 : 0.92);
+  final wideSplit =
+      id == 'clock' || id == 'app' || id == 'workspaces' || !compact;
+  if (pill == BarPartPill.split && tint != null && wideSplit) {
+    final bodyColor = base.withValues(alpha: dark ? 0.94 : 0.96);
     return Padding(
       padding: horizontal
           ? const EdgeInsets.symmetric(vertical: 2)
@@ -766,16 +1259,22 @@ Widget barPartPillBox({
         borderRadius: BorderRadius.circular(radius),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: horizontal ? Alignment.centerLeft : Alignment.topCenter,
-              end: horizontal ? Alignment.centerRight : Alignment.bottomCenter,
-              colors: <Color>[capColor, capColor, bodyColor, bodyColor],
-              stops: const <double>[0.0, 0.34, 0.34, 1.0],
-            ),
+            color: bodyColor,
             borderRadius: BorderRadius.circular(radius),
-            border: Border.all(
-              width: 0.7,
-              color: tint.withValues(alpha: dark ? 0.42 : 0.34),
+            border: Border(
+              left: BorderSide(width: 3.5, color: tint),
+              top: BorderSide(
+                width: 0.7,
+                color: tint.withValues(alpha: dark ? 0.35 : 0.28),
+              ),
+              right: BorderSide(
+                width: 0.7,
+                color: tint.withValues(alpha: dark ? 0.35 : 0.28),
+              ),
+              bottom: BorderSide(
+                width: 0.7,
+                color: tint.withValues(alpha: dark ? 0.35 : 0.28),
+              ),
             ),
           ),
           child: Padding(
@@ -787,7 +1286,7 @@ Widget barPartPillBox({
     );
   }
   final fill = tint == null
-      ? base.withValues(alpha: dark ? 0.72 : 0.78)
+      ? base.withValues(alpha: dark ? 0.78 : 0.82)
       : Color.alphaBlend(
           tint.withValues(alpha: dark ? 0.24 : 0.16),
           base,
@@ -800,12 +1299,12 @@ Widget barPartPillBox({
       decoration: BoxDecoration(
         color: fill,
         borderRadius: BorderRadius.circular(radius),
-        border: tint == null
-            ? null
-            : Border.all(
-                width: 0.7,
-                color: tint.withValues(alpha: dark ? 0.42 : 0.34),
-              ),
+        border: Border.all(
+          width: 0.7,
+          color: tint == null
+              ? theme.colors.hairline.withValues(alpha: dark ? 0.55 : 0.42)
+              : tint.withValues(alpha: dark ? 0.42 : 0.34),
+        ),
       ),
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
@@ -815,7 +1314,30 @@ Widget barPartPillBox({
   );
 }
 
-Color _paletteModuleTint(String id, Color accent, bool dark) {
+Color _paletteModuleTint(
+  String id,
+  Color accent,
+  bool dark, {
+  KitShellArchetype archetype = KitShellArchetype.denial,
+}) {
+  if (archetype == KitShellArchetype.hyprpanel) {
+    // Exact Catppuccin Mocha / Latte module hues from
+    // Catppuccin Mocha / Latte pastel module tokens.
+    return switch (id) {
+      'system' => dark ? const Color(0xfff9e2af) : const Color(0xffdf8e1d),
+      'workspaces' => dark ? const Color(0xffcba6f7) : const Color(0xff8839ef),
+      'app' || 'clock' => dark ? const Color(0xfff5c2e7) : const Color(0xffea76cb),
+      'wifi' => dark ? const Color(0xffcba6f7) : const Color(0xff8839ef),
+      'bluetooth' => dark ? const Color(0xff89dceb) : const Color(0xff04a5e5),
+      'volume' => dark ? const Color(0xfff38ba8) : const Color(0xffd20f39),
+      'battery' => dark ? const Color(0xfff9e2af) : const Color(0xffdf8e1d),
+      'notifications' => dark ? const Color(0xffb4befe) : const Color(0xff7287fd),
+      'controlcenter' => dark ? const Color(0xfffab387) : const Color(0xfffe640b),
+      'search' => dark ? const Color(0xff94e2d5) : const Color(0xff179299),
+      'tray' => dark ? const Color(0xff89b4fa) : const Color(0xff1e66f5),
+      _ => dark ? const Color(0xffcba6f7) : const Color(0xff8839ef),
+    };
+  }
   const offsets = <String, double>{
     'system': 0,
     'workspaces': 28,
@@ -873,218 +1395,562 @@ final _trayUsageProvider = Provider.autoDispose<Map<String, int>>((ref) {
   return trayUsage.counts;
 });
 
-/// A colour matrix that desaturates full-colour Linux SNI icons into clean
-/// monochrome while preserving internal luminance contrast (avoiding the
-/// solid-black-blob artifact when [ink] is black on light bars).
-///
-/// Symbolic icons already receive [ink] via `foregroundColor`; full-colour
-/// opaque icons keep their internal highlights/shadows as crisp greyscale (or
-/// subtly tinted toward [ink] when accent-tinted).
-List<double> _templateMatrix(Color ink, {bool accentTint = false}) {
-  const lr = 0.2126, lg = 0.7152, lb = 0.0722;
-  final a = ink.a;
-  if (!accentTint) {
-    return <double>[
-      lr, lg, lb, 0, 0,
-      lr, lg, lb, 0, 0,
-      lr, lg, lb, 0, 0,
-      0, 0, 0, a, 0,
-    ];
-  }
-  final r = ink.r, g = ink.g, b = ink.b;
-  const keep = 0.45;
-  const tint = 0.55;
-  return <double>[
-    lr * (keep + tint * r), lg * (keep + tint * r), lb * (keep + tint * r), 0, 0,
-    lr * (keep + tint * g), lg * (keep + tint * g), lb * (keep + tint * g), 0, 0,
-    lr * (keep + tint * b), lg * (keep + tint * b), lb * (keep + tint * b), 0, 0,
-    0, 0, 0, a, 0,
-  ];
-}
+final _trayArrangeModeProvider = Provider.autoDispose<bool>((ref) {
+  void changed() => ref.invalidateSelf();
+  TrayFoldBus.arrangeMode.addListener(changed);
+  ref.onDispose(() => TrayFoldBus.arrangeMode.removeListener(changed));
+  return TrayFoldBus.arrangeMode.value;
+});
 
-/// Draws [itemIds] from the system tray with the bar's icon tinting rule.
-Widget buildTrayIcons(
-  BuildContext context, {
-  required ShellServices services,
-  required BarSettings settings,
-  required Color ink,
-  required List<String> itemIds,
-  bool horizontal = true,
-  double maxExtent = 240,
-  double crossExtent = BarTokens.height,
-}) {
-  final style = KitStyle.of(context);
-  final accentTint = style.look.iconTint == KitIconTint.accent;
-  final Color tintColor = switch (style.look.iconTint) {
-    KitIconTint.accent => style.accent(context.shellTheme),
-    KitIconTint.original || KitIconTint.mono => ink,
-  };
-  Widget buildSingle(String id, {Color? foreground}) => Listener(
-    behavior: HitTestBehavior.translucent,
-    onPointerDown: (_) => trayUsage.record(trayNames.of(id).key),
-    child: services.buildSystemTray(
-      context,
-      horizontal: horizontal,
-      foregroundColor: foreground,
-      itemIds: <String>[id],
-    ),
-  );
-  Widget build({Color? foreground}) {
-    if (itemIds.length > 1) {
-      return Flex(
-        direction: horizontal ? Axis.horizontal : Axis.vertical,
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          for (final id in itemIds) buildSingle(id, foreground: foreground),
-        ],
-      );
+/// Compact Caffeine / idle-inhibitor bar module (`BarPart.caffeine`).
+///
+/// Shows cup/bolt icon plus live remaining countdown when timed, toggles or
+/// opens [CaffeinePopover] on tap, and toggles directly on middle-click.
+class BarCaffeinePill extends ConsumerWidget {
+  const BarCaffeinePill({
+    required this.ink,
+    this.onTap,
+    this.onToggle,
+    this.open = false,
+    this.horizontal = true,
+    this.crossExtent = BarTokens.height,
+    this.showCountdown = true,
+    super.key,
+  });
+
+  final Color ink;
+  final VoidCallback? onTap;
+  final VoidCallback? onToggle;
+  final bool open;
+  final bool horizontal;
+  final double crossExtent;
+  final bool showCountdown;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final caffeine = ref.watch(caffeineProvider);
+    final active = caffeine.active;
+    final countdown = showCountdown && caffeine.isTimed
+        ? caffeine.formattedRemaining
+        : '';
+    final glyphColor = active ? macOrange : ink.withValues(alpha: 0.78);
+    final tooltip = active
+        ? (countdown.isNotEmpty
+              ? '${context.tr('Keep Awake')} · $countdown'
+              : context.tr('Keep Awake'))
+        : context.tr('Keep Awake');
+
+    void toggle() {
+      if (onToggle != null) {
+        onToggle!();
+      } else {
+        unawaited(ref.read(caffeineProvider.notifier).toggle());
+      }
     }
+
     return Listener(
       behavior: HitTestBehavior.translucent,
-      onPointerDown: (_) {
-        if (itemIds.length == 1) {
-          trayUsage.record(trayNames.of(itemIds.first).key);
+      onPointerDown: (event) {
+        if (event.kind == PointerDeviceKind.mouse &&
+            (event.buttons & kMiddleMouseButton) != 0) {
+          toggle();
         }
       },
-      child: services.buildSystemTray(
-        context,
-        horizontal: horizontal,
-        foregroundColor: foreground,
-        itemIds: itemIds,
+      child: countdown.isNotEmpty && horizontal
+          ? BarButton(
+              ink: ink,
+              open: open,
+              onTap: onTap ?? toggle,
+              tooltip: tooltip,
+              padding: const EdgeInsets.symmetric(horizontal: 7),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  BarGlyph(
+                    active ? BarIcons.boltFill : BarIcons.bolt,
+                    size: BarTokens.statusIconSize - 1,
+                    color: glyphColor,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    countdown,
+                    style: BarType.caption.copyWith(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: active ? macOrange : ink,
+                      fontFeatures: const <FontFeature>[
+                        FontFeature.tabularFigures(),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : BarStatusCell(
+              ink: ink,
+              width: horizontal ? BarTokens.statusCellWidth : crossExtent,
+              open: open,
+              onTap: onTap ?? toggle,
+              tooltip: tooltip,
+              child: BarGlyph(
+                active ? BarIcons.boltFill : BarIcons.bolt,
+                size: BarTokens.statusIconSize,
+                color: glyphColor,
+              ),
+            ),
+    );
+  }
+}
+
+/// Compact system vitals bar pill (`BarPart.vitals`) displaying configured
+/// metrics (`cpu`, `ram`, `gpu`, `temp`, `net`) with optional icons.
+class BarVitalsPill extends ConsumerWidget {
+  const BarVitalsPill({
+    required this.services,
+    required this.settings,
+    required this.ink,
+    this.onTap,
+    this.open = false,
+    this.horizontal = true,
+    this.crossExtent = BarTokens.height,
+    this.metrics,
+    this.showIcons,
+    super.key,
+  });
+
+  final ShellServices services;
+  final BarSettings settings;
+  final Color ink;
+  final VoidCallback? onTap;
+  final bool open;
+  final bool horizontal;
+  final double crossExtent;
+  final List<String>? metrics;
+  final bool? showIcons;
+
+  static String _compactRate(double bytesPerSec) {
+    final v = bytesPerSec < 0 ? 0.0 : bytesPerSec;
+    if (v < 1024) return '${v.round()}B';
+    if (v < 1024 * 1024) return '${(v / 1024).round()}K';
+    return '${(v / (1024 * 1024)).toStringAsFixed(1)}M';
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final activeMetrics = (metrics == null || metrics!.isEmpty)
+        ? settings.vitalsMetrics
+        : metrics!;
+    final icons = showIcons ?? settings.vitalsShowIcons;
+    final telemetry = ref.watch(systemTelemetryProvider);
+    final cpuSeries = activeMetrics.contains('cpu')
+        ? ref.watch(services.cpu)
+        : null;
+    final gpus = activeMetrics.contains('gpu')
+        ? ref.watch(services.gpus)
+        : const <GpuLoad>[];
+
+    final cpuLoad = telemetry.cpuUsage ?? cpuSeries?.current;
+    final tempC = telemetry.temperatureC ?? cpuSeries?.temperatureC;
+    final memRatio = telemetry.memory.ramTotalBytes > 0
+        ? telemetry.memory.ramUsageRatio
+        : null;
+    final gpuLoad = gpus.isNotEmpty ? gpus.first.series.current : null;
+
+    final segments = <(IconData, String, Color?)>[];
+    for (final metric in activeMetrics) {
+      switch (metric) {
+        case 'cpu':
+          segments.add((
+            BarIcons.cpu,
+            cpuLoad == null ? '--' : '${(cpuLoad * 100).round()}%',
+            (cpuLoad ?? 0) > 0.85 ? macRed : null,
+          ));
+        case 'ram':
+          segments.add((
+            BarIcons.rectangleStack,
+            memRatio == null ? '--' : '${(memRatio * 100).round()}%',
+            (memRatio ?? 0) > 0.9 ? macOrange : null,
+          ));
+        case 'gpu':
+          if (gpus.isNotEmpty) {
+            segments.add((
+              BarIcons.display,
+              gpuLoad == null ? '--' : '${(gpuLoad * 100).round()}%',
+              (gpuLoad ?? 0) > 0.85 ? macOrange : null,
+            ));
+          }
+        case 'temp':
+          segments.add((
+            BarIcons.sunMax,
+            tempC == null ? '--' : '${tempC.round()}°',
+            (tempC ?? 0) > 80 ? macRed : null,
+          ));
+        case 'net':
+          segments.add((
+            BarIcons.arrowDown,
+            '↓${_compactRate(telemetry.totalRxBytesPerSec)}',
+            null,
+          ));
+      }
+    }
+    if (segments.isEmpty) {
+      segments.add((
+        BarIcons.cpu,
+        cpuLoad == null ? '--' : '${(cpuLoad * 100).round()}%',
+        null,
+      ));
+    }
+
+    if (!horizontal) {
+      final first = segments.first;
+      return BarStatusCell(
+        ink: ink,
+        width: crossExtent,
+        open: open,
+        onTap: onTap,
+        tooltip: context.tr('System Vitals'),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (icons)
+              BarGlyph(first.$1, size: 12, color: first.$3 ?? ink),
+            Text(
+              first.$2,
+              maxLines: 1,
+              style: BarType.caption.copyWith(
+                fontSize: 9.5,
+                fontWeight: FontWeight.w600,
+                color: first.$3 ?? ink,
+                fontFeatures: const <FontFeature>[
+                  FontFeature.tabularFigures(),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return BarButton(
+      ink: ink,
+      open: open,
+      onTap: onTap,
+      tooltip: context.tr('System Vitals'),
+      padding: const EdgeInsets.symmetric(horizontal: 7),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          for (var i = 0; i < segments.length; i++) ...<Widget>[
+            if (i > 0) const SizedBox(width: 7),
+            if (icons) ...<Widget>[
+              BarGlyph(
+                segments[i].$1,
+                size: 12,
+                color: segments[i].$3 ?? ink.withValues(alpha: 0.82),
+              ),
+              const SizedBox(width: 3),
+            ],
+            Text(
+              segments[i].$2,
+              style: BarType.caption.copyWith(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: segments[i].$3 ?? ink,
+                fontFeatures: const <FontFeature>[
+                  FontFeature.tabularFigures(),
+                ],
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
-  return ConstrainedBox(
-    constraints: horizontal
-        ? BoxConstraints(maxWidth: maxExtent)
-        : BoxConstraints(maxHeight: maxExtent, maxWidth: crossExtent),
-    child: settings.trayColour
-        ? build()
-        : ColorFiltered(
-            colorFilter: ColorFilter.matrix(
-              _templateMatrix(tintColor, accentTint: accentTint),
-            ),
-            child: build(foreground: tintColor),
-          ),
-  );
 }
 
-/// Folds the tray behind a chevron: one press (or hover when enabled) slides
-/// the icons out, another (or the timer) slides them back.
-class _TrayFold extends StatefulWidget {
-  const _TrayFold({
+/// Compact MPRIS media track pill (`BarPart.media`) with click play/pause,
+/// middle-click next track, and optional scroll previous/next track.
+class BarMediaPill extends ConsumerStatefulWidget {
+  const BarMediaPill({
+    required this.services,
     required this.ink,
-    required this.enabled,
-    required this.autoSeconds,
-    required this.child,
-    this.expandOnHover = false,
+    this.onTap,
+    this.open = false,
     this.horizontal = true,
     this.crossExtent = BarTokens.height,
+    this.maxWidth = 170,
+    this.showArtist = false,
+    this.scrollSeek = true,
+    super.key,
   });
 
+  final ShellServices services;
+  final Color ink;
+  final VoidCallback? onTap;
+  final bool open;
   final bool horizontal;
   final double crossExtent;
-
-  final Color ink;
-  final bool enabled;
-  final bool expandOnHover;
-  final int autoSeconds;
-  final Widget child;
+  final double maxWidth;
+  final bool showArtist;
+  final bool scrollSeek;
 
   @override
-  State<_TrayFold> createState() => _TrayFoldState();
+  ConsumerState<BarMediaPill> createState() => _BarMediaPillState();
 }
 
-class _TrayFoldState extends State<_TrayFold> {
-  bool _open = false;
-  Timer? _refold;
-  Timer? _hoverTimer;
-
-  @override
-  void dispose() {
-    _refold?.cancel();
-    _hoverTimer?.cancel();
-    super.dispose();
-  }
-
-  void _arm() {
-    _refold?.cancel();
-    if (!_open || widget.autoSeconds <= 0) return;
-    _refold = Timer(Duration(seconds: widget.autoSeconds), () {
-      if (mounted) setState(() => _open = false);
-    });
-  }
-
-  void _toggle() {
-    _hoverTimer?.cancel();
-    setState(() => _open = !_open);
-    _arm();
-  }
-
-  void _hover(bool inside) {
-    if (!widget.expandOnHover) return;
-    _hoverTimer?.cancel();
-    if (inside) {
-      // Nothing folds while the pointer rests here.
-      _refold?.cancel();
-      if (!_open) setState(() => _open = true);
-    } else if (_open) {
-      _hoverTimer = Timer(const Duration(milliseconds: 500), () {
-        if (mounted) setState(() => _open = false);
-      });
-    }
-  }
+class _BarMediaPillState extends ConsumerState<BarMediaPill> {
+  DateTime _lastScroll = DateTime(0);
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.enabled) return widget.child;
-    final horizontal = widget.horizontal;
-    return MouseRegion(
-      onEnter: (_) => _hover(true),
-      onExit: (_) => _hover(false),
-      child: Flex(
-        direction: horizontal ? Axis.horizontal : Axis.vertical,
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          ClipRect(
-            child: AnimatedAlign(
-              duration: KitMotion.duration(context, KitMotion.travel),
-              curve: KitMotion.outCubic,
-              alignment: horizontal
-                  ? Alignment.centerRight
-                  : Alignment.bottomCenter,
-              widthFactor: horizontal ? (_open ? 1 : 0) : null,
-              heightFactor: horizontal ? null : (_open ? 1 : 0),
-              child: AnimatedOpacity(
-                duration: KitMotion.duration(context, KitMotion.enter),
-                opacity: _open ? 1 : 0,
-                child: Listener(
-                  onPointerDown: (_) => _arm(),
-                  child: Padding(
-                    padding: horizontal
-                        ? const EdgeInsets.only(right: 2)
-                        : const EdgeInsets.only(bottom: 2),
-                    child: widget.child,
-                  ),
+    final playback = ref.watch(widget.services.media).value;
+    final commands = ref.watch(widget.services.mediaCommands);
+    final hasTrack = playback != null && playback.title.isNotEmpty;
+    final playing = playback?.playing ?? false;
+    final ink = widget.ink;
+
+    final label = !hasTrack
+        ? ''
+        : (widget.showArtist && playback.artistLabel.isNotEmpty
+              ? '${playback.title} · ${playback.artistLabel}'
+              : playback.title);
+
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (event) {
+        if (event.kind == PointerDeviceKind.mouse &&
+            (event.buttons & kMiddleMouseButton) != 0 &&
+            (playback?.canGoNext ?? false)) {
+          unawaited(commands.next());
+        }
+      },
+      onPointerSignal: (event) {
+        if (!widget.scrollSeek || event is! PointerScrollEvent || !hasTrack) {
+          return;
+        }
+        final dy = event.scrollDelta.dy;
+        if (dy == 0) return;
+        final now = DateTime.now();
+        if (now.difference(_lastScroll) < const Duration(milliseconds: 350)) {
+          return;
+        }
+        _lastScroll = now;
+        if (dy < 0 && playback.canGoPrevious) {
+          unawaited(commands.previous());
+        } else if (dy > 0 && playback.canGoNext) {
+          unawaited(commands.next());
+        }
+      },
+      child: !hasTrack || !widget.horizontal
+          ? BarStatusCell(
+              ink: ink,
+              width: widget.horizontal
+                  ? BarTokens.statusCellWidth
+                  : widget.crossExtent,
+              open: widget.open,
+              onTap: widget.onTap ?? () => unawaited(commands.playPause()),
+              tooltip: hasTrack ? label : context.tr('Media'),
+              child: BarGlyph(
+                playing ? BarIcons.pauseFill : BarIcons.playFill,
+                size: BarTokens.statusIconSize - 1,
+                color: hasTrack ? ink : ink.withValues(alpha: 0.45),
+              ),
+            )
+          : BarButton(
+              ink: ink,
+              open: widget.open,
+              onTap: widget.onTap ?? () => unawaited(commands.playPause()),
+              tooltip: label,
+              padding: const EdgeInsets.symmetric(horizontal: 7),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: widget.maxWidth),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    BarGlyph(
+                      playing ? BarIcons.pauseFill : BarIcons.playFill,
+                      size: 12,
+                      color: ink,
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: BarType.caption.copyWith(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                          color: ink,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
-          ),
-          BarStatusCell(
-            ink: widget.ink,
-            width: horizontal ? 22 : widget.crossExtent,
-            onTap: _toggle,
-            child: AnimatedRotation(
-              duration: KitMotion.duration(context, KitMotion.travel),
-              curve: KitMotion.outCubic,
-              turns: (horizontal ? 0 : 0.25) + (_open ? 0.5 : 0),
-              child: BarGlyph(
-                BarIcons.chevronLeft,
-                size: 12,
-                color: widget.ink.withValues(alpha: 0.8),
+    );
+  }
+}
+
+/// Compact clipboard history bar pill (`BarPart.clipboard`) displaying an
+/// optional entry count badge and opening [ClipboardRichPopover].
+class BarClipboardPill extends ConsumerWidget {
+  const BarClipboardPill({
+    required this.ink,
+    this.onTap,
+    this.open = false,
+    this.horizontal = true,
+    this.crossExtent = BarTokens.height,
+    this.showCount = true,
+    super.key,
+  });
+
+  final Color ink;
+  final VoidCallback? onTap;
+  final bool open;
+  final bool horizontal;
+  final double crossExtent;
+  final bool showCount;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(barClipboardProvider);
+    final count = state.entries.length;
+    final paused = state.paused;
+    final glyphColor = paused ? ink.withValues(alpha: 0.55) : ink;
+
+    if (showCount && count > 0 && horizontal) {
+      return BarButton(
+        ink: ink,
+        open: open,
+        onTap: onTap,
+        tooltip: paused
+            ? '${context.tr('Clipboard History')} (${context.tr('Paused')})'
+            : context.tr('Clipboard History'),
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            BarGlyph(
+              BarIcons.clipboard,
+              size: BarTokens.statusIconSize - 1,
+              color: glyphColor,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              '$count',
+              style: BarType.caption.copyWith(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: glyphColor,
+                fontFeatures: const <FontFeature>[
+                  FontFeature.tabularFigures(),
+                ],
               ),
             ),
-          ),
+          ],
+        ),
+      );
+    }
+
+    return BarStatusCell(
+      ink: ink,
+      width: horizontal ? BarTokens.statusCellWidth : crossExtent,
+      open: open,
+      onTap: onTap,
+      tooltip: context.tr('Clipboard History'),
+      child: BarGlyph(
+        BarIcons.clipboard,
+        size: BarTokens.statusIconSize - 1,
+        color: glyphColor,
+      ),
+    );
+  }
+}
+
+/// Dedicated microphone & screen-recording privacy indicator pill
+/// (`BarPart.privacy`).
+class BarPrivacyPill extends ConsumerWidget {
+  const BarPrivacyPill({
+    required this.ink,
+    this.alwaysShow = false,
+    this.onTap,
+    this.horizontal = true,
+    this.crossExtent = BarTokens.height,
+    super.key,
+  });
+
+  final Color ink;
+  final bool alwaysShow;
+  final VoidCallback? onTap;
+  final bool horizontal;
+  final double crossExtent;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!micWatch.wanted) {
+      scheduleMicrotask(() => micWatch.setRunning(true));
+    }
+    final micUsers = ref.watch(_micProvider);
+    final recording = ref.watch(
+      screenRecordingProvider.select((state) => state.recording),
+    );
+    final micActive = micUsers.isNotEmpty;
+    if (!micActive && !recording && !alwaysShow) {
+      return const SizedBox.shrink();
+    }
+
+    final style = KitStyle.of(context);
+    final tooltipParts = <String>[
+      if (micActive)
+        '${context.tr('Microphone in use')}: ${micUsers.join(', ')}',
+      if (recording) context.tr('Screen recording active'),
+    ];
+    final tooltip = tooltipParts.isEmpty
+        ? context.tr('Privacy')
+        : tooltipParts.join(' · ');
+
+    return BarStatusCell(
+      ink: ink,
+      width: horizontal ? (micActive && recording ? 28 : 20) : crossExtent,
+      onTap: onTap ??
+          (recording
+              ? () => ref.read(screenRecordingProvider.notifier).toggle()
+              : null),
+      tooltip: tooltip,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          if (micActive)
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: macOrange,
+                borderRadius: style.disc(7),
+              ),
+            ),
+          if (micActive && recording) const SizedBox(width: 4),
+          if (recording)
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: macRed,
+                borderRadius: style.disc(7),
+              ),
+            ),
+          if (!micActive && !recording)
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: ink.withValues(alpha: 0.25),
+                borderRadius: style.disc(6),
+              ),
+            ),
         ],
       ),
     );

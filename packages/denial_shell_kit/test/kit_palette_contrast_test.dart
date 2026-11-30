@@ -32,12 +32,12 @@ double _contrast(int a, int b) {
 }
 
 void main() {
-  // Verify canonical upstream palette hex values stay intact.
+  // Verify canonical palette hex values stay intact.
   _expect(
     KitPalette.catppuccin.light.accent == 0x8839ef &&
         KitPalette.catppuccin.dark.surface == 0x1e1e2e &&
         KitPalette.catppuccin.light.surface == 0xeff1f5,
-    'Catppuccin Mocha/Latte keep official upstream hex values',
+    'Catppuccin Mocha/Latte keep canonical hex values',
   );
   _expect(
     KitPalette.adwaita.dark.accent == 0x3584e4 &&
@@ -51,7 +51,7 @@ void main() {
         KitPalette.tokyoNight.light.surface == 0xe1e2e7 &&
         KitPalette.tokyoNight.light.background == 0xd0d5e3 &&
         KitPalette.tokyoNight.light.subtext == 0x6172b0,
-    'Tokyo Night Day keeps official folke/tokyonight.nvim hex values',
+    'Tokyo Night Day keeps canonical light hex values',
   );
   _expect(
     KitPalette.nord.dark.background == 0x2e3440 &&
@@ -89,10 +89,12 @@ void main() {
     }
   }
 
+  // Every shipped look follows system dark/light switching by default so
+  // toggling system appearance updates every preset consistently.
   for (final look in KitLook.builtins) {
     _expect(
       look.appearance == KitAppearance.system,
-      '${look.id} follows system light/dark by default',
+      '${look.id} appearance should follow system dark/light (got ${look.appearance})',
     );
   }
   for (final look in kitReferenceLooks) {
@@ -106,6 +108,7 @@ void main() {
     ShellPreset.taskbar.dockVisible == true &&
         ShellPreset.plasma.dockVisible == true &&
         ShellPreset.mac.dockVisible == true &&
+        ShellPreset.omarchy.dockVisible == false &&
         ShellPreset.hyprpanel.dockVisible == false &&
         ShellPreset.axShell.dockVisible == false,
     'dockVisible matches reference desktops',
