@@ -499,20 +499,42 @@ class Reveal extends StatefulWidget {
     required this.open,
     required this.child,
     this.mountWhenClosed = false,
+    this.fade = true,
+    this.clipSides = true,
     super.key,
   });
 
   final bool open;
   final bool mountWhenClosed;
+
+  /// Set false when [child] renders floating Liquid Glass whose backdrop filter
+  /// must not sit inside an intermediate [AnimatedOpacity] saveLayer.
+  final bool fade;
+
+  /// Set false so outer drop shadows beside [child] are never chopped off by
+  /// [ClipRect] while expanding or once settled.
+  final bool clipSides;
   final Widget child;
 
   @override
   State<Reveal> createState() => _RevealState();
 }
 
+class _RevealBandClip extends CustomClipper<Rect> {
+  const _RevealBandClip();
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(-1e4, 0, size.width + 1e4, size.height);
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Rect> oldClipper) => false;
+}
+
 class _RevealState extends State<Reveal> {
   late bool _mounted = widget.open || widget.mountWhenClosed;
   late bool _shown = widget.open;
+  late bool _settledOpen = widget.open;
 
   @override
   void didUpdateWidget(Reveal oldWidget) {
@@ -521,6 +543,7 @@ class _RevealState extends State<Reveal> {
         widget.mountWhenClosed == oldWidget.mountWhenClosed) {
       return;
     }
+    _settledOpen = false;
     if (widget.open) {
       if (!_mounted) {
         _mounted = true;
@@ -541,31 +564,39 @@ class _RevealState extends State<Reveal> {
   @override
   Widget build(BuildContext context) {
     if (!_mounted) return const SizedBox.shrink();
+    final inner = widget.fade
+        ? AnimatedOpacity(
+            duration: KitMotion.duration(context, KitMotion.enter),
+            opacity: _shown ? 1 : 0,
+            child: widget.child,
+          )
+        : widget.child;
+    final align = AnimatedAlign(
+      duration: KitMotion.duration(context, KitMotion.reveal),
+      curve: KitMotion.outCubic,
+      alignment: Alignment.topCenter,
+      heightFactor: _shown ? 1 : 0,
+      onEnd: () {
+        if (!mounted) return;
+        if (!widget.open && !widget.mountWhenClosed && _mounted) {
+          setState(() => _mounted = false);
+        } else if (widget.open && !_settledOpen) {
+          setState(() => _settledOpen = true);
+        }
+      },
+      child: inner,
+    );
     return IgnorePointer(
       ignoring: !widget.open,
       child: ExcludeFocus(
         excluding: !widget.open,
-        child: ClipRect(
-          child: AnimatedAlign(
-            duration: KitMotion.duration(context, KitMotion.reveal),
-            curve: KitMotion.outCubic,
-            alignment: Alignment.topCenter,
-            heightFactor: _shown ? 1 : 0,
-            onEnd: () {
-              if (mounted &&
-                  !widget.open &&
-                  !widget.mountWhenClosed &&
-                  _mounted) {
-                setState(() => _mounted = false);
-              }
-            },
-            child: AnimatedOpacity(
-              duration: KitMotion.duration(context, KitMotion.enter),
-              opacity: _shown ? 1 : 0,
-              child: widget.child,
-            ),
-          ),
-        ),
+        child: widget.clipSides
+            ? ClipRect(child: align)
+            : ClipRect(
+                clipper: const _RevealBandClip(),
+                clipBehavior: _settledOpen ? Clip.none : Clip.hardEdge,
+                child: align,
+              ),
       ),
     );
   }

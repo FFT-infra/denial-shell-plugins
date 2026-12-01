@@ -193,7 +193,6 @@ class _CcGlassScope extends InheritedWidget {
     required this.floating,
     required this.blur,
     this.fade,
-    this.fadeBlur = true,
     this.contrast = BarCcGlassContrast.followPreset,
     this.sliderReading = BarCcSliderReading.followLook,
     required super.child,
@@ -202,7 +201,6 @@ class _CcGlassScope extends InheritedWidget {
   final bool floating;
   final bool blur;
   final Animation<double>? fade;
-  final bool fadeBlur;
   final BarCcGlassContrast contrast;
   final BarCcSliderReading sliderReading;
 
@@ -215,7 +213,6 @@ class _CcGlassScope extends InheritedWidget {
       floating != old.floating ||
       blur != old.blur ||
       fade != old.fade ||
-      fadeBlur != old.fadeBlur ||
       contrast != old.contrast ||
       sliderReading != old.sliderReading;
 }
@@ -246,7 +243,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
 
   /// Denial lets the page pass its size by a hair; the other look lands
   /// without overshoot.
-  static const KitSpringTuning _liquidGrow = KitSpringTuning(340, 1.0);
+  static const KitSpringTuning _liquidGrow = KitSpringTuning(460, 1.0);
   static const KitSpringTuning _plainGrow = KitSpringTuning(322, 1);
 
   /// A look whose transitions run brisker than written takes its own popup
@@ -659,7 +656,6 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
       floating: floating,
       blur: _settled,
       fade: floating ? _homeFade : null,
-      fadeBlur: _shown.isEmpty,
       contrast: settings.ccGlassContrast,
       sliderReading: settings.ccSliderReading,
       child: content,
@@ -1733,6 +1729,8 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
           ),
           Reveal(
             open: _editing,
+            fade: !floating,
+            clipSides: !floating,
             child: Padding(
               padding: const EdgeInsets.only(top: 14),
               child: _Tile(
@@ -1870,7 +1868,6 @@ class _FloatingEditPill extends StatelessWidget {
       radius: style.pill(24),
       grouped: false,
       fade: scope.fade,
-      fadeBlur: scope.fadeBlur,
       blur: scope.blur,
       child: child,
     );
@@ -2070,7 +2067,6 @@ class _PowerRow extends ConsumerWidget {
           radius: radius,
           grouped: false,
           fade: scope.fade,
-          fadeBlur: scope.fadeBlur,
           blur: scope.blur,
           child: Pressable(
             onTap: onTap,
@@ -2216,7 +2212,6 @@ class _Tile extends StatelessWidget {
         radius: radius,
         grouped: false,
         fade: scope.fade,
-        fadeBlur: scope.fadeBlur,
         blur: scope.blur,
         child: AnimatedContainer(
           duration: KitMotion.duration(
@@ -2485,7 +2480,6 @@ class _Round extends StatelessWidget {
         radius: radius,
         grouped: false,
         fade: scope.fade,
-        fadeBlur: scope.fadeBlur,
         blur: scope.blur,
         child: Pressable(
           onTap: onTap,
