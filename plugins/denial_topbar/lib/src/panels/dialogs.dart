@@ -1,4 +1,3 @@
-import 'package:denial_shell_kit/kit_motion.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
@@ -13,63 +12,118 @@ import '../bar_type.dart';
 import '../l10n.dart';
 import 'mac_kit.dart';
 
-/// A capsule push button; [primary] fills it with the accent.
+/// A capsule push button; delegates to canonical [KitPushButton].
 class DialogButton extends StatelessWidget {
   const DialogButton({
     required this.label,
     required this.onTap,
     this.primary = false,
+    this.destructive = false,
     super.key,
   });
 
   final String label;
   final VoidCallback? onTap;
   final bool primary;
+  final bool destructive;
+
+  @override
+  Widget build(BuildContext context) => KitPushButton(
+    label: label,
+    onTap: onTap,
+    primary: primary,
+    destructive: destructive,
+    height: 30,
+    minWidth: 78,
+  );
+}
+
+/// Two-column macOS Tahoe alert layout: a 58 pt leading mark on the left,
+/// title/subtitle/form on the right, and right-aligned action buttons below.
+class MacAlertLayout extends StatelessWidget {
+  const MacAlertLayout({
+    required this.leading,
+    required this.title,
+    required this.actions,
+    this.message,
+    this.body,
+    super.key,
+  });
+
+  final Widget leading;
+  final String title;
+  final String? message;
+  final Widget? body;
+  final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
-    final style = KitStyle.of(context);
-    final enabled = onTap != null;
     final ink = theme.colors.textPrimary;
-    final shape = BorderRadius.circular(style.pill(32));
-    // The kit's press gives the button its spring, its wash and its focus
-    // ring; a button with nothing to do is dimmed as every control is.
-    return Pressable(
-      onTap: onTap,
-      wash: primary,
-      shape: shape,
-      builder: (context, hovered, pressed) => Opacity(
-        opacity: enabled ? 1 : KitFeedback.disabledOpacity,
-        child: AnimatedContainer(
-          duration: KitMotion.duration(context, KitMotion.fade),
-          height: 32,
-          constraints: const BoxConstraints(minWidth: 84),
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: primary
-                ? theme.kitAccent
-                : ink.withValues(
-                    alpha: KitFeedback.plate(
-                      0.10,
-                      hovered: hovered,
-                      pressed: pressed,
-                      enabled: enabled,
-                    ),
+    return KitWindowHandle(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                SizedBox(
+                  width: 58,
+                  height: 58,
+                  child: Center(child: leading),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Text(
+                        title,
+                        style: BarType.title.copyWith(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          height: 1.28,
+                          color: ink,
+                        ),
+                      ),
+                      if (message != null) ...<Widget>[
+                        const SizedBox(height: 6),
+                        Text(
+                          message!,
+                          style: BarType.caption.copyWith(
+                            fontSize: 12.5,
+                            height: 1.38,
+                            color: ink.withValues(alpha: 0.72),
+                          ),
+                        ),
+                      ],
+                      if (body != null) ...<Widget>[
+                        const SizedBox(height: 14),
+                        body!,
+                      ],
+                    ],
                   ),
-            borderRadius: shape,
-            border: primary ? null : style.controlLine(theme),
-          ),
-          child: Text(
-            label,
-            style: BarType.title.copyWith(
-              color: primary ? style.onAccent(theme) : ink,
+                ),
+              ],
             ),
-          ),
+            if (actions.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: <Widget>[
+                  for (var i = 0; i < actions.length; i++) ...<Widget>[
+                    if (i > 0) const SizedBox(width: 10),
+                    actions[i],
+                  ],
+                ],
+              ),
+            ],
+          ],
         ),
       ),
-      child: const SizedBox.shrink(),
     );
   }
 }
@@ -223,9 +277,11 @@ class _ForceQuitDialogState extends ConsumerState<ForceQuitDialog> {
           child: Container(
             height: 224,
             decoration: BoxDecoration(
-              color: ink.withValues(alpha: 0.05),
+              color: theme.colors.brightness == Brightness.dark
+                  ? ink.withValues(alpha: 0.06)
+                  : const Color(0xb8ffffff),
               borderRadius: BorderRadius.circular(
-                KitStyle.of(context).corner(8),
+                KitStyle.of(context).corner(10),
               ),
               border: Border.all(color: theme.colors.hairline),
             ),
@@ -296,7 +352,13 @@ class _ForceQuitDialogState extends ConsumerState<ForceQuitDialog> {
             mainAxisAlignment: MainAxisAlignment.end,
             children: <Widget>[
               DialogButton(
+                label: context.tr('Cancel'),
+                onTap: widget.onClose,
+              ),
+              const SizedBox(width: 10),
+              DialogButton(
                 label: context.tr('Force Quit'),
+                primary: true,
                 onTap: selected == null
                     ? null
                     : () => closeApplication(ref, selected),

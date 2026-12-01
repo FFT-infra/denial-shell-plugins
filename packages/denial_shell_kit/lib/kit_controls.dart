@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart'
+    show InputBorder, InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -404,6 +406,362 @@ class _KitSwitchState extends State<KitSwitch>
           ),
         ),
       ),
+    );
+  }
+}
+
+TextStyle _kitControlTextStyle(
+  KitStyle style, {
+  required Color color,
+  double fontSize = 13,
+  FontWeight weight = FontWeight.w400,
+  double height = 1.2,
+}) => TextStyle(
+  fontFamily: style.fontFamily,
+  package: style.fontFamily == null ? null : style.fontPackage,
+  fontFamilyFallback: const <String>[
+    'Source Han Sans CN',
+    'Noto Sans CJK SC',
+  ],
+  fontSize: fontSize * style.fontScale,
+  fontWeight: style.weight(weight),
+  height: height,
+  color: color,
+  decoration: TextDecoration.none,
+);
+
+/// Shell checkbox following macOS Tahoe rounded-square geometry and accent tick.
+class KitCheckbox extends StatelessWidget {
+  const KitCheckbox({
+    required this.value,
+    required this.onChanged,
+    this.label,
+    this.size = 16,
+    this.labelStyle,
+    super.key,
+  });
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final String? label;
+  final double size;
+  final TextStyle? labelStyle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final enabled = onChanged != null;
+    final checked = value;
+    final radius = BorderRadius.circular(style.corner(4.5));
+    final accent = style.accent(theme);
+    final ink = theme.colors.textPrimary;
+
+    return Pressable(
+      onTap: enabled ? () => onChanged!(!checked) : null,
+      disabled: !enabled,
+      scale: 0.96,
+      shape: radius,
+      builder: (context, hovered, pressed) {
+        final boxFill = checked
+            ? accent.withValues(alpha: enabled ? 1.0 : 0.45)
+            : ink.withValues(
+                alpha: KitFeedback.plate(
+                  dark ? 0.14 : 0.08,
+                  hovered: hovered,
+                  pressed: pressed,
+                  enabled: enabled,
+                ),
+              );
+        final borderColor = checked
+            ? const Color(0x00000000)
+            : ink.withValues(alpha: dark ? 0.22 : 0.14);
+
+        final box = AnimatedContainer(
+          duration: KitMotion.duration(context, KitMotion.turn),
+          curve: KitMotion.outCubic,
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: boxFill,
+            borderRadius: radius,
+            border: Border.all(color: borderColor, width: 0.75),
+          ),
+          child: checked
+              ? CustomPaint(
+                  painter: _KitCheckmarkPainter(color: style.onAccent(theme)),
+                )
+              : null,
+        );
+
+        final text = label;
+        if (text == null) return box;
+        final resolvedStyle =
+            labelStyle ??
+            _kitControlTextStyle(
+              style,
+              color: enabled ? ink : ink.withValues(alpha: 0.45),
+            );
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            box,
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: resolvedStyle,
+              ),
+            ),
+          ],
+        );
+      },
+      child: const SizedBox.shrink(),
+    );
+  }
+}
+
+class _KitCheckmarkPainter extends CustomPainter {
+  const _KitCheckmarkPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(1.7, size.width * 0.12)
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final path = Path()
+      ..moveTo(size.width * 0.24, size.height * 0.52)
+      ..lineTo(size.width * 0.44, size.height * 0.71)
+      ..lineTo(size.width * 0.76, size.height * 0.31);
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(_KitCheckmarkPainter old) => old.color != color;
+}
+
+/// Shell single-line text input with a Tahoe rounded rect and accent focus halo.
+class KitTextField extends StatefulWidget {
+  const KitTextField({
+    required this.controller,
+    this.focusNode,
+    this.hintText,
+    this.obscureText = false,
+    this.autofocus = false,
+    this.enabled = true,
+    this.height = 30,
+    this.textInputAction,
+    this.onSubmitted,
+    this.onChanged,
+    super.key,
+  });
+
+  final TextEditingController controller;
+  final FocusNode? focusNode;
+  final String? hintText;
+  final bool obscureText;
+  final bool autofocus;
+  final bool enabled;
+  final double height;
+  final TextInputAction? textInputAction;
+  final ValueChanged<String>? onSubmitted;
+  final ValueChanged<String>? onChanged;
+
+  @override
+  State<KitTextField> createState() => _KitTextFieldState();
+}
+
+class _KitTextFieldState extends State<KitTextField> {
+  late FocusNode _node = widget.focusNode ?? FocusNode();
+  bool _ownsNode = false;
+  bool _focused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsNode = widget.focusNode == null;
+    _focused = _node.hasFocus;
+    _node.addListener(_onFocus);
+  }
+
+  @override
+  void didUpdateWidget(KitTextField old) {
+    super.didUpdateWidget(old);
+    if (old.focusNode != widget.focusNode) {
+      _node.removeListener(_onFocus);
+      if (_ownsNode) _node.dispose();
+      _ownsNode = widget.focusNode == null;
+      _node = widget.focusNode ?? FocusNode();
+      _focused = _node.hasFocus;
+      _node.addListener(_onFocus);
+    }
+  }
+
+  @override
+  void dispose() {
+    _node.removeListener(_onFocus);
+    if (_ownsNode) _node.dispose();
+    super.dispose();
+  }
+
+  void _onFocus() {
+    if (mounted) setState(() => _focused = _node.hasFocus);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final ink = theme.colors.textPrimary;
+    final accent = style.accent(theme);
+    final radius = BorderRadius.circular(style.corner(8));
+
+    return AnimatedContainer(
+      duration: KitMotion.duration(context, KitMotion.turn),
+      curve: KitMotion.outCubic,
+      height: widget.height,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: dark
+            ? const Color(0xffffffff).withValues(alpha: 0.08)
+            : const Color(0xffffffff),
+        borderRadius: radius,
+        border: Border.all(
+          color: _focused
+              ? accent.withValues(alpha: 0.85)
+              : ink.withValues(alpha: dark ? 0.18 : 0.14),
+          width: _focused ? 1.5 : 0.75,
+        ),
+        boxShadow: _focused
+            ? <BoxShadow>[
+                BoxShadow(
+                  color: accent.withValues(alpha: 0.24),
+                  blurRadius: 0,
+                  spreadRadius: 2.0,
+                ),
+              ]
+            : null,
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: TextField(
+            controller: widget.controller,
+            focusNode: _node,
+            autofocus: widget.autofocus,
+            enabled: widget.enabled,
+            obscureText: widget.obscureText,
+            textInputAction: widget.textInputAction,
+            onSubmitted: widget.onSubmitted,
+            onChanged: widget.onChanged,
+            style: _kitControlTextStyle(style, color: ink, height: 1.25),
+            cursorColor: accent,
+            decoration: InputDecoration(
+              isDense: true,
+              contentPadding: EdgeInsets.zero,
+              border: InputBorder.none,
+              hintText: widget.hintText,
+              hintStyle: _kitControlTextStyle(
+                style,
+                color: ink.withValues(alpha: 0.42),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Capsule push button shared across dialogs and alerts.
+class KitPushButton extends StatelessWidget {
+  const KitPushButton({
+    required this.label,
+    required this.onTap,
+    this.primary = false,
+    this.destructive = false,
+    this.height = 28,
+    this.minWidth = 76,
+    this.padding = const EdgeInsets.symmetric(horizontal: 16),
+    super.key,
+  });
+
+  final String label;
+  final VoidCallback? onTap;
+  final bool primary;
+  final bool destructive;
+  final double height;
+  final double minWidth;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final enabled = onTap != null;
+    final ink = theme.colors.textPrimary;
+    final shape = BorderRadius.circular(style.pill(height));
+    final accent = destructive ? const Color(0xffff3b30) : style.accent(theme);
+    final fg = !enabled
+        ? ink.withValues(alpha: dark ? 0.34 : 0.36)
+        : primary
+        ? style.onAccent(theme)
+        : ink;
+
+    return Pressable(
+      onTap: onTap,
+      disabled: !enabled,
+      wash: primary && enabled,
+      shape: shape,
+      builder: (context, hovered, pressed) {
+        final fill = !enabled
+            ? ink.withValues(alpha: dark ? 0.08 : 0.055)
+            : primary
+            ? accent
+            : ink.withValues(
+                alpha: KitFeedback.plate(
+                  dark ? 0.14 : 0.075,
+                  hovered: hovered,
+                  pressed: pressed,
+                  enabled: true,
+                ),
+              );
+        return AnimatedContainer(
+          duration: KitMotion.duration(context, KitMotion.fade),
+          height: height,
+          constraints: BoxConstraints(minWidth: minWidth),
+          padding: padding,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: shape,
+            border: primary || !style.flat ? null : style.controlLine(theme),
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            softWrap: false,
+            style: _kitControlTextStyle(
+              style,
+              color: fg,
+              weight: primary && enabled ? FontWeight.w600 : FontWeight.w500,
+              height: 1.15,
+            ),
+          ),
+        );
+      },
+      child: const SizedBox.shrink(),
     );
   }
 }

@@ -1,8 +1,10 @@
 import 'package:denial_flutter_sdk/state.dart';
-import 'package:denial_flutter_sdk/system_services.dart' show WifiNetwork;
+import 'package:denial_flutter_sdk/system_services.dart'
+    show WifiNetwork, WifiSecurity;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_shell_kit/kit_style.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show TextInputAction;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_glyphs.dart';
@@ -10,22 +12,14 @@ import '../bar_icons.dart';
 import '../bar_type.dart';
 import '../l10n.dart';
 import '../wifi_hotspot_probe.dart';
+import 'dialogs.dart';
 import 'mac_kit.dart';
 
-/// The "Join “SSID”" dialog.
+/// The "Join “SSID”" / WPA password prompt.
 ///
-/// Presented as a dedicated system modal rather than an inline row: it closes
-/// the Wi-Fi list first, then shows a 420 × 292 card with a 30 pt cancel ring
-/// top-left, a 30 pt join ring top-right, a 58 × 48 blue Wi-Fi glyph, the
-/// network's name at 18 bold, a 42 pt password field on a 14-radius pill, a
-/// "✓ Password saved / Change / Forget" strip for a known profile, and the
-/// "stored securely by NetworkManager" footnote.
-///
-/// Separate popup hosting is intentional for keyboard focus:
-/// the field has to own keyboard focus, and a field nested in a scrolling list
-/// competes with the list for it. Denial's popup host captures the keyboard
-/// (`ShellKeyboardPolicy.capture`) and its `FocusScope` requests focus, so the
-/// field can take the keys directly.
+/// Uses a two-column macOS Tahoe alert layout hosted in [showKitDialog] so
+/// keyboard focus and `Esc` dismissal stay independent from any scrolling
+/// Wi-Fi list.
 class WifiJoinDialog extends ConsumerStatefulWidget {
   const WifiJoinDialog({
     required this.network,
@@ -36,10 +30,7 @@ class WifiJoinDialog extends ConsumerStatefulWidget {
   final WifiNetwork network;
   final VoidCallback onClose;
 
-  /// Standard card dimensions: 420 wide and 336 personal
-  /// (non-enterprise) height.
-  static const double width = 420;
-  static const double height = 336;
+  static const double width = 480;
 
   @override
   ConsumerState<WifiJoinDialog> createState() => _WifiJoinDialogState();
@@ -49,22 +40,20 @@ class _WifiJoinDialogState extends ConsumerState<WifiJoinDialog> {
   final TextEditingController _password = TextEditingController();
   final FocusNode _focus = FocusNode();
 
-  /// A known profile joins with the secret NetworkManager already holds, so the
-  /// field starts hidden behind the "Password saved" strip.
+  /// Known profiles connect with the secret already held by NetworkManager.
   late bool _useSaved = widget.network.saved;
-  late bool _isHotspot = wifiHotspotStore.isHotspot(widget.network.ssid);
 
-  /// Forget asks twice, the way the reference's strip does.
+  bool _showPassword = false;
   bool _confirmForget = false;
   String? _error;
 
+  bool get _isHotspot => wifiHotspotStore.isHotspot(widget.network.ssid);
   bool get _requiresSecret => widget.network.security.requiresPassword;
 
   @override
   void initState() {
     super.initState();
-    // The popup's FocusScope claims focus in its own first frame; asking after
-    // that frame is what actually puts the caret in the field.
+    // Claim focus after the host's FocusScope claims its first frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _requiresSecret && !_useSaved) _focus.requestFocus();
     });
@@ -97,8 +86,6 @@ class _WifiJoinDialogState extends ConsumerState<WifiJoinDialog> {
       password: _useSaved || password.isEmpty ? null : password,
     );
     if (!mounted) return;
-    // `connect` reports failure through the provider rather than by throwing,
-    // so the dialog reads the result back instead of catching.
     final error = ref.read(networkConnectivityProvider).error;
     if (error != null) {
       setState(() => _error = error);
@@ -124,8 +111,6 @@ class _WifiJoinDialogState extends ConsumerState<WifiJoinDialog> {
       });
       return;
     }
-    // The profile is gone, so the dialog turns into the new-network state
-    // instead of making the user pick the row again.
     setState(() {
       _useSaved = false;
       _confirmForget = false;
@@ -134,20 +119,33 @@ class _WifiJoinDialogState extends ConsumerState<WifiJoinDialog> {
     _focus.requestFocus();
   }
 
+  String _titleFor(BuildContext context, String ssid) => switch ((
+    _useSaved,
+    widget.network.security,
+  )) {
+    (false, WifiSecurity.wpaPersonal) => context.tr(
+      'The WLAN “{}” requires a WPA2 password.',
+      ssid,
+    ),
+    (false, WifiSecurity.wpa3Personal) => context.tr(
+      'The WLAN “{}” requires a WPA3 password.',
+      ssid,
+    ),
+    (false, WifiSecurity.wep) => context.tr(
+      'The WLAN “{}” requires a WEP password.',
+      ssid,
+    ),
+    _ => context.tr('Join “{}”', ssid),
+  };
+
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final dark = theme.colors.brightness == Brightness.dark;
     final ink = theme.colors.textPrimary;
     final secondary = ink.withValues(alpha: 0.62);
-    final controlFill = dark
-        ? Colors.white.withValues(alpha: 0.10)
-        : Colors.black.withValues(alpha: 0.05);
-    final controlBorder = dark
-        ? Colors.white.withValues(alpha: 0.16)
-        : Colors.black.withValues(alpha: 0.08);
-
     final ssid = widget.network.ssid;
+
     final subtitle = _busy
         ? context.tr('Joining this WLAN…')
         : (!_requiresSecret && !_useSaved
@@ -158,296 +156,119 @@ class _WifiJoinDialogState extends ConsumerState<WifiJoinDialog> {
                       )
                     : context.tr('Enter the password to join this WLAN.')));
 
-    return SizedBox(
-      width: WifiJoinDialog.width,
-      height: WifiJoinDialog.height,
-      child: Stack(
-        children: <Widget>[
-          // Cancel ring, top-left.
-          Positioned(
-            left: 13,
-            top: 12,
-            child: _RingButton(
-              glyph: BarIcons.xmark,
-              glyphSize: 15,
-              fill: controlFill,
-              border: controlBorder,
-              ink: ink,
-              onTap: widget.onClose,
-            ),
-          ),
-          // Join ring, top-right: a busy arc while the connection is in flight.
-          Positioned(
-            right: 13,
-            top: 12,
-            child: _RingButton(
-              glyph: _busy ? null : BarIcons.checkmark,
-              busy: _busy,
-              glyphSize: 15,
-              fill: controlFill,
-              border: controlBorder,
-              ink: ink,
-              onTap: _busy ? null : _join,
-            ),
-          ),
-          Positioned(
-            top: 43,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: _isHotspot
-                  ? PersonalHotspotGlyph(
-                      size: 40,
-                      color: context.shellTheme.kitAccent,
-                    )
-                  : BarGlyph(
-                      BarIcons.wifi,
-                      size: 44,
-                      color: context.shellTheme.kitAccent,
+    final leading = _isHotspot
+        ? PersonalHotspotGlyph(size: 46, color: theme.kitAccent)
+        : BarGlyph(BarIcons.wifi, size: 50, color: theme.kitAccent);
+
+    final Widget? formBody = (_useSaved || _requiresSecret || _error != null)
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (_useSaved)
+                _SavedStrip(
+                  ink: ink,
+                  secondary: secondary,
+                  busy: _busy,
+                  confirmForget: _confirmForget,
+                  onChange: () {
+                    setState(() {
+                      _useSaved = false;
+                      _confirmForget = false;
+                    });
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted && _requiresSecret) _focus.requestFocus();
+                    });
+                  },
+                  onForget: _forget,
+                )
+              else if (_requiresSecret)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    SizedBox(
+                      height: 30,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          context.tr('Password:'),
+                          style: BarType.caption.copyWith(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: ink,
+                          ),
+                        ),
+                      ),
                     ),
-            ),
-          ),
-          Positioned(
-            left: 22,
-            right: 22,
-            top: 100,
-            bottom: 16,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Text(
-                  context.tr('Join “{}”', ssid),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: BarType.title.copyWith(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: ink,
-                  ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          KitTextField(
+                            controller: _password,
+                            focusNode: _focus,
+                            obscureText: !_showPassword,
+                            enabled: !_busy,
+                            textInputAction: TextInputAction.done,
+                            onSubmitted: (_) => _join(),
+                          ),
+                          const SizedBox(height: 10),
+                          KitCheckbox(
+                            value: _showPassword,
+                            onChanged: _busy
+                                ? null
+                                : (next) => setState(() => _showPassword = next),
+                            label: context.tr('Show password'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 9),
+              if (_error != null) ...<Widget>[
+                if (_useSaved || _requiresSecret) const SizedBox(height: 8),
                 Text(
-                  subtitle,
+                  _error!,
                   style: BarType.caption.copyWith(
-                    fontSize: 13,
-                    color: secondary,
+                    fontSize: 12,
+                    color: dark
+                        ? const Color(0xffff6b61)
+                        : const Color(0xffd93025),
                   ),
                 ),
-                const SizedBox(height: 11),
-                if (_useSaved)
-                  _SavedStrip(
-                    ink: ink,
-                    secondary: secondary,
-                    busy: _busy,
-                    confirmForget: _confirmForget,
-                    onChange: () {
-                      setState(() {
-                        _useSaved = false;
-                        _confirmForget = false;
-                      });
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted && _requiresSecret) _focus.requestFocus();
-                      });
-                    },
-                    onForget: _forget,
-                  )
-                else if (_requiresSecret)
-                  _PasswordPill(
-                    controller: _password,
-                    focusNode: _focus,
-                    dark: dark,
-                    ink: ink,
-                    hint: context.tr('Password'),
-                    onSubmitted: _join,
-                  ),
-                if (!_useSaved && _requiresSecret) ...<Widget>[
-                  const SizedBox(height: 9),
-                  Text(
-                    context.tr(
-                      'The password will be stored securely by NetworkManager.',
-                    ),
-                    style: BarType.caption.copyWith(
-                      fontSize: 12,
-                      color: ink.withValues(alpha: 0.45),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 10),
-                MacRow(
-                  leading: PersonalHotspotGlyph(size: 14, color: secondary),
-                  title: context.tr('Personal Hotspot'),
-                  height: 36,
-                  trailing: MacSwitch(
-                    value: _isHotspot,
-                    onChanged: ssid.isEmpty
-                        ? null
-                        : (next) {
-                            wifiHotspotStore.setManualHotspot(ssid, next);
-                            setState(() => _isHotspot = next);
-                          },
-                  ),
-                ),
-                if (_error != null) ...<Widget>[
-                  const SizedBox(height: 9),
-                  Text(
-                    _error!,
-                    style: BarType.caption.copyWith(
-                      fontSize: 12,
-                      color: const Color(0xffff6b61),
-                    ),
-                  ),
-                ],
               ],
-            ),
-          ),
-        ],
-      ),
+            ],
+          )
+        : null;
+
+    return MacAlertLayout(
+      leading: leading,
+      title: _titleFor(context, ssid),
+      message: subtitle,
+      body: formBody,
+      actions: <Widget>[
+        DialogButton(label: context.tr('Cancel'), onTap: widget.onClose),
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: _password,
+          builder: (context, value, _) {
+            final canJoin =
+                !_busy &&
+                (!_requiresSecret || _useSaved || value.text.isNotEmpty);
+            return DialogButton(
+              label: _busy ? context.tr('Joining…') : context.tr('Join'),
+              primary: true,
+              onTap: canJoin ? _join : null,
+            );
+          },
+        ),
+      ],
     );
   }
 }
 
-/// The reference's 30 pt control ring: a circle with a 1 px rim, a 0.55
-/// opacity while the join is in flight, and a 900 ms arc when it is busy.
-class _RingButton extends StatelessWidget {
-  const _RingButton({
-    required this.fill,
-    required this.border,
-    required this.ink,
-    required this.glyphSize,
-    this.glyph,
-    this.busy = false,
-    this.onTap,
-  });
-
-  final Color fill;
-  final Color border;
-  final Color ink;
-  final double glyphSize;
-  final IconData? glyph;
-  final bool busy;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final shape = KitStyle.of(context).disc(30);
-    return Pressable(
-      onTap: onTap,
-      scale: Pressable.small,
-      wash: true,
-      shape: shape,
-      child: Opacity(
-        opacity: busy ? 0.55 : 1,
-        child: Container(
-          width: 30,
-          height: 30,
-          decoration: BoxDecoration(
-            color: fill,
-            borderRadius: shape,
-            border: Border.all(color: border),
-          ),
-          child: Center(
-            child: busy
-                ? BarGlyph(BarIcons.ellipsis, size: 15, color: ink)
-                : BarGlyph(glyph!, size: glyphSize, color: ink),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The 42 pt password field: a 14-radius pill that takes a 1 px blue rim while
-/// it holds focus, matching the reference's `activeFocus` border.
-class _PasswordPill extends StatefulWidget {
-  const _PasswordPill({
-    required this.controller,
-    required this.focusNode,
-    required this.dark,
-    required this.ink,
-    required this.hint,
-    required this.onSubmitted,
-  });
-
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final bool dark;
-  final Color ink;
-  final String hint;
-  final VoidCallback onSubmitted;
-
-  @override
-  State<_PasswordPill> createState() => _PasswordPillState();
-}
-
-class _PasswordPillState extends State<_PasswordPill> {
-  bool _focused = false;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.focusNode.addListener(_onFocus);
-  }
-
-  @override
-  void dispose() {
-    widget.focusNode.removeListener(_onFocus);
-    super.dispose();
-  }
-
-  void _onFocus() {
-    if (mounted) setState(() => _focused = widget.focusNode.hasFocus);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final style = KitStyle.of(context);
-    return Container(
-      height: 42,
-      decoration: BoxDecoration(
-        color: widget.dark
-            ? Colors.white.withValues(alpha: 0.10)
-            : Colors.black.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(style.corner(14)),
-        border: Border.all(
-          color: _focused
-              ? theme.kitAccent.withValues(alpha: 0.80)
-              : style.flat
-              ? theme.colors.hairline
-              : Colors.transparent,
-        ),
-      ),
-      // A text field draws on a Material, and nothing above a dialog
-      // supplies one.
-      child: Material(
-        type: MaterialType.transparency,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: TextField(
-            controller: widget.controller,
-            focusNode: widget.focusNode,
-            obscureText: true,
-            style: BarType.caption.copyWith(fontSize: 14, color: widget.ink),
-            cursorColor: theme.kitAccent,
-            onSubmitted: (_) => widget.onSubmitted(),
-            decoration: InputDecoration(
-              isDense: true,
-              border: InputBorder.none,
-              hintText: widget.hint,
-              hintStyle: BarType.caption.copyWith(
-                fontSize: 14,
-                color: widget.ink.withValues(alpha: 0.45),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The known-profile strip: "✓ Password saved" on the left, then Change and
-/// Forget on the right, with Forget asking a second time.
+/// Known-profile strip: "✓ Password saved" on the left, Change and Forget
+/// on the right, with Forget confirming once inline.
 class _SavedStrip extends StatelessWidget {
   const _SavedStrip({
     required this.ink,
@@ -469,18 +290,20 @@ class _SavedStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = context.shellTheme.kitAccent;
     return Container(
-      height: 38,
+      height: 36,
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(KitStyle.of(context).corner(14)),
-        border: Border.all(color: accent.withValues(alpha: 0.36)),
+        color: accent.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(KitStyle.of(context).corner(10)),
+        border: Border.all(color: accent.withValues(alpha: 0.32)),
       ),
       child: Row(
         children: <Widget>[
-          const SizedBox(width: 13),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(
-              confirmForget ? context.tr('Forget this network?') : context.tr('✓  Password saved'),
+              confirmForget
+                  ? context.tr('Forget this network?')
+                  : context.tr('✓  Password saved'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: BarType.caption.copyWith(
@@ -495,14 +318,18 @@ class _SavedStrip extends StatelessWidget {
             color: secondary,
             onTap: confirmForget ? onForget : onChange,
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 12),
           _StripAction(
-            label: busy ? '…' : (confirmForget ? context.tr('Confirm') : context.tr('Forget')),
+            label: busy
+                ? '…'
+                : (confirmForget
+                      ? context.tr('Confirm')
+                      : context.tr('Forget')),
             color: confirmForget ? const Color(0xffd93025) : secondary,
             enabled: !busy,
             onTap: onForget,
           ),
-          const SizedBox(width: 13),
+          const SizedBox(width: 12),
         ],
       ),
     );

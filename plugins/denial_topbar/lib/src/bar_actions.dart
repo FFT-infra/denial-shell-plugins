@@ -780,7 +780,7 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             true,
             null,
             null,
-            const Duration(milliseconds: 230),
+            const Duration(milliseconds: 250),
             const Duration(milliseconds: 145),
             0.0,
           ),
