@@ -6,6 +6,85 @@ import 'package:flutter/widgets.dart';
 
 import 'kit_control_math.dart';
 
+Rect _computeMorphFrame(Rect? from, Rect target, double progress) {
+  if (target.isEmpty) return target;
+  final start =
+      from ??
+      Rect.fromCenter(
+        center: target.center,
+        width: target.width * 0.92,
+        height: target.height * 0.92,
+      );
+  final raw = Rect.lerp(start, target, progress)!;
+  return Rect.fromLTWH(
+    raw.left,
+    math.max(0.0, raw.top),
+    math.max(4.0, raw.width),
+    math.max(4.0, raw.height),
+  );
+}
+
+class _MorphShellBoundary extends SingleChildRenderObjectWidget {
+  const _MorphShellBoundary({
+    required this.progress,
+    required this.from,
+    required super.child,
+  });
+
+  final double progress;
+  final Rect? from;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderMorphShellBoundary(progress: progress, from: from);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) {
+    (renderObject as _RenderMorphShellBoundary)
+      ..progress = progress
+      ..from = from;
+  }
+}
+
+class _RenderMorphShellBoundary extends RenderShiftedBox {
+  _RenderMorphShellBoundary({required this._progress, required this._from})
+    : super(null);
+
+  double _progress;
+  set progress(double value) {
+    if (value == _progress) return;
+    _progress = value;
+    markNeedsLayout();
+  }
+
+  Rect? _from;
+  set from(Rect? value) {
+    if (value == _from) return;
+    _from = value;
+    markNeedsLayout();
+  }
+
+  Offset _origin = Offset.zero;
+  void updateOrigin(Offset origin) {
+    _origin = origin;
+  }
+
+  @override
+  void performLayout() {
+    size = constraints.biggest;
+    final child = this.child;
+    if (child == null) return;
+    final target = _origin & size;
+    final frame = _computeMorphFrame(_from, target, _progress);
+    child.layout(BoxConstraints.tight(frame.size), parentUsesSize: false);
+    (child.parentData! as BoxParentData).offset = frame.topLeft - _origin;
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      false;
+}
+
 /// A surface whose detail page grows out of one of its own tiles.
 ///
 /// One [progress] drives everything, so nothing can drift apart: 0 is the
@@ -26,17 +105,34 @@ class KitMorph extends MultiChildRenderObjectWidget {
     required this.rim,
     required Widget home,
     Widget? detail,
+    Widget? detailShell,
     this.settled,
     this.fadeChildren = true,
     this.anchorDetailToTile = true,
     super.key,
-  }) : super(children: <Widget>[home, ?detail]);
+  }) : super(
+         children: <Widget>[
+           home,
+           if (detail != null) ...<Widget>[
+             detail,
+             if (detailShell != null)
+               _MorphShellBoundary(
+                 progress: progress,
+                 from: from,
+                 child: detailShell,
+               ),
+           ],
+         ],
+       );
 
   static double floatingHomeOpacity(double progress) =>
-      (1 - kitPhase(progress, 0.0, 0.24)).clamp(0.0, 1.0);
+      kitFloatingHomeOpacity(progress);
+
+  static double floatingDetailShellOpacity(double progress) =>
+      kitFloatingDetailShellOpacity(progress);
 
   static double floatingDetailOpacity(double progress) =>
-      kitPhase(progress, 0.18, 0.72).clamp(0.0, 1.0);
+      kitFloatingDetailOpacity(progress);
 
   final double progress;
 
@@ -181,6 +277,10 @@ class _RenderKitMorph extends RenderBox
 
   RenderBox get _home => firstChild!;
   RenderBox? get _detail => childAfter(firstChild!);
+  RenderBox? get _detailShell {
+    final detail = _detail;
+    return detail == null ? null : childAfter(detail);
+  }
 
   /// The travelling frame and settled detail rect, in this box's coordinates.
   Rect _frame = Rect.zero;
@@ -236,10 +336,40 @@ class _RenderKitMorph extends RenderBox
     (detail.parentData! as _MorphParentData).offset = !_fadeChildren
         ? _targetRect.topLeft
         : _frame.topLeft;
+    final shell = _detailShell;
+    if (shell != null) {
+      (shell.parentData! as _MorphParentData).offset = _targetRect.topLeft;
+      if (shell is _RenderMorphShellBoundary) {
+        shell.updateOrigin(_targetRect.topLeft);
+      }
+      shell.layout(BoxConstraints.tight(_targetRect.size), parentUsesSize: false);
+    }
   }
 
   bool get _arrived =>
       (_settled ?? true) && (_progress - 1).abs() < 0.0005;
+
+  void _paintFloatingHome(
+    PaintingContext context,
+    Offset offset,
+    RenderBox home,
+    double t,
+    double tc,
+  ) {
+    if (KitMorph.floatingHomeOpacity(t) <= 0.002) return;
+    final homeScale = lerpDouble(1.0, 0.96, tc)!;
+    if ((1.0 - homeScale).abs() < 0.0005) {
+      context.paintChild(home, offset);
+      return;
+    }
+    final pivot = Offset(home.size.width * 0.5, home.size.height * 0.5);
+    context.pushTransform(
+      needsCompositing,
+      offset + pivot,
+      Matrix4.diagonal3Values(homeScale, homeScale, 1.0),
+      (context, pivotOffset) => context.paintChild(home, pivotOffset - pivot),
+    );
+  }
 
   @override
   void paint(PaintingContext context, Offset offset) {
@@ -250,6 +380,30 @@ class _RenderKitMorph extends RenderBox
       return;
     }
     if (_arrived) {
+      final shell = _detailShell;
+      if (shell != null) {
+        context.paintChild(
+          shell,
+          offset + (shell.parentData! as _MorphParentData).offset,
+        );
+        final maxR = math.min(_targetRect.width, _targetRect.height) * 0.5;
+        final radius = math.min(_toRadius, maxR);
+        final clipRRect = RRect.fromRectAndRadius(
+          _targetRect,
+          Radius.circular(radius),
+        );
+        context.pushClipRRect(
+          needsCompositing,
+          offset,
+          _targetRect,
+          clipRRect,
+          (context, offset) => context.paintChild(
+            detail,
+            offset + (detail.parentData! as _MorphParentData).offset,
+          ),
+        );
+        return;
+      }
       final at = offset + (detail.parentData! as _MorphParentData).offset;
       context.paintChild(detail, at);
       return;
@@ -257,10 +411,53 @@ class _RenderKitMorph extends RenderBox
     final t = _progress;
     if (!_fadeChildren) {
       final tc = Curves.easeOutCubic.transform(t.clamp(0.0, 1.0));
-      final leaving = KitMorph.floatingHomeOpacity(t);
-      if (leaving > 0.002) {
-        context.paintChild(home, offset);
+      final shell = _detailShell;
+      if (shell != null) {
+        // Paint the morphing glass shell before the receding home tiles so its
+        // BackdropFilter blurs only the desktop wallpaper, never smearing the
+        // tapped capsule's icon/label during the close settle tail.
+        if (KitMorph.floatingDetailShellOpacity(t) > 0.002) {
+          context.paintChild(
+            shell,
+            offset + (shell.parentData! as _MorphParentData).offset,
+          );
+        }
+        _paintFloatingHome(context, offset, home, t, tc);
+        final arriving = KitMorph.floatingDetailOpacity(t);
+        if (arriving <= 0.002) return;
+        final frame = _computeMorphFrame(_from, _targetRect, t);
+        final maxR = math.min(frame.width, frame.height) * 0.5;
+        final radius = math.min(
+          lerpDouble(_fromRadius, _toRadius, t.clamp(0.0, 1.0))!,
+          maxR,
+        );
+        final clipRRect = RRect.fromRectAndRadius(
+          frame,
+          Radius.circular(radius),
+        );
+        final contentScale = lerpDouble(0.92, 1.0, tc)!;
+        context.pushClipRRect(
+          needsCompositing,
+          offset,
+          frame,
+          clipRRect,
+          (context, offset) {
+            final at = offset + frame.topLeft;
+            if ((1.0 - contentScale).abs() < 0.0005) {
+              context.paintChild(detail, at);
+            } else {
+              context.pushTransform(
+                needsCompositing,
+                at,
+                Matrix4.diagonal3Values(contentScale, contentScale, 1.0),
+                (context, origin) => context.paintChild(detail, origin),
+              );
+            }
+          },
+        );
+        return;
       }
+      _paintFloatingHome(context, offset, home, t, tc);
       final arriving = KitMorph.floatingDetailOpacity(t);
       if (arriving <= 0.002) return;
       final maxUp = math.min(4.0, _targetRect.top);
