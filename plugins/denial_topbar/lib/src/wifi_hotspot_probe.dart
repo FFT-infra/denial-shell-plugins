@@ -144,8 +144,6 @@ class WifiHotspotStore {
   final Set<String> _beaconHotspots = <String>{};
   final Set<String> _meteredHotspots = <String>{};
   final Set<String> _nmMeteredSettings = <String>{};
-  final Set<String> _manualHotspots = <String>{};
-  final Set<String> _manualExcluded = <String>{};
   final Set<void Function()> _listeners = <void Function()>{};
 
   bool _loaded = false;
@@ -185,8 +183,6 @@ class WifiHotspotStore {
           if (entry is String && entry.isNotEmpty) target.add(entry);
         }
       }
-      readSet('manual', _manualHotspots);
-      readSet('excluded', _manualExcluded);
       readSet('metered', _meteredHotspots);
     } on FileSystemException {
       // Ignore corrupt or inaccessible cache files cleanly.
@@ -201,8 +197,6 @@ class WifiHotspotStore {
     try {
       file.parent.createSync(recursive: true);
       final payload = jsonEncode(<String, dynamic>{
-        'manual': _manualHotspots.toList()..sort(),
-        'excluded': _manualExcluded.toList()..sort(),
         'metered': _meteredHotspots.toList()..sort(),
       });
       final tmp = File('${file.path}.tmp');
@@ -216,38 +210,16 @@ class WifiHotspotStore {
   bool isHotspot(String ssid) {
     if (ssid.isEmpty) return false;
     _ensureLoadedSync();
-    if (_manualHotspots.contains(ssid)) return true;
-    if (_manualExcluded.contains(ssid)) return false;
     return _beaconHotspots.contains(ssid) ||
         _meteredHotspots.contains(ssid) ||
         _nmMeteredSettings.contains(ssid);
   }
 
-  /// Records a user's explicit Personal Hotspot classification for [ssid].
-  void setManualHotspot(String ssid, bool hotspot) {
-    if (ssid.isEmpty) return;
-    _ensureLoadedSync();
-    final before = isHotspot(ssid);
-    if (hotspot) {
-      _manualExcluded.remove(ssid);
-      _manualHotspots.add(ssid);
-    } else {
-      _manualHotspots.remove(ssid);
-      _meteredHotspots.remove(ssid);
-      _manualExcluded.add(ssid);
-    }
-    _saveSync();
-    if (isHotspot(ssid) != before) {
-      _notify();
-    }
-  }
-
   Set<String> _effectiveSignature() => <String>{
-    ..._manualHotspots,
     ..._beaconHotspots,
     ..._meteredHotspots,
     ..._nmMeteredSettings,
-  }.difference(_manualExcluded);
+  };
 
   /// Queries cached 802.11 scan IEs (`iw scan dump -u`) and NetworkManager
   /// D-Bus `Metered` / saved profile settings once on demand. Never schedules
@@ -275,7 +247,6 @@ class WifiHotspotStore {
       final activeMetered = nmResult.activeMeteredSsid;
       if (activeMetered != null &&
           activeMetered.isNotEmpty &&
-          !_manualExcluded.contains(activeMetered) &&
           _meteredHotspots.add(activeMetered)) {
         saveNeeded = true;
       }

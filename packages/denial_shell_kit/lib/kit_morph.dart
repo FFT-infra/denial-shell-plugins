@@ -213,7 +213,9 @@ class _RenderKitMorph extends RenderBox
   set settled(bool? value) {
     if (value == _settled) return;
     _settled = value;
-    markNeedsPaint();
+    if (_fadeChildren || _detailShell == null) {
+      markNeedsPaint();
+    }
   }
 
   bool _fadeChildren;
@@ -230,13 +232,35 @@ class _RenderKitMorph extends RenderBox
     markNeedsLayout();
   }
 
+  final LayerHandle<ClipRRectLayer> _detailClipLayer =
+      LayerHandle<ClipRRectLayer>();
+  final LayerHandle<TransformLayer> _homeScaleLayer =
+      LayerHandle<TransformLayer>();
+  final LayerHandle<TransformLayer> _detailScaleLayer =
+      LayerHandle<TransformLayer>();
+
+  @override
+  void dispose() {
+    _detailClipLayer.layer = null;
+    _homeScaleLayer.layer = null;
+    _detailScaleLayer.layer = null;
+    super.dispose();
+  }
+
   bool _fixedHeight = false;
+  double _detailFullHeight = 0.0;
+  double _lastFullWidth = -1.0;
 
   double _progress;
   set progress(double value) {
     if (value == _progress) return;
     _progress = value;
-    if (_fixedHeight && !_fadeChildren) {
+    final dynamicWidth =
+        !_fadeChildren &&
+        _anchorDetailToTile &&
+        _from != null &&
+        (_from!.width - _targetRect.width).abs() > 1.0;
+    if (_fixedHeight && !_fadeChildren && !dynamicWidth) {
       markNeedsPaint();
     } else {
       markNeedsLayout();
@@ -309,32 +333,75 @@ class _RenderKitMorph extends RenderBox
       maxHeight: constraints.maxHeight,
     );
     final home = _home..layout(inner, parentUsesSize: true);
-    final detail = _detail?..layout(inner, parentUsesSize: true);
+    final detail = _detail;
     (home.parentData! as _MorphParentData).offset = Offset.zero;
     if (detail == null) {
       _fixedHeight = false;
+      _detailFullHeight = 0.0;
+      _lastFullWidth = -1.0;
       _frame = Offset.zero & home.size;
       _targetRect = _frame;
       size = constraints.constrain(home.size);
       return;
     }
     final t = _progress;
-    final compactFloating =
-        !_fadeChildren &&
-        _anchorDetailToTile &&
-        detail.size.height < home.size.height;
-    _fixedHeight = compactFloating;
-    // Match macOS Control Centre detail sheets (Wi-Fi, Bluetooth, Display,
-    // Sound): every detail card morphs out of its tapped tile up to y = 0.
-    _targetRect = Offset.zero & detail.size;
-    final targetHeight = compactFloating ? home.size.height : detail.size.height;
-    final height = lerpDouble(home.size.height, targetHeight, t)!;
-    size = constraints.constrain(Size(width, height < 0 ? 0 : height));
-    _frame = Rect.lerp(
-      _from ?? Offset.zero & home.size,
-      _targetRect,
-      t,
-    )!;
+    final floatingFixed = !_fadeChildren && _anchorDetailToTile;
+    _fixedHeight = floatingFixed;
+    if (floatingFixed) {
+      // Always lay out `detail` at full width once the moving box reaches
+      // target width (or on start/settle) so late scan updates apply right away
+      // instead of waiting for spring rest; during the narrow mid-morph phase
+      // adapt width to the moving frame so controls track box edges 1:1.
+      final approxFrame = _detailFullHeight > 0 && _lastFullWidth == width
+          ? _computeMorphFrame(
+              _from,
+              Offset.zero & Size(width, _detailFullHeight),
+              t,
+            )
+          : null;
+      final narrowMidMorph =
+          approxFrame != null &&
+          t > 0.001 &&
+          t < 0.999 &&
+          (approxFrame.width - width).abs() > 1.0;
+      if (!narrowMidMorph || _detailFullHeight <= 0 || _lastFullWidth != width) {
+        detail.layout(inner, parentUsesSize: true);
+        _detailFullHeight = detail.size.height;
+        _lastFullWidth = width;
+      }
+      _targetRect = Offset.zero & Size(width, _detailFullHeight);
+      final height = math.max(home.size.height, _detailFullHeight);
+      size = constraints.constrain(Size(width, height < 0 ? 0 : height));
+      _frame = Rect.lerp(
+        _from ?? Offset.zero & home.size,
+        _targetRect,
+        t,
+      )!;
+      if (narrowMidMorph) {
+        final liveFrame = _computeMorphFrame(_from, _targetRect, t);
+        final liveWidth = math.max(160.0, liveFrame.width);
+        detail.layout(
+          BoxConstraints(
+            minWidth: liveWidth,
+            maxWidth: liveWidth,
+            maxHeight: constraints.maxHeight,
+          ),
+          parentUsesSize: true,
+        );
+      }
+    } else {
+      detail.layout(inner, parentUsesSize: true);
+      // Match macOS Control Centre detail sheets (Wi-Fi, Bluetooth, Display,
+      // Sound): every detail card morphs out of its tapped tile up to y = 0.
+      _targetRect = Offset.zero & detail.size;
+      final height = lerpDouble(home.size.height, detail.size.height, t)!;
+      size = constraints.constrain(Size(width, height < 0 ? 0 : height));
+      _frame = Rect.lerp(
+        _from ?? Offset.zero & home.size,
+        _targetRect,
+        t,
+      )!;
+    }
     (detail.parentData! as _MorphParentData).offset = !_fadeChildren
         ? _targetRect.topLeft
         : _frame.topLeft;
@@ -358,18 +425,23 @@ class _RenderKitMorph extends RenderBox
     double t,
     double tc,
   ) {
-    if (KitMorph.floatingHomeOpacity(t) <= 0.002) return;
-    final homeScale = lerpDouble(1.0, 0.985, tc)!;
+    if (KitMorph.floatingHomeOpacity(t) <= 0.002) {
+      _homeScaleLayer.layer = null;
+      return;
+    }
+    final homeScale = lerpDouble(1.0, 0.965, tc)!;
     if ((1.0 - homeScale).abs() < 0.0005) {
+      _homeScaleLayer.layer = null;
       context.paintChild(home, offset);
       return;
     }
     final pivot = Offset(home.size.width * 0.5, home.size.height * 0.5);
-    context.pushTransform(
+    _homeScaleLayer.layer = context.pushTransform(
       needsCompositing,
       offset + pivot,
       Matrix4.diagonal3Values(homeScale, homeScale, 1.0),
       (context, pivotOffset) => context.paintChild(home, pivotOffset - pivot),
+      oldLayer: _homeScaleLayer.layer,
     );
   }
 
@@ -378,11 +450,72 @@ class _RenderKitMorph extends RenderBox
     final home = _home;
     final detail = _detail;
     if (detail == null) {
+      _detailClipLayer.layer = null;
+      _homeScaleLayer.layer = null;
+      _detailScaleLayer.layer = null;
       context.paintChild(home, offset);
       return;
     }
+    final shell = _detailShell;
+    if (!_fadeChildren && shell != null) {
+      // Single continuous paint path from t = 0 through settled t = 1.0 with
+      // retained clip/transform layers so Stagecraft never drops `detail` on an
+      // `_arrived` branch swap or fresh ClipRRectLayer allocation.
+      final t = _progress;
+      final tc = Curves.easeOutCubic.transform(t.clamp(0.0, 1.0));
+      _paintFloatingHome(context, offset, home, t, tc);
+      if (KitMorph.floatingDetailShellOpacity(t) > 0.002) {
+        context.paintChild(
+          shell,
+          offset + (shell.parentData! as _MorphParentData).offset,
+        );
+      }
+      final arriving = KitMorph.floatingDetailOpacity(t);
+      if (arriving <= 0.002) {
+        _detailClipLayer.layer = null;
+        _detailScaleLayer.layer = null;
+        return;
+      }
+      final frame = _computeMorphFrame(_from, _targetRect, t);
+      final maxR = math.min(frame.width, frame.height) * 0.5;
+      final radius = math.min(
+        lerpDouble(_fromRadius, _toRadius, t.clamp(0.0, 1.0))!,
+        maxR,
+      );
+      final clipRRect = RRect.fromRectAndRadius(
+        frame,
+        Radius.circular(radius),
+      );
+      final contentScale = detail.size.width > frame.width + 0.5
+          ? (frame.width / detail.size.width).clamp(0.5, 1.0)
+          : 1.0;
+      _detailClipLayer.layer = context.pushClipRRect(
+        needsCompositing,
+        offset,
+        frame,
+        clipRRect,
+        (context, offset) {
+          final at = offset + frame.topLeft;
+          if ((1.0 - contentScale).abs() < 0.0005) {
+            _detailScaleLayer.layer = null;
+            context.paintChild(detail, at);
+          } else {
+            _detailScaleLayer.layer = context.pushTransform(
+              needsCompositing,
+              at,
+              Matrix4.diagonal3Values(contentScale, contentScale, 1.0),
+              (context, origin) => context.paintChild(detail, origin),
+              oldLayer: _detailScaleLayer.layer,
+            );
+          }
+        },
+        oldLayer: _detailClipLayer.layer,
+      );
+      return;
+    }
+    _detailScaleLayer.layer = null;
     if (_arrived) {
-      final shell = _detailShell;
+      _homeScaleLayer.layer = null;
       if (shell != null) {
         context.paintChild(
           shell,
@@ -394,7 +527,7 @@ class _RenderKitMorph extends RenderBox
           _targetRect,
           Radius.circular(radius),
         );
-        context.pushClipRRect(
+        _detailClipLayer.layer = context.pushClipRRect(
           needsCompositing,
           offset,
           _targetRect,
@@ -403,62 +536,19 @@ class _RenderKitMorph extends RenderBox
             detail,
             offset + (detail.parentData! as _MorphParentData).offset,
           ),
+          oldLayer: _detailClipLayer.layer,
         );
         return;
       }
+      _detailClipLayer.layer = null;
       final at = offset + (detail.parentData! as _MorphParentData).offset;
       context.paintChild(detail, at);
       return;
     }
     final t = _progress;
     if (!_fadeChildren) {
+      _detailClipLayer.layer = null;
       final tc = Curves.easeOutCubic.transform(t.clamp(0.0, 1.0));
-      final shell = _detailShell;
-      if (shell != null) {
-        // Paint fading home grid behind the morphing detail card so Bluetooth /
-        // Display / Sound float cleanly in front as they glide up to y = 0; the
-        // shell drops to 0 by progress <= 0.05 so it never smears the returning tile.
-        _paintFloatingHome(context, offset, home, t, tc);
-        if (KitMorph.floatingDetailShellOpacity(t) > 0.002) {
-          context.paintChild(
-            shell,
-            offset + (shell.parentData! as _MorphParentData).offset,
-          );
-        }
-        final arriving = KitMorph.floatingDetailOpacity(t);
-        if (arriving <= 0.002) return;
-        final frame = _computeMorphFrame(_from, _targetRect, t);
-        final maxR = math.min(frame.width, frame.height) * 0.5;
-        final radius = math.min(
-          lerpDouble(_fromRadius, _toRadius, t.clamp(0.0, 1.0))!,
-          maxR,
-        );
-        final clipRRect = RRect.fromRectAndRadius(
-          frame,
-          Radius.circular(radius),
-        );
-        final contentScale = lerpDouble(0.96, 1.0, tc)!;
-        context.pushClipRRect(
-          needsCompositing,
-          offset,
-          frame,
-          clipRRect,
-          (context, offset) {
-            final at = offset + frame.topLeft;
-            if ((1.0 - contentScale).abs() < 0.0005) {
-              context.paintChild(detail, at);
-            } else {
-              context.pushTransform(
-                needsCompositing,
-                at,
-                Matrix4.diagonal3Values(contentScale, contentScale, 1.0),
-                (context, origin) => context.paintChild(detail, origin),
-              );
-            }
-          },
-        );
-        return;
-      }
       _paintFloatingHome(context, offset, home, t, tc);
       final arriving = KitMorph.floatingDetailOpacity(t);
       if (arriving <= 0.002) return;
@@ -469,6 +559,8 @@ class _RenderKitMorph extends RenderBox
       );
       return;
     }
+    _detailClipLayer.layer = null;
+    _homeScaleLayer.layer = null;
     context.pushClipRect(needsCompositing, offset, Offset.zero & size, (
       context,
       offset,

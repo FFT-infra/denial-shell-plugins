@@ -27,6 +27,8 @@ import 'package:denial_shell_kit/kit_style.dart'
         KitShellArchetype,
         KitStyle,
         kitDockEnabled,
+        kitGlassFollowSystem,
+        kitGlassFrost,
         kitShellScale,
         kitStyle,
         resolveKitScale,
@@ -827,6 +829,12 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
         }
       case 'dock':
         kitDockEnabled.value = words.length < 2 || words[1] != 'off';
+      case 'glassfrost':
+        final parsed = words.length > 1 ? double.tryParse(words[1]) : null;
+        if (parsed != null && parsed.isFinite) {
+          kitGlassFollowSystem.value = false;
+          kitGlassFrost.value = parsed.clamp(0.0, 1.0).toDouble();
+        }
       case 'cc':
         status.onControlCenter();
       case 'clock':

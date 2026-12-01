@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:denial_flutter_sdk/platform.dart' show DenialTextInputState;
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/theme.dart';
@@ -290,17 +289,11 @@ List<String> collectCollapsibleStatusKeys(
           keyboardConfigurationProvider.select((state) => state.configuration),
         )
       : null;
-  final textInput = settings.showKeyboard
-      ? ref.watch(_foldTextInputProvider).value
-      : null;
   final layouts = keyboard?.layouts ?? const [];
   final showKeyboardCell =
       settings.showKeyboard &&
       layouts.isNotEmpty &&
-      (settings.keyboardAlwaysShow ||
-          layouts.length > 1 ||
-          (textInput?.inputMethod ?? false) ||
-          (textInput?.active ?? false));
+      (settings.keyboardAlwaysShow || layouts.length > 1);
 
   final active = <String>{
     if (settings.showWifi && !omit.contains('wifi')) 'status.wifi',
@@ -332,10 +325,6 @@ List<String> collectCollapsibleStatusKeys(
   }
   return ordered;
 }
-
-final _foldTextInputProvider = StreamProvider.autoDispose<DenialTextInputState>(
-  (ref) => ref.watch(denialBridgeProvider).textInputStates,
-);
 
 /// Persists a single item's visibility [tier] into [barSettingsProvider].
 void updateTrayItemTier(

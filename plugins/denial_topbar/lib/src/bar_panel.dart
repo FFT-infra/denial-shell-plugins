@@ -6,6 +6,8 @@ import 'package:denial_shell_kit/kit_style.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'bar_preferences.dart';
+import 'bar_settings.dart';
 import 'bar_tokens.dart';
 
 export 'package:denial_shell_kit/kit_layer.dart';
@@ -58,6 +60,54 @@ void showBarPanel({
   final style = kitStyle.value;
   final bead = style.panelBead;
   final useBead = sheet && style.entry == KitPanelEntry.grow;
+  final isStatusPopover = !frameless &&
+      placement == BarPanelAnchor.centred &&
+      panelId != 'spaces' &&
+      fadeOnly == null &&
+      beadOverride == null &&
+      openDuration == null &&
+      closeDuration == null;
+  final popoverMotion = isStatusPopover
+      ? (ref.read(barSettingsProvider).value?.popoverMotion ??
+            BarPopoverMotion.subtle)
+      : null;
+  final (
+    bool? resolvedFadeOnly,
+    Size? resolvedBead,
+    Duration? resolvedOpen,
+    Duration? resolvedClose,
+    double resolvedSettleDrop,
+  ) = switch (popoverMotion) {
+    BarPopoverMotion.subtle => (
+      true,
+      null,
+      Duration.zero,
+      const Duration(milliseconds: 195),
+      0.0,
+    ),
+    BarPopoverMotion.softBloom => (
+      false,
+      const Size.square(0.96),
+      const Duration(milliseconds: 180),
+      const Duration(milliseconds: 150),
+      3.0,
+    ),
+    BarPopoverMotion.spring => (
+      false,
+      null,
+      null,
+      null,
+      6.0,
+    ),
+    BarPopoverMotion.instant => (
+      true,
+      null,
+      Duration.zero,
+      Duration.zero,
+      0.0,
+    ),
+    null => (fadeOnly, beadOverride, openDuration, closeDuration, settleDrop),
+  };
   showKitPanel(
     ref: ref,
     panelId: panelId,
@@ -86,7 +136,7 @@ void showBarPanel({
     glass: glass,
     frameless: frameless,
     fill: fill,
-    bead: beadOverride ??
+    bead: resolvedBead ??
         (useBead
             ? Size.square(
                 frameless
@@ -95,10 +145,10 @@ void showBarPanel({
               )
             : null),
     cornerOrigin: cornerOriginOverride ?? useBead,
-    fadeOnly: fadeOnly,
-    openDuration: openDuration,
-    closeDuration: closeDuration,
-    settleDrop: settleDrop,
+    fadeOnly: resolvedFadeOnly,
+    openDuration: resolvedOpen,
+    closeDuration: resolvedClose,
+    settleDrop: resolvedSettleDrop,
     builder: builder,
   );
 }

@@ -780,9 +780,9 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             true,
             null,
             null,
-            const Duration(milliseconds: 260),
-            const Duration(milliseconds: 150),
-            0.0,
+            const Duration(milliseconds: 270),
+            const Duration(milliseconds: 200),
+            5.0,
           ),
           BarCcOpenMotion.softBloom => (
             false,

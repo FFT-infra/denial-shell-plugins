@@ -6,8 +6,6 @@ import 'package:denial_shell_kit/kit_layer.dart';
 import 'package:denial_shell_kit/kit_options_ui.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:denial_shell_kit/kit_widgets.dart';
-import 'package:flutter/material.dart'
-    show InputBorder, InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -996,36 +994,7 @@ class _WidgetGalleryState extends ConsumerState<WidgetGallery> {
     BuildContext context,
     TextEditingController ctrl,
     String hint,
-  ) {
-    final theme = context.shellTheme;
-    return Container(
-      height: 30,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(
-        color: theme.colors.textPrimary.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(KitStyle.of(context).corner(8)),
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: TextField(
-          controller: ctrl,
-          style: BarType.caption.copyWith(
-            fontSize: 12,
-            color: theme.colors.textPrimary,
-          ),
-          decoration: InputDecoration(
-            isDense: true,
-            border: InputBorder.none,
-            hintText: hint,
-            hintStyle: BarType.caption.copyWith(
-              fontSize: 12,
-              color: theme.colors.textTertiary,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  ) => KitTextField(controller: ctrl, height: 30, hintText: hint);
 }
 
 class _WidgetConfigPanel extends StatelessWidget {
