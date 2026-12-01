@@ -5,9 +5,11 @@ import 'package:denial_shell_kit/kit_style.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../bar_glyphs.dart';
 import '../bar_icons.dart';
 import '../bar_type.dart';
 import '../l10n.dart';
+import '../wifi_hotspot_probe.dart';
 import 'mac_kit.dart';
 
 /// The "Join “SSID”" dialog.
@@ -34,10 +36,10 @@ class WifiJoinDialog extends ConsumerStatefulWidget {
   final WifiNetwork network;
   final VoidCallback onClose;
 
-  /// Standard card dimensions: 420 wide and 292 personal
+  /// Standard card dimensions: 420 wide and 336 personal
   /// (non-enterprise) height.
   static const double width = 420;
-  static const double height = 292;
+  static const double height = 336;
 
   @override
   ConsumerState<WifiJoinDialog> createState() => _WifiJoinDialogState();
@@ -50,10 +52,13 @@ class _WifiJoinDialogState extends ConsumerState<WifiJoinDialog> {
   /// A known profile joins with the secret NetworkManager already holds, so the
   /// field starts hidden behind the "Password saved" strip.
   late bool _useSaved = widget.network.saved;
+  late bool _isHotspot = wifiHotspotStore.isHotspot(widget.network.ssid);
 
   /// Forget asks twice, the way the reference's strip does.
   bool _confirmForget = false;
   String? _error;
+
+  bool get _requiresSecret => widget.network.security.requiresPassword;
 
   @override
   void initState() {
@@ -61,7 +66,7 @@ class _WifiJoinDialogState extends ConsumerState<WifiJoinDialog> {
     // The popup's FocusScope claims focus in its own first frame; asking after
     // that frame is what actually puts the caret in the field.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !_useSaved) _focus.requestFocus();
+      if (mounted && _requiresSecret && !_useSaved) _focus.requestFocus();
     });
   }
 
@@ -80,7 +85,7 @@ class _WifiJoinDialogState extends ConsumerState<WifiJoinDialog> {
   Future<void> _join() async {
     if (_busy) return;
     final password = _password.text;
-    if (!_useSaved && password.isEmpty) {
+    if (_requiresSecret && !_useSaved && password.isEmpty) {
       setState(() => _error = context.tr('Enter the Wi‑Fi password'));
       _focus.requestFocus();
       return;
@@ -145,9 +150,13 @@ class _WifiJoinDialogState extends ConsumerState<WifiJoinDialog> {
     final ssid = widget.network.ssid;
     final subtitle = _busy
         ? context.tr('Joining this WLAN…')
-        : (_useSaved
-              ? context.tr('The saved password will be used to join this WLAN.')
-              : context.tr('Enter the password to join this WLAN.'));
+        : (!_requiresSecret && !_useSaved
+              ? context.tr('No password required for this WLAN.')
+              : (_useSaved
+                    ? context.tr(
+                        'The saved password will be used to join this WLAN.',
+                      )
+                    : context.tr('Enter the password to join this WLAN.')));
 
     return SizedBox(
       width: WifiJoinDialog.width,
@@ -186,11 +195,16 @@ class _WifiJoinDialogState extends ConsumerState<WifiJoinDialog> {
             left: 0,
             right: 0,
             child: Center(
-              child: BarGlyph(
-                BarIcons.wifi,
-                size: 44,
-                color: context.shellTheme.kitAccent,
-              ),
+              child: _isHotspot
+                  ? PersonalHotspotGlyph(
+                      size: 40,
+                      color: context.shellTheme.kitAccent,
+                    )
+                  : BarGlyph(
+                      BarIcons.wifi,
+                      size: 44,
+                      color: context.shellTheme.kitAccent,
+                    ),
             ),
           ),
           Positioned(
@@ -220,16 +234,7 @@ class _WifiJoinDialogState extends ConsumerState<WifiJoinDialog> {
                   ),
                 ),
                 const SizedBox(height: 11),
-                if (!_useSaved)
-                  _PasswordPill(
-                    controller: _password,
-                    focusNode: _focus,
-                    dark: dark,
-                    ink: ink,
-                    hint: context.tr('Password'),
-                    onSubmitted: _join,
-                  )
-                else
+                if (_useSaved)
                   _SavedStrip(
                     ink: ink,
                     secondary: secondary,
@@ -241,21 +246,47 @@ class _WifiJoinDialogState extends ConsumerState<WifiJoinDialog> {
                         _confirmForget = false;
                       });
                       WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted) _focus.requestFocus();
+                        if (mounted && _requiresSecret) _focus.requestFocus();
                       });
                     },
                     onForget: _forget,
+                  )
+                else if (_requiresSecret)
+                  _PasswordPill(
+                    controller: _password,
+                    focusNode: _focus,
+                    dark: dark,
+                    ink: ink,
+                    hint: context.tr('Password'),
+                    onSubmitted: _join,
                   ),
-                if (!_useSaved) ...<Widget>[
+                if (!_useSaved && _requiresSecret) ...<Widget>[
                   const SizedBox(height: 9),
                   Text(
-                    context.tr('The password will be stored securely by NetworkManager.'),
+                    context.tr(
+                      'The password will be stored securely by NetworkManager.',
+                    ),
                     style: BarType.caption.copyWith(
                       fontSize: 12,
                       color: ink.withValues(alpha: 0.45),
                     ),
                   ),
                 ],
+                const SizedBox(height: 10),
+                MacRow(
+                  leading: PersonalHotspotGlyph(size: 14, color: secondary),
+                  title: context.tr('Personal Hotspot'),
+                  height: 36,
+                  trailing: MacSwitch(
+                    value: _isHotspot,
+                    onChanged: ssid.isEmpty
+                        ? null
+                        : (next) {
+                            wifiHotspotStore.setManualHotspot(ssid, next);
+                            setState(() => _isHotspot = next);
+                          },
+                  ),
+                ),
                 if (_error != null) ...<Widget>[
                   const SizedBox(height: 9),
                   Text(
