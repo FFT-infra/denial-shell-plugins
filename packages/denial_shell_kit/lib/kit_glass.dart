@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import 'continuous_corners.dart';
 import 'kit_material.dart';
+import 'kit_motion.dart';
 import 'kit_sdf.dart';
 import 'kit_style.dart';
 
@@ -79,6 +80,7 @@ class KitGlass extends StatelessWidget {
     this.blur = true,
     this.grouped = false,
     this.fade,
+    this.fadeFocusBlur = 0,
     this.separate,
     this.tier = KitTier.popover,
     this.surfaceMode,
@@ -114,6 +116,10 @@ class KitGlass extends StatelessWidget {
 
   /// Fades the shadow, the backdrop and the content together.
   final Animation<double>? fade;
+
+  /// Optional foreground optical defocus sigma (`> 0`) during [fade], pulling
+  /// foreground controls cleanly into sharp focus as the glass condenses.
+  final double fadeFocusBlur;
 
   /// Whether the fill and the content are painted after the backdrop, out
   /// of the filter's own layer. Unless said, a steady surface does and a
@@ -392,13 +398,56 @@ class KitGlass extends StatelessWidget {
     // (matching Denial SDK's ShellBackdropBlur.separateChild guidance).
     final separate = this.separate ?? true;
     final fading = alpha < 0.999;
+    final bool opticalWave = fadeFocusBlur > 0 && !KitMotion.reduced(context);
+    final double blurAlpha;
+    final double rimAlpha;
+    final double fillAlpha;
+    final double outerShadowAlpha;
+    final double contentAlpha;
+    final double focusSigma;
+    if (!fading) {
+      blurAlpha = 1.0;
+      rimAlpha = 1.0;
+      fillAlpha = 1.0;
+      outerShadowAlpha = 1.0;
+      contentAlpha = 1.0;
+      focusSigma = 0.0;
+    } else if (!opticalWave) {
+      blurAlpha = alpha;
+      rimAlpha = alpha;
+      fillAlpha = alpha;
+      outerShadowAlpha = alpha;
+      contentAlpha = alpha;
+      focusSigma = 0.0;
+    } else if (alpha <= 0.008) {
+      // Frame-0 pre-warm floor (alpha = 0.004): mounts ClipRRect + BackdropFilter
+      // + KitSdfSurface upfront with zero visible pixels while waiting for row delay.
+      blurAlpha = 0.004;
+      rimAlpha = 0.0;
+      fillAlpha = 0.0;
+      outerShadowAlpha = 0.0;
+      contentAlpha = 0.0;
+      focusSigma = 0.0;
+    } else {
+      final t = ((alpha - 0.008) / 0.991).clamp(0.0, 1.0);
+      blurAlpha = Curves.easeOutCubic.transform((t * 1.65).clamp(0.0, 1.0));
+      rimAlpha = Curves.easeOut.transform(t);
+      fillAlpha = Curves.easeInOut.transform(t);
+      outerShadowAlpha = t * t;
+      contentAlpha = Curves.easeOutCubic.transform(
+        ((t - 0.10) / 0.90).clamp(0.0, 1.0),
+      );
+      focusSigma = contentAlpha <= 0.002
+          ? 0.0
+          : fadeFocusBlur * math.pow(1.0 - contentAlpha, 1.35).toDouble();
+    }
     final resolved = resolveBackdrop(
       context,
       material: material,
       radius: radius,
       tier: tier,
       surfaceMode: surfaceMode,
-      blurScale: fading ? blurScale * alpha : blurScale,
+      blurScale: fading ? blurScale * blurAlpha : blurScale,
     );
     final plan = resolved.plan;
     var tone = fill;
@@ -424,7 +473,7 @@ class KitGlass extends StatelessWidget {
       tone = tone.withValues(alpha: material.solid);
     }
     if (fading) {
-      tone = tone.withValues(alpha: tone.a * alpha);
+      tone = tone.withValues(alpha: tone.a * fillAlpha);
     }
 
     final cast = material.shadow;
@@ -434,7 +483,9 @@ class KitGlass extends StatelessWidget {
     final shadows = <BoxShadow>[
       if (cast != null && shadowTone != null && strength > 0)
         BoxShadow(
-          color: shadowTone.withValues(alpha: shadowTone.a * strength * alpha),
+          color: shadowTone.withValues(
+            alpha: shadowTone.a * strength * outerShadowAlpha,
+          ),
           blurRadius: cast.blur * lift,
           offset: Offset(0, cast.dy * lift),
         ),
@@ -444,10 +495,10 @@ class KitGlass extends StatelessWidget {
     final suppressRims = filtered && plan.mode == KitSurfaceMode.liquidGlass;
     final pureBlur = filtered && plan.mode == KitSurfaceMode.blur;
     final darkSurface = theme.brightness == Brightness.dark;
-    _Line? scaleLine(_Line? l) {
+    _Line? scaleLine(_Line? l, double lineAlpha) {
       if (l == null || !fading) return l;
       return (
-        color: l.color.withValues(alpha: l.color.a * alpha),
+        color: l.color.withValues(alpha: l.color.a * lineAlpha),
         width: l.width,
         edges: l.edges,
         tail: l.tail,
@@ -469,6 +520,7 @@ class KitGlass extends StatelessWidget {
           : pureBlur
           ? null
           : _lineOf(material.outer, theme, style),
+      outerShadowAlpha,
     );
     final inner = scaleLine(
       suppressRims
@@ -492,6 +544,7 @@ class KitGlass extends StatelessWidget {
                     style,
                   ))
           : _lineOf(material.inner, theme, style),
+      rimAlpha,
     );
     final corners = BorderRadius.circular(radius);
     final useContinuous = usesContinuousCorners(
@@ -530,9 +583,22 @@ class KitGlass extends StatelessWidget {
     );
 
     final Color resolvedTone = tone;
-    final Widget? fadedChild = child == null
-        ? null
-        : (fading ? Opacity(opacity: alpha, child: child) : child);
+    final Widget? content = child;
+    Widget? fadedChild = content;
+    if (content != null && fade != null) {
+      final bool filterActive = opticalWave && focusSigma > 0.22;
+      final Widget innerChild = fadeFocusBlur > 0
+          ? ImageFiltered(
+              enabled: filterActive,
+              imageFilter: ui.ImageFilter.blur(
+                sigmaX: filterActive ? focusSigma : 0.0,
+                sigmaY: filterActive ? focusSigma : 0.0,
+              ),
+              child: content,
+            )
+          : content;
+      fadedChild = Opacity(opacity: contentAlpha, child: innerChild);
+    }
     final Widget surface = KitSdfSurface(
       radius: radius,
       continuous: useContinuous,
