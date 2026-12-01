@@ -59,7 +59,27 @@ abstract final class KitDeviceUsage {
         base == 'pipewire-pulse' ||
         base == 'pipewire-media-session' ||
         base == 'v4l2-relayd' ||
+        base == 'ccdec' ||
+        base == 'cameraserver' ||
+        base.contains('venus') ||
         base.startsWith('xdg-desktop-portal');
+  }
+
+  static bool _isHardwareCodecVideoNode(String devPath) {
+    final name = devPath.split('/').last;
+    if (!name.startsWith('video')) return false;
+    try {
+      final sysName = File('/sys/class/video4linux/$name/name')
+          .readAsStringSync()
+          .trim()
+          .toLowerCase();
+      return sysName.contains('decoder') ||
+          sysName.contains('encoder') ||
+          sysName.contains('codec') ||
+          sysName.contains('venus');
+    } on FileSystemException {
+      return false;
+    }
   }
 
   /// Scans active V4L2 camera holders and PipeWire/PulseAudio capture streams.
@@ -142,7 +162,8 @@ abstract final class KitDeviceUsage {
             if (fd is! Link) continue;
             try {
               final target = fd.targetSync();
-              if (target.startsWith('/dev/video')) {
+              if (target.startsWith('/dev/video') &&
+                  !_isHardwareCodecVideoNode(target)) {
                 holdsVideo = true;
                 break;
               }

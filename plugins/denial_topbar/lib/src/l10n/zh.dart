@@ -650,6 +650,19 @@ const Map<String, String> zh = <String, String>{
       'Dock 是一个独立插件。切换预设会应用推荐的默认显示状态，你也可以随时在这里手动覆盖。',
   'Caelestia style': 'Caelestia 风格',
   'Liquid Glass style': '液态玻璃风格',
+  'Follow system glass': '跟随系统液态玻璃',
+  'Only affects plugin panels. Turn on to match Denial system glass settings.':
+      '仅影响插件面板；开启后将直接跟随 Denial 系统设置中的液态玻璃参数。',
+  'Fine-tune glass optics': '微调液态玻璃光学参数',
+  'Adjust edge refraction, specular rim highlights, and backdrop blur independently.':
+      '按需独立调节边缘折射弯曲、镜面高光描边与背景模糊强度。',
+  'Edge refraction': '边缘折射',
+  'Rim highlight': '高光边缘',
+  'Blur strength': '模糊强度',
+  'Customized': '已自定',
+  'Default': '默认',
+  'Denial look follows Denial system glass settings directly.':
+      'Denial 预设默认直接跟随系统设置中的液态玻璃参数。',
   'Clear glass': '通透',
   'Clear matches macOS 26 transparent glass; Tinted increases frost for legibility; Custom unlocks manual opacity and refraction.':
       '「通透」贴近 macOS 26 透明液态玻璃；「着色」增强磨砂可读性；「自定义」可手动调节不透明度与折射强度。',
@@ -1325,8 +1338,10 @@ const Map<String, String> zh = <String, String>{
   'Filter icons…': '筛选图标…',
   'Sort A→Z': 'A→Z 排序',
   'Hidden completely': '已完全隐藏',
-  // Control Centre open animation customization
+  // Control Centre & status popover open animation customization
   'Open animation': '打开动效',
+  'Status popover animation': '状态弹窗动效',
+  'Subtle (macOS)': '轻柔（macOS 默认）',
   'Glass dissolve': '玻璃溶现',
   'Soft bloom': '微缩溶现',
   'Cascade': '逐行浮现',

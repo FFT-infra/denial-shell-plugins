@@ -88,26 +88,26 @@ double mediaProgress(int positionMicros, int lengthMicros) {
 }
 
 /// Opacity of the Control Centre home grid during a floating [KitMorph]
-/// transition from `0` (home) to `1` (detail); dissolves across the first
-/// half of expansion and fades cleanly back across `0.50 -> 0.0` on return.
+/// transition from `0` (home) to `1` (detail); stays visible behind the
+/// expanding glass card and dissolves smoothly across `0.10..0.85` (and
+/// returns symmetrically as soon as the card starts shrinking back).
 double kitFloatingHomeOpacity(double progress) =>
-    (1 - kitPhase(progress, 0.0, 0.50)).clamp(0.0, 1.0);
+    (1 - kitPhase(progress, 0.10, 0.85)).clamp(0.0, 1.0);
 
 /// Opacity of the morphing floating glass shell during a [KitMorph]
-/// transition; completes swiftly (`0.08..0.24`) and clears completely once
-/// the card shrinks back onto its source tile (`<= 0.08`).
+/// transition; rises immediately (`0.02..0.14`) and clears right before
+/// docking onto its source tile.
 double kitFloatingDetailShellOpacity(double progress) =>
-    kitPhase(progress, 0.08, 0.24).clamp(0.0, 1.0);
+    kitPhase(progress, 0.02, 0.14).clamp(0.0, 1.0);
 
 /// Backdrop blur multiplier for the morphing floating glass shell during a
-/// [KitMorph] transition; smoothly tapers blur radius during the close
-/// dissolve (`0.12..0.36`) while keeping a `0.06` floor so the filter never
-/// snaps to opaque [KitMaterial.solid].
+/// [KitMorph] transition; ramps across `0.04..0.28` while keeping a `0.06`
+/// floor so the filter never snaps to opaque [KitMaterial.solid].
 double kitFloatingDetailShellBlurScale(double progress) =>
-    (0.06 + 0.94 * kitPhase(progress, 0.12, 0.36)).clamp(0.06, 1.0);
+    (0.06 + 0.94 * kitPhase(progress, 0.04, 0.28)).clamp(0.06, 1.0);
 
 /// Opacity of the floating detail card's foreground content during a [KitMorph]
-/// transition; enters crisply as the glass card expands (`0.10..0.48`) and
-/// clears before returning to pill size.
+/// transition; blooms inside the moving glass frame across `0.08..0.45` and
+/// remains legible inside the shrinking card on return.
 double kitFloatingDetailOpacity(double progress) =>
-    kitPhase(progress, 0.10, 0.48).clamp(0.0, 1.0);
+    kitPhase(progress, 0.08, 0.45).clamp(0.0, 1.0);

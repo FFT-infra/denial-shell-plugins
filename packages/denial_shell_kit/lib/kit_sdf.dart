@@ -244,6 +244,7 @@ class _RenderKitSdfSurface extends RenderProxyBox {
             KitEdges.all => 0.0,
             KitEdges.ends => 1.0,
             KitEdges.topBottom => 2.0,
+            KitEdges.specular => 3.0,
           };
           final shader = _shader ??= program.fragmentShader();
           shader

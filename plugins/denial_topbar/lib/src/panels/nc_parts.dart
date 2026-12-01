@@ -516,16 +516,22 @@ class NcPlate extends StatelessWidget {
           );
     final plan = resolved.plan;
     final dark = theme.brightness == Brightness.dark;
+    final frost = kitGlassFrost.value.clamp(0.0, 1.0).toDouble();
     if (!framed && blur && plan.mode == KitSurfaceMode.liquidGlass) {
-      // Keep macOS notification cards bright, legible milky frosted glass over
-      // the dimmed column scrim rather than letting low system opacity wash
-      // them into muddy grey.
-      fill = KitGlass.applyLiquidAlpha(
-        fill,
-        theme,
-        tier: KitTier.card,
-        minOpacity: dark ? 0.50 : 0.68,
-      );
+      // Match macOS Tahoe's 3-stop luminous frosted cards (Clear -> Balanced
+      // -> Tinted) across both Light (#FFFFFF) and Dark (#1C1C1E) appearances.
+      final baseTone = dark ? const Color(0xff1c1c1e) : const Color(0xffffffff);
+      if (style.usesSystemGlass) {
+        fill = KitGlass.applyLiquidAlpha(
+          baseTone,
+          theme,
+          tier: KitTier.card,
+          useSystemGlass: true,
+          minOpacity: dark ? 0.30 : 0.42,
+        );
+      } else {
+        fill = baseTone.withValues(alpha: 0.48 + 0.38 * frost);
+      }
     }
     final solid = plan.mode == KitSurfaceMode.solid
         ? fill.withValues(alpha: 1)
@@ -540,12 +546,22 @@ class NcPlate extends StatelessWidget {
         plan.mode != KitSurfaceMode.solid;
     final liquidCard = blurs && plan.mode == KitSurfaceMode.liquidGlass && !framed;
     final lineColor = liquidCard
-        ? Color.fromRGBO(255, 255, 255, dark ? 0.22 : 0.72)
+        ? Color.fromRGBO(
+            255,
+            255,
+            255,
+            style.usesSystemGlass
+                ? (dark ? 0.22 : 0.72)
+                : ((dark ? (0.38 - 0.22 * frost) : (0.80 - 0.44 * frost)) *
+                          kitGlassRim.value)
+                      .clamp(0.0, 1.0)
+                      .toDouble(),
+          )
         : framed
         ? theme.colors.hairline
         : style.border(theme);
     final lineWidth = liquidCard
-        ? 0.85
+        ? (style.usesSystemGlass ? 0.85 : (1.05 - 0.40 * frost))
         : framed
         ? 1.0
         : style.borderWidth;
@@ -641,11 +657,11 @@ class NcPlate extends StatelessWidget {
                     continuous: useContinuous,
                     fill: tone,
                     strokeColor: lineColor,
-                    strokeWidth: lineWidth,
+                    strokeWidth: liquidCard ? 1.0 : lineWidth,
                     outside: false,
-                    edges: KitEdges.all,
-                    tail: 0,
-                    reach: 0,
+                    edges: liquidCard ? KitEdges.specular : KitEdges.all,
+                    tail: liquidCard ? 0.08 : 0,
+                    reach: liquidCard ? 12 : 0,
                     fallback: (canvas, size) => layer(false).paint(canvas, size),
                   );
                 },

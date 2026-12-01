@@ -22,7 +22,7 @@ uniform vec4 uStrokeColor;
 uniform float uStrokeWidth;
 // 0.0 = interior fill + optional glow + inner stroke, 1.0 = outer hairline only.
 uniform float uOutside;
-// Edge fade mode: 0.0 = all, 1.0 = ends, 2.0 = topBottom.
+// Edge fade mode: 0.0 = all, 1.0 = ends, 2.0 = topBottom, 3.0 = directional specular rim.
 uniform float uEdgeMode;
 // Inward glow alpha multiplier along long sides (topBottom mode only).
 uniform float uTail;
@@ -103,21 +103,43 @@ void main() {
 
   vec4 base = vec4(uFill.rgb * uFill.a, uFill.a);
 
-  if (uTail > 0.0 && uReach > 0.0 && uEdgeMode > 1.5 && uStrokeColor.a > 0.0) {
-    bool wide = uSize.x >= uSize.y;
-    float distFromSide = wide
-        ? min(pos.y, uSize.y - pos.y)
-        : min(pos.x, uSize.x - pos.x);
-    float glowT = clamp(1.0 - distFromSide / max(uReach, 1e-4), 0.0, 1.0);
-    float ga = uStrokeColor.a * uTail * glowT;
-    vec4 glow = vec4(uStrokeColor.rgb * ga, ga);
-    base = glow + base * (1.0 - ga);
+  if (uTail > 0.0 && uReach > 0.0 && uStrokeColor.a > 0.0) {
+    if (uEdgeMode > 2.5) {
+      // Subtle top-left bevel sheen catching directional overhead light.
+      float topBand = clamp(1.0 - pos.y / max(uReach, 1e-4), 0.0, 1.0);
+      float xBias = 0.48 + 0.52 * clamp(1.0 - pos.x / max(uSize.x, 1.0), 0.0, 1.0);
+      float ga = uStrokeColor.a * uTail * (topBand * topBand) * xBias;
+      vec4 glow = vec4(uStrokeColor.rgb * ga, ga);
+      base = glow + base * (1.0 - ga);
+    } else if (uEdgeMode > 1.5) {
+      bool wide = uSize.x >= uSize.y;
+      float distFromSide = wide
+          ? min(pos.y, uSize.y - pos.y)
+          : min(pos.x, uSize.x - pos.x);
+      float glowT = clamp(1.0 - distFromSide / max(uReach, 1e-4), 0.0, 1.0);
+      float ga = uStrokeColor.a * uTail * glowT;
+      vec4 glow = vec4(uStrokeColor.rgb * ga, ga);
+      base = glow + base * (1.0 - ga);
+    }
   }
 
   if (uStrokeWidth > 0.0 && uStrokeColor.a > 0.0) {
     float insideCov = clamp(0.5 - (d + uStrokeWidth), 0.0, 1.0);
     float strokeWeight = clamp((shapeCov - insideCov) / shapeCov, 0.0, 1.0);
-    float ef = edgeMask(pos, uSize, r, uEdgeMode);
+    float ef;
+    if (uEdgeMode > 2.5) {
+      vec2 grad = vec2(
+          signedDist(pos + vec2(0.75, 0.0), halfSize, r, uExponent) - d,
+          signedDist(pos + vec2(0.0, 0.75), halfSize, r, uExponent) - d);
+      vec2 n = normalize(grad + vec2(1e-6));
+      // ~50° top-left directional specular key light + softer bottom-right bounce.
+      vec2 lightDir = normalize(vec2(-0.6428, -0.7660));
+      float primary = pow(max(dot(n, lightDir), 0.0), 1.55);
+      float opposite = pow(max(dot(n, -lightDir), 0.0), 2.1) * 0.44;
+      ef = clamp(0.16 + 0.84 * max(primary, opposite), 0.0, 1.0);
+    } else {
+      ef = edgeMask(pos, uSize, r, uEdgeMode);
+    }
     float sa = strokeWeight * uStrokeColor.a * ef;
     vec4 stroke = vec4(uStrokeColor.rgb * sa, sa);
     base = stroke + base * (1.0 - sa);

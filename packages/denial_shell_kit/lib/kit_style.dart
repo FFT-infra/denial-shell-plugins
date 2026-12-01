@@ -133,6 +133,15 @@ class KitStyle {
   /// Active Liquid Glass optical preset (`system`, `clear`, `tinted`, `custom`).
   KitGlassPreset get glassPreset => kitGlassPreset.value;
 
+  /// Whether Liquid Glass surfaces should follow Denial's native `theme.glass`
+  /// directly rather than the plugin's continuous Clear-to-Tinted curve.
+  ///
+  /// The Denial look always follows native system glass; macOS and other looks
+  /// default to the plugin's tuned Liquid Glass curve unless the user turns on
+  /// [kitGlassFollowSystem].
+  bool get usesSystemGlass =>
+      archetype == KitShellArchetype.denial || kitGlassFollowSystem.value;
+
   /// Effective Notification Centre widget card style (`glass` or `color`).
   KitWidgetStyle get widgetStyle =>
       kitWidgetStyle.value ?? look.widgetStyleDefault ?? KitWidgetStyle.glass;
@@ -802,6 +811,58 @@ class KitWidgetStyleNotifier extends KitStoredValue<KitWidgetStyle?> {
       );
 }
 
+/// Continuous Liquid Glass frost level (`0.0` Clear <-> `1.0` Tinted) used by
+/// plugin Liquid Glass surfaces when [KitStyle.usesSystemGlass] is false.
+final KitGlassFrostNotifier kitGlassFrost = KitGlassFrostNotifier._();
+
+class KitGlassFrostNotifier extends KitStoredValue<double> {
+  static const double defaultValue = 0.0;
+
+  KitGlassFrostNotifier._()
+    : super(
+        storeKey: 'glassFrost',
+        initial: _read(),
+        normalize: (v) => v.clamp(0.0, 1.0).toDouble(),
+        equals: (a, b) => (a - b).abs() < 1e-4,
+        encode: (v) => v,
+      );
+
+  static double _read() {
+    final map = kitStore.read();
+    final raw = map['glassFrost'];
+    if (raw is num && raw.isFinite) {
+      return raw.toDouble().clamp(0.0, 1.0).toDouble();
+    }
+    // Migrate legacy discrete preset values seamlessly.
+    final legacy = KitGlassPreset.tryParse(map['glassPreset']);
+    if (legacy == KitGlassPreset.clear) return 0.10;
+    if (legacy == KitGlassPreset.tinted) return 0.85;
+    if (legacy == KitGlassPreset.custom) {
+      final op = map['glassOpacity'];
+      if (op is num && op.isFinite) {
+        return ((op.toDouble() - 0.12) / 0.56).clamp(0.0, 1.0).toDouble();
+      }
+    }
+    return defaultValue;
+  }
+}
+
+/// Whether non-Denial looks (such as macOS) follow Denial's native
+/// `theme.glass` directly instead of the plugin's [kitGlassFrost] slider.
+final KitGlassFollowSystemNotifier kitGlassFollowSystem =
+    KitGlassFollowSystemNotifier._();
+
+class KitGlassFollowSystemNotifier extends KitStoredValue<bool> {
+  KitGlassFollowSystemNotifier._()
+    : super(
+        storeKey: 'glassFollowSystem',
+        initial: kitStore.read()['glassFollowSystem'] is bool
+            ? kitStore.read()['glassFollowSystem'] as bool
+            : false,
+        encode: (v) => v,
+      );
+}
+
 /// Active Liquid Glass preset (`system` follows Denial `theme.glass`, `clear`
 /// / `tinted` mirror macOS 26 Tahoe Clear/Tinted glass, `custom` applies user
 /// opacity and refraction multipliers).
@@ -877,6 +938,81 @@ class KitGlassRefractionNotifier extends KitStoredValue<double> {
         : 1.0;
   }
 }
+
+/// Edge specular rim highlight multiplier (`0.0..1.5`, default `1.0`) for
+/// plugin Liquid Glass surfaces when [KitStyle.usesSystemGlass] is false.
+final KitGlassRimNotifier kitGlassRim = KitGlassRimNotifier._();
+
+class KitGlassRimNotifier extends KitStoredValue<double> {
+  KitGlassRimNotifier._()
+    : super(
+        storeKey: 'glassRim',
+        initial: _read(),
+        normalize: (v) => v.clamp(0.0, 1.5).toDouble(),
+        equals: (a, b) => (a - b).abs() < 1e-4,
+        encode: (v) => v,
+      );
+
+  static double _read() {
+    final raw = kitStore.read()['glassRim'];
+    return raw is num && raw.isFinite
+        ? raw.toDouble().clamp(0.0, 1.5).toDouble()
+        : 1.0;
+  }
+}
+
+/// Backdrop blur strength multiplier (`0.5..1.5`, default `1.0`) for plugin
+/// Liquid Glass surfaces when [KitStyle.usesSystemGlass] is false.
+final KitGlassBlurNotifier kitGlassBlur = KitGlassBlurNotifier._();
+
+class KitGlassBlurNotifier extends KitStoredValue<double> {
+  KitGlassBlurNotifier._()
+    : super(
+        storeKey: 'glassBlur',
+        initial: _read(),
+        normalize: (v) => v.clamp(0.5, 1.5).toDouble(),
+        equals: (a, b) => (a - b).abs() < 1e-4,
+        encode: (v) => v,
+      );
+
+  static double _read() {
+    final raw = kitStore.read()['glassBlur'];
+    return raw is num && raw.isFinite
+        ? raw.toDouble().clamp(0.5, 1.5).toDouble()
+        : 1.0;
+  }
+}
+
+/// Optional Dock-only Liquid Glass edge refraction multiplier (`null` follows
+/// global [kitGlassRefraction], `0.0..1.5` overrides Dock capsule curvature).
+final KitDockGlassRefractionNotifier kitDockGlassRefraction =
+    KitDockGlassRefractionNotifier._();
+
+class KitDockGlassRefractionNotifier extends KitStoredValue<double?> {
+  KitDockGlassRefractionNotifier._()
+    : super(
+        storeKey: 'dockGlassRefraction',
+        initial: _read(),
+        normalize: (next) => next == null || !next.isFinite
+            ? null
+            : next.clamp(0.0, 1.5).toDouble(),
+        equals: (a, b) => a == b || (a != null && b != null && (a - b).abs() < 1e-4),
+        encode: (v) => v,
+      );
+
+  static double? _read() {
+    final raw = kitStore.read()['dockGlassRefraction'];
+    if (raw is! num || !raw.isFinite) return null;
+    return raw.toDouble().clamp(0.0, 1.5).toDouble();
+  }
+}
+
+/// Effective Liquid Glass edge refraction multiplier for [tier], letting Dock
+/// optionally override the shared [kitGlassRefraction] multiplier.
+double kitEffectiveGlassRefraction(KitTier tier) =>
+    tier == KitTier.dock
+        ? (kitDockGlassRefraction.value ?? kitGlassRefraction.value)
+        : kitGlassRefraction.value;
 
 /// Optional shell UI scale override (`null` follows the system display scale).
 final KitShellScaleNotifier kitShellScale = KitShellScaleNotifier._();

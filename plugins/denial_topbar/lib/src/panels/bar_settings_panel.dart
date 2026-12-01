@@ -10,8 +10,10 @@ import 'package:denial_shell_kit/detached_run.dart';
 import 'package:denial_shell_kit/kit_controls.dart';
 import 'package:denial_shell_kit/kit_custom_modules.dart';
 import 'package:denial_shell_kit/kit_dock_link.dart';
+import 'package:denial_shell_kit/kit_glass.dart';
 import 'package:denial_shell_kit/kit_host.dart';
 import 'package:denial_shell_kit/kit_l10n.dart';
+import 'package:denial_shell_kit/kit_material.dart';
 import 'package:denial_shell_kit/kit_module_editor.dart';
 import 'package:denial_shell_kit/kit_module_schema.dart';
 import 'package:denial_shell_kit/kit_motion.dart';
@@ -201,6 +203,9 @@ const List<(String, String, List<String>, int)> _barPageMeta =
           'volume',
           'battery',
           'clipboard',
+          'popover animation',
+          'status popover',
+          '弹窗动效',
           'fold',
           'collapse',
           'divider',
@@ -373,6 +378,7 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
 
   final TextEditingController _trayFilterCtrl = TextEditingController();
   String _trayFilter = '';
+  bool _glassTuningExpanded = false;
 
   void _changed() {
     if (mounted) setState(() {});
@@ -380,6 +386,10 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
 
   void _restoreBarDefaults() {
     kitSaturate.value = true;
+    kitGlassRefraction.value = 1.0;
+    kitGlassRim.value = 1.0;
+    kitGlassBlur.value = 1.0;
+    kitDockGlassRefraction.value = null;
     kitTileRegistry.loadCustomJson(const <Object>[]);
     kitCustomBarModules.loadJson(const <Object>[]);
     kitModules.loadJson(const <Object>[], persist: true);
@@ -398,8 +408,13 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
     kitSurfaceMode.addListener(_changed);
     kitSaturate.addListener(_changed);
     kitGlassPreset.addListener(_changed);
+    kitGlassFrost.addListener(_changed);
+    kitGlassFollowSystem.addListener(_changed);
     kitGlassOpacity.addListener(_changed);
     kitGlassRefraction.addListener(_changed);
+    kitGlassRim.addListener(_changed);
+    kitGlassBlur.addListener(_changed);
+    kitDockGlassRefraction.addListener(_changed);
     kitGlassTint.addListener(_changed);
     kitSpeed.addListener(_changed);
     kitPanelStyle.addListener(_changed);
@@ -417,8 +432,13 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
     kitSurfaceMode.removeListener(_changed);
     kitSaturate.removeListener(_changed);
     kitGlassPreset.removeListener(_changed);
+    kitGlassFrost.removeListener(_changed);
+    kitGlassFollowSystem.removeListener(_changed);
     kitGlassOpacity.removeListener(_changed);
     kitGlassRefraction.removeListener(_changed);
+    kitGlassRim.removeListener(_changed);
+    kitGlassBlur.removeListener(_changed);
+    kitDockGlassRefraction.removeListener(_changed);
     kitGlassTint.removeListener(_changed);
     kitSpeed.removeListener(_changed);
     kitPanelStyle.removeListener(_changed);
@@ -549,62 +569,120 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
           ),
           if (!sysOff &&
               activeStyle.surfaceMode == KitSurfaceMode.liquidGlass) ...<Widget>[
-            KitSettingsSegmentedRow<KitGlassPreset>(
-              label: context.tr('Liquid Glass style'),
-              note: context.tr(
-                'Clear matches macOS 26 transparent glass; Tinted increases frost for legibility; Custom unlocks manual opacity and refraction.',
-              ),
-              value: kitGlassPreset.value,
-              onReset: kitGlassPreset.value != KitGlassPreset.system
-                  ? () => kitGlassPreset.value = KitGlassPreset.system
-                  : null,
-              options: <KitSegmentOption<KitGlassPreset>>[
-                KitSegmentOption<KitGlassPreset>(
-                  value: KitGlassPreset.system,
-                  label: context.tr('Follow system'),
-                ),
-                KitSegmentOption<KitGlassPreset>(
-                  value: KitGlassPreset.clear,
-                  label: context.tr('Clear glass'),
-                ),
-                KitSegmentOption<KitGlassPreset>(
-                  value: KitGlassPreset.tinted,
-                  label: context.tr('Tinted'),
-                ),
-                KitSegmentOption<KitGlassPreset>(
-                  value: KitGlassPreset.custom,
-                  label: context.tr('Custom'),
-                ),
-              ],
-              onChanged: (preset) => kitGlassPreset.value = preset,
+            _LiquidGlassPreviewCard(
+              frost: kitGlassFrost.value,
+              useSystemGlass: activeStyle.usesSystemGlass,
             ),
-            if (kitGlassPreset.value == KitGlassPreset.custom) ...<Widget>[
+            if (activeStyle.archetype == KitShellArchetype.denial)
+              KitSettingsRow(
+                label: context.tr('Liquid Glass'),
+                note: context.tr(
+                  'Denial look follows Denial system glass settings directly.',
+                ),
+                trailing: Text(
+                  context.tr('Follow system'),
+                  style: KitSettingsType.note(context),
+                ),
+              )
+            else ...<Widget>[
               KitSettingsSlider(
-                label: context.tr('Glass opacity'),
-                value: kitGlassOpacity.value,
-                min: 0.10,
-                max: 0.90,
-                step: 0.02,
-                text: (v) => '${(v * 100).round()}%',
-                resetLabel: context.tr('Reset'),
-                onReset: (kitGlassOpacity.value - 0.42).abs() > 0.01
-                    ? () => kitGlassOpacity.value = 0.42
-                    : null,
-                onChanged: (v) => kitGlassOpacity.value = v,
-              ),
-              KitSettingsSlider(
-                label: context.tr('Refraction strength'),
-                value: kitGlassRefraction.value,
+                label: context.tr('Liquid Glass'),
+                value: kitGlassFrost.value,
                 min: 0.0,
-                max: 1.5,
-                step: 0.05,
-                text: (v) => '${(v * 100).round()}%',
+                max: 1.0,
+                step: 0.5,
+                enabled: !kitGlassFollowSystem.value,
+                commitOnRelease: false,
+                text: (v) => v <= 0.25
+                    ? context.tr('Clear glass')
+                    : v >= 0.75
+                    ? context.tr('Tinted')
+                    : context.tr('Balanced'),
                 resetLabel: context.tr('Reset'),
-                onReset: (kitGlassRefraction.value - 1.0).abs() > 0.02
-                    ? () => kitGlassRefraction.value = 1.0
+                onReset:
+                    !kitGlassFollowSystem.value &&
+                        (kitGlassFrost.value -
+                                    KitGlassFrostNotifier.defaultValue)
+                                .abs() >
+                            0.01
+                    ? () => kitGlassFrost.value =
+                        KitGlassFrostNotifier.defaultValue
                     : null,
-                onChanged: (v) => kitGlassRefraction.value = v,
+                onChanged: (v) => kitGlassFrost.value = v,
               ),
+              KitSettingsToggle(
+                label: context.tr('Follow system glass'),
+                note: context.tr(
+                  'Only affects plugin panels. Turn on to match Denial system glass settings.',
+                ),
+                value: kitGlassFollowSystem.value,
+                onReset: kitGlassFollowSystem.value
+                    ? () => kitGlassFollowSystem.value = false
+                    : null,
+                onChanged: (v) => kitGlassFollowSystem.value = v,
+              ),
+              if (!kitGlassFollowSystem.value) ...<Widget>[
+                KitSettingsActionRow(
+                  icon: Icons.tune,
+                  label: context.tr('Fine-tune glass optics'),
+                  note: context.tr(
+                    'Adjust edge refraction, specular rim highlights, and backdrop blur independently.',
+                  ),
+                  trailingText:
+                      (kitGlassRefraction.value - 1.0).abs() > 0.01 ||
+                          (kitGlassRim.value - 1.0).abs() > 0.01 ||
+                          (kitGlassBlur.value - 1.0).abs() > 0.01
+                      ? context.tr('Customized')
+                      : context.tr('Default'),
+                  onTap: () => setState(
+                    () => _glassTuningExpanded = !_glassTuningExpanded,
+                  ),
+                ),
+                if (_glassTuningExpanded) ...<Widget>[
+                  KitSettingsSlider(
+                    label: context.tr('Edge refraction'),
+                    value: kitGlassRefraction.value,
+                    min: 0.0,
+                    max: 1.5,
+                    step: 0.1,
+                    commitOnRelease: false,
+                    text: (v) => '${(v * 100).round()}%',
+                    resetLabel: context.tr('Reset'),
+                    onReset: (kitGlassRefraction.value - 1.0).abs() > 0.01
+                        ? () => kitGlassRefraction.value = 1.0
+                        : null,
+                    onChanged: (v) => kitGlassRefraction.value = v,
+                  ),
+                  KitSettingsSlider(
+                    label: context.tr('Rim highlight'),
+                    value: kitGlassRim.value,
+                    min: 0.0,
+                    max: 1.5,
+                    step: 0.1,
+                    commitOnRelease: false,
+                    text: (v) => '${(v * 100).round()}%',
+                    resetLabel: context.tr('Reset'),
+                    onReset: (kitGlassRim.value - 1.0).abs() > 0.01
+                        ? () => kitGlassRim.value = 1.0
+                        : null,
+                    onChanged: (v) => kitGlassRim.value = v,
+                  ),
+                  KitSettingsSlider(
+                    label: context.tr('Blur strength'),
+                    value: kitGlassBlur.value,
+                    min: 0.5,
+                    max: 1.5,
+                    step: 0.1,
+                    commitOnRelease: false,
+                    text: (v) => '${(v * 100).round()}%',
+                    resetLabel: context.tr('Reset'),
+                    onReset: (kitGlassBlur.value - 1.0).abs() > 0.01
+                        ? () => kitGlassBlur.value = 1.0
+                        : null,
+                    onChanged: (v) => kitGlassBlur.value = v,
+                  ),
+                ],
+              ],
             ],
             KitSettingsToggle(
               label: context.tr('Accent-tinted glass'),
@@ -784,6 +862,8 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                     kitWidgetStyle.value = null;
                     kitSaturate.value = true;
                     kitGlassPreset.value = KitGlassPreset.system;
+                    kitGlassFrost.value = KitGlassFrostNotifier.defaultValue;
+                    kitGlassFollowSystem.value = false;
                     kitGlassOpacity.value = 0.42;
                     kitGlassRefraction.value = 1.0;
                     kitGlassTint.value = false;
@@ -2890,90 +2970,34 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
             ],
             onChanged: (v) => save((s) => s.copyWith(ccDetailLayout: v)),
           ),
-          KitSettingsSegmentedRow<BarCcGlassContrast>(
-            label: context.tr('Floating module contrast'),
-            value: s.ccGlassContrast,
-            onReset: s.ccGlassContrast != BarCcGlassContrast.followPreset
-                ? () => save(
-                    (s) => s.copyWith(
-                      ccGlassContrast: BarCcGlassContrast.followPreset,
-                    ),
-                  )
-                : null,
-            options: <KitSegmentOption<BarCcGlassContrast>>[
-              KitSegmentOption<BarCcGlassContrast>(
-                value: BarCcGlassContrast.followPreset,
-                label: context.tr('Follow look'),
-              ),
-              KitSegmentOption<BarCcGlassContrast>(
-                value: BarCcGlassContrast.smoked,
-                label: context.tr('Smoked'),
-              ),
-              KitSegmentOption<BarCcGlassContrast>(
-                value: BarCcGlassContrast.clear,
-                label: context.tr('Clear glass'),
-              ),
-            ],
-            onChanged: (v) => save((s) => s.copyWith(ccGlassContrast: v)),
+          _motionChipRow<BarCcOpenMotion>(
+            context,
+            label: context.tr('Open animation'),
+            value: s.ccOpenMotion,
+            defaultValue: BarCcOpenMotion.dissolve,
+            values: BarCcOpenMotion.values,
+            labelFor: (motion) => switch (motion) {
+              BarCcOpenMotion.dissolve => context.tr('Glass dissolve'),
+              BarCcOpenMotion.softBloom => context.tr('Soft bloom'),
+              BarCcOpenMotion.cascade => context.tr('Cascade'),
+              BarCcOpenMotion.spring => context.tr('Spring'),
+              BarCcOpenMotion.instant => context.tr('Instant'),
+            },
+            onSelected: (motion) => save((s) => s.copyWith(ccOpenMotion: motion)),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        context.tr('Open animation'),
-                        style: KitSettingsType.rowLabel(context),
-                      ),
-                    ),
-                    if (s.ccOpenMotion != BarCcOpenMotion.dissolve)
-                      Pressable(
-                        onTap: () => save(
-                          (s) => s.copyWith(
-                            ccOpenMotion: BarCcOpenMotion.dissolve,
-                          ),
-                        ),
-                        scale: 0.96,
-                        child: Text(
-                          context.tr('Reset'),
-                          style: KitSettingsType.caption(
-                            context,
-                            color: KitStyle.of(context).accent(
-                              context.shellTheme,
-                            ),
-                          ).copyWith(fontWeight: FontWeight.w500),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: <Widget>[
-                    for (final motion in BarCcOpenMotion.values)
-                      KitSettingsChip(
-                        label: switch (motion) {
-                          BarCcOpenMotion.dissolve =>
-                            context.tr('Glass dissolve'),
-                          BarCcOpenMotion.softBloom =>
-                            context.tr('Soft bloom'),
-                          BarCcOpenMotion.cascade => context.tr('Cascade'),
-                          BarCcOpenMotion.spring => context.tr('Spring'),
-                          BarCcOpenMotion.instant => context.tr('Instant'),
-                        },
-                        selected: s.ccOpenMotion == motion,
-                        onTap: () => save(
-                          (s) => s.copyWith(ccOpenMotion: motion),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            ),
+          _motionChipRow<BarPopoverMotion>(
+            context,
+            label: context.tr('Status popover animation'),
+            value: s.popoverMotion,
+            defaultValue: BarPopoverMotion.subtle,
+            values: BarPopoverMotion.values,
+            labelFor: (motion) => switch (motion) {
+              BarPopoverMotion.subtle => context.tr('Subtle (macOS)'),
+              BarPopoverMotion.softBloom => context.tr('Soft bloom'),
+              BarPopoverMotion.spring => context.tr('Spring'),
+              BarPopoverMotion.instant => context.tr('Instant'),
+            },
+            onSelected: (motion) => save((s) => s.copyWith(popoverMotion: motion)),
           ),
         ],
       ),
@@ -4896,3 +4920,212 @@ class _SystemIconChoiceChip extends StatelessWidget {
     );
   }
 }
+
+/// Interactive Liquid Glass preview card showing live refraction & frost
+/// progression across the continuous `Clear <-> Tinted` slider.
+class _LiquidGlassPreviewCard extends StatelessWidget {
+  const _LiquidGlassPreviewCard({
+    required this.frost,
+    required this.useSystemGlass,
+  });
+
+  final double frost;
+  final bool useSystemGlass;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final dark = theme.brightness == Brightness.dark;
+    final material = kitMaterialOf(context, KitTier.popover);
+    final ink = dark ? const Color(0xffffffff) : const Color(0xff141820);
+    final softInk = ink.withValues(alpha: 0.65);
+
+    Widget pill({required double width, required Widget child}) => SizedBox(
+      width: width,
+      height: 36,
+      child: KitGlass(
+        material: material,
+        tier: KitTier.popover,
+        radius: 18,
+        child: Center(child: child),
+      ),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: SizedBox(
+          height: 112,
+          child: Stack(
+            fit: StackFit.expand,
+            children: <Widget>[
+              // Scenic sky + foliage + sunlit architectural backdrop so both
+              // clear refraction and frosted legibility are immediately legible.
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: <Color>[
+                      Color(0xff5fa8e8),
+                      Color(0xff9ad0f5),
+                      Color(0xff4f8f54),
+                      Color(0xff2d5a34),
+                    ],
+                    stops: <double>[0.0, 0.42, 0.72, 1.0],
+                  ),
+                ),
+              ),
+              Positioned(
+                right: -24,
+                top: -12,
+                child: Container(
+                  width: 150,
+                  height: 92,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(46),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: <Color>[Color(0xfff5f3ec), Color(0xffcfd7df)],
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 14,
+                right: 14,
+                top: 14,
+                child: Row(
+                  children: <Widget>[
+                    pill(
+                      width: 68,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: <Widget>[
+                          Icon(BarIcons.wifi, size: 15, color: ink),
+                          Icon(BarIcons.bluetooth, size: 15, color: ink),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    pill(
+                      width: 36,
+                      child: Icon(BarIcons.sunMax, size: 15, color: ink),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: SizedBox(
+                        height: 36,
+                        child: KitGlass(
+                          material: material,
+                          tier: KitTier.popover,
+                          radius: 18,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Row(
+                              children: <Widget>[
+                                Icon(
+                                  Icons.search,
+                                  size: 14,
+                                  color: softInk,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  context.tr('Search'),
+                                  style: KitSettingsType.note(
+                                    context,
+                                  ).copyWith(color: softInk),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Positioned(
+                left: 14,
+                right: 14,
+                bottom: 10,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[
+                    Text(
+                      useSystemGlass
+                          ? context.tr('Follow system')
+                          : frost <= 0.25
+                          ? context.tr('Clear glass')
+                          : frost >= 0.75
+                          ? context.tr('Tinted')
+                          : context.tr('Balanced'),
+                      style: KitSettingsType.note(context).copyWith(
+                        color: const Color(0xffffffff),
+                        shadows: const <Shadow>[
+                          Shadow(color: Color(0x66000000), blurRadius: 4),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Shared chip-selector row with per-row Reset link for open/popover animations.
+Widget _motionChipRow<M>(
+  BuildContext context, {
+  required String label,
+  required M value,
+  required M defaultValue,
+  required List<M> values,
+  required String Function(M) labelFor,
+  required ValueChanged<M> onSelected,
+}) => Padding(
+  padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(label, style: KitSettingsType.rowLabel(context)),
+          ),
+          if (value != defaultValue)
+            Pressable(
+              onTap: () => onSelected(defaultValue),
+              scale: 0.96,
+              child: Text(
+                context.tr('Reset'),
+                style: KitSettingsType.caption(
+                  context,
+                  color: KitStyle.of(context).accent(context.shellTheme),
+                ).copyWith(fontWeight: FontWeight.w500),
+              ),
+            ),
+        ],
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: <Widget>[
+          for (final motion in values)
+            KitSettingsChip(
+              label: labelFor(motion),
+              selected: value == motion,
+              onTap: () => onSelected(motion),
+            ),
+        ],
+      ),
+    ],
+  ),
+);

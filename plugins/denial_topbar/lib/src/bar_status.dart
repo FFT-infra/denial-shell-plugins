@@ -225,10 +225,7 @@ class BarStatusCluster extends ConsumerWidget {
           )];
     final showKeyboardCell =
         settings.showKeyboard &&
-        (settings.keyboardAlwaysShow ||
-            keyboardLayouts.length > 1 ||
-            (textInput?.inputMethod ?? false) ||
-            (textInput?.active ?? false));
+        (settings.keyboardAlwaysShow || keyboardLayouts.length > 1);
 
     double span(double width) => horizontal ? width : crossExtent;
     final percent = settings.showBatteryPercent && horizontal;

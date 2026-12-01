@@ -682,38 +682,13 @@ class _PairingPromptState extends State<_PairingPrompt> {
           if (wantsText)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Container(
+              child: KitTextField(
+                controller: _typed,
+                focusNode: _focus,
                 height: 34,
-                decoration: BoxDecoration(
-                  color: theme.colors.textPrimary.withValues(alpha: 0.06),
-                  borderRadius: BorderRadius.circular(
-                    KitStyle.of(context).radius(theme, 10),
-                  ),
-                  border: KitStyle.of(context).controlLine(theme),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                // A text field draws on a Material, and nothing above a
-                // popover supplies one.
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: TextField(
-                    controller: _typed,
-                    focusNode: _focus,
-                    keyboardType: TextInputType.number,
-                    style: BarType.caption.copyWith(
-                      color: theme.colors.textPrimary,
-                    ),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      border: InputBorder.none,
-                      hintText: context.tr('Code from the device'),
-                      hintStyle: BarType.caption.copyWith(
-                        color: theme.colors.textTertiary,
-                      ),
-                    ),
-                    onSubmitted: (_) => _accept(),
-                  ),
-                ),
+                keyboardType: TextInputType.number,
+                hintText: context.tr('Code from the device'),
+                onSubmitted: (_) => _accept(),
               ),
             ),
           Padding(
@@ -751,14 +726,26 @@ void _forgetDevice(
   showKitDialog(
     ref: ref,
     width: 320,
-    builder: (context, close) => ConfirmDialog(
-      mark: const SizedBox.shrink(),
-      title: context.tr('Forget “{}”?', device.name),
-      detail: context.tr('The device will need to be paired again to be used.'),
-      action: context.tr('Forget Device'),
-      onClose: close,
-      onConfirm: () => controller.remove(device),
-    ),
+    builder: (context, close) {
+      final theme = context.shellTheme;
+      final accent = KitStyle.of(context).accent(theme);
+      return ConfirmDialog(
+        mark: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: accent.withValues(alpha: 0.14),
+          ),
+          child: Center(
+            child: BarGlyph(BarIcons.bluetooth, size: 24, color: accent),
+          ),
+        ),
+        title: context.tr('Forget “{}”?', device.name),
+        detail: context.tr('The device will need to be paired again to be used.'),
+        action: context.tr('Forget Device'),
+        onClose: close,
+        onConfirm: () => controller.remove(device),
+      );
+    },
   );
 }
 

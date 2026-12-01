@@ -17,8 +17,6 @@ import 'package:denial_shell_kit/kit_store.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:denial_shell_kit/kit_widget_builders.dart';
 import 'package:denial_shell_kit/kit_widgets.dart';
-import 'package:flutter/material.dart'
-    show InputBorder, InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -2220,34 +2218,12 @@ class _RemindersWidgetState extends State<_RemindersWidget> {
           if (_adding)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Container(
+              child: KitTextField(
+                controller: _input,
+                autofocus: true,
                 height: 30,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                decoration: BoxDecoration(
-                  color: theme.colors.textPrimary.withValues(alpha: 0.07),
-                  borderRadius: BorderRadius.circular(style.corner(8)),
-                ),
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: TextField(
-                    controller: _input,
-                    autofocus: true,
-                    style: BarType.caption.copyWith(
-                      fontSize: 12,
-                      color: theme.colors.textPrimary,
-                    ),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      border: InputBorder.none,
-                      hintText: context.tr('New reminder…'),
-                      hintStyle: BarType.caption.copyWith(
-                        fontSize: 12,
-                        color: theme.colors.textTertiary,
-                      ),
-                    ),
-                    onSubmitted: (_) => _commitInput(),
-                  ),
-                ),
+                hintText: context.tr('New reminder…'),
+                onSubmitted: (_) => _commitInput(),
               ),
             ),
           const SizedBox(height: 8),

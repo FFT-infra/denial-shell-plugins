@@ -21,7 +21,9 @@ class DeviceUsersTile extends StatefulWidget {
     required this.floating,
     required this.blur,
     this.fade,
+    this.condenseOpen = false,
     this.fadeFocusBlur = 0,
+    this.focusBlurEnabled = true,
     this.materialOverride,
     super.key,
   });
@@ -29,7 +31,9 @@ class DeviceUsersTile extends StatefulWidget {
   final bool floating;
   final bool blur;
   final Animation<double>? fade;
+  final bool condenseOpen;
   final double fadeFocusBlur;
+  final bool focusBlurEnabled;
   final KitMaterial? materialOverride;
 
   @override
@@ -160,7 +164,9 @@ class _DeviceUsersTileState extends State<DeviceUsersTile> {
             radius: radius,
             grouped: false,
             fade: widget.fade,
+            condenseOpen: widget.condenseOpen,
             fadeFocusBlur: widget.fadeFocusBlur,
+            focusBlurEnabled: widget.focusBlurEnabled,
             blur: widget.blur,
             child: body,
           )
