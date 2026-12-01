@@ -255,25 +255,25 @@ class _RenderKitMorph extends RenderBox
       return;
     }
     final t = _progress;
+    if (!_fadeChildren) {
+      final tc = Curves.easeOutCubic.transform(t.clamp(0.0, 1.0));
+      final leaving = KitMorph.floatingHomeOpacity(t);
+      if (leaving > 0.002) {
+        context.paintChild(home, offset);
+      }
+      final arriving = KitMorph.floatingDetailOpacity(t);
+      if (arriving <= 0.002) return;
+      final maxUp = math.min(4.0, _targetRect.top);
+      context.paintChild(
+        detail,
+        offset + _targetRect.topLeft + Offset(0, -maxUp * (1.0 - tc)),
+      );
+      return;
+    }
     context.pushClipRect(needsCompositing, offset, Offset.zero & size, (
       context,
       offset,
     ) {
-      if (!_fadeChildren) {
-        final tc = Curves.easeOutCubic.transform(t.clamp(0.0, 1.0));
-        final leaving = KitMorph.floatingHomeOpacity(t);
-        if (leaving > 0.002) {
-          context.paintChild(home, offset);
-        }
-        final arriving = KitMorph.floatingDetailOpacity(t);
-        if (arriving <= 0.002) return;
-        final maxUp = math.min(4.0, _targetRect.top);
-        context.paintChild(
-          detail,
-          offset + _targetRect.topLeft + Offset(0, -maxUp * (1.0 - tc)),
-        );
-        return;
-      }
       final leaving = 1 - kitPhase(t, 0, 0.35);
       if (leaving >= 1) {
         context.paintChild(home, offset);
