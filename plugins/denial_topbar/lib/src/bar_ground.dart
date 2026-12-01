@@ -135,8 +135,12 @@ class BarGroundLayer extends StatelessWidget {
       plateAlpha = 1.0;
     } else if (settings.ground == BarGround.glass &&
         style?.surfaceMode == KitSurfaceMode.liquidGlass &&
-        kitGlassPreset.value != KitGlassPreset.system) {
-      plateAlpha = KitGlass.liquidGlassOpacity(theme, tier: KitTier.card);
+        !(style?.usesSystemGlass ?? true)) {
+      plateAlpha = KitGlass.liquidGlassOpacity(
+        theme,
+        tier: KitTier.card,
+        useSystemGlass: false,
+      );
     } else {
       plateAlpha = settings.groundOpacity;
     }
@@ -230,8 +234,12 @@ class BarGroundLayer extends StatelessWidget {
       effectiveOpacity = 1.0;
     } else if (ground == BarGround.glass &&
         style.surfaceMode == KitSurfaceMode.liquidGlass &&
-        kitGlassPreset.value != KitGlassPreset.system) {
-      effectiveOpacity = KitGlass.liquidGlassOpacity(theme, tier: KitTier.card);
+        !style.usesSystemGlass) {
+      effectiveOpacity = KitGlass.liquidGlassOpacity(
+        theme,
+        tier: KitTier.card,
+        useSystemGlass: false,
+      );
     } else {
       effectiveOpacity = settings.groundOpacity;
     }

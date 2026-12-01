@@ -84,6 +84,12 @@ void applyShellPreset(WidgetRef ref, ShellPreset preset, {bool fresh = false}) {
     kitPanelStyle.value = null;
     kitWidgetStyle.value = KitWidgetStyle.color;
     kitGlassPreset.value = KitGlassPreset.system;
+    kitGlassFrost.value = KitGlassFrostNotifier.defaultValue;
+    kitGlassFollowSystem.value = false;
+    kitGlassRefraction.value = 1.0;
+    kitGlassRim.value = 1.0;
+    kitGlassBlur.value = 1.0;
+    kitDockGlassRefraction.value = null;
   } else if (memory.containsKey(preset.id)) {
     final migrated = preset.migrateMemory(memory[preset.id]);
     if (migrated.isEmpty) {

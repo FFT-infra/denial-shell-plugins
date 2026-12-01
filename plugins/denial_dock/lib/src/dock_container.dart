@@ -2642,9 +2642,15 @@ class _DockContainerState extends ConsumerState<DockContainer>
   /// finds them.
   Color _partInk(BuildContext context, ShellThemeData theme) {
     final chosen = _settings.look;
+    final style = KitStyle.of(context);
     final base = kitMaterialOf(context, KitTier.dock);
+    final macDockLiquid =
+        style.surfaceMode == KitSurfaceMode.liquidGlass &&
+        !style.usesSystemGlass;
     final own = base.fill.fixed
-        ? kitToneColor(base.fill, theme, KitStyle.of(context))
+        ? (macDockLiquid && theme.brightness == Brightness.light
+              ? const Color(0xFF3E4046)
+              : kitToneColor(base.fill, theme, style))
         : null;
     final surface = theme.colors.surfaceContainer;
     final fill = own != null && !chosen.containsKey(DockLook.tintKey)
@@ -2684,9 +2690,15 @@ class _DockContainerState extends ConsumerState<DockContainer>
     final look = _look;
     final chosen = _settings.look;
     final corner = KitStyle.of(context).outer(theme, _effectiveCorner);
+    final style = KitStyle.of(context);
     final base = kitMaterialOf(context, KitTier.dock);
+    final macDockLiquid =
+        style.surfaceMode == KitSurfaceMode.liquidGlass &&
+        !style.usesSystemGlass;
     final own = base.fill.fixed
-        ? kitToneColor(base.fill, theme, KitStyle.of(context))
+        ? (macDockLiquid && theme.brightness == Brightness.light
+              ? const Color(0xFF3E4046)
+              : kitToneColor(base.fill, theme, style))
         : null;
     // The theme's fill is mixed from its own surface, not the glass backing:
     // that backing is a flat white or black chosen by the glass appearance
@@ -2748,7 +2760,13 @@ class _DockContainerState extends ConsumerState<DockContainer>
         material: material,
         radius: corner,
         fill: fill.withValues(alpha: alpha),
-        blurScale: look.blurSigma == null ? look.blur : 1,
+        blurScale: macDockLiquid
+            ? (chosen.containsKey(DockLook.blurKey)
+                  ? (look.blur / DockLook.mac.blur).clamp(0.0, 2.0)
+                  : 1.0)
+            : (look.blurSigma == null ? look.blur : 1),
+        overrideLiquidAlpha:
+            macDockLiquid && chosen.containsKey(DockLook.opacityKey),
         separate: true,
         fade: fade,
         tier: KitTier.dock,

@@ -4,8 +4,6 @@ import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_shell_kit/kit_layer.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:denial_shell_kit/kit_tiles.dart';
-import 'package:flutter/material.dart'
-    show InputBorder, InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -272,38 +270,15 @@ class _ControlGalleryState extends ConsumerState<ControlGallery> {
       ),
     );
 
-    final searchBox = Container(
+    final searchBox = KitTextField(
+      controller: _searchCtrl,
       height: 30,
-      padding: const EdgeInsets.symmetric(horizontal: 9),
-      decoration: BoxDecoration(
-        color: ink.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(style.pill(30)),
-        border: style.controlLine(theme),
+      leading: BarGlyph(
+        BarIcons.search,
+        size: 12,
+        color: theme.colors.textTertiary,
       ),
-      child: Row(
-        children: <Widget>[
-          BarGlyph(BarIcons.search, size: 12, color: theme.colors.textTertiary),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Material(
-              type: MaterialType.transparency,
-              child: TextField(
-                controller: _searchCtrl,
-                style: BarType.caption.copyWith(fontSize: 12, color: ink),
-                decoration: InputDecoration(
-                  isDense: true,
-                  border: InputBorder.none,
-                  hintText: context.tr('Search controls…'),
-                  hintStyle: BarType.caption.copyWith(
-                    fontSize: 12,
-                    color: theme.colors.textTertiary,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+      hintText: context.tr('Search controls…'),
     );
 
     final sidebar = Container(

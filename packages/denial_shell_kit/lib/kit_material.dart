@@ -71,6 +71,127 @@ enum KitTier { dock, popover, menu, card }
       KitTier.card => (blurScale: 0.90, glassStrength: 0.92),
     };
 
+/// Continuous macOS 26 Tahoe Liquid Glass optical parameters resolved from a
+/// single `frost` axis (`0.0` Clear crystal -> `1.0` Tinted frost) and [KitTier].
+class KitLiquidGlassTuning {
+  const KitLiquidGlassTuning({
+    required this.blurSigma,
+    required this.fillOpacity,
+    required this.refraction,
+    required this.dispersion,
+    required this.saturation,
+    required this.tintStrength,
+    required this.thickness,
+    required this.bevelWidthScale,
+    required this.refractionDepthScale,
+    required this.rimWidth,
+    required this.rimFalloff,
+    required this.lightIntensity,
+    required this.edgeStrength,
+    required this.oppositeLightStrength,
+    required this.innerRimAlpha,
+    required this.innerRimWidth,
+    required this.innerRimTail,
+    required this.innerRimReach,
+    required this.outerRimAlpha,
+    required this.outerRimWidth,
+  });
+
+  final double blurSigma;
+  final double fillOpacity;
+  final double refraction;
+  final double dispersion;
+  final double saturation;
+  final double tintStrength;
+  final double thickness;
+  final double bevelWidthScale;
+  final double refractionDepthScale;
+  final double rimWidth;
+  final double rimFalloff;
+  final double lightIntensity;
+  final double edgeStrength;
+  final double oppositeLightStrength;
+  final double innerRimAlpha;
+  final double innerRimWidth;
+  final double innerRimTail;
+  final double innerRimReach;
+  final double outerRimAlpha;
+  final double outerRimWidth;
+}
+
+double _lerpNum(double a, double b, double t) => a + (b - a) * t;
+
+/// Computes unified Liquid Glass optical parameters along a single continuous
+/// `Clear (0.0) <-> Tinted (1.0)` curve calibrated to macOS 26 Tahoe's 3 stops
+/// (`0.0` Clear, `0.5` Balanced, `1.0` Tinted), with tier-specific geometry
+/// (calm flat-slab optics for [KitTier.dock], sculptural bevels for floating
+/// pills/cards) and optional user optical multipliers.
+KitLiquidGlassTuning kitResolveMacLiquidGlass({
+  required double frost,
+  required KitTier tier,
+  double refractionScale = 1.0,
+  double rimScale = 1.0,
+  double blurScale = 1.0,
+}) {
+  final f = frost.clamp(0.0, 1.0).toDouble();
+  final r = refractionScale.clamp(0.0, 1.5).toDouble();
+  final rim = rimScale.clamp(0.0, 1.5).toDouble();
+  final b = blurScale.clamp(0.3, 2.0).toDouble();
+  final isDock = tier == KitTier.dock;
+  final (double sigmaMin, double sigmaMax, double opMin, double opMax) =
+      switch (tier) {
+        KitTier.dock => (5.5, 24.0, 0.03, 0.09),
+        KitTier.popover => (5.5, 28.0, 0.06, 0.28),
+        KitTier.menu => (7.0, 28.0, 0.08, 0.32),
+        KitTier.card => (11.0, 26.0, 0.08, 0.28),
+      };
+  final baseRefraction =
+      isDock ? _lerpNum(0.22, 0.08, f) : _lerpNum(0.56, 0.12, f);
+  final baseThickness =
+      isDock ? _lerpNum(16.0, 12.0, f) : _lerpNum(32.0, 16.0, f);
+  final baseBevel =
+      isDock ? _lerpNum(0.85, 0.65, f) : _lerpNum(1.40, 0.80, f);
+  final baseDepth =
+      isDock ? _lerpNum(0.95, 0.72, f) : _lerpNum(1.65, 0.90, f);
+  final baseLight =
+      isDock ? _lerpNum(0.78, 0.44, f) : _lerpNum(1.24, 0.56, f);
+  final baseEdge =
+      isDock ? _lerpNum(0.76, 0.42, f) : _lerpNum(1.18, 0.50, f);
+  final baseOppLight =
+      isDock ? _lerpNum(0.52, 0.28, f) : _lerpNum(0.84, 0.35, f);
+  final baseInnerAlpha =
+      isDock ? _lerpNum(0.50, 0.24, f) : _lerpNum(0.78, 0.34, f);
+  final baseOuterAlpha =
+      isDock ? _lerpNum(0.14, 0.05, f) : _lerpNum(0.18, 0.06, f);
+
+  return KitLiquidGlassTuning(
+    blurSigma: (_lerpNum(sigmaMin, sigmaMax, f) * b).clamp(1.5, 42.0).toDouble(),
+    fillOpacity: _lerpNum(opMin, opMax, f),
+    refraction: (baseRefraction * r).clamp(0.0, 1.0).toDouble(),
+    dispersion: 0.0,
+    saturation: _lerpNum(1.22, 1.08, f),
+    tintStrength: isDock
+        ? _lerpNum(0.0, 0.025, f)
+        : _lerpNum(0.02, 0.14, f),
+    thickness: _lerpNum(8.0, baseThickness, r).clamp(4.0, 64.0).toDouble(),
+    bevelWidthScale:
+        _lerpNum(0.35, baseBevel, r).clamp(0.35, 2.5).toDouble(),
+    refractionDepthScale:
+        _lerpNum(0.25, baseDepth, r).clamp(0.25, 2.5).toDouble(),
+    rimWidth: isDock ? _lerpNum(0.95, 0.65, f) : _lerpNum(1.22, 0.72, f),
+    rimFalloff: _lerpNum(1.10, 1.55, f),
+    lightIntensity: (baseLight * rim).clamp(0.0, 2.0).toDouble(),
+    edgeStrength: (baseEdge * rim).clamp(0.0, 2.0).toDouble(),
+    oppositeLightStrength: (baseOppLight * rim).clamp(0.0, 2.0).toDouble(),
+    innerRimAlpha: (baseInnerAlpha * rim).clamp(0.0, 1.0).toDouble(),
+    innerRimWidth: isDock ? _lerpNum(0.88, 0.60, f) : _lerpNum(1.25, 0.68, f),
+    innerRimTail: isDock ? _lerpNum(0.06, 0.02, f) : _lerpNum(0.10, 0.02, f),
+    innerRimReach: isDock ? _lerpNum(4.0, 1.8, f) : _lerpNum(6.5, 2.0, f),
+    outerRimAlpha: (baseOuterAlpha * rim).clamp(0.0, 1.0).toDouble(),
+    outerRimWidth: _lerpNum(0.60, 0.45, f),
+  );
+}
+
 /// A colour the theme or the look decides when the material is drawn.
 enum KitRole {
   /// The shell's panel colour at the shell's panel opacity, made solid by a
@@ -112,7 +233,7 @@ class KitTone {
 /// Which sides of a surface a line runs along. On a surface that stands
 /// upright (a dock on a side edge) the two swap, so [topBottom] is always
 /// the long sides.
-enum KitEdges { all, topBottom, ends }
+enum KitEdges { all, topBottom, ends, specular }
 
 /// A line along a surface's edge.
 ///
@@ -1551,7 +1672,11 @@ abstract final class KitBlurMath {
         final strength = (material.strength * scale * tierScale.glassStrength)
             .clamp(0.0, 1.0)
             .toDouble();
-        final sigma = (base > 0 ? base : 10.0) * tierScale.blurScale * scale;
+        final baseSigma = (base > 0 ? base : 10.0) * tierScale.blurScale;
+        final capped = material.sigma != null && material.sigma! < baseSigma
+            ? material.sigma!
+            : baseSigma;
+        final sigma = capped * scale;
         return strength <= 0
             ? KitBlurPlan.none
             : KitBlurPlan(

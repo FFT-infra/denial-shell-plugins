@@ -275,4 +275,24 @@ void main() {
     !sysOffLg.blurs && sysOffLg.mode == KitSurfaceMode.solid,
     'system transparency off forces solid even under liquidGlass',
   );
+
+  // Continuous Clear <-> Tinted curve scales blur/opacity up and refraction down.
+  for (final tier in KitTier.values) {
+    final clear = kitResolveMacLiquidGlass(frost: 0.0, tier: tier);
+    final mid = kitResolveMacLiquidGlass(frost: 0.25, tier: tier);
+    final tinted = kitResolveMacLiquidGlass(frost: 1.0, tier: tier);
+    _expect(
+      clear.blurSigma < mid.blurSigma && mid.blurSigma < tinted.blurSigma,
+      '$tier blurSigma increases monotonically with frost',
+    );
+    _expect(
+      clear.fillOpacity < mid.fillOpacity &&
+          mid.fillOpacity < tinted.fillOpacity,
+      '$tier fillOpacity increases monotonically with frost',
+    );
+    _expect(
+      clear.refraction > mid.refraction && mid.refraction > tinted.refraction,
+      '$tier refraction decreases smoothly from clear to tinted',
+    );
+  }
 }

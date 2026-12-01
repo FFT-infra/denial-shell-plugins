@@ -292,6 +292,24 @@ enum BarCcOpenMotion {
   };
 }
 
+/// Transition style for status popovers opened directly from the menu bar
+/// (Wi-Fi, Bluetooth, Sound, Battery, etc.).
+enum BarPopoverMotion {
+  subtle,
+  softBloom,
+  spring,
+  instant;
+
+  String get key => name;
+
+  static BarPopoverMotion parse(Object? value) => switch (value) {
+    'softBloom' => BarPopoverMotion.softBloom,
+    'spring' => BarPopoverMotion.spring,
+    'instant' => BarPopoverMotion.instant,
+    _ => BarPopoverMotion.subtle,
+  };
+}
+
 /// What hovering the workspace indicator reveals.
 enum BarWorkspacePreviewMode {
   overview,
@@ -1008,6 +1026,7 @@ class BarSettings {
     this.ccDetailLayout = BarCcDetailLayout.followLook,
     this.ccGlassContrast = BarCcGlassContrast.followPreset,
     this.ccOpenMotion = BarCcOpenMotion.dissolve,
+    this.popoverMotion = BarPopoverMotion.subtle,
     this.popoverNetworkDetails = false,
     this.widgetOptions = const <String, Map<String, Object?>>{},
     Map<String, Map<String, Object?>>? partOptions,
@@ -1342,6 +1361,7 @@ class BarSettings {
   final BarCcDetailLayout ccDetailLayout;
   final BarCcGlassContrast ccGlassContrast;
   final BarCcOpenMotion ccOpenMotion;
+  final BarPopoverMotion popoverMotion;
 
   /// Whether Wi-Fi & Bluetooth popovers show secondary signal/band/Connected rows.
   final bool popoverNetworkDetails;
@@ -2003,6 +2023,7 @@ class BarSettings {
     BarCcDetailLayout? ccDetailLayout,
     BarCcGlassContrast? ccGlassContrast,
     BarCcOpenMotion? ccOpenMotion,
+    BarPopoverMotion? popoverMotion,
     bool? popoverNetworkDetails,
     Map<String, Map<String, Object?>>? widgetOptions,
     Map<String, Map<String, Object?>>? partOptions,
@@ -2371,6 +2392,7 @@ class BarSettings {
       ccDetailLayout: ccDetailLayout ?? this.ccDetailLayout,
       ccGlassContrast: ccGlassContrast ?? this.ccGlassContrast,
       ccOpenMotion: ccOpenMotion ?? this.ccOpenMotion,
+      popoverMotion: popoverMotion ?? this.popoverMotion,
       popoverNetworkDetails:
           popoverNetworkDetails ?? this.popoverNetworkDetails,
       widgetOptions: widgetOptions == null
@@ -2861,6 +2883,7 @@ class BarSettings {
       ccDetailLayout: BarCcDetailLayout.parse(json['ccDetailLayout']),
       ccGlassContrast: BarCcGlassContrast.parse(json['ccGlassContrast']),
       ccOpenMotion: BarCcOpenMotion.parse(json['ccOpenMotion']),
+      popoverMotion: BarPopoverMotion.parse(json['popoverMotion']),
       popoverNetworkDetails: flag('popoverNetworkDetails', false),
       widgetOptions: parseScopedOptionMaps(json['widgetOptions']),
     );
@@ -3102,6 +3125,11 @@ class BarSettings {
       json.remove('ccOpenMotion');
     } else {
       json['ccOpenMotion'] = ccOpenMotion.key;
+    }
+    if (popoverMotion == BarPopoverMotion.subtle) {
+      json.remove('popoverMotion');
+    } else {
+      json['popoverMotion'] = popoverMotion.key;
     }
     json['popoverNetworkDetails'] = popoverNetworkDetails;
     if (widgetOptions.isEmpty) {

@@ -59,6 +59,7 @@ class Pressable extends StatefulWidget {
     this.onTap,
     this.onLongPress,
     this.scale = 0.96,
+    this.tuning,
     this.builder,
     this.wash = false,
     this.shape,
@@ -74,10 +75,16 @@ class Pressable extends StatefulWidget {
   static const double large = 0.97;
   static const double small = 0.88;
 
+  /// Interactive Liquid Glass press-grow scale & underdamped jelly spring
+  /// (macOS 26 Tahoe: response ~0.33 s, damping 0.64).
+  static const double glassGrow = 1.024;
+  static const KitSpringTuning glassPressTuning = KitSpringTuning(362, 0.64);
+
   final Widget child;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final double scale;
+  final KitSpringTuning? tuning;
 
   /// Rebuilds the child with the hover and pressed state when given.
   final Widget Function(BuildContext context, bool hovered, bool pressed)?
@@ -261,7 +268,7 @@ class _PressableState extends State<Pressable> {
             ? shown
             : Sprung(
                 target: _pressed && enabled ? widget.scale : 1,
-                tuning: style.pressTuning,
+                tuning: widget.tuning ?? style.pressTuning,
                 builder: (context, value, child) =>
                     Transform.scale(scale: value, child: child),
                 child: shown,

@@ -554,10 +554,13 @@ class KitTextField extends StatefulWidget {
     required this.controller,
     this.focusNode,
     this.hintText,
+    this.leading,
+    this.trailing,
     this.obscureText = false,
     this.autofocus = false,
     this.enabled = true,
     this.height = 30,
+    this.keyboardType,
     this.textInputAction,
     this.onSubmitted,
     this.onChanged,
@@ -567,10 +570,13 @@ class KitTextField extends StatefulWidget {
   final TextEditingController controller;
   final FocusNode? focusNode;
   final String? hintText;
+  final Widget? leading;
+  final Widget? trailing;
   final bool obscureText;
   final bool autofocus;
   final bool enabled;
   final double height;
+  final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onSubmitted;
   final ValueChanged<String>? onChanged;
@@ -655,27 +661,42 @@ class _KitTextFieldState extends State<KitTextField> {
         type: MaterialType.transparency,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: TextField(
-            controller: widget.controller,
-            focusNode: _node,
-            autofocus: widget.autofocus,
-            enabled: widget.enabled,
-            obscureText: widget.obscureText,
-            textInputAction: widget.textInputAction,
-            onSubmitted: widget.onSubmitted,
-            onChanged: widget.onChanged,
-            style: _kitControlTextStyle(style, color: ink, height: 1.25),
-            cursorColor: accent,
-            decoration: InputDecoration(
-              isDense: true,
-              contentPadding: EdgeInsets.zero,
-              border: InputBorder.none,
-              hintText: widget.hintText,
-              hintStyle: _kitControlTextStyle(
-                style,
-                color: ink.withValues(alpha: 0.42),
+          child: Row(
+            children: <Widget>[
+              if (widget.leading != null) ...<Widget>[
+                widget.leading!,
+                const SizedBox(width: 6),
+              ],
+              Expanded(
+                child: TextField(
+                  controller: widget.controller,
+                  focusNode: _node,
+                  autofocus: widget.autofocus,
+                  enabled: widget.enabled,
+                  obscureText: widget.obscureText,
+                  keyboardType: widget.keyboardType,
+                  textInputAction: widget.textInputAction,
+                  onSubmitted: widget.onSubmitted,
+                  onChanged: widget.onChanged,
+                  style: _kitControlTextStyle(style, color: ink, height: 1.25),
+                  cursorColor: accent,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    contentPadding: EdgeInsets.zero,
+                    border: InputBorder.none,
+                    hintText: widget.hintText,
+                    hintStyle: _kitControlTextStyle(
+                      style,
+                      color: ink.withValues(alpha: 0.42),
+                    ),
+                  ),
+                ),
               ),
-            ),
+              if (widget.trailing != null) ...<Widget>[
+                const SizedBox(width: 6),
+                widget.trailing!,
+              ],
+            ],
           ),
         ),
       ),

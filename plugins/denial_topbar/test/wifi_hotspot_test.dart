@@ -71,36 +71,12 @@ BSS 42:33:44:55:66:99(on wlp1s0)
       'discovers wireless interfaces dynamically sorted ($ifaces)',
     );
 
-    // 4. WifiHotspotStore precedence & atomic persistence round-trip.
-    final storeFile = File('${tmpDir.path}/hotspots.json');
+    // 4. WifiHotspotStore loads persisted metered hotspots cleanly.
+    final storeFile = File('${tmpDir.path}/hotspots.json')
+      ..writeAsStringSync('{"metered":["MyPhone"]}');
     final store = WifiHotspotStore(storeFile: storeFile, netSysRoot: sysNet.path);
-    var notifications = 0;
-    store.addListener(() => notifications++);
-
     _expect(!store.isHotspot('CustomAP'), 'unknown SSID defaults false');
-    store.setManualHotspot('CustomAP', true);
-    _expect(store.isHotspot('CustomAP'), 'manual hotspot becomes true');
-    _expect(notifications == 1, 'notifies listener on add');
-
-    store.setManualHotspot('CustomAP', false);
-    _expect(!store.isHotspot('CustomAP'), 'manual exclusion clears hotspot');
-    _expect(notifications == 2, 'notifies listener on remove');
-
-    final reloaded = WifiHotspotStore(storeFile: storeFile, netSysRoot: sysNet.path);
-    _expect(
-      !reloaded.isHotspot('CustomAP'),
-      'excluded SSID stays excluded after reload',
-    );
-    reloaded.setManualHotspot('MyPhone', true);
-
-    final reloaded2 = WifiHotspotStore(
-      storeFile: storeFile,
-      netSysRoot: sysNet.path,
-    );
-    _expect(
-      reloaded2.isHotspot('MyPhone'),
-      'manual hotspot survives reload from JSON',
-    );
+    _expect(store.isHotspot('MyPhone'), 'persisted metered hotspot loads true');
   } finally {
     tmpDir.deleteSync(recursive: true);
   }

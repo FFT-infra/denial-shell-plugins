@@ -516,9 +516,14 @@ class _NcCardState extends State<NcCard> with TickerProviderStateMixin {
                                   size: 24,
                                   color: theme.colors.textSecondary,
                                 )
-                              : widget.services.buildApplicationIcon(
-                                  context,
-                                  iconId,
+                              : ClipRRect(
+                                  borderRadius: BorderRadius.circular(
+                                    KitStyle.of(context).corner(8),
+                                  ),
+                                  child: widget.services.buildApplicationIcon(
+                                    context,
+                                    iconId,
+                                  ),
                                 ),
                         ),
                       ),

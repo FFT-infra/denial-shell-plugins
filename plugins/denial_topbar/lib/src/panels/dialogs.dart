@@ -131,7 +131,7 @@ class MacAlertLayout extends StatelessWidget {
 /// An alert: a mark, a bold question, a line of detail, Cancel and the action.
 class ConfirmDialog extends StatelessWidget {
   const ConfirmDialog({
-    required this.mark,
+    this.mark,
     required this.title,
     required this.detail,
     required this.action,
@@ -142,7 +142,7 @@ class ConfirmDialog extends StatelessWidget {
 
   static const double width = 280;
 
-  final Widget mark;
+  final Widget? mark;
   final String title;
   final String detail;
   final String action;
@@ -157,8 +157,10 @@ class ConfirmDialog extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          SizedBox(width: 52, height: 52, child: mark),
-          const SizedBox(height: 14),
+          if (mark != null) ...<Widget>[
+            SizedBox(width: 52, height: 52, child: mark),
+            const SizedBox(height: 14),
+          ],
           Text(
             title,
             textAlign: TextAlign.center,

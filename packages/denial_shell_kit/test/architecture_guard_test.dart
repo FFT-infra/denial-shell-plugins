@@ -150,4 +150,69 @@ void main() {
       );
     }
   }
+
+  // 7. No BackdropFilter inside FadeTransition or Opacity in kit_glass.dart.
+  final kitGlass = File('lib/kit_glass.dart').readAsStringSync();
+  _expect(
+    !kitGlass.contains('FadeTransition('),
+    'kit_glass.dart must never wrap BackdropFilter in FadeTransition',
+  );
+  final backdropIdx = kitGlass.indexOf('BackdropFilter(');
+  _expect(backdropIdx > 0, 'kit_glass.dart must construct BackdropFilter');
+  final postBackdropTail = kitGlass.substring(
+    backdropIdx,
+    kitGlass.indexOf('Path _shape('),
+  );
+  _expect(
+    !postBackdropTail.contains('Opacity('),
+    'kit_glass.dart must never wrap BackdropFilter or plate in Opacity()',
+  );
+
+  // 8. No conditional Transform.scale tree-depth swap in any lib/*.dart (eats taps).
+  final conditionalScaleExact = RegExp(
+    r'(?<!\.)\b(value|scale)\s*==\s*1(\.0)?\s*\?[^;]*Transform\.scale',
+  );
+  final conditionalScaleEps = RegExp(
+    r'\([^)]*-\s*1(\.0)?\)\.abs\(\)\s*<[^;]*\?[^;]*Transform\.scale',
+  );
+  for (final sub in const <String>[
+    'packages/denial_shell_kit/lib',
+    'plugins/denial_topbar/lib',
+    'plugins/denial_dock/lib',
+  ]) {
+    final dir = Directory('${repoRoot.path}/$sub');
+    if (!dir.existsSync()) continue;
+    for (final entity in dir.listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      final text = entity.readAsStringSync();
+      _expect(
+        !conditionalScaleExact.hasMatch(text) &&
+            !conditionalScaleEps.hasMatch(text),
+        '${entity.path} must keep Transform.scale unconditionally in the widget tree',
+      );
+    }
+  }
+
+  // 9. KitMorph retains ClipRRect/Transform layers and uses one unified
+  // floating detailShell paint path before _arrived so settle cannot flash.
+  final kitMorph = File('lib/kit_morph.dart').readAsStringSync();
+  _expect(
+    kitMorph.contains('LayerHandle<ClipRRectLayer>'),
+    'kit_morph.dart must retain ClipRRectLayer via LayerHandle',
+  );
+  _expect(
+    kitMorph.contains('oldLayer:'),
+    'kit_morph.dart must pass oldLayer to retained pushClipRRect/pushTransform calls',
+  );
+  _expect(
+    kitMorph.contains('void dispose()') &&
+        kitMorph.contains('_detailClipLayer.layer = null;'),
+    'kit_morph.dart must clear retained LayerHandles in dispose()',
+  );
+  final floatingIdx = kitMorph.indexOf('if (!_fadeChildren && shell != null)');
+  final arrivedIdx = kitMorph.indexOf('if (_arrived)');
+  _expect(
+    floatingIdx > 0 && arrivedIdx > floatingIdx,
+    'kit_morph.dart must handle floating detailShell before _arrived to prevent branch-swap flash',
+  );
 }

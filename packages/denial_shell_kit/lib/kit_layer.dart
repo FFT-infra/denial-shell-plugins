@@ -11,6 +11,7 @@ import 'package:denial_flutter_sdk/state.dart'
 import 'package:denial_flutter_sdk/surfaces.dart' show ShellScaleViewport;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show Ticker, TickerProvider;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -330,13 +331,143 @@ class _KitLayerHost extends StatefulWidget {
   State<_KitLayerHost> createState() => _KitLayerState();
 }
 
+class _ClampedLayerAnimation extends Animation<double>
+    with AnimationLocalListenersMixin, AnimationLocalStatusListenersMixin {
+  _ClampedLayerAnimation({
+    required TickerProvider vsync,
+    required double value,
+    required this.duration,
+    required this.reverseDuration,
+  }) : _value = value.clamp(0.0, 1.0).toDouble() {
+    _ticker = vsync.createTicker(_tick);
+  }
+
+  @override
+  void didRegisterListener() {}
+
+  @override
+  void didUnregisterListener() {}
+
+  late final Ticker _ticker;
+  double _value;
+  AnimationStatus _status = AnimationStatus.dismissed;
+  Duration duration;
+  Duration reverseDuration;
+  int _direction = 1;
+  Duration? _last;
+  VoidCallback? _onDismissed;
+
+  @override
+  double get value => _value;
+
+  @override
+  AnimationStatus get status => _status;
+
+  void _setStatus(AnimationStatus next) {
+    if (_status == next) return;
+    _status = next;
+    notifyStatusListeners(_status);
+  }
+
+  void forward() {
+    _onDismissed = null;
+    if (duration <= Duration.zero) {
+      _ticker.stop();
+      _value = 1.0;
+      _setStatus(AnimationStatus.completed);
+      notifyListeners();
+      return;
+    }
+    if (_value >= 1.0) {
+      _ticker.stop();
+      _value = 1.0;
+      _setStatus(AnimationStatus.completed);
+      return;
+    }
+    _direction = 1;
+    _setStatus(AnimationStatus.forward);
+    _last = null;
+    if (!_ticker.isActive) _ticker.start();
+  }
+
+  void reverse({VoidCallback? onDismissed}) {
+    _onDismissed = onDismissed;
+    if (reverseDuration <= Duration.zero || _value <= 0.0) {
+      _ticker.stop();
+      _value = 0.0;
+      _setStatus(AnimationStatus.dismissed);
+      notifyListeners();
+      final cb = _onDismissed;
+      _onDismissed = null;
+      cb?.call();
+      return;
+    }
+    _direction = -1;
+    _setStatus(AnimationStatus.reverse);
+    _last = null;
+    if (!_ticker.isActive) _ticker.start();
+  }
+
+  void _tick(Duration elapsed) {
+    final last = _last;
+    _last = elapsed;
+    final dt = last == null
+        ? 1 / 120
+        : ((elapsed - last).inMicroseconds / 1e6).clamp(0.0, 1 / 30);
+    final activeDuration = _direction > 0 ? duration : reverseDuration;
+    final durSec = activeDuration.inMicroseconds / 1e6;
+    if (durSec <= 0) {
+      if (_direction > 0) {
+        _ticker.stop();
+        _value = 1.0;
+        _setStatus(AnimationStatus.completed);
+        notifyListeners();
+      } else {
+        _ticker.stop();
+        _value = 0.0;
+        _setStatus(AnimationStatus.dismissed);
+        notifyListeners();
+        final cb = _onDismissed;
+        _onDismissed = null;
+        cb?.call();
+      }
+      return;
+    }
+    final next = (_value + _direction * (dt / durSec)).clamp(0.0, 1.0);
+    _value = next;
+    if (_direction > 0 && next >= 1.0) {
+      _value = 1.0;
+      _ticker.stop();
+      _setStatus(AnimationStatus.completed);
+      notifyListeners();
+    } else if (_direction < 0 && next <= 0.0) {
+      _value = 0.0;
+      _ticker.stop();
+      _setStatus(AnimationStatus.dismissed);
+      notifyListeners();
+      final cb = _onDismissed;
+      _onDismissed = null;
+      cb?.call();
+    } else {
+      notifyListeners();
+    }
+  }
+
+  void dispose() {
+    _onDismissed = null;
+    _ticker.dispose();
+    clearListeners();
+    clearStatusListeners();
+  }
+}
+
 class _KitLayerState extends State<_KitLayerHost>
     with SingleTickerProviderStateMixin {
   // The first values apply to the forward() below, before any build. The
   // build method refreshes them from the pace, and the speed setting rebuilds
   // the tree, so a later forward or reverse uses the new multiplier without
   // this state being recreated.
-  late final AnimationController _controller = AnimationController(
+  late final _ClampedLayerAnimation _controller = _ClampedLayerAnimation(
     vsync: this,
     value: 0.005,
     duration: KitMotion.timedNow.duration(widget.open),
@@ -364,13 +495,10 @@ class _KitLayerState extends State<_KitLayerHost>
       _openDialogs[widget.keyName] = this;
     }
     // Let frame 0 mount, lay out, and submit its initial shaders/backdrop at
-    // alpha ~0.005 before ticking the animation clock so Frame 1 starts at
-    // the beginning of the curve instead of jumping past early keyframes.
+    // alpha ~0.004 before ticking the clamped clock so Frame 1 starts at
+    // the beginning of the curve without skipping on heavy shader compilation.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _closing) return;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_closing) _controller.forward();
-      });
+      if (mounted && !_closing) _controller.forward();
     });
   }
 
@@ -405,7 +533,7 @@ class _KitLayerState extends State<_KitLayerHost>
       _controller.reverse();
       return;
     }
-    _controller.reverse().whenCompleteOrCancel(_finish);
+    _controller.reverse(onDismissed: _finish);
   }
 
   void _finish() {
@@ -795,12 +923,25 @@ class KitCard extends StatelessWidget {
       minOpacity: minOpacity,
       tier: tier,
       grouped: together,
-      fade: together
-          ? null
-          : layer?.animation.drive(CurveTween(curve: KitMotion.out)),
+      fade: together || layer == null ? null : _KitCardFade(layer.animation),
       child: child,
     );
   }
+}
+
+/// Applies [KitMotion.out] when opening and a steady linear fade when closing
+/// so popovers dissolve out cleanly right from the first frame instead of
+/// dwelling at high opacity.
+class _KitCardFade extends Animation<double> with AnimationWithParentMixin<double> {
+  _KitCardFade(this.parent);
+
+  @override
+  final Animation<double> parent;
+
+  @override
+  double get value => status == AnimationStatus.reverse
+      ? parent.value
+      : KitMotion.out.transform(parent.value);
 }
 
 /// Cards below move as one body, the way a column of notifications slides
@@ -1046,11 +1187,24 @@ class KitPanelFrame extends StatelessWidget {
       anchorRight: anchor?.right,
       anchorBottom: anchor?.bottom,
     );
+    final style = KitStyle.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final isMacLiquid = glass &&
+        style.surfaceMode == KitSurfaceMode.liquidGlass &&
+        !style.usesSystemGlass;
+    final frost = kitGlassFrost.value.clamp(0.0, 1.0).toDouble();
     final cardColor =
         fill ??
-        (glass
+        (isMacLiquid
+            ? (dark ? const Color(0xff1c1c1e) : const Color(0xffffffff))
+            : glass
             ? theme.panelColor(theme.colors.panelBackground)
             : theme.panelColor(theme.colors.surfaceContainer));
+    final double panelMinOpacity = !glass
+        ? 0
+        : isMacLiquid
+        ? (dark ? (0.44 + 0.42 * frost) : (0.44 + 0.44 * frost))
+        : (dark ? 0.56 : 0.65);
 
     return Stack(
       fit: StackFit.expand,
@@ -1085,11 +1239,7 @@ class KitPanelFrame extends StatelessWidget {
                         child: KitCard(
                           radius: radius,
                           fill: cardColor,
-                          minOpacity: glass
-                              ? (theme.brightness == Brightness.dark
-                                    ? 0.56
-                                    : 0.65)
-                              : 0,
+                          minOpacity: panelMinOpacity,
                           elevation: menu ? 0.7 : 1,
                           tier: menu ? KitTier.menu : KitTier.popover,
                           child: child,

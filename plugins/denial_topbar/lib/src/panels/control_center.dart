@@ -132,59 +132,108 @@ class _FadeValue extends Animation<double>
   }
 }
 
-/// Smoked, specular Liquid Glass material tailored for floating Control Centre
-/// cards & detail popovers so tiles remain legible even over `#FFFFFF` windows,
-/// while yielding cleanly to custom Look Studio materials, accent tinting, and
-/// Clear glass presets.
+/// High-legibility white ink palette for macOS 26 Tahoe floating Control Centre
+/// glass: lifts secondary/tertiary labels (`84%` / `66%` white) so subtitles
+/// (`FT`, `Off`, `Personal Hotspot`) remain crisp even over `#FFFFFF` windows.
+final ShellColorScheme _tahoeDarkColors = ShellColorScheme(
+  brightness: Brightness.dark,
+  background: ShellColorScheme.dark.background,
+  surfaceContainerLow: ShellColorScheme.dark.surfaceContainerLow,
+  surfaceContainer: ShellColorScheme.dark.surfaceContainer,
+  surfaceContainerHigh: ShellColorScheme.dark.surfaceContainerHigh,
+  surfaceContainerHighest: ShellColorScheme.dark.surfaceContainerHighest,
+  textPrimary: const Color(0xffffffff),
+  panelText: const Color(0xffffffff),
+  textSecondary: const Color(0xd6ffffff),
+  textTertiary: const Color(0xa8ffffff),
+  panelBackground: ShellColorScheme.dark.panelBackground,
+  panelBackgroundBottom: ShellColorScheme.dark.panelBackgroundBottom,
+  panelHighlight: ShellColorScheme.dark.panelHighlight,
+  tileOff: ShellColorScheme.dark.tileOff,
+  tileIcon: ShellColorScheme.dark.tileIcon,
+  chip: ShellColorScheme.dark.chip,
+  overviewScrim: ShellColorScheme.dark.overviewScrim,
+  hairline: ShellColorScheme.dark.hairline,
+  hairlineSoft: ShellColorScheme.dark.hairlineSoft,
+  hairlineWindow: ShellColorScheme.dark.hairlineWindow,
+  windowFrameSurface: ShellColorScheme.dark.windowFrameSurface,
+  shadow: ShellColorScheme.dark.shadow,
+  shadowSoft: ShellColorScheme.dark.shadowSoft,
+  brightnessTrack: ShellColorScheme.dark.brightnessTrack,
+  volumeTrack: ShellColorScheme.dark.volumeTrack,
+  wallpaperEffectTrack: ShellColorScheme.dark.wallpaperEffectTrack,
+  sliderThumb: ShellColorScheme.dark.sliderThumb,
+  glyphInactive: ShellColorScheme.dark.glyphInactive,
+  gesturePill: ShellColorScheme.dark.gesturePill,
+  gestureArmed: ShellColorScheme.dark.gestureArmed,
+  fallbackAppIcon: ShellColorScheme.dark.fallbackAppIcon,
+  launchSurface: ShellColorScheme.dark.launchSurface,
+  performanceGood: ShellColorScheme.dark.performanceGood,
+  performanceWarning: ShellColorScheme.dark.performanceWarning,
+  performanceBad: ShellColorScheme.dark.performanceBad,
+);
+
+/// Whether floating Control Centre modules should render in macOS 26 Tahoe's
+/// translucent smoked glass with pure `#FFFFFF` white ink regardless of system
+/// light/dark brightness (while still allowing users to switch to `Clear glass`
+/// for system-adaptive ink or `Smoked` for higher-contrast charcoal).
+bool _ccUsesTahoeDarkInk(
+  BuildContext context, [
+  BarCcGlassContrast? contrastOverride,
+]) {
+  final style = KitStyle.of(context);
+  if (style.custom || kitGlassTint.value || style.usesSystemGlass) return false;
+  return style.archetype == KitShellArchetype.macos;
+}
+
+/// Neutral cool-silver Liquid Glass material tailored for floating Control
+/// Centre cards & detail popovers in macOS 26 Tahoe look, driven continuously
+/// by [kitGlassFrost] (`0.0` Clear <-> `1.0` Tinted) with Stagecraft Vulkan
+/// handling the 3D specular bevel cleanly (no double hard wireframe).
 KitMaterial _ccFloatingMaterial(
   BuildContext context, [
   BarCcGlassContrast? contrastOverride,
 ]) {
   final base = kitMaterialOf(context, KitTier.popover);
   final style = KitStyle.of(context);
-  final scope = _CcGlassScope.of(context);
-  final contrast = contrastOverride ?? scope.contrast;
-  if (style.custom || kitGlassTint.value) return base;
-  if (style.archetype != KitShellArchetype.macos &&
-      contrast != BarCcGlassContrast.smoked) {
+  if (style.custom ||
+      kitGlassTint.value ||
+      style.usesSystemGlass ||
+      style.surfaceMode != KitSurfaceMode.liquidGlass ||
+      style.archetype != KitShellArchetype.macos) {
     return base;
   }
-  if (contrast == BarCcGlassContrast.clear) return base;
-  if (contrast == BarCcGlassContrast.followPreset &&
-      (kitGlassPreset.value == KitGlassPreset.clear ||
-          kitGlassPreset.value == KitGlassPreset.custom)) {
-    return base;
-  }
+  final tuning = kitResolveMacLiquidGlass(
+    frost: kitGlassFrost.value,
+    tier: KitTier.popover,
+    refractionScale: kitGlassRefraction.value,
+    rimScale: kitGlassRim.value,
+    blurScale: kitGlassBlur.value,
+  );
   final dark = context.shellTheme.brightness == Brightness.dark;
-  return dark
-      ? KitMaterial(
-          sigma: 13,
-          fill: const KitTone(0x32343a, 0.72),
-          saturation: 1.85,
-          radius: base.radius,
-          continuous: base.continuous,
-          outer: const KitLine(KitTone(KitTone.black, 0.56), width: 0.55),
-          inner: const KitLine(KitTone(KitTone.white, 0.22), width: 0.9),
-          shadow: const KitShadow(
-            KitTone(KitTone.black, 0.28),
-            blur: 22,
-            dy: 7,
-          ),
-        )
-      : KitMaterial(
-          sigma: 14,
-          fill: const KitTone(0xd8dae0, 0.76),
-          saturation: 1.45,
-          radius: base.radius,
-          continuous: base.continuous,
-          outer: const KitLine(KitTone(KitTone.black, 0.20), width: 0.6),
-          inner: const KitLine(KitTone(KitTone.white, 0.78), width: 1.0),
-          shadow: const KitShadow(
-            KitTone(KitTone.black, 0.14),
-            blur: 18,
-            dy: 5,
-          ),
-        );
+  return KitMaterial(
+    fill: KitTone(dark ? 0x26282C : 0x5A5E66, tuning.fillOpacity),
+    saturation: tuning.saturation,
+    radius: base.radius,
+    continuous: base.continuous,
+    outer: KitLine(
+      KitTone(KitTone.black, tuning.outerRimAlpha),
+      width: tuning.outerRimWidth,
+      edges: KitEdges.all,
+    ),
+    inner: KitLine(
+      KitTone(KitTone.white, tuning.innerRimAlpha),
+      width: tuning.innerRimWidth,
+      edges: KitEdges.specular,
+      tail: tuning.innerRimTail,
+      reach: tuning.innerRimReach,
+    ),
+    shadow: const KitShadow(
+      KitTone(KitTone.black, 0.16),
+      blur: 26,
+      dy: 8,
+    ),
+  );
 }
 
 /// Propagates whether Control Centre is in macOS 26 floating-module mode (each
@@ -197,6 +246,7 @@ class _CcGlassScope extends InheritedWidget {
     this.layer,
     this.homeMorphFade,
     this.waveOpen = false,
+    this.morphing = false,
     this.contrast = BarCcGlassContrast.followPreset,
     this.sliderReading = BarCcSliderReading.followLook,
     required super.child,
@@ -208,6 +258,7 @@ class _CcGlassScope extends InheritedWidget {
   final Animation<double>? layer;
   final Animation<double>? homeMorphFade;
   final bool waveOpen;
+  final bool morphing;
   final BarCcGlassContrast contrast;
   final BarCcSliderReading sliderReading;
 
@@ -223,6 +274,7 @@ class _CcGlassScope extends InheritedWidget {
       layer != old.layer ||
       homeMorphFade != old.homeMorphFade ||
       waveOpen != old.waveOpen ||
+      morphing != old.morphing ||
       contrast != old.contrast ||
       sliderReading != old.sliderReading;
 }
@@ -232,9 +284,10 @@ class _WaveRowFade extends Animation<double>
         AnimationLazyListenerMixin,
         AnimationLocalListenersMixin,
         AnimationLocalStatusListenersMixin {
-  _WaveRowFade({required this.delay});
+  _WaveRowFade({required this.delay, required this.closeDelay});
 
   double delay;
+  double closeDelay;
   Animation<double>? _layer;
   Animation<double>? _fallback;
   Animation<double>? _homeMorphFade;
@@ -246,11 +299,13 @@ class _WaveRowFade extends Animation<double>
     required Animation<double>? fallback,
     required Animation<double>? homeMorphFade,
     required double delay,
+    required double closeDelay,
   }) {
     if (_layer == layer &&
         _fallback == fallback &&
         _homeMorphFade == homeMorphFade &&
-        this.delay == delay) {
+        this.delay == delay &&
+        this.closeDelay == closeDelay) {
       return;
     }
     if (_listening) {
@@ -259,12 +314,14 @@ class _WaveRowFade extends Animation<double>
       _fallback = fallback;
       _homeMorphFade = homeMorphFade;
       this.delay = delay;
+      this.closeDelay = closeDelay;
       _attach();
     } else {
       _layer = layer;
       _fallback = fallback;
       _homeMorphFade = homeMorphFade;
       this.delay = delay;
+      this.closeDelay = closeDelay;
     }
   }
 
@@ -314,13 +371,24 @@ class _WaveRowFade extends Animation<double>
     }
     final morph = _homeMorphFade?.value ?? 1.0;
     if (morph <= 0.002) return 0.0;
-    final end = (delay + 0.44).clamp(0.0, 1.0);
-    final wave = Curves.easeOutCubic.transform(kitPhase(lv, delay, end));
-    final current = (wave * morph).clamp(0.0, 1.0).toDouble();
     if (layer.status == AnimationStatus.reverse) {
-      if (_hasSettled) return fallback?.value ?? 1.0;
-      return math.min(fallback?.value ?? 1.0, current);
+      final revT = 1.0 - lv;
+      final cEnd = (closeDelay + 0.93).clamp(0.0, 1.0);
+      final closeAlpha =
+          1.0 - Curves.easeOutCubic.transform(kitPhase(revT, closeDelay, cEnd));
+      final closing = (closeAlpha * morph).clamp(0.0, 1.0).toDouble();
+      if (_hasSettled) {
+        return math.min(fallback?.value ?? 1.0, closing);
+      }
+      final end = (delay + 0.94).clamp(0.0, 1.0);
+      final wave = kitPhase(lv, delay, end);
+      return math.min(fallback?.value ?? 1.0, (wave * morph).clamp(0.0, 1.0));
     }
+    // Pass linear phase progress on open so KitGlass.condenseOpen executes its
+    // 2-stage reverse-engineered macOS 26 Tahoe optical curve undistorted.
+    final end = (delay + 0.94).clamp(0.0, 1.0);
+    final wave = kitPhase(lv, delay, end);
+    final current = (wave * morph).clamp(0.0, 1.0).toDouble();
     // Pre-warm floor 0.004 (> 0.002) ensures all 12 KitGlass BackdropFilter
     // subtrees mount on Frame 0 before forward() ticks, preventing mid-wave jank.
     return math.max(0.004, current);
@@ -346,9 +414,14 @@ class _CcWaveItem extends StatefulWidget {
 }
 
 class _CcWaveItemState extends State<_CcWaveItem> {
-  late final _WaveRowFade _rowFade = _WaveRowFade(delay: _delay);
+  late final _WaveRowFade _rowFade = _WaveRowFade(
+    delay: _delay,
+    closeDelay: _closeDelay,
+  );
 
-  double get _delay => (widget.row * 0.075 + widget.col * 0.018).clamp(0.0, 0.54);
+  double get _delay => (widget.row * 0.009 + widget.col * 0.003).clamp(0.0, 0.06);
+  double get _closeDelay =>
+      ((6 - widget.row).clamp(0, 6) * 0.008).clamp(0.0, 0.05);
 
   @override
   void dispose() {
@@ -368,6 +441,7 @@ class _CcWaveItemState extends State<_CcWaveItem> {
       fallback: scope.fade,
       homeMorphFade: scope.homeMorphFade,
       delay: _delay,
+      closeDelay: _closeDelay,
     );
     return _CcGlassScope(
       floating: scope.floating,
@@ -411,7 +485,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
 
   /// Denial lets the page pass its size by a hair; the other look lands
   /// without overshoot.
-  static const KitSpringTuning _liquidGrow = KitSpringTuning(640, 0.90);
+  static const KitSpringTuning _liquidGrow = KitSpringTuning(380, 0.88);
   static const KitSpringTuning _plainGrow = KitSpringTuning(322, 1);
 
   /// A look whose transitions run brisker than written takes its own popup
@@ -558,9 +632,15 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
     final detailFactor = _shown.isEmpty
         ? 0.0
         : KitMorph.floatingDetailOpacity(_grow.value);
-    _homeMorphFade.setValue(homeFactor);
-    _homeFade.setValue(layerAlpha * homeFactor);
-    _detailShellFade.setValue(layerAlpha * detailShellFactor);
+    final rawHome = layerAlpha * homeFactor;
+    final rawShell = layerAlpha * detailShellFactor;
+    // Keep floating BackdropFilter subtrees pre-warmed (alpha = 0.004, zero
+    // visible pixels) while a detail page is mounted so neither opening nor
+    // returning stalls mid-spring inflating 12 BackdropFilters in one frame.
+    final prewarm = _shown.isNotEmpty && layerAlpha > 0.008;
+    _homeMorphFade.setValue(prewarm && homeFactor < 0.004 ? 0.004 : homeFactor);
+    _homeFade.setValue(prewarm && rawHome < 0.004 ? 0.004 : rawHome);
+    _detailShellFade.setValue(prewarm && rawShell < 0.004 ? 0.004 : rawShell);
     _detailFade.setValue(layerAlpha * detailFactor);
   }
 
@@ -684,19 +764,67 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.shellTheme;
+    final outerTheme = context.shellTheme;
     final style = KitStyle.of(context);
     final archetype = style.archetype;
-    final useCustomShell = archetype.usesCustomControlCenter;
     final isTaskbarDenial =
         kitBarModeInForce == KitBarMode.hidden &&
         archetype == KitShellArchetype.denial;
     final floating =
         !isTaskbarDenial && archetype.usesFloatingControlCenter(style.panelStyle);
-    final width = archetype.controlCenterWidth;
-    final ink = theme.colors.textPrimary;
     final settings =
         ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
+    final tahoeDarkInk =
+        floating && _ccUsesTahoeDarkInk(context, settings.ccGlassContrast);
+    final effectiveTheme = tahoeDarkInk
+        ? outerTheme.copyWith(
+            colors: _tahoeDarkColors,
+            glass: outerTheme.glass.copyWith(
+              appearance: ShellGlassAppearance.dark,
+            ),
+          )
+        : outerTheme;
+    return ShellTheme(
+      data: effectiveTheme,
+      child: DefaultTextStyle.merge(
+        style: TextStyle(
+          color: identical(effectiveTheme, outerTheme)
+              ? null
+              : effectiveTheme.colors.textPrimary,
+          shadows: tahoeDarkInk
+              ? const <Shadow>[
+                  Shadow(
+                    color: Color(0x3a000000),
+                    blurRadius: 3.5,
+                    offset: Offset(0, 0.5),
+                  ),
+                ]
+              : null,
+        ),
+        child: Builder(
+          builder: (context) => _buildContent(
+            context,
+            style: style,
+            archetype: archetype,
+            floating: floating,
+            settings: settings,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildContent(
+    BuildContext context, {
+    required KitStyle style,
+    required KitShellArchetype archetype,
+    required bool floating,
+    required BarSettings settings,
+  }) {
+    final theme = context.shellTheme;
+    final useCustomShell = archetype.usesCustomControlCenter;
+    final width = archetype.controlCenterWidth;
+    final ink = theme.colors.textPrimary;
     final Widget? rawDetail = switch (_shown) {
       'wifi' => WifiPopover(
         onBack: () => _go(''),
@@ -772,11 +900,13 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
     );
     final page = detail == null
         ? null
-        : Focus(
+        : RepaintBoundary(
             key: ValueKey<String>(_shown),
-            focusNode: _detailFocus,
-            skipTraversal: true,
-            child: detail,
+            child: Focus(
+              focusNode: _detailFocus,
+              skipTraversal: true,
+              child: detail,
+            ),
           );
     Widget content = SizedBox(
       width: width,
@@ -845,13 +975,15 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         ),
       ),
     );
+    final waveOpen = floating && settings.ccOpenMotion == BarCcOpenMotion.dissolve;
     return _CcGlassScope(
       floating: floating,
       blur: _settled,
       fade: floating ? _homeFade : null,
       layer: floating ? _layerAnim : null,
       homeMorphFade: floating ? _homeMorphFade : null,
-      waveOpen: floating && settings.ccOpenMotion == BarCcOpenMotion.dissolve,
+      waveOpen: waveOpen,
+      morphing: _shown.isNotEmpty,
       contrast: settings.ccGlassContrast,
       sliderReading: settings.ccSliderReading,
       child: content,
@@ -1890,12 +2022,21 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         children: <Widget>[
           _CcWaveItem(
             row: 0,
-            child: DeviceUsersTile(
-              floating: floating,
-              blur: _settled,
-              fade: _CcGlassScope.of(context).fade,
-              fadeFocusBlur: waveOpen ? 6.0 : 0.0,
-              materialOverride: floating ? _ccFloatingMaterial(context) : null,
+            child: Builder(
+              builder: (context) {
+                final scope = _CcGlassScope.of(context);
+                return DeviceUsersTile(
+                  floating: floating,
+                  blur: _settled,
+                  fade: scope.fade,
+                  condenseOpen: scope.waveOpen && !scope.morphing,
+                  fadeFocusBlur: 0.0,
+                  focusBlurEnabled: _shown.isEmpty,
+                  materialOverride: floating
+                      ? _ccFloatingMaterial(context)
+                      : null,
+                );
+              },
             ),
           ),
           LayoutBuilder(
@@ -2077,7 +2218,9 @@ class _FloatingEditPill extends StatelessWidget {
       radius: style.pill(24),
       grouped: false,
       fade: scope.fade,
-      fadeFocusBlur: scope.waveOpen ? 6.0 : 0.0,
+      condenseOpen: scope.waveOpen && !scope.morphing,
+                fadeFocusBlur: 0.0,
+      focusBlurEnabled: !scope.morphing,
       blur: scope.blur,
       child: child,
     );
@@ -2102,7 +2245,33 @@ class _LargeActionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
+    final floating = _CcGlassScope.of(context).floating;
     final radius = style.corner(26);
+    final inner = Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          MacDisc(icon: icon, on: on, size: 36, onGlassCard: true),
+          const Spacer(),
+          Text(
+            label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: BarType.title.copyWith(color: theme.colors.textPrimary),
+          ),
+        ],
+      ),
+    );
+    if (floating) {
+      return _FloatingPressTile(
+        onTap: onTap,
+        radius: radius,
+        darken: on,
+        shape: BorderRadius.circular(radius),
+        child: inner,
+      );
+    }
     return _Tile(
       radius: radius,
       child: Pressable(
@@ -2111,22 +2280,7 @@ class _LargeActionTile extends StatelessWidget {
         wash: true,
         darken: on,
         shape: BorderRadius.circular(radius),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              MacDisc(icon: icon, on: on, size: 36, onGlassCard: true),
-              const Spacer(),
-              Text(
-                label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: BarType.title.copyWith(color: theme.colors.textPrimary),
-              ),
-            ],
-          ),
-        ),
+        child: inner,
       ),
     );
   }
@@ -2271,22 +2425,12 @@ class _PowerRow extends ConsumerWidget {
       );
       Widget interactive;
       if (scope.floating) {
-        interactive = KitGlass(
-          material: _ccFloatingMaterial(context),
-          tier: KitTier.popover,
+        interactive = _FloatingPressTile(
+          onTap: onTap,
           radius: radius,
-          grouped: false,
-          fade: scope.fade,
-          fadeFocusBlur: scope.waveOpen ? 6.0 : 0.0,
-          blur: scope.blur,
-          child: Pressable(
-            onTap: onTap,
-            scale: Pressable.large,
-            wash: true,
-            darken: true,
-            shape: shape,
-            child: body,
-          ),
+          darken: true,
+          shape: shape,
+          child: SizedBox(height: 56, child: body),
         );
       } else {
         interactive = Pressable(
@@ -2395,7 +2539,7 @@ class _PowerRow extends ConsumerWidget {
   }
 }
 
-class _Tile extends StatelessWidget {
+class _Tile extends StatefulWidget {
   const _Tile({
     required this.radius,
     required this.child,
@@ -2413,55 +2557,141 @@ class _Tile extends StatelessWidget {
   final bool pressed;
 
   @override
+  State<_Tile> createState() => _TileState();
+}
+
+class _TileState extends State<_Tile> {
+  Alignment _pressOrigin = Alignment.center;
+
+  void _recordOrigin(PointerDownEvent event) {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || box.size.isEmpty) return;
+    final local = box.globalToLocal(event.position);
+    final ax = ((local.dx / box.size.width) * 2.0 - 1.0).clamp(-1.0, 1.0);
+    final ay = ((local.dy / box.size.height) * 2.0 - 1.0).clamp(-1.0, 1.0);
+    final next = Alignment(ax, ay);
+    if (next == _pressOrigin) return;
+    if (widget.pressed) {
+      setState(() => _pressOrigin = next);
+    } else {
+      _pressOrigin = next;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final scope = _CcGlassScope.of(context);
     if (scope.floating) {
       final dark = theme.brightness == Brightness.dark;
-      return KitGlass(
-        material: _ccFloatingMaterial(context),
-        tier: KitTier.popover,
-        radius: radius,
-        grouped: false,
-        fade: scope.fade,
-        fadeFocusBlur: scope.waveOpen ? 6.0 : 0.0,
-        blur: scope.blur,
-        child: AnimatedContainer(
-          duration: KitMotion.duration(
-            context,
-            pressed ? KitMotion.wash : KitMotion.enter,
-          ),
-          // Luminous glass lift on hover/press rather than dark muddy tint.
-          color: const Color(0xffffffff).withValues(
-            alpha: pressed
-                ? (dark ? 0.16 : 0.28)
-                : hovered
-                ? (dark ? 0.07 : 0.13)
-                : 0.0,
-          ),
-          child: child,
+      final innerHover = AnimatedContainer(
+        duration: KitMotion.duration(
+          context,
+          widget.pressed ? KitMotion.wash : KitMotion.enter,
+        ),
+        color: const Color(0xffffffff).withValues(
+          alpha: widget.hovered ? (dark ? 0.06 : 0.12) : 0.0,
+        ),
+        child: widget.child,
+      );
+      return Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: _recordOrigin,
+        child: Sprung(
+          target: widget.pressed ? 1.0 : 0.0,
+          tuning: Pressable.glassPressTuning,
+          builder: (context, p, child) {
+            final scale = 1.0 + (Pressable.glassGrow - 1.0) * p;
+            return Transform.scale(
+              scale: scale,
+              child: KitGlass(
+                material: _ccFloatingMaterial(context),
+                tier: KitTier.popover,
+                radius: widget.radius,
+                grouped: false,
+                fade: scope.fade,
+                condenseOpen: scope.waveOpen && !scope.morphing,
+                fadeFocusBlur: 0.0,
+                focusBlurEnabled: !scope.morphing,
+                press: p.clamp(0.0, 1.0).toDouble(),
+                pressOrigin: _pressOrigin,
+                blur: scope.blur,
+                child: child,
+              ),
+            );
+          },
+          child: innerHover,
         ),
       );
     }
     return AnimatedContainer(
       duration: KitMotion.duration(
         context,
-        pressed ? KitMotion.wash : KitMotion.enter,
+        widget.pressed ? KitMotion.wash : KitMotion.enter,
       ),
       decoration: BoxDecoration(
         color: theme.colors.textPrimary.withValues(
-          alpha: pressed
+          alpha: widget.pressed
               ? 0.17
-              : hovered
+              : widget.hovered
               ? 0.10
               : 0.07,
         ),
-        borderRadius: BorderRadius.circular(radius),
+        borderRadius: BorderRadius.circular(widget.radius),
         border:
             KitStyle.of(context).controlLine(theme) ??
             Border.all(color: theme.colors.textPrimary.withValues(alpha: 0.08)),
       ),
-      child: child,
+      child: widget.child,
+    );
+  }
+}
+
+class _FloatingPressTile extends StatefulWidget {
+  const _FloatingPressTile({
+    required this.onTap,
+    required this.radius,
+    required this.darken,
+    required this.shape,
+    required this.child,
+  });
+
+  final VoidCallback? onTap;
+  final double radius;
+  final bool darken;
+  final BorderRadius shape;
+  final Widget child;
+
+  @override
+  State<_FloatingPressTile> createState() => _FloatingPressTileState();
+}
+
+class _FloatingPressTileState extends State<_FloatingPressTile> {
+  bool _hovered = false;
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Pressable(
+      onTap: widget.onTap,
+      scale: 1.0,
+      wash: false,
+      darken: widget.darken,
+      shape: widget.shape,
+      onHighlight: (hovered, pressed) {
+        if ((hovered != _hovered || pressed != _pressed) && mounted) {
+          setState(() {
+            _hovered = hovered;
+            _pressed = pressed;
+          });
+        }
+      },
+      child: _Tile(
+        radius: widget.radius,
+        hovered: _hovered,
+        pressed: _pressed,
+        child: widget.child,
+      ),
     );
   }
 }
@@ -2496,7 +2726,8 @@ class _Capsule extends StatefulWidget {
 
 class _CapsuleState extends State<_Capsule> {
   bool _hovered = false;
-  bool _pressed = false;
+  bool _togglePressed = false;
+  bool _bodyPressed = false;
 
   @override
   Widget build(BuildContext context) {
@@ -2519,7 +2750,7 @@ class _CapsuleState extends State<_Capsule> {
       child: _Tile(
         radius: style.pill(_C.row),
         hovered: _hovered && action != null,
-        pressed: _pressed,
+        pressed: _togglePressed || _bodyPressed,
         child: Row(
           children: <Widget>[
             const SizedBox(width: 11),
@@ -2531,6 +2762,11 @@ class _CapsuleState extends State<_Capsule> {
                 wash: true,
                 darken: widget.on,
                 shape: style.disc(42),
+                onHighlight: (_, pressed) {
+                  if (pressed != _togglePressed && mounted) {
+                    setState(() => _togglePressed = pressed);
+                  }
+                },
                 child: MacDisc(
                   icon: widget.icon,
                   on: widget.on,
@@ -2543,13 +2779,15 @@ class _CapsuleState extends State<_Capsule> {
             Expanded(
               child: Pressable(
                 onTap: action,
-                scale: Pressable.large,
+                scale: _CcGlassScope.of(context).floating ? 1.0 : Pressable.large,
                 shape: BorderRadius.horizontal(
                   left: Radius.circular(style.corner(10)),
                   right: Radius.circular(style.pill(_C.row)),
                 ),
                 onHighlight: (_, pressed) {
-                  if (pressed != _pressed) setState(() => _pressed = pressed);
+                  if (pressed != _bodyPressed && mounted) {
+                    setState(() => _bodyPressed = pressed);
+                  }
                 },
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(9, 0, 12, 0),
@@ -2688,22 +2926,12 @@ class _Round extends StatelessWidget {
       inner = Opacity(opacity: 0.45, child: inner);
     }
     if (scope.floating) {
-      return KitGlass(
-        material: _ccFloatingMaterial(context),
-        tier: KitTier.popover,
+      return _FloatingPressTile(
+        onTap: onTap,
         radius: radius,
-        grouped: false,
-        fade: scope.fade,
-        fadeFocusBlur: scope.waveOpen ? 6.0 : 0.0,
-        blur: scope.blur,
-        child: Pressable(
-          onTap: onTap,
-          scale: Pressable.small,
-          wash: true,
-          darken: true,
-          shape: shape,
-          child: inner,
-        ),
+        darken: true,
+        shape: shape,
+        child: inner,
       );
     }
     return Pressable(
@@ -3223,7 +3451,7 @@ class _SliderTileState extends State<_SliderTile> {
             children: <Widget>[
               Pressable(
                 onTap: widget.onOpen,
-                scale: Pressable.large,
+                scale: scope.floating ? 1.0 : Pressable.large,
                 wash: !macFloating,
                 onHighlight: (_, pressed) {
                   if (pressed != _headerPressed && mounted) {
