@@ -307,7 +307,7 @@ class _WaveRowFade extends Animation<double>
     if (layer.status == AnimationStatus.reverse || lv >= 0.9995) {
       return fallback?.value ?? 1.0;
     }
-    final end = (delay + 0.48).clamp(0.0, 1.0);
+    final end = (delay + 0.44).clamp(0.0, 1.0);
     final wave = Curves.easeOutCubic.transform(kitPhase(lv, delay, end));
     final morph = _homeMorphFade?.value ?? 1.0;
     return (wave * morph).clamp(0.0, 1.0).toDouble();
@@ -315,6 +315,67 @@ class _WaveRowFade extends Animation<double>
 
   @override
   AnimationStatus get status => _layer?.status ?? AnimationStatus.completed;
+}
+
+/// Whole-sheet transient frosted mist that swells immediately on open so the
+/// background softens into Liquid Glass first, then dissolves between tiles as
+/// each row crystallizes in-place. Unmounted at rest (`lv >= 0.88`).
+class _CcAmbientMist extends StatelessWidget {
+  const _CcAmbientMist();
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = _CcGlassScope.of(context);
+    final layer = scope.layer;
+    if (!scope.waveOpen ||
+        !scope.blur ||
+        layer == null ||
+        KitMotion.reduced(context)) {
+      return const SizedBox.shrink();
+    }
+    return AnimatedBuilder(
+      animation: layer,
+      builder: (context, _) {
+        final lv = layer.value.clamp(0.0, 1.0);
+        if (layer.status == AnimationStatus.reverse || lv <= 0.002 || lv >= 0.88) {
+          return const SizedBox.shrink();
+        }
+        final theme = context.shellTheme;
+        if (!theme.backdropBlurEnabled ||
+            theme.transparencyMode == ShellTransparencyMode.off) {
+          return const SizedBox.shrink();
+        }
+        final style = KitStyle.of(context);
+        final attack = Curves.easeOutCubic.transform(kitPhase(lv, 0.0, 0.14));
+        final release = 1.0 - Curves.easeInOut.transform(kitPhase(lv, 0.28, 0.86));
+        final mist = (attack * release).clamp(0.0, 1.0).toDouble();
+        final sigma = 20.0 * mist;
+        if (sigma <= 0.15) return const SizedBox.shrink();
+        final dark = theme.brightness == Brightness.dark;
+        final radius = style.outer(theme, 28);
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(radius),
+          clipBehavior: Clip.antiAlias,
+          child: BackdropFilter(
+            filterConfig: KitGlass.filterFor(
+              theme,
+              sigma: sigma,
+              saturation: 1.0,
+              cornerRadius: radius,
+            ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: dark
+                    ? const Color(0xff181a20).withValues(alpha: 0.14 * mist)
+                    : const Color(0xffffffff).withValues(alpha: 0.18 * mist),
+              ),
+              child: const SizedBox.expand(),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _CcWaveItem extends StatefulWidget {
@@ -335,7 +396,7 @@ class _CcWaveItem extends StatefulWidget {
 class _CcWaveItemState extends State<_CcWaveItem> {
   late final _WaveRowFade _rowFade = _WaveRowFade(delay: _delay);
 
-  double get _delay => (widget.row * 0.055 + widget.col * 0.015).clamp(0.0, 0.42);
+  double get _delay => (widget.row * 0.072 + widget.col * 0.015).clamp(0.0, 0.48);
 
   @override
   void dispose() {
@@ -350,14 +411,13 @@ class _CcWaveItemState extends State<_CcWaveItem> {
     if (!scope.waveOpen || layer == null || KitMotion.reduced(context)) {
       return widget.child;
     }
-    final delay = _delay;
     _rowFade.attach(
       layer: layer,
       fallback: scope.fade,
       homeMorphFade: scope.homeMorphFade,
-      delay: delay,
+      delay: _delay,
     );
-    final scopedChild = _CcGlassScope(
+    return _CcGlassScope(
       floating: scope.floating,
       blur: scope.blur,
       fade: _rowFade,
@@ -367,28 +427,6 @@ class _CcWaveItemState extends State<_CcWaveItem> {
       contrast: scope.contrast,
       sliderReading: scope.sliderReading,
       child: widget.child,
-    );
-    final end = (delay + 0.56).clamp(0.0, 1.0);
-    return AnimatedBuilder(
-      animation: layer,
-      child: scopedChild,
-      builder: (context, child) {
-        final lv = layer.value.clamp(0.0, 1.0);
-        if (layer.status == AnimationStatus.reverse || lv >= 0.9995) {
-          return child!;
-        }
-        final moved = Curves.easeOutCubic.transform(kitPhase(lv, delay, end));
-        final dropY = -8.0 * (1.0 - moved);
-        final scale = 0.96 + 0.04 * moved;
-        return Transform.translate(
-          offset: Offset(0, dropY),
-          child: Transform.scale(
-            scale: scale,
-            alignment: Alignment.topCenter,
-            child: child,
-          ),
-        );
-      },
     );
   }
 }
@@ -1890,9 +1928,15 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
     // On a short screen, or with every control added, the sheet is taller
     // than the room above a dock: it scrolls then, and only then, so a tile
     // dragged while editing is not taken for a scroll when all of it fits.
-    return SingleChildScrollView(
-      padding: EdgeInsets.all(pad),
-      child: Column(
+    return Stack(
+      fit: StackFit.passthrough,
+      children: <Widget>[
+        const Positioned.fill(
+          child: IgnorePointer(child: _CcAmbientMist()),
+        ),
+        SingleChildScrollView(
+          padding: EdgeInsets.all(pad),
+          child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -2061,6 +2105,8 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
           ),
         ],
       ),
+        ),
+      ],
     );
   }
 }
