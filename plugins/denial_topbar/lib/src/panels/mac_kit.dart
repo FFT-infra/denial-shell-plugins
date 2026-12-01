@@ -372,13 +372,19 @@ class MacRow extends StatelessWidget {
       KitShellArchetype.material ||
       KitShellArchetype.caelestia ||
       KitShellArchetype.axshell => BorderRadius.circular(style.corner(14)),
-      KitShellArchetype.gnome => BorderRadius.circular(style.corner(12)),
+      KitShellArchetype.gnome ||
+      KitShellArchetype.macos => BorderRadius.circular(style.corner(12)),
       KitShellArchetype.cosmic => BorderRadius.circular(style.corner(8)),
       KitShellArchetype.windows ||
       KitShellArchetype.plasma ||
       KitShellArchetype.hyprpanel => BorderRadius.circular(style.corner(6)),
       _ => BorderRadius.circular(style.corner(9)),
     };
+    final dark = theme.brightness == Brightness.dark;
+    final Color hoverTint =
+        arch == KitShellArchetype.macos && dark
+        ? const Color(0xffffffff)
+        : theme.colors.textPrimary;
     return Pressable(
       onTap: onTap,
       scale: arch == KitShellArchetype.omarchy ? 1.0 : 0.985,
@@ -388,13 +394,13 @@ class MacRow extends StatelessWidget {
         height: effectiveHeight,
         padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(
-          color: theme.colors.textPrimary.withValues(
+          color: hoverTint.withValues(
             alpha: onTap == null
                 ? 0
                 : pressed
-                ? 0.14
+                ? (arch == KitShellArchetype.macos && dark ? 0.16 : 0.12)
                 : hovered
-                ? 0.08
+                ? (arch == KitShellArchetype.macos && dark ? 0.10 : 0.07)
                 : 0,
           ),
           borderRadius: rowRadius,
@@ -452,6 +458,7 @@ class MacSlider extends StatelessWidget {
     this.height = 18,
     this.inList = false,
     this.enabled = true,
+    this.showKnob = true,
     super.key,
   });
 
@@ -465,6 +472,7 @@ class MacSlider extends StatelessWidget {
   final Widget? trailingWidget;
   final double height;
   final bool inList;
+  final bool showKnob;
 
   @override
   Widget build(BuildContext context) {
@@ -488,6 +496,7 @@ class MacSlider extends StatelessWidget {
       height: height,
       inList: inList,
       enabled: enabled,
+      showKnob: showKnob,
     );
   }
 }

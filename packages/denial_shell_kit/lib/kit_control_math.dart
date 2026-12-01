@@ -88,18 +88,26 @@ double mediaProgress(int positionMicros, int lengthMicros) {
 }
 
 /// Opacity of the Control Centre home grid during a floating [KitMorph]
-/// transition from `0` (home) to `1` (detail).
+/// transition from `0` (home) to `1` (detail); dissolves across the first
+/// half of expansion and fades cleanly back across `0.50 -> 0.0` on return.
 double kitFloatingHomeOpacity(double progress) =>
-    (1 - kitPhase(progress, 0.0, 0.24)).clamp(0.0, 1.0);
+    (1 - kitPhase(progress, 0.0, 0.50)).clamp(0.0, 1.0);
 
 /// Opacity of the morphing floating glass shell during a [KitMorph]
-/// transition; completes early (`0.0..0.18`) while the tapped home tile
-/// dissolves (`0.0..0.24`) so there is no blank gap or double-fog flash.
+/// transition; completes swiftly (`0.08..0.24`) and clears completely once
+/// the card shrinks back onto its source tile (`<= 0.08`).
 double kitFloatingDetailShellOpacity(double progress) =>
-    kitPhase(progress, 0.0, 0.18).clamp(0.0, 1.0);
+    kitPhase(progress, 0.08, 0.24).clamp(0.0, 1.0);
+
+/// Backdrop blur multiplier for the morphing floating glass shell during a
+/// [KitMorph] transition; smoothly tapers blur radius during the close
+/// dissolve (`0.12..0.36`) while keeping a `0.06` floor so the filter never
+/// snaps to opaque [KitMaterial.solid].
+double kitFloatingDetailShellBlurScale(double progress) =>
+    (0.06 + 0.94 * kitPhase(progress, 0.12, 0.36)).clamp(0.06, 1.0);
 
 /// Opacity of the floating detail card's foreground content during a [KitMorph]
-/// transition; enters once the glass card has started opening and clears early
-/// before the card shrinks back into the tile.
+/// transition; enters crisply as the glass card expands (`0.10..0.48`) and
+/// clears before returning to pill size.
 double kitFloatingDetailOpacity(double progress) =>
-    kitPhase(progress, 0.14, 0.68).clamp(0.0, 1.0);
+    kitPhase(progress, 0.10, 0.48).clamp(0.0, 1.0);
