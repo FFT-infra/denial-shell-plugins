@@ -245,7 +245,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
 
   /// Denial lets the page pass its size by a hair; the other look lands
   /// without overshoot.
-  static const KitSpringTuning _liquidGrow = KitSpringTuning(380, 0.82);
+  static const KitSpringTuning _liquidGrow = KitSpringTuning(640, 0.90);
   static const KitSpringTuning _plainGrow = KitSpringTuning(322, 1);
 
   /// A look whose transitions run brisker than written takes its own popup
@@ -664,6 +664,9 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
                               ),
                               tier: KitTier.popover,
                               radius: shellRadius,
+                              blurScale: KitMorph.floatingDetailShellBlurScale(
+                                _grow.value,
+                              ),
                               grouped: false,
                               blur: _settled,
                               fade: _detailShellFade,
@@ -2229,6 +2232,7 @@ class _Tile extends StatelessWidget {
     final theme = context.shellTheme;
     final scope = _CcGlassScope.of(context);
     if (scope.floating) {
+      final dark = theme.brightness == Brightness.dark;
       return KitGlass(
         material: _ccFloatingMaterial(context),
         tier: KitTier.popover,
@@ -2241,11 +2245,12 @@ class _Tile extends StatelessWidget {
             context,
             pressed ? KitMotion.wash : KitMotion.enter,
           ),
-          color: theme.colors.textPrimary.withValues(
+          // Luminous glass lift on hover/press rather than dark muddy tint.
+          color: const Color(0xffffffff).withValues(
             alpha: pressed
-                ? 0.12
+                ? (dark ? 0.16 : 0.28)
                 : hovered
-                ? 0.05
+                ? (dark ? 0.07 : 0.13)
                 : 0.0,
           ),
           child: child,
@@ -2973,7 +2978,31 @@ class _SliderTile extends StatefulWidget {
 }
 
 class _SliderTileState extends State<_SliderTile> {
+  bool _hovered = false;
+  bool _headerPressed = false;
   bool _dragging = false;
+
+  void _onTouchChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    watchKitInput();
+    touchInput.addListener(_onTouchChanged);
+  }
+
+  @override
+  void dispose() {
+    touchInput.removeListener(_onTouchChanged);
+    super.dispose();
+  }
+
+  void _setHovered(bool next) {
+    if (_hovered == next || !mounted) return;
+    setState(() => _hovered = next);
+  }
 
   void _setDragging(bool next) {
     if (_dragging == next || !mounted) return;
@@ -2993,81 +3022,92 @@ class _SliderTileState extends State<_SliderTile> {
       BarCcSliderReading.whileDragging => _dragging,
       BarCcSliderReading.followLook => !macFloating || _dragging,
     };
-    return _Tile(
-      radius: style.corner(_C.sliderRadius),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 5),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Pressable(
-              onTap: widget.onOpen,
-              scale: Pressable.large,
-              wash: true,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 7),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        widget.label,
-                        style: BarType.section.copyWith(
-                          color: theme.colors.textPrimary,
-                        ),
-                      ),
-                    ),
-                    if (widget.reading != null)
-                      Padding(
-                        padding: EdgeInsets.only(
-                          right: widget.onOpen != null ? 5 : 0,
-                        ),
-                        child: AnimatedOpacity(
-                          opacity: showReading ? 1.0 : 0.0,
-                          duration: KitMotion.duration(context, KitMotion.fade),
-                          child: Text(
-                            widget.reading!,
-                            style: BarType.caption.copyWith(
-                              fontSize: 11,
-                              color: theme.colors.textSecondary,
-                              fontFeatures: const <FontFeature>[
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
+    return MouseRegion(
+      onEnter: (_) => _setHovered(true),
+      onExit: (_) => _setHovered(false),
+      child: _Tile(
+        radius: style.corner(_C.sliderRadius),
+        hovered: _hovered && macFloating,
+        pressed: _headerPressed,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 5),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Pressable(
+                onTap: widget.onOpen,
+                scale: Pressable.large,
+                wash: !macFloating,
+                onHighlight: (_, pressed) {
+                  if (pressed != _headerPressed && mounted) {
+                    setState(() => _headerPressed = pressed);
+                  }
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 7),
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          widget.label,
+                          style: BarType.section.copyWith(
+                            color: theme.colors.textPrimary,
                           ),
                         ),
                       ),
-                    if (widget.onOpen != null)
-                      BarGlyph(
-                        BarIcons.chevronRight,
-                        size: 11,
-                        color: theme.colors.textSecondary,
-                      ),
-                  ],
+                      if (widget.reading != null)
+                        Padding(
+                          padding: EdgeInsets.only(
+                            right: widget.onOpen != null ? 5 : 0,
+                          ),
+                          child: AnimatedOpacity(
+                            opacity: showReading ? 1.0 : 0.0,
+                            duration: KitMotion.duration(
+                              context,
+                              KitMotion.fade,
+                            ),
+                            child: Text(
+                              widget.reading!,
+                              style: BarType.caption.copyWith(
+                                fontSize: 11,
+                                color: theme.colors.textSecondary,
+                                fontFeatures: const <FontFeature>[
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (widget.onOpen != null)
+                        _OpenHint(hovered: _hovered || _dragging),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const Spacer(),
-            MacSlider(
-              value: widget.value,
-              enabled: widget.enabled,
-              leading: widget.leading,
-              trailing: widget.trailing,
-              trailingWidget: widget.trailingWidget,
-              height: 17,
-              onChangeStart: () {
-                _setDragging(true);
-                widget.onChangeStart?.call();
-              },
-              onChanged: (value) {
-                if (!_dragging) _setDragging(true);
-                widget.onChanged(value);
-              },
-              onChangeEnd: (value) {
-                _setDragging(false);
-                widget.onChangeEnd(value);
-              },
-            ),
-          ],
+              const Spacer(),
+              MacSlider(
+                value: widget.value,
+                enabled: widget.enabled,
+                showKnob: !macFloating || _hovered || _dragging || touchInput.value,
+                leading: widget.leading,
+                trailing: widget.trailing,
+                trailingWidget: widget.trailingWidget,
+                height: 17,
+                onChangeStart: () {
+                  _setDragging(true);
+                  widget.onChangeStart?.call();
+                },
+                onChanged: (value) {
+                  if (!_dragging) _setDragging(true);
+                  widget.onChanged(value);
+                },
+                onChangeEnd: (value) {
+                  _setDragging(false);
+                  widget.onChangeEnd(value);
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );

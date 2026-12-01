@@ -160,9 +160,6 @@ class _KitSwitchState extends State<KitSwitch>
     final double trackRadius = variant == KitSwitchVariant.omarchy
         ? 0.0
         : style.pill(trackH);
-    final double knobRadius = variant == KitSwitchVariant.omarchy
-        ? 0.0
-        : style.pill(knobH);
     final travel = math.max(1.0, trackW - pad * 2 - knobW);
 
     final Color activeTrack = variant == KitSwitchVariant.omarchy
@@ -307,31 +304,98 @@ class _KitSwitchState extends State<KitSwitch>
                     padding: EdgeInsets.all(pad),
                     child: AnimatedBuilder(
                       animation: _springs,
-                      builder: (context, _) => Align(
-                        alignment: Alignment(_at.value, 0),
-                        child: Container(
-                          width:
-                              knobW +
-                              (variant == KitSwitchVariant.omarchy
-                                      ? 0
-                                      : _swell * 0.6) *
-                                  math.max(0, _held.value),
-                          height: knobH,
+                      builder: (context, _) {
+                        final double holdSwell = math.max(0, _held.value);
+                        final double glass = variant == KitSwitchVariant.capsule && !inked
+                            ? _held.value.clamp(0.0, 1.0)
+                            : 0.0;
+                        final double currentW =
+                            knobW +
+                            (variant == KitSwitchVariant.omarchy
+                                    ? 0
+                                    : _swell * 0.85) *
+                                holdSwell;
+                        final double currentH =
+                            knobH +
+                            (variant == KitSwitchVariant.capsule ? 2.4 : 0) *
+                                holdSwell;
+                        final currentRadius = variant == KitSwitchVariant.omarchy
+                            ? 0.0
+                            : style.pill(currentH);
+                        final Widget knob = Container(
+                          width: currentW,
+                          height: currentH,
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(knobRadius),
-                            color: knobColor,
+                            borderRadius: BorderRadius.circular(currentRadius),
+                            color: glass > 0
+                                ? Color.lerp(
+                                    knobColor,
+                                    const Color(0x1f000000),
+                                    glass,
+                                  )
+                                : knobColor,
+                            gradient: glass > 0.01
+                                ? LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: <Color>[
+                                      Color.fromRGBO(255, 255, 255, 0.50 * glass),
+                                      Color.fromRGBO(255, 255, 255, 0.06 * glass),
+                                      Color.fromRGBO(255, 255, 255, 0.28 * glass),
+                                    ],
+                                  )
+                                : null,
+                            border: glass > 0.01
+                                ? Border.all(
+                                    color: Color.fromRGBO(0, 0, 0, 0.28 * glass),
+                                    width: 0.85,
+                                  )
+                                : null,
                             boxShadow: castShadow
-                                ? style.cast(const <BoxShadow>[
+                                ? style.cast(<BoxShadow>[
                                     BoxShadow(
-                                      color: Color(0x33000000),
-                                      blurRadius: 4,
-                                      offset: Offset(0, 1),
+                                      color: Color.fromRGBO(
+                                        0,
+                                        0,
+                                        0,
+                                        0.20 + 0.08 * glass,
+                                      ),
+                                      blurRadius: 4 + 3 * glass,
+                                      offset: Offset(0, 1 + 0.8 * glass),
                                     ),
                                   ])
                                 : null,
                           ),
-                        ),
-                      ),
+                          foregroundDecoration: glass > 0.01
+                              ? BoxDecoration(
+                                  borderRadius: BorderRadius.circular(
+                                    math.max(0, currentRadius - 0.8),
+                                  ),
+                                  border: Border.all(
+                                    color: Color.fromRGBO(
+                                      255,
+                                      255,
+                                      255,
+                                      0.92 * glass,
+                                    ),
+                                    width: 1.0,
+                                  ),
+                                )
+                              : null,
+                        );
+                        return Align(
+                          alignment: Alignment(_at.value, 0),
+                          child: SizedBox(
+                            width: knobW,
+                            height: knobH,
+                            child: OverflowBox(
+                              maxWidth: knobW + 10,
+                              maxHeight: knobH + 10,
+                              child: knob,
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -357,11 +421,17 @@ class KitSlider extends StatefulWidget {
     this.height = 18,
     this.inList = false,
     this.enabled = true,
+    this.showKnob = true,
     super.key,
   });
 
   final double value;
   final bool enabled;
+
+  /// Whether the capsule knob is shown at rest. Floating Control Centre tiles
+  /// keep it hidden until the pointer enters the tile or drags it, matching
+  /// macOS Tahoe.
+  final bool showKnob;
   final ValueChanged<double> onChanged;
   final VoidCallback? onChangeStart;
   final ValueChanged<double>? onChangeEnd;
@@ -377,6 +447,8 @@ class KitSlider extends StatefulWidget {
 class _KitSliderState extends State<KitSlider>
     with SingleTickerProviderStateMixin {
   static const KitSpringTuning _follow = KitSpringTuning(420, 1);
+  static const KitSpringTuning _macGlassHold = KitSpringTuning(440, 0.76);
+  static const KitSpringTuning _knobRevealTuning = KitSpringTuning(460, 0.92);
   static const Duration _echoWait = Duration(milliseconds: 400);
   static const Duration _stepWait = Duration(milliseconds: 300);
 
@@ -385,7 +457,14 @@ class _KitSliderState extends State<KitSlider>
     _follow,
   );
   late final KitSpring _held = KitSpring(0, kitStyle.value.pressTuning);
-  late final KitSprings _springs = KitSprings(this, <KitSpring>[_shown, _held]);
+  late final KitSpring _knobReveal = KitSpring(
+    widget.showKnob ? 1 : 0,
+    _knobRevealTuning,
+  );
+  late final KitSprings _springs = KitSprings(
+    this,
+    <KitSpring>[_shown, _held, _knobReveal],
+  );
   final ValueNotifier<int> _poke = ValueNotifier<int>(0);
 
   double? _pending;
@@ -399,6 +478,15 @@ class _KitSliderState extends State<KitSlider>
 
   bool get _ring => _focused && keyboardInput.value;
   double get _knob => widget.height * 1.5;
+  bool get _wantKnob =>
+      widget.showKnob || _pending != null || _stepping != null || _focused;
+
+  void _syncKnobReveal() {
+    final next = _wantKnob ? 1.0 : 0.0;
+    if (_knobReveal.target == next) return;
+    _knobReveal.target = next;
+    _kick();
+  }
 
   void _inputChanged() {
     if (_focused && mounted) setState(() {});
@@ -449,6 +537,7 @@ class _KitSliderState extends State<KitSlider>
     }
     _pending = next;
     _put(next);
+    _syncKnobReveal();
     widget.onChanged(next);
   }
 
@@ -458,6 +547,7 @@ class _KitSliderState extends State<KitSlider>
     _pending = null;
     _expectEcho(value);
     _held.target = 0;
+    _syncKnobReveal();
     _kick();
     widget.onChangeEnd?.call(value);
   }
@@ -472,6 +562,7 @@ class _KitSliderState extends State<KitSlider>
       widget.onChangeStart?.call();
     }
     _stepping = next;
+    _syncKnobReveal();
     _followTo(next);
     widget.onChanged(next);
     _stepEnd?.cancel();
@@ -483,7 +574,10 @@ class _KitSliderState extends State<KitSlider>
     _stepEnd?.cancel();
     if (value == null) return;
     _stepping = null;
-    if (mounted) _expectEcho(value);
+    if (mounted) {
+      _syncKnobReveal();
+      _expectEcho(value);
+    }
     widget.onChangeEnd?.call(value);
   }
 
@@ -515,6 +609,9 @@ class _KitSliderState extends State<KitSlider>
   @override
   void didUpdateWidget(KitSlider old) {
     super.didUpdateWidget(old);
+    if (old.showKnob != widget.showKnob) {
+      _syncKnobReveal();
+    }
     if (_pending != null || _stepping != null) return;
     final echo = _echo;
     if (echo != null) {
@@ -546,6 +643,7 @@ class _KitSliderState extends State<KitSlider>
         repaint: Listenable.merge(<Listenable>[_springs, _poke]),
         shown: _shown,
         held: _held,
+        knobReveal: _knobReveal,
         knobHeight: widget.height,
         accent: style.accent(theme),
         ink: theme.colors.textPrimary,
@@ -612,7 +710,12 @@ class _KitSliderState extends State<KitSlider>
 
   @override
   Widget build(BuildContext context) {
-    _held.tune(KitStyle.of(context).pressTuning);
+    final style = KitStyle.of(context);
+    _held.tune(
+      style.archetype == KitShellArchetype.macos && !style.flat && !style.square
+          ? _macGlassHold
+          : style.pressTuning,
+    );
     final row = Row(
       children: <Widget>[
         ?widget.leadingWidget,
@@ -621,7 +724,10 @@ class _KitSliderState extends State<KitSlider>
             canRequestFocus: widget.enabled,
             onKeyEvent: _onKey,
             onFocusChange: (focused) {
-              if (focused != _focused) setState(() => _focused = focused);
+              if (focused != _focused) {
+                setState(() => _focused = focused);
+                _syncKnobReveal();
+              }
             },
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -658,6 +764,7 @@ class _KitSliderPainter extends CustomPainter {
     required Listenable repaint,
     required this.shown,
     required this.held,
+    required this.knobReveal,
     required this.knobHeight,
     required this.accent,
     required this.ink,
@@ -674,6 +781,7 @@ class _KitSliderPainter extends CustomPainter {
 
   final KitSpring shown;
   final KitSpring held;
+  final KitSpring knobReveal;
   final double knobHeight;
   final Color accent;
   final Color ink;
@@ -894,7 +1002,9 @@ class _KitSliderPainter extends CustomPainter {
     double glass,
   ) {
     final macCapsule = capsuleTrack && archetype == KitShellArchetype.macos;
-    final track = macCapsule ? (h * 0.34) : (capsuleTrack ? (h * 0.44) : (h / 3));
+    final track = macCapsule
+        ? (h * 0.28)
+        : (capsuleTrack ? (h * 0.44) : (h / 3));
     final knobRestW = macCapsule
         ? h * 1.24
         : (capsuleTrack ? h * 1.32 : h * 1.5);
@@ -924,7 +1034,7 @@ class _KitSliderPainter extends CustomPainter {
       RRect.fromLTRBR(0, cy - track / 2, centre, cy + track / 2, radius),
       Paint()..color = fill,
     );
-    if (capsuleTrack) {
+    if (capsuleTrack && !macCapsule) {
       canvas.drawRRect(
         trackRect.deflate(0.35),
         Paint()
@@ -936,10 +1046,35 @@ class _KitSliderPainter extends CustomPainter {
       );
     }
 
-    final knobHeightNow = knobRestH + (h / 4) * swell;
+    final double reveal = macCapsule
+        ? knobReveal.value.clamp(0.0, 1.0).toDouble()
+        : 1.0;
+    if (reveal <= 0.005) {
+      if (ring) {
+        _drawRing(
+          canvas,
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(
+              center: Offset(centre, cy),
+              width: knobRestW,
+              height: knobRestH,
+            ),
+            Radius.circular(square ? 0 : knobRestH / 2),
+          ),
+        );
+      }
+      return;
+    }
+
+    final double rScale = 0.68 + 0.32 * reveal;
+    final double holdExpand = math.max(0.0, swell);
+    final double knobHeightNow =
+        knobRestH * (1.0 + 0.52 * holdExpand) * rScale;
+    final double knobWidthNow =
+        knobRestW * (1.0 + 0.42 * holdExpand) * rScale;
     final box = Rect.fromCenter(
       center: Offset(centre, cy),
-      width: knobRestW + (h / 3) * swell,
+      width: knobWidthNow,
       height: knobHeightNow,
     );
     final knob = RRect.fromRectAndRadius(
@@ -948,7 +1083,11 @@ class _KitSliderPainter extends CustomPainter {
     );
 
     if (flat) {
-      canvas.drawRRect(knob, Paint()..color = Color.lerp(ink, accent, glass)!);
+      canvas.drawRRect(
+        knob,
+        Paint()
+          ..color = Color.lerp(ink, accent, glass)!.withValues(alpha: reveal),
+      );
       if (ring) _drawRing(canvas, knob);
       return;
     }
@@ -963,10 +1102,15 @@ class _KitSliderPainter extends CustomPainter {
         ),
       )
       ..drawRRect(
-        knob.shift(const Offset(0, 1)),
+        knob.shift(Offset(0, 1 + 0.8 * glass)),
         Paint()
-          ..color = _black.withValues(alpha: (0.26 - 0.08 * glass) * shade)
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 2.5 + 2.5 * glass),
+          ..color = _black.withValues(
+            alpha: (0.22 - 0.06 * glass) * shade * reveal,
+          )
+          ..maskFilter = MaskFilter.blur(
+            BlurStyle.normal,
+            2.2 + 2.6 * glass,
+          ),
       )
       ..restore();
 
@@ -974,7 +1118,9 @@ class _KitSliderPainter extends CustomPainter {
       ..save()
       ..clipRRect(knob);
     if (glass > 0) {
-      final thick = track * (1 + 1.5 * glass);
+      // Keep the track razor-clean through the transparent glass lens so it
+      // reads like an optical water drop rather than blurring out the bar.
+      final thick = track * (1.0 + 0.12 * glass);
       canvas
         ..drawRect(
           Rect.fromLTRB(centre, cy - thick / 2, box.right, cy + thick / 2),
@@ -987,38 +1133,71 @@ class _KitSliderPainter extends CustomPainter {
     }
     canvas.drawRect(
       box,
-      Paint()..color = _white.withValues(alpha: 1 - 0.84 * glass),
+      Paint()..color = _white.withValues(alpha: (1.0 - 0.88 * glass) * reveal),
     );
     if (glass > 0) {
-      canvas.drawRect(
-        Rect.fromLTRB(box.left, box.top, box.right, cy),
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: <Color>[
-              _white.withValues(alpha: 0.34 * glass),
-              _white.withValues(alpha: 0),
-            ],
-          ).createShader(box),
-      );
+      canvas
+        ..drawRect(
+          box,
+          Paint()..color = _black.withValues(alpha: 0.05 * glass * reveal),
+        )
+        ..drawRect(
+          Rect.fromLTRB(box.left, box.top, box.right, cy),
+          Paint()
+            ..shader = LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: <Color>[
+                _white.withValues(alpha: 0.52 * glass * reveal),
+                _white.withValues(alpha: 0),
+              ],
+            ).createShader(box),
+        )
+        ..drawRect(
+          Rect.fromLTRB(box.left, cy, box.right, box.bottom),
+          Paint()
+            ..shader = LinearGradient(
+              begin: Alignment.bottomCenter,
+              end: Alignment.topCenter,
+              colors: <Color>[
+                _white.withValues(alpha: 0.26 * glass * reveal),
+                _white.withValues(alpha: 0),
+              ],
+            ).createShader(box),
+        );
     }
     canvas.restore();
 
     if (glass > 0) {
+      canvas
+        ..drawRRect(
+          knob,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.85
+            ..color = _black.withValues(alpha: 0.30 * glass * reveal),
+        )
+        ..drawRRect(
+          knob.deflate(0.7),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.15
+            ..shader = LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: <Color>[
+                _white.withValues(alpha: 0.94 * glass * reveal),
+                _white.withValues(alpha: 0.45 * glass * reveal),
+              ],
+            ).createShader(box),
+        );
+    } else if (!dark) {
       canvas.drawRRect(
-        knob.deflate(0.6),
+        knob,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2
-          ..shader = LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: <Color>[
-              _white.withValues(alpha: 0.95 * glass),
-              _white.withValues(alpha: 0.4 * glass),
-            ],
-          ).createShader(box),
+          ..strokeWidth = 0.5
+          ..color = _black.withValues(alpha: 0.08 * reveal),
       );
     }
     if (ring) _drawRing(canvas, knob);
@@ -1034,6 +1213,7 @@ class _KitSliderPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_KitSliderPainter old) =>
+      old.knobReveal != knobReveal ||
       old.knobHeight != knobHeight ||
       old.accent != accent ||
       old.ink != ink ||

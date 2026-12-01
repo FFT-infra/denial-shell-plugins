@@ -9,36 +9,45 @@ bool _near(double a, double b, [double eps = 1e-9]) => (a - b).abs() < eps;
 
 void main() {
   // Floating morph phase boundaries:
-  // - home dissolves 0.0 -> 0.24
-  // - detailShell blooms 0.0 -> 0.18 (takes over seamlessly before home clears)
-  // - detail foreground enters 0.14 -> 0.68
+  // - home dissolves 0.0 -> 0.50
+  // - detailShell blooms 0.08 -> 0.24 (clears once frame returns onto tile)
+  // - detail foreground enters 0.10 -> 0.48
   _expect(
     kitFloatingHomeOpacity(0.0) == 1.0 &&
         kitFloatingDetailShellOpacity(0.0) == 0.0 &&
-        kitFloatingDetailOpacity(0.0) == 0.0,
+        kitFloatingDetailOpacity(0.0) == 0.0 &&
+        _near(kitFloatingDetailShellBlurScale(0.0), 0.06),
     'at rest (0.0), only home is visible',
   );
 
   _expect(
-    _near(kitFloatingHomeOpacity(0.12), 0.5) &&
-        kitFloatingDetailShellOpacity(0.12) > 0.6 &&
-        kitFloatingDetailOpacity(0.12) == 0.0,
-    'during tile-to-shell handover (0.12), shell takes over before detail text enters',
+    kitFloatingHomeOpacity(0.07) > 0.8 &&
+        kitFloatingDetailShellOpacity(0.07) == 0.0 &&
+        kitFloatingDetailOpacity(0.07) == 0.0,
+    'during final settle tail (<0.08), shell has cleared so home stays crisp',
   );
 
   _expect(
-    kitFloatingHomeOpacity(0.24) == 0.0 &&
+    _near(kitFloatingHomeOpacity(0.24), 0.52) &&
         kitFloatingDetailShellOpacity(0.24) == 1.0 &&
-        kitFloatingDetailOpacity(0.24) > 0.15 &&
-        kitFloatingDetailOpacity(0.24) < 0.25,
-    'at 0.24, home is cleared, shell is full, and detail text starts fading in',
+        kitFloatingDetailOpacity(0.24) > 0.35 &&
+        kitFloatingDetailShellBlurScale(0.24) > 0.50,
+    'at 0.24, shell is full while home dissolves smoothly underneath',
   );
 
   _expect(
-    kitFloatingHomeOpacity(0.68) == 0.0 &&
-        kitFloatingDetailShellOpacity(0.68) == 1.0 &&
-        kitFloatingDetailOpacity(0.68) == 1.0,
-    'at 0.68, detail foreground reaches full opacity',
+    kitFloatingHomeOpacity(0.48) > 0.0 &&
+        kitFloatingDetailShellOpacity(0.48) == 1.0 &&
+        kitFloatingDetailOpacity(0.48) == 1.0 &&
+        kitFloatingDetailShellBlurScale(0.48) == 1.0,
+    'at 0.48, detail foreground and backdrop blur reach full strength',
+  );
+
+  _expect(
+    kitFloatingHomeOpacity(0.50) == 0.0 &&
+        kitFloatingDetailShellOpacity(0.50) == 1.0 &&
+        kitFloatingDetailOpacity(0.50) == 1.0,
+    'at 0.50, home grid has finished fading away behind detail card',
   );
 
   // Overshoot (e.g. 1.02) and settled (1.0) keep all opacities clamped in 0..1.
@@ -51,20 +60,20 @@ void main() {
     );
   }
 
-  // Liquid Control Centre detail spring (380, 0.82) gives subtle breath (~1.1%)
-  // and settles cleanly without ringing.
-  final liquid = SpringMotion(0, stiffness: 380, dampingRatio: 0.82, target: 1);
+  // Snappy macOS-matched Liquid Control Centre detail spring (640, 0.90):
+  // reaches target cleanly around ~200ms with < 0.5% overshoot and zero ring.
+  final liquid = SpringMotion(0, stiffness: 640, dampingRatio: 0.90, target: 1);
   var peak = 0.0;
-  for (var i = 0; i < 180; i++) {
+  for (var i = 0; i < 60; i++) {
     liquid.step(1 / 120);
     if (liquid.value > peak) peak = liquid.value;
   }
   _expect(
-    peak > 1.005 && peak < 1.02,
-    'liquid morph spring breathes ~1.1% without heavy overshoot (peak=$peak)',
+    peak > 1.0 && peak < 1.005,
+    'liquid morph spring settles smoothly with < 0.5% overshoot (peak=$peak)',
   );
   _expect(
-    (liquid.value - 1.0).abs() < 0.001,
-    'liquid morph spring settles within 1.5s',
+    (liquid.value - 1.0).abs() < 0.002,
+    'liquid morph spring reaches settled state within 0.5s',
   );
 }

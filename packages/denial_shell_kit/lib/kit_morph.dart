@@ -131,6 +131,9 @@ class KitMorph extends MultiChildRenderObjectWidget {
   static double floatingDetailShellOpacity(double progress) =>
       kitFloatingDetailShellOpacity(progress);
 
+  static double floatingDetailShellBlurScale(double progress) =>
+      kitFloatingDetailShellBlurScale(progress);
+
   static double floatingDetailOpacity(double progress) =>
       kitFloatingDetailOpacity(progress);
 
@@ -321,10 +324,9 @@ class _RenderKitMorph extends RenderBox
         _anchorDetailToTile &&
         detail.size.height < home.size.height;
     _fixedHeight = compactFloating;
-    final double targetTop = (compactFloating && _from != null)
-        ? (_from!.top - 4.0).clamp(0.0, home.size.height - detail.size.height)
-        : 0.0;
-    _targetRect = Offset(0, targetTop) & detail.size;
+    // Match macOS Control Centre detail sheets (Wi-Fi, Bluetooth, Display,
+    // Sound): every detail card morphs out of its tapped tile up to y = 0.
+    _targetRect = Offset.zero & detail.size;
     final targetHeight = compactFloating ? home.size.height : detail.size.height;
     final height = lerpDouble(home.size.height, targetHeight, t)!;
     size = constraints.constrain(Size(width, height < 0 ? 0 : height));
@@ -357,7 +359,7 @@ class _RenderKitMorph extends RenderBox
     double tc,
   ) {
     if (KitMorph.floatingHomeOpacity(t) <= 0.002) return;
-    final homeScale = lerpDouble(1.0, 0.96, tc)!;
+    final homeScale = lerpDouble(1.0, 0.985, tc)!;
     if ((1.0 - homeScale).abs() < 0.0005) {
       context.paintChild(home, offset);
       return;
@@ -413,16 +415,16 @@ class _RenderKitMorph extends RenderBox
       final tc = Curves.easeOutCubic.transform(t.clamp(0.0, 1.0));
       final shell = _detailShell;
       if (shell != null) {
-        // Paint the morphing glass shell before the receding home tiles so its
-        // BackdropFilter blurs only the desktop wallpaper, never smearing the
-        // tapped capsule's icon/label during the close settle tail.
+        // Paint fading home grid behind the morphing detail card so Bluetooth /
+        // Display / Sound float cleanly in front as they glide up to y = 0; the
+        // shell drops to 0 by progress <= 0.05 so it never smears the returning tile.
+        _paintFloatingHome(context, offset, home, t, tc);
         if (KitMorph.floatingDetailShellOpacity(t) > 0.002) {
           context.paintChild(
             shell,
             offset + (shell.parentData! as _MorphParentData).offset,
           );
         }
-        _paintFloatingHome(context, offset, home, t, tc);
         final arriving = KitMorph.floatingDetailOpacity(t);
         if (arriving <= 0.002) return;
         final frame = _computeMorphFrame(_from, _targetRect, t);
@@ -435,7 +437,7 @@ class _RenderKitMorph extends RenderBox
           frame,
           Radius.circular(radius),
         );
-        final contentScale = lerpDouble(0.92, 1.0, tc)!;
+        final contentScale = lerpDouble(0.96, 1.0, tc)!;
         context.pushClipRRect(
           needsCompositing,
           offset,

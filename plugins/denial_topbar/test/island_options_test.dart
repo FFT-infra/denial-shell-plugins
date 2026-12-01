@@ -46,7 +46,7 @@ void main() {
     for (final mode in KitBarMode.values) {
       for (final top in <bool>[true, false]) {
         walked++;
-        final at = 'bits $bits, $mode, top $top';
+        String at() => 'bits $bits, $mode, top $top';
         final options = IslandOptions(stored, mode: mode, top: top);
         final live = <IslandOption>[
           IslandOption.media,
@@ -60,34 +60,34 @@ void main() {
             mode != KitBarMode.hidden &&
             top &&
             (mode == KitBarMode.islandOnly || stored.showsIsland);
-        _expect(options.present == expected, 'presence, $at');
+        _expect(options.present == expected, () => 'presence, ${at()}');
         _expect(
           options.inForce(IslandOption.shown) == options.present,
-          'the island is in force exactly when it is drawn, $at',
+          () => 'the island is in force exactly when it is drawn, ${at()}',
         );
         _expect(
           options.workspacesLost ==
               (stored.workspacesInIsland && !options.present),
-          'a switcher with no island to ride in is reported, $at',
+          () => 'a switcher with no island to ride in is reported, ${at()}',
         );
 
         for (final option in IslandOption.values) {
           final state = options[option];
           _expect(
             state.enabled == (state.why == null),
-            'a greyed option says why, and only a greyed one, $option, $at',
+            () => 'a greyed option says why, and only a greyed one, $option, ${at()}',
           );
           if (!options.present && option != IslandOption.shown) {
-            _expect(!state.enabled, 'no island, nothing to set, $option, $at');
-            _expect(!options.inForce(option), 'nor in force, $option, $at');
+            _expect(!state.enabled, () => 'no island, nothing to set, $option, ${at()}');
+            _expect(!options.inForce(option), () => 'nor in force, $option, ${at()}');
           }
           if (options.inForce(option)) {
-            _expect(state.on, 'in force shows as on, $option, $at');
+            _expect(state.on, () => 'in force shows as on, $option, ${at()}');
           }
           if (state.enabled) {
             _expect(
               state.on == options.inForce(option),
-              'a switch that can be set shows what is in force, $option, $at',
+              () => 'a switch that can be set shows what is in force, $option, ${at()}',
             );
           }
         }
@@ -95,25 +95,25 @@ void main() {
         // The island's own switch.
         final shown = options[IslandOption.shown];
         if (mode == KitBarMode.islandOnly && top) {
-          _expect(options.present, 'island only always has one, $at');
+          _expect(options.present, () => 'island only always has one, ${at()}');
           _expect(
             shown.on && !shown.enabled && shown.why == IslandWhy.islandOnly,
-            'and its switch is locked on, $at',
+            () => 'and its switch is locked on, ${at()}',
           );
         }
         if (mode == KitBarMode.hidden) {
-          _expect(shown.why == IslandWhy.barHidden, 'hidden bar, $at');
+          _expect(shown.why == IslandWhy.barHidden, () => 'hidden bar, ${at()}');
         } else if (!top) {
-          _expect(shown.why == IslandWhy.barNotOnTop, 'side bar, $at');
+          _expect(shown.why == IslandWhy.barNotOnTop, () => 'side bar, ${at()}');
         } else if (mode == KitBarMode.shown) {
-          _expect(shown.enabled, 'an ordinary bar can switch it, $at');
+          _expect(shown.enabled, () => 'an ordinary bar can switch it, ${at()}');
         }
 
         // One answer to a resting pointer.
         _expect(
           !(options.inForce(IslandOption.hoverPeek) &&
               options.inForce(IslandOption.hoverFade)),
-          'previewing and fading never both, $at',
+          () => 'previewing and fading never both, ${at()}',
         );
 
         // Dependants follow what they depend on.
@@ -121,29 +121,29 @@ void main() {
           _expect(
             options[IslandOption.fadeDelay].enabled ==
                 options.inForce(IslandOption.hoverFade),
-            'the fade delay follows fading, $at',
+            () => 'the fade delay follows fading, ${at()}',
           );
           _expect(
             options[IslandOption.noticeHold].enabled ==
                 options.inForce(IslandOption.notifications),
-            'the notification hold follows notifications, $at',
+            () => 'the notification hold follows notifications, ${at()}',
           );
           _expect(
             options[IslandOption.split].enabled == (live >= 2),
-            'a second bubble needs two live activities, $at',
+            () => 'a second bubble needs two live activities, ${at()}',
           );
           _expect(
             options[IslandOption.swipe].enabled ==
                 (live >= 2 ||
                     (live == 1 && options.inForce(IslandOption.home))),
-            'swiping needs two pages, $at',
+            () => 'swiping needs two pages, ${at()}',
           );
           if (options.inForce(IslandOption.hoverPeek)) {
             _expect(
               live > 0 ||
                   options.inForce(IslandOption.notifications) ||
                   options.inForce(IslandOption.charging),
-              'a preview needs a panel, $at',
+              () => 'a preview needs a panel, ${at()}',
             );
           }
         }
@@ -151,14 +151,14 @@ void main() {
         // What the bar builds from needs no second pass.
         final effective = options.effective;
         final again = IslandOptions(effective, mode: mode, top: top);
-        _expect(again.present == options.present, 'same island, $at');
+        _expect(again.present == options.present, () => 'same island, ${at()}');
         _expect(
-          _json(again.effective) == _json(effective),
-          'effective settings are settled, $at',
+          _sameIslandSettings(again.effective, effective),
+          () => 'effective settings are settled, ${at()}',
         );
         _expect(
           !(effective.islandHoverPeek && effective.islandHoverFade),
-          'the island is never told to do both, $at',
+          () => 'the island is never told to do both, ${at()}',
         );
         if (!options.present) {
           _expect(
@@ -167,7 +167,7 @@ void main() {
                 !effective.islandHome &&
                 !effective.islandSplit &&
                 !effective.islandSwipe,
-            'no island, nothing asked of it, $at',
+            () => 'no island, nothing asked of it, ${at()}',
           );
         }
 
@@ -178,8 +178,8 @@ void main() {
             final next = options.set(option, value);
             if (!options[option].enabled) {
               _expect(
-                _json(next) == _json(stored),
-                'a greyed switch changes nothing, $option, $at',
+                _sameIslandSettings(next, stored),
+                () => 'a greyed switch changes nothing, $option, ${at()}',
               );
               continue;
             }
@@ -187,14 +187,14 @@ void main() {
                 option == IslandOption.hoverFade) {
               _expect(
                 !(value && next.islandHoverPeek && next.islandHoverFade),
-                'turning one on turns the other off, $option, $at',
+                () => 'turning one on turns the other off, $option, ${at()}',
               );
             }
             final after = IslandOptions(next, mode: mode, top: top);
             if (option != IslandOption.shown) {
               _expect(
                 after._showsStored(option) == value,
-                'the switch takes, $option, $at',
+                () => 'the switch takes, $option, ${at()}',
               );
             }
           }
@@ -202,7 +202,7 @@ void main() {
       }
     }
   }
-  _expect(walked == (1 << switches.length) * 6, 'every combination walked');
+  _expect(walked == (1 << switches.length) * 6, () => 'every combination walked');
 
   // Switching the island off greys what depends on it, with the reason.
   final off = IslandOptions(
@@ -210,20 +210,20 @@ void main() {
     mode: KitBarMode.shown,
     top: true,
   );
-  _expect(!off.present, 'switched off');
-  _expect(off[IslandOption.shown].enabled, 'and can be switched back');
+  _expect(!off.present, () => 'switched off');
+  _expect(off[IslandOption.shown].enabled, () => 'and can be switched back');
   _expect(
     off[IslandOption.media].why == IslandWhy.islandOff &&
         off[IslandOption.cursorAbsorb].why == IslandWhy.islandOff &&
         off[IslandOption.swipe].why == IslandWhy.islandOff,
-    'its options say the island is off',
+    () => 'its options say the island is off',
   );
   final back = IslandOptions(
     off.set(IslandOption.shown, true),
     mode: KitBarMode.shown,
     top: true,
   );
-  _expect(back.present, 'the switch brings it back');
+  _expect(back.present, () => 'the switch brings it back');
 
   // Cursor absorption defaults on, is disabled when hoverFade is enabled,
   // and follows the active island state.
@@ -232,7 +232,7 @@ void main() {
         back[IslandOption.cursorAbsorb].on &&
         back.inForce(IslandOption.cursorAbsorb) &&
         back.effective.islandCursorAbsorb,
-    'cursorAbsorb is active by default when island is shown',
+    () => 'cursorAbsorb is active by default when island is shown',
   );
   final fadeOn = IslandOptions(
     back.set(IslandOption.hoverFade, true),
@@ -244,7 +244,7 @@ void main() {
         fadeOn[IslandOption.cursorAbsorb].why == IslandWhy.fadesOnHover &&
         !fadeOn.inForce(IslandOption.cursorAbsorb) &&
         !fadeOn.effective.islandCursorAbsorb,
-    'cursorAbsorb is disabled when hoverFade is enabled',
+    () => 'cursorAbsorb is disabled when hoverFade is enabled',
   );
   final absorbOff = IslandOptions(
     back.set(IslandOption.cursorAbsorb, false),
@@ -255,11 +255,11 @@ void main() {
     !absorbOff.settings.islandCursorAbsorb &&
         !absorbOff.inForce(IslandOption.cursorAbsorb) &&
         !absorbOff.effective.islandCursorAbsorb,
-    'cursorAbsorb toggles off cleanly',
+    () => 'cursorAbsorb toggles off cleanly',
   );
   _expect(
     !off.inForce(IslandOption.cursorAbsorb) && !off.effective.islandCursorAbsorb,
-    'cursorAbsorb is off in effective settings when island is hidden',
+    () => 'cursorAbsorb is off in effective settings when island is hidden',
   );
 
   // Exhaustive cursorAbsorb × hoverFade × shown × mode × top matrix.
@@ -278,16 +278,16 @@ void main() {
             final wantInForce = opts.present && !fade && absorb;
             _expect(
               opts.inForce(IslandOption.cursorAbsorb) == wantInForce,
-              'cursorAbsorb inForce (shown=$shown fade=$fade absorb=$absorb mode=$mode top=$top)',
+              () => 'cursorAbsorb inForce (shown=$shown fade=$fade absorb=$absorb mode=$mode top=$top)',
             );
             _expect(
               opts.effective.islandCursorAbsorb == wantInForce,
-              'cursorAbsorb effective mirrors inForce',
+              () => 'cursorAbsorb effective mirrors inForce',
             );
             if (opts.present && fade) {
               _expect(
                 !state.enabled && state.why == IslandWhy.fadesOnHover,
-                'hoverFade disables cursorAbsorb with fadesOnHover reason',
+                () => 'hoverFade disables cursorAbsorb with fadesOnHover reason',
               );
             }
           }
@@ -320,15 +320,28 @@ extension on IslandOptions {
   };
 }
 
-String _json(BarSettings settings) {
-  final json = <String, dynamic>{};
-  settings.writeJson(json);
-  return json.toString();
-}
+bool _sameIslandSettings(BarSettings a, BarSettings b) =>
+    identical(a, b) ||
+    (a.showsIsland == b.showsIsland &&
+        a.islandHoverPeek == b.islandHoverPeek &&
+        a.islandHoverFade == b.islandHoverFade &&
+        a.islandCursorAbsorb == b.islandCursorAbsorb &&
+        a.islandHome == b.islandHome &&
+        a.islandSplit == b.islandSplit &&
+        a.islandSwipe == b.islandSwipe &&
+        a.activityMedia == b.activityMedia &&
+        a.activityNotifications == b.activityNotifications &&
+        a.activityCharging == b.activityCharging &&
+        a.activityHud == b.activityHud &&
+        a.activityRecording == b.activityRecording &&
+        a.activityTimer == b.activityTimer &&
+        a.activityProgress == b.activityProgress &&
+        a.activityStatus == b.activityStatus &&
+        a.workspacesInIsland == b.workspacesInIsland);
 
-void _expect(bool condition, String message) {
+void _expect(bool condition, String Function() message) {
   if (!condition) {
-    stderr.writeln('FAIL: $message');
+    stderr.writeln('FAIL: ${message()}');
     exit(1);
   }
 }
