@@ -150,3 +150,81 @@ class _WifiPainter extends CustomPainter {
   bool shouldRepaint(_WifiPainter old) =>
       old.color != color || old.strength != strength || old.weight != weight;
 }
+
+/// The interlocking chain-link mark macOS draws for Personal Hotspot rows.
+class PersonalHotspotGlyph extends StatelessWidget {
+  const PersonalHotspotGlyph({
+    required this.size,
+    required this.color,
+    super.key,
+  });
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final weight = KitStyle.of(context).look.iconWeight;
+    return KitCachedVector(
+      cacheKey: ('hotspot_glyph', color.toARGB32(), (weight * 100).round()),
+      width: size * 18 / 14,
+      height: size,
+      painter: _PersonalHotspotPainter(color, weight),
+    );
+  }
+}
+
+class _PersonalHotspotPainter extends CustomPainter {
+  const _PersonalHotspotPainter(this.color, this.weight);
+
+  final Color color;
+  final double weight;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final unit = size.height / 14;
+    canvas.scale(unit);
+
+    final strokeWidth = 1.45 * weight;
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
+    final clearHole = Paint()..blendMode = BlendMode.clear;
+    final gapRadius = strokeWidth * 1.15;
+
+    final leftLink = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(1.2, 4.4, 9.2, 5.4),
+      const Radius.circular(2.7),
+    );
+    final rightLink = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(7.6, 4.4, 9.2, 5.4),
+      const Radius.circular(2.7),
+    );
+
+    canvas.saveLayer(const Rect.fromLTWH(0, 0, 18, 14), Paint());
+    canvas.translate(9, 7);
+    canvas.rotate(-0.35);
+    canvas.translate(-9, -7);
+
+    // Interlocking weave: right link crosses over at bottom (9.0, 9.47),
+    // left link crosses over at top (9.0, 4.73).
+    canvas.drawRRect(leftLink, stroke);
+    canvas.drawCircle(const Offset(9.0, 9.47), gapRadius, clearHole);
+    canvas.drawRRect(rightLink, stroke);
+    canvas.drawCircle(const Offset(9.0, 4.73), gapRadius, clearHole);
+    canvas.drawArc(
+      Rect.fromCircle(center: const Offset(7.7, 7.1), radius: 2.7),
+      -math.pi * 0.45,
+      math.pi * 0.35,
+      false,
+      stroke,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_PersonalHotspotPainter old) =>
+      old.color != color || old.weight != weight;
+}

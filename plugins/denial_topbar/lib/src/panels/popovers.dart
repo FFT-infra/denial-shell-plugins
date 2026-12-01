@@ -27,6 +27,7 @@ import '../bar_type.dart';
 import '../l10n.dart';
 import '../night_light.dart';
 import '../signal.dart';
+import '../wifi_hotspot_probe.dart';
 import 'caffeine_popover.dart';
 import 'dialogs.dart';
 import 'extra_popovers.dart';
@@ -123,10 +124,32 @@ class WifiPopover extends ConsumerStatefulWidget {
 class _WifiPopoverState extends ConsumerState<WifiPopover> {
   bool _others = false;
   Timer? _scanDelay;
+  bool _wasScanning = false;
+  String? _lastConnectedSsid;
+
+  static String? _connectedSsidOf(dynamic snapshot) {
+    for (final WifiNetwork network in snapshot.networks as List<WifiNetwork>) {
+      if (network.connected && network.ssid.isNotEmpty) return network.ssid;
+    }
+    return null;
+  }
+
+  void _onHotspotChanged() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void initState() {
     super.initState();
+    wifiHotspotStore.addListener(_onHotspotChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final connected = _connectedSsidOf(
+        ref.read(networkConnectivityProvider).snapshot,
+      );
+      _lastConnectedSsid = connected;
+      unawaited(wifiHotspotStore.refresh(connectedSsid: connected));
+    });
     // Wait until the popover open spring/fade settles before triggering a
     // NetworkManager scan so the panel never hitches mid-entry.
     _scanDelay = Timer(const Duration(milliseconds: 260), () {
@@ -137,6 +160,7 @@ class _WifiPopoverState extends ConsumerState<WifiPopover> {
 
   @override
   void dispose() {
+    wifiHotspotStore.removeListener(_onHotspotChanged);
     _scanDelay?.cancel();
     super.dispose();
   }
@@ -148,18 +172,43 @@ class _WifiPopoverState extends ConsumerState<WifiPopover> {
     final controller = ref.read(networkConnectivityProvider.notifier);
     final showDetails =
         ref.watch(barSettingsProvider).value?.popoverNetworkDetails ?? false;
+    final connectedSsid = _connectedSsidOf(state.snapshot);
+    final scanCompleted = _wasScanning && !state.scanning;
+    final connectionChanged = connectedSsid != _lastConnectedSsid;
+    _wasScanning = state.scanning;
+    _lastConnectedSsid = connectedSsid;
+    if (scanCompleted || connectionChanged) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        unawaited(wifiHotspotStore.refresh(connectedSsid: connectedSsid));
+      });
+    }
     final on = state.snapshot.wirelessEnabled;
     final networks = state.snapshot.networks
         .where((network) => network.ssid.isNotEmpty)
         .toList();
     bool isKnown(WifiNetwork network) =>
         network.connected || (network.saved && network.available);
-    final known = networks.where(isKnown).toList();
+    bool isHotspot(WifiNetwork network) =>
+        (network.connected || network.available) &&
+        wifiHotspotStore.isHotspot(network.ssid);
+    final hotspots = networks.where(isHotspot).toList()
+      ..sort((a, b) {
+        if (a.connected != b.connected) return a.connected ? -1 : 1;
+        if (a.saved != b.saved) return a.saved ? -1 : 1;
+        return b.strength.compareTo(a.strength);
+      });
+    final known = networks
+        .where((network) => isKnown(network) && !isHotspot(network))
+        .toList();
     final others = networks
-        .where((network) => !isKnown(network) && network.available)
+        .where(
+          (network) =>
+              !isKnown(network) && !isHotspot(network) && network.available,
+        )
         .toList();
 
-    Widget row(WifiNetwork network) {
+    Widget row(WifiNetwork network, {bool hotspot = false}) {
       final busy = state.busyNetworks.contains(network.identity);
       final band = network.frequency >= 5925
           ? '6 GHz'
@@ -178,11 +227,13 @@ class _WifiPopoverState extends ConsumerState<WifiPopover> {
           icon: BarIcons.wifi,
           on: network.connected,
           size: 30,
-          glyphBuilder: (color) => WifiGlyph(
-            size: 13,
-            color: color,
-            strength: wifiSignalArcs(network.strength),
-          ),
+          glyphBuilder: (color) => hotspot
+              ? PersonalHotspotGlyph(size: 13, color: color)
+              : WifiGlyph(
+                  size: 13,
+                  color: color,
+                  strength: wifiSignalArcs(network.strength),
+                ),
         ),
         title: network.ssid,
         detail: busy
@@ -208,10 +259,8 @@ class _WifiPopoverState extends ConsumerState<WifiPopover> {
                 }
               },
       );
-      // A saved network opens the profile dialog on a hold (touch) or a
-      // right-click (pointer), because that dialog is where its password can
-      // be changed and where Forget lives; a plain tap still joins.
-      if (!network.saved) return row;
+      // Long-press (touch) or right-click (pointer) opens the network profile
+      // sheet for Forget / password edits and Personal Hotspot toggling.
       return GestureDetector(
         onLongPress: busy ? null : () => widget.onJoin(network),
         onSecondaryTap: busy ? null : () => widget.onJoin(network),
@@ -219,94 +268,103 @@ class _WifiPopoverState extends ConsumerState<WifiPopover> {
       );
     }
 
+    // Keep a fixed 22x22 trailing slot on the first visible section so toggling
+    // `scanning` never changes the section height or jolts AnimatedSize.
+    final Widget spinnerSlot = SizedBox(
+      width: 22,
+      height: 22,
+      child: state.scanning
+          ? const Center(
+              child: SizedBox(width: 12, height: 12, child: _Spinner()),
+            )
+          : null,
+    );
+
     return SingleChildScrollView(
       child: _Popover(
         children: <Widget>[
           MacHeader(
-          title: 'Wi-Fi',
-          onBack: widget.onBack,
-          trailing: MacSwitch(
-            value: on,
-            busy: state.radioChanging,
-            onChanged: controller.setWirelessEnabled,
+            title: 'Wi-Fi',
+            onBack: widget.onBack,
+            trailing: MacSwitch(
+              value: on,
+              busy: state.radioChanging,
+              onChanged: controller.setWirelessEnabled,
+            ),
           ),
-        ),
-        Reveal(
-          open: on,
-          child: AnimatedSize(
-            duration: KitMotion.duration(context, KitMotion.reveal),
-            curve: KitMotion.outCubic,
-            alignment: Alignment.topCenter,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                const MacDivider(),
-                MacSection(
-                  context.tr(known.isEmpty ? 'Networks' : 'Known Networks'),
-                  // Keep a fixed 22x22 trailing slot so toggling `scanning`
-                  // never changes the section height or jolts AnimatedSize.
-                  trailing: SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: state.scanning
-                        ? const Center(
-                            child: SizedBox(
-                              width: 12,
-                              height: 12,
-                              child: _Spinner(),
+          Reveal(
+            open: on,
+            child: AnimatedSize(
+              duration: KitMotion.duration(context, KitMotion.reveal),
+              curve: KitMotion.outCubic,
+              alignment: Alignment.topCenter,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  const MacDivider(),
+                  if (hotspots.isNotEmpty) ...<Widget>[
+                    MacSection(
+                      context.tr('Personal Hotspot'),
+                      trailing: spinnerSlot,
+                    ),
+                    for (final network in hotspots) row(network, hotspot: true),
+                    const MacDivider(),
+                  ],
+                  MacSection(
+                    context.tr(known.isEmpty ? 'Networks' : 'Known Networks'),
+                    trailing: hotspots.isEmpty ? spinnerSlot : null,
+                  ),
+                  if (known.isNotEmpty) ...<Widget>[
+                    for (final network in known) row(network),
+                    const MacDivider(),
+                  ],
+                  MacRow(
+                    title: context.tr('Other Networks'),
+                    height: 32,
+                    onTap: () => setState(() => _others = !_others),
+                    trailing: AnimatedRotation(
+                      duration: KitMotion.duration(
+                        context,
+                        KitMotion.enterLarge,
+                      ),
+                      curve: KitMotion.outCubic,
+                      turns: _others ? 0.25 : 0,
+                      child: BarGlyph(
+                        BarIcons.chevronRight,
+                        size: 12,
+                        color: theme.colors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  Reveal(
+                    open: _others,
+                    child: others.isEmpty
+                        ? _Note(
+                            context.tr(
+                              state.scanning
+                                  ? 'Looking for networks…'
+                                  : 'No other networks',
                             ),
                           )
-                        : null,
+                        : _Scroll(
+                            maxHeight: 228,
+                            children: <Widget>[
+                              for (final network in others) row(network),
+                            ],
+                          ),
                   ),
-                ),
-                if (known.isNotEmpty) ...<Widget>[
-                  for (final network in known) row(network),
-                  const MacDivider(),
                 ],
-                MacRow(
-                  title: context.tr('Other Networks'),
-                height: 32,
-                onTap: () => setState(() => _others = !_others),
-                trailing: AnimatedRotation(
-                  duration: KitMotion.duration(context, KitMotion.enterLarge),
-                  curve: KitMotion.outCubic,
-                  turns: _others ? 0.25 : 0,
-                  child: BarGlyph(
-                    BarIcons.chevronRight,
-                    size: 12,
-                    color: theme.colors.textSecondary,
-                  ),
-                ),
               ),
-              Reveal(
-                open: _others,
-                child: others.isEmpty
-                    ? _Note(
-                        context.tr(
-                          state.scanning
-                              ? 'Looking for networks…'
-                              : 'No other networks',
-                        ),
-                      )
-                    : _Scroll(
-                        maxHeight: 228,
-                        children: <Widget>[
-                          for (final network in others) row(network),
-                        ],
-                      ),
-              ),
-            ],
+            ),
           ),
-        ),
-        ),
-        const MacDivider(),
-        MacRow(
-          title: context.tr('Wi-Fi Settings…'),
-          height: 32,
-          onTap: widget.onSettings,
-        ),
-      ],
-    ),
+          const MacDivider(),
+          MacRow(
+            title: context.tr('Wi-Fi Settings…'),
+            height: 32,
+            onTap: widget.onSettings,
+          ),
+        ],
+      ),
     );
   }
 }
