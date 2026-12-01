@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:denial_flutter_sdk/models.dart';
 import 'package:denial_flutter_sdk/services.dart';
@@ -238,12 +239,13 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
   late final KitSprings _springs = KitSprings(this, <KitSpring>[_grow])
     ..onRest = _rested;
   late final _FadeValue _homeFade = _FadeValue(1.0);
+  late final _FadeValue _detailShellFade = _FadeValue(0.0);
   late final _FadeValue _detailFade = _FadeValue(0.0);
   Animation<double>? _layerAnim;
 
   /// Denial lets the page pass its size by a hair; the other look lands
   /// without overshoot.
-  static const KitSpringTuning _liquidGrow = KitSpringTuning(460, 1.0);
+  static const KitSpringTuning _liquidGrow = KitSpringTuning(380, 0.82);
   static const KitSpringTuning _plainGrow = KitSpringTuning(322, 1);
 
   /// A look whose transitions run brisker than written takes its own popup
@@ -384,10 +386,14 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
     final homeFactor = _shown.isEmpty
         ? 1.0
         : KitMorph.floatingHomeOpacity(_grow.value);
+    final detailShellFactor = _shown.isEmpty
+        ? 0.0
+        : KitMorph.floatingDetailShellOpacity(_grow.value);
     final detailFactor = _shown.isEmpty
         ? 0.0
         : KitMorph.floatingDetailOpacity(_grow.value);
     _homeFade.setValue(layerAlpha * homeFactor);
+    _detailShellFade.setValue(layerAlpha * detailShellFactor);
     _detailFade.setValue(layerAlpha * detailFactor);
   }
 
@@ -451,17 +457,18 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
 
   /// Where the tile [id] sits in the panel, for its page to grow out of.
   void _measure(String id) {
+    final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final tile = _tileKeys[id]?.currentContext?.findRenderObject();
     final panel = _morphKey.currentContext?.findRenderObject();
     if (tile is RenderBox && panel is RenderBox && tile.hasSize) {
       _from = tile.localToGlobal(Offset.zero, ancestor: panel) & tile.size;
-      _fromRadius = id == 'sound'
+      _fromRadius = (id == 'sound' || id == 'display')
           ? style.corner(_C.sliderRadius)
           : style.pill(tile.size.height);
     } else {
       _from = null;
-      _fromRadius = BarTokens.popoverRadius * style.cornerScale;
+      _fromRadius = style.outer(theme, BarTokens.popoverRadius);
     }
   }
 
@@ -563,20 +570,14 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
       ),
       _ => null,
     };
-    // In floating mode there is no outer KitCard, so a detail page wraps
-    // itself in a complete glass card matching the active surface mode.
+    // In floating mode there is no outer KitCard, so the detail card owns a
+    // morphing KitGlass shell that expands cleanly from the tapped tile while
+    // foreground controls fade in inside it without relayout or shadow clip.
+    final double detailRadius = style.outer(theme, BarTokens.popoverRadius);
     final Widget? detail = rawDetail == null
         ? null
         : floating
-        ? KitGlass(
-            material: _ccFloatingMaterial(context, settings.ccGlassContrast),
-            tier: KitTier.popover,
-            radius: style.outer(theme, BarTokens.popoverRadius),
-            grouped: false,
-            blur: _settled,
-            fade: _detailFade,
-            child: rawDetail,
-          )
+        ? FadeTransition(opacity: _detailFade, child: rawDetail)
         : rawDetail;
     final Widget homeBody = useCustomShell
         ? ShellControlCenterView(
@@ -618,36 +619,58 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         child: FocusTraversalGroup(
           child: AnimatedBuilder(
             animation: _springs,
-            builder: (context, _) => archetype == KitShellArchetype.cutefish
-                ? KitSlidePager(
-                    progress: _grow.value,
-                    home: home,
-                    detail: page,
-                  )
-                : KitMorph(
-                    key: _morphKey,
-                    progress: _grow.value,
-                    settled: !_springs.moving,
-                    fadeChildren: !floating,
-                    anchorDetailToTile: switch (settings.ccDetailLayout) {
-                      BarCcDetailLayout.compactPopover => true,
-                      BarCcDetailLayout.fullPanel => false,
-                      BarCcDetailLayout.followLook => floating,
-                    },
-                    from: _from,
-                    fromRadius: _fromRadius,
-                    toRadius: BarTokens.popoverRadius * style.cornerScale,
-                    plate: floating
-                        ? const Color(0x00000000)
-                        : ink.withValues(alpha: 0.07),
-                    rim: floating
-                        ? const Color(0x00000000)
-                        : style.flat
-                        ? theme.colors.hairline
-                        : ink.withValues(alpha: 0.08),
-                    home: home,
-                    detail: page,
-                  ),
+            builder: (context, _) {
+              final double shellRadius = lerpDouble(
+                _fromRadius,
+                detailRadius,
+                _grow.value.clamp(0.0, 1.0),
+              )!;
+              return archetype == KitShellArchetype.cutefish
+                  ? KitSlidePager(
+                      progress: _grow.value,
+                      home: home,
+                      detail: page,
+                    )
+                  : KitMorph(
+                      key: _morphKey,
+                      progress: _grow.value,
+                      settled: !_springs.moving,
+                      fadeChildren: !floating,
+                      anchorDetailToTile: switch (settings.ccDetailLayout) {
+                        BarCcDetailLayout.compactPopover => true,
+                        BarCcDetailLayout.fullPanel => false,
+                        BarCcDetailLayout.followLook => floating,
+                      },
+                      from: _from,
+                      fromRadius: _fromRadius,
+                      toRadius: floating
+                          ? detailRadius
+                          : BarTokens.popoverRadius * style.cornerScale,
+                      plate: floating
+                          ? const Color(0x00000000)
+                          : ink.withValues(alpha: 0.07),
+                      rim: floating
+                          ? const Color(0x00000000)
+                          : style.flat
+                          ? theme.colors.hairline
+                          : ink.withValues(alpha: 0.08),
+                      home: home,
+                      detail: page,
+                      detailShell: floating && page != null
+                          ? KitGlass(
+                              material: _ccFloatingMaterial(
+                                context,
+                                settings.ccGlassContrast,
+                              ),
+                              tier: KitTier.popover,
+                              radius: shellRadius,
+                              grouped: false,
+                              blur: _settled,
+                              fade: _detailShellFade,
+                            )
+                          : null,
+                    );
+            },
           ),
         ),
       ),

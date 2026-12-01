@@ -86,3 +86,20 @@ double mediaProgress(int positionMicros, int lengthMicros) {
   if (lengthMicros <= 0) return 0;
   return (positionMicros / lengthMicros).clamp(0.0, 1.0).toDouble();
 }
+
+/// Opacity of the Control Centre home grid during a floating [KitMorph]
+/// transition from `0` (home) to `1` (detail).
+double kitFloatingHomeOpacity(double progress) =>
+    (1 - kitPhase(progress, 0.0, 0.24)).clamp(0.0, 1.0);
+
+/// Opacity of the morphing floating glass shell during a [KitMorph]
+/// transition; completes early (`0.0..0.18`) while the tapped home tile
+/// dissolves (`0.0..0.24`) so there is no blank gap or double-fog flash.
+double kitFloatingDetailShellOpacity(double progress) =>
+    kitPhase(progress, 0.0, 0.18).clamp(0.0, 1.0);
+
+/// Opacity of the floating detail card's foreground content during a [KitMorph]
+/// transition; enters once the glass card has started opening and clears early
+/// before the card shrinks back into the tile.
+double kitFloatingDetailOpacity(double progress) =>
+    kitPhase(progress, 0.14, 0.68).clamp(0.0, 1.0);
