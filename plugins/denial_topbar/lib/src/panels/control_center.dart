@@ -194,6 +194,9 @@ class _CcGlassScope extends InheritedWidget {
     required this.floating,
     required this.blur,
     this.fade,
+    this.layer,
+    this.homeMorphFade,
+    this.waveOpen = false,
     this.contrast = BarCcGlassContrast.followPreset,
     this.sliderReading = BarCcSliderReading.followLook,
     required super.child,
@@ -202,6 +205,9 @@ class _CcGlassScope extends InheritedWidget {
   final bool floating;
   final bool blur;
   final Animation<double>? fade;
+  final Animation<double>? layer;
+  final Animation<double>? homeMorphFade;
+  final bool waveOpen;
   final BarCcGlassContrast contrast;
   final BarCcSliderReading sliderReading;
 
@@ -214,8 +220,177 @@ class _CcGlassScope extends InheritedWidget {
       floating != old.floating ||
       blur != old.blur ||
       fade != old.fade ||
+      layer != old.layer ||
+      homeMorphFade != old.homeMorphFade ||
+      waveOpen != old.waveOpen ||
       contrast != old.contrast ||
       sliderReading != old.sliderReading;
+}
+
+class _WaveRowFade extends Animation<double>
+    with
+        AnimationLazyListenerMixin,
+        AnimationLocalListenersMixin,
+        AnimationLocalStatusListenersMixin {
+  _WaveRowFade({required this.delay});
+
+  double delay;
+  Animation<double>? _layer;
+  Animation<double>? _fallback;
+  Animation<double>? _homeMorphFade;
+  bool _listening = false;
+
+  void attach({
+    required Animation<double>? layer,
+    required Animation<double>? fallback,
+    required Animation<double>? homeMorphFade,
+    required double delay,
+  }) {
+    if (_layer == layer &&
+        _fallback == fallback &&
+        _homeMorphFade == homeMorphFade &&
+        this.delay == delay) {
+      return;
+    }
+    if (_listening) {
+      _detach();
+      _layer = layer;
+      _fallback = fallback;
+      _homeMorphFade = homeMorphFade;
+      this.delay = delay;
+      _attach();
+    } else {
+      _layer = layer;
+      _fallback = fallback;
+      _homeMorphFade = homeMorphFade;
+      this.delay = delay;
+    }
+  }
+
+  void _attach() {
+    if (_listening) return;
+    _listening = true;
+    _layer?.addListener(_tick);
+    _layer?.addStatusListener(_statusTick);
+    _fallback?.addListener(_tick);
+    _homeMorphFade?.addListener(_tick);
+  }
+
+  void _detach() {
+    if (!_listening) return;
+    _listening = false;
+    _layer?.removeListener(_tick);
+    _layer?.removeStatusListener(_statusTick);
+    _fallback?.removeListener(_tick);
+    _homeMorphFade?.removeListener(_tick);
+  }
+
+  void _tick() => notifyListeners();
+  void _statusTick(AnimationStatus status) => notifyStatusListeners(status);
+
+  @override
+  void didStartListening() {
+    _attach();
+  }
+
+  @override
+  void didStopListening() {
+    _detach();
+  }
+
+  @override
+  double get value {
+    final layer = _layer;
+    final fallback = _fallback;
+    if (layer == null) return fallback?.value ?? 1.0;
+    final lv = layer.value.clamp(0.0, 1.0);
+    if (layer.status == AnimationStatus.reverse || lv >= 0.9995) {
+      return fallback?.value ?? 1.0;
+    }
+    final end = (delay + 0.48).clamp(0.0, 1.0);
+    final wave = Curves.easeOutCubic.transform(kitPhase(lv, delay, end));
+    final morph = _homeMorphFade?.value ?? 1.0;
+    return (wave * morph).clamp(0.0, 1.0).toDouble();
+  }
+
+  @override
+  AnimationStatus get status => _layer?.status ?? AnimationStatus.completed;
+}
+
+class _CcWaveItem extends StatefulWidget {
+  const _CcWaveItem({
+    required this.row,
+    required this.child,
+    this.col = 0,
+  });
+
+  final int row;
+  final int col;
+  final Widget child;
+
+  @override
+  State<_CcWaveItem> createState() => _CcWaveItemState();
+}
+
+class _CcWaveItemState extends State<_CcWaveItem> {
+  late final _WaveRowFade _rowFade = _WaveRowFade(delay: _delay);
+
+  double get _delay => (widget.row * 0.055 + widget.col * 0.015).clamp(0.0, 0.42);
+
+  @override
+  void dispose() {
+    _rowFade._detach();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = _CcGlassScope.of(context);
+    final layer = scope.layer;
+    if (!scope.waveOpen || layer == null || KitMotion.reduced(context)) {
+      return widget.child;
+    }
+    final delay = _delay;
+    _rowFade.attach(
+      layer: layer,
+      fallback: scope.fade,
+      homeMorphFade: scope.homeMorphFade,
+      delay: delay,
+    );
+    final scopedChild = _CcGlassScope(
+      floating: scope.floating,
+      blur: scope.blur,
+      fade: _rowFade,
+      layer: scope.layer,
+      homeMorphFade: scope.homeMorphFade,
+      waveOpen: scope.waveOpen,
+      contrast: scope.contrast,
+      sliderReading: scope.sliderReading,
+      child: widget.child,
+    );
+    final end = (delay + 0.56).clamp(0.0, 1.0);
+    return AnimatedBuilder(
+      animation: layer,
+      child: scopedChild,
+      builder: (context, child) {
+        final lv = layer.value.clamp(0.0, 1.0);
+        if (layer.status == AnimationStatus.reverse || lv >= 0.9995) {
+          return child!;
+        }
+        final moved = Curves.easeOutCubic.transform(kitPhase(lv, delay, end));
+        final dropY = -8.0 * (1.0 - moved);
+        final scale = 0.96 + 0.04 * moved;
+        return Transform.translate(
+          offset: Offset(0, dropY),
+          child: Transform.scale(
+            scale: scale,
+            alignment: Alignment.topCenter,
+            child: child,
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
@@ -239,6 +414,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
   late final KitSprings _springs = KitSprings(this, <KitSpring>[_grow])
     ..onRest = _rested;
   late final _FadeValue _homeFade = _FadeValue(1.0);
+  late final _FadeValue _homeMorphFade = _FadeValue(1.0);
   late final _FadeValue _detailShellFade = _FadeValue(0.0);
   late final _FadeValue _detailFade = _FadeValue(0.0);
   Animation<double>? _layerAnim;
@@ -392,6 +568,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
     final detailFactor = _shown.isEmpty
         ? 0.0
         : KitMorph.floatingDetailOpacity(_grow.value);
+    _homeMorphFade.setValue(homeFactor);
     _homeFade.setValue(layerAlpha * homeFactor);
     _detailShellFade.setValue(layerAlpha * detailShellFactor);
     _detailFade.setValue(layerAlpha * detailFactor);
@@ -682,6 +859,9 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
       floating: floating,
       blur: _settled,
       fade: floating ? _homeFade : null,
+      layer: floating ? _layerAnim : null,
+      homeMorphFade: floating ? _homeMorphFade : null,
+      waveOpen: floating && settings.ccOpenMotion == BarCcOpenMotion.dissolve,
       contrast: settings.ccGlassContrast,
       sliderReading: settings.ccSliderReading,
       child: content,
@@ -1716,11 +1896,14 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          DeviceUsersTile(
-            floating: floating,
-            blur: _settled,
-            fade: _CcGlassScope.of(context).fade,
-            materialOverride: floating ? _ccFloatingMaterial(context) : null,
+          _CcWaveItem(
+            row: 0,
+            child: DeviceUsersTile(
+              floating: floating,
+              blur: _settled,
+              fade: _CcGlassScope.of(context).fade,
+              materialOverride: floating ? _ccFloatingMaterial(context) : null,
+            ),
           ),
           LayoutBuilder(
             builder: (context, constraints) {
@@ -1731,6 +1914,8 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
                   ? constraints.maxWidth
                   : controlCenterWidth - pad * 2;
               final cw = math.max(48.0, (avail - 3 * gap) / 4);
+              final waveOpen =
+                  floating && settings.ccOpenMotion == BarCcOpenMotion.dissolve;
               return TileGrid(
                 tiles: tiles,
                 columns: 4,
@@ -1739,6 +1924,10 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
                 editing: _editing,
                 onRequestEdit: () => setState(() => _editing = true),
                 showEntrance: settings.ccOpenMotion == BarCcOpenMotion.cascade,
+                itemWrapper: waveOpen
+                    ? (context, row, col, child) =>
+                          _CcWaveItem(row: row, col: col, child: child)
+                    : null,
                 onReorder: (next) => _saveControls(<String>[
                   for (final id in next)
                     if (id != 'tray') id,
@@ -1822,49 +2011,52 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
             ),
           ),
           const SizedBox(height: 12),
-          KitEntranceItem(
-            row: 5,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                if (_editing) ...<Widget>[
+          _CcWaveItem(
+            row: 7,
+            child: KitEntranceItem(
+              row: 5,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  if (_editing) ...<Widget>[
+                    _FloatingEditPill(
+                      child: TileEditButton(
+                        label: context.tr('+ Controls'),
+                        glassPill: floating,
+                        onTap: _openControlGallery,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _FloatingEditPill(
+                      child: TileEditButton(
+                        label: context.tr('Reset'),
+                        glassPill: floating,
+                        onTap: () {
+                          ref.read(barSettingsProvider.notifier).save((s) {
+                            final kept = <String>[
+                              for (final entry in s.tileSizes)
+                                if (entry.startsWith('w.')) entry,
+                            ];
+                            return s.copyWith(
+                              controls: defaultControls,
+                              tileSizes: kept,
+                            );
+                          });
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   _FloatingEditPill(
                     child: TileEditButton(
-                      label: context.tr('+ Controls'),
+                      label: context.tr(_editing ? 'Done' : 'Edit Controls'),
+                      strong: _editing,
                       glassPill: floating,
-                      onTap: _openControlGallery,
+                      onTap: () => setState(() => _editing = !_editing),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  _FloatingEditPill(
-                    child: TileEditButton(
-                      label: context.tr('Reset'),
-                      glassPill: floating,
-                      onTap: () {
-                        ref.read(barSettingsProvider.notifier).save((s) {
-                          final kept = <String>[
-                            for (final entry in s.tileSizes)
-                              if (entry.startsWith('w.')) entry,
-                          ];
-                          return s.copyWith(
-                            controls: defaultControls,
-                            tileSizes: kept,
-                          );
-                        });
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
                 ],
-                _FloatingEditPill(
-                  child: TileEditButton(
-                    label: context.tr(_editing ? 'Done' : 'Edit Controls'),
-                    strong: _editing,
-                    glassPill: floating,
-                    onTap: () => setState(() => _editing = !_editing),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ],

@@ -56,6 +56,7 @@ class TileGrid extends StatefulWidget {
     required this.onRemove,
     this.onRequestEdit,
     this.showEntrance = true,
+    this.itemWrapper,
     super.key,
   });
 
@@ -68,6 +69,8 @@ class TileGrid extends StatefulWidget {
   final ValueChanged<String> onRemove;
   final VoidCallback? onRequestEdit;
   final bool showEntrance;
+  final Widget Function(BuildContext context, int row, int col, Widget child)?
+  itemWrapper;
 
   @override
   State<TileGrid> createState() => _TileGridState();
@@ -395,7 +398,9 @@ class _TileGridState extends State<TileGrid>
       // Inside a surface that stages its entrance the tiles arrive row by
       // row; anywhere else this is the tile itself.
       final cell = packed.cells[index];
-      if (widget.showEntrance) {
+      if (widget.itemWrapper != null) {
+        body = widget.itemWrapper!(context, cell.row, cell.col, body);
+      } else if (widget.showEntrance) {
         body = KitEntranceItem(row: cell.row, col: cell.col, child: body);
       }
       final at = dragging ? _dragAt : rect.topLeft;
