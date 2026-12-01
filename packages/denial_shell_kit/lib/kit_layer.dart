@@ -363,10 +363,14 @@ class _KitLayerState extends State<_KitLayerHost>
     } else if (widget.trackDialog) {
       _openDialogs[widget.keyName] = this;
     }
-    // Let frame 0 mount and lay out the layer at alpha ~0.005 before ticking
-    // the animation clock so initial open never skips straight to 90%.
+    // Let frame 0 mount, lay out, and submit its initial shaders/backdrop at
+    // alpha ~0.005 before ticking the animation clock so Frame 1 starts at
+    // the beginning of the curve instead of jumping past early keyframes.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !_closing) _controller.forward();
+      if (!mounted || _closing) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_closing) _controller.forward();
+      });
     });
   }
 
@@ -581,6 +585,9 @@ void showKitDialog({
   required WidgetRef ref,
   required Widget Function(BuildContext context, VoidCallback close) builder,
   double width = 420,
+  double radius = 26,
+  Color? fill,
+  double minOpacity = 0.90,
   String keyName = kitDialogKey,
   String? debugLabel,
   bool dismissOnOutsideTap = true,
@@ -602,6 +609,9 @@ void showKitDialog({
     trackDialog: true,
     builder: (context, close) => KitWindow(
       width: width,
+      radius: radius,
+      fill: fill,
+      minOpacity: minOpacity,
       alignment: alignment,
       insetPadding: insetPadding,
       child: builder(context, close),
@@ -821,6 +831,9 @@ class KitWindow extends StatefulWidget {
   const KitWindow({
     required this.width,
     required this.child,
+    this.radius = 26,
+    this.fill,
+    this.minOpacity = 0.90,
     this.alignment = Alignment.center,
     this.insetPadding = const EdgeInsets.symmetric(
       horizontal: 16,
@@ -831,6 +844,9 @@ class KitWindow extends StatefulWidget {
 
   final double width;
   final Widget child;
+  final double radius;
+  final Color? fill;
+  final double minOpacity;
   final Alignment alignment;
   final EdgeInsets insetPadding;
 
@@ -903,13 +919,28 @@ class KitWindowState extends State<KitWindow> {
                   : null,
               child: MouseRegion(
                 cursor: _super ? SystemMouseCursors.move : MouseCursor.defer,
-                child: KitCard(
-                  radius: 22,
-                  elevation: 1.25,
-                  // Windows hold text over whatever is behind them, so
-                  // they stay denser than a popup.
-                  minOpacity: 0.9,
-                  child: IgnorePointer(ignoring: _super, child: widget.child),
+                child: Builder(
+                  builder: (context) {
+                    final theme = context.shellTheme;
+                    final style = KitStyle.of(context);
+                    final resolvedFill =
+                        widget.fill ??
+                        (theme.brightness == Brightness.light && !style.flat
+                            ? const Color(0xebffffff)
+                            : null);
+                    return KitCard(
+                      radius: widget.radius,
+                      fill: resolvedFill,
+                      elevation: 1.15,
+                      // Windows hold text over whatever is behind them, so
+                      // they stay denser than a popup while staying bright.
+                      minOpacity: widget.minOpacity,
+                      child: IgnorePointer(
+                        ignoring: _super,
+                        child: widget.child,
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
