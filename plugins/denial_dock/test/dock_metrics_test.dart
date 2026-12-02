@@ -204,14 +204,13 @@ void main() {
     );
   }
 
-  // The macOS look, as measured on the real Dock: a 65 pt plate, icons on
-  // a 48.5 pt pitch, 35.5 pt between the icons either side of a divider, a
-  // 4 pt marker 6 pt above the plate's edge, a 47 pt divider.
+  // The macOS 26 Tahoe look: balanced 58 pt plate (42 pt icon + 8 pt padding),
+  // 51 pt pitch, 28.5 pt divider room, 4 pt marker 4 pt above the plate's edge.
   const mac = DockMetrics.mac;
-  _expect(_near(mac.iconSize + mac.padding * 2, 65), 'mac plate');
-  _expect(_near(mac.iconSize + mac.gap, 48.5), 'mac pitch');
-  _expect(_near(mac.gap * 2 + mac.dividerSpan, 35.5), 'mac divider room');
-  _expect(mac.markerSize == 4 && mac.markerInset == 6, 'mac marker');
+  _expect(_near(mac.iconSize + mac.padding * 2, 58), 'mac plate');
+  _expect(_near(mac.iconSize + mac.gap, 51), 'mac pitch');
+  _expect(_near(mac.gap * 2 + mac.dividerSpan, 28.5), 'mac divider room');
+  _expect(mac.markerSize == 4 && mac.markerInset == 4, 'mac marker');
   _expect(
     (65 * mac.dividerLength - 47).abs() < 0.5,
     'mac divider length',
@@ -231,7 +230,7 @@ void main() {
   );
   // Its spacing follows its icons; the others keep theirs.
   _expect(
-    _near(mac.spacingScale(18), 0.5) && mac.spacingScale(36) == 1,
+    _near(mac.spacingScale(21), 0.5) && mac.spacingScale(42) == 1,
     'mac spacing scales',
   );
   _expect(

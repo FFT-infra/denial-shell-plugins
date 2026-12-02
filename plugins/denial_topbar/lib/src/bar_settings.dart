@@ -1630,7 +1630,13 @@ class BarSettings {
       'islandNotch': islandNotch,
       'workspaceStyle': workspaceStyle.name,
       'workspacePlacement': workspacesShownIn?.key,
+      'collapseItems': collapseItems,
       'trayFold': trayFold.key,
+      'trayShowDivider': trayShowDivider,
+      'trayHighlightHidden': trayHighlightHidden,
+      'trayCollapseBuiltinStatus': trayCollapseBuiltinStatus,
+      'volumeVisibility': volumeVisibility.key,
+      'mediaVisibility': mediaVisibility.key,
       'start': zones.start,
       'center': <String>[
         for (final id in zones.center)
