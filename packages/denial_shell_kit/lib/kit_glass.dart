@@ -246,13 +246,8 @@ class KitGlass extends StatelessWidget {
       );
     }
 
-    final tuning = kitResolveMacLiquidGlass(
-      frost: kitGlassFrost.value,
-      tier: tier,
-      refractionScale: kitEffectiveGlassRefraction(tier),
-      rimScale: kitGlassRim.value,
-      blurScale: kitGlassBlur.value,
-    );
+    final frost = kitEffectiveGlassFrost(tier);
+    final tuning = kitResolveEffectiveMacLiquidGlass(tier, dark: dark);
     final tintColor = accentTint
         ? theme.kitAccent
         : (dark ? const Color(0xff1c1c1e) : const Color(0xffffffff));
@@ -287,7 +282,7 @@ class KitGlass extends StatelessWidget {
         ShellGlassConfiguration.minimumTintStrength,
         ShellGlassConfiguration.maximumTintStrength,
       ),
-      brightness: (0.030 * (1.0 - kitGlassFrost.value) * cs + 0.032 * p).clamp(
+      brightness: (0.030 * (1.0 - frost) * cs + 0.032 * p).clamp(
         ShellGlassConfiguration.minimumBrightness,
         ShellGlassConfiguration.maximumBrightness,
       ),
@@ -334,20 +329,17 @@ class KitGlass extends StatelessWidget {
     bool useSystemGlass = false,
     double minOpacity = 0,
   }) {
+    final dark = theme.brightness == Brightness.dark;
     if (useSystemGlass) {
       final sysAlpha = theme.glass.opacity.clamp(0.12, 0.72).toDouble();
-      final target = tier == KitTier.dock
-          ? (sysAlpha * 0.65).clamp(0.10, 0.34)
-          : sysAlpha;
+      final target = switch (tier) {
+        KitTier.dock => (sysAlpha * 0.65).clamp(0.10, 0.34),
+        KitTier.menu => math.max(sysAlpha, dark ? 0.50 : 0.62),
+        _ => sysAlpha,
+      };
       return math.max(minOpacity, target);
     }
-    final tuning = kitResolveMacLiquidGlass(
-      frost: kitGlassFrost.value,
-      tier: tier,
-      refractionScale: kitEffectiveGlassRefraction(tier),
-      rimScale: kitGlassRim.value,
-      blurScale: kitGlassBlur.value,
-    );
+    final tuning = kitResolveEffectiveMacLiquidGlass(tier, dark: dark);
     return math.max(minOpacity, tuning.fillOpacity);
   }
 
@@ -414,12 +406,9 @@ class KitGlass extends StatelessWidget {
     final useSystemGlass = style.usesSystemGlass;
     final macTuning = useSystemGlass
         ? null
-        : kitResolveMacLiquidGlass(
-            frost: kitGlassFrost.value,
-            tier: tier,
-            refractionScale: kitEffectiveGlassRefraction(tier),
-            rimScale: kitGlassRim.value,
-            blurScale: kitGlassBlur.value,
+        : kitResolveEffectiveMacLiquidGlass(
+            tier,
+            dark: theme.brightness == Brightness.dark,
           );
     final plan = KitBlurMath.plan(
       material,
@@ -735,13 +724,7 @@ class KitGlass extends StatelessWidget {
       );
     }
     final macRim = suppressRims && !style.usesSystemGlass
-        ? kitResolveMacLiquidGlass(
-            frost: kitGlassFrost.value,
-            tier: tier,
-            refractionScale: kitEffectiveGlassRefraction(tier),
-            rimScale: kitGlassRim.value,
-            blurScale: kitGlassBlur.value,
-          )
+        ? kitResolveEffectiveMacLiquidGlass(tier, dark: darkSurface)
         : null;
     final outer = scaleLine(
       suppressRims

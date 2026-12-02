@@ -380,6 +380,8 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
   final TextEditingController _trayFilterCtrl = TextEditingController();
   String _trayFilter = '';
   bool _glassTuningExpanded = false;
+  bool _glassSurfaceTuningExpanded = false;
+  KitTier _selectedGlassTier = KitTier.menu;
 
   void _changed() {
     if (mounted) setState(() {});
@@ -390,7 +392,7 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
     kitGlassRefraction.value = 1.0;
     kitGlassRim.value = 1.0;
     kitGlassBlur.value = 1.0;
-    kitDockGlassRefraction.value = null;
+    kitGlassSurfaces.clearAll();
     kitTileRegistry.loadCustomJson(const <Object>[]);
     kitCustomBarModules.loadJson(const <Object>[]);
     kitModules.loadJson(const <Object>[], persist: true);
@@ -416,6 +418,7 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
     kitGlassRim.addListener(_changed);
     kitGlassBlur.addListener(_changed);
     kitDockGlassRefraction.addListener(_changed);
+    kitGlassSurfaces.addListener(_changed);
     kitGlassTint.addListener(_changed);
     kitGlassBatterySaver.addListener(_changed);
     kitSpeed.addListener(_changed);
@@ -441,6 +444,7 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
     kitGlassRim.removeListener(_changed);
     kitGlassBlur.removeListener(_changed);
     kitDockGlassRefraction.removeListener(_changed);
+    kitGlassSurfaces.removeListener(_changed);
     kitGlassTint.removeListener(_changed);
     kitGlassBatterySaver.removeListener(_changed);
     kitSpeed.removeListener(_changed);
@@ -685,6 +689,183 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                     onChanged: (v) => kitGlassBlur.value = v,
                   ),
                 ],
+                KitSettingsActionRow(
+                  icon: Icons.layers_outlined,
+                  label: context.tr('Per-surface glass'),
+                  note: context.tr(
+                    'Tune Dock, menus, popovers, and cards independently like macOS.',
+                  ),
+                  trailingText: kitGlassSurfaces.hasAnyOverrides
+                      ? context.tr('Customized')
+                      : context.tr('Default'),
+                  onTap: () => setState(
+                    () => _glassSurfaceTuningExpanded =
+                        !_glassSurfaceTuningExpanded,
+                  ),
+                ),
+                if (_glassSurfaceTuningExpanded) ...<Widget>[
+                  Builder(
+                    builder: (context) {
+                      final tier = _selectedGlassTier;
+                      final ov = kitGlassSurfaces.of(tier);
+                      final effFrost = ov.frost;
+                      final effRefr = ov.refraction ??
+                          (tier == KitTier.dock
+                              ? kitDockGlassRefraction.value
+                              : null);
+                      final effRim = ov.rim;
+                      final effBlur = ov.blur;
+                      final tierNote = switch (tier) {
+                        KitTier.dock => context.tr(
+                          'Dock capsule: clear thin-slab glass with low blur by default.',
+                        ),
+                        KitTier.menu => context.tr(
+                          'Dock & menu bar menus: frosted regular glass with minimal corner refraction.',
+                        ),
+                        KitTier.popover => context.tr(
+                          'Wi-Fi, Control Center & HUD: sculptural interactive Liquid Glass.',
+                        ),
+                        KitTier.card => context.tr(
+                          'Desktop widgets, notification cards & glass bar backdrop.',
+                        ),
+                      };
+                      final tierCustomized =
+                          ov.hasOverrides ||
+                          (tier == KitTier.dock &&
+                              kitDockGlassRefraction.value != null);
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          KitSettingsSegmentedRow<KitTier>(
+                            label: context.tr('Target surface'),
+                            note: tierNote,
+                            value: tier,
+                            onReset: tierCustomized
+                                ? () => kitGlassSurfaces.clearTier(tier)
+                                : null,
+                            options: <KitSegmentOption<KitTier>>[
+                              KitSegmentOption<KitTier>(
+                                value: KitTier.dock,
+                                label: context.tr('Dock'),
+                              ),
+                              KitSegmentOption<KitTier>(
+                                value: KitTier.menu,
+                                label: context.tr('Menus'),
+                              ),
+                              KitSegmentOption<KitTier>(
+                                value: KitTier.popover,
+                                label: context.tr('Popovers'),
+                              ),
+                              KitSegmentOption<KitTier>(
+                                value: KitTier.card,
+                                label: context.tr('Cards'),
+                              ),
+                            ],
+                            onChanged: (next) =>
+                                setState(() => _selectedGlassTier = next),
+                          ),
+                          KitSettingsSlider(
+                            label: context.tr('Frost level'),
+                            value: effFrost ?? kitGlassFrost.value,
+                            min: 0.0,
+                            max: 1.0,
+                            step: 0.1,
+                            commitOnRelease: false,
+                            text: (v) => effFrost == null
+                                ? context.tr('Follow global')
+                                : '${(v * 100).round()}%',
+                            resetLabel: context.tr('Follow global'),
+                            onReset: effFrost != null
+                                ? () => kitGlassSurfaces.updateTier(
+                                    tier,
+                                    (cur) => cur.copyWith(frost: () => null),
+                                  )
+                                : null,
+                            onChanged: (v) => kitGlassSurfaces.updateTier(
+                              tier,
+                              (cur) => cur.copyWith(frost: () => v),
+                            ),
+                          ),
+                          KitSettingsSlider(
+                            label: context.tr('Edge refraction'),
+                            value: effRefr ?? kitGlassRefraction.value,
+                            min: 0.0,
+                            max: 1.5,
+                            step: 0.1,
+                            commitOnRelease: false,
+                            text: (v) => effRefr == null
+                                ? context.tr('Follow global')
+                                : '${(v * 100).round()}%',
+                            resetLabel: context.tr('Follow global'),
+                            onReset: effRefr != null
+                                ? () => kitGlassSurfaces.updateTier(
+                                    tier,
+                                    (cur) =>
+                                        cur.copyWith(refraction: () => null),
+                                  )
+                                : null,
+                            onChanged: (v) => kitGlassSurfaces.updateTier(
+                              tier,
+                              (cur) => cur.copyWith(refraction: () => v),
+                            ),
+                          ),
+                          KitSettingsSlider(
+                            label: context.tr('Rim highlight'),
+                            value: effRim ?? kitGlassRim.value,
+                            min: 0.0,
+                            max: 1.5,
+                            step: 0.1,
+                            commitOnRelease: false,
+                            text: (v) => effRim == null
+                                ? context.tr('Follow global')
+                                : '${(v * 100).round()}%',
+                            resetLabel: context.tr('Follow global'),
+                            onReset: effRim != null
+                                ? () => kitGlassSurfaces.updateTier(
+                                    tier,
+                                    (cur) => cur.copyWith(rim: () => null),
+                                  )
+                                : null,
+                            onChanged: (v) => kitGlassSurfaces.updateTier(
+                              tier,
+                              (cur) => cur.copyWith(rim: () => v),
+                            ),
+                          ),
+                          KitSettingsSlider(
+                            label: context.tr('Blur strength'),
+                            value: effBlur ?? kitGlassBlur.value,
+                            min: 0.5,
+                            max: 1.5,
+                            step: 0.1,
+                            commitOnRelease: false,
+                            text: (v) => effBlur == null
+                                ? context.tr('Follow global')
+                                : '${(v * 100).round()}%',
+                            resetLabel: context.tr('Follow global'),
+                            onReset: effBlur != null
+                                ? () => kitGlassSurfaces.updateTier(
+                                    tier,
+                                    (cur) => cur.copyWith(blur: () => null),
+                                  )
+                                : null,
+                            onChanged: (v) => kitGlassSurfaces.updateTier(
+                              tier,
+                              (cur) => cur.copyWith(blur: () => v),
+                            ),
+                          ),
+                          if (kitGlassSurfaces.hasAnyOverrides)
+                            KitSettingsRow(
+                              label: context.tr('All surface overrides'),
+                              trailing: KitSettingsButton(
+                                label: context.tr('Reset all surfaces'),
+                                onTap: () => kitGlassSurfaces.clearAll(),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                ],
               ],
             ],
             KitSettingsToggle(
@@ -883,6 +1064,9 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                     kitGlassFollowSystem.value = false;
                     kitGlassOpacity.value = 0.42;
                     kitGlassRefraction.value = 1.0;
+                    kitGlassRim.value = 1.0;
+                    kitGlassBlur.value = 1.0;
+                    kitGlassSurfaces.clearAll();
                     kitGlassTint.value = false;
                     kitGlassBatterySaver.value = false;
                     kitSpeed.value = 1.0;
