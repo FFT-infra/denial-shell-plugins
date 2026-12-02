@@ -21,6 +21,7 @@ import 'bar_tokens.dart';
 import 'bar_type.dart';
 import 'caffeine.dart';
 import 'clipboard_watch.dart';
+import 'island/island_engine.dart' show IslandLevelGate;
 import 'island/island_parts.dart' show BatteryGlyph;
 import 'l10n.dart';
 import 'mic_watch.dart';
@@ -767,6 +768,7 @@ class BarStatusCluster extends ConsumerWidget {
           child: _ControlCentreSlot(
             services: services,
             settings: settings,
+            monitorId: monitorId,
             ink: ink,
             width: span(BarTokens.controlCentreWidth),
             controlCenterKey: controlCenterKey,
@@ -774,6 +776,7 @@ class BarStatusCluster extends ConsumerWidget {
             volumeOpen: openPanel == 'volume',
             volumeSecondaryOpen: removeOpen('volume'),
             morphVolume: volumeMorphInControlCenter,
+            morphBrightness: !settings.showsIsland && settings.activityHud,
             onControlCenter: onControlCenter,
             onVolume: onVolume,
             onVolumeSecondaryTapAt: visibilityMenu(
@@ -2256,13 +2259,17 @@ IconData _volumeGlyphIcon({required double volume, required bool headphones}) =>
     ? BarIcons.speakerSlashFill
     : (volume < 0.34 ? BarIcons.volumeDown : BarIcons.volumeUp);
 
+enum _CcMorphMode { none, volume, brightness }
+
 /// Control Centre menu bar slot that smoothly morphs into the live Sound glyph
-/// during volume adjustments when Sound is set to `Show When Active`
-/// (`BarStatusVisibility.whenActive`), matching macOS Tahoe with zero icon shift.
+/// during volume adjustments (when Sound is `Show When Active`) and into the
+/// live Display glyph during brightness adjustments (when the Dynamic Island is
+/// off), matching macOS Tahoe with zero icon shift.
 class _ControlCentreSlot extends ConsumerStatefulWidget {
   const _ControlCentreSlot({
     required this.services,
     required this.settings,
+    required this.monitorId,
     required this.ink,
     required this.width,
     required this.controlCenterKey,
@@ -2270,6 +2277,7 @@ class _ControlCentreSlot extends ConsumerStatefulWidget {
     required this.volumeOpen,
     required this.volumeSecondaryOpen,
     required this.morphVolume,
+    required this.morphBrightness,
     required this.onControlCenter,
     required this.onVolume,
     required this.onVolumeSecondaryTapAt,
@@ -2277,6 +2285,7 @@ class _ControlCentreSlot extends ConsumerStatefulWidget {
 
   final ShellServices services;
   final BarSettings settings;
+  final int? monitorId;
   final Color ink;
   final double width;
   final GlobalKey? controlCenterKey;
@@ -2284,6 +2293,7 @@ class _ControlCentreSlot extends ConsumerStatefulWidget {
   final bool volumeOpen;
   final bool volumeSecondaryOpen;
   final bool morphVolume;
+  final bool morphBrightness;
   final VoidCallback onControlCenter;
   final VoidCallback onVolume;
   final ValueChanged<Offset> onVolumeSecondaryTapAt;
@@ -2293,25 +2303,40 @@ class _ControlCentreSlot extends ConsumerStatefulWidget {
 }
 
 class _ControlCentreSlotState extends ConsumerState<_ControlCentreSlot> {
-  bool _volumePulse = false;
+  final DateTime _born = DateTime.now();
+  late final IslandLevelGate _volumeGate = IslandLevelGate(
+    born: _born,
+    startup: const Duration(seconds: 2),
+  );
+  late final IslandLevelGate _brightnessGate = IslandLevelGate(
+    born: _born,
+    startup: const Duration(seconds: 2),
+  );
+  _CcMorphMode _morph = _CcMorphMode.none;
   Timer? _pulseTimer;
 
-  void _triggerPulse() {
-    if (!widget.morphVolume || !mounted) return;
+  void _triggerPulse(_CcMorphMode mode) {
+    if (!mounted) return;
     _pulseTimer?.cancel();
-    if (!_volumePulse) setState(() => _volumePulse = true);
+    if (_morph != mode) setState(() => _morph = mode);
     final holdMs = widget.settings.islandHudHoldMs.clamp(1600, 4000);
     _pulseTimer = Timer(Duration(milliseconds: holdMs), () {
-      if (mounted && _volumePulse) setState(() => _volumePulse = false);
+      if (mounted && _morph != _CcMorphMode.none) {
+        setState(() => _morph = _CcMorphMode.none);
+      }
     });
   }
 
   @override
   void didUpdateWidget(_ControlCentreSlot old) {
     super.didUpdateWidget(old);
-    if (!widget.morphVolume && _volumePulse) {
+    if (!widget.morphVolume && _morph == _CcMorphMode.volume) {
       _pulseTimer?.cancel();
-      _volumePulse = false;
+      _morph = _CcMorphMode.none;
+    }
+    if (!widget.morphBrightness && _morph == _CcMorphMode.brightness) {
+      _pulseTimer?.cancel();
+      _morph = _CcMorphMode.none;
     }
   }
 
@@ -2323,15 +2348,50 @@ class _ControlCentreSlotState extends ConsumerState<_ControlCentreSlot> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.morphVolume) {
-      ref.listen<double>(widget.services.volume, (prev, next) {
-        if (prev != null && (next - prev).abs() > 0.0005) {
-          _triggerPulse();
-        }
-      });
+    final now = DateTime.now();
+    ref.listen<bool>(widget.services.volumeAvailable, (_, next) {
+      if (!next) _volumeGate.feed(null, now);
+    });
+    ref.listen<double>(widget.services.volume, (prev, next) {
+      if (!ref.read(widget.services.volumeAvailable)) {
+        _volumeGate.feed(null, DateTime.now());
+        return;
+      }
+      final changed = _volumeGate.feed(next, DateTime.now(), from: prev);
+      if (changed && widget.morphVolume) {
+        _triggerPulse(_CcMorphMode.volume);
+      }
+    });
+    final monId = widget.monitorId;
+    if (monId != null) {
+      ref.listen<({double? level, bool loading})>(
+        displayBrightnessProvider.select(
+          (state) => (
+            level: state.levels[monId],
+            loading: state.loading.contains(monId),
+          ),
+        ),
+        (prev, next) {
+          final changed = _brightnessGate.feed(
+            next.level,
+            DateTime.now(),
+            from: prev == null || prev.loading ? null : prev.level,
+            loading: next.loading,
+          );
+          if (changed && next.level != null && widget.morphBrightness) {
+            _triggerPulse(_CcMorphMode.brightness);
+          }
+        },
+      );
     }
+
     final showVolume =
-        widget.morphVolume && (_volumePulse || widget.volumeOpen);
+        widget.morphVolume &&
+        (_morph == _CcMorphMode.volume || widget.volumeOpen);
+    final showBrightness =
+        !showVolume &&
+        widget.morphBrightness &&
+        _morph == _CcMorphMode.brightness;
     final volume = showVolume ? ref.watch(widget.services.volume) : 0.0;
     final audible = showVolume
         ? ref.watch(widget.services.volumeAvailable)
@@ -2349,7 +2409,32 @@ class _ControlCentreSlotState extends ConsumerState<_ControlCentreSlot> {
         ? (audible
               ? '${context.tr('Sound')} ${(volume * 100).round()}%'
               : '${context.tr('Sound')} · ${context.tr('Unavailable')}')
+        : showBrightness
+        ? context.tr('Display')
         : context.tr('Control Centre');
+
+    final Widget glyph;
+    if (showVolume) {
+      glyph = BarGlyph(
+        key: const ValueKey<String>('cc-volume-morph'),
+        _volumeGlyphIcon(volume: volume, headphones: headphones),
+        size: BarTokens.statusIconSize,
+        color: audible ? widget.ink : widget.ink.withValues(alpha: 0.45),
+      );
+    } else if (showBrightness) {
+      glyph = BarGlyph(
+        key: const ValueKey<String>('cc-brightness-morph'),
+        BarIcons.sunMaxFill,
+        size: BarTokens.statusIconSize,
+        color: widget.ink,
+      );
+    } else {
+      glyph = ControlCentreGlyph(
+        key: const ValueKey<String>('cc-glyph'),
+        size: BarTokens.statusGlyphSize,
+        color: widget.ink,
+      );
+    }
 
     return BarStatusCell(
       key: widget.controlCenterKey,
@@ -2375,20 +2460,7 @@ class _ControlCentreSlotState extends ConsumerState<_ControlCentreSlot> {
               child: child,
             ),
           ),
-          child: showVolume
-              ? BarGlyph(
-                  key: const ValueKey<String>('cc-volume-morph'),
-                  _volumeGlyphIcon(volume: volume, headphones: headphones),
-                  size: BarTokens.statusIconSize,
-                  color: audible
-                      ? widget.ink
-                      : widget.ink.withValues(alpha: 0.45),
-                )
-              : ControlCentreGlyph(
-                  key: const ValueKey<String>('cc-glyph'),
-                  size: BarTokens.statusGlyphSize,
-                  color: widget.ink,
-                ),
+          child: glyph,
         ),
       ),
     );

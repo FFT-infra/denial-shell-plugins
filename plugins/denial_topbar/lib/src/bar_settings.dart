@@ -805,6 +805,17 @@ enum BarStatusVisibility {
   };
 }
 
+/// Pure-Dart routing rule for live system HUDs (volume, brightness, charging,
+/// connectivity): when the Dynamic Island is present in the bar, HUDs route
+/// exclusively to the Island; when the Island is off, they fall back to the
+/// macOS Tahoe top-right floating HUD capsule unless an open panel already
+/// displays the same control.
+bool barHudShouldRouteToTopRight({
+  required bool islandInBar,
+  required bool activityEnabled,
+  bool panelCoversHud = false,
+}) => !islandInBar && activityEnabled && !panelCoversHud;
+
 /// Action triggered when scrolling over empty bar space.
 enum BarEmptyScrollAction {
   none,

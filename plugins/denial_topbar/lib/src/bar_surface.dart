@@ -51,6 +51,7 @@ import 'app_menu.dart';
 import 'app_menus.dart';
 import 'bar_button.dart';
 import 'bar_ground.dart';
+import 'bar_hud.dart';
 import 'debug_remote.dart';
 import 'bar_icons.dart';
 import 'bar_menu.dart';
@@ -805,9 +806,66 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     final number = words.length > 1 ? int.tryParse(words[1]) ?? 0 : 0;
     switch (words.first) {
       case 'close':
+        BarHudHost.dismiss(ref);
         closeKitPanel();
         closeAllKitDialogs();
         closeKitSettings();
+      case 'barhud':
+        final kind = words.length > 1 ? words[1] : 'volume';
+        final pct = words.length > 2 ? (int.tryParse(words[2]) ?? 55) : 55;
+        final lvl = (pct / 100.0).clamp(0.0, 1.0);
+        if (kind == 'close') {
+          BarHudHost.dismiss(ref);
+        } else if (kind == 'brightness') {
+          BarHudHost.show(
+            ref,
+            BarHudSnapshot(
+              kind: BarHudKind.brightness,
+              title: '显示器',
+              subtitle: '$pct%',
+              level: lvl,
+              leadingIcon: BarIcons.sunMax,
+              trailingIcon: BarIcons.sunMaxFill,
+            ),
+            side: _side,
+            barHeight: _bodyHeight,
+            hold: const Duration(seconds: 4),
+          );
+        } else if (kind == 'charging') {
+          BarHudHost.show(
+            ref,
+            BarHudSnapshot(
+              kind: BarHudKind.charging,
+              title: '正在充电',
+              subtitle: '$pct%',
+              level: lvl,
+              leadingIcon: BarIcons.boltFill,
+              accent: const Color(0xff30d158),
+            ),
+            side: _side,
+            barHeight: _bodyHeight,
+            hold: const Duration(seconds: 4),
+          );
+        } else {
+          final muted = pct <= 0;
+          BarHudHost.show(
+            ref,
+            BarHudSnapshot(
+              kind: BarHudKind.volume,
+              title: '扬声器',
+              subtitle: muted ? '静音' : '$pct%',
+              level: lvl,
+              leadingIcon: muted
+                  ? BarIcons.speakerSlashFill
+                  : BarIcons.volumeDown,
+              trailingIcon: BarIcons.volumeUp,
+              muted: muted,
+            ),
+            side: _side,
+            barHeight: _bodyHeight,
+            hold: const Duration(seconds: 4),
+          );
+        }
       case 'dark':
         setKitSystemDarkMode(ref, true);
       case 'light':
@@ -1985,6 +2043,15 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
             child: body,
           ),
         ),
+        if (widget.environment.isMainOutput)
+          BarHudWatcher(
+            services: _services,
+            settings: settings,
+            monitorId: widget.monitorId,
+            side: _side,
+            barHeight: bodyHeight,
+            enabled: true,
+          ),
       ],
     );
     final hostScale = widget.environment.shellScale > 0

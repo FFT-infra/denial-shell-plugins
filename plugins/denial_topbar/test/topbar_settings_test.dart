@@ -936,6 +936,23 @@ Future<void> main() async {
           !legacySoundOff.showVolume,
       'legacy showVolume: false migrates to volumeVisibility.never',
     );
+    _expect(
+      !barHudShouldRouteToTopRight(islandInBar: true, activityEnabled: true) &&
+          barHudShouldRouteToTopRight(
+            islandInBar: false,
+            activityEnabled: true,
+          ) &&
+          !barHudShouldRouteToTopRight(
+            islandInBar: false,
+            activityEnabled: false,
+          ) &&
+          !barHudShouldRouteToTopRight(
+            islandInBar: false,
+            activityEnabled: true,
+            panelCoversHud: true,
+          ),
+      'top-right Tahoe HUD activates only when Dynamic Island is off and not covered',
+    );
 
     stdout.writeln('All top bar settings tests passed.');
   } finally {
