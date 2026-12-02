@@ -43,24 +43,26 @@ class IslandFeel {
     required this.swap,
   });
 
-  /// Denial: a drop with some mass. It passes its size a little on the way
-  /// out and comes home without a wobble.
+  /// Calibrated against macOS/iOS Dynamic Island references (`boring.notch`
+  /// open 0.42s/0.80, close 0.45s/1.0, interactive 0.38s/0.80;
+  /// `DynamicNotchKit` 0.32–0.35s / 0.76–0.85): composed mass with subtle
+  /// 1–2% organic overshoot and zero cartoonish rubber wobble.
   static const IslandFeel liquid = IslandFeel(
-    grow: KitSpringTuning(260, 0.72),
-    shrink: KitSpringTuning(340, 1),
-    reshape: KitSpringTuning(300, 0.62),
-    slot: KitSpringTuning(300, 1),
-    content: KitSpringTuning(300, 1),
-    contentOut: KitSpringTuning(900, 1),
-    split: KitSpringTuning(210, 0.55),
-    merge: KitSpringTuning(320, 0.9),
-    pop: KitSpringTuning(300, 0.45),
-    hover: KitSpringTuning(380, 0.7),
-    veil: KitSpringTuning(260, 1),
-    level: KitSpringTuning(320, 0.75),
-    press: KitSpringTuning(520, 0.42),
-    gulp: 1.5,
-    swap: 0.62,
+    grow: KitSpringTuning(290, 0.80),
+    shrink: KitSpringTuning(340, 0.96),
+    reshape: KitSpringTuning(295, 0.82),
+    slot: KitSpringTuning(320, 1.0),
+    content: KitSpringTuning(320, 0.96),
+    contentOut: KitSpringTuning(860, 1.0),
+    split: KitSpringTuning(280, 0.80),
+    merge: KitSpringTuning(340, 0.92),
+    pop: KitSpringTuning(360, 0.80),
+    hover: KitSpringTuning(400, 0.82),
+    veil: KitSpringTuning(280, 1.0),
+    level: KitSpringTuning(390, 0.88),
+    press: KitSpringTuning(460, 0.78),
+    gulp: 0.45,
+    swap: 0.86,
   );
 
   static final Map<KitStyle, IslandFeel> _made = <KitStyle, IslandFeel>{};
@@ -239,19 +241,21 @@ class _SwapMotion extends AnimatedWidget {
     final double blur;
     final Offset offset;
     if (incoming) {
-      // It waits out the first quarter, while what it replaces leaves.
-      final arrived = islandSpringCurve(kitPhase(value, 0.25, 1), damping);
-      final clear = KitMotion.outCubic.transform(kitPhase(value, 0.25, 0.8));
+      // Crisp SwiftUI `.contentTransition(.interpolate)`-style arrival: minimal
+      // overlap gap (0.14) and restrained soft blur (<= 2.2) so small digits
+      // and titles never look smeared during rapid stepping.
+      final arrived = islandSpringCurve(kitPhase(value, 0.14, 1), damping);
+      final clear = KitMotion.outCubic.transform(kitPhase(value, 0.14, 0.76));
       opacity = clear;
       scale = 1 - shrink * (1 - arrived);
-      blur = 6 * (1 - clear);
+      blur = 2.0 * (1 - clear);
       offset = from * (1 - arrived);
     } else {
       final gone = KitMotion.inCubic.transform(1 - value);
       opacity = 1 - KitMotion.out.transform(1 - value);
       scale = 1 - shrink * gone;
-      blur = 8 * gone;
-      offset = from * (-0.8 * gone);
+      blur = 2.4 * gone;
+      offset = from * (-0.65 * gone);
     }
     return IgnorePointer(
       ignoring: !incoming,
