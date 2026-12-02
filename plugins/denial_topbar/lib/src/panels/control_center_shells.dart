@@ -10,6 +10,8 @@ import 'package:denial_flutter_sdk/system_services.dart'
     show PowerProfile, WifiNetwork, systemActionsServiceProvider;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_shell_kit/detached_run.dart';
+import 'package:denial_shell_kit/kit_module_runtime.dart';
+import 'package:denial_shell_kit/kit_module_schema.dart';
 import 'package:denial_shell_kit/kit_requests.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:denial_shell_kit/kit_system_settings.dart';
@@ -372,7 +374,11 @@ class _ShellCustomTilesStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (tiles.isEmpty) return const SizedBox.shrink();
+    final declarative = <KitModSpec>[
+      for (final spec in kitModules.all)
+        if (spec.hosts.contains(KitModHost.controlCenter)) spec,
+    ];
+    if (tiles.isEmpty && declarative.isEmpty) return const SizedBox.shrink();
     final rows = <Widget>[];
     for (var i = 0; i < tiles.length; i += 2) {
       if (rows.isNotEmpty) rows.add(const SizedBox(height: 6));
@@ -403,6 +409,20 @@ class _ShellCustomTilesStrip extends StatelessWidget {
                   : const SizedBox.shrink(),
             ),
           ],
+        ),
+      );
+    }
+    for (final spec in declarative) {
+      if (rows.isNotEmpty) rows.add(const SizedBox(height: 6));
+      rows.add(
+        Container(
+          decoration: BoxDecoration(
+            color: cardBg,
+            borderRadius: BorderRadius.circular(radius),
+            border: Border.all(color: borderColor, width: 1),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: KitModRenderer(spec: spec, host: KitModHost.controlCenter),
         ),
       );
     }

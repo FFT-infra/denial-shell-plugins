@@ -1871,12 +1871,363 @@ class KitModRegistry {
   }
 
   void _persistModules() {
-    kitStore.put('declarativeModules', <Map<String, Object?>>[
-      for (final m in _modules) m.toJson(),
-    ]);
+    kitStore.put('declarativeModules', exportJson());
+  }
+
+  /// Exports every declarative module in canonical JSON form for preset bundles.
+  List<Map<String, Object?>> exportJson() => <Map<String, Object?>>[
+    for (final m in _modules) m.toJson(),
+  ];
+
+  /// Idempotently converts any legacy V1 custom bar modules, Control Centre
+  /// tiles, or widgets into canonical [KitModSpec] entries without duplicating
+  /// already-migrated IDs. Returns the number of newly migrated modules.
+  int migrateLegacy({
+    Iterable<Object?> barModules = const <Object?>[],
+    Iterable<Object?> ccTiles = const <Object?>[],
+    Iterable<Object?> customWidgets = const <Object?>[],
+    bool persist = true,
+  }) {
+    final existingIds = <String>{for (final m in _modules) m.id};
+    var added = 0;
+    for (final raw in barModules) {
+      final spec = KitModLegacyMigrator.fromBarModuleJson(raw);
+      if (spec != null && existingIds.add(spec.id)) {
+        _modules.add(spec);
+        added++;
+      }
+    }
+    for (final raw in ccTiles) {
+      final spec = KitModLegacyMigrator.fromCcTileJson(raw);
+      if (spec != null && existingIds.add(spec.id)) {
+        _modules.add(spec);
+        added++;
+      }
+    }
+    for (final raw in customWidgets) {
+      final spec = KitModLegacyMigrator.fromWidgetJson(raw);
+      if (spec != null && existingIds.add(spec.id)) {
+        _modules.add(spec);
+        added++;
+      }
+    }
+    if (added > 0) {
+      if (persist) _persistModules();
+      _notify();
+    }
+    return added;
   }
 
   void _persistState() {
     kitStore.put('declarativeModuleState', _stateByModule);
+  }
+}
+
+/// Lossless, pure-Dart migrators from legacy V1 custom JSON definitions
+/// (`customBarModules`, `ccCustomTiles`, `customWidgets`) to V2 [KitModSpec].
+abstract final class KitModLegacyMigrator {
+  static String _str(Map raw, String key, [String fallback = '']) {
+    final v = raw[key];
+    return v is String ? v.trim() : fallback;
+  }
+
+  static int _int(Map raw, String key, int fallback) {
+    final v = raw[key];
+    return v is num && v.isFinite ? v.round() : fallback;
+  }
+
+  static bool _bool(Map raw, String key, bool fallback) {
+    final v = raw[key];
+    return v is bool ? v : fallback;
+  }
+
+  static String _v2Id(String rawId, String prefix) {
+    final cleaned = rawId
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9._-]+'), '_');
+    if (cleaned.isEmpty) return '';
+    return cleaned.startsWith('mod.') ? cleaned : 'mod.${prefix}_$cleaned';
+  }
+
+  /// Converts a legacy V1 `customBarModules` map into a bar-hosted [KitModSpec].
+  static KitModSpec? fromBarModuleJson(Object? raw) {
+    if (raw is! Map) return null;
+    final rawId = _str(raw, 'id');
+    final label = _str(raw, 'label');
+    if (rawId.isEmpty || label.isEmpty) return null;
+    final id = _v2Id(rawId, 'bar');
+    final cmd = _str(raw, 'command');
+    final interval = _int(raw, 'intervalSeconds', 5).clamp(1, 3600);
+    final fmt = _str(raw, 'format');
+    final isJson = fmt == 'waybarJson' || fmt == 'json' || fmt == 'waybar';
+    final prefix = _str(raw, 'prefix');
+    final suffix = _str(raw, 'suffix');
+    final icon = _str(raw, 'iconName', 'terminal');
+    final showIcon = _bool(raw, 'showIcon', true);
+    final onClick = _str(raw, 'onClickCommand');
+    final onRight = _str(raw, 'onRightClickCommand');
+    final onUp = _str(raw, 'onScrollUpCommand');
+    final onDown = _str(raw, 'onScrollDownCommand');
+    final hasAccent = raw['accentRgb'] is int;
+    final textExpr = cmd.isEmpty
+        ? '$prefix$label$suffix'
+        : '$prefix{{src.text | default:$label}}$suffix';
+
+    return KitModSpec(
+      id: id,
+      name: label,
+      description: 'Migrated from legacy custom bar module ($rawId)',
+      icon: icon.isEmpty ? 'terminal' : icon,
+      category: 'Custom',
+      hosts: const <KitModHost>{KitModHost.bar},
+      dataSources: <KitModDataSource>[
+        if (cmd.isNotEmpty)
+          KitModDataSource(
+            id: 'src',
+            kind: KitModDataSourceKind.shell,
+            command: cmd,
+            intervalSeconds: interval,
+            format: isJson ? 'waybarJson' : 'plain',
+          ),
+      ],
+      root: KitModNode(
+        id: 'root',
+        kind: KitModNodeKind.row,
+        bgRole: 'pill',
+        padding: 4,
+        gap: 5,
+        onTap: onClick.isNotEmpty
+            ? KitModAction(kind: KitModActionKind.shellCommand, target: onClick)
+            : null,
+        onSecondaryTap: onRight.isNotEmpty
+            ? KitModAction(kind: KitModActionKind.shellCommand, target: onRight)
+            : null,
+        onScrollUp: onUp.isNotEmpty
+            ? KitModAction(kind: KitModActionKind.shellCommand, target: onUp)
+            : null,
+        onScrollDown: onDown.isNotEmpty
+            ? KitModAction(kind: KitModActionKind.shellCommand, target: onDown)
+            : null,
+        children: <KitModNode>[
+          if (showIcon)
+            KitModNode(
+              id: 'ic',
+              kind: KitModNodeKind.icon,
+              icon: icon.isEmpty ? 'terminal' : icon,
+              fontSize: 13,
+              colorRole: hasAccent ? 'accent' : 'primary',
+            ),
+          KitModNode(
+            id: 'txt',
+            kind: KitModNodeKind.text,
+            text: textExpr,
+            fontSize: 12,
+            fontWeight: 'medium',
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Converts a legacy V1 `ccCustomTiles` map into a Control Centre [KitModSpec].
+  static KitModSpec? fromCcTileJson(Object? raw) {
+    if (raw is! Map) return null;
+    final rawId = _str(raw, 'id');
+    final title = _str(raw, 'title');
+    if (rawId.isEmpty || title.isEmpty) return null;
+    final id = _v2Id(rawId, 'tile');
+    final subtitle = _str(raw, 'subtitle');
+    final icon = _str(raw, 'iconName', 'terminal');
+    final cmd = _str(raw, 'command');
+    final statusCmd = _str(raw, 'statusCommand');
+    final isToggle = _bool(raw, 'isToggle', false);
+    final sizeName = _str(raw, 'defaultSize', 's2x1');
+    final tileSize = KitTileSize.values.firstWhere(
+      (s) => s.name == sizeName,
+      orElse: () => KitTileSize.s2x1,
+    );
+
+    return KitModSpec(
+      id: id,
+      name: title,
+      description: subtitle.isNotEmpty
+          ? subtitle
+          : 'Migrated from legacy Control Centre tile ($rawId)',
+      icon: icon.isEmpty ? 'terminal' : icon,
+      category: 'Custom',
+      hosts: const <KitModHost>{KitModHost.controlCenter},
+      tileSize: tileSize,
+      initialState: <String, Object?>{'active': false},
+      dataSources: <KitModDataSource>[
+        if (statusCmd.isNotEmpty)
+          KitModDataSource(
+            id: 'status',
+            kind: KitModDataSourceKind.shell,
+            command: statusCmd,
+            intervalSeconds: 10,
+            format: 'plain',
+          ),
+      ],
+      root: KitModNode(
+        id: 'root',
+        kind: KitModNodeKind.card,
+        bgRole: 'surface',
+        padding: 10,
+        radius: 16,
+        onTap: cmd.isNotEmpty
+            ? KitModAction(kind: KitModActionKind.shellCommand, target: cmd)
+            : isToggle
+            ? const KitModAction(
+                kind: KitModActionKind.toggleState,
+                key: 'active',
+              )
+            : null,
+        children: <KitModNode>[
+          KitModNode(
+            id: 'row',
+            kind: KitModNodeKind.row,
+            gap: 8,
+            children: <KitModNode>[
+              KitModNode(
+                id: 'ic',
+                kind: KitModNodeKind.icon,
+                icon: icon.isEmpty ? 'terminal' : icon,
+                fontSize: 16,
+                colorRole: 'accent',
+              ),
+              KitModNode(
+                id: 'col',
+                kind: KitModNodeKind.column,
+                gap: 2,
+                children: <KitModNode>[
+                  KitModNode(
+                    id: 'title',
+                    kind: KitModNodeKind.text,
+                    text: title,
+                    fontSize: 13,
+                    fontWeight: 'semibold',
+                  ),
+                  if (subtitle.isNotEmpty || statusCmd.isNotEmpty)
+                    KitModNode(
+                      id: 'sub',
+                      kind: KitModNodeKind.text,
+                      text: statusCmd.isNotEmpty
+                          ? '{{status.text | default:$subtitle}}'
+                          : subtitle,
+                      fontSize: 11,
+                      colorRole: 'secondary',
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Converts a legacy V1 `customWidgets` map into a Widget-hosted [KitModSpec].
+  static KitModSpec? fromWidgetJson(Object? raw) {
+    if (raw is! Map) return null;
+    final rawId = _str(raw, 'id');
+    final title = _str(raw, 'title');
+    if (rawId.isEmpty || title.isEmpty) return null;
+    final id = _v2Id(rawId, 'widget');
+    final subtitle = _str(raw, 'subtitle');
+    final icon = _str(raw, 'iconName', 'sparkles');
+    final cmd = _str(raw, 'command');
+    final noteText = _str(raw, 'noteText');
+    final kind = _str(raw, 'kind', 'command');
+    final format = _str(raw, 'format', 'text');
+    final unit = _str(raw, 'unit');
+    final refresh = _int(raw, 'refreshSeconds', 30).clamp(2, 3600);
+    final sizeName = _str(raw, 'defaultSize', 'medium');
+    final widgetSize = KitWidgetSize.values.firstWhere(
+      (s) => s.name == sizeName,
+      orElse: () => KitWidgetSize.medium,
+    );
+
+    final bodyNode = switch (format) {
+      'ring' => const KitModNode(
+        id: 'body',
+        kind: KitModNodeKind.ring,
+        valueExpr: '{{src.percentage | default:0}}',
+        colorRole: 'accent',
+      ),
+      'bar' => const KitModNode(
+        id: 'body',
+        kind: KitModNodeKind.bar,
+        valueExpr: '{{src.percentage | default:0}}',
+        colorRole: 'accent',
+      ),
+      _ => KitModNode(
+        id: 'body',
+        kind: KitModNodeKind.text,
+        text: kind == 'note'
+            ? (noteText.isNotEmpty ? noteText : subtitle)
+            : cmd.isNotEmpty
+            ? '{{src.text | default:$subtitle}}$unit'
+            : subtitle,
+        fontSize: 13,
+      ),
+    };
+
+    return KitModSpec(
+      id: id,
+      name: title,
+      description: subtitle.isNotEmpty
+          ? subtitle
+          : 'Migrated from legacy custom widget ($rawId)',
+      icon: icon.isEmpty ? 'sparkles' : icon,
+      category: 'Custom',
+      hosts: const <KitModHost>{KitModHost.widget},
+      widgetSize: widgetSize,
+      dataSources: <KitModDataSource>[
+        if (cmd.isNotEmpty && kind == 'command')
+          KitModDataSource(
+            id: 'src',
+            kind: KitModDataSourceKind.shell,
+            command: cmd,
+            intervalSeconds: refresh,
+            format: format == 'ring' || format == 'bar' ? 'waybarJson' : 'plain',
+          ),
+      ],
+      root: KitModNode(
+        id: 'root',
+        kind: KitModNodeKind.card,
+        bgRole: 'surface',
+        padding: 12,
+        radius: 18,
+        gap: 8,
+        onTap: kind == 'shortcut' && cmd.isNotEmpty
+            ? KitModAction(kind: KitModActionKind.shellCommand, target: cmd)
+            : null,
+        children: <KitModNode>[
+          KitModNode(
+            id: 'hdr',
+            kind: KitModNodeKind.row,
+            gap: 6,
+            children: <KitModNode>[
+              KitModNode(
+                id: 'ic',
+                kind: KitModNodeKind.icon,
+                icon: icon.isEmpty ? 'sparkles' : icon,
+                fontSize: 15,
+                colorRole: 'accent',
+              ),
+              KitModNode(
+                id: 'title',
+                kind: KitModNodeKind.text,
+                text: title,
+                fontSize: 13,
+                fontWeight: 'semibold',
+              ),
+            ],
+          ),
+          bodyNode,
+        ],
+      ),
+    );
   }
 }
