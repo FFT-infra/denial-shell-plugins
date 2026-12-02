@@ -8,12 +8,13 @@ import 'kit_motion.dart';
 import 'kit_springs.dart';
 import 'kit_style.dart';
 
-/// Paints a style-aware keyboard focus halo around or inside [rrect].
+/// Paints a style-aware keyboard focus ring around or inside [rrect].
 ///
-/// On Liquid Glass / macOS looks (`!flat && !square`) this paints a layered
-/// translucent accent halo with soft outer bloom and a crisp luminous inner
-/// contour so the underlying frosted glass breathes through — staying legible
-/// even over bright white knobs or active blue switch tracks.
+/// On Liquid Glass / macOS looks (`!flat && !square`) this paints a razor-crisp,
+/// zero-blur, semi-translucent Apple focus-blue band that hugs the control
+/// snugly so underlying glass breathes through without neon haze. On solid
+/// accent-filled controls ([contrastRim] = true), a clean hairline separates
+/// the control edge from the focus band.
 ///
 /// On flat / square archetypes (Omarchy, tiling bars) it paints a crisp
 /// high-contrast hairline matching that aesthetic.
@@ -27,8 +28,9 @@ void kitPaintFocusHalo(
   required bool square,
   bool inside = false,
   bool entering = true,
-  double outset = 1.5,
+  double outset = 0.0,
   double pulse = 0.0,
+  bool contrastRim = false,
 }) {
   final alpha = KitFeedback.focusHaloOpacity(progress);
   if (alpha <= 0.004) return;
@@ -54,69 +56,48 @@ void kitPaintFocusHalo(
     return;
   }
 
+  final effectiveOutset = contrastRim && !inside
+      ? math.max(outset, 0.9)
+      : outset;
   final haloStroke =
-      (inside ? 2.6 : KitFeedback.glassHaloWidth) + 0.5 * pulseBoost;
+      (inside ? 2.6 : KitFeedback.glassHaloWidth) + 0.45 * pulseBoost;
   final centerShift = inside
-      ? -(haloStroke / 2 + 0.25) + snap * 0.4
-      : (outset + haloStroke / 2 + snap + 0.45 * pulseBoost);
+      ? -(haloStroke / 2 + 0.5) + snap * 0.35
+      : (effectiveOutset + haloStroke / 2 + snap + 0.22 * pulseBoost);
   final haloRect = _offsetRRect(rrect, centerShift, square: false);
 
-  // 1. Soft optical bloom that feathers onto surrounding glass.
-  if (!inside) {
-    canvas.drawRRect(
-      haloRect,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = KitFeedback.glassBloomWidth + 1.2 * pulseBoost
-        ..color = accent.withValues(
-          alpha: ((dark ? 0.30 : 0.24) + 0.08 * pulseBoost) * alpha,
-        )
-        ..maskFilter = MaskFilter.blur(
-          BlurStyle.normal,
-          4.2 + 1.6 * pulseBoost,
-        ),
-    );
-  } else {
-    // Subtle inner glow so list-row rings feel fused with the glass surface.
-    canvas.drawRRect(
-      haloRect,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = haloStroke + 1.6
-        ..color = accent.withValues(alpha: (dark ? 0.22 : 0.16) * alpha)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.2),
-    );
-  }
-
-  // 2. Signature translucent Liquid Glass accent ring.
+  // Softly lifted Apple Focus Blue band: zero blur, crisp antialiased edges,
+  // semi-translucent so glass surfaces and slider tracks breathe through.
+  final bandColor = Color.lerp(
+    accent,
+    const Color(0xffffffff),
+    dark ? 0.08 : 0.10,
+  )!;
   canvas.drawRRect(
     haloRect,
     Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = haloStroke
-      ..color = accent.withValues(
-        alpha: ((dark ? 0.72 : 0.64) + 0.10 * pulseBoost) * alpha,
+      ..color = bandColor.withValues(
+        alpha: ((dark ? 0.66 : 0.56) + 0.08 * pulseBoost) * alpha,
       ),
   );
 
-  // 3. Crisp luminous inner-edge rim for high-contrast separation on white
-  //    knobs, active blue tracks, and light glass cards.
-  final rimColor = Color.lerp(
-    accent,
-    const Color(0xffffffff),
-    dark ? 0.38 : 0.28,
-  )!;
-  final rimShift = inside
-      ? -(haloStroke - 0.55)
-      : (outset + 0.55 + snap * 0.85);
-  final rimRect = _offsetRRect(rrect, rimShift, square: false);
-  canvas.drawRRect(
-    rimRect,
-    Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.85
-      ..color = rimColor.withValues(alpha: (dark ? 0.54 : 0.40) * alpha),
-  );
+  // On solid-accent controls (e.g. ON switch track, checked box, primary
+  // button) paint a crisp thin light separator between the control edge and
+  // the focus band so the ring never blends into an identical blue fill.
+  if (contrastRim && !inside) {
+    final rimShift = effectiveOutset * 0.5 + snap * 0.5;
+    final rimRect = _offsetRRect(rrect, rimShift, square: false);
+    canvas.drawRRect(
+      rimRect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.9
+        ..color = (dark ? const Color(0xddffffff) : const Color(0xf2ffffff))
+            .withValues(alpha: alpha),
+    );
+  }
 }
 
 RRect _offsetRRect(RRect base, double delta, {required bool square}) {
@@ -184,7 +165,8 @@ class KitFocusRing extends StatefulWidget {
     required this.radius,
     required this.child,
     this.inside = false,
-    this.outset = 1.5,
+    this.outset = 0.0,
+    this.contrastRim = false,
     super.key,
   });
 
@@ -192,6 +174,7 @@ class KitFocusRing extends StatefulWidget {
   final BorderRadius radius;
   final bool inside;
   final double outset;
+  final bool contrastRim;
   final Widget child;
 
   @override
@@ -202,8 +185,8 @@ class _KitFocusRingState extends State<KitFocusRing>
     with SingleTickerProviderStateMixin {
   // Snappy spring with subtle organic settle on focus-in; critically damped
   // ultra-fast exit on blur so previous rows clear cleanly.
-  static const KitSpringTuning _enterTuning = KitSpringTuning(560, 0.84);
-  static const KitSpringTuning _exitTuning = KitSpringTuning(820, 1.0);
+  static const KitSpringTuning _enterTuning = KitSpringTuning(580, 0.86);
+  static const KitSpringTuning _exitTuning = KitSpringTuning(860, 1.0);
 
   late final KitSpring _progress = KitSpring(
     widget.active ? 1.0 : 0.0,
@@ -246,6 +229,7 @@ class _KitFocusRingState extends State<KitFocusRing>
         square: style.square,
         inside: widget.inside,
         outset: widget.outset,
+        contrastRim: widget.contrastRim,
       ),
       child: widget.child,
     );
@@ -264,6 +248,7 @@ class _KitFocusRingPainter extends CustomPainter {
     required this.square,
     required this.inside,
     required this.outset,
+    required this.contrastRim,
   }) : super(repaint: repaint);
 
   final KitSpring progress;
@@ -275,6 +260,7 @@ class _KitFocusRingPainter extends CustomPainter {
   final bool square;
   final bool inside;
   final double outset;
+  final bool contrastRim;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -293,6 +279,7 @@ class _KitFocusRingPainter extends CustomPainter {
       inside: inside,
       entering: entering,
       outset: outset,
+      contrastRim: contrastRim,
     );
   }
 
@@ -305,5 +292,6 @@ class _KitFocusRingPainter extends CustomPainter {
       old.flat != flat ||
       old.square != square ||
       old.inside != inside ||
-      old.outset != outset;
+      old.outset != outset ||
+      old.contrastRim != contrastRim;
 }
