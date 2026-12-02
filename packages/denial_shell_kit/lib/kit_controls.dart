@@ -283,7 +283,8 @@ class _KitSwitchState extends State<KitSwitch>
             child: KitFocusRing(
               active: _ring,
               radius: BorderRadius.circular(trackRadius),
-              outset: 1.8,
+              outset: on ? 0.9 : 0.0,
+              contrastRim: on,
               child: SizedBox(
                 width: trackW,
                 height: trackH,
@@ -426,7 +427,10 @@ TextStyle _kitControlTextStyle(
 );
 
 /// Shell checkbox following macOS Tahoe rounded-square geometry and accent tick.
-class KitCheckbox extends StatelessWidget {
+///
+/// The keyboard focus ring hugs only the checkbox square itself (never the
+/// adjacent label text), matching native macOS AppKit dialogs.
+class KitCheckbox extends StatefulWidget {
   const KitCheckbox({
     required this.value,
     required this.onChanged,
@@ -443,25 +447,32 @@ class KitCheckbox extends StatelessWidget {
   final TextStyle? labelStyle;
 
   @override
+  State<KitCheckbox> createState() => _KitCheckboxState();
+}
+
+class _KitCheckboxState extends State<KitCheckbox> {
+  bool _ring = false;
+
+  @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final enabled = onChanged != null;
-    final checked = value;
+    final enabled = widget.onChanged != null;
+    final checked = widget.value;
     final radius = BorderRadius.circular(style.corner(4.5));
     final accent = style.accent(theme);
     final ink = theme.colors.textPrimary;
 
-    final focusShape = label == null
-        ? radius
-        : BorderRadius.circular(style.corner(6));
-
     return Pressable(
-      onTap: enabled ? () => onChanged!(!checked) : null,
+      onTap: enabled ? () => widget.onChanged!(!checked) : null,
       disabled: !enabled,
       scale: 0.96,
-      shape: focusShape,
+      shape: radius,
+      showRing: false,
+      onRingChanged: (active) {
+        if (active != _ring) setState(() => _ring = active);
+      },
       builder: (context, hovered, pressed) {
         final boxFill = checked
             ? accent.withValues(alpha: enabled ? 1.0 : 0.45)
@@ -477,48 +488,51 @@ class KitCheckbox extends StatelessWidget {
             ? const Color(0x00000000)
             : ink.withValues(alpha: dark ? 0.22 : 0.14);
 
-        final box = AnimatedContainer(
-          duration: KitMotion.duration(context, KitMotion.turn),
-          curve: KitMotion.outCubic,
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            color: boxFill,
-            borderRadius: radius,
-            border: Border.all(color: borderColor, width: 0.75),
+        final box = KitFocusRing(
+          active: _ring,
+          radius: radius,
+          outset: checked ? 0.8 : 0.0,
+          contrastRim: checked,
+          child: AnimatedContainer(
+            duration: KitMotion.duration(context, KitMotion.turn),
+            curve: KitMotion.outCubic,
+            width: widget.size,
+            height: widget.size,
+            decoration: BoxDecoration(
+              color: boxFill,
+              borderRadius: radius,
+              border: Border.all(color: borderColor, width: 0.75),
+            ),
+            child: checked
+                ? CustomPaint(
+                    painter: _KitCheckmarkPainter(color: style.onAccent(theme)),
+                  )
+                : null,
           ),
-          child: checked
-              ? CustomPaint(
-                  painter: _KitCheckmarkPainter(color: style.onAccent(theme)),
-                )
-              : null,
         );
 
-        final text = label;
+        final text = widget.label;
         if (text == null) return box;
         final resolvedStyle =
-            labelStyle ??
+            widget.labelStyle ??
             _kitControlTextStyle(
               style,
               color: enabled ? ink : ink.withValues(alpha: 0.45),
             );
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              box,
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  text,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: resolvedStyle,
-                ),
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            box,
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: resolvedStyle,
               ),
-            ],
-          ),
+            ),
+          ],
         );
       },
       child: const SizedBox.shrink(),
@@ -673,7 +687,7 @@ class _KitTextFieldState extends State<KitTextField> {
       child: KitFocusRing(
         active: _focused,
         radius: radius,
-        outset: 0.8,
+        outset: 0.0,
         child: AnimatedContainer(
           duration: KitMotion.duration(context, KitMotion.turn),
           curve: KitMotion.outCubic,
@@ -686,9 +700,9 @@ class _KitTextFieldState extends State<KitTextField> {
             borderRadius: radius,
             border: Border.all(
               color: _focused
-                  ? accent.withValues(alpha: 0.72)
+                  ? accent.withValues(alpha: dark ? 0.45 : 0.35)
                   : ink.withValues(alpha: dark ? 0.18 : 0.14),
-              width: _focused ? 1.0 : 0.75,
+              width: 0.75,
             ),
           ),
           child: Material(
@@ -781,6 +795,7 @@ class KitPushButton extends StatelessWidget {
       disabled: !enabled,
       wash: primary && enabled,
       shape: shape,
+      ringContrastRim: primary && enabled && !destructive,
       builder: (context, hovered, pressed) {
         final fill = !enabled
             ? ink.withValues(alpha: dark ? 0.08 : 0.055)
@@ -1689,7 +1704,7 @@ class _KitSliderPainter extends CustomPainter {
     flat: flat,
     square: square,
     entering: ringEntering,
-    outset: 0.6,
+    outset: 0.0,
     pulse: stepPulse.value,
   );
 

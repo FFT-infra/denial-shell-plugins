@@ -80,6 +80,7 @@ void showBarMenu({
   bool vertical = false,
   bool fromRight = false,
   bool flushWithoutLeading = false,
+  double? minWidth,
 }) {
   assert(
     entries != null || watchEntries != null,
@@ -107,6 +108,7 @@ void showBarMenu({
             vertical: vertical,
             fromRight: fromRight,
             flushWithoutLeading: flushWithoutLeading,
+            minWidth: minWidth,
             entries: watchEntries(context, menuRef),
             close: close,
           ),
@@ -117,6 +119,7 @@ void showBarMenu({
         vertical: vertical,
         fromRight: fromRight,
         flushWithoutLeading: flushWithoutLeading,
+        minWidth: minWidth,
         entries: entries!(context),
         close: close,
       );
@@ -132,6 +135,7 @@ class _MenuTree extends StatefulWidget {
     required this.entries,
     required this.close,
     this.flushWithoutLeading = false,
+    this.minWidth,
   });
 
   final Rect anchor;
@@ -140,6 +144,7 @@ class _MenuTree extends StatefulWidget {
   final List<BarMenuEntry> entries;
   final VoidCallback close;
   final bool flushWithoutLeading;
+  final double? minWidth;
 
   @override
   State<_MenuTree> createState() => _MenuTreeState();
@@ -358,6 +363,7 @@ class _MenuTreeState extends State<_MenuTree> {
             vertical: widget.vertical,
             fromRight: widget.fromRight,
             margin: margin,
+            minWidth: widget.minWidth ?? _M.minWidth,
             hasSub: sub.isNotEmpty,
             rowRect: () => _openRowRect,
             rootKey: _rootKey,
@@ -391,6 +397,7 @@ class _MenuLayout extends MultiChildLayoutDelegate {
     required this.vertical,
     required this.fromRight,
     required this.margin,
+    required this.minWidth,
     required this.hasSub,
     required this.rowRect,
     required this.rootKey,
@@ -400,6 +407,7 @@ class _MenuLayout extends MultiChildLayoutDelegate {
   final bool vertical;
   final bool fromRight;
   final double margin;
+  final double minWidth;
   final bool hasSub;
   final Rect? Function() rowRect;
   final GlobalKey rootKey;
@@ -407,7 +415,7 @@ class _MenuLayout extends MultiChildLayoutDelegate {
   @override
   void performLayout(Size size) {
     final loose = BoxConstraints(
-      minWidth: _M.minWidth,
+      minWidth: minWidth,
       maxWidth: math.min(_M.maxWidth, size.width - margin * 2),
       maxHeight: size.height - margin * 2,
     );

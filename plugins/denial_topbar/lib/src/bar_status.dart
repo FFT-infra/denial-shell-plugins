@@ -996,12 +996,9 @@ class BarStatusCluster extends ConsumerWidget {
               ...const <Widget>[]
           else
             _withStatusContextMenu(
-              context: context,
               ref: ref,
               id: id,
-              settings: settings,
               horizontal: horizontal,
-              onOpenSettings: onSettings,
               child: _wrapCell(
                 id: id,
                 pill: settings.partPill,
@@ -1019,12 +1016,9 @@ class BarStatusCluster extends ConsumerWidget {
               only == 'tray'
                   ? byId['tray']!
                   : _withStatusContextMenu(
-                      context: context,
                       ref: ref,
                       id: only,
-                      settings: settings,
                       horizontal: horizontal,
-                      onOpenSettings: onSettings,
                       child: _wrapCell(
                         id: only,
                         pill: settings.partPill,
@@ -1076,19 +1070,14 @@ class BarStatusCluster extends ConsumerWidget {
   }
 
   static Widget _withStatusContextMenu({
-    required BuildContext context,
     required WidgetRef ref,
     required String id,
-    required BarSettings settings,
     required bool horizontal,
-    required VoidCallback onOpenSettings,
     required Widget child,
   }) {
-    final title = trayStatusDisplayTitle(context, 'status.$id');
-    final idx = settings.statusOrder.indexOf(id);
-    final canMovePrev = idx > 0;
-    final canMoveNext = idx >= 0 && idx < settings.statusOrder.length - 1;
-    final canHide = id != 'controlcenter';
+    // Control Centre cannot be removed from the menu bar; let right-click fall
+    // through cleanly to the bar's background context menu.
+    if (id == 'controlcenter') return child;
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onSecondaryTapUp: (details) => showBarMenu(
@@ -1096,35 +1085,13 @@ class BarStatusCluster extends ConsumerWidget {
         panelId: 'status-item-menu',
         at: details.globalPosition,
         vertical: !horizontal,
+        minWidth: 76,
         entries: (ctx) => <BarMenuEntry>[
-          BarMenuHeader(title),
-          if (canMovePrev)
-            BarMenuItem(
-              label: ctx.tr(horizontal ? 'Move Left' : 'Move Up'),
-              onSelected: () => ref
-                  .read(barSettingsProvider.notifier)
-                  .save((s) => s.movedStatusItem(id, -1)),
-            ),
-          if (canMoveNext)
-            BarMenuItem(
-              label: ctx.tr(horizontal ? 'Move Right' : 'Move Down'),
-              onSelected: () => ref
-                  .read(barSettingsProvider.notifier)
-                  .save((s) => s.movedStatusItem(id, 1)),
-            ),
-          if (canHide) ...<BarMenuEntry>[
-            if (canMovePrev || canMoveNext) const BarMenuSeparator(),
-            BarMenuItem(
-              label: ctx.tr('Hide {}', title),
-              onSelected: () => ref
-                  .read(barSettingsProvider.notifier)
-                  .save((s) => s.withStatusItemVisible(id, false)),
-            ),
-          ],
-          const BarMenuSeparator(),
           BarMenuItem(
-            label: ctx.tr('Top Bar Settings…'),
-            onSelected: onOpenSettings,
+            label: ctx.tr('Remove'),
+            onSelected: () => ref
+                .read(barSettingsProvider.notifier)
+                .save((s) => s.withStatusItemVisible(id, false)),
           ),
         ],
       ),

@@ -23,14 +23,11 @@ abstract final class KitFeedback {
   static const double ringWidth = 2;
 
   /// Translucent halo stroke thickness on Liquid Glass / macOS looks.
-  static const double glassHaloWidth = 3.2;
-
-  /// Soft outer optical bloom thickness behind the translucent halo.
-  static const double glassBloomWidth = 4.4;
+  static const double glassHaloWidth = 3.4;
 
   /// Extra expansion (px) at `progress = 0` that contracts smoothly onto the
   /// control as the focus ring snaps in.
-  static const double snapInSpread = 4.2;
+  static const double snapInSpread = 3.6;
 
   /// Returns the current outward contraction offset in pixels during focus-in.
   /// While blurring out, returns `0` so the ring fades cleanly in place.
