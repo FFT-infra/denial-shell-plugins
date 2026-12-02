@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show jsonEncode;
 import 'dart:math' as math;
 import 'dart:ui' as ui show BlendMode;
 import 'dart:ui' show PointerDeviceKind;
@@ -79,6 +80,150 @@ import 'dock_windows.dart';
 
 part 'dock_container_menu.dart';
 part 'dock_container_items.dart';
+
+class _DockTickNotifier extends ChangeNotifier {
+  void bump() => notifyListeners();
+}
+
+/// Observes compositor window geometry in isolation so 1px window drags only
+/// re-evaluate Dock auto-hide / defloat collision without rebuilding the Dock.
+class _DockCollisionObserver extends ConsumerWidget {
+  const _DockCollisionObserver({
+    required this.dockRect,
+    required this.position,
+    required this.edgeMargin,
+    required this.autoHideEdgeDepth,
+    required this.origin,
+    required this.effectiveScale,
+    required this.monitorId,
+    required this.workspaceId,
+    required this.outputScale,
+    required this.outputWidth,
+    required this.desktopVisible,
+    required this.hideScope,
+    required this.visibility,
+    required this.defloatOnTouch,
+    required this.activeIds,
+    required this.previousConflict,
+    required this.previousDefloatConflict,
+    required this.ready,
+    required this.onChanged,
+  });
+
+  final Rect dockRect;
+  final DockPosition position;
+  final double edgeMargin;
+  final double autoHideEdgeDepth;
+  final Offset origin;
+  final double effectiveScale;
+  final int monitorId;
+  final int workspaceId;
+  final double outputScale;
+  final double outputWidth;
+  final bool desktopVisible;
+  final DockHideScope hideScope;
+  final DockVisibilityMode visibility;
+  final bool defloatOnTouch;
+  final Set<int> activeIds;
+  final bool Function() previousConflict;
+  final bool Function() previousDefloatConflict;
+  final bool ready;
+  final void Function({
+    required bool wantsHidden,
+    required bool defloatTouch,
+    required bool ready,
+  })
+  onChanged;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final denialWindows = ref.watch(userAppWindowsProvider);
+    final conflict = DockAutoHide.hasConflict(
+      windows: denialWindows,
+      trigger: ShellScale.toScreen(
+        DockAutoHide.intentionalOverlap(
+          dockRect,
+          position: position,
+          depth: autoHideEdgeDepth,
+        ),
+        origin,
+        effectiveScale,
+      ),
+      release: ShellScale.toScreen(dockRect, origin, effectiveScale),
+      previousConflict: previousConflict(),
+      monitorId: monitorId,
+      workspaceId: workspaceId,
+      outputScale: outputScale,
+      outputWidth: outputWidth,
+      desktopVisible: desktopVisible,
+      scope: hideScope,
+      activeIds: activeIds,
+    );
+    var defloatTouch = false;
+    if (defloatOnTouch &&
+        visibility == DockVisibilityMode.always &&
+        !desktopVisible) {
+      if (conflict) {
+        defloatTouch = true;
+      } else {
+        final pad = edgeMargin + 4.0;
+        final touchRect = switch (position) {
+          DockPosition.bottom => Rect.fromLTRB(
+            dockRect.left,
+            dockRect.top - pad,
+            dockRect.right,
+            dockRect.bottom,
+          ),
+          DockPosition.top => Rect.fromLTRB(
+            dockRect.left,
+            dockRect.top,
+            dockRect.right,
+            dockRect.bottom + pad,
+          ),
+          DockPosition.left => Rect.fromLTRB(
+            dockRect.left,
+            dockRect.top,
+            dockRect.right + pad,
+            dockRect.bottom,
+          ),
+          DockPosition.right => Rect.fromLTRB(
+            dockRect.left - pad,
+            dockRect.top,
+            dockRect.right,
+            dockRect.bottom,
+          ),
+        };
+        final screenTouch = ShellScale.toScreen(
+          touchRect,
+          origin,
+          effectiveScale,
+        );
+        defloatTouch = DockAutoHide.hasConflict(
+          windows: denialWindows,
+          trigger: screenTouch,
+          release: screenTouch,
+          previousConflict: previousDefloatConflict(),
+          monitorId: monitorId,
+          workspaceId: workspaceId,
+          outputScale: outputScale,
+          outputWidth: outputWidth,
+          desktopVisible: desktopVisible,
+          scope: DockHideScope.all,
+          activeIds: activeIds,
+        );
+      }
+    }
+    onChanged(
+      wantsHidden: DockVisibility.wantsHidden(
+        mode: visibility,
+        conflict: conflict,
+      ),
+      defloatTouch: defloatTouch,
+      ready: ready,
+    );
+    return const SizedBox.shrink();
+  }
+}
 
 /// The floating dock. Icons are laid out by [DockLayout] along the dock's main
 /// axis, so the same kernel serves a bottom dock and a side dock.
@@ -353,6 +498,8 @@ class _DockContainerState extends ConsumerState<DockContainer>
   /// The dock that last told the shell about itself. One dock speaks for
   /// the plugin, the one on the main output, and only it takes it back.
   static _DockContainerState? _speaker;
+  final _DockTickNotifier _animTick = _DockTickNotifier();
+  (String, KitEdge, double, bool)? _lastShellReport;
 
   void _onShellState() {
     if (!mounted) return;
@@ -370,16 +517,22 @@ class _DockContainerState extends ConsumerState<DockContainer>
   void _reportToShell(DockSettings settings) {
     if (!mounted || !widget.environment.isMainOutput) return;
     _speaker = this;
-    kitDock.publish(settings.layoutJson(kitStyle.value.id));
+    final layout = settings.layoutJson(kitStyle.value.id);
     final margin = _look.shape == DockShape.bar && !_look.defloatOnTouch
         ? 0.0
         : (settings.floatingMarginOverride ?? _look.edgeMargin);
+    final thickness = (margin + _capsuleHeight) * _relativeScale;
+    final pinned = settings.visibility == DockVisibilityMode.always;
+    final report = (jsonEncode(layout), _kitEdge, thickness, pinned);
+    if (_lastShellReport == report) return;
+    _lastShellReport = report;
+    kitDock.publish(layout);
     kitHosts.report(
       KitHosts.dock,
       KitHostState(
         edge: _kitEdge,
-        thickness: (margin + _capsuleHeight) * _relativeScale,
-        pinned: settings.visibility == DockVisibilityMode.always,
+        thickness: thickness,
+        pinned: pinned,
       ),
     );
   }
@@ -603,8 +756,10 @@ class _DockContainerState extends ConsumerState<DockContainer>
     unawaited(_debug?.cancel());
     unawaited(_cursorMonitorSub?.cancel());
     _cursorMonitorSub = null;
+    _lastShellReport = null;
     _activation.dispose();
     _ticker.dispose();
+    _animTick.dispose();
     super.dispose();
   }
 
@@ -687,15 +842,14 @@ class _DockContainerState extends ConsumerState<DockContainer>
         (reveal - _revealTarget).abs() < 1e-3 &&
         (floatFraction - _floatTarget).abs() < 1e-3 &&
         !_settling;
-    setState(() {
-      _pointer = pointer;
-      _hover = hover;
-      _reveal = settled ? _revealTarget : reveal;
-      _floatFraction = settled ? _floatTarget : floatFraction;
-      _dragDx = dragDx;
-      _dragDy = dragDy;
-    });
+    _pointer = pointer;
+    _hover = hover;
+    _reveal = settled ? _revealTarget : reveal;
+    _floatFraction = settled ? _floatTarget : floatFraction;
+    _dragDx = dragDx;
+    _dragDy = dragDy;
     _syncLabel();
+    _animTick.bump();
     if (settleFinished) _finishDrag();
     if (settled) {
       _ticker.stop();
@@ -823,6 +977,24 @@ class _DockContainerState extends ConsumerState<DockContainer>
       _hoverTarget = 0;
       _ensureTicker();
       _syncLabel();
+    }
+  }
+
+  void _handleCollisionUpdate({
+    required bool wantsHidden,
+    required bool defloatTouch,
+    required bool ready,
+  }) {
+    final wasBootResolved = _bootResolved;
+    final prevReveal = _reveal;
+    _syncConflict(wantsHidden, ready: ready);
+    _requestFloat(defloatTouch ? 0.0 : 1.0);
+    if (!wasBootResolved &&
+        _bootResolved &&
+        (_reveal - prevReveal).abs() > 1e-3) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _animTick.bump();
+      });
     }
   }
 
@@ -1915,13 +2087,21 @@ class _DockContainerState extends ConsumerState<DockContainer>
         if (!out.inputOnly) (monitorId: out.monitorId, name: out.name),
     ];
     final ownWindows = ref.watch(widget.services.windows(widget.monitorId));
-    final denialWindows = ref.watch(userAppWindowsProvider);
-    final monitorById = <int, int>{
-      for (final window in denialWindows) window.objectId: window.monitorId,
-    };
-    final workspaceByWindowId = <int, int>{
-      for (final window in denialWindows) window.objectId: window.workspaceId,
-    };
+    final placement = ref.watch(
+      userAppWindowsProvider.select(
+        (windows) => DockWindowPlacementSnapshot.fromEntries(
+          windows.map(
+            (w) => (
+              id: w.objectId,
+              monitorId: w.monitorId,
+              workspaceId: w.workspaceId,
+            ),
+          ),
+        ),
+      ),
+    );
+    final monitorById = placement.monitorById;
+    final workspaceByWindowId = placement.workspaceById;
     final List<ApplicationWindow> allWindows;
     if (settings.currentMonitorOnly) {
       allWindows = DockWindows.onMonitor(
@@ -2038,8 +2218,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
     final badges = settings.showBadges
         ? DockBadges.counts(
             ref
-                .watch(desktopNotificationsProvider)
-                .history
+                .watch(desktopNotificationsProvider.select((s) => s.history))
                 .map(
                   (record) => (
                     desktopEntry: record.notification.desktopEntry,
@@ -2057,6 +2236,21 @@ class _DockContainerState extends ConsumerState<DockContainer>
             ),
           )
         : const <String, int>{};
+    final tintColor = dockTintColor(settings.tintColor, theme.kitAccent);
+    final activeIds = <int>{
+      for (final window in allWindows)
+        if (window.active) window.id,
+    };
+    final labelArch = KitStyle.of(context).archetype;
+    final isTaskbar =
+        _look.shape == DockShape.bar ||
+        labelArch == KitShellArchetype.windows ||
+        labelArch == KitShellArchetype.plasma;
+    final origin = widget.environment.output.logicalRect.topLeft;
+    final effectiveScale = _effectiveScale;
+    final needsWindowCollisionWatch =
+        settings.visibility != DockVisibilityMode.always ||
+        _look.defloatOnTouch;
 
     final viewport = LayoutBuilder(
       builder: (context, constraints) {
@@ -2069,50 +2263,8 @@ class _DockContainerState extends ConsumerState<DockContainer>
           settings,
           minimized: minimizedWindows,
         );
-        var entries = baseEntries;
-        var specs = baseSpecs;
-        if (_dragKey != null && !_settling && _dragTo >= 0) {
-          final displayPins = _displayPins(settings.pinned);
-          entries = _entries(settings, catalog, windows, displayPins, recents);
-          specs = _specsFor(entries, settings, minimized: minimizedWindows);
-        }
-        _builtEntries = entries;
-        _builtSpecs = specs;
-        _hasParts = specs.any((spec) => spec.kind == _SlotKind.part);
+        final restFrame = _layout(surfaceMain, baseSpecs, hover: 0);
         _saveRecentsOrder(settings, ready: !storedSettings.isLoading);
-
-        final frame = _layout(
-          surfaceMain,
-          specs,
-          hover: _dragKey == null ? _hover : 0,
-        );
-        _frame = frame;
-        _capsuleStart = frame.capsuleStart;
-        _entrySlots = {
-          for (var i = 0; i < specs.length; i++) ?specs[i].entry: i,
-        };
-        final labelArch = KitStyle.of(context).archetype;
-        final isTaskbar =
-            _look.shape == DockShape.bar ||
-            labelArch == KitShellArchetype.windows ||
-            labelArch == KitShellArchetype.plasma;
-        _labels = [
-          for (var i = 0; i < specs.length; i++)
-            _labelForSlot(
-              specs,
-              i,
-              entries,
-              launcherLabel,
-              chinese,
-              isTaskbar: isTaskbar,
-              hoverPreviews: settings.hoverPreviews,
-              previewStyle: settings.previewStyle,
-            ),
-        ];
-        final hideOffset = (1 - _reveal) * (_capsuleHeight + 14 + _edgeInset);
-        _capsuleCross = _edgeInset - hideOffset;
-        _capsuleFar = _capsuleCross + _capsuleHeight;
-        _trashRect = _trashSlotRect(specs, frame);
 
         // Collision uses the rectangle the dock would occupy at full reveal,
         // never the animated one, so a retracted dock still reports the space
@@ -2121,410 +2273,461 @@ class _DockContainerState extends ConsumerState<DockContainer>
           output: _output,
           position: _position,
           // A bar holds its whole edge, wherever its icons end.
-          extent: _look.shape == DockShape.bar ? surfaceMain : frame.extent,
+          extent: _look.shape == DockShape.bar ? surfaceMain : restFrame.extent,
           thickness: _capsuleHeight,
           inset: _edgeInset,
         );
-        final origin = widget.environment.output.logicalRect.topLeft;
-        final effectiveScale = _effectiveScale;
-        final conflict = DockAutoHide.hasConflict(
-          windows: denialWindows,
-          // Windows are where the screen has them; the dock's own rectangles
-          // are in the shell's units and go over to the screen's.
-          trigger: ShellScale.toScreen(
-            DockAutoHide.intentionalOverlap(
-              dockRect,
-              position: _position,
-              depth: settings.autoHideEdgeDepth,
-            ),
-            origin,
-            effectiveScale,
-          ),
-          release: ShellScale.toScreen(dockRect, origin, effectiveScale),
-          previousConflict: _conflict,
-          monitorId: widget.monitorId,
-          workspaceId: environment.workspaceId,
-          outputScale: environment.output.scale / environment.shellScale,
-          outputWidth: environment.screenRect.width,
-          desktopVisible: environment.desktopVisible,
-          scope: settings.hideScope,
-          activeIds: {
-            for (final window in allWindows)
-              if (window.active) window.id,
-          },
-        );
-        _syncConflict(
-          DockVisibility.wantsHidden(
-            mode: settings.visibility,
-            conflict: conflict,
-          ),
-          ready: !storedSettings.isLoading,
-        );
-        final defloatTouch = _look.defloatOnTouch &&
-            settings.visibility == DockVisibilityMode.always &&
-            (conflict ||
-                _hasTouchingWindow(
-                  windows: denialWindows,
-                  dockRect: dockRect,
-                  origin: origin,
-                  effectiveScale: effectiveScale,
-                  environment: environment,
-                  activeIds: {
-                    for (final window in allWindows)
-                      if (window.active) window.id,
-                  },
-                ));
-        _requestFloat(defloatTouch ? 0.0 : 1.0);
-
-        if (_dragKey != null) {
-          final baseFrame = _layout(surfaceMain, baseSpecs, hover: 0);
-          final pinCenters = [
-            for (var i = 0; i < baseSpecs.length; i++)
-              if (baseSpecs[i].kind == _SlotKind.app &&
-                  baseEntries[baseSpecs[i].entry!].pinned)
-                baseFrame.slots[i].center,
-          ];
-          // The last centre is where a new pin at the end would land, so a
-          // running entry can be dropped after every existing pin.
-          final firstApp = _firstAppCenter(baseFrame, baseSpecs);
-          final appendCenter = pinCenters.isNotEmpty
-              ? pinCenters.last + _iconSize + _look.gap
-              : firstApp ??
-                    baseFrame.capsuleStart +
-                        _look.endPadding +
-                        _halfIcon;
-          _pinCenters = pinCenters;
-          _appendCenter = appendCenter;
-          _refreshDragTarget();
+        if (!needsWindowCollisionWatch) {
+          _handleCollisionUpdate(
+            wantsHidden: false,
+            defloatTouch: false,
+            ready: !storedSettings.isLoading,
+          );
         }
 
-        final labelIndex = _labelShown ? _indexForKey(_labelKey) : null;
-        final label = labelIndex == null ? null : _labels[labelIndex];
-        final labelSlot = labelIndex == null ? null : frame.slots[labelIndex];
-        final labelLift = labelSlot == null
-            ? 0.0
-            : (labelSlot.scale - 1.0) * _iconSize * _settings.liftRatio;
-        final touchLabelClear = DockTouchMath.labelClearOffset(
-          touchActive: _touchScrubbing,
-          iconSize: _iconSize,
-        );
-        final bubble = label == null
-            ? null
-            : _DockLabelBubble(
-                text: label.name,
-                iconSize: _iconSize * (labelSlot?.scale ?? 1.0),
-                // A caption over a bright wallpaper needs a solid ground; the
-                // panel's own translucency leaves the text fighting whatever
-                // is behind it.
-                background: theme
-                    .panelColor(colors.surfaceContainer)
-                    .withValues(alpha: 0.94),
-                border: colors.hairline,
-                foreground: colors.textPrimary,
-                horizontal: _vertical,
-                tailLeading:
-                    _position == DockPosition.left ||
-                    _position == DockPosition.top,
-                shape: _fit.label,
-                fontSize: _fit.labelFontSize,
-                weight: _fit.labelWeight,
+        final animatedDock = AnimatedBuilder(
+          animation: _animTick,
+          builder: (context, _) {
+            var entries = baseEntries;
+            var specs = baseSpecs;
+            if (_dragKey != null && !_settling && _dragTo >= 0) {
+              final displayPins = _displayPins(settings.pinned);
+              entries = _entries(
+                settings,
+                catalog,
+                windows,
+                displayPins,
+                recents,
               );
-        final nameLabel = bubble == null
-            ? null
-            : switch (_position) {
-                DockPosition.bottom => Positioned(
-                  left: (label!.center - 110).clamp(
-                    12.0,
-                    math.max(12.0, _surfaceWidth - 232.0),
-                  ),
-                  bottom:
-                      _capsuleCross +
-                      _look.padding +
-                      (labelSlot?.half ?? _halfIcon) * 2 +
-                      labelLift +
-                      touchLabelClear +
-                      _fit.labelGap,
-                  width: 220,
-                  child: IgnorePointer(child: Center(child: bubble)),
-                ),
-                DockPosition.top => Positioned(
-                  left: (label!.center - 110).clamp(
-                    12.0,
-                    math.max(12.0, _surfaceWidth - 232.0),
-                  ),
-                  top:
-                      _capsuleCross +
-                      _look.padding +
-                      (labelSlot?.half ?? _halfIcon) * 2 +
-                      labelLift +
-                      touchLabelClear +
-                      _fit.labelGap,
-                  width: 220,
-                  child: IgnorePointer(child: Center(child: bubble)),
-                ),
-                DockPosition.left => Positioned(
-                  left: _capsuleFar + _fit.labelGap + 4 + touchLabelClear,
-                  top: (label!.center - 14).clamp(
-                    8.0,
-                    math.max(8.0, _surfaceHeight - 36.0),
-                  ),
-                  width: 220,
-                  child: IgnorePointer(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: bubble,
-                    ),
-                  ),
-                ),
-                DockPosition.right => Positioned(
-                  right: _capsuleFar + _fit.labelGap + 4 + touchLabelClear,
-                  top: (label!.center - 14).clamp(
-                    8.0,
-                    math.max(8.0, _surfaceHeight - 36.0),
-                  ),
-                  width: 220,
-                  child: IgnorePointer(
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: bubble,
-                    ),
-                  ),
-                ),
-              };
+              specs = _specsFor(entries, settings, minimized: minimizedWindows);
+            }
+            _builtEntries = entries;
+            _builtSpecs = specs;
+            _hasParts = specs.any((spec) => spec.kind == _SlotKind.part);
 
-        _DockEntry? dragEntry;
-        for (final entry in entries) {
-          if (appIdentity(entry.appId) == _dragKey) {
-            dragEntry = entry;
-            break;
-          }
-        }
-        final willRemove =
-            DockDrag.removalFor(
-              pinned: dragEntry?.pinned ?? false,
-              suggestion: dragEntry?.suggestion ?? false,
-              running: dragEntry?.windows.isNotEmpty ?? false,
-              outside: _dragOutside,
-            ) !=
-            DockRemoval.none;
-
-        return OverlayPortal.overlayChildLayoutBuilder(
-          controller: _menuPortal,
-          overlayChildBuilder: (context, layout) => _menuOpen
-              ? _buildDockMenu(context, layout)
-              : const SizedBox.shrink(),
-          child: Stack(
-            fit: StackFit.expand,
-            clipBehavior: Clip.none,
-            children: [
-              // A bar lies along the whole edge, so its plate is drawn behind
-              // the capsule at the surface's full length; the capsule keeps
-              // its own extent and everything in it stays where it was.
-              if (_look.shape == DockShape.bar)
-                _placeInSurface(
-                  main: _look.defloatOnTouch ? _effectiveEdgeMargin : 0,
-                  cross: _capsuleCross,
-                  mainExtent: _look.defloatOnTouch
-                      ? math.max(0.0, surfaceMain - _effectiveEdgeMargin * 2)
-                      : surfaceMain,
-                  crossExtent: _capsuleHeight,
-                  child: IgnorePointer(child: _capsuleSurface(context, theme)),
+            final frame = _layout(
+              surfaceMain,
+              specs,
+              hover: _dragKey == null ? _hover : 0,
+            );
+            _frame = frame;
+            _capsuleStart = frame.capsuleStart;
+            _entrySlots = {
+              for (var i = 0; i < specs.length; i++) ?specs[i].entry: i,
+            };
+            _labels = [
+              for (var i = 0; i < specs.length; i++)
+                _labelForSlot(
+                  specs,
+                  i,
+                  entries,
+                  launcherLabel,
+                  chinese,
+                  isTaskbar: isTaskbar,
+                  hoverPreviews: settings.hoverPreviews,
+                  previewStyle: settings.previewStyle,
                 ),
-              _placeInSurface(
-                main: _capsuleStart,
-                cross: _capsuleCross,
-                mainExtent: frame.extent,
-                crossExtent: _capsuleHeight,
-                child: ShellInputRegion(
-                  debugLabel: 'Dock capsule',
-                  active: _reveal > 0.5,
-                  child: MouseRegion(
-                    onHover: _onHover,
-                    onExit: _onExit,
-                    child: FocusScope(
-                      onKeyEvent: (node, event) {
-                        if (event is! KeyDownEvent) return KeyEventResult.ignored;
-                        final key = event.logicalKey;
-                        if ((!_vertical && key == LogicalKeyboardKey.arrowRight) ||
-                            (_vertical && key == LogicalKeyboardKey.arrowDown)) {
-                          node.nextFocus();
-                          return KeyEventResult.handled;
-                        }
-                        if ((!_vertical && key == LogicalKeyboardKey.arrowLeft) ||
-                            (_vertical && key == LogicalKeyboardKey.arrowUp)) {
-                          node.previousFocus();
-                          return KeyEventResult.handled;
-                        }
-                        return KeyEventResult.ignored;
-                      },
-                      child: Listener(
-                        onPointerSignal: _onCapsuleScroll,
-                        onPointerDown: _onCapsuleTouchDown,
-                        onPointerMove: _onCapsuleTouchMove,
-                        onPointerUp: _onCapsuleTouchEnd,
-                        onPointerCancel: _onCapsuleTouchEnd,
-                        child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Positioned.fill(
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: _onEmptyTap,
-                              onDoubleTap:
-                                  settings.emptyDoubleClickAction ==
-                                      DockEmptyClickAction.none
-                                  ? null
-                                  : _onEmptyDoubleTap,
-                              onSecondaryTapDown: (details) => _openDockMenu(
-                                _capsuleStart +
-                                    (_vertical
-                                        ? details.localPosition.dy
-                                        : details.localPosition.dx),
-                              ),
-                              child: _look.shape == DockShape.bar
-                                  ? const SizedBox.expand()
-                                  : _capsuleSurface(context, theme),
+            ];
+            final hideOffset =
+                (1 - _reveal) * (_capsuleHeight + 14 + _edgeInset);
+            _capsuleCross = _edgeInset - hideOffset;
+            _capsuleFar = _capsuleCross + _capsuleHeight;
+            _trashRect = _trashSlotRect(specs, frame);
+
+            if (_dragKey != null) {
+              final baseFrame = _layout(surfaceMain, baseSpecs, hover: 0);
+              final pinCenters = [
+                for (var i = 0; i < baseSpecs.length; i++)
+                  if (baseSpecs[i].kind == _SlotKind.app &&
+                      baseEntries[baseSpecs[i].entry!].pinned)
+                    baseFrame.slots[i].center,
+              ];
+              // The last centre is where a new pin at the end would land, so a
+              // running entry can be dropped after every existing pin.
+              final firstApp = _firstAppCenter(baseFrame, baseSpecs);
+              final appendCenter = pinCenters.isNotEmpty
+                  ? pinCenters.last + _iconSize + _look.gap
+                  : firstApp ??
+                        baseFrame.capsuleStart + _look.endPadding + _halfIcon;
+              _pinCenters = pinCenters;
+              _appendCenter = appendCenter;
+              _refreshDragTarget();
+            }
+
+            final labelIndex = _labelShown ? _indexForKey(_labelKey) : null;
+            final label = labelIndex == null ? null : _labels[labelIndex];
+            final labelSlot =
+                labelIndex == null ? null : frame.slots[labelIndex];
+            final labelLift = labelSlot == null
+                ? 0.0
+                : (labelSlot.scale - 1.0) * _iconSize * _settings.liftRatio;
+            final touchLabelClear = DockTouchMath.labelClearOffset(
+              touchActive: _touchScrubbing,
+              iconSize: _iconSize,
+            );
+            final bubble = label == null
+                ? null
+                : _DockLabelBubble(
+                    text: label.name,
+                    iconSize: _iconSize * (labelSlot?.scale ?? 1.0),
+                    // A caption over a bright wallpaper needs a solid ground; the
+                    // panel's own translucency leaves the text fighting whatever
+                    // is behind it.
+                    background: theme
+                        .panelColor(colors.surfaceContainer)
+                        .withValues(alpha: 0.94),
+                    border: colors.hairline,
+                    foreground: colors.textPrimary,
+                    horizontal: _vertical,
+                    tailLeading:
+                        _position == DockPosition.left ||
+                        _position == DockPosition.top,
+                    shape: _fit.label,
+                    fontSize: _fit.labelFontSize,
+                    weight: _fit.labelWeight,
+                  );
+            final nameLabel = bubble == null
+                ? null
+                : switch (_position) {
+                    DockPosition.bottom => Positioned(
+                      left: (label!.center - 110).clamp(
+                        12.0,
+                        math.max(12.0, _surfaceWidth - 232.0),
+                      ),
+                      bottom:
+                          _capsuleCross +
+                          _look.padding +
+                          (labelSlot?.half ?? _halfIcon) * 2 +
+                          labelLift +
+                          touchLabelClear +
+                          _fit.labelGap,
+                      width: 220,
+                      child: IgnorePointer(child: Center(child: bubble)),
+                    ),
+                    DockPosition.top => Positioned(
+                      left: (label!.center - 110).clamp(
+                        12.0,
+                        math.max(12.0, _surfaceWidth - 232.0),
+                      ),
+                      top:
+                          _capsuleCross +
+                          _look.padding +
+                          (labelSlot?.half ?? _halfIcon) * 2 +
+                          labelLift +
+                          touchLabelClear +
+                          _fit.labelGap,
+                      width: 220,
+                      child: IgnorePointer(child: Center(child: bubble)),
+                    ),
+                    DockPosition.left => Positioned(
+                      left: _capsuleFar + _fit.labelGap + 4 + touchLabelClear,
+                      top: (label!.center - 14).clamp(
+                        8.0,
+                        math.max(8.0, _surfaceHeight - 36.0),
+                      ),
+                      width: 220,
+                      child: IgnorePointer(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: bubble,
+                        ),
+                      ),
+                    ),
+                    DockPosition.right => Positioned(
+                      right: _capsuleFar + _fit.labelGap + 4 + touchLabelClear,
+                      top: (label!.center - 14).clamp(
+                        8.0,
+                        math.max(8.0, _surfaceHeight - 36.0),
+                      ),
+                      width: 220,
+                      child: IgnorePointer(
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: bubble,
+                        ),
+                      ),
+                    ),
+                  };
+
+            _DockEntry? dragEntry;
+            for (final entry in entries) {
+              if (appIdentity(entry.appId) == _dragKey) {
+                dragEntry = entry;
+                break;
+              }
+            }
+            final willRemove =
+                DockDrag.removalFor(
+                  pinned: dragEntry?.pinned ?? false,
+                  suggestion: dragEntry?.suggestion ?? false,
+                  running: dragEntry?.windows.isNotEmpty ?? false,
+                  outside: _dragOutside,
+                ) !=
+                DockRemoval.none;
+
+            return OverlayPortal.overlayChildLayoutBuilder(
+              controller: _menuPortal,
+              overlayChildBuilder: (context, layout) => _menuOpen
+                  ? _buildDockMenu(context, layout)
+                  : const SizedBox.shrink(),
+              child: Stack(
+                fit: StackFit.expand,
+                clipBehavior: Clip.none,
+                children: [
+                  // A bar lies along the whole edge, so its plate is drawn behind
+                  // the capsule at the surface's full length; the capsule keeps
+                  // its own extent and everything in it stays where it was.
+                  if (_look.shape == DockShape.bar)
+                    _placeInSurface(
+                      main: _look.defloatOnTouch ? _effectiveEdgeMargin : 0,
+                      cross: _capsuleCross,
+                      mainExtent: _look.defloatOnTouch
+                          ? math.max(
+                              0.0,
+                              surfaceMain - _effectiveEdgeMargin * 2,
+                            )
+                          : surfaceMain,
+                      crossExtent: _capsuleHeight,
+                      child: IgnorePointer(
+                        child: _capsuleSurface(context, theme),
+                      ),
+                    ),
+                  _placeInSurface(
+                    main: _capsuleStart,
+                    cross: _capsuleCross,
+                    mainExtent: frame.extent,
+                    crossExtent: _capsuleHeight,
+                    child: ShellInputRegion(
+                      debugLabel: 'Dock capsule',
+                      active: _reveal > 0.5,
+                      child: MouseRegion(
+                        onHover: _onHover,
+                        onExit: _onExit,
+                        child: FocusScope(
+                          onKeyEvent: (node, event) {
+                            if (event is! KeyDownEvent) {
+                              return KeyEventResult.ignored;
+                            }
+                            final key = event.logicalKey;
+                            if ((!_vertical &&
+                                    key == LogicalKeyboardKey.arrowRight) ||
+                                (_vertical &&
+                                    key == LogicalKeyboardKey.arrowDown)) {
+                              node.nextFocus();
+                              return KeyEventResult.handled;
+                            }
+                            if ((!_vertical &&
+                                    key == LogicalKeyboardKey.arrowLeft) ||
+                                (_vertical &&
+                                    key == LogicalKeyboardKey.arrowUp)) {
+                              node.previousFocus();
+                              return KeyEventResult.handled;
+                            }
+                            return KeyEventResult.ignored;
+                          },
+                          child: Listener(
+                            onPointerSignal: _onCapsuleScroll,
+                            onPointerDown: _onCapsuleTouchDown,
+                            onPointerMove: _onCapsuleTouchMove,
+                            onPointerUp: _onCapsuleTouchEnd,
+                            onPointerCancel: _onCapsuleTouchEnd,
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                Positioned.fill(
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: _onEmptyTap,
+                                    onDoubleTap:
+                                        settings.emptyDoubleClickAction ==
+                                            DockEmptyClickAction.none
+                                        ? null
+                                        : _onEmptyDoubleTap,
+                                    onSecondaryTapDown: (details) =>
+                                        _openDockMenu(
+                                          _capsuleStart +
+                                              (_vertical
+                                                  ? details.localPosition.dy
+                                                  : details.localPosition.dx),
+                                        ),
+                                    child: _look.shape == DockShape.bar
+                                        ? const SizedBox.expand()
+                                        : _capsuleSurface(context, theme),
+                                  ),
+                                ),
+                                for (var i = 0; i < specs.length; i++)
+                                  if (_slotChild(
+                                        context,
+                                        spec: specs[i],
+                                        slot: frame.slots[i],
+                                        entries: entries,
+                                        badges: badges,
+                                        launcherEntries: launcherEntries,
+                                        audio: audio,
+                                        dragging: _dragKey != null,
+                                        launcherLabel: launcherLabel,
+                                        settings: settings,
+                                        tintColor: tintColor,
+                                        chinese: chinese,
+                                        outputs: outputs,
+                                        workspaceByWindowId:
+                                            workspaceByWindowId,
+                                      )
+                                      case final Widget child)
+                                    child,
+                              ],
                             ),
                           ),
-                          for (var i = 0; i < specs.length; i++)
-                            if (_slotChild(
-                                  context,
-                                  spec: specs[i],
-                                  slot: frame.slots[i],
-                                  entries: entries,
-                                  badges: badges,
-                                  launcherEntries: launcherEntries,
-                                  audio: audio,
-                                  dragging: _dragKey != null,
-                                  launcherLabel: launcherLabel,
-                                  settings: settings,
-                                  tintColor: dockTintColor(
-                                    settings.tintColor,
-                                    theme.kitAccent,
-                                  ),
-                                  chinese: chinese,
-                                  outputs: outputs,
-                                  workspaceByWindowId: workspaceByWindowId,
-                                )
-                                case final Widget child)
-                              child,
-                        ],
+                        ),
                       ),
                     ),
+                  ),
+                  if (dragEntry != null)
+                    Positioned(
+                      left: _dragLocalX - _iconSize * 0.55,
+                      top: _dragLocalY - _iconSize * 0.55,
+                      width: _iconSize * 1.1,
+                      height: _iconSize * 1.1,
+                      child: IgnorePointer(
+                        // The dragged source lifts off the dock: it grows slightly
+                        // and turns translucent while held, as in the reference.
+                        child: TweenAnimationBuilder<double>(
+                          tween: Tween(begin: 0.0, end: 1.0),
+                          duration: KitMotion.duration(context, KitMotion.fade),
+                          curve: KitMotion.outCubic,
+                          builder: (context, t, child) => Transform.scale(
+                            scale: 1 + 0.10 * t,
+                            child: Opacity(
+                              opacity:
+                                  (1 - 0.12 * t) * (willRemove ? 0.55 : 1),
+                              child: child,
+                            ),
+                          ),
+                          child: DockIcon(
+                            mode: dockIconModeNow(settings),
+                            opacity: settings.iconOpacity,
+                            accent: tintColor,
+                            child: widget.services.buildApplicationIcon(
+                              context,
+                              dragEntry.appId,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (dragEntry != null && willRemove)
+                    // The icon has left the row and letting go will drop it, so
+                    // the dock says so instead of leaving the user to guess.
+                    Positioned(
+                      left: (_dragLocalX - 60).clamp(
+                        8.0,
+                        math.max(8.0, _surfaceWidth - 128.0),
+                      ),
+                      top: _vertical
+                          ? (_dragLocalY + _iconSize * 0.75).clamp(
+                              8.0,
+                              math.max(8.0, _surfaceHeight - 48.0),
+                            )
+                          : (_dragLocalY - _iconSize * 1.15).clamp(
+                              8.0,
+                              math.max(8.0, _surfaceHeight - 48.0),
+                            ),
+                      width: 120,
+                      child: IgnorePointer(
+                        child: Center(
+                          child: _DockLabelBubble(
+                            text: chinese ? '移除' : 'Remove',
+                            iconSize: _iconSize,
+                            background: theme.panelColor(
+                              colors.performanceWarning.withValues(alpha: 0.92),
+                            ),
+                            border: colors.hairline,
+                            foreground: colors.textPrimary,
+                            horizontal: _vertical,
+                            tailLeading: _position == DockPosition.left,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ?nameLabel,
+                  _placeInSurface(
+                    main: 0,
+                    cross: _reserved,
+                    mainExtent: surfaceMain,
+                    // Keep a 1 px translucent wake strip when retracted, and
+                    // bridge seamlessly to the capsule while revealed so cursor
+                    // motion into the bottom margin never flickers smart-hide.
+                    crossExtent: _reveal > 0.5
+                        ? math.max(
+                            _reserved > 0 ? 10.0 : 4.0,
+                            _capsuleCross - _reserved + 2.0,
+                          )
+                        : (_reserved > 0
+                            ? 10.0
+                            : (settings.touchEdgeSwipeReveal
+                                  ? math.max(6.0, settings.touchHitSlop)
+                                  : 1.0)),
+                    child: ShellInputRegion(
+                      debugLabel: 'Dock reveal edge',
+                      child: MouseRegion(
+                        onEnter: _onEdgeEnter,
+                        onExit: _onEdgeExit,
+                        child: Listener(
+                          behavior: HitTestBehavior.opaque,
+                          onPointerDown: _tapEdge,
+                          onPointerMove: _onEdgePointerMove,
+                          onPointerUp: _onEdgePointerEnd,
+                          onPointerCancel: _onEdgePointerEnd,
+                          child: ColoredBox(
+                            color: const Color(0x01000000),
+                            child: settings.revealIndicator && _reveal < 0.5
+                                ? _revealHandle(theme)
+                                : const SizedBox.shrink(),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
+                ],
+              ),
+            );
+          },
+        );
+
+        return Stack(
+          fit: StackFit.expand,
+          clipBehavior: Clip.none,
+          children: [
+            animatedDock,
+            if (needsWindowCollisionWatch)
+              Positioned(
+                width: 0,
+                height: 0,
+                child: _DockCollisionObserver(
+                  dockRect: dockRect,
+                  position: _position,
+                  edgeMargin:
+                      settings.floatingMarginOverride ?? _look.edgeMargin,
+                  autoHideEdgeDepth: settings.autoHideEdgeDepth,
+                  origin: origin,
+                  effectiveScale: effectiveScale,
+                  monitorId: widget.monitorId,
+                  workspaceId: environment.workspaceId,
+                  outputScale:
+                      environment.output.scale / environment.shellScale,
+                  outputWidth: environment.screenRect.width,
+                  desktopVisible: environment.desktopVisible,
+                  hideScope: settings.hideScope,
+                  visibility: settings.visibility,
+                  defloatOnTouch: _look.defloatOnTouch,
+                  activeIds: activeIds,
+                  previousConflict: () => _conflict,
+                  previousDefloatConflict: () => _floatTarget < 0.5,
+                  ready: !storedSettings.isLoading,
+                  onChanged: _handleCollisionUpdate,
                 ),
               ),
-              if (dragEntry != null)
-                Positioned(
-                  left: _dragLocalX - _iconSize * 0.55,
-                  top: _dragLocalY - _iconSize * 0.55,
-                  width: _iconSize * 1.1,
-                  height: _iconSize * 1.1,
-                  child: IgnorePointer(
-                    // The dragged source lifts off the dock: it grows slightly
-                    // and turns translucent while held, as in the reference.
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween(begin: 0.0, end: 1.0),
-                      duration: KitMotion.duration(context, KitMotion.fade),
-                      curve: KitMotion.outCubic,
-                      builder: (context, t, child) => Transform.scale(
-                        scale: 1 + 0.10 * t,
-                        child: Opacity(
-                          opacity: (1 - 0.12 * t) * (willRemove ? 0.55 : 1),
-                          child: child,
-                        ),
-                      ),
-                      child: DockIcon(
-                        mode: dockIconModeNow(settings),
-                        opacity: settings.iconOpacity,
-                        accent: dockTintColor(
-                          settings.tintColor,
-                          theme.kitAccent,
-                        ),
-                        child: widget.services.buildApplicationIcon(
-                          context,
-                          dragEntry.appId,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              if (dragEntry != null && willRemove)
-                // The icon has left the row and letting go will drop it, so
-                // the dock says so instead of leaving the user to guess.
-                Positioned(
-                  left: (_dragLocalX - 60).clamp(
-                    8.0,
-                    math.max(8.0, _surfaceWidth - 128.0),
-                  ),
-                  top: _vertical
-                      ? (_dragLocalY + _iconSize * 0.75).clamp(
-                          8.0,
-                          math.max(8.0, _surfaceHeight - 48.0),
-                        )
-                      : (_dragLocalY - _iconSize * 1.15).clamp(
-                          8.0,
-                          math.max(8.0, _surfaceHeight - 48.0),
-                        ),
-                  width: 120,
-                  child: IgnorePointer(
-                    child: Center(
-                      child: _DockLabelBubble(
-                        text: chinese ? '移除' : 'Remove',
-                        iconSize: _iconSize,
-                        background: theme.panelColor(
-                          colors.performanceWarning.withValues(alpha: 0.92),
-                        ),
-                        border: colors.hairline,
-                        foreground: colors.textPrimary,
-                        horizontal: _vertical,
-                        tailLeading: _position == DockPosition.left,
-                      ),
-                    ),
-                  ),
-                ),
-              ?nameLabel,
-              _placeInSurface(
-                main: 0,
-                cross: _reserved,
-                mainExtent: surfaceMain,
-                // Keep a 1 px translucent wake strip when retracted, and
-                // bridge seamlessly to the capsule while revealed so cursor
-                // motion into the bottom margin never flickers smart-hide.
-                crossExtent: _reveal > 0.5
-                    ? math.max(
-                        _reserved > 0 ? 10.0 : 4.0,
-                        _capsuleCross - _reserved + 2.0,
-                      )
-                    : (_reserved > 0
-                        ? 10.0
-                        : (settings.touchEdgeSwipeReveal
-                              ? math.max(6.0, settings.touchHitSlop)
-                              : 1.0)),
-                child: ShellInputRegion(
-                  debugLabel: 'Dock reveal edge',
-                  child: MouseRegion(
-                    onEnter: _onEdgeEnter,
-                    onExit: _onEdgeExit,
-                    child: Listener(
-                      behavior: HitTestBehavior.opaque,
-                      onPointerDown: _tapEdge,
-                      onPointerMove: _onEdgePointerMove,
-                      onPointerUp: _onEdgePointerEnd,
-                      onPointerCancel: _onEdgePointerEnd,
-                      child: ColoredBox(
-                        color: const Color(0x01000000),
-                        child: settings.revealIndicator && _reveal < 0.5
-                            ? _revealHandle(theme)
-                            : const SizedBox.shrink(),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+          ],
         );
       },
     );
@@ -2539,60 +2742,6 @@ class _DockContainerState extends ConsumerState<DockContainer>
             scale: rel,
             child: ShellOverlayHost(child: scoped),
           );
-  }
-
-  /// Whether any visible window on this workspace is maximized or touches the
-  /// floating dock's inward margin (used by Plasma/COSMIC `defloatOnTouch`).
-  bool _hasTouchingWindow({
-    required List<DenialWindow> windows,
-    required Rect dockRect,
-    required Offset origin,
-    required double effectiveScale,
-    required ShellSurfaceEnvironment environment,
-    required Set<int> activeIds,
-  }) {
-    if (environment.desktopVisible) return false;
-    final pad = (_settings.floatingMarginOverride ?? _look.edgeMargin) + 4.0;
-    final touchRect = switch (_position) {
-      DockPosition.bottom => Rect.fromLTRB(
-        dockRect.left,
-        dockRect.top - pad,
-        dockRect.right,
-        dockRect.bottom,
-      ),
-      DockPosition.top => Rect.fromLTRB(
-        dockRect.left,
-        dockRect.top,
-        dockRect.right,
-        dockRect.bottom + pad,
-      ),
-      DockPosition.left => Rect.fromLTRB(
-        dockRect.left,
-        dockRect.top,
-        dockRect.right + pad,
-        dockRect.bottom,
-      ),
-      DockPosition.right => Rect.fromLTRB(
-        dockRect.left - pad,
-        dockRect.top,
-        dockRect.right,
-        dockRect.bottom,
-      ),
-    };
-    final screenTouch = ShellScale.toScreen(touchRect, origin, effectiveScale);
-    return DockAutoHide.hasConflict(
-      windows: windows,
-      trigger: screenTouch,
-      release: screenTouch,
-      previousConflict: _floatTarget < 0.5,
-      monitorId: widget.monitorId,
-      workspaceId: environment.workspaceId,
-      outputScale: environment.output.scale / environment.shellScale,
-      outputWidth: environment.screenRect.width,
-      desktopVisible: environment.desktopVisible,
-      scope: DockHideScope.all,
-      activeIds: activeIds,
-    );
   }
 
   /// A short bar on the screen edge while the dock is retracted, so a hidden

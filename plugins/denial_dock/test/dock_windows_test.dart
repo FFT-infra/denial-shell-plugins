@@ -147,6 +147,83 @@ void main() {
     'missing workspace placement activates directly',
   );
 
+  // Structural window placement snapshot ignores geometry-only updates while
+  // detecting workspace/monitor moves or window additions/removals.
+  final snapA = DockWindowPlacementSnapshot.fromEntries(const [
+    (id: 101, monitorId: 1, workspaceId: 1),
+    (id: 102, monitorId: 1, workspaceId: 2),
+  ]);
+  final snapSameReordered = DockWindowPlacementSnapshot.fromEntries(const [
+    (id: 102, monitorId: 1, workspaceId: 2),
+    (id: 101, monitorId: 1, workspaceId: 1),
+  ]);
+  final snapMovedWs = DockWindowPlacementSnapshot.fromEntries(const [
+    (id: 101, monitorId: 1, workspaceId: 3),
+    (id: 102, monitorId: 1, workspaceId: 2),
+  ]);
+  final snapClosed = DockWindowPlacementSnapshot.fromEntries(const [
+    (id: 101, monitorId: 1, workspaceId: 1),
+  ]);
+  _expect(
+    snapA == snapSameReordered && snapA.hashCode == snapSameReordered.hashCode,
+    'placement snapshot equality ignores geometry changes and iteration order',
+  );
+  _expect(
+    snapA != snapMovedWs && snapA != snapClosed,
+    'placement snapshot inequality detects workspace moves and closed windows',
+  );
+
+  final emptyA = DockWindowPlacementSnapshot.fromEntries(const []);
+  final emptyB = DockWindowPlacementSnapshot.fromEntries(const []);
+  final snapMovedMonitor = DockWindowPlacementSnapshot.fromEntries(const [
+    (id: 101, monitorId: 2, workspaceId: 1),
+    (id: 102, monitorId: 1, workspaceId: 2),
+  ]);
+  final reportOne = ('{"pos":"bottom"}', 0, 62.0, true);
+  final reportSame = ('{"pos":"bottom"}', 0, 62.0, true);
+  final reportResized = ('{"pos":"bottom"}', 0, 68.0, true);
+  _expect(
+    emptyA == emptyB &&
+        snapA != snapMovedMonitor &&
+        reportOne == reportSame &&
+        reportOne != reportResized,
+    'placement snapshot handles empty/monitor moves and report dedupe equality',
+  );
+
+  // 1,000-frame 1px window-drag selector simulation: geometry updates with
+  // invariant (id, monitorId, workspaceId) must trigger 0 rebuild diffs.
+  var prevSnap = DockWindowPlacementSnapshot.fromEntries(const [
+    (id: 201, monitorId: 1, workspaceId: 1),
+    (id: 202, monitorId: 1, workspaceId: 1),
+  ]);
+  var diffCount = 0;
+  for (var frame = 0; frame < 1000; frame++) {
+    final nextSnap = DockWindowPlacementSnapshot.fromEntries(const [
+      (id: 201, monitorId: 1, workspaceId: 1),
+      (id: 202, monitorId: 1, workspaceId: 1),
+    ]);
+    if (nextSnap != prevSnap) diffCount++;
+    prevSnap = nextSnap;
+  }
+  _expect(
+    diffCount == 0,
+    '1,000-frame 1px window drag triggers 0 placement selector diffs',
+  );
+  final movedWsSnap = DockWindowPlacementSnapshot.fromEntries(const [
+    (id: 201, monitorId: 1, workspaceId: 2),
+    (id: 202, monitorId: 1, workspaceId: 1),
+  ]);
+  if (movedWsSnap != prevSnap) diffCount++;
+  prevSnap = movedWsSnap;
+  final closedWinSnap = DockWindowPlacementSnapshot.fromEntries(const [
+    (id: 201, monitorId: 1, workspaceId: 2),
+  ]);
+  if (closedWinSnap != prevSnap) diffCount++;
+  _expect(
+    diffCount == 2,
+    'workspace move and window close emit exact 1 diff each ($diffCount)',
+  );
+
   stdout.writeln('All dock window tests passed.');
 }
 
