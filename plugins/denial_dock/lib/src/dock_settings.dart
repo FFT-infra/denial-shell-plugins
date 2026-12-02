@@ -2353,7 +2353,9 @@ class DockSettings {
       floatingMarginOverride: clampOptionalMargin(
         json['floatingMarginOverride'] is num
             ? (json['floatingMarginOverride'] as num).toDouble()
-            : null,
+            : (json['edgeDistance'] is num
+                  ? (json['edgeDistance'] as num).toDouble()
+                  : null),
       ),
       distinctFocusedIndicator: json['distinctFocusedIndicator'] is bool
           ? json['distinctFocusedIndicator'] as bool

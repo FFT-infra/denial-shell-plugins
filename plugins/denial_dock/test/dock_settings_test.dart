@@ -599,6 +599,20 @@ Future<void> _storeRoundTrip(DockSettings settings) async {
               DockHideScope.workspace,
       'DockHideScope.workspace parses and round-trips cleanly',
     );
+    _expect(
+      DockSettings.fromJson(const <String, Object?>{'edgeDistance': 12})
+              .floatingMarginOverride ==
+          12.0 &&
+          DockSettings.fromJson(const <String, Object?>{'edgeDistance': 99})
+                  .floatingMarginOverride ==
+              40.0 &&
+          DockSettings.fromJson(const <String, Object?>{
+                'floatingMarginOverride': 8,
+                'edgeDistance': 12,
+              }).floatingMarginOverride ==
+              8.0,
+      'legacy edgeDistance key imports cleanly into floatingMarginOverride',
+    );
     stdout.writeln('All dock settings tests passed.');
   } finally {
     directory.deleteSync(recursive: true);

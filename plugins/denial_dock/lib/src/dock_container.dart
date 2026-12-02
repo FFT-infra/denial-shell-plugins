@@ -16,6 +16,8 @@ import 'package:denial_shell_kit/kit_material.dart';
 import 'package:denial_shell_kit/kit_motion.dart';
 import 'package:denial_shell_kit/kit_panel_place.dart' show KitEdge;
 import 'package:denial_shell_kit/kit_part.dart';
+import 'package:denial_shell_kit/kit_pressable.dart'
+    show touchInput, watchKitInput;
 import 'package:denial_shell_kit/kit_requests.dart';
 import 'package:denial_shell_kit/kit_settings.dart';
 import 'package:denial_shell_kit/kit_style.dart';
@@ -605,6 +607,8 @@ class _DockContainerState extends ConsumerState<DockContainer>
     kitReservations.addListener(_onShellState);
     kitShellScale.addListener(_onShellState);
     kitDockMonitorOverrides.addListener(_onShellState);
+    watchKitInput();
+    touchInput.addListener(_onShellState);
     _cursorOnThisOutput = widget.environment.isMainOutput;
     if (widget.environment.isMainOutput) kitDock.attach(_applyLayout);
     registerDockSettingsPages();
@@ -770,6 +774,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
     kitReservations.removeListener(_onShellState);
     kitShellScale.removeListener(_onShellState);
     kitDockMonitorOverrides.removeListener(_onShellState);
+    touchInput.removeListener(_onShellState);
     // Listeners rebuild, which they may not do while the tree is torn down.
     scheduleMicrotask(() {
       kitDock.detach(_applyLayout);
@@ -870,16 +875,22 @@ class _DockContainerState extends ConsumerState<DockContainer>
       dragDy = _settleFrom.dy + (_settleTo.dy - _settleFrom.dy) * eased;
       settleFinished = t >= 1;
     }
+    final nextReveal = (reveal - _revealTarget).abs() < 1e-3
+        ? _revealTarget
+        : reveal;
+    final nextFloat = (floatFraction - _floatTarget).abs() < 1e-3
+        ? _floatTarget
+        : floatFraction;
     final settled =
         (pointer - _pointer).abs() < 0.001 &&
         (hover - _hover).abs() < 0.001 &&
-        (reveal - _revealTarget).abs() < 1e-3 &&
-        (floatFraction - _floatTarget).abs() < 1e-3 &&
+        nextReveal == _revealTarget &&
+        nextFloat == _floatTarget &&
         !_settling;
     _pointer = pointer;
     _hover = hover;
-    _reveal = settled ? _revealTarget : reveal;
-    _floatFraction = settled ? _floatTarget : floatFraction;
+    _reveal = nextReveal;
+    _floatFraction = nextFloat;
     _dragDx = dragDx;
     _dragDy = dragDy;
     _syncLabel();
@@ -892,7 +903,11 @@ class _DockContainerState extends ConsumerState<DockContainer>
   }
 
   void _tapEdge(PointerDownEvent event) {
-    if (event.kind == PointerDeviceKind.mouse) return;
+    if (event.kind != PointerDeviceKind.touch &&
+        event.kind != PointerDeviceKind.stylus &&
+        event.kind != PointerDeviceKind.invertedStylus) {
+      return;
+    }
     _edgeSwipeStart = event.position;
     _edgeSwipeActed = false;
     if (_reveal > 0.5) return;
@@ -931,7 +946,11 @@ class _DockContainerState extends ConsumerState<DockContainer>
   }
 
   void _onEdgePointerMove(PointerMoveEvent event) {
-    if (event.kind == PointerDeviceKind.mouse) return;
+    if (event.kind != PointerDeviceKind.touch &&
+        event.kind != PointerDeviceKind.stylus &&
+        event.kind != PointerDeviceKind.invertedStylus) {
+      return;
+    }
     if (!_settings.touchEdgeSwipeReveal || _edgeSwipeActed) return;
     final start = _edgeSwipeStart;
     if (start == null) return;
@@ -1530,27 +1549,38 @@ class _DockContainerState extends ConsumerState<DockContainer>
             workspace: widget.environment.workspaceId,
           )
         : allWindows;
-    // Room kept free on the dock's edge is a bar's, unless the shell says
-    // the room is the dock's own or lies on another edge (Denial 0.6.11+
-    // multi-edge work-area); then there is nothing to step aside for.
-    final allHeld = kitReservations.value;
-    final barHeld =
-        allHeld.where((r) => r.owner == KitReserver.bar).firstOrNull ??
-        (kitReservation.value?.owner == KitReserver.bar
-            ? kitReservation.value
-            : null);
-    final foreign =
-        (barHeld == null &&
-            kitBarModeInForce == KitBarMode.shown &&
-            _kitEdge == KitEdge.top) ||
-        (barHeld != null && barHeld.edge == _kitEdge);
-    _reserved = settings.avoidReservedEdge && foreign
-        ? DockAutoHide.reservedEdge(
-            output: _output,
-            workArea: _workArea,
-            position: settings.position,
-          )
-        : 0;
+    // Room kept free on the dock's edge belongs only to a system panel or
+    // bar occupying that same edge (never maximized-window work-area padding).
+    _reserved = 0;
+    if (settings.avoidReservedEdge) {
+      final allHeld = kitReservations.value;
+      final barHeld =
+          allHeld.where((r) => r.owner == KitReserver.bar).firstOrNull ??
+          (kitReservation.value?.owner == KitReserver.bar
+              ? kitReservation.value
+              : null);
+      if (barHeld != null) {
+        if (barHeld.edge == _kitEdge) {
+          _reserved = barHeld.thickness;
+        }
+      } else {
+        final dockEdge = switch (settings.position) {
+          DockPosition.bottom => PanelEdge.bottom,
+          DockPosition.top => PanelEdge.top,
+          DockPosition.left => PanelEdge.left,
+          DockPosition.right => PanelEdge.right,
+        };
+        if (displayLayout != null &&
+            displayLayout.systemBarSide == dockEdge &&
+            displayLayout.hostsSystemBar(widget.environment.output)) {
+          final bar = displayLayout.systemBarRectWithin(
+            widget.environment.screenRect,
+          );
+          final safeScale = _effectiveScale > 0 ? _effectiveScale : 1.0;
+          _reserved = (_vertical ? bar.width : bar.height) / safeScale;
+        }
+      }
+    }
     if (!storedSettings.isLoading) {
       SchedulerBinding.instance.addPostFrameCallback(
         (_) => _reportToShell(settings),
@@ -1891,8 +1921,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
                         child: _capsuleSurface(context, theme),
                       ),
                     ),
-                  if (_position == DockPosition.bottom &&
-                      _look.shape != DockShape.bar)
+                  if (_position == DockPosition.bottom)
                     _placeInSurface(
                       main: _capsuleStart,
                       cross: 0,
@@ -2080,56 +2109,75 @@ class _DockContainerState extends ConsumerState<DockContainer>
                   if (settings.revealIndicator && _reveal < 0.5)
                     _placeInSurface(
                       main: 0,
-                      cross: _reserved,
+                      cross: _position == DockPosition.bottom ? 0.0 : _reserved,
                       mainExtent: surfaceMain,
                       crossExtent: 8,
                       child: IgnorePointer(child: _revealHandle(theme)),
                     ),
-                  _placeInSurface(
-                    main: 0,
-                    cross: _reserved,
-                    mainExtent: surfaceMain,
-                    // Keep a 1 physical-px translucent wake strip when
-                    // retracted on mouse-only bottom docks (or touch hit slop
-                    // when touch swipe reveal is enabled), and bridge cleanly
-                    // to the capsule while revealed so hover never flickers.
-                    crossExtent: _reveal > 0.5
-                        ? math.max(
-                            _reserved > 0 ? 10.0 : 4.0,
-                            _capsuleCross - _reserved + 2.0,
-                          )
-                        : retractedEdgeStripExtent(
+                  () {
+                    final bottomDock = _position == DockPosition.bottom;
+                    final activeTouch = touchInput.value;
+                    final touchWake =
+                        settings.touchEdgeSwipeReveal &&
+                        activeTouch &&
+                        _reveal <= 0.5;
+                    final edgeCross = bottomDock ? 0.0 : _reserved;
+                    final edgeExtent = bottomDock
+                        ? retractedEdgeStripExtent(
                             position: _position,
-                            reserved: _reserved,
-                            shellScale: environment.shellScale,
+                            reserved: 0,
+                            shellScale: effectiveScale,
                             touchEdgeSwipeReveal: settings.touchEdgeSwipeReveal,
                             touchHitSlop: settings.touchHitSlop,
+                            activeTouchInput: touchWake,
+                          )
+                        : (_reveal > 0.5
+                              ? math.max(
+                                  _reserved > 0 ? 10.0 : 4.0,
+                                  _capsuleCross - _reserved + 2.0,
+                                )
+                              : retractedEdgeStripExtent(
+                                  position: _position,
+                                  reserved: _reserved,
+                                  shellScale: effectiveScale,
+                                  touchEdgeSwipeReveal:
+                                      settings.touchEdgeSwipeReveal,
+                                  touchHitSlop: settings.touchHitSlop,
+                                  activeTouchInput: activeTouch,
+                                ));
+                    final translucentBottom = bottomDock && !touchWake;
+                    final edgeBehavior = translucentBottom
+                        ? HitTestBehavior.translucent
+                        : HitTestBehavior.opaque;
+                    return _placeInSurface(
+                      main: 0,
+                      cross: edgeCross,
+                      mainExtent: surfaceMain,
+                      crossExtent: edgeExtent,
+                      child: ShellInputRegion(
+                        debugLabel: 'Dock reveal edge',
+                        child: MouseRegion(
+                          // Keep the final pixel translucent on bottom docks so
+                          // `Dock bottom hover` below continues receiving hover
+                          // events and maintains wave magnification to the edge.
+                          opaque: !translucentBottom,
+                          hitTestBehavior: edgeBehavior,
+                          onEnter: _onEdgeEnter,
+                          onExit: _onEdgeExit,
+                          child: Listener(
+                            behavior: edgeBehavior,
+                            onPointerDown: _tapEdge,
+                            onPointerMove: _onEdgePointerMove,
+                            onPointerUp: _onEdgePointerEnd,
+                            onPointerCancel: _onEdgePointerEnd,
+                            child: translucentBottom
+                                ? const SizedBox.expand()
+                                : const ColoredBox(color: Color(0x01000000)),
                           ),
-                    child: ShellInputRegion(
-                      debugLabel: 'Dock reveal edge',
-                      child: MouseRegion(
-                        onEnter: _onEdgeEnter,
-                        onExit: _onEdgeExit,
-                        child: Listener(
-                          behavior:
-                              _position == DockPosition.bottom &&
-                                  _reveal <= 0.5 &&
-                                  !settings.touchEdgeSwipeReveal
-                              ? HitTestBehavior.translucent
-                              : HitTestBehavior.opaque,
-                          onPointerDown: _tapEdge,
-                          onPointerMove: _onEdgePointerMove,
-                          onPointerUp: _onEdgePointerEnd,
-                          onPointerCancel: _onEdgePointerEnd,
-                          child: _position == DockPosition.bottom &&
-                                  _reveal <= 0.5 &&
-                                  !settings.touchEdgeSwipeReveal
-                              ? const SizedBox.expand()
-                              : const ColoredBox(color: Color(0x01000000)),
                         ),
                       ),
-                    ),
-                  ),
+                    );
+                  }(),
                 ],
               ),
             );
