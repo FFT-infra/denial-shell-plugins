@@ -72,6 +72,7 @@ abstract final class DockAutoHide {
     monitorId: monitorId,
     workspaceId: workspaceId,
     desktopVisible: desktopVisible,
+    hideOnAnyWindow: scope == DockHideScope.workspace,
   );
 
   /// How far the dock sits in from its edge because a bar reserves it.

@@ -141,7 +141,7 @@ bool countsForHide(
   required bool active,
   required bool maximized,
 }) => switch (scope) {
-  DockHideScope.all => true,
+  DockHideScope.all || DockHideScope.workspace => true,
   DockHideScope.active => active,
   DockHideScope.maximized => maximized,
 };
@@ -180,6 +180,7 @@ bool conflictAt({
   required int monitorId,
   required int workspaceId,
   required bool desktopVisible,
+  bool hideOnAnyWindow = false,
 }) {
   if (desktopVisible) return false;
   final active = previousConflict ? release : trigger;
@@ -187,6 +188,7 @@ bool conflictAt({
     if (window.monitorId != monitorId) continue;
     if (window.workspaceId != workspaceId) continue;
     if (window.minimized || !window.userApp) continue;
+    if (hideOnAnyWindow) return true;
     final box = window.box;
     if (box == null || box.isEmpty) continue;
     if (box.overlaps(active)) return true;
