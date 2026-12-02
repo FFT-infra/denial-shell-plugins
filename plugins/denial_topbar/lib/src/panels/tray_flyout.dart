@@ -7,6 +7,7 @@ import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_shell_kit/kit_motion.dart';
 import 'package:denial_shell_kit/kit_settings.dart';
 import 'package:denial_shell_kit/kit_style.dart';
+import 'package:denial_shell_kit/kit_system_settings.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -229,7 +230,11 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
         _openSettings();
       case 'status.wifi':
         widget.onClose();
-        showKitSettings(ref: ref, page: 'wifi');
+        ref
+            .read(denialBridgeProvider)
+            .launchApplication(
+              kitSystemSettingsCommand(page: KitSystemSettingsPages.wifi),
+            );
       case 'status.volume':
         final cur = ref.read(widget.services.volume);
         final next = cur > 0.001 ? 0.0 : 0.5;
@@ -238,7 +243,11 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
         widget.services.commitVolume(next);
       case 'status.battery':
         widget.onClose();
-        showKitSettings(ref: ref, page: 'power');
+        ref
+            .read(denialBridgeProvider)
+            .launchApplication(
+              kitSystemSettingsCommand(page: KitSystemSettingsPages.battery),
+            );
       default:
         _openSettings();
     }

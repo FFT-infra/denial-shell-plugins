@@ -623,27 +623,27 @@ extension _MaterialShells on _ShellControlCenterViewState {
       if (_noctaliaTab == 1) {
         return WifiPopover(
           onJoin: onJoinNetwork ?? (_) => onOpenPage('wifi'),
-          onSettings: onSettings,
+          onSettings: () => openSettingsPage(KitSystemSettingsPages.wifi),
           onBack: () => _mutate(() => _noctaliaTab = 0),
         );
       }
       if (_noctaliaTab == 2) {
         return BluetoothPopover(
-          onSettings: onSettings,
+          onSettings: () => openSettingsPage(KitSystemSettingsPages.bluetooth),
           onBack: () => _mutate(() => _noctaliaTab = 0),
         );
       }
       if (_noctaliaTab == 3) {
         return SoundPopover(
           services: services,
-          onSettings: onSettings,
+          onSettings: () => openSettingsPage(KitSystemSettingsPages.sound),
           onBack: () => _mutate(() => _noctaliaTab = 0),
         );
       }
       if (_noctaliaTab == 4) {
         return DisplayPopover(
           output: output,
-          onSettings: onSettings,
+          onSettings: () => openSettingsPage(KitSystemSettingsPages.displays),
           onBack: () => _mutate(() => _noctaliaTab = 0),
         );
       }

@@ -7,6 +7,7 @@ import 'package:denial_flutter_sdk/system_services.dart'
     show logindServiceProvider;
 import 'package:denial_shell_kit/kit_layer.dart';
 import 'package:denial_shell_kit/kit_style.dart';
+import 'package:denial_shell_kit/kit_system_settings.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -235,7 +236,9 @@ List<BarMenuEntry> systemMenuEntries(
     BarMenuItem(
       label: context.tr('System Settings…'),
       icon: BarIcons.gear,
-      onSelected: services.openPowerSettings,
+      onSelected: () => ref
+          .read(denialBridgeProvider)
+          .launchApplication(kitSystemSettingsCommand()),
     ),
     if (settings.systemMenuShowShellSettings)
       BarMenuItem(
