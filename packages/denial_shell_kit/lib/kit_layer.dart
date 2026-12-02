@@ -45,10 +45,11 @@ final Set<KitPressTarget> kitPressTargets = <KitPressTarget>{};
 _KitLayerState? _currentPanel;
 final Map<String, _KitLayerState> _openDialogs = <String, _KitLayerState>{};
 
-/// Drives keyboard navigation on the currently active [KitLayer] panel for
-/// developer debug automation (`panelkey <tab|shift-tab|up|down|left|right|enter|space|esc>`).
+/// Drives keyboard navigation on the currently active [KitLayer] dialog or
+/// panel for developer debug automation (`panelkey <tab|shift-tab|up|down|left|right|enter|space|esc>`).
 bool dispatchKitPanelKey(String key) {
-  final active = _currentPanel;
+  final dialog = _openDialogs.values.isEmpty ? null : _openDialogs.values.last;
+  final active = (dialog != null && dialog.mounted) ? dialog : _currentPanel;
   if (active == null || !active.mounted) return false;
   return active.dispatchDebugKey(key);
 }
@@ -508,7 +509,7 @@ class _KitLayerState extends State<_KitLayerHost>
       return KeyEventResult.handled;
     }
     final primary = FocusManager.instance.primaryFocus;
-    if (_isEditingText(primary)) return KeyEventResult.ignored;
+    final editingText = _isEditingText(primary);
     final target = (primary != null && primary.context != null)
         ? primary
         : _panelScope;
@@ -529,6 +530,13 @@ class _KitLayerState extends State<_KitLayerHost>
         ? TraversalDirection.down
         : null;
     if (direction == null) return KeyEventResult.ignored;
+    // Keep Left / Right for caret motion inside text fields, while letting
+    // Up / Down escape single-line inputs in dialogs and popovers.
+    if (editingText &&
+        (direction == TraversalDirection.left ||
+            direction == TraversalDirection.right)) {
+      return KeyEventResult.ignored;
+    }
     keyboardInput.value = true;
     if (primary == null || primary == _panelScope) {
       if (direction == TraversalDirection.up ||

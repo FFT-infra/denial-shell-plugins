@@ -453,11 +453,15 @@ class KitCheckbox extends StatelessWidget {
     final accent = style.accent(theme);
     final ink = theme.colors.textPrimary;
 
+    final focusShape = label == null
+        ? radius
+        : BorderRadius.circular(style.corner(6));
+
     return Pressable(
       onTap: enabled ? () => onChanged!(!checked) : null,
       disabled: !enabled,
       scale: 0.96,
-      shape: radius,
+      shape: focusShape,
       builder: (context, hovered, pressed) {
         final boxFill = checked
             ? accent.withValues(alpha: enabled ? 1.0 : 0.45)
@@ -498,20 +502,23 @@ class KitCheckbox extends StatelessWidget {
               style,
               color: enabled ? ink : ink.withValues(alpha: 0.45),
             );
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            box,
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                text,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: resolvedStyle,
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              box,
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: resolvedStyle,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
       },
       child: const SizedBox.shrink(),
@@ -615,6 +622,39 @@ class _KitTextFieldState extends State<KitTextField> {
 
   void _onFocus() {
     if (mounted) setState(() => _focused = _node.hasFocus);
+    if (_node.hasFocus && keyboardInput.value) {
+      kitEnsureFocusedVisible(context);
+    }
+  }
+
+  /// Lets Tab / Shift+Tab and vertical arrows leave this single-line input so
+  /// dialogs (such as Wi-Fi password prompts) remain 100% keyboard-navigable,
+  /// while Left / Right stay reserved for caret movement inside the field.
+  KeyEventResult _onFieldKey(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.tab) {
+      keyboardInput.value = true;
+      HardwareKeyboard.instance.isShiftPressed
+          ? _node.previousFocus()
+          : _node.nextFocus();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowDown) {
+      keyboardInput.value = true;
+      if (!_node.focusInDirection(TraversalDirection.down)) {
+        _node.nextFocus();
+      }
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowUp) {
+      keyboardInput.value = true;
+      if (!_node.focusInDirection(TraversalDirection.up)) {
+        _node.previousFocus();
+      }
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   @override
@@ -626,72 +666,73 @@ class _KitTextFieldState extends State<KitTextField> {
     final accent = style.accent(theme);
     final radius = BorderRadius.circular(style.corner(8));
 
-    return AnimatedContainer(
-      duration: KitMotion.duration(context, KitMotion.turn),
-      curve: KitMotion.outCubic,
-      height: widget.height,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: dark
-            ? const Color(0xffffffff).withValues(alpha: 0.08)
-            : const Color(0xffffffff),
-        borderRadius: radius,
-        border: Border.all(
-          color: _focused
-              ? accent.withValues(alpha: 0.85)
-              : ink.withValues(alpha: dark ? 0.18 : 0.14),
-          width: _focused ? 1.5 : 0.75,
-        ),
-        boxShadow: _focused
-            ? <BoxShadow>[
-                BoxShadow(
-                  color: accent.withValues(alpha: 0.24),
-                  blurRadius: 0,
-                  spreadRadius: 2.0,
-                ),
-              ]
-            : null,
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: Row(
-            children: <Widget>[
-              if (widget.leading != null) ...<Widget>[
-                widget.leading!,
-                const SizedBox(width: 6),
-              ],
-              Expanded(
-                child: TextField(
-                  controller: widget.controller,
-                  focusNode: _node,
-                  autofocus: widget.autofocus,
-                  enabled: widget.enabled,
-                  obscureText: widget.obscureText,
-                  keyboardType: widget.keyboardType,
-                  textInputAction: widget.textInputAction,
-                  onSubmitted: widget.onSubmitted,
-                  onChanged: widget.onChanged,
-                  style: _kitControlTextStyle(style, color: ink, height: 1.25),
-                  cursorColor: accent,
-                  decoration: InputDecoration(
-                    isDense: true,
-                    contentPadding: EdgeInsets.zero,
-                    border: InputBorder.none,
-                    hintText: widget.hintText,
-                    hintStyle: _kitControlTextStyle(
-                      style,
-                      color: ink.withValues(alpha: 0.42),
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: _onFieldKey,
+      child: KitFocusRing(
+        active: _focused,
+        radius: radius,
+        outset: 0.8,
+        child: AnimatedContainer(
+          duration: KitMotion.duration(context, KitMotion.turn),
+          curve: KitMotion.outCubic,
+          height: widget.height,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: dark
+                ? const Color(0xffffffff).withValues(alpha: 0.08)
+                : const Color(0xffffffff),
+            borderRadius: radius,
+            border: Border.all(
+              color: _focused
+                  ? accent.withValues(alpha: 0.72)
+                  : ink.withValues(alpha: dark ? 0.18 : 0.14),
+              width: _focused ? 1.0 : 0.75,
+            ),
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Row(
+                children: <Widget>[
+                  if (widget.leading != null) ...<Widget>[
+                    widget.leading!,
+                    const SizedBox(width: 6),
+                  ],
+                  Expanded(
+                    child: TextField(
+                      controller: widget.controller,
+                      focusNode: _node,
+                      autofocus: widget.autofocus,
+                      enabled: widget.enabled,
+                      obscureText: widget.obscureText,
+                      keyboardType: widget.keyboardType,
+                      textInputAction: widget.textInputAction,
+                      onSubmitted: widget.onSubmitted,
+                      onChanged: widget.onChanged,
+                      style: _kitControlTextStyle(style, color: ink, height: 1.25),
+                      cursorColor: accent,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        contentPadding: EdgeInsets.zero,
+                        border: InputBorder.none,
+                        hintText: widget.hintText,
+                        hintStyle: _kitControlTextStyle(
+                          style,
+                          color: ink.withValues(alpha: 0.42),
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                  if (widget.trailing != null) ...<Widget>[
+                    const SizedBox(width: 6),
+                    widget.trailing!,
+                  ],
+                ],
               ),
-              if (widget.trailing != null) ...<Widget>[
-                const SizedBox(width: 6),
-                widget.trailing!,
-              ],
-            ],
+            ),
           ),
         ),
       ),
