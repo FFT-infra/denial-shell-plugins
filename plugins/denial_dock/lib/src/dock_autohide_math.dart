@@ -195,3 +195,26 @@ bool conflictAt({
   }
   return false;
 }
+
+/// Logical thickness of the retracted screen-edge reveal strip.
+///
+/// On mouse-only bottom docks, aligns strictly to one physical pixel
+/// (`1 / shellScale`) so the bottom edge of maximized windows stays clickable
+/// while hovering the very bottom pixel still reveals the dock cleanly.
+double retractedEdgeStripExtent({
+  required DockPosition position,
+  required double reserved,
+  required double shellScale,
+  required bool touchEdgeSwipeReveal,
+  required double touchHitSlop,
+}) {
+  if (reserved > 0) return 10.0;
+  if (touchEdgeSwipeReveal) {
+    return touchHitSlop > 6.0 ? touchHitSlop : 6.0;
+  }
+  if (position == DockPosition.bottom) {
+    final safeScale = shellScale.isFinite && shellScale > 0 ? shellScale : 1.0;
+    return 1.0 / safeScale;
+  }
+  return 1.0;
+}

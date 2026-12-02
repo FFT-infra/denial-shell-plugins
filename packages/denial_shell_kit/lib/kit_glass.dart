@@ -398,9 +398,11 @@ class KitGlass extends StatelessWidget {
   }) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
+    final highContrast = MediaQuery.maybeOf(context)?.highContrast ?? false;
     final glassMode = theme.transparencyMode == ShellTransparencyMode.glass;
     final requestedMode = surfaceMode ?? style.surfaceMode;
     final systemEnabled =
+        !highContrast &&
         theme.backdropBlurEnabled &&
         theme.transparencyMode != ShellTransparencyMode.off;
     final useSystemGlass = style.usesSystemGlass;
@@ -420,6 +422,7 @@ class KitGlass extends StatelessWidget {
       scale: blurScale,
       mode: requestedMode,
       tier: tier,
+      highContrast: highContrast,
     );
     if (!plan.blurs || !plan.direct || plan.mode == KitSurfaceMode.solid) {
       return (plan: plan, directConfig: null);
@@ -713,6 +716,7 @@ class KitGlass extends StatelessWidget {
     final suppressRims = filtered && plan.mode == KitSurfaceMode.liquidGlass;
     final pureBlur = filtered && plan.mode == KitSurfaceMode.blur;
     final darkSurface = theme.brightness == Brightness.dark;
+    final highContrast = MediaQuery.maybeOf(context)?.highContrast ?? false;
     _Line? scaleLine(_Line? l, double lineAlpha) {
       if (l == null || !fading) return l;
       return (
@@ -727,7 +731,20 @@ class KitGlass extends StatelessWidget {
         ? kitResolveEffectiveMacLiquidGlass(tier, dark: darkSurface)
         : null;
     final outer = scaleLine(
-      suppressRims
+      highContrast
+          ? _lineOf(
+              KitLine(
+                KitTone(
+                  darkSurface ? KitTone.white : KitTone.black,
+                  darkSurface ? 0.54 : 0.50,
+                ),
+                width: 1.0,
+                edges: KitEdges.all,
+              ),
+              theme,
+              style,
+            )
+          : suppressRims
           ? (tier == KitTier.dock || material.outer == null
                 ? null
                 : _lineOf(
