@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:denial_flutter_sdk/system_services.dart'
@@ -9,6 +10,7 @@ import 'package:denial_shell_kit/kit_style.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../bar_glyphs.dart' show AnimatedPlayPauseGlyph;
 import '../bar_icons.dart';
 import '../bar_type.dart';
 import '../media_art.dart';
@@ -91,8 +93,10 @@ class _IslandEqualizerState extends State<IslandEqualizer>
     vsync: this,
     duration: KitMotion.now.scaled(KitMotion.wave),
   );
+  Timer? _settleStop;
 
   static const List<double> _rates = <double>[3, 5, 2, 4, 3, 5];
+  static const List<double> _harmonics = <double>[5, 3, 7, 2, 6, 4];
   static const List<double> _phases = <double>[0, 1.7, 0.9, 2.6, 0.4, 2.1];
 
   /// A repeat keeps the period it started with, so a speed change re-arms the
@@ -111,6 +115,7 @@ class _IslandEqualizerState extends State<IslandEqualizer>
 
   @override
   void dispose() {
+    _settleStop?.cancel();
     kitSpeed.removeListener(_repace);
     _controller.dispose();
     super.dispose();
@@ -120,7 +125,16 @@ class _IslandEqualizerState extends State<IslandEqualizer>
   void didUpdateWidget(IslandEqualizer oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.playing == oldWidget.playing) return;
-    widget.playing ? _controller.repeat() : _controller.stop();
+    _settleStop?.cancel();
+    if (widget.playing) {
+      _controller.repeat();
+    } else {
+      // Keep the wave gliding smoothly while `Sprung(target: 0)` eases the bars
+      // down into resting dots instead of freezing stiffly mid-stride.
+      _settleStop = Timer(const Duration(milliseconds: 360), () {
+        if (mounted && !widget.playing) _controller.stop();
+      });
+    }
   }
 
   @override
@@ -134,8 +148,8 @@ class _IslandEqualizerState extends State<IslandEqualizer>
       width: widget.bars * bar + (widget.bars - 1) * gap,
       height: widget.height,
       // The bars rise out of their dots and sink back into them on a
-      // spring; the wave itself is already continuous and needs no easing
-      // laid over it.
+      // spring; two superimposed harmonics produce an organic iOS-style
+      // spectrum instead of a mechanical single sine wave.
       child: Sprung(
         target: widget.playing ? 1 : 0,
         tuning: feel.level,
@@ -145,32 +159,32 @@ class _IslandEqualizerState extends State<IslandEqualizer>
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: <Widget>[
               for (var index = 0; index < widget.bars; index++)
-                Container(
-                  width: bar,
-                  height: math.max(
-                    bar,
-                    bar +
-                        (widget.height - bar) *
-                            energy.clamp(0.0, 1.2) *
-                            (0.2 +
-                                0.8 *
-                                    (0.5 +
-                                        0.5 *
-                                            math.sin(
-                                              _controller.value *
-                                                      math.pi *
-                                                      2 *
-                                                      _rates[index % 6] +
-                                                  _phases[index % 6],
-                                            ))),
-                  ),
-                  decoration: BoxDecoration(
-                    color: colour,
-                    borderRadius: BorderRadius.circular(
-                      skin.corner(bar / 2, bar),
+                () {
+                  final phase = _controller.value * math.pi * 2;
+                  final w1 = math.sin(
+                    phase * _rates[index % 6] + _phases[index % 6],
+                  );
+                  final w2 = math.sin(
+                    phase * _harmonics[index % 6] + _phases[(index + 2) % 6],
+                  );
+                  final amp = 0.5 + 0.5 * (0.65 * w1 + 0.35 * w2);
+                  return Container(
+                    width: bar,
+                    height: math.max(
+                      bar,
+                      bar +
+                          (widget.height - bar) *
+                              energy.clamp(0.0, 1.15) *
+                              (0.18 + 0.82 * amp),
                     ),
-                  ),
-                ),
+                    decoration: BoxDecoration(
+                      color: colour,
+                      borderRadius: BorderRadius.circular(
+                        skin.corner(bar / 2, bar),
+                      ),
+                    ),
+                  );
+                }(),
             ],
           ),
         ),
@@ -219,17 +233,18 @@ class IslandLevel extends StatelessWidget {
         child: Sprung(
           target: level.clamp(0.0, 1.0),
           tuning: IslandFeel.of(skin.style).level,
-          builder: (context, shown, _) => Container(
-            width: math.max(
-              height,
-              constraints.maxWidth * shown.clamp(0.0, 1.0),
-            ),
-            height: height,
-            decoration: BoxDecoration(
-              color: shown <= 0.001 ? const Color(0x00000000) : fill,
-              borderRadius: radius,
-            ),
-          ),
+          builder: (context, shown, _) {
+            final v = shown.clamp(0.0, 1.0);
+            final fillW = constraints.maxWidth * v;
+            return Container(
+              width: fillW <= 0.5 ? 0.0 : fillW,
+              height: height,
+              decoration: BoxDecoration(
+                color: fillW <= 0.5 ? const Color(0x00000000) : fill,
+                borderRadius: radius,
+              ),
+            );
+          },
         ),
       ),
     );
@@ -393,13 +408,15 @@ String _clock(Duration value) {
   return '${total ~/ 60}:${(total % 60).toString().padLeft(2, '0')}';
 }
 
-class _Control extends StatelessWidget {
+class _Control extends StatefulWidget {
   const _Control(
     this.icon,
     this.size,
     this.onTap, {
     this.enabled = true,
     this.plate = false,
+    this.nudgeX = 0.0,
+    this.customChild,
   });
 
   final IconData icon;
@@ -410,29 +427,74 @@ class _Control extends StatelessWidget {
   /// The main control sits on a plate.
   final bool plate;
 
+  /// Optional directional SF-Symbols bounce offset on tap (-1 left, +1 right).
+  final double nudgeX;
+
+  /// Optional animated glyph replacing the static [BarGlyph] (e.g. play/pause).
+  final Widget? customChild;
+
+  @override
+  State<_Control> createState() => _ControlState();
+}
+
+class _ControlState extends State<_Control>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _kick = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+  );
+
+  @override
+  void dispose() {
+    _kick.dispose();
+    super.dispose();
+  }
+
+  void _handleTap() {
+    if (widget.nudgeX != 0.0 && !KitMotion.reduced(context)) {
+      _kick.forward(from: 0.0);
+    }
+    widget.onTap();
+  }
+
   @override
   Widget build(BuildContext context) {
     final skin = IslandSkin.of(context);
-    final extent = plate ? 46.0 : 42.0;
+    final extent = widget.plate ? 46.0 : 42.0;
+    final glyph =
+        widget.customChild ??
+        IslandSwap(
+          shrink: 0.5,
+          child: BarGlyph(
+            widget.icon,
+            key: ValueKey<int>(widget.icon.codePoint),
+            size: widget.size,
+            color: skin.ink.withValues(alpha: widget.enabled ? 1 : 0.3),
+          ),
+        );
     return Pressable(
-      onTap: enabled ? onTap : null,
+      onTap: widget.enabled ? _handleTap : null,
       scale: 0.86,
       child: Container(
         width: extent,
         height: extent,
         alignment: Alignment.center,
-        decoration: plate
+        decoration: widget.plate
             ? BoxDecoration(color: skin.plate, borderRadius: skin.disc(extent))
             : null,
-        child: IslandSwap(
-          shrink: 0.5,
-          child: BarGlyph(
-            icon,
-            key: ValueKey<int>(icon.codePoint),
-            size: size,
-            color: skin.ink.withValues(alpha: enabled ? 1 : 0.3),
-          ),
-        ),
+        child: widget.nudgeX == 0.0
+            ? glyph
+            : AnimatedBuilder(
+                animation: _kick,
+                builder: (context, child) {
+                  final env = math.sin(_kick.value * math.pi);
+                  return Transform.translate(
+                    offset: Offset(widget.nudgeX * env * 3.5, 0),
+                    child: child,
+                  );
+                },
+                child: glyph,
+              ),
       ),
     );
   }
@@ -656,6 +718,7 @@ class IslandMediaCard extends StatelessWidget {
                         20,
                         onPrevious,
                         enabled: state?.canGoPrevious ?? false,
+                        nudgeX: -1.0,
                       ),
                       const SizedBox(width: 14),
                       _Control(
@@ -664,6 +727,13 @@ class IslandMediaCard extends StatelessWidget {
                         onPlayPause,
                         enabled: state?.available ?? false,
                         plate: true,
+                        customChild: AnimatedPlayPauseGlyph(
+                          playing: playing,
+                          size: 20,
+                          color: skin.ink.withValues(
+                            alpha: (state?.available ?? false) ? 1 : 0.3,
+                          ),
+                        ),
                       ),
                       const SizedBox(width: 14),
                       _Control(
@@ -671,6 +741,7 @@ class IslandMediaCard extends StatelessWidget {
                         20,
                         onNext,
                         enabled: state?.canGoNext ?? false,
+                        nudgeX: 1.0,
                       ),
                       Expanded(
                         child: Align(
