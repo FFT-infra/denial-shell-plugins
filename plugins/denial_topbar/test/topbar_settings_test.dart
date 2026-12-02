@@ -891,7 +891,7 @@ Future<void> main() async {
       'tray Ice/Thaw customization fields round-trip',
     );
 
-    // Widget Peek mode & built-in status quick-remove helper.
+    // Widget Peek mode & built-in status visibility modes.
     _expect(BarSettings.defaults.widgetPeek == false, 'widgetPeek defaults off');
     final peekSettings = BarSettings.defaults.copyWith(widgetPeek: true);
     await BarPreferencesStore(file).write(peekSettings);
@@ -899,6 +899,43 @@ Future<void> main() async {
     _expect(rereadPeek.widgetPeek == true, 'widgetPeek round-trips');
     final hiddenWifi = rereadPeek.withStatusItemVisible('wifi', false);
     _expect(hiddenWifi.showWifi == false, 'withStatusItemVisible hides wifi');
+
+    _expect(
+      BarSettings.defaults.volumeVisibility == BarStatusVisibility.always &&
+          BarSettings.defaults.keyboardVisibility ==
+              BarStatusVisibility.whenActive &&
+          BarSettings.defaults.mediaVisibility == BarStatusVisibility.always,
+      'dynamic built-in status visibility defaults',
+    );
+    final dynVis = BarSettings.defaults
+        .withVolumeVisibility(BarStatusVisibility.whenActive)
+        .withKeyboardVisibility(BarStatusVisibility.always)
+        .withMediaVisibility(BarStatusVisibility.whenActive);
+    _expect(
+      dynVis.showVolume &&
+          dynVis.volumeVisibility == BarStatusVisibility.whenActive &&
+          dynVis.showKeyboard &&
+          dynVis.keyboardAlwaysShow &&
+          dynVis.keyboardVisibility == BarStatusVisibility.always &&
+          dynVis.mediaVisibility == BarStatusVisibility.whenActive,
+      'dynamic built-in visibility helpers stay synced with legacy bools',
+    );
+    await BarPreferencesStore(file).write(dynVis);
+    final rereadDyn = await BarPreferencesStore(file).read();
+    _expect(
+      rereadDyn.volumeVisibility == BarStatusVisibility.whenActive &&
+          rereadDyn.keyboardVisibility == BarStatusVisibility.always &&
+          rereadDyn.mediaVisibility == BarStatusVisibility.whenActive,
+      'dynamic built-in status visibility round-trips',
+    );
+    final legacySoundOff = BarSettings.fromJson(<String, dynamic>{
+      'showVolume': false,
+    });
+    _expect(
+      legacySoundOff.volumeVisibility == BarStatusVisibility.never &&
+          !legacySoundOff.showVolume,
+      'legacy showVolume: false migrates to volumeVisibility.never',
+    );
 
     stdout.writeln('All top bar settings tests passed.');
   } finally {

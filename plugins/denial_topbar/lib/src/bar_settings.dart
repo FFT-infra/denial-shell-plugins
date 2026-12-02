@@ -785,6 +785,26 @@ enum BarEmptyClickAction {
   };
 }
 
+/// Native macOS-style visibility mode for dynamic built-in menu bar items
+/// (Sound, Keyboard layout, Now Playing).
+enum BarStatusVisibility {
+  always,
+  whenActive,
+  never;
+
+  String get key => name;
+
+  static BarStatusVisibility parse(
+    Object? value, {
+    BarStatusVisibility fallback = BarStatusVisibility.always,
+  }) => switch (value) {
+    'always' => BarStatusVisibility.always,
+    'whenActive' => BarStatusVisibility.whenActive,
+    'never' => BarStatusVisibility.never,
+    _ => fallback,
+  };
+}
+
 /// Action triggered when scrolling over empty bar space.
 enum BarEmptyScrollAction {
   none,
@@ -894,7 +914,9 @@ class BarSettings {
     bool? showClockDate,
     this.showTray = true,
     this.showWifi = true,
-    this.showVolume = true,
+    BarStatusVisibility? volumeVisibility,
+    bool showVolume = true,
+    this.mediaVisibility = BarStatusVisibility.always,
     this.showBattery = true,
     this.showBatteryPercent = false,
     this.showNotifications = true,
@@ -1035,6 +1057,11 @@ class BarSettings {
   }) : barTooltipEnabled = tooltips ?? barTooltipEnabled,
        clockShowDate = showClockDate ?? clockShowDate,
        clockShowWeekday = clockWeekday ?? clockShowWeekday,
+       volumeVisibility =
+           volumeVisibility ??
+           (showVolume
+               ? BarStatusVisibility.always
+               : BarStatusVisibility.never),
        barAutoHideMode =
            barAutoHideMode ??
            (autoHide ? BarAutoHideMode.always : BarAutoHideMode.never),
@@ -1177,7 +1204,9 @@ class BarSettings {
   bool get showClockDate => clockShowDate;
   final bool showTray;
   final bool showWifi;
-  final bool showVolume;
+  final BarStatusVisibility volumeVisibility;
+  bool get showVolume => volumeVisibility != BarStatusVisibility.never;
+  final BarStatusVisibility mediaVisibility;
   final bool showBattery;
   final bool showBatteryPercent;
   final bool showNotifications;
@@ -1220,6 +1249,14 @@ class BarSettings {
   final bool showBluetooth;
   final bool showKeyboard;
   final bool keyboardAlwaysShow;
+
+  /// Effective 3-state macOS visibility of the keyboard layout indicator.
+  BarStatusVisibility get keyboardVisibility => !showKeyboard
+      ? BarStatusVisibility.never
+      : (keyboardAlwaysShow
+            ? BarStatusVisibility.always
+            : BarStatusVisibility.whenActive);
+
   final bool showSearch;
 
   /// Keeps the texts copied this session and shows them from a bar item.
@@ -1630,6 +1667,28 @@ class BarSettings {
     _ => this,
   };
 
+  /// Sets the macOS 3-state visibility of the built-in Sound indicator.
+  BarSettings withVolumeVisibility(BarStatusVisibility mode) =>
+      copyWith(volumeVisibility: mode);
+
+  /// Sets the macOS 3-state visibility of the built-in Keyboard layout indicator.
+  BarSettings withKeyboardVisibility(BarStatusVisibility mode) =>
+      switch (mode) {
+        BarStatusVisibility.always => copyWith(
+          showKeyboard: true,
+          keyboardAlwaysShow: true,
+        ),
+        BarStatusVisibility.whenActive => copyWith(
+          showKeyboard: true,
+          keyboardAlwaysShow: false,
+        ),
+        BarStatusVisibility.never => copyWith(showKeyboard: false),
+      };
+
+  /// Sets the macOS 3-state visibility of the built-in Now Playing indicator.
+  BarSettings withMediaVisibility(BarStatusVisibility mode) =>
+      copyWith(mediaVisibility: mode);
+
   /// Returns a complete, immutable JSON representation of these settings.
   Map<String, Object?> toJson() {
     final json = <String, dynamic>{};
@@ -1913,7 +1972,9 @@ class BarSettings {
     bool? showClockDate,
     bool? showTray,
     bool? showWifi,
+    BarStatusVisibility? volumeVisibility,
     bool? showVolume,
+    BarStatusVisibility? mediaVisibility,
     bool? showBattery,
     bool? showBatteryPercent,
     bool? showNotifications,
@@ -2161,7 +2222,16 @@ class BarSettings {
       clockShowDate: showClockDate ?? clockShowDate ?? this.clockShowDate,
       showTray: showTray ?? this.showTray,
       showWifi: showWifi ?? this.showWifi,
-      showVolume: showVolume ?? this.showVolume,
+      volumeVisibility:
+          volumeVisibility ??
+          (showVolume == null
+              ? this.volumeVisibility
+              : (showVolume
+                    ? (this.volumeVisibility == BarStatusVisibility.never
+                          ? BarStatusVisibility.always
+                          : this.volumeVisibility)
+                    : BarStatusVisibility.never)),
+      mediaVisibility: mediaVisibility ?? this.mediaVisibility,
       showBattery: showBattery ?? this.showBattery,
       showBatteryPercent: showBatteryPercent ?? this.showBatteryPercent,
       showNotifications: showNotifications ?? this.showNotifications,
@@ -2662,7 +2732,12 @@ class BarSettings {
           : flag('showClockDate', true),
       showTray: flag('showTray', true),
       showWifi: flag('showWifi', true),
-      showVolume: flag('showVolume', true),
+      volumeVisibility: json.containsKey('volumeVisibility')
+          ? BarStatusVisibility.parse(json['volumeVisibility'])
+          : (flag('showVolume', true)
+                ? BarStatusVisibility.always
+                : BarStatusVisibility.never),
+      mediaVisibility: BarStatusVisibility.parse(json['mediaVisibility']),
       showBattery: flag('showBattery', true),
       showBatteryPercent: flag('showBatteryPercent', false),
       showNotifications: flag('showNotifications', true),
@@ -2978,6 +3053,12 @@ class BarSettings {
     json['showTray'] = showTray;
     json['showWifi'] = showWifi;
     json['showVolume'] = showVolume;
+    json['volumeVisibility'] = volumeVisibility.key;
+    if (mediaVisibility == BarStatusVisibility.always) {
+      json.remove('mediaVisibility');
+    } else {
+      json['mediaVisibility'] = mediaVisibility.key;
+    }
     json['showBattery'] = showBattery;
     json['showBatteryPercent'] = showBatteryPercent;
     json['showNotifications'] = showNotifications;

@@ -1342,6 +1342,8 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
       BarPart.media: (part) => BarMediaPill(
         services: _services,
         ink: part.ink,
+        visibility: settings.mediaVisibility,
+        secondaryOpen: _openPanelId == 'status-item-menu:media',
         peek: settings.widgetPeek,
         horizontal: _horizontal,
         crossExtent: bodyHeight,

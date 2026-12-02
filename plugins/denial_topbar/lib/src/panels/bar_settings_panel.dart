@@ -3532,19 +3532,88 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                   save((s) => s.copyWith(statusScrollBrightnessStep: v)),
             ),
           ),
-          KitSettingsToggle(
-            label: context.tr('Always show keyboard layout'),
-            note: s.showKeyboard
-                ? context.tr(
-                    'Keep the layout badge visible even when only one layout is active.',
+          KitSettingsSegmentedRow<BarStatusVisibility>(
+            label: context.tr('Sound in menu bar'),
+            note: context.tr(
+              'Show Sound always, only when headphones/media/mute are active, or hide it.',
+            ),
+            value: s.volumeVisibility,
+            onReset: s.volumeVisibility != BarStatusVisibility.always
+                ? () => save(
+                    (s) => s.withVolumeVisibility(BarStatusVisibility.always),
                   )
-                : context.tr('Enable Keyboard layout in the list above first.'),
-            value: s.keyboardAlwaysShow,
-            enabled: s.showKeyboard,
-            onReset: s.keyboardAlwaysShow
-                ? () => save((s) => s.copyWith(keyboardAlwaysShow: false))
                 : null,
-            onChanged: (v) => save((s) => s.copyWith(keyboardAlwaysShow: v)),
+            options: <KitSegmentOption<BarStatusVisibility>>[
+              KitSegmentOption<BarStatusVisibility>(
+                value: BarStatusVisibility.always,
+                label: context.tr('Always show'),
+              ),
+              KitSegmentOption<BarStatusVisibility>(
+                value: BarStatusVisibility.whenActive,
+                label: context.tr('When active'),
+              ),
+              KitSegmentOption<BarStatusVisibility>(
+                value: BarStatusVisibility.never,
+                label: context.tr("Don't show"),
+              ),
+            ],
+            onChanged: (v) => save((s) => s.withVolumeVisibility(v)),
+          ),
+          KitSettingsSegmentedRow<BarStatusVisibility>(
+            label: context.tr('Keyboard layout in menu bar'),
+            note: context.tr(
+              'Show Keyboard layout always, only when multiple layouts exist, or hide it.',
+            ),
+            value: s.keyboardVisibility,
+            onReset: s.keyboardVisibility != BarStatusVisibility.whenActive
+                ? () => save(
+                    (s) => s.withKeyboardVisibility(
+                      BarStatusVisibility.whenActive,
+                    ),
+                  )
+                : null,
+            options: <KitSegmentOption<BarStatusVisibility>>[
+              KitSegmentOption<BarStatusVisibility>(
+                value: BarStatusVisibility.always,
+                label: context.tr('Always show'),
+              ),
+              KitSegmentOption<BarStatusVisibility>(
+                value: BarStatusVisibility.whenActive,
+                label: context.tr('When active'),
+              ),
+              KitSegmentOption<BarStatusVisibility>(
+                value: BarStatusVisibility.never,
+                label: context.tr("Don't show"),
+              ),
+            ],
+            onChanged: (v) => save((s) => s.withKeyboardVisibility(v)),
+          ),
+          KitSettingsSegmentedRow<BarStatusVisibility>(
+            label: context.tr('Now Playing in menu bar'),
+            note: context.tr(
+              'Show Now Playing always, only while media is active, or hide it.',
+            ),
+            value: s.mediaVisibility,
+            onReset: s.mediaVisibility != BarStatusVisibility.always
+                ? () => save(
+                    (s) => s.withMediaVisibility(BarStatusVisibility.always),
+                  )
+                : null,
+            options: <KitSegmentOption<BarStatusVisibility>>[
+              KitSegmentOption<BarStatusVisibility>(
+                value: BarStatusVisibility.always,
+                label: context.tr('Always show'),
+              ),
+              KitSegmentOption<BarStatusVisibility>(
+                value: BarStatusVisibility.whenActive,
+                label: context.tr('When active'),
+              ),
+              KitSegmentOption<BarStatusVisibility>(
+                value: BarStatusVisibility.never,
+                label: context.tr("Don't show"),
+              ),
+            ],
+            onChanged: (v) => save((s) => s.withMediaVisibility(v)),
           ),
           KitSettingsToggle(
             label: context.tr('Show unread count badge'),
