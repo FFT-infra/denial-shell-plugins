@@ -328,24 +328,13 @@ class _KitSwitchState extends State<KitSwitch>
                             color: glass > 0
                                 ? Color.lerp(
                                     knobColor,
-                                    const Color(0x1f000000),
+                                    const Color(0x14000000),
                                     glass,
                                   )
                                 : knobColor,
-                            gradient: glass > 0.01
-                                ? LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: <Color>[
-                                      Color.fromRGBO(255, 255, 255, 0.50 * glass),
-                                      Color.fromRGBO(255, 255, 255, 0.06 * glass),
-                                      Color.fromRGBO(255, 255, 255, 0.28 * glass),
-                                    ],
-                                  )
-                                : null,
                             border: glass > 0.01
                                 ? Border.all(
-                                    color: Color.fromRGBO(0, 0, 0, 0.28 * glass),
+                                    color: Color.fromRGBO(0, 0, 0, 0.24 * glass),
                                     width: 0.85,
                                   )
                                 : null,
@@ -356,10 +345,10 @@ class _KitSwitchState extends State<KitSwitch>
                                         0,
                                         0,
                                         0,
-                                        0.20 + 0.08 * glass,
+                                        0.20 + 0.10 * glass,
                                       ),
-                                      blurRadius: 4 + 3 * glass,
-                                      offset: Offset(0, 1 + 0.8 * glass),
+                                      blurRadius: 4 + 3.5 * glass,
+                                      offset: Offset(0, 1 + 0.9 * glass),
                                     ),
                                   ])
                                 : null,
@@ -374,9 +363,88 @@ class _KitSwitchState extends State<KitSwitch>
                                       255,
                                       255,
                                       255,
-                                      0.92 * glass,
+                                      0.94 * glass,
                                     ),
                                     width: 1.0,
+                                  ),
+                                )
+                              : null,
+                          child: glass > 0.01
+                              ? ClipRRect(
+                                  borderRadius: BorderRadius.circular(
+                                    currentRadius,
+                                  ),
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: <Widget>[
+                                      // Magnified interior track lens stand-in
+                                      // (zero extra BackdropFilter cost):
+                                      // amplifies track colour slightly inside
+                                      // the lifted glass dome.
+                                      DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          gradient: RadialGradient(
+                                            center: Alignment.center,
+                                            radius: 0.88,
+                                            colors: <Color>[
+                                              (on ? activeTrack : idleTrack)
+                                                  .withValues(
+                                                    alpha:
+                                                        (on ? 0.34 : 0.18) *
+                                                        glass,
+                                                  ),
+                                              (on ? activeTrack : idleTrack)
+                                                  .withValues(
+                                                    alpha:
+                                                        (on ? 0.14 : 0.06) *
+                                                        glass,
+                                                  ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      // Top & bottom optical meniscus sheen.
+                                      DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            stops: const <double>[
+                                              0.0,
+                                              0.42,
+                                              0.62,
+                                              1.0,
+                                            ],
+                                            colors: <Color>[
+                                              Color.fromRGBO(
+                                                255,
+                                                255,
+                                                255,
+                                                0.62 * glass,
+                                              ),
+                                              Color.fromRGBO(
+                                                255,
+                                                255,
+                                                255,
+                                                0.04 * glass,
+                                              ),
+                                              Color.fromRGBO(
+                                                255,
+                                                255,
+                                                255,
+                                                0.02 * glass,
+                                              ),
+                                              Color.fromRGBO(
+                                                255,
+                                                255,
+                                                255,
+                                                0.34 * glass,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 )
                               : null,
@@ -1619,17 +1687,47 @@ class _KitSliderPainter extends CustomPainter {
       ..save()
       ..clipRRect(knob);
     if (glass > 0) {
-      // Keep the track razor-clean through the transparent glass lens so it
-      // reads like an optical water drop rather than blurring out the bar.
-      final thick = track * (1.0 + 0.12 * glass);
+      // Optical dome magnification inside the lifted glass capsule (inspired
+      // by iOS/macOS 26 & glisse): magnify the underlying track 1.34x with
+      // subtle edge refraction flare at the left/right bevels, zero extra
+      // BackdropFilter passes.
+      final thick = track * (1.0 + 0.34 * glass);
+      final flare = track * (1.0 + 0.48 * glass);
+      final lensFill = macCapsule
+          ? _white
+          : Color.lerp(fill, _white, 0.14 * glass)!;
+      final lensGroove = groove.withValues(
+        alpha: (groove.a * (1.0 + 0.28 * glass)).clamp(0.0, 1.0),
+      );
+      final leftEdgeW = math.min(box.width * 0.16, 4.5);
       canvas
         ..drawRect(
           Rect.fromLTRB(centre, cy - thick / 2, box.right, cy + thick / 2),
-          Paint()..color = groove,
+          Paint()..color = lensGroove,
         )
         ..drawRect(
           Rect.fromLTRB(box.left, cy - thick / 2, centre, cy + thick / 2),
-          Paint()..color = fill,
+          Paint()..color = lensFill,
+        )
+        // Subtle bevel magnification pinch near the left & right curved rims.
+        ..drawRect(
+          Rect.fromLTRB(
+            box.left,
+            cy - flare / 2,
+            math.min(centre, box.left + leftEdgeW),
+            cy + flare / 2,
+          ),
+          Paint()..color = lensFill.withValues(alpha: lensFill.a * 0.45 * glass),
+        )
+        ..drawRect(
+          Rect.fromLTRB(
+            math.max(centre, box.right - leftEdgeW),
+            cy - flare / 2,
+            box.right,
+            cy + flare / 2,
+          ),
+          Paint()
+            ..color = lensGroove.withValues(alpha: lensGroove.a * 0.45 * glass),
         );
     }
     canvas.drawRect(
@@ -1751,9 +1849,10 @@ class KitSegmentOption<T> {
 /// Canonical segmented control shared across Topbar and Dock settings.
 ///
 /// Supports both compact inline pills (`expanded: false`) and full-width
-/// spring-sliding plates with icons (`expanded: true`), plus arrow-key stepping
-/// via [KitKeyStop].
-class KitSegmentedControl<T> extends StatelessWidget {
+/// spring-sliding plates with icons (`expanded: true`), live horizontal
+/// drag-to-select with rubber-band edge resistance and lift swell, plus
+/// arrow-key stepping via [KitKeyStop].
+class KitSegmentedControl<T> extends StatefulWidget {
   const KitSegmentedControl({
     required this.value,
     required this.options,
@@ -1770,28 +1869,134 @@ class KitSegmentedControl<T> extends StatelessWidget {
   final bool enabled;
 
   @override
+  State<KitSegmentedControl<T>> createState() => _KitSegmentedControlState<T>();
+}
+
+class _KitSegmentedControlState<T> extends State<KitSegmentedControl<T>>
+    with SingleTickerProviderStateMixin {
+  static const KitSpringTuning _restSlide = KitSpringTuning(680, 0.88);
+  static const KitSpringTuning _dragSlide = KitSpringTuning(1200, 0.92);
+  static const KitSpringTuning _liftTuning = KitSpringTuning(520, 0.84);
+
+  late final KitSpring _slide = KitSpring(_activeIndex.toDouble(), _restSlide);
+  late final KitSpring _lift = KitSpring(0.0, _liftTuning);
+  late final KitSprings _springs = KitSprings(this, <KitSpring>[_slide, _lift]);
+
+  bool _dragging = false;
+  double? _dragIndex;
+  int? _previewIndex;
+
+  int get _activeIndex => math.max(
+    0,
+    widget.options.indexWhere((o) => o.value == widget.value),
+  );
+
+  void _kick() => _springs.kick(reduceMotion: KitMotion.reduced(context));
+
+  @override
+  void didUpdateWidget(KitSegmentedControl<T> old) {
+    super.didUpdateWidget(old);
+    if (!_dragging) {
+      final idx = _activeIndex.toDouble();
+      if ((_slide.target - idx).abs() > 1e-4) {
+        _slide
+          ..tune(_restSlide)
+          ..target = idx;
+        _kick();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _springs.dispose();
+    super.dispose();
+  }
+
+  /// Rubber-bands [raw] gently past `0 .. maxIdx` when dragging past an edge.
+  double _rubberBand(double raw, double maxIdx) {
+    if (raw < 0) return raw / 4.5;
+    if (raw > maxIdx) return maxIdx + (raw - maxIdx) / 4.5;
+    return raw;
+  }
+
+  void _startDrag(double localDx, double innerW) {
+    if (!widget.enabled || widget.options.length < 2 || innerW <= 0) return;
+    final n = widget.options.length;
+    final segW = innerW / n;
+    final raw = ((localDx / segW) - 0.5).clamp(0.0, (n - 1).toDouble());
+    setState(() {
+      _dragging = true;
+      _dragIndex = raw;
+      _previewIndex = raw.round().clamp(0, n - 1);
+    });
+    _slide
+      ..tune(_dragSlide)
+      ..target = raw;
+    _lift.target = 1.0;
+    _kick();
+  }
+
+  void _updateDrag(double localDx, double innerW) {
+    if (!_dragging || innerW <= 0) return;
+    final n = widget.options.length;
+    final segW = innerW / n;
+    final maxIdx = (n - 1).toDouble();
+    final raw = (localDx / segW) - 0.5;
+    final band = _rubberBand(raw, maxIdx);
+    final preview = raw.round().clamp(0, n - 1);
+    if (preview != _previewIndex) {
+      setState(() => _previewIndex = preview);
+    }
+    _dragIndex = band;
+    _slide
+      ..tune(_dragSlide)
+      ..target = band;
+    _kick();
+  }
+
+  void _endDrag() {
+    if (!_dragging) return;
+    final n = widget.options.length;
+    final chosen = (_previewIndex ?? _dragIndex?.round() ?? _activeIndex)
+        .clamp(0, n - 1);
+    setState(() {
+      _dragging = false;
+      _dragIndex = null;
+      _previewIndex = null;
+    });
+    _slide
+      ..tune(_restSlide)
+      ..target = chosen.toDouble();
+    _lift.target = 0.0;
+    _kick();
+    if (chosen != _activeIndex) {
+      widget.onChanged(widget.options[chosen].value);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final options = widget.options;
     if (options.isEmpty) return const SizedBox.shrink();
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final ink = theme.colors.textPrimary;
     final dark = theme.brightness == Brightness.dark;
-    final activeIndex = math.max(
-      0,
-      options.indexWhere((o) => o.value == value),
-    );
+    final activeIndex = _activeIndex;
+    final highlightedIndex = _previewIndex ?? activeIndex;
     final outerRadius = BorderRadius.circular(style.corner(8));
     final innerRadius = BorderRadius.circular(style.corner(6));
 
     void stepBy(int delta) {
-      if (!enabled || options.length < 2) return;
+      if (!widget.enabled || options.length < 2) return;
       final next = (activeIndex + delta).clamp(0, options.length - 1);
-      if (next != activeIndex) onChanged(options[next].value);
+      if (next != activeIndex) widget.onChanged(options[next].value);
     }
 
-    if (!expanded) {
+    if (!widget.expanded) {
       return KitKeyStop(
-        enabled: enabled,
+        enabled: widget.enabled,
         shape: outerRadius,
         onStep: stepBy,
         child: Container(
@@ -1811,10 +2016,10 @@ class KitSegmentedControl<T> extends StatelessWidget {
                 _CompactSegmentButton(
                   label: option.label,
                   icon: option.icon,
-                  selected: option.value == value,
-                  enabled: enabled,
+                  selected: option.value == widget.value,
+                  enabled: widget.enabled,
                   radius: innerRadius,
-                  onTap: () => onChanged(option.value),
+                  onTap: () => widget.onChanged(option.value),
                 ),
             ],
           ),
@@ -1822,9 +2027,10 @@ class KitSegmentedControl<T> extends StatelessWidget {
       );
     }
 
-    // Expanded full-width variant with smooth sliding active plate.
+    // Expanded full-width variant with spring-sliding active plate + live
+    // pointer drag-to-select with lift swell and rubber-band edge damping.
     return KitKeyStop(
-      enabled: enabled,
+      enabled: widget.enabled,
       shape: outerRadius,
       onStep: stepBy,
       child: LayoutBuilder(
@@ -1847,58 +2053,102 @@ class KitSegmentedControl<T> extends StatelessWidget {
               ? ink.withValues(alpha: 0.16)
               : ink.withValues(alpha: 0.12);
 
-          return Container(
-            height: 36,
-            padding: const EdgeInsets.all(pad),
-            decoration: BoxDecoration(
-              color: ink.withValues(alpha: dark ? 0.07 : 0.055),
-              borderRadius: outerRadius,
-              border: Border.all(
-                color: ink.withValues(alpha: dark ? 0.08 : 0.09),
+          return GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onHorizontalDragStart: widget.enabled
+                ? (d) => _startDrag(d.localPosition.dx - pad, innerW)
+                : null,
+            onHorizontalDragUpdate: widget.enabled
+                ? (d) => _updateDrag(d.localPosition.dx - pad, innerW)
+                : null,
+            onHorizontalDragEnd: widget.enabled ? (_) => _endDrag() : null,
+            onHorizontalDragCancel: _endDrag,
+            child: Container(
+              height: 36,
+              padding: const EdgeInsets.all(pad),
+              decoration: BoxDecoration(
+                color: ink.withValues(alpha: dark ? 0.07 : 0.055),
+                borderRadius: outerRadius,
+                border: Border.all(
+                  color: ink.withValues(alpha: dark ? 0.08 : 0.09),
+                ),
               ),
-            ),
-            child: Stack(
-              children: <Widget>[
-                AnimatedPositioned(
-                  duration: KitMotion.duration(context, KitMotion.turn),
-                  curve: KitMotion.outCubic,
-                  left: activeIndex * segW,
-                  top: 0,
-                  bottom: 0,
-                  width: segW,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: activeFill,
-                      borderRadius: innerRadius,
-                      border: Border.all(color: activeBorder, width: 0.9),
-                      boxShadow: dark || style.flat
-                          ? null
-                          : const <BoxShadow>[
-                              BoxShadow(
-                                color: Color(0x16000000),
-                                blurRadius: 4,
-                                offset: Offset(0, 1),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: <Widget>[
+                  AnimatedBuilder(
+                    animation: _springs,
+                    builder: (context, _) {
+                      final lift = _lift.value.clamp(0.0, 1.0);
+                      final sx = 1.0 + 0.03 * lift;
+                      final sy = 1.0 + 0.06 * lift;
+                      return Positioned(
+                        left: _slide.value * segW,
+                        top: 0,
+                        bottom: 0,
+                        width: segW,
+                        child: Transform(
+                          alignment: Alignment.center,
+                          transform: Matrix4.diagonal3Values(sx, sy, 1),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: lift > 0.01 && !style.flat
+                                  ? Color.lerp(
+                                      activeFill,
+                                      dark
+                                          ? const Color(0x38ffffff)
+                                          : const Color(0xf4ffffff),
+                                      lift * 0.55,
+                                    )
+                                  : activeFill,
+                              borderRadius: innerRadius,
+                              border: Border.all(
+                                color: lift > 0.01 && !style.flat
+                                    ? Color.lerp(
+                                        activeBorder,
+                                        const Color(0x66ffffff),
+                                        lift * 0.6,
+                                      )!
+                                    : activeBorder,
+                                width: 0.9,
                               ),
-                            ],
-                    ),
-                  ),
-                ),
-                Row(
-                  children: <Widget>[
-                    for (final option in options)
-                      Expanded(
-                        child: _ExpandedSegmentButton(
-                          label: option.label,
-                          icon: showIcon ? option.icon : null,
-                          selected: option.value == value,
-                          enabled: enabled,
-                          radius: innerRadius,
-                          onTap: () => onChanged(option.value),
+                              boxShadow: dark || style.flat
+                                  ? null
+                                  : <BoxShadow>[
+                                      BoxShadow(
+                                        color: Color.fromRGBO(
+                                          0,
+                                          0,
+                                          0,
+                                          0.08 + 0.08 * lift,
+                                        ),
+                                        blurRadius: 4 + 4 * lift,
+                                        offset: Offset(0, 1 + 1.2 * lift),
+                                      ),
+                                    ],
+                            ),
+                          ),
                         ),
-                      ),
-                  ],
-                ),
-              ],
+                      );
+                    },
+                  ),
+                  Row(
+                    children: <Widget>[
+                      for (var i = 0; i < options.length; i++)
+                        Expanded(
+                          child: _ExpandedSegmentButton(
+                            label: options[i].label,
+                            icon: showIcon ? options[i].icon : null,
+                            selected: i == highlightedIndex,
+                            enabled: widget.enabled,
+                            radius: innerRadius,
+                            onTap: () => widget.onChanged(options[i].value),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           );
         },

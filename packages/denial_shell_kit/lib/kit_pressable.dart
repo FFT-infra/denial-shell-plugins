@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/gestures.dart';
@@ -91,6 +92,7 @@ class Pressable extends StatefulWidget {
     this.ringContrastRim = false,
     this.onRingChanged,
     this.onSecondaryTap,
+    this.liquidStretch = false,
     super.key,
   });
 
@@ -159,17 +161,32 @@ class Pressable extends StatefulWidget {
 
   final VoidCallback? onSecondaryTap;
 
+  /// When true, dragging the pointer while pressed applies subtle area-preserving
+  /// directional liquid stretch (`scaleX/scaleY` + restrained pointer pull),
+  /// suited for large glass tiles without making small desktop controls wobbly.
+  final bool liquidStretch;
+
   @override
   State<Pressable> createState() => _PressableState();
 }
 
-class _PressableState extends State<Pressable> {
+class _PressableState extends State<Pressable>
+    with SingleTickerProviderStateMixin {
   bool _hovered = false;
   bool _pressed = false;
   bool _focused = false;
   bool _lastRing = false;
   Timer? _release;
   final Stopwatch _down = Stopwatch();
+  Offset? _downPos;
+  late final KitSpring _sx = KitSpring(1.0, Pressable.glassPressTuning);
+  late final KitSpring _sy = KitSpring(1.0, Pressable.glassPressTuning);
+  late final KitSpring _tx = KitSpring(0.0, Pressable.glassPressTuning);
+  late final KitSpring _ty = KitSpring(0.0, Pressable.glassPressTuning);
+  late final KitSprings _stretchSprings = KitSprings(
+    this,
+    <KitSpring>[_sx, _sy, _tx, _ty],
+  );
 
   bool get _ring => _focused && keyboardInput.value;
 
@@ -198,7 +215,78 @@ class _PressableState extends State<Pressable> {
   void dispose() {
     keyboardInput.removeListener(_inputChanged);
     _release?.cancel();
+    _stretchSprings.dispose();
     super.dispose();
+  }
+
+  void _kickStretch() =>
+      _stretchSprings.kick(reduceMotion: KitMotion.reduced(context));
+
+  void _resetStretch() {
+    _downPos = null;
+    if (!widget.liquidStretch) return;
+    const rel = KitSpringTuning(240, 0.78);
+    _sx
+      ..tune(rel)
+      ..target = 1.0;
+    _sy
+      ..tune(rel)
+      ..target = 1.0;
+    _tx
+      ..tune(rel)
+      ..target = 0.0;
+    _ty
+      ..tune(rel)
+      ..target = 0.0;
+    _kickStretch();
+  }
+
+  void _trackStretch(Offset localPos) {
+    if (!widget.liquidStretch || _downPos == null) return;
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final w = math.max(1.0, box.size.width);
+    final h = math.max(1.0, box.size.height);
+    final base = widget.scale == 1 ? Pressable.glassGrow : widget.scale;
+    final aspect = w / h;
+    final dx = (localPos.dx - _downPos!.dx) / aspect;
+    final dy = localPos.dy - _downPos!.dy;
+    final len = math.sqrt(dx * dx + dy * dy);
+    const pressTune = KitSpringTuning(418, 0.72);
+    if (len < 0.5) {
+      _sx
+        ..tune(pressTune)
+        ..target = base;
+      _sy
+        ..tune(pressTune)
+        ..target = base;
+      _tx
+        ..tune(pressTune)
+        ..target = 0.0;
+      _ty
+        ..tune(pressTune)
+        ..target = 0.0;
+      _kickStretch();
+      return;
+    }
+    final nx = dx / len;
+    final ny = dy / len;
+    final rubber = 1.0 - 1.0 / (1.0 + len / h / (5.0 * aspect));
+    final stretch = 1.0 + (4.5 / h) * rubber * (nx.abs() - ny.abs()).abs();
+    final horizontal = nx.abs() > ny.abs();
+    _sx
+      ..tune(pressTune)
+      ..target = base * (horizontal ? stretch : 1.0 / stretch);
+    _sy
+      ..tune(pressTune)
+      ..target = base * (horizontal ? 1.0 / stretch : stretch);
+    _tx
+      ..tune(pressTune)
+      ..target = nx * 5.0 * rubber;
+    _ty
+      ..tune(pressTune)
+      ..target = ny * 5.0 * rubber;
+    _kickStretch();
   }
 
   void _set({bool? hovered, bool? pressed}) {
@@ -338,26 +426,56 @@ class _PressableState extends State<Pressable> {
           _notifyRing();
           if (value && keyboardInput.value) kitEnsureFocusedVisible(context);
         },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: enabled ? (_) => _press() : null,
-          onTapUp: (_) => _lift(),
-          onTapCancel: () {
-            _release?.cancel();
-            _set(pressed: false);
-          },
-          onTap: enabled ? widget.onTap : null,
-          onLongPress: enabled ? widget.onLongPress : null,
-          onSecondaryTap: enabled ? widget.onSecondaryTap : null,
-          child: widget.scale == 1
-              ? shown
-              : Sprung(
-                  target: _pressed && enabled ? widget.scale : 1,
-                  tuning: widget.tuning ?? style.pressTuning,
-                  builder: (context, value, child) =>
-                      Transform.scale(scale: value, child: child),
-                  child: shown,
-                ),
+        child: Listener(
+          onPointerDown: enabled && widget.liquidStretch
+              ? (e) {
+                  _downPos = e.localPosition;
+                  _trackStretch(e.localPosition);
+                }
+              : null,
+          onPointerMove: enabled && widget.liquidStretch
+              ? (e) => _trackStretch(e.localPosition)
+              : null,
+          onPointerUp: widget.liquidStretch ? (_) => _resetStretch() : null,
+          onPointerCancel: widget.liquidStretch ? (_) => _resetStretch() : null,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: enabled ? (_) => _press() : null,
+            onTapUp: (_) => _lift(),
+            onTapCancel: () {
+              _release?.cancel();
+              _set(pressed: false);
+            },
+            onTap: enabled ? widget.onTap : null,
+            onLongPress: enabled ? widget.onLongPress : null,
+            onSecondaryTap: enabled ? widget.onSecondaryTap : null,
+            child: widget.liquidStretch
+                ? AnimatedBuilder(
+                    animation: _stretchSprings,
+                    builder: (context, child) => Transform.translate(
+                      offset: Offset(_tx.value, _ty.value),
+                      child: Transform(
+                        alignment: Alignment.center,
+                        transform: Matrix4.diagonal3Values(
+                          _sx.value,
+                          _sy.value,
+                          1,
+                        ),
+                        child: child,
+                      ),
+                    ),
+                    child: shown,
+                  )
+                : widget.scale == 1
+                ? shown
+                : Sprung(
+                    target: _pressed && enabled ? widget.scale : 1,
+                    tuning: widget.tuning ?? style.pressTuning,
+                    builder: (context, value, child) =>
+                        Transform.scale(scale: value, child: child),
+                    child: shown,
+                  ),
+          ),
         ),
       ),
     );

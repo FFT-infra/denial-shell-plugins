@@ -386,11 +386,19 @@ class _Tile extends StatefulWidget {
 
 class _TileState extends State<_Tile> {
   Alignment _pressOrigin = Alignment.center;
+  Offset? _downLocal;
+  Offset _dragPull = Offset.zero;
+  double _stretchX = 1.0;
+  double _stretchY = 1.0;
 
   void _recordOrigin(PointerDownEvent event) {
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.hasSize || box.size.isEmpty) return;
     final local = box.globalToLocal(event.position);
+    _downLocal = local;
+    _dragPull = Offset.zero;
+    _stretchX = 1.0;
+    _stretchY = 1.0;
     final ax = ((local.dx / box.size.width) * 2.0 - 1.0).clamp(-1.0, 1.0);
     final ay = ((local.dy / box.size.height) * 2.0 - 1.0).clamp(-1.0, 1.0);
     final next = Alignment(ax, ay);
@@ -399,6 +407,66 @@ class _TileState extends State<_Tile> {
       setState(() => _pressOrigin = next);
     } else {
       _pressOrigin = next;
+    }
+  }
+
+  void _trackDrag(PointerMoveEvent event) {
+    if (!widget.pressed || _downLocal == null) return;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || box.size.isEmpty) return;
+    final local = box.globalToLocal(event.position);
+    final w = box.size.width;
+    final h = box.size.height;
+    final aspect = w / h;
+    final dx = (local.dx - _downLocal!.dx) / aspect;
+    final dy = local.dy - _downLocal!.dy;
+    final len = math.sqrt(dx * dx + dy * dy);
+    final ax = ((local.dx / w) * 2.0 - 1.0).clamp(-1.0, 1.0);
+    final ay = ((local.dy / h) * 2.0 - 1.0).clamp(-1.0, 1.0);
+    if (len < 0.5) {
+      if (_dragPull != Offset.zero || _stretchX != 1.0 || _stretchY != 1.0) {
+        setState(() {
+          _pressOrigin = Alignment(ax, ay);
+          _dragPull = Offset.zero;
+          _stretchX = 1.0;
+          _stretchY = 1.0;
+        });
+      }
+      return;
+    }
+    final nx = dx / len;
+    final ny = dy / len;
+    final rubber = 1.0 - 1.0 / (1.0 + len / h / (5.0 * aspect));
+    final stretch = 1.0 + (4.2 / h) * rubber * (nx.abs() - ny.abs()).abs();
+    final horizontal = nx.abs() > ny.abs();
+    setState(() {
+      _pressOrigin = Alignment(ax, ay);
+      _stretchX = horizontal ? stretch : 1.0 / stretch;
+      _stretchY = horizontal ? 1.0 / stretch : stretch;
+      _dragPull = Offset(nx * 4.5 * rubber, ny * 4.5 * rubber);
+    });
+  }
+
+  void _clearDrag() {
+    if (_downLocal == null && _dragPull == Offset.zero) return;
+    _downLocal = null;
+    if (mounted) {
+      setState(() {
+        _dragPull = Offset.zero;
+        _stretchX = 1.0;
+        _stretchY = 1.0;
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(_Tile old) {
+    super.didUpdateWidget(old);
+    if (old.pressed && !widget.pressed) {
+      _downLocal = null;
+      _dragPull = Offset.zero;
+      _stretchX = 1.0;
+      _stretchY = 1.0;
     }
   }
 
@@ -421,26 +489,37 @@ class _TileState extends State<_Tile> {
       return Listener(
         behavior: HitTestBehavior.translucent,
         onPointerDown: _recordOrigin,
+        onPointerMove: _trackDrag,
+        onPointerUp: (_) => _clearDrag(),
+        onPointerCancel: (_) => _clearDrag(),
         child: Sprung(
           target: widget.pressed ? 1.0 : 0.0,
           tuning: Pressable.glassPressTuning,
           builder: (context, p, child) {
+            final t = p.clamp(0.0, 1.15).toDouble();
             final scale = 1.0 + (Pressable.glassGrow - 1.0) * p;
-            return Transform.scale(
-              scale: scale,
-              child: KitGlass(
-                material: _ccFloatingMaterial(context),
-                tier: KitTier.popover,
-                radius: widget.radius,
-                grouped: false,
-                fade: scope.fade,
-                condenseOpen: scope.waveOpen && !scope.morphing,
-                fadeFocusBlur: 0.0,
-                focusBlurEnabled: !scope.morphing,
-                press: p.clamp(0.0, 1.0).toDouble(),
-                pressOrigin: _pressOrigin,
-                blur: scope.blur,
-                child: child,
+            final sx = scale * (1.0 + (_stretchX - 1.0) * t);
+            final sy = scale * (1.0 + (_stretchY - 1.0) * t);
+            final pull = _dragPull * p.clamp(0.0, 1.0);
+            return Transform.translate(
+              offset: pull,
+              child: Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.diagonal3Values(sx, sy, 1),
+                child: KitGlass(
+                  material: _ccFloatingMaterial(context),
+                  tier: KitTier.popover,
+                  radius: widget.radius,
+                  grouped: false,
+                  fade: scope.fade,
+                  condenseOpen: scope.waveOpen && !scope.morphing,
+                  fadeFocusBlur: 0.0,
+                  focusBlurEnabled: !scope.morphing,
+                  press: p.clamp(0.0, 1.0).toDouble(),
+                  pressOrigin: _pressOrigin,
+                  blur: scope.blur,
+                  child: child,
+                ),
               ),
             );
           },

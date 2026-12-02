@@ -286,32 +286,23 @@ class VolumeGlyphPainter extends CustomPainter {
   static const Offset _slashP1 = Offset(15.0, 12.85);
 
   static Path _buildSpeakerPath(double shiftX, double scale) {
+    // Optical SF Symbols `speaker.fill` silhouette: slightly fuller left box
+    // with softened inner elbow curves so 16px rendering matches Apple's
+    // optical font geometry.
     final base = Path()
-      // Rounded left block
-      ..moveTo(1.75 + shiftX, 4.35)
-      ..lineTo(4.15 + shiftX, 4.35)
-      // Upper flare to rounded peak
-      ..lineTo(8.15 + shiftX, 1.45)
-      ..quadraticBezierTo(
-        8.95 + shiftX,
-        0.90,
-        8.95 + shiftX,
-        1.95,
-      )
-      // Vertical right face
-      ..lineTo(8.95 + shiftX, 12.05)
-      // Lower rounded peak back to block
-      ..quadraticBezierTo(
-        8.95 + shiftX,
-        13.10,
-        8.15 + shiftX,
-        12.55,
-      )
-      ..lineTo(4.15 + shiftX, 9.65)
-      ..lineTo(1.75 + shiftX, 9.65)
-      ..quadraticBezierTo(0.65 + shiftX, 9.65, 0.65 + shiftX, 8.50)
-      ..lineTo(0.65 + shiftX, 5.50)
-      ..quadraticBezierTo(0.65 + shiftX, 4.35, 1.75 + shiftX, 4.35)
+      ..moveTo(1.85 + shiftX, 4.10)
+      ..lineTo(3.65 + shiftX, 4.10)
+      ..quadraticBezierTo(4.20 + shiftX, 4.10, 4.65 + shiftX, 3.75)
+      ..lineTo(8.05 + shiftX, 1.35)
+      ..quadraticBezierTo(8.95 + shiftX, 0.75, 8.95 + shiftX, 1.85)
+      ..lineTo(8.95 + shiftX, 12.15)
+      ..quadraticBezierTo(8.95 + shiftX, 13.25, 8.05 + shiftX, 12.65)
+      ..lineTo(4.65 + shiftX, 10.25)
+      ..quadraticBezierTo(4.20 + shiftX, 9.90, 3.65 + shiftX, 9.90)
+      ..lineTo(1.85 + shiftX, 9.90)
+      ..quadraticBezierTo(0.65 + shiftX, 9.90, 0.65 + shiftX, 8.65)
+      ..lineTo(0.65 + shiftX, 5.35)
+      ..quadraticBezierTo(0.65 + shiftX, 4.10, 1.85 + shiftX, 4.10)
       ..close();
     if ((scale - 1.0).abs() < 0.001) return base;
     final cx = 4.9 + shiftX;
@@ -350,7 +341,7 @@ class VolumeGlyphPainter extends CustomPainter {
     canvas.translate(ox, oy);
     canvas.scale(unit);
 
-    final sw = 1.34 * weight;
+    final sw = 1.44 * weight;
     final hasSlash = slashEnd - slashStart > 0.002;
     final slashA = Offset.lerp(_slashP0, _slashP1, slashStart.clamp(0.0, 1.0))!;
     final slashB = Offset.lerp(_slashP0, _slashP1, slashEnd.clamp(0.0, 1.0))!;
@@ -485,12 +476,12 @@ class _VolumeLayerPose {
     return curve.transform((t - a) / (b - a));
   }
 
-  /// Soft spring-back curve (`0 -> ~1.045 -> 1.0`) for SF Symbols crisp bloom.
+  /// Apple SF Symbols 6 damped spring curve (`ζ ≈ 0.78`, restrained ~2.2%
+  /// micro-overshoot — crisp and authoritative at 16px).
   static double _springPop(double t) {
     if (t <= 0) return 0.0;
     if (t >= 1) return 1.0;
-    // Underdamped analytic spring envelope with ~4.5% overshoot.
-    return 1.0 - math.exp(-5.4 * t) * math.cos(t * math.pi * 1.45);
+    return 1.0 - math.exp(-6.5 * t) * math.cos(t * math.pi * 1.32);
   }
 
   /// Steady state (no enter/exit/mute transition active).
@@ -520,11 +511,11 @@ class _VolumeLayerPose {
     required bool showWaves,
   }) {
     if (toMuted) {
-      final glide = _seg(t, 0.06, 0.72, Curves.easeOutCubic);
+      final glide = _seg(t, 0.04, 0.64, Curves.easeOutCubic);
       final shiftX = showWaves ? 4.2 * glide : 4.2;
-      // Subtle tactile weight dip + recover as the slash carves through.
-      final dip = math.sin(_seg(t, 0.16, 0.82) * math.pi);
-      final scale = 1.0 - 0.055 * dip;
+      // Subtle tactile weight settle as the diagonal slash carves across.
+      final dip = math.sin(_seg(t, 0.14, 0.76) * math.pi);
+      final scale = 1.0 - 0.045 * dip;
       return _VolumeLayerPose(
         speakerScale: scale,
         speakerOpacity: 1.0,
@@ -534,36 +525,36 @@ class _VolumeLayerPose {
             : const <double>[0.0, 0.0, 0.0],
         waveErase: showWaves
             ? <double>[
-                _seg(t, 0.00, 0.36, Curves.easeInOutCubic),
-                _seg(t, 0.06, 0.42, Curves.easeInOutCubic),
-                _seg(t, 0.12, 0.48, Curves.easeInOutCubic),
+                _seg(t, 0.00, 0.34, Curves.easeInOutCubic),
+                _seg(t, 0.05, 0.40, Curves.easeInOutCubic),
+                _seg(t, 0.10, 0.46, Curves.easeInOutCubic),
               ]
             : const <double>[0.0, 0.0, 0.0],
-        // Slash begins sweeping as the waves peel away (rich overlap!).
+        // Slash snaps crisply across (Apple Pencil-style easeOutQuart).
         slashStart: 0.0,
-        slashEnd: _seg(t, 0.18, 0.96, Curves.easeOutCubic),
+        slashEnd: _seg(t, 0.14, 0.90, Curves.easeOutQuart),
       );
     }
 
     // Muted -> Unmuted: speaker glides back left while slash zips out and the
-    // 3 wave arcs ripple out from midpoint dots with subtle spring overshoot.
-    final glide = _seg(t, 0.12, 0.72, Curves.easeOutCubic);
+    // 3 wave arcs ripple out from midpoint dots with crisp damped spring.
+    final glide = _seg(t, 0.10, 0.66, Curves.easeOutCubic);
     final shiftX = showWaves ? 4.2 * (1.0 - glide) : 4.2;
-    final pop = math.sin(_seg(t, 0.24, 0.86) * math.pi);
-    final scale = 1.0 + 0.045 * pop;
+    final pop = math.sin(_seg(t, 0.22, 0.80) * math.pi);
+    final scale = 1.0 + 0.035 * pop;
     return _VolumeLayerPose(
       speakerScale: scale,
       speakerOpacity: 1.0,
       shiftX: shiftX,
       waveDrawOn: showWaves
           ? <double>[
-              _springPop(_seg(t, 0.26, 0.78)),
-              _springPop(_seg(t, 0.36, 0.89)),
-              _springPop(_seg(t, 0.46, 1.00)),
+              _springPop(_seg(t, 0.22, 0.74)),
+              _springPop(_seg(t, 0.32, 0.87)),
+              _springPop(_seg(t, 0.42, 1.00)),
             ]
           : const <double>[0.0, 0.0, 0.0],
       waveErase: const <double>[0.0, 0.0, 0.0],
-      slashStart: _seg(t, 0.00, 0.42, Curves.easeInOutCubic),
+      slashStart: _seg(t, 0.00, 0.40, Curves.easeInOutCubic),
       slashEnd: 1.0,
     );
   }
