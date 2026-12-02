@@ -96,7 +96,13 @@ class ShellPreset {
     'islandNotch': false,
     'workspaceStyle': 'dots',
     'workspacePlacement': 'island',
+    'collapseItems': false,
     'trayFold': 'inline',
+    'trayShowDivider': false,
+    'trayHighlightHidden': false,
+    'trayCollapseBuiltinStatus': false,
+    'volumeVisibility': 'always',
+    'mediaVisibility': 'always',
     'start': <String>['system', 'app'],
     'center': <String>['island'],
     'end': <String>['status', 'clock'],
@@ -115,11 +121,27 @@ class ShellPreset {
     dockVisible: true,
   );
 
-  static const ShellPreset mac = ShellPreset(
+  /// macOS 26 Tahoe arrangement: Dynamic Island active in the centre, numbered
+  /// workspaces at the leading edge, inline tray folding, and Show-When-Active
+  /// behaviour for Sound and Now Playing.
+  static final ShellPreset mac = ShellPreset(
     id: 'mac',
     label: 'macOS',
     look: 'mac',
-    bar: _bar,
+    bar: _barWith(const <String, Object?>{
+      'workspaceStyle': 'numbers',
+      'workspacePlacement': 'leading',
+      'collapseItems': true,
+      'trayFold': 'inline',
+      'trayShowDivider': false,
+      'trayHighlightHidden': false,
+      'trayCollapseBuiltinStatus': true,
+      'volumeVisibility': 'whenActive',
+      'mediaVisibility': 'whenActive',
+      'start': <String>['system', 'workspaces', 'app'],
+      'center': <String>['island'],
+      'end': <String>['status', 'clock'],
+    }),
     dockVisible: true,
   );
 
@@ -633,6 +655,8 @@ class ShellPreset {
   /// The values the bar's named layout keys take.
   static const Map<String, List<String>> _barNames = <String, List<String>>{
     'barSide': <String>['auto', 'top', 'bottom', 'left', 'right'],
+    'volumeVisibility': <String>['always', 'whenActive', 'never'],
+    'mediaVisibility': <String>['always', 'whenActive', 'never'],
     'trayFold': <String>[
       'inline',
       'floatingBar',

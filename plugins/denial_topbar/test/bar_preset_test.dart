@@ -9,19 +9,34 @@ void _expect(bool condition, String message) {
 }
 
 void main() {
-  // A bar that was never touched is the Denial preset, and macOS differs
-  // from it only by the look.
+  // A bar that was never touched is the Denial preset; macOS has its own
+  // Tahoe layout (island on, numbered leading workspaces, inline tray fold,
+  // and Show-When-Active Sound & Now Playing).
   const defaults = BarSettings.defaults;
   _expect(
     ShellPreset.denial.matches(look: 'denial', bar: defaults.layoutJson()),
     'the default bar is the Denial preset',
   );
+  final mac = defaults.withLayout(ShellPreset.mac.bar);
   _expect(
-    ShellPreset.mac.matches(look: 'mac', bar: defaults.layoutJson()),
-    'and the macOS preset under its look',
+    ShellPreset.mac.matches(look: 'mac', bar: mac.layoutJson()),
+    'and the macOS preset matches under its own look and layout',
   );
   _expect(
-    !ShellPreset.mac.matches(look: 'denial', bar: defaults.layoutJson()),
+    mac.showsIsland &&
+        mac.workspacePlacement == BarWorkspacePlacement.leading &&
+        mac.workspaceStyle == BarWorkspaceStyle.numbers &&
+        mac.zones.start.join(',') == 'system,workspaces,app' &&
+        mac.collapseItems &&
+        !mac.trayShowDivider &&
+        !mac.trayHighlightHidden &&
+        mac.trayCollapseBuiltinStatus &&
+        mac.volumeVisibility == BarStatusVisibility.whenActive &&
+        mac.mediaVisibility == BarStatusVisibility.whenActive,
+    'macOS preset enables island, leading numbered workspaces, tray fold, and dynamic volume/media',
+  );
+  _expect(
+    !ShellPreset.mac.matches(look: 'denial', bar: mac.layoutJson()),
     'but not under another',
   );
 
