@@ -10,6 +10,7 @@ import 'package:denial_flutter_sdk/state.dart'
     show denialBridgeProvider, displayLayoutProvider;
 import 'package:denial_flutter_sdk/surfaces.dart' show ShellScaleViewport;
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show Ticker, TickerProvider;
 import 'package:flutter/services.dart';
@@ -41,6 +42,12 @@ final ValueNotifier<String?> kitOpenPanel = ValueNotifier<String?>(null);
 typedef KitPressTarget = VoidCallback? Function(Offset position);
 
 final Set<KitPressTarget> kitPressTargets = <KitPressTarget>{};
+
+/// Answers a secondary (right-click) press outside an open panel: the context
+/// action of the shell item under the pointer, or null where there is none.
+/// Kept separate from [kitPressTargets] so right-clicking never triggers a
+/// primary left-click action while dismissing an open popup.
+final Set<KitPressTarget> kitSecondaryPressTargets = <KitPressTarget>{};
 
 _KitLayerState? _currentPanel;
 final Map<String, _KitLayerState> _openDialogs = <String, _KitLayerState>{};
@@ -666,11 +673,23 @@ class _KitLayerState extends State<_KitLayerHost>
     widget.onClosed();
   }
 
-  void _outside(Offset position) {
+  void _outside(PointerDownEvent event) {
+    final isMouse = event.kind == PointerDeviceKind.mouse;
+    final isSecondary =
+        isMouse && (event.buttons & kSecondaryMouseButton) != 0;
+    final isPrimary =
+        !isMouse || (event.buttons & kPrimaryMouseButton) != 0;
     VoidCallback? target;
-    for (final resolve in kitPressTargets) {
-      target = resolve(position);
-      if (target != null) break;
+    if (isSecondary) {
+      for (final resolve in kitSecondaryPressTargets) {
+        target = resolve(event.position);
+        if (target != null) break;
+      }
+    } else if (isPrimary) {
+      for (final resolve in kitPressTargets) {
+        target = resolve(event.position);
+        if (target != null) break;
+      }
     }
     if (target == null && _steppedBack()) return;
     dismiss();
@@ -707,9 +726,7 @@ class _KitLayerState extends State<_KitLayerHost>
           children: <Widget>[
             Listener(
               behavior: HitTestBehavior.opaque,
-              onPointerDown: widget.dismissOnOutsideTap
-                  ? (event) => _outside(event.position)
-                  : null,
+              onPointerDown: widget.dismissOnOutsideTap ? _outside : null,
               child: scrim == null
                   ? const SizedBox.expand()
                   : FadeTransition(
