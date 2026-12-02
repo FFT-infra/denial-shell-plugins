@@ -416,6 +416,7 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
     kitGlassBlur.addListener(_changed);
     kitDockGlassRefraction.addListener(_changed);
     kitGlassTint.addListener(_changed);
+    kitGlassBatterySaver.addListener(_changed);
     kitSpeed.addListener(_changed);
     kitPanelStyle.addListener(_changed);
     kitWidgetStyle.addListener(_changed);
@@ -440,6 +441,7 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
     kitGlassBlur.removeListener(_changed);
     kitDockGlassRefraction.removeListener(_changed);
     kitGlassTint.removeListener(_changed);
+    kitGlassBatterySaver.removeListener(_changed);
     kitSpeed.removeListener(_changed);
     kitPanelStyle.removeListener(_changed);
     kitWidgetStyle.removeListener(_changed);
@@ -696,6 +698,20 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
               onChanged: (v) => kitGlassTint.value = v,
             ),
           ],
+          if (!sysOff &&
+              (kitSurfaceMode.value ?? activeStyle.look.effectiveSurfaceMode) ==
+                  KitSurfaceMode.liquidGlass)
+            KitSettingsToggle(
+              label: context.tr('Low-battery glass saver'),
+              note: context.tr(
+                'Automatically switches Liquid Glass to lighter grouped blur at or below 25% battery while discharging.',
+              ),
+              value: kitGlassBatterySaver.value,
+              onReset: kitGlassBatterySaver.value
+                  ? () => kitGlassBatterySaver.value = false
+                  : null,
+              onChanged: (v) => kitGlassBatterySaver.value = v,
+            ),
           KitSettingsToggle(
             label: context.tr('Backdrop saturation'),
             note: context.tr(
@@ -867,6 +883,7 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                     kitGlassOpacity.value = 0.42;
                     kitGlassRefraction.value = 1.0;
                     kitGlassTint.value = false;
+                    kitGlassBatterySaver.value = false;
                     kitSpeed.value = 1.0;
                     kitShellScale.value = null;
                   },

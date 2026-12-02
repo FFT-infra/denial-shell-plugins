@@ -123,7 +123,15 @@ extension _DockContainerMenu on _DockContainerState {
               Positioned.fill(
                 child: Listener(
                   behavior: HitTestBehavior.opaque,
-                  onPointerDown: (_) => _closeDockMenu(),
+                  onPointerDown: (event) {
+                    if (event.buttons == kSecondaryMouseButton &&
+                        _menuFromLauncher &&
+                        _isGlobalPointInCapsule(event.position)) {
+                      return;
+                    }
+                    DockOverlayDismissTracker.record(event.position);
+                    _closeDockMenu();
+                  },
                   child: const ColoredBox(color: Color(0x00000000)),
                 ),
               ),

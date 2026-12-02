@@ -84,6 +84,36 @@ void main() {
   _expect(DesktopActions.argv('  ').isEmpty, 'blank command');
   _expect(DesktopActions.argv('%U').isEmpty, 'only a field code');
 
+  // Primary [Desktop Entry] Exec= extraction for default file manager launch.
+  _expect(
+    DesktopActions.parsePrimaryExecArgv('''
+[Desktop Entry]
+Name=Luciole
+Exec=luciole %F
+Terminal=false
+''').join('|') == 'luciole',
+    'luciole %F primary exec parsed cleanly',
+  );
+  _expect(
+    DesktopActions.parsePrimaryExecArgv('''
+[Desktop Entry]
+Name=Files
+Exec=nautilus --new-window %U
+[Desktop Action other]
+Exec=nautilus --something-else
+''').join('|') == 'nautilus|--new-window',
+    'nautilus primary exec keeps flags and ignores action exec',
+  );
+  _expect(
+    DesktopActions.parsePrimaryExecArgv('''
+[Desktop Entry]
+Name=Yazi
+Exec=yazi %F
+Terminal=true
+''').isEmpty,
+    'terminal file managers are skipped for direct GUI launch',
+  );
+
   _expect(
     DesktopActions.fileName('desktop:code.desktop') == 'code.desktop' &&
         DesktopActions.fileName('org.gnome.Nautilus') ==

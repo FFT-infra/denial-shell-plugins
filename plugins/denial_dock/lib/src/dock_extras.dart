@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:denial_shell_kit/detached_run.dart';
 
+import 'dock_desktop_actions.dart';
+
 /// Trash and folder-shortcut helpers. Denial exposes no trash or file-manager
 /// service to plugins, so the dock works with the freedesktop trash layout and
 /// hands paths to `xdg-open`.
@@ -80,6 +82,7 @@ abstract final class DockExtras {
   /// when the mounts table is read.
   static const Set<String> _pseudoFilesystems = {
     'autofs',
+    'binfmt_misc',
     'bpf',
     'cgroup',
     'cgroup2',
@@ -87,13 +90,21 @@ abstract final class DockExtras {
     'debugfs',
     'devpts',
     'devtmpfs',
+    'efivarfs',
+    'fuse.gvfsd-fuse',
+    'fuse.lxcfs',
+    'fuse.portal',
     'fusectl',
     'hugetlbfs',
     'mqueue',
+    'nsfs',
     'proc',
     'pstore',
     'ramfs',
+    'rpc_pipefs',
     'securityfs',
+    'selinuxfs',
+    'squashfs',
     'sysfs',
     'tracefs',
   };
@@ -128,6 +139,8 @@ abstract final class DockExtras {
       final parts = line.split(' ');
       if (parts.length < 2) continue;
       if (parts.length >= 3 && _pseudoFilesystems.contains(parts[2])) continue;
+      // Read-only mounts can never hold a writable per-mount Trash directory.
+      if (parts.length >= 4 && parts[3].split(',').contains('ro')) continue;
       // Octal escapes (\040 for a space) are part of the mounts format.
       final mount = parts[1].replaceAllMapped(
         _octalEscape,
@@ -316,14 +329,53 @@ abstract final class DockExtras {
     return openPath(File(path).parent.path);
   }
 
-  /// Opens the trash in the file manager.
+  static String? _cachedDefaultFileManager;
+  static DateTime? _cachedDefaultFileManagerAt;
+
+  /// Last resolved default `inode/directory` desktop ID (synchronous read).
+  static String? get cachedDefaultFileManagerId => _cachedDefaultFileManager;
+
+  /// Resolves the user's configured default `inode/directory` desktop ID
+  /// (cached briefly so repeated clicks avoid extra subprocess lookups).
+  static Future<String?> defaultFileManagerId() async {
+    final now = DateTime.now();
+    final cachedAt = _cachedDefaultFileManagerAt;
+    if (cachedAt != null &&
+        now.difference(cachedAt) < const Duration(seconds: 30)) {
+      return _cachedDefaultFileManager;
+    }
+    final mimeResult = await runDetached(
+      'xdg-mime',
+      const <String>['query', 'default', 'inode/directory'],
+      timeout: const Duration(seconds: 2),
+    );
+    _cachedDefaultFileManagerAt = now;
+    if (mimeResult.exitCode == 0) {
+      final id = mimeResult.stdout.trim();
+      _cachedDefaultFileManager = id.isEmpty ? null : id;
+    } else {
+      _cachedDefaultFileManager = null;
+    }
+    return _cachedDefaultFileManager;
+  }
+
+  /// Opens the trash in the user's default file manager.
   ///
-  /// The order is reversed for the `trash:///` URI: `xdg-open` does not know
-  /// the scheme, treats it as a web address and hands it to a browser, which
-  /// on a desktop without one installed fails after xdg-open has already
-  /// reported success. `gio open` sends `org.freedesktop.Application.Open` to
-  /// the file manager directly.
+  /// First resolves the default `inode/directory` desktop entry and launches
+  /// its `Exec=` directly with `trash:///`: file managers that declare `%F`
+  /// instead of `%U` (e.g. Luciole) are skipped by `gio open trash:///` even
+  /// though they natively handle `trash:///`, and launching the desktop entry's
+  /// `Exec=` also honours `--new-window` flags (e.g. Nautilus). Falls back to
+  /// `gio open` / `xdg-open` if no graphical default file manager is resolved.
   static Future<bool> openTrash() async {
+    final desktopId = await defaultFileManagerId();
+    if (desktopId != null && desktopId.isNotEmpty) {
+      final execArgv = await DesktopActions.loadExecArgv(<String>[desktopId]);
+      if (execArgv.isNotEmpty &&
+          await _run(<String>[...execArgv, trashUri])) {
+        return true;
+      }
+    }
     for (final command in trashCommands) {
       if (await _run(command)) return true;
     }

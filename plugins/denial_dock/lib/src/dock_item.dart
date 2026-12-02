@@ -15,7 +15,8 @@ import 'package:flutter/gestures.dart'
         PointerDeviceKind,
         PointerScrollEvent,
         PointerSignalEvent,
-        kPrimaryButton;
+        kPrimaryButton,
+        kSecondaryMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -387,6 +388,10 @@ class _DockItemWidgetState extends State<DockItemWidget>
   /// Keyboard focus state when navigated via Tab/arrow keys.
   bool _keyFocused = false;
 
+  /// True when [_openMenu] programmatically requested focus solely to capture
+  /// Escape, so pointer/touch right-click never paints a keyboard focus ring.
+  bool _menuRequestedFocus = false;
+
   bool get _overlayOpen => _menuOpen || _previewsOpen;
 
   /// Unit vector pointing away from the screen edge the dock is attached to.
@@ -731,9 +736,13 @@ class _DockItemWidgetState extends State<DockItemWidget>
     _showPreviewTimer = null;
     _hidePreviewTimer?.cancel();
     _clearEmphasis();
+    if (!_focus.hasFocus) {
+      _menuRequestedFocus = true;
+    }
     setState(() {
       _menuOpen = true;
       _previewsOpen = false;
+      _keyFocused = false;
     });
     if (!_portal.isShowing) _portal.show();
     _focus.requestFocus();
@@ -782,6 +791,10 @@ class _DockItemWidgetState extends State<DockItemWidget>
       _previewsOpen = false;
       _touchOpenedPreviews = false;
     });
+    if (_menuRequestedFocus) {
+      _menuRequestedFocus = false;
+      if (_focus.hasFocus) _focus.unfocus();
+    }
     _portal.hide();
     widget.onOverlayChanged(false);
     if (gaveUpPreviews && widget.previewOwner == widget.appId) {
@@ -1580,8 +1593,17 @@ class _DockItemWidgetState extends State<DockItemWidget>
           child: Focus(
             focusNode: _focus,
             onFocusChange: (focused) {
-              if (_keyFocused != focused) {
-                setState(() => _keyFocused = focused);
+              if (!focused) {
+                _menuRequestedFocus = false;
+              }
+              final showRing =
+                  focused &&
+                  !_menuOpen &&
+                  !_menuRequestedFocus &&
+                  FocusManager.instance.highlightMode ==
+                      FocusHighlightMode.traditional;
+              if (_keyFocused != showRing) {
+                setState(() => _keyFocused = showRing);
               }
             },
             onKeyEvent: (node, event) {
@@ -1620,8 +1642,9 @@ class _DockItemWidgetState extends State<DockItemWidget>
                     }
                     _handlePrimaryTap();
                   },
-                  onSecondaryTapDown: (_) =>
-                      _menuOpen ? _closeOverlay() : _openMenu(),
+                  onSecondaryTapDown: (_) {
+                    if (!_menuOpen) _openMenu();
+                  },
                   // By default the middle button asks for another window of an
                   // application that is already running, as Omarchy and Plasma
                   // do.
@@ -1800,15 +1823,26 @@ class _DockItemWidgetState extends State<DockItemWidget>
                                 curve: liquid && !_pressed
                                     ? KitMotion.outBack
                                     : KitMotion.outCubic,
-                                child: DockIcon(
-                                  mode: widget.iconMode,
-                                  opacity: widget.iconOpacity,
-                                  accent: widget.tintColor,
-                                  child: widget.services.buildApplicationIcon(
-                                    context,
-                                    widget.appId,
-                                  ),
-                                ),
+                                child: () {
+                                  final icon = DockIcon(
+                                    mode: widget.iconMode,
+                                    opacity: widget.iconOpacity,
+                                    accent: widget.tintColor,
+                                    child: widget.services.buildApplicationIcon(
+                                      context,
+                                      widget.appId,
+                                    ),
+                                  );
+                                  return _menuOpen
+                                      ? ColorFiltered(
+                                          colorFilter: const ColorFilter.mode(
+                                            Color(0x38000000),
+                                            BlendMode.srcATop,
+                                          ),
+                                          child: icon,
+                                        )
+                                      : icon;
+                                }(),
                               ),
                             ),
                           ),
@@ -2281,7 +2315,16 @@ class _DockItemWidgetState extends State<DockItemWidget>
               Positioned.fill(
                 child: Listener(
                   behavior: HitTestBehavior.opaque,
-                  onPointerDown: (_) => _closeOverlay(),
+                  onPointerDown: (event) {
+                    // macOS behavior: repeated right-click on the same icon
+                    // keeps its menu open and magnification rock-steady.
+                    if (event.buttons == kSecondaryMouseButton &&
+                        geometry.anchor.contains(event.position)) {
+                      return;
+                    }
+                    DockOverlayDismissTracker.record(event.position);
+                    _closeOverlay();
+                  },
                   child: const ColoredBox(color: Color(0x00000000)),
                 ),
               ),

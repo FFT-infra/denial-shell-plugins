@@ -36,6 +36,17 @@ enum KitSurfaceMode {
   }
 }
 
+/// Effective surface material mode after applying optional battery-saver
+/// downgrade (switches heavy `liquidGlass` to grouped `blur` on low battery).
+KitSurfaceMode resolveEffectiveSurfaceMode({
+  required KitSurfaceMode configured,
+  required bool batterySaver,
+  required bool lowBattery,
+}) =>
+    configured == KitSurfaceMode.liquidGlass && batterySaver && lowBattery
+        ? KitSurfaceMode.blur
+        : configured;
+
 /// Liquid Glass tint & optical tuning preset (macOS 26 Clear / Tinted / Custom).
 enum KitGlassPreset {
   /// Follows Denial's native system `theme.glass` parameters live.

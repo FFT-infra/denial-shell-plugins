@@ -7,7 +7,8 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:denial_shell_kit/glass_card.dart';
 import 'package:denial_shell_kit/kit_dock_link.dart';
 import 'package:denial_shell_kit/kit_host.dart';
-import 'package:denial_shell_kit/kit_layer.dart' show kitOpenPanel;
+import 'package:denial_shell_kit/kit_layer.dart'
+    show closeAllKitDialogs, closeKitDialog, kitOpenPanel, showKitDialog;
 import 'package:denial_shell_kit/kit_glass.dart';
 import 'package:denial_shell_kit/kit_material.dart';
 import 'package:denial_shell_kit/kit_motion.dart';
@@ -35,7 +36,12 @@ import 'package:denial_flutter_sdk/surfaces.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_flutter_sdk/wallpaper.dart';
 import 'package:flutter/gestures.dart'
-    show GestureBinding, PointerScrollEvent, PointerSignalEvent, kPrimaryButton;
+    show
+        GestureBinding,
+        PointerScrollEvent,
+        PointerSignalEvent,
+        kPrimaryButton,
+        kSecondaryMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -613,8 +619,20 @@ class _DockContainerState extends ConsumerState<DockContainer>
         _onHotkey((slot: number, monitorId: widget.monitorId));
       case 'dockmenu':
         _openDockMenu((_vertical ? _surfaceHeight : _surfaceWidth) / 2);
+      case 'iconmode':
+        if (words.length > 1) {
+          unawaited(
+            ref
+                .read(dockSettingsProvider.notifier)
+                .setIconMode(DockIconMode.parse(words[1])),
+          );
+        }
+      case 'emptytrashdialog':
+        _showEmptyTrashDialog(count: 1, onConfirm: () async {});
       case 'close':
         _closeDockMenu();
+        closeKitDialog('denial_dock.empty_trash_confirm');
+        closeAllKitDialogs();
         closeKitSettings();
     }
   }
@@ -974,8 +992,10 @@ class _DockContainerState extends ConsumerState<DockContainer>
     _capsuleSwipeActed = false;
     if (_touchScrubbing) {
       _touchScrubbing = false;
-      _hoverTarget = 0;
-      _ensureTicker();
+      if (!_overlayHold && !_menuOpen) {
+        _hoverTarget = 0;
+        _ensureTicker();
+      }
       _syncLabel();
     }
   }
@@ -1145,8 +1165,12 @@ class _DockContainerState extends ConsumerState<DockContainer>
 
   void _onExit(PointerExitEvent event) {
     _insideCapsule = false;
-    _hoverTarget = 0;
-    _ensureTicker();
+    // Hold the magnification wave under an open context menu / preview panel,
+    // matching macOS Dock right-click behavior.
+    if (!_overlayHold && !_menuOpen) {
+      _hoverTarget = 0;
+      _ensureTicker();
+    }
     _syncLabel();
     _evaluateHide();
   }
@@ -1169,10 +1193,69 @@ class _DockContainerState extends ConsumerState<DockContainer>
     _evaluateHide();
   }
 
+  bool _isGlobalPointInCapsule(Offset globalPos) {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return false;
+    final local = box.globalToLocal(globalPos);
+    final frame = _frame;
+    final capsuleExtent = frame?.extent ?? 0;
+    if (capsuleExtent <= 0) return false;
+    final rect = switch (_position) {
+      DockPosition.bottom => Rect.fromLTWH(
+        _capsuleStart,
+        _surfaceHeight - _capsuleFar,
+        capsuleExtent,
+        _capsuleHeight,
+      ),
+      DockPosition.top => Rect.fromLTWH(
+        _capsuleStart,
+        _capsuleCross,
+        capsuleExtent,
+        _capsuleHeight,
+      ),
+      DockPosition.left => Rect.fromLTWH(
+        _capsuleCross,
+        _capsuleStart,
+        _capsuleHeight,
+        capsuleExtent,
+      ),
+      DockPosition.right => Rect.fromLTWH(
+        _surfaceWidth - _capsuleFar,
+        _capsuleStart,
+        _capsuleHeight,
+        capsuleExtent,
+      ),
+    };
+    return rect.inflate(16).contains(local);
+  }
+
+  void _releaseOverlayMagnification() {
+    if (_overlayHold || _menuOpen) return;
+    final dismissPos = DockOverlayDismissTracker.takeRecent();
+    if (dismissPos != null && _isGlobalPointInCapsule(dismissPos)) {
+      final box = context.findRenderObject();
+      if (box is RenderBox && box.hasSize) {
+        final local = box.globalToLocal(dismissPos);
+        _pointerTarget = _vertical ? local.dy : local.dx;
+      }
+      _insideCapsule = true;
+      _hoverTarget = _overPart(_pointerTarget) ? 0 : 1;
+      _ensureTicker();
+      return;
+    }
+    if (!_insideCapsule && !_touchScrubbing) {
+      _hoverTarget = 0;
+      _ensureTicker();
+    }
+  }
+
   void _setOverlayHold(bool hold) {
     final was = _overlayHold;
     _overlayHolds = math.max(0, _overlayHolds + (hold ? 1 : -1));
     if (was == _overlayHold) return;
+    if (!_overlayHold) {
+      _releaseOverlayMagnification();
+    }
     _syncLabel();
     _evaluateHide();
   }
@@ -1235,7 +1318,6 @@ class _DockContainerState extends ConsumerState<DockContainer>
 
   void _openDockMenu(double surfaceMain, {bool launcher = false}) {
     if (_menuOpen) {
-      _closeDockMenu();
       return;
     }
     _menuAnchor = surfaceMain;
@@ -1250,8 +1332,30 @@ class _DockContainerState extends ConsumerState<DockContainer>
     if (!_menuOpen) return;
     _menuPortal.hide();
     _menuOpen = false;
+    _releaseOverlayMagnification();
     setState(() {});
     _evaluateHide();
+  }
+
+  void _showEmptyTrashDialog({
+    required int count,
+    required Future<void> Function() onConfirm,
+  }) {
+    if (!mounted || count <= 0) return;
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
+    showKitDialog(
+      ref: ref,
+      width: 296,
+      radius: 26,
+      minOpacity: 0.92,
+      keyName: 'denial_dock.empty_trash_confirm',
+      debugLabel: 'Empty Trash confirmation',
+      builder: (_, close) => DockEmptyTrashDialog(
+        zh: zh,
+        onCancel: close,
+        onConfirm: onConfirm,
+      ),
+    );
   }
 
   /// Opens the shell's settings window: at one of the dock's pages, or at
@@ -1548,6 +1652,72 @@ class _DockContainerState extends ConsumerState<DockContainer>
     widget.services.activateWindow(pending.windowId);
   }
 
+  int? _trackedTrashWindowId;
+  Set<int>? _preTrashLaunchWindowIds;
+  DateTime? _trashLaunchPendingUntil;
+
+  void _recordTrashLaunchSnapshot() {
+    final windows = ref.read(userAppWindowsProvider);
+    _preTrashLaunchWindowIds = <int>{for (final w in windows) w.objectId};
+    _trashLaunchPendingUntil = DateTime.now().add(const Duration(seconds: 4));
+  }
+
+  void _syncTrackedTrashWindow() {
+    final windows = ref.read(userAppWindowsProvider);
+    if (_trackedTrashWindowId != null) {
+      var alive = false;
+      for (final w in windows) {
+        if (w.objectId == _trackedTrashWindowId) {
+          alive = true;
+          break;
+        }
+      }
+      if (!alive) _trackedTrashWindowId = null;
+    }
+    final before = _preTrashLaunchWindowIds;
+    final until = _trashLaunchPendingUntil;
+    if (before == null || until == null) return;
+    if (DateTime.now().isAfter(until)) {
+      _preTrashLaunchWindowIds = null;
+      _trashLaunchPendingUntil = null;
+      return;
+    }
+    final spawnedId = DockWindows.detectNewlySpawnedTrashWindowId(
+      windows,
+      beforeIds: before,
+      idOf: (w) => w.objectId,
+      appIdOf: (w) => w.appId,
+      titleOf: (w) => w.title,
+      defaultFileManagerId: DockExtras.cachedDefaultFileManagerId,
+    );
+    if (spawnedId != null) {
+      _trackedTrashWindowId = spawnedId;
+      _preTrashLaunchWindowIds = null;
+      _trashLaunchPendingUntil = null;
+    }
+  }
+
+  bool _focusExistingTrashWindow() {
+    _syncTrackedTrashWindow();
+    final activeWorkspace = _workspaceStatus.active > 0
+        ? _workspaceStatus.active
+        : widget.environment.workspaceId;
+    final existingId = DockWindows.findTrashWindowId(
+      ref.read(userAppWindowsProvider),
+      idOf: (w) => w.objectId,
+      appIdOf: (w) => w.appId,
+      titleOf: (w) => w.title,
+      workspaceOf: (w) => w.workspaceId,
+      preferredWorkspace: activeWorkspace,
+      defaultFileManagerId: DockExtras.cachedDefaultFileManagerId,
+      trackedWindowId: _trackedTrashWindowId,
+    );
+    if (existingId == null) return false;
+    _trackedTrashWindowId = existingId;
+    _activateWindowCrossWorkspace(existingId);
+    return true;
+  }
+
   void _activateWindowCrossWorkspace(int windowId) {
     _cancelPendingActivation();
     final plan = DockWindows.planActivation(
@@ -1713,7 +1883,15 @@ class _DockContainerState extends ConsumerState<DockContainer>
         running.add(app == null ? key : appIdentity(app.id));
       }
     }
-    final removed = settings.dismissedSuggestions.toSet();
+    String canonicalKey(String raw) {
+      final id = appIdentity(raw);
+      final app = byId[id];
+      return app == null ? id : appIdentity(app.id);
+    }
+
+    final removed = <String>{
+      for (final raw in settings.dismissedSuggestions) canonicalKey(raw),
+    };
     final count = settings.showSuggestions ? settings.recentCount : 0;
     final resolved = DockRecents.resolve(
       order: settings.recentsOrder,
@@ -1722,14 +1900,16 @@ class _DockContainerState extends ConsumerState<DockContainer>
       recent: recents.reversed.map(_recentAppId),
       count: count,
       removed: removed,
+      canonicalize: canonicalKey,
     );
     _recentsOrder = resolved.members;
     _parkedRecents = resolved.parked;
 
     for (final key in resolved.shown) {
-      if (!seen.add(key)) continue;
-      final group = windowsByApp[key];
-      final app = byId[key] ?? appByGroup[key];
+      final canonical = canonicalKey(key);
+      if (!seen.add(canonical)) continue;
+      final group = windowsByApp[canonical];
+      final app = byId[canonical] ?? appByGroup[canonical];
       final windowsHere = group ?? const <ApplicationWindow>[];
       if (!settings.showUnpinnedRunning && windowsHere.isNotEmpty) continue;
       if (windowsHere.isEmpty && app == null) continue;
@@ -2102,6 +2282,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
     );
     final monitorById = placement.monitorById;
     final workspaceByWindowId = placement.workspaceById;
+    _syncTrackedTrashWindow();
     final List<ApplicationWindow> allWindows;
     if (settings.currentMonitorOnly) {
       allWindows = DockWindows.onMonitor(
@@ -2531,7 +2712,11 @@ class _DockContainerState extends ConsumerState<DockContainer>
                             onPointerMove: _onCapsuleTouchMove,
                             onPointerUp: _onCapsuleTouchEnd,
                             onPointerCancel: _onCapsuleTouchEnd,
-                            child: Stack(
+                            child: DockIconStyleScope(
+                              mode: dockIconModeNow(settings),
+                              opacity: settings.iconOpacity,
+                              accent: tintColor,
+                              child: Stack(
                               clipBehavior: Clip.none,
                               children: [
                                 Positioned.fill(
@@ -2575,7 +2760,8 @@ class _DockContainerState extends ConsumerState<DockContainer>
                                       )
                                       case final Widget child)
                                     child,
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -3497,6 +3683,12 @@ class _DockContainerState extends ConsumerState<DockContainer>
             onOverlayChanged: _setOverlayHold,
             monitorBounds: _overlayOutput,
             onOpenSettings: _openSettings,
+            onFocusExistingTrash: _focusExistingTrashWindow,
+            onWillLaunchTrash: _recordTrashLaunchSnapshot,
+            onRequestEmptyTrash: (count, onConfirm) => _showEmptyTrashDialog(
+              count: count,
+              onConfirm: onConfirm,
+            ),
             appearance: _settings.appearance,
             touchLongPressMs: settings.touchLongPressMs,
           )),

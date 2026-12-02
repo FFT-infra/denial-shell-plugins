@@ -189,6 +189,40 @@ Future<void> main() async {
       'hotplug watcher cleans up cleanly on dispose',
     );
 
+    // 7. Regression: unreadable (chmod 000) mounts and non-directory paths
+    // (like nsfs / root-only /run/credentials) must NEVER livelock start() or
+    // block real trash notifications.
+    final lockedDir = Directory('${tempBase.path}/locked_mount')..createSync();
+    final fakeFileMount = File('${tempBase.path}/nsfs_file')
+      ..writeAsStringSync('ns');
+    final realTrash = Directory('${tempBase.path}/healthy/Trash/files')
+      ..createSync(recursive: true);
+    Process.runSync('chmod', <String>['000', lockedDir.path]);
+    try {
+      var healthyChanges = 0;
+      final resilient = DockTrashWatcher(
+        resolveRoots: () async => <String>[
+          '${tempBase.path}/healthy/Trash',
+          '${lockedDir.path}/.Trash-1000',
+          '${fakeFileMount.path}/.Trash-1000',
+        ],
+        onChange: () => healthyChanges++,
+        debounce: const Duration(milliseconds: 40),
+      );
+      final sw = Stopwatch()..start();
+      await resilient.start().timeout(const Duration(seconds: 2));
+      sw.stop();
+      _expect(
+        sw.elapsedMilliseconds < 1500,
+        'start() finishes quickly without livelock on unreadable mounts (${sw.elapsedMilliseconds}ms)',
+      );
+      File('${realTrash.path}/ok.txt').writeAsStringSync('works');
+      await _waitUntil(() => healthyChanges >= 1);
+      await resilient.dispose();
+    } finally {
+      Process.runSync('chmod', <String>['755', lockedDir.path]);
+    }
+
     stdout.writeln('All dock trash watch tests passed.');
   } finally {
     if (tempBase.existsSync()) {

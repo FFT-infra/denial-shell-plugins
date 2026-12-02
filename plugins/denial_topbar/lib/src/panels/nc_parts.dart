@@ -530,7 +530,12 @@ class NcPlate extends StatelessWidget {
           minOpacity: dark ? 0.30 : 0.42,
         );
       } else {
-        fill = baseTone.withValues(alpha: 0.48 + 0.38 * frost);
+        // Dark NC cards keep a richer smoked charcoal veil at low frost so
+        // pure-white backdrops don't glare across white notification text
+        // (1:1 matched to macOS 26 Tahoe Dark NC across 0.0 / 0.5 / 1.0).
+        fill = baseTone.withValues(
+          alpha: dark ? (0.62 + 0.24 * frost) : (0.48 + 0.38 * frost),
+        );
       }
     }
     final solid = plan.mode == KitSurfaceMode.solid

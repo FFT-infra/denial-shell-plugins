@@ -98,9 +98,13 @@ class KitStyle {
   /// Whether that line takes the accent, or stays a hairline.
   bool get borderFromAccent => look.borderTone == KitBorderTone.accent;
 
-  /// Effective surface material mode (user override wins over look default).
-  KitSurfaceMode get surfaceMode =>
-      kitSurfaceMode.value ?? look.effectiveSurfaceMode;
+  /// Effective surface material mode (user override wins over look default,
+  /// optionally downgraded to grouped blur when low-battery saver is active).
+  KitSurfaceMode get surfaceMode => resolveEffectiveSurfaceMode(
+    configured: kitSurfaceMode.value ?? look.effectiveSurfaceMode,
+    batterySaver: kitGlassBatterySaver.value,
+    lowBattery: kitLowBatteryActive.value,
+  );
 
   /// Effective panel layout archetype (user override wins over look default).
   KitPanelStyle get panelStyle =>
@@ -919,6 +923,36 @@ class KitGlassTintNotifier extends KitStoredValue<bool> {
             : false,
         encode: (v) => v,
       );
+}
+
+/// Whether to automatically downgrade Liquid Glass to lighter grouped blur
+/// while discharging at or below 25% battery (default `false`).
+final KitGlassBatterySaverNotifier kitGlassBatterySaver =
+    KitGlassBatterySaverNotifier._();
+
+class KitGlassBatterySaverNotifier extends KitStoredValue<bool> {
+  KitGlassBatterySaverNotifier._()
+    : super(
+        storeKey: 'glassBatterySaver',
+        initial: kitStore.read()['glassBatterySaver'] is bool
+            ? kitStore.read()['glassBatterySaver'] as bool
+            : false,
+        encode: (v) => v,
+      );
+}
+
+/// Live low-battery state synced by the shell bar when [kitGlassBatterySaver]
+/// is enabled.
+final ValueNotifier<bool> kitLowBatteryActive = ValueNotifier<bool>(false);
+
+/// Updates [kitLowBatteryActive] and triggers a shell rebuild when
+/// [kitGlassBatterySaver] is enabled and state changed.
+void kitSetLowBatteryActive(bool active) {
+  if (kitLowBatteryActive.value == active) return;
+  kitLowBatteryActive.value = active;
+  if (kitGlassBatterySaver.value) {
+    _rebuildEverything();
+  }
 }
 
 class KitGlassRefractionNotifier extends KitStoredValue<double> {

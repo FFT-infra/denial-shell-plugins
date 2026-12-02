@@ -124,6 +124,58 @@ void main() {
     long.parked.split(',').first == 'a5',
     'the park list drops the oldest ids: ${long.parked}',
   );
+
+  // Catalog alias canonicalization: e.g. a Droidloom launcher entry and its
+  // StartupWMClass package ID collapse to a single slot without duplicates.
+  String normStarNote(String id) =>
+      id == 'com.onyx.galaxy.note' ? 'droidloom-aba7' : id;
+  final collapsedOrder = DockRecents.resolve(
+    order: const [
+      'droidloom-aba7',
+      'dev.noctalia.luciole',
+      'com.onyx.galaxy.note',
+    ],
+    parked: const ['com.onyx.galaxy.note', 'other'],
+    running: const <String>{},
+    recent: const <String>[],
+    count: 3,
+    canonicalize: normStarNote,
+  );
+  _expect(
+    collapsedOrder.shown.join(',') == 'other,droidloom-aba7,dev.noctalia.luciole',
+    'alias in order collapses and restores parked app at front: ${collapsedOrder.shown}',
+  );
+  _expect(
+    !collapsedOrder.parked.contains('com.onyx.galaxy.note'),
+    'canonicalized alias does not linger in parked: ${collapsedOrder.parked}',
+  );
+
+  final runningAlias = DockRecents.resolve(
+    order: const ['droidloom-aba7', 'dev.noctalia.luciole'],
+    parked: const <String>[],
+    running: const {'com.onyx.galaxy.note'},
+    recent: const <String>[],
+    count: 3,
+    canonicalize: normStarNote,
+  );
+  _expect(
+    runningAlias.shown.join(',') == 'droidloom-aba7,dev.noctalia.luciole',
+    'running window under alias merges onto existing recent slot: ${runningAlias.shown}',
+  );
+
+  final dismissedAlias = DockRecents.resolve(
+    order: const ['dev.noctalia.luciole'],
+    parked: const ['com.onyx.galaxy.note'],
+    running: const <String>{},
+    recent: const ['com.onyx.galaxy.note'],
+    count: 3,
+    removed: const {'droidloom-aba7'},
+    canonicalize: normStarNote,
+  );
+  _expect(
+    dismissedAlias.shown.join(',') == 'dev.noctalia.luciole',
+    'dismissed canonical ID suppresses alias refill from parked or launcher recents: ${dismissedAlias.shown}',
+  );
 }
 
 String _members(

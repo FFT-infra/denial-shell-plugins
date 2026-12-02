@@ -232,6 +232,15 @@ void main() {
   _expect(decoded.iconOpacity == 0.5, 'round trip icon opacity');
   _expect(decoded.tintColor == '#a855f7', 'round trip tint');
   _expect(decoded.iconMode == DockIconMode.grayscale, 'round trip icon mode');
+  final glassSettings = decoded.copyWith(iconMode: DockIconMode.glass);
+  final glassDecoded = DockSettings.fromJson(<String, dynamic>{
+    'iconMode': glassSettings.iconMode.key,
+  });
+  _expect(
+    DockIconMode.parse('glass') == DockIconMode.glass &&
+        glassDecoded.iconMode == DockIconMode.glass,
+    'round trip Tahoe glass icon mode',
+  );
   _expect(!decoded.revealIndicator, 'round trip reveal handle');
   _expect(
     decoded.launchFeedback == DockLaunchFeedback.pulse,

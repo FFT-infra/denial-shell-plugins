@@ -1562,12 +1562,18 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
                 value: DockIconMode.tinted,
                 label: _t('Tinted', '着色'),
               ),
+              KitSegmentOption<DockIconMode>(
+                value: DockIconMode.glass,
+                label: _t('Glass', '玻璃'),
+              ),
             ],
             onChanged: (v) => _controller.setIconMode(v),
           ),
           if (effectiveIconMode != DockIconMode.color)
             KitSettingsSlider(
-              label: _t('Icon strength', '着色强度'),
+              label: effectiveIconMode == DockIconMode.glass
+                  ? _t('Glass opacity', '玻璃不透明度')
+                  : _t('Icon strength', '着色强度'),
               value: settings.iconOpacity,
               min: DockSettings.minIconOpacity,
               max: 1.0,

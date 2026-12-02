@@ -7,7 +7,8 @@ import 'package:denial_shell_kit/kit_motion.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:denial_flutter_sdk/input.dart';
 import 'package:denial_flutter_sdk/theme.dart';
-import 'package:flutter/gestures.dart' show PointerDeviceKind, kPrimaryButton;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kPrimaryButton, kSecondaryMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -206,30 +207,45 @@ class _DockAccessoryItemState extends State<DockAccessoryItem> {
                 }
                 widget.onTap();
               },
-              onSecondaryTapDown: (_) => _menuOpen ? _closeMenu() : _openMenu(),
+              onSecondaryTapDown: (_) {
+                if (!_menuOpen) _openMenu();
+              },
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
                   Positioned.fill(
-                    child:
+                    child: () {
+                      final face = DockIcon.maybeWrap(
+                        context,
                         widget.face?.call(_pressed) ??
-                        DockTile(
-                          size: widget.size,
-                          accent: theme.kitAccent,
-                          fill: widget.fill,
-                          pressed: _pressed,
-                          // A full-bleed picture is the item's face; drawing
-                          // the type icon over it would be two icons in one
-                          // tile.
-                          child: widget.fill != null
-                              ? const SizedBox.shrink()
-                              : widget.glyph ??
-                                    Icon(
-                                      widget.icon,
-                                      size: widget.size * 0.46,
-                                      color: theme.kitAccent,
-                                    ),
-                        ),
+                            DockTile(
+                              size: widget.size,
+                              accent: theme.kitAccent,
+                              fill: widget.fill,
+                              pressed: _pressed,
+                              // A full-bleed picture is the item's face; drawing
+                              // the type icon over it would be two icons in one
+                              // tile.
+                              child: widget.fill != null
+                                  ? const SizedBox.shrink()
+                                  : widget.glyph ??
+                                        Icon(
+                                          widget.icon,
+                                          size: widget.size * 0.46,
+                                          color: theme.kitAccent,
+                                        ),
+                            ),
+                      );
+                      return _menuOpen
+                          ? ColorFiltered(
+                              colorFilter: const ColorFilter.mode(
+                                Color(0x38000000),
+                                BlendMode.srcATop,
+                              ),
+                              child: face,
+                            )
+                          : face;
+                    }(),
                   ),
                   if (widget.download case final download?)
                     Positioned(
@@ -317,7 +333,14 @@ class _DockAccessoryItemState extends State<DockAccessoryItem> {
               Positioned.fill(
                 child: Listener(
                   behavior: HitTestBehavior.opaque,
-                  onPointerDown: (_) => _closeMenu(),
+                  onPointerDown: (event) {
+                    if (event.buttons == kSecondaryMouseButton &&
+                        anchor.contains(event.position)) {
+                      return;
+                    }
+                    DockOverlayDismissTracker.record(event.position);
+                    _closeMenu();
+                  },
                   child: const ColoredBox(color: Color(0x00000000)),
                 ),
               ),
@@ -478,6 +501,9 @@ class DockTrashItem extends StatefulWidget {
     required this.onOverlayChanged,
     required this.monitorBounds,
     required this.onOpenSettings,
+    this.onFocusExistingTrash,
+    this.onWillLaunchTrash,
+    this.onRequestEmptyTrash,
     this.appearance = DockAppearance.macos,
     this.touchLongPressMs = DockSettings.defaultTouchLongPressMs,
     super.key,
@@ -490,6 +516,10 @@ class DockTrashItem extends StatefulWidget {
   final ValueChanged<bool> onOverlayChanged;
   final Rect monitorBounds;
   final VoidCallback onOpenSettings;
+  final bool Function()? onFocusExistingTrash;
+  final VoidCallback? onWillLaunchTrash;
+  final void Function(int count, Future<void> Function() onConfirm)?
+      onRequestEmptyTrash;
   final DockAppearance appearance;
   final int touchLongPressMs;
 
@@ -501,9 +531,7 @@ class _DockTrashItemState extends State<DockTrashItem> {
   DockTrashWatcher? _trashWatcher;
   List<String>? _roots;
   int _count = 0;
-  bool _emptyRequested = false;
   bool _disposed = false;
-  Timer? _disarmTimer;
 
   @override
   void initState() {
@@ -516,17 +544,17 @@ class _DockTrashItemState extends State<DockTrashItem> {
       },
     );
     unawaited(_initWatching());
+    unawaited(DockExtras.defaultFileManagerId());
   }
 
   Future<void> _initWatching() async {
-    await _trashWatcher?.start();
     if (!_disposed && mounted) await _refresh();
+    await _trashWatcher?.start();
   }
 
   @override
   void dispose() {
     _disposed = true;
-    _disarmTimer?.cancel();
     unawaited(_trashWatcher?.dispose());
     _trashWatcher = null;
     super.dispose();
@@ -566,42 +594,53 @@ class _DockTrashItemState extends State<DockTrashItem> {
 
   String get _label => widget.zh ? '回收站' : 'Trash';
 
+  bool _opening = false;
+  DateTime? _lastLaunchAt;
+
   Future<void> _open() async {
     unawaited(_trashWatcher?.rescan());
-    final opened = await DockExtras.openTrash();
-    if (!opened) {
-      final roots = await _trashRootsAsync();
-      if (roots.isNotEmpty) {
-        await DockExtras.openPath('${roots.first}/files');
-      }
-    }
-  }
-
-  void _disarmEmpty() {
-    _disarmTimer?.cancel();
-    _disarmTimer = null;
-    if (_emptyRequested && mounted) {
-      setState(() => _emptyRequested = false);
-    } else {
-      _emptyRequested = false;
-    }
-  }
-
-  Future<void> _empty(VoidCallback close) async {
-    if (_count == 0) return;
-    if (!_emptyRequested) {
-      // Emptying is irreversible, so the first press only arms the action and
-      // disarms automatically if the user does not confirm within 5 seconds.
-      setState(() => _emptyRequested = true);
-      _disarmTimer?.cancel();
-      _disarmTimer = Timer(const Duration(seconds: 5), _disarmEmpty);
+    // macOS-style single-instance Trash: synchronously focus an already-open
+    // Trash window across workspaces before launching a new one.
+    if (widget.onFocusExistingTrash?.call() ?? false) return;
+    // Debounce rapid repeated clicks while the first Trash window is spawning.
+    final now = DateTime.now();
+    if (_opening ||
+        (_lastLaunchAt != null &&
+            now.difference(_lastLaunchAt!) <
+                const Duration(milliseconds: 1200))) {
       return;
     }
-    _disarmEmpty();
-    close();
+    _opening = true;
+    _lastLaunchAt = now;
+    widget.onWillLaunchTrash?.call();
+    try {
+      final opened = await DockExtras.openTrash();
+      if (!opened) {
+        final roots = await _trashRootsAsync();
+        if (roots.isNotEmpty) {
+          await DockExtras.openPath('${roots.first}/files');
+        }
+      }
+    } finally {
+      _opening = false;
+    }
+  }
+
+  Future<void> _performEmpty() async {
     await DockExtras.emptyTrash(await _trashRootsAsync());
     await _trashWatcher?.rescan();
     await _refresh();
+  }
+
+  void _requestEmpty(VoidCallback close) {
+    if (_count == 0) return;
+    close();
+    final prompt = widget.onRequestEmptyTrash;
+    if (prompt != null) {
+      prompt(_count, _performEmpty);
+      return;
+    }
+    unawaited(_performEmpty());
   }
 
   @override
@@ -618,10 +657,7 @@ class _DockTrashItemState extends State<DockTrashItem> {
       // of it would be a second, redundant badge.
       badge: mac ? 0 : _count,
       onTap: _open,
-      onOverlayChanged: (open) {
-        if (!open) _disarmEmpty();
-        widget.onOverlayChanged(open);
-      },
+      onOverlayChanged: widget.onOverlayChanged,
       monitorBounds: widget.monitorBounds,
       touchLongPressMs: widget.touchLongPressMs,
       face: mac
@@ -641,10 +677,8 @@ class _DockTrashItemState extends State<DockTrashItem> {
           opacity: _count == 0 ? 0.45 : 1.0,
           child: DockMenuRow(
             icon: Icons.delete_forever_outlined,
-            label: _emptyRequested
-                ? (widget.zh ? '再次点击：清空回收站' : 'Click again to empty')
-                : (widget.zh ? '清空回收站' : 'Empty Trash'),
-            onTap: _count == 0 ? () {} : () => _empty(close),
+            label: widget.zh ? '清倒废纸篓…' : 'Empty Trash…',
+            onTap: _count == 0 ? () {} : () => _requestEmpty(close),
           ),
         ),
         DockMenuRow(
@@ -656,6 +690,182 @@ class _DockTrashItemState extends State<DockTrashItem> {
           },
         ),
       ],
+    );
+  }
+}
+
+/// Centered macOS 26 Tahoe confirmation alert for permanently emptying Trash.
+class DockEmptyTrashDialog extends StatelessWidget {
+  const DockEmptyTrashDialog({
+    required this.zh,
+    required this.onCancel,
+    required this.onConfirm,
+    super.key,
+  });
+
+  final bool zh;
+  final VoidCallback onCancel;
+  final Future<void> Function() onConfirm;
+
+  void _confirmAndClose() {
+    onCancel();
+    unawaited(onConfirm());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final colors = theme.colors;
+    final accent = theme.kitAccent;
+    final dark = theme.brightness == Brightness.dark;
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.escape): onCancel,
+        const SingleActivator(LogicalKeyboardKey.enter): _confirmAndClose,
+        const SingleActivator(LogicalKeyboardKey.numpadEnter): _confirmAndClose,
+      },
+      child: Focus(
+        autofocus: true,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const DockTrashIcon(size: 62, full: true),
+              const SizedBox(height: 14),
+              Text(
+                zh
+                    ? '确定要永久抹掉废纸篓中的项目吗？'
+                    : 'Are you sure you want to permanently erase the items in the Trash?',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  height: 1.32,
+                  color: colors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                zh ? '此操作无法撤销。' : "You can't undo this action.",
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w400,
+                  height: 1.35,
+                  color: colors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: _TrashAlertPillButton(
+                      label: zh ? '取消' : 'Cancel',
+                      background: dark
+                          ? const Color(0x26ffffff)
+                          : const Color(0x16000000),
+                      foreground: colors.textPrimary,
+                      fontWeight: FontWeight.w500,
+                      focusRingColor: accent.withValues(alpha: 0.52),
+                      onTap: onCancel,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _TrashAlertPillButton(
+                      label: zh ? '清倒废纸篓' : 'Empty Trash',
+                      background: accent,
+                      foreground: const Color(0xffffffff),
+                      fontWeight: FontWeight.w600,
+                      onTap: _confirmAndClose,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TrashAlertPillButton extends StatefulWidget {
+  const _TrashAlertPillButton({
+    required this.label,
+    required this.background,
+    required this.foreground,
+    required this.fontWeight,
+    required this.onTap,
+    this.focusRingColor,
+  });
+
+  final String label;
+  final Color background;
+  final Color foreground;
+  final FontWeight fontWeight;
+  final Color? focusRingColor;
+  final VoidCallback onTap;
+
+  @override
+  State<_TrashAlertPillButton> createState() => _TrashAlertPillButtonState();
+}
+
+class _TrashAlertPillButtonState extends State<_TrashAlertPillButton> {
+  bool _hovered = false;
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final overlayAlpha = _pressed ? 0.14 : (_hovered ? 0.08 : 0.0);
+    final fill = overlayAlpha == 0
+        ? widget.background
+        : Color.alphaBlend(
+            widget.foreground.withValues(alpha: overlayAlpha),
+            widget.background,
+          );
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() {
+        _hovered = false;
+        _pressed = false;
+      }),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTap: widget.onTap,
+        child: Container(
+          padding: const EdgeInsets.all(4),
+          decoration: widget.focusRingColor == null
+              ? null
+              : BoxDecoration(
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: widget.focusRingColor!, width: 2.5),
+                ),
+          child: Container(
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: fill,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              widget.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: widget.fontWeight,
+                color: widget.foreground,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -295,4 +295,43 @@ void main() {
       '$tier refraction decreases smoothly from clear to tinted',
     );
   }
+
+  // Optional low-battery glass saver only downgrades liquidGlass to blur when
+  // both batterySaver=true and lowBattery=true.
+  _expect(
+    resolveEffectiveSurfaceMode(
+          configured: KitSurfaceMode.liquidGlass,
+          batterySaver: false,
+          lowBattery: true,
+        ) ==
+        KitSurfaceMode.liquidGlass,
+    'battery saver off preserves liquidGlass even on low battery',
+  );
+  _expect(
+    resolveEffectiveSurfaceMode(
+          configured: KitSurfaceMode.liquidGlass,
+          batterySaver: true,
+          lowBattery: false,
+        ) ==
+        KitSurfaceMode.liquidGlass,
+    'battery saver keeps liquidGlass when battery is healthy/charging',
+  );
+  _expect(
+    resolveEffectiveSurfaceMode(
+          configured: KitSurfaceMode.liquidGlass,
+          batterySaver: true,
+          lowBattery: true,
+        ) ==
+        KitSurfaceMode.blur,
+    'battery saver downgrades liquidGlass to grouped blur on low battery',
+  );
+  _expect(
+    resolveEffectiveSurfaceMode(
+          configured: KitSurfaceMode.solid,
+          batterySaver: true,
+          lowBattery: true,
+        ) ==
+        KitSurfaceMode.solid,
+    'battery saver leaves non-liquidGlass surface modes untouched',
+  );
 }

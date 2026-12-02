@@ -235,9 +235,9 @@ abstract final class DesktopActions {
     }
   }
 
-  /// Reads the primary `Exec=` binary name from the first matching desktop file
-  /// for [ids], if any.
-  static Future<String?> loadExecProgram(
+  /// Reads the primary `[Desktop Entry]` `Exec=` command argv from the first
+  /// matching desktop file for [ids], skipping `Terminal=true` entries.
+  static Future<List<String>> loadExecArgv(
     Iterable<String> ids, {
     Map<String, String>? environment,
   }) async {
@@ -246,25 +246,56 @@ abstract final class DesktopActions {
       final name = fileName(id);
       if (name != null && !names.contains(name)) names.add(name);
     }
-    if (names.isEmpty) return null;
+    if (names.isEmpty) return const <String>[];
     for (final directory in directories(environment ?? Platform.environment)) {
       for (final name in names) {
         final file = File('$directory/$name');
         try {
           if (!await file.exists()) continue;
-          final content = await file.readAsString();
-          for (final raw in content.split('\n')) {
-            final line = raw.trim();
-            if (!line.startsWith('Exec=')) continue;
-            final words = argv(line.substring(5).trim());
-            if (words.isNotEmpty) return words.first;
-          }
+          final parsed = parsePrimaryExecArgv(await file.readAsString());
+          if (parsed.isNotEmpty) return parsed;
         } on FileSystemException {
           continue;
         }
       }
     }
-    return null;
+    return const <String>[];
+  }
+
+  /// Parses the primary `[Desktop Entry]` `Exec=` argv out of desktop file
+  /// [content], returning an empty list for `Terminal=true` entries or when
+  /// no `Exec=` key exists in `[Desktop Entry]`.
+  static List<String> parsePrimaryExecArgv(String content) {
+    var inDesktopEntry = false;
+    var terminal = false;
+    String? execLine;
+    for (final raw in content.split('\n')) {
+      final line = raw.trim();
+      if (line.isEmpty || line.startsWith('#')) continue;
+      if (line.startsWith('[') && line.endsWith(']')) {
+        if (inDesktopEntry) break;
+        inDesktopEntry = line == '[Desktop Entry]';
+        continue;
+      }
+      if (!inDesktopEntry) continue;
+      if (line.startsWith('Terminal=')) {
+        terminal = line.substring(9).trim().toLowerCase() == 'true';
+      } else if (execLine == null && line.startsWith('Exec=')) {
+        execLine = line.substring(5).trim();
+      }
+    }
+    if (terminal || execLine == null) return const <String>[];
+    return argv(execLine);
+  }
+
+  /// Reads the primary `Exec=` binary name from the first matching desktop file
+  /// for [ids], if any.
+  static Future<String?> loadExecProgram(
+    Iterable<String> ids, {
+    Map<String, String>? environment,
+  }) async {
+    final words = await loadExecArgv(ids, environment: environment);
+    return words.isEmpty ? null : words.first;
   }
 
   static Future<bool> run(DesktopAction action) async {
