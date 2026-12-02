@@ -80,6 +80,73 @@ void main() {
     'zero-size fallback uses 16:10 inside 48x48: $fallbackThumb',
   );
 
+  // Cross-workspace activation planning.
+  final sameWs = DockWindows.planActivation(
+    windowId: 10,
+    minimized: false,
+    targetWorkspace: 1,
+    targetMonitor: 1,
+    currentMonitor: 1,
+    currentWorkspace: 1,
+  );
+  _expect(!sameWs.needsWorkspaceSwitch, 'same workspace activates directly');
+
+  final otherWs = DockWindows.planActivation(
+    windowId: 11,
+    minimized: false,
+    targetWorkspace: 3,
+    targetMonitor: 1,
+    currentMonitor: 1,
+    currentWorkspace: 1,
+  );
+  _expect(
+    otherWs.needsWorkspaceSwitch &&
+        otherWs.switchMonitorId == 1 &&
+        otherWs.switchWorkspaceId == 3,
+    'unminimized window on another workspace switches workspace first',
+  );
+
+  final minOtherWs = DockWindows.planActivation(
+    windowId: 12,
+    minimized: true,
+    targetWorkspace: 3,
+    targetMonitor: 1,
+    currentMonitor: 1,
+    currentWorkspace: 1,
+  );
+  _expect(
+    !minOtherWs.needsWorkspaceSwitch,
+    'minimized window restores onto active workspace without switching first',
+  );
+
+  final otherMon = DockWindows.planActivation(
+    windowId: 13,
+    minimized: false,
+    targetWorkspace: 1,
+    targetMonitor: 2,
+    currentMonitor: 1,
+    currentWorkspace: 1,
+  );
+  _expect(
+    otherMon.needsWorkspaceSwitch &&
+        otherMon.switchMonitorId == 2 &&
+        otherMon.switchWorkspaceId == 1,
+    'window on another monitor targets that monitor',
+  );
+
+  final unknownWs = DockWindows.planActivation(
+    windowId: 14,
+    minimized: false,
+    targetWorkspace: null,
+    targetMonitor: null,
+    currentMonitor: 1,
+    currentWorkspace: 1,
+  );
+  _expect(
+    !unknownWs.needsWorkspaceSwitch,
+    'missing workspace placement activates directly',
+  );
+
   stdout.writeln('All dock window tests passed.');
 }
 

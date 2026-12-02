@@ -11,6 +11,7 @@ class DesktopAction {
     required this.id,
     required this.name,
     required this.argv,
+    this.icon,
   });
 
   final String id;
@@ -18,6 +19,9 @@ class DesktopAction {
 
   /// The command, already split and without field codes.
   final List<String> argv;
+
+  /// Optional `Icon=` value declared on the `[Desktop Action …]` group.
+  final String? icon;
 }
 
 /// Reads the actions out of desktop files. Denial's application catalog does
@@ -61,7 +65,15 @@ abstract final class DesktopActions {
       final name = _localized(action, 'Name', locale);
       final command = argv(action['Exec'] ?? '');
       if (name == null || name.isEmpty || command.isEmpty) continue;
-      actions.add(DesktopAction(id: key, name: name, argv: command));
+      final icon = action['Icon']?.trim();
+      actions.add(
+        DesktopAction(
+          id: key,
+          name: name,
+          argv: command,
+          icon: (icon == null || icon.isEmpty) ? null : icon,
+        ),
+      );
       if (actions.length >= limit) break;
     }
     return actions;

@@ -106,6 +106,7 @@ class DockItemWidget extends StatefulWidget {
     this.distinctFocusedIndicator = true,
     this.outputs = const <({int monitorId, String name})>[],
     this.workspaceByWindowId = const <int, int>{},
+    this.onActivateWindow,
     this.onMoveToWorkspace,
     this.onMoveToOutput,
     this.onForceQuit,
@@ -278,6 +279,7 @@ class DockItemWidget extends StatefulWidget {
   final double touchHitSlop;
   final List<({int monitorId, String name})> outputs;
   final Map<int, int> workspaceByWindowId;
+  final ValueChanged<int>? onActivateWindow;
   final void Function(int windowId, int workspaceId)? onMoveToWorkspace;
   final void Function(int windowId, int monitorId)? onMoveToOutput;
   final Future<void> Function()? onForceQuit;
@@ -508,6 +510,7 @@ class _DockItemWidgetState extends State<DockItemWidget>
     if (widget.launchId != oldWidget.launchId ||
         widget.appId != oldWidget.appId) {
       _desktopActions = null;
+      _recentDocs = const <DockRecentDocument>[];
     }
     if (widget.windows.isEmpty &&
         oldWidget.windows.isNotEmpty &&
@@ -587,7 +590,7 @@ class _DockItemWidgetState extends State<DockItemWidget>
             ),
             down: direction > 0,
           );
-          if (next != null) widget.services.activateWindow(windows[next].id);
+          if (next != null) _requestActivateWindow(windows[next].id);
         case DockScrollAction.switchWorkspace:
           final status = widget.workspaceStatus;
           final target = nextWorkspace(
@@ -1088,7 +1091,7 @@ class _DockItemWidgetState extends State<DockItemWidget>
         }
         return;
       case DockClickKind.activate:
-        widget.services.activateWindow(windows[click.index].id);
+        _requestActivateWindow(windows[click.index].id);
       case DockClickKind.minimize:
         widget.services.minimizeWindow(windows[click.index].id);
       case DockClickKind.nothing:
@@ -1258,8 +1261,26 @@ class _DockItemWidgetState extends State<DockItemWidget>
     widget.onCloseWindows(ids);
   }
 
+  void _requestActivateWindow(int id) {
+    final handler = widget.onActivateWindow;
+    if (handler != null) {
+      handler(id);
+    } else {
+      widget.services.activateWindow(id);
+    }
+  }
+
+  int? _offWorkspaceOf(ApplicationWindow window) {
+    if (widget.workspaceStatus.count <= 1) return null;
+    final ws = widget.workspaceByWindowId[window.id];
+    if (ws == null || ws <= 0 || ws == widget.workspaceStatus.active) {
+      return null;
+    }
+    return ws;
+  }
+
   void _activateWindow(int id) {
-    widget.services.activateWindow(id);
+    _requestActivateWindow(id);
     _closeOverlay();
   }
 
@@ -1292,7 +1313,7 @@ class _DockItemWidgetState extends State<DockItemWidget>
           _hoverSwitchTimer = null;
           if (!mounted || !_previewsOpen || _hoverPreview != id) return;
           _emphasisEnter(id);
-          widget.services.activateWindow(id);
+          _requestActivateWindow(id);
         },
       );
       return;
@@ -1302,6 +1323,13 @@ class _DockItemWidgetState extends State<DockItemWidget>
   }
 
   void _emphasisEnter(int id) {
+    final ws = widget.workspaceByWindowId[id];
+    if (ws != null &&
+        ws > 0 &&
+        widget.workspaceStatus.active > 0 &&
+        ws != widget.workspaceStatus.active) {
+      return;
+    }
     if (_emphasisWindow == id) return;
     _clearEmphasis();
     _emphasisWindow = id;
@@ -1998,6 +2026,39 @@ class _DockItemWidgetState extends State<DockItemWidget>
     return widget.windows.first;
   }
 
+  IconData _desktopActionIcon(DesktopAction action) {
+    final hint = '${action.icon ?? ''} ${action.id}'.toLowerCase();
+    if (hint.contains('trash') ||
+        hint.contains('delete') ||
+        hint.contains('uninstall') ||
+        hint.contains('remove')) {
+      return Icons.delete_outline;
+    }
+    if (hint.contains('private') ||
+        hint.contains('incognito') ||
+        hint.contains('secret')) {
+      return Icons.visibility_off_outlined;
+    }
+    if (hint.contains('new-window') ||
+        hint.contains('window-new') ||
+        hint.contains('window')) {
+      return Icons.open_in_new;
+    }
+    if (hint.contains('tab')) return Icons.tab_outlined;
+    if (hint.contains('pref') ||
+        hint.contains('setting') ||
+        hint.contains('config')) {
+      return Icons.tune_outlined;
+    }
+    if (hint.contains('mail') || hint.contains('compose')) {
+      return Icons.mail_outline;
+    }
+    if (hint.contains('profile') || hint.contains('user')) {
+      return Icons.person_outline;
+    }
+    return Icons.bolt_outlined;
+  }
+
   List<Widget> _buildWindowList(bool chinese, ShellColorScheme colors) {
     if (widget.windows.isEmpty) return const <Widget>[];
     final shown = _shownWindows.take(8);
@@ -2019,6 +2080,18 @@ class _DockItemWidgetState extends State<DockItemWidget>
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (_offWorkspaceOf(window) case final ws?)
+                Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: Text(
+                    'W$ws',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: colors.textTertiary,
+                    ),
+                  ),
+                ),
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () {
@@ -2255,7 +2328,7 @@ class _DockItemWidgetState extends State<DockItemWidget>
                               for (final action
                                   in _desktopActions ?? const <DesktopAction>[])
                                 DockMenuRow(
-                                  icon: Icons.arrow_forward_rounded,
+                                  icon: _desktopActionIcon(action),
                                   label: action.name,
                                   onTap: () {
                                     _closeOverlay();
@@ -2357,7 +2430,7 @@ class _DockItemWidgetState extends State<DockItemWidget>
                                     in _desktopActions ??
                                         const <DesktopAction>[])
                                   DockMenuRow(
-                                    icon: Icons.bolt_outlined,
+                                    icon: _desktopActionIcon(action),
                                     label: action.name,
                                     onTap: () {
                                       _closeOverlay();
@@ -2466,7 +2539,7 @@ class _DockItemWidgetState extends State<DockItemWidget>
                                     in _desktopActions ??
                                         const <DesktopAction>[])
                                   DockMenuRow(
-                                    icon: Icons.bolt_outlined,
+                                    icon: _desktopActionIcon(action),
                                     label: action.name,
                                     onTap: () {
                                       _closeOverlay();
@@ -2707,139 +2780,170 @@ class _DockItemWidgetState extends State<DockItemWidget>
     );
   }
 
+  String? _workspaceBadgeLabel(ApplicationWindow window) {
+    final ws = _offWorkspaceOf(window);
+    if (ws == null) return null;
+    final chinese = Localizations.localeOf(context).languageCode == 'zh';
+    return chinese ? '工作区 $ws' : 'WS $ws';
+  }
+
   Widget _buildPreviewCard(
     BuildContext context, {
     required ShellThemeData theme,
     required KitShellArchetype arch,
     required ApplicationWindow window,
     required bool headerOnTop,
-  }) => MouseRegion(
-    onEnter: (_) => _previewHover(window.id, inside: true),
-    onExit: (_) => _previewHover(window.id, inside: false),
-    child: Semantics(
-      label: window.title,
-      button: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _activateWindow(window.id),
-        onTertiaryTapUp: widget.previewMiddleClose
-            ? (_) => widget.onCloseWindows([window.id])
-            : null,
-        child: headerOnTop
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Windows 11 Fluent / Plasma top title bar:
-                  // small icon + left-aligned title + optional × close button.
-                  SizedBox(
-                    height: 24,
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: widget.services.buildApplicationIcon(
-                            context,
-                            widget.appId,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            window.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.text.systemBarCaption.inLook.copyWith(
-                              fontSize: 11.5,
-                              color: theme.colors.textPrimary,
-                            ),
-                          ),
-                        ),
-                        if (widget.previewShowCloseButton) ...[
-                          const SizedBox(width: 4),
-                          _WindowsPreviewCloseButton(
-                            dangerRed: arch == KitShellArchetype.windows,
-                            hitSlop: widget.touchHitSlop,
-                            onTap: () => widget.onCloseWindows([window.id]),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Expanded(
-                    child: _PreviewFrame(
-                      radius: BorderRadius.circular(
-                        arch == KitShellArchetype.windows ? 4 : 3,
-                      ),
-                      hovered: _hoverPreview == window.id,
-                      active: window.active,
-                      accent: theme.kitAccent,
-                      child: ColoredBox(
-                        color: theme.cardColor(
-                          theme.colors.surfaceContainerHigh,
-                        ),
-                        child: widget.services.buildWindowPreview(
-                          context,
-                          window.id,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        _PreviewFrame(
-                          radius: BorderRadius.circular(
-                            kitStyle.value.radius(theme, 10),
-                          ),
-                          hovered: _hoverPreview == window.id,
-                          accent: theme.kitAccent,
-                          child: ColoredBox(
-                            color: theme.cardColor(
-                              theme.colors.surfaceContainerHigh,
-                            ),
-                            child: widget.services.buildWindowPreview(
+  }) {
+    final workspaceTag = _workspaceBadgeLabel(window);
+    return MouseRegion(
+      onEnter: (_) => _previewHover(window.id, inside: true),
+      onExit: (_) => _previewHover(window.id, inside: false),
+      child: Semantics(
+        label: window.title,
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _activateWindow(window.id),
+          onTertiaryTapUp: widget.previewMiddleClose
+              ? (_) => widget.onCloseWindows([window.id])
+              : null,
+          child: headerOnTop
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Windows 11 Fluent / Plasma top title bar:
+                    // small icon + left-aligned title + optional × close button.
+                    SizedBox(
+                      height: 24,
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: widget.services.buildApplicationIcon(
                               context,
-                              window.id,
+                              widget.appId,
                             ),
                           ),
-                        ),
-                        if (widget.previewShowCloseButton &&
-                            (_hoverPreview == window.id ||
-                                _touchOpenedPreviews))
-                          Positioned(
-                            top: 4,
-                            right: 4,
-                            child: _PreviewCloseButton(
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              window.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.text.systemBarCaption.inLook.copyWith(
+                                fontSize: 11.5,
+                                color: theme.colors.textPrimary,
+                              ),
+                            ),
+                          ),
+                          if (widget.previewShowCloseButton) ...[
+                            const SizedBox(width: 4),
+                            _WindowsPreviewCloseButton(
+                              dangerRed: arch == KitShellArchetype.windows,
                               hitSlop: widget.touchHitSlop,
                               onTap: () => widget.onCloseWindows([window.id]),
                             ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Expanded(
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          _PreviewFrame(
+                            radius: BorderRadius.circular(
+                              arch == KitShellArchetype.windows ? 4 : 3,
+                            ),
+                            hovered: _hoverPreview == window.id,
+                            active: window.active,
+                            accent: theme.kitAccent,
+                            child: ColoredBox(
+                              color: theme.cardColor(
+                                theme.colors.surfaceContainerHigh,
+                              ),
+                              child: widget.services.buildWindowPreview(
+                                context,
+                                window.id,
+                              ),
+                            ),
                           ),
-                      ],
+                          if (workspaceTag != null)
+                            Positioned(
+                              top: 4,
+                              left: 4,
+                              child: _PreviewWorkspaceBadge(
+                                label: workspaceTag,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    window.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: theme.text.systemBarCaption.inLook.copyWith(
-                      color: theme.colors.textPrimary,
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          _PreviewFrame(
+                            radius: BorderRadius.circular(
+                              kitStyle.value.radius(theme, 10),
+                            ),
+                            hovered: _hoverPreview == window.id,
+                            accent: theme.kitAccent,
+                            child: ColoredBox(
+                              color: theme.cardColor(
+                                theme.colors.surfaceContainerHigh,
+                              ),
+                              child: widget.services.buildWindowPreview(
+                                context,
+                                window.id,
+                              ),
+                            ),
+                          ),
+                          if (workspaceTag != null)
+                            Positioned(
+                              top: 4,
+                              left: 4,
+                              child: _PreviewWorkspaceBadge(
+                                label: workspaceTag,
+                              ),
+                            ),
+                          if (widget.previewShowCloseButton &&
+                              (_hoverPreview == window.id ||
+                                  _touchOpenedPreviews))
+                            Positioned(
+                              top: 4,
+                              right: 4,
+                              child: _PreviewCloseButton(
+                                hitSlop: widget.touchHitSlop,
+                                onTap: () => widget.onCloseWindows([window.id]),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                    const SizedBox(height: 5),
+                    Text(
+                      window.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: theme.text.systemBarCaption.inLook.copyWith(
+                        color: theme.colors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   /// The vertical style: a narrow column of rows anchored to the icon, each
   /// row a thumbnail with its title underneath and a close badge on hover.
@@ -2978,6 +3082,7 @@ class _DockItemWidgetState extends State<DockItemWidget>
                               hitSlop: widget.touchHitSlop,
                               middleClose: widget.previewMiddleClose,
                               hovered: _hoverPreview == window.id,
+                              workspaceTag: _workspaceBadgeLabel(window),
                               onHover: (inside) =>
                                   _previewHover(window.id, inside: inside),
                             ),
@@ -3012,6 +3117,7 @@ class _PreviewRow extends StatelessWidget {
     this.hitSlop = 0,
     required this.middleClose,
     required this.onHover,
+    this.workspaceTag,
   });
 
   final bool showCloseButton;
@@ -3027,6 +3133,7 @@ class _PreviewRow extends StatelessWidget {
   final VoidCallback onActivate;
   final VoidCallback onClose;
   final ValueChanged<bool> onHover;
+  final String? workspaceTag;
 
   @override
   Widget build(BuildContext context) {
@@ -3061,6 +3168,12 @@ class _PreviewRow extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (workspaceTag != null)
+                      Positioned(
+                        top: 4,
+                        left: 4,
+                        child: _PreviewWorkspaceBadge(label: workspaceTag!),
+                      ),
                     if (showCloseButton && (hovered || alwaysShowCloseButton))
                       Positioned(
                         top: 4,
@@ -3089,6 +3202,40 @@ class _PreviewRow extends StatelessWidget {
       ),
     );
   }
+}
+
+class _PreviewWorkspaceBadge extends StatelessWidget {
+  const _PreviewWorkspaceBadge({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0xA6000000),
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(
+          color: const Color(0x2EFFFFFF),
+          width: 0.6,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+        child: Text(
+          label,
+          maxLines: 1,
+          style: const TextStyle(
+            fontSize: 9.5,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFFFFFFFF),
+            height: 1.05,
+            decoration: TextDecoration.none,
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// One thumbnail; the pointer resting on it lifts it and draws an accent ring.

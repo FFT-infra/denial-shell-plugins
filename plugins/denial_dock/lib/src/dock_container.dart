@@ -597,6 +597,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
     _labelTimer?.cancel();
     _edgeTapTimer?.cancel();
     _audioTimer?.cancel();
+    _cancelPendingActivation();
     unawaited(_hotkeys?.cancel());
     unawaited(_commands?.cancel());
     unawaited(_debug?.cancel());
@@ -1353,6 +1354,66 @@ class _DockContainerState extends ConsumerState<DockContainer>
     }
   }
 
+  ({int windowId, int monitorId, int workspaceId})? _pendingWindowActivation;
+  Timer? _pendingActivationFallback;
+  Timer? _pendingActivationExpiry;
+  Map<int, int> _latestWorkspaceByWindowId = const <int, int>{};
+  Map<int, int> _latestMonitorByWindowId = const <int, int>{};
+  Map<int, bool> _latestMinimizedByWindowId = const <int, bool>{};
+
+  void _cancelPendingActivation() {
+    _pendingActivationFallback?.cancel();
+    _pendingActivationFallback = null;
+    _pendingActivationExpiry?.cancel();
+    _pendingActivationExpiry = null;
+    _pendingWindowActivation = null;
+  }
+
+  void _completePendingActivation() {
+    final pending = _pendingWindowActivation;
+    if (pending == null || !mounted) return;
+    _cancelPendingActivation();
+    widget.services.activateWindow(pending.windowId);
+  }
+
+  void _activateWindowCrossWorkspace(int windowId) {
+    _cancelPendingActivation();
+    final plan = DockWindows.planActivation(
+      windowId: windowId,
+      minimized: _latestMinimizedByWindowId[windowId] ?? false,
+      targetWorkspace: _latestWorkspaceByWindowId[windowId],
+      targetMonitor: _latestMonitorByWindowId[windowId],
+      currentMonitor: widget.monitorId,
+      currentWorkspace: _workspaceStatus.active > 0
+          ? _workspaceStatus.active
+          : widget.environment.workspaceId,
+    );
+    if (!plan.needsWorkspaceSwitch) {
+      widget.services.activateWindow(windowId);
+      return;
+    }
+    _pendingWindowActivation = (
+      windowId: windowId,
+      monitorId: plan.switchMonitorId,
+      workspaceId: plan.switchWorkspaceId,
+    );
+    widget.services.switchWorkspace(
+      monitorId: plan.switchMonitorId,
+      workspaceId: plan.switchWorkspaceId,
+    );
+    // Complete automatically once the compositor applies the workspace switch;
+    // keep a brief fallback timer for cross-monitor switches whose active
+    // workspace updates on the other output, and expire if rejected.
+    _pendingActivationFallback = Timer(
+      const Duration(milliseconds: 90),
+      _completePendingActivation,
+    );
+    _pendingActivationExpiry = Timer(
+      const Duration(seconds: 1),
+      _cancelPendingActivation,
+    );
+  }
+
   DenialWindow? _denialWindowFor(int objectId) {
     for (final window in ref.read(userAppWindowsProvider)) {
       if (window.objectId == objectId) return window;
@@ -1934,6 +1995,23 @@ class _DockContainerState extends ConsumerState<DockContainer>
         : '';
     final recents = ref.watch(applicationRecentsProvider);
     _workspaceStatus = ref.watch(widget.services.workspace(widget.monitorId));
+    _latestWorkspaceByWindowId = workspaceByWindowId;
+    _latestMonitorByWindowId = monitorById;
+    _latestMinimizedByWindowId = <int, bool>{
+      for (final w in allWindows) w.id: w.minimized,
+    };
+    final pendingActivation = _pendingWindowActivation;
+    if (pendingActivation != null &&
+        pendingActivation.monitorId == widget.monitorId &&
+        (_workspaceStatus.active == pendingActivation.workspaceId ||
+            widget.environment.workspaceId == pendingActivation.workspaceId)) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            _pendingWindowActivation?.windowId == pendingActivation.windowId) {
+          _completePendingActivation();
+        }
+      });
+    }
     _backdrop = ref.watch(wallpaperAccentProvider).color;
     final environment = widget.environment;
     final theme = context.shellTheme;
@@ -3297,7 +3375,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
             zh: chinese,
             touchLongPressMs: settings.touchLongPressMs,
             onOverlayChanged: _setOverlayHold,
-            onRestore: () => widget.services.activateWindow(win.id),
+            onRestore: () => _activateWindowCrossWorkspace(win.id),
             onClose: () => _closeWindows(<int>[win.id]),
             onMoveEarlier:
                 canEarlier ? () => _moveMinimizedWindow(win.id, -1) : null,
@@ -3326,6 +3404,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
             monitorBounds: _overlayOutput,
             onOverlayChanged: _setOverlayHold,
             zh: chinese,
+            onActivateWindow: _activateWindowCrossWorkspace,
           )),
         );
       case _SlotKind.app:
@@ -3477,6 +3556,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
               touchHitSlop: settings.touchHitSlop,
               outputs: outputs,
               workspaceByWindowId: workspaceByWindowId,
+              onActivateWindow: _activateWindowCrossWorkspace,
               onMoveToWorkspace: _moveWindowToWorkspace,
               onMoveToOutput: _moveWindowToOutput,
               onForceQuit: () => _forceQuitApp(entry),

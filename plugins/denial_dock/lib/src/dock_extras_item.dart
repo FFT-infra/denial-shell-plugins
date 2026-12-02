@@ -1016,7 +1016,6 @@ class _DockFolderItemState extends State<DockFolderItem> {
       GlobalKey<DockStackViewState>();
   final ValueNotifier<double> _openProgress = ValueNotifier<double>(0.0);
   bool _fanOpen = false;
-  bool _entriesLoaded = false;
   List<DockStackEntry> _entries = const [];
   String? _preview;
   DockDownloadProgress? _download;
@@ -1119,11 +1118,13 @@ class _DockFolderItemState extends State<DockFolderItem> {
     });
   }
 
-  void _requestPileThumbs(List<DockStackEntry> entries, {bool all = false}) {
-    // Prewarm up to 12 entries so the 3-card stack cover can surface real
-    // thumbnails (images, PDFs, videos, text sheets) even when the newest
-    // entries are archives or installers.
-    final slice = all ? entries : entries.take(12);
+  void _requestPileThumbs(
+    List<DockStackEntry> entries, {
+    int maxCount = 12,
+  }) {
+    // Prewarm the leading slice only so opening large folders never queues
+    // hundreds of stat/thumbnailer checks on frame 0.
+    final slice = entries.take(maxCount);
     final paths = <String>[
       for (final e in slice)
         if (!e.isDirectory) e.path,
@@ -1143,7 +1144,6 @@ class _DockFolderItemState extends State<DockFolderItem> {
       includeHidden: widget.showHiddenFiles,
     );
     if (!mounted) return;
-    _entriesLoaded = true;
     _requestPileThumbs(entries);
     final preview = entries.isEmpty
         ? null
@@ -1205,6 +1205,21 @@ class _DockFolderItemState extends State<DockFolderItem> {
     });
   }
 
+  /// Whether two folder listings have the exact same ordered entries and mtimes.
+  static bool _sameEntryList(
+    List<DockStackEntry> first,
+    List<DockStackEntry> second,
+  ) {
+    if (first.length != second.length) return false;
+    for (var i = 0; i < first.length; i++) {
+      if (first[i].path != second[i].path ||
+          first[i].addedAt != second[i].addedAt) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /// Re-reads the listing for an open stack: called on a sort change and by
   /// the folder watch when a file lands or leaves.
   Future<void> _reloadEntries() async {
@@ -1216,13 +1231,17 @@ class _DockFolderItemState extends State<DockFolderItem> {
       includeHidden: widget.showHiddenFiles,
     );
     if (!mounted) return;
-    _entriesLoaded = true;
-    _requestPileThumbs(entries, all: _fanOpen);
+    _requestPileThumbs(entries, maxCount: _fanOpen ? 24 : 12);
     final preview = entries.isEmpty
         ? null
         : DockStackThumbs.preview(entries.first.path);
     final download = await DockStackFiles.progressAsync(entries);
     if (!mounted) return;
+    if (preview == _preview &&
+        _sameDownload(download, _download) &&
+        _sameEntryList(_entries, entries)) {
+      return;
+    }
     setState(() {
       _entries = entries;
       _preview = preview;
@@ -1241,9 +1260,8 @@ class _DockFolderItemState extends State<DockFolderItem> {
     await DockExtras.openPath(widget.folder.path);
   }
 
-  /// Reads the folder and opens it. The read is a synchronous walk of one
-  /// directory: the reference docks do the same, and a folder that large is
-  /// already truncated at [DockStackFiles.maxEntries].
+  /// Opens the stack immediately from cached entries and refreshes the listing
+  /// asynchronously so large directories never block the first animation frame.
   void _toggleFan() {
     if (_fanOpen) {
       final state = _stackKey.currentState;
@@ -1254,19 +1272,12 @@ class _DockFolderItemState extends State<DockFolderItem> {
       }
       return;
     }
-    final entries = _entriesLoaded
-        ? _entries
-        : DockStackFiles.list(
-            widget.folder.path,
-            sort: widget.folder.sort,
-            order: widget.folder.order,
-            includeHidden: widget.showHiddenFiles,
-          );
-    _entriesLoaded = true;
-    _requestPileThumbs(entries, all: true);
+    final entries = _entries;
+    if (entries.isNotEmpty) {
+      _requestPileThumbs(entries, maxCount: 24);
+    }
     if (!mounted) return;
     setState(() {
-      _entries = entries;
       _preview = entries.isEmpty
           ? null
           : DockStackThumbs.preview(entries.first.path);

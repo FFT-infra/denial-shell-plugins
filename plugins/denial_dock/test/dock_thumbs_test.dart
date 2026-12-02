@@ -258,6 +258,11 @@ MimeType=application/pdf;image/tiff;
     _expect(calls == 2, 'exactly 1 retry after mtime/size change ($calls)');
     final preview = DockStackThumbs.preview(pdfFile.path);
     _expect(preview != null && File(preview).existsSync(), 'preview ready in memory');
+    _expect(
+      DockStackThumbs.revisionFor(pdfFile.path) > 0 &&
+          DockStackThumbs.revisionFor('${dir.path}/unrelated.pdf') == 0,
+      'per-path revision updates only for resolved file',
+    );
     final thumbRatio = DockStackThumbs.aspectRatioCached(preview!);
     _expect(
       thumbRatio != null && (thumbRatio - 0.75).abs() < 1e-4,

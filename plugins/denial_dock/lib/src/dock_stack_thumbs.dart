@@ -64,12 +64,14 @@ class _ThumbRecord {
     required this.status,
     this.thumbPath,
     this.aspectRatio,
+    this.resolvedAt,
   });
 
   final String key;
   DockThumbStatus status;
   String? thumbPath;
   double? aspectRatio;
+  DateTime? resolvedAt;
 }
 
 class _PendingJob {
@@ -133,6 +135,22 @@ abstract final class DockStackThumbs {
 
   /// Memory table: preview image path → clamped width/height ratio.
   static final Map<String, double?> _aspectCache = <String, double?>{};
+
+  /// Per-path revision counter bumped only when that path's thumbnail changes.
+  static final Map<String, int> _pathRevisions = <String, int>{};
+
+  /// Per-path revision suitable for image widget keys so unrelated thumbnail
+  /// completions do not recreate already-decoded thumbnails.
+  static int revisionFor(String path) => _pathRevisions[path] ?? 0;
+
+  static void _bumpPathRevision(String? file, [String? thumbPath]) {
+    if (file != null && file.isNotEmpty) {
+      _pathRevisions[file] = (_pathRevisions[file] ?? 0) + 1;
+    }
+    if (thumbPath != null && thumbPath.isNotEmpty && thumbPath != file) {
+      _pathRevisions[thumbPath] = (_pathRevisions[thumbPath] ?? 0) + 1;
+    }
+  }
 
   static const int _maxCacheEntries = 512;
   static const int _maxQueueLength = 64;
@@ -223,7 +241,7 @@ abstract final class DockStackThumbs {
   ///
   /// Safe to call repeatedly from `initState`, `didUpdateWidget`, or stack
   /// open; deduplicates in-flight keys and respects failure memory.
-  static Future<void> request(Iterable<String> paths) {
+  static Future<void> request(Iterable<String> paths, {bool force = false}) {
     final list = paths.toList(growable: false);
     if (list.isEmpty) return Future<void>.value();
     unawaited(DockTextThumb.request(list));
@@ -235,9 +253,9 @@ abstract final class DockStackThumbs {
       var changed = false;
       for (var i = 0; i < list.length; i++) {
         if (gen != _generation) return;
-        final didChange = _resolveOne(list[i], registry);
+        final didChange = _resolveOne(list[i], registry, force: force);
         if (didChange) changed = true;
-        if ((i & 15) == 15) {
+        if ((i & 3) == 3) {
           await Future<void>.delayed(Duration.zero);
         }
       }
@@ -249,24 +267,38 @@ abstract final class DockStackThumbs {
   /// Requests thumbnails for one file and awaits until its job (if queued)
   /// finishes — useful in tests.
   static Future<DockThumbStatus> resolveForTest(String file) async {
-    await request(<String>[file]);
+    await request(<String>[file], force: true);
     while (_activeJobs > 0 || _queue.isNotEmpty) {
       await Future<void>.delayed(const Duration(milliseconds: 5));
     }
     return _records[file]?.status ?? DockThumbStatus.failed;
   }
 
-  static bool _resolveOne(String file, ThumbnailerRegistry registry) {
+  static bool _resolveOne(
+    String file,
+    ThumbnailerRegistry registry, {
+    bool force = false,
+  }) {
+    final now = DateTime.now();
+    final pre = _records[file];
+    if (!force &&
+        pre != null &&
+        pre.resolvedAt != null &&
+        now.difference(pre.resolvedAt!) < const Duration(seconds: 3)) {
+      return false;
+    }
     final stat = _stat(file);
     if (stat == null || stat.type != FileSystemEntityType.file) return false;
     final mtimeMs = stat.modified.millisecondsSinceEpoch;
     final key = '$file|$mtimeMs|${stat.size}';
     final existing = _records[file];
     if (existing != null && existing.key == key) {
+      existing.resolvedAt = now;
       if (existing.status == DockThumbStatus.ready &&
           existing.thumbPath != null &&
           !_aspectCache.containsKey(existing.thumbPath)) {
         _putAspect(existing.thumbPath!, _readAspectRatio(existing.thumbPath!));
+        _bumpPathRevision(file, existing.thumbPath);
         return true;
       }
       return false;
@@ -284,8 +316,10 @@ abstract final class DockStackThumbs {
           status: DockThumbStatus.ready,
           thumbPath: file,
           aspectRatio: ratio,
+          resolvedAt: now,
         ),
       );
+      _bumpPathRevision(file, file);
       return true;
     }
 
@@ -301,8 +335,10 @@ abstract final class DockStackThumbs {
           status: DockThumbStatus.ready,
           thumbPath: shared,
           aspectRatio: ratio,
+          resolvedAt: now,
         ),
       );
+      _bumpPathRevision(file, shared);
       return true;
     }
 
@@ -324,8 +360,10 @@ abstract final class DockStackThumbs {
               status: DockThumbStatus.ready,
               thumbPath: outFile.path,
               aspectRatio: ratio,
+              resolvedAt: now,
             ),
           );
+          _bumpPathRevision(file, outFile.path);
           return true;
         }
       }
@@ -338,7 +376,14 @@ abstract final class DockStackThumbs {
     final failFile = File('$cacheDir/fail/$name.fail');
     final versionStamp = 'v3|$mtimeMs|${stat.size}';
     if (_matchesFailMarker(failFile, versionStamp)) {
-      _putRecord(file, _ThumbRecord(key: key, status: DockThumbStatus.failed));
+      _putRecord(
+        file,
+        _ThumbRecord(
+          key: key,
+          status: DockThumbStatus.failed,
+          resolvedAt: now,
+        ),
+      );
       return false;
     }
 
@@ -353,13 +398,27 @@ abstract final class DockStackThumbs {
       return false;
     }
     if (!_hasGeneratorFor(file, ext, registry)) {
-      _putRecord(file, _ThumbRecord(key: key, status: DockThumbStatus.failed));
+      _putRecord(
+        file,
+        _ThumbRecord(
+          key: key,
+          status: DockThumbStatus.failed,
+          resolvedAt: now,
+        ),
+      );
       return false;
     }
 
     // 6. Enqueue async generation (deduplicated by key, bounded queue).
     if (_queue.length >= _maxQueueLength) return false;
-    _putRecord(file, _ThumbRecord(key: key, status: DockThumbStatus.pending));
+    _putRecord(
+      file,
+      _ThumbRecord(
+        key: key,
+        status: DockThumbStatus.pending,
+        resolvedAt: now,
+      ),
+    );
     if (_inFlightKeys.add(key)) {
       _queue.add(
         _PendingJob(
@@ -459,8 +518,10 @@ abstract final class DockStackThumbs {
                   status: DockThumbStatus.ready,
                   thumbPath: outPath,
                   aspectRatio: ratio,
+                  resolvedAt: DateTime.now(),
                 ),
               );
+              _bumpPathRevision(job.filePath, outPath);
               dockThumbsRevision._bump();
             }
             return;
