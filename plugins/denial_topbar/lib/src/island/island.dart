@@ -32,6 +32,7 @@ import '../bar_tokens.dart';
 import '../bar_type.dart';
 import '../debug_remote.dart';
 import '../l10n.dart';
+import '../media_art.dart' show MediaArtAccentBuilder;
 import '../mic_watch.dart';
 import '../night_light.dart';
 import '../panels/mac_kit.dart';
@@ -2206,9 +2207,13 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
                 )
               else
                 const Spacer(),
-              IslandEqualizer(
-                playing: playback?.playing ?? false,
-                colour: _skin.tone(_skin.ink),
+              MediaArtAccentBuilder(
+                url: playback?.artUrl ?? '',
+                fallback: _skin.tone(_skin.ink),
+                builder: (_, accent, hasArt) => IslandEqualizer(
+                  playing: playback?.playing ?? false,
+                  colour: hasArt ? accent : _skin.tone(_skin.ink),
+                ),
               ),
               const SizedBox(width: 3),
             ],
@@ -2229,9 +2234,13 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
                 ),
               ),
               const SizedBox(width: 8),
-              IslandEqualizer(
-                playing: playback?.playing ?? false,
-                colour: _skin.tone(_skin.ink),
+              MediaArtAccentBuilder(
+                url: playback?.artUrl ?? '',
+                fallback: _skin.tone(_skin.ink),
+                builder: (_, accent, hasArt) => IslandEqualizer(
+                  playing: playback?.playing ?? false,
+                  colour: hasArt ? accent : _skin.tone(_skin.ink),
+                ),
               ),
               const SizedBox(width: 3),
             ],
