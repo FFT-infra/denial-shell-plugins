@@ -7,6 +7,7 @@ import 'package:denial_flutter_sdk/popups.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/surfaces.dart' show ShellScaleViewport;
+import 'package:denial_flutter_sdk/system_services.dart' show AudioLevelState;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_shell_kit/kit_controls.dart' show KitSlider;
 import 'package:denial_shell_kit/kit_glass.dart' show KitGlass, kitMaterialOf;
@@ -25,7 +26,8 @@ import 'bar_settings.dart';
 import 'bar_type.dart';
 import 'island/island_engine.dart' show IslandLevelGate;
 import 'panels/mac_kit.dart' show macGreen, macOrange;
-import 'panels/popovers.dart' show outputDeviceIcon;
+import 'panels/popovers.dart'
+    show audioLevelStateProvider, outputDeviceIcon, outputDeviceLabel;
 
 const String _barHudKeyName = 'denial_topbar.hud';
 
@@ -310,6 +312,7 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
   final DateTime _born = DateTime.now();
   late final IslandLevelGate _volumeGate = IslandLevelGate(born: _born);
   late final IslandLevelGate _brightnessGate = IslandLevelGate(born: _born);
+  bool? _lastAudioMuted;
   bool? _wasPlugged;
   String? _lastWifiSsid;
   Set<String>? _lastBtConnected;
@@ -349,7 +352,7 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
     }
   }
 
-  void _showVolumeHud(double level) {
+  void _showVolumeHud(double level, {bool? mutedOverride}) {
     final openPanel = kitOpenPanel.value;
     if (!barHudShouldRouteToTopRight(
       islandInBar: widget.settings.showsIsland,
@@ -362,20 +365,18 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
     final headphones =
         activeDevice != null &&
         outputDeviceIcon(activeDevice) == BarIcons.headphones;
-    final muted = level <= 0.001;
-    final title =
-        (activeDevice != null && activeDevice.name.trim().isNotEmpty)
-        ? activeDevice.name.trim()
-        : (headphones ? 'Headphones' : 'Sound');
-    final displayTitle = (title == 'Sound' || title == 'Headphones')
-        ? _trSafe(title)
-        : title;
+    final muted = mutedOverride ?? (level <= 0.001);
+    final shownLevel = muted ? 0.0 : level.clamp(0.0, 1.0);
+    final friendly = activeDevice == null ? '' : outputDeviceLabel(activeDevice);
+    final displayTitle = friendly.isNotEmpty
+        ? friendly
+        : _trSafe(headphones ? 'Headphones' : 'Speaker');
     BarHudHost.show(
       ref,
       BarHudSnapshot(
         kind: BarHudKind.volume,
         title: displayTitle,
-        level: level.clamp(0.0, 1.0),
+        level: shownLevel,
         leadingIcon: headphones
             ? BarIcons.headphones
             : (muted ? BarIcons.speakerSlashFill : BarIcons.volumeDown),
@@ -543,6 +544,22 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
       final changed = _volumeGate.feed(next, _now, from: previous);
       if (changed) _showVolumeHud(next);
     });
+    // Hardware mute toggles and 0%/100% key-limit hits arrive on the native
+    // audio state stream even when the numeric volume level stays unchanged.
+    ref.listen<AsyncValue<AudioLevelState>>(audioLevelStateProvider, (
+      _,
+      nextAsync,
+    ) {
+      final state = nextAsync.value;
+      if (state == null) return;
+      final prevMuted = _lastAudioMuted;
+      _lastAudioMuted = state.muted;
+      if (state.completesRead) return;
+      final mutedChanged = prevMuted != null && prevMuted != state.muted;
+      if (state.fromKey || mutedChanged) {
+        _showVolumeHud(state.level, mutedOverride: state.muted || state.level <= 0.001);
+      }
+    });
     ref.listen<({double? level, bool loading})>(
       displayBrightnessProvider.select(
         (state) => (
@@ -632,6 +649,7 @@ String _trLookup(BuildContext context, String key) {
   if (!isZh) return key;
   return switch (key) {
     'Sound' => '声音',
+    'Speaker' => '扬声器',
     'Headphones' => '耳机',
     'Muted' => '静音',
     'Display' => '显示器',

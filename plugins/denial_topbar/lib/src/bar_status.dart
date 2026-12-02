@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:denial_flutter_sdk/platform.dart' show DenialTextInputState;
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
+import 'package:denial_flutter_sdk/system_services.dart' show AudioLevelState;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_shell_kit/kit_motion.dart';
 import 'package:denial_shell_kit/kit_style.dart';
@@ -442,6 +443,10 @@ class BarStatusCluster extends ConsumerWidget {
           builder: (context, ref, _) {
             final volume = ref.watch(services.volume);
             final audible = ref.watch(services.volumeAvailable);
+            final hwMuted = ref.watch(
+              audioLevelStateProvider.select((s) => s.value?.muted ?? false),
+            );
+            final effectiveVol = hwMuted ? 0.0 : volume;
             final headphones = ref.watch(
               audioDevicesProvider.select((state) {
                 final active = state.activeDevice;
@@ -513,13 +518,10 @@ class BarStatusCluster extends ConsumerWidget {
                         child: child!,
                       ),
                       child: BarGlyph(
-                        headphones
-                            ? BarIcons.headphones
-                            : volume <= 0.001
-                            ? BarIcons.speakerSlashFill
-                            : (volume < 0.34
-                                  ? BarIcons.volumeDown
-                                  : BarIcons.volumeUp),
+                        _volumeGlyphIcon(
+                          volume: effectiveVol,
+                          headphones: headphones,
+                        ),
                         size: BarTokens.statusIconSize,
                         // Dim until an audio service has reported a level.
                         color: audible ? ink : ink.withValues(alpha: 0.45),
@@ -2319,6 +2321,7 @@ class _ControlCentreSlotState extends ConsumerState<_ControlCentreSlot> {
     born: _born,
     startup: const Duration(seconds: 2),
   );
+  bool? _lastAudioMuted;
   _CcMorphMode _morph = _CcMorphMode.none;
   Timer? _pulseTimer;
 
@@ -2369,6 +2372,20 @@ class _ControlCentreSlotState extends ConsumerState<_ControlCentreSlot> {
         _triggerPulse(_CcMorphMode.volume);
       }
     });
+    ref.listen<AsyncValue<AudioLevelState>>(audioLevelStateProvider, (
+      _,
+      nextAsync,
+    ) {
+      final state = nextAsync.value;
+      if (state == null) return;
+      final prevMuted = _lastAudioMuted;
+      _lastAudioMuted = state.muted;
+      if (state.completesRead) return;
+      final mutedChanged = prevMuted != null && prevMuted != state.muted;
+      if ((state.fromKey || mutedChanged) && widget.morphVolume) {
+        _triggerPulse(_CcMorphMode.volume);
+      }
+    });
     final monId = widget.monitorId;
     if (monId != null) {
       ref.listen<({double? level, bool loading})>(
@@ -2408,6 +2425,12 @@ class _ControlCentreSlotState extends ConsumerState<_ControlCentreSlot> {
               (_morph == _CcMorphMode.brightness ||
                   morphHud == BarHudKind.brightness);
           final volume = showVolume ? ref.watch(widget.services.volume) : 0.0;
+          final hwMuted = showVolume
+              ? ref.watch(
+                  audioLevelStateProvider.select((s) => s.value?.muted ?? false),
+                )
+              : false;
+          final effectiveVol = hwMuted ? 0.0 : volume;
           final audible = showVolume
               ? ref.watch(widget.services.volumeAvailable)
               : true;
@@ -2422,7 +2445,7 @@ class _ControlCentreSlotState extends ConsumerState<_ControlCentreSlot> {
               : false;
           final tooltip = showVolume
               ? (audible
-                    ? '${context.tr('Sound')} ${(volume * 100).round()}%'
+                    ? '${context.tr('Sound')} ${(effectiveVol * 100).round()}%'
                     : '${context.tr('Sound')} · ${context.tr('Unavailable')}')
               : showBrightness
               ? context.tr('Display')
@@ -2432,7 +2455,7 @@ class _ControlCentreSlotState extends ConsumerState<_ControlCentreSlot> {
           if (showVolume) {
             glyph = BarGlyph(
               key: const ValueKey<String>('cc-volume-morph'),
-              _volumeGlyphIcon(volume: volume, headphones: headphones),
+              _volumeGlyphIcon(volume: effectiveVol, headphones: headphones),
               size: BarTokens.statusIconSize,
               color: audible ? widget.ink : widget.ink.withValues(alpha: 0.45),
             );
