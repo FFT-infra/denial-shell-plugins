@@ -37,6 +37,9 @@ abstract final class KitRequests {
   static const String toggleTrayFold = 'toggleTrayFold';
   static const String toggleTrayAlwaysHidden = 'toggleTrayAlwaysHidden';
 
+  /// Toggles live KDE-style Desktop Edit Mode across Top Bar and Dock.
+  static const String editDesktopMode = 'editDesktopMode';
+
   /// Cross-plugin search/launcher entry point. Spotlight or another launcher
   /// plugin may register a handler via [registerSearchHandler]; when none is
   /// registered, [triggerSearch] falls back to the host launcher callback.
