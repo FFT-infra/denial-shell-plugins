@@ -235,6 +235,28 @@ class BarStatusCluster extends ConsumerWidget {
     final showKeyboardCell =
         settings.showKeyboard &&
         (settings.keyboardAlwaysShow || keyboardLayouts.length > 1);
+    final bool showVolumeCell;
+    if (settings.volumeVisibility == BarStatusVisibility.never) {
+      showVolumeCell = false;
+    } else if (settings.volumeVisibility == BarStatusVisibility.always) {
+      showVolumeCell = true;
+    } else {
+      final audible = ref.watch(services.volumeAvailable);
+      final vol = ref.watch(services.volume);
+      final headphones = ref.watch(
+        audioDevicesProvider.select((state) {
+          final active = state.activeDevice;
+          return active != null &&
+              outputDeviceIcon(active) == BarIcons.headphones;
+        }),
+      );
+      final playing = ref.watch(
+        services.media.select((m) => m.value?.playing ?? false),
+      );
+      showVolumeCell =
+          openPanel == 'volume' ||
+          (audible && (headphones || vol <= 0.001 || playing));
+    }
 
     double span(double width) => horizontal ? width : crossExtent;
     final percent = settings.showBatteryPercent && horizontal;
@@ -302,6 +324,28 @@ class BarStatusCluster extends ConsumerWidget {
                   .save((s) => s.withStatusItemVisible(id, false)),
             ),
           ],
+        );
+      };
+    }
+
+    ValueChanged<Offset>? visibilityMenu(
+      String id, {
+      required BarStatusVisibility current,
+      required BarSettings Function(BarSettings, BarStatusVisibility) apply,
+    }) {
+      if (foldOwnsStatusContext && !isTrayNonCollapsibleKey('status.$id')) {
+        return null;
+      }
+      return (Offset globalPos) {
+        _showStatusVisibilityMenu(
+          ref: ref,
+          panelId: 'status-item-menu:$id',
+          at: globalPos,
+          vertical: !horizontal,
+          current: current,
+          onSelect: (mode) => ref
+              .read(barSettingsProvider.notifier)
+              .save((s) => apply(s, mode)),
         );
       };
     }
@@ -391,7 +435,7 @@ class BarStatusCluster extends ConsumerWidget {
             );
           },
         ),
-      if (settings.showVolume)
+      if (showVolumeCell)
         'volume': Consumer(
           builder: (context, ref, _) {
             final volume = ref.watch(services.volume);
@@ -402,6 +446,11 @@ class BarStatusCluster extends ConsumerWidget {
                 return active != null &&
                     outputDeviceIcon(active) == BarIcons.headphones;
               }),
+            );
+            final volumeMenu = visibilityMenu(
+              'volume',
+              current: settings.volumeVisibility,
+              apply: (s, mode) => s.withVolumeVisibility(mode),
             );
             return Listener(
               onPointerSignal: (event) {
@@ -429,7 +478,7 @@ class BarStatusCluster extends ConsumerWidget {
                           : '${context.tr('Sound')} · ${context.tr('Unavailable')}',
                       open: openPanel == 'volume',
                       onTap: onVolume,
-                      onSecondaryTapAt: removeMenu('volume'),
+                      onSecondaryTapAt: volumeMenu,
                       icon: BarGlyph(
                         headphones
                             ? BarIcons.headphones
@@ -449,7 +498,7 @@ class BarStatusCluster extends ConsumerWidget {
                       ink: ink,
                       width: span(BarTokens.statusCellWidth),
                       onTap: onVolume,
-                      onSecondaryTapAt: removeMenu('volume'),
+                      onSecondaryTapAt: volumeMenu,
                       secondaryOpen: removeOpen('volume'),
                       tooltip: audible
                           ? '${context.tr('Sound')} ${(volume * 100).round()}%'
@@ -555,7 +604,11 @@ class BarStatusCluster extends ConsumerWidget {
           ink: ink,
           width: span(36),
           onTap: () => ref.read(denialBridgeProvider).nextKeyboardLayout(),
-          onSecondaryTapAt: removeMenu('keyboard'),
+          onSecondaryTapAt: visibilityMenu(
+            'keyboard',
+            current: settings.keyboardVisibility,
+            apply: (s, mode) => s.withKeyboardVisibility(mode),
+          ),
           secondaryOpen: removeOpen('keyboard'),
           tooltip:
               '${context.tr('Switch keyboard layout')}: ${activeLayout.label}',
@@ -1841,6 +1894,8 @@ class BarMediaPill extends ConsumerStatefulWidget {
     required this.ink,
     this.onTap,
     this.open = false,
+    this.secondaryOpen = false,
+    this.visibility = BarStatusVisibility.always,
     this.peek = false,
     this.horizontal = true,
     this.crossExtent = BarTokens.height,
@@ -1854,6 +1909,8 @@ class BarMediaPill extends ConsumerStatefulWidget {
   final Color ink;
   final VoidCallback? onTap;
   final bool open;
+  final bool secondaryOpen;
+  final BarStatusVisibility visibility;
   final bool peek;
   final bool horizontal;
   final double crossExtent;
@@ -1870,11 +1927,32 @@ class _BarMediaPillState extends ConsumerState<BarMediaPill> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.visibility == BarStatusVisibility.never) {
+      return const SizedBox.shrink();
+    }
     final playback = ref.watch(widget.services.media).value;
     final commands = ref.watch(widget.services.mediaCommands);
     final hasTrack = playback != null && playback.title.isNotEmpty;
+    if (widget.visibility == BarStatusVisibility.whenActive &&
+        !hasTrack &&
+        !widget.open) {
+      return const SizedBox.shrink();
+    }
     final playing = playback?.playing ?? false;
     final ink = widget.ink;
+
+    void openMediaVisibilityMenu(Offset globalPos) {
+      _showStatusVisibilityMenu(
+        ref: ref,
+        panelId: 'status-item-menu:media',
+        at: globalPos,
+        vertical: !widget.horizontal,
+        current: widget.visibility,
+        onSelect: (mode) => ref
+            .read(barSettingsProvider.notifier)
+            .save((s) => s.withMediaVisibility(mode)),
+      );
+    }
 
     final label = !hasTrack
         ? ''
@@ -1915,7 +1993,9 @@ class _BarMediaPillState extends ConsumerState<BarMediaPill> {
                   ? BarTokens.statusCellWidth
                   : widget.crossExtent,
               open: widget.open,
+              secondaryOpen: widget.secondaryOpen,
               onTap: widget.onTap ?? () => unawaited(commands.playPause()),
+              onSecondaryTapAt: openMediaVisibilityMenu,
               tooltip: hasTrack ? label : context.tr('Media'),
               child: BarGlyph(
                 playing ? BarIcons.pauseFill : BarIcons.playFill,
@@ -1926,7 +2006,9 @@ class _BarMediaPillState extends ConsumerState<BarMediaPill> {
           : BarButton(
               ink: ink,
               open: widget.open,
+              secondaryOpen: widget.secondaryOpen,
               onTap: widget.onTap ?? () => unawaited(commands.playPause()),
+              onSecondaryTapAt: openMediaVisibilityMenu,
               tooltip: label,
               padding: const EdgeInsets.symmetric(horizontal: 7),
               child: ConstrainedBox(
@@ -2124,4 +2206,41 @@ class BarPrivacyPill extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Shows the native macOS 3-choice menu bar visibility popover (`Always Show in
+/// Menu Bar`, `Show When Active`, `Don't Show in Menu Bar`) for dynamic
+/// built-in status icons (Sound, Keyboard layout, Now Playing).
+void _showStatusVisibilityMenu({
+  required WidgetRef ref,
+  required String panelId,
+  required Offset at,
+  required bool vertical,
+  required BarStatusVisibility current,
+  required ValueChanged<BarStatusVisibility> onSelect,
+}) {
+  showBarMenu(
+    ref: ref,
+    panelId: panelId,
+    at: at,
+    vertical: vertical,
+    minWidth: 168,
+    entries: (ctx) => <BarMenuEntry>[
+      BarMenuItem(
+        label: ctx.tr('Always Show in Menu Bar'),
+        checked: current == BarStatusVisibility.always,
+        onSelected: () => onSelect(BarStatusVisibility.always),
+      ),
+      BarMenuItem(
+        label: ctx.tr('Show When Active'),
+        checked: current == BarStatusVisibility.whenActive,
+        onSelected: () => onSelect(BarStatusVisibility.whenActive),
+      ),
+      BarMenuItem(
+        label: ctx.tr("Don't Show in Menu Bar"),
+        checked: current == BarStatusVisibility.never,
+        onSelected: () => onSelect(BarStatusVisibility.never),
+      ),
+    ],
+  );
 }
