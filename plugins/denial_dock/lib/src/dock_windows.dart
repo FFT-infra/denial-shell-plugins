@@ -6,6 +6,62 @@ typedef DockWindowActivationPlan = ({
   int switchWorkspaceId,
 });
 
+/// Structural snapshot mapping each open window ID to its monitor and workspace.
+///
+/// Used by Riverpod `.select(...)` so 1px window drags or resizes (which only
+/// mutate window geometry) compare equal and avoid full-Dock rebuilds.
+class DockWindowPlacementSnapshot {
+  const DockWindowPlacementSnapshot({
+    required this.monitorById,
+    required this.workspaceById,
+  });
+
+  factory DockWindowPlacementSnapshot.fromEntries(
+    Iterable<({int id, int monitorId, int workspaceId})> entries,
+  ) {
+    final monitors = <int, int>{};
+    final workspaces = <int, int>{};
+    for (final entry in entries) {
+      monitors[entry.id] = entry.monitorId;
+      workspaces[entry.id] = entry.workspaceId;
+    }
+    return DockWindowPlacementSnapshot(
+      monitorById: monitors,
+      workspaceById: workspaces,
+    );
+  }
+
+  final Map<int, int> monitorById;
+  final Map<int, int> workspaceById;
+
+  static bool _mapsEqual(Map<int, int> a, Map<int, int> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (final entry in a.entries) {
+      if (b[entry.key] != entry.value) return false;
+    }
+    return true;
+  }
+
+  static int _mapHash(Map<int, int> map) {
+    var acc = map.length * 0x9e3779b1;
+    for (final entry in map.entries) {
+      acc ^= Object.hash(entry.key, entry.value);
+    }
+    return acc;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DockWindowPlacementSnapshot &&
+          _mapsEqual(monitorById, other.monitorById) &&
+          _mapsEqual(workspaceById, other.workspaceById));
+
+  @override
+  int get hashCode => Object.hash(_mapHash(monitorById), _mapHash(workspaceById));
+}
+
 /// Rules about which windows and sounds belong to a dock icon, free of
 /// Flutter so they run as plain Dart tests.
 abstract final class DockWindows {

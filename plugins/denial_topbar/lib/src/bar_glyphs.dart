@@ -55,7 +55,8 @@ class _ControlCentrePainter extends CustomPainter {
     );
     canvas.drawCircle(const Offset(4.5, 4.3), 1.95, fill);
 
-    // Bottom: solid pill with the knob cut out on the right.
+    // Bottom: solid pill with the knob carved out analytically so Impeller
+    // skips an offscreen saveLayer pass on every draw.
     final lower = RRect.fromLTRBR(
       0.9,
       10.3,
@@ -63,14 +64,11 @@ class _ControlCentrePainter extends CustomPainter {
       17.1,
       const Radius.circular(3.4),
     );
-    canvas.saveLayer(const Rect.fromLTWH(0, 0, 18, 18), Paint());
-    canvas.drawRRect(lower, fill);
-    canvas.drawCircle(
-      const Offset(13.5, 13.7),
-      2.3,
-      Paint()..blendMode = BlendMode.clear,
-    );
-    canvas.restore();
+    final pillPath = Path()..addRRect(lower);
+    final knobCutout = Path()
+      ..addOval(Rect.fromCircle(center: const Offset(13.5, 13.7), radius: 2.3));
+    final carved = Path.combine(PathOperation.difference, pillPath, knobCutout);
+    canvas.drawPath(carved, fill);
   }
 
   @override

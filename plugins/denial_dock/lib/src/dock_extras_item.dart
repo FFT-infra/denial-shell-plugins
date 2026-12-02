@@ -25,6 +25,7 @@ import 'dock_stack_files.dart'
 import 'dock_stack_thumbs.dart';
 import 'dock_stack_view.dart';
 import 'dock_stack_watch.dart';
+import 'dock_trash_watch.dart';
 
 typedef DockAccessoryMenuBuilder = List<Widget> Function(
   BuildContext context,
@@ -497,31 +498,47 @@ class DockTrashItem extends StatefulWidget {
 }
 
 class _DockTrashItemState extends State<DockTrashItem> {
+  DockTrashWatcher? _trashWatcher;
   List<String>? _roots;
   int _count = 0;
   bool _emptyRequested = false;
-  Timer? _poll;
+  bool _disposed = false;
   Timer? _disarmTimer;
 
   @override
   void initState() {
     super.initState();
-    _refresh();
-    _poll = Timer.periodic(const Duration(seconds: 5), (_) => _refresh());
+    _trashWatcher = DockTrashWatcher(
+      resolveRoots: () => _trashRootsAsync(refresh: true),
+      mountWatchDirs: defaultTrashMountWatchDirs(Platform.environment),
+      onChange: () {
+        if (!_disposed && mounted) unawaited(_refresh());
+      },
+    );
+    unawaited(_initWatching());
+  }
+
+  Future<void> _initWatching() async {
+    await _trashWatcher?.start();
+    if (!_disposed && mounted) await _refresh();
   }
 
   @override
   void dispose() {
-    _poll?.cancel();
+    _disposed = true;
     _disarmTimer?.cancel();
+    unawaited(_trashWatcher?.dispose());
+    _trashWatcher = null;
     super.dispose();
   }
 
   bool _refreshing = false;
 
-  Future<List<String>> _trashRootsAsync() async {
-    final cached = _roots;
-    if (cached != null) return cached;
+  Future<List<String>> _trashRootsAsync({bool refresh = false}) async {
+    if (!refresh) {
+      final cached = _roots;
+      if (cached != null) return cached;
+    }
     final env = Platform.environment;
     final uid = await DockExtras.readUidAsync() ?? 1000;
     final mounts = await DockExtras.readMountPointsAsync();
@@ -550,6 +567,7 @@ class _DockTrashItemState extends State<DockTrashItem> {
   String get _label => widget.zh ? '回收站' : 'Trash';
 
   Future<void> _open() async {
+    unawaited(_trashWatcher?.rescan());
     final opened = await DockExtras.openTrash();
     if (!opened) {
       final roots = await _trashRootsAsync();
@@ -582,6 +600,7 @@ class _DockTrashItemState extends State<DockTrashItem> {
     _disarmEmpty();
     close();
     await DockExtras.emptyTrash(await _trashRootsAsync());
+    await _trashWatcher?.rescan();
     await _refresh();
   }
 
