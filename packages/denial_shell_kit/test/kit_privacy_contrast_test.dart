@@ -7,6 +7,21 @@ void _expect(bool condition, String message) {
 }
 
 void main() {
+  // 1b. Canonical pactl JSON mic user parser filters meters & plumbing daemons.
+  final micJsonUsers = KitDeviceUsage.parsePactlSourceOutputsJson(
+    '[{"properties":{"application.name":"Firefox"}},'
+    '{"properties":{"application.name":"pipewire"}},'
+    '{"properties":{"application.name":"Volume Control",'
+    '"application.id":"org.PulseAudio.pavucontrol"}},'
+    '{"properties":{"media.name":"Peak detect","application.name":"OBS"}},'
+    '{"properties":{"stream.monitor":"true","application.name":"Monitor"}},'
+    '{"properties":{"application.process.binary":"arecord"}}]',
+  );
+  _expect(
+    micJsonUsers.join(',') == 'Firefox,arecord',
+    'pactl JSON mic parser filters plumbing daemons, peak meters & monitors',
+  );
+
   // 1. PipeWire dump parsing (running camera, mic, desktop audio, ignores idle).
   const pwSample = '''
 [
