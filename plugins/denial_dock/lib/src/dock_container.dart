@@ -301,6 +301,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
   double _floatTarget = 1;
 
   bool _insideCapsule = false;
+  bool _bottomHover = false;
   bool _edgeHover = false;
 
   /// Counted, because two icons hold an overlay during a hand-over.
@@ -476,8 +477,10 @@ class _DockContainerState extends ConsumerState<DockContainer>
       ? _workArea
       : _workArea.shift(-_output.topLeft);
 
+  bool get _pointerOverDock => _insideCapsule || _bottomHover;
+
   bool get _held =>
-      _insideCapsule ||
+      _pointerOverDock ||
       _edgeHover ||
       _overlayHold ||
       _settingsOpen ||
@@ -1045,7 +1048,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
       // A cursor parked on the screen edge pulls the dock out only after a
       // short pause (reference: smartHideHoverShowDelay), so brushing past the
       // edge does not flash the capsule.
-      if (_conflict && _edgeHover && !_insideCapsule && _revealTarget < 0.5) {
+      if (_conflict && _edgeHover && !_pointerOverDock && _revealTarget < 0.5) {
         _revealTimer ??= Timer(
           Duration(milliseconds: _settings.revealDelayMs),
           () {
@@ -1071,13 +1074,22 @@ class _DockContainerState extends ConsumerState<DockContainer>
     });
   }
 
-  void _onHover(PointerHoverEvent event) {
+  void _onHover(PointerEvent event) {
+    _insideCapsule = true;
+    _revealTarget = 1;
+    _updateHover(event);
+  }
+
+  void _onBottomHover(PointerEvent event) {
+    _bottomHover = true;
+    _updateHover(event);
+  }
+
+  void _updateHover(PointerEvent event) {
     final local = _vertical ? event.localPosition.dy : event.localPosition.dx;
     _pointerTarget = _capsuleStart + local;
     // A part is not an icon: over one the row stays at rest.
-    _hoverTarget = _overPart(_pointerTarget) ? 0 : 1;
-    _insideCapsule = true;
-    _revealTarget = 1;
+    _hoverTarget = _pointerOverDock && !_overPart(_pointerTarget) ? 1 : 0;
     _ensureTicker();
     _syncLabel();
     _evaluateHide();
@@ -1176,7 +1188,17 @@ class _DockContainerState extends ConsumerState<DockContainer>
     _insideCapsule = false;
     // Hold the magnification wave under an open context menu / preview panel,
     // matching macOS Dock right-click behavior.
-    if (!_overlayHold && !_menuOpen) {
+    if (!_pointerOverDock && !_overlayHold && !_menuOpen) {
+      _hoverTarget = 0;
+      _ensureTicker();
+    }
+    _syncLabel();
+    _evaluateHide();
+  }
+
+  void _onBottomExit(PointerExitEvent event) {
+    _bottomHover = false;
+    if (!_pointerOverDock && !_overlayHold && !_menuOpen) {
       _hoverTarget = 0;
       _ensureTicker();
     }
@@ -1185,9 +1207,6 @@ class _DockContainerState extends ConsumerState<DockContainer>
   }
 
   void _onEdgeEnter(PointerEnterEvent event) {
-    if (_reveal > 0.5 && _look.shape != DockShape.bar) {
-      _insideCapsule = true;
-    }
     if (_edgeHover) return;
     _edgeHover = true;
     _evaluateHide();
@@ -1196,7 +1215,6 @@ class _DockContainerState extends ConsumerState<DockContainer>
   void _onEdgeExit(PointerExitEvent event) {
     _revealTimer?.cancel();
     _revealTimer = null;
-    if (_reveal > 0.5) _insideCapsule = false;
     if (!_edgeHover) return;
     _edgeHover = false;
     _evaluateHide();
@@ -1252,7 +1270,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
       _ensureTicker();
       return;
     }
-    if (!_insideCapsule && !_touchScrubbing) {
+    if (!_pointerOverDock && !_touchScrubbing) {
       _hoverTarget = 0;
       _ensureTicker();
     }
@@ -1621,7 +1639,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
     _dragTo = -1;
     _dragDx = 0;
     _dragDy = 0;
-    _hoverTarget = _insideCapsule ? 1 : 0;
+    _hoverTarget = _pointerOverDock ? 1 : 0;
     setState(() {});
     _ensureTicker();
     _evaluateHide();
@@ -2682,6 +2700,28 @@ class _DockContainerState extends ConsumerState<DockContainer>
                         child: _capsuleSurface(context, theme),
                       ),
                     ),
+                  if (_position == DockPosition.bottom &&
+                      _look.shape != DockShape.bar)
+                    _placeInSurface(
+                      main: _capsuleStart,
+                      cross: 0,
+                      mainExtent: frame.extent,
+                      crossExtent: _revealTarget > 0.5
+                          ? _edgeInset + _capsuleHeight
+                          : 0,
+                      child: ShellInputRegion(
+                        debugLabel: 'Dock bottom hover',
+                        active: _revealTarget > 0.5,
+                        child: MouseRegion(
+                          opaque: false,
+                          hitTestBehavior: HitTestBehavior.translucent,
+                          onEnter: _onBottomHover,
+                          onHover: _onBottomHover,
+                          onExit: _onBottomExit,
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                    ),
                   _placeInSurface(
                     main: _capsuleStart,
                     cross: _capsuleCross,
@@ -2691,6 +2731,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
                       debugLabel: 'Dock capsule',
                       active: _reveal > 0.5,
                       child: MouseRegion(
+                        onEnter: _onHover,
                         onHover: _onHover,
                         onExit: _onExit,
                         child: FocusScope(
