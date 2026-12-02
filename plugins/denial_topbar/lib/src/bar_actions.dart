@@ -549,19 +549,29 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     placement: BarPanelAnchor.centred,
   );
 
-  void _openTraySearch(BarSettings settings) => _openPanel(
-    'tray-search',
-    _trayKey,
-    (_, close) => TraySearchPanel(
-      services: _services,
-      settings: settings,
-      onClose: close,
-      onActivateStatus: (k) => _activateCollapsedStatus(k, settings),
-      onOpenSettings: () => _openBarSettings(pageId: 'bar.items'),
-    ),
-    width: 340,
-    placement: BarPanelAnchor.sceneCenter,
-  );
+  void _openTraySearch(BarSettings settings) {
+    final motion = traySearchMotion(reduced: KitMotion.reduced(context));
+    _openPanel(
+      'tray-search',
+      _trayKey,
+      (_, close) => TraySearchPanel(
+        services: _services,
+        settings: settings,
+        onClose: close,
+        onActivateStatus: (k) => _activateCollapsedStatus(k, settings),
+        onOpenSettings: () => _openBarSettings(pageId: 'bar.items'),
+      ),
+      width: 340,
+      placement: BarPanelAnchor.sceneCenter,
+      fadeOnly: motion.fadeOnly,
+      beadOverride: motion.beadX != null && motion.beadY != null
+          ? Size(motion.beadX!, motion.beadY!)
+          : null,
+      openDuration: Duration(milliseconds: motion.openMs),
+      closeDuration: Duration(milliseconds: motion.closeMs),
+      settleDrop: motion.settleDrop,
+    );
+  }
 
   void _openClipboard([GlobalKey? anchor]) => _openPanel(
     'clipboard',
@@ -671,6 +681,8 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         final density = KitStyle.of(context).density.clamp(0.75, 1.35);
         final tileSize = 34.0 * density.clamp(0.85, 1.2);
         final cols = count.clamp(1, 4);
+        final alwaysWidthBoost =
+            (part.alwaysHidden.isNotEmpty ? 46.0 : 0.0) * density;
         final width = drawer
             ? (340.0 * density).clamp(280.0, 460.0)
             : capsule
@@ -682,7 +694,8 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                         186.0,
                         count * 30.0 * density +
                             math.max(0, count - 1) * 4.0 * density +
-                            106.0 * density,
+                            106.0 * density +
+                            alwaysWidthBoost,
                       ),
                     ))
             : count == 0
@@ -729,6 +742,10 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             }
           }
         }
+        final motion = trayPanelMotionFor(
+          fold,
+          reduced: KitMotion.reduced(context),
+        );
         _openPanel(
           'tray',
           _trayKey,
@@ -744,6 +761,13 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           radius: capsule ? 22 : null,
           placement: BarPanelAnchor.centred,
           alignOffset: shelfOffset,
+          fadeOnly: motion.fadeOnly,
+          beadOverride: motion.beadX != null && motion.beadY != null
+              ? Size(motion.beadX!, motion.beadY!)
+              : null,
+          openDuration: Duration(milliseconds: motion.openMs),
+          closeDuration: Duration(milliseconds: motion.closeMs),
+          settleDrop: motion.settleDrop,
         );
       },
       onWifi: () => _openWifi(_wifiKey),

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:denial_topbar/src/bar_settings.dart';
+import 'package:denial_topbar/src/tray_motion_spec.dart';
 
 void _expect(bool condition, String message) {
   if (!condition) throw StateError(message);
@@ -316,6 +317,48 @@ void main() {
   _expect(
     _eq(sortedOrder, <String>['pinned', 'alpha', 'mu', 'zeta', 'tail']),
     'sortTraySectionAlphabetically sorts section items in-place',
+  );
+
+  // Per-mode tray panel motion specs give popup modes non-instant spring blooms
+  // and collapse cleanly under reduced motion.
+  for (final fold in const <BarTrayFold>[
+    BarTrayFold.floatingBar,
+    BarTrayFold.popover,
+    BarTrayFold.labeledDrawer,
+  ]) {
+    final spec = trayPanelMotionFor(fold);
+    _expect(
+      !spec.fadeOnly &&
+          spec.beadX != null &&
+          spec.beadY != null &&
+          spec.beadX! > 0.7 &&
+          spec.beadY! > 0.7 &&
+          spec.openMs >= 180 &&
+          spec.closeMs >= 140 &&
+          spec.settleDrop > 0,
+      'trayPanelMotionFor(${fold.name}) defines responsive entrance motion',
+    );
+    final reduced = trayPanelMotionFor(fold, reduced: true);
+    _expect(
+      reduced.fadeOnly &&
+          reduced.beadX == null &&
+          reduced.beadY == null &&
+          reduced.openMs == 0 &&
+          reduced.settleDrop == 0.0,
+      'trayPanelMotionFor(${fold.name}, reduced: true) disables bloom & slide',
+    );
+  }
+  final searchSpec = traySearchMotion();
+  final searchReduced = traySearchMotion(reduced: true);
+  _expect(
+    !searchSpec.fadeOnly &&
+        searchSpec.openMs > 0 &&
+        searchSpec.closeMs > 0 &&
+        searchSpec.settleDrop > 0 &&
+        searchReduced.fadeOnly &&
+        searchReduced.openMs == 0 &&
+        searchReduced.settleDrop == 0.0,
+    'traySearchMotion respects normal and reduced motion',
   );
 
   stdout.writeln('All tray collapse tests passed.');
