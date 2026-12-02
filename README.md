@@ -36,6 +36,21 @@ denial-plugins remove denial_top_bar
 
 Use `denial-plugins undo` at any time to revert to your previous plugin selection.
 
+## Local IPC Control
+
+`denial_topbar` exposes a zero-polling Unix domain socket at `$XDG_RUNTIME_DIR/denial-shell.sock` (and a drop-in command file at `~/.config/denial/plugins/denial_shell.ipc`) so keybindings and scripts can drive any registered shell action:
+
+```sh
+# Query status or list all registered actions
+printf 'status\n' | socat - UNIX-CONNECT:"$XDG_RUNTIME_DIR/denial-shell.sock"
+printf 'list-actions\n' | socat - UNIX-CONNECT:"$XDG_RUNTIME_DIR/denial-shell.sock"
+
+# Trigger actions, presets, panels, or Live Desktop Edit Mode
+printf 'action panel.control_center\n' | socat - UNIX-CONNECT:"$XDG_RUNTIME_DIR/denial-shell.sock"
+printf 'preset mac\n' > ~/.config/denial/plugins/denial_shell.ipc
+printf 'editmode toggle\n' > ~/.config/denial/plugins/denial_shell.ipc
+```
+
 ## Documentation
 
 - Top Bar: [English](plugins/denial_topbar/README.md) · [中文](plugins/denial_topbar/README.zh-CN.md)
