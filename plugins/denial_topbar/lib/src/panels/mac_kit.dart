@@ -388,6 +388,8 @@ class MacRow extends StatelessWidget {
     return Pressable(
       onTap: onTap,
       scale: arch == KitShellArchetype.omarchy ? 1.0 : 0.985,
+      shape: rowRadius,
+      ringInside: true,
       child: const SizedBox.shrink(),
       builder: (context, hovered, pressed) => AnimatedContainer(
         duration: KitMotion.duration(context, KitMotion.wash),
@@ -600,7 +602,10 @@ class _RevealState extends State<Reveal> {
       child: ExcludeFocus(
         excluding: !widget.open,
         child: widget.clipSides
-            ? ClipRect(child: align)
+            ? ClipRect(
+                clipBehavior: _settledOpen ? Clip.none : Clip.hardEdge,
+                child: align,
+              )
             : ClipRect(
                 clipper: const _RevealBandClip(),
                 clipBehavior: _settledOpen ? Clip.none : Clip.hardEdge,

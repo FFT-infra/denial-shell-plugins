@@ -108,6 +108,26 @@ void main() {
     );
   }
 
+  final macKit = File('lib/src/panels/mac_kit.dart').readAsStringSync();
+  _expect(
+    macKit.contains('shape: rowRadius') && macKit.contains('ringInside: true'),
+    'MacRow must pass shape: rowRadius and ringInside: true to Pressable so focus rings never clip in Reveal/_Scroll',
+  );
+  _expect(
+    macKit.contains('clipBehavior: _settledOpen ? Clip.none : Clip.hardEdge'),
+    'Reveal must stop clipping once settled open so focus rings are not chopped off',
+  );
+
+  final ccTiles = File('lib/src/panels/cc_tiles.dart').readAsStringSync();
+  _expect(
+    !ccTiles.contains('BorderRadius.horizontal('),
+    '_Capsule must not split keyboard focus into a clipped half-pill Pressable inside _Tile',
+  );
+  _expect(
+    ccTiles.contains('focusable: false'),
+    'Nested pointer-only Pressable sub-targets inside _Capsule and _SliderTile must set focusable: false',
+  );
+
   final pubspec = File('pubspec.yaml').readAsStringSync();
   _expect(
     RegExp(r'^version:\s*0\.0\.0\s*$', multiLine: true).hasMatch(pubspec),

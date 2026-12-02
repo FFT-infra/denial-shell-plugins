@@ -66,6 +66,8 @@ class Pressable extends StatefulWidget {
     this.onHighlight,
     this.disabled = false,
     this.darken = false,
+    this.focusable = true,
+    this.ringInside = false,
     this.onSecondaryTap,
     super.key,
   });
@@ -108,6 +110,14 @@ class Pressable extends StatefulWidget {
   /// Lays a darker shade instead of ink wash over the child, for accent-filled
   /// controls that already have high brightness.
   final bool darken;
+
+  /// Whether this control participates in keyboard focus traversal. Set false
+  /// for pointer-only sub-targets nested inside an outer focusable control.
+  final bool focusable;
+
+  /// Draws the keyboard focus ring inside the control bounds instead of
+  /// outside, preventing clipping inside scroll views or reveal containers.
+  final bool ringInside;
 
   final VoidCallback? onSecondaryTap;
 
@@ -227,7 +237,7 @@ class _PressableState extends State<Pressable> {
               ? theme.kitAccent
               : theme.colors.textPrimary.withValues(alpha: line),
           width: _ring ? KitFeedback.ringWidth : 1,
-          strokeAlign: _ring
+          strokeAlign: _ring && !widget.ringInside
               ? BorderSide.strokeAlignOutside
               : BorderSide.strokeAlignInside,
         ),
@@ -237,42 +247,45 @@ class _PressableState extends State<Pressable> {
     final shown = widget.disabled
         ? Opacity(opacity: KitFeedback.disabledOpacity, child: body)
         : body;
-    return FocusableActionDetector(
-      enabled: enabled,
-      mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-      shortcuts: kitActivateKeys,
-      actions: <Type, Action<Intent>>{
-        ActivateIntent: CallbackAction<ActivateIntent>(
-          onInvoke: (_) {
-            if (enabled) widget.onTap?.call();
-            return null;
-          },
-        ),
-      },
-      onShowHoverHighlight: (value) => _set(hovered: value),
-      onFocusChange: (value) {
-        if (value != _focused) setState(() => _focused = value);
-      },
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: enabled ? (_) => _press() : null,
-        onTapUp: (_) => _lift(),
-        onTapCancel: () {
-          _release?.cancel();
-          _set(pressed: false);
+    return ExcludeFocus(
+      excluding: !widget.focusable,
+      child: FocusableActionDetector(
+        enabled: enabled,
+        mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+        shortcuts: kitActivateKeys,
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              if (enabled) widget.onTap?.call();
+              return null;
+            },
+          ),
         },
-        onTap: enabled ? widget.onTap : null,
-        onLongPress: enabled ? widget.onLongPress : null,
-        onSecondaryTap: enabled ? widget.onSecondaryTap : null,
-        child: widget.scale == 1
-            ? shown
-            : Sprung(
-                target: _pressed && enabled ? widget.scale : 1,
-                tuning: widget.tuning ?? style.pressTuning,
-                builder: (context, value, child) =>
-                    Transform.scale(scale: value, child: child),
-                child: shown,
-              ),
+        onShowHoverHighlight: (value) => _set(hovered: value),
+        onFocusChange: (value) {
+          if (value != _focused) setState(() => _focused = value);
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: enabled ? (_) => _press() : null,
+          onTapUp: (_) => _lift(),
+          onTapCancel: () {
+            _release?.cancel();
+            _set(pressed: false);
+          },
+          onTap: enabled ? widget.onTap : null,
+          onLongPress: enabled ? widget.onLongPress : null,
+          onSecondaryTap: enabled ? widget.onSecondaryTap : null,
+          child: widget.scale == 1
+              ? shown
+              : Sprung(
+                  target: _pressed && enabled ? widget.scale : 1,
+                  tuning: widget.tuning ?? style.pressTuning,
+                  builder: (context, value, child) =>
+                      Transform.scale(scale: value, child: child),
+                  child: shown,
+                ),
+        ),
       ),
     );
   }

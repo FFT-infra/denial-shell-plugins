@@ -687,10 +687,36 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
 
   void _debug() {
     final words = debugWords();
-    if (words.length < 2 || words.first != 'ccpage') return;
-    final editing = words[1] == 'edit';
-    _go(editing || words[1] == 'home' ? '' : words[1]);
-    setState(() => _editing = editing);
+    if (words.length < 2) return;
+    if (words.first == 'ccpage') {
+      final editing = words[1] == 'edit';
+      _go(editing || words[1] == 'home' ? '' : words[1]);
+      setState(() => _editing = editing);
+      return;
+    }
+    if (words.first == 'cckey') {
+      keyboardInput.value = true;
+      final focus = FocusManager.instance.primaryFocus ?? _root;
+      switch (words[1]) {
+        case 'tab':
+          focus.nextFocus();
+        case 'shift-tab':
+          focus.previousFocus();
+        case 'right':
+          focus.focusInDirection(TraversalDirection.right);
+        case 'left':
+          focus.focusInDirection(TraversalDirection.left);
+        case 'up':
+          focus.focusInDirection(TraversalDirection.up);
+        case 'down':
+          focus.focusInDirection(TraversalDirection.down);
+        case 'enter':
+          final ctx = FocusManager.instance.primaryFocus?.context;
+          if (ctx != null) Actions.maybeInvoke(ctx, const ActivateIntent());
+        case 'esc':
+          _back();
+      }
+    }
   }
 
   /// Escape and a press outside come here before they close the panel: a
@@ -1519,6 +1545,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
                     : (headphones ? BarIcons.headphones : BarIcons.speaker1Fill),
                 trailingWidget: Pressable(
                   onTap: () => _go('sound'),
+                  focusable: false,
                   scale: Pressable.small,
                   wash: true,
                   darken: true,

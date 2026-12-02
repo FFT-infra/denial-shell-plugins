@@ -191,10 +191,12 @@ class _InputTouchpadPage extends ConsumerWidget {
           else ...<Widget>[
             MacRow(
               title: context.tr('Tap to Click'),
-              trailing: MacSwitch(
-                value: caps.tapToClickEnabled,
-                busy: state.busy,
-                onChanged: controller.setTapToClick,
+              trailing: ExcludeFocus(
+                child: MacSwitch(
+                  value: caps.tapToClickEnabled,
+                  busy: state.busy,
+                  onChanged: controller.setTapToClick,
+                ),
               ),
               onTap: state.busy
                   ? null
@@ -202,10 +204,12 @@ class _InputTouchpadPage extends ConsumerWidget {
             ),
             MacRow(
               title: context.tr('Natural Scrolling'),
-              trailing: MacSwitch(
-                value: caps.naturalScrollEnabled,
-                busy: state.busy,
-                onChanged: controller.setNaturalScroll,
+              trailing: ExcludeFocus(
+                child: MacSwitch(
+                  value: caps.naturalScrollEnabled,
+                  busy: state.busy,
+                  onChanged: controller.setNaturalScroll,
+                ),
               ),
               onTap: state.busy
                   ? null
