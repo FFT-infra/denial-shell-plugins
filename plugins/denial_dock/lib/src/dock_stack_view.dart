@@ -163,6 +163,9 @@ class DockStackViewState extends State<DockStackView>
   final List<({String path, String label, List<DockStackEntry> entries})>
       _drillStack =
       <({String path, String label, List<DockStackEntry> entries})>[];
+  final Map<String, List<DockStackEntry>> _subfolderCache =
+      <String, List<DockStackEntry>>{};
+  int _drillGen = 0;
 
   List<DockStackEntry> get _activeEntries =>
       _drillStack.isEmpty ? widget.entries : _drillStack.last.entries;
@@ -171,31 +174,65 @@ class DockStackViewState extends State<DockStackView>
       _drillStack.isEmpty ? widget.title : _drillStack.last.label;
 
   void _drillInto(DockStackEntry folder) {
-    final entries = DockStackFiles.list(
-      folder.path,
-      sort: widget.sort,
-      includeHidden: widget.showHiddenFiles,
-    );
-    final files = <String>[
-      for (final e in entries)
-        if (!e.isDirectory) e.path,
-    ];
-    if (files.isNotEmpty) {
-      unawaited(DockStackThumbs.request(files));
-      unawaited(DockMimeIcons.request(files));
+    final cached = _subfolderCache[folder.path];
+    final initial = cached ?? const <DockStackEntry>[];
+    if (initial.isNotEmpty) {
+      final files = <String>[
+        for (final e in initial.take(24))
+          if (!e.isDirectory) e.path,
+      ];
+      if (files.isNotEmpty) {
+        unawaited(DockStackThumbs.request(files));
+        unawaited(DockMimeIcons.request(files));
+      }
     }
+    final gen = ++_drillGen;
     _query.clear();
     setState(() {
-      _drillStack.add((path: folder.path, label: folder.name, entries: entries));
+      _drillStack.add((path: folder.path, label: folder.name, entries: initial));
       _layout = null;
       _scroll = 0;
       _hovered = null;
       _selected = -1;
     });
+    final targetDepth = _drillStack.length - 1;
+    unawaited(
+      DockStackFiles.listAsync(
+        folder.path,
+        sort: widget.sort,
+        includeHidden: widget.showHiddenFiles,
+      ).then((entries) {
+        if (!mounted || gen != _drillGen) return;
+        if (_subfolderCache.length >= 16) {
+          _subfolderCache.remove(_subfolderCache.keys.first);
+        }
+        _subfolderCache[folder.path] = entries;
+        final files = <String>[
+          for (final e in entries.take(24))
+            if (!e.isDirectory) e.path,
+        ];
+        if (files.isNotEmpty) {
+          unawaited(DockStackThumbs.request(files));
+          unawaited(DockMimeIcons.request(files));
+        }
+        if (targetDepth < _drillStack.length &&
+            _drillStack[targetDepth].path == folder.path) {
+          setState(() {
+            _drillStack[targetDepth] = (
+              path: folder.path,
+              label: folder.name,
+              entries: entries,
+            );
+            _layout = null;
+          });
+        }
+      }),
+    );
   }
 
   void _drillBack() {
     if (_drillStack.isEmpty) return;
+    _drillGen++;
     _query.clear();
     setState(() {
       _drillStack.removeLast();
@@ -220,6 +257,7 @@ class DockStackViewState extends State<DockStackView>
   int? _hovered;
   bool _closing = false;
   bool _awaitingThumbs = false;
+  bool _thumbsDirty = false;
 
   /// The search field's text. Typing narrows the stack to the names that
   /// contain it; an empty query shows everything.
@@ -260,7 +298,13 @@ class DockStackViewState extends State<DockStackView>
     if (_closing) {
       widget.onProgress?.call(0.0);
       widget.onDismiss();
+      return;
     }
+    if (_thumbsDirty) {
+      _thumbsDirty = false;
+      setState(() => _layout = null);
+    }
+    _requestVisibleSliceThumbs();
   }
 
   @override
@@ -282,7 +326,7 @@ class DockStackViewState extends State<DockStackView>
 
   void _requestStackThumbs() {
     final paths = <String>[
-      for (final e in widget.entries)
+      for (final e in widget.entries.take(24))
         if (!e.isDirectory) e.path,
     ];
     if (paths.isNotEmpty) {
@@ -291,8 +335,38 @@ class DockStackViewState extends State<DockStackView>
     }
   }
 
+  void _requestVisibleSliceThumbs() {
+    final layout = _layout;
+    if (layout == null || layout.isFan) return;
+    final paths = <String>[];
+    if (layout.isList) {
+      final start = math.max(0, (_scroll / 30.0).floor() - 2);
+      final visibleCount = (layout.height / 30.0).ceil() + 6;
+      for (final row in layout.rows.skip(start).take(visibleCount)) {
+        final entry = row.entry;
+        if (entry != null && !entry.isDirectory) paths.add(entry.path);
+      }
+    } else {
+      final minTop = _scroll - DockStackGrid.cell;
+      final maxTop = _scroll + layout.height + DockStackGrid.cell;
+      for (final cell in layout.grid) {
+        if (cell.top + cell.size < minTop || cell.top > maxTop) continue;
+        final entry = layout.rows[cell.index].entry;
+        if (entry != null && !entry.isDirectory) paths.add(entry.path);
+      }
+    }
+    if (paths.isNotEmpty) {
+      unawaited(DockStackThumbs.request(paths));
+      unawaited(DockMimeIcons.request(paths));
+    }
+  }
+
   void _onThumbsReady() {
     if (!mounted || _closing) return;
+    if (_springs.moving) {
+      _thumbsDirty = true;
+      return;
+    }
     setState(() => _layout = null);
   }
 
@@ -338,10 +412,12 @@ class DockStackViewState extends State<DockStackView>
       DockStackThumbs.warm().then(
         (_) {
           if (!mounted || _closing) return;
-          setState(() {
-            _layout = null;
-            _awaitingThumbs = false;
-          });
+          _awaitingThumbs = false;
+          if (_springs.moving) {
+            _thumbsDirty = true;
+            return;
+          }
+          setState(() => _layout = null);
         },
         onError: (_) {
           if (!mounted) return;
@@ -349,6 +425,13 @@ class DockStackViewState extends State<DockStackView>
         },
       );
     }
+    final Widget? hoistedPanelContent = layout.isFan
+        ? null
+        : RepaintBoundary(
+            child: layout.isList
+                ? _buildListContent(context, layout)
+                : _buildGridContent(context, layout),
+          );
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): _escape,
@@ -415,10 +498,13 @@ class DockStackViewState extends State<DockStackView>
             },
             child: AnimatedBuilder(
               animation: _springs,
-              builder: (context, _) {
+              child: hoistedPanelContent,
+              builder: (context, panelChild) {
                 // Measured once per frame rather than per row: the rows all
                 // fold into the same icon.
-                final icon = widget.anchorNow?.call() ?? widget.anchor;
+                final icon = layout.isFan
+                    ? (widget.anchorNow?.call() ?? widget.anchor)
+                    : widget.anchor;
                 return Stack(
                   clipBehavior: Clip.none,
                   children: [
@@ -490,9 +576,9 @@ class DockStackViewState extends State<DockStackView>
                       for (var i = layout.rows.length - 1; i >= 0; i--)
                         _buildFanRow(context, layout, i, icon),
                     ] else if (layout.isList)
-                      _buildList(context, layout)
+                      _buildList(context, layout, panelChild!)
                     else
-                      _buildGrid(context, layout),
+                      _buildGrid(context, layout, panelChild!),
                     if (_searchable &&
                         (_searchVisible ||
                             _query.text.isNotEmpty ||
@@ -690,6 +776,7 @@ class DockStackViewState extends State<DockStackView>
     final next = (_scroll + event.scrollDelta.dy).clamp(0.0, max);
     if (next == _scroll) return;
     setState(() => _scroll = next);
+    _requestVisibleSliceThumbs();
   }
 
   /// Up and Down. In a fan that rises from the dock the first row is the
@@ -1043,11 +1130,30 @@ class DockStackViewState extends State<DockStackView>
     );
   }
 
+  static TextStyle _gridCaptionStyle(ShellThemeData theme) =>
+      theme.text.systemBarCaption.inLook.copyWith(
+        color: theme.colors.textPrimary,
+        fontSize: 11.2,
+        fontWeight: FontWeight.w500,
+        height: 1.15,
+      );
+
   _StackLayout _gridLayout(ShellThemeData theme, List<DockStackEntry> entries) {
     final header = _drillStack.isNotEmpty ? 32.0 : 0.0;
+    final captionStyle = _gridCaptionStyle(theme);
     final rows = <_StackRow>[
-      for (final entry in entries) _StackRow.entry(entry),
-      if (entries.isNotEmpty) _StackRow.open(_openLabel),
+      for (final entry in entries)
+        _StackRow.entry(entry).withFitted(
+          fittedLabel:
+              _StackRowTile.fitLabelAndWidth(entry.name, captionStyle, 84).text,
+          pillWidth: 84,
+        ),
+      if (entries.isNotEmpty)
+        _StackRow.open(_openLabel).withFitted(
+          fittedLabel:
+              _StackRowTile.fitLabelAndWidth(_openLabel, captionStyle, 84).text,
+          pillWidth: 84,
+        ),
     ];
     final grid = DockStackGrid.layout(
       count: math.max(1, rows.length),
@@ -1461,13 +1567,66 @@ class DockStackViewState extends State<DockStackView>
     );
   }
 
-  /// The list panel: one row per name with real miniature previews and a
-  /// seamless callout tail pointing to the Dock stack icon.
-  Widget _buildList(BuildContext context, _StackLayout layout) {
+  /// The list panel's static inner body, built once outside the open/close
+  /// spring so animation frames only transform and composite the panel.
+  Widget _buildListContent(BuildContext context, _StackLayout layout) {
     final theme = context.shellTheme;
-    final progress = _panelProgress;
     final max = math.max(0.0, layout.contentHeight - layout.height);
     final scroll = _scroll.clamp(0.0, max);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_activeTitle case final title?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.text.systemBarCaption.inLook.copyWith(
+                color: theme.colors.textTertiary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        Expanded(
+          child: SingleChildScrollView(
+            controller: _gridController(scroll),
+            physics: layout.scrolls
+                ? const ClampingScrollPhysics()
+                : const NeverScrollableScrollPhysics(),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final row in layout.rows) _buildListRow(context, row),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const DockMenuSeparator(),
+        DockMenuRow(
+          icon: Icons.open_in_new_rounded,
+          label: _openLabel,
+          onTap: _openActiveFolder,
+        ),
+        const SizedBox(height: 2),
+      ],
+    );
+  }
+
+  /// The list panel: one row per name with real miniature previews and a
+  /// seamless callout tail pointing to the Dock stack icon.
+  Widget _buildList(
+    BuildContext context,
+    _StackLayout layout,
+    Widget content,
+  ) {
+    final theme = context.shellTheme;
+    final progress = _panelProgress;
     final showBottomTail =
         widget.position == DockPosition.bottom && _sideEdge == null;
     final tailHeight = showBottomTail ? 10.0 : 0.0;
@@ -1495,54 +1654,11 @@ class DockStackViewState extends State<DockStackView>
           tailCenterX: tailCenterX,
           opacity: panelAlpha,
           child: ClipRRect(
-              borderRadius: BorderRadius.circular(panelRadius),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (_activeTitle case final title?)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.text.systemBarCaption.inLook.copyWith(
-                          color: theme.colors.textTertiary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      controller: _gridController(scroll),
-                      physics: layout.scrolls
-                          ? const ClampingScrollPhysics()
-                          : const NeverScrollableScrollPhysics(),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final row in layout.rows)
-                              _buildListRow(context, row),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  const DockMenuSeparator(),
-                  DockMenuRow(
-                    icon: Icons.open_in_new_rounded,
-                    label: _openLabel,
-                    onTap: _openActiveFolder,
-                  ),
-                  const SizedBox(height: 2),
-                ],
-              ),
-            ),
+            borderRadius: BorderRadius.circular(panelRadius),
+            child: content,
           ),
         ),
+      ),
     );
   }
 
@@ -1576,62 +1692,137 @@ class DockStackViewState extends State<DockStackView>
   }
 
   /// A folder's contents as menu rows. Nested folders recurse a couple of
-  /// levels, which is as deep as a dock submenu stays usable.
-  Widget _directoryMenu(String path, int depth) {
-    final entries = DockStackFiles.list(
-      path,
-      sort: DockStackSortMode.name,
-      includeHidden: widget.showHiddenFiles,
-    );
-    final shown = entries.take(40).toList();
-    final files = <String>[
-      for (final entry in shown)
-        if (!entry.isDirectory) entry.path,
-    ];
-    if (files.isNotEmpty) {
-      unawaited(DockStackThumbs.request(files));
-      unawaited(DockMimeIcons.request(files));
-    }
+  /// levels asynchronously so hovering never blocks the UI thread.
+  Widget _directoryMenu(String path, int depth) => _AsyncDirectoryMenu(
+    path: path,
+    depth: depth,
+    showHiddenFiles: widget.showHiddenFiles,
+    zh: widget.zh,
+    onOpenEntry: (entry) {
+      widget.onOpenEntry(entry);
+      _dismiss();
+    },
+  );
+
+  /// The grid panel's static inner body, virtualized to visible rows + 1 row
+  /// overscan and built outside the open/close spring.
+  Widget _buildGridContent(BuildContext context, _StackLayout layout) {
+    final theme = context.shellTheme;
+    final width = layout.width;
+    final max = math.max(0.0, layout.contentHeight - layout.height);
+    final scroll = _scroll.clamp(0.0, max);
+    final hasHeader = _drillStack.isNotEmpty;
+    final header = hasHeader ? 32.0 : 0.0;
+    final breadcrumb = _drillStack.isEmpty
+        ? ''
+        : <String>[
+            if (widget.title != null && widget.title!.isNotEmpty) widget.title!,
+            for (final frame in _drillStack) frame.label,
+          ].join(' / ');
+    final minTop = scroll - DockStackGrid.cell;
+    final maxTop = scroll + layout.height + DockStackGrid.cell;
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final entry in shown)
-          if (entry.isDirectory && depth < 2)
-            DockMenuSubmenuRow(
-              icon: Icons.folder_rounded,
-              label: entry.name,
-              submenu: (_) => _directoryMenu(entry.path, depth + 1),
-            )
-          else
-            DockMenuRow(
-              leading: SizedBox.square(
-                dimension: 20,
-                child: Center(
-                  child: _StackIcon(
-                    entry: entry,
-                    thumbnail: DockStackThumbs.preview(entry.path),
-                    size: 19,
-                    preserveAspect: true,
+        if (hasHeader)
+          SizedBox(
+            height: header,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Row(
+                children: [
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _drillBack,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 4,
+                      ),
+                      child: Icon(
+                        Icons.arrow_back_ios_new_rounded,
+                        size: 13,
+                        color: theme.kitAccent,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: Text(
+                        breadcrumb,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.text.systemBarCaption.inLook.copyWith(
+                          color: theme.colors.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 21),
+                ],
+              ),
+            ),
+          ),
+        Expanded(
+          child: layout.rows.isEmpty
+              ? Center(
+                  child: Text(
+                    widget.zh ? '文件夹是空的' : 'Empty folder',
+                    style: theme.text.systemBarCaption.inLook.copyWith(
+                      color: theme.colors.textTertiary,
+                    ),
+                  ),
+                )
+              : SingleChildScrollView(
+                  controller: _gridController(scroll),
+                  physics: layout.scrolls
+                      ? const ClampingScrollPhysics()
+                      : const NeverScrollableScrollPhysics(),
+                  child: SizedBox(
+                    width: width,
+                    height: layout.contentHeight,
+                    child: Stack(
+                      children: [
+                        for (final cell in layout.grid)
+                          if (cell.top + cell.size >= minTop &&
+                              cell.top <= maxTop)
+                            Positioned(
+                              left: cell.left,
+                              top: cell.top,
+                              width: cell.size,
+                              height: cell.size,
+                              child: IgnorePointer(
+                                child: _GridCellTile(
+                                  row: layout.rows[cell.index],
+                                  theme: theme,
+                                  lit:
+                                      _hovered == cell.index ||
+                                      _selected == cell.index,
+                                  lifting: _dragFrom == cell.index,
+                                  dropTarget:
+                                      _dragging &&
+                                      _dragTo == cell.index &&
+                                      _dragFrom != cell.index,
+                                ),
+                              ),
+                            ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              label: entry.name,
-              onTap: () {
-                widget.onOpenEntry(entry);
-                _dismiss();
-              },
-            ),
+        ),
       ],
     );
   }
 
-  Widget _buildGrid(BuildContext context, _StackLayout layout) {
+  Widget _buildGrid(
+    BuildContext context,
+    _StackLayout layout,
+    Widget content,
+  ) {
     final theme = context.shellTheme;
     final width = layout.width;
     final left = layout.origin.dx;
-    final max = math.max(0.0, layout.contentHeight - layout.height);
-    final scroll = _scroll.clamp(0.0, max);
     final progress = _panelProgress;
     // The header sits above layout.origin.dy and the footer sits below
     // layout.origin.dy + layout.height so cell hit testing stays aligned with
@@ -1645,12 +1836,6 @@ class DockStackViewState extends State<DockStackView>
     final tailAlign = (tailCenterX / math.max(1.0, width)).clamp(0.08, 0.92);
     final panelRadius = kitStyle.value.outer(theme, 22);
     final panelAlpha = (progress / 0.42).clamp(0.0, 1.0);
-    final breadcrumb = _drillStack.isEmpty
-        ? ''
-        : <String>[
-            if (widget.title != null && widget.title!.isNotEmpty) widget.title!,
-            for (final frame in _drillStack) frame.label,
-          ].join(' / ');
     return Positioned(
       left: left,
       top: layout.origin.dy - header,
@@ -1668,100 +1853,11 @@ class DockStackViewState extends State<DockStackView>
           tailCenterX: tailCenterX,
           opacity: panelAlpha,
           child: ClipRRect(
-              borderRadius: BorderRadius.circular(panelRadius),
-              child: Column(
-                children: [
-                  if (hasHeader)
-                    SizedBox(
-                      height: header,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Row(
-                          children: [
-                            GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: _drillBack,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 4,
-                                ),
-                                child: Icon(
-                                  Icons.arrow_back_ios_new_rounded,
-                                  size: 13,
-                                  color: theme.kitAccent,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: Center(
-                                child: Text(
-                                  breadcrumb,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.text.systemBarCaption.inLook
-                                      .copyWith(
-                                        color: theme.colors.textPrimary,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 21),
-                          ],
-                        ),
-                      ),
-                    ),
-                  Expanded(
-                    child: layout.rows.isEmpty
-                        ? Center(
-                            child: Text(
-                              widget.zh ? '文件夹是空的' : 'Empty folder',
-                              style: theme.text.systemBarCaption.inLook
-                                  .copyWith(color: theme.colors.textTertiary),
-                            ),
-                          )
-                        : SingleChildScrollView(
-                            controller: _gridController(scroll),
-                            physics: layout.scrolls
-                                ? const ClampingScrollPhysics()
-                                : const NeverScrollableScrollPhysics(),
-                            child: SizedBox(
-                              width: width,
-                              height: layout.contentHeight,
-                              child: Stack(
-                                children: [
-                                  for (final cell in layout.grid)
-                                    Positioned(
-                                      left: cell.left,
-                                      top: cell.top,
-                                      width: cell.size,
-                                      height: cell.size,
-                                      child: IgnorePointer(
-                                        child: _GridCellTile(
-                                          row: layout.rows[cell.index],
-                                          theme: theme,
-                                          lit:
-                                              _hovered == cell.index ||
-                                              _selected == cell.index,
-                                          lifting: _dragFrom == cell.index,
-                                          dropTarget:
-                                              _dragging &&
-                                              _dragTo == cell.index &&
-                                              _dragFrom != cell.index,
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                  ),
-                ],
-              ),
-            ),
+            borderRadius: BorderRadius.circular(panelRadius),
+            child: content,
           ),
         ),
+      ),
     );
   }
 
@@ -2293,9 +2389,6 @@ class _StackRowTile extends StatelessWidget {
     );
   }
 
-  static String _fitLabel(String label, TextStyle style, double maxWidth) =>
-      fitLabelAndWidth(label, style, maxWidth).text;
-
   /// The preview card: natural-aspect thumbnail directly without a heavy box
   /// when an image/video/PDF preview exists, else a clean type icon card.
   Widget _previewCard() {
@@ -2335,7 +2428,7 @@ class _StackRowTile extends StatelessWidget {
               child: Image.file(
                 File(thumbPath),
                 key: ValueKey<String>(
-                  '$thumbPath:${dockThumbsRevision.value}',
+                  '$thumbPath:${DockStackThumbs.revisionFor(thumbPath)}',
                 ),
                 width: w,
                 height: h,
@@ -2468,7 +2561,7 @@ class _GridCellTile extends StatelessWidget {
       fontWeight: FontWeight.w500,
       height: 1.15,
     );
-    final shortLabel = _StackRowTile._fitLabel(row.label, captionStyle, 84);
+    final shortLabel = row.fittedLabel;
     return Opacity(
       opacity: lifting ? 0.35 : 1,
       child: DecoratedBox(
@@ -2593,7 +2686,9 @@ class _StackIcon extends StatelessWidget {
         borderRadius: BorderRadius.circular(math.max(4.0, math.min(w, h) * 0.14)),
         child: Image.file(
           File(path),
-          key: ValueKey<String>('$path:${dockThumbsRevision.value}'),
+          key: ValueKey<String>(
+            '$path:${DockStackThumbs.revisionFor(path)}',
+          ),
           width: w,
           height: h,
           fit: BoxFit.cover,
@@ -2607,7 +2702,9 @@ class _StackIcon extends StatelessWidget {
       borderRadius: BorderRadius.circular(size * 0.18),
       child: Image.file(
         File(path),
-        key: ValueKey<String>('$path:${dockThumbsRevision.value}'),
+        key: ValueKey<String>(
+          '$path:${DockStackThumbs.revisionFor(path)}',
+        ),
         width: size,
         height: size,
         fit: BoxFit.cover,
@@ -2624,7 +2721,7 @@ class _StackIcon extends StatelessWidget {
     if (mimeIcon != null) {
       return Image.file(
         File(mimeIcon),
-        key: ValueKey<String>('$mimeIcon:${dockThumbsRevision.value}'),
+        key: ValueKey<String>(mimeIcon),
         width: size * 0.88,
         height: size * 0.88,
         fit: BoxFit.contain,
@@ -2893,4 +2990,139 @@ class _CalloutShadowPainter extends CustomPainter {
       old.tailCenterX != tailCenterX ||
       old.dark != dark ||
       old.opacity != opacity;
+}
+
+class _AsyncDirectoryMenu extends StatefulWidget {
+  const _AsyncDirectoryMenu({
+    required this.path,
+    required this.depth,
+    required this.showHiddenFiles,
+    required this.zh,
+    required this.onOpenEntry,
+  });
+
+  final String path;
+  final int depth;
+  final bool showHiddenFiles;
+  final bool zh;
+  final ValueChanged<DockStackEntry> onOpenEntry;
+
+  @override
+  State<_AsyncDirectoryMenu> createState() => _AsyncDirectoryMenuState();
+}
+
+class _AsyncDirectoryMenuState extends State<_AsyncDirectoryMenu> {
+  static final Map<String, List<DockStackEntry>> _cache =
+      <String, List<DockStackEntry>>{};
+
+  List<DockStackEntry>? _entries;
+  int _rev = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _entries = _cache[_cacheKey];
+    dockThumbsRevision.addListener(_onThumbs);
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _AsyncDirectoryMenu oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.path != widget.path ||
+        oldWidget.showHiddenFiles != widget.showHiddenFiles) {
+      _entries = _cache[_cacheKey];
+      _load();
+    }
+  }
+
+  @override
+  void dispose() {
+    dockThumbsRevision.removeListener(_onThumbs);
+    super.dispose();
+  }
+
+  String get _cacheKey => '${widget.path}|${widget.showHiddenFiles}';
+
+  void _onThumbs() {
+    if (mounted) setState(() {});
+  }
+
+  void _load() {
+    final rev = ++_rev;
+    unawaited(
+      DockStackFiles.listAsync(
+        widget.path,
+        sort: DockStackSortMode.name,
+        includeHidden: widget.showHiddenFiles,
+      ).then((entries) {
+        if (!mounted || rev != _rev) return;
+        if (_cache.length >= 24) {
+          _cache.remove(_cache.keys.first);
+        }
+        _cache[_cacheKey] = entries;
+        final files = <String>[
+          for (final entry in entries.take(40))
+            if (!entry.isDirectory) entry.path,
+        ];
+        if (files.isNotEmpty) {
+          unawaited(DockStackThumbs.request(files));
+          unawaited(DockMimeIcons.request(files));
+        }
+        setState(() => _entries = entries);
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = _entries;
+    if (entries == null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        child: Text(
+          widget.zh ? '正在加载…' : 'Loading…',
+          style: context.shellTheme.text.systemBarCaption.inLook.copyWith(
+            color: context.shellTheme.colors.textTertiary,
+          ),
+        ),
+      );
+    }
+    final shown = entries.take(40);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final entry in shown)
+          if (entry.isDirectory && widget.depth < 2)
+            DockMenuSubmenuRow(
+              icon: Icons.folder_rounded,
+              label: entry.name,
+              submenu: (_) => _AsyncDirectoryMenu(
+                path: entry.path,
+                depth: widget.depth + 1,
+                showHiddenFiles: widget.showHiddenFiles,
+                zh: widget.zh,
+                onOpenEntry: widget.onOpenEntry,
+              ),
+            )
+          else
+            DockMenuRow(
+              leading: SizedBox.square(
+                dimension: 20,
+                child: Center(
+                  child: _StackIcon(
+                    entry: entry,
+                    thumbnail: DockStackThumbs.preview(entry.path),
+                    size: 19,
+                    preserveAspect: true,
+                  ),
+                ),
+              ),
+              label: entry.name,
+              onTap: () => widget.onOpenEntry(entry),
+            ),
+      ],
+    );
+  }
 }

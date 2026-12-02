@@ -34,12 +34,28 @@ abstract final class DockRecentDocs {
   }) {
     final docs = KitRecentDocs.cached;
     if (docs.isEmpty) return const <DockRecentDocument>[];
+    final wrapped = <DockRecentDocument>[
+      for (final doc in docs)
+        if (doc.applications.isNotEmpty) _wrap(doc),
+    ];
+    return filterForApp(wrapped, appId: appId, name: name, limit: limit);
+  }
+
+  /// Filters [docs] for entries matching [appId] or [name].
+  /// Exposed for unit tests.
+  static List<DockRecentDocument> filterForApp(
+    List<DockRecentDocument> docs, {
+    required String appId,
+    required String name,
+    int limit = 5,
+  }) {
+    if (docs.isEmpty || limit <= 0) return const <DockRecentDocument>[];
     final needles = _needles(appId, name);
     if (needles.isEmpty) return const <DockRecentDocument>[];
     final hits = <DockRecentDocument>[];
     for (final doc in docs) {
       if (doc.applications.isNotEmpty && _matches(doc.applications, needles)) {
-        hits.add(_wrap(doc));
+        hits.add(doc);
         if (hits.length >= limit) break;
       }
     }
@@ -63,6 +79,52 @@ abstract final class DockRecentDocs {
       if (doc.applications.isNotEmpty) _wrap(doc),
   ];
 
+  static const Set<String> _stopTokens = <String>{
+    'desktop',
+    'app',
+    'application',
+    'org',
+    'com',
+    'net',
+    'io',
+    'dev',
+    'gtk',
+    'qt',
+    'kde',
+    'gnome',
+    'xdg',
+    'portal',
+    'bin',
+    'linux',
+    'electron',
+    'wayland',
+    'x11',
+    'client',
+    'window',
+    'main',
+    'launcher',
+    'wrapper',
+    'gui',
+    'shell',
+  };
+
+  static bool _isIgnoredApp(String normalizedName) =>
+      normalizedName == 'xdg-desktop-portal' ||
+      normalizedName.startsWith('xdg-desktop-portal-') ||
+      normalizedName == 'xdg-open' ||
+      normalizedName == 'gio' ||
+      normalizedName == 'gnome-shell' ||
+      normalizedName == 'kioexec' ||
+      normalizedName == 'kio-fuse' ||
+      normalizedName == 'flatpak-portal';
+
+  static String _stripDesktopId(String raw) {
+    var text = raw.trim().toLowerCase();
+    final colon = text.indexOf(':');
+    if (colon >= 0) text = text.substring(colon + 1);
+    return text.replaceFirst(RegExp(r'\.desktop$'), '');
+  }
+
   static Set<String> _needles(String appId, String name) {
     final out = <String>{};
     void add(String raw) {
@@ -71,11 +133,12 @@ abstract final class DockRecentDocs {
           .toLowerCase()
           .replaceFirst(RegExp(r'\.desktop$'), '')
           .replaceAll(RegExp(r'[\s._-]+'), '');
-      if (clean.length >= 3) out.add(clean);
+      if (clean.length >= 3 && !_stopTokens.contains(clean)) out.add(clean);
     }
 
-    add(appId);
-    final last = appId.split('.').last;
+    final cleanId = _stripDesktopId(appId);
+    add(cleanId);
+    final last = cleanId.split('.').last;
     add(last);
     add(name);
     return out;
@@ -83,18 +146,23 @@ abstract final class DockRecentDocs {
 
   static bool _matches(List<String> apps, Set<String> needles) {
     for (final app in apps) {
-      final trimmed = app
-          .trim()
-          .toLowerCase()
-          .replaceFirst(RegExp(r'\.desktop$'), '');
-      if (trimmed.isEmpty) continue;
+      final trimmed = _stripDesktopId(app);
+      if (trimmed.isEmpty || _isIgnoredApp(trimmed)) continue;
       final norm = trimmed.replaceAll(RegExp(r'[\s._-]+'), '');
-      if (needles.contains(norm)) return true;
+      if (norm.length >= 3 &&
+          !_stopTokens.contains(norm) &&
+          needles.contains(norm)) {
+        return true;
+      }
       final tokens = trimmed
           .split(RegExp(r'[\s._-]+'))
           .where((t) => t.isNotEmpty);
       for (final tok in tokens) {
-        if (needles.contains(tok)) return true;
+        if (tok.length >= 3 &&
+            !_stopTokens.contains(tok) &&
+            needles.contains(tok)) {
+          return true;
+        }
       }
     }
     return false;
