@@ -1,11 +1,12 @@
 import 'dart:io';
 
+import 'package:denial_flutter_sdk/state.dart' show displayLayoutProvider;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_shell_kit/kit_controls.dart';
 import 'package:denial_shell_kit/kit_l10n.dart';
 import 'package:denial_shell_kit/kit_material.dart' show KitTier;
 import 'package:denial_shell_kit/kit_options_ui.dart'
-    show KitContextMenuActionsEditor;
+    show KitContextMenuActionsEditor, KitMonitorOverridesEditor;
 import 'package:denial_shell_kit/kit_palette.dart';
 import 'package:denial_shell_kit/kit_part.dart';
 import 'package:denial_shell_kit/kit_pressable.dart';
@@ -557,6 +558,20 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
             value: settings.currentWorkspaceOnly,
             onChanged: (v) => _controller.setCurrentWorkspaceOnly(only: v),
           ),
+        ],
+      ),
+      KitMonitorOverridesEditor(
+        surface: 'dock',
+        outputs: <({String name, bool isMain})>[
+          for (final out
+              in ref.watch(displayLayoutProvider)?.outputs ?? const [])
+            if (!out.inputOnly)
+              (
+                name: out.name,
+                isMain:
+                    ref.read(displayLayoutProvider)?.mainOutput?.monitorId ==
+                    out.monitorId,
+              ),
         ],
       ),
       KitSettingsSection(

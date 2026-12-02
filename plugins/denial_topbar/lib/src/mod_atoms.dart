@@ -15,6 +15,7 @@ import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'bar_audio_spectrum.dart';
 import 'bar_icons.dart';
 import 'caffeine.dart';
 import 'panels/calendar_widget.dart';
@@ -90,6 +91,30 @@ void registerTopbarModAtoms(ShellServices services) {
       description: 'Now-playing track metadata and transport controls',
       builder: (context, {required host, required options, required compact}) =>
           _MediaPlayerAtom(services: services, compact: compact),
+    ),
+    KitModAtomSpec(
+      id: 'audio.spectrum',
+      label: 'Audio Spectrum',
+      zhLabel: '实时音频频谱',
+      icon: 'waveform',
+      description: 'Zero-idle real-time PipeWire audio frequency visualizer',
+      builder: (context, {required host, required options, required compact}) =>
+          BarAudioSpectrumPill(
+            services: services,
+            ink: context.shellTheme.colors.textPrimary,
+            bandCount: (options['bands'] as num?)?.round() ?? (compact ? 10 : 14),
+            width: (options['width'] as num?)?.toDouble() ?? (compact ? 52 : 96),
+            style: options['style'] as String? ?? 'bars',
+            hideWhenIdle: options['hideWhenIdle'] is bool
+                ? options['hideWhenIdle'] as bool
+                : false,
+            captureAllAudio: options['captureAllAudio'] is bool
+                ? options['captureAllAudio'] as bool
+                : false,
+            useAccent: options['useAccent'] is bool
+                ? options['useAccent'] as bool
+                : true,
+          ),
     ),
     KitModAtomSpec(
       id: 'calendar.month',
