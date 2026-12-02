@@ -18,6 +18,7 @@ Exec=/usr/bin/google-chrome-stable
 [Desktop Action new-private-window]
 Name=New Incognito Window
 Name[zh]=无痕窗口
+Icon=user-trash
 Exec=/usr/bin/google-chrome-stable --incognito %u
 
 [Desktop Action broken]
@@ -37,6 +38,8 @@ void main() {
     'listed and complete ${actions.map((action) => action.id)}',
   );
   _expect(actions.first.name == 'New Window', 'plain name');
+  _expect(actions.first.icon == null, 'omitted icon stays null');
+  _expect(actions.last.icon == 'user-trash', 'action Icon= parsed');
   _expect(
     actions.last.argv.join('|') == '/usr/bin/google-chrome-stable|--incognito',
     'field code dropped ${actions.last.argv}',

@@ -1,6 +1,53 @@
+/// Cross-workspace activation decision for [DockWindows.planActivation].
+typedef DockWindowActivationPlan = ({
+  int windowId,
+  bool needsWorkspaceSwitch,
+  int switchMonitorId,
+  int switchWorkspaceId,
+});
+
 /// Rules about which windows and sounds belong to a dock icon, free of
 /// Flutter so they run as plain Dart tests.
 abstract final class DockWindows {
+  /// Plans whether activating [windowId] must switch workspaces first.
+  ///
+  /// Matches the compositor rule: minimized windows restore directly onto the
+  /// active workspace, whereas unminimized windows on another workspace (or on
+  /// another output) switch to that workspace/output before activation.
+  static DockWindowActivationPlan planActivation({
+    required int windowId,
+    required bool minimized,
+    required int? targetWorkspace,
+    required int? targetMonitor,
+    required int currentMonitor,
+    required int currentWorkspace,
+  }) {
+    if (minimized || targetWorkspace == null || targetWorkspace <= 0) {
+      return (
+        windowId: windowId,
+        needsWorkspaceSwitch: false,
+        switchMonitorId: currentMonitor,
+        switchWorkspaceId: currentWorkspace,
+      );
+    }
+    final monitorDiffers =
+        targetMonitor != null && targetMonitor != currentMonitor;
+    final workspaceDiffers = targetWorkspace != currentWorkspace;
+    if (!monitorDiffers && !workspaceDiffers) {
+      return (
+        windowId: windowId,
+        needsWorkspaceSwitch: false,
+        switchMonitorId: currentMonitor,
+        switchWorkspaceId: currentWorkspace,
+      );
+    }
+    return (
+      windowId: windowId,
+      needsWorkspaceSwitch: true,
+      switchMonitorId: targetMonitor ?? currentMonitor,
+      switchWorkspaceId: targetWorkspace,
+    );
+  }
   /// The windows on [workspace]. A window the compositor reports no workspace
   /// for is kept: hiding it would leave no way back to it.
   static List<T> onWorkspace<T>(

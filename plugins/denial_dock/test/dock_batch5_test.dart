@@ -59,6 +59,56 @@ void main() {
   _expect(docs.first.name == 'report 2.pdf', 'newest bookmark first & URI decoded');
   _expect(docs.first.applications.contains('org.kde.okular'), 'app parsed');
 
+  // 2b. DockRecentDocs.filterForApp ignores portal wrappers & trailing .desktop
+  final portalAndAppDocs = DockRecentDocs.parseXbel('''
+<?xml version="1.0" encoding="UTF-8"?>
+<xbel version="1.0">
+  <bookmark href="file:///home/user/StarNote.apk" modified="2026-12-01T10:00:00Z">
+    <info><metadata><bookmark:applications>
+      <bookmark:application name="xdg-desktop-portal-gtk"/>
+    </bookmark:applications></metadata></info>
+  </bookmark>
+  <bookmark href="file:///home/user/Homework.docx" modified="2026-12-01T09:00:00Z">
+    <info><metadata><bookmark:applications>
+      <bookmark:application name="xdg-desktop-portal-gnome"/>
+    </bookmark:applications></metadata></info>
+  </bookmark>
+  <bookmark href="file:///home/user/vault/note.md" modified="2026-12-01T08:00:00Z">
+    <info><metadata><bookmark:applications>
+      <bookmark:application name="Obsidian"/>
+    </bookmark:applications></metadata></info>
+  </bookmark>
+  <bookmark href="file:///home/user/manual.pdf" modified="2026-12-01T07:00:00Z">
+    <info><metadata><bookmark:applications>
+      <bookmark:application name="org.kde.okular"/>
+    </bookmark:applications></metadata></info>
+  </bookmark>
+  <bookmark href="file:///home/user/portal-doc.pdf" modified="2026-12-01T06:00:00Z">
+    <info><metadata><bookmark:applications>
+      <bookmark:application name="xdg-desktop-portal-kde"/>
+    </bookmark:applications></metadata></info>
+  </bookmark>
+</xbel>
+''');
+  final obsidianHits = DockRecentDocs.filterForApp(
+    portalAndAppDocs,
+    appId: 'md.obsidian.Obsidian.desktop',
+    name: 'Obsidian',
+  );
+  _expect(
+    obsidianHits.length == 1 && obsidianHits.first.name == 'note.md',
+    'Obsidian .desktop appId excludes xdg-desktop-portal-* and matches Obsidian',
+  );
+  final okularHits = DockRecentDocs.filterForApp(
+    portalAndAppDocs,
+    appId: 'org.kde.okular.desktop',
+    name: 'Okular',
+  );
+  _expect(
+    okularHits.length == 1 && okularHits.first.name == 'manual.pdf',
+    'Okular matches org.kde.okular and excludes xdg-desktop-portal-kde',
+  );
+
   // 3. DockPosition.top geometry
   const out = (left: 0.0, top: 0.0, width: 1524.0, height: 1016.0);
   const work = (left: 0.0, top: 32.0, width: 1524.0, height: 984.0);

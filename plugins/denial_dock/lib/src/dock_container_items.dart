@@ -581,6 +581,7 @@ class _OverflowAppsItem extends StatefulWidget {
     required this.monitorBounds,
     required this.onOverlayChanged,
     required this.zh,
+    this.onActivateWindow,
   });
 
   final List<_DockEntry> entries;
@@ -592,6 +593,7 @@ class _OverflowAppsItem extends StatefulWidget {
   final Rect monitorBounds;
   final ValueChanged<bool> onOverlayChanged;
   final bool zh;
+  final ValueChanged<int>? onActivateWindow;
 
   @override
   State<_OverflowAppsItem> createState() => _OverflowAppsItemState();
@@ -627,7 +629,8 @@ class _OverflowAppsItemState extends State<_OverflowAppsItem> {
   void _activate(_DockEntry entry) {
     _close();
     if (entry.windows.isNotEmpty) {
-      widget.services.activateWindow(entry.windows.first.id);
+      final id = entry.windows.first.id;
+      (widget.onActivateWindow ?? widget.services.activateWindow)(id);
     } else if (entry.launchId != null) {
       unawaited(widget.services.launchApplication(entry.launchId!));
     }
