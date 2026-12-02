@@ -80,16 +80,28 @@ class KitIpcServer {
   StreamSubscription<FileSystemEvent>? _fileWatchSub;
   Timer? _fileSettle;
   KitIpcHandler? _handler;
+  Object? _owner;
   String? _boundSocketPath;
   bool _running = false;
+  Future<void>? _binding;
 
   bool get isRunning => _running;
   String get effectiveSocketPath => socketPath ?? kitIpcSocketPath();
 
-  Future<void> start(KitIpcHandler handler) async {
+  Future<void> start(KitIpcHandler handler, {Object? owner}) async {
     _handler = handler;
-    if (_running) return;
+    if (owner != null) _owner = owner;
+    if (_running) {
+      await _binding;
+      return;
+    }
     _running = true;
+    final work = _startInternal();
+    _binding = work;
+    await work;
+  }
+
+  Future<void> _startInternal() async {
     await _bindUnixSocket();
     _startFileWatcher();
   }
@@ -97,25 +109,41 @@ class KitIpcServer {
   Future<void> _bindUnixSocket() async {
     final path = effectiveSocketPath;
     try {
-      final stale = File(path);
-      if (stale.existsSync()) {
-        stale.deleteSync();
+      final entityType = FileSystemEntity.typeSync(path, followLinks: false);
+      if (entityType != FileSystemEntityType.notFound) {
+        try {
+          File(path).deleteSync();
+        } on FileSystemException {
+          try {
+            Link(path).deleteSync();
+          } on FileSystemException {
+            // ignore
+          }
+        }
       }
-      final parent = stale.parent;
+      final parent = File(path).parent;
       if (!parent.existsSync()) {
         parent.createSync(recursive: true);
       }
       final address = InternetAddress(path, type: InternetAddressType.unix);
       final server = await ServerSocket.bind(address, 0);
+      if (!_running) {
+        await server.close();
+        try {
+          File(path).deleteSync();
+        } on Object {
+          // ignore
+        }
+        return;
+      }
       _server = server;
       _boundSocketPath = path;
       _acceptSub = server.listen(
         _handleClient,
         onError: (Object _) {},
       );
-    } on Object {
-      // Non-fatal if platform or sandbox forbids Unix socket binding; file IPC
-      // remains available.
+    } on Object catch (err) {
+      stderr.writeln('denial_shell_kit: KitIpcServer bind($path) failed: $err');
     }
   }
 
@@ -216,9 +244,14 @@ class KitIpcServer {
     }
   }
 
-  Future<void> stop() async {
+  Future<void> stop({Object? owner}) async {
+    if (owner != null && _owner != null && !identical(_owner, owner)) {
+      return;
+    }
     _running = false;
+    _owner = null;
     _handler = null;
+    _binding = null;
     _fileSettle?.cancel();
     _fileSettle = null;
     await _fileWatchSub?.cancel();

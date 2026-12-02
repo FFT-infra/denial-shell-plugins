@@ -275,7 +275,7 @@ void showKitLayer({
   final controller = ref.read(shellPopupControllerProvider.notifier);
   // A passthrough layer takes no input of its own; what it shows claims its
   // own region, and a press on any application window dismisses it.
-  final outside = passthrough
+  final outside = passthrough && dismissOnOutsideTap
       ? ref
             .read(denialBridgeProvider)
             .shellActions

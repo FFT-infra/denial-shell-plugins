@@ -55,6 +55,13 @@ Future<void> main() async {
       received[1] == 'action:panel.control_center',
       'second command payload preserved',
     );
+
+    // 4. Owner-token lifecycle: an older owner's late dispose cannot stop a newer owner.
+    final ownerA = Object();
+    final ownerB = Object();
+    await server.start((_) => 'from-b', owner: ownerB);
+    await server.stop(owner: ownerA);
+    _expect(server.isRunning, 'stale owner stop does not shut down new owner');
   } finally {
     await server.stop();
     if (tmpDir.existsSync()) tmpDir.deleteSync(recursive: true);

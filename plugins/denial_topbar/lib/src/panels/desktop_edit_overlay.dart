@@ -18,6 +18,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_preferences.dart';
+import '../bar_reserve.dart';
 import '../bar_settings.dart';
 
 /// KDE Plasma 6-inspired live Desktop Edit Mode overlay across Top Bar & Dock.
@@ -167,6 +168,9 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     final zh = kitIsChinese(context);
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
+    final liveSettings = ref.watch(barSettingsProvider).value ?? widget.settings;
+    final liveSide = liveSettings.barSide.resolve(widget.effectiveBarSide);
+    final liveBarHeight = liveSettings.barHeight ?? widget.barHeight;
     final accent = style.accent(theme);
     final selected = kitDesktopEditSelected.value;
     final isDock = selected == 'dock';
@@ -182,7 +186,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     final dockShape = (dockLayout['shape'] as String?) ?? 'floating';
     final dockShowMin = (dockLayout['showMinimizedWindows'] as bool?) ?? true;
 
-    final barEdgeLabel = switch (widget.effectiveBarSide) {
+    final barEdgeLabel = switch (liveSide) {
       PanelEdge.top => zh ? '顶部' : 'Top',
       PanelEdge.bottom => zh ? '底部' : 'Bottom',
       PanelEdge.left => zh ? '左侧' : 'Left',
@@ -197,7 +201,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     };
     final activeDimensionText = isDock
         ? '${zh ? '程序坞' : 'Dock'} · $dockEdgeLabel · ${dockIconSize.round()} px'
-        : '${zh ? '菜单栏' : 'Menu Bar'} · $barEdgeLabel · ${widget.barHeight.round()} px';
+        : '${zh ? '菜单栏' : 'Menu Bar'} · $barEdgeLabel · ${liveBarHeight.round()} px';
 
     Widget snapZone(KitEditSnapEdge edge) {
       final active = _hoverSnapEdge == edge;
@@ -236,7 +240,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
       );
     }
 
-    return Positioned.fill(
+    return SizedBox.expand(
       child: CallbackShortcuts(
         bindings: <ShortcutActivator, VoidCallback>{
           const SingleActivator(LogicalKeyboardKey.escape): widget.onClose,
@@ -255,9 +259,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
 
               // Top floating KDE-style Liquid Glass Edit Mode toolbar.
               Positioned(
-                top: widget.effectiveBarSide == PanelEdge.top
-                    ? widget.barHeight + 14
-                    : 18,
+                top: liveSide == PanelEdge.top ? liveBarHeight + 14 : 18,
                 left: 16,
                 right: 16,
                 child: Center(
@@ -428,9 +430,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
 
               // Right-hand floating contextual drawer editing the selected surface.
               Positioned(
-                top: widget.effectiveBarSide == PanelEdge.top
-                    ? widget.barHeight + 76
-                    : 80,
+                top: liveSide == PanelEdge.top ? liveBarHeight + 76 : 80,
                 right: 16,
                 bottom: 78,
                 width: 328,
@@ -482,7 +482,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                               KitSettingsSegmentedRow<BarSide>(
                                 label: zh ? '停靠边' : 'Edge',
                                 expanded: true,
-                                value: widget.settings.barSide,
+                                value: liveSettings.barSide,
                                 options: <KitSegmentOption<BarSide>>[
                                   KitSegmentOption(
                                     value: BarSide.top,
@@ -530,7 +530,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                               KitSettingsSegmentedRow<BarShape>(
                                 label: zh ? '外观形状' : 'Shape',
                                 expanded: true,
-                                value: widget.settings.shape,
+                                value: liveSettings.shape,
                                 options: <KitSegmentOption<BarShape>>[
                                   KitSegmentOption(
                                     value: BarShape.strip,
@@ -550,10 +550,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                               ),
                               KitSettingsSlider(
                                 label: zh ? '顶栏高度' : 'Bar thickness',
-                                value: (widget.settings.barHeight ??
-                                        widget.barHeight)
-                                    .clamp(22.0, 44.0)
-                                    .toDouble(),
+                                value: liveBarHeight.clamp(22.0, 44.0).toDouble(),
                                 min: 22.0,
                                 max: 44.0,
                                 step: 1.0,
@@ -565,7 +562,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                               ),
                               KitSettingsSlider(
                                 label: zh ? '底板透明度' : 'Ground opacity',
-                                value: widget.settings.groundOpacity,
+                                value: liveSettings.groundOpacity,
                                 min: 0.0,
                                 max: 1.0,
                                 step: 0.05,
@@ -577,7 +574,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                               ),
                               KitSettingsToggle(
                                 label: zh ? '开启灵动岛' : 'Dynamic Island',
-                                value: widget.settings.islandEnabled,
+                                value: liveSettings.islandEnabled,
                                 onChanged: (v) => _saveBar(
                                   (s) => s.copyWith(islandEnabled: v),
                                 ),
