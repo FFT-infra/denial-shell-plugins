@@ -103,6 +103,7 @@ class DockItemWidget extends StatefulWidget {
     this.previewShowCloseButton = true,
     this.shiftClickAction = DockModifierClickAction.newWindow,
     this.ctrlClickAction = DockModifierClickAction.none,
+    this.altClickAction = DockModifierClickAction.none,
     this.hotkeyAction = DockHotkeyAction.activate,
     this.distinctFocusedIndicator = true,
     this.outputs = const <({int monitorId, String name})>[],
@@ -264,6 +265,7 @@ class DockItemWidget extends StatefulWidget {
   final bool previewShowCloseButton;
   final DockModifierClickAction shiftClickAction;
   final DockModifierClickAction ctrlClickAction;
+  final DockModifierClickAction altClickAction;
   final DockHotkeyAction hotkeyAction;
   final bool distinctFocusedIndicator;
   final int previewHoverDelayMs;
@@ -1025,8 +1027,10 @@ class _DockItemWidgetState extends State<DockItemWidget>
     final modifier = DockClick.resolveModifier(
       shift: keyboard.isShiftPressed,
       ctrl: keyboard.isControlPressed,
+      alt: keyboard.isAltPressed,
       shiftAction: widget.shiftClickAction,
       ctrlAction: widget.ctrlClickAction,
+      altAction: widget.altClickAction,
       hasWindows: widget.windows.isNotEmpty,
     );
     switch (modifier) {
@@ -1043,6 +1047,10 @@ class _DockItemWidgetState extends State<DockItemWidget>
         final target = windows[activeIndex < 0 ? 0 : activeIndex];
         widget.services.minimizeWindow(target.id);
         _closeOverlay();
+      case DockModifierResult.cycle:
+        if (widget.windows.isNotEmpty) _runClickAction(DockClickAction.cycle);
+      case DockModifierResult.raise:
+        if (widget.windows.isNotEmpty) _runClickAction(DockClickAction.raise);
       case DockModifierResult.close:
         final windows = widget.windows;
         if (windows.isEmpty) return;
@@ -1077,16 +1085,21 @@ class _DockItemWidgetState extends State<DockItemWidget>
       _launch();
       return;
     }
-    final windows = _cycleWindows;
-    final activeIndex = DockClick.activeIndex(
-      windows.map((window) => window.active),
-    );
     final clickAction =
         _isTaskbar &&
-            windows.length > 1 &&
+            widget.windows.length > 1 &&
             widget.clickAction == DockClickAction.minimize
         ? DockClickAction.previews
         : widget.clickAction;
+    _runClickAction(clickAction);
+  }
+
+  void _runClickAction(DockClickAction clickAction) {
+    final windows = _cycleWindows;
+    if (windows.isEmpty) return;
+    final activeIndex = DockClick.activeIndex(
+      windows.map((window) => window.active),
+    );
     final click = DockClick.resolve(
       action: clickAction,
       count: windows.length,

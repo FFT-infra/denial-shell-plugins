@@ -629,6 +629,13 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
             options: _modifierClickOptions(),
             onChanged: (v) => _controller.setCtrlClickAction(v),
           ),
+          KitSettingsSegmentedRow<DockModifierClickAction>(
+            label: _t('Alt + Click on application', 'Alt + 左键点击应用'),
+            expanded: true,
+            value: settings.altClickAction,
+            options: _modifierClickOptions(),
+            onChanged: (v) => _controller.setAltClickAction(v),
+          ),
           KitSettingsSegmentedRow<DockEmptyClickAction>(
             label: _t('Clicking empty Dock space', '点击程序坞空白处'),
             expanded: true,
@@ -1069,6 +1076,14 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
         KitSegmentOption<DockModifierClickAction>(
           value: DockModifierClickAction.minimize,
           label: _t('Minimize', '最小化'),
+        ),
+        KitSegmentOption<DockModifierClickAction>(
+          value: DockModifierClickAction.cycle,
+          label: _t('Cycle', '切换'),
+        ),
+        KitSegmentOption<DockModifierClickAction>(
+          value: DockModifierClickAction.raise,
+          label: _t('Raise', '仅前置'),
         ),
         KitSegmentOption<DockModifierClickAction>(
           value: DockModifierClickAction.close,

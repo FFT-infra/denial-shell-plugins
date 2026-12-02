@@ -575,6 +575,22 @@ Future<void> _storeRoundTrip(DockSettings settings) async {
       (written['dismissedSuggestions'] as List).join(',') == 'firefox',
       'written dismissed suggestions',
     );
+    final hiddenMinLayout = settings.withLayout(<String, Object?>{
+      'showMinimizedWindows': false,
+    });
+    _expect(
+      !hiddenMinLayout.showMinimizedWindows &&
+          hiddenMinLayout.layoutJson('mac')['showMinimizedWindows'] == false,
+      'withLayout and layoutJson round-trip showMinimizedWindows false',
+    );
+    final restoredMinLayout = hiddenMinLayout.withLayout(<String, Object?>{
+      'showMinimizedWindows': true,
+    });
+    _expect(
+      restoredMinLayout.showMinimizedWindows &&
+          restoredMinLayout.layoutJson('mac')['showMinimizedWindows'] == true,
+      'withLayout and layoutJson round-trip showMinimizedWindows true',
+    );
     stdout.writeln('All dock settings tests passed.');
   } finally {
     directory.deleteSync(recursive: true);

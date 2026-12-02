@@ -88,6 +88,7 @@ Future<void> main() async {
     'align': 'start',
     'magnification': false,
     'visibility': 'always',
+    'showMinimizedWindows': false,
   };
   final applied = defaults
       .copyWith(iconSize: 40, look: const {'blur': 0.5})
@@ -115,6 +116,7 @@ Future<void> main() async {
     'shape': 7,
     'magnification': 'yes',
     'visibility': 3,
+    'showMinimizedWindows': 'yes',
   });
   _expect(_sameMap(odd.layoutJson('soft'), taskbar), 'odd values ignored');
 
@@ -126,6 +128,7 @@ Future<void> main() async {
     'align': 'packed',
     'magnification': true,
     'visibility': 'always',
+    'showMinimizedWindows': true,
   };
   final same = defaults.withLayout(usual);
   _expect(same.zones == defaults.zones, 'the usual layout is the default');

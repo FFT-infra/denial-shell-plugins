@@ -122,8 +122,23 @@ void main() {
   // Switch to Mac (dockVisible: true), then HyprPanel (dockVisible: false), then back to Denial.
   switchTo(ShellPreset.mac);
   _expect(uDockVis == true, 'switching to mac turns dock on');
+  _expect(
+    uDock['showMinimizedWindows'] == true,
+    'mac keeps showMinimizedWindows enabled',
+  );
+  switchTo(ShellPreset.windows);
+  _expect(
+    uDock['showMinimizedWindows'] == false,
+    'windows preset defaults showMinimizedWindows to false',
+  );
+  uDock['showMinimizedWindows'] = true;
   switchTo(ShellPreset.byId('hyprpanel'));
   _expect(uDockVis == false, 'switching to hyprpanel turns dock off');
+  switchTo(ShellPreset.windows);
+  _expect(
+    uDock['showMinimizedWindows'] == true,
+    'user override of showMinimizedWindows survives preset switch round-trip',
+  );
   switchTo(ShellPreset.denial);
   _expect(
     uDockVis == false && uBar['groundOpacity'] == 0.77,

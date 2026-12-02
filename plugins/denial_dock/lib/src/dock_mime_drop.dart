@@ -1,6 +1,8 @@
-import 'dart:io' show Directory, File, FileSystemException;
+import 'dart:io' show Directory, File, FileSystemException, Platform;
 
 import 'package:denial_shell_kit/detached_run.dart';
+
+import 'dock_desktop_actions.dart';
 
 /// Parsed `.desktop` entry fields needed for MIME-aware file dropping.
 class DesktopDropEntry {
@@ -16,6 +18,7 @@ abstract final class DockMimeDrop {
   static Map<String, Set<String>>? _systemSubclasses;
   static final Map<String, DesktopDropEntry?> _desktopCache =
       <String, DesktopDropEntry?>{};
+  static final Map<String, String?> _desktopPathCache = <String, String?>{};
 
   /// Loads parent MIME relationships from `/usr/share/mime/subclasses` lines.
   /// Each non-comment line has the form `<child-mime> <parent-mime>`.
@@ -240,16 +243,104 @@ abstract final class DockMimeDrop {
     return tokens;
   }
 
+  /// Synchronous best-effort MIME type inference from directory check and file
+  /// extension without spawning external helper processes.
+  static String? guessMimeTypeSync(String path) {
+    final trimmed = path.trim();
+    if (trimmed.isEmpty) return null;
+    try {
+      if (Directory(trimmed).existsSync()) return 'inode/directory';
+    } on FileSystemException {
+      // Fall through to extension lookup.
+    }
+    final dot = trimmed.lastIndexOf('.');
+    if (dot >= 0 && dot < trimmed.length - 1) {
+      final ext = trimmed.substring(dot + 1).toLowerCase();
+      return _extMime[ext];
+    }
+    return null;
+  }
+
+  /// Resolves and caches the `.desktop` file path for [appId] across XDG
+  /// application directories.
+  static String? findDesktopFileSync(
+    String appId, {
+    Map<String, String>? environment,
+  }) {
+    final key = appId.trim();
+    if (key.isEmpty) return null;
+    if (environment == null && _desktopPathCache.containsKey(key)) {
+      return _desktopPathCache[key];
+    }
+    final name = DesktopActions.fileName(key);
+    if (name == null) {
+      if (environment == null) _desktopPathCache[key] = null;
+      return null;
+    }
+    final lowerName = name.toLowerCase();
+    String? found;
+    for (final dir in DesktopActions.directories(
+      environment ?? Platform.environment,
+    )) {
+      final exact = File('$dir/$name');
+      try {
+        if (exact.existsSync()) {
+          found = exact.path;
+          break;
+        }
+        final folder = Directory(dir);
+        if (!folder.existsSync()) continue;
+        for (final entity in folder.listSync()) {
+          if (entity is! File) continue;
+          final base = entity.path.substring(entity.path.lastIndexOf('/') + 1);
+          if (base.toLowerCase() == lowerName) {
+            found = entity.path;
+            break;
+          }
+        }
+        if (found != null) break;
+      } on FileSystemException {
+        continue;
+      }
+    }
+    if (environment == null) _desktopPathCache[key] = found;
+    return found;
+  }
+
+  /// Evaluates whether [entry] accepts [mime], allowing generic tools with no
+  /// `MimeType=` declaration or unknown extensions (`mime == null`).
+  static bool acceptsDroppedMime(
+    DesktopDropEntry? entry,
+    String? mime, {
+    Map<String, Set<String>>? subclasses,
+  }) {
+    if (entry == null || entry.mimeTypes.isEmpty || mime == null) return true;
+    return listsType(entry.mimeTypes, mime, subclasses: subclasses);
+  }
+
+  /// Synchronously validates whether an application identified by [appId] can
+  /// accept the dropped [path] according to its cached `.desktop` `MimeType=`.
+  static bool canAcceptDropSync(String appId, String path) {
+    if (path.trim().isEmpty) return false;
+    final desktopPath = findDesktopFileSync(appId);
+    final entry = desktopPath == null ? null : readDesktopEntry(desktopPath);
+    return acceptsDroppedMime(entry, guessMimeTypeSync(path));
+  }
+
+  /// Opens [path] using the application's cached `.desktop` `Exec=` expansion.
+  static Future<bool> openDroppedPath(String appId, String path) async {
+    final trimmed = path.trim();
+    if (trimmed.isEmpty) return false;
+    final desktopPath = findDesktopFileSync(appId);
+    if (desktopPath == null) return false;
+    return openFilesWithDesktop(desktopPath, <String>[trimmed]);
+  }
+
   /// Best-effort MIME type inference for a local path (fast extension map,
   /// directory check, and `file --brief --mime-type` fallback).
   static Future<String> guessMimeType(String path) async {
-    if (Directory(path).existsSync()) return 'inode/directory';
-    final dot = path.lastIndexOf('.');
-    if (dot >= 0 && dot < path.length - 1) {
-      final ext = path.substring(dot + 1).toLowerCase();
-      final mapped = _extMime[ext];
-      if (mapped != null) return mapped;
-    }
+    final quick = guessMimeTypeSync(path);
+    if (quick != null) return quick;
     final res = await runDetached(
       'file',
       <String>['--brief', '--mime-type', path],

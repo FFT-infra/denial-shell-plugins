@@ -223,6 +223,8 @@ class _MinimizedWindowItem extends StatefulWidget {
     required this.onClose,
     this.onMoveEarlier,
     this.onMoveLater,
+    this.locked = false,
+    this.onReorderStep,
   });
 
   final ApplicationWindow window;
@@ -239,6 +241,8 @@ class _MinimizedWindowItem extends StatefulWidget {
   final VoidCallback onClose;
   final VoidCallback? onMoveEarlier;
   final VoidCallback? onMoveLater;
+  final bool locked;
+  final ValueChanged<int>? onReorderStep;
 
   @override
   State<_MinimizedWindowItem> createState() => _MinimizedWindowItemState();
@@ -247,6 +251,10 @@ class _MinimizedWindowItem extends StatefulWidget {
 class _MinimizedWindowItemState extends State<_MinimizedWindowItem> {
   final OverlayPortalController _portal = OverlayPortalController();
   bool _pressed = false;
+  bool _dragging = false;
+  double _dragAccum = 0;
+  int _downButtons = 0;
+  PointerDeviceKind _pressKind = PointerDeviceKind.mouse;
   bool _menuOpen = false;
   Timer? _longPressTimer;
   Offset? _downPosition;
@@ -507,6 +515,8 @@ class _MinimizedWindowItemState extends State<_MinimizedWindowItem> {
         },
         child: Listener(
           onPointerDown: (event) {
+            _downButtons = event.buttons;
+            _pressKind = event.kind;
             _downPosition = event.position;
             if (event.buttons == kPrimaryButton && !_pressed) {
               setState(() => _pressed = true);
@@ -554,6 +564,56 @@ class _MinimizedWindowItemState extends State<_MinimizedWindowItem> {
             },
             onSecondaryTapDown: (_) =>
                 _menuOpen ? _closeMenu() : _openMenu(),
+            onPanStart: widget.locked || widget.onReorderStep == null
+                ? null
+                : (_) {
+                    if (_downButtons != kPrimaryButton ||
+                        _pressKind == PointerDeviceKind.touch) {
+                      return;
+                    }
+                    _dragAccum = 0;
+                    setState(() => _dragging = true);
+                  },
+            onPanUpdate: widget.locked || widget.onReorderStep == null
+                ? null
+                : (details) {
+                    if (!_dragging || _pressKind == PointerDeviceKind.touch) {
+                      return;
+                    }
+                    final horizontal =
+                        widget.position == DockPosition.bottom ||
+                        widget.position == DockPosition.top;
+                    _dragAccum +=
+                        horizontal ? details.delta.dx : details.delta.dy;
+                    final step = widget.size * 0.55;
+                    if (step > 0 && _dragAccum.abs() >= step) {
+                      final dir = _dragAccum > 0 ? 1 : -1;
+                      _dragAccum -= dir * step;
+                      widget.onReorderStep!(dir);
+                    }
+                  },
+            onPanEnd: widget.locked || widget.onReorderStep == null
+                ? null
+                : (_) {
+                    _dragAccum = 0;
+                    if (_dragging || _pressed) {
+                      setState(() {
+                        _dragging = false;
+                        _pressed = false;
+                      });
+                    }
+                  },
+            onPanCancel: widget.locked || widget.onReorderStep == null
+                ? null
+                : () {
+                    _dragAccum = 0;
+                    if (_dragging || _pressed) {
+                      setState(() {
+                        _dragging = false;
+                        _pressed = false;
+                      });
+                    }
+                  },
             child: TweenAnimationBuilder<double>(
               tween: Tween<double>(begin: 0.0, end: 1.0),
               duration: KitMotion.duration(
@@ -568,7 +628,7 @@ class _MinimizedWindowItemState extends State<_MinimizedWindowItem> {
                   child: Transform.scale(scale: 0.88 + 0.12 * t, child: child),
                 );
               },
-              child: body,
+              child: Opacity(opacity: _dragging ? 0.82 : 1.0, child: body),
             ),
           ),
         ),
