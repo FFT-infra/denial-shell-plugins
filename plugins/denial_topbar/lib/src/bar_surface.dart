@@ -813,6 +813,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
       case 'barhud':
         final kind = words.length > 1 ? words[1] : 'volume';
         final pct = words.length > 2 ? (int.tryParse(words[2]) ?? 55) : 55;
+        final forceHover = words.length > 3 && words[3] == 'hover';
         final lvl = (pct / 100.0).clamp(0.0, 1.0);
         if (kind == 'close') {
           BarHudHost.dismiss(ref);
@@ -822,14 +823,15 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
             BarHudSnapshot(
               kind: BarHudKind.brightness,
               title: '显示器',
-              subtitle: '$pct%',
               level: lvl,
               leadingIcon: BarIcons.sunMax,
               trailingIcon: BarIcons.sunMaxFill,
+              forceHover: forceHover,
             ),
             side: _side,
             barHeight: _bodyHeight,
-            hold: const Duration(seconds: 4),
+            hold: const Duration(seconds: 6),
+            anchorRect: kitSceneRect(_controlCenterKey),
           );
         } else if (kind == 'charging') {
           BarHudHost.show(
@@ -841,29 +843,36 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
               level: lvl,
               leadingIcon: BarIcons.boltFill,
               accent: const Color(0xff30d158),
+              forceHover: forceHover,
             ),
             side: _side,
             barHeight: _bodyHeight,
-            hold: const Duration(seconds: 4),
+            hold: const Duration(seconds: 6),
+            anchorRect: kitSceneRect(_controlCenterKey),
           );
         } else {
           final muted = pct <= 0;
+          final anchor =
+              kitSceneRect(_volumeKey) ?? kitSceneRect(_controlCenterKey);
           BarHudHost.show(
             ref,
             BarHudSnapshot(
               kind: BarHudKind.volume,
               title: '扬声器',
-              subtitle: muted ? '静音' : '$pct%',
               level: lvl,
               leadingIcon: muted
                   ? BarIcons.speakerSlashFill
                   : BarIcons.volumeDown,
               trailingIcon: BarIcons.volumeUp,
               muted: muted,
+              forceHover: forceHover,
             ),
             side: _side,
             barHeight: _bodyHeight,
-            hold: const Duration(seconds: 4),
+            hold: forceHover
+                ? const Duration(seconds: 6)
+                : const Duration(milliseconds: 1800),
+            anchorRect: anchor,
           );
         }
       case 'dark':
@@ -2051,6 +2060,8 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
             side: _side,
             barHeight: bodyHeight,
             enabled: true,
+            volumeAnchorKey: _volumeKey,
+            controlCenterAnchorKey: _controlCenterKey,
           ),
       ],
     );
