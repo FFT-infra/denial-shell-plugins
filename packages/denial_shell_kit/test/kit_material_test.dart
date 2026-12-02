@@ -275,6 +275,21 @@ void main() {
     !sysOffLg.blurs && sysOffLg.mode == KitSurfaceMode.solid,
     'system transparency off forces solid even under liquidGlass',
   );
+  for (final tier in KitTier.values) {
+    final hcPlan = KitBlurMath.plan(
+      mac.popover.dark,
+      enabled: true,
+      glass: true,
+      base: 10,
+      mode: KitSurfaceMode.liquidGlass,
+      tier: tier,
+      highContrast: true,
+    );
+    _expect(
+      !hcPlan.blurs && hcPlan.mode == KitSurfaceMode.solid,
+      'Increase Contrast forces opaque solid fallback for $tier',
+    );
+  }
 
   // Continuous Clear <-> Tinted curve scales blur/opacity up and refraction down.
   for (final tier in KitTier.values) {

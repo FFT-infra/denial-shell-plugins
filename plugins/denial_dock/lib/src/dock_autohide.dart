@@ -5,7 +5,8 @@ import 'package:denial_flutter_sdk/models.dart' show DenialWindow;
 import 'dock_autohide_math.dart' as math;
 import 'dock_settings.dart' show DockHideScope, DockPosition;
 
-export 'dock_autohide_math.dart' show Box, WindowSample;
+export 'dock_autohide_math.dart'
+    show Box, WindowSample, retractedEdgeStripExtent;
 
 /// Adapts the dock's scene types to [math], which holds the policy.
 ///

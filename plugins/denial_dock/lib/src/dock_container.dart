@@ -2077,40 +2077,55 @@ class _DockContainerState extends ConsumerState<DockContainer>
                       ),
                     ),
                   ?nameLabel,
+                  if (settings.revealIndicator && _reveal < 0.5)
+                    _placeInSurface(
+                      main: 0,
+                      cross: _reserved,
+                      mainExtent: surfaceMain,
+                      crossExtent: 8,
+                      child: IgnorePointer(child: _revealHandle(theme)),
+                    ),
                   _placeInSurface(
                     main: 0,
                     cross: _reserved,
                     mainExtent: surfaceMain,
-                    // Keep a 1 px translucent wake strip when retracted, and
-                    // bridge seamlessly to the capsule while revealed so cursor
-                    // motion into the bottom margin never flickers smart-hide.
+                    // Keep a 1 physical-px translucent wake strip when
+                    // retracted on mouse-only bottom docks (or touch hit slop
+                    // when touch swipe reveal is enabled), and bridge cleanly
+                    // to the capsule while revealed so hover never flickers.
                     crossExtent: _reveal > 0.5
                         ? math.max(
                             _reserved > 0 ? 10.0 : 4.0,
                             _capsuleCross - _reserved + 2.0,
                           )
-                        : (_reserved > 0
-                            ? 10.0
-                            : (settings.touchEdgeSwipeReveal
-                                  ? math.max(6.0, settings.touchHitSlop)
-                                  : 1.0)),
+                        : retractedEdgeStripExtent(
+                            position: _position,
+                            reserved: _reserved,
+                            shellScale: environment.shellScale,
+                            touchEdgeSwipeReveal: settings.touchEdgeSwipeReveal,
+                            touchHitSlop: settings.touchHitSlop,
+                          ),
                     child: ShellInputRegion(
                       debugLabel: 'Dock reveal edge',
                       child: MouseRegion(
                         onEnter: _onEdgeEnter,
                         onExit: _onEdgeExit,
                         child: Listener(
-                          behavior: HitTestBehavior.opaque,
+                          behavior:
+                              _position == DockPosition.bottom &&
+                                  _reveal <= 0.5 &&
+                                  !settings.touchEdgeSwipeReveal
+                              ? HitTestBehavior.translucent
+                              : HitTestBehavior.opaque,
                           onPointerDown: _tapEdge,
                           onPointerMove: _onEdgePointerMove,
                           onPointerUp: _onEdgePointerEnd,
                           onPointerCancel: _onEdgePointerEnd,
-                          child: ColoredBox(
-                            color: const Color(0x01000000),
-                            child: settings.revealIndicator && _reveal < 0.5
-                                ? _revealHandle(theme)
-                                : const SizedBox.shrink(),
-                          ),
+                          child: _position == DockPosition.bottom &&
+                                  _reveal <= 0.5 &&
+                                  !settings.touchEdgeSwipeReveal
+                              ? const SizedBox.expand()
+                              : const ColoredBox(color: Color(0x01000000)),
                         ),
                       ),
                     ),

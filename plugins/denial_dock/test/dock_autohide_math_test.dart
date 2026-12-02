@@ -282,6 +282,44 @@ void main() {
     ),
     'workspace mode ignores minimized, other workspace/monitor, and system windows',
   );
+
+  // Retracted screen-edge reveal strip aligns to 1 physical pixel on HiDPI
+  // mouse-only bottom docks while keeping touch swipe & bar clearance intact.
+  _expect(
+    (retractedEdgeStripExtent(
+              position: DockPosition.bottom,
+              reserved: 0,
+              shellScale: 2.0,
+              touchEdgeSwipeReveal: false,
+              touchHitSlop: 8,
+            ) -
+            0.5)
+        .abs() <
+        1e-6,
+    '2x HiDPI mouse-only bottom strip is 0.5 logical px (1 physical px)',
+  );
+  _expect(
+    retractedEdgeStripExtent(
+          position: DockPosition.bottom,
+          reserved: 0,
+          shellScale: 2.0,
+          touchEdgeSwipeReveal: true,
+          touchHitSlop: 10,
+        ) ==
+        10.0,
+    'touch swipe reveal preserves touchHitSlop',
+  );
+  _expect(
+    retractedEdgeStripExtent(
+          position: DockPosition.bottom,
+          reserved: 30,
+          shellScale: 2.0,
+          touchEdgeSwipeReveal: false,
+          touchHitSlop: 8,
+        ) ==
+        10.0,
+    'same-edge bar reservation uses 10 px wake strip',
+  );
 }
 
 void _expect(bool condition, String message) {
