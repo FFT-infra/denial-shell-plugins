@@ -974,6 +974,7 @@ class BarSettings {
     this.windowTitleShowIcon = true,
     this.vitalsMetrics = defaultVitalsMetrics,
     this.vitalsShowIcons = true,
+    this.widgetPeek = false,
     this.statusScrollVolumeStep = BarMetric.statusScrollStep,
     this.statusScrollBrightnessStep = BarMetric.statusScrollStep,
     BarWorkspaceStyle? workspaceStyle,
@@ -1259,6 +1260,10 @@ class BarSettings {
   final bool windowTitleShowIcon;
   final List<String> vitalsMetrics;
   final bool vitalsShowIcons;
+
+  /// When true, readout pills (vitals, media, caffeine, clipboard) rest as
+  /// compact icons and slide open their text/numbers on hover.
+  final bool widgetPeek;
   final double statusScrollVolumeStep;
   final double statusScrollBrightnessStep;
   final BarWorkspaceStyle workspaceStyle;
@@ -1606,6 +1611,36 @@ class BarSettings {
     return next.zones.center.contains(BarPart.island)
         ? next.copyWith(islandEnabled: true)
         : next;
+  }
+
+  /// Toggles visibility of a built-in right-side status item by its canonical
+  /// [id] (`wifi`, `bluetooth`, `volume`, `battery`, `search`, `clipboard`,
+  /// `notifications`, `keyboard`, `settings`, `controlcenter`).
+  BarSettings withStatusItemVisible(String id, bool visible) => switch (id) {
+    'wifi' => copyWith(showWifi: visible),
+    'bluetooth' => copyWith(showBluetooth: visible),
+    'volume' => copyWith(showVolume: visible),
+    'battery' => copyWith(showBattery: visible),
+    'search' => copyWith(showSearch: visible),
+    'clipboard' => copyWith(showClipboard: visible),
+    'notifications' => copyWith(showNotifications: visible),
+    'keyboard' => copyWith(showKeyboard: visible),
+    'settings' => copyWith(showSettingsButton: visible),
+    'controlcenter' => copyWith(showControlCenter: visible),
+    _ => this,
+  };
+
+  /// Moves [id] one slot earlier (`delta < 0`) or later (`delta > 0`) in
+  /// [statusOrder], returning the updated [BarSettings].
+  BarSettings movedStatusItem(String id, int delta) {
+    final list = List<String>.of(statusOrder);
+    final idx = list.indexOf(id);
+    if (idx < 0) return this;
+    final target = (idx + delta).clamp(0, list.length - 1);
+    if (target == idx) return this;
+    final item = list.removeAt(idx);
+    list.insert(target, item);
+    return copyWith(statusOrder: list);
   }
 
   /// Returns a complete, immutable JSON representation of these settings.
@@ -1971,6 +2006,7 @@ class BarSettings {
     bool? windowTitleShowIcon,
     List<String>? vitalsMetrics,
     bool? vitalsShowIcons,
+    bool? widgetPeek,
     double? statusScrollVolumeStep,
     double? statusScrollBrightnessStep,
     BarWorkspaceStyle? workspaceStyle,
@@ -2300,6 +2336,7 @@ class BarSettings {
                 if (metric.trim().isNotEmpty) metric.trim(),
             }),
       vitalsShowIcons: vitalsShowIcons ?? this.vitalsShowIcons,
+      widgetPeek: widgetPeek ?? this.widgetPeek,
       statusScrollVolumeStep:
           (statusScrollVolumeStep ?? this.statusScrollVolumeStep)
               .clamp(BarMetric.statusScrollStepMin, BarMetric.statusScrollStepMax)
@@ -2778,6 +2815,7 @@ class BarSettings {
       windowTitleShowIcon: flag('windowTitleShowIcon', true),
       vitalsMetrics: parsedVitals,
       vitalsShowIcons: flag('vitalsShowIcons', true),
+      widgetPeek: flag('widgetPeek', false),
       statusScrollVolumeStep: within(
         'statusScrollVolumeStep',
         BarMetric.statusScrollStepMin,
@@ -3040,6 +3078,11 @@ class BarSettings {
     json['windowTitleShowIcon'] = windowTitleShowIcon;
     json['vitalsMetrics'] = List<String>.of(vitalsMetrics);
     json['vitalsShowIcons'] = vitalsShowIcons;
+    if (!widgetPeek) {
+      json.remove('widgetPeek');
+    } else {
+      json['widgetPeek'] = true;
+    }
     json['statusScrollVolumeStep'] = statusScrollVolumeStep;
     json['statusScrollBrightnessStep'] = statusScrollBrightnessStep;
     json['activityRecording'] = activityRecording;

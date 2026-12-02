@@ -1349,4 +1349,13 @@ const Map<String, String> zh = <String, String>{
   'Soft bloom': '微缩溶现',
   'Cascade': '逐行浮现',
   'Spring': '弹簧展开',
+  // Bar widget peek mode & status item quick context menu
+  'Peek mode for bar widgets': '顶栏组件 Peek 模式',
+  'Show compact icons at rest and smoothly reveal live readouts on hover.':
+      '静止时仅显示紧凑图标，鼠标悬停时平滑滑出实时读数。',
+  'Move Left': '向左移动',
+  'Move Right': '向右移动',
+  'Move Up': '向上移动',
+  'Move Down': '向下移动',
+  'Top Bar Settings…': '顶部栏设置…',
 };

@@ -556,123 +556,154 @@ class IslandMediaCard extends StatelessWidget {
       color: skin.dim,
       fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
     );
-    return Padding(
-      padding: EdgeInsets.fromLTRB(padding, padding, padding, 14),
-      child: Column(
-        children: <Widget>[
-          SizedBox(
-            height: coverSlot,
-            child: Row(
-              children: <Widget>[
-                SizedBox(width: coverSlot + 14),
-                Expanded(
-                  child: IslandSwap(
-                    from: Offset(turn.toDouble(), 0),
-                    distance: 14,
-                    alignment: Alignment.centerLeft,
-                    child: Column(
-                      key: ValueKey<String>('$title\n$artist'),
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: BarType.islandTitle.copyWith(
-                            fontSize: 16,
-                            color: skin.ink,
-                          ),
-                        ),
-                        if (artist.isNotEmpty || subline != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 3),
-                            child: _second(skin, artist),
-                          ),
+    final artUrl = state?.artUrl ?? '';
+    final fallbackTone = skin.tone(skin.ink);
+    return MediaArtAccentBuilder(
+      url: artUrl,
+      fallback: fallbackTone,
+      builder: (context, artAccent, hasArtColor) {
+        final eqColor = hasArtColor ? artAccent : fallbackTone;
+        return Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            if (hasArtColor)
+              IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: const Alignment(-0.76, -0.32),
+                      radius: 1.25,
+                      colors: <Color>[
+                        artAccent.withValues(alpha: 0.22),
+                        artAccent.withValues(alpha: 0.07),
+                        const Color(0x00000000),
                       ],
+                      stops: const <double>[0.0, 0.52, 1.0],
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
-                IslandEqualizer(
-                  playing: playing,
-                  bars: 6,
-                  height: 22,
-                  colour: skin.tone(skin.ink),
-                ),
-                const SizedBox(width: 4),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          _IslandMediaSeekRow(
-            length: length,
-            position: position,
-            progress: progress,
-            timeStyle: time,
-            colour: skin.tone(skin.ink),
-            onSeek: onSeek,
-          ),
-          const Spacer(),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: player.isEmpty
-                      ? null
-                      : _chip(skin, BarIcons.playFill, player),
-                ),
               ),
-              _Control(
-                BarIcons.backward,
-                20,
-                onPrevious,
-                enabled: state?.canGoPrevious ?? false,
-              ),
-              const SizedBox(width: 14),
-              _Control(
-                playing ? BarIcons.pauseFill : BarIcons.playFill,
-                22,
-                onPlayPause,
-                enabled: state?.available ?? false,
-                plate: true,
-              ),
-              const SizedBox(width: 14),
-              _Control(
-                BarIcons.forward,
-                20,
-                onNext,
-                enabled: state?.canGoNext ?? false,
-              ),
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: output.isEmpty
-                      ? null
-                      : onSwitchOutput == null
-                      ? _chip(skin, outputIcon, output)
-                      : Pressable(
-                          onTap: onSwitchOutput,
-                          scale: 0.92,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 4,
+            Padding(
+              padding: EdgeInsets.fromLTRB(padding, padding, padding, 14),
+              child: Column(
+                children: <Widget>[
+                  SizedBox(
+                    height: coverSlot,
+                    child: Row(
+                      children: <Widget>[
+                        SizedBox(width: coverSlot + 14),
+                        Expanded(
+                          child: IslandSwap(
+                            from: Offset(turn.toDouble(), 0),
+                            distance: 14,
+                            alignment: Alignment.centerLeft,
+                            child: Column(
+                              key: ValueKey<String>('$title\n$artist'),
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: BarType.islandTitle.copyWith(
+                                    fontSize: 16,
+                                    color: skin.ink,
+                                  ),
+                                ),
+                                if (artist.isNotEmpty || subline != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 3),
+                                    child: _second(skin, artist),
+                                  ),
+                              ],
                             ),
-                            decoration: BoxDecoration(
-                              color: skin.plate,
-                              borderRadius: skin.disc(22),
-                            ),
-                            child: _chip(skin, outputIcon, output),
                           ),
                         ),
-                ),
+                        const SizedBox(width: 12),
+                        IslandEqualizer(
+                          playing: playing,
+                          bars: 6,
+                          height: 22,
+                          colour: eqColor,
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _IslandMediaSeekRow(
+                    length: length,
+                    position: position,
+                    progress: progress,
+                    timeStyle: time,
+                    colour: eqColor,
+                    onSeek: onSeek,
+                  ),
+                  const Spacer(),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: player.isEmpty
+                              ? null
+                              : _chip(skin, BarIcons.playFill, player),
+                        ),
+                      ),
+                      _Control(
+                        BarIcons.backward,
+                        20,
+                        onPrevious,
+                        enabled: state?.canGoPrevious ?? false,
+                      ),
+                      const SizedBox(width: 14),
+                      _Control(
+                        playing ? BarIcons.pauseFill : BarIcons.playFill,
+                        22,
+                        onPlayPause,
+                        enabled: state?.available ?? false,
+                        plate: true,
+                      ),
+                      const SizedBox(width: 14),
+                      _Control(
+                        BarIcons.forward,
+                        20,
+                        onNext,
+                        enabled: state?.canGoNext ?? false,
+                      ),
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: output.isEmpty
+                              ? null
+                              : onSwitchOutput == null
+                              ? _chip(skin, outputIcon, output)
+                              : Pressable(
+                                  onTap: onSwitchOutput,
+                                  scale: 0.92,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: skin.plate,
+                                      borderRadius: skin.disc(22),
+                                    ),
+                                    child: _chip(skin, outputIcon, output),
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            ],
-          ),
-        ],
-      ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

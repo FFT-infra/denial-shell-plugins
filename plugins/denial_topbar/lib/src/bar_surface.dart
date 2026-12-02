@@ -1299,6 +1299,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
         key: _caffeineKey,
         ink: part.ink,
         open: _openPanelId == 'caffeine',
+        peek: settings.widgetPeek,
         horizontal: _horizontal,
         crossExtent: bodyHeight,
         showCountdown: part.options['showCountdown'] is bool
@@ -1341,6 +1342,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
       BarPart.media: (part) => BarMediaPill(
         services: _services,
         ink: part.ink,
+        peek: settings.widgetPeek,
         horizontal: _horizontal,
         crossExtent: bodyHeight,
         maxWidth: (part.options['maxWidth'] as num?)?.toDouble() ?? 170,
@@ -1355,6 +1357,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
         key: _clipboardKey,
         ink: part.ink,
         open: _openPanelId == 'clipboard',
+        peek: settings.widgetPeek,
         horizontal: _horizontal,
         crossExtent: bodyHeight,
         showCount: part.options['showCount'] is bool
