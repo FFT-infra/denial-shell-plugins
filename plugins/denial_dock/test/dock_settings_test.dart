@@ -591,6 +591,14 @@ Future<void> _storeRoundTrip(DockSettings settings) async {
           restoredMinLayout.layoutJson('mac')['showMinimizedWindows'] == true,
       'withLayout and layoutJson round-trip showMinimizedWindows true',
     );
+    _expect(
+      DockHideScope.parse('workspace') == DockHideScope.workspace &&
+          DockSettings.fromJson(<String, Object?>{
+            'hideScope': 'workspace',
+          }).hideScope ==
+              DockHideScope.workspace,
+      'DockHideScope.workspace parses and round-trips cleanly',
+    );
     stdout.writeln('All dock settings tests passed.');
   } finally {
     directory.deleteSync(recursive: true);

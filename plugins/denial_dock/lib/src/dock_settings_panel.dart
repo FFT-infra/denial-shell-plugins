@@ -413,6 +413,11 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
                 label: _t('Maximized', '最大化窗口'),
                 icon: Icons.crop_square,
               ),
+              KitSegmentOption<DockHideScope>(
+                value: DockHideScope.workspace,
+                label: _t('Workspace', '工作区有窗'),
+                icon: Icons.layers_outlined,
+              ),
             ],
             onChanged: (v) => _controller.setHideScope(v),
           ),

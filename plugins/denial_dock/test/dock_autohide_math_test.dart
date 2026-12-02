@@ -243,6 +243,45 @@ void main() {
     conflict([sample(monitor: 3), sample(minimized: true), sample()]),
     'any covering window conflicts',
   );
+
+  // Workspace mode hides whenever any non-minimized user window exists on the
+  // same monitor and workspace, even far away from the dock rectangle.
+  const distantBox = (left: 20.0, top: 20.0, width: 200.0, height: 150.0);
+  _expect(
+    !conflict([sample(box: distantBox)]),
+    'overlap mode ignores distant window',
+  );
+  _expect(
+    conflictAt(
+      windows: [sample(box: distantBox)],
+      trigger: trigger,
+      release: release,
+      previousConflict: false,
+      monitorId: 0,
+      workspaceId: 1,
+      desktopVisible: false,
+      hideOnAnyWindow: true,
+    ),
+    'workspace mode hides on distant window',
+  );
+  _expect(
+    !conflictAt(
+      windows: [
+        sample(box: distantBox, minimized: true),
+        sample(box: distantBox, workspace: 2),
+        sample(box: distantBox, monitor: 1),
+        sample(box: distantBox, userApp: false),
+      ],
+      trigger: trigger,
+      release: release,
+      previousConflict: false,
+      monitorId: 0,
+      workspaceId: 1,
+      desktopVisible: false,
+      hideOnAnyWindow: true,
+    ),
+    'workspace mode ignores minimized, other workspace/monitor, and system windows',
+  );
 }
 
 void _expect(bool condition, String message) {

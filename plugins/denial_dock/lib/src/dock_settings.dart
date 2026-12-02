@@ -102,17 +102,22 @@ enum DockHideScope {
   active,
 
   /// Only a maximized window.
-  maximized;
+  maximized,
+
+  /// Any non-minimized window on the current workspace and monitor.
+  workspace;
 
   String get key => switch (this) {
     DockHideScope.all => 'all',
     DockHideScope.active => 'active',
     DockHideScope.maximized => 'maximized',
+    DockHideScope.workspace => 'workspace',
   };
 
   static DockHideScope parse(Object? value) => switch (value) {
     'active' => DockHideScope.active,
     'maximized' => DockHideScope.maximized,
+    'workspace' || 'anyWindow' => DockHideScope.workspace,
     _ => DockHideScope.all,
   };
 }
