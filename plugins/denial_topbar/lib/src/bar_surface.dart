@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:denial_flutter_sdk/input.dart';
@@ -13,6 +12,7 @@ import 'package:denial_flutter_sdk/surfaces.dart';
 import 'package:denial_flutter_sdk/system_services.dart' show WifiNetwork;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_flutter_sdk/wallpaper.dart';
+import 'package:denial_shell_kit/kit_action_registry.dart';
 import 'package:denial_shell_kit/kit_custom_modules.dart';
 import 'package:denial_shell_kit/kit_dock_link.dart';
 import 'package:denial_shell_kit/kit_host.dart';
@@ -41,6 +41,7 @@ import 'package:denial_shell_kit/shell_preset.dart';
 import 'package:denial_shell_kit/kit_part.dart';
 import 'package:denial_shell_kit/kit_requests.dart';
 import 'package:denial_shell_kit/kit_settings.dart';
+import 'package:denial_shell_kit/kit_system_settings.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -813,6 +814,13 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
       case 'ask':
         if (words.length > 1) {
           KitRequests.send(words[1], monitorId: widget.monitorId);
+        }
+      case 'action':
+        final binding = kitActions.parseCommand(words.join(' '));
+        if (binding != null) {
+          unawaited(
+            kitActions.invokeBinding(binding, monitorId: widget.monitorId),
+          );
         }
       case 'preset':
         if (words.length > 1) {

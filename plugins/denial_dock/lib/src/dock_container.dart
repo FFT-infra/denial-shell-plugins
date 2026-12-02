@@ -17,6 +17,7 @@ import 'package:denial_shell_kit/kit_part.dart';
 import 'package:denial_shell_kit/kit_requests.dart';
 import 'package:denial_shell_kit/kit_settings.dart';
 import 'package:denial_shell_kit/kit_style.dart';
+import 'package:denial_shell_kit/kit_system_settings.dart';
 import 'package:denial_flutter_sdk/applications.dart'
     show applicationRecentsProvider;
 import 'package:denial_flutter_sdk/input.dart';

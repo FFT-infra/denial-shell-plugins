@@ -175,7 +175,11 @@ extension _DockContainerMenu on _DockContainerState {
                               label: chinese ? '系统设置…' : 'System Settings…',
                               onTap: () {
                                 _closeDockMenu();
-                                widget.services.openPowerSettings();
+                                ref
+                                    .read(denialBridgeProvider)
+                                    .launchApplication(
+                                      kitSystemSettingsCommand(),
+                                    );
                               },
                             ),
                             DockMenuRow(

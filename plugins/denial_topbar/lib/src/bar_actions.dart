@@ -106,15 +106,10 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         barSettingsPageIds[page.clamp(0, barSettingsPageIds.length - 1)],
   );
 
-  void _openSettingsPage(String? page) {
-    final binary = Platform.environment['DENIAL_SETTINGS_BINARY']?.trim();
-    final executable = binary == null || binary.isEmpty
-        ? 'denial-settings'
-        : binary;
-    ref.read(denialBridgeProvider).launchApplication(<String>[
-      executable,
-      if (page != null) '--page=$page',
-    ]);
+  void _openSettingsPage([String? page]) {
+    ref
+        .read(denialBridgeProvider)
+        .launchApplication(kitSystemSettingsCommand(page: page));
   }
 
   void _openAbout() {
@@ -122,7 +117,7 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       ref: ref,
       width: AboutSystemDialog.width,
       builder: (context, close) => AboutSystemDialog(
-        onMoreInfo: () => _openSettingsPage('about'),
+        onMoreInfo: () => _openSettingsPage(KitSystemSettingsPages.about),
         onClose: close,
       ),
     );
@@ -225,10 +220,8 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       onClose: close,
       services: _services,
       output: _environment.output,
-      onSettings: () {
-        close();
-        _services.openPowerSettings();
-      },
+      onSettings: () => _openSettingsApp(close),
+      onSettingsPage: (page) => _openSettingsApp(close, page),
       onJoinNetwork: (network) {
         close();
         _openWifiJoin(network);
@@ -261,9 +254,9 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     );
   }
 
-  void _openSettingsApp(VoidCallback close) {
+  void _openSettingsApp(VoidCallback close, [String? page]) {
     close();
-    _services.openPowerSettings();
+    _openSettingsPage(page);
   }
 
   /// Whether [key]'s item sits in the half of the bar nearer the screen's
@@ -509,7 +502,7 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     'wifi',
     anchor ?? _trayAnchorFor(_wifiKey),
     (_, close) => WifiPopover(
-      onSettings: () => _openSettingsApp(close),
+      onSettings: () => _openSettingsApp(close, KitSystemSettingsPages.wifi),
       onJoin: (network) {
         close();
         _openWifiJoin(network);
@@ -522,7 +515,10 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   void _openBluetooth([GlobalKey? anchor]) => _openPanel(
     'bluetooth',
     anchor ?? _trayAnchorFor(_bluetoothKey),
-    (_, close) => BluetoothPopover(onSettings: () => _openSettingsApp(close)),
+    (_, close) => BluetoothPopover(
+      onSettings: () =>
+          _openSettingsApp(close, KitSystemSettingsPages.bluetooth),
+    ),
     width: popoverWidth,
     placement: BarPanelAnchor.centred,
   );
@@ -532,7 +528,7 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     anchor ?? _trayAnchorFor(_volumeKey),
     (_, close) => SoundPopover(
       services: _services,
-      onSettings: () => _openSettingsApp(close),
+      onSettings: () => _openSettingsApp(close, KitSystemSettingsPages.sound),
     ),
     width: popoverWidth,
     placement: BarPanelAnchor.centred,
@@ -543,7 +539,7 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     anchor ?? _trayAnchorFor(_batteryKey),
     (_, close) => BatteryPopover(
       services: _services,
-      onSettings: () => _openSettingsApp(close),
+      onSettings: () => _openSettingsApp(close, KitSystemSettingsPages.battery),
     ),
     width: popoverWidth,
     placement: BarPanelAnchor.centred,

@@ -12,6 +12,7 @@ import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_shell_kit/detached_run.dart';
 import 'package:denial_shell_kit/kit_requests.dart';
 import 'package:denial_shell_kit/kit_style.dart';
+import 'package:denial_shell_kit/kit_system_settings.dart';
 import 'package:denial_shell_kit/kit_tiles.dart';
 import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/widgets.dart';
@@ -53,6 +54,7 @@ class ShellControlCenterView extends ConsumerStatefulWidget {
     required this.output,
     required this.onOpenPage,
     required this.onSettings,
+    this.onSettingsPage,
     required this.onConfirmPower,
     required this.onClose,
     this.onJoinNetwork,
@@ -67,6 +69,7 @@ class ShellControlCenterView extends ConsumerStatefulWidget {
   final ValueChanged<String> onOpenPage;
   final ValueChanged<WifiNetwork>? onJoinNetwork;
   final VoidCallback onSettings;
+  final ValueChanged<String?>? onSettingsPage;
   final ValueChanged<SessionPowerAction> onConfirmPower;
   final VoidCallback onClose;
 
@@ -93,6 +96,15 @@ class _ShellControlCenterViewState
   ValueChanged<String> get onOpenPage => widget.onOpenPage;
   ValueChanged<WifiNetwork>? get onJoinNetwork => widget.onJoinNetwork;
   VoidCallback get onSettings => widget.onSettings;
+  void openSettingsPage([String? page]) {
+    final onPage = widget.onSettingsPage;
+    if (onPage != null) {
+      onPage(page);
+    } else {
+      widget.onSettings();
+    }
+  }
+
   ValueChanged<SessionPowerAction> get onConfirmPower => widget.onConfirmPower;
   VoidCallback get onClose => widget.onClose;
 
