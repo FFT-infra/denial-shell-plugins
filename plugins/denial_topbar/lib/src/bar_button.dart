@@ -3,7 +3,11 @@ import 'dart:math' as math;
 
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_shell_kit/kit_layer.dart'
-    show kitOverlayRect, kitPressTargets, kitScreenRect;
+    show
+        kitOverlayRect,
+        kitPressTargets,
+        kitScreenRect,
+        kitSecondaryPressTargets;
 import 'package:denial_shell_kit/kit_feedback.dart';
 import 'package:denial_shell_kit/kit_motion.dart';
 import 'package:denial_shell_kit/kit_style.dart';
@@ -25,7 +29,9 @@ class BarButton extends StatefulWidget {
     required this.child,
     this.onTap,
     this.onSecondaryTap,
+    this.onSecondaryTapAt,
     this.open = false,
+    this.secondaryOpen = false,
     this.width,
     this.height = BarTokens.itemHeight,
     this.padding = const EdgeInsets.symmetric(
@@ -40,9 +46,13 @@ class BarButton extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
   final VoidCallback? onSecondaryTap;
+  final ValueChanged<Offset>? onSecondaryTapAt;
 
   /// Keeps the plate visible while this button's popover is open.
   final bool open;
+
+  /// Whether this button's secondary context menu is currently open.
+  final bool secondaryOpen;
 
   /// Fixed box width, or null to size to the child.
   final double? width;
@@ -75,6 +85,23 @@ class BarButton extends StatefulWidget {
     return null;
   }
 
+  /// The secondary (right-click) action of the bar item under [position], if
+  /// any. Returns null when that item's context menu is already open so a
+  /// repeat right-click cleanly dismisses it.
+  static VoidCallback? secondaryTargetAt(Offset position) {
+    for (final state in _mounted) {
+      final render = state.context.findRenderObject();
+      if (render is! RenderBox || !render.attached || !render.hasSize) continue;
+      if (kitScreenRect(render).contains(position)) {
+        if (state.widget.secondaryOpen) return null;
+        final at = state.widget.onSecondaryTapAt;
+        if (at != null) return () => at(position);
+        return state.widget.onSecondaryTap;
+      }
+    }
+    return null;
+  }
+
   @override
   State<BarButton> createState() => _BarButtonState();
 }
@@ -93,6 +120,7 @@ class _BarButtonState extends State<BarButton> {
     BarButton._mounted.add(this);
     // A press outside an open panel that lands on a bar item opens that item.
     kitPressTargets.add(BarButton.targetAt);
+    kitSecondaryPressTargets.add(BarButton.secondaryTargetAt);
   }
 
   @override
@@ -237,17 +265,32 @@ class _BarButtonState extends State<BarButton> {
       child: content,
     );
 
-    if (widget.onTap != null || widget.onSecondaryTap != null) {
+    if (widget.onTap != null ||
+        widget.onSecondaryTap != null ||
+        widget.onSecondaryTapAt != null) {
       content = GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTapDown: (_) {
-          _hideTip();
-          setState(() => _pressed = true);
-        },
-        onTapUp: (_) => setState(() => _pressed = false),
-        onTapCancel: () => setState(() => _pressed = false),
+        onTapDown: widget.onTap == null
+            ? null
+            : (_) {
+                _hideTip();
+                setState(() => _pressed = true);
+              },
+        onTapUp: widget.onTap == null
+            ? null
+            : (_) => setState(() => _pressed = false),
+        onTapCancel: widget.onTap == null
+            ? null
+            : () => setState(() => _pressed = false),
         onTap: widget.onTap,
+        onSecondaryTapDown:
+            (widget.onSecondaryTap != null || widget.onSecondaryTapAt != null)
+            ? (_) => _hideTip()
+            : null,
         onSecondaryTap: widget.onSecondaryTap,
+        onSecondaryTapUp: widget.onSecondaryTapAt == null
+            ? null
+            : (details) => widget.onSecondaryTapAt!(details.globalPosition),
         child: content,
       );
     }

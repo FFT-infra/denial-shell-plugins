@@ -1510,59 +1510,63 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
         : EdgeInsets.only(top: before, bottom: after);
 
     /// Reports the pointer and takes the bar's own menu over one plate.
-    final hasEmptyGestures =
-        settings.barEmptyDoubleClickAction != BarEmptyClickAction.none ||
-        settings.barEmptyMiddleClickAction != BarEmptyClickAction.none ||
-        settings.barEmptyScrollAction != BarEmptyScrollAction.none;
-
     Widget interactive(int plate, String label, Widget child) {
-      final bodyChild = hasEmptyGestures
-          ? Stack(
-              fit: StackFit.passthrough,
-              children: <Widget>[
-                Positioned.fill(
-                  child: Listener(
-                    behavior: HitTestBehavior.opaque,
-                    onPointerDown:
-                        settings.barEmptyMiddleClickAction ==
-                            BarEmptyClickAction.none
-                        ? null
-                        : (event) {
-                            if (event.buttons & kMiddleMouseButton != 0) {
-                              _runEmptyBarClick(
-                                settings.barEmptyMiddleClickAction,
-                              );
-                            }
-                          },
-                    onPointerSignal:
-                        settings.barEmptyScrollAction ==
-                            BarEmptyScrollAction.none
-                        ? null
-                        : (event) {
-                            if (event is PointerScrollEvent) {
-                              _runEmptyBarScroll(
-                                settings.barEmptyScrollAction,
-                                event.scrollDelta.dy,
-                              );
-                            }
-                          },
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onDoubleTap:
-                          settings.barEmptyDoubleClickAction ==
-                              BarEmptyClickAction.none
-                          ? null
-                          : () => _runEmptyBarClick(
-                              settings.barEmptyDoubleClickAction,
-                            ),
-                      child: const SizedBox.expand(),
+      // Empty-bar gestures and the bar's background "Menu Bar Settings…" menu
+      // live strictly on the layer *behind* `child`, so opaque bar buttons
+      // (status icons, tray items, clock, etc.) block hit-testing and never
+      // collide with or bubble into the bar background's right-click menu.
+      final bodyChild = Stack(
+        fit: StackFit.passthrough,
+        children: <Widget>[
+          Positioned.fill(
+            child: Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerDown:
+                  settings.barEmptyMiddleClickAction ==
+                      BarEmptyClickAction.none
+                  ? null
+                  : (event) {
+                      if (event.buttons & kMiddleMouseButton != 0) {
+                        _runEmptyBarClick(settings.barEmptyMiddleClickAction);
+                      }
+                    },
+              onPointerSignal:
+                  settings.barEmptyScrollAction == BarEmptyScrollAction.none
+                  ? null
+                  : (event) {
+                      if (event is PointerScrollEvent) {
+                        _runEmptyBarScroll(
+                          settings.barEmptyScrollAction,
+                          event.scrollDelta.dy,
+                        );
+                      }
+                    },
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onDoubleTap:
+                    settings.barEmptyDoubleClickAction ==
+                        BarEmptyClickAction.none
+                    ? null
+                    : () =>
+                        _runEmptyBarClick(settings.barEmptyDoubleClickAction),
+                onSecondaryTapUp: (details) => showBarMenu(
+                  ref: ref,
+                  panelId: 'context',
+                  at: details.globalPosition,
+                  entries: (context) => <BarMenuEntry>[
+                    BarMenuItem(
+                      label: context.tr('Menu Bar Settings…'),
+                      onSelected: _openBarSettings,
                     ),
-                  ),
+                  ],
                 ),
-                child,
-              ],
-            )
-          : child;
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+          child,
+        ],
+      );
       return ShellInputRegion(
         debugLabel: label,
         child: MouseRegion(
@@ -1580,21 +1584,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
                 _armHide(null, true);
               }
             },
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onSecondaryTapUp: (details) => showBarMenu(
-                ref: ref,
-                panelId: 'context',
-                at: details.globalPosition,
-                entries: (context) => <BarMenuEntry>[
-                  BarMenuItem(
-                    label: context.tr('Menu Bar Settings…'),
-                    onSelected: _openBarSettings,
-                  ),
-                ],
-              ),
-              child: bodyChild,
-            ),
+            child: bodyChild,
           ),
         ),
       );
