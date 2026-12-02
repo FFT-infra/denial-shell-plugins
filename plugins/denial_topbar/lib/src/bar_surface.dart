@@ -86,6 +86,7 @@ import 'system_menu.dart';
 import 'system_menu_icon.dart';
 import 'system_telemetry.dart';
 import 'tray_fold_bar.dart' show canonicalTrayItemKey;
+import 'tray_motion_spec.dart';
 import 'workspace_overview.dart';
 import 'workspaces.dart';
 
