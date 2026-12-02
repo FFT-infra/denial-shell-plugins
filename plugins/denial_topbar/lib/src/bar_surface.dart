@@ -19,7 +19,9 @@ import 'package:denial_shell_kit/kit_host.dart';
 import 'package:denial_shell_kit/kit_look_motion.dart';
 import 'package:denial_shell_kit/kit_material.dart' show KitTier;
 import 'package:denial_shell_kit/kit_module_runtime.dart';
+import 'package:denial_shell_kit/kit_module_schema.dart' show kitModules;
 import 'package:denial_shell_kit/kit_motion.dart';
+import 'package:denial_shell_kit/kit_store.dart' show kitStore;
 import 'package:denial_shell_kit/kit_springs.dart' show Sprung;
 import 'package:denial_shell_kit/kit_style.dart'
     show
@@ -183,6 +185,15 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
       final initial = ref.read(barSettingsProvider).value;
       if (initial != null) {
         syncCustomBarParts(initial.customBarModules);
+        final legacyWidgets = kitStore.read()['customWidgets'];
+        final migrated = kitModules.migrateLegacy(
+          barModules: initial.customBarModules,
+          ccTiles: initial.ccCustomTiles,
+          customWidgets: legacyWidgets is List ? legacyWidgets : const <Object?>[],
+        );
+        if (migrated > 0) {
+          syncKitDeclarativeModules();
+        }
       }
     });
     _syncReservation();

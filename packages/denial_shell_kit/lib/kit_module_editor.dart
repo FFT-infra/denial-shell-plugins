@@ -250,6 +250,46 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
     });
   }
 
+  void _cloneFromAtom(KitModAtomSpec atom) {
+    final zh = kitIsChinese(context);
+    final label = zh ? atom.zhLabel : atom.label;
+    final id = kitModules.freshId(atom.id.replaceAll('.', '_'));
+    _openEditor(
+      KitModSpec(
+        id: id,
+        name: label,
+        description: atom.description.isNotEmpty
+            ? atom.description
+            : (zh ? '克隆自内置组件 ${atom.zhLabel}' : 'Cloned from ${atom.label}'),
+        icon: atom.icon,
+        category: 'System',
+        hosts: const <KitModHost>{
+          KitModHost.controlCenter,
+          KitModHost.widget,
+          KitModHost.bar,
+        },
+        tileSize: KitTileSize.s2x1,
+        widgetSize: KitWidgetSize.small,
+        root: KitModNode(
+          id: 'root',
+          kind: KitModNodeKind.card,
+          bgRole: 'surface',
+          padding: 10,
+          radius: 18,
+          gap: 6,
+          children: <KitModNode>[
+            KitModNode(
+              id: 'atom_1',
+              kind: KitModNodeKind.atom,
+              atomId: atom.id,
+              icon: atom.icon,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _createBlank() {
     final zh = kitIsChinese(context);
     final id = kitModules.freshId('custom');
@@ -667,6 +707,34 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
             );
           },
         ),
+        if (kitModAtoms.all.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 18),
+          KitSettingsSection(
+            title: zh
+                ? '克隆内置系统组件 (${kitModAtoms.all.length})'
+                : 'CLONE NATIVE COMPONENTS (${kitModAtoms.all.length})',
+            note: zh
+                ? '一键把任意内置滑块、开关、播放器或日历包装成可自由拼装与改样的自定义模块。'
+                : 'Clone any native slider, toggle, player, or calendar into an editable multi-surface module.',
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    for (final atom in kitModAtoms.all)
+                      KitSettingsButton(
+                        label: zh ? atom.zhLabel : atom.label,
+                        icon: kitModIconForName(atom.icon),
+                        onTap: () => _cloneFromAtom(atom),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }

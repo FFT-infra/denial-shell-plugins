@@ -4,6 +4,9 @@ import 'dart:io';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_shell_kit/detached_run.dart';
 import 'package:denial_shell_kit/kit_custom_modules.dart';
+import 'package:denial_shell_kit/kit_module_runtime.dart'
+    show syncKitDeclarativeModules;
+import 'package:denial_shell_kit/kit_module_schema.dart' show kitModules;
 import 'package:denial_shell_kit/kit_settings_ui.dart';
 import 'package:denial_shell_kit/kit_store.dart';
 import 'package:denial_shell_kit/kit_widgets.dart';
@@ -98,9 +101,15 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
         notify: false,
       );
     }
-    return widget.settings.exportBundle(
+    final base = widget.settings.exportBundle(
       customWidgets: kitWidgetRegistry.exportCustomJson(),
     );
+    final declarative = kitModules.exportJson();
+    if (declarative.isEmpty) return base;
+    return <String, Object?>{
+      ...base,
+      'declarativeModules': declarative,
+    };
   }
 
   void _import(String Function() read) {
@@ -116,6 +125,9 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
       kitPresets.save(sound);
       applyShellPreset(ref, sound, fresh: true);
       if (extras.isNotEmpty) {
+        if (extras.containsKey('declarativeModules')) {
+          kitModules.loadJson(extras['declarativeModules'], persist: true);
+        }
         if (extras.containsKey('customWidgets')) {
           final customWidgets = BarSettings.bundleCustomWidgets(extras);
           kitWidgetRegistry.loadCustomJson(customWidgets);
@@ -125,6 +137,12 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
           ref.read(barSettingsProvider.notifier).save((current) {
             final applied = current.applyBundle(extras);
             kitCustomBarModules.loadJson(applied.customBarModules);
+            kitModules.migrateLegacy(
+              barModules: applied.customBarModules,
+              ccTiles: applied.ccCustomTiles,
+              customWidgets: BarSettings.bundleCustomWidgets(extras),
+            );
+            syncKitDeclarativeModules();
             return applied;
           }),
         );

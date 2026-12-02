@@ -5,6 +5,8 @@ import 'package:denial_flutter_sdk/actions.dart';
 import 'package:denial_flutter_sdk/surfaces.dart';
 import 'package:denial_sdk/composition.dart';
 import 'package:denial_shell_kit/kit_host.dart';
+import 'package:denial_shell_kit/kit_module_runtime.dart'
+    show syncKitDeclarativeModules;
 import 'package:denial_shell_kit/kit_panel_place.dart' show KitEdge;
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:flutter/widgets.dart';
@@ -59,6 +61,7 @@ final class DockPlugin implements ShellSurface {
     // configuration (including turning the Dock back on) even in presets where
     // `kitDockEnabled` starts false.
     registerDockSettingsPages();
+    syncKitDeclarativeModules();
     // Switched off, the surface holds no widget and so no input region:
     // nothing shows and every touch falls through to the windows.
     return ValueListenableBuilder<bool>(
