@@ -1,0 +1,329 @@
+import 'dart:async';
+
+import 'kit_requests.dart';
+
+/// Broad functional grouping for unified shell actions shared across Bar,
+/// Dock, Island, hotcorners, and IPC commands.
+enum KitActionCategory { panel, workspace, system, dock, custom }
+
+/// Declarative specification of one shell action in [KitActionRegistry].
+class KitActionSpec {
+  const KitActionSpec({
+    required this.id,
+    required this.category,
+    required this.labelEn,
+    required this.labelZh,
+    this.requestName,
+    this.iconName,
+    this.requiresArg = false,
+  });
+
+  /// Canonical dot-separated identifier (e.g. `panel.control_center`).
+  final String id;
+  final KitActionCategory category;
+  final String labelEn;
+  final String labelZh;
+
+  /// Optional [KitRequests] name dispatched automatically when no local
+  /// [KitActionHandler] is registered for [id].
+  final String? requestName;
+
+  /// Optional SF-like icon identifier shared with `KitPart` / `barIconForName`.
+  final String? iconName;
+
+  /// Whether this action expects an argument string (e.g. a shell command).
+  final bool requiresArg;
+
+  /// Localized display label for UI surfaces and action pickers.
+  String label({required bool chinese}) => chinese ? labelZh : labelEn;
+}
+
+/// Serializable binding of a [KitActionSpec] id and optional argument, suitable
+/// for per-widget mouse/wheel gestures, shortcuts, and event hooks.
+class KitActionBinding {
+  const KitActionBinding({required this.actionId, this.arg});
+
+  static const KitActionBinding none = KitActionBinding(actionId: '');
+
+  final String actionId;
+  final String? arg;
+
+  bool get isNone => actionId.trim().isEmpty;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'actionId': actionId,
+    if (arg != null && arg!.isNotEmpty) 'arg': arg,
+  };
+
+  static KitActionBinding fromJson(Object? raw) {
+    if (raw is! Map) return none;
+    final id = raw['actionId'];
+    if (id is! String || id.trim().isEmpty) return none;
+    final arg = raw['arg'];
+    return KitActionBinding(
+      actionId: id.trim(),
+      arg: arg is String && arg.isNotEmpty ? arg : null,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is KitActionBinding &&
+      other.actionId == actionId &&
+      other.arg == arg;
+
+  @override
+  int get hashCode => Object.hash(actionId, arg);
+
+  @override
+  String toString() =>
+      isNone ? 'KitActionBinding.none' : 'KitActionBinding($actionId, $arg)';
+}
+
+/// Handler signature for direct or custom action execution.
+typedef KitActionHandler = FutureOr<bool> Function(String? arg, {int? monitorId});
+
+/// Unified registry mapping canonical action IDs to direct handlers or
+/// cross-plugin [KitRequests] dispatches, kept pure Dart for easy unit testing.
+class KitActionRegistry {
+  KitActionRegistry({Iterable<KitActionSpec> specs = const <KitActionSpec>[]}) {
+    for (final spec in specs) {
+      registerSpec(spec);
+    }
+  }
+
+  /// Creates a registry pre-populated with all built-in Denial shell actions.
+  factory KitActionRegistry.withBuiltins() => KitActionRegistry(
+    specs: const <KitActionSpec>[
+      KitActionSpec(
+        id: 'panel.control_center',
+        category: KitActionCategory.panel,
+        labelEn: 'Control Centre',
+        labelZh: '控制中心',
+        requestName: KitRequests.controlCentre,
+        iconName: 'switch.2',
+      ),
+      KitActionSpec(
+        id: 'panel.notifications',
+        category: KitActionCategory.panel,
+        labelEn: 'Notification Centre',
+        labelZh: '通知中心',
+        requestName: KitRequests.notificationCentre,
+        iconName: 'bell.fill',
+      ),
+      KitActionSpec(
+        id: 'panel.settings',
+        category: KitActionCategory.panel,
+        labelEn: 'Shell Settings',
+        labelZh: '外壳设置',
+        requestName: KitRequests.settings,
+        iconName: 'gearshape',
+      ),
+      KitActionSpec(
+        id: 'panel.about',
+        category: KitActionCategory.panel,
+        labelEn: 'About This System',
+        labelZh: '关于本机',
+        requestName: KitRequests.about,
+        iconName: 'info.circle',
+      ),
+      KitActionSpec(
+        id: 'panel.clipboard',
+        category: KitActionCategory.panel,
+        labelEn: 'Clipboard History',
+        labelZh: '剪贴板历史',
+        requestName: KitRequests.clipboard,
+        iconName: 'doc.on.clipboard',
+      ),
+      KitActionSpec(
+        id: 'panel.widgets',
+        category: KitActionCategory.panel,
+        labelEn: 'Edit Widgets',
+        labelZh: '编辑小组件',
+        requestName: KitRequests.widgetGallery,
+        iconName: 'square.grid.2x2',
+      ),
+      KitActionSpec(
+        id: 'panel.search',
+        category: KitActionCategory.panel,
+        labelEn: 'Search / Launcher',
+        labelZh: '搜索 / 启动器',
+        requestName: KitRequests.search,
+        iconName: 'magnifyingglass',
+      ),
+      KitActionSpec(
+        id: 'workspace.overview',
+        category: KitActionCategory.workspace,
+        labelEn: 'Workspace Overview',
+        labelZh: '工作区概览',
+        requestName: KitRequests.workspaceOverview,
+        iconName: 'rectangle.stack',
+      ),
+      KitActionSpec(
+        id: 'workspace.next',
+        category: KitActionCategory.workspace,
+        labelEn: 'Next Workspace',
+        labelZh: '下一个工作区',
+        requestName: KitRequests.nextWorkspace,
+        iconName: 'chevron.right',
+      ),
+      KitActionSpec(
+        id: 'workspace.prev',
+        category: KitActionCategory.workspace,
+        labelEn: 'Previous Workspace',
+        labelZh: '上一个工作区',
+        requestName: KitRequests.prevWorkspace,
+        iconName: 'chevron.left',
+      ),
+      KitActionSpec(
+        id: 'system.caffeine',
+        category: KitActionCategory.system,
+        labelEn: 'Toggle Caffeine',
+        labelZh: '切换防休眠',
+        requestName: KitRequests.caffeine,
+        iconName: 'cup.and.saucer',
+      ),
+      KitActionSpec(
+        id: 'system.dnd',
+        category: KitActionCategory.system,
+        labelEn: 'Toggle Do Not Disturb',
+        labelZh: '切换勿扰模式',
+        requestName: KitRequests.dnd,
+        iconName: 'moon',
+      ),
+      KitActionSpec(
+        id: 'system.toggle_island',
+        category: KitActionCategory.system,
+        labelEn: 'Toggle Dynamic Island',
+        labelZh: '切换灵动岛',
+        requestName: KitRequests.toggleIsland,
+        iconName: 'capsule',
+      ),
+      KitActionSpec(
+        id: 'system.toggle_bar_autohide',
+        category: KitActionCategory.system,
+        labelEn: 'Toggle Bar Auto-hide',
+        labelZh: '切换顶栏自动隐藏',
+        requestName: KitRequests.toggleBarAutoHide,
+        iconName: 'menubar.rectangle',
+      ),
+      KitActionSpec(
+        id: 'system.toggle_tray_fold',
+        category: KitActionCategory.system,
+        labelEn: 'Toggle Tray Fold',
+        labelZh: '切换托盘收纳',
+        requestName: KitRequests.toggleTrayFold,
+        iconName: 'chevron.down',
+      ),
+      KitActionSpec(
+        id: 'system.toggle_tray_always_hidden',
+        category: KitActionCategory.system,
+        labelEn: 'Toggle Always-Hidden Tray Items',
+        labelZh: '切换始终隐藏托盘项',
+        requestName: KitRequests.toggleTrayAlwaysHidden,
+        iconName: 'eye.slash',
+      ),
+      KitActionSpec(
+        id: 'dock.toggle_visibility',
+        category: KitActionCategory.dock,
+        labelEn: 'Toggle Dock Visibility',
+        labelZh: '切换程序坞显示方式',
+        requestName: KitRequests.toggleDockVisibility,
+        iconName: 'dock.rectangle',
+      ),
+      KitActionSpec(
+        id: 'dock.toggle_autohide',
+        category: KitActionCategory.dock,
+        labelEn: 'Toggle Dock Auto-hide',
+        labelZh: '切换程序坞自动隐藏',
+        requestName: KitRequests.toggleDockAutoHide,
+        iconName: 'dock.arrow.down.rectangle',
+      ),
+      KitActionSpec(
+        id: 'custom.command',
+        category: KitActionCategory.custom,
+        labelEn: 'Run Command',
+        labelZh: '运行命令',
+        iconName: 'terminal',
+        requiresArg: true,
+      ),
+    ],
+  );
+
+  final Map<String, KitActionSpec> _specs = <String, KitActionSpec>{};
+  final Map<String, KitActionHandler> _handlers = <String, KitActionHandler>{};
+
+  List<KitActionSpec> get specs => List<KitActionSpec>.unmodifiable(_specs.values);
+
+  KitActionSpec? byId(String id) => _specs[id];
+
+  List<KitActionSpec> byCategory(KitActionCategory category) =>
+      _specs.values.where((spec) => spec.category == category).toList();
+
+  void registerSpec(KitActionSpec spec) {
+    _specs[spec.id] = spec;
+  }
+
+  void registerHandler(String id, KitActionHandler handler) {
+    _handlers[id] = handler;
+  }
+
+  /// Removes the handler for [id]. When [handler] is provided, removes it only
+  /// if it matches the currently registered handler so late cleanups do not
+  /// clobber newer registrations.
+  void unregisterHandler(String id, [KitActionHandler? handler]) {
+    if (handler == null || identical(_handlers[id], handler)) {
+      _handlers.remove(id);
+    }
+  }
+
+  bool hasHandler(String id) => _handlers.containsKey(id);
+
+  /// Executes [id] using any registered local handler first, falling back to
+  /// broadcasting its mapped [KitRequests] request when present.
+  Future<bool> invoke(String id, {String? arg, int? monitorId}) async {
+    final trimmed = id.trim();
+    if (trimmed.isEmpty) return false;
+    final handler = _handlers[trimmed];
+    if (handler != null) {
+      return await handler(arg, monitorId: monitorId);
+    }
+    final spec = _specs[trimmed];
+    final requestName = spec?.requestName;
+    if (requestName != null && requestName.isNotEmpty) {
+      KitRequests.send(requestName, monitorId: monitorId);
+      return true;
+    }
+    return false;
+  }
+
+  Future<bool> invokeBinding(KitActionBinding binding, {int? monitorId}) =>
+      binding.isNone
+          ? Future<bool>.value(false)
+          : invoke(binding.actionId, arg: binding.arg, monitorId: monitorId);
+
+  /// Parses an IPC command line such as `action panel.control_center` or
+  /// `custom.command notify-send hi` into a [KitActionBinding].
+  KitActionBinding? parseCommand(String raw) {
+    var trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    if (trimmed == 'action') return null;
+    if (trimmed.startsWith('action ')) {
+      trimmed = trimmed.substring(7).trimLeft();
+    } else if (trimmed.startsWith('action\t')) {
+      trimmed = trimmed.substring(7).trimLeft();
+    }
+    if (trimmed.isEmpty) return null;
+    final splitAt = trimmed.indexOf(RegExp(r'\s'));
+    if (splitAt < 0) {
+      return KitActionBinding(actionId: trimmed);
+    }
+    final id = trimmed.substring(0, splitAt).trim();
+    final arg = trimmed.substring(splitAt + 1).trim();
+    if (id.isEmpty) return null;
+    return KitActionBinding(actionId: id, arg: arg.isEmpty ? null : arg);
+  }
+}
+
+/// Global action registry instance shared across loaded shell plugins.
+final KitActionRegistry kitActions = KitActionRegistry.withBuiltins();
