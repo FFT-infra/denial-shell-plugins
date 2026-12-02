@@ -1261,7 +1261,7 @@ class _SliderTileState extends State<_SliderTile> {
       BarCcSliderReading.whileDragging => _dragging,
       BarCcSliderReading.followLook => !macFloating || _dragging,
     };
-    return MouseRegion(
+    final tile = MouseRegion(
       onEnter: (_) => _setHovered(true),
       onExit: (_) => _setHovered(false),
       child: _Tile(
@@ -1349,6 +1349,19 @@ class _SliderTileState extends State<_SliderTile> {
           ),
         ),
       ),
+    );
+    return KitKeyStop(
+      enabled: widget.enabled,
+      shape: BorderRadius.circular(style.corner(_C.sliderRadius)),
+      onActivate: widget.onOpen,
+      onStep: (delta) {
+        final next = (widget.value + delta * 0.05).clamp(0.0, 1.0);
+        if ((next - widget.value).abs() < 1e-6) return;
+        widget.onChangeStart?.call();
+        widget.onChanged(next);
+        widget.onChangeEnd(next);
+      },
+      child: tile,
     );
   }
 }

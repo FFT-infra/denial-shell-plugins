@@ -15,6 +15,7 @@ import 'package:denial_shell_kit/kit_control_math.dart';
 import 'package:denial_shell_kit/kit_layer.dart'
     show kitOpenPanel, kitPressTargets;
 import 'package:denial_shell_kit/kit_motion.dart';
+import 'package:denial_shell_kit/kit_mpris.dart';
 import 'package:denial_shell_kit/kit_requests.dart';
 import 'package:denial_shell_kit/kit_springs.dart';
 import 'package:denial_shell_kit/kit_store.dart';
@@ -238,6 +239,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     _ => const Size(420, 190),
   };
   IconData _hudIcon = BarIcons.volumeUp;
+  bool _hudIsBrightness = false;
   double _hudLevel = 0;
   int _hudTurn = 1;
   int _hudStep = 0;
@@ -774,6 +776,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
       _hudTurn = next > _hudLevel ? 1 : -1;
     }
     _hudIcon = icon;
+    _hudIsBrightness = icon == BarIcons.sunMaxFill;
     _hudLevel = next;
     if (next <= 0.001) {
       // Elastic left-edge squash/bounce when volume/brightness hits 0% or mute.
@@ -791,6 +794,61 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
       _kick(_feel);
     }
     _show(IslandKind.hud, 'level', widget.settings.islandHudHold);
+  }
+
+  bool _hudScrubbing = false;
+
+  void _startHudScrub(double dx, double width) {
+    _hudScrubbing = true;
+    _engine.hold(_now);
+    if (!_hudIsBrightness && ref.read(_services.volumeAvailable)) {
+      _services.beginVolumeInteraction();
+    }
+    _updateHudScrub(dx, width);
+  }
+
+  void _updateHudScrub(double dx, double width) {
+    if (width <= 0) return;
+    final fraction = (dx / width).clamp(0.0, 1.0);
+    if (_hudIsBrightness) {
+      final layout = ref.read(displayLayoutProvider);
+      final output = layout?.outputs
+          .where((o) => o.monitorId == widget.monitorId)
+          .firstOrNull;
+      if (output == null) return;
+      final next = fraction.clamp(0.05, 1.0);
+      ref.read(displayBrightnessProvider.notifier).setLevel(output, next);
+      _hud(BarIcons.sunMaxFill, next);
+    } else {
+      if (!ref.read(_services.volumeAvailable)) return;
+      _services.setVolume(fraction);
+      _hud(
+        fraction <= 0.001
+            ? BarIcons.speakerSlashFill
+            : (fraction < 0.5 ? BarIcons.speaker1Fill : BarIcons.speaker3Fill),
+        fraction,
+      );
+    }
+  }
+
+  void _endHudScrub() {
+    if (!_hudScrubbing) return;
+    _hudScrubbing = false;
+    if (_hudIsBrightness) {
+      final layout = ref.read(displayLayoutProvider);
+      final output = layout?.outputs
+          .where((o) => o.monitorId == widget.monitorId)
+          .firstOrNull;
+      if (output != null) {
+        ref
+            .read(displayBrightnessProvider.notifier)
+            .commitLevel(output, _hudLevel.clamp(0.05, 1.0));
+      }
+    } else if (ref.read(_services.volumeAvailable)) {
+      _services.commitVolume(_hudLevel);
+    }
+    _engine.release(_now);
+    _sync();
   }
 
   DateTime _lastTrackScroll = DateTime(0);
@@ -2307,10 +2365,31 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
               SizedBox(width: 20, child: animatedGlyph),
               const SizedBox(width: 9),
               Expanded(
-                child: IslandLevel(
-                  level: _hudLevel,
-                  edgeRepaint: _feel,
-                  edgeBumpOf: () => _hudEdge.value,
+                child: LayoutBuilder(
+                  builder: (context, constraints) => MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: (d) =>
+                          _startHudScrub(d.localPosition.dx, constraints.maxWidth),
+                      onTapUp: (_) => _endHudScrub(),
+                      onTapCancel: _endHudScrub,
+                      onHorizontalDragStart: (d) =>
+                          _startHudScrub(d.localPosition.dx, constraints.maxWidth),
+                      onHorizontalDragUpdate: (d) =>
+                          _updateHudScrub(d.localPosition.dx, constraints.maxWidth),
+                      onHorizontalDragEnd: (_) => _endHudScrub(),
+                      onHorizontalDragCancel: _endHudScrub,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: IslandLevel(
+                          level: _hudLevel,
+                          edgeRepaint: _feel,
+                          edgeBumpOf: () => _hudEdge.value,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 9),
@@ -2728,6 +2807,14 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
             _wentBack = null;
             commands.next();
           },
+          onSeek: playback != null && playback.length > Duration.zero
+              ? (target) => unawaited(
+                  KitMprisControl.seekTo(
+                    target: target,
+                    currentPosition: playback.positionAt(_now),
+                  ),
+                )
+              : null,
           turn: _trackTurn,
           subline: widget.subline?.line ??
               (widget.settings.islandLyricsEnabled ? lyricSource.line : null),

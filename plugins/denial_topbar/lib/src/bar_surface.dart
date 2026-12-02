@@ -54,6 +54,7 @@ import 'bar_ground.dart';
 import 'debug_remote.dart';
 import 'bar_icons.dart';
 import 'bar_menu.dart';
+import 'bar_overflow.dart';
 import 'bar_panel.dart';
 import 'bar_parts.dart';
 import 'bar_preferences.dart';
@@ -1721,6 +1722,22 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
             : zonePlate(1, centreIds),
         trailing: <Widget>[?zonePlate(2, zones.end)],
         bodyHeight: bodyHeight,
+        ink: ink,
+        onOpenOverflow: (id, anchor, items) => _openPanel(
+          id,
+          anchor,
+          (_, _) => Padding(
+            padding: const EdgeInsets.all(10),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: items,
+            ),
+          ),
+          width: 260,
+          placement: BarPanelAnchor.centred,
+        ),
       );
     } else {
       final centre = row(centreIds, ink, flexible: false);
@@ -1738,6 +1755,22 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
               ),
         trailing: row(zones.end, ink, flexible: _horizontal),
         bodyHeight: bodyHeight,
+        ink: ink,
+        onOpenOverflow: (id, anchor, items) => _openPanel(
+          id,
+          anchor,
+          (_, _) => Padding(
+            padding: const EdgeInsets.all(10),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: items,
+            ),
+          ),
+          width: 260,
+          placement: BarPanelAnchor.centred,
+        ),
       );
     }
 
@@ -2756,6 +2789,8 @@ class _BarRow extends StatelessWidget {
     required this.centre,
     required this.trailing,
     required this.bodyHeight,
+    this.ink = const Color(0xffffffff),
+    this.onOpenOverflow,
   });
 
   final bool horizontal;
@@ -2763,14 +2798,35 @@ class _BarRow extends StatelessWidget {
   final Widget? centre;
   final List<Widget> trailing;
   final double bodyHeight;
+  final Color ink;
+  final void Function(String id, GlobalKey anchor, List<Widget> items)?
+  onOpenOverflow;
 
-  /// One side of the strip, clipped to its half so a long title list cannot
-  /// run under the centre.
-  Widget _side(List<Widget> children, Alignment alignment) {
+  /// One side of the strip, folding any items that exceed its half width into
+  /// a compact `+N` button instead of hard-clipping them.
+  Widget _side(
+    List<Widget> children,
+    Alignment alignment, {
+    required String overflowId,
+    required bool keepTrailing,
+  }) {
     // A spacer shares out the half's own width, so the row has to fill it.
     if (children.any((child) => child is Spacer)) {
       return Expanded(
         child: ClipRect(child: Row(children: children)),
+      );
+    }
+    if (children.length > 1 && onOpenOverflow != null) {
+      return Expanded(
+        child: _BarOverflowSide(
+          panelId: overflowId,
+          alignment: alignment,
+          keepTrailing: keepTrailing,
+          bodyHeight: bodyHeight,
+          ink: ink,
+          onOpenOverflow: onOpenOverflow!,
+          children: children,
+        ),
       );
     }
     return Expanded(
@@ -2832,11 +2888,173 @@ class _BarRow extends StatelessWidget {
       height: bodyHeight,
       child: Row(
         children: <Widget>[
-          _side(leading, Alignment.centerLeft),
+          _side(
+            leading,
+            Alignment.centerLeft,
+            overflowId: 'bar-overflow-leading',
+            keepTrailing: false,
+          ),
           ?centre,
-          _side(trailing, Alignment.centerRight),
+          _side(
+            trailing,
+            Alignment.centerRight,
+            overflowId: 'bar-overflow-trailing',
+            keepTrailing: true,
+          ),
         ],
       ),
+    );
+  }
+}
+
+class _BarOverflowSide extends StatefulWidget {
+  const _BarOverflowSide({
+    required this.panelId,
+    required this.alignment,
+    required this.keepTrailing,
+    required this.bodyHeight,
+    required this.ink,
+    required this.children,
+    required this.onOpenOverflow,
+  });
+
+  final String panelId;
+  final Alignment alignment;
+  final bool keepTrailing;
+  final double bodyHeight;
+  final Color ink;
+  final List<Widget> children;
+  final void Function(String id, GlobalKey anchor, List<Widget> items)
+  onOpenOverflow;
+
+  @override
+  State<_BarOverflowSide> createState() => _BarOverflowSideState();
+}
+
+class _BarOverflowSideState extends State<_BarOverflowSide> {
+  final GlobalKey _moreKey = GlobalKey();
+  List<GlobalKey> _slotKeys = <GlobalKey>[];
+  List<double> _widths = <double>[];
+  bool _scheduled = false;
+
+  static bool _isRealItem(Widget child) =>
+      child is! SizedBox && child is! _BarSeparator && child is! Spacer;
+
+  void _ensureKeys(int count) {
+    if (_slotKeys.length == count) return;
+    _slotKeys = List<GlobalKey>.generate(count, (_) => GlobalKey());
+    _widths = List<double>.filled(count, 0.0);
+  }
+
+  void _scheduleMeasure(List<int> mountedIndices) {
+    if (_scheduled) return;
+    _scheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduled = false;
+      if (!mounted || _slotKeys.length != widget.children.length) return;
+      var changed = false;
+      final next = List<double>.from(_widths);
+      for (final index in mountedIndices) {
+        if (index < 0 || index >= _slotKeys.length) continue;
+        final ro = _slotKeys[index].currentContext?.findRenderObject();
+        if (ro is RenderBox && ro.hasSize) {
+          final w = ro.size.width;
+          if ((next[index] - w).abs() > 1.0) {
+            next[index] = w;
+            changed = true;
+          }
+        }
+      }
+      if (changed) setState(() => _widths = next);
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _BarOverflowSide oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.children.length != widget.children.length) {
+      _ensureKeys(widget.children.length);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _ensureKeys(widget.children.length);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxW = constraints.maxWidth;
+        var hasAllMeasurements = _widths.length == widget.children.length;
+        if (hasAllMeasurements) {
+          for (var i = 0; i < _widths.length; i++) {
+            if (_widths[i] <= 0.0 && _isRealItem(widget.children[i])) {
+              hasAllMeasurements = false;
+              break;
+            }
+          }
+        }
+        final layout = hasAllMeasurements
+            ? computeBarOverflow(
+                itemWidths: _widths,
+                availableWidth: maxW,
+                keepTrailing: widget.keepTrailing,
+              )
+            : BarOverflowLayout(
+                visible: List<int>.generate(widget.children.length, (i) => i),
+                overflow: const <int>[],
+              );
+
+        _scheduleMeasure(layout.visible);
+
+        final overflowItems = <Widget>[
+          for (final index in layout.overflow)
+            if (_isRealItem(widget.children[index])) widget.children[index],
+        ];
+        final rowChildren = <Widget>[
+          for (final index in layout.visible)
+            KeyedSubtree(
+              key: _slotKeys[index],
+              child: widget.children[index],
+            ),
+        ];
+
+        if (overflowItems.isNotEmpty) {
+          final btn = KeyedSubtree(
+            key: _moreKey,
+            child: BarButton(
+              onTap: () => widget.onOpenOverflow(
+                widget.panelId,
+                _moreKey,
+                overflowItems,
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+              height: math.max(18.0, widget.bodyHeight - 6),
+              radius: KitStyle.of(context).pill(8),
+              child: Text(
+                '+${overflowItems.length}',
+                style: BarType.caption.copyWith(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: widget.ink,
+                ),
+              ),
+            ),
+          );
+          if (widget.keepTrailing) {
+            rowChildren.insert(0, btn);
+          } else {
+            rowChildren.add(btn);
+          }
+        }
+
+        return ClipRect(
+          child: OverflowBox(
+            alignment: widget.alignment,
+            minWidth: 0,
+            maxWidth: double.infinity,
+            child: Row(mainAxisSize: MainAxisSize.min, children: rowChildren),
+          ),
+        );
+      },
     );
   }
 }

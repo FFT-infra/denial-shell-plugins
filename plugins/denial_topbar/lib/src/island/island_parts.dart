@@ -442,8 +442,7 @@ class _Control extends StatelessWidget {
 /// the pill), title and artist, the elapsed bar, the transport, and where
 /// the sound comes from and goes to.
 ///
-/// The elapsed bar only reports. The shell's media commands are previous,
-/// play or pause, and next; there is no seek to send a drag to.
+/// Expanded media card with optional MPRIS seek interaction.
 class IslandMediaCard extends StatelessWidget {
   const IslandMediaCard({
     required this.playback,
@@ -453,6 +452,7 @@ class IslandMediaCard extends StatelessWidget {
     required this.coverSlot,
     required this.padding,
     required this.nothing,
+    this.onSeek,
     this.turn = 1,
     this.subline,
     this.output = '',
@@ -465,6 +465,7 @@ class IslandMediaCard extends StatelessWidget {
   final VoidCallback onPrevious;
   final VoidCallback onPlayPause;
   final VoidCallback onNext;
+  final ValueChanged<Duration>? onSeek;
   final double coverSlot;
   final double padding;
   final String nothing;
@@ -604,25 +605,13 @@ class IslandMediaCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          Row(
-            children: <Widget>[
-              SizedBox(width: 36, child: Text(_clock(position), style: time)),
-              Expanded(
-                child: IslandLevel(
-                  level: progress,
-                  height: 5,
-                  colour: skin.tone(skin.ink),
-                ),
-              ),
-              SizedBox(
-                width: 40,
-                child: Text(
-                  length > Duration.zero ? '−${_clock(length - position)}' : '',
-                  textAlign: TextAlign.right,
-                  style: time,
-                ),
-              ),
-            ],
+          _IslandMediaSeekRow(
+            length: length,
+            position: position,
+            progress: progress,
+            timeStyle: time,
+            colour: skin.tone(skin.ink),
+            onSeek: onSeek,
           ),
           const Spacer(),
           Row(
@@ -684,6 +673,126 @@ class IslandMediaCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _IslandMediaSeekRow extends StatefulWidget {
+  const _IslandMediaSeekRow({
+    required this.length,
+    required this.position,
+    required this.progress,
+    required this.timeStyle,
+    required this.colour,
+    this.onSeek,
+  });
+
+  final Duration length;
+  final Duration position;
+  final double progress;
+  final TextStyle timeStyle;
+  final Color colour;
+  final ValueChanged<Duration>? onSeek;
+
+  @override
+  State<_IslandMediaSeekRow> createState() => _IslandMediaSeekRowState();
+}
+
+class _IslandMediaSeekRowState extends State<_IslandMediaSeekRow> {
+  double? _scrubFraction;
+
+  double _fractionFor(double dx, double width) =>
+      width <= 0 ? 0.0 : (dx / width).clamp(0.0, 1.0);
+
+  void _commit(double fraction) {
+    final onSeek = widget.onSeek;
+    if (onSeek == null || widget.length <= Duration.zero) return;
+    final us = (widget.length.inMicroseconds * fraction).round();
+    onSeek(Duration(microseconds: us));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canSeek = widget.onSeek != null && widget.length > Duration.zero;
+    final shownFraction = _scrubFraction ?? widget.progress;
+    final shownPos = _scrubFraction == null
+        ? widget.position
+        : Duration(
+            microseconds: (widget.length.inMicroseconds * shownFraction)
+                .round(),
+          );
+    final levelBar = IslandLevel(
+      level: shownFraction,
+      height: _scrubFraction != null ? 7 : 5,
+      colour: widget.colour,
+    );
+    return Row(
+      children: <Widget>[
+        SizedBox(
+          width: 36,
+          child: Text(_clock(shownPos), style: widget.timeStyle),
+        ),
+        Expanded(
+          child: !canSeek
+              ? levelBar
+              : LayoutBuilder(
+                  builder: (context, constraints) => MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: (d) => setState(
+                        () => _scrubFraction = _fractionFor(
+                          d.localPosition.dx,
+                          constraints.maxWidth,
+                        ),
+                      ),
+                      onTapUp: (d) {
+                        final f = _fractionFor(
+                          d.localPosition.dx,
+                          constraints.maxWidth,
+                        );
+                        setState(() => _scrubFraction = null);
+                        _commit(f);
+                      },
+                      onTapCancel: () => setState(() => _scrubFraction = null),
+                      onHorizontalDragStart: (d) => setState(
+                        () => _scrubFraction = _fractionFor(
+                          d.localPosition.dx,
+                          constraints.maxWidth,
+                        ),
+                      ),
+                      onHorizontalDragUpdate: (d) => setState(
+                        () => _scrubFraction = _fractionFor(
+                          d.localPosition.dx,
+                          constraints.maxWidth,
+                        ),
+                      ),
+                      onHorizontalDragEnd: (_) {
+                        final f = _scrubFraction;
+                        setState(() => _scrubFraction = null);
+                        if (f != null) _commit(f);
+                      },
+                      onHorizontalDragCancel: () =>
+                          setState(() => _scrubFraction = null),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 5),
+                        child: levelBar,
+                      ),
+                    ),
+                  ),
+                ),
+        ),
+        SizedBox(
+          width: 40,
+          child: Text(
+            widget.length > Duration.zero
+                ? '−${_clock(widget.length - shownPos)}'
+                : '',
+            textAlign: TextAlign.right,
+            style: widget.timeStyle,
+          ),
+        ),
+      ],
     );
   }
 }
