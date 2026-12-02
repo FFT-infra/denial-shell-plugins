@@ -1357,14 +1357,6 @@ const Map<String, String> zh = <String, String>{
   'Show When Active': '启用时显示',
   "Don't Show in Menu Bar": '不在菜单栏显示',
   'When active': '启用时显示',
-  "Don't show": '不显示',
-  'Sound in menu bar': '菜单栏中的声音图标',
-  'Show Sound always, only when headphones/media/mute are active, or hide it.':
-      '可选择始终显示、仅在连接耳机/播放媒体/静音时显示，或隐藏声音图标。',
-  'Keyboard layout in menu bar': '菜单栏中的输入法图标',
-  'Show Keyboard layout always, only when multiple layouts exist, or hide it.':
-      '可选择始终显示、仅在启用多套布局时显示，或隐藏输入法图标。',
-  'Now Playing in menu bar': '菜单栏中的正在播放',
-  'Show Now Playing always, only while media is active, or hide it.':
-      '可选择始终显示、仅在播放媒体时显示，或隐藏正在播放。',
+  'Applies when the Now Playing part is placed in the menu bar.':
+      '在顶栏放置「正在播放」部件时生效。',
 };

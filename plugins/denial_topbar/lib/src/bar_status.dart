@@ -236,28 +236,15 @@ class BarStatusCluster extends ConsumerWidget {
     final showKeyboardCell =
         settings.showKeyboard &&
         (settings.keyboardAlwaysShow || keyboardLayouts.length > 1);
-    final bool showVolumeCell;
-    if (settings.volumeVisibility == BarStatusVisibility.never) {
-      showVolumeCell = false;
-    } else if (settings.volumeVisibility == BarStatusVisibility.always) {
-      showVolumeCell = true;
-    } else {
-      final audible = ref.watch(services.volumeAvailable);
-      final vol = ref.watch(services.volume);
-      final headphones = ref.watch(
-        audioDevicesProvider.select((state) {
-          final active = state.activeDevice;
-          return active != null &&
-              outputDeviceIcon(active) == BarIcons.headphones;
-        }),
-      );
-      final playing = ref.watch(
-        services.media.select((m) => m.value?.playing ?? false),
-      );
-      showVolumeCell =
-          openPanel == 'volume' ||
-          (audible && (headphones || vol <= 0.001 || playing));
-    }
+    final volumeMorphInControlCenter =
+        settings.volumeVisibility == BarStatusVisibility.whenActive &&
+        settings.showControlCenter;
+    final volumeTransientStandalone =
+        settings.volumeVisibility == BarStatusVisibility.whenActive &&
+        !settings.showControlCenter;
+    final showVolumeCell =
+        settings.volumeVisibility == BarStatusVisibility.always ||
+        volumeTransientStandalone;
 
     double span(double width) => horizontal ? width : crossExtent;
     final percent = settings.showBatteryPercent && horizontal;
@@ -433,7 +420,23 @@ class BarStatusCluster extends ConsumerWidget {
           },
         ),
       if (showVolumeCell)
-        'volume': Consumer(
+        'volume': volumeTransientStandalone
+            ? _TransientVolumeCell(
+                services: services,
+                settings: settings,
+                ink: ink,
+                width: span(BarTokens.statusCellWidth),
+                volumeKey: volumeKey,
+                open: openPanel == 'volume',
+                secondaryOpen: removeOpen('volume'),
+                onTap: onVolume,
+                onSecondaryTapAt: visibilityMenu(
+                  'volume',
+                  current: settings.volumeVisibility,
+                  apply: (s, mode) => s.withVolumeVisibility(mode),
+                ),
+              )
+            : Consumer(
           builder: (context, ref, _) {
             final volume = ref.watch(services.volume);
             final audible = ref.watch(services.volumeAvailable);
@@ -761,18 +764,22 @@ class BarStatusCluster extends ConsumerWidget {
               monitorId: monitorId,
             );
           },
-          child: BarStatusCell(
-            key: controlCenterKey,
+          child: _ControlCentreSlot(
+            services: services,
+            settings: settings,
             ink: ink,
             width: span(BarTokens.controlCentreWidth),
-            onTap: onControlCenter,
-            tooltip: context.tr('Control Centre'),
-            open: openPanel == 'controlcenter',
-            child: Center(
-              child: ControlCentreGlyph(
-                size: BarTokens.statusGlyphSize,
-                color: ink,
-              ),
+            controlCenterKey: controlCenterKey,
+            controlCenterOpen: openPanel == 'controlcenter',
+            volumeOpen: openPanel == 'volume',
+            volumeSecondaryOpen: removeOpen('volume'),
+            morphVolume: volumeMorphInControlCenter,
+            onControlCenter: onControlCenter,
+            onVolume: onVolume,
+            onVolumeSecondaryTapAt: visibilityMenu(
+              'volume',
+              current: settings.volumeVisibility,
+              apply: (s, mode) => s.withVolumeVisibility(mode),
             ),
           ),
         ),
@@ -2240,4 +2247,237 @@ void _showStatusVisibilityMenu({
       ),
     ],
   );
+}
+
+IconData _volumeGlyphIcon({required double volume, required bool headphones}) =>
+    headphones
+    ? BarIcons.headphones
+    : volume <= 0.001
+    ? BarIcons.speakerSlashFill
+    : (volume < 0.34 ? BarIcons.volumeDown : BarIcons.volumeUp);
+
+/// Control Centre menu bar slot that smoothly morphs into the live Sound glyph
+/// during volume adjustments when Sound is set to `Show When Active`
+/// (`BarStatusVisibility.whenActive`), matching macOS Tahoe with zero icon shift.
+class _ControlCentreSlot extends ConsumerStatefulWidget {
+  const _ControlCentreSlot({
+    required this.services,
+    required this.settings,
+    required this.ink,
+    required this.width,
+    required this.controlCenterKey,
+    required this.controlCenterOpen,
+    required this.volumeOpen,
+    required this.volumeSecondaryOpen,
+    required this.morphVolume,
+    required this.onControlCenter,
+    required this.onVolume,
+    required this.onVolumeSecondaryTapAt,
+  });
+
+  final ShellServices services;
+  final BarSettings settings;
+  final Color ink;
+  final double width;
+  final GlobalKey? controlCenterKey;
+  final bool controlCenterOpen;
+  final bool volumeOpen;
+  final bool volumeSecondaryOpen;
+  final bool morphVolume;
+  final VoidCallback onControlCenter;
+  final VoidCallback onVolume;
+  final ValueChanged<Offset> onVolumeSecondaryTapAt;
+
+  @override
+  ConsumerState<_ControlCentreSlot> createState() => _ControlCentreSlotState();
+}
+
+class _ControlCentreSlotState extends ConsumerState<_ControlCentreSlot> {
+  bool _volumePulse = false;
+  Timer? _pulseTimer;
+
+  void _triggerPulse() {
+    if (!widget.morphVolume || !mounted) return;
+    _pulseTimer?.cancel();
+    if (!_volumePulse) setState(() => _volumePulse = true);
+    final holdMs = widget.settings.islandHudHoldMs.clamp(1600, 4000);
+    _pulseTimer = Timer(Duration(milliseconds: holdMs), () {
+      if (mounted && _volumePulse) setState(() => _volumePulse = false);
+    });
+  }
+
+  @override
+  void didUpdateWidget(_ControlCentreSlot old) {
+    super.didUpdateWidget(old);
+    if (!widget.morphVolume && _volumePulse) {
+      _pulseTimer?.cancel();
+      _volumePulse = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulseTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.morphVolume) {
+      ref.listen<double>(widget.services.volume, (prev, next) {
+        if (prev != null && (next - prev).abs() > 0.0005) {
+          _triggerPulse();
+        }
+      });
+    }
+    final showVolume =
+        widget.morphVolume && (_volumePulse || widget.volumeOpen);
+    final volume = showVolume ? ref.watch(widget.services.volume) : 0.0;
+    final audible = showVolume
+        ? ref.watch(widget.services.volumeAvailable)
+        : true;
+    final headphones = showVolume
+        ? ref.watch(
+            audioDevicesProvider.select((state) {
+              final active = state.activeDevice;
+              return active != null &&
+                  outputDeviceIcon(active) == BarIcons.headphones;
+            }),
+          )
+        : false;
+    final tooltip = showVolume
+        ? (audible
+              ? '${context.tr('Sound')} ${(volume * 100).round()}%'
+              : '${context.tr('Sound')} · ${context.tr('Unavailable')}')
+        : context.tr('Control Centre');
+
+    return BarStatusCell(
+      key: widget.controlCenterKey,
+      ink: widget.ink,
+      width: widget.width,
+      onTap: showVolume ? widget.onVolume : widget.onControlCenter,
+      onSecondaryTapAt: showVolume ? widget.onVolumeSecondaryTapAt : null,
+      open: showVolume ? widget.volumeOpen : widget.controlCenterOpen,
+      secondaryOpen: showVolume ? widget.volumeSecondaryOpen : false,
+      tooltip: tooltip,
+      child: Center(
+        child: AnimatedSwitcher(
+          duration: KitMotion.duration(
+            context,
+            const Duration(milliseconds: 220),
+          ),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, anim) => FadeTransition(
+            opacity: anim,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.78, end: 1.0).animate(anim),
+              child: child,
+            ),
+          ),
+          child: showVolume
+              ? BarGlyph(
+                  key: const ValueKey<String>('cc-volume-morph'),
+                  _volumeGlyphIcon(volume: volume, headphones: headphones),
+                  size: BarTokens.statusIconSize,
+                  color: audible
+                      ? widget.ink
+                      : widget.ink.withValues(alpha: 0.45),
+                )
+              : ControlCentreGlyph(
+                  key: const ValueKey<String>('cc-glyph'),
+                  size: BarTokens.statusGlyphSize,
+                  color: widget.ink,
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Standalone transient Sound icon used when Sound is `Show When Active` while
+/// the Control Centre icon itself is hidden from the menu bar.
+class _TransientVolumeCell extends ConsumerStatefulWidget {
+  const _TransientVolumeCell({
+    required this.services,
+    required this.settings,
+    required this.ink,
+    required this.width,
+    required this.volumeKey,
+    required this.open,
+    required this.secondaryOpen,
+    required this.onTap,
+    required this.onSecondaryTapAt,
+  });
+
+  final ShellServices services;
+  final BarSettings settings;
+  final Color ink;
+  final double width;
+  final GlobalKey? volumeKey;
+  final bool open;
+  final bool secondaryOpen;
+  final VoidCallback onTap;
+  final ValueChanged<Offset> onSecondaryTapAt;
+
+  @override
+  ConsumerState<_TransientVolumeCell> createState() =>
+      _TransientVolumeCellState();
+}
+
+class _TransientVolumeCellState extends ConsumerState<_TransientVolumeCell> {
+  bool _pulse = false;
+  Timer? _timer;
+
+  void _trigger() {
+    if (!mounted) return;
+    _timer?.cancel();
+    if (!_pulse) setState(() => _pulse = true);
+    final holdMs = widget.settings.islandHudHoldMs.clamp(1600, 4000);
+    _timer = Timer(Duration(milliseconds: holdMs), () {
+      if (mounted && _pulse) setState(() => _pulse = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<double>(widget.services.volume, (prev, next) {
+      if (prev != null && (next - prev).abs() > 0.0005) {
+        _trigger();
+      }
+    });
+    final active = _pulse || widget.open;
+    if (!active) return const SizedBox.shrink();
+    final volume = ref.watch(widget.services.volume);
+    final audible = ref.watch(widget.services.volumeAvailable);
+    final headphones = ref.watch(
+      audioDevicesProvider.select((state) {
+        final dev = state.activeDevice;
+        return dev != null && outputDeviceIcon(dev) == BarIcons.headphones;
+      }),
+    );
+    return BarStatusCell(
+      key: widget.volumeKey,
+      ink: widget.ink,
+      width: widget.width,
+      onTap: widget.onTap,
+      onSecondaryTapAt: widget.onSecondaryTapAt,
+      open: widget.open,
+      secondaryOpen: widget.secondaryOpen,
+      tooltip: audible
+          ? '${context.tr('Sound')} ${(volume * 100).round()}%'
+          : '${context.tr('Sound')} · ${context.tr('Unavailable')}',
+      child: BarGlyph(
+        _volumeGlyphIcon(volume: volume, headphones: headphones),
+        size: BarTokens.statusIconSize,
+        color: audible ? widget.ink : widget.ink.withValues(alpha: 0.45),
+      ),
+    );
+  }
 }

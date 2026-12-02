@@ -110,7 +110,67 @@ typedef _OrderRow = ({
   String label,
   bool value,
   ValueChanged<bool> onChanged,
+  BarStatusVisibility? mode,
+  ValueChanged<BarStatusVisibility>? onModeChanged,
 });
+
+/// Inline macOS Tahoe-style visibility mode selector (`Always show ↕` /
+/// `When active ↕`) placed directly on dynamic status rows in Menu Bar Settings.
+class _StatusVisibilityChip extends StatelessWidget {
+  const _StatusVisibilityChip({
+    required this.mode,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final BarStatusVisibility mode;
+  final bool enabled;
+  final ValueChanged<BarStatusVisibility> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final effective = mode == BarStatusVisibility.whenActive
+        ? BarStatusVisibility.whenActive
+        : BarStatusVisibility.always;
+    final label = context.tr(
+      effective == BarStatusVisibility.whenActive ? 'When active' : 'Always show',
+    );
+    final next = effective == BarStatusVisibility.whenActive
+        ? BarStatusVisibility.always
+        : BarStatusVisibility.whenActive;
+    final fg = enabled
+        ? theme.colors.textSecondary
+        : theme.colors.textTertiary.withValues(alpha: 0.6);
+
+    return Pressable(
+      onTap: enabled ? () => onChanged(next) : null,
+      disabled: !enabled,
+      wash: enabled,
+      scale: Pressable.large,
+      shape: BorderRadius.circular(style.corner(6)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              label,
+              maxLines: 1,
+              style: KitSettingsType.caption(context, color: fg).copyWith(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(width: 2),
+            Icon(Icons.unfold_more_rounded, size: 14, color: fg),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 /// Drag-reorderable list of status items using canonical [KitSwitch].
 class _OrderList extends StatefulWidget {
@@ -208,6 +268,14 @@ class _OrderListState extends State<_OrderList> {
                   style: KitSettingsType.rowLabel(context),
                 ),
               ),
+              if (data.mode != null && data.onModeChanged != null) ...<Widget>[
+                _StatusVisibilityChip(
+                  mode: data.mode!,
+                  enabled: data.value,
+                  onChanged: data.onModeChanged!,
+                ),
+                const SizedBox(width: 6),
+              ],
               Transform.scale(
                 scale: 0.88,
                 alignment: Alignment.centerRight,
