@@ -284,19 +284,21 @@ void main() {
   );
 
   // Retracted screen-edge reveal strip aligns to 1 physical pixel on HiDPI
-  // mouse-only bottom docks while keeping touch swipe & bar clearance intact.
+  // mouse-driven bottom docks (even when touchEdgeSwipeReveal is enabled in
+  // settings), widening to touchHitSlop only under active touch/stylus input.
   _expect(
     (retractedEdgeStripExtent(
               position: DockPosition.bottom,
               reserved: 0,
               shellScale: 2.0,
-              touchEdgeSwipeReveal: false,
-              touchHitSlop: 8,
+              touchEdgeSwipeReveal: true,
+              touchHitSlop: 10,
+              activeTouchInput: false,
             ) -
             0.5)
         .abs() <
         1e-6,
-    '2x HiDPI mouse-only bottom strip is 0.5 logical px (1 physical px)',
+    '2x HiDPI mouse bottom strip is 0.5 logical px (1 physical px)',
   );
   _expect(
     retractedEdgeStripExtent(
@@ -305,9 +307,24 @@ void main() {
           shellScale: 2.0,
           touchEdgeSwipeReveal: true,
           touchHitSlop: 10,
+          activeTouchInput: true,
         ) ==
         10.0,
-    'touch swipe reveal preserves touchHitSlop',
+    'active touch input with swipe reveal preserves touchHitSlop',
+  );
+  _expect(
+    (retractedEdgeStripExtent(
+              position: DockPosition.bottom,
+              reserved: 0,
+              shellScale: 2.0,
+              touchEdgeSwipeReveal: false,
+              touchHitSlop: 10,
+              activeTouchInput: true,
+            ) -
+            0.5)
+        .abs() <
+        1e-6,
+    'touch swipe disabled stays 1 physical px even under touch',
   );
   _expect(
     retractedEdgeStripExtent(
