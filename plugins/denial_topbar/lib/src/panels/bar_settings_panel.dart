@@ -27,7 +27,7 @@ import 'package:denial_shell_kit/kit_style.dart';
 import 'package:denial_shell_kit/kit_tiles.dart';
 import 'package:denial_shell_kit/shell_preset.dart';
 import 'package:flutter/material.dart'
-    show Colors, Icons, InputBorder, InputDecoration, Material, TextField;
+    show Colors, Icons, Material;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -2224,8 +2224,6 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
 
     final neverFiltered = applyFilter(part.never);
     final theme = context.shellTheme;
-    final style = KitStyle.of(context);
-    final ink = theme.colors.textPrimary;
 
     return KitSettingsSection(
       title: context.tr('Selective Item Tiers & Order'),
@@ -2247,44 +2245,17 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
       children: <Widget>[
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
-          child: Container(
+          child: KitTextField(
+            controller: _trayFilterCtrl,
             height: 32,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              color: ink.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(style.corner(9)),
-              border: Border.all(
-                color: ink.withValues(alpha: 0.10),
-                width: 0.75,
-              ),
+            hintText: context.tr('Filter icons…'),
+            leading: BarGlyph(
+              BarIcons.search,
+              size: 13,
+              color: theme.colors.textSecondary,
             ),
-            child: Row(
-              children: <Widget>[
-                BarGlyph(
-                  BarIcons.search,
-                  size: 13,
-                  color: theme.colors.textSecondary,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Material(
-                    color: Colors.transparent,
-                    child: TextField(
-                      controller: _trayFilterCtrl,
-                      style: KitSettingsType.rowLabel(context),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        border: InputBorder.none,
-                        hintText: context.tr('Filter icons…'),
-                        hintStyle: KitSettingsType.caption(context),
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                      onChanged: (val) => setState(() => _trayFilter = val),
-                    ),
-                  ),
-                ),
-                if (_trayFilter.isNotEmpty)
-                  GestureDetector(
+            trailing: _trayFilter.isNotEmpty
+                ? GestureDetector(
                     onTap: () => setState(() {
                       _trayFilterCtrl.clear();
                       _trayFilter = '';
@@ -2294,9 +2265,9 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                       size: 14,
                       color: theme.colors.textSecondary,
                     ),
-                  ),
-              ],
-            ),
+                  )
+                : null,
+            onChanged: (val) => setState(() => _trayFilter = val),
           ),
         ),
         buildLane(

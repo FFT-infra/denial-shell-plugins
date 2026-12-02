@@ -246,31 +246,11 @@ class _TodoWidgetCardState extends State<TodoWidgetCard> {
           Row(
             children: <Widget>[
               Expanded(
-                child: Container(
+                child: KitTextField(
+                  controller: _input,
                   height: 28,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  decoration: BoxDecoration(
-                    color: theme.colors.textPrimary.withValues(alpha: 0.06),
-                    borderRadius: BorderRadius.circular(style.corner(7)),
-                  ),
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: TextField(
-                      controller: _input,
-                      style: BarType.caption.copyWith(
-                        color: theme.colors.textPrimary,
-                      ),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        border: InputBorder.none,
-                        hintText: context.tr('Add Todo'),
-                        hintStyle: BarType.caption.copyWith(
-                          color: theme.colors.textSecondary,
-                        ),
-                      ),
-                      onSubmitted: (_) => _addTodo(),
-                    ),
-                  ),
+                  hintText: context.tr('Add Todo'),
+                  onSubmitted: (_) => _addTodo(),
                 ),
               ),
               const SizedBox(width: 6),
@@ -537,31 +517,11 @@ class _CountdownWidgetCardState extends State<CountdownWidgetCard> {
           Row(
             children: <Widget>[
               Expanded(
-                child: Container(
+                child: KitTextField(
+                  controller: _title,
                   height: 26,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  decoration: BoxDecoration(
-                    color: theme.colors.textPrimary.withValues(alpha: 0.06),
-                    borderRadius: BorderRadius.circular(style.corner(7)),
-                  ),
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: TextField(
-                      controller: _title,
-                      style: BarType.caption.copyWith(
-                        color: theme.colors.textPrimary,
-                      ),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        border: InputBorder.none,
-                        hintText: context.tr('Event title…'),
-                        hintStyle: BarType.caption.copyWith(
-                          color: theme.colors.textSecondary,
-                        ),
-                      ),
-                      onSubmitted: (_) => _addEvent(),
-                    ),
-                  ),
+                  hintText: context.tr('Event title…'),
+                  onSubmitted: (_) => _addEvent(),
                 ),
               ),
               const SizedBox(width: 6),
