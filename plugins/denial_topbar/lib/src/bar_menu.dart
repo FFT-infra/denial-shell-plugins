@@ -490,13 +490,19 @@ class _MenuCard extends StatelessWidget {
           entry is BarMenuItem &&
           (entry.icon != null || entry.leading != null || entry.checked),
     );
+    final style = KitStyle.of(context);
+    final isMacLiquid =
+        style.surfaceMode == KitSurfaceMode.liquidGlass &&
+        !style.usesSystemGlass;
     Widget card = Listener(
       behavior: HitTestBehavior.opaque,
       child: KitCard(
         radius: _M.radius,
-        tier: KitTier.popover,
+        tier: KitTier.menu,
         elevation: 0.9,
-        minOpacity: theme.brightness == Brightness.dark ? 0.56 : 0.68,
+        minOpacity: isMacLiquid
+            ? 0
+            : (theme.brightness == Brightness.dark ? 0.56 : 0.68),
         child: MouseRegion(
           onExit: (_) => onHover(openIndex),
           child: IntrinsicWidth(

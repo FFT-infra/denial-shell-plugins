@@ -22,7 +22,8 @@ export 'kit_look.dart'
         KitLook,
         KitPanelEntry;
 export 'kit_look_motion.dart' show KitLookMotion, KitSpringTuning;
-export 'kit_material.dart' show KitGlassPreset, KitSurfaceMode;
+export 'kit_material.dart'
+    show KitGlassPreset, KitGlassSurfaceOverride, KitSurfaceMode;
 export 'kit_panel_style.dart'
     show
         KitDockLauncherIcon,
@@ -1019,6 +1020,9 @@ class KitGlassBlurNotifier extends KitStoredValue<double> {
 
 /// Optional Dock-only Liquid Glass edge refraction multiplier (`null` follows
 /// global [kitGlassRefraction], `0.0..1.5` overrides Dock capsule curvature).
+///
+/// Kept for backwards compatibility with older configs and Dock Settings;
+/// [kitGlassSurfaces] supersedes it for all four [KitTier] surfaces.
 final KitDockGlassRefractionNotifier kitDockGlassRefraction =
     KitDockGlassRefractionNotifier._();
 
@@ -1041,12 +1045,150 @@ class KitDockGlassRefractionNotifier extends KitStoredValue<double?> {
   }
 }
 
-/// Effective Liquid Glass edge refraction multiplier for [tier], letting Dock
-/// optionally override the shared [kitGlassRefraction] multiplier.
+/// Per-surface (`dock`, `popover`, `menu`, `card`) Liquid Glass optical
+/// overrides persisted under `glassSurfaces` in `denial_shell_kit.json`.
+///
+/// Mirrors macOS 26/27 Tahoe's per-surface glass variants: each tier starts
+/// with its macOS-calibrated curve following global [kitGlassFrost],
+/// [kitGlassRefraction], [kitGlassRim], and [kitGlassBlur], while allowing
+/// independent overrides per surface role.
+final KitGlassSurfacesNotifier kitGlassSurfaces = KitGlassSurfacesNotifier._();
+
+class KitGlassSurfacesNotifier
+    extends KitStoredValue<Map<KitTier, KitGlassSurfaceOverride>> {
+  KitGlassSurfacesNotifier._()
+    : super(
+        storeKey: 'glassSurfaces',
+        initial: _read(),
+        normalize: _normalize,
+        equals: _mapsEqual,
+        encode: _encode,
+      );
+
+  static Map<KitTier, KitGlassSurfaceOverride> _read() {
+    final raw = kitStore.read()['glassSurfaces'];
+    if (raw is! Map) return const <KitTier, KitGlassSurfaceOverride>{};
+    final out = <KitTier, KitGlassSurfaceOverride>{};
+    for (final tier in KitTier.values) {
+      final parsed = KitGlassSurfaceOverride.fromJson(raw[tier.name]);
+      if (parsed.hasOverrides) out[tier] = parsed;
+    }
+    return Map<KitTier, KitGlassSurfaceOverride>.unmodifiable(out);
+  }
+
+  static Map<KitTier, KitGlassSurfaceOverride> _normalize(
+    Map<KitTier, KitGlassSurfaceOverride> next,
+  ) {
+    final out = <KitTier, KitGlassSurfaceOverride>{};
+    for (final tier in KitTier.values) {
+      final ov = next[tier]?.normalized();
+      if (ov != null && ov.hasOverrides) out[tier] = ov;
+    }
+    return Map<KitTier, KitGlassSurfaceOverride>.unmodifiable(out);
+  }
+
+  static bool _mapsEqual(
+    Map<KitTier, KitGlassSurfaceOverride> a,
+    Map<KitTier, KitGlassSurfaceOverride> b,
+  ) {
+    if (a.length != b.length) return false;
+    for (final entry in a.entries) {
+      if (b[entry.key] != entry.value) return false;
+    }
+    return true;
+  }
+
+  static Map<String, Map<String, double>> _encode(
+    Map<KitTier, KitGlassSurfaceOverride> map,
+  ) => <String, Map<String, double>>{
+    for (final entry in map.entries)
+      if (entry.value.hasOverrides) entry.key.name: entry.value.toJson(),
+  };
+
+  /// Returns the active override for [tier] (or [KitGlassSurfaceOverride.empty]).
+  KitGlassSurfaceOverride of(KitTier tier) =>
+      value[tier] ?? KitGlassSurfaceOverride.empty;
+
+  /// Whether any surface has a non-default override (including legacy
+  /// [kitDockGlassRefraction]).
+  bool get hasAnyOverrides =>
+      value.values.any((o) => o.hasOverrides) ||
+      kitDockGlassRefraction.value != null;
+
+  /// Updates a single [tier]'s override atomically.
+  void updateTier(
+    KitTier tier,
+    KitGlassSurfaceOverride Function(KitGlassSurfaceOverride current) change,
+  ) {
+    final next = Map<KitTier, KitGlassSurfaceOverride>.of(value);
+    final updated = change(of(tier)).normalized();
+    if (updated.isEmpty) {
+      next.remove(tier);
+    } else {
+      next[tier] = updated;
+    }
+    value = next;
+    // Keep legacy Dock refraction key in sync when Dock refraction is edited.
+    if (tier == KitTier.dock && kitDockGlassRefraction.value != updated.refraction) {
+      kitDockGlassRefraction.value = updated.refraction;
+    }
+  }
+
+  /// Clears all overrides for [tier].
+  void clearTier(KitTier tier) {
+    if (value.containsKey(tier)) {
+      final next = Map<KitTier, KitGlassSurfaceOverride>.of(value)
+        ..remove(tier);
+      value = next;
+    }
+    if (tier == KitTier.dock && kitDockGlassRefraction.value != null) {
+      kitDockGlassRefraction.value = null;
+    }
+  }
+
+  /// Clears all per-surface overrides across every [KitTier].
+  void clearAll() {
+    if (value.isNotEmpty) {
+      value = const <KitTier, KitGlassSurfaceOverride>{};
+    }
+    if (kitDockGlassRefraction.value != null) {
+      kitDockGlassRefraction.value = null;
+    }
+  }
+}
+
+/// Effective Liquid Glass frost level (`0.0..1.0`) for [tier].
+double kitEffectiveGlassFrost(KitTier tier) =>
+    kitGlassSurfaces.of(tier).frost ?? kitGlassFrost.value;
+
+/// Effective Liquid Glass edge refraction multiplier (`0.0..1.5`) for [tier].
 double kitEffectiveGlassRefraction(KitTier tier) =>
-    tier == KitTier.dock
-        ? (kitDockGlassRefraction.value ?? kitGlassRefraction.value)
-        : kitGlassRefraction.value;
+    kitGlassSurfaces.of(tier).refraction ??
+    (tier == KitTier.dock ? kitDockGlassRefraction.value : null) ??
+    kitGlassRefraction.value;
+
+/// Effective Liquid Glass specular rim multiplier (`0.0..1.5`) for [tier].
+double kitEffectiveGlassRim(KitTier tier) =>
+    kitGlassSurfaces.of(tier).rim ?? kitGlassRim.value;
+
+/// Effective Liquid Glass backdrop blur multiplier (`0.5..1.5`) for [tier].
+double kitEffectiveGlassBlur(KitTier tier) =>
+    kitGlassSurfaces.of(tier).blur ?? kitGlassBlur.value;
+
+/// Resolves macOS 26/27 Liquid Glass optical parameters for [tier], combining
+/// global Liquid Glass settings with any per-surface overrides in
+/// [kitGlassSurfaces].
+KitLiquidGlassTuning kitResolveEffectiveMacLiquidGlass(
+  KitTier tier, {
+  bool dark = false,
+}) => kitResolveMacLiquidGlass(
+  frost: kitEffectiveGlassFrost(tier),
+  tier: tier,
+  dark: dark,
+  refractionScale: kitEffectiveGlassRefraction(tier),
+  rimScale: kitEffectiveGlassRim(tier),
+  blurScale: kitEffectiveGlassBlur(tier),
+);
 
 /// Optional shell UI scale override (`null` follows the system display scale).
 final KitShellScaleNotifier kitShellScale = KitShellScaleNotifier._();
