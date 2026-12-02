@@ -176,7 +176,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     if (widget.environment.isMainOutput) {
       kitEventHooks.addListener(_syncEventHooks);
       _syncEventHooks();
-      unawaited(KitIpcServer.instance.start(_handleIpcCommand));
+      unawaited(KitIpcServer.instance.start(_handleIpcCommand, owner: this));
     }
     // Another plugin asks for the about box by name; it opens on the output
     // the request names, or on every bar's when it names none.
@@ -194,7 +194,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     kitDock.addListener(_shellChanged);
     kitDockAwaited.addListener(_shellChanged);
     kitShellScale.addListener(_shellChanged);
-    kitDesktopEditMode.addListener(_shellChanged);
+    kitDesktopEditMode.addListener(_onDesktopEditModeChanged);
     kitBarMonitorScope.addListener(_shellChanged);
     kitBarMonitorOverrides.addListener(_shellChanged);
     BarWallpaperStripCache.addListener(_wallpaperStripChanged);
@@ -229,6 +229,38 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     if (!mounted) return;
     setState(() {});
     _syncReservation();
+  }
+
+  static const String _desktopEditLayerKey = 'denial_topbar.desktop_edit';
+
+  void _onDesktopEditModeChanged() {
+    if (!mounted) return;
+    setState(() {});
+    _syncReservation();
+    if (!widget.environment.isMainOutput) return;
+    if (kitDesktopEditMode.value) {
+      final settings =
+          ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+      showKitLayer(
+        ref: ref,
+        keyName: _desktopEditLayerKey,
+        debugLabel: 'Desktop Edit Mode',
+        dismissOnOutsideTap: false,
+        passthrough: true,
+        trackDialog: true,
+        builder: (context, close) => DesktopEditOverlay(
+          settings: settings,
+          effectiveBarSide: _side,
+          barHeight: _bodyHeight,
+          onClose: () {
+            kitDesktopEditMode.value = false;
+            close();
+          },
+        ),
+      );
+    } else {
+      closeKitDialog(_desktopEditLayerKey);
+    }
   }
 
   void _wallpaperStripChanged() {
@@ -1028,7 +1060,8 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     if (widget.environment.isMainOutput) {
       kitEventHooks.removeListener(_syncEventHooks);
       _closeEventHookSubs();
-      unawaited(KitIpcServer.instance.stop());
+      closeKitDialog(_desktopEditLayerKey);
+      unawaited(KitIpcServer.instance.stop(owner: this));
     }
     _hideTimer?.cancel();
     _revealTimer?.cancel();
@@ -1045,7 +1078,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     kitDock.removeListener(_shellChanged);
     kitDockAwaited.removeListener(_shellChanged);
     kitShellScale.removeListener(_shellChanged);
-    kitDesktopEditMode.removeListener(_shellChanged);
+    kitDesktopEditMode.removeListener(_onDesktopEditModeChanged);
     kitBarMonitorScope.removeListener(_shellChanged);
     kitBarMonitorOverrides.removeListener(_shellChanged);
     BarWallpaperStripCache.removeListener(_wallpaperStripChanged);
@@ -2531,13 +2564,6 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
             enabled: true,
             volumeAnchorKey: _volumeKey,
             controlCenterAnchorKey: _controlCenterKey,
-          ),
-        if (widget.environment.isMainOutput && kitDesktopEditMode.value)
-          DesktopEditOverlay(
-            settings: settings,
-            effectiveBarSide: _side,
-            barHeight: bodyHeight,
-            onClose: () => kitDesktopEditMode.value = false,
           ),
       ],
     );
