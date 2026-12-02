@@ -19,6 +19,7 @@ import 'glass_card.dart';
 import 'kit_material.dart';
 import 'kit_motion.dart';
 import 'kit_panel_place.dart';
+import 'kit_pressable.dart' show keyboardInput, watchKitInput;
 import 'kit_springs.dart';
 import 'kit_style.dart';
 
@@ -43,6 +44,14 @@ final Set<KitPressTarget> kitPressTargets = <KitPressTarget>{};
 
 _KitLayerState? _currentPanel;
 final Map<String, _KitLayerState> _openDialogs = <String, _KitLayerState>{};
+
+/// Drives keyboard navigation on the currently active [KitLayer] panel for
+/// developer debug automation (`panelkey <tab|shift-tab|up|down|left|right|enter|space|esc>`).
+bool dispatchKitPanelKey(String key) {
+  final active = _currentPanel;
+  if (active == null || !active.mounted) return false;
+  return active.dispatchDebugKey(key);
+}
 
 /// The rectangle of [key]'s widget on the screen, once it is laid out.
 Rect? kitSceneRect(GlobalKey key) {
@@ -478,12 +487,117 @@ class _KitLayerState extends State<_KitLayerHost>
   bool _closed = false;
   Timer? _closeGuard;
   StreamSubscription<Object?>? _outsideSub;
+  final FocusScopeNode _panelScope = FocusScopeNode(debugLabel: 'kit panel');
 
   bool _steppedBack() => !_closing && (_back?.call() ?? false);
+
+  static bool _isEditingText(FocusNode? node) {
+    final at = node?.context;
+    if (at == null) return false;
+    return at.widget is EditableText ||
+        at.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  KeyEventResult _onPanelKey(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape) {
+      if (event is KeyDownEvent) {
+        if (!_steppedBack()) dismiss();
+      }
+      return KeyEventResult.handled;
+    }
+    final primary = FocusManager.instance.primaryFocus;
+    if (_isEditingText(primary)) return KeyEventResult.ignored;
+    final target = (primary != null && primary.context != null)
+        ? primary
+        : _panelScope;
+    if (key == LogicalKeyboardKey.tab) {
+      keyboardInput.value = true;
+      HardwareKeyboard.instance.isShiftPressed
+          ? target.previousFocus()
+          : target.nextFocus();
+      return KeyEventResult.handled;
+    }
+    final direction = key == LogicalKeyboardKey.arrowLeft
+        ? TraversalDirection.left
+        : key == LogicalKeyboardKey.arrowRight
+        ? TraversalDirection.right
+        : key == LogicalKeyboardKey.arrowUp
+        ? TraversalDirection.up
+        : key == LogicalKeyboardKey.arrowDown
+        ? TraversalDirection.down
+        : null;
+    if (direction == null) return KeyEventResult.ignored;
+    keyboardInput.value = true;
+    if (primary == null || primary == _panelScope) {
+      if (direction == TraversalDirection.up ||
+          direction == TraversalDirection.left) {
+        _panelScope.previousFocus();
+      } else {
+        _panelScope.nextFocus();
+      }
+      return KeyEventResult.handled;
+    }
+    if (!target.focusInDirection(direction)) {
+      // Fall back to sequential order inside linear vertical popovers so
+      // Up/Down still advance cleanly across headers, sections, and lists.
+      if (direction == TraversalDirection.down) {
+        target.nextFocus();
+      } else if (direction == TraversalDirection.up) {
+        target.previousFocus();
+      }
+    }
+    return KeyEventResult.handled;
+  }
+
+  bool dispatchDebugKey(String key) {
+    keyboardInput.value = true;
+    final primary = FocusManager.instance.primaryFocus;
+    final atRoot = primary == null || primary == _panelScope;
+    final target = (primary != null && primary.context != null)
+        ? primary
+        : _panelScope;
+    switch (key) {
+      case 'tab':
+        target.nextFocus();
+        return true;
+      case 'shift-tab':
+        target.previousFocus();
+        return true;
+      case 'right':
+        return atRoot
+            ? _panelScope.nextFocus()
+            : target.focusInDirection(TraversalDirection.right);
+      case 'left':
+        return atRoot
+            ? _panelScope.previousFocus()
+            : target.focusInDirection(TraversalDirection.left);
+      case 'up':
+        return atRoot
+            ? _panelScope.previousFocus()
+            : (target.focusInDirection(TraversalDirection.up) ||
+                target.previousFocus());
+      case 'down':
+        return atRoot
+            ? _panelScope.nextFocus()
+            : (target.focusInDirection(TraversalDirection.down) ||
+                target.nextFocus());
+      case 'enter':
+        final ctx = FocusManager.instance.primaryFocus?.context;
+        if (ctx != null) Actions.maybeInvoke(ctx, const ActivateIntent());
+        return true;
+      case 'esc':
+        if (!_steppedBack()) dismiss();
+        return true;
+    }
+    return false;
+  }
 
   @override
   void initState() {
     super.initState();
+    watchKitInput();
     _outsideSub = widget.outside?.listen((_) => dismiss());
     if (widget.panelId != null) {
       _currentPanel = this;
@@ -510,6 +624,7 @@ class _KitLayerState extends State<_KitLayerHost>
     _outsideSub?.cancel();
     _closeGuard?.cancel();
     _release();
+    _panelScope.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -574,44 +689,40 @@ class _KitLayerState extends State<_KitLayerHost>
       );
     }
     final scrim = widget.scrim;
-    return Focus(
+    return FocusScope(
+      node: _panelScope,
       autofocus: true,
-      onKeyEvent: (_, event) {
-        if (event is KeyDownEvent &&
-            event.logicalKey == LogicalKeyboardKey.escape) {
-          if (!_steppedBack()) dismiss();
-          return KeyEventResult.handled;
-        }
-        return KeyEventResult.ignored;
-      },
-      child: Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          Listener(
-            behavior: HitTestBehavior.opaque,
-            onPointerDown: widget.dismissOnOutsideTap
-                ? (event) => _outside(event.position)
-                : null,
-            child: scrim == null
-                ? const SizedBox.expand()
-                : FadeTransition(
-                    opacity: _controller,
-                    child: ColoredBox(color: scrim),
-                  ),
-          ),
-          KitLayer(
-            animation: _controller,
-            dismiss: dismiss,
-            interceptBack: (handler) => _back = handler,
-            finish: widget.contentEndsClose ? _finish : null,
-            child: _KitLayerOutput(
-              near: widget.near,
-              child: Builder(
-                builder: (context) => widget.builder(context, dismiss),
+      onKeyEvent: _onPanelKey,
+      child: FocusTraversalGroup(
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: widget.dismissOnOutsideTap
+                  ? (event) => _outside(event.position)
+                  : null,
+              child: scrim == null
+                  ? const SizedBox.expand()
+                  : FadeTransition(
+                      opacity: _controller,
+                      child: ColoredBox(color: scrim),
+                    ),
+            ),
+            KitLayer(
+              animation: _controller,
+              dismiss: dismiss,
+              interceptBack: (handler) => _back = handler,
+              finish: widget.contentEndsClose ? _finish : null,
+              child: _KitLayerOutput(
+                near: widget.near,
+                child: Builder(
+                  builder: (context) => widget.builder(context, dismiss),
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

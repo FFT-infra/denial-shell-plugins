@@ -22,6 +22,31 @@ abstract final class KitFeedback {
   /// The width of the ring round whatever the keyboard has reached.
   static const double ringWidth = 2;
 
+  /// Translucent halo stroke thickness on Liquid Glass / macOS looks.
+  static const double glassHaloWidth = 3.2;
+
+  /// Soft outer optical bloom thickness behind the translucent halo.
+  static const double glassBloomWidth = 4.4;
+
+  /// Extra expansion (px) at `progress = 0` that contracts smoothly onto the
+  /// control as the focus ring snaps in.
+  static const double snapInSpread = 4.2;
+
+  /// Returns the current outward contraction offset in pixels during focus-in.
+  /// While blurring out, returns `0` so the ring fades cleanly in place.
+  static double focusSnapOutset({
+    required double progress,
+    required bool entering,
+    required bool inside,
+  }) {
+    if (!entering) return 0.0;
+    final rem = (1.0 - progress.clamp(0.0, 1.0)).clamp(0.0, 1.0);
+    return inside ? rem * 1.8 : rem * snapInSpread;
+  }
+
+  /// Effective opacity of the focus halo at spring progress [progress].
+  static double focusHaloOpacity(double progress) => progress.clamp(0.0, 1.0);
+
   /// The wash over a control in the given state.
   static double wash({
     required bool hovered,

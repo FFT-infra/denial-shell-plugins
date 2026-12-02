@@ -6,11 +6,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'kit_feedback.dart';
+import 'kit_focus_ring.dart';
 import 'kit_motion.dart';
 import 'kit_springs.dart';
 import 'kit_style.dart';
 
 export 'kit_feedback.dart';
+export 'kit_focus_ring.dart';
 
 /// Whether the last pointer seen was a finger. A hover hint has to be drawn
 /// all the time for a finger, which never hovers.
@@ -50,6 +52,22 @@ const Map<ShortcutActivator, Intent> kitActivateKeys =
       SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
     };
 
+const Map<ShortcutActivator, Intent> _kitEnterKeys =
+    <ShortcutActivator, Intent>{
+      SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+      SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
+    };
+
+class _SpaceActivateIntent extends Intent {
+  const _SpaceActivateIntent();
+}
+
+const Map<ShortcutActivator, Intent> _kitDualActivateKeys =
+    <ShortcutActivator, Intent>{
+      ..._kitEnterKeys,
+      SingleActivator(LogicalKeyboardKey.space): _SpaceActivateIntent(),
+    };
+
 /// Answers a press: its child shrinks a little on the look's spring, and
 /// with [wash] dims or lifts a shade as well. It is a keyboard stop too:
 /// Enter or Space taps it, and it draws a ring while keys hold the focus.
@@ -57,6 +75,7 @@ class Pressable extends StatefulWidget {
   const Pressable({
     required this.child,
     this.onTap,
+    this.onSpace,
     this.onLongPress,
     this.scale = 0.96,
     this.tuning,
@@ -84,6 +103,11 @@ class Pressable extends StatefulWidget {
 
   final Widget child;
   final VoidCallback? onTap;
+
+  /// Optional dedicated handler for Space while keyboard-focused (for example
+  /// toggling Wi-Fi/Bluetooth directly while Enter opens its detail page).
+  /// Falls back to [onTap] when omitted.
+  final VoidCallback? onSpace;
   final VoidCallback? onLongPress;
   final double scale;
   final KitSpringTuning? tuning;
@@ -224,35 +248,48 @@ class _PressableState extends State<Pressable> {
         : 0.0;
     // Always in the tree, so a ring coming or going never rebuilds the child
     // under a new parent.
-    final body = AnimatedContainer(
-      duration: KitMotion.duration(
-        context,
-        _pressed ? KitMotion.wash : KitMotion.enter,
-      ),
-      foregroundDecoration: BoxDecoration(
-        color: washColor.withValues(alpha: shade),
-        borderRadius: widget.shape ?? BorderRadius.circular(style.corner(9)),
-        border: Border.all(
-          color: _ring
-              ? theme.kitAccent
-              : theme.colors.textPrimary.withValues(alpha: line),
-          width: _ring ? KitFeedback.ringWidth : 1,
-          strokeAlign: _ring && !widget.ringInside
-              ? BorderSide.strokeAlignOutside
-              : BorderSide.strokeAlignInside,
+    final effectiveShape =
+        widget.shape ?? BorderRadius.circular(style.corner(9));
+    final dark = theme.brightness == Brightness.dark;
+    final focusTint = _ring && widget.ringInside && !style.flat
+        ? style.accent(theme).withValues(alpha: dark ? 0.13 : 0.09)
+        : null;
+    final Color overlayColor = focusTint != null
+        ? Color.alphaBlend(washColor.withValues(alpha: shade), focusTint)
+        : washColor.withValues(alpha: shade);
+    final body = KitFocusRing(
+      active: _ring,
+      radius: effectiveShape,
+      inside: widget.ringInside,
+      child: AnimatedContainer(
+        duration: KitMotion.duration(
+          context,
+          _pressed ? KitMotion.wash : KitMotion.enter,
         ),
+        foregroundDecoration: BoxDecoration(
+          color: overlayColor,
+          borderRadius: effectiveShape,
+          border: line > 0
+              ? Border.all(
+                  color: theme.colors.textPrimary.withValues(alpha: line),
+                  width: 1,
+                )
+              : null,
+        ),
+        child:
+            widget.builder?.call(context, _hovered, _pressed) ?? widget.child,
       ),
-      child: widget.builder?.call(context, _hovered, _pressed) ?? widget.child,
     );
     final shown = widget.disabled
         ? Opacity(opacity: KitFeedback.disabledOpacity, child: body)
         : body;
+    final hasSeparateSpace = widget.onSpace != null;
     return ExcludeFocus(
       excluding: !widget.focusable,
       child: FocusableActionDetector(
         enabled: enabled,
         mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-        shortcuts: kitActivateKeys,
+        shortcuts: hasSeparateSpace ? _kitDualActivateKeys : kitActivateKeys,
         actions: <Type, Action<Intent>>{
           ActivateIntent: CallbackAction<ActivateIntent>(
             onInvoke: (_) {
@@ -260,10 +297,18 @@ class _PressableState extends State<Pressable> {
               return null;
             },
           ),
+          if (hasSeparateSpace)
+            _SpaceActivateIntent: CallbackAction<_SpaceActivateIntent>(
+              onInvoke: (_) {
+                if (enabled) (widget.onSpace ?? widget.onTap)?.call();
+                return null;
+              },
+            ),
         },
         onShowHoverHighlight: (value) => _set(hovered: value),
         onFocusChange: (value) {
           if (value != _focused) setState(() => _focused = value);
+          if (value && keyboardInput.value) kitEnsureFocusedVisible(context);
         },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -302,12 +347,13 @@ class KitKeyStop extends StatefulWidget {
     this.onActivate,
     this.shape,
     this.enabled = true,
+    this.stepAxis = Axis.horizontal,
     super.key,
   });
 
   final Widget child;
 
-  /// Left and down step by -1, right and up by 1.
+  /// Left (or down for vertical controls) steps by -1; right (or up) by 1.
   final ValueChanged<int>? onStep;
   final VoidCallback? onActivate;
 
@@ -315,6 +361,10 @@ class KitKeyStop extends StatefulWidget {
   /// unless given.
   final BorderRadius? shape;
   final bool enabled;
+
+  /// Which arrow axis steps this control; perpendicular arrows are left
+  /// unhandled so spatial focus navigation never gets trapped.
+  final Axis stepAxis;
 
   @override
   State<KitKeyStop> createState() => _KitKeyStopState();
@@ -345,13 +395,17 @@ class _KitKeyStopState extends State<KitKeyStop> {
     final key = event.logicalKey;
     final step = widget.onStep;
     if (step != null) {
-      if (key == LogicalKeyboardKey.arrowLeft ||
-          key == LogicalKeyboardKey.arrowDown) {
+      final isDec = widget.stepAxis == Axis.horizontal
+          ? key == LogicalKeyboardKey.arrowLeft
+          : key == LogicalKeyboardKey.arrowDown;
+      final isInc = widget.stepAxis == Axis.horizontal
+          ? key == LogicalKeyboardKey.arrowRight
+          : key == LogicalKeyboardKey.arrowUp;
+      if (isDec) {
         step(-1);
         return KeyEventResult.handled;
       }
-      if (key == LogicalKeyboardKey.arrowRight ||
-          key == LogicalKeyboardKey.arrowUp) {
+      if (isInc) {
         step(1);
         return KeyEventResult.handled;
       }
@@ -371,25 +425,19 @@ class _KitKeyStopState extends State<KitKeyStop> {
   @override
   Widget build(BuildContext context) {
     final ring = _focused && keyboardInput.value;
+    final effectiveShape =
+        widget.shape ?? BorderRadius.circular(KitStyle.of(context).corner(9));
     return Focus(
       canRequestFocus: widget.enabled,
       skipTraversal: !widget.enabled,
       onKeyEvent: _key,
       onFocusChange: (value) {
         if (value != _focused) setState(() => _focused = value);
+        if (value && keyboardInput.value) kitEnsureFocusedVisible(context);
       },
-      child: DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(
-          borderRadius:
-              widget.shape ??
-              BorderRadius.circular(KitStyle.of(context).corner(9)),
-          border: Border.all(
-            color: context.shellTheme.kitAccent.withValues(alpha: ring ? 1 : 0),
-            width: KitFeedback.ringWidth,
-            strokeAlign: BorderSide.strokeAlignOutside,
-          ),
-        ),
+      child: KitFocusRing(
+        active: ring,
+        radius: effectiveShape,
         child: widget.child,
       ),
     );

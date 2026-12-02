@@ -250,4 +250,28 @@ void main() {
     'a disabled control is dim but legible',
   );
   _expect(KitFeedback.ringWidth >= 2, 'the focus ring is easy to see');
+  _expect(
+    KitFeedback.glassHaloWidth > KitFeedback.ringWidth,
+    'Liquid Glass halo is fuller than the flat hairline ring',
+  );
+  _expect(
+    KitFeedback.focusSnapOutset(progress: 0, entering: true, inside: false) ==
+        KitFeedback.snapInSpread,
+    'focus halo starts expanded before snapping in',
+  );
+  _expect(
+    KitFeedback.focusSnapOutset(progress: 1, entering: true, inside: false) ==
+        0,
+    'focus halo settles flush at progress = 1',
+  );
+  _expect(
+    KitFeedback.focusSnapOutset(progress: 0.4, entering: false, inside: false) ==
+        0,
+    'blurring out never re-expands the halo',
+  );
+  _expect(
+    KitFeedback.focusHaloOpacity(-0.2) == 0 &&
+        KitFeedback.focusHaloOpacity(1.3) == 1,
+    'focus halo opacity clamps to [0, 1]',
+  );
 }
