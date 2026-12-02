@@ -9,6 +9,7 @@ import 'package:denial_shell_kit/kit_layer.dart'
     show closeKitPanel, kitOpenPanel;
 import 'package:denial_shell_kit/kit_motion.dart';
 import 'package:denial_shell_kit/kit_settings.dart';
+import 'package:denial_shell_kit/kit_springs.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -611,6 +612,9 @@ class TrayFoldBar extends ConsumerStatefulWidget {
 
 class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
     with TickerProviderStateMixin {
+  static const KitSpringTuning _openSpringTuning = KitSpringTuning(285, 0.98);
+  static const KitSpringTuning _closeSpringTuning = KitSpringTuning(350, 1.0);
+
   final GlobalKey _rootKey = GlobalKey();
   final GlobalKey _alwaysHiddenDividerKey = GlobalKey();
   final GlobalKey _dividerKey = GlobalKey();
@@ -618,12 +622,15 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
   final Map<String, GlobalKey> _itemKeys = <String, GlobalKey>{};
 
   late final AnimationController _arrangePulse;
-  late final AnimationController _expandCtrl;
+  late final KitSpring _expandSpring;
+  late final KitSpring _alwaysSpring;
+  late final KitSprings _expandSprings;
   StreamSubscription<Object?>? _outsideSub;
   OverlayEntry? _dragGhostEntry;
 
   bool _open = false;
   bool _lastOpenNow = false;
+  bool _lastAlwaysNow = false;
   bool _showAlwaysHidden = false;
   bool _hovered = false;
   bool _shiftDown = false;
@@ -658,13 +665,23 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
       vsync: this,
       duration: const Duration(milliseconds: 950),
     );
-    _expandCtrl = AnimationController(
-      vsync: this,
-      value: _arrangeMode ? 1 : 0,
-      duration: const Duration(milliseconds: 280),
-      reverseDuration: const Duration(milliseconds: 220),
+    _expandSpring = KitSpring(
+      _arrangeMode ? 1.0 : 0.0,
+      _openSpringTuning,
     );
+    final initAlways =
+        widget.settings.trayEnableAlwaysHidden && _arrangeMode;
+    _alwaysSpring = KitSpring(
+      initAlways ? 1.0 : 0.0,
+      _openSpringTuning,
+    );
+    _expandSprings = KitSprings(
+      this,
+      <KitSpring>[_expandSpring, _alwaysSpring],
+      tolerance: 0.001,
+    )..onRest = _onExpandRest;
     _lastOpenNow = _arrangeMode;
+    _lastAlwaysNow = initAlways;
     if (_arrangeMode) _arrangePulse.repeat(reverse: true);
 
     TrayFoldBus.toggleSignal.addListener(_onToggleSignal);
@@ -723,8 +740,69 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
       TrayFoldBus.draggingActive.value = false;
     }
     _arrangePulse.dispose();
-    _expandCtrl.dispose();
+    _expandSprings.dispose();
     super.dispose();
+  }
+
+  bool get _computedOpenNow {
+    final inlineExpandable = !widget.popupMode || _isDragRevealing || _arrangeMode;
+    return inlineExpandable && (_open || _arrangeMode || _isDragRevealing);
+  }
+
+  bool get _computedAlwaysNow =>
+      widget.settings.trayEnableAlwaysHidden &&
+      (_showAlwaysHidden || _isDragRevealing || _arrangeMode);
+
+  void _onExpandRest() {
+    if (!mounted) return;
+    if (!_computedOpenNow &&
+        _expandSpring.value <= 0.001 &&
+        !_computedAlwaysNow) {
+      _alwaysSpring
+        ..target = 0.0
+        ..settle();
+    }
+    setState(() {});
+  }
+
+  void _syncExpandCtrl({
+    required bool openNow,
+    required bool alwaysNow,
+    required bool reduced,
+  }) {
+    if (!mounted) return;
+    final wasOpen = _lastOpenNow;
+    _lastOpenNow = openNow;
+    _lastAlwaysNow = alwaysNow;
+    _expandSpring
+      ..tune(openNow ? _openSpringTuning : _closeSpringTuning)
+      ..target = openNow ? 1.0 : 0.0;
+    if (!wasOpen && openNow && alwaysNow) {
+      _alwaysSpring
+        ..target = 1.0
+        ..settle();
+    } else if (openNow) {
+      _alwaysSpring
+        ..tune(alwaysNow ? _openSpringTuning : _closeSpringTuning)
+        ..target = alwaysNow ? 1.0 : 0.0;
+    } else if (reduced) {
+      _alwaysSpring
+        ..target = 0.0
+        ..settle();
+    }
+    _expandSprings.kick(reduceMotion: reduced);
+  }
+
+  void _syncExpandNow() {
+    if (!mounted) return;
+    final openNow = _computedOpenNow;
+    final alwaysNow = _computedAlwaysNow;
+    if (_lastOpenNow == openNow && _lastAlwaysNow == alwaysNow) return;
+    _syncExpandCtrl(
+      openNow: openNow,
+      alwaysNow: alwaysNow,
+      reduced: KitMotion.reduced(context),
+    );
   }
 
   GlobalKey _keyForEntry(TrayFoldEntry entry) =>
@@ -771,6 +849,7 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
         _open = true;
         _showAlwaysHidden = true;
       });
+      _syncExpandNow();
       _armAutoHide();
     }
   }
@@ -802,6 +881,7 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
         _open = true;
         _showAlwaysHidden = widget.settings.trayEnableAlwaysHidden;
       });
+      _syncExpandNow();
     } else {
       _arrangePulse.stop();
       _arrangePulse.value = 0;
@@ -811,6 +891,7 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
           _showAlwaysHidden = false;
         }
       });
+      _syncExpandNow();
       _armAutoHide();
     }
   }
@@ -851,6 +932,7 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
       _open = false;
       _showAlwaysHidden = false;
     });
+    _syncExpandNow();
   }
 
   void _toggle({required bool forceSecondary}) {
@@ -866,6 +948,7 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
           _open = true;
           _showAlwaysHidden = true;
         });
+        _syncExpandNow();
         _armAutoHide();
       }
       return;
@@ -877,6 +960,7 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
         _open = true;
         _showAlwaysHidden = widget.hiddenEntries.isEmpty && hasAlways;
       });
+      _syncExpandNow();
       _armAutoHide();
     }
   }
@@ -930,7 +1014,12 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
   }
 
   void _onHoverChanged(bool inside) {
+    if (_hovered == inside) return;
     _hovered = inside;
+    if (widget.hoverDrawer ||
+        widget.settings.trayDividerStyle == BarTrayDividerStyle.none) {
+      setState(() {});
+    }
     if (widget.popupMode) return;
     final expandOnHover =
         widget.hoverDrawer || widget.settings.trayInlineHoverExpand;
@@ -953,6 +1042,7 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
         _hoverTimer = Timer(delay, () {
           if (mounted && _hovered) {
             setState(() => _open = true);
+            _syncExpandNow();
           }
         });
       }
@@ -1003,6 +1093,7 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
     if (delta < 0) {
       if (!_open) {
         setState(() => _open = true);
+        _syncExpandNow();
         _armAutoHide();
       }
     } else if (_open) {
@@ -1165,6 +1256,7 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
       _lastPointerGlobal = globalPos;
       _updateDropTarget(globalPos);
     });
+    _syncExpandNow();
     _showOrUpdateDragGhost(globalPos, entry.title);
   }
 
@@ -1197,6 +1289,7 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
         _showAlwaysHidden = false;
       }
     });
+    _syncExpandNow();
     _armAutoHide();
     if (!commit || key == null || tier == null || indexInTier == null) return;
 
@@ -1596,12 +1689,15 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
         _draggingKey == null;
     final iconColor = (_showAlwaysHidden && !isPopupButton)
         ? accent
-        : widget.ink.withValues(alpha: showNoneHidden ? 0.0 : 0.86);
+        : widget.ink.withValues(alpha: 0.86);
 
     Widget glyph;
     if (isPopupButton) {
       glyph = AnimatedRotation(
-        duration: KitMotion.duration(context, KitMotion.travel),
+        duration: KitMotion.duration(
+          context,
+          const Duration(milliseconds: 200),
+        ),
         curve: KitMotion.outCubic,
         turns: (horizontal ? 0 : -0.25) + (widget.popupOpen ? 0.5 : 0),
         child: BarGlyph(BarIcons.chevronDown, size: 12, color: iconColor),
@@ -1620,25 +1716,21 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
         ),
       );
     } else {
-      final switcher = AnimatedSwitcher(
-        duration: KitMotion.duration(context, KitMotion.fade),
-        switchInCurve: KitMotion.outCubic,
-        switchOutCurve: KitMotion.inCubic,
-        transitionBuilder: (child, anim) => FadeTransition(
-          opacity: anim,
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.78, end: 1.0).animate(anim),
-            child: child,
-          ),
-        ),
-        child: Icon(
-          activeOpen ? BarIcons.chevronRight2 : BarIcons.chevronLeft2,
-          key: ValueKey<bool>(activeOpen),
-          size: 12,
-          color: iconColor,
-        ),
+      final chevron = Icon(
+        activeOpen ? BarIcons.chevronRight2 : BarIcons.chevronLeft2,
+        size: 12,
+        color: iconColor,
       );
-      glyph = horizontal ? switcher : RotatedBox(quarterTurns: 1, child: switcher);
+      glyph = horizontal ? chevron : RotatedBox(quarterTurns: 1, child: chevron);
+    }
+
+    if (divStyle == BarTrayDividerStyle.none) {
+      glyph = AnimatedOpacity(
+        duration: KitMotion.duration(context, KitMotion.tap),
+        curve: KitMotion.outCubic,
+        opacity: showNoneHidden ? 0.0 : 1.0,
+        child: glyph,
+      );
     }
 
     final tooltip = _showAlwaysHidden && !isPopupButton
@@ -1712,43 +1804,130 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
     );
   }
 
+  Widget _buildSlideReveal({
+    required double t,
+    required bool opening,
+    required bool active,
+    required bool moving,
+    required bool horizontal,
+    required Widget child,
+  }) {
+    if (t <= 0.001 && !active && !moving) {
+      return Offstage(offstage: true, child: child);
+    }
+    if (t >= 0.999 && active && !moving) {
+      return child;
+    }
+    if (t <= 0.001) {
+      return Offstage(offstage: true, child: child);
+    }
+    final scale = 0.85 + 0.15 * t;
+    final opacity = opening
+        ? (t / 0.45).clamp(0.0, 1.0)
+        : (t / 0.65).clamp(0.0, 1.0);
+    final edgeAlpha = ((t - 0.72) / 0.28).clamp(0.0, 1.0);
+    final slideChild = Transform.scale(
+      scale: scale,
+      alignment: horizontal ? Alignment.centerLeft : Alignment.topCenter,
+      child: Opacity(opacity: opacity, child: child),
+    );
+    final aligned = Align(
+      alignment: horizontal ? Alignment.centerLeft : Alignment.topCenter,
+      widthFactor: horizontal ? t : null,
+      heightFactor: horizontal ? null : t,
+      child: slideChild,
+    );
+    final Widget feathered = edgeAlpha >= 0.995
+        ? aligned
+        : ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (Rect bounds) {
+              final extent = horizontal ? bounds.width : bounds.height;
+              if (extent <= 1.0) {
+                return const LinearGradient(
+                  colors: <Color>[Colors.white, Colors.white],
+                ).createShader(bounds);
+              }
+              final stop = (1.0 - math.min(28.0 / extent, 0.6)).clamp(
+                0.0,
+                0.99,
+              );
+              return LinearGradient(
+                begin: horizontal ? Alignment.centerLeft : Alignment.topCenter,
+                end: horizontal
+                    ? Alignment.centerRight
+                    : Alignment.bottomCenter,
+                stops: <double>[0.0, stop, 1.0],
+                colors: <Color>[
+                  Colors.white,
+                  Colors.white,
+                  Colors.white.withValues(alpha: edgeAlpha),
+                ],
+              ).createShader(bounds);
+            },
+            child: aligned,
+          );
+    return ClipRect(child: feathered);
+  }
+
   Widget _buildExpandedSectionsBand(BuildContext context) {
     final horizontal = widget.horizontal;
     final style = KitStyle.of(context);
     final theme = context.shellTheme;
     final dark = theme.brightness == Brightness.dark;
-    final showAlwaysTier =
-        widget.settings.trayEnableAlwaysHidden &&
-        (_showAlwaysHidden || _isDragRevealing || _arrangeMode);
+    final showAlwaysTier = _computedAlwaysNow;
     final highlight = widget.settings.trayHighlightHidden;
+    final keepAlwaysWarm =
+        widget.settings.trayEnableAlwaysHidden &&
+        (widget.alwaysHiddenEntries.isNotEmpty || showAlwaysTier);
     final hasAnySectionContent =
         widget.hiddenEntries.isNotEmpty ||
         (showAlwaysTier && widget.alwaysHiddenEntries.isNotEmpty);
+
+    final Widget? alwaysTierChild = keepAlwaysWarm
+        ? Flex(
+            direction: horizontal ? Axis.horizontal : Axis.vertical,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (widget.alwaysHiddenEntries.isNotEmpty)
+                _buildRealTierItems(
+                  context,
+                  widget.alwaysHiddenEntries,
+                  TrayItemTier.alwaysHidden,
+                )
+              else
+                _buildDropEndCaret(TrayItemTier.alwaysHidden, 0),
+              _buildSectionDivider(
+                context,
+                dividerKey: _alwaysHiddenDividerKey,
+                alwaysHiddenBoundary: true,
+                visible:
+                    widget.alwaysHiddenEntries.isNotEmpty ||
+                    _isDragRevealing ||
+                    _arrangeMode,
+              ),
+            ],
+          )
+        : null;
 
     // Real icons only — never draw fake wireframe skeleton placeholders.
     final row = Flex(
       direction: horizontal ? Axis.horizontal : Axis.vertical,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        if (showAlwaysTier) ...<Widget>[
-          if (widget.alwaysHiddenEntries.isNotEmpty)
-            _buildRealTierItems(
-              context,
-              widget.alwaysHiddenEntries,
-              TrayItemTier.alwaysHidden,
-            )
-          else
-            _buildDropEndCaret(TrayItemTier.alwaysHidden, 0),
-          _buildSectionDivider(
-            context,
-            dividerKey: _alwaysHiddenDividerKey,
-            alwaysHiddenBoundary: true,
-            visible:
-                widget.alwaysHiddenEntries.isNotEmpty ||
-                _isDragRevealing ||
-                _arrangeMode,
+        if (alwaysTierChild != null)
+          AnimatedBuilder(
+            animation: _expandSprings,
+            child: alwaysTierChild,
+            builder: (context, child) => _buildSlideReveal(
+              t: _alwaysSpring.value.clamp(0.0, 1.0),
+              opening: _alwaysSpring.target >= 0.5,
+              active: showAlwaysTier,
+              moving: _expandSprings.moving,
+              horizontal: horizontal,
+              child: child!,
+            ),
           ),
-        ],
         if (widget.hiddenEntries.isNotEmpty)
           _buildRealTierItems(context, widget.hiddenEntries, TrayItemTier.hidden)
         else
@@ -1805,23 +1984,18 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
 
     final openNow =
         inlineExpandable && (_open || _arrangeMode || _isDragRevealing);
+    final alwaysNow = _computedAlwaysNow;
 
-    final pace = KitMotion.timed(context);
-    _expandCtrl
-      ..duration = pace.duration(const Duration(milliseconds: 280))
-      ..reverseDuration = pace.duration(const Duration(milliseconds: 220));
-    if (_lastOpenNow != openNow) {
+    if (_lastOpenNow != openNow || _lastAlwaysNow != alwaysNow) {
       _lastOpenNow = openNow;
+      _lastAlwaysNow = alwaysNow;
       final reduced = KitMotion.reduced(context);
       scheduleMicrotask(() {
-        if (!mounted) return;
-        if (reduced) {
-          _expandCtrl.value = openNow ? 1 : 0;
-        } else if (openNow) {
-          _expandCtrl.forward();
-        } else {
-          _expandCtrl.reverse();
-        }
+        _syncExpandCtrl(
+          openNow: openNow,
+          alwaysNow: alwaysNow,
+          reduced: reduced,
+        );
       });
     }
 
@@ -1832,6 +2006,29 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
       });
     }
 
+    final showChevronDivider =
+        (widget.settings.trayShowDivider || _isDragRevealing || _arrangeMode) &&
+        widget.settings.trayDividerStyle == BarTrayDividerStyle.chevron;
+    final Widget? expandedChild = showInlineControls
+        ? RepaintBoundary(
+            child: showChevronDivider
+                ? Flex(
+                    direction: horizontal ? Axis.horizontal : Axis.vertical,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      _buildExpandedSectionsBand(context),
+                      _buildSectionDivider(
+                        context,
+                        dividerKey: null,
+                        alwaysHiddenBoundary: false,
+                        visible: hasFolded || _arrangeMode || _isDragRevealing,
+                      ),
+                    ],
+                  )
+                : _buildExpandedSectionsBand(context),
+          )
+        : null;
+
     Widget row = Flex(
       direction: horizontal ? Axis.horizontal : Axis.vertical,
       mainAxisSize: MainAxisSize.min,
@@ -1839,46 +2036,17 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
         if (showPopupButton) _buildHandle(context, isPopupButton: true),
         if (showInlineControls) ...<Widget>[
           AnimatedBuilder(
-            animation: _expandCtrl,
-            child: _buildExpandedSectionsBand(context),
-            builder: (context, child) {
-              final v = _expandCtrl.value.clamp(0.0, 1.0);
-              final curve = _expandCtrl.status == AnimationStatus.reverse
-                  ? Curves.easeInCubic
-                  : Curves.easeOutCubic;
-              final t = curve.transform(v);
-              if (t <= 0.001 && !openNow) return const SizedBox.shrink();
-              return ClipRect(
-                child: Align(
-                  alignment: horizontal
-                      ? Alignment.centerRight
-                      : Alignment.bottomCenter,
-                  widthFactor: horizontal ? t : null,
-                  heightFactor: horizontal ? null : t,
-                  child: Opacity(
-                    opacity: Curves.easeOut.transform(t),
-                    child: Transform.translate(
-                      offset: horizontal
-                          ? Offset((1 - t) * 10, 0)
-                          : Offset(0, (1 - t) * 10),
-                      child: child,
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-          if ((widget.settings.trayShowDivider ||
-                  _isDragRevealing ||
-                  _arrangeMode) &&
-              widget.settings.trayDividerStyle == BarTrayDividerStyle.chevron &&
-              openNow)
-            _buildSectionDivider(
-              context,
-              dividerKey: null,
-              alwaysHiddenBoundary: false,
-              visible: hasFolded || _arrangeMode || _isDragRevealing,
+            animation: _expandSprings,
+            child: expandedChild ?? const SizedBox.shrink(),
+            builder: (context, child) => _buildSlideReveal(
+              t: _expandSpring.value.clamp(0.0, 1.0),
+              opening: _expandSpring.target >= 0.5,
+              active: openNow,
+              moving: _expandSprings.moving,
+              horizontal: horizontal,
+              child: child!,
             ),
+          ),
           _buildHandle(context, isPopupButton: false),
         ],
         KeyedSubtree(
@@ -1896,19 +2064,36 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
 
     if (widget.hoverDrawer && showInlineControls) {
       final dark = theme.brightness == Brightness.dark;
-      row = DecoratedBox(
-        decoration: BoxDecoration(
-          color: openNow
-              ? widget.ink.withValues(alpha: dark ? 0.08 : 0.06)
-              : widget.ink.withValues(alpha: dark ? 0.05 : 0.04),
-          borderRadius: BorderRadius.circular(style.corner(10)),
-        ),
+      row = AnimatedBuilder(
+        animation: _expandSprings,
         child: Padding(
           padding: horizontal
               ? const EdgeInsets.symmetric(horizontal: 2, vertical: 1)
               : const EdgeInsets.symmetric(horizontal: 1, vertical: 2),
           child: row,
         ),
+        builder: (context, child) {
+          final t = _expandSpring.value.clamp(0.0, 1.0);
+          final idleAlpha = dark
+              ? (_hovered ? 0.07 : 0.045)
+              : (_hovered ? 0.055 : 0.035);
+          final openAlpha = dark ? 0.105 : 0.075;
+          final fillAlpha = idleAlpha + (openAlpha - idleAlpha) * t;
+          final borderAlpha = (dark ? 0.14 : 0.10) * t;
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              color: widget.ink.withValues(alpha: fillAlpha),
+              borderRadius: BorderRadius.circular(style.corner(10)),
+              border: borderAlpha > 0.005
+                  ? Border.all(
+                      color: widget.ink.withValues(alpha: borderAlpha),
+                      width: 0.75,
+                    )
+                  : null,
+            ),
+            child: child,
+          );
+        },
       );
     }
 

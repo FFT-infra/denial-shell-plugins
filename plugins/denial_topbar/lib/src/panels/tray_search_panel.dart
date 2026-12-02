@@ -18,6 +18,7 @@ import '../l10n.dart';
 import '../signal.dart';
 import '../tray_fold_bar.dart';
 import '../tray_names.dart';
+import 'tray_motion_widgets.dart';
 
 class _SearchItem {
   const _SearchItem({
@@ -63,17 +64,27 @@ class _TraySearchPanelState extends ConsumerState<TraySearchPanel> {
   final TextEditingController _query = TextEditingController();
   final FocusNode _inputFocus = FocusNode();
   int _selectedIndex = 0;
+  int? _hoveredIndex;
+  bool _inputFocused = false;
 
   @override
   void initState() {
     super.initState();
+    _inputFocus.addListener(_onInputFocusChanged);
     scheduleMicrotask(() {
       if (mounted) _inputFocus.requestFocus();
     });
   }
 
+  void _onInputFocusChanged() {
+    if (mounted && _inputFocused != _inputFocus.hasFocus) {
+      setState(() => _inputFocused = _inputFocus.hasFocus);
+    }
+  }
+
   @override
   void dispose() {
+    _inputFocus.removeListener(_onInputFocusChanged);
     _query.dispose();
     _inputFocus.dispose();
     super.dispose();
@@ -266,15 +277,22 @@ class _TraySearchPanelState extends ConsumerState<TraySearchPanel> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                Container(
+                AnimatedContainer(
+                  duration: KitMotion.duration(
+                    context,
+                    const Duration(milliseconds: 140),
+                  ),
+                  curve: KitMotion.outCubic,
                   height: 34,
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   decoration: BoxDecoration(
-                    color: ink.withValues(alpha: 0.07),
+                    color: ink.withValues(alpha: _inputFocused ? 0.10 : 0.07),
                     borderRadius: BorderRadius.circular(style.corner(10)),
                     border: Border.all(
-                      color: ink.withValues(alpha: 0.12),
-                      width: 0.75,
+                      color: _inputFocused
+                          ? accent.withValues(alpha: 0.55)
+                          : ink.withValues(alpha: 0.12),
+                      width: _inputFocused ? 1.0 : 0.75,
                     ),
                   ),
                   child: Row(
@@ -282,7 +300,9 @@ class _TraySearchPanelState extends ConsumerState<TraySearchPanel> {
                       BarGlyph(
                         BarIcons.search,
                         size: 14,
-                        color: theme.colors.textSecondary,
+                        color: _inputFocused
+                            ? accent
+                            : theme.colors.textSecondary,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -307,121 +327,182 @@ class _TraySearchPanelState extends ConsumerState<TraySearchPanel> {
                           },
                         ),
                       ),
-                    if (q.isNotEmpty)
-                      GestureDetector(
-                        onTap: () => setState(() {
-                          _query.clear();
-                          _selectedIndex = 0;
-                        }),
-                        child: Icon(
-                          Icons.close_rounded,
-                          size: 14,
-                          color: theme.colors.textSecondary,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              if (filtered.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: Text(
-                    context.tr('No matching items'),
-                    textAlign: TextAlign.center,
-                    style: BarType.menuRow.copyWith(
-                      color: theme.colors.textTertiary,
-                    ),
-                  ),
-                )
-              else
-                Flexible(
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: filtered.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 3),
-                    itemBuilder: (context, i) {
-                      final item = filtered[i];
-                      final isSel = i == selected;
-                      return GestureDetector(
-                        onSecondaryTapUp: (d) => showTrayItemTierMenu(
-                          context: context,
-                          ref: ref,
-                          key: item.key,
-                          title: item.title,
-                          settings: settings,
-                          globalPosition: d.globalPosition,
-                        ),
-                        child: InkWell(
-                          onTap: () => _activate(item, settings),
-                          borderRadius: BorderRadius.circular(style.corner(8)),
-                          child: AnimatedContainer(
-                            duration: KitMotion.duration(context, KitMotion.tap),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 6,
+                      IgnorePointer(
+                        ignoring: q.isEmpty,
+                        child: AnimatedOpacity(
+                          duration: KitMotion.duration(
+                            context,
+                            const Duration(milliseconds: 120),
+                          ),
+                          curve: KitMotion.outCubic,
+                          opacity: q.isEmpty ? 0.0 : 1.0,
+                          child: AnimatedScale(
+                            duration: KitMotion.duration(
+                              context,
+                              const Duration(milliseconds: 120),
                             ),
-                            decoration: BoxDecoration(
-                              color: isSel
-                                  ? accent.withValues(alpha: 0.16)
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(
-                                style.corner(8),
+                            curve: KitMotion.outCubic,
+                            scale: q.isEmpty ? 0.75 : 1.0,
+                            child: TrayActionChip(
+                              onTap: () => setState(() {
+                                _query.clear();
+                                _selectedIndex = 0;
+                              }),
+                              width: 20,
+                              height: 20,
+                              radius: style.corner(6),
+                              hoverFillColor: ink.withValues(alpha: 0.10),
+                              pressFillColor: ink.withValues(alpha: 0.16),
+                              child: Icon(
+                                Icons.close_rounded,
+                                size: 14,
+                                color: theme.colors.textSecondary,
                               ),
-                            ),
-                            child: Row(
-                              children: <Widget>[
-                                SizedBox(
-                                  width: 24,
-                                  height: 22,
-                                  child: Center(
-                                    child: _buildGlyph(
-                                      context,
-                                      item,
-                                      settings,
-                                      ink,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    item.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: BarType.menuRow.copyWith(color: ink),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: ink.withValues(alpha: 0.07),
-                                    borderRadius: BorderRadius.circular(
-                                      style.corner(6),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    _tierLabel(context, item.tier),
-                                    style: BarType.caption.copyWith(
-                                      fontSize: 10,
-                                      color: theme.colors.textSecondary,
-                                    ),
-                                  ),
-                                ),
-                              ],
                             ),
                           ),
                         ),
-                      );
-                    },
+                      ),
+                    ],
                   ),
                 ),
-            ],
-          ),
+                const SizedBox(height: 8),
+                Flexible(
+                  child: AnimatedSize(
+                    duration: KitMotion.duration(
+                      context,
+                      const Duration(milliseconds: 180),
+                    ),
+                    curve: KitMotion.outCubic,
+                    alignment: Alignment.topCenter,
+                    child: filtered.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            child: Text(
+                              context.tr('No matching items'),
+                              textAlign: TextAlign.center,
+                              style: BarType.menuRow.copyWith(
+                                color: theme.colors.textTertiary,
+                              ),
+                            ),
+                          )
+                        : ListView.separated(
+                            shrinkWrap: true,
+                            itemCount: filtered.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 3),
+                            itemBuilder: (context, i) {
+                              final item = filtered[i];
+                              final isSel = i == selected;
+                              final isHover = _hoveredIndex == i;
+                              return TrayStaggerReveal(
+                                key: ValueKey<String>(item.instanceId),
+                                index: i,
+                                stepMs: 10,
+                                maxDelayMs: 60,
+                                durationMs: 160,
+                                slideOffset: 4.0,
+                                child: MouseRegion(
+                                  onEnter: (_) {
+                                    if (_hoveredIndex != i) {
+                                      setState(() => _hoveredIndex = i);
+                                    }
+                                  },
+                                  onExit: (_) {
+                                    if (_hoveredIndex == i) {
+                                      setState(() => _hoveredIndex = null);
+                                    }
+                                  },
+                                  child: GestureDetector(
+                                    onSecondaryTapUp: (d) =>
+                                        showTrayItemTierMenu(
+                                          context: context,
+                                          ref: ref,
+                                          key: item.key,
+                                          title: item.title,
+                                          settings: settings,
+                                          globalPosition: d.globalPosition,
+                                        ),
+                                    child: TrayInteractiveSlot(
+                                      onTap: () => _activate(item, settings),
+                                      radius: style.corner(8),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 6,
+                                      ),
+                                      baseColor: isSel
+                                          ? accent.withValues(alpha: 0.16)
+                                          : (isHover
+                                                ? ink.withValues(alpha: 0.07)
+                                                : Colors.transparent),
+                                      hoverColor: isSel
+                                          ? accent.withValues(alpha: 0.20)
+                                          : ink.withValues(alpha: 0.08),
+                                      pressColor: isSel
+                                          ? accent.withValues(alpha: 0.25)
+                                          : ink.withValues(alpha: 0.13),
+                                      hoverScale: 1.0,
+                                      pressScale: 0.985,
+                                      child: Row(
+                                        children: <Widget>[
+                                          SizedBox(
+                                            width: 24,
+                                            height: 22,
+                                            child: Center(
+                                              child: _buildGlyph(
+                                                context,
+                                                item,
+                                                settings,
+                                                ink,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              item.title,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: BarType.menuRow.copyWith(
+                                                color: ink,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: ink.withValues(
+                                                alpha: 0.07,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    style.corner(6),
+                                                  ),
+                                            ),
+                                            child: Text(
+                                              _tierLabel(context, item.tier),
+                                              style: BarType.caption.copyWith(
+                                                fontSize: 10,
+                                                color:
+                                                    theme.colors.textSecondary,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ),
+              ],
+            ),
         ),
         ),
       ),

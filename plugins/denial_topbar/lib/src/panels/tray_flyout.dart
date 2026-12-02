@@ -24,6 +24,7 @@ import '../tray_fold_bar.dart';
 import '../tray_names.dart';
 import 'mac_kit.dart' show macRed;
 import 'popovers.dart' show showClipboardPopover;
+import 'tray_motion_widgets.dart';
 
 /// Optional builder supplied by the bar host to render a collapsible built-in
 /// `'status.<id>'` item inside [TrayPopover].
@@ -517,10 +518,15 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
 
     Widget wrapped = KeyedSubtree(
       key: key,
-      child: AnimatedOpacity(
+      child: AnimatedScale(
         duration: KitMotion.duration(context, KitMotion.fill),
-        opacity: isDragging ? 0.35 : 1.0,
-        child: AbsorbPointer(absorbing: absorbChild, child: child),
+        curve: KitMotion.outCubic,
+        scale: isDragging ? 0.90 : 1.0,
+        child: AnimatedOpacity(
+          duration: KitMotion.duration(context, KitMotion.fill),
+          opacity: isDragging ? 0.35 : 1.0,
+          child: AbsorbPointer(absorbing: absorbChild, child: child),
+        ),
       ),
     );
 
@@ -585,8 +591,9 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
   Widget _buildFloatingShelf(
     BuildContext context, {
     required BarSettings settings,
-    required List<_FlyoutEntry> visibleItems,
+    required List<_FlyoutEntry> hiddenItems,
     required List<_FlyoutEntry> alwaysHiddenItems,
+    required List<_FlyoutEntry> combinedItems,
     required List<String> allOrder,
     required double density,
   }) {
@@ -595,7 +602,7 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
     final ink = theme.colors.textPrimary;
     final accent = style.accent(theme);
 
-    if (visibleItems.isEmpty && alwaysHiddenItems.isEmpty) {
+    if (hiddenItems.isEmpty && alwaysHiddenItems.isEmpty) {
       return Padding(
         padding: EdgeInsets.symmetric(
           horizontal: 10 * density,
@@ -605,6 +612,54 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
           context.tr('No folded tray icons.'),
           style: BarType.menuRow.copyWith(color: theme.colors.textTertiary),
         ),
+      );
+    }
+
+    Widget buildShelfTile(
+      _FlyoutEntry entry,
+      int globalIndex, {
+      required bool stagger,
+    }) {
+      final tile = _wrapDragAndMenu(
+        context,
+        entry: entry,
+        list: combinedItems,
+        allOrder: allOrder,
+        settings: settings,
+        child: Tooltip(
+          message:
+              '${entry.title}\n${context.tr('Shift+Right-click to pin or move')}',
+          child: TrayInteractiveSlot(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            radius: style.corner(8),
+            hoverColor: ink.withValues(alpha: 0.10),
+            pressColor: ink.withValues(alpha: 0.16),
+            hoverScale: 1.06,
+            pressScale: 0.90,
+            dropIndicatorEdge: (_draggingKey != null && _dropIndex == globalIndex)
+                ? AxisDirection.left
+                : null,
+            accentColor: accent,
+            child: _buildIconContent(
+              context,
+              entry,
+              settings,
+              ink,
+              maxExtent: 22,
+            ),
+          ),
+        ),
+      );
+      if (!stagger) return tile;
+      return TrayStaggerReveal(
+        axis: Axis.horizontal,
+        index: globalIndex,
+        stepMs: 12,
+        maxDelayMs: 72,
+        slideOffset: 4.0,
+        child: tile,
       );
     }
 
@@ -618,40 +673,37 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            for (var i = 0; i < visibleItems.length; i++) ...<Widget>[
+            for (var i = 0; i < hiddenItems.length; i++) ...<Widget>[
               if (i > 0) SizedBox(width: 4 * density),
-              _wrapDragAndMenu(
-                context,
-                entry: visibleItems[i],
-                list: visibleItems,
-                allOrder: allOrder,
-                settings: settings,
-                child: Tooltip(
-                  message:
-                      '${visibleItems[i].title}\n${context.tr('Shift+Right-click to pin or move')}',
-                  child: Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(style.corner(7)),
-                      border: _draggingKey != null && _dropIndex == i
-                          ? Border(left: BorderSide(color: accent, width: 2))
-                          : null,
-                    ),
-                    child: Center(
-                      child: _buildIconContent(
-                        context,
-                        visibleItems[i],
-                        settings,
-                        ink,
-                        maxExtent: 22,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+              buildShelfTile(hiddenItems[i], i, stagger: true),
             ],
             if (alwaysHiddenItems.isNotEmpty) ...<Widget>[
+              TraySpringReveal(
+                expanded: _showAlwaysHidden,
+                axis: Axis.horizontal,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    if (hiddenItems.isNotEmpty) ...<Widget>[
+                      SizedBox(width: 6 * density),
+                      Container(
+                        width: 1,
+                        height: 16 * density,
+                        color: ink.withValues(alpha: 0.14),
+                      ),
+                      SizedBox(width: 6 * density),
+                    ],
+                    for (var j = 0; j < alwaysHiddenItems.length; j++) ...<Widget>[
+                      if (j > 0) SizedBox(width: 4 * density),
+                      buildShelfTile(
+                        alwaysHiddenItems[j],
+                        hiddenItems.length + j,
+                        stagger: false,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
               SizedBox(width: 6 * density),
               _AlwaysHiddenToggleChip(
                 active: _showAlwaysHidden,
@@ -689,8 +741,9 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
   Widget _buildGridFlyout(
     BuildContext context, {
     required BarSettings settings,
-    required List<_FlyoutEntry> visibleItems,
+    required List<_FlyoutEntry> hiddenItems,
     required List<_FlyoutEntry> alwaysHiddenItems,
+    required List<_FlyoutEntry> combinedItems,
     required List<String> allOrder,
     required double density,
   }) {
@@ -706,13 +759,61 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
             constraints.maxWidth < 130;
         final tileSize = 34.0 * density.clamp(0.85, 1.2);
 
+        Widget buildGridTile(
+          _FlyoutEntry entry,
+          int globalIndex, {
+          required bool stagger,
+        }) {
+          final tile = _wrapDragAndMenu(
+            context,
+            entry: entry,
+            list: combinedItems,
+            allOrder: allOrder,
+            settings: settings,
+            child: Tooltip(
+              message:
+                  '${entry.title}\n${context.tr('Shift+Right-click to pin or move')}',
+              child: TrayInteractiveSlot(
+                width: tileSize,
+                height: tileSize,
+                alignment: Alignment.center,
+                radius: style.corner(8),
+                baseColor: ink.withValues(alpha: 0.06),
+                hoverColor: ink.withValues(alpha: 0.13),
+                pressColor: ink.withValues(alpha: 0.19),
+                borderColor: arranging ? accent.withValues(alpha: 0.45) : null,
+                highlightBorderColor: accent,
+                highlighted: _draggingKey != null && _dropIndex == globalIndex,
+                hoverScale: 1.04,
+                pressScale: 0.92,
+                child: _buildIconContent(
+                  context,
+                  entry,
+                  settings,
+                  ink,
+                  maxExtent: 24,
+                ),
+              ),
+            ),
+          );
+          if (!stagger) return tile;
+          return TrayStaggerReveal(
+            axis: Axis.vertical,
+            index: globalIndex,
+            stepMs: 12,
+            maxDelayMs: 72,
+            slideOffset: 4.0,
+            child: tile,
+          );
+        }
+
         return Padding(
           padding: EdgeInsets.all(8 * density),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              if (visibleItems.isEmpty && alwaysHiddenItems.isEmpty)
+              if (hiddenItems.isEmpty && alwaysHiddenItems.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 6,
@@ -725,56 +826,62 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
                     ),
                   ),
                 )
-              else
-                Wrap(
-                  spacing: 6 * density,
-                  runSpacing: 6 * density,
-                  alignment: WrapAlignment.start,
-                  children: <Widget>[
-                    for (var i = 0; i < visibleItems.length; i++)
-                      _wrapDragAndMenu(
-                        context,
-                        entry: visibleItems[i],
-                        list: visibleItems,
-                        allOrder: allOrder,
-                        settings: settings,
-                        child: Tooltip(
-                          message:
-                              '${visibleItems[i].title}\n${context.tr('Shift+Right-click to pin or move')}',
-                          child: Container(
-                            width: tileSize,
-                            height: tileSize,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: ink.withValues(alpha: 0.06),
-                              borderRadius: BorderRadius.circular(
-                                style.corner(8),
-                              ),
-                              border: _draggingKey != null && _dropIndex == i
-                                  ? Border.all(color: accent, width: 1.5)
-                                  : (arranging
-                                        ? Border.all(
-                                            color: accent.withValues(
-                                              alpha: 0.45,
-                                            ),
-                                          )
-                                        : null),
-                            ),
-                            child: _buildIconContent(
-                              context,
-                              visibleItems[i],
-                              settings,
-                              ink,
-                              maxExtent: 24,
-                            ),
+              else ...<Widget>[
+                if (hiddenItems.isNotEmpty)
+                  Wrap(
+                    spacing: 6 * density,
+                    runSpacing: 6 * density,
+                    alignment: WrapAlignment.start,
+                    children: <Widget>[
+                      for (var i = 0; i < hiddenItems.length; i++)
+                        buildGridTile(hiddenItems[i], i, stagger: true),
+                    ],
+                  ),
+                if (alwaysHiddenItems.isNotEmpty)
+                  TraySpringReveal(
+                    expanded: _showAlwaysHidden,
+                    axis: Axis.vertical,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        if (hiddenItems.isNotEmpty) ...<Widget>[
+                          SizedBox(height: 8 * density),
+                          Container(
+                            height: 1,
+                            color: ink.withValues(alpha: 0.10),
+                          ),
+                          SizedBox(height: 6 * density),
+                        ],
+                        Text(
+                          context.tr('Always Hidden'),
+                          style: BarType.caption.copyWith(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: theme.colors.textTertiary,
                           ),
                         ),
-                      ),
-                  ],
-                ),
+                        SizedBox(height: 5 * density),
+                        Wrap(
+                          spacing: 6 * density,
+                          runSpacing: 6 * density,
+                          alignment: WrapAlignment.start,
+                          children: <Widget>[
+                            for (var j = 0; j < alwaysHiddenItems.length; j++)
+                              buildGridTile(
+                                alwaysHiddenItems[j],
+                                hiddenItems.length + j,
+                                stagger: false,
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
               if (!narrow &&
                   (alwaysHiddenItems.isNotEmpty ||
-                      visibleItems.isNotEmpty)) ...<Widget>[
+                      hiddenItems.isNotEmpty)) ...<Widget>[
                 SizedBox(height: 8 * density),
                 Row(
                   children: <Widget>[
@@ -837,7 +944,11 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
     final accent = style.accent(theme);
     final arranging = TrayFoldBus.arrangeMode.value;
 
-    Widget buildCardList(List<_FlyoutEntry> items, bool twoCols) {
+    Widget buildCardList(
+      List<_FlyoutEntry> items,
+      bool twoCols, {
+      required bool stagger,
+    }) {
       final combined = <String>[
         for (final e in hiddenItems) e.key,
         for (final e in alwaysHiddenItems) e.key,
@@ -857,27 +968,35 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
               for (var i = 0; i < items.length; i++)
                 SizedBox(
                   width: cardW,
-                  child: _wrapDragAndMenu(
-                    context,
-                    entry: items[i],
-                    list: items,
-                    allOrder: combined.isEmpty ? allOrder : combined,
-                    settings: settings,
-                    child: _LabeledDrawerCard(
+                  child: TrayStaggerReveal(
+                    axis: Axis.vertical,
+                    index: i,
+                    enabled: stagger,
+                    stepMs: 14,
+                    maxDelayMs: 84,
+                    slideOffset: 5.0,
+                    child: _wrapDragAndMenu(
+                      context,
                       entry: items[i],
-                      accent: accent,
-                      highlighted: _draggingKey != null && _dropIndex == i,
-                      iconWidget: _buildIconContent(
-                        context,
-                        items[i],
-                        settings,
-                        ink,
-                        maxExtent: 20,
-                      ),
-                      onCycleTier: () => updateTrayItemTier(
-                        ref,
-                        key: items[i].key,
-                        tier: nextTrayItemTier(items[i].tier),
+                      list: items,
+                      allOrder: combined.isEmpty ? allOrder : combined,
+                      settings: settings,
+                      child: _LabeledDrawerCard(
+                        entry: items[i],
+                        accent: accent,
+                        highlighted: _draggingKey != null && _dropIndex == i,
+                        iconWidget: _buildIconContent(
+                          context,
+                          items[i],
+                          settings,
+                          ink,
+                          maxExtent: 20,
+                        ),
+                        onCycleTier: () => updateTrayItemTier(
+                          ref,
+                          key: items[i].key,
+                          tier: nextTrayItemTier(items[i].tier),
+                        ),
                       ),
                     ),
                   ),
@@ -949,51 +1068,68 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
                       )
                     else ...<Widget>[
                       if (hiddenItems.isNotEmpty)
-                        buildCardList(hiddenItems, true),
+                        buildCardList(hiddenItems, true, stagger: true),
                       if (alwaysHiddenItems.isNotEmpty) ...<Widget>[
                         SizedBox(height: hiddenItems.isNotEmpty ? 10 : 0),
-                        InkWell(
-                          borderRadius: BorderRadius.circular(style.corner(7)),
+                        TrayActionChip(
                           onTap: () => setState(
                             () => _showAlwaysHidden = !_showAlwaysHidden,
                           ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 4,
-                            ),
-                            child: Row(
-                              children: <Widget>[
-                                Icon(
-                                  _showAlwaysHidden
-                                      ? BarIcons.chevronDown
-                                      : BarIcons.chevronRight,
+                          radius: style.corner(7),
+                          alignment: Alignment.centerLeft,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 4,
+                          ),
+                          hoverFillColor: ink.withValues(alpha: 0.06),
+                          pressFillColor: ink.withValues(alpha: 0.11),
+                          hoverScale: 1.0,
+                          pressScale: 0.985,
+                          child: Row(
+                            children: <Widget>[
+                              AnimatedRotation(
+                                duration: KitMotion.duration(
+                                  context,
+                                  const Duration(milliseconds: 180),
+                                ),
+                                curve: KitMotion.outCubic,
+                                turns: _showAlwaysHidden ? 0.25 : 0.0,
+                                child: Icon(
+                                  BarIcons.chevronRight,
                                   size: 11,
                                   color: theme.colors.textSecondary,
                                 ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  context.tr('Always Hidden'),
-                                  style: BarType.caption.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    color: theme.colors.textSecondary,
-                                  ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                context.tr('Always Hidden'),
+                                style: BarType.caption.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: theme.colors.textSecondary,
                                 ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  '(${alwaysHiddenItems.length})',
-                                  style: BarType.caption.copyWith(
-                                    color: theme.colors.textTertiary,
-                                  ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                '(${alwaysHiddenItems.length})',
+                                style: BarType.caption.copyWith(
+                                  color: theme.colors.textTertiary,
                                 ),
-                              ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        TraySpringReveal(
+                          expanded: _showAlwaysHidden,
+                          axis: Axis.vertical,
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: buildCardList(
+                              alwaysHiddenItems,
+                              true,
+                              stagger: false,
                             ),
                           ),
                         ),
-                        if (_showAlwaysHidden) ...<Widget>[
-                          const SizedBox(height: 4),
-                          buildCardList(alwaysHiddenItems, true),
-                        ],
                       ],
                     ],
                   ],
@@ -1134,8 +1270,9 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
       body = _buildFloatingShelf(
         context,
         settings: settings,
-        visibleItems: visibleInShelfOrGrid,
+        hiddenItems: hiddenEntries,
         alwaysHiddenItems: alwaysHiddenEntries,
+        combinedItems: visibleInShelfOrGrid,
         allOrder: allOrder,
         density: density,
       );
@@ -1152,8 +1289,9 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
       body = _buildGridFlyout(
         context,
         settings: settings,
-        visibleItems: visibleInShelfOrGrid,
+        hiddenItems: hiddenEntries,
         alwaysHiddenItems: alwaysHiddenEntries,
+        combinedItems: visibleInShelfOrGrid,
         allOrder: allOrder,
         density: density,
       );
@@ -1196,58 +1334,51 @@ class _AlwaysHiddenToggleChip extends StatelessWidget {
     final accent = style.accent(theme);
     final ink = theme.colors.textPrimary;
 
-    return Tooltip(
-      message: context.tr(
+    return TrayActionChip(
+      tooltip: context.tr(
         active ? 'Hide Always Hidden' : 'Reveal Always Hidden',
       ),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(style.corner(8)),
-        child: Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: compact ? 6 : 8,
-            vertical: compact ? 4 : 5,
+      onTap: onTap,
+      active: active,
+      radius: style.corner(8),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 6 : 8,
+        vertical: compact ? 4 : 5,
+      ),
+      fillColor: ink.withValues(alpha: 0.06),
+      hoverFillColor: ink.withValues(alpha: 0.12),
+      pressFillColor: ink.withValues(alpha: 0.17),
+      activeFillColor: accent.withValues(alpha: 0.18),
+      activeBorderColor: accent.withValues(alpha: 0.45),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(
+            active ? BarIcons.chevronLeft2 : BarIcons.eyeSlash,
+            size: 11,
+            color: active ? accent : theme.colors.textSecondary,
           ),
-          decoration: BoxDecoration(
-            color: active
-                ? accent.withValues(alpha: 0.18)
-                : ink.withValues(alpha: 0.06),
-            borderRadius: BorderRadius.circular(style.corner(8)),
-            border: active
-                ? Border.all(color: accent.withValues(alpha: 0.45))
-                : null,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(
-                active ? BarIcons.chevronLeft2 : BarIcons.eyeSlash,
-                size: 11,
+          if (!compact) ...<Widget>[
+            const SizedBox(width: 4),
+            Text(
+              context.tr('Always Hidden'),
+              style: BarType.caption.copyWith(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w500,
                 color: active ? accent : theme.colors.textSecondary,
               ),
-              if (!compact) ...<Widget>[
-                const SizedBox(width: 4),
-                Text(
-                  context.tr('Always Hidden'),
-                  style: BarType.caption.copyWith(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w500,
-                    color: active ? accent : theme.colors.textSecondary,
-                  ),
-                ),
-              ],
-              const SizedBox(width: 4),
-              Text(
-                '$count',
-                style: BarType.caption.copyWith(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                  color: active ? accent : theme.colors.textTertiary,
-                ),
-              ),
-            ],
+            ),
+          ],
+          const SizedBox(width: 4),
+          Text(
+            '$count',
+            style: BarType.caption.copyWith(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              color: active ? accent : theme.colors.textTertiary,
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -1273,27 +1404,23 @@ class _SmallIconAction extends StatelessWidget {
     final accent = style.accent(theme);
     final ink = theme.colors.textPrimary;
 
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(style.corner(7)),
-        child: Container(
-          width: 24,
-          height: 24,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: active
-                ? accent.withValues(alpha: 0.18)
-                : ink.withValues(alpha: 0.05),
-            borderRadius: BorderRadius.circular(style.corner(7)),
-          ),
-          child: Icon(
-            icon,
-            size: 13,
-            color: active ? accent : theme.colors.textSecondary,
-          ),
-        ),
+    return TrayActionChip(
+      tooltip: tooltip,
+      onTap: onTap,
+      active: active,
+      width: 24,
+      height: 24,
+      radius: style.corner(7),
+      fillColor: ink.withValues(alpha: 0.05),
+      hoverFillColor: ink.withValues(alpha: 0.12),
+      pressFillColor: ink.withValues(alpha: 0.18),
+      activeFillColor: accent.withValues(alpha: 0.18),
+      pressScale: 0.90,
+      hoverScale: 1.04,
+      child: Icon(
+        icon,
+        size: 13,
+        color: active ? accent : theme.colors.textSecondary,
       ),
     );
   }
@@ -1317,27 +1444,22 @@ class _SmallPillButton extends StatelessWidget {
     final accent = style.accent(theme);
     final ink = theme.colors.textPrimary;
 
-    return InkWell(
+    return TrayActionChip(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(style.corner(8)),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: active
-              ? accent.withValues(alpha: 0.18)
-              : ink.withValues(alpha: 0.06),
-          borderRadius: BorderRadius.circular(style.corner(8)),
-          border: active
-              ? Border.all(color: accent.withValues(alpha: 0.45))
-              : null,
-        ),
-        child: Text(
-          label,
-          style: BarType.caption.copyWith(
-            fontSize: 10.5,
-            fontWeight: FontWeight.w600,
-            color: active ? accent : theme.colors.textSecondary,
-          ),
+      active: active,
+      radius: style.corner(8),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      fillColor: ink.withValues(alpha: 0.06),
+      hoverFillColor: ink.withValues(alpha: 0.12),
+      pressFillColor: ink.withValues(alpha: 0.17),
+      activeFillColor: accent.withValues(alpha: 0.18),
+      activeBorderColor: accent.withValues(alpha: 0.45),
+      child: Text(
+        label,
+        style: BarType.caption.copyWith(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w600,
+          color: active ? accent : theme.colors.textSecondary,
         ),
       ),
     );
@@ -1374,15 +1496,17 @@ class _LabeledDrawerCard extends StatelessWidget {
     final ink = theme.colors.textPrimary;
     final tierText = _tierLabel(context, entry.tier);
 
-    return Container(
+    return TrayInteractiveSlot(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-      decoration: BoxDecoration(
-        color: ink.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(style.corner(10)),
-        border: highlighted
-            ? Border.all(color: accent, width: 1.5)
-            : Border.all(color: ink.withValues(alpha: 0.06)),
-      ),
+      radius: style.corner(10),
+      baseColor: ink.withValues(alpha: 0.06),
+      hoverColor: ink.withValues(alpha: 0.10),
+      pressColor: ink.withValues(alpha: 0.14),
+      borderColor: ink.withValues(alpha: 0.06),
+      highlightBorderColor: accent,
+      highlighted: highlighted,
+      hoverScale: 1.0,
+      pressScale: 0.985,
       child: Row(
         children: <Widget>[
           SizedBox(width: 24, height: 24, child: Center(child: iconWidget)),
@@ -1419,26 +1543,25 @@ class _LabeledDrawerCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 6),
-          InkWell(
+          TrayActionChip(
             onTap: onCycleTier,
-            borderRadius: BorderRadius.circular(style.corner(6)),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-              decoration: BoxDecoration(
+            active: entry.tier == TrayItemTier.shown,
+            radius: style.corner(6),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+            fillColor: ink.withValues(alpha: 0.08),
+            hoverFillColor: ink.withValues(alpha: 0.14),
+            pressFillColor: ink.withValues(alpha: 0.20),
+            activeFillColor: accent.withValues(alpha: 0.18),
+            pressScale: 0.92,
+            hoverScale: 1.03,
+            child: Text(
+              tierText,
+              style: BarType.caption.copyWith(
+                fontSize: 9.5,
+                fontWeight: FontWeight.w600,
                 color: entry.tier == TrayItemTier.shown
-                    ? accent.withValues(alpha: 0.18)
-                    : ink.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(style.corner(6)),
-              ),
-              child: Text(
-                tierText,
-                style: BarType.caption.copyWith(
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w600,
-                  color: entry.tier == TrayItemTier.shown
-                      ? accent
-                      : theme.colors.textSecondary,
-                ),
+                    ? accent
+                    : theme.colors.textSecondary,
               ),
             ),
           ),

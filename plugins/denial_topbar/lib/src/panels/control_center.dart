@@ -51,6 +51,7 @@ import '../l10n.dart';
 import '../media_art.dart';
 import '../night_light.dart';
 import '../screen_tools.dart';
+import '../tray_fold_bar.dart' show showTrayItemTierMenu;
 import '../tray_names.dart';
 import 'caffeine_popover.dart' show CaffeinePopover;
 import 'control_center_shells.dart';
@@ -60,6 +61,7 @@ import 'extra_popovers.dart' show ClipboardRichPopover, PowerModePopover;
 import 'mac_kit.dart';
 import 'popovers.dart';
 import 'tile_grid.dart';
+import 'tray_motion_widgets.dart';
 import 'utility_widgets.dart' show ShortcutsPopover;
 import 'vitals_widgets.dart' show SystemVitalsPopover;
 import 'widgets.dart' show barIconForName;
@@ -2286,7 +2288,7 @@ class _LargeActionTile extends StatelessWidget {
   }
 }
 
-class _TrayShelf extends StatelessWidget {
+class _TrayShelf extends ConsumerWidget {
   const _TrayShelf({
     required this.services,
     required this.settings,
@@ -2298,14 +2300,14 @@ class _TrayShelf extends StatelessWidget {
   final List<String> itemIds;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final ink = theme.colors.textPrimary;
     return _Tile(
       radius: style.corner(20),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Row(
           children: <Widget>[
             Text(
@@ -2316,34 +2318,55 @@ class _TrayShelf extends StatelessWidget {
             Expanded(
               child: Align(
                 alignment: Alignment.centerRight,
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: <Widget>[
-                    for (final id in itemIds)
-                      Tooltip(
-                        message: trayNames.of(id).title,
-                        child: Container(
-                          width: 30,
-                          height: 30,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: ink.withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(
-                              style.corner(8),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      for (var i = 0; i < itemIds.length; i++) ...<Widget>[
+                        if (i > 0) const SizedBox(width: 5),
+                        TrayStaggerReveal(
+                          axis: Axis.horizontal,
+                          index: i,
+                          stepMs: 12,
+                          maxDelayMs: 72,
+                          slideOffset: 4.0,
+                          child: GestureDetector(
+                            onSecondaryTapUp: (details) => showTrayItemTierMenu(
+                              context: context,
+                              ref: ref,
+                              key: trayNames.of(itemIds[i]).key,
+                              title: trayNames.of(itemIds[i]).title,
+                              settings: settings,
+                              globalPosition: details.globalPosition,
+                            ),
+                            child: Tooltip(
+                              message: trayNames.of(itemIds[i]).title,
+                              child: TrayInteractiveSlot(
+                                width: 28,
+                                height: 28,
+                                alignment: Alignment.center,
+                                radius: style.corner(8),
+                                baseColor: ink.withValues(alpha: 0.08),
+                                hoverColor: ink.withValues(alpha: 0.15),
+                                pressColor: ink.withValues(alpha: 0.21),
+                                hoverScale: 1.05,
+                                pressScale: 0.91,
+                                child: buildTrayIcons(
+                                  context,
+                                  services: services,
+                                  settings: settings,
+                                  ink: ink,
+                                  itemIds: <String>[itemIds[i]],
+                                  maxExtent: 22,
+                                ),
+                              ),
                             ),
                           ),
-                          child: buildTrayIcons(
-                            context,
-                            services: services,
-                            settings: settings,
-                            ink: ink,
-                            itemIds: <String>[id],
-                            maxExtent: 26,
-                          ),
                         ),
-                      ),
-                  ],
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ),
