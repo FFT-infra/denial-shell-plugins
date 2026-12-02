@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'bar_button.dart';
 import 'bar_glyphs.dart';
+import 'bar_hud.dart' show BarHudHost, BarHudKind;
 import 'bar_icons.dart';
 import 'bar_menu.dart';
 import 'bar_preferences.dart';
@@ -494,17 +495,23 @@ class BarStatusCluster extends ConsumerWidget {
                             : const Color(0xffffffff),
                       ),
                     )
-                  : BarStatusCell(
-                      key: volumeKey,
-                      ink: ink,
-                      width: span(BarTokens.statusCellWidth),
-                      onTap: onVolume,
-                      onSecondaryTapAt: volumeMenu,
-                      secondaryOpen: removeOpen('volume'),
-                      tooltip: audible
-                          ? '${context.tr('Sound')} ${(volume * 100).round()}%'
-                          : '${context.tr('Sound')} · ${context.tr('Unavailable')}',
-                      open: openPanel == 'volume',
+                  : ValueListenableBuilder<BarHudKind?>(
+                      valueListenable: BarHudHost.activeKind,
+                      builder: (context, hudKind, child) => BarStatusCell(
+                        key: volumeKey,
+                        ink: ink,
+                        width: span(BarTokens.statusCellWidth),
+                        onTap: onVolume,
+                        onSecondaryTapAt: volumeMenu,
+                        secondaryOpen: removeOpen('volume'),
+                        tooltip: audible
+                            ? '${context.tr('Sound')} ${(volume * 100).round()}%'
+                            : '${context.tr('Sound')} · ${context.tr('Unavailable')}',
+                        open:
+                            openPanel == 'volume' ||
+                            hudKind == BarHudKind.volume,
+                        child: child!,
+                      ),
                       child: BarGlyph(
                         headphones
                             ? BarIcons.headphones
@@ -2385,83 +2392,107 @@ class _ControlCentreSlotState extends ConsumerState<_ControlCentreSlot> {
       );
     }
 
-    final showVolume =
-        widget.morphVolume &&
-        (_morph == _CcMorphMode.volume || widget.volumeOpen);
-    final showBrightness =
-        !showVolume &&
-        widget.morphBrightness &&
-        _morph == _CcMorphMode.brightness;
-    final volume = showVolume ? ref.watch(widget.services.volume) : 0.0;
-    final audible = showVolume
-        ? ref.watch(widget.services.volumeAvailable)
-        : true;
-    final headphones = showVolume
-        ? ref.watch(
-            audioDevicesProvider.select((state) {
-              final active = state.activeDevice;
-              return active != null &&
-                  outputDeviceIcon(active) == BarIcons.headphones;
-            }),
-          )
-        : false;
-    final tooltip = showVolume
-        ? (audible
-              ? '${context.tr('Sound')} ${(volume * 100).round()}%'
-              : '${context.tr('Sound')} · ${context.tr('Unavailable')}')
-        : showBrightness
-        ? context.tr('Display')
-        : context.tr('Control Centre');
+    return ValueListenableBuilder<BarHudKind?>(
+      valueListenable: BarHudHost.morphKind,
+      builder: (context, morphHud, _) => ValueListenableBuilder<BarHudKind?>(
+        valueListenable: BarHudHost.activeKind,
+        builder: (context, litHud, _) {
+          final showVolume =
+              widget.morphVolume &&
+              (_morph == _CcMorphMode.volume ||
+                  widget.volumeOpen ||
+                  morphHud == BarHudKind.volume);
+          final showBrightness =
+              !showVolume &&
+              widget.morphBrightness &&
+              (_morph == _CcMorphMode.brightness ||
+                  morphHud == BarHudKind.brightness);
+          final volume = showVolume ? ref.watch(widget.services.volume) : 0.0;
+          final audible = showVolume
+              ? ref.watch(widget.services.volumeAvailable)
+              : true;
+          final headphones = showVolume
+              ? ref.watch(
+                  audioDevicesProvider.select((state) {
+                    final active = state.activeDevice;
+                    return active != null &&
+                        outputDeviceIcon(active) == BarIcons.headphones;
+                  }),
+                )
+              : false;
+          final tooltip = showVolume
+              ? (audible
+                    ? '${context.tr('Sound')} ${(volume * 100).round()}%'
+                    : '${context.tr('Sound')} · ${context.tr('Unavailable')}')
+              : showBrightness
+              ? context.tr('Display')
+              : context.tr('Control Centre');
 
-    final Widget glyph;
-    if (showVolume) {
-      glyph = BarGlyph(
-        key: const ValueKey<String>('cc-volume-morph'),
-        _volumeGlyphIcon(volume: volume, headphones: headphones),
-        size: BarTokens.statusIconSize,
-        color: audible ? widget.ink : widget.ink.withValues(alpha: 0.45),
-      );
-    } else if (showBrightness) {
-      glyph = BarGlyph(
-        key: const ValueKey<String>('cc-brightness-morph'),
-        BarIcons.sunMaxFill,
-        size: BarTokens.statusIconSize,
-        color: widget.ink,
-      );
-    } else {
-      glyph = ControlCentreGlyph(
-        key: const ValueKey<String>('cc-glyph'),
-        size: BarTokens.statusGlyphSize,
-        color: widget.ink,
-      );
-    }
+          final Widget glyph;
+          if (showVolume) {
+            glyph = BarGlyph(
+              key: const ValueKey<String>('cc-volume-morph'),
+              _volumeGlyphIcon(volume: volume, headphones: headphones),
+              size: BarTokens.statusIconSize,
+              color: audible ? widget.ink : widget.ink.withValues(alpha: 0.45),
+            );
+          } else if (showBrightness) {
+            glyph = BarGlyph(
+              key: const ValueKey<String>('cc-brightness-morph'),
+              BarIcons.sunMaxFill,
+              size: BarTokens.statusIconSize,
+              color: widget.ink,
+            );
+          } else {
+            glyph = ControlCentreGlyph(
+              key: const ValueKey<String>('cc-glyph'),
+              size: BarTokens.statusGlyphSize,
+              color: widget.ink,
+            );
+          }
 
-    return BarStatusCell(
-      key: widget.controlCenterKey,
-      ink: widget.ink,
-      width: widget.width,
-      onTap: showVolume ? widget.onVolume : widget.onControlCenter,
-      onSecondaryTapAt: showVolume ? widget.onVolumeSecondaryTapAt : null,
-      open: showVolume ? widget.volumeOpen : widget.controlCenterOpen,
-      secondaryOpen: showVolume ? widget.volumeSecondaryOpen : false,
-      tooltip: tooltip,
-      child: Center(
-        child: AnimatedSwitcher(
-          duration: KitMotion.duration(
-            context,
-            const Duration(milliseconds: 220),
-          ),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (child, anim) => FadeTransition(
-            opacity: anim,
-            child: ScaleTransition(
-              scale: Tween<double>(begin: 0.78, end: 1.0).animate(anim),
-              child: child,
+          // Pill wash lights up while the HUD is active (`litHud`) and turns
+          // off right as the HUD starts dissolving, while `glyph` stays
+          // morphed until dissolution finishes — matching macOS 26 Tahoe.
+          final lit =
+              widget.controlCenterOpen ||
+              widget.volumeOpen ||
+              (widget.morphVolume &&
+                  (_morph == _CcMorphMode.volume ||
+                      litHud == BarHudKind.volume)) ||
+              (widget.morphBrightness &&
+                  (_morph == _CcMorphMode.brightness ||
+                      litHud == BarHudKind.brightness));
+
+          return BarStatusCell(
+            key: widget.controlCenterKey,
+            ink: widget.ink,
+            width: widget.width,
+            onTap: showVolume ? widget.onVolume : widget.onControlCenter,
+            onSecondaryTapAt: showVolume ? widget.onVolumeSecondaryTapAt : null,
+            open: lit,
+            secondaryOpen: showVolume ? widget.volumeSecondaryOpen : false,
+            tooltip: tooltip,
+            child: Center(
+              child: AnimatedSwitcher(
+                duration: KitMotion.duration(
+                  context,
+                  const Duration(milliseconds: 220),
+                ),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: ScaleTransition(
+                    scale: Tween<double>(begin: 0.72, end: 1.0).animate(anim),
+                    child: child,
+                  ),
+                ),
+                child: glyph,
+              ),
             ),
-          ),
-          child: glyph,
-        ),
+          );
+        },
       ),
     );
   }
