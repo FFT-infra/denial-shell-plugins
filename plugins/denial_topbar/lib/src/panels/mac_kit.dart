@@ -454,6 +454,7 @@ class MacSlider extends StatelessWidget {
     required this.onChanged,
     this.onChangeStart,
     this.onChangeEnd,
+    this.onActivate,
     this.leading,
     this.trailing,
     this.trailingWidget,
@@ -469,6 +470,7 @@ class MacSlider extends StatelessWidget {
   final ValueChanged<double> onChanged;
   final VoidCallback? onChangeStart;
   final ValueChanged<double>? onChangeEnd;
+  final VoidCallback? onActivate;
   final IconData? leading;
   final IconData? trailing;
   final Widget? trailingWidget;
@@ -488,6 +490,7 @@ class MacSlider extends StatelessWidget {
       onChanged: onChanged,
       onChangeStart: onChangeStart,
       onChangeEnd: onChangeEnd,
+      onActivate: onActivate,
       leadingWidget: leading == null ? null : glyph(leading!),
       trailingWidget: trailingWidget != null
           ? Padding(

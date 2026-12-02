@@ -235,6 +235,7 @@ class _KitSwitchState extends State<KitSwitch>
         },
         onFocusChange: (value) {
           if (value != _focused) setState(() => _focused = value);
+          if (value && keyboardInput.value) kitEnsureFocusedVisible(context);
         },
         child: Listener(
           onPointerDown: enabled ? (_) => _hold(true) : null,
@@ -279,16 +280,10 @@ class _KitSwitchState extends State<KitSwitch>
               setState(() => _drag = null);
               _head();
             },
-            child: DecoratedBox(
-              position: DecorationPosition.foreground,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(trackRadius),
-                border: Border.all(
-                  color: style.accent(theme).withValues(alpha: _ring ? 1 : 0),
-                  width: 2,
-                  strokeAlign: BorderSide.strokeAlignOutside,
-                ),
-              ),
+            child: KitFocusRing(
+              active: _ring,
+              radius: BorderRadius.circular(trackRadius),
+              outset: 1.8,
               child: SizedBox(
                 width: trackW,
                 height: trackH,
@@ -795,6 +790,7 @@ class KitSlider extends StatefulWidget {
     required this.onChanged,
     this.onChangeStart,
     this.onChangeEnd,
+    this.onActivate,
     this.leadingWidget,
     this.trailingWidget,
     this.height = 18,
@@ -814,6 +810,10 @@ class KitSlider extends StatefulWidget {
   final ValueChanged<double> onChanged;
   final VoidCallback? onChangeStart;
   final ValueChanged<double>? onChangeEnd;
+
+  /// Optional Enter/Space handler while keyboard-focused (for example opening
+  /// the Display or Sound detail page from Control Centre).
+  final VoidCallback? onActivate;
   final Widget? leadingWidget;
   final Widget? trailingWidget;
   final double height;
@@ -828,6 +828,9 @@ class _KitSliderState extends State<KitSlider>
   static const KitSpringTuning _follow = KitSpringTuning(420, 1);
   static const KitSpringTuning _macGlassHold = KitSpringTuning(440, 0.76);
   static const KitSpringTuning _knobRevealTuning = KitSpringTuning(460, 0.92);
+  static const KitSpringTuning _ringEnterTuning = KitSpringTuning(560, 0.84);
+  static const KitSpringTuning _ringExitTuning = KitSpringTuning(820, 1.0);
+  static const KitSpringTuning _pulseTuning = KitSpringTuning(520, 0.72);
   static const Duration _echoWait = Duration(milliseconds: 400);
   static const Duration _stepWait = Duration(milliseconds: 300);
 
@@ -840,25 +843,51 @@ class _KitSliderState extends State<KitSlider>
     widget.showKnob ? 1 : 0,
     _knobRevealTuning,
   );
+  late final KitSpring _ringProgress = KitSpring(0, _ringEnterTuning);
+  late final KitSpring _stepPulse = KitSpring(0, _pulseTuning);
   late final KitSprings _springs = KitSprings(
     this,
-    <KitSpring>[_shown, _held, _knobReveal],
+    <KitSpring>[_shown, _held, _knobReveal, _ringProgress, _stepPulse],
   );
   final ValueNotifier<int> _poke = ValueNotifier<int>(0);
 
   double? _pending;
   double? _stepping;
   Timer? _stepEnd;
+  Timer? _pulseEnd;
   double? _echo;
   Timer? _echoEnd;
   bool _dragging = false;
   bool _focused = false;
+  bool _ringEntering = true;
   double _width = 0;
 
   bool get _ring => _focused && keyboardInput.value;
   double get _knob => widget.height * 1.5;
   bool get _wantKnob =>
       widget.showKnob || _pending != null || _stepping != null || _focused;
+
+  void _syncRing() {
+    final active = _ring;
+    final next = active ? 1.0 : 0.0;
+    if (_ringProgress.target == next) return;
+    _ringEntering = active;
+    _ringProgress
+      ..tune(active ? _ringEnterTuning : _ringExitTuning)
+      ..target = next;
+    _kick();
+  }
+
+  void _nudgePulse() {
+    _stepPulse.target = 1.0;
+    _kick();
+    _pulseEnd?.cancel();
+    _pulseEnd = Timer(const Duration(milliseconds: 110), () {
+      if (!mounted) return;
+      _stepPulse.target = 0.0;
+      _kick();
+    });
+  }
 
   void _syncKnobReveal() {
     final next = _wantKnob ? 1.0 : 0.0;
@@ -868,7 +897,10 @@ class _KitSliderState extends State<KitSlider>
   }
 
   void _inputChanged() {
-    if (_focused && mounted) setState(() {});
+    if (_focused && mounted) {
+      _syncRing();
+      setState(() {});
+    }
   }
 
   @override
@@ -963,14 +995,26 @@ class _KitSliderState extends State<KitSlider>
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
+    final fine = HardwareKeyboard.instance.isShiftPressed;
+    final delta = fine ? 0.01 : sliderKeyStep;
     if (key == LogicalKeyboardKey.arrowLeft) {
-      _step(-sliderKeyStep);
+      _nudgePulse();
+      _step(-delta);
     } else if (key == LogicalKeyboardKey.arrowRight) {
-      _step(sliderKeyStep);
+      _nudgePulse();
+      _step(delta);
     } else if (key == LogicalKeyboardKey.home) {
+      _nudgePulse();
       _step(-1);
     } else if (key == LogicalKeyboardKey.end) {
+      _nudgePulse();
       _step(1);
+    } else if (widget.onActivate != null &&
+        event is KeyDownEvent &&
+        (key == LogicalKeyboardKey.enter ||
+            key == LogicalKeyboardKey.numpadEnter ||
+            key == LogicalKeyboardKey.space)) {
+      widget.onActivate!.call();
     } else {
       return KeyEventResult.ignored;
     }
@@ -1006,6 +1050,7 @@ class _KitSliderState extends State<KitSlider>
     keyboardInput.removeListener(_inputChanged);
     _echoEnd?.cancel();
     _stepEnd?.cancel();
+    _pulseEnd?.cancel();
     final open = _stepping ?? _pending;
     final end = widget.onChangeEnd;
     if (open != null && end != null) scheduleMicrotask(() => end(open));
@@ -1023,13 +1068,15 @@ class _KitSliderState extends State<KitSlider>
         shown: _shown,
         held: _held,
         knobReveal: _knobReveal,
+        ringProgress: _ringProgress,
+        stepPulse: _stepPulse,
+        ringEntering: _ringEntering,
         knobHeight: widget.height,
         accent: style.accent(theme),
         ink: theme.colors.textPrimary,
         panelBg: theme.colors.surfaceContainer,
         archetype: style.archetype,
         variant: style.sliderVariant,
-        ring: _ring,
         square: style.square,
         flat: style.flat,
         shade: style.shadow,
@@ -1106,6 +1153,10 @@ class _KitSliderState extends State<KitSlider>
               if (focused != _focused) {
                 setState(() => _focused = focused);
                 _syncKnobReveal();
+                _syncRing();
+              }
+              if (focused && keyboardInput.value) {
+                kitEnsureFocusedVisible(context);
               }
             },
             child: LayoutBuilder(
@@ -1144,13 +1195,15 @@ class _KitSliderPainter extends CustomPainter {
     required this.shown,
     required this.held,
     required this.knobReveal,
+    required this.ringProgress,
+    required this.stepPulse,
+    required this.ringEntering,
     required this.knobHeight,
     required this.accent,
     required this.ink,
     required this.panelBg,
     required this.archetype,
     required this.variant,
-    required this.ring,
     required this.square,
     required this.flat,
     required this.shade,
@@ -1161,18 +1214,22 @@ class _KitSliderPainter extends CustomPainter {
   final KitSpring shown;
   final KitSpring held;
   final KitSpring knobReveal;
+  final KitSpring ringProgress;
+  final KitSpring stepPulse;
+  final bool ringEntering;
   final double knobHeight;
   final Color accent;
   final Color ink;
   final Color panelBg;
   final KitShellArchetype archetype;
   final KitSliderVariant variant;
-  final bool ring;
   final bool square;
   final bool flat;
   final double shade;
   final bool capsuleTrack;
   final bool dark;
+
+  bool get _hasRing => ringProgress.value > 0.004;
 
   static const Color _white = Color(0xffffffff);
   static const Color _black = Color(0xff000000);
@@ -1216,7 +1273,7 @@ class _KitSliderPainter extends CustomPainter {
     final center = Offset(cx, cy);
     canvas.drawCircle(center, knobD / 2 + 1.5, Paint()..color = panelBg);
     canvas.drawCircle(center, knobD / 2, Paint()..color = ink);
-    if (ring) {
+    if (_hasRing) {
       _drawRing(
         canvas,
         RRect.fromRectAndRadius(
@@ -1255,7 +1312,7 @@ class _KitSliderPainter extends CustomPainter {
         ..color = (dark ? _white : _black).withValues(alpha: 0.18),
     );
     canvas.drawCircle(center, 4.5 + 1.5 * glass, Paint()..color = accent);
-    if (ring) {
+    if (_hasRing) {
       _drawRing(
         canvas,
         RRect.fromRectAndRadius(
@@ -1317,7 +1374,7 @@ class _KitSliderPainter extends CustomPainter {
       );
     }
     canvas.drawRRect(handle, Paint()..color = accent);
-    if (ring) _drawRing(canvas, handle);
+    if (_hasRing) _drawRing(canvas, handle);
   }
 
   void _paintThinTrack(Canvas canvas, Size size, double cy, double glass) {
@@ -1361,7 +1418,7 @@ class _KitSliderPainter extends CustomPainter {
           ..color = isPlasma ? accent : _black.withValues(alpha: 0.16),
       );
     }
-    if (ring) {
+    if (_hasRing) {
       _drawRing(
         canvas,
         RRect.fromRectAndRadius(
@@ -1429,7 +1486,7 @@ class _KitSliderPainter extends CustomPainter {
         ? knobReveal.value.clamp(0.0, 1.0).toDouble()
         : 1.0;
     if (reveal <= 0.005) {
-      if (ring) {
+      if (_hasRing) {
         _drawRing(
           canvas,
           RRect.fromRectAndRadius(
@@ -1467,7 +1524,7 @@ class _KitSliderPainter extends CustomPainter {
         Paint()
           ..color = Color.lerp(ink, accent, glass)!.withValues(alpha: reveal),
       );
-      if (ring) _drawRing(canvas, knob);
+      if (_hasRing) _drawRing(canvas, knob);
       return;
     }
 
@@ -1579,27 +1636,32 @@ class _KitSliderPainter extends CustomPainter {
           ..color = _black.withValues(alpha: 0.08 * reveal),
       );
     }
-    if (ring) _drawRing(canvas, knob);
+    if (_hasRing) _drawRing(canvas, knob);
   }
 
-  void _drawRing(Canvas canvas, RRect knob) => canvas.drawRRect(
-    knob.inflate(3),
-    Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..color = accent,
+  void _drawRing(Canvas canvas, RRect knob) => kitPaintFocusHalo(
+    canvas,
+    knob,
+    accent: accent,
+    progress: ringProgress.value,
+    dark: dark,
+    flat: flat,
+    square: square,
+    entering: ringEntering,
+    outset: 0.6,
+    pulse: stepPulse.value,
   );
 
   @override
   bool shouldRepaint(_KitSliderPainter old) =>
       old.knobReveal != knobReveal ||
+      old.ringEntering != ringEntering ||
       old.knobHeight != knobHeight ||
       old.accent != accent ||
       old.ink != ink ||
       old.panelBg != panelBg ||
       old.archetype != archetype ||
       old.variant != variant ||
-      old.ring != ring ||
       old.square != square ||
       old.flat != flat ||
       old.shade != shade ||
