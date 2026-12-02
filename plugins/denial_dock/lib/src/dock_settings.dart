@@ -1471,9 +1471,28 @@ class DockSettings {
     final magnify = changes['magnification'];
     final visible = changes['visibility'];
     final showMin = changes['showMinimizedWindows'];
+    final pos = changes['position'];
+    final iconSizeRaw = changes['iconSize'];
+    final magAmtRaw = changes['magnificationAmount'];
     return next.copyWith(
       align: changes.containsKey('align')
           ? DockAlign.parse(changes['align'])
+          : null,
+      position: pos is String ? DockPosition.parse(pos) : null,
+      iconSize: iconSizeRaw is num && iconSizeRaw.isFinite
+          ? iconSizeRaw
+              .toDouble()
+              .clamp(DockSettings.minIconSize, DockSettings.maxIconSize)
+              .toDouble()
+          : null,
+      magnificationAmount: magAmtRaw is num && magAmtRaw.isFinite
+          ? magAmtRaw
+              .toDouble()
+              .clamp(
+                DockSettings.minMagnificationAmount,
+                DockSettings.maxMagnificationAmount,
+              )
+              .toDouble()
           : null,
       magnification: magnify is bool ? magnify : null,
       visibility: visible is String ? DockVisibilityMode.parse(visible) : null,

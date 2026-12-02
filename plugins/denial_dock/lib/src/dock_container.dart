@@ -512,7 +512,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
   /// the plugin, the one on the main output, and only it takes it back.
   static _DockContainerState? _speaker;
   final _DockTickNotifier _animTick = _DockTickNotifier();
-  (String, KitEdge, double, bool)? _lastShellReport;
+  (String, String, KitEdge, double, bool)? _lastShellReport;
 
   void _onShellState() {
     if (!mounted) return;
@@ -536,10 +536,15 @@ class _DockContainerState extends ConsumerState<DockContainer>
         : (settings.floatingMarginOverride ?? _look.edgeMargin);
     final thickness = (margin + _capsuleHeight) * _relativeScale;
     final pinned = settings.visibility == DockVisibilityMode.always;
-    final report = (jsonEncode(layout), _kitEdge, thickness, pinned);
+    final extras = <String, Object?>{
+      'position': settings.position.key,
+      'iconSize': settings.iconSize,
+      'magnificationAmount': settings.magnificationAmount,
+    };
+    final report = (jsonEncode(layout), jsonEncode(extras), _kitEdge, thickness, pinned);
     if (_lastShellReport == report) return;
     _lastShellReport = report;
-    kitDock.publish(layout);
+    kitDock.publish(layout, extras: extras);
     kitHosts.report(
       KitHosts.dock,
       KitHostState(
