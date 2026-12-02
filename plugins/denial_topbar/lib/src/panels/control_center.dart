@@ -529,10 +529,9 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
     final focus = FocusManager.instance.primaryFocus;
     final at = focus?.context;
     if (focus == null || at == null) return KeyEventResult.ignored;
-    if (at.widget is EditableText ||
-        at.findAncestorWidgetOfExactType<EditableText>() != null) {
-      return KeyEventResult.ignored;
-    }
+    final editingText =
+        at.widget is EditableText ||
+        at.findAncestorWidgetOfExactType<EditableText>() != null;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.tab) {
       keyboardInput.value = true;
@@ -551,6 +550,11 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         ? TraversalDirection.down
         : null;
     if (direction == null) return KeyEventResult.ignored;
+    if (editingText &&
+        (direction == TraversalDirection.left ||
+            direction == TraversalDirection.right)) {
+      return KeyEventResult.ignored;
+    }
     keyboardInput.value = true;
     if (!focus.focusInDirection(direction)) {
       if (direction == TraversalDirection.down) {
