@@ -1514,6 +1514,9 @@ class _KitSliderPainter extends CustomPainter {
     );
     final radius = Radius.circular(square ? 0 : track / 2);
 
+    final double reveal = macCapsule
+        ? knobReveal.value.clamp(0.0, 1.0).toDouble()
+        : 1.0;
     final trackRect = RRect.fromLTRBR(
       0,
       cy - track / 2,
@@ -1522,10 +1525,20 @@ class _KitSliderPainter extends CustomPainter {
       radius,
     );
     canvas.drawRRect(trackRect, Paint()..color = groove);
-    canvas.drawRRect(
-      RRect.fromLTRBR(0, cy - track / 2, centre, cy + track / 2, radius),
-      Paint()..color = fill,
-    );
+    // When the capsule knob is hidden at rest (macOS Tahoe HUD / Control
+    // Centre), span the fill cleanly from true 0% (zero leftover stub) to
+    // true 100% (flush to the right edge), morphing smoothly to knob `centre`
+    // as the capsule knob reveals on hover.
+    final double rawEnd = shown.value.clamp(0.0, 1.0) * size.width;
+    final double fillEnd = macCapsule
+        ? (rawEnd + (centre - rawEnd) * reveal)
+        : centre;
+    if (fillEnd > 0.5) {
+      canvas.drawRRect(
+        RRect.fromLTRBR(0, cy - track / 2, fillEnd, cy + track / 2, radius),
+        Paint()..color = fill,
+      );
+    }
     if (capsuleTrack && !macCapsule) {
       canvas.drawRRect(
         trackRect.deflate(0.35),
@@ -1537,10 +1550,6 @@ class _KitSliderPainter extends CustomPainter {
           ),
       );
     }
-
-    final double reveal = macCapsule
-        ? knobReveal.value.clamp(0.0, 1.0).toDouble()
-        : 1.0;
     if (reveal <= 0.005) {
       if (_hasRing) {
         _drawRing(

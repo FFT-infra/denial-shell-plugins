@@ -7,10 +7,12 @@ import 'package:denial_flutter_sdk/settings.dart' show shellSettingsProvider;
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/system_services.dart'
     show
+        AudioLevelState,
         AudioOutputDevice,
         BluetoothDeviceInfo,
         BluetoothPairingRequest,
-        WifiNetwork;
+        WifiNetwork,
+        audioServiceProvider;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_shell_kit/kit_motion.dart';
 import 'package:denial_shell_kit/kit_style.dart';
@@ -802,9 +804,33 @@ class _RingPainter extends CustomPainter {
   bool shouldRepaint(_RingPainter oldDelegate) => oldDelegate.colour != colour;
 }
 
+/// Live stream of native audio level, hardware mute, and key-limit events.
+final audioLevelStateProvider = StreamProvider<AudioLevelState>(
+  (ref) => ref.watch(audioServiceProvider).states,
+);
+
 final RegExp _profile = RegExp(
   r'\s+(Analog|Digital|Pro|Stereo|Mono|HDMI|DisplayPort|S/PDIF|Surround)\b.*$',
 );
+
+/// Human-friendly display label for [device], preferring its cleaned
+/// PipeWire/PulseAudio description and avoiding raw `alsa_output.*` node IDs.
+String outputDeviceLabel(AudioOutputDevice device) {
+  final desc = device.description.trim();
+  if (desc.isNotEmpty) {
+    final cleaned = desc.replaceFirst(_profile, '').trim();
+    if (cleaned.isNotEmpty) return cleaned;
+    return desc;
+  }
+  final raw = device.name.trim();
+  if (raw.isEmpty ||
+      raw.startsWith('alsa_output.') ||
+      raw.startsWith('alsa_input.') ||
+      raw.startsWith('bluez_output.')) {
+    return '';
+  }
+  return raw;
+}
 
 IconData outputDeviceIcon(AudioOutputDevice device) {
   final text = '${device.name} ${device.description}'.toLowerCase();
