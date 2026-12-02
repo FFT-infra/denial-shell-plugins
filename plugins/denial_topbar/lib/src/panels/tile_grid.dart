@@ -811,6 +811,7 @@ class TileEditButton extends StatelessWidget {
       onTap: onTap,
       scale: Pressable.large,
       wash: true,
+      ringInside: glassPill,
       shape: BorderRadius.circular(style.pill(h)),
       child: Container(
         height: h,
