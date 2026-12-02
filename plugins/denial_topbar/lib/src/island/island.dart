@@ -33,6 +33,7 @@ import '../bar_type.dart';
 import '../debug_remote.dart';
 import '../l10n.dart';
 import '../media_art.dart' show MediaArtAccentBuilder;
+import '../panels/popovers.dart' show audioLevelStateProvider;
 import '../mic_watch.dart';
 import '../night_light.dart';
 import '../panels/mac_kit.dart';
@@ -1067,6 +1068,26 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
             : (next < 0.5 ? BarIcons.speaker1Fill : BarIcons.speaker3Fill),
         next,
       );
+    });
+    ref.listen<AsyncValue<AudioLevelState>>(audioLevelStateProvider, (
+      prevAsync,
+      nextAsync,
+    ) {
+      final state = nextAsync.value;
+      if (state == null || state.completesRead || !settings.activityHud) return;
+      final prevMuted = prevAsync?.value?.muted;
+      final mutedChanged = prevMuted != null && prevMuted != state.muted;
+      if (state.fromKey || mutedChanged) {
+        final effective = state.muted ? 0.0 : state.level;
+        _hud(
+          state.muted || effective <= 0.001
+              ? BarIcons.speakerSlashFill
+              : (effective < 0.5
+                    ? BarIcons.speaker1Fill
+                    : BarIcons.speaker3Fill),
+          effective,
+        );
+      }
     });
     // The brightness provider starts over at a placeholder level whenever
     // the display layout changes, a workspace switch included, then reads
