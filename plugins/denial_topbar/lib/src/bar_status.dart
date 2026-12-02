@@ -8,6 +8,7 @@ import 'package:denial_shell_kit/kit_motion.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'bar_button.dart';
@@ -300,55 +301,51 @@ class BarStatusCluster extends ConsumerWidget {
     final cRed = dark ? const Color(0xfff38ba8) : const Color(0xffd20f39);
     final cYellow = dark ? const Color(0xfff9e2af) : const Color(0xffdf8e1d);
 
-    final foldOwnsStatusContext =
+    final foldOwnsShiftMenu =
         this.only == null &&
         settings.trayCollapseBuiltinStatus &&
         !omit.contains('tray');
 
-    ValueChanged<Offset>? removeMenu(String id) {
-      if (foldOwnsStatusContext && !isTrayNonCollapsibleKey('status.$id')) {
-        return null;
+    ValueChanged<Offset> removeMenu(String id) => (Offset globalPos) {
+      if (foldOwnsShiftMenu && HardwareKeyboard.instance.isShiftPressed) {
+        return;
       }
-      return (Offset globalPos) {
-        showBarMenu(
-          ref: ref,
-          panelId: 'status-item-menu:$id',
-          at: globalPos,
-          vertical: !horizontal,
-          minWidth: 76,
-          entries: (ctx) => <BarMenuEntry>[
-            BarMenuItem(
-              label: ctx.tr('Remove'),
-              onSelected: () => ref
-                  .read(barSettingsProvider.notifier)
-                  .save((s) => s.withStatusItemVisible(id, false)),
-            ),
-          ],
-        );
-      };
-    }
+      showBarMenu(
+        ref: ref,
+        panelId: 'status-item-menu:$id',
+        at: globalPos,
+        vertical: !horizontal,
+        minWidth: 76,
+        entries: (ctx) => <BarMenuEntry>[
+          BarMenuItem(
+            label: ctx.tr('Remove'),
+            onSelected: () => ref
+                .read(barSettingsProvider.notifier)
+                .save((s) => s.withStatusItemVisible(id, false)),
+          ),
+        ],
+      );
+    };
 
-    ValueChanged<Offset>? visibilityMenu(
+    ValueChanged<Offset> visibilityMenu(
       String id, {
       required BarStatusVisibility current,
       required BarSettings Function(BarSettings, BarStatusVisibility) apply,
-    }) {
-      if (foldOwnsStatusContext && !isTrayNonCollapsibleKey('status.$id')) {
-        return null;
+    }) => (Offset globalPos) {
+      if (foldOwnsShiftMenu && HardwareKeyboard.instance.isShiftPressed) {
+        return;
       }
-      return (Offset globalPos) {
-        _showStatusVisibilityMenu(
-          ref: ref,
-          panelId: 'status-item-menu:$id',
-          at: globalPos,
-          vertical: !horizontal,
-          current: current,
-          onSelect: (mode) => ref
-              .read(barSettingsProvider.notifier)
-              .save((s) => apply(s, mode)),
-        );
-      };
-    }
+      _showStatusVisibilityMenu(
+        ref: ref,
+        panelId: 'status-item-menu:$id',
+        at: globalPos,
+        vertical: !horizontal,
+        current: current,
+        onSelect: (mode) => ref
+            .read(barSettingsProvider.notifier)
+            .save((s) => apply(s, mode)),
+      );
+    };
 
     bool removeOpen(String id) => openPanel == 'status-item-menu:$id';
 
