@@ -1,6 +1,127 @@
+import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+
+import 'media_art_color.dart';
+
+export 'media_art_color.dart' show extractVibrantAccentArgb;
+
+/// Cached dominant accent extractor for local/remote MPRIS album artwork.
+///
+/// Decodes a tiny 16x16 thumbnail off the build path once per unique `artUrl`
+/// and caches up to 32 results so track changes animate smoothly with zero
+/// repeated disk or image decoding work.
+class MediaArtPalette extends ChangeNotifier {
+  static const int _maxEntries = 32;
+  static const int _maxBytes = 4 * 1024 * 1024;
+
+  final LinkedHashMap<String, Color?> _cache = LinkedHashMap<String, Color?>();
+  final Set<String> _inFlight = <String>{};
+
+  Color? colorFor(String url) {
+    final key = url.trim();
+    if (key.isEmpty) return null;
+    if (_cache.containsKey(key)) {
+      final value = _cache.remove(key);
+      _cache[key] = value;
+      return value;
+    }
+    if (_inFlight.add(key)) {
+      unawaited(_load(key));
+    }
+    return null;
+  }
+
+  Future<void> _load(String key) async {
+    Color? resolved;
+    try {
+      final uri = Uri.tryParse(key);
+      Uint8List? bytes;
+      if (uri != null && uri.scheme == 'file') {
+        final file = File(uri.toFilePath());
+        if (await file.exists()) {
+          final len = await file.length();
+          if (len > 0 && len <= _maxBytes) {
+            bytes = await file.readAsBytes();
+          }
+        }
+      }
+      if (bytes != null && bytes.isNotEmpty) {
+        final codec = await ui.instantiateImageCodec(
+          bytes,
+          targetWidth: 16,
+          targetHeight: 16,
+        );
+        try {
+          final frame = await codec.getNextFrame();
+          try {
+            final data = await frame.image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            );
+            if (data != null) {
+              final argb = extractVibrantAccentArgb(data.buffer.asUint8List());
+              if (argb != null) resolved = Color(argb);
+            }
+          } finally {
+            frame.image.dispose();
+          }
+        } finally {
+          codec.dispose();
+        }
+      }
+    } catch (_) {
+      resolved = null;
+    } finally {
+      _inFlight.remove(key);
+      _cache.remove(key);
+      _cache[key] = resolved;
+      while (_cache.length > _maxEntries) {
+        _cache.remove(_cache.keys.first);
+      }
+      notifyListeners();
+    }
+  }
+}
+
+final MediaArtPalette mediaArtPalette = MediaArtPalette();
+
+/// Rebuilds when the dominant artwork accent for [url] becomes available and
+/// smoothly eases between track colors.
+class MediaArtAccentBuilder extends StatelessWidget {
+  const MediaArtAccentBuilder({
+    required this.url,
+    required this.fallback,
+    required this.builder,
+    super.key,
+  });
+
+  final String url;
+  final Color fallback;
+  final Widget Function(BuildContext context, Color accent, bool hasArtworkColor)
+  builder;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: mediaArtPalette,
+      builder: (context, _) {
+        final extracted = mediaArtPalette.colorFor(url);
+        final target = extracted ?? fallback;
+        return TweenAnimationBuilder<Color?>(
+          tween: ColorTween(end: target),
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+          builder: (context, value, _) =>
+              builder(context, value ?? target, extracted != null),
+        );
+      },
+    );
+  }
+}
 
 /// Cover art for the current track.
 ///

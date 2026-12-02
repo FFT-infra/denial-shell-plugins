@@ -2764,6 +2764,17 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                 : null,
             onChanged: (v) => save((s) => s.copyWith(vitalsShowIcons: v)),
           ),
+          KitSettingsToggle(
+            label: context.tr('Peek mode for bar widgets'),
+            note: context.tr(
+              'Show compact icons at rest and smoothly reveal live readouts on hover.',
+            ),
+            value: s.widgetPeek,
+            onReset: s.widgetPeek
+                ? () => save((s) => s.copyWith(widgetPeek: false))
+                : null,
+            onChanged: (v) => save((s) => s.copyWith(widgetPeek: v)),
+          ),
         ],
       ),
       KitSettingsSection(

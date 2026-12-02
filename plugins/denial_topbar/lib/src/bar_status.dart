@@ -4,6 +4,7 @@ import 'package:denial_flutter_sdk/platform.dart' show DenialTextInputState;
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_shell_kit/kit_motion.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -12,6 +13,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'bar_button.dart';
 import 'bar_glyphs.dart';
 import 'bar_icons.dart';
+import 'bar_menu.dart';
+import 'bar_preferences.dart';
 import 'bar_settings.dart';
 import 'bar_tokens.dart';
 import 'bar_type.dart';
@@ -992,13 +995,21 @@ class BarStatusCluster extends ConsumerWidget {
             else
               ...const <Widget>[]
           else
-            _wrapCell(
+            _withStatusContextMenu(
+              context: context,
+              ref: ref,
               id: id,
-              pill: settings.partPill,
-              theme: theme,
-              style: style,
+              settings: settings,
               horizontal: horizontal,
-              child: byId[id]!,
+              onOpenSettings: onSettings,
+              child: _wrapCell(
+                id: id,
+                pill: settings.partPill,
+                theme: theme,
+                style: style,
+                horizontal: horizontal,
+                child: byId[id]!,
+              ),
             ),
     ];
     final only = this.only;
@@ -1007,13 +1018,21 @@ class BarStatusCluster extends ConsumerWidget {
             if (byId[only] != null)
               only == 'tray'
                   ? byId['tray']!
-                  : _wrapCell(
+                  : _withStatusContextMenu(
+                      context: context,
+                      ref: ref,
                       id: only,
-                      pill: settings.partPill,
-                      theme: theme,
-                      style: style,
+                      settings: settings,
                       horizontal: horizontal,
-                      child: byId[only]!,
+                      onOpenSettings: onSettings,
+                      child: _wrapCell(
+                        id: only,
+                        pill: settings.partPill,
+                        theme: theme,
+                        style: style,
+                        horizontal: horizontal,
+                        child: byId[only]!,
+                      ),
                     ),
           ]
         : pillCells;
@@ -1054,6 +1073,63 @@ class BarStatusCluster extends ConsumerWidget {
     final controller = ref.read(displayBrightnessProvider.notifier);
     controller.setLevel(output, next);
     controller.commitLevel(output, next);
+  }
+
+  static Widget _withStatusContextMenu({
+    required BuildContext context,
+    required WidgetRef ref,
+    required String id,
+    required BarSettings settings,
+    required bool horizontal,
+    required VoidCallback onOpenSettings,
+    required Widget child,
+  }) {
+    final title = trayStatusDisplayTitle(context, 'status.$id');
+    final idx = settings.statusOrder.indexOf(id);
+    final canMovePrev = idx > 0;
+    final canMoveNext = idx >= 0 && idx < settings.statusOrder.length - 1;
+    final canHide = id != 'controlcenter';
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onSecondaryTapUp: (details) => showBarMenu(
+        ref: ref,
+        panelId: 'status-item-menu',
+        at: details.globalPosition,
+        vertical: !horizontal,
+        entries: (ctx) => <BarMenuEntry>[
+          BarMenuHeader(title),
+          if (canMovePrev)
+            BarMenuItem(
+              label: ctx.tr(horizontal ? 'Move Left' : 'Move Up'),
+              onSelected: () => ref
+                  .read(barSettingsProvider.notifier)
+                  .save((s) => s.movedStatusItem(id, -1)),
+            ),
+          if (canMoveNext)
+            BarMenuItem(
+              label: ctx.tr(horizontal ? 'Move Right' : 'Move Down'),
+              onSelected: () => ref
+                  .read(barSettingsProvider.notifier)
+                  .save((s) => s.movedStatusItem(id, 1)),
+            ),
+          if (canHide) ...<BarMenuEntry>[
+            if (canMovePrev || canMoveNext) const BarMenuSeparator(),
+            BarMenuItem(
+              label: ctx.tr('Hide {}', title),
+              onSelected: () => ref
+                  .read(barSettingsProvider.notifier)
+                  .save((s) => s.withStatusItemVisible(id, false)),
+            ),
+          ],
+          const BarMenuSeparator(),
+          BarMenuItem(
+            label: ctx.tr('Top Bar Settings…'),
+            onSelected: onOpenSettings,
+          ),
+        ],
+      ),
+      child: child,
+    );
   }
 
   static Widget _wrapCell({
@@ -1411,6 +1487,82 @@ final _trayTempShownProvider = Provider.autoDispose<Map<String, DateTime>>((
   return TrayFoldBus.tempShown.value;
 });
 
+/// Wraps an optional numeric/text readout beside a bar widget's icon: when
+/// [peek] is `false`, renders [readout] directly; when [peek] is `true`,
+/// collapses [readout] at rest and glides it open smoothly on pointer hover.
+class BarPeekPill extends StatefulWidget {
+  const BarPeekPill({
+    required this.peek,
+    required this.icon,
+    required this.readout,
+    this.open = false,
+    this.gap = 4,
+    super.key,
+  });
+
+  final bool peek;
+  final bool open;
+  final double gap;
+  final Widget icon;
+  final Widget? readout;
+
+  @override
+  State<BarPeekPill> createState() => _BarPeekPillState();
+}
+
+class _BarPeekPillState extends State<BarPeekPill> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final readout = widget.readout;
+    if (readout == null) return widget.icon;
+    if (!widget.peek) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          widget.icon,
+          SizedBox(width: widget.gap),
+          readout,
+        ],
+      );
+    }
+    final show = _hovered || widget.open;
+    final dur = KitMotion.duration(context, KitMotion.enter);
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          widget.icon,
+          ClipRect(
+            child: AnimatedSize(
+              duration: dur,
+              curve: KitMotion.outCubic,
+              alignment: Alignment.centerLeft,
+              child: AnimatedOpacity(
+                duration: dur,
+                curve: KitMotion.outCubic,
+                opacity: show ? 1.0 : 0.0,
+                child: show
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          SizedBox(width: widget.gap),
+                          readout,
+                        ],
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Compact Caffeine / idle-inhibitor bar module (`BarPart.caffeine`).
 ///
 /// Shows cup/bolt icon plus live remaining countdown when timed, toggles or
@@ -1421,6 +1573,7 @@ class BarCaffeinePill extends ConsumerWidget {
     this.onTap,
     this.onToggle,
     this.open = false,
+    this.peek = false,
     this.horizontal = true,
     this.crossExtent = BarTokens.height,
     this.showCountdown = true,
@@ -1431,6 +1584,7 @@ class BarCaffeinePill extends ConsumerWidget {
   final VoidCallback? onTap;
   final VoidCallback? onToggle;
   final bool open;
+  final bool peek;
   final bool horizontal;
   final double crossExtent;
   final bool showCountdown;
@@ -1472,27 +1626,25 @@ class BarCaffeinePill extends ConsumerWidget {
               onTap: onTap ?? toggle,
               tooltip: tooltip,
               padding: const EdgeInsets.symmetric(horizontal: 7),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  BarGlyph(
-                    active ? BarIcons.boltFill : BarIcons.bolt,
-                    size: BarTokens.statusIconSize - 1,
-                    color: glyphColor,
+              child: BarPeekPill(
+                peek: peek,
+                open: open,
+                icon: BarGlyph(
+                  active ? BarIcons.boltFill : BarIcons.bolt,
+                  size: BarTokens.statusIconSize - 1,
+                  color: glyphColor,
+                ),
+                readout: Text(
+                  countdown,
+                  style: BarType.caption.copyWith(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: active ? macOrange : ink,
+                    fontFeatures: const <FontFeature>[
+                      FontFeature.tabularFigures(),
+                    ],
                   ),
-                  const SizedBox(width: 4),
-                  Text(
-                    countdown,
-                    style: BarType.caption.copyWith(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: active ? macOrange : ink,
-                      fontFeatures: const <FontFeature>[
-                        FontFeature.tabularFigures(),
-                      ],
-                    ),
-                  ),
-                ],
+                ),
               ),
             )
           : BarStatusCell(
@@ -1640,39 +1792,53 @@ class BarVitalsPill extends ConsumerWidget {
       );
     }
 
+    final peek = settings.widgetPeek;
+    final readoutRow = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        for (var i = 0; i < segments.length; i++) ...<Widget>[
+          if (i > 0) const SizedBox(width: 7),
+          if (icons && (!peek || i > 0)) ...<Widget>[
+            BarGlyph(
+              segments[i].$1,
+              size: 12,
+              color: segments[i].$3 ?? ink.withValues(alpha: 0.82),
+            ),
+            const SizedBox(width: 3),
+          ],
+          Text(
+            segments[i].$2,
+            style: BarType.caption.copyWith(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: segments[i].$3 ?? ink,
+              fontFeatures: const <FontFeature>[
+                FontFeature.tabularFigures(),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
     return BarButton(
       ink: ink,
       open: open,
       onTap: onTap,
       tooltip: context.tr('System Vitals'),
       padding: const EdgeInsets.symmetric(horizontal: 7),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          for (var i = 0; i < segments.length; i++) ...<Widget>[
-            if (i > 0) const SizedBox(width: 7),
-            if (icons) ...<Widget>[
-              BarGlyph(
-                segments[i].$1,
+      child: peek
+          ? BarPeekPill(
+              peek: true,
+              open: open,
+              gap: 3,
+              icon: BarGlyph(
+                segments.first.$1,
                 size: 12,
-                color: segments[i].$3 ?? ink.withValues(alpha: 0.82),
+                color: segments.first.$3 ?? ink.withValues(alpha: 0.82),
               ),
-              const SizedBox(width: 3),
-            ],
-            Text(
-              segments[i].$2,
-              style: BarType.caption.copyWith(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: segments[i].$3 ?? ink,
-                fontFeatures: const <FontFeature>[
-                  FontFeature.tabularFigures(),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
+              readout: readoutRow,
+            )
+          : readoutRow,
     );
   }
 }
@@ -1685,6 +1851,7 @@ class BarMediaPill extends ConsumerStatefulWidget {
     required this.ink,
     this.onTap,
     this.open = false,
+    this.peek = false,
     this.horizontal = true,
     this.crossExtent = BarTokens.height,
     this.maxWidth = 170,
@@ -1697,6 +1864,7 @@ class BarMediaPill extends ConsumerStatefulWidget {
   final Color ink;
   final VoidCallback? onTap;
   final bool open;
+  final bool peek;
   final bool horizontal;
   final double crossExtent;
   final double maxWidth;
@@ -1773,28 +1941,30 @@ class _BarMediaPillState extends ConsumerState<BarMediaPill> {
               padding: const EdgeInsets.symmetric(horizontal: 7),
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: widget.maxWidth),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    BarGlyph(
-                      playing ? BarIcons.pauseFill : BarIcons.playFill,
-                      size: 12,
-                      color: ink,
+                child: BarPeekPill(
+                  peek: widget.peek,
+                  open: widget.open,
+                  gap: 5,
+                  icon: BarGlyph(
+                    playing ? BarIcons.pauseFill : BarIcons.playFill,
+                    size: 12,
+                    color: ink,
+                  ),
+                  readout: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: (widget.maxWidth - 28).clamp(40.0, 400.0),
                     ),
-                    const SizedBox(width: 5),
-                    Flexible(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: BarType.caption.copyWith(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w500,
-                          color: ink,
-                        ),
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: BarType.caption.copyWith(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                        color: ink,
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -1809,6 +1979,7 @@ class BarClipboardPill extends ConsumerWidget {
     required this.ink,
     this.onTap,
     this.open = false,
+    this.peek = false,
     this.horizontal = true,
     this.crossExtent = BarTokens.height,
     this.showCount = true,
@@ -1818,6 +1989,7 @@ class BarClipboardPill extends ConsumerWidget {
   final Color ink;
   final VoidCallback? onTap;
   final bool open;
+  final bool peek;
   final bool horizontal;
   final double crossExtent;
   final bool showCount;
@@ -1838,27 +2010,25 @@ class BarClipboardPill extends ConsumerWidget {
             ? '${context.tr('Clipboard History')} (${context.tr('Paused')})'
             : context.tr('Clipboard History'),
         padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            BarGlyph(
-              BarIcons.clipboard,
-              size: BarTokens.statusIconSize - 1,
+        child: BarPeekPill(
+          peek: peek,
+          open: open,
+          icon: BarGlyph(
+            BarIcons.clipboard,
+            size: BarTokens.statusIconSize - 1,
+            color: glyphColor,
+          ),
+          readout: Text(
+            '$count',
+            style: BarType.caption.copyWith(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
               color: glyphColor,
+              fontFeatures: const <FontFeature>[
+                FontFeature.tabularFigures(),
+              ],
             ),
-            const SizedBox(width: 4),
-            Text(
-              '$count',
-              style: BarType.caption.copyWith(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: glyphColor,
-                fontFeatures: const <FontFeature>[
-                  FontFeature.tabularFigures(),
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
       );
     }
