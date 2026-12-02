@@ -1469,7 +1469,10 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
           return;
         }
         final shiftHeld = HardwareKeyboard.instance.isShiftPressed;
-        if (entry.isStatusItem || shiftHeld) {
+        // Built-in status items own their native macOS right-click menu
+        // ("Remove" or Always/When Active/Never); keep Shift+Right-click for
+        // folding tier management on both tray and collapsible status icons.
+        if (shiftHeld) {
           showTrayItemTierMenu(
             context: context,
             ref: ref,
