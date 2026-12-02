@@ -303,6 +303,56 @@ extension _DockContainerMenu on _DockContainerState {
                             },
                           ),
                           const DockMenuSeparator(),
+                          for (final binding
+                              in kitContextMenuActions.forSurface('dock'))
+                            Builder(
+                              builder: (context) {
+                                final spec = kitActions.byId(binding.actionId);
+                                final label = spec != null
+                                    ? spec.label(chinese: chinese)
+                                    : (binding.arg ?? binding.actionId);
+                                return DockMenuRow(
+                                  icon: Icons.bolt_outlined,
+                                  label: label,
+                                  onTap: () {
+                                    _closeDockMenu();
+                                    unawaited(
+                                      binding.actionId == 'custom.command' &&
+                                              binding.arg != null &&
+                                              binding.arg!.trim().isNotEmpty
+                                          ? runDetached('sh', <String>[
+                                              '-c',
+                                              binding.arg!,
+                                            ])
+                                          : kitActions.invokeBinding(
+                                              binding,
+                                              monitorId: widget.monitorId,
+                                            ),
+                                    );
+                                  },
+                                );
+                              },
+                            ),
+                          if (kitContextMenuActions
+                              .forSurface('dock')
+                              .isNotEmpty)
+                            const DockMenuSeparator(),
+                          DockMenuRow(
+                            icon: Icons.edit_outlined,
+                            label: kitDesktopEditMode.value
+                                ? (chinese ? '退出桌面编辑模式' : 'Exit Edit Mode')
+                                : (chinese
+                                      ? '编辑桌面布局…'
+                                      : 'Edit Desktop Layout…'),
+                            onTap: () {
+                              _closeDockMenu();
+                              kitDesktopEditSelected.value = 'dock';
+                              KitRequests.send(
+                                KitRequests.editDesktopMode,
+                                monitorId: widget.monitorId,
+                              );
+                            },
+                          ),
                           DockMenuRow(
                             icon: Icons.tune,
                             label: settingsLabel,

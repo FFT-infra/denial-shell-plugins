@@ -139,4 +139,21 @@ Future<void> main() async {
         registry.parseCommand('action   ') == null,
     'parseCommand rejects blank commands',
   );
+
+  // 5. Built-in edit mode action & per-widget KitPartGestures round-trip.
+  _expect(
+    registry.byId('system.edit_mode')?.requestName ==
+        KitRequests.editDesktopMode,
+    'system.edit_mode maps to KitRequests.editDesktopMode',
+  );
+  const gestures = KitPartGestures(
+    onMiddleClick: KitActionBinding(actionId: 'system.caffeine'),
+    onScrollUp: KitActionBinding(actionId: 'workspace.prev'),
+    onScrollDown: KitActionBinding(actionId: 'workspace.next'),
+  );
+  _expect(gestures.hasAny && !KitPartGestures.empty.hasAny, 'hasAny checks bindings');
+  _expect(
+    KitPartGestures.fromJson(gestures.toJson()) == gestures,
+    'KitPartGestures round-trips via JSON',
+  );
 }

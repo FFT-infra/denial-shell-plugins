@@ -1,8 +1,9 @@
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/material.dart'
-    show InputBorder, InputDecoration, Material, MaterialType, TextField;
+    show Icons, InputBorder, InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/widgets.dart';
 
+import 'kit_action_registry.dart';
 import 'kit_controls.dart';
 import 'kit_l10n.dart';
 import 'kit_options.dart';
@@ -418,6 +419,235 @@ class _OptionTextRowState extends State<_OptionTextRow> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Compact collapsible editor for Noctalia-style per-widget mouse & scroll
+/// gesture actions bound to [KitActionRegistry].
+class KitPartGesturesEditor extends StatefulWidget {
+  const KitPartGesturesEditor({
+    required this.partLabel,
+    required this.gestures,
+    required this.onChanged,
+    super.key,
+  });
+
+  final String partLabel;
+  final KitPartGestures gestures;
+  final ValueChanged<KitPartGestures> onChanged;
+
+  @override
+  State<KitPartGesturesEditor> createState() => _KitPartGesturesEditorState();
+}
+
+class _KitPartGesturesEditorState extends State<KitPartGesturesEditor> {
+  bool _expanded = false;
+  int _slot = 0; // 0=middle, 1=right, 2=scrollUp, 3=scrollDown, 4=tap
+
+  @override
+  Widget build(BuildContext context) {
+    final zh = kitIsChinese(context);
+    final g = widget.gestures;
+    final specs = <KitActionSpec>[
+      for (final s in kitActions.specs)
+        if (!s.requiresArg) s,
+    ];
+    KitActionBinding currentFor(int idx) => switch (idx) {
+      0 => g.onMiddleClick,
+      1 => g.onRightClick,
+      2 => g.onScrollUp,
+      3 => g.onScrollDown,
+      _ => g.onTap,
+    };
+    void setFor(int idx, KitActionBinding next) {
+      widget.onChanged(switch (idx) {
+        0 => g.copyWith(onMiddleClick: next),
+        1 => g.copyWith(onRightClick: next),
+        2 => g.copyWith(onScrollUp: next),
+        3 => g.copyWith(onScrollDown: next),
+        _ => g.copyWith(onTap: next),
+      });
+    }
+
+    final current = currentFor(_slot);
+    return KitSettingsSection(
+      title: zh
+          ? '模块手势：${widget.partLabel}'
+          : 'Widget Gestures: ${widget.partLabel}',
+      onReset: g.hasAny ? () => widget.onChanged(KitPartGestures.empty) : null,
+      children: <Widget>[
+        KitSettingsActionRow(
+          icon: Icons.touch_app_outlined,
+          label: zh ? '自定义点击与滚轮动作' : 'Custom click & scroll actions',
+          note: zh
+              ? '为该顶栏模块绑定中键、右键、滚轮上下或左键触发的全局动作。'
+              : 'Bind middle-click, right-click, scroll up/down, or tap actions.',
+          trailingText: g.hasAny
+              ? (zh ? '已配置' : 'Active')
+              : (zh ? '默认' : 'Default'),
+          onTap: () => setState(() => _expanded = !_expanded),
+        ),
+        if (_expanded) ...<Widget>[
+          KitSettingsSegmentedRow<int>(
+            label: zh ? '触发方式' : 'Trigger',
+            expanded: true,
+            value: _slot,
+            options: <KitSegmentOption<int>>[
+              KitSegmentOption<int>(value: 0, label: zh ? '中键' : 'Middle'),
+              KitSegmentOption<int>(value: 1, label: zh ? '右键' : 'Right'),
+              KitSegmentOption<int>(value: 2, label: zh ? '上滚' : 'Up'),
+              KitSegmentOption<int>(value: 3, label: zh ? '下滚' : 'Down'),
+              KitSegmentOption<int>(value: 4, label: zh ? '左键' : 'Tap'),
+            ],
+            onChanged: (next) => setState(() => _slot = next),
+          ),
+          _OptionChipGroupRow(
+            label: zh ? '执行动作' : 'Action',
+            onReset: !current.isNone
+                ? () => setFor(_slot, KitActionBinding.none)
+                : null,
+            children: <Widget>[
+              KitSettingsChip(
+                label: zh ? '默认 / 无' : 'Default / None',
+                selected: current.isNone,
+                onTap: () => setFor(_slot, KitActionBinding.none),
+              ),
+              for (final spec in specs)
+                KitSettingsChip(
+                  label: spec.label(chinese: zh),
+                  selected: current.actionId == spec.id,
+                  onTap: () => setFor(_slot, KitActionBinding(actionId: spec.id)),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Shared editor for modular customizable right-click context menu items
+/// (`'bar'` or `'dock'`) backed by [kitContextMenuActions] & [kitActions].
+class KitContextMenuActionsEditor extends StatefulWidget {
+  const KitContextMenuActionsEditor({
+    required this.surface,
+    this.title,
+    this.note,
+    super.key,
+  });
+
+  final String surface;
+  final String? title;
+  final String? note;
+
+  @override
+  State<KitContextMenuActionsEditor> createState() =>
+      _KitContextMenuActionsEditorState();
+}
+
+class _KitContextMenuActionsEditorState
+    extends State<KitContextMenuActionsEditor> {
+  bool _expanded = false;
+
+  void _onChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    kitContextMenuActions.addListener(_onChanged);
+  }
+
+  @override
+  void dispose() {
+    kitContextMenuActions.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final zh = kitIsChinese(context);
+    final items = kitContextMenuActions.forSurface(widget.surface);
+    final activeIds = <String>{for (final b in items) b.actionId};
+    final specs = <KitActionSpec>[
+      for (final s in kitActions.specs)
+        if (!s.requiresArg && s.id != 'system.edit_mode') s,
+    ];
+    return KitSettingsSection(
+      title: widget.title ??
+          (zh ? '右键菜单快捷动作' : 'Context Menu Quick Actions'),
+      note: widget.note ??
+          (zh
+              ? '按需向右键菜单追加全局快捷动作（控制中心、工作区概览、防休眠、勿扰等）。'
+              : 'Append modular shell actions to the right-click context menu.'),
+      onReset: items.isNotEmpty
+          ? () => kitContextMenuActions.clearSurface(widget.surface)
+          : null,
+      children: <Widget>[
+        KitSettingsActionRow(
+          icon: Icons.menu_open_rounded,
+          label: zh ? '配置右键菜单项' : 'Configure menu items',
+          trailingText: items.isEmpty
+              ? (zh ? '默认' : 'Default')
+              : (zh ? '已添加 ${items.length} 项' : '${items.length} added'),
+          onTap: () => setState(() => _expanded = !_expanded),
+        ),
+        if (_expanded) ...<Widget>[
+          for (var i = 0; i < items.length; i++)
+            KitSettingsRow(
+              label: kitActions.byId(items[i].actionId)?.label(chinese: zh) ??
+                  items[i].actionId,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (i > 0)
+                    KitSettingsButton(
+                      label: '↑',
+                      onTap: () =>
+                          kitContextMenuActions.move(widget.surface, i, i - 1),
+                    ),
+                  if (i + 1 < items.length) ...<Widget>[
+                    const SizedBox(width: 4),
+                    KitSettingsButton(
+                      label: '↓',
+                      onTap: () =>
+                          kitContextMenuActions.move(widget.surface, i, i + 1),
+                    ),
+                  ],
+                  const SizedBox(width: 6),
+                  KitSettingsButton(
+                    label: zh ? '移除' : 'Remove',
+                    onTap: () =>
+                        kitContextMenuActions.removeAt(widget.surface, i),
+                  ),
+                ],
+              ),
+            ),
+          _OptionChipGroupRow(
+            label: zh ? '点击添加快捷动作' : 'Tap to add action',
+            children: <Widget>[
+              for (final spec in specs)
+                KitSettingsChip(
+                  label: spec.label(chinese: zh),
+                  selected: activeIds.contains(spec.id),
+                  onTap: () {
+                    final idx = items.indexWhere((b) => b.actionId == spec.id);
+                    if (idx >= 0) {
+                      kitContextMenuActions.removeAt(widget.surface, idx);
+                    } else {
+                      kitContextMenuActions.addAction(
+                        widget.surface,
+                        KitActionBinding(actionId: spec.id),
+                      );
+                    }
+                  },
+                ),
+            ],
+          ),
+        ],
+      ],
     );
   }
 }
