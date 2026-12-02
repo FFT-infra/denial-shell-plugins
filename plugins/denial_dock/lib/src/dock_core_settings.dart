@@ -19,12 +19,14 @@ class DockCoreSettingsSection extends StatelessWidget {
     required this.settings,
     required this.controller,
     required this.chinese,
+    this.includeTopEdge = false,
     super.key,
   });
 
   final DockSettings settings;
   final DockSettingsController controller;
   final bool chinese;
+  final bool includeTopEdge;
 
   String _t(String en, String zh) => chinese ? zh : en;
 
@@ -55,6 +57,11 @@ class DockCoreSettingsSection extends StatelessWidget {
               value: DockPosition.bottom,
               label: _t('Bottom', '底部'),
             ),
+            if (includeTopEdge)
+              KitSegmentOption<DockPosition>(
+                value: DockPosition.top,
+                label: _t('Top', '顶部'),
+              ),
             KitSegmentOption<DockPosition>(
               value: DockPosition.right,
               label: _t('Right', '右侧'),
