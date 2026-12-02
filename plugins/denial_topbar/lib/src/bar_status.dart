@@ -1144,13 +1144,34 @@ class BarStatusCluster extends ConsumerWidget {
             else
               ...const <Widget>[]
           else
-            _wrapCell(
+            _StatusDragReorderSlot(
               id: id,
-              pill: settings.partPill,
-              theme: theme,
-              style: style,
               horizontal: horizontal,
-              child: byId[id]!,
+              modifier: settings.trayDragModifier,
+              onReorder: (fromId, toId) {
+                if (fromId == toId) return;
+                ref.read(barSettingsProvider.notifier).save((cur) {
+                  final list = <String>[
+                    ...cur.statusOrder,
+                    for (final k in byId.keys)
+                      if (!cur.statusOrder.contains(k)) k,
+                  ];
+                  final fromIdx = list.indexOf(fromId);
+                  final toIdx = list.indexOf(toId);
+                  if (fromIdx < 0 || toIdx < 0 || fromIdx == toIdx) return cur;
+                  final moved = list.removeAt(fromIdx);
+                  list.insert(toIdx, moved);
+                  return cur.copyWith(statusOrder: list);
+                });
+              },
+              child: _wrapCell(
+                id: id,
+                pill: settings.partPill,
+                theme: theme,
+                style: style,
+                horizontal: horizontal,
+                child: byId[id]!,
+              ),
             ),
     ];
     final only = this.only;
@@ -2674,6 +2695,132 @@ class _TransientVolumeCellState extends ConsumerState<_TransientVolumeCell> {
               size: BarTokens.statusIconSize,
               color: audible ? widget.ink : widget.ink.withValues(alpha: 0.45),
             ),
+    );
+  }
+}
+
+/// Transparent drag-reorder slot for built-in right-side status items.
+///
+/// Only intercepts pointer drag when [modifier] is actively pressed or
+/// [kitDesktopEditMode] is enabled; otherwise passes straight through to [child]
+/// with zero hit-test or tap interference.
+class _StatusDragReorderSlot extends StatefulWidget {
+  const _StatusDragReorderSlot({
+    required this.id,
+    required this.horizontal,
+    required this.modifier,
+    required this.onReorder,
+    required this.child,
+  });
+
+  final String id;
+  final bool horizontal;
+  final BarTrayDragModifier modifier;
+  final void Function(String fromId, String toId) onReorder;
+  final Widget child;
+
+  @override
+  State<_StatusDragReorderSlot> createState() => _StatusDragReorderSlotState();
+}
+
+class _StatusDragReorderSlotState extends State<_StatusDragReorderSlot> {
+  bool _modDown = false;
+  bool _hoverTarget = false;
+
+  bool get _canDrag => kitDesktopEditMode.value || _modDown;
+
+  bool _onKey(KeyEvent _) {
+    final next = isTrayDragModifierPressed(widget.modifier);
+    if (next != _modDown && mounted) {
+      setState(() => _modDown = next);
+    }
+    return false;
+  }
+
+  void _onEditMode() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _modDown = isTrayDragModifierPressed(widget.modifier);
+    HardwareKeyboard.instance.addHandler(_onKey);
+    kitDesktopEditMode.addListener(_onEditMode);
+  }
+
+  @override
+  void didUpdateWidget(covariant _StatusDragReorderSlot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.modifier != widget.modifier) {
+      _modDown = isTrayDragModifierPressed(widget.modifier);
+    }
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    kitDesktopEditMode.removeListener(_onEditMode);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_canDrag) return widget.child;
+    final accent = KitStyle.of(context).accent(context.shellTheme);
+    final payload = 'status:${widget.id}';
+    return DragTarget<String>(
+      onWillAcceptWithDetails: (details) {
+        final ok =
+            details.data.startsWith('status:') && details.data != payload;
+        if (ok && !_hoverTarget) setState(() => _hoverTarget = true);
+        return ok;
+      },
+      onLeave: (_) {
+        if (_hoverTarget) setState(() => _hoverTarget = false);
+      },
+      onAcceptWithDetails: (details) {
+        if (_hoverTarget) setState(() => _hoverTarget = false);
+        final fromId = details.data.substring('status:'.length);
+        widget.onReorder(fromId, widget.id);
+      },
+      builder: (context, _, _) {
+        final decorated = _hoverTarget
+            ? DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: accent, width: 1.5),
+                ),
+                child: widget.child,
+              )
+            : widget.child;
+        return Draggable<String>(
+          data: payload,
+          axis: widget.horizontal ? Axis.horizontal : Axis.vertical,
+          feedback: Opacity(
+            opacity: 0.88,
+            child: Material(
+              type: MaterialType.transparency,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.22),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: accent, width: 1.2),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  child: widget.child,
+                ),
+              ),
+            ),
+          ),
+          childWhenDragging: Opacity(opacity: 0.35, child: widget.child),
+          child: MouseRegion(
+            cursor: SystemMouseCursors.grab,
+            child: decorated,
+          ),
+        );
+      },
     );
   }
 }

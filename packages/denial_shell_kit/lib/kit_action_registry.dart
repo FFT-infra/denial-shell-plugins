@@ -80,6 +80,79 @@ class KitActionBinding {
       isNone ? 'KitActionBinding.none' : 'KitActionBinding($actionId, $arg)';
 }
 
+/// Per-widget mouse & scroll gesture bindings serialized inside `partOptions`
+/// under the `'gestures'` key (Noctalia-inspired widget action map).
+class KitPartGestures {
+  const KitPartGestures({
+    this.onTap = KitActionBinding.none,
+    this.onMiddleClick = KitActionBinding.none,
+    this.onRightClick = KitActionBinding.none,
+    this.onScrollUp = KitActionBinding.none,
+    this.onScrollDown = KitActionBinding.none,
+  });
+
+  static const KitPartGestures empty = KitPartGestures();
+
+  final KitActionBinding onTap;
+  final KitActionBinding onMiddleClick;
+  final KitActionBinding onRightClick;
+  final KitActionBinding onScrollUp;
+  final KitActionBinding onScrollDown;
+
+  bool get hasAny =>
+      !onTap.isNone ||
+      !onMiddleClick.isNone ||
+      !onRightClick.isNone ||
+      !onScrollUp.isNone ||
+      !onScrollDown.isNone;
+
+  KitPartGestures copyWith({
+    KitActionBinding? onTap,
+    KitActionBinding? onMiddleClick,
+    KitActionBinding? onRightClick,
+    KitActionBinding? onScrollUp,
+    KitActionBinding? onScrollDown,
+  }) => KitPartGestures(
+    onTap: onTap ?? this.onTap,
+    onMiddleClick: onMiddleClick ?? this.onMiddleClick,
+    onRightClick: onRightClick ?? this.onRightClick,
+    onScrollUp: onScrollUp ?? this.onScrollUp,
+    onScrollDown: onScrollDown ?? this.onScrollDown,
+  );
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    if (!onTap.isNone) 'onTap': onTap.toJson(),
+    if (!onMiddleClick.isNone) 'onMiddleClick': onMiddleClick.toJson(),
+    if (!onRightClick.isNone) 'onRightClick': onRightClick.toJson(),
+    if (!onScrollUp.isNone) 'onScrollUp': onScrollUp.toJson(),
+    if (!onScrollDown.isNone) 'onScrollDown': onScrollDown.toJson(),
+  };
+
+  static KitPartGestures fromJson(Object? raw) {
+    if (raw is! Map) return empty;
+    return KitPartGestures(
+      onTap: KitActionBinding.fromJson(raw['onTap']),
+      onMiddleClick: KitActionBinding.fromJson(raw['onMiddleClick']),
+      onRightClick: KitActionBinding.fromJson(raw['onRightClick']),
+      onScrollUp: KitActionBinding.fromJson(raw['onScrollUp']),
+      onScrollDown: KitActionBinding.fromJson(raw['onScrollDown']),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is KitPartGestures &&
+      other.onTap == onTap &&
+      other.onMiddleClick == onMiddleClick &&
+      other.onRightClick == onRightClick &&
+      other.onScrollUp == onScrollUp &&
+      other.onScrollDown == onScrollDown;
+
+  @override
+  int get hashCode =>
+      Object.hash(onTap, onMiddleClick, onRightClick, onScrollUp, onScrollDown);
+}
+
 /// Handler signature for direct or custom action execution.
 typedef KitActionHandler = FutureOr<bool> Function(String? arg, {int? monitorId});
 
@@ -222,6 +295,14 @@ class KitActionRegistry {
         labelZh: '切换始终隐藏托盘项',
         requestName: KitRequests.toggleTrayAlwaysHidden,
         iconName: 'eye.slash',
+      ),
+      KitActionSpec(
+        id: 'system.edit_mode',
+        category: KitActionCategory.system,
+        labelEn: 'Edit Desktop Layout',
+        labelZh: '编辑桌面布局',
+        requestName: KitRequests.editDesktopMode,
+        iconName: 'slider.horizontal.3',
       ),
       KitActionSpec(
         id: 'dock.toggle_visibility',

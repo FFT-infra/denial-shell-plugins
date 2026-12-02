@@ -4,6 +4,8 @@ import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_shell_kit/kit_controls.dart';
 import 'package:denial_shell_kit/kit_l10n.dart';
 import 'package:denial_shell_kit/kit_material.dart' show KitTier;
+import 'package:denial_shell_kit/kit_options_ui.dart'
+    show KitContextMenuActionsEditor;
 import 'package:denial_shell_kit/kit_palette.dart';
 import 'package:denial_shell_kit/kit_part.dart';
 import 'package:denial_shell_kit/kit_pressable.dart';
@@ -793,6 +795,7 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
           ),
         ],
       ),
+      const KitContextMenuActionsEditor(surface: 'dock'),
       KitSettingsSection(
         title: _t('Window Previews & Menus', '窗口预览与菜单'),
         children: <Widget>[

@@ -966,6 +966,28 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
               ),
             ),
           ),
+        if (pickedId != null &&
+            pickedId != BarPart.spacer &&
+            pickedId != BarPart.gap &&
+            pickedId != BarPart.separator)
+          KitPartGesturesEditor(
+            partLabel: context.tr(_partInfo(pickedId).$1),
+            gestures: KitPartGestures.fromJson(
+              s.partOptionsFor(pickedId)['gestures'],
+            ),
+            onChanged: (nextGestures) => save((cur) {
+              final nextMap = Map<String, Object?>.of(
+                cur.partOptionsFor(pickedId),
+              );
+              if (nextGestures.hasAny) {
+                nextMap['gestures'] = nextGestures.toJson();
+              } else {
+                nextMap.remove('gestures');
+              }
+              return cur.withPartOptions(pickedId, nextMap);
+            }),
+          ),
+        const KitContextMenuActionsEditor(surface: 'bar'),
         KitSettingsSection(
           title: context.tr('Shape'),
           onReset: shapeModified

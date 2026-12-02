@@ -12,6 +12,7 @@ import 'package:denial_flutter_sdk/surfaces.dart';
 import 'package:denial_flutter_sdk/system_services.dart' show WifiNetwork;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_flutter_sdk/wallpaper.dart';
+import 'package:denial_shell_kit/detached_run.dart';
 import 'package:denial_shell_kit/kit_action_registry.dart';
 import 'package:denial_shell_kit/kit_custom_modules.dart';
 import 'package:denial_shell_kit/kit_dock_link.dart';
@@ -29,6 +30,9 @@ import 'package:denial_shell_kit/kit_style.dart'
         KitScaleScope,
         KitShellArchetype,
         KitStyle,
+        kitContextMenuActions,
+        kitDesktopEditMode,
+        kitDesktopEditSelected,
         kitDockEnabled,
         kitGlassBatterySaver,
         kitGlassFollowSystem,
@@ -155,6 +159,12 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     registerTopbarModAtoms(_services);
     syncKitDeclarativeModules();
     registerKitModShellActionHandler(_handleModShellAction);
+    kitActions.registerHandler('custom.command', (arg, {monitorId}) async {
+      final cmd = arg?.trim() ?? '';
+      if (cmd.isEmpty) return false;
+      final res = await runDetached('sh', <String>['-c', cmd]);
+      return res.exitCode == 0;
+    });
     kitModTelemetry.addSubscriberListener(_syncModTelemetry);
     _syncModTelemetry();
     // Another plugin asks for the about box by name; it opens on the output
@@ -438,6 +448,10 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
         if (KitRequests.take(request)) _clockTap?.call();
       case KitRequests.settings:
         if (KitRequests.take(request)) _openBarSettings();
+      case KitRequests.editDesktopMode:
+        if (KitRequests.take(request)) {
+          kitDesktopEditMode.value = !kitDesktopEditMode.value;
+        }
       case BarRequests.workspaceOverview:
         if (KitRequests.take(request)) {
           if (kitOpenPanel.value == OverviewTuning.panelId) {
@@ -1562,7 +1576,8 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
           widgets.add(SizedBox.square(dimension: gap));
         }
         final part = partContextFor(id, resolvedInk);
-        widgets.add(switch (id) {
+        final gestures = KitPartGestures.fromJson(part.options['gestures']);
+        Widget cell = switch (id) {
           BarPart.spacer =>
             flexible
                 ? const Spacer()
@@ -1592,7 +1607,18 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
                   child: KitPartView(id: id, part: part),
                 )
               : KitPartView(id: id, part: part),
-        });
+        };
+        if (gestures.hasAny &&
+            id != BarPart.spacer &&
+            id != BarPart.gap &&
+            id != BarPart.separator) {
+          cell = _BarPartGestureWrapper(
+            gestures: gestures,
+            monitorId: widget.monitorId,
+            child: cell,
+          );
+        }
+        widgets.add(cell);
       }
       return widgets;
     }
@@ -1661,12 +1687,40 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
                   ref: ref,
                   panelId: 'context',
                   at: details.globalPosition,
-                  entries: (context) => <BarMenuEntry>[
-                    BarMenuItem(
-                      label: context.tr('Menu Bar Settings…'),
-                      onSelected: _openBarSettings,
-                    ),
-                  ],
+                  entries: (context) {
+                    final zh = Localizations.localeOf(context).languageCode == 'zh';
+                    final custom = kitContextMenuActions.forSurface('bar');
+                    return <BarMenuEntry>[
+                      BarMenuItem(
+                        label: kitDesktopEditMode.value
+                            ? context.tr('Exit Edit Mode')
+                            : context.tr('Edit Desktop Layout…'),
+                        onSelected: () {
+                          kitDesktopEditSelected.value = 'bar';
+                          kitDesktopEditMode.value = !kitDesktopEditMode.value;
+                        },
+                      ),
+                      if (custom.isNotEmpty) const BarMenuSeparator(),
+                      for (final binding in custom)
+                        BarMenuItem(
+                          label: kitActions.byId(binding.actionId)?.label(
+                                chinese: zh,
+                              ) ??
+                              (binding.arg ?? binding.actionId),
+                          onSelected: () => unawaited(
+                            kitActions.invokeBinding(
+                              binding,
+                              monitorId: widget.monitorId,
+                            ),
+                          ),
+                        ),
+                      const BarMenuSeparator(),
+                      BarMenuItem(
+                        label: context.tr('Menu Bar Settings…'),
+                        onSelected: _openBarSettings,
+                      ),
+                    ];
+                  },
                 ),
                 child: const SizedBox.expand(),
               ),
@@ -3168,5 +3222,77 @@ class _BarOverflowSideState extends State<_BarOverflowSide> {
         );
       },
     );
+  }
+}
+
+/// Optional per-widget mouse & scroll gesture dispatcher bound to
+/// [KitActionRegistry] via `BarZones.partOptions['gestures']`.
+class _BarPartGestureWrapper extends StatefulWidget {
+  const _BarPartGestureWrapper({
+    required this.gestures,
+    required this.monitorId,
+    required this.child,
+  });
+
+  final KitPartGestures gestures;
+  final int monitorId;
+  final Widget child;
+
+  @override
+  State<_BarPartGestureWrapper> createState() => _BarPartGestureWrapperState();
+}
+
+class _BarPartGestureWrapperState extends State<_BarPartGestureWrapper> {
+  DateTime? _lastScroll;
+
+  void _fire(KitActionBinding binding) {
+    if (binding.isNone) return;
+    unawaited(kitActions.invokeBinding(binding, monitorId: widget.monitorId));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = widget.gestures;
+    Widget out = widget.child;
+    if (!g.onMiddleClick.isNone ||
+        !g.onScrollUp.isNone ||
+        !g.onScrollDown.isNone) {
+      out = Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: g.onMiddleClick.isNone
+            ? null
+            : (event) {
+                if (event.buttons & kMiddleMouseButton != 0) {
+                  _fire(g.onMiddleClick);
+                }
+              },
+        onPointerSignal: g.onScrollUp.isNone && g.onScrollDown.isNone
+            ? null
+            : (event) {
+                if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) {
+                  return;
+                }
+                final now = DateTime.now();
+                if (_lastScroll != null &&
+                    now.difference(_lastScroll!) <
+                        const Duration(milliseconds: 120)) {
+                  return;
+                }
+                _lastScroll = now;
+                _fire(event.scrollDelta.dy < 0 ? g.onScrollUp : g.onScrollDown);
+              },
+        child: out,
+      );
+    }
+    if (!g.onTap.isNone || !g.onRightClick.isNone) {
+      out = GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: g.onTap.isNone ? null : () => _fire(g.onTap),
+        onSecondaryTap:
+            g.onRightClick.isNone ? null : () => _fire(g.onRightClick),
+        child: out,
+      );
+    }
+    return out;
   }
 }

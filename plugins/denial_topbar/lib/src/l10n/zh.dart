@@ -4,6 +4,8 @@ const Map<String, String> zh = <String, String>{
   'System Information…': '系统信息…',
   'System Settings…': '系统设置…',
   'Menu Bar Settings…': '菜单栏设置…',
+  'Edit Desktop Layout…': '编辑桌面布局…',
+  'Exit Edit Mode': '退出桌面编辑模式',
   'Recent Items': '最近使用的项目',
   'Applications': '应用程序',
   'Documents': '文稿',

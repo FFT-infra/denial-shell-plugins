@@ -4,7 +4,9 @@ import 'dart:math' as math;
 import 'dart:ui' as ui show BlendMode;
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:denial_shell_kit/detached_run.dart';
 import 'package:denial_shell_kit/glass_card.dart';
+import 'package:denial_shell_kit/kit_action_registry.dart';
 import 'package:denial_shell_kit/kit_dock_link.dart';
 import 'package:denial_shell_kit/kit_host.dart';
 import 'package:denial_shell_kit/kit_layer.dart'
