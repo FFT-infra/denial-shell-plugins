@@ -31,8 +31,7 @@ import 'package:denial_shell_kit/kit_requests.dart';
 import 'package:denial_shell_kit/kit_springs.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:denial_shell_kit/kit_tiles.dart';
-import 'package:flutter/material.dart'
-    show InputBorder, InputDecoration, Material, MaterialType, TextField, Tooltip;
+import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -4055,30 +4054,8 @@ class _CustomTileEditorDialogState extends State<_CustomTileEditorDialog> {
       ),
     );
 
-    Widget field(TextEditingController ctrl, String hint) => Container(
-      height: 30,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(
-        color: ink.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(style.corner(8)),
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: TextField(
-          controller: ctrl,
-          style: BarType.caption.copyWith(fontSize: 12, color: ink),
-          decoration: InputDecoration(
-            isDense: true,
-            border: InputBorder.none,
-            hintText: hint,
-            hintStyle: BarType.caption.copyWith(
-              fontSize: 12,
-              color: theme.colors.textTertiary,
-            ),
-          ),
-        ),
-      ),
-    );
+    Widget field(TextEditingController ctrl, String hint) =>
+        KitTextField(controller: ctrl, hintText: hint);
 
     return ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: 540),

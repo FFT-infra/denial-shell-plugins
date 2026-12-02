@@ -6,8 +6,6 @@ import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_shell_kit/kit_store.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:denial_shell_kit/kit_widgets.dart';
-import 'package:flutter/material.dart'
-    show InputBorder, InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/widgets.dart';
 
 import '../bar_icons.dart';
@@ -396,28 +394,11 @@ class _WeatherWidgetState extends State<WeatherWidget> {
               ),
             ),
             const SizedBox(height: 6),
-            Container(
-              height: 30,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              decoration: BoxDecoration(
-                color: ink.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(style.corner(8)),
-              ),
-              child: Material(
-                type: MaterialType.transparency,
-                child: TextField(
-                  controller: _cityCtrl,
-                  autofocus: true,
-                  style: BarType.caption.copyWith(fontSize: 12, color: ink),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    border: InputBorder.none,
-                    hintText: context.tr('Enter city name'),
-                    hintStyle: BarType.caption.copyWith(fontSize: 12, color: sub),
-                  ),
-                  onSubmitted: (_) => _commitCity(),
-                ),
-              ),
+            KitTextField(
+              controller: _cityCtrl,
+              autofocus: true,
+              hintText: context.tr('Enter city name'),
+              onSubmitted: (_) => _commitCity(),
             ),
             const SizedBox(height: 8),
             Row(

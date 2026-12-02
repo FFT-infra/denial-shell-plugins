@@ -117,51 +117,26 @@ class _ClipboardRichPopoverState extends ConsumerState<ClipboardRichPopover> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(6, 4, 6, 6),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: theme.colors.textPrimary.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(style.corner(10)),
+            child: KitTextField(
+              controller: _search,
+              height: 30,
+              hintText: context.tr('Search clipboard…'),
+              leading: BarGlyph(
+                BarIcons.search,
+                size: 13,
+                color: theme.colors.textTertiary,
               ),
-              child: Row(
-                children: <Widget>[
-                  BarGlyph(
-                    BarIcons.search,
-                    size: 13,
-                    color: theme.colors.textTertiary,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: TextField(
-                        controller: _search,
-                        onChanged: controller.setQuery,
-                        style: BarType.menuRow.copyWith(
-                          color: theme.colors.textPrimary,
-                        ),
-                        decoration: InputDecoration(
-                          isCollapsed: true,
-                          border: InputBorder.none,
-                          hintText: context.tr('Search clipboard…'),
-                          hintStyle: BarType.menuRow.copyWith(
-                            color: theme.colors.textTertiary,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (_search.text.isNotEmpty || state.query.isNotEmpty)
-                    _SmallCircleButton(
+              trailing: (_search.text.isNotEmpty || state.query.isNotEmpty)
+                  ? _SmallCircleButton(
                       icon: BarIcons.xmark,
                       color: theme.colors.textTertiary,
                       onTap: () {
                         _search.clear();
                         controller.setQuery('');
                       },
-                    ),
-                ],
-              ),
+                    )
+                  : null,
+              onChanged: controller.setQuery,
             ),
           ),
           Padding(
