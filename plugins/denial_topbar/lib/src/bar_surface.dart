@@ -636,56 +636,43 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     return ShellSurfacePlacement.edgeBounds(bounds, side, thickness);
   }
 
-  bool _windowOverlapsBar(
-    DenialWindow window,
-    Rect barRect, {
-    required bool onlyMaximized,
-  }) {
-    if (window.maximized || window.fullscreen) return true;
-    if (onlyMaximized) return false;
-    final geom = window.geometry;
-    if (geom == null) return false;
-    return geom.overlaps(barRect);
-  }
+  static BarAutoHideRect _toAutoHideRect(Rect r) => BarAutoHideRect(
+    left: r.left,
+    top: r.top,
+    right: r.right,
+    bottom: r.bottom,
+  );
+
+  static BarAutoHideWindow _toAutoHideWindow(DenialWindow w) =>
+      BarAutoHideWindow(
+        id: w.objectId,
+        isUserApp: w.isUserApp,
+        minimized: w.minimized,
+        maximized: w.maximized,
+        fullscreen: w.fullscreen,
+        monitorId: w.monitorId,
+        workspaceId: w.workspaceId,
+        geometry: w.geometry == null ? null : _toAutoHideRect(w.geometry!),
+      );
 
   bool _autoHideActiveFor(BarSettings settings) {
-    switch (settings.barAutoHideMode) {
-      case BarAutoHideMode.never:
-        return false;
-      case BarAutoHideMode.always:
-        return true;
-      case BarAutoHideMode.dodgeActive:
-      case BarAutoHideMode.dodgeMaximized:
-      case BarAutoHideMode.dodgeAll:
-        final shell = ref.read(shellControllerProvider);
-        final activeSpace = ref.read(_services.workspace(widget.monitorId)).active;
-        final barRect = _barStripRect(settings);
-        if (settings.barAutoHideMode == BarAutoHideMode.dodgeActive) {
-          final fg = _activeBarApp(watch: false)?.window;
-          if (fg == null ||
-              fg.minimized ||
-              !fg.isUserApp ||
-              fg.monitorId != widget.monitorId ||
-              fg.workspaceId != activeSpace) {
-            return false;
-          }
-          return _windowOverlapsBar(fg, barRect, onlyMaximized: false);
-        }
-        final onlyMax =
-            settings.barAutoHideMode == BarAutoHideMode.dodgeMaximized;
-        for (final w in shell.openAppWindows) {
-          if (w.minimized ||
-              !w.isUserApp ||
-              w.monitorId != widget.monitorId ||
-              w.workspaceId != activeSpace) {
-            continue;
-          }
-          if (_windowOverlapsBar(w, barRect, onlyMaximized: onlyMax)) {
-            return true;
-          }
-        }
-        return false;
-    }
+    final mode = settings.barAutoHideMode;
+    if (mode == BarAutoHideMode.never) return false;
+    if (mode == BarAutoHideMode.always) return true;
+    final shell = ref.read(shellControllerProvider);
+    final activeSpace = ref.read(_services.workspace(widget.monitorId)).active;
+    final barRect = _toAutoHideRect(_barStripRect(settings));
+    final activeWindowId = mode == BarAutoHideMode.dodgeActive
+        ? _activeBarApp(watch: false)?.id
+        : null;
+    return evaluateBarAutoHide(
+      mode: mode,
+      windows: shell.openAppWindows.map(_toAutoHideWindow),
+      activeWindowId: activeWindowId,
+      monitorId: widget.monitorId,
+      activeWorkspace: activeSpace,
+      barRect: barRect,
+    );
   }
 
   bool get _autoHide =>
@@ -1006,13 +993,58 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     }
     if (settings.barAutoHideMode != BarAutoHideMode.never &&
         settings.barAutoHideMode != BarAutoHideMode.always) {
-      ref.watch(
-        shellControllerProvider.select(
-          (s) => (s.foregroundWindow, s.openAppWindows),
-        ),
+      final activeSpace = ref.watch(
+        _services.workspace(widget.monitorId).select((s) => s.active),
       );
-      ref.watch(_services.windows(widget.monitorId));
-      ref.watch(_services.desktopVisible);
+      final barRect = _toAutoHideRect(_barStripRect(settings));
+      if (settings.barAutoHideMode == BarAutoHideMode.dodgeActive) {
+        final desktopVisible = ref.watch(_services.desktopVisible);
+        final activeWinId = ref.watch(
+          _services.windows(widget.monitorId).select((windows) {
+            return resolveActiveBarWindow(
+              monitorWindows: <ActiveWindowCandidate>[
+                for (final w in windows)
+                  ActiveWindowCandidate(
+                    id: w.id,
+                    appId: w.appId,
+                    title: w.title,
+                    active: w.active,
+                    minimized: w.minimized,
+                  ),
+              ],
+              desktopVisible: desktopVisible,
+            )?.id;
+          }),
+        );
+        ref.watch(
+          shellControllerProvider.select((s) {
+            if (activeWinId == null) return false;
+            final fg = s.windowByObjectId(activeWinId);
+            if (fg == null) return false;
+            return evaluateBarAutoHide(
+              mode: BarAutoHideMode.dodgeActive,
+              windows: <BarAutoHideWindow>[_toAutoHideWindow(fg)],
+              activeWindowId: activeWinId,
+              monitorId: widget.monitorId,
+              activeWorkspace: activeSpace,
+              barRect: barRect,
+            );
+          }),
+        );
+      } else {
+        ref.watch(
+          shellControllerProvider.select(
+            (s) => evaluateBarAutoHide(
+              mode: settings.barAutoHideMode,
+              windows: s.openAppWindows.map(_toAutoHideWindow),
+              activeWindowId: null,
+              monitorId: widget.monitorId,
+              activeWorkspace: activeSpace,
+              barRect: barRect,
+            ),
+          ),
+        );
+      }
     }
     final thickness =
         settings.barHeight ?? widget.environment.settings.layout.systemBarThickness;
@@ -2178,29 +2210,49 @@ _ActiveBarApp? _resolveActiveBarApp(
   final desktopVisible = watch
       ? ref.watch(services.desktopVisible)
       : ref.read(services.desktopVisible);
-  final windows = watch
-      ? ref.watch(services.windows(monitorId))
-      : ref.read(services.windows(monitorId));
-  final picked = resolveActiveBarWindow(
-    monitorWindows: <ActiveWindowCandidate>[
-      for (final w in windows)
-        ActiveWindowCandidate(
-          id: w.id,
-          appId: w.appId,
-          title: w.title,
-          active: w.active,
-          minimized: w.minimized,
-        ),
-    ],
-    desktopVisible: desktopVisible,
-  );
+  final picked = watch
+      ? ref.watch(
+          services.windows(monitorId).select(
+            (windows) => resolveActiveBarWindow(
+              monitorWindows: <ActiveWindowCandidate>[
+                for (final w in windows)
+                  ActiveWindowCandidate(
+                    id: w.id,
+                    appId: w.appId,
+                    title: w.title,
+                    active: w.active,
+                    minimized: w.minimized,
+                  ),
+              ],
+              desktopVisible: desktopVisible,
+            ),
+          ),
+        )
+      : resolveActiveBarWindow(
+          monitorWindows: <ActiveWindowCandidate>[
+            for (final w in ref.read(services.windows(monitorId)))
+              ActiveWindowCandidate(
+                id: w.id,
+                appId: w.appId,
+                title: w.title,
+                active: w.active,
+                minimized: w.minimized,
+              ),
+          ],
+          desktopVisible: desktopVisible,
+        );
   if (picked == null) return null;
-  final shell = watch
-      ? ref.watch(shellControllerProvider)
-      : ref.read(shellControllerProvider);
-  final raw = shell.windowByObjectId(picked.id);
+  final canOpen = watch
+      ? ref.watch(
+          shellControllerProvider.select((s) {
+            final raw = s.windowByObjectId(picked.id);
+            return raw != null && raw.isUserApp && !raw.minimized;
+          }),
+        )
+      : true;
+  final raw = ref.read(shellControllerProvider).windowByObjectId(picked.id);
   final DenialWindow? window =
-      raw != null && raw.isUserApp && !raw.minimized ? raw : null;
+      canOpen && raw != null && raw.isUserApp && !raw.minimized ? raw : null;
   return (
     id: picked.id,
     appId: picked.appId,
@@ -2255,7 +2307,12 @@ class _AppMenuPart extends ConsumerWidget {
       final window = active.window;
       final VoidCallback? onTap = window == null
           ? null
-          : () => _openMenu(context, ref, window, appName, services, horizontal);
+          : () {
+              final latest =
+                  ref.read(shellControllerProvider).windowByObjectId(active.id) ??
+                  window;
+              _openMenu(context, ref, latest, appName, services, horizontal);
+            };
       final Widget? icon = !horizontal
           ? services.buildApplicationIcon(context, active.appId)
           : null;
@@ -2416,6 +2473,9 @@ class _WindowTitlePart extends ConsumerWidget {
 
     void openWindowMenu() {
       if (window == null) return;
+      final latest =
+          ref.read(shellControllerProvider).windowByObjectId(active.id) ??
+          window;
       showBarMenu(
         ref: ref,
         panelId: 'windowTitle',
@@ -2425,7 +2485,7 @@ class _WindowTitlePart extends ConsumerWidget {
         entries: (context) => appMenuEntries(
           context,
           ref,
-          window: window,
+          window: latest,
           appName: appName,
           services: services,
         ),
@@ -2437,7 +2497,12 @@ class _WindowTitlePart extends ConsumerWidget {
       'minimize' => () => services.minimizeWindow(active.id),
       'close' => window == null
           ? null
-          : () => ref.read(shellControllerProvider.notifier).closeWindow(window),
+          : () {
+              final latest =
+                  ref.read(shellControllerProvider).windowByObjectId(active.id) ??
+                  window;
+              ref.read(shellControllerProvider.notifier).closeWindow(latest);
+            },
       _ => null,
     };
 
