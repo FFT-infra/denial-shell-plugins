@@ -70,6 +70,7 @@ class ShellPreset {
     'shape': 'floating',
     'align': 'packed',
     'visibility': 'always',
+    'showMinimizedWindows': true,
   };
 
   /// The bar as it has always been: a strip with no plate, the island in
@@ -222,6 +223,7 @@ class ShellPreset {
       'shape': 'bar',
       'align': 'start',
       'visibility': 'always',
+      'showMinimizedWindows': false,
     },
   );
 
@@ -245,6 +247,7 @@ class ShellPreset {
       'shape': 'floating',
       'align': 'packed',
       'visibility': 'always',
+      'showMinimizedWindows': true,
     },
   );
 
@@ -307,6 +310,7 @@ class ShellPreset {
       'shape': 'floating',
       'align': 'packed',
       'visibility': 'always',
+      'showMinimizedWindows': false,
     },
   );
 
@@ -424,6 +428,7 @@ class ShellPreset {
       'shape': 'bar',
       'align': 'start',
       'visibility': 'always',
+      'showMinimizedWindows': false,
     },
   );
 
@@ -447,6 +452,7 @@ class ShellPreset {
       'shape': 'floating',
       'align': 'packed',
       'visibility': 'always',
+      'showMinimizedWindows': false,
     },
   );
 
@@ -464,6 +470,7 @@ class ShellPreset {
       'shape': 'bar',
       'align': 'center',
       'visibility': 'always',
+      'showMinimizedWindows': false,
     },
   );
 
@@ -488,6 +495,7 @@ class ShellPreset {
       'shape': 'floating',
       'align': 'packed',
       'visibility': 'always',
+      'showMinimizedWindows': false,
     },
   );
 
@@ -516,6 +524,7 @@ class ShellPreset {
       'shape': 'floating',
       'align': 'packed',
       'visibility': 'always',
+      'showMinimizedWindows': true,
     },
   );
 
@@ -548,6 +557,7 @@ class ShellPreset {
       'shape': 'floating',
       'align': 'packed',
       'visibility': 'always',
+      'showMinimizedWindows': false,
     },
   );
 
@@ -569,6 +579,7 @@ class ShellPreset {
       'shape': 'floating',
       'align': 'packed',
       'visibility': 'always',
+      'showMinimizedWindows': true,
     },
   );
 

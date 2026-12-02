@@ -71,6 +71,7 @@ import 'dock_layout.dart';
 import 'dock_look.dart';
 import 'dock_look_style.dart';
 import 'dock_menu.dart';
+import 'dock_mime_drop.dart';
 import 'dock_stack_style.dart' show DockCalloutPath, DockStackPalette;
 import 'dock_metrics.dart';
 import 'dock_touch_math.dart';
@@ -1101,6 +1102,13 @@ class _DockContainerState extends ConsumerState<DockContainer>
         delta,
       );
     });
+  }
+
+  Future<void> _openDroppedFile(String appId, String path) async {
+    final launched = await DockMimeDrop.openDroppedPath(appId, path);
+    if (!launched) {
+      await DockExtras.openPathWithApp(path, appId);
+    }
   }
 
   Future<void> _adjustVolume(int direction) async {
@@ -3722,6 +3730,10 @@ class _DockContainerState extends ConsumerState<DockContainer>
                 canEarlier ? () => _moveMinimizedWindow(win.id, -1) : null,
             onMoveLater:
                 canLater ? () => _moveMinimizedWindow(win.id, 1) : null,
+            locked: settings.lockItems,
+            onReorderStep: settings.lockItems
+                ? null
+                : (delta) => _moveMinimizedWindow(win.id, delta),
           )),
         );
       case _SlotKind.overflow:
@@ -3791,13 +3803,12 @@ class _DockContainerState extends ConsumerState<DockContainer>
           mainExtent: extent,
           crossExtent: taskCross,
           child: DragTarget<String>(
-            onWillAcceptWithDetails: (details) =>
-                details.data.trim().isNotEmpty,
+            onWillAcceptWithDetails: (details) => DockMimeDrop.canAcceptDropSync(
+              entry.launchId ?? entry.appId,
+              details.data,
+            ),
             onAcceptWithDetails: (details) => unawaited(
-              DockExtras.openPathWithApp(
-                details.data,
-                entry.launchId ?? entry.appId,
-              ),
+              _openDroppedFile(entry.launchId ?? entry.appId, details.data),
             ),
             builder: (context, candidates, _) {
               final dropHover = candidates.isNotEmpty;
@@ -3881,6 +3892,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
               previewShowCloseButton: settings.previewShowCloseButton,
               shiftClickAction: settings.shiftClickAction,
               ctrlClickAction: settings.ctrlClickAction,
+              altClickAction: settings.altClickAction,
               hotkeyAction: settings.hotkeyAction,
               distinctFocusedIndicator: settings.distinctFocusedIndicator,
               previewHoverDelayMs: settings.previewHoverDelayMs,

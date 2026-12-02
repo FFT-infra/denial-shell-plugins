@@ -137,4 +137,39 @@ void main() {
     DockFilePicker.displayLabel('/') == '/',
     'root path stays /',
   );
+
+  // 7. Sync MIME inference & drop acceptance rules.
+  _expect(
+    DockMimeDrop.guessMimeTypeSync('/tmp/photo.png') == 'image/png' &&
+        DockMimeDrop.guessMimeTypeSync('/tmp/doc.unknownext') == null,
+    'guessMimeTypeSync maps known extensions and leaves unknowns null',
+  );
+  _expect(
+    DockMimeDrop.acceptsDroppedMime(
+          entry,
+          'application/json',
+          subclasses: subclasses,
+        ) &&
+        DockMimeDrop.acceptsDroppedMime(
+          entry,
+          'text/markdown',
+          subclasses: subclasses,
+        ) &&
+        !DockMimeDrop.acceptsDroppedMime(
+          entry,
+          'image/png',
+          subclasses: subclasses,
+        ) &&
+        DockMimeDrop.acceptsDroppedMime(
+          const DesktopDropEntry(exec: 'term %F', mimeTypes: <String>[]),
+          'application/pdf',
+          subclasses: subclasses,
+        ) &&
+        DockMimeDrop.acceptsDroppedMime(
+          entry,
+          null,
+          subclasses: subclasses,
+        ),
+    'acceptsDroppedMime checks MIME/inheritance while allowing generic tools and unknown extensions',
+  );
 }

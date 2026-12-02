@@ -233,6 +233,57 @@ void main() {
     DockClick.stable([3, 1, 2], (id) => id).join() == '123',
     'the stable order is by id',
   );
+
+  // Modifier clicks support cycle, raise, and Alt+Click cleanly.
+  _expect(
+    DockClick.resolveModifier(
+          shift: true,
+          ctrl: false,
+          shiftAction: DockModifierClickAction.cycle,
+          ctrlAction: DockModifierClickAction.none,
+          hasWindows: true,
+        ) ==
+        DockModifierResult.cycle,
+    'shift+click resolves cycle when windows exist',
+  );
+  _expect(
+    DockClick.resolveModifier(
+          shift: false,
+          ctrl: false,
+          alt: true,
+          shiftAction: DockModifierClickAction.newWindow,
+          ctrlAction: DockModifierClickAction.none,
+          altAction: DockModifierClickAction.raise,
+          hasWindows: true,
+        ) ==
+        DockModifierResult.raise,
+    'alt+click resolves raise when windows exist',
+  );
+  _expect(
+    DockClick.resolveModifier(
+          shift: false,
+          ctrl: false,
+          alt: true,
+          shiftAction: DockModifierClickAction.newWindow,
+          ctrlAction: DockModifierClickAction.none,
+          altAction: DockModifierClickAction.cycle,
+          hasWindows: false,
+        ) ==
+        DockModifierResult.nothing,
+    'modifier window action returns nothing when no windows exist',
+  );
+  _expect(
+    DockSettings.fromJson({
+          'shiftClickAction': 'cycle',
+          'altClickAction': 'raise',
+        }).altClickAction ==
+        DockModifierClickAction.raise &&
+        DockSettings.fromJson({
+              'shiftClickAction': 'cycle',
+            }).shiftClickAction ==
+            DockModifierClickAction.cycle,
+    'DockSettings round-trips cycle and altClickAction',
+  );
 }
 
 void _expect(bool condition, String message) {
