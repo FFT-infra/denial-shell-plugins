@@ -557,7 +557,11 @@ class _CapsuleState extends State<_Capsule> {
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
+    final floating = _CcGlassScope.of(context).floating;
+    final radius = style.pill(_C.row);
     final action = widget.onOpen ?? widget.onToggle;
+    final hasSeparateDiscToggle =
+        widget.onOpen != null && widget.onToggle != null;
     final detail = Text(
       widget.detail,
       key: widget.ticking ? null : ValueKey<String>(widget.detail),
@@ -568,90 +572,92 @@ class _CapsuleState extends State<_Capsule> {
         color: theme.colors.textSecondary,
       ),
     );
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
+    final Widget disc = MacDisc(
+      icon: widget.icon,
+      on: widget.on,
+      size: 42,
+      colour: widget.colour,
+      onGlassCard: true,
+    );
+    final Widget leadingDisc = Opacity(
+      opacity: widget.onToggle == null ? 0.45 : 1,
+      child: hasSeparateDiscToggle
+          ? Pressable(
+              onTap: widget.onToggle,
+              focusable: false,
+              scale: Pressable.small,
+              wash: true,
+              darken: widget.on,
+              shape: style.disc(42),
+              onHighlight: (_, pressed) {
+                if (pressed != _togglePressed && mounted) {
+                  setState(() => _togglePressed = pressed);
+                }
+              },
+              child: disc,
+            )
+          : disc,
+    );
+    return Pressable(
+      onTap: action,
+      scale: floating ? 1.0 : Pressable.large,
+      wash: false,
+      shape: BorderRadius.circular(radius),
+      onHighlight: (hovered, pressed) {
+        if ((hovered != _hovered || pressed != _bodyPressed) && mounted) {
+          setState(() {
+            _hovered = hovered;
+            _bodyPressed = pressed;
+          });
+        }
+      },
       child: _Tile(
-        radius: style.pill(_C.row),
+        radius: radius,
         hovered: _hovered && action != null,
         pressed: _togglePressed || _bodyPressed,
         child: Row(
           children: <Widget>[
             const SizedBox(width: 11),
-            Opacity(
-              opacity: widget.onToggle == null ? 0.45 : 1,
-              child: Pressable(
-                onTap: widget.onToggle,
-                scale: Pressable.small,
-                wash: true,
-                darken: widget.on,
-                shape: style.disc(42),
-                onHighlight: (_, pressed) {
-                  if (pressed != _togglePressed && mounted) {
-                    setState(() => _togglePressed = pressed);
-                  }
-                },
-                child: MacDisc(
-                  icon: widget.icon,
-                  on: widget.on,
-                  size: 42,
-                  colour: widget.colour,
-                  onGlassCard: true,
-                ),
-              ),
-            ),
+            leadingDisc,
             Expanded(
-              child: Pressable(
-                onTap: action,
-                scale: _CcGlassScope.of(context).floating ? 1.0 : Pressable.large,
-                shape: BorderRadius.horizontal(
-                  left: Radius.circular(style.corner(10)),
-                  right: Radius.circular(style.pill(_C.row)),
-                ),
-                onHighlight: (_, pressed) {
-                  if (pressed != _bodyPressed && mounted) {
-                    setState(() => _bodyPressed = pressed);
-                  }
-                },
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(9, 0, 12, 0),
-                  child: SizedBox(
-                    height: _C.row,
-                    child: Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                widget.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: BarType.title.copyWith(
-                                  color: theme.colors.textPrimary,
-                                ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(9, 0, 12, 0),
+                child: SizedBox(
+                  height: _C.row,
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              widget.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: BarType.title.copyWith(
+                                color: theme.colors.textPrimary,
                               ),
-                              if (widget.detail.isNotEmpty)
-                                AnimatedSwitcher(
-                                  duration: KitMotion.duration(
-                                    context,
-                                    KitMotion.swap,
-                                  ),
-                                  switchInCurve: KitMotion.outCubic,
-                                  switchOutCurve: KitMotion.inCubic,
-                                  layoutBuilder: (current, previous) => Stack(
-                                    alignment: Alignment.centerLeft,
-                                    children: <Widget>[...previous, ?current],
-                                  ),
-                                  child: detail,
+                            ),
+                            if (widget.detail.isNotEmpty)
+                              AnimatedSwitcher(
+                                duration: KitMotion.duration(
+                                  context,
+                                  KitMotion.swap,
                                 ),
-                            ],
-                          ),
+                                switchInCurve: KitMotion.outCubic,
+                                switchOutCurve: KitMotion.inCubic,
+                                layoutBuilder: (current, previous) => Stack(
+                                  alignment: Alignment.centerLeft,
+                                  children: <Widget>[...previous, ?current],
+                                ),
+                                child: detail,
+                              ),
+                          ],
                         ),
-                        if (widget.onOpen != null) _OpenHint(hovered: _hovered),
-                      ],
-                    ),
+                      ),
+                      if (widget.onOpen != null) _OpenHint(hovered: _hovered),
+                    ],
                   ),
                 ),
               ),
@@ -1275,6 +1281,7 @@ class _SliderTileState extends State<_SliderTile> {
             children: <Widget>[
               Pressable(
                 onTap: widget.onOpen,
+                focusable: false,
                 scale: scope.floating ? 1.0 : Pressable.large,
                 wash: !macFloating,
                 onHighlight: (_, pressed) {

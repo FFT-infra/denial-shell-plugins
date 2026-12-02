@@ -298,6 +298,7 @@ class _WifiPopoverState extends ConsumerState<WifiPopover> {
               duration: KitMotion.duration(context, KitMotion.reveal),
               curve: KitMotion.outCubic,
               alignment: Alignment.topCenter,
+              clipBehavior: Clip.none,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
@@ -1177,9 +1178,11 @@ class _DisplayPopoverState extends ConsumerState<DisplayPopover> {
                 ),
                 title: context.tr('Dark Mode'),
                 detail: context.tr(dark ? 'On' : 'Off'),
-                trailing: MacSwitch(
-                  value: dark,
-                  onChanged: (next) => setKitSystemDarkMode(ref, next),
+                trailing: ExcludeFocus(
+                  child: MacSwitch(
+                    value: dark,
+                    onChanged: (next) => setKitSystemDarkMode(ref, next),
+                  ),
                 ),
                 onTap: () => setKitSystemDarkMode(ref, !dark),
               );
@@ -1195,9 +1198,11 @@ class _DisplayPopoverState extends ConsumerState<DisplayPopover> {
               ),
               title: context.tr('Night Light'),
               detail: context.tr(night ? 'On' : 'Off'),
-              trailing: MacSwitch(
-                value: night,
-                onChanged: (_) => NightLight.toggle(),
+              trailing: ExcludeFocus(
+                child: MacSwitch(
+                  value: night,
+                  onChanged: (_) => NightLight.toggle(),
+                ),
               ),
               onTap: NightLight.toggle,
             ),
