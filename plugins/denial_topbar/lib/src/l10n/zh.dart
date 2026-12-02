@@ -1388,4 +1388,7 @@ const Map<String, String> zh = <String, String>{
   'Hide When Idle': '静音时自动隐藏',
   'Capture All System Audio': '捕获全部系统音频',
   'Use Accent Color': '使用系统强调色',
+  // Multi-surface Liquid Glass preview labels
+  'Popovers & Control Centre': '弹层与控制中心',
+  'Context Menus': '右键菜单',
 };

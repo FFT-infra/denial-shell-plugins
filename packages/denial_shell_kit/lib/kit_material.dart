@@ -1924,11 +1924,15 @@ abstract final class KitBlurMath {
     double scale = 1,
     KitSurfaceMode? mode,
     KitTier tier = KitTier.popover,
+    bool highContrast = false,
   }) {
     final requested =
         mode ??
         (material.sigma != null ? KitSurfaceMode.glass : KitSurfaceMode.system);
-    if (!enabled || requested == KitSurfaceMode.solid || scale <= 0) {
+    if (!enabled ||
+        highContrast ||
+        requested == KitSurfaceMode.solid ||
+        scale <= 0) {
       return KitBlurPlan.none;
     }
     switch (requested) {

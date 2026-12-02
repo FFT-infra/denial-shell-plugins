@@ -1224,8 +1224,8 @@ class _SystemIconChoiceChip extends StatelessWidget {
   }
 }
 
-/// Interactive Liquid Glass preview card showing live refraction & frost
-/// progression across the continuous `Clear <-> Tinted` slider.
+/// Interactive multi-surface Liquid Glass preview card showing live refraction
+/// & frost differences across Dock, Menu, and Popover surfaces simultaneously.
 class _LiquidGlassPreviewCard extends StatelessWidget {
   const _LiquidGlassPreviewCard({
     required this.frost,
@@ -1239,18 +1239,30 @@ class _LiquidGlassPreviewCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final dark = theme.brightness == Brightness.dark;
-    final material = kitMaterialOf(context, KitTier.popover);
+    final dockMat = kitMaterialOf(context, KitTier.dock);
+    final menuMat = kitMaterialOf(context, KitTier.menu);
+    final popoverMat = kitMaterialOf(context, KitTier.popover);
     final ink = dark ? const Color(0xffffffff) : const Color(0xff141820);
     final softInk = ink.withValues(alpha: 0.65);
 
-    Widget pill({required double width, required Widget child}) => SizedBox(
-      width: width,
-      height: 36,
-      child: KitGlass(
-        material: material,
-        tier: KitTier.popover,
-        radius: 18,
-        child: Center(child: child),
+    Widget caption(String text) => Text(
+      text,
+      style: KitSettingsType.caption(context).copyWith(
+        fontSize: 10,
+        fontWeight: FontWeight.w600,
+        color: const Color(0xffffffff),
+        shadows: const <Shadow>[
+          Shadow(color: Color(0x88000000), blurRadius: 4),
+        ],
+      ),
+    );
+
+    Widget appDot(Color c) => Container(
+      width: 14,
+      height: 14,
+      decoration: BoxDecoration(
+        color: c,
+        borderRadius: BorderRadius.circular(4),
       ),
     );
 
@@ -1259,7 +1271,7 @@ class _LiquidGlassPreviewCard extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(14),
         child: SizedBox(
-          height: 112,
+          height: 126,
           child: Stack(
             fit: StackFit.expand,
             children: <Widget>[
@@ -1297,67 +1309,155 @@ class _LiquidGlassPreviewCard extends StatelessWidget {
                 ),
               ),
               Positioned(
-                left: 14,
-                right: 14,
-                top: 14,
+                left: 12,
+                right: 12,
+                top: 12,
+                bottom: 24,
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    pill(
-                      width: 68,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    // 1. Popover surface (Control Centre / Wi-Fi pill)
+                    Expanded(
+                      flex: 5,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          Icon(BarIcons.wifi, size: 15, color: ink),
-                          Icon(BarIcons.bluetooth, size: 15, color: ink),
+                          caption(context.tr('Popovers & Control Centre')),
+                          const SizedBox(height: 5),
+                          Expanded(
+                            child: KitGlass(
+                              material: popoverMat,
+                              tier: KitTier.popover,
+                              radius: 14,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                                child: Row(
+                                  children: <Widget>[
+                                    Icon(BarIcons.wifi, size: 14, color: ink),
+                                    const SizedBox(width: 6),
+                                    Icon(
+                                      BarIcons.bluetooth,
+                                      size: 14,
+                                      color: ink,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        context.tr('Search'),
+                                        overflow: TextOverflow.ellipsis,
+                                        style: KitSettingsType.note(
+                                          context,
+                                        ).copyWith(color: softInk),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ),
                     const SizedBox(width: 8),
-                    pill(
-                      width: 36,
-                      child: Icon(BarIcons.sunMax, size: 15, color: ink),
-                    ),
-                    const SizedBox(width: 8),
+                    // 2. Context Menu surface (calmer, higher legibility frost)
                     Expanded(
-                      child: SizedBox(
-                        height: 36,
-                        child: KitGlass(
-                          material: material,
-                          tier: KitTier.popover,
-                          radius: 18,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            child: Row(
-                              children: <Widget>[
-                                Icon(
-                                  Icons.search,
-                                  size: 14,
-                                  color: softInk,
+                      flex: 4,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          caption(context.tr('Context Menus')),
+                          const SizedBox(height: 5),
+                          Expanded(
+                            child: KitGlass(
+                              material: menuMat,
+                              tier: KitTier.menu,
+                              radius: 12,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 6,
                                 ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  context.tr('Search'),
-                                  style: KitSettingsType.note(
-                                    context,
-                                  ).copyWith(color: softInk),
+                                child: Column(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceEvenly,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    Container(
+                                      height: 6,
+                                      width: 48,
+                                      decoration: BoxDecoration(
+                                        color: ink.withValues(alpha: 0.72),
+                                        borderRadius: BorderRadius.circular(3),
+                                      ),
+                                    ),
+                                    Container(
+                                      height: 6,
+                                      width: 34,
+                                      decoration: BoxDecoration(
+                                        color: ink.withValues(alpha: 0.42),
+                                        borderRadius: BorderRadius.circular(3),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ],
+                              ),
                             ),
                           ),
-                        ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    // 3. Dock surface (sculpted liquid capsule)
+                    Expanded(
+                      flex: 4,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          caption(context.tr('Dock')),
+                          const SizedBox(height: 5),
+                          Expanded(
+                            child: Center(
+                              child: SizedBox(
+                                height: 30,
+                                child: KitGlass(
+                                  material: dockMat,
+                                  tier: KitTier.dock,
+                                  radius: 15,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: <Widget>[
+                                        appDot(const Color(0xff007aff)),
+                                        const SizedBox(width: 5),
+                                        appDot(const Color(0xff30d158)),
+                                        const SizedBox(width: 5),
+                                        appDot(const Color(0xffff9f0a)),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
               ),
               Positioned(
-                left: 14,
-                right: 14,
-                bottom: 10,
+                left: 12,
+                right: 12,
+                bottom: 6,
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: <Widget>[
-                    Text(
+                    caption(
                       useSystemGlass
                           ? context.tr('Follow system')
                           : frost <= 0.25
@@ -1365,13 +1465,9 @@ class _LiquidGlassPreviewCard extends StatelessWidget {
                           : frost >= 0.75
                           ? context.tr('Tinted')
                           : context.tr('Balanced'),
-                      style: KitSettingsType.note(context).copyWith(
-                        color: const Color(0xffffffff),
-                        shadows: const <Shadow>[
-                          Shadow(color: Color(0x66000000), blurRadius: 4),
-                        ],
-                      ),
                     ),
+                    if (kitGlassSurfaces.hasAnyOverrides)
+                      caption(context.tr('Custom')),
                   ],
                 ),
               ),
