@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:denial_flutter_sdk/input.dart';
@@ -9,14 +10,17 @@ import 'package:denial_flutter_sdk/settings.dart';
 import 'package:denial_flutter_sdk/shell.dart' show ShellOverlayHost;
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/surfaces.dart';
-import 'package:denial_flutter_sdk/system_services.dart' show WifiNetwork;
+import 'package:denial_flutter_sdk/system_services.dart'
+    show PowerProfile, WifiNetwork;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_flutter_sdk/wallpaper.dart';
 import 'package:denial_shell_kit/detached_run.dart';
 import 'package:denial_shell_kit/kit_action_registry.dart';
 import 'package:denial_shell_kit/kit_custom_modules.dart';
 import 'package:denial_shell_kit/kit_dock_link.dart';
+import 'package:denial_shell_kit/kit_event_hooks.dart';
 import 'package:denial_shell_kit/kit_host.dart';
+import 'package:denial_shell_kit/kit_ipc.dart';
 import 'package:denial_shell_kit/kit_look_motion.dart';
 import 'package:denial_shell_kit/kit_material.dart' show KitTier;
 import 'package:denial_shell_kit/kit_module_runtime.dart';
@@ -34,11 +38,13 @@ import 'package:denial_shell_kit/kit_style.dart'
         kitDesktopEditMode,
         kitDesktopEditSelected,
         kitDockEnabled,
+        kitEventHooks,
         kitGlassBatterySaver,
         kitGlassFollowSystem,
         kitGlassFrost,
         kitGlassSurfaces,
         kitLowBatteryActive,
+        kitPreset,
         kitSetLowBatteryActive,
         kitShellScale,
         kitStyle,
@@ -160,14 +166,14 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     registerTopbarModAtoms(_services);
     syncKitDeclarativeModules();
     registerKitModShellActionHandler(_handleModShellAction);
-    kitActions.registerHandler('custom.command', (arg, {monitorId}) async {
-      final cmd = arg?.trim() ?? '';
-      if (cmd.isEmpty) return false;
-      final res = await runDetached('sh', <String>['-c', cmd]);
-      return res.exitCode == 0;
-    });
+    _registerShellActionHandlers();
     kitModTelemetry.addSubscriberListener(_syncModTelemetry);
     _syncModTelemetry();
+    if (widget.environment.isMainOutput) {
+      kitEventHooks.addListener(_syncEventHooks);
+      _syncEventHooks();
+      unawaited(KitIpcServer.instance.start(_handleIpcCommand));
+    }
     // Another plugin asks for the about box by name; it opens on the output
     // the request names, or on every bar's when it names none.
     _requests = KitRequests.stream.listen((request) {
@@ -255,7 +261,251 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
   Timer? _revealTimer;
   Timer? _modTelemetryTimer;
   ProviderSubscription<SystemTelemetryState>? _modTelemetrySub;
+  final KitEventHookEngine _eventHookEngine = KitEventHookEngine();
+  bool _eventHookEvalQueued = false;
+  final List<ProviderSubscription<Object?>> _eventHookSubs =
+      <ProviderSubscription<Object?>>[];
+  double _actionPreMuteVol = 0.5;
   int? _lastForegroundWindowId;
+
+  void _registerShellActionHandlers() {
+    kitActions.registerHandler('custom.command', (arg, {monitorId}) async {
+      final cmd = arg?.trim() ?? '';
+      if (cmd.isEmpty) return false;
+      final res = await runDetached('sh', <String>['-c', cmd]);
+      return res.exitCode == 0;
+    });
+    Future<bool> setPower(String profile) async {
+      if (!mounted) return false;
+      final power = ref.read(desktopPowerModesProvider);
+      if (!power.systemAvailable) return false;
+      final target = switch (profile.trim().toLowerCase()) {
+        'performance' || 'high' => PowerProfile.performance,
+        'power-saver' || 'powersave' || 'low' || 'saver' =>
+          PowerProfile.powerSave,
+        'balanced' => PowerProfile.balanced,
+        _ => PowerProfile.next(power.systemProfile),
+      };
+      await ref
+          .read(desktopPowerModesProvider.notifier)
+          .selectSystemProfile(target);
+      return true;
+    }
+
+    kitActions.registerHandler(
+      'system.power_profile',
+      (arg, {monitorId}) => setPower(arg ?? 'next'),
+    );
+    kitActions.registerHandler(
+      'system.power_performance',
+      (_, {monitorId}) => setPower('performance'),
+    );
+    kitActions.registerHandler(
+      'system.power_balanced',
+      (_, {monitorId}) => setPower('balanced'),
+    );
+    kitActions.registerHandler(
+      'system.power_saver',
+      (_, {monitorId}) => setPower('power-saver'),
+    );
+    kitActions.registerHandler('system.dark_mode', (arg, {monitorId}) {
+      if (!mounted) return false;
+      final cur = kitSystemIsDark(ref.read(shellSettingsProvider));
+      final next = switch (arg?.trim().toLowerCase()) {
+        'on' || 'dark' || 'true' => true,
+        'off' || 'light' || 'false' => false,
+        _ => !cur,
+      };
+      setKitSystemDarkMode(ref, next);
+      return true;
+    });
+    kitActions.registerHandler('system.night_light', (_, {monitorId}) async {
+      if (!mounted) return false;
+      await NightLight.toggle();
+      return true;
+    });
+    kitActions.registerHandler('system.lock', (_, {monitorId}) async {
+      if (!mounted) return false;
+      await ref
+          .read(sessionPowerProvider.notifier)
+          .request(SessionPowerAction.lock);
+      return true;
+    });
+    kitActions.registerHandler('system.volume_up', (_, {monitorId}) {
+      if (!mounted || !ref.read(_services.volumeAvailable)) return false;
+      final s = ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+      final next = (ref.read(_services.volume) + s.statusScrollVolumeStep)
+          .clamp(0.0, 1.0)
+          .toDouble();
+      _services.beginVolumeInteraction();
+      _services.setVolume(next);
+      _services.commitVolume(next);
+      return true;
+    });
+    kitActions.registerHandler('system.volume_down', (_, {monitorId}) {
+      if (!mounted || !ref.read(_services.volumeAvailable)) return false;
+      final s = ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+      final next = (ref.read(_services.volume) - s.statusScrollVolumeStep)
+          .clamp(0.0, 1.0)
+          .toDouble();
+      _services.beginVolumeInteraction();
+      _services.setVolume(next);
+      _services.commitVolume(next);
+      return true;
+    });
+    kitActions.registerHandler('system.volume_mute', (_, {monitorId}) {
+      if (!mounted || !ref.read(_services.volumeAvailable)) return false;
+      final cur = ref.read(_services.volume);
+      _services.beginVolumeInteraction();
+      if (cur > 0.001) {
+        _actionPreMuteVol = cur;
+        _services.setVolume(0);
+        _services.commitVolume(0);
+      } else {
+        final next = _actionPreMuteVol > 0.05 ? _actionPreMuteVol : 0.5;
+        _services.setVolume(next);
+        _services.commitVolume(next);
+      }
+      return true;
+    });
+    kitActions.registerHandler('media.play_pause', (_, {monitorId}) {
+      if (!mounted) return false;
+      ref.read(_services.mediaCommands).playPause();
+      return true;
+    });
+    kitActions.registerHandler('media.next', (_, {monitorId}) {
+      if (!mounted) return false;
+      ref.read(_services.mediaCommands).next();
+      return true;
+    });
+    kitActions.registerHandler('media.prev', (_, {monitorId}) {
+      if (!mounted) return false;
+      ref.read(_services.mediaCommands).previous();
+      return true;
+    });
+  }
+
+  void _closeEventHookSubs() {
+    for (final sub in _eventHookSubs) {
+      sub.close();
+    }
+    _eventHookSubs.clear();
+    _eventHookEngine.reset();
+  }
+
+  void _syncEventHooks() {
+    if (!mounted ||
+        !widget.environment.isMainOutput ||
+        !kitEventHooks.hasEnabledRules) {
+      _closeEventHookSubs();
+      return;
+    }
+    if (_eventHookSubs.isNotEmpty) return;
+    void onChange(Object? _, Object? _) => _scheduleEventHookEval();
+    _eventHookSubs.addAll(<ProviderSubscription<Object?>>[
+      ref.listenManual(_services.battery, onChange),
+      ref.listenManual(
+        upowerProvider.select((s) => s.snapshot?.onBattery),
+        onChange,
+      ),
+      ref.listenManual(
+        shellSettingsProvider.select(kitSystemIsDark),
+        onChange,
+      ),
+      ref.listenManual(_services.connectedWifi, onChange),
+      ref.listenManual(
+        bluetoothProvider.select(
+          (b) => <String>[
+            for (final d in b.devices)
+              if (d.connected) d.name,
+          ].join('|'),
+        ),
+        onChange,
+      ),
+    ]);
+    // Seed baseline snapshot once so startup never fires spurious hooks.
+    _evaluateEventHooks();
+  }
+
+  void _scheduleEventHookEval() {
+    if (_eventHookEvalQueued || !mounted) return;
+    _eventHookEvalQueued = true;
+    scheduleMicrotask(() {
+      _eventHookEvalQueued = false;
+      _evaluateEventHooks();
+    });
+  }
+
+  void _evaluateEventHooks() {
+    if (!mounted || !kitEventHooks.hasEnabledRules) return;
+    final battery = ref.read(_services.battery);
+    final upowerOnBattery = ref.read(upowerProvider).snapshot?.onBattery;
+    final onAc = upowerOnBattery != null ? !upowerOnBattery : battery.charging;
+    final dark = kitSystemIsDark(ref.read(shellSettingsProvider));
+    final wifi = ref.read(_services.connectedWifi);
+    final bt = ref.read(bluetoothProvider);
+    final btConnected = <String>{
+      for (final d in bt.devices)
+        if (d.connected && d.name.trim().isNotEmpty) d.name.trim(),
+    };
+    final snapshot = KitEventSnapshot(
+      onAc: onAc,
+      batteryPercent: battery.capacity,
+      darkMode: dark,
+      wifiSsid: wifi?.ssid,
+      bluetoothConnected: btConnected,
+    );
+    final fired = _eventHookEngine.evaluate(snapshot, kitEventHooks.value);
+    for (final rule in fired) {
+      unawaited(
+        kitActions.invokeBinding(rule.binding, monitorId: widget.monitorId),
+      );
+    }
+  }
+
+  Future<String> _handleIpcCommand(KitIpcCommand cmd) async {
+    if (!mounted) return 'err: unmounted';
+    switch (cmd.verb) {
+      case 'help':
+        return 'commands: action <id> [arg] | preset <id> | editmode [on|off|toggle|bar|dock] | panel <cc|nc|wifi|bt|volume|battery|clipboard|settings|about|tray|close> | theme <dark|light|toggle> | dock <on|off|toggle> | glassfrost <0..1> | glasssurface ... | hook <trigger> | list-actions | status';
+      case 'list-actions':
+        return <String>[
+          for (final s in kitActions.specs) '${s.id}\t${s.labelEn}',
+        ].join('\n');
+      case 'status':
+        return jsonEncode(<String, Object?>{
+          'preset': kitPreset.value,
+          'dark': kitSystemIsDark(ref.read(shellSettingsProvider)),
+          'dock': kitDockEnabled.value,
+          'editMode': kitDesktopEditMode.value,
+          'glassFrost': kitGlassFrost.value,
+          'activeHooks': kitEventHooks.value.where((r) => r.enabled).length,
+        });
+      case 'action':
+        final binding = kitActions.parseCommand(cmd.rawLine);
+        if (binding == null) return 'err: invalid action';
+        final ok = await kitActions.invokeBinding(
+          binding,
+          monitorId: widget.monitorId,
+        );
+        return ok ? 'ok' : 'err: unknown or unhandled action ${binding.actionId}';
+      case 'hook':
+        if (cmd.args.isEmpty) return 'err: missing trigger';
+        final trigger = KitEventTrigger.tryParse(cmd.args.first);
+        if (trigger == null) return 'err: unknown trigger ${cmd.args.first}';
+        final matching = KitEventHookEngine.rulesForTrigger(
+          trigger,
+          kitEventHooks.value,
+        );
+        for (final r in matching) {
+          await kitActions.invokeBinding(r.binding, monitorId: widget.monitorId);
+        }
+        return 'ok: fired ${matching.length}';
+      default:
+        _runCommandWords(cmd.words);
+        return 'ok';
+    }
+  }
   final Map<String, List<DateTime>> _trayAttentionEvents =
       <String, List<DateTime>>{};
   Set<String> _lastTrayIds = const <String>{};
@@ -769,6 +1019,11 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
   @override
   void dispose() {
     kitModTelemetry.removeSubscriberListener(_syncModTelemetry);
+    if (widget.environment.isMainOutput) {
+      kitEventHooks.removeListener(_syncEventHooks);
+      _closeEventHookSubs();
+      unawaited(KitIpcServer.instance.stop());
+    }
     _hideTimer?.cancel();
     _revealTimer?.cancel();
     _modTelemetryTimer?.cancel();
@@ -829,8 +1084,9 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
   BarStatusCluster? _status;
   VoidCallback? _clockTap;
 
-  void _debug() {
-    final words = debugWords();
+  void _debug() => _runCommandWords(debugWords());
+
+  void _runCommandWords(List<String> words) {
     final status = _status;
     if (words.isEmpty || status == null || !mounted) return;
     final number = words.length > 1 ? int.tryParse(words[1]) ?? 0 : 0;
@@ -923,6 +1179,48 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
         setKitSystemDarkMode(ref, true);
       case 'light':
         setKitSystemDarkMode(ref, false);
+      case 'theme':
+        final mode = words.length > 1 ? words[1].toLowerCase() : 'toggle';
+        if (mode == 'dark') {
+          setKitSystemDarkMode(ref, true);
+        } else if (mode == 'light') {
+          setKitSystemDarkMode(ref, false);
+        } else {
+          final cur = kitSystemIsDark(ref.read(shellSettingsProvider));
+          setKitSystemDarkMode(ref, !cur);
+        }
+      case 'panel':
+        if (words.length > 1) {
+          final target = words[1].toLowerCase();
+          _runCommandWords(<String>[
+            switch (target) {
+              'nc' || 'notifications' => 'clock',
+              'bt' => 'bluetooth',
+              'vol' => 'volume',
+              'bat' => 'battery',
+              'clip' => 'clipboard',
+              _ => target,
+            },
+            if (words.length > 2) ...words.sublist(2),
+          ]);
+        }
+      case 'hook':
+        if (words.length > 1) {
+          final trigger = KitEventTrigger.tryParse(words[1]);
+          if (trigger != null) {
+            for (final rule in KitEventHookEngine.rulesForTrigger(
+              trigger,
+              kitEventHooks.value,
+            )) {
+              unawaited(
+                kitActions.invokeBinding(
+                  rule.binding,
+                  monitorId: widget.monitorId,
+                ),
+              );
+            }
+          }
+        }
       case 'ask':
         if (words.length > 1) {
           KitRequests.send(words[1], monitorId: widget.monitorId);
@@ -939,7 +1237,11 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
           applyShellPreset(ref, ShellPreset.byId(words[1]));
         }
       case 'dock':
-        kitDockEnabled.value = words.length < 2 || words[1] != 'off';
+        if (words.length > 1 && words[1] == 'toggle') {
+          kitDockEnabled.value = !kitDockEnabled.value;
+        } else {
+          kitDockEnabled.value = words.length < 2 || words[1] != 'off';
+        }
       case 'glassfrost':
         final parsed = words.length > 1 ? double.tryParse(words[1]) : null;
         if (parsed != null && parsed.isFinite) {

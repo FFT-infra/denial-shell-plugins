@@ -5,6 +5,8 @@ import 'package:flutter/widgets.dart';
 
 import 'kit_action_registry.dart';
 import 'kit_controls.dart';
+import 'kit_event_hooks.dart';
+import 'kit_ipc.dart';
 import 'kit_l10n.dart';
 import 'kit_options.dart';
 import 'kit_pressable.dart';
@@ -645,6 +647,233 @@ class _KitContextMenuActionsEditorState
                   },
                 ),
             ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Compact collapsible editor for Event Automation Hooks (power, battery,
+/// theme, Wi-Fi, and Bluetooth triggers bound to [KitActionRegistry]) plus a
+/// quick reference for the local IPC command socket.
+class KitEventHooksEditor extends StatefulWidget {
+  const KitEventHooksEditor({super.key});
+
+  @override
+  State<KitEventHooksEditor> createState() => _KitEventHooksEditorState();
+}
+
+class _KitEventHooksEditorState extends State<KitEventHooksEditor> {
+  bool _expanded = false;
+  KitEventTrigger _draftTrigger = KitEventTrigger.acPlugged;
+  String _draftActionId = 'system.power_performance';
+  int _draftThreshold = KitEventHookRule.defaultLowBatteryThreshold;
+  String _draftFilter = '';
+  String _draftCommand = '';
+
+  @override
+  void initState() {
+    super.initState();
+    kitEventHooks.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    kitEventHooks.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  void _addDraft() {
+    final isCmd = _draftActionId == 'custom.command';
+    final cmd = _draftCommand.trim();
+    if (isCmd && cmd.isEmpty) return;
+    final id = 'hook_${DateTime.now().microsecondsSinceEpoch}';
+    kitEventHooks.addRule(
+      KitEventHookRule(
+        id: id,
+        trigger: _draftTrigger,
+        binding: KitActionBinding(
+          actionId: _draftActionId,
+          arg: isCmd ? cmd : null,
+        ),
+        threshold: _draftTrigger.supportsThreshold ? _draftThreshold : null,
+        deviceFilter: _draftTrigger.supportsDeviceFilter && _draftFilter.trim().isNotEmpty
+            ? _draftFilter.trim()
+            : null,
+      ),
+    );
+    if (isCmd) setState(() => _draftCommand = '');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final zh = kitIsChinese(context);
+    final rules = kitEventHooks.value;
+    final specs = <KitActionSpec>[
+      for (final s in kitActions.specs)
+        if (!s.requiresArg || s.id == 'custom.command') s,
+    ];
+    final activeCount = rules.where((r) => r.enabled).length;
+
+    return KitSettingsSection(
+      title: zh ? '事件自动化与本地 IPC' : 'Event Automation & Local IPC',
+      note: zh
+          ? '系统状态变化时自动执行动作（默认零后台监听）；同时提供本地 Unix 套接字供快捷键或脚本调用：${kitIpcSocketPath()}'
+          : 'Run shell actions on power, theme, Wi-Fi, or Bluetooth events (zero listeners when empty). Local IPC socket: ${kitIpcSocketPath()}',
+      onReset: rules.isNotEmpty ? kitEventHooks.clearAll : null,
+      children: <Widget>[
+        KitSettingsActionRow(
+          icon: Icons.bolt_rounded,
+          label: zh ? '事件自动化钩子' : 'Event Automation Hooks',
+          trailingText: rules.isEmpty
+              ? (zh ? '未配置' : 'None')
+              : (zh
+                  ? '$activeCount/${rules.length} 启用'
+                  : '$activeCount/${rules.length} active'),
+          onTap: () => setState(() => _expanded = !_expanded),
+        ),
+        if (_expanded) ...<Widget>[
+          _OptionChipGroupRow(
+            label: zh ? '一键常用规则' : 'Quick Templates',
+            children: <Widget>[
+              KitSettingsChip(
+                label: zh ? '接电 → 高性能' : 'AC → High Power',
+                selected: rules.any(
+                  (r) =>
+                      r.trigger == KitEventTrigger.acPlugged &&
+                      r.binding.actionId == 'system.power_performance',
+                ),
+                onTap: () => kitEventHooks.addRule(
+                  const KitEventHookRule(
+                    id: 'tpl_ac_perf',
+                    trigger: KitEventTrigger.acPlugged,
+                    binding: KitActionBinding(
+                      actionId: 'system.power_performance',
+                    ),
+                  ),
+                ),
+              ),
+              KitSettingsChip(
+                label: zh ? '低电 ≤25% → 省电' : 'Low Battery ≤25% → Power Saver',
+                selected: rules.any(
+                  (r) =>
+                      r.trigger == KitEventTrigger.lowBattery &&
+                      r.binding.actionId == 'system.power_saver',
+                ),
+                onTap: () => kitEventHooks.addRule(
+                  const KitEventHookRule(
+                    id: 'tpl_low_bat_saver',
+                    trigger: KitEventTrigger.lowBattery,
+                    threshold: 25,
+                    binding: KitActionBinding(actionId: 'system.power_saver'),
+                  ),
+                ),
+              ),
+              KitSettingsChip(
+                label: zh ? '拔电 → 平衡模式' : 'Unplug → Balanced',
+                selected: rules.any(
+                  (r) =>
+                      r.trigger == KitEventTrigger.acUnplugged &&
+                      r.binding.actionId == 'system.power_balanced',
+                ),
+                onTap: () => kitEventHooks.addRule(
+                  const KitEventHookRule(
+                    id: 'tpl_unplug_balanced',
+                    trigger: KitEventTrigger.acUnplugged,
+                    binding: KitActionBinding(actionId: 'system.power_balanced'),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          for (final rule in rules)
+            KitSettingsRow(
+              label:
+                  '${rule.trigger.label(chinese: zh)}'
+                  '${rule.trigger.supportsThreshold ? ' (≤${rule.effectiveThreshold}%)' : ''}'
+                  '${rule.normalizedFilter != null ? ' [${rule.normalizedFilter}]' : ''}',
+              note:
+                  '→ ${kitActions.byId(rule.binding.actionId)?.label(chinese: zh) ?? rule.binding.actionId}'
+                  '${rule.binding.arg != null ? ': ${rule.binding.arg}' : ''}',
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  KitSettingsButton(
+                    label: zh ? '测试' : 'Test',
+                    onTap: () => kitActions.invokeBinding(rule.binding),
+                  ),
+                  const SizedBox(width: 6),
+                  KitSwitch(
+                    value: rule.enabled,
+                    onChanged: (v) => kitEventHooks.setEnabled(rule.id, v),
+                  ),
+                  const SizedBox(width: 6),
+                  KitSettingsButton(
+                    label: zh ? '删除' : 'Delete',
+                    onTap: () => kitEventHooks.removeById(rule.id),
+                  ),
+                ],
+              ),
+            ),
+          _OptionChipGroupRow(
+            label: zh ? '新建规则 · 触发条件' : 'New Rule · Trigger',
+            children: <Widget>[
+              for (final t in KitEventTrigger.values)
+                KitSettingsChip(
+                  label: t.label(chinese: zh),
+                  selected: _draftTrigger == t,
+                  onTap: () => setState(() => _draftTrigger = t),
+                ),
+            ],
+          ),
+          if (_draftTrigger.supportsThreshold)
+            KitSettingsSlider(
+              label: zh ? '低电触发阈值' : 'Low battery threshold',
+              value: _draftThreshold.toDouble(),
+              min: 5,
+              max: 80,
+              step: 5,
+              text: (v) => '${v.round()}%',
+              onChanged: (v) => setState(() => _draftThreshold = v.round()),
+            ),
+          if (_draftTrigger.supportsDeviceFilter)
+            _OptionTextRow(
+              label: zh ? '设备/网络名称过滤（可选）' : 'Device / SSID filter (optional)',
+              placeholder: zh ? '留空匹配全部，如 AirPods' : 'Empty matches all, e.g. AirPods',
+              value: _draftFilter,
+              maxLength: 48,
+              onChanged: (v) => setState(() => _draftFilter = v),
+            ),
+          _OptionChipGroupRow(
+            label: zh ? '执行动作' : 'Action',
+            children: <Widget>[
+              for (final spec in specs)
+                KitSettingsChip(
+                  label: spec.label(chinese: zh),
+                  selected: _draftActionId == spec.id,
+                  onTap: () => setState(() => _draftActionId = spec.id),
+                ),
+            ],
+          ),
+          if (_draftActionId == 'custom.command')
+            _OptionTextRow(
+              label: zh ? 'Shell 命令' : 'Shell command',
+              placeholder: zh ? '例：notify-send "已连接耳机"' : 'e.g. notify-send "Connected"',
+              value: _draftCommand,
+              maxLength: 160,
+              onChanged: (v) => setState(() => _draftCommand = v),
+            ),
+          KitSettingsRow(
+            label: zh ? '添加到自动化列表' : 'Add rule to automation list',
+            trailing: KitSettingsButton(
+              label: zh ? '添加规则' : 'Add Rule',
+              onTap: _addDraft,
+            ),
           ),
         ],
       ],

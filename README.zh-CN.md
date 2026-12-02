@@ -36,6 +36,21 @@ denial-plugins remove denial_top_bar
 
 如需回退至之前的插件组合，可执行 `denial-plugins undo`。
 
+## 本地 IPC 控制通道
+
+`denial_topbar` 默认提供零轮询本地 Unix 套接字 `$XDG_RUNTIME_DIR/denial-shell.sock`（同时支持命令文件 `~/.config/denial/plugins/denial_shell.ipc`），可直接绑定系统快捷键或脚本驱动任意外壳动作：
+
+```sh
+# 查询状态或列出全部可用动作
+printf 'status\n' | socat - UNIX-CONNECT:"$XDG_RUNTIME_DIR/denial-shell.sock"
+printf 'list-actions\n' | socat - UNIX-CONNECT:"$XDG_RUNTIME_DIR/denial-shell.sock"
+
+# 触发动作、切换预设、打开面板或进入实时桌面编辑模式
+printf 'action panel.control_center\n' | socat - UNIX-CONNECT:"$XDG_RUNTIME_DIR/denial-shell.sock"
+printf 'preset mac\n' > ~/.config/denial/plugins/denial_shell.ipc
+printf 'editmode toggle\n' > ~/.config/denial/plugins/denial_shell.ipc
+```
+
 ## 详细文档
 
 - 顶栏文档：[中文](plugins/denial_topbar/README.zh-CN.md) · [English](plugins/denial_topbar/README.md)

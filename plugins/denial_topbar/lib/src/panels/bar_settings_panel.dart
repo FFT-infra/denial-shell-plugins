@@ -1042,6 +1042,7 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
           ),
         ],
       ),
+      const KitEventHooksEditor(),
       KitSettingsSection(
         title: context.tr('Reset'),
         note: context.tr(
