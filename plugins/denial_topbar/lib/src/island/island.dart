@@ -26,6 +26,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../bar_glyphs.dart' show AnimatedBrightnessGlyph, AnimatedVolumeGlyph;
 import '../bar_icons.dart';
 import '../bar_settings.dart';
 import '../bar_tokens.dart';
@@ -242,9 +243,12 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
   };
   IconData _hudIcon = BarIcons.volumeUp;
   bool _hudIsBrightness = false;
+  bool _hudMuted = false;
   double _hudLevel = 0;
   int _hudTurn = 1;
-  int _hudStep = 0;
+  int _hudEdgeHeld = 0;
+  DateTime? _hudEdgeLastHitAt;
+  Timer? _hudEdgeReleaseTimer;
   IconData _statusIcon = BarIcons.bellFill;
   Color? _statusTint;
   String _statusLabel = '';
@@ -589,6 +593,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
       _progress,
       _dwell,
       _long,
+      _hudEdgeReleaseTimer,
     ]) {
       timer?.cancel();
     }
@@ -768,32 +773,56 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
   void _hud(IconData icon, double level) {
     if (kitOpenPanel.value != null) return;
     final next = level.clamp(0.0, 1.0);
-    if (icon != _hudIcon ||
-        next != _hudLevel ||
-        next <= 0.001 ||
-        next >= 0.999) {
-      _hudStep++;
-    }
     if (icon == _hudIcon && next != _hudLevel) {
       _hudTurn = next > _hudLevel ? 1 : -1;
     }
     _hudIcon = icon;
     _hudIsBrightness = icon == BarIcons.sunMaxFill;
+    _hudMuted = !_hudIsBrightness &&
+        (icon == BarIcons.speakerSlashFill || next <= 0.001);
     _hudLevel = next;
-    if (next <= 0.001) {
-      // Elastic left-edge squash/bounce when volume/brightness hits 0% or mute.
-      _hudEdge.velocity -= 18;
-      _pullX.velocity -= 6;
-      _w.velocity += 110;
-      _kick(_shape);
+
+    // Boundary rubber-band physics:
+    // - Fresh hit at 0% or 100%: ONE restrained, clamped impulse + gentle
+    //   elastic tension lean so the pill feels tactile without exploding.
+    // - Held key-repeat at boundary: NEVER stack spring velocity or restart
+    //   a shake loop — hold steady elastic tension until key release (~190ms
+    //   without repeat), then smoothly spring back to rest.
+    final edgeDir = next <= 0.001 ? -1 : (next >= 0.999 ? 1 : 0);
+    if (edgeDir != 0) {
+      final now = _now;
+      final isFreshHit =
+          _hudEdgeHeld != edgeDir ||
+          _hudEdgeLastHitAt == null ||
+          now.difference(_hudEdgeLastHitAt!).inMilliseconds > 320;
+      _hudEdgeHeld = edgeDir;
+      _hudEdgeLastHitAt = now;
+      _hudEdge.target = edgeDir * 0.42;
+      if (isFreshHit) {
+        _hudEdge.velocity = (_hudEdge.velocity + edgeDir * 7.5).clamp(
+          -10.0,
+          10.0,
+        );
+        _pullX.velocity = (_pullX.velocity + edgeDir * 2.4).clamp(-4.2, 4.2);
+        _w.velocity = (_w.velocity + 44.0).clamp(-64.0, 64.0);
+        _kick(_shape);
+      }
       _kick(_feel);
-    } else if (next >= 0.999) {
-      // Elastic right-edge stretch/bounce when hitting 100%.
-      _hudEdge.velocity += 18;
-      _pullX.velocity += 6;
-      _w.velocity += 110;
-      _kick(_shape);
-      _kick(_feel);
+      _hudEdgeReleaseTimer?.cancel();
+      _hudEdgeReleaseTimer = Timer(const Duration(milliseconds: 190), () {
+        if (!mounted) return;
+        _hudEdgeHeld = 0;
+        _hudEdge.target = 0.0;
+        _kick(_feel);
+      });
+    } else {
+      _hudEdgeReleaseTimer?.cancel();
+      _hudEdgeReleaseTimer = null;
+      if (_hudEdgeHeld != 0 || _hudEdge.target != 0.0) {
+        _hudEdgeHeld = 0;
+        _hudEdge.target = 0.0;
+        _kick(_feel);
+      }
     }
     _show(IslandKind.hud, 'level', widget.settings.islandHudHold);
   }
@@ -2347,53 +2376,27 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
           ),
         );
       case IslandKind.hud:
-        final isMute = _hudIcon == BarIcons.speakerSlashFill;
-        final isSun = _hudIcon == BarIcons.sunMaxFill;
-        final Widget baseGlyph = IslandSwap(
-          child: BarGlyph(
-            _hudIcon,
-            key: ValueKey<int>(_hudIcon.codePoint),
-            size: 15,
-            color: _skin.ink,
-          ),
-        );
-        // Keep one stable widget subtree across mute/volume/brightness ticks so
-        // IslandSwap morphs cleanly instead of unmounting on mute transitions.
-        final Widget animatedGlyph = TweenAnimationBuilder<double>(
-          key: isMute
-              ? ValueKey<String>('mute-$_hudStep')
-              : const ValueKey<String>('hud-steady'),
-          tween: Tween<double>(begin: 0, end: 1),
-          duration: isMute
-              ? KitMotion.duration(
-                  context,
-                  const Duration(milliseconds: 300),
-                )
-              : Duration.zero,
-          builder: (context, t, child) {
-            final shakeX = isMute
-                ? math.sin(t * math.pi * 4) * (1 - t) * 4.5
-                : 0.0;
-            final angle = isSun ? _hudLevel * math.pi * 0.75 : 0.0;
-            final scale = isSun
-                ? 0.86 + _hudLevel.clamp(0.0, 1.0) * 0.24
-                : 1.0;
-            return Transform.translate(
-              offset: Offset(shakeX, 0),
-              child: Transform.rotate(
-                angle: angle,
-                child: Transform.scale(scale: scale, child: child),
-              ),
-            );
-          },
-          child: baseGlyph,
-        );
+        final Widget hudGlyph = _hudIsBrightness
+            ? AnimatedBrightnessGlyph(
+                level: _hudLevel,
+                size: 16,
+                color: _skin.ink,
+              )
+            : AnimatedVolumeGlyph(
+                volume: _hudLevel,
+                muted: _hudMuted || _hudLevel <= 0.001,
+                size: 16,
+                color: _skin.ink,
+              );
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 13),
           child: Row(
             children: <Widget>[
-              SizedBox(width: 20, child: animatedGlyph),
-              const SizedBox(width: 9),
+              SizedBox(
+                width: 24,
+                child: Center(child: hudGlyph),
+              ),
+              const SizedBox(width: 8),
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, constraints) => MouseRegion(

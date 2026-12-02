@@ -21,6 +21,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'bar_glyphs.dart';
 import 'bar_icons.dart';
 import 'bar_settings.dart';
 import 'bar_type.dart';
@@ -228,17 +229,17 @@ class BarHudHost {
       //    smooth in-place glass dissolve (~340ms), matching macOS Tahoe.
       activeKind.value = null;
       visible.value = false;
-      // 2. Keep the morphed icon until the HUD has dissolved, then morph back
-      //    smoothly into Control Centre (~300ms later).
+      // 2. Keep the morphed icon until after the HUD finishes dissolving
+      //    (~540ms after pill-off, matching macOS Tahoe), then play the
+      //    SF-Symbols draw-off -> Control Centre morph.
       _morphTimer?.cancel();
-      _morphTimer = Timer(const Duration(milliseconds: 300), () {
+      _morphTimer = Timer(const Duration(milliseconds: 540), () {
         if (!visible.value) morphKind.value = null;
       });
       _closeTimer?.cancel();
       _closeTimer = Timer(const Duration(milliseconds: 420), () {
         if (!visible.value) {
           _mounted = false;
-          morphKind.value = null;
           final ref = _activeRef;
           if (ref != null) {
             final controller = ref.read(shellPopupControllerProvider.notifier);
@@ -1112,13 +1113,31 @@ class _BarHudCardState extends State<_BarHudCard> {
                         SizedBox(
                           width: 18,
                           child: Center(
-                            child: BarGlyph(
-                              snap.leadingIcon,
-                              size: 14.5,
-                              color: fg.withValues(
-                                alpha: snap.muted ? 0.72 : 0.94,
-                              ),
-                            ),
+                            child:
+                                snap.kind == BarHudKind.volume &&
+                                    snap.leadingIcon != BarIcons.headphones
+                                ? AnimatedVolumeGlyph(
+                                    volume: level,
+                                    muted: snap.muted,
+                                    size: 15.0,
+                                    showWaves: false,
+                                    color: fg.withValues(
+                                      alpha: snap.muted ? 0.72 : 0.94,
+                                    ),
+                                  )
+                                : snap.kind == BarHudKind.brightness
+                                ? AnimatedBrightnessGlyph(
+                                    level: 0.15 + level * 0.25,
+                                    size: 14.0,
+                                    color: fg.withValues(alpha: 0.90),
+                                  )
+                                : BarGlyph(
+                                    snap.leadingIcon,
+                                    size: 14.5,
+                                    color: fg.withValues(
+                                      alpha: snap.muted ? 0.72 : 0.94,
+                                    ),
+                                  ),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -1167,11 +1186,17 @@ class _BarHudCardState extends State<_BarHudCard> {
                           SizedBox(
                             width: 18,
                             child: Center(
-                              child: BarGlyph(
-                                snap.trailingIcon!,
-                                size: 15.5,
-                                color: fg.withValues(alpha: 0.94),
-                              ),
+                              child: snap.kind == BarHudKind.brightness
+                                  ? AnimatedBrightnessGlyph(
+                                      level: 0.55 + level * 0.45,
+                                      size: 16.5,
+                                      color: fg.withValues(alpha: 0.96),
+                                    )
+                                  : BarGlyph(
+                                      snap.trailingIcon!,
+                                      size: 15.5,
+                                      color: fg.withValues(alpha: 0.94),
+                                    ),
                             ),
                           ),
                         ],
