@@ -439,10 +439,12 @@ enum DockTouchSwipeAction {
   };
 }
 
-/// What clicking an application with a modifier key (Shift or Ctrl) does.
+/// What clicking an application with a modifier key (Shift, Ctrl, or Alt) does.
 enum DockModifierClickAction {
   newWindow,
   minimize,
+  cycle,
+  raise,
   close,
   previews,
   none;
@@ -455,6 +457,8 @@ enum DockModifierClickAction {
   }) => switch (value) {
     'newWindow' || 'new-window' => DockModifierClickAction.newWindow,
     'minimize' => DockModifierClickAction.minimize,
+    'cycle' => DockModifierClickAction.cycle,
+    'raise' => DockModifierClickAction.raise,
     'close' => DockModifierClickAction.close,
     'previews' => DockModifierClickAction.previews,
     'none' || 'nothing' => DockModifierClickAction.none,
@@ -940,6 +944,7 @@ class DockSettings {
     this.previewShowCloseButton = true,
     this.shiftClickAction = DockModifierClickAction.newWindow,
     this.ctrlClickAction = DockModifierClickAction.none,
+    this.altClickAction = DockModifierClickAction.none,
     this.emptyClickAction = DockEmptyClickAction.none,
     this.hotkeyAction = DockHotkeyAction.activate,
     this.cornerRadiusOverride,
@@ -1311,6 +1316,9 @@ class DockSettings {
   /// Action taken on Ctrl+Click of an application icon.
   final DockModifierClickAction ctrlClickAction;
 
+  /// Action taken on Alt+Click of an application icon.
+  final DockModifierClickAction altClickAction;
+
   /// Action taken when clicking empty capsule space.
   final DockEmptyClickAction emptyClickAction;
 
@@ -1421,6 +1429,7 @@ class DockSettings {
     'align': align.key,
     'magnification': metricsFor(styleId).magnify,
     'visibility': visibility.key,
+    'showMinimizedWindows': showMinimizedWindows,
   };
 
   /// These settings with the layout keys [changes] names laid over them.
@@ -1456,12 +1465,14 @@ class DockSettings {
     }
     final magnify = changes['magnification'];
     final visible = changes['visibility'];
+    final showMin = changes['showMinimizedWindows'];
     return next.copyWith(
       align: changes.containsKey('align')
           ? DockAlign.parse(changes['align'])
           : null,
       magnification: magnify is bool ? magnify : null,
       visibility: visible is String ? DockVisibilityMode.parse(visible) : null,
+      showMinimizedWindows: showMin is bool ? showMin : null,
     );
   }
 
@@ -1567,6 +1578,7 @@ class DockSettings {
     bool? previewShowCloseButton,
     DockModifierClickAction? shiftClickAction,
     DockModifierClickAction? ctrlClickAction,
+    DockModifierClickAction? altClickAction,
     DockEmptyClickAction? emptyClickAction,
     DockHotkeyAction? hotkeyAction,
     double? cornerRadiusOverride,
@@ -1697,6 +1709,7 @@ class DockSettings {
         previewShowCloseButton ?? this.previewShowCloseButton,
     shiftClickAction: shiftClickAction ?? this.shiftClickAction,
     ctrlClickAction: ctrlClickAction ?? this.ctrlClickAction,
+    altClickAction: altClickAction ?? this.altClickAction,
     emptyClickAction: emptyClickAction ?? this.emptyClickAction,
     hotkeyAction: hotkeyAction ?? this.hotkeyAction,
     cornerRadiusOverride: clearCornerRadiusOverride
@@ -2302,6 +2315,10 @@ class DockSettings {
         json['ctrlClickAction'],
         fallback: DockModifierClickAction.none,
       ),
+      altClickAction: DockModifierClickAction.parse(
+        json['altClickAction'],
+        fallback: DockModifierClickAction.none,
+      ),
       emptyClickAction: DockEmptyClickAction.parse(json['emptyClickAction']),
       hotkeyAction: DockHotkeyAction.parse(json['hotkeyAction']),
       cornerRadiusOverride: clampOptionalRadius(
@@ -2527,6 +2544,7 @@ class DockPreferencesStore {
     json['previewShowCloseButton'] = settings.previewShowCloseButton;
     json['shiftClickAction'] = settings.shiftClickAction.key;
     json['ctrlClickAction'] = settings.ctrlClickAction.key;
+    json['altClickAction'] = settings.altClickAction.key;
     json['emptyClickAction'] = settings.emptyClickAction.key;
     json['hotkeyAction'] = settings.hotkeyAction.key;
     if (settings.cornerRadiusOverride case final radius?) {

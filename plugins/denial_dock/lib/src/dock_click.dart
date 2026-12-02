@@ -6,6 +6,8 @@ enum DockModifierResult {
   normal,
   newWindow,
   minimize,
+  cycle,
+  raise,
   close,
   previews,
   nothing,
@@ -126,18 +128,20 @@ abstract final class DockClick {
     return down ? (activeIndex + 1) % count : (activeIndex - 1 + count) % count;
   }
 
-  /// Resolves what Shift+Click or Ctrl+Click should do given [shift] and [ctrl]
-  /// states and whether the application currently has open windows.
+  /// Resolves what Shift+Click, Ctrl+Click, or Alt+Click should do given
+  /// modifier states and whether the application currently has open windows.
   static DockModifierResult resolveModifier({
     required bool shift,
     required bool ctrl,
     required DockModifierClickAction shiftAction,
     required DockModifierClickAction ctrlAction,
     required bool hasWindows,
+    bool alt = false,
+    DockModifierClickAction altAction = DockModifierClickAction.none,
   }) {
     final chosen = shift
         ? shiftAction
-        : (ctrl ? ctrlAction : DockModifierClickAction.none);
+        : (ctrl ? ctrlAction : (alt ? altAction : DockModifierClickAction.none));
     if (chosen == DockModifierClickAction.none) {
       return DockModifierResult.normal;
     }
@@ -145,6 +149,10 @@ abstract final class DockClick {
       DockModifierClickAction.newWindow => DockModifierResult.newWindow,
       DockModifierClickAction.minimize =>
         hasWindows ? DockModifierResult.minimize : DockModifierResult.nothing,
+      DockModifierClickAction.cycle =>
+        hasWindows ? DockModifierResult.cycle : DockModifierResult.nothing,
+      DockModifierClickAction.raise =>
+        hasWindows ? DockModifierResult.raise : DockModifierResult.nothing,
       DockModifierClickAction.close =>
         hasWindows ? DockModifierResult.close : DockModifierResult.nothing,
       DockModifierClickAction.previews =>

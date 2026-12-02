@@ -368,6 +368,17 @@ void main() {
           keptUser.dock['align'] == 'center',
       'user preset legacy memory is preserved',
     );
+    _expect(
+      ShellPreset.mac.dock['showMinimizedWindows'] == true &&
+          ShellPreset.denial.dock['showMinimizedWindows'] == true &&
+          ShellPreset.cutefish.dock['showMinimizedWindows'] == true &&
+          ShellPreset.windows.dock['showMinimizedWindows'] == false &&
+          ShellPreset.gnome.dock['showMinimizedWindows'] == false &&
+          ShellPreset.plasma.dock['showMinimizedWindows'] == false &&
+          ShellPreset.tablet.dock['showMinimizedWindows'] == false &&
+          ShellPreset.noctalia.dock['showMinimizedWindows'] == false,
+      'showMinimizedWindows defaults true for mac/denial/cutefish and false for non-mac presets',
+    );
     stdout.writeln('All shell preset and store tests passed.');
   } finally {
     directory.deleteSync(recursive: true);
