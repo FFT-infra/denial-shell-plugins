@@ -1380,4 +1380,12 @@ const Map<String, String> zh = <String, String>{
   'When active': '启用时显示',
   'Applies when the Now Playing part is placed in the menu bar.':
       '在顶栏放置「正在播放」部件时生效。',
+  // Audio spectrum visualizer module
+  'Audio Spectrum': '音频频谱',
+  'Band Count': '频段数量',
+  'Bars': '柱状',
+  'Mirror': '对称镜像',
+  'Hide When Idle': '静音时自动隐藏',
+  'Capture All System Audio': '捕获全部系统音频',
+  'Use Accent Color': '使用系统强调色',
 };

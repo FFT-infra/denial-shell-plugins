@@ -8,6 +8,7 @@ import 'kit_event_hooks.dart';
 import 'kit_look.dart';
 import 'kit_look_motion.dart';
 import 'kit_material.dart';
+import 'kit_monitor_overrides.dart';
 import 'kit_motion_pace.dart';
 import 'kit_palette.dart';
 import 'kit_panel_style.dart';
@@ -26,6 +27,8 @@ export 'kit_look.dart'
 export 'kit_look_motion.dart' show KitLookMotion, KitSpringTuning;
 export 'kit_material.dart'
     show KitGlassPreset, KitGlassSurfaceOverride, KitSurfaceMode;
+export 'kit_monitor_overrides.dart'
+    show KitBarMonitorOverride, KitDockMonitorOverride, KitMonitorScope;
 export 'kit_panel_style.dart'
     show
         KitDockLauncherIcon,
@@ -1391,6 +1394,190 @@ class KitEventHooksNotifier extends KitStoredValue<List<KitEventHookRule>> {
 
   void clearAll() {
     if (value.isNotEmpty) value = const <KitEventHookRule>[];
+  }
+}
+
+/// Top Bar multi-monitor visibility scope (`all`, `primaryOnly`,
+/// `activeMonitorOnly`) persisted under `barMonitorScope`.
+final KitBarMonitorScopeNotifier kitBarMonitorScope =
+    KitBarMonitorScopeNotifier._();
+
+class KitBarMonitorScopeNotifier extends KitStoredValue<KitMonitorScope> {
+  KitBarMonitorScopeNotifier._()
+    : super(
+        storeKey: 'barMonitorScope',
+        initial: KitMonitorScope.parse(kitStore.read()['barMonitorScope']),
+        encode: (v) => v.name,
+      );
+}
+
+/// Per-monitor layout overrides for `denial_topbar`, keyed by Wayland output
+/// name (`DP-1`, `eDP-1`, …), persisted under `barMonitorOverrides`.
+final KitBarMonitorOverridesNotifier kitBarMonitorOverrides =
+    KitBarMonitorOverridesNotifier._();
+
+class KitBarMonitorOverridesNotifier
+    extends KitStoredValue<Map<String, KitBarMonitorOverride>> {
+  KitBarMonitorOverridesNotifier._()
+    : super(
+        storeKey: 'barMonitorOverrides',
+        initial: _read(),
+        normalize: _normalize,
+        equals: _equal,
+        encode: _encode,
+      );
+
+  static Map<String, KitBarMonitorOverride> _read() {
+    final raw = kitStore.read()['barMonitorOverrides'];
+    if (raw is! Map) return const <String, KitBarMonitorOverride>{};
+    final out = <String, KitBarMonitorOverride>{};
+    for (final entry in raw.entries) {
+      if (entry.key is! String || (entry.key as String).trim().isEmpty) continue;
+      final parsed = KitBarMonitorOverride.fromJson(entry.value);
+      if (parsed.hasOverrides) out[(entry.key as String).trim()] = parsed;
+    }
+    return Map<String, KitBarMonitorOverride>.unmodifiable(out);
+  }
+
+  static Map<String, KitBarMonitorOverride> _normalize(
+    Map<String, KitBarMonitorOverride> next,
+  ) {
+    final out = <String, KitBarMonitorOverride>{};
+    for (final entry in next.entries) {
+      final k = entry.key.trim();
+      final ov = entry.value.normalized();
+      if (k.isNotEmpty && ov.hasOverrides) out[k] = ov;
+    }
+    return Map<String, KitBarMonitorOverride>.unmodifiable(out);
+  }
+
+  static bool _equal(
+    Map<String, KitBarMonitorOverride> a,
+    Map<String, KitBarMonitorOverride> b,
+  ) {
+    if (a.length != b.length) return false;
+    for (final e in a.entries) {
+      if (b[e.key] != e.value) return false;
+    }
+    return true;
+  }
+
+  static Map<String, Map<String, Object?>> _encode(
+    Map<String, KitBarMonitorOverride> map,
+  ) => <String, Map<String, Object?>>{
+    for (final e in map.entries)
+      if (e.value.hasOverrides) e.key: e.value.toJson(),
+  };
+
+  KitBarMonitorOverride of(String outputName) =>
+      value[outputName] ?? KitBarMonitorOverride.empty;
+
+  void updateOutput(
+    String outputName,
+    KitBarMonitorOverride Function(KitBarMonitorOverride cur) change,
+  ) {
+    final next = Map<String, KitBarMonitorOverride>.of(value);
+    final updated = change(of(outputName)).normalized();
+    if (updated.isEmpty) {
+      next.remove(outputName);
+    } else {
+      next[outputName] = updated;
+    }
+    value = next;
+  }
+
+  void clearOutput(String outputName) {
+    if (!value.containsKey(outputName)) return;
+    value = Map<String, KitBarMonitorOverride>.of(value)..remove(outputName);
+  }
+
+  void clearAll() {
+    if (value.isNotEmpty) value = const <String, KitBarMonitorOverride>{};
+  }
+}
+
+/// Per-monitor overrides for `denial_dock`, keyed by output name, persisted
+/// under `dockMonitorOverrides`.
+final KitDockMonitorOverridesNotifier kitDockMonitorOverrides =
+    KitDockMonitorOverridesNotifier._();
+
+class KitDockMonitorOverridesNotifier
+    extends KitStoredValue<Map<String, KitDockMonitorOverride>> {
+  KitDockMonitorOverridesNotifier._()
+    : super(
+        storeKey: 'dockMonitorOverrides',
+        initial: _read(),
+        normalize: _normalize,
+        equals: _equal,
+        encode: _encode,
+      );
+
+  static Map<String, KitDockMonitorOverride> _read() {
+    final raw = kitStore.read()['dockMonitorOverrides'];
+    if (raw is! Map) return const <String, KitDockMonitorOverride>{};
+    final out = <String, KitDockMonitorOverride>{};
+    for (final entry in raw.entries) {
+      if (entry.key is! String || (entry.key as String).trim().isEmpty) continue;
+      final parsed = KitDockMonitorOverride.fromJson(entry.value);
+      if (parsed.hasOverrides) out[(entry.key as String).trim()] = parsed;
+    }
+    return Map<String, KitDockMonitorOverride>.unmodifiable(out);
+  }
+
+  static Map<String, KitDockMonitorOverride> _normalize(
+    Map<String, KitDockMonitorOverride> next,
+  ) {
+    final out = <String, KitDockMonitorOverride>{};
+    for (final entry in next.entries) {
+      final k = entry.key.trim();
+      final ov = entry.value.normalized();
+      if (k.isNotEmpty && ov.hasOverrides) out[k] = ov;
+    }
+    return Map<String, KitDockMonitorOverride>.unmodifiable(out);
+  }
+
+  static bool _equal(
+    Map<String, KitDockMonitorOverride> a,
+    Map<String, KitDockMonitorOverride> b,
+  ) {
+    if (a.length != b.length) return false;
+    for (final e in a.entries) {
+      if (b[e.key] != e.value) return false;
+    }
+    return true;
+  }
+
+  static Map<String, Map<String, Object?>> _encode(
+    Map<String, KitDockMonitorOverride> map,
+  ) => <String, Map<String, Object?>>{
+    for (final e in map.entries)
+      if (e.value.hasOverrides) e.key: e.value.toJson(),
+  };
+
+  KitDockMonitorOverride of(String outputName) =>
+      value[outputName] ?? KitDockMonitorOverride.empty;
+
+  void updateOutput(
+    String outputName,
+    KitDockMonitorOverride Function(KitDockMonitorOverride cur) change,
+  ) {
+    final next = Map<String, KitDockMonitorOverride>.of(value);
+    final updated = change(of(outputName)).normalized();
+    if (updated.isEmpty) {
+      next.remove(outputName);
+    } else {
+      next[outputName] = updated;
+    }
+    value = next;
+  }
+
+  void clearOutput(String outputName) {
+    if (!value.containsKey(outputName)) return;
+    value = Map<String, KitDockMonitorOverride>.of(value)..remove(outputName);
+  }
+
+  void clearAll() {
+    if (value.isNotEmpty) value = const <String, KitDockMonitorOverride>{};
   }
 }
 

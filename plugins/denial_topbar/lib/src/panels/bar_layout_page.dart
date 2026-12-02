@@ -8,6 +8,7 @@ IconData _iconForPartName(String? name) => switch (name?.toLowerCase()) {
   'cup.and.saucer' || 'caffeine' => Icons.coffee_rounded,
   'cpu' || 'vitals' => BarIcons.cpu,
   'play.fill' || 'play' || 'media' => BarIcons.playFill,
+  'waveform' || 'spectrum' => Icons.graphic_eq_rounded,
   'doc.on.clipboard' || 'clipboard' => BarIcons.clipboard,
   'clock' || 'time' => BarIcons.clock,
   'wifi' => BarIcons.wifi,
@@ -73,6 +74,8 @@ IconData _iconForPartName(String? name) => switch (name?.toLowerCase()) {
       return ('System Vitals', BarIcons.cpu);
     case BarPart.media:
       return ('Now Playing', BarIcons.playFill);
+    case BarPart.spectrum:
+      return ('Audio Spectrum', Icons.graphic_eq_rounded);
     case BarPart.clipboard:
       return ('Clipboard', BarIcons.clipboard);
     case BarPart.status:
@@ -987,6 +990,20 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
               return cur.withPartOptions(pickedId, nextMap);
             }),
           ),
+        KitMonitorOverridesEditor(
+          surface: 'bar',
+          outputs: <({String name, bool isMain})>[
+            for (final out
+                in ref.watch(displayLayoutProvider)?.outputs ?? const [])
+              if (!out.inputOnly)
+                (
+                  name: out.name,
+                  isMain:
+                      ref.read(displayLayoutProvider)?.mainOutput?.monitorId ==
+                      out.monitorId,
+                ),
+          ],
+        ),
         const KitContextMenuActionsEditor(surface: 'bar'),
         KitSettingsSection(
           title: context.tr('Shape'),
@@ -1613,6 +1630,7 @@ class _BarSketch extends CustomPainter {
     BarPart.status => 14,
     BarPart.vitals => 8,
     BarPart.media => 10,
+    BarPart.spectrum => 9,
     BarPart.island => 14,
     BarPart.spacer => 5,
     BarPart.separator || BarPart.gap => 1,
