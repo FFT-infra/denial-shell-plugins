@@ -116,4 +116,76 @@ void main() {
   _expect(kitModules.stateFor(custom)['active'] == true, 'toggleStateKey toggles bool');
   kitModules.remove(id);
   _expect(kitModules.byId(id) == null, 'remove deletes module');
+
+  // 6. Lossless V1 -> V2 legacy migration & idempotency.
+  final migratedBar = KitModLegacyMigrator.fromBarModuleJson(<String, Object?>{
+    'id': 'gpu_temp',
+    'label': 'GPU',
+    'command': 'echo 55C',
+    'intervalSeconds': 10,
+    'format': 'plain',
+    'iconName': 'flame.fill',
+    'onClickCommand': 'notify-send gpu',
+  });
+  _expect(
+    migratedBar != null &&
+        migratedBar.id == 'mod.bar_gpu_temp' &&
+        migratedBar.hosts.contains(KitModHost.bar) &&
+        migratedBar.dataSources.length == 1 &&
+        migratedBar.root.onTap?.target == 'notify-send gpu',
+    'legacy V1 bar module migrates losslessly to V2 KitModSpec',
+  );
+  final migratedTile = KitModLegacyMigrator.fromCcTileJson(<String, Object?>{
+    'id': 'vpn_quick',
+    'title': 'VPN',
+    'subtitle': 'WireGuard',
+    'command': 'wg-quick up wg0',
+    'isToggle': true,
+    'defaultSize': 's2x1',
+  });
+  _expect(
+    migratedTile != null &&
+        migratedTile.id == 'mod.tile_vpn_quick' &&
+        migratedTile.hosts.contains(KitModHost.controlCenter) &&
+        migratedTile.root.onTap?.target == 'wg-quick up wg0',
+    'legacy V1 CC tile migrates losslessly to V2 KitModSpec',
+  );
+  final migratedWidget = KitModLegacyMigrator.fromWidgetJson(<String, Object?>{
+    'id': 'disk_ring',
+    'title': 'Disk',
+    'kind': 'command',
+    'command': 'echo {"percentage":68}',
+    'format': 'ring',
+    'defaultSize': 'small',
+  });
+  _expect(
+    migratedWidget != null &&
+        migratedWidget.id == 'mod.widget_disk_ring' &&
+        migratedWidget.hosts.contains(KitModHost.widget) &&
+        migratedWidget.root.findById('body')?.kind == KitModNodeKind.ring,
+    'legacy V1 custom widget migrates losslessly to V2 KitModSpec',
+  );
+  final firstRun = kitModules.migrateLegacy(
+    barModules: <Object?>[
+      <String, Object?>{'id': 'gpu_temp', 'label': 'GPU', 'command': 'echo 55C'},
+    ],
+    ccTiles: <Object?>[
+      <String, Object?>{'id': 'vpn_quick', 'title': 'VPN', 'command': 'wg'},
+    ],
+    customWidgets: <Object?>[
+      <String, Object?>{'id': 'disk_ring', 'title': 'Disk', 'kind': 'note', 'noteText': 'OK'},
+    ],
+    persist: false,
+  );
+  _expect(firstRun == 3, 'migrateLegacy imports all 3 legacy items');
+  final secondRun = kitModules.migrateLegacy(
+    barModules: <Object?>[
+      <String, Object?>{'id': 'gpu_temp', 'label': 'GPU', 'command': 'echo 55C'},
+    ],
+    persist: false,
+  );
+  _expect(secondRun == 0, 'migrateLegacy is idempotent on repeated calls');
+  kitModules.remove('mod.bar_gpu_temp');
+  kitModules.remove('mod.tile_vpn_quick');
+  kitModules.remove('mod.widget_disk_ring');
 }

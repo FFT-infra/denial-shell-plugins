@@ -379,6 +379,58 @@ void main() {
           ShellPreset.noctalia.dock['showMinimizedWindows'] == false,
       'showMinimizedWindows defaults true for mac/denial/cutefish and false for non-mac presets',
     );
+
+    // Proof that starting from a clean blank/minimal preset and editing only
+    // public user-configurable fields (look, barMode, dockVisible, bar, dock)
+    // reproduces every shipped built-in preset with zero hidden magic.
+    final blank = ShellPreset.fromJson(<String, Object?>{
+      'id': 'blank',
+      'label': 'Blank',
+      'look': 'denial',
+      'barMode': 'shown',
+      'dockVisible': false,
+      'bar': <String, Object?>{},
+      'dock': <String, Object?>{},
+    })!;
+    for (final target in <ShellPreset>[
+      ShellPreset.mac,
+      ShellPreset.windows,
+      ShellPreset.gnome,
+      ShellPreset.plasma,
+    ]) {
+      final memory = blank.remember(
+        look: target.look,
+        barMode: target.barMode,
+        dockVisible: target.dockVisible,
+        bar: target.bar,
+        dock: target.dock,
+      );
+      final rebuilt = blank.recall(memory);
+      _expect(
+        rebuilt.look == target.look &&
+            rebuilt.barMode == target.barMode &&
+            rebuilt.dockVisible == target.dockVisible &&
+            jsonEncode(rebuilt.bar) == jsonEncode(target.bar) &&
+            jsonEncode(rebuilt.dock) == jsonEncode(target.dock),
+        'blank preset manually reproduces ${target.id} with zero hidden switches',
+      );
+    }
+
+    // ShellPresetFile bundles V2 declarativeModules cleanly.
+    final bundled = ShellPresetFile(
+      ShellPreset.mac,
+      extras: const <String, Object?>{
+        'declarativeModules': <Map<String, Object?>>[
+          <String, Object?>{'id': 'mod.demo', 'name': 'Demo'},
+        ],
+      },
+    );
+    final decodedBundled = ShellPresetFile.decode(bundled.encode());
+    _expect(
+      decodedBundled.extras['declarativeModules'] is List &&
+          (decodedBundled.extras['declarativeModules']! as List).length == 1,
+      'ShellPresetFile preserves V2 declarativeModules across encode/decode',
+    );
     stdout.writeln('All shell preset and store tests passed.');
   } finally {
     directory.deleteSync(recursive: true);

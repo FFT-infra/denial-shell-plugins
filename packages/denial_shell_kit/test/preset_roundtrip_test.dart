@@ -202,6 +202,12 @@ void main() {
     'customWidgets': <Object?>[
       <String, Object?>{'id': 'custom.note', 'title': 'Note', 'kind': 'note'},
     ],
+    'declarativeModules': <Object?>[
+      <String, Object?>{'id': 'mod.demo', 'name': 'Demo'},
+    ],
+    'declarativeModuleState': <String, Object?>{
+      'mod.demo': <String, Object?>{'active': true},
+    },
     'partOptions': <String, Object?>{
       'clock': <String, Object?>{'showSeconds': true},
     },

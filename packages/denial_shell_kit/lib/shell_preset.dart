@@ -1095,6 +1095,8 @@ const List<String> kitPresetExtensionKeys = <String>[
   'customBarModules',
   'ccCustomTiles',
   'customWidgets',
+  'declarativeModules',
+  'declarativeModuleState',
   'partOptions',
   'widgetOptions',
   'workspaceNames',
