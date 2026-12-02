@@ -44,8 +44,10 @@ class BarStatusCell extends StatelessWidget {
     required this.ink,
     required this.width,
     this.onTap,
+    this.onSecondaryTapAt,
     this.tooltip,
     this.open = false,
+    this.secondaryOpen = false,
     super.key,
   });
 
@@ -55,14 +57,18 @@ class BarStatusCell extends StatelessWidget {
   final Color ink;
   final double width;
   final VoidCallback? onTap;
+  final ValueChanged<Offset>? onSecondaryTapAt;
   final String? tooltip;
   final bool open;
+  final bool secondaryOpen;
 
   @override
   Widget build(BuildContext context) {
     return BarButton(
       onTap: onTap,
+      onSecondaryTapAt: onSecondaryTapAt,
       open: open,
+      secondaryOpen: secondaryOpen,
       ink: ink,
       width: width,
       tooltip: tooltip,
@@ -272,6 +278,36 @@ class BarStatusCluster extends ConsumerWidget {
     final cRed = dark ? const Color(0xfff38ba8) : const Color(0xffd20f39);
     final cYellow = dark ? const Color(0xfff9e2af) : const Color(0xffdf8e1d);
 
+    final foldOwnsStatusContext =
+        this.only == null &&
+        settings.trayCollapseBuiltinStatus &&
+        !omit.contains('tray');
+
+    ValueChanged<Offset>? removeMenu(String id) {
+      if (foldOwnsStatusContext && !isTrayNonCollapsibleKey('status.$id')) {
+        return null;
+      }
+      return (Offset globalPos) {
+        showBarMenu(
+          ref: ref,
+          panelId: 'status-item-menu:$id',
+          at: globalPos,
+          vertical: !horizontal,
+          minWidth: 76,
+          entries: (ctx) => <BarMenuEntry>[
+            BarMenuItem(
+              label: ctx.tr('Remove'),
+              onSelected: () => ref
+                  .read(barSettingsProvider.notifier)
+                  .save((s) => s.withStatusItemVisible(id, false)),
+            ),
+          ],
+        );
+      };
+    }
+
+    bool removeOpen(String id) => openPanel == 'status-item-menu:$id';
+
     final byId = <String, Widget>{
       if (settings.showWifi)
         'wifi': Consumer(
@@ -285,6 +321,7 @@ class BarStatusCluster extends ConsumerWidget {
                 tooltip: wifi?.ssid ?? 'Wi-Fi',
                 open: openPanel == 'wifi',
                 onTap: onWifi,
+                onSecondaryTapAt: removeMenu('wifi'),
                 icon: BarGlyph(
                   wifi == null ? BarIcons.wifiSlash : BarIcons.wifi,
                   size: 13,
@@ -297,6 +334,8 @@ class BarStatusCluster extends ConsumerWidget {
               ink: ink,
               width: span(BarTokens.statusCellWidth),
               onTap: onWifi,
+              onSecondaryTapAt: removeMenu('wifi'),
+              secondaryOpen: removeOpen('wifi'),
               tooltip: wifi?.ssid ?? 'Wi-Fi',
               open: openPanel == 'wifi',
               child: wifi == null
@@ -327,6 +366,7 @@ class BarStatusCluster extends ConsumerWidget {
                 tooltip: context.tr('Bluetooth'),
                 open: openPanel == 'bluetooth',
                 onTap: onBluetooth,
+                onSecondaryTapAt: removeMenu('bluetooth'),
                 icon: BarGlyph(
                   BarIcons.bluetooth,
                   size: 13,
@@ -339,6 +379,8 @@ class BarStatusCluster extends ConsumerWidget {
               ink: ink,
               width: span(BarTokens.statusCellWidth),
               onTap: onBluetooth,
+              onSecondaryTapAt: removeMenu('bluetooth'),
+              secondaryOpen: removeOpen('bluetooth'),
               tooltip: context.tr('Bluetooth'),
               open: openPanel == 'bluetooth',
               child: BarGlyph(
@@ -387,6 +429,7 @@ class BarStatusCluster extends ConsumerWidget {
                           : '${context.tr('Sound')} · ${context.tr('Unavailable')}',
                       open: openPanel == 'volume',
                       onTap: onVolume,
+                      onSecondaryTapAt: removeMenu('volume'),
                       icon: BarGlyph(
                         headphones
                             ? BarIcons.headphones
@@ -406,6 +449,8 @@ class BarStatusCluster extends ConsumerWidget {
                       ink: ink,
                       width: span(BarTokens.statusCellWidth),
                       onTap: onVolume,
+                      onSecondaryTapAt: removeMenu('volume'),
+                      secondaryOpen: removeOpen('volume'),
                       tooltip: audible
                           ? '${context.tr('Sound')} ${(volume * 100).round()}%'
                           : '${context.tr('Sound')} · ${context.tr('Unavailable')}',
@@ -459,6 +504,7 @@ class BarStatusCluster extends ConsumerWidget {
                           '${context.tr('Battery')} ${battery.capacity ?? 0}%',
                       open: openPanel == 'battery',
                       onTap: onBattery,
+                      onSecondaryTapAt: removeMenu('battery'),
                       icon: BarGlyph(
                         (battery.charging || battery.held || plugged)
                             ? BarIcons.boltFill
@@ -474,6 +520,8 @@ class BarStatusCluster extends ConsumerWidget {
                       ink: ink,
                       width: span(percent ? 63 : 39),
                       onTap: onBattery,
+                      onSecondaryTapAt: removeMenu('battery'),
+                      secondaryOpen: removeOpen('battery'),
                       tooltip: battery.held && !battery.charging
                           ? '${context.tr('Battery')} ${battery.capacity ?? 0}% · ${context.tr('Not Charging')}'
                           : '${context.tr('Battery')} ${battery.capacity ?? 0}%',
@@ -507,6 +555,8 @@ class BarStatusCluster extends ConsumerWidget {
           ink: ink,
           width: span(36),
           onTap: () => ref.read(denialBridgeProvider).nextKeyboardLayout(),
+          onSecondaryTapAt: removeMenu('keyboard'),
+          secondaryOpen: removeOpen('keyboard'),
           tooltip:
               '${context.tr('Switch keyboard layout')}: ${activeLayout.label}',
           child: Row(
@@ -531,6 +581,8 @@ class BarStatusCluster extends ConsumerWidget {
           ink: ink,
           width: span(BarTokens.statusCellWidth),
           onTap: onSearch,
+          onSecondaryTapAt: removeMenu('search'),
+          secondaryOpen: removeOpen('search'),
           tooltip: context.tr('Search'),
           child: BarGlyph(
             BarIcons.search,
@@ -544,6 +596,8 @@ class BarStatusCluster extends ConsumerWidget {
           ink: ink,
           width: span(BarTokens.statusCellWidth),
           onTap: onClipboard,
+          onSecondaryTapAt: removeMenu('clipboard'),
+          secondaryOpen: removeOpen('clipboard'),
           tooltip: context.tr('Clipboard History'),
           open: openPanel == 'clipboard',
           child: BarGlyph(
@@ -581,6 +635,8 @@ class BarStatusCluster extends ConsumerWidget {
                       : BarTokens.statusCellWidth,
                 ),
                 onTap: onNotifications,
+                onSecondaryTapAt: removeMenu('notifications'),
+                secondaryOpen: removeOpen('notifications'),
                 tooltip: dnd
                     ? '${context.tr('Notifications')} (${context.tr('Do Not Disturb')})'
                     : context.tr('Notifications'),
@@ -676,6 +732,8 @@ class BarStatusCluster extends ConsumerWidget {
           ink: ink,
           width: span(BarTokens.statusCellWidth),
           onTap: onSettings,
+          onSecondaryTapAt: removeMenu('settings'),
+          secondaryOpen: removeOpen('settings'),
           tooltip: context.tr('Menu Bar Settings…'),
           open: openPanel == 'settings',
           child: BarGlyph(
@@ -995,18 +1053,13 @@ class BarStatusCluster extends ConsumerWidget {
             else
               ...const <Widget>[]
           else
-            _withStatusContextMenu(
-              ref: ref,
+            _wrapCell(
               id: id,
+              pill: settings.partPill,
+              theme: theme,
+              style: style,
               horizontal: horizontal,
-              child: _wrapCell(
-                id: id,
-                pill: settings.partPill,
-                theme: theme,
-                style: style,
-                horizontal: horizontal,
-                child: byId[id]!,
-              ),
+              child: byId[id]!,
             ),
     ];
     final only = this.only;
@@ -1015,18 +1068,13 @@ class BarStatusCluster extends ConsumerWidget {
             if (byId[only] != null)
               only == 'tray'
                   ? byId['tray']!
-                  : _withStatusContextMenu(
-                      ref: ref,
+                  : _wrapCell(
                       id: only,
+                      pill: settings.partPill,
+                      theme: theme,
+                      style: style,
                       horizontal: horizontal,
-                      child: _wrapCell(
-                        id: only,
-                        pill: settings.partPill,
-                        theme: theme,
-                        style: style,
-                        horizontal: horizontal,
-                        child: byId[only]!,
-                      ),
+                      child: byId[only]!,
                     ),
           ]
         : pillCells;
@@ -1069,36 +1117,6 @@ class BarStatusCluster extends ConsumerWidget {
     controller.commitLevel(output, next);
   }
 
-  static Widget _withStatusContextMenu({
-    required WidgetRef ref,
-    required String id,
-    required bool horizontal,
-    required Widget child,
-  }) {
-    // Control Centre cannot be removed from the menu bar; let right-click fall
-    // through cleanly to the bar's background context menu.
-    if (id == 'controlcenter') return child;
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onSecondaryTapUp: (details) => showBarMenu(
-        ref: ref,
-        panelId: 'status-item-menu',
-        at: details.globalPosition,
-        vertical: !horizontal,
-        minWidth: 76,
-        entries: (ctx) => <BarMenuEntry>[
-          BarMenuItem(
-            label: ctx.tr('Remove'),
-            onSelected: () => ref
-                .read(barSettingsProvider.notifier)
-                .save((s) => s.withStatusItemVisible(id, false)),
-          ),
-        ],
-      ),
-      child: child,
-    );
-  }
-
   static Widget _wrapCell({
     required String id,
     required BarPartPill pill,
@@ -1138,6 +1156,7 @@ class HyprSplitBadge extends StatelessWidget {
     required this.label,
     required this.onTap,
     required this.tooltip,
+    this.onSecondaryTapAt,
     this.open = false,
     this.maxLabelWidth = 72,
     super.key,
@@ -1147,6 +1166,7 @@ class HyprSplitBadge extends StatelessWidget {
   final Widget icon;
   final String label;
   final VoidCallback onTap;
+  final ValueChanged<Offset>? onSecondaryTapAt;
   final String tooltip;
   final bool open;
   final double maxLabelWidth;
@@ -1166,6 +1186,9 @@ class HyprSplitBadge extends StatelessWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
+          onSecondaryTapUp: onSecondaryTapAt == null
+              ? null
+              : (details) => onSecondaryTapAt!(details.globalPosition),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(radius),
             child: Container(
