@@ -764,6 +764,9 @@ const Map<String, String> zh = <String, String>{
   'Bluetooth Settings': '蓝牙设置',
   'Shell Settings…': '外壳设置…',
   'Surface & Motion': '材质与动效',
+  'Low-battery glass saver': '低电量毛玻璃省电',
+  'Automatically switches Liquid Glass to lighter grouped blur at or below 25% battery while discharging.':
+      '未充电且电量 25% 或以下时，自动将液态玻璃切换为更省电的合并模糊模式。',
   'Backdrop saturation': '背景饱和度增强',
   'Boosts wallpaper colours behind frosted glass surfaces.':
       '增强磨砂玻璃背后壁纸的色彩饱和度。',

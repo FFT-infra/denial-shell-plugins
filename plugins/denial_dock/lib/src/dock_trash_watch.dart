@@ -38,8 +38,27 @@ class DockTrashWatcher {
   final Map<String, StreamSubscription<FileSystemEvent>> _mountWatchers =
       <String, StreamSubscription<FileSystemEvent>>{};
 
+  /// Paths whose `inotify` watch failed (e.g. root-only or virtual mounts) so
+  /// they are never retried in a tight loop.
+  final Set<String> _unwatchable = <String>{};
+
+  static const Set<String> _skippedSystemAncestors = <String>{
+    '/',
+    '/run',
+    '/run/credentials',
+    '/run/netns',
+    '/var',
+    '/var/lib',
+    '/mnt',
+    '/tmp',
+    '/dev',
+    '/proc',
+    '/sys',
+  };
+
   List<String> _roots = const <String>[];
   Timer? _debounceTimer;
+  Timer? _resyncTimer;
   bool _disposed = false;
   Future<void>? _syncInFlight;
   bool _resyncRequested = false;
@@ -111,32 +130,61 @@ class DockTrashWatcher {
     }
   }
 
+  void _scheduleResync() {
+    if (_disposed) return;
+    _resyncTimer?.cancel();
+    _resyncTimer = Timer(const Duration(milliseconds: 500), () {
+      _resyncTimer = null;
+      if (!_disposed) unawaited(_syncAll());
+    });
+  }
+
   Future<void> _attachWatcher({
     required Map<String, StreamSubscription<FileSystemEvent>> map,
     required String dirPath,
     required void Function(FileSystemEvent event) onEvent,
   }) async {
-    if (_disposed || map.containsKey(dirPath)) return;
+    if (_disposed || map.containsKey(dirPath) || _unwatchable.contains(dirPath)) {
+      return;
+    }
     try {
+      final type = await FileSystemEntity.type(dirPath, followLinks: false);
+      if (type != FileSystemEntityType.directory || _disposed) return;
       final dir = Directory(dirPath);
-      if (!await dir.exists() || _disposed) return;
-      final sub = dir.watch().listen(
+      final attachedAt = DateTime.now();
+      late final StreamSubscription<FileSystemEvent> sub;
+      sub = dir.watch().listen(
         onEvent,
         onError: (_) {
-          unawaited(_dropWatcher(map, dirPath));
-          if (!_disposed) unawaited(_syncAll());
+          // Permanently skip unreadable / non-watchable paths instead of
+          // spinning in an infinite resync loop.
+          _unwatchable.add(dirPath);
+          if (identical(map[dirPath], sub)) map.remove(dirPath);
+          unawaited(sub.cancel().catchError((Object _) {}));
         },
         onDone: () {
-          map.remove(dirPath);
-          if (!_disposed) unawaited(_syncAll());
+          if (identical(map[dirPath], sub)) map.remove(dirPath);
+          if (_disposed) return;
+          if (DateTime.now().difference(attachedAt) <
+              const Duration(milliseconds: 150)) {
+            _unwatchable.add(dirPath);
+            return;
+          }
+          _scheduleResync();
         },
       );
-      if (_disposed || map.containsKey(dirPath)) {
+      if (_disposed ||
+          map.containsKey(dirPath) ||
+          _unwatchable.contains(dirPath)) {
         await sub.cancel();
         return;
       }
       map[dirPath] = sub;
     } on FileSystemException {
+      _unwatchable.add(dirPath);
+      return;
+    } on UnsupportedError {
+      _unwatchable.add(dirPath);
       return;
     }
   }
@@ -155,14 +203,15 @@ class DockTrashWatcher {
       desiredParents.putIfAbsent(root, () => <String>{}).add('files');
 
       final rootParent = _parentDir(root);
-      if (rootParent != null) {
+      if (rootParent != null && !_skippedSystemAncestors.contains(rootParent)) {
         desiredAncestors
             .putIfAbsent(rootParent, () => <String>{})
             .add(_basename(root));
         // If `rootParent` itself does not exist yet (e.g. `.Trash/$uid` before
         // `.Trash` exists), walk up one more level (up to 2 levels max).
         final grandParent = _parentDir(rootParent);
-        if (grandParent != null && grandParent != '/') {
+        if (grandParent != null &&
+            !_skippedSystemAncestors.contains(grandParent)) {
           desiredAncestors
               .putIfAbsent(grandParent, () => <String>{})
               .add(_basename(rootParent));
@@ -215,6 +264,7 @@ class DockTrashWatcher {
         onEvent: (event) async {
           if (_disposed) return;
           if (_basename(event.path) != 'files') return;
+          _unwatchable.remove(filesDir);
           await _dropWatcher(_filesWatchers, filesDir);
           await _syncAll();
           _scheduleOnChange();
@@ -233,6 +283,9 @@ class DockTrashWatcher {
           if (_disposed) return;
           final name = _basename(event.path);
           if (!interestingNames.contains(name)) return;
+          _unwatchable.removeWhere(
+            (p) => p == '$ancestor/$name' || p.startsWith('$ancestor/$name/'),
+          );
           for (final filesDir in _filesWatchers.keys.toList()) {
             if (filesDir.startsWith('$ancestor/')) {
               await _dropWatcher(_filesWatchers, filesDir);
@@ -280,6 +333,8 @@ class DockTrashWatcher {
     _disposed = true;
     _debounceTimer?.cancel();
     _debounceTimer = null;
+    _resyncTimer?.cancel();
+    _resyncTimer = null;
     final subs = <StreamSubscription<FileSystemEvent>>[
       ..._filesWatchers.values,
       ..._parentWatchers.values,

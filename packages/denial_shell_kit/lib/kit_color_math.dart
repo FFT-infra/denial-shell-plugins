@@ -89,3 +89,25 @@ List<double> kitTemplateMatrix(double r255, double g255, double b255) =>
       0, 0, 0, 0, b255,
       0, 0, 0, 1, 0,
     ];
+
+/// 4×5 color matrix that transforms full-color application icons into macOS 26
+/// Tahoe Clear/Glass monochrome crystal tones (cool frosted silver in Light
+/// mode, smoked dark graphite crystal in Dark mode) while preserving alpha.
+List<double> kitGlassIconMatrix({required bool dark}) {
+  final double desat = dark ? 0.94 : 0.92;
+  final double keep = 1.0 - desat;
+  final double scale = dark ? 0.64 : 0.78;
+  final double sr = kitLumaR * desat * scale;
+  final double sg = kitLumaG * desat * scale;
+  final double sb = kitLumaB * desat * scale;
+  final double k = keep * scale;
+  final double br = dark ? 24.0 : 46.0;
+  final double bg = dark ? 26.0 : 48.0;
+  final double bb = dark ? 32.0 : 54.0;
+  return <double>[
+    k + sr, sg, sb, 0, br,
+    sr, k + sg, sb, 0, bg,
+    sr, sg, k + sb, 0, bb,
+    0, 0, 0, 1, 0,
+  ];
+}

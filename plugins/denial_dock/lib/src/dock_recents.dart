@@ -30,20 +30,34 @@ abstract final class DockRecents {
     required Iterable<String> recent,
     required int count,
     Set<String> removed = const {},
+    String Function(String id)? canonicalize,
   }) {
-    final members = [...order];
-    final seen = members.toSet();
-    for (final id in running) {
-      if (seen.add(id)) members.add(id);
+    String norm(String id) => canonicalize == null ? id : canonicalize(id);
+    final members = <String>[];
+    final seen = <String>{};
+    for (final raw in order) {
+      final id = norm(raw);
+      if (id.isNotEmpty && seen.add(id)) members.add(id);
+    }
+    final runningNorm = <String>{for (final id in running) norm(id)};
+    final removedNorm = <String>{for (final id in removed) norm(id)};
+    final parkedNorm = <String>[];
+    final parkedSeen = <String>{};
+    for (final raw in parked) {
+      final id = norm(raw);
+      if (id.isNotEmpty && parkedSeen.add(id)) parkedNorm.add(id);
+    }
+    for (final id in runningNorm) {
+      if (id.isNotEmpty && seen.add(id)) members.add(id);
     }
     // Evicted ids are older than every member, so the newest ones come back at
     // the front.
     final spare = count - members.length;
     if (spare > 0) {
       final restored = <String>[];
-      for (final id in parked.reversed) {
+      for (final id in parkedNorm.reversed) {
         if (restored.length == spare) break;
-        if (removed.contains(id) || !seen.add(id)) continue;
+        if (removedNorm.contains(id) || !seen.add(id)) continue;
         restored.add(id);
       }
       members.insertAll(0, restored.reversed);
@@ -51,9 +65,10 @@ abstract final class DockRecents {
     // The launcher's own recents are newer than the section, so they join at
     // the end.
     final fresh = <String>[];
-    for (final id in recent.toList().reversed) {
+    for (final raw in recent.toList().reversed) {
       if (members.length + fresh.length >= count) break;
-      if (removed.contains(id) || !seen.add(id)) continue;
+      final id = norm(raw);
+      if (id.isEmpty || removedNorm.contains(id) || !seen.add(id)) continue;
       fresh.add(id);
     }
     members.addAll(fresh.reversed);
@@ -63,7 +78,7 @@ abstract final class DockRecents {
     final kept = <String>[];
     final evicted = <String>[];
     for (final id in members) {
-      if (excess > 0 && !running.contains(id)) {
+      if (excess > 0 && !runningNorm.contains(id)) {
         excess--;
         evicted.add(id);
         continue;
@@ -73,7 +88,7 @@ abstract final class DockRecents {
     final inside = kept.toSet();
     final next = <String>[];
     final nextSeen = <String>{};
-    for (final id in [...parked, ...evicted].reversed) {
+    for (final id in [...parkedNorm, ...evicted].reversed) {
       if (inside.contains(id) || !nextSeen.add(id)) continue;
       next.add(id);
       if (next.length == parkedLimit) break;
@@ -85,7 +100,7 @@ abstract final class DockRecents {
           ? kept
           : [
               for (final id in kept)
-                if (running.contains(id)) id,
+                if (runningNorm.contains(id)) id,
             ],
     );
   }

@@ -298,12 +298,14 @@ enum DockPreviewHover {
 enum DockIconMode {
   color,
   grayscale,
-  tinted;
+  tinted,
+  glass;
 
   String get key => switch (this) {
     DockIconMode.color => 'color',
     DockIconMode.grayscale => 'grayscale',
     DockIconMode.tinted => 'tinted',
+    DockIconMode.glass => 'glass',
   };
 
   static DockIconMode parse(
@@ -312,6 +314,7 @@ enum DockIconMode {
   }) => switch (value) {
     'grayscale' => DockIconMode.grayscale,
     'tinted' => DockIconMode.tinted,
+    'glass' => DockIconMode.glass,
     _ => fallback,
   };
 }
