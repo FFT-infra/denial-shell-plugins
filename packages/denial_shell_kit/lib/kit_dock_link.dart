@@ -13,18 +13,31 @@ class KitDockLink extends ChangeNotifier {
   KitDockLink._();
 
   Map<String, Object?>? _layout;
+  Map<String, Object?> _extras = const <String, Object?>{};
   void Function(Map<String, Object?> changes)? _apply;
   Map<String, Object?>? _pending;
 
   /// What the dock draws now, or null while no dock runs.
   Map<String, Object?>? get layout => _layout;
 
+  /// Auxiliary live Dock geometry (`position`, `iconSize`, `magnificationAmount`)
+  /// published for interactive tools such as Desktop Edit Mode without altering
+  /// preset diff keys in [layout].
+  Map<String, Object?> get extras => _extras;
+
   bool get attached => _apply != null;
 
   /// The dock says what it draws. Never call it during a build.
-  void publish(Map<String, Object?> layout) {
-    if (_same(_layout, layout)) return;
+  void publish(
+    Map<String, Object?> layout, {
+    Map<String, Object?>? extras,
+  }) {
+    final nextExtras = extras == null
+        ? _extras
+        : Map<String, Object?>.unmodifiable(extras);
+    if (_same(_layout, layout) && _same(_extras, nextExtras)) return;
     _layout = Map<String, Object?>.unmodifiable(layout);
+    _extras = nextExtras;
     notifyListeners();
   }
 

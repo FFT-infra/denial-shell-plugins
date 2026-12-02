@@ -88,6 +88,7 @@ import 'panels/about_dialog.dart';
 import 'panels/bar_settings_panel.dart';
 import 'panels/control_center.dart';
 import 'panels/custom_bar_module.dart';
+import 'panels/desktop_edit_overlay.dart';
 import 'panels/dialogs.dart';
 import 'panels/notification_center.dart';
 import 'panels/popovers.dart';
@@ -183,6 +184,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     kitDock.addListener(_shellChanged);
     kitDockAwaited.addListener(_shellChanged);
     kitShellScale.addListener(_shellChanged);
+    kitDesktopEditMode.addListener(_shellChanged);
     BarWallpaperStripCache.addListener(_wallpaperStripChanged);
     if (kitDockAwaited.value) {
       Timer(const Duration(seconds: 3), () => kitDockAwaited.value = false);
@@ -782,6 +784,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     kitDock.removeListener(_shellChanged);
     kitDockAwaited.removeListener(_shellChanged);
     kitShellScale.removeListener(_shellChanged);
+    kitDesktopEditMode.removeListener(_shellChanged);
     BarWallpaperStripCache.removeListener(_wallpaperStripChanged);
     _islandReserved.dispose();
     _islandToggleSignal.dispose();
@@ -833,10 +836,24 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     final number = words.length > 1 ? int.tryParse(words[1]) ?? 0 : 0;
     switch (words.first) {
       case 'close':
+        kitDesktopEditMode.value = false;
         BarHudHost.dismiss(ref);
         closeKitPanel();
         closeAllKitDialogs();
         closeKitSettings();
+      case 'editmode':
+        final arg = words.length > 1 ? words[1] : 'toggle';
+        if (arg == 'off') {
+          kitDesktopEditMode.value = false;
+        } else if (arg == 'dock') {
+          kitDesktopEditSelected.value = 'dock';
+          kitDesktopEditMode.value = true;
+        } else if (arg == 'bar' || arg == 'on') {
+          kitDesktopEditSelected.value = 'bar';
+          kitDesktopEditMode.value = true;
+        } else {
+          kitDesktopEditMode.value = !kitDesktopEditMode.value;
+        }
       case 'barhud':
         final kind = words.length > 1 ? words[1] : 'volume';
         final pct = words.length > 2 ? (int.tryParse(words[2]) ?? 55) : 55;
@@ -2155,6 +2172,13 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
             enabled: true,
             volumeAnchorKey: _volumeKey,
             controlCenterAnchorKey: _controlCenterKey,
+          ),
+        if (widget.environment.isMainOutput && kitDesktopEditMode.value)
+          DesktopEditOverlay(
+            settings: settings,
+            effectiveBarSide: _side,
+            barHeight: bodyHeight,
+            onClose: () => kitDesktopEditMode.value = false,
           ),
       ],
     );
