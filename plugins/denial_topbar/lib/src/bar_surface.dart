@@ -17,6 +17,7 @@ import 'package:denial_shell_kit/kit_custom_modules.dart';
 import 'package:denial_shell_kit/kit_dock_link.dart';
 import 'package:denial_shell_kit/kit_host.dart';
 import 'package:denial_shell_kit/kit_look_motion.dart';
+import 'package:denial_shell_kit/kit_material.dart' show KitTier;
 import 'package:denial_shell_kit/kit_module_runtime.dart';
 import 'package:denial_shell_kit/kit_motion.dart';
 import 'package:denial_shell_kit/kit_springs.dart' show Sprung;
@@ -30,6 +31,7 @@ import 'package:denial_shell_kit/kit_style.dart'
         kitGlassBatterySaver,
         kitGlassFollowSystem,
         kitGlassFrost,
+        kitGlassSurfaces,
         kitLowBatteryActive,
         kitSetLowBatteryActive,
         kitShellScale,
@@ -901,6 +903,32 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
         if (parsed != null && parsed.isFinite) {
           kitGlassFollowSystem.value = false;
           kitGlassFrost.value = parsed.clamp(0.0, 1.0).toDouble();
+        }
+      case 'glasssurface':
+        if (words.length > 1 && words[1] == 'reset') {
+          kitGlassSurfaces.clearAll();
+        } else if (words.length > 2) {
+          final tier = switch (words[1]) {
+            'dock' => KitTier.dock,
+            'menu' => KitTier.menu,
+            'popover' => KitTier.popover,
+            'card' => KitTier.card,
+            _ => null,
+          };
+          if (tier != null) {
+            if (words[2] == 'reset') {
+              kitGlassSurfaces.clearTier(tier);
+            } else if (words.length > 3) {
+              final val = words[3] == 'null' ? null : double.tryParse(words[3]);
+              kitGlassSurfaces.updateTier(tier, (cur) => switch (words[2]) {
+                'frost' => cur.copyWith(frost: () => val),
+                'refraction' => cur.copyWith(refraction: () => val),
+                'rim' => cur.copyWith(rim: () => val),
+                'blur' => cur.copyWith(blur: () => val),
+                _ => cur,
+              });
+            }
+          }
         }
       case 'cc':
         status.onControlCenter();

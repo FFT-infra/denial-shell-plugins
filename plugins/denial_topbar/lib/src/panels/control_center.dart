@@ -210,14 +210,11 @@ KitMaterial _ccFloatingMaterial(
       style.archetype != KitShellArchetype.macos) {
     return base;
   }
-  final tuning = kitResolveMacLiquidGlass(
-    frost: kitGlassFrost.value,
-    tier: KitTier.popover,
-    refractionScale: kitGlassRefraction.value,
-    rimScale: kitGlassRim.value,
-    blurScale: kitGlassBlur.value,
-  );
   final dark = context.shellTheme.brightness == Brightness.dark;
+  final tuning = kitResolveEffectiveMacLiquidGlass(
+    KitTier.popover,
+    dark: dark,
+  );
   return KitMaterial(
     fill: KitTone(dark ? 0x26282C : 0x5A5E66, tuning.fillOpacity),
     saturation: tuning.saturation,

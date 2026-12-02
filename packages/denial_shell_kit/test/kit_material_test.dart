@@ -296,6 +296,74 @@ void main() {
     );
   }
 
+  // macOS per-surface glass personality: menus stay substantially calmer and
+  // more opaque (regular glass) than floating popovers across all 3 stops.
+  for (final frost in const <double>[0.0, 0.5, 1.0]) {
+    final menuLight = kitResolveMacLiquidGlass(
+      frost: frost,
+      tier: KitTier.menu,
+      dark: false,
+    );
+    final menuDark = kitResolveMacLiquidGlass(
+      frost: frost,
+      tier: KitTier.menu,
+      dark: true,
+    );
+    final pop = kitResolveMacLiquidGlass(
+      frost: frost,
+      tier: KitTier.popover,
+      dark: false,
+    );
+    final card = kitResolveMacLiquidGlass(
+      frost: frost,
+      tier: KitTier.card,
+      dark: false,
+    );
+    _expect(
+      menuLight.fillOpacity > menuDark.fillOpacity &&
+          menuDark.fillOpacity > pop.fillOpacity,
+      'menu keeps higher legibility opacity than popover at frost=$frost',
+    );
+    _expect(
+      menuLight.refraction < card.refraction &&
+          card.refraction < pop.refraction,
+      'refraction escalates cleanly menu < card < popover at frost=$frost',
+    );
+    _expect(
+      menuLight.thickness < pop.thickness &&
+          menuLight.bevelWidthScale < pop.bevelWidthScale &&
+          menuLight.refractionDepthScale < pop.refractionDepthScale,
+      'menu avoids thick popover fish-eye corner bevels at frost=$frost',
+    );
+  }
+
+  // Per-surface override serialization, normalization & clamping.
+  const emptyOv = KitGlassSurfaceOverride.empty;
+  _expect(emptyOv.isEmpty && !emptyOv.hasOverrides, 'empty surface override');
+  final parsedOv = KitGlassSurfaceOverride.fromJson(<String, Object?>{
+    'frost': 1.4,
+    'refraction': -0.2,
+    'rim': 0.8,
+    'blur': 0.2,
+  });
+  _expect(
+    parsedOv.hasOverrides &&
+        parsedOv.frost == 1.0 &&
+        parsedOv.refraction == 0.0 &&
+        _near(parsedOv.rim!, 0.8) &&
+        parsedOv.blur == 0.5,
+    'surface override clamps out-of-range JSON values',
+  );
+  final roundTripOv = KitGlassSurfaceOverride.fromJson(parsedOv.toJson());
+  _expect(roundTripOv == parsedOv, 'surface override JSON round-trip');
+  final clearedOv = parsedOv.copyWith(
+    frost: () => null,
+    refraction: () => null,
+    rim: () => null,
+    blur: () => null,
+  );
+  _expect(clearedOv.isEmpty, 'clearing all fields yields empty override');
+
   // Optional low-battery glass saver only downgrades liquidGlass to blur when
   // both batterySaver=true and lowBattery=true.
   _expect(

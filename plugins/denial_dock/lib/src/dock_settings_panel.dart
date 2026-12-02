@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_shell_kit/kit_controls.dart';
 import 'package:denial_shell_kit/kit_l10n.dart';
+import 'package:denial_shell_kit/kit_material.dart' show KitTier;
 import 'package:denial_shell_kit/kit_palette.dart';
 import 'package:denial_shell_kit/kit_part.dart';
 import 'package:denial_shell_kit/kit_pressable.dart';
@@ -263,6 +264,7 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
     kitParts.addListener(_shellChanged);
     kitGlassRefraction.addListener(_shellChanged);
     kitDockGlassRefraction.addListener(_shellChanged);
+    kitGlassSurfaces.addListener(_shellChanged);
   }
 
   @override
@@ -275,6 +277,7 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
     kitParts.removeListener(_shellChanged);
     kitGlassRefraction.removeListener(_shellChanged);
     kitDockGlassRefraction.removeListener(_shellChanged);
+    kitGlassSurfaces.removeListener(_shellChanged);
     super.dispose();
   }
 
@@ -1170,7 +1173,7 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
         resetLabel: followLabel,
         onReset: () {
           _controller.resetLook();
-          kitDockGlassRefraction.value = null;
+          kitGlassSurfaces.clearTier(KitTier.dock);
         },
         note: _t(
           'Unmodified sliders follow the active look. Blur is visible while Denial system transparency is on.',
@@ -1317,25 +1320,38 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
             ),
           if (activeStyle.surfaceMode == KitSurfaceMode.liquidGlass &&
               !activeStyle.usesSystemGlass)
-            KitSettingsSlider(
-              label: _t('Dock edge refraction', '程序坞边缘折射'),
-              note: _t(
-                'Lower values keep Dock edges flat and distortion-free over bright windows.',
-                '数值越低，程序坞压在浅色窗口上时边缘越平展、无暗角畸变；重设则跟随外观全局设置。',
-              ),
-              value: kitDockGlassRefraction.value ?? kitGlassRefraction.value,
-              min: 0.0,
-              max: 1.5,
-              step: 0.1,
-              commitOnRelease: false,
-              text: (v) => kitDockGlassRefraction.value == null
-                  ? _t('Follow global', '跟随全局')
-                  : percent(v),
-              resetLabel: _t('Follow global', '跟随全局'),
-              onReset: kitDockGlassRefraction.value != null
-                  ? () => kitDockGlassRefraction.value = null
-                  : null,
-              onChanged: (v) => kitDockGlassRefraction.value = v,
+            Builder(
+              builder: (context) {
+                final dockOverride =
+                    kitGlassSurfaces.of(KitTier.dock).refraction ??
+                    kitDockGlassRefraction.value;
+                return KitSettingsSlider(
+                  label: _t('Dock edge refraction', '程序坞边缘折射'),
+                  note: _t(
+                    'Lower values keep Dock edges flat and distortion-free over bright windows.',
+                    '数值越低，程序坞压在浅色窗口上时边缘越平展、无暗角畸变；重设则跟随外观全局设置。',
+                  ),
+                  value: dockOverride ?? kitGlassRefraction.value,
+                  min: 0.0,
+                  max: 1.5,
+                  step: 0.1,
+                  commitOnRelease: false,
+                  text: (v) => dockOverride == null
+                      ? _t('Follow global', '跟随全局')
+                      : percent(v),
+                  resetLabel: _t('Follow global', '跟随全局'),
+                  onReset: dockOverride != null
+                      ? () => kitGlassSurfaces.updateTier(
+                          KitTier.dock,
+                          (cur) => cur.copyWith(refraction: () => null),
+                        )
+                      : null,
+                  onChanged: (v) => kitGlassSurfaces.updateTier(
+                    KitTier.dock,
+                    (cur) => cur.copyWith(refraction: () => v),
+                  ),
+                );
+              },
             ),
           KitSettingsPair(
             first: lookSlider(

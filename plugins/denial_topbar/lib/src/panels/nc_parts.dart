@@ -516,7 +516,8 @@ class NcPlate extends StatelessWidget {
           );
     final plan = resolved.plan;
     final dark = theme.brightness == Brightness.dark;
-    final frost = kitGlassFrost.value.clamp(0.0, 1.0).toDouble();
+    final frost = kitEffectiveGlassFrost(KitTier.card).clamp(0.0, 1.0).toDouble();
+    final rimScale = kitEffectiveGlassRim(KitTier.card);
     if (!framed && blur && plan.mode == KitSurfaceMode.liquidGlass) {
       // Match macOS Tahoe's 3-stop luminous frosted cards (Clear -> Balanced
       // -> Tinted) across both Light (#FFFFFF) and Dark (#1C1C1E) appearances.
@@ -558,7 +559,7 @@ class NcPlate extends StatelessWidget {
             style.usesSystemGlass
                 ? (dark ? 0.22 : 0.72)
                 : ((dark ? (0.38 - 0.22 * frost) : (0.80 - 0.44 * frost)) *
-                          kitGlassRim.value)
+                          rimScale)
                       .clamp(0.0, 1.0)
                       .toDouble(),
           )

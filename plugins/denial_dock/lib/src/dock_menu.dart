@@ -305,6 +305,7 @@ class DockMenuPanel extends StatelessWidget {
             fill: fill,
             blur: theme.effectivePanelOpacity < 1,
             separate: true,
+            tier: KitTier.menu,
             child: child,
           );
     final height = maxHeight;

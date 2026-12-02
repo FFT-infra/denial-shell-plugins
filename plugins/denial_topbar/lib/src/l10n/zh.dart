@@ -659,6 +659,25 @@ const Map<String, String> zh = <String, String>{
   'Edge refraction': '边缘折射',
   'Rim highlight': '高光边缘',
   'Blur strength': '模糊强度',
+  'Per-surface glass': '按区域微调液态玻璃',
+  'Tune Dock, menus, popovers, and cards independently like macOS.':
+      '像 macOS 一样分别微调程序坞、右键菜单、弹层与卡片的液态玻璃效果。',
+  'Target surface': '目标区域',
+  'Menus': '菜单',
+  'Popovers': '弹层',
+  'Cards': '卡片',
+  'Frost level': '磨砂度',
+  'Follow global': '跟随全局',
+  'All surface overrides': '区域微调',
+  'Reset all surfaces': '重置全部区域',
+  'Dock capsule: clear thin-slab glass with low blur by default.':
+      '程序坞底板：默认通透薄玻璃与低模糊。',
+  'Dock & menu bar menus: frosted regular glass with minimal corner refraction.':
+      '程序坞与菜单栏菜单：高可读性磨砂玻璃，极低边角折射。',
+  'Wi-Fi, Control Center & HUD: sculptural interactive Liquid Glass.':
+      'Wi-Fi、控制中心与 HUD：立体交互液态玻璃。',
+  'Desktop widgets, notification cards & glass bar backdrop.':
+      '桌面小组件、通知中心卡片与玻璃顶栏底板。',
   'Customized': '已自定',
   'Default': '默认',
   'Denial look follows Denial system glass settings directly.':

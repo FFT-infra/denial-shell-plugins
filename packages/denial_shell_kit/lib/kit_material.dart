@@ -78,9 +78,106 @@ enum KitTier { dock, popover, menu, card }
     switch (tier) {
       KitTier.dock => (blurScale: 0.42, glassStrength: 0.78),
       KitTier.popover => (blurScale: 0.95, glassStrength: 0.95),
-      KitTier.menu => (blurScale: 1.0, glassStrength: 0.90),
-      KitTier.card => (blurScale: 0.90, glassStrength: 0.92),
+      KitTier.menu => (blurScale: 1.0, glassStrength: 0.58),
+      KitTier.card => (blurScale: 0.90, glassStrength: 0.78),
     };
+
+/// Optional per-surface Liquid Glass optical overrides for a single [KitTier].
+///
+/// Any null field inherits the corresponding global setting (`kitGlassFrost`,
+/// `kitGlassRefraction`, `kitGlassRim`, or `kitGlassBlur`).
+class KitGlassSurfaceOverride {
+  const KitGlassSurfaceOverride({
+    this.frost,
+    this.refraction,
+    this.rim,
+    this.blur,
+  });
+
+  static const KitGlassSurfaceOverride empty = KitGlassSurfaceOverride();
+
+  /// Per-surface Clear (0.0) <-> Tinted (1.0) frost level, or null to follow
+  /// global `kitGlassFrost`.
+  final double? frost;
+
+  /// Per-surface edge refraction multiplier (0.0..1.5), or null to follow
+  /// global `kitGlassRefraction`.
+  final double? refraction;
+
+  /// Per-surface specular rim multiplier (0.0..1.5), or null to follow global
+  /// `kitGlassRim`.
+  final double? rim;
+
+  /// Per-surface backdrop blur multiplier (0.5..1.5), or null to follow global
+  /// `kitGlassBlur`.
+  final double? blur;
+
+  bool get isEmpty =>
+      frost == null && refraction == null && rim == null && blur == null;
+
+  bool get hasOverrides => !isEmpty;
+
+  static double? _clampOrNull(double? v, double min, double max) =>
+      v == null || !v.isFinite ? null : v.clamp(min, max).toDouble();
+
+  static double? _readNum(Object? raw, double min, double max) =>
+      raw is num && raw.isFinite ? raw.toDouble().clamp(min, max).toDouble() : null;
+
+  KitGlassSurfaceOverride normalized() => KitGlassSurfaceOverride(
+    frost: _clampOrNull(frost, 0.0, 1.0),
+    refraction: _clampOrNull(refraction, 0.0, 1.5),
+    rim: _clampOrNull(rim, 0.0, 1.5),
+    blur: _clampOrNull(blur, 0.5, 1.5),
+  );
+
+  KitGlassSurfaceOverride copyWith({
+    double? Function()? frost,
+    double? Function()? refraction,
+    double? Function()? rim,
+    double? Function()? blur,
+  }) => KitGlassSurfaceOverride(
+    frost: frost != null ? frost() : this.frost,
+    refraction: refraction != null ? refraction() : this.refraction,
+    rim: rim != null ? rim() : this.rim,
+    blur: blur != null ? blur() : this.blur,
+  ).normalized();
+
+  Map<String, double> toJson() => <String, double>{
+    'frost': ?frost,
+    'refraction': ?refraction,
+    'rim': ?rim,
+    'blur': ?blur,
+  };
+
+  static KitGlassSurfaceOverride fromJson(Object? raw) {
+    if (raw is! Map) return empty;
+    return KitGlassSurfaceOverride(
+      frost: _readNum(raw['frost'], 0.0, 1.0),
+      refraction: _readNum(raw['refraction'], 0.0, 1.5),
+      rim: _readNum(raw['rim'], 0.0, 1.5),
+      blur: _readNum(raw['blur'], 0.5, 1.5),
+    );
+  }
+
+  static bool _nearOrNull(double? a, double? b) =>
+      a == b || (a != null && b != null && (a - b).abs() < 1e-4);
+
+  @override
+  bool operator ==(Object other) =>
+      other is KitGlassSurfaceOverride &&
+      _nearOrNull(frost, other.frost) &&
+      _nearOrNull(refraction, other.refraction) &&
+      _nearOrNull(rim, other.rim) &&
+      _nearOrNull(blur, other.blur);
+
+  @override
+  int get hashCode => Object.hash(
+    frost?.toStringAsFixed(4),
+    refraction?.toStringAsFixed(4),
+    rim?.toStringAsFixed(4),
+    blur?.toStringAsFixed(4),
+  );
+}
 
 /// Continuous macOS 26 Tahoe Liquid Glass optical parameters resolved from a
 /// single `frost` axis (`0.0` Clear crystal -> `1.0` Tinted frost) and [KitTier].
@@ -133,13 +230,19 @@ class KitLiquidGlassTuning {
 double _lerpNum(double a, double b, double t) => a + (b - a) * t;
 
 /// Computes unified Liquid Glass optical parameters along a single continuous
-/// `Clear (0.0) <-> Tinted (1.0)` curve calibrated to macOS 26 Tahoe's 3 stops
-/// (`0.0` Clear, `0.5` Balanced, `1.0` Tinted), with tier-specific geometry
-/// (calm flat-slab optics for [KitTier.dock], sculptural bevels for floating
-/// pills/cards) and optional user optical multipliers.
+/// `Clear (0.0) <-> Tinted (1.0)` curve calibrated to macOS 26/27 Tahoe's
+/// distinct per-surface glass variants:
+/// - [KitTier.dock]: clear flat-slab glass with low blur and calm edge refraction.
+/// - [KitTier.menu]: high-legibility regular frosted glass for Dock/bar/context
+///   menus with minimal corner refraction (zero fish-eye distortion).
+/// - [KitTier.popover]: expressive sculptural Liquid Glass for Control Centre,
+///   HUDs, and menu-bar popovers.
+/// - [KitTier.card]: balanced medium-refraction glass for desktop widgets,
+///   notification cards, and glass bar backdrops.
 KitLiquidGlassTuning kitResolveMacLiquidGlass({
   required double frost,
   required KitTier tier,
+  bool dark = false,
   double refractionScale = 1.0,
   double rimScale = 1.0,
   double blurScale = 1.0,
@@ -148,56 +251,220 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
   final r = refractionScale.clamp(0.0, 1.5).toDouble();
   final rim = rimScale.clamp(0.0, 1.5).toDouble();
   final b = blurScale.clamp(0.3, 2.0).toDouble();
-  final isDock = tier == KitTier.dock;
-  final (double sigmaMin, double sigmaMax, double opMin, double opMax) =
-      switch (tier) {
-        KitTier.dock => (5.5, 24.0, 0.03, 0.09),
-        KitTier.popover => (5.5, 28.0, 0.06, 0.28),
-        KitTier.menu => (7.0, 28.0, 0.08, 0.32),
-        KitTier.card => (11.0, 26.0, 0.08, 0.28),
-      };
-  final baseRefraction =
-      isDock ? _lerpNum(0.22, 0.08, f) : _lerpNum(0.56, 0.12, f);
-  final baseThickness =
-      isDock ? _lerpNum(16.0, 12.0, f) : _lerpNum(32.0, 16.0, f);
-  final baseBevel =
-      isDock ? _lerpNum(0.85, 0.65, f) : _lerpNum(1.40, 0.80, f);
-  final baseDepth =
-      isDock ? _lerpNum(0.95, 0.72, f) : _lerpNum(1.65, 0.90, f);
-  final baseLight =
-      isDock ? _lerpNum(0.78, 0.44, f) : _lerpNum(1.24, 0.56, f);
-  final baseEdge =
-      isDock ? _lerpNum(0.76, 0.42, f) : _lerpNum(1.18, 0.50, f);
-  final baseOppLight =
-      isDock ? _lerpNum(0.52, 0.28, f) : _lerpNum(0.84, 0.35, f);
-  final baseInnerAlpha =
-      isDock ? _lerpNum(0.50, 0.24, f) : _lerpNum(0.78, 0.34, f);
-  final baseOuterAlpha =
-      isDock ? _lerpNum(0.14, 0.05, f) : _lerpNum(0.18, 0.06, f);
+  final ({
+    double sigmaMin,
+    double sigmaMax,
+    double opMin,
+    double opMax,
+    double refrMin,
+    double refrMax,
+    double thickMin,
+    double thickMax,
+    double bevelMin,
+    double bevelMax,
+    double depthMin,
+    double depthMax,
+    double lightMin,
+    double lightMax,
+    double edgeMin,
+    double edgeMax,
+    double oppMin,
+    double oppMax,
+    double innerAlphaMin,
+    double innerAlphaMax,
+    double innerWidthMin,
+    double innerWidthMax,
+    double innerTailMin,
+    double innerTailMax,
+    double innerReachMin,
+    double innerReachMax,
+    double outerAlphaMin,
+    double outerAlphaMax,
+    double rimWidthMin,
+    double rimWidthMax,
+    double tintMin,
+    double tintMax,
+    double satMin,
+    double satMax,
+  }) spec = switch (tier) {
+    KitTier.dock => (
+      sigmaMin: 5.5,
+      sigmaMax: 24.0,
+      opMin: 0.03,
+      opMax: 0.09,
+      refrMin: 0.22,
+      refrMax: 0.08,
+      thickMin: 16.0,
+      thickMax: 12.0,
+      bevelMin: 0.85,
+      bevelMax: 0.65,
+      depthMin: 0.95,
+      depthMax: 0.72,
+      lightMin: 0.78,
+      lightMax: 0.44,
+      edgeMin: 0.76,
+      edgeMax: 0.42,
+      oppMin: 0.52,
+      oppMax: 0.28,
+      innerAlphaMin: 0.50,
+      innerAlphaMax: 0.24,
+      innerWidthMin: 0.88,
+      innerWidthMax: 0.60,
+      innerTailMin: 0.06,
+      innerTailMax: 0.02,
+      innerReachMin: 4.0,
+      innerReachMax: 1.8,
+      outerAlphaMin: 0.14,
+      outerAlphaMax: 0.05,
+      rimWidthMin: 0.95,
+      rimWidthMax: 0.65,
+      tintMin: 0.0,
+      tintMax: 0.025,
+      satMin: 1.24,
+      satMax: 1.10,
+    ),
+    KitTier.menu => (
+      sigmaMin: 12.0,
+      sigmaMax: 26.0,
+      opMin: dark ? 0.48 : 0.58,
+      opMax: dark ? 0.78 : 0.88,
+      refrMin: 0.14,
+      refrMax: 0.03,
+      thickMin: 11.0,
+      thickMax: 7.5,
+      bevelMin: 0.58,
+      bevelMax: 0.40,
+      depthMin: 0.55,
+      depthMax: 0.35,
+      lightMin: 0.58,
+      lightMax: 0.26,
+      edgeMin: 0.52,
+      edgeMax: 0.22,
+      oppMin: 0.36,
+      oppMax: 0.14,
+      innerAlphaMin: 0.56,
+      innerAlphaMax: 0.24,
+      innerWidthMin: 0.88,
+      innerWidthMax: 0.58,
+      innerTailMin: 0.035,
+      innerTailMax: 0.015,
+      innerReachMin: 2.8,
+      innerReachMax: 1.3,
+      outerAlphaMin: dark ? 0.32 : 0.22,
+      outerAlphaMax: dark ? 0.22 : 0.14,
+      rimWidthMin: 0.88,
+      rimWidthMax: 0.60,
+      tintMin: 0.02,
+      tintMax: 0.12,
+      satMin: 1.18,
+      satMax: 1.06,
+    ),
+    KitTier.popover => (
+      sigmaMin: 5.5,
+      sigmaMax: 28.0,
+      opMin: 0.06,
+      opMax: 0.28,
+      refrMin: 0.46,
+      refrMax: 0.12,
+      thickMin: 26.0,
+      thickMax: 14.0,
+      bevelMin: 1.22,
+      bevelMax: 0.76,
+      depthMin: 1.38,
+      depthMax: 0.84,
+      lightMin: 1.16,
+      lightMax: 0.54,
+      edgeMin: 1.10,
+      edgeMax: 0.48,
+      oppMin: 0.78,
+      oppMax: 0.34,
+      innerAlphaMin: 0.74,
+      innerAlphaMax: 0.32,
+      innerWidthMin: 1.18,
+      innerWidthMax: 0.66,
+      innerTailMin: 0.09,
+      innerTailMax: 0.02,
+      innerReachMin: 5.8,
+      innerReachMax: 2.0,
+      outerAlphaMin: 0.18,
+      outerAlphaMax: 0.06,
+      rimWidthMin: 1.16,
+      rimWidthMax: 0.70,
+      tintMin: 0.02,
+      tintMax: 0.14,
+      satMin: 1.22,
+      satMax: 1.08,
+    ),
+    KitTier.card => (
+      sigmaMin: 10.0,
+      sigmaMax: 26.0,
+      opMin: 0.10,
+      opMax: 0.32,
+      refrMin: 0.26,
+      refrMax: 0.07,
+      thickMin: 17.0,
+      thickMax: 10.5,
+      bevelMin: 0.86,
+      bevelMax: 0.56,
+      depthMin: 0.94,
+      depthMax: 0.60,
+      lightMin: 0.86,
+      lightMax: 0.40,
+      edgeMin: 0.82,
+      edgeMax: 0.36,
+      oppMin: 0.56,
+      oppMax: 0.24,
+      innerAlphaMin: 0.60,
+      innerAlphaMax: 0.26,
+      innerWidthMin: 1.00,
+      innerWidthMax: 0.62,
+      innerTailMin: 0.06,
+      innerTailMax: 0.02,
+      innerReachMin: 4.2,
+      innerReachMax: 1.6,
+      outerAlphaMin: 0.16,
+      outerAlphaMax: 0.06,
+      rimWidthMin: 1.00,
+      rimWidthMax: 0.65,
+      tintMin: 0.02,
+      tintMax: 0.12,
+      satMin: 1.20,
+      satMax: 1.08,
+    ),
+  };
+
+  final baseRefraction = _lerpNum(spec.refrMin, spec.refrMax, f);
+  final baseThickness = _lerpNum(spec.thickMin, spec.thickMax, f);
+  final baseBevel = _lerpNum(spec.bevelMin, spec.bevelMax, f);
+  final baseDepth = _lerpNum(spec.depthMin, spec.depthMax, f);
+  final baseLight = _lerpNum(spec.lightMin, spec.lightMax, f);
+  final baseEdge = _lerpNum(spec.edgeMin, spec.edgeMax, f);
+  final baseOppLight = _lerpNum(spec.oppMin, spec.oppMax, f);
+  final baseInnerAlpha = _lerpNum(spec.innerAlphaMin, spec.innerAlphaMax, f);
+  final baseOuterAlpha = _lerpNum(spec.outerAlphaMin, spec.outerAlphaMax, f);
 
   return KitLiquidGlassTuning(
-    blurSigma: (_lerpNum(sigmaMin, sigmaMax, f) * b).clamp(1.5, 42.0).toDouble(),
-    fillOpacity: _lerpNum(opMin, opMax, f),
+    blurSigma: (_lerpNum(spec.sigmaMin, spec.sigmaMax, f) * b)
+        .clamp(1.5, 42.0)
+        .toDouble(),
+    fillOpacity: _lerpNum(spec.opMin, spec.opMax, f),
     refraction: (baseRefraction * r).clamp(0.0, 1.0).toDouble(),
     dispersion: 0.0,
-    saturation: _lerpNum(1.22, 1.08, f),
-    tintStrength: isDock
-        ? _lerpNum(0.0, 0.025, f)
-        : _lerpNum(0.02, 0.14, f),
-    thickness: _lerpNum(8.0, baseThickness, r).clamp(4.0, 64.0).toDouble(),
-    bevelWidthScale:
-        _lerpNum(0.35, baseBevel, r).clamp(0.35, 2.5).toDouble(),
+    saturation: _lerpNum(spec.satMin, spec.satMax, f),
+    tintStrength: _lerpNum(spec.tintMin, spec.tintMax, f),
+    thickness: _lerpNum(6.0, baseThickness, r).clamp(4.0, 64.0).toDouble(),
+    bevelWidthScale: _lerpNum(0.35, baseBevel, r).clamp(0.35, 2.5).toDouble(),
     refractionDepthScale:
         _lerpNum(0.25, baseDepth, r).clamp(0.25, 2.5).toDouble(),
-    rimWidth: isDock ? _lerpNum(0.95, 0.65, f) : _lerpNum(1.22, 0.72, f),
+    rimWidth: _lerpNum(spec.rimWidthMin, spec.rimWidthMax, f),
     rimFalloff: _lerpNum(1.10, 1.55, f),
     lightIntensity: (baseLight * rim).clamp(0.0, 2.0).toDouble(),
     edgeStrength: (baseEdge * rim).clamp(0.0, 2.0).toDouble(),
     oppositeLightStrength: (baseOppLight * rim).clamp(0.0, 2.0).toDouble(),
     innerRimAlpha: (baseInnerAlpha * rim).clamp(0.0, 1.0).toDouble(),
-    innerRimWidth: isDock ? _lerpNum(0.88, 0.60, f) : _lerpNum(1.25, 0.68, f),
-    innerRimTail: isDock ? _lerpNum(0.06, 0.02, f) : _lerpNum(0.10, 0.02, f),
-    innerRimReach: isDock ? _lerpNum(4.0, 1.8, f) : _lerpNum(6.5, 2.0, f),
+    innerRimWidth: _lerpNum(spec.innerWidthMin, spec.innerWidthMax, f),
+    innerRimTail: _lerpNum(spec.innerTailMin, spec.innerTailMax, f),
+    innerRimReach: _lerpNum(spec.innerReachMin, spec.innerReachMax, f),
     outerRimAlpha: (baseOuterAlpha * rim).clamp(0.0, 1.0).toDouble(),
     outerRimWidth: _lerpNum(0.60, 0.45, f),
   );

@@ -674,14 +674,11 @@ KitMaterial _hudFloatingMaterial(BuildContext context) {
       style.archetype != KitShellArchetype.macos) {
     return base;
   }
-  final tuning = kitResolveMacLiquidGlass(
-    frost: kitGlassFrost.value,
-    tier: KitTier.popover,
-    refractionScale: kitGlassRefraction.value,
-    rimScale: kitGlassRim.value,
-    blurScale: kitGlassBlur.value,
-  );
   final dark = context.shellTheme.brightness == Brightness.dark;
+  final tuning = kitResolveEffectiveMacLiquidGlass(
+    KitTier.popover,
+    dark: dark,
+  );
   return KitMaterial(
     fill: KitTone(dark ? 0x24262A : 0x52565E, tuning.fillOpacity * 0.88),
     saturation: tuning.saturation,
