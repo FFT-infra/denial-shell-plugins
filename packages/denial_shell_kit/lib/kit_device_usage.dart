@@ -46,6 +46,48 @@ abstract final class KitDeviceUsage {
   /// delayed layout jump on frame 1.
   static List<KitDeviceUse> get lastKnown => _lastKnown;
 
+  /// Clears the short probe throttle window so the next [probe] reflects an
+  /// event-driven change (such as a `pactl subscribe` `source-output` event)
+  /// immediately.
+  static void invalidateCache() => _lastProbedAt = null;
+
+  /// Names of applications actively recording from a microphone, parsed from
+  /// `pactl -f json list source-outputs`. Level meters, monitor loops, and
+  /// audio plumbing daemons are filtered out.
+  static List<String> parsePactlSourceOutputsJson(String rawJson) {
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(rawJson);
+    } on FormatException {
+      return const <String>[];
+    }
+    if (decoded is! List) return const <String>[];
+    final names = <String>{};
+    for (final entry in decoded) {
+      if (entry is! Map) continue;
+      final properties = entry['properties'];
+      if (properties is! Map) continue;
+      String text(String key) {
+        final value = properties[key];
+        return value is String ? value : '';
+      }
+
+      if (text('application.id') == 'org.PulseAudio.pavucontrol') continue;
+      if (text('media.name').toLowerCase().contains('peak detect')) continue;
+      if (text('stream.monitor') == 'true') continue;
+      final appName = text('application.name').trim();
+      final binary = text('application.process.binary').trim();
+      final resolved = appName.isEmpty ? binary : appName;
+      if (resolved.isEmpty ||
+          isPlumbingDaemon(resolved) ||
+          isPlumbingDaemon(binary)) {
+        continue;
+      }
+      names.add(resolved);
+    }
+    return names.toList();
+  }
+
   /// Returns true for system audio/video routing daemons (PipeWire,
   /// WirePlumber, portals) that hold `/dev/video*` continuously rather than
   /// representing user camera/mic capture.

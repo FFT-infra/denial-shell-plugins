@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:denial_shell_kit/detached_run.dart';
+import 'package:denial_shell_kit/kit_device_usage.dart';
 import 'package:flutter/foundation.dart';
 
 import 'mic_users.dart';
@@ -99,6 +100,7 @@ class MicWatch extends ValueNotifier<List<String>> {
 
   Future<void> _refresh() async {
     if (!_wanted) return;
+    KitDeviceUsage.invalidateCache();
     final result = await runDetached('pactl', const <String>[
       '-f',
       'json',
