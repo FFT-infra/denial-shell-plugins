@@ -30,10 +30,13 @@ import 'package:denial_shell_kit/kit_store.dart' show kitStore;
 import 'package:denial_shell_kit/kit_springs.dart' show Sprung;
 import 'package:denial_shell_kit/kit_style.dart'
     show
+        KitMonitorScope,
         KitPanelStyle,
         KitScaleScope,
         KitShellArchetype,
         KitStyle,
+        kitBarMonitorOverrides,
+        kitBarMonitorScope,
         kitContextMenuActions,
         kitDesktopEditMode,
         kitDesktopEditSelected,
@@ -63,6 +66,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'active_window.dart';
 import 'app_menu.dart';
 import 'app_menus.dart';
+import 'bar_audio_spectrum.dart';
 import 'bar_button.dart';
 import 'bar_ground.dart';
 import 'bar_hud.dart';
@@ -191,6 +195,8 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     kitDockAwaited.addListener(_shellChanged);
     kitShellScale.addListener(_shellChanged);
     kitDesktopEditMode.addListener(_shellChanged);
+    kitBarMonitorScope.addListener(_shellChanged);
+    kitBarMonitorOverrides.addListener(_shellChanged);
     BarWallpaperStripCache.addListener(_wallpaperStripChanged);
     if (kitDockAwaited.value) {
       Timer(const Duration(seconds: 3), () => kitDockAwaited.value = false);
@@ -1040,6 +1046,8 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     kitDockAwaited.removeListener(_shellChanged);
     kitShellScale.removeListener(_shellChanged);
     kitDesktopEditMode.removeListener(_shellChanged);
+    kitBarMonitorScope.removeListener(_shellChanged);
+    kitBarMonitorOverrides.removeListener(_shellChanged);
     BarWallpaperStripCache.removeListener(_wallpaperStripChanged);
     _islandReserved.dispose();
     _islandToggleSignal.dispose();
@@ -1391,8 +1399,39 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
 
   @override
   Widget build(BuildContext context) {
-    final settings =
+    final baseSettings =
         ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
+    final monScope = kitBarMonitorScope.value;
+    if (monScope == KitMonitorScope.primaryOnly &&
+        !widget.environment.isMainOutput) {
+      return const SizedBox.shrink();
+    }
+    if (monScope == KitMonitorScope.activeMonitorOnly) {
+      final activeMonitorId = ref.watch(
+        shellControllerProvider.select((s) => s.foregroundWindow?.monitorId),
+      );
+      final isActiveMonitor = activeMonitorId != null
+          ? activeMonitorId == widget.monitorId
+          : widget.environment.isMainOutput;
+      if (!isActiveMonitor) return const SizedBox.shrink();
+    }
+    final monOv = kitBarMonitorOverrides.of(widget.environment.output.name);
+    if (monOv.hidden) return const SizedBox.shrink();
+    final settings = monOv.hasOverrides
+        ? baseSettings.copyWith(
+            barHeight: monOv.barHeight ?? baseSettings.barHeight,
+            textScale: monOv.textScale ?? baseSettings.textScale,
+            barSide: monOv.barSide != null
+                ? BarSide.parse(monOv.barSide)
+                : baseSettings.barSide,
+            shape: monOv.shape != null
+                ? (BarShape.parse(monOv.shape) ?? baseSettings.shape)
+                : baseSettings.shape,
+            islandEnabled: monOv.hideIsland
+                ? false
+                : baseSettings.islandEnabled,
+          )
+        : baseSettings;
     final fgId = ref.watch(
       shellControllerProvider.select((s) => s.foregroundWindow?.objectId),
     );
@@ -1793,6 +1832,24 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
         scrollSeek: part.options['scrollSeek'] is bool
             ? part.options['scrollSeek'] as bool
             : true,
+      ),
+      BarPart.spectrum: (part) => BarAudioSpectrumPill(
+        services: _services,
+        ink: part.ink,
+        horizontal: _horizontal,
+        crossExtent: bodyHeight,
+        bandCount: (part.options['bands'] as num?)?.round() ?? 12,
+        width: (part.options['width'] as num?)?.toDouble() ?? 56,
+        style: part.options['style'] as String? ?? 'bars',
+        hideWhenIdle: part.options['hideWhenIdle'] is bool
+            ? part.options['hideWhenIdle'] as bool
+            : true,
+        captureAllAudio: part.options['captureAllAudio'] is bool
+            ? part.options['captureAllAudio'] as bool
+            : false,
+        useAccent: part.options['useAccent'] is bool
+            ? part.options['useAccent'] as bool
+            : false,
       ),
       BarPart.clipboard: (part) => BarClipboardPill(
         key: _clipboardKey,

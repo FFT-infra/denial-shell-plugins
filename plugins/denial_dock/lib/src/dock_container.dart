@@ -602,6 +602,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
     kitReservation.addListener(_onShellState);
     kitReservations.addListener(_onShellState);
     kitShellScale.addListener(_onShellState);
+    kitDockMonitorOverrides.addListener(_onShellState);
     _cursorOnThisOutput = widget.environment.isMainOutput;
     if (widget.environment.isMainOutput) kitDock.attach(_applyLayout);
     registerDockSettingsPages();
@@ -766,6 +767,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
     kitReservation.removeListener(_onShellState);
     kitReservations.removeListener(_onShellState);
     kitShellScale.removeListener(_onShellState);
+    kitDockMonitorOverrides.removeListener(_onShellState);
     // Listeners rebuild, which they may not do while the tree is torn down.
     scheduleMicrotask(() {
       kitDock.detach(_applyLayout);
@@ -2271,7 +2273,19 @@ class _DockContainerState extends ConsumerState<DockContainer>
   @override
   Widget build(BuildContext context) {
     final storedSettings = ref.watch(dockSettingsProvider);
-    final settings = storedSettings.value ?? DockSettings.defaults;
+    final baseSettings = storedSettings.value ?? DockSettings.defaults;
+    final monOv = kitDockMonitorOverrides.of(widget.environment.output.name);
+    if (monOv.hidden) {
+      return const SizedBox.shrink();
+    }
+    final settings = monOv.hasOverrides
+        ? baseSettings.copyWith(
+            iconSize: monOv.iconSize ?? baseSettings.iconSize,
+            position: monOv.position != null
+                ? DockPosition.parse(monOv.position)
+                : baseSettings.position,
+          )
+        : baseSettings;
     final displayLayout = ref.watch(displayLayoutProvider);
     _outputRects = <({int monitorId, Rect logicalRect})>[
       for (final out in displayLayout?.outputs ?? const [])
