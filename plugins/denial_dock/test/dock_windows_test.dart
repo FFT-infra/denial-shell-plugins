@@ -224,6 +224,102 @@ void main() {
     'workspace move and window close emit exact 1 diff each ($diffCount)',
   );
 
+  // Single-instance Trash window matching across file managers & locales.
+  final openWins = <({int id, String appId, String title, int ws})>[
+    (id: 10, appId: 'google-chrome', title: 'Trash - Google Chrome', ws: 1),
+    (id: 11, appId: 'dev.noctalia.luciole', title: 'Downloads - Luciole', ws: 1),
+    (id: 12, appId: 'dev.noctalia.luciole', title: 'Trash - Luciole', ws: 2),
+    (id: 13, appId: 'org.gnome.Nautilus', title: '回收站', ws: 1),
+  ];
+  _expect(
+    DockWindows.findTrashWindowId(
+          openWins,
+          idOf: (w) => w.id,
+          appIdOf: (w) => w.appId,
+          titleOf: (w) => w.title,
+          workspaceOf: (w) => w.ws,
+          preferredWorkspace: 1,
+          defaultFileManagerId: 'dev.noctalia.luciole.desktop',
+        ) ==
+        13,
+    'prefers existing Trash window on active workspace and ignores browser/Downloads',
+  );
+  _expect(
+    DockWindows.findTrashWindowId(
+          openWins.sublist(0, 3),
+          idOf: (w) => w.id,
+          appIdOf: (w) => w.appId,
+          titleOf: (w) => w.title,
+          workspaceOf: (w) => w.ws,
+          preferredWorkspace: 1,
+          defaultFileManagerId: 'dev.noctalia.luciole.desktop',
+        ) ==
+        12,
+    'falls back to Luciole Trash window on another workspace',
+  );
+  _expect(
+    DockWindows.findTrashWindowId(
+          openWins.sublist(0, 2),
+          idOf: (w) => w.id,
+          appIdOf: (w) => w.appId,
+          titleOf: (w) => w.title,
+        ) ==
+        null,
+    'returns null when only browser Trash tab and Downloads window exist',
+  );
+  _expect(
+    DockWindows.findTrashWindowId(
+          const [(id: 77, appId: 'custom-fm', title: '废纸篓 — CustomFM', ws: 3)],
+          idOf: (w) => w.id,
+          appIdOf: (w) => w.appId,
+          titleOf: (w) => w.title,
+          defaultFileManagerId: 'custom-fm.desktop',
+        ) ==
+        77,
+    'matches custom defaultFileManagerId with localized Trash title',
+  );
+
+  // Tier-2 tracked Trash window ID handles file managers whose Wayland
+  // toplevel title omits the folder name (e.g. Luciole show_folder_in_title=false).
+  final lucioleGeneric = <({int id, String appId, String title, int ws})>[
+    (id: 41, appId: 'dev.noctalia.luciole', title: 'Luciole', ws: 1),
+    (id: 58, appId: 'dev.noctalia.luciole', title: 'Luciole', ws: 1),
+  ];
+  _expect(
+    DockWindows.detectNewlySpawnedTrashWindowId(
+          lucioleGeneric,
+          beforeIds: const <int>{41},
+          idOf: (w) => w.id,
+          appIdOf: (w) => w.appId,
+          titleOf: (w) => w.title,
+          defaultFileManagerId: 'dev.noctalia.luciole.desktop',
+        ) ==
+        58,
+    'detects newly spawned Luciole Trash window even when title stays Luciole',
+  );
+  _expect(
+    DockWindows.findTrashWindowId(
+          lucioleGeneric,
+          idOf: (w) => w.id,
+          appIdOf: (w) => w.appId,
+          titleOf: (w) => w.title,
+          trackedWindowId: 58,
+        ) ==
+        58,
+    'focuses tracked Trash window when title omits Trash',
+  );
+  _expect(
+    DockWindows.findTrashWindowId(
+          lucioleGeneric.sublist(0, 1),
+          idOf: (w) => w.id,
+          appIdOf: (w) => w.appId,
+          titleOf: (w) => w.title,
+          trackedWindowId: 58,
+        ) ==
+        null,
+    'clears match once tracked Trash window has been closed',
+  );
+
   stdout.writeln('All dock window tests passed.');
 }
 

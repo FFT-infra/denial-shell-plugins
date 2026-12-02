@@ -62,9 +62,166 @@ class DockWindowPlacementSnapshot {
   int get hashCode => Object.hash(_mapHash(monitorById), _mapHash(workspaceById));
 }
 
-/// Rules about which windows and sounds belong to a dock icon, free of
+  /// Rules about which windows and sounds belong to a dock icon, free of
 /// Flutter so they run as plain Dart tests.
 abstract final class DockWindows {
+  static const Set<String> _knownFileManagerTokens = <String>{
+    'luciole',
+    'nautilus',
+    'dolphin',
+    'thunar',
+    'nemo',
+    'pcmanfm',
+    'pcmanfm-qt',
+    'caja',
+    'cosmic-files',
+    'cosmicfiles',
+    'io.elementary.files',
+    'files',
+  };
+
+  static const Set<String> _trashTitleNames = <String>{
+    'trash',
+    'trash:///',
+    'wastebasket',
+    'rubbish bin',
+    '回收站',
+    '废纸篓',
+    '垃圾桶',
+    'ゴミ箱',
+    '휴지통',
+    'papierkorb',
+    'corbeille',
+    'papelera',
+    'cestino',
+  };
+
+  static String _normalizeAppToken(String raw) {
+    var token = raw.trim().toLowerCase();
+    final colon = token.indexOf(':');
+    if (colon >= 0) token = token.substring(colon + 1);
+    if (token.endsWith('.desktop')) {
+      token = token.substring(0, token.length - 8);
+    }
+    return token;
+  }
+
+  static bool _isFileManagerAppId(
+    String appId, {
+    String? defaultFileManagerId,
+  }) {
+    final normalized = _normalizeAppToken(appId);
+    if (normalized.isEmpty) return false;
+    if (defaultFileManagerId != null && defaultFileManagerId.trim().isNotEmpty) {
+      final defNorm = _normalizeAppToken(defaultFileManagerId);
+      if (defNorm.isNotEmpty &&
+          (normalized == defNorm ||
+              normalized.endsWith('.$defNorm') ||
+              defNorm.endsWith('.$normalized'))) {
+        return true;
+      }
+    }
+    if (_knownFileManagerTokens.contains(normalized)) return true;
+    final lastDot = normalized.lastIndexOf('.');
+    if (lastDot >= 0) {
+      final tail = normalized.substring(lastDot + 1);
+      if (_knownFileManagerTokens.contains(tail)) return true;
+    }
+    return false;
+  }
+
+  static bool _isTrashWindowTitle(String title) {
+    final normalized = title.trim().toLowerCase();
+    if (normalized.isEmpty) return false;
+    final stripped = normalized
+        .replaceFirst(RegExp(r'\s*[\(\[]\d+[\)\]]\s*$'), '')
+        .trim();
+    if (_trashTitleNames.contains(normalized) ||
+        _trashTitleNames.contains(stripped)) {
+      return true;
+    }
+    if (normalized.endsWith('/trash/files') || normalized == 'trash/files') {
+      return true;
+    }
+    for (final segment in normalized.split(RegExp(r'\s+(?:[-—–|·•])\s+'))) {
+      final part = segment
+          .trim()
+          .replaceFirst(RegExp(r'\s*[\(\[]\d+[\)\]]\s*$'), '')
+          .trim();
+      if (_trashTitleNames.contains(part)) return true;
+    }
+    return false;
+  }
+
+  /// Finds an already-open file-manager Trash window so clicking Dock Trash
+  /// raises/focuses it instead of spawning duplicate windows (matching macOS).
+  ///
+  /// Tier 1 matches by file-manager `appId` + Trash window title (works for
+  /// Trash windows opened anywhere). Tier 2 falls back to [trackedWindowId]
+  /// when still present (covers file managers like Luciole with
+  /// `show_folder_in_title = false` whose toplevel title stays `"Luciole"`).
+  static int? findTrashWindowId<T>(
+    Iterable<T> windows, {
+    required int Function(T window) idOf,
+    required String Function(T window) appIdOf,
+    required String Function(T window) titleOf,
+    int Function(T window)? workspaceOf,
+    int? preferredWorkspace,
+    String? defaultFileManagerId,
+    int? trackedWindowId,
+  }) {
+    int? fallbackId;
+    var trackedStillOpen = false;
+    for (final window in windows) {
+      final id = idOf(window);
+      if (trackedWindowId != null && id == trackedWindowId) {
+        trackedStillOpen = true;
+      }
+      if (!_isFileManagerAppId(
+        appIdOf(window),
+        defaultFileManagerId: defaultFileManagerId,
+      )) {
+        continue;
+      }
+      if (!_isTrashWindowTitle(titleOf(window))) continue;
+      if (preferredWorkspace != null &&
+          workspaceOf != null &&
+          workspaceOf(window) == preferredWorkspace) {
+        return id;
+      }
+      fallbackId ??= id;
+    }
+    if (fallbackId != null) return fallbackId;
+    return trackedStillOpen ? trackedWindowId : null;
+  }
+
+  /// Detects a newly spawned file-manager window after Dock Trash launched
+  /// `openTrash()`, given the window IDs [beforeIds] that existed prior to
+  /// launch. Prefers a Trash-titled new window when multiple appear.
+  static int? detectNewlySpawnedTrashWindowId<T>(
+    Iterable<T> windows, {
+    required Set<int> beforeIds,
+    required int Function(T window) idOf,
+    required String Function(T window) appIdOf,
+    required String Function(T window) titleOf,
+    String? defaultFileManagerId,
+  }) {
+    int? fallbackNewFmId;
+    for (final window in windows) {
+      final id = idOf(window);
+      if (beforeIds.contains(id)) continue;
+      if (!_isFileManagerAppId(
+        appIdOf(window),
+        defaultFileManagerId: defaultFileManagerId,
+      )) {
+        continue;
+      }
+      if (_isTrashWindowTitle(titleOf(window))) return id;
+      fallbackNewFmId ??= id;
+    }
+    return fallbackNewFmId;
+  }
+
   /// Plans whether activating [windowId] must switch workspaces first.
   ///
   /// Matches the compositor rule: minimized windows restore directly onto the

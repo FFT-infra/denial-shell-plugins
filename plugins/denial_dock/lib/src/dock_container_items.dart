@@ -193,7 +193,10 @@ class _LauncherItemState extends State<_LauncherItem> {
             behavior: HitTestBehavior.opaque,
             onTap: widget.onTap,
             onSecondaryTapDown: (_) => widget.onOpenMenu(),
-            child: _launcherArtwork(context, theme),
+            child: DockIcon.maybeWrap(
+              context,
+              _launcherArtwork(context, theme),
+            ),
           ),
         ),
       ),
@@ -313,7 +316,14 @@ class _MinimizedWindowItemState extends State<_MinimizedWindowItem> {
               Positioned.fill(
                 child: Listener(
                   behavior: HitTestBehavior.opaque,
-                  onPointerDown: (_) => _closeMenu(),
+                  onPointerDown: (event) {
+                    if (event.buttons == kSecondaryMouseButton &&
+                        anchor.contains(event.position)) {
+                      return;
+                    }
+                    DockOverlayDismissTracker.record(event.position);
+                    _closeMenu();
+                  },
                   child: const ColoredBox(color: Color(0x00000000)),
                 ),
               ),
@@ -673,7 +683,14 @@ class _OverflowAppsItemState extends State<_OverflowAppsItem> {
                   Positioned.fill(
                     child: Listener(
                       behavior: HitTestBehavior.opaque,
-                      onPointerDown: (_) => _close(),
+                      onPointerDown: (event) {
+                        if (event.buttons == kSecondaryMouseButton &&
+                            anchor.contains(event.position)) {
+                          return;
+                        }
+                        DockOverlayDismissTracker.record(event.position);
+                        _close();
+                      },
                       child: const ColoredBox(color: Color(0x00000000)),
                     ),
                   ),

@@ -27,8 +27,11 @@ import 'package:denial_shell_kit/kit_style.dart'
         KitShellArchetype,
         KitStyle,
         kitDockEnabled,
+        kitGlassBatterySaver,
         kitGlassFollowSystem,
         kitGlassFrost,
+        kitLowBatteryActive,
+        kitSetLowBatteryActive,
         kitShellScale,
         kitStyle,
         resolveKitScale,
@@ -945,6 +948,18 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     final fgId = ref.watch(
       shellControllerProvider.select((s) => s.foregroundWindow?.objectId),
     );
+    if (kitGlassBatterySaver.value) {
+      final lowBattery = ref.watch(
+        _services.battery.select(
+          (b) => !b.charging && b.capacity != null && b.capacity! <= 25,
+        ),
+      );
+      if (kitLowBatteryActive.value != lowBattery) {
+        scheduleMicrotask(() => kitSetLowBatteryActive(lowBattery));
+      }
+    } else if (kitLowBatteryActive.value) {
+      scheduleMicrotask(() => kitSetLowBatteryActive(false));
+    }
     if (_lastForegroundWindowId != null && _lastForegroundWindowId != fgId) {
       scheduleMicrotask(TrayFoldBus.notifyFocusChanged);
     }
