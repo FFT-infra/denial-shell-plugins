@@ -1,4 +1,5 @@
 import 'package:denial_shell_kit/debug_file.dart';
+import 'package:denial_shell_kit/kit_layer.dart' show dispatchKitPanelKey;
 import 'package:denial_shell_kit/kit_perf.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:flutter/foundation.dart';
@@ -44,6 +45,9 @@ void startDebugRemote() {
     } else if (words.length > 1 && words.first == 'widgetstyle') {
       final parsed = KitWidgetStyle.tryParse(words[1]);
       if (parsed != null) kitWidgetStyle.value = parsed;
+      return;
+    } else if (words.length > 1 && words.first == 'panelkey') {
+      dispatchKitPanelKey(words[1]);
       return;
     }
     debugCommand.value = '${words.join(' ')} #${count++}';

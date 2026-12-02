@@ -535,6 +535,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
     }
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.tab) {
+      keyboardInput.value = true;
       HardwareKeyboard.instance.isShiftPressed
           ? focus.previousFocus()
           : focus.nextFocus();
@@ -550,7 +551,14 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         ? TraversalDirection.down
         : null;
     if (direction == null) return KeyEventResult.ignored;
-    focus.focusInDirection(direction);
+    keyboardInput.value = true;
+    if (!focus.focusInDirection(direction)) {
+      if (direction == TraversalDirection.down) {
+        focus.nextFocus();
+      } else if (direction == TraversalDirection.up) {
+        focus.previousFocus();
+      }
+    }
     return KeyEventResult.handled;
   }
 
@@ -707,9 +715,13 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         case 'left':
           focus.focusInDirection(TraversalDirection.left);
         case 'up':
-          focus.focusInDirection(TraversalDirection.up);
+          if (!focus.focusInDirection(TraversalDirection.up)) {
+            focus.previousFocus();
+          }
         case 'down':
-          focus.focusInDirection(TraversalDirection.down);
+          if (!focus.focusInDirection(TraversalDirection.down)) {
+            focus.nextFocus();
+          }
         case 'enter':
           final ctx = FocusManager.instance.primaryFocus?.context;
           if (ctx != null) Actions.maybeInvoke(ctx, const ActivateIntent());
@@ -1545,7 +1557,6 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
                     : (headphones ? BarIcons.headphones : BarIcons.speaker1Fill),
                 trailingWidget: Pressable(
                   onTap: () => _go('sound'),
-                  focusable: false,
                   scale: Pressable.small,
                   wash: true,
                   darken: true,
