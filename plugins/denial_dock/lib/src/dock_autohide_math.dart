@@ -196,20 +196,24 @@ bool conflictAt({
   return false;
 }
 
-/// Logical thickness of the retracted screen-edge reveal strip.
+/// Layout thickness of the retracted screen-edge reveal strip.
 ///
-/// On mouse-only bottom docks, aligns strictly to one physical pixel
-/// (`1 / shellScale`) so the bottom edge of maximized windows stays clickable
-/// while hovering the very bottom pixel still reveals the dock cleanly.
+/// On mouse-driven bottom docks, aligns strictly to the last logical screen
+/// pixel (`1 / shellScale`) so the bottom edge of maximized windows stays
+/// clickable while resting on the very bottom pixel still reveals the dock
+/// cleanly. When active touch/stylus input is present and
+/// [touchEdgeSwipeReveal] is enabled, widens to [touchHitSlop] so finger
+/// edge-swipes remain reliable on tablets.
 double retractedEdgeStripExtent({
   required DockPosition position,
   required double reserved,
   required double shellScale,
   required bool touchEdgeSwipeReveal,
   required double touchHitSlop,
+  bool activeTouchInput = false,
 }) {
   if (reserved > 0) return 10.0;
-  if (touchEdgeSwipeReveal) {
+  if (touchEdgeSwipeReveal && activeTouchInput) {
     return touchHitSlop > 6.0 ? touchHitSlop : 6.0;
   }
   if (position == DockPosition.bottom) {
