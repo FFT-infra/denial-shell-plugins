@@ -891,7 +891,7 @@ Future<void> main() async {
       'tray Ice/Thaw customization fields round-trip',
     );
 
-    // Widget Peek mode & built-in status quick-hide/reorder helpers.
+    // Widget Peek mode & built-in status quick-remove helper.
     _expect(BarSettings.defaults.widgetPeek == false, 'widgetPeek defaults off');
     final peekSettings = BarSettings.defaults.copyWith(widgetPeek: true);
     await BarPreferencesStore(file).write(peekSettings);
@@ -899,15 +899,6 @@ Future<void> main() async {
     _expect(rereadPeek.widgetPeek == true, 'widgetPeek round-trips');
     final hiddenWifi = rereadPeek.withStatusItemVisible('wifi', false);
     _expect(hiddenWifi.showWifi == false, 'withStatusItemVisible hides wifi');
-    final orderBefore = BarSettings.defaults.statusOrder;
-    if (orderBefore.length >= 2) {
-      final swapped = BarSettings.defaults.movedStatusItem(orderBefore[1], -1);
-      _expect(
-        swapped.statusOrder[0] == orderBefore[1] &&
-            swapped.statusOrder[1] == orderBefore[0],
-        'movedStatusItem swaps adjacent status items',
-      );
-    }
 
     stdout.writeln('All top bar settings tests passed.');
   } finally {

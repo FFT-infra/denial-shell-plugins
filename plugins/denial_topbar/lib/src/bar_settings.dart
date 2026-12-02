@@ -1630,19 +1630,6 @@ class BarSettings {
     _ => this,
   };
 
-  /// Moves [id] one slot earlier (`delta < 0`) or later (`delta > 0`) in
-  /// [statusOrder], returning the updated [BarSettings].
-  BarSettings movedStatusItem(String id, int delta) {
-    final list = List<String>.of(statusOrder);
-    final idx = list.indexOf(id);
-    if (idx < 0) return this;
-    final target = (idx + delta).clamp(0, list.length - 1);
-    if (target == idx) return this;
-    final item = list.removeAt(idx);
-    list.insert(target, item);
-    return copyWith(statusOrder: list);
-  }
-
   /// Returns a complete, immutable JSON representation of these settings.
   Map<String, Object?> toJson() {
     final json = <String, dynamic>{};

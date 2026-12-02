@@ -87,6 +87,9 @@ class Pressable extends StatefulWidget {
     this.darken = false,
     this.focusable = true,
     this.ringInside = false,
+    this.showRing = true,
+    this.ringContrastRim = false,
+    this.onRingChanged,
     this.onSecondaryTap,
     super.key,
   });
@@ -143,6 +146,17 @@ class Pressable extends StatefulWidget {
   /// outside, preventing clipping inside scroll views or reveal containers.
   final bool ringInside;
 
+  /// Whether this control draws its own [KitFocusRing]. Set false when a child
+  /// sub-part (such as a checkbox square) renders the focus ring itself.
+  final bool showRing;
+
+  /// Adds a crisp separator hairline inside the focus ring for solid-accent
+  /// buttons so the blue ring never merges into an identical blue fill.
+  final bool ringContrastRim;
+
+  /// Notifies when the keyboard focus-ring active state changes.
+  final ValueChanged<bool>? onRingChanged;
+
   final VoidCallback? onSecondaryTap;
 
   @override
@@ -153,13 +167,24 @@ class _PressableState extends State<Pressable> {
   bool _hovered = false;
   bool _pressed = false;
   bool _focused = false;
+  bool _lastRing = false;
   Timer? _release;
   final Stopwatch _down = Stopwatch();
 
   bool get _ring => _focused && keyboardInput.value;
 
+  void _notifyRing() {
+    final next = _ring;
+    if (next == _lastRing) return;
+    _lastRing = next;
+    widget.onRingChanged?.call(next);
+  }
+
   void _inputChanged() {
-    if (_focused) setState(() {});
+    if (_focused) {
+      setState(() {});
+      _notifyRing();
+    }
   }
 
   @override
@@ -251,16 +276,18 @@ class _PressableState extends State<Pressable> {
     final effectiveShape =
         widget.shape ?? BorderRadius.circular(style.corner(9));
     final dark = theme.brightness == Brightness.dark;
-    final focusTint = _ring && widget.ringInside && !style.flat
-        ? style.accent(theme).withValues(alpha: dark ? 0.13 : 0.09)
+    final focusTint =
+        widget.showRing && _ring && widget.ringInside && !style.flat
+        ? style.accent(theme).withValues(alpha: dark ? 0.10 : 0.065)
         : null;
     final Color overlayColor = focusTint != null
         ? Color.alphaBlend(washColor.withValues(alpha: shade), focusTint)
         : washColor.withValues(alpha: shade);
     final body = KitFocusRing(
-      active: _ring,
+      active: widget.showRing && _ring,
       radius: effectiveShape,
       inside: widget.ringInside,
+      contrastRim: widget.ringContrastRim,
       child: AnimatedContainer(
         duration: KitMotion.duration(
           context,
@@ -308,6 +335,7 @@ class _PressableState extends State<Pressable> {
         onShowHoverHighlight: (value) => _set(hovered: value),
         onFocusChange: (value) {
           if (value != _focused) setState(() => _focused = value);
+          _notifyRing();
           if (value && keyboardInput.value) kitEnsureFocusedVisible(context);
         },
         child: GestureDetector(
