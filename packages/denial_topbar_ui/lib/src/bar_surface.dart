@@ -54,6 +54,7 @@ import 'package:denial_services/kit_context_menu_actions.dart'
     show kitContextMenuActions;
 import 'package:denial_services/kit_event_hooks_store.dart'
     show kitEventHooks;
+import 'package:denial_module_engine/preset_popover_packs.dart';
 import 'package:denial_module_engine/shell_preset.dart';
 import 'package:denial_module_engine/kit_part.dart';
 import 'package:denial_services/kit_requests.dart';
@@ -87,6 +88,7 @@ import 'bar_wallpaper_strip.dart';
 import 'package:denial_services/caffeine.dart';
 import 'package:denial_services/clock_label.dart';
 import 'shell_atoms.dart';
+import 'shell_popover_atoms.dart';
 import 'package:denial_services/night_light.dart';
 import 'package:denial_services/tray_names.dart';
 import 'island/island.dart';

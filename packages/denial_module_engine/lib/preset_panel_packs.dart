@@ -17,6 +17,8 @@ import 'package:denial_design/kit_panel_style.dart';
 import 'mod_registry.dart';
 import 'mod_schema.dart';
 
+export 'preset_popover_packs.dart';
+
 /// Placement metadata for a declarative Notification Centre panel.
 enum PresetNcPlacement {
   /// Centered beneath the bar (e.g. GNOME dual-pane, Omarchy, Material).

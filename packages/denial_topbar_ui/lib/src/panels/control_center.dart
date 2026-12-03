@@ -55,10 +55,11 @@ import 'package:denial_services/tray_names.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart'
     show KitModPanelCallbacks, KitModPanelScope, KitModRenderer;
 import 'package:denial_module_engine/preset_panel_packs.dart';
+import '../shell_popover_atoms.dart' show DeclarativeDetailPopover;
 import 'caffeine_popover.dart' show CaffeinePopover;
 import 'control_gallery.dart';
 import 'device_users_tile.dart';
-import 'extra_popovers.dart' show ClipboardRichPopover, PowerModePopover;
+import 'extra_popovers.dart' show ClipboardRichPopover;
 import 'package:denial_design/mac_kit.dart';
 import 'popovers.dart';
 import 'package:denial_design/tile_grid.dart';
@@ -882,31 +883,49 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
     }
 
     final Widget? rawDetail = switch (_shown) {
-      'wifi' => WifiPopover(
+      'wifi' => DeclarativeDetailPopover(
+        kind: KitPopoverKind.wifi,
         onBack: () => _go(''),
-        onJoin: widget.onJoinNetwork,
+        onJoinNetwork: widget.onJoinNetwork,
         onSettings: () => openSettingsFor(KitSystemSettingsPages.wifi),
+        onSettingsPage: openSettingsFor,
+        onClose: widget.onClose,
       ),
-      'bluetooth' => BluetoothPopover(
+      'bluetooth' => DeclarativeDetailPopover(
+        kind: KitPopoverKind.bluetooth,
         onBack: () => _go(''),
         onSettings: () => openSettingsFor(KitSystemSettingsPages.bluetooth),
+        onSettingsPage: openSettingsFor,
+        onClose: widget.onClose,
       ),
-      'display' => DisplayPopover(
+      'display' => DeclarativeDetailPopover(
+        kind: KitPopoverKind.display,
         output: widget.output,
         onBack: () => _go(''),
         onSettings: () => openSettingsFor(KitSystemSettingsPages.displays),
+        onSettingsPage: openSettingsFor,
+        onClose: widget.onClose,
       ),
-      'sound' => SoundPopover(
-        services: services,
+      'sound' => DeclarativeDetailPopover(
+        kind: KitPopoverKind.audio,
         onBack: () => _go(''),
         onSettings: () => openSettingsFor(KitSystemSettingsPages.sound),
+        onSettingsPage: openSettingsFor,
+        onClose: widget.onClose,
       ),
       'timer' => _TimerPage(onBack: () => _go('')),
       'caffeine' => CaffeinePopover(
         onBack: () => _go(''),
         onClose: widget.onClose,
       ),
-      'powermode' => PowerModePopover(onBack: () => _go('')),
+      'powermode' => DeclarativeDetailPopover(
+        kind: KitPopoverKind.power,
+        onBack: () => _go(''),
+        onConfirmPower: widget.onConfirmPower,
+        onSettings: () => openSettingsFor(),
+        onSettingsPage: openSettingsFor,
+        onClose: widget.onClose,
+      ),
       'clipboard' => ClipboardRichPopover(
         maxItems: settings.clipboardLimit,
         onBack: () => _go(''),

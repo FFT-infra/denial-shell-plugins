@@ -13,6 +13,7 @@ import 'mod_schema.dart';
 class KitModPanelCallbacks {
   const KitModPanelCallbacks({
     this.onOpenPage,
+    this.onBack,
     this.onSettings,
     this.onSettingsPage,
     this.onConfirmPower,
@@ -23,6 +24,7 @@ class KitModPanelCallbacks {
   });
 
   final ValueChanged<String>? onOpenPage;
+  final VoidCallback? onBack;
   final VoidCallback? onSettings;
   final ValueChanged<String?>? onSettingsPage;
   final ValueChanged<SessionPowerAction>? onConfirmPower;
