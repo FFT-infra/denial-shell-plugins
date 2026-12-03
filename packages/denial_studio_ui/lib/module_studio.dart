@@ -47,7 +47,7 @@ void registerKitModuleStudioPage() {
       groupId: 'shell',
       readable: false,
       title: (context) => kitTr(context, 'Custom Modules'),
-      group: (context) => kitTr(context, 'Shell'),
+      group: (context) => kitTr(context, 'General'),
       subtitle: (context) => kitIsChinese(context)
           ? '可视化工坊：所见即所得组装顶栏、程序坞、控制中心与桌面小组件'
           : 'Visual WYSIWYG composer for Bar, Dock, Control Centre & Widgets',

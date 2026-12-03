@@ -67,7 +67,7 @@ const KitSettingsPage _lookPage = KitSettingsPage(
 
 String _lookTitle(BuildContext context) => context.tr('Look Editor');
 
-String _lookGroup(BuildContext context) => context.tr('Shell');
+String _lookGroup(BuildContext context) => kitTr(context, 'General');
 
 String _lookSubtitle(BuildContext context) => context.tr(
   'Tune colours, glass materials, fonts, corners and motion, then save as your own look.',

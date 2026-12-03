@@ -77,23 +77,6 @@ extension _DockItemOverlays on _DockItemWidgetState {
     final flatDesktopMenu =
         isWindows || isPlasma || isGnome || isTaskbarBar;
     final pack = PresetDockMenuPacks.resolve(arch);
-    final width = math.min(
-      isWindows ? 252.0 : math.max(pack.width, dockLookMetrics.menuWidth),
-      math.max(0.0, output.width - 16),
-    );
-    final placement = dockMenuAnchor(
-      anchor: geometry.anchor,
-      output: output,
-      width: width,
-      position: widget.position,
-    );
-    if (placement == null) return const SizedBox.shrink();
-    final maxHeight = switch (widget.position) {
-      DockPosition.bottom => math.max(0.0, geometry.anchor.top - output.top - 16),
-      DockPosition.top => math.max(0.0, output.bottom - geometry.anchor.bottom - 16),
-      DockPosition.left || DockPosition.right => math.max(0.0, output.height - 16),
-    };
-    final radius = isWindows ? BorderRadius.circular(8) : dockMenuRadius(context);
     final menuData = DockAppMenuData(
       appId: widget.appId,
       launchId: widget.launchId,
@@ -104,6 +87,7 @@ extension _DockItemOverlays on _DockItemWidgetState {
       desktopActions: _desktopActions ?? const <DesktopAction>[],
       recentDocs: _recentDocs,
       desktopFilePath: _desktopFilePath,
+      autostartEnabled: _autostartEnabled,
       workspaceStatus: widget.workspaceStatus,
       workspaceByWindowId: widget.workspaceByWindowId,
       outputs: widget.outputs,
@@ -121,6 +105,7 @@ extension _DockItemOverlays on _DockItemWidgetState {
       onForceQuit: widget.onForceQuit,
       onLaunch: _launch,
       onTogglePin: widget.onTogglePin,
+      onToggleAutostart: () => unawaited(_toggleAutostart()),
       onShowPreviews: _showPreviews,
       onMoveToWorkspace: widget.onMoveToWorkspace,
       onMoveToOutput: widget.onMoveToOutput,
@@ -130,6 +115,30 @@ extension _DockItemOverlays on _DockItemWidgetState {
       appIconBuilder: (context) =>
           widget.services.buildApplicationIcon(context, widget.appId),
     );
+    final maxWidth = math.max(0.0, output.width - 16);
+    final fitWidth = isWindows
+        ? 252.0
+        : measureDockAppMenuWidth(
+            context,
+            spec: pack.spec,
+            data: menuData,
+            minWidth: 102,
+            maxWidth: math.min(268.0, maxWidth),
+          );
+    final width = math.min(fitWidth, maxWidth);
+    final placement = dockMenuAnchor(
+      anchor: geometry.anchor,
+      output: output,
+      width: width,
+      position: widget.position,
+    );
+    if (placement == null) return const SizedBox.shrink();
+    final maxHeight = switch (widget.position) {
+      DockPosition.bottom => math.max(0.0, geometry.anchor.top - output.top - 16),
+      DockPosition.top => math.max(0.0, output.bottom - geometry.anchor.bottom - 16),
+      DockPosition.left || DockPosition.right => math.max(0.0, output.height - 16),
+    };
+    final radius = isWindows ? BorderRadius.circular(8) : dockMenuRadius(context);
     return ShellInputRegion(
       debugLabel: 'Dock application menu',
       pointerPolicy: ShellPointerPolicy.fullScene,

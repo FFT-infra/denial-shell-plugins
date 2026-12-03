@@ -389,9 +389,10 @@ class _DockItemWidgetState extends State<DockItemWidget>
   /// The desktop file's actions, read when the menu first opens.
   List<DesktopAction>? _desktopActions;
 
-  /// Resolved `.desktop` file path for "Show in Files", probed lazily.
+  /// Resolved `.desktop` file path for "Show in Files" & "Open at Login".
   String? _desktopFilePath;
   bool _desktopFileProbed = false;
+  bool _autostartEnabled = false;
 
   /// Per-app recent documents parsed asynchronously from `recently-used.xbel`.
   List<DockRecentDocument> _recentDocs = const <DockRecentDocument>[];
@@ -774,7 +775,22 @@ class _DockItemWidgetState extends State<DockItemWidget>
       widget.appId,
     ]);
     if (!mounted || path == null) return;
-    setState(() => _desktopFilePath = path);
+    final autostart = await DesktopActions.isAutostartEnabled(path);
+    if (!mounted) return;
+    setState(() {
+      _desktopFilePath = path;
+      _autostartEnabled = autostart;
+    });
+  }
+
+  Future<void> _toggleAutostart() async {
+    final path = _desktopFilePath;
+    if (path == null) return;
+    final next = !_autostartEnabled;
+    final ok = await DesktopActions.setAutostartEnabled(path, enabled: next);
+    if (ok && mounted) {
+      setState(() => _autostartEnabled = next);
+    }
   }
 
   Future<void> _loadRecentDocs() async {

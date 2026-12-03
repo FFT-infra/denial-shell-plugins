@@ -166,9 +166,9 @@ void main() {
   _expect(
     KitLook.mac.accentSource == KitAccentSource.fixed &&
         KitLook.mac.accentRgb == 0x007aff &&
-        !KitLook.mac.accentMenuRows &&
+        KitLook.mac.accentMenuRows &&
         !KitLook.mac.ccShowPowerRow,
-    'KitLook.mac preserves authentic Apple Blue controls with neutral menus',
+    'KitLook.mac preserves authentic Apple Blue controls and menu row pills',
   );
 
   // 5. All reference looks carry non-default per-family material tables and

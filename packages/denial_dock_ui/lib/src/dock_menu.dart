@@ -32,9 +32,128 @@ BorderRadius dockMenuRowRadius(BuildContext context) => BorderRadius.circular(
   KitStyle.of(context).corner(dockLookMetrics.menuRowRadius),
 );
 
+/// Measures a compact shrink-to-content width for a Dock menu (or submenu)
+/// given the visible row labels and optional extra horizontal chrome width per
+/// row, clamped cleanly to `[minWidth, maxWidth]`.
+double measureDockMenuWidth(
+  BuildContext context, {
+  required Iterable<({String text, double extraWidth})> rows,
+  double minWidth = 102,
+  double maxWidth = 264,
+}) {
+  final style = context.shellTheme.text.systemBarCaption.inLook.copyWith(
+    fontSize: 13,
+    height: 1.15,
+  );
+  final scaler = MediaQuery.textScalerOf(context);
+  var widest = 0.0;
+  for (final row in rows) {
+    if (row.text.isEmpty) continue;
+    final painter = TextPainter(
+      text: TextSpan(text: row.text, style: style),
+      maxLines: 1,
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    )..layout();
+    final total = painter.width + row.extraWidth;
+    if (total > widest) widest = total;
+  }
+  return widest.clamp(minWidth, math.max(minWidth, maxWidth)).toDouble();
+}
+
 /// Which side of a menu panel carries the pointer tail, mirroring the dock's
 /// edge. Menus open away from the screen edge, so the tail points back at it.
 enum DockMenuTail { none, down, up, left, right }
+
+/// Compact Tahoe droplet tail geometry shared by clipper, shadow, and rim.
+const double _kDockTailLength = 7.0;
+const double _kDockTailDepth = 20.0;
+
+Path _buildMenuCalloutPath(
+  Size size, {
+  required double radius,
+  required DockMenuTail tail,
+  required double tailAlignment,
+}) {
+  final Path body;
+  final Path point;
+  switch (tail) {
+    case DockMenuTail.down:
+      final h = math.max(0.0, size.height - _kDockTailLength);
+      final rect = Rect.fromLTWH(0, 0, size.width, h);
+      final r = math.min(radius, math.min(rect.width, rect.height) / 2);
+      final minCx = math.min(rect.center.dx, rect.left + r + _kDockTailDepth / 2);
+      final maxCx = math.max(rect.center.dx, rect.right - r - _kDockTailDepth / 2);
+      final centre = (rect.left + rect.width * tailAlignment)
+          .clamp(minCx, maxCx)
+          .toDouble();
+      body = Path()..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(r)));
+      point = DockCalloutPath.smoothTailDown(
+        const Size(_kDockTailDepth, _kDockTailLength + 1.5),
+      ).shift(Offset(centre - _kDockTailDepth / 2, rect.bottom - 1.5));
+    case DockMenuTail.up:
+      final h = math.max(0.0, size.height - _kDockTailLength);
+      final rect = Rect.fromLTWH(0, _kDockTailLength, size.width, h);
+      final r = math.min(radius, math.min(rect.width, rect.height) / 2);
+      final minCx = math.min(rect.center.dx, rect.left + r + _kDockTailDepth / 2);
+      final maxCx = math.max(rect.center.dx, rect.right - r - _kDockTailDepth / 2);
+      final centre = (rect.left + rect.width * tailAlignment)
+          .clamp(minCx, maxCx)
+          .toDouble();
+      body = Path()..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(r)));
+      point = DockCalloutPath.smoothTailUp(
+        const Size(_kDockTailDepth, _kDockTailLength + 1.5),
+      ).shift(Offset(centre - _kDockTailDepth / 2, 0));
+    case DockMenuTail.left:
+      final w = math.max(0.0, size.width - _kDockTailLength);
+      final rect = Rect.fromLTWH(_kDockTailLength, 0, w, size.height);
+      final r = math.min(radius, math.min(rect.width, rect.height) / 2);
+      body = Path()..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(r)));
+      point = DockCalloutPath.smoothTailLeft(
+        const Size(_kDockTailLength + 1.5, _kDockTailDepth),
+      ).shift(Offset(0, rect.center.dy - _kDockTailDepth / 2));
+    case DockMenuTail.right:
+      final w = math.max(0.0, size.width - _kDockTailLength);
+      final rect = Rect.fromLTWH(0, 0, w, size.height);
+      final r = math.min(radius, math.min(rect.width, rect.height) / 2);
+      body = Path()..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(r)));
+      point = DockCalloutPath.smoothTailRight(
+        const Size(_kDockTailLength + 1.5, _kDockTailDepth),
+      ).shift(Offset(rect.right - 1.5, rect.center.dy - _kDockTailDepth / 2));
+    case DockMenuTail.none:
+      return Path()
+        ..addRRect(
+          RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
+        );
+  }
+  return Path.combine(PathOperation.union, body, point);
+}
+
+class _MenuCalloutClipper extends CustomClipper<Path> {
+  const _MenuCalloutClipper({
+    required this.radius,
+    required this.tail,
+    required this.tailAlignment,
+  });
+
+  final double radius;
+  final DockMenuTail tail;
+  final double tailAlignment;
+
+  @override
+  Path getClip(Size size) => _buildMenuCalloutPath(
+    size,
+    radius: radius,
+    tail: tail,
+    tailAlignment: tailAlignment,
+  );
+
+  @override
+  bool shouldReclip(covariant _MenuCalloutClipper old) =>
+      old.radius != radius ||
+      old.tail != tail ||
+      old.tailAlignment != tailAlignment;
+}
 
 /// A tail drawn in the panel's fill colour, so the seam between the tail and
 /// the panel is invisible.
@@ -42,7 +161,7 @@ class DockTail extends StatelessWidget {
   const DockTail({
     required this.tail,
     required this.color,
-    this.length = 9,
+    this.length = _kDockTailLength,
     super.key,
   });
 
@@ -289,30 +408,64 @@ class DockMenuPanel extends StatelessWidget {
     final fill = !blurred && tone.a < material.solid
         ? tone.withValues(alpha: material.solid)
         : tone;
-    final tailFill =
-        blurred &&
-            (style.surfaceMode == KitSurfaceMode.liquidGlass ||
-                theme.transparencyMode == ShellTransparencyMode.glass)
-        ? KitGlass.applyLiquidAlpha(fill, theme, tier: KitTier.menu)
-        : fill;
-    // A tail has to be stroked as one outline with its panel, so only a
-    // tail-less panel takes the card's continuous corners and shadow.
-    final panel = !outlined
-        ? GlassCard(
-            tier: KitTier.menu,
-            // Honor caller's explicit radius when the material has none.
-            radius: own ?? radius.topLeft.x,
-            child: child,
-          )
-        : KitGlass(
-            material: material.copyWith(outer: () => null, inner: () => null),
-            radius: menuRadius.topLeft.x,
-            fill: fill,
-            blur: theme.effectivePanelOpacity < 1,
-            separate: true,
-            tier: KitTier.menu,
-            child: child,
-          );
+    final dark = theme.brightness == Brightness.dark;
+    if (outlined) {
+      final tailInset = switch (tail) {
+        DockMenuTail.down => const EdgeInsets.only(bottom: _kDockTailLength),
+        DockMenuTail.up => const EdgeInsets.only(top: _kDockTailLength),
+        DockMenuTail.left => const EdgeInsets.only(left: _kDockTailLength),
+        DockMenuTail.right => const EdgeInsets.only(right: _kDockTailLength),
+        DockMenuTail.none => EdgeInsets.zero,
+      };
+      final paddedChild = Padding(padding: tailInset, child: child);
+      final height = maxHeight;
+      final constrainedChild = height == null
+          ? paddedChild
+          : ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: height),
+              child: paddedChild,
+            );
+      final clipper = _MenuCalloutClipper(
+        radius: menuRadius.topLeft.x,
+        tail: tail,
+        tailAlignment: tailAlignment,
+      );
+      return CustomPaint(
+        painter: _MenuCalloutShadowPainter(
+          radius: menuRadius.topLeft.x,
+          tail: tail,
+          tailAlignment: tailAlignment,
+          shadowColor: theme.colors.shadow.withValues(
+            alpha: (dark ? 0.38 : 0.20) * style.shadow,
+          ),
+        ),
+        foregroundPainter: _MenuOutlinePainter(
+          color: style.border(theme),
+          specularColor: const Color(0xffffffff).withValues(
+            alpha: blurred ? (dark ? 0.28 : 0.68) : 0.0,
+          ),
+          radius: menuRadius.topLeft.x,
+          tail: tail,
+          tailAlignment: tailAlignment,
+        ),
+        child: KitGlass(
+          material: material.copyWith(outer: () => null, inner: () => null),
+          radius: menuRadius.topLeft.x,
+          fill: fill,
+          blur: theme.effectivePanelOpacity < 1,
+          separate: true,
+          tier: KitTier.menu,
+          clipPath: clipper,
+          child: constrainedChild,
+        ),
+      );
+    }
+    final panel = GlassCard(
+      tier: KitTier.menu,
+      // Honor caller's explicit radius when the material has none.
+      radius: own ?? radius.topLeft.x,
+      child: child,
+    );
     final height = maxHeight;
     final sized = height == null
         ? panel
@@ -321,58 +474,25 @@ class DockMenuPanel extends StatelessWidget {
             child: panel,
           );
     if (tail == DockMenuTail.none || isTaskbarBar) return sized;
-    final aligned = Align(
-      alignment: switch (tail) {
-        DockMenuTail.down || DockMenuTail.up => Alignment(tailAlignment * 2 - 1, 0),
-        _ => Alignment(0, tailAlignment * 2 - 1),
-      },
-      child: tailed ? DockTail(tail: tail, color: tailFill) : null,
-    );
-    final body = switch (tail) {
-      DockMenuTail.down => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          sized,
-          SizedBox(height: 9, child: aligned),
-        ],
+    return switch (tail) {
+      DockMenuTail.down => Padding(
+        padding: const EdgeInsets.only(bottom: _kDockTailLength),
+        child: sized,
       ),
-      DockMenuTail.up => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(height: 9, child: aligned),
-          sized,
-        ],
+      DockMenuTail.up => Padding(
+        padding: const EdgeInsets.only(top: _kDockTailLength),
+        child: sized,
       ),
-      DockMenuTail.left => Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          SizedBox(width: 9, height: 26, child: aligned),
-          Expanded(child: sized),
-        ],
+      DockMenuTail.left => Padding(
+        padding: const EdgeInsets.only(left: _kDockTailLength),
+        child: sized,
       ),
-      DockMenuTail.right => Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Expanded(child: sized),
-          SizedBox(width: 9, height: 26, child: aligned),
-        ],
+      DockMenuTail.right => Padding(
+        padding: const EdgeInsets.only(right: _kDockTailLength),
+        child: sized,
       ),
       DockMenuTail.none => sized,
     };
-    if (!outlined) return body;
-    return CustomPaint(
-      foregroundPainter: _MenuOutlinePainter(
-        // The look's own line: a hairline, or the accent where the look
-        // outlines its panels.
-        color: style.border(theme),
-        radius: menuRadius.topLeft.x,
-        tail: tail,
-        tailAlignment: tailAlignment,
-      ),
-      child: body,
-    );
   }
 }
 
@@ -432,85 +552,97 @@ class _MenuEntranceState extends State<_MenuEntrance>
   }
 }
 
-/// The panel and its tail stroked as one path, so the hairline follows the
-/// tail's slanted sides instead of running flat across its base.
+/// Soft floating shadow beneath the unified callout panel + tail silhouette.
+class _MenuCalloutShadowPainter extends CustomPainter {
+  const _MenuCalloutShadowPainter({
+    required this.radius,
+    required this.tail,
+    required this.tailAlignment,
+    required this.shadowColor,
+  });
+
+  final double radius;
+  final DockMenuTail tail;
+  final double tailAlignment;
+  final Color shadowColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (shadowColor.a <= 0.002) return;
+    final shape = _buildMenuCalloutPath(
+      size,
+      radius: radius,
+      tail: tail,
+      tailAlignment: tailAlignment,
+    );
+    canvas.drawPath(
+      shape.shift(const Offset(0, 6)),
+      Paint()
+        ..color = shadowColor
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _MenuCalloutShadowPainter old) =>
+      old.radius != radius ||
+      old.tail != tail ||
+      old.tailAlignment != tailAlignment ||
+      old.shadowColor != shadowColor;
+}
+
+/// The panel and its tail stroked as one path, so the hairline and Tahoe
+/// luminous specular rim flow seamlessly around the rounded droplet tail.
 class _MenuOutlinePainter extends CustomPainter {
   const _MenuOutlinePainter({
     required this.color,
+    required this.specularColor,
     required this.radius,
     required this.tail,
     required this.tailAlignment,
   });
 
   final Color color;
+  final Color specularColor;
   final double radius;
   final DockMenuTail tail;
   final double tailAlignment;
 
-  static const double _length = 9;
-  static const double _depth = _length * 2.8;
-
   @override
   void paint(Canvas canvas, Size size) {
-    final Path body;
-    final Path point;
-    switch (tail) {
-      case DockMenuTail.down:
-        final rect = Rect.fromLTWH(0, 0, size.width, size.height - _length);
-        final centre =
-            (rect.left + radius + (rect.width - radius * 2) * tailAlignment)
-                .clamp(rect.left + radius, rect.right - radius)
-                .toDouble();
-        body = Path()
-          ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
-        point = DockCalloutPath.smoothTailDown(
-          const Size(_depth, _length + 1),
-        ).shift(Offset(centre - _depth / 2, rect.bottom - 1));
-      case DockMenuTail.up:
-        final rect = Rect.fromLTWH(
-          0,
-          _length,
-          size.width,
-          size.height - _length,
-        );
-        final centre =
-            (rect.left + radius + (rect.width - radius * 2) * tailAlignment)
-                .clamp(rect.left + radius, rect.right - radius)
-                .toDouble();
-        body = Path()
-          ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
-        point = DockCalloutPath.smoothTailUp(
-          const Size(_depth, _length + 1),
-        ).shift(Offset(centre - _depth / 2, 0));
-      case DockMenuTail.left:
-        final rect = Rect.fromLTWH(
-          _length,
-          0,
-          size.width - _length,
-          size.height,
-        );
-        body = Path()
-          ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
-        point = DockCalloutPath.smoothTailLeft(
-          const Size(_length + 1, _depth),
-        ).shift(Offset(0, rect.center.dy - _depth / 2));
-      case DockMenuTail.right:
-        final rect = Rect.fromLTWH(0, 0, size.width - _length, size.height);
-        body = Path()
-          ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
-        point = DockCalloutPath.smoothTailRight(
-          const Size(_length + 1, _depth),
-        ).shift(Offset(rect.right - 1, rect.center.dy - _depth / 2));
-      case DockMenuTail.none:
-        return;
+    if (tail == DockMenuTail.none) return;
+    final shape = _buildMenuCalloutPath(
+      size,
+      radius: radius,
+      tail: tail,
+      tailAlignment: tailAlignment,
+    );
+    if (specularColor.a > 0.002) {
+      final rimShader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: <Color>[
+          specularColor,
+          specularColor.withValues(alpha: specularColor.a * 0.42),
+          specularColor.withValues(alpha: specularColor.a * 0.65),
+        ],
+        stops: const <double>[0.0, 0.55, 1.0],
+      ).createShader(Offset.zero & size);
+      canvas.drawPath(
+        shape,
+        Paint()
+          ..shader = rimShader
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.0
+          ..strokeJoin = StrokeJoin.round,
+      );
     }
-    final shape = Path.combine(PathOperation.union, body, point);
     canvas.drawPath(
       shape,
       Paint()
-        ..color = color
+        ..color = color.withValues(alpha: color.a * 0.72)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
+        ..strokeWidth = 0.75
         ..strokeJoin = StrokeJoin.round,
     );
   }
@@ -518,6 +650,7 @@ class _MenuOutlinePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _MenuOutlinePainter old) =>
       old.color != color ||
+      old.specularColor != specularColor ||
       old.radius != radius ||
       old.tail != tail ||
       old.tailAlignment != tailAlignment;
@@ -575,11 +708,13 @@ class DockMenuSubmenuRow extends StatefulWidget {
     required this.submenu,
     this.icon,
     this.reserveLeadingGutter = false,
+    this.submenuWidth,
     super.key,
   });
 
   final IconData? icon;
   final bool reserveLeadingGutter;
+  final double? submenuWidth;
   final String label;
   final WidgetBuilder submenu;
 
@@ -712,8 +847,8 @@ class _DockMenuSubmenuRowState extends State<DockMenuSubmenuRow> {
           onTap: _scheduleOpen,
           child: Container(
             height: dockLookMetrics.menuRowHeight,
-            margin: const EdgeInsets.symmetric(horizontal: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
+            margin: const EdgeInsets.symmetric(horizontal: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 9),
             decoration: BoxDecoration(
               borderRadius: dockMenuRowRadius(context),
               color: row.fill,
@@ -722,21 +857,23 @@ class _DockMenuSubmenuRowState extends State<DockMenuSubmenuRow> {
               children: [
                 if (widget.icon case final icon?) ...[
                   Icon(icon, size: 15, color: row.ink),
-                  const SizedBox(width: 9),
+                  const SizedBox(width: 8),
                 ] else if (widget.reserveLeadingGutter)
-                  const SizedBox(width: 22),
+                  const SizedBox(width: 18),
                 Expanded(
                   child: Text(
                     widget.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.text.systemBarCaption.inLook.copyWith(
+                      fontSize: 13,
+                      height: 1.15,
                       color: row.ink,
                     ),
                   ),
                 ),
-                const SizedBox(width: 6),
-                Icon(KitIcons.chevronRight, size: 12.5, color: row.dim),
+                const SizedBox(width: 8),
+                Icon(KitIcons.chevronRight, size: 12, color: row.dim),
               ],
             ),
           ),
@@ -751,7 +888,8 @@ class _DockMenuSubmenuRowState extends State<DockMenuSubmenuRow> {
       Offset.zero & layout.childSize,
     );
     final scene = Offset.zero & layout.overlaySize;
-    final width = math.min(206.0, math.max(0.0, scene.width - 16));
+    final desiredWidth = widget.submenuWidth ?? 164.0;
+    final width = math.min(desiredWidth, math.max(0.0, scene.width - 16));
     final opensRight = anchor.right + 4 + width <= scene.right - 8;
     _opensRight = opensRight;
     final left = opensRight
@@ -831,10 +969,10 @@ class DockMenuSectionLabel extends StatelessWidget {
     final theme = context.shellTheme;
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        reserveLeadingGutter ? 38 : 16,
-        7,
-        14,
-        3,
+        reserveLeadingGutter ? 32 : 14,
+        6,
+        12,
+        2,
       ),
       child: Align(
         alignment: AlignmentDirectional.centerStart,
@@ -925,8 +1063,8 @@ class _DockMenuRowState extends State<DockMenuRow> {
               : (_) => widget.onMiddleTap!(),
           child: Container(
             height: dockLookMetrics.menuRowHeight,
-            margin: const EdgeInsets.symmetric(horizontal: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
+            margin: const EdgeInsets.symmetric(horizontal: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 9),
             decoration: BoxDecoration(
               borderRadius: dockMenuRowRadius(context),
               color: row.fill,
@@ -937,35 +1075,37 @@ class _DockMenuRowState extends State<DockMenuRow> {
                   IconTheme.merge(
                     data: IconThemeData(color: foreground),
                     child: widget.reserveLeadingGutter
-                        ? SizedBox(width: 16, child: Center(child: leading))
+                        ? SizedBox(width: 14, child: Center(child: leading))
                         : leading,
                   ),
-                  SizedBox(width: widget.reserveLeadingGutter ? 6 : 9),
+                  SizedBox(width: widget.reserveLeadingGutter ? 4 : 8),
                 ] else if (widget.leadingCheck) ...[
                   SizedBox(
-                    width: 16,
+                    width: 14,
                     child: widget.selected
                         ? Center(
                             child: Icon(
                               KitIcons.checkmark,
-                              size: 12.5,
+                              size: 12,
                               color: foreground,
                             ),
                           )
                         : null,
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 4),
                 ] else if (widget.icon case final icon?) ...[
                   Icon(icon, size: 15, color: foreground),
-                  const SizedBox(width: 9),
+                  const SizedBox(width: 8),
                 ] else if (widget.reserveLeadingGutter)
-                  const SizedBox(width: 22),
+                  const SizedBox(width: 18),
                 Expanded(
                   child: Text(
                     widget.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.text.systemBarCaption.inLook.copyWith(
+                      fontSize: 13,
+                      height: 1.15,
                       color: foreground,
                     ),
                   ),
@@ -974,7 +1114,7 @@ class _DockMenuRowState extends State<DockMenuRow> {
                 if (widget.selected && !widget.leadingCheck)
                   Icon(
                     KitIcons.checkmark,
-                    size: 13,
+                    size: 12.5,
                     color: _hot && KitStyle.of(context).accentMenuRows
                         ? foreground
                         : theme.kitAccent,

@@ -1131,12 +1131,18 @@ extension _KitModStudioInspector on _KitModStudioPageState {
             value: opts['flat'] == true,
             onChanged: (v) => setOpt('flat', v),
           ),
-          if (opts['flat'] != true)
+          if (opts['flat'] != true) ...<Widget>[
             KitSettingsToggle(
-              label: zh ? '显示「在文件中显示」' : 'Show "Show in Files"',
+              label: zh ? '显示「登录时打开」' : 'Show "Open at Login"',
+              value: opts['showAutostart'] != false,
+              onChanged: (v) => setOpt('showAutostart', v),
+            ),
+            KitSettingsToggle(
+              label: zh ? '显示「在文件管理器中显示」' : 'Show "Show in File Manager"',
               value: opts['showInFiles'] != false,
               onChanged: (v) => setOpt('showInFiles', v),
             ),
+          ],
         ]);
       case 'dock.app.window_ops':
         rows.addAll(<Widget>[

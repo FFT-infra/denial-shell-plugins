@@ -70,7 +70,7 @@ void main() {
   final groups = KitSettingsGroupRegistry();
   _expect(groups.labelFor('bar') == 'Menu Bar', 'built-in bar label');
   _expect(groups.labelFor('dock') == 'Dock', 'built-in dock label');
-  _expect(groups.labelFor('shell') == 'Shell', 'built-in shell label');
+  _expect(groups.labelFor('shell') == 'General', 'built-in shell label');
   _expect(
     groups.labelFor('mystery_plugin') == 'mystery_plugin',
     'unknown group id preserved verbatim',

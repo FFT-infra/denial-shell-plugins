@@ -89,6 +89,7 @@ class KitGlass extends StatelessWidget {
     this.overrideLiquidAlpha = false,
     this.tier = KitTier.popover,
     this.surfaceMode,
+    this.clipPath,
     super.key,
   });
 
@@ -158,6 +159,12 @@ class KitGlass extends StatelessWidget {
 
   /// Optional per-surface override; null reads the active [KitStyle.surfaceMode].
   final KitSurfaceMode? surfaceMode;
+
+  /// Optional custom unified silhouette clipper (e.g. a rounded callout menu
+  /// panel fused with its pointer tail). When provided, the backdrop filter and
+  /// glass fill clip seamlessly to [clipPath] with no interior seam, leaving
+  /// outer shadow and rim painting to the caller.
+  final CustomClipper<Path>? clipPath;
 
   /// The filter for a Liquid Glass surface driven either by Denial's native
   /// `theme.glass` (when [useSystemGlass] is true) or by the plugin's
@@ -875,26 +882,32 @@ class KitGlass extends StatelessWidget {
         child: fadedChild,
       );
     }
-    final Widget surface = KitSdfSurface(
-      radius: radius,
-      continuous: useContinuous,
-      fill: resolvedTone,
-      strokeColor: inner?.color ?? const Color(0x00000000),
-      strokeWidth: inner?.width ?? 0,
-      outside: false,
-      edges: inner?.edges ?? KitEdges.all,
-      tail: inner?.tail ?? 0,
-      reach: inner?.reach ?? 0,
-      fallback: (canvas, size) => _paintSurfaceFallback(
-        canvas,
-        size,
-        radius: radius,
-        continuous: useContinuous,
-        fill: resolvedTone,
-        line: inner,
-      ),
-      child: fadedChild ?? const SizedBox.expand(),
-    );
+    final customClip = clipPath;
+    final Widget surface = customClip != null
+        ? ColoredBox(
+            color: resolvedTone,
+            child: fadedChild ?? const SizedBox.expand(),
+          )
+        : KitSdfSurface(
+            radius: radius,
+            continuous: useContinuous,
+            fill: resolvedTone,
+            strokeColor: inner?.color ?? const Color(0x00000000),
+            strokeWidth: inner?.width ?? 0,
+            outside: false,
+            edges: inner?.edges ?? KitEdges.all,
+            tail: inner?.tail ?? 0,
+            reach: inner?.reach ?? 0,
+            fallback: (canvas, size) => _paintSurfaceFallback(
+              canvas,
+              size,
+              radius: radius,
+              continuous: useContinuous,
+              fill: resolvedTone,
+              line: inner,
+            ),
+            child: fadedChild ?? const SizedBox.expand(),
+          );
     Widget plate;
     if (filtered && plan.direct && resolved.directConfig != null) {
       final config = resolved.directConfig!;
@@ -927,7 +940,7 @@ class KitGlass extends StatelessWidget {
               ],
             )
           : backdrop;
-      if (!useContinuous) {
+      if (customClip == null && !useContinuous) {
         plate = ClipRRect(
           borderRadius: corners,
           clipBehavior: Clip.antiAlias,
@@ -940,8 +953,15 @@ class KitGlass extends StatelessWidget {
         grouped: grouped && plan.mode != KitSurfaceMode.liquidGlass,
         strength: plan.strength.clamp(0.0, 1.0).toDouble(),
         separateChild: separate,
-        borderRadius: corners,
+        borderRadius: customClip != null ? BorderRadius.zero : corners,
         child: surface,
+      );
+    }
+    if (customClip != null) {
+      return ClipPath(
+        clipper: customClip,
+        clipBehavior: Clip.antiAlias,
+        child: plate,
       );
     }
     return Stack(

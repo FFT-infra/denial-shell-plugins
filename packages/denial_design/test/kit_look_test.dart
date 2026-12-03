@@ -141,7 +141,10 @@ void main() {
   );
   _expect(bad.palette == null, 'an unknown palette is none');
   _expect(bad.appearance == KitAppearance.system, 'the appearance stays');
-  _expect(!bad.accentMenuRows, 'a flag of the wrong kind stays');
+  _expect(
+    bad.accentMenuRows == KitLook.mac.accentMenuRows,
+    'a flag of the wrong kind stays',
+  );
   _expect(
     bad.fontFamily == 'Inter' && bad.fontScale == 1.5 && bad.weightShift == -3,
     'the font: family kept, scale and weight clamped',

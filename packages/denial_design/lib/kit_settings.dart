@@ -478,7 +478,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 12, 10),
                   child: Text(
-                    kitTr(context, 'Shell Settings'),
+                    kitTr(context, 'Desktop Settings'),
                     style: _type(
                       context,
                       16.5,

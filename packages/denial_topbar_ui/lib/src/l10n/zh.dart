@@ -783,7 +783,7 @@ const Map<String, String> zh = <String, String>{
   'All Networks': '全部网络',
   'No networks found': '未找到网络',
   'Bluetooth Settings': '蓝牙设置',
-  'Shell Settings…': '外壳设置…',
+  'Shell Settings…': '桌面设置…',
   'Surface & Motion': '材质与动效',
   'Low-battery glass saver': '低电量毛玻璃省电',
   'Automatically switches Liquid Glass to lighter grouped blur at or below 25% battery while discharging.':
@@ -1269,7 +1269,7 @@ const Map<String, String> zh = <String, String>{
   'Lock the current session immediately': '立即锁定当前会话',
   'Minimize or restore active windows': '最小化或恢复当前活动窗口',
   'Open shell launcher search': '打开外壳启动器与全局搜索',
-  'Open Shell Settings': '打开外壳设置',
+  'Open Shell Settings': '打开桌面设置',
   'Quick countdown timer': '快速开启倒计时器',
   'Sleep, restart, power off and log out actions': '睡眠、重启、关机与退出登录',
   'Custom command tile': '自定义脚本命令磁贴',
@@ -1290,7 +1290,7 @@ const Map<String, String> zh = <String, String>{
   'System Menu': '系统菜单',
   'Optional shortcut rows inside the top-left System Menu.':
       '在左上角系统菜单中显示的可选快捷入口。',
-  'Show Shell Settings…': '显示“外壳设置…”',
+  'Show Shell Settings…': '显示“桌面设置…”',
   'Show Change Wallpaper…': '显示“更换壁纸…”',
   'Show Caffeine': '显示“防休眠”',
   'Show Shortcuts Cheat Sheet': '显示“快捷键速览”',
@@ -1407,6 +1407,7 @@ const Map<String, String> zh = <String, String>{
   // Phase 3 Dynamic Island custom home module slot
   'Expanded home module': '展开卡片模块',
   'Default home card': '默认主页卡片',
+  'General': '通用',
   'Replace the resting Dynamic Island card with any custom module.':
       '点击灵动岛展开时，可替换为任意自定义模块。',
 };
