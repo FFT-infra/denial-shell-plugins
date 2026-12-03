@@ -107,6 +107,78 @@ enum KitNcLayout {
   }
 }
 
+/// Optional explicit Dynamic Island surface treatment override.
+enum KitIslandSkinMode {
+  /// Hardware obsidian black cutout with white ink in both light and dark modes.
+  obsidian('Obsidian'),
+
+  /// Theme-matched panel surface using active foreground ink.
+  surface('Surface'),
+
+  /// Accent-tinted obsidian pill with luminous accent rim.
+  tinted('Tinted');
+
+  const KitIslandSkinMode(this.label);
+  final String label;
+
+  static KitIslandSkinMode? tryParse(Object? value) {
+    if (value is! String) return null;
+    for (final item in values) {
+      if (item.name == value) return item;
+    }
+    return null;
+  }
+}
+
+/// Optional explicit Control Centre horizontal placement override.
+enum KitCcPlacement {
+  /// Pin to the trailing screen edge (or under trigger when away from edge).
+  trailing('Trailing'),
+
+  /// Always center directly beneath the Control Centre trigger.
+  trigger('Under trigger'),
+
+  /// Drop centered from the top/bottom scene midline (notch-style).
+  centered('Centered');
+
+  const KitCcPlacement(this.label);
+  final String label;
+
+  static KitCcPlacement? tryParse(Object? value) {
+    if (value is! String) return null;
+    for (final item in values) {
+      if (item.name == value) return item;
+    }
+    return null;
+  }
+}
+
+/// Optional explicit Notification Centre placement override.
+enum KitNcPlacement {
+  /// Pin to the trailing screen edge.
+  trailing('Trailing'),
+
+  /// Anchor directly beneath the clock/date trigger.
+  clock('Under clock'),
+
+  /// Center horizontally beneath the bar.
+  centered('Centered'),
+
+  /// Full-height trailing side drawer.
+  sideDrawer('Side drawer');
+
+  const KitNcPlacement(this.label);
+  final String label;
+
+  static KitNcPlacement? tryParse(Object? value) {
+    if (value is! String) return null;
+    for (final item in values) {
+      if (item.name == value) return item;
+    }
+    return null;
+  }
+}
+
 /// Shell-wide Control Centre, Notification Centre, and popover layout archetype.
 enum KitShellArchetype {
   denial,

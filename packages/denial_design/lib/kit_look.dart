@@ -368,6 +368,10 @@ class KitLook {
     this.sliderVariant,
     this.dockLauncherIcon,
     this.ncLayout,
+    this.ccWidth,
+    this.ccPlacement,
+    this.ncPlacement,
+    this.islandSkinMode,
     this.widgetStyleDefault,
     this.flatDockMenu,
     this.ccShowPowerRow = true,
@@ -644,6 +648,18 @@ class KitLook {
   /// Optional explicit Notification Centre layout override (`null` follows [archetype]).
   final KitNcLayout? ncLayout;
 
+  /// Optional explicit Control Centre width override in logical pixels (`null` follows [archetype]).
+  final double? ccWidth;
+
+  /// Optional explicit Control Centre placement override (`null` follows [archetype]).
+  final KitCcPlacement? ccPlacement;
+
+  /// Optional explicit Notification Centre placement override (`null` follows [archetype]).
+  final KitNcPlacement? ncPlacement;
+
+  /// Optional explicit Dynamic Island skin override (`null` follows look/notch defaults).
+  final KitIslandSkinMode? islandSkinMode;
+
   /// Optional default widget card style (`null` defaults to [KitWidgetStyle.glass]).
   final KitWidgetStyle? widgetStyleDefault;
 
@@ -745,6 +761,10 @@ class KitLook {
     if (sliderVariant != null) 'sliderVariant': sliderVariant!.name,
     if (dockLauncherIcon != null) 'dockLauncherIcon': dockLauncherIcon!.name,
     if (ncLayout != null) 'ncLayout': ncLayout!.name,
+    if (ccWidth != null) 'ccWidth': ccWidth,
+    if (ccPlacement != null) 'ccPlacement': ccPlacement!.name,
+    if (ncPlacement != null) 'ncPlacement': ncPlacement!.name,
+    if (islandSkinMode != null) 'islandSkinMode': islandSkinMode!.name,
     if (widgetStyleDefault != null)
       'widgetStyleDefault': widgetStyleDefault!.name,
     if (flatDockMenu != null) 'flatDockMenu': flatDockMenu,
@@ -891,6 +911,20 @@ class KitLook {
       ncLayout: json.containsKey('ncLayout')
           ? KitNcLayout.tryParse(json['ncLayout'])
           : base.ncLayout,
+      ccWidth: json.containsKey('ccWidth')
+          ? (json['ccWidth'] is num && (json['ccWidth'] as num).isFinite
+                ? (json['ccWidth'] as num).toDouble().clamp(280.0, 520.0)
+                : null)
+          : base.ccWidth,
+      ccPlacement: json.containsKey('ccPlacement')
+          ? KitCcPlacement.tryParse(json['ccPlacement'])
+          : base.ccPlacement,
+      ncPlacement: json.containsKey('ncPlacement')
+          ? KitNcPlacement.tryParse(json['ncPlacement'])
+          : base.ncPlacement,
+      islandSkinMode: json.containsKey('islandSkinMode')
+          ? KitIslandSkinMode.tryParse(json['islandSkinMode'])
+          : base.islandSkinMode,
       widgetStyleDefault: json.containsKey('widgetStyleDefault')
           ? KitWidgetStyle.tryParse(json['widgetStyleDefault'])
           : base.widgetStyleDefault,

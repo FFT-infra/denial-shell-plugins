@@ -98,11 +98,17 @@ void showNotificationCenter({
 
   if (useDeclarativeNc) {
     final pack = PresetPanelPacks.resolveNotificationCenter(arch);
-    final effectivePlacement = switch (ncLayout) {
-      KitNcLayout.sideDrawer => PresetNcPlacement.sideDrawer,
-      KitNcLayout.dualPane => PresetNcPlacement.centred,
-      KitNcLayout.bottomCard => PresetNcPlacement.clock,
-      _ => pack.placement,
+    final explicitPlacement = style.ncPlacement;
+    final effectivePlacement = switch (explicitPlacement) {
+      KitNcPlacement.sideDrawer => PresetNcPlacement.sideDrawer,
+      KitNcPlacement.centered => PresetNcPlacement.centred,
+      KitNcPlacement.clock || KitNcPlacement.trailing => PresetNcPlacement.clock,
+      null => switch (ncLayout) {
+        KitNcLayout.sideDrawer => PresetNcPlacement.sideDrawer,
+        KitNcLayout.dualPane => PresetNcPlacement.centred,
+        KitNcLayout.bottomCard => PresetNcPlacement.clock,
+        _ => pack.placement,
+      },
     };
     Widget buildDeclarativeBody(BuildContext context, VoidCallback close) =>
         KitModPanelScope(
@@ -168,7 +174,9 @@ void showNotificationCenter({
         side: side,
         barHeight: barHeight,
         gap: style.panelStyle == KitPanelStyle.attached ? 0 : null,
-        placement: effectivePlacement == PresetNcPlacement.centred
+        placement: explicitPlacement == KitNcPlacement.trailing
+            ? BarPanelAnchor.trailing
+            : effectivePlacement == PresetNcPlacement.centred
             ? BarPanelAnchor.centred
             : BarPanelAnchor.clock,
         frameless: pack.frameless || ncLayout == KitNcLayout.bottomCard,

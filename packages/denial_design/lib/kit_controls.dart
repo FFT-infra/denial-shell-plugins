@@ -1208,7 +1208,7 @@ class _KitSliderState extends State<KitSlider>
             !widget.inList &&
             !style.square &&
             !style.flat &&
-            !style.archetype.usesCustomControlCenter,
+            style.sliderVariant == KitSliderVariant.capsuleGlass,
         dark: theme.brightness == Brightness.dark,
       ),
       child: SizedBox(height: widget.height + 14, width: double.infinity),
@@ -1262,7 +1262,10 @@ class _KitSliderState extends State<KitSlider>
   Widget build(BuildContext context) {
     final style = KitStyle.of(context);
     _held.tune(
-      style.archetype == KitShellArchetype.macos && !style.flat && !style.square
+      style.sliderVariant == KitSliderVariant.capsuleGlass &&
+              style.archetype != KitShellArchetype.denial &&
+              !style.flat &&
+              !style.square
           ? _macGlassHold
           : style.pressTuning,
     );
@@ -1561,8 +1564,9 @@ class _KitSliderPainter extends CustomPainter {
     double swell,
     double glass,
   ) {
-    final macCapsule = capsuleTrack && archetype == KitShellArchetype.macos;
-    final macSettings = !capsuleTrack && archetype == KitShellArchetype.macos;
+    final denialCapsule = archetype == KitShellArchetype.denial;
+    final macCapsule = capsuleTrack && !denialCapsule;
+    final macSettings = !capsuleTrack && !denialCapsule;
     final track = (macCapsule || macSettings)
         ? (h * 0.28)
         : (capsuleTrack ? (h * 0.44) : (h / 3));
