@@ -417,6 +417,64 @@ extension _BarIslandWorkspacesPage on _BarSettingsPanelState {
               ],
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        context.tr('Expanded home module'),
+                        style: KitSettingsType.rowLabel(context),
+                      ),
+                    ),
+                    Text(
+                      context.tr(
+                        'Replace the resting Dynamic Island card with any custom module.',
+                      ),
+                      style: KitSettingsType.note(context),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ValueListenableBuilder<String?>(
+                  valueListenable: islandHomeModuleId,
+                  builder: (context, selectedId, _) {
+                    final userMods = kitModules.all
+                        .where((m) => !m.id.startsWith('panel.'))
+                        .toList(growable: false);
+                    return Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: <Widget>[
+                        KitSettingsChip(
+                          label: context.tr('Default home card'),
+                          selected: selectedId == null,
+                          enabled: options.inForce(IslandOption.home),
+                          onTap: () => setIslandHomeModuleId(null),
+                        ),
+                        for (final mod in userMods)
+                          KitSettingsChip(
+                            label: mod.name,
+                            selected: selectedId == mod.id,
+                            enabled: options.inForce(IslandOption.home),
+                            onTap: () => setIslandHomeModuleId(mod.id),
+                          ),
+                        KitSettingsChip(
+                          label: kitTr(context, 'Custom Modules'),
+                          selected: false,
+                          icon: Icons.widgets_rounded,
+                          onTap: () => openKitSettingsPage('shell.modules'),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     ];

@@ -42,7 +42,9 @@ import '../island/island.dart'
     show
         islandHomeActionCatalog,
         islandHomeActions,
-        setIslandHomeActions;
+        islandHomeModuleId,
+        setIslandHomeActions,
+        setIslandHomeModuleId;
 import '../island/island_options.dart';
 import '../l10n.dart';
 import '../system_menu_icon.dart';
