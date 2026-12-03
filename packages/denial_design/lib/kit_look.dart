@@ -838,7 +838,10 @@ class KitLook {
       ),
       accentMenuRows: menuRows is bool ? menuRows : base.accentMenuRows,
       fontFamily: text(font, 'family', base.fontFamily),
-      fontPackage: text(font, 'package', base.fontPackage),
+      fontPackage: switch (text(font, 'package', base.fontPackage)) {
+        'denial_topbar' || 'denial_shell_kit' => 'denial_design',
+        final pkg => pkg,
+      },
       fontScale: _number(font['scale'], 0.7, 1.5, base.fontScale),
       weightShift: weight is num && weight.isFinite
           ? weight.round().clamp(-3, 3)

@@ -933,7 +933,7 @@ class _LookPageState extends State<LookPage> {
                         'font': <String, Object?>{
                           'family': family,
                           'package': switch (value) {
-                            'Inter' => 'denial_topbar',
+                            'Inter' => 'denial_design',
                             'JetBrainsMono' => 'denial_flutter_sdk',
                             _ => null,
                           },

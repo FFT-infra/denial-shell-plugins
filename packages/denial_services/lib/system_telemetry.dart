@@ -78,6 +78,7 @@ class SystemTelemetryController extends Notifier<SystemTelemetryState> {
   Future<void> refresh({bool includeDisks = false}) async {
     final generation = _generation;
     await _sampleFast(generation);
+    if (!ref.mounted || generation != _generation) return;
     final disksAge = state.disksUpdatedAt == null
         ? null
         : DateTime.now().difference(state.disksUpdatedAt!);
