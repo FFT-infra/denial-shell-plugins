@@ -92,5 +92,65 @@ void main() {
     'Removing override cleanly restores built-in preset pack',
   );
 
+  // 4. All 6 detail popovers across all 13 archetypes resolve, round-trip,
+  //    and honor per-preset > global > built-in precedence.
+  for (final arch in KitShellArchetype.values) {
+    for (final kind in KitPopoverKind.values) {
+      final pack = PresetPopoverPacks.builtin(kind, arch);
+      _expect(
+        pack.spec.id == 'panel.popover.${kind.name}.${arch.name}',
+        'Popover id matches convention for ${kind.name}/${arch.name}',
+      );
+      _expect(
+        pack.width >= 260 && pack.width <= 420,
+        'Popover width in bounds for ${kind.name}/${arch.name}',
+      );
+      _expect(
+        pack.spec.root.children.isNotEmpty,
+        'Popover tree non-empty for ${kind.name}/${arch.name}',
+      );
+      final round = KitModSpec.fromJson(pack.spec.toJson());
+      _expect(
+        round != null &&
+            round.id == pack.spec.id &&
+            round.root.children.length == pack.spec.root.children.length,
+        'Popover JSON round-trip succeeds for ${kind.name}/${arch.name}',
+      );
+    }
+  }
+
+  final globalWifi = PresetPopoverPacks.builtin(
+    KitPopoverKind.wifi,
+    KitShellArchetype.macos,
+  ).spec.copyWith(id: PresetPopoverPacks.globalModuleId(KitPopoverKind.wifi), name: 'Global Custom Wi-Fi');
+  kitModules.upsert(globalWifi);
+  _expect(
+    PresetPopoverPacks.resolve(KitPopoverKind.wifi, KitShellArchetype.gnome).spec.name ==
+        'Global Custom Wi-Fi',
+    'Global popover override applies across archetypes',
+  );
+  final perGnomeWifi = PresetPopoverPacks.cloneToUser(
+    KitPopoverKind.wifi,
+    KitShellArchetype.gnome,
+  ).copyWith(name: 'GNOME Custom Wi-Fi');
+  kitModules.upsert(perGnomeWifi);
+  _expect(
+    PresetPopoverPacks.resolve(KitPopoverKind.wifi, KitShellArchetype.gnome).spec.name ==
+        'GNOME Custom Wi-Fi',
+    'Per-archetype popover override wins over global override',
+  );
+  PresetPopoverPacks.resetUserOverride(
+    KitPopoverKind.wifi,
+    KitShellArchetype.gnome,
+  );
+  kitModules.remove(globalWifi.id);
+  _expect(
+    !PresetPopoverPacks.hasUserOverride(
+      KitPopoverKind.wifi,
+      KitShellArchetype.gnome,
+    ),
+    'Clearing overrides restores built-in popover pack',
+  );
+
   stdout.writeln('All PresetPanelPacks tests passed.');
 }

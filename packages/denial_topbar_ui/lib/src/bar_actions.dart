@@ -498,52 +498,91 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   GlobalKey _trayAnchorFor(GlobalKey key) =>
       kitSceneRect(key) != null ? key : _trayKey;
 
-  void _openWifi([GlobalKey? anchor]) => _openPanel(
-    'wifi',
-    anchor ?? _trayAnchorFor(_wifiKey),
-    (_, close) => WifiPopover(
-      onSettings: () => _openSettingsApp(close, KitSystemSettingsPages.wifi),
-      onJoin: (network) {
-        close();
-        _openWifiJoin(network);
-      },
-    ),
-    width: popoverWidth,
-    placement: BarPanelAnchor.centred,
-  );
+  void _openWifi([GlobalKey? anchor]) {
+    final pack = PresetPopoverPacks.resolve(
+      KitPopoverKind.wifi,
+      kitStyle.value.archetype,
+    );
+    _openPanel(
+      'wifi',
+      anchor ?? _trayAnchorFor(_wifiKey),
+      (_, close) => DeclarativeDetailPopover(
+        kind: KitPopoverKind.wifi,
+        onSettings: () => _openSettingsApp(close, KitSystemSettingsPages.wifi),
+        onSettingsPage: (page) =>
+            _openSettingsApp(close, page ?? KitSystemSettingsPages.wifi),
+        onJoinNetwork: (network) {
+          close();
+          _openWifiJoin(network);
+        },
+        onClose: close,
+      ),
+      width: pack.width,
+      placement: BarPanelAnchor.centred,
+    );
+  }
 
-  void _openBluetooth([GlobalKey? anchor]) => _openPanel(
-    'bluetooth',
-    anchor ?? _trayAnchorFor(_bluetoothKey),
-    (_, close) => BluetoothPopover(
-      onSettings: () =>
-          _openSettingsApp(close, KitSystemSettingsPages.bluetooth),
-    ),
-    width: popoverWidth,
-    placement: BarPanelAnchor.centred,
-  );
+  void _openBluetooth([GlobalKey? anchor]) {
+    final pack = PresetPopoverPacks.resolve(
+      KitPopoverKind.bluetooth,
+      kitStyle.value.archetype,
+    );
+    _openPanel(
+      'bluetooth',
+      anchor ?? _trayAnchorFor(_bluetoothKey),
+      (_, close) => DeclarativeDetailPopover(
+        kind: KitPopoverKind.bluetooth,
+        onSettings: () =>
+            _openSettingsApp(close, KitSystemSettingsPages.bluetooth),
+        onSettingsPage: (page) =>
+            _openSettingsApp(close, page ?? KitSystemSettingsPages.bluetooth),
+        onClose: close,
+      ),
+      width: pack.width,
+      placement: BarPanelAnchor.centred,
+    );
+  }
 
-  void _openVolume([GlobalKey? anchor]) => _openPanel(
-    'volume',
-    anchor ?? _trayAnchorFor(_volumeKey),
-    (_, close) => SoundPopover(
-      services: _services,
-      onSettings: () => _openSettingsApp(close, KitSystemSettingsPages.sound),
-    ),
-    width: popoverWidth,
-    placement: BarPanelAnchor.centred,
-  );
+  void _openVolume([GlobalKey? anchor]) {
+    final pack = PresetPopoverPacks.resolve(
+      KitPopoverKind.audio,
+      kitStyle.value.archetype,
+    );
+    _openPanel(
+      'volume',
+      anchor ?? _trayAnchorFor(_volumeKey),
+      (_, close) => DeclarativeDetailPopover(
+        kind: KitPopoverKind.audio,
+        onSettings: () => _openSettingsApp(close, KitSystemSettingsPages.sound),
+        onSettingsPage: (page) =>
+            _openSettingsApp(close, page ?? KitSystemSettingsPages.sound),
+        onClose: close,
+      ),
+      width: pack.width,
+      placement: BarPanelAnchor.centred,
+    );
+  }
 
-  void _openBattery([GlobalKey? anchor]) => _openPanel(
-    'battery',
-    anchor ?? _trayAnchorFor(_batteryKey),
-    (_, close) => BatteryPopover(
-      services: _services,
-      onSettings: () => _openSettingsApp(close, KitSystemSettingsPages.battery),
-    ),
-    width: popoverWidth,
-    placement: BarPanelAnchor.centred,
-  );
+  void _openBattery([GlobalKey? anchor]) {
+    final pack = PresetPopoverPacks.resolve(
+      KitPopoverKind.battery,
+      kitStyle.value.archetype,
+    );
+    _openPanel(
+      'battery',
+      anchor ?? _trayAnchorFor(_batteryKey),
+      (_, close) => DeclarativeDetailPopover(
+        kind: KitPopoverKind.battery,
+        onSettings: () =>
+            _openSettingsApp(close, KitSystemSettingsPages.battery),
+        onSettingsPage: (page) =>
+            _openSettingsApp(close, page ?? KitSystemSettingsPages.battery),
+        onClose: close,
+      ),
+      width: pack.width,
+      placement: BarPanelAnchor.centred,
+    );
+  }
 
   void _openTraySearch(BarSettings settings) {
     final motion = traySearchMotion(reduced: KitMotion.reduced(context));

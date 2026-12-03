@@ -9,6 +9,7 @@ export 'kit_tiles.dart';
 export 'kit_widget_builders.dart';
 export 'kit_widgets.dart';
 export 'preset_panel_packs.dart';
+export 'preset_popover_packs.dart';
 export 'shell_preset.dart';
 export 'kit_dock_link.dart';
 export 'kit_host.dart';

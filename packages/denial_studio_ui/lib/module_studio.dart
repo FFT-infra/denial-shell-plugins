@@ -92,6 +92,7 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
   bool _mockData = true;
   _EditorTab _tab = _EditorTab.quick;
   KitModHost? _galleryFilter;
+  KitShellArchetype _cloneArchetype = kitStyle.value.archetype;
 
   final List<KitModSpec> _undo = <KitModSpec>[];
   final List<KitModSpec> _redo = <KitModSpec>[];
@@ -803,38 +804,92 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
         ],
         const SizedBox(height: 18),
         KitSettingsSection(
-          title: zh ? '自定义预设控制中心 / 通知中心面板' : 'CUSTOMIZE PRESET PANELS',
+          title: zh
+              ? '克隆并改造预设面板与弹层'
+              : 'CUSTOMIZE PRESET PANELS & POPOVERS',
           note: zh
-              ? '任意预设（包括 macOS、Windows 11、GNOME、HyprPanel、Material、Noctalia、Omarchy 等）的控制中心与通知中心都可一键克隆并自由编辑，保存后自动生效。'
-              : 'Clone and edit the Control Centre or Notification Centre of any desktop preset (including macOS, Windows 11, GNOME, HyprPanel, Material, Noctalia, and Omarchy). Saved overrides apply automatically.',
+              ? '先选目标预设（默认当前预设），即可一键克隆其控制中心、通知中心或 Wi-Fi/蓝牙/声音/显示/电池/电源弹层并可视化编辑。'
+              : 'Pick a preset (defaults to active) to clone and edit its Control Centre, Notification Centre, or any of the 6 detail popovers.',
           children: <Widget>[
             Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: <Widget>[
+                  for (final arch in KitShellArchetype.values)
+                    KitSettingsChip(
+                      label: arch.label,
+                      selected: _cloneArchetype == arch,
+                      onTap: () => setState(() => _cloneArchetype = arch),
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 6, 14, 8),
               child: Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: <Widget>[
-                  for (final arch in KitShellArchetype.values) ...<Widget>[
+                  KitSettingsButton(
+                    label: zh
+                        ? '${_cloneArchetype.label} 控制中心${PresetPanelPacks.hasUserControlCenterOverride(_cloneArchetype) ? ' · 已自定' : ''}'
+                        : '${_cloneArchetype.label} Control Centre${PresetPanelPacks.hasUserControlCenterOverride(_cloneArchetype) ? ' · Custom' : ''}',
+                    icon: kitModIconForName('slider.horizontal.3'),
+                    primary: PresetPanelPacks.hasUserControlCenterOverride(
+                      _cloneArchetype,
+                    ),
+                    onTap: () {
+                      final cloned = PresetPanelPacks.cloneControlCenterToUser(
+                        _cloneArchetype,
+                      );
+                      _openEditor(cloned);
+                    },
+                  ),
+                  KitSettingsButton(
+                    label: zh
+                        ? '${_cloneArchetype.label} 通知中心${PresetPanelPacks.hasUserNotificationCenterOverride(_cloneArchetype) ? ' · 已自定' : ''}'
+                        : '${_cloneArchetype.label} Notification Centre${PresetPanelPacks.hasUserNotificationCenterOverride(_cloneArchetype) ? ' · Custom' : ''}',
+                    icon: kitModIconForName('bell.fill'),
+                    primary: PresetPanelPacks.hasUserNotificationCenterOverride(
+                      _cloneArchetype,
+                    ),
+                    onTap: () {
+                      final cloned =
+                          PresetPanelPacks.cloneNotificationCenterToUser(
+                            _cloneArchetype,
+                          );
+                      _openEditor(cloned);
+                    },
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 2, 14, 14),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: <Widget>[
+                  for (final kind in KitPopoverKind.values)
                     KitSettingsButton(
-                      label: zh ? '${arch.label} 控制中心' : '${arch.label} CC',
-                      icon: kitModIconForName('slider.horizontal.3'),
+                      label: zh
+                          ? '${kind.zhLabel}弹层${PresetPopoverPacks.hasUserOverride(kind, _cloneArchetype) ? ' · 已自定' : ''}'
+                          : '${kind.label}${PresetPopoverPacks.hasUserOverride(kind, _cloneArchetype) ? ' · Custom' : ''}',
+                      icon: kitModIconForName(kind.icon),
+                      primary: PresetPopoverPacks.hasUserOverride(
+                        kind,
+                        _cloneArchetype,
+                      ),
                       onTap: () {
-                        final cloned = PresetPanelPacks.cloneControlCenterToUser(
-                          arch,
+                        final cloned = PresetPopoverPacks.cloneToUser(
+                          kind,
+                          _cloneArchetype,
                         );
                         _openEditor(cloned);
                       },
                     ),
-                    KitSettingsButton(
-                      label: zh ? '${arch.label} 通知中心' : '${arch.label} NC',
-                      icon: kitModIconForName('bell.fill'),
-                      onTap: () {
-                        final cloned =
-                            PresetPanelPacks.cloneNotificationCenterToUser(arch);
-                        _openEditor(cloned);
-                      },
-                    ),
-                  ],
                 ],
               ),
             ),
