@@ -64,206 +64,11 @@ extension _DockItemOverlays on _DockItemWidgetState {
     return (anchor: anchor, output: output.isEmpty ? scene : output);
   }
 
-  ApplicationWindow? get _targetWindow {
-    if (widget.windows.isEmpty) return null;
-    for (final window in widget.windows) {
-      if (window.active) return window;
-    }
-    return widget.windows.first;
-  }
-
-  IconData _desktopActionIcon(DesktopAction action) {
-    final hint = '${action.icon ?? ''} ${action.id}'.toLowerCase();
-    if (hint.contains('trash') ||
-        hint.contains('delete') ||
-        hint.contains('uninstall') ||
-        hint.contains('remove')) {
-      return Icons.delete_outline;
-    }
-    if (hint.contains('private') ||
-        hint.contains('incognito') ||
-        hint.contains('secret')) {
-      return Icons.visibility_off_outlined;
-    }
-    if (hint.contains('new-window') ||
-        hint.contains('window-new') ||
-        hint.contains('window')) {
-      return Icons.open_in_new;
-    }
-    if (hint.contains('tab')) return Icons.tab_outlined;
-    if (hint.contains('pref') ||
-        hint.contains('setting') ||
-        hint.contains('config')) {
-      return Icons.tune_outlined;
-    }
-    if (hint.contains('mail') || hint.contains('compose')) {
-      return Icons.mail_outline;
-    }
-    if (hint.contains('profile') || hint.contains('user')) {
-      return Icons.person_outline;
-    }
-    return Icons.bolt_outlined;
-  }
-
-  List<Widget> _buildWindowList(bool chinese, ShellColorScheme colors) {
-    if (widget.windows.isEmpty) return const <Widget>[];
-    final shown = _shownWindows.take(8);
-    return <Widget>[
-      for (final window in shown)
-        DockMenuRow(
-          icon: window.minimized
-              ? Icons.minimize_rounded
-              : window.active
-              ? Icons.check
-              : Icons.crop_square,
-          label: window.title.trim().isEmpty
-              ? (chinese ? '未命名窗口' : 'Untitled window')
-              : window.title,
-          onMiddleTap: () {
-            if (widget.windows.length <= 1) _closeOverlay();
-            widget.onCloseWindows([window.id]);
-          },
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (_offWorkspaceOf(window) case final ws?)
-                Padding(
-                  padding: const EdgeInsets.only(left: 6),
-                  child: Text(
-                    'W$ws',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      color: colors.textTertiary,
-                    ),
-                  ),
-                ),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  if (window.minimized) {
-                    _activateWindow(window.id);
-                  } else {
-                    widget.services.minimizeWindow(window.id);
-                    _closeOverlay();
-                  }
-                },
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 6),
-                  child: Icon(
-                    window.minimized
-                        ? Icons.open_in_full_rounded
-                        : Icons.remove_rounded,
-                    size: 14,
-                    color: colors.textSecondary,
-                  ),
-                ),
-              ),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  if (widget.windows.length <= 1) _closeOverlay();
-                  widget.onCloseWindows([window.id]);
-                },
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 6),
-                  child: Icon(
-                    Icons.close_rounded,
-                    size: 14,
-                    color: colors.textSecondary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          onTap: () {
-            _closeOverlay();
-            _activateWindow(window.id);
-          },
-        ),
-      if (widget.windows.length > 8)
-        DockMenuRow(
-          icon: Icons.window_outlined,
-          label: chinese ? '显示所有窗口' : 'Show all windows',
-          onTap: _showPreviews,
-        ),
-    ];
-  }
-
-  List<Widget> _buildMoveSubmenus(bool chinese) {
-    final target = _targetWindow;
-    if (target == null) return const <Widget>[];
-    final wsCount = widget.workspaceStatus.count;
-    final canMoveWorkspace = wsCount > 1 && widget.onMoveToWorkspace != null;
-    final canMoveOutput =
-        widget.outputs.length > 1 && widget.onMoveToOutput != null;
-    if (!canMoveWorkspace && !canMoveOutput) return const <Widget>[];
-    final currentWorkspace = widget.workspaceByWindowId[target.id];
-    return <Widget>[
-      if (canMoveWorkspace)
-        DockMenuSubmenuRow(
-          icon: Icons.space_dashboard_outlined,
-          label: chinese ? '移动到工作区' : 'Move to Workspace',
-          submenu: (context) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var ws = 1; ws <= wsCount; ws++)
-                DockMenuRow(
-                  icon: Icons.looks_one_outlined,
-                  label: chinese ? '工作区 $ws' : 'Workspace $ws',
-                  selected: currentWorkspace == ws,
-                  onTap: () {
-                    _closeOverlay();
-                    widget.onMoveToWorkspace!(target.id, ws);
-                  },
-                ),
-            ],
-          ),
-        ),
-      if (canMoveOutput)
-        DockMenuSubmenuRow(
-          icon: Icons.monitor_outlined,
-          label: chinese ? '移动到显示器' : 'Move to Display',
-          submenu: (context) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final output in widget.outputs)
-                DockMenuRow(
-                  icon: Icons.desktop_windows_outlined,
-                  label: output.name,
-                  selected: output.monitorId == widget.monitorId,
-                  onTap: () {
-                    _closeOverlay();
-                    widget.onMoveToOutput!(target.id, output.monitorId);
-                  },
-                ),
-            ],
-          ),
-        ),
-    ];
-  }
-
-  Widget? _buildForceQuitRow(bool chinese) {
-    final forceQuit = widget.onForceQuit;
-    if (widget.windows.isEmpty || forceQuit == null) return null;
-    return DockMenuRow(
-      icon: Icons.dangerous_outlined,
-      label: chinese ? '强制退出' : 'Force Quit',
-      onTap: () {
-        _closeOverlay();
-        unawaited(forceQuit());
-      },
-    );
-  }
-
   Widget _buildMenu(BuildContext context, OverlayChildLayoutInfo layout) {
     final geometry = _geometry(layout);
     final output = geometry.output;
     final theme = context.shellTheme;
     final colors = theme.colors;
-    final chinese = Localizations.localeOf(context).languageCode == 'zh';
     final arch = KitStyle.of(context).archetype;
     final isWindows = arch == KitShellArchetype.windows;
     final isPlasma = arch == KitShellArchetype.plasma;
@@ -271,8 +76,9 @@ extension _DockItemOverlays on _DockItemWidgetState {
     final isTaskbarBar = widget.dockShape == DockShape.bar;
     final flatDesktopMenu =
         isWindows || isPlasma || isGnome || isTaskbarBar;
+    final pack = PresetDockMenuPacks.resolve(arch);
     final width = math.min(
-      isWindows ? 252.0 : dockLookMetrics.menuWidth,
+      isWindows ? 252.0 : math.max(pack.width, dockLookMetrics.menuWidth),
       math.max(0.0, output.width - 16),
     );
     final placement = dockMenuAnchor(
@@ -288,30 +94,42 @@ extension _DockItemOverlays on _DockItemWidgetState {
       DockPosition.left || DockPosition.right => math.max(0.0, output.height - 16),
     };
     final radius = isWindows ? BorderRadius.circular(8) : dockMenuRadius(context);
-    final pinLabel = isWindows || isTaskbarBar
-        ? (widget.pinned
-              ? (chinese ? '从任务栏取消固定' : 'Unpin from taskbar')
-              : (chinese ? '固定到任务栏' : 'Pin to taskbar'))
-        : isPlasma
-        ? (widget.pinned
-              ? (chinese ? '从任务管理器取消固定' : 'Unpin from Task Manager')
-              : (chinese ? '固定到任务管理器' : 'Pin to Task Manager'))
-        : isGnome
-        ? (widget.pinned
-              ? (chinese ? '取消固定' : 'Unpin')
-              : (chinese ? '固定到常用栏' : 'Pin to Dash'))
-        : (widget.pinned
-              ? (chinese ? '从 Dock 中移除' : 'Remove from Dock')
-              : (chinese ? '保留在 Dock' : 'Keep in Dock'));
-    final closeLabel = isWindows || isTaskbarBar
-        ? (widget.windows.length > 1
-              ? (chinese ? '关闭全部窗口' : 'Close all windows')
-              : (chinese ? '关闭窗口' : 'Close window'))
-        : isPlasma
-        ? (widget.windows.length > 1
-              ? (chinese ? '关闭全部' : 'Close All')
-              : (chinese ? '关闭' : 'Close'))
-        : (chinese ? '退出' : 'Quit');
+    final menuData = DockAppMenuData(
+      appId: widget.appId,
+      launchId: widget.launchId,
+      name: widget.name,
+      pinned: widget.pinned,
+      windows: widget.windows,
+      shownWindows: _shownWindows,
+      desktopActions: _desktopActions ?? const <DesktopAction>[],
+      recentDocs: _recentDocs,
+      desktopFilePath: _desktopFilePath,
+      workspaceStatus: widget.workspaceStatus,
+      workspaceByWindowId: widget.workspaceByWindowId,
+      outputs: widget.outputs,
+      monitorId: widget.monitorId,
+      dockShape: widget.dockShape,
+      showDesktopActions: widget.showDesktopActions,
+      altPressed: HardwareKeyboard.instance.isAltPressed,
+      offWorkspaceOf: _offWorkspaceOf,
+      onCloseMenu: _closeOverlay,
+      onActivateWindow: _activateWindow,
+      onMinimizeWindow: widget.services.minimizeWindow,
+      onMinimizeAll: _minimizeAll,
+      onShowAll: _showAllWindows,
+      onCloseWindows: widget.onCloseWindows,
+      onForceQuit: widget.onForceQuit,
+      onLaunch: _launch,
+      onTogglePin: widget.onTogglePin,
+      onShowPreviews: _showPreviews,
+      onMoveToWorkspace: widget.onMoveToWorkspace,
+      onMoveToOutput: widget.onMoveToOutput,
+      onOpenRecentDoc: (doc) => unawaited(DockExtras.openPath(doc.path)),
+      onRunDesktopAction: (action) => unawaited(DesktopActions.run(action)),
+      onShowInFiles: () => unawaited(showDockDesktopFileInFiles(_desktopFilePath)),
+      appIconBuilder: (context) =>
+          widget.services.buildApplicationIcon(context, widget.appId),
+    );
     return ShellInputRegion(
       debugLabel: 'Dock application menu',
       pointerPolicy: ShellPointerPolicy.fullScene,
@@ -350,268 +168,15 @@ extension _DockItemOverlays on _DockItemWidgetState {
                   tailAlignment: placement.tailAlignment,
                   child: SingleChildScrollView(
                     child: Padding(
-                      padding: EdgeInsets.symmetric(vertical: isWindows ? 0 : 4),
+                      padding: EdgeInsets.symmetric(vertical: isWindows ? 4 : 6),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (isWindows) ...[
-                            if (widget.windows.isNotEmpty) ...[
-                              DockMenuSectionLabel(
-                                chinese ? '打开的窗口' : 'Open Windows',
-                              ),
-                              ..._buildWindowList(chinese, colors),
-                              ..._buildMoveSubmenus(chinese),
-                              const DockMenuSeparator(),
-                            ],
-                            if (_recentDocs.isNotEmpty) ...[
-                              DockMenuSectionLabel(chinese ? '最近' : 'Recent'),
-                              for (final doc in _recentDocs.take(5))
-                                DockMenuRow(
-                                  icon: Icons.insert_drive_file_outlined,
-                                  label: doc.name,
-                                  onTap: () {
-                                    _closeOverlay();
-                                    unawaited(DockExtras.openPath(doc.path));
-                                  },
-                                ),
-                            ],
-                            if (widget.showDesktopActions &&
-                                (_desktopActions?.isNotEmpty ?? false)) ...[
-                              if (_recentDocs.isNotEmpty) DockMenuSeparator(),
-                              DockMenuSectionLabel(chinese ? '任务' : 'Tasks'),
-                              for (final action
-                                  in _desktopActions ?? const <DesktopAction>[])
-                                DockMenuRow(
-                                  icon: _desktopActionIcon(action),
-                                  label: action.name,
-                                  onTap: () {
-                                    _closeOverlay();
-                                    unawaited(DesktopActions.run(action));
-                                  },
-                                ),
-                            ],
-                            if (_recentDocs.isNotEmpty ||
-                                (widget.showDesktopActions &&
-                                    (_desktopActions?.isNotEmpty ?? false)))
-                              DockMenuSeparator(),
-                            Container(
-                              padding: const EdgeInsets.symmetric(vertical: 4),
-                              color: colors.surfaceContainerLow.withValues(
-                                alpha: 0.65,
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  DockMenuRow(
-                                    leading: SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: widget.services
-                                          .buildApplicationIcon(
-                                            context,
-                                            widget.appId,
-                                          ),
-                                    ),
-                                    label: widget.name,
-                                    onTap: () {
-                                      _closeOverlay();
-                                      _launch();
-                                    },
-                                  ),
-                                  if (widget.windows.isNotEmpty)
-                                    DockMenuRow(
-                                      icon: Icons.open_in_new,
-                                      label: chinese ? '新建窗口' : 'New Window',
-                                      onTap: () {
-                                        _closeOverlay();
-                                        _launch();
-                                      },
-                                    ),
-                                  DockMenuRow(
-                                    icon: widget.pinned
-                                        ? Icons.push_pin
-                                        : Icons.push_pin_outlined,
-                                    label: pinLabel,
-                                    onTap: () {
-                                      _closeOverlay();
-                                      widget.onTogglePin();
-                                    },
-                                  ),
-                                  if (widget.windows.isNotEmpty)
-                                    DockMenuRow(
-                                      icon: Icons.close_rounded,
-                                      label: closeLabel,
-                                      onTap: _closeWindows,
-                                    ),
-                                  ?_buildForceQuitRow(chinese),
-                                ],
-                              ),
-                            ),
-                          ] else ...[
-                            if (!flatDesktopMenu)
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(14, 8, 14, 6),
-                                child: Text(
-                                  widget.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.text.systemBarCaption.inLook
-                                      .copyWith(color: colors.textTertiary),
-                                ),
-                              ),
-                            ..._buildWindowList(chinese, colors),
-                            ..._buildMoveSubmenus(chinese),
-                            if (widget.windows.isNotEmpty) DockMenuSeparator(),
-                            if (_recentDocs.isNotEmpty) ...[
-                              DockMenuSectionLabel(
-                                chinese ? '最近文档' : 'Recent Documents',
-                              ),
-                              for (final doc in _recentDocs.take(5))
-                                DockMenuRow(
-                                  icon: Icons.description_outlined,
-                                  label: doc.name,
-                                  onTap: () {
-                                    _closeOverlay();
-                                    unawaited(DockExtras.openPath(doc.path));
-                                  },
-                                ),
-                              DockMenuSeparator(),
-                            ],
-                            if (flatDesktopMenu) ...[
-                              if (widget.showDesktopActions)
-                                for (final action
-                                    in _desktopActions ??
-                                        const <DesktopAction>[])
-                                  DockMenuRow(
-                                    icon: _desktopActionIcon(action),
-                                    label: action.name,
-                                    onTap: () {
-                                      _closeOverlay();
-                                      unawaited(DesktopActions.run(action));
-                                    },
-                                  ),
-                              if (widget.showDesktopActions &&
-                                  (_desktopActions?.isNotEmpty ?? false))
-                                DockMenuSeparator(),
-                              DockMenuRow(
-                                icon: Icons.open_in_new,
-                                label: widget.windows.isEmpty
-                                    ? (chinese ? '打开' : 'Open')
-                                    : (chinese ? '新建窗口' : 'New Window'),
-                                onTap: () {
-                                  _closeOverlay();
-                                  _launch();
-                                },
-                              ),
-                              DockMenuRow(
-                                icon: widget.pinned
-                                    ? Icons.push_pin
-                                    : Icons.push_pin_outlined,
-                                label: pinLabel,
-                                onTap: () {
-                                  _closeOverlay();
-                                  widget.onTogglePin();
-                                },
-                              ),
-                              if (isPlasma && widget.windows.isNotEmpty)
-                                DockMenuRow(
-                                  icon: Icons.vertical_align_bottom,
-                                  label: widget.windows.length > 1
-                                      ? (chinese
-                                            ? '最小化全部窗口'
-                                            : 'Minimize All')
-                                      : (chinese ? '最小化' : 'Minimize'),
-                                  onTap: _minimizeAll,
-                                ),
-                              if (widget.windows.isNotEmpty) ...[
-                                DockMenuSeparator(),
-                                DockMenuRow(
-                                  icon: Icons.close,
-                                  label: closeLabel,
-                                  onTap: _closeWindows,
-                                ),
-                                ?_buildForceQuitRow(chinese),
-                              ],
-                            ] else ...[
-                              DockMenuSubmenuRow(
-                                icon: Icons.tune,
-                                label: chinese ? '选项' : 'Options',
-                                submenu: (context) => Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    DockMenuRow(
-                                      icon: widget.pinned
-                                          ? Icons.push_pin
-                                          : Icons.push_pin_outlined,
-                                      label: pinLabel,
-                                      onTap: () {
-                                        _closeOverlay();
-                                        widget.onTogglePin();
-                                      },
-                                    ),
-                                    if (widget.windows.isNotEmpty)
-                                      DockMenuRow(
-                                        icon: Icons.vertical_align_bottom,
-                                        label: widget.windows.length > 1
-                                            ? (chinese
-                                                  ? '最小化全部窗口'
-                                                  : 'Minimize all windows')
-                                            : (chinese ? '最小化' : 'Minimize'),
-                                        onTap: _minimizeAll,
-                                      ),
-                                    if (widget.windows.isNotEmpty)
-                                      DockMenuRow(
-                                        icon: Icons.close,
-                                        label: widget.windows.length > 1
-                                            ? (chinese
-                                                  ? '关闭全部窗口'
-                                                  : 'Close all windows')
-                                            : (chinese
-                                                  ? '关闭窗口'
-                                                  : 'Close window'),
-                                        onTap: _closeWindows,
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              DockMenuSeparator(),
-                              DockMenuRow(
-                                icon: Icons.open_in_new,
-                                label: widget.windows.isEmpty
-                                    ? (chinese ? '打开' : 'Open')
-                                    : (chinese ? '新窗口' : 'New window'),
-                                onTap: () {
-                                  _closeOverlay();
-                                  _launch();
-                                },
-                              ),
-                              if (widget.showDesktopActions)
-                                for (final action
-                                    in _desktopActions ??
-                                        const <DesktopAction>[])
-                                  DockMenuRow(
-                                    icon: _desktopActionIcon(action),
-                                    label: action.name,
-                                    onTap: () {
-                                      _closeOverlay();
-                                      unawaited(DesktopActions.run(action));
-                                    },
-                                  ),
-                              if (widget.windows.isNotEmpty) ...[
-                                DockMenuSeparator(),
-                                DockMenuRow(
-                                  icon: Icons.power_settings_new,
-                                  label: closeLabel,
-                                  onTap: _closeWindows,
-                                ),
-                                ?_buildForceQuitRow(chinese),
-                              ],
-                            ],
-                          ],
+                          DeclarativeDockAppMenu(
+                            spec: pack.spec,
+                            data: menuData,
+                          ),
                           if (_launchError case final error?)
                             Padding(
                               padding: const EdgeInsets.fromLTRB(14, 6, 14, 8),

@@ -119,4 +119,28 @@ abstract final class DockMath {
     }
     return null;
   }
+
+  /// Returns `true` when pointer ([px], [py]) lies inside (or on the boundary
+  /// of) the safe-triangle hover corridor formed by exit point ([ax], [ay])
+  /// and the target submenu's facing edge corners ([bx], [by]) and ([cx], [cy]).
+  static bool pointInSafeTriangle({
+    required double px,
+    required double py,
+    required double ax,
+    required double ay,
+    required double bx,
+    required double by,
+    required double cx,
+    required double cy,
+  }) {
+    double sign(double x1, double y1, double x2, double y2, double x3, double y3) =>
+        (x1 - x3) * (y2 - y3) - (x2 - x3) * (y1 - y3);
+
+    final d1 = sign(px, py, ax, ay, bx, by);
+    final d2 = sign(px, py, bx, by, cx, cy);
+    final d3 = sign(px, py, cx, cy, ax, ay);
+    final hasNeg = d1 < 0 || d2 < 0 || d3 < 0;
+    final hasPos = d1 > 0 || d2 > 0 || d3 > 0;
+    return !(hasNeg && hasPos);
+  }
 }

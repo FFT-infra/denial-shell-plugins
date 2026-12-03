@@ -246,5 +246,14 @@ const Map<String, Object?> kitModSampleContext = <String, Object?>{
     'tooltip': 'Updated just now',
   },
   'state': <String, Object?>{'count': 3, 'active': true},
+  'app': <String, Object?>{
+    'id': 'org.denial.Terminal',
+    'name': 'Terminal',
+    'running': true,
+    'pinned': true,
+    'windowCount': 2,
+    'allMinimized': false,
+    'altPressed': false,
+  },
 };
 

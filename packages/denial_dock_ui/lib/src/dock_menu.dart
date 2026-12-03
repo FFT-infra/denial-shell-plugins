@@ -1,13 +1,18 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:denial_design/kit_icons.dart';
 import 'package:denial_module_engine/kit_dock_link.dart';
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_springs.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_flutter_sdk/input.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:flutter/gestures.dart'
+    show GestureBinding, PointerEvent, PointerHoverEvent;
 import 'package:flutter/material.dart';
 
+import 'dock_math.dart';
 import 'dock_settings.dart' show DockPosition;
 
 import 'package:denial_design/glass_card.dart';
@@ -562,16 +567,19 @@ class DockMenuSeparator extends StatelessWidget {
 }
 
 /// A menu line that opens a submenu on hover, drawn to the side of the parent
-/// panel like the macOS Dock's position submenu.
+/// panel like the macOS Dock's Options submenu, with a dynamic safe-triangle
+/// hover corridor and bottom-aware vertical clamping.
 class DockMenuSubmenuRow extends StatefulWidget {
   const DockMenuSubmenuRow({
-    required this.icon,
     required this.label,
     required this.submenu,
+    this.icon,
+    this.reserveLeadingGutter = false,
     super.key,
   });
 
-  final IconData icon;
+  final IconData? icon;
+  final bool reserveLeadingGutter;
   final String label;
   final WidgetBuilder submenu;
 
@@ -581,36 +589,108 @@ class DockMenuSubmenuRow extends StatefulWidget {
 
 class _DockMenuSubmenuRowState extends State<DockMenuSubmenuRow> {
   final OverlayPortalController _portal = OverlayPortalController();
+  final GlobalKey _submenuKey = GlobalKey();
   Timer? _openTimer;
   Timer? _closeTimer;
   bool _open = false;
+  bool _inTrigger = false;
+  bool _inSubmenu = false;
+  bool _opensRight = true;
+  bool _globalRouteAttached = false;
+  Offset? _exitOrigin;
 
   @override
   void dispose() {
+    _detachGlobalRoute();
     _openTimer?.cancel();
     _closeTimer?.cancel();
     super.dispose();
   }
 
+  void _attachGlobalRoute() {
+    if (_globalRouteAttached) return;
+    _globalRouteAttached = true;
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onGlobalPointerEvent);
+  }
+
+  void _detachGlobalRoute() {
+    if (!_globalRouteAttached) return;
+    _globalRouteAttached = false;
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(
+      _onGlobalPointerEvent,
+    );
+  }
+
+  Rect? _submenuRect() {
+    final renderObj = _submenuKey.currentContext?.findRenderObject();
+    if (renderObj is! RenderBox || !renderObj.hasSize) return null;
+    final topLeft = renderObj.localToGlobal(Offset.zero);
+    return topLeft & renderObj.size;
+  }
+
+  void _onGlobalPointerEvent(PointerEvent event) {
+    if (!_open || event is! PointerHoverEvent) return;
+    if (_inTrigger || _inSubmenu) return;
+    final rect = _submenuRect();
+    if (rect == null) return;
+    final pos = event.position;
+    if (rect.contains(pos)) {
+      _closeTimer?.cancel();
+      _closeTimer = null;
+      return;
+    }
+    final origin = _exitOrigin;
+    if (origin == null) return;
+    final edgeX = _opensRight ? rect.left : rect.right;
+    final insideCorridor = DockMath.pointInSafeTriangle(
+      px: pos.dx,
+      py: pos.dy,
+      ax: origin.dx,
+      ay: origin.dy,
+      bx: edgeX,
+      by: rect.top - 12,
+      cx: edgeX,
+      cy: rect.bottom + 12,
+    );
+    if (insideCorridor) {
+      // User is gliding diagonally toward the submenu across sibling rows:
+      // keep the submenu alive with a generous settle window.
+      _scheduleClose(delayMs: 340);
+    } else {
+      // Pointer moved away from the safe corridor: dismiss promptly.
+      _scheduleClose(delayMs: 95);
+    }
+  }
+
   void _scheduleOpen() {
+    _inTrigger = true;
+    _exitOrigin = null;
     _closeTimer?.cancel();
     _closeTimer = null;
     if (_open || _openTimer != null) return;
-    _openTimer = Timer(const Duration(milliseconds: 90), () {
+    _openTimer = Timer(const Duration(milliseconds: 80), () {
       _openTimer = null;
       if (!mounted) return;
       setState(() => _open = true);
       _portal.show();
+      _attachGlobalRoute();
     });
   }
 
-  void _scheduleClose() {
+  void _handleTriggerExit(Offset position) {
+    _inTrigger = false;
+    _exitOrigin = position;
+    _scheduleClose(delayMs: 220);
+  }
+
+  void _scheduleClose({int delayMs = 200}) {
     _openTimer?.cancel();
     _openTimer = null;
     _closeTimer?.cancel();
-    _closeTimer = Timer(const Duration(milliseconds: 220), () {
+    _closeTimer = Timer(Duration(milliseconds: delayMs), () {
       _closeTimer = null;
-      if (!mounted || !_open) return;
+      if (!mounted || !_open || _inTrigger || _inSubmenu) return;
+      _detachGlobalRoute();
       _portal.hide();
       setState(() => _open = false);
     });
@@ -619,14 +699,14 @@ class _DockMenuSubmenuRowState extends State<DockMenuSubmenuRow> {
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
-    final row = KitStyle.of(context).menuRow(theme, hot: _open);
+    final row = KitStyle.of(context).menuRow(theme, hot: _open || _inTrigger);
     return OverlayPortal.overlayChildLayoutBuilder(
       controller: _portal,
       overlayChildBuilder: (context, layout) =>
           _open ? _buildSubmenu(context, layout) : const SizedBox.shrink(),
       child: MouseRegion(
         onEnter: (_) => _scheduleOpen(),
-        onExit: (_) => _scheduleClose(),
+        onExit: (event) => _handleTriggerExit(event.position),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: _scheduleOpen,
@@ -640,8 +720,11 @@ class _DockMenuSubmenuRowState extends State<DockMenuSubmenuRow> {
             ),
             child: Row(
               children: [
-                Icon(widget.icon, size: 17, color: row.ink),
-                const SizedBox(width: 10),
+                if (widget.icon case final icon?) ...[
+                  Icon(icon, size: 15, color: row.ink),
+                  const SizedBox(width: 9),
+                ] else if (widget.reserveLeadingGutter)
+                  const SizedBox(width: 22),
                 Expanded(
                   child: Text(
                     widget.label,
@@ -652,7 +735,8 @@ class _DockMenuSubmenuRowState extends State<DockMenuSubmenuRow> {
                     ),
                   ),
                 ),
-                Icon(Icons.chevron_right, size: 16, color: row.dim),
+                const SizedBox(width: 6),
+                Icon(KitIcons.chevronRight, size: 12.5, color: row.dim),
               ],
             ),
           ),
@@ -667,37 +751,65 @@ class _DockMenuSubmenuRowState extends State<DockMenuSubmenuRow> {
       Offset.zero & layout.childSize,
     );
     final scene = Offset.zero & layout.overlaySize;
-    final width = math.min(190.0, math.max(0.0, scene.width - 16));
-    final opensRight = anchor.right + 6 + width <= scene.right - 8;
+    final width = math.min(206.0, math.max(0.0, scene.width - 16));
+    final opensRight = anchor.right + 4 + width <= scene.right - 8;
+    _opensRight = opensRight;
     final left = opensRight
-        ? anchor.right + 6
-        : math.max(scene.left + 8, anchor.left - 6 - width);
-    return Positioned(
-      left: left,
-      top: math.min(
-        math.max(scene.top + 8, anchor.top - 6),
-        math.max(scene.top + 8, scene.bottom - 8 - 150),
-      ),
-      width: width,
+        ? anchor.right + 4
+        : math.max(scene.left + 8, anchor.left - 4 - width);
+    final openUpward = anchor.top > scene.center.dy;
+    final maxHeight = math.max(80.0, scene.height - 16);
+    final origin = switch ((opensRight, openUpward)) {
+      (true, true) => Alignment.bottomLeft,
+      (false, true) => Alignment.bottomRight,
+      (true, false) => Alignment.topLeft,
+      (false, false) => Alignment.topRight,
+    };
+    final panel = ShellInputRegion(
+      debugLabel: 'Dock submenu',
       child: MouseRegion(
         onEnter: (_) {
+          _inSubmenu = true;
           _closeTimer?.cancel();
           _closeTimer = null;
         },
-        onExit: (_) => _scheduleClose(),
-        child: DockMenuPanel(
-          radius: dockMenuRadius(context),
-          origin: opensRight ? Alignment.topLeft : Alignment.topRight,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [widget.submenu(context)],
+        onExit: (_) {
+          _inSubmenu = false;
+          _scheduleClose(delayMs: 140);
+        },
+        child: KeyedSubtree(
+          key: _submenuKey,
+          child: DockMenuPanel(
+            radius: dockMenuRadius(context),
+            maxHeight: maxHeight,
+            origin: origin,
+            child: SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [widget.submenu(context)],
+                ),
+              ),
             ),
           ),
         ),
       ),
+    );
+    if (openUpward) {
+      return Positioned(
+        left: left,
+        bottom: math.max(8.0, scene.bottom - anchor.bottom - 5),
+        width: width,
+        child: panel,
+      );
+    }
+    return Positioned(
+      left: left,
+      top: math.max(scene.top + 8, anchor.top - 5),
+      width: width,
+      child: panel,
     );
   }
 }
@@ -705,15 +817,25 @@ class _DockMenuSubmenuRowState extends State<DockMenuSubmenuRow> {
 /// A grey caption that groups the rows under it, the way macOS titles the
 /// sections of a stack's menu.
 class DockMenuSectionLabel extends StatelessWidget {
-  const DockMenuSectionLabel(this.label, {super.key});
+  const DockMenuSectionLabel(
+    this.label, {
+    this.reserveLeadingGutter = false,
+    super.key,
+  });
 
   final String label;
+  final bool reserveLeadingGutter;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 9, 16, 3),
+      padding: EdgeInsets.fromLTRB(
+        reserveLeadingGutter ? 38 : 16,
+        7,
+        14,
+        3,
+      ),
       child: Align(
         alignment: AlignmentDirectional.centerStart,
         child: Text(
@@ -721,6 +843,8 @@ class DockMenuSectionLabel extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: theme.text.systemBarCaption.inLook.copyWith(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
             color: theme.colors.textTertiary,
           ),
         ),
@@ -729,8 +853,9 @@ class DockMenuSectionLabel extends StatelessWidget {
   }
 }
 
-/// One selectable line in a dock menu. [selected] draws a trailing check, used
-/// by on/off settings and the active application.
+/// One selectable line in a dock menu. [selected] draws a trailing check (or a
+/// leading macOS check when [leadingCheck] is true), used by on/off settings
+/// and the active application.
 class DockMenuRow extends StatefulWidget {
   const DockMenuRow({
     required this.label,
@@ -739,18 +864,28 @@ class DockMenuRow extends StatefulWidget {
     this.icon,
     this.leading,
     this.selected = false,
+    this.leadingCheck = false,
+    this.reserveLeadingGutter = false,
     this.trailing,
     super.key,
   });
 
-  /// Drawn ahead of the label when given; the stack's own menu is plain text
-  /// the way macOS draws it.
+  /// Drawn ahead of the label when given; macOS menus leave this null for pure
+  /// text alignment with a shared leading checkmark gutter.
   final IconData? icon;
   final Widget? leading;
   final String label;
   final VoidCallback onTap;
   final VoidCallback? onMiddleTap;
   final bool selected;
+
+  /// When true, renders the [selected] checkmark in the macOS leading gutter
+  /// instead of the trailing edge.
+  final bool leadingCheck;
+
+  /// Reserves a fixed leading gutter so plain-text rows align cleanly with
+  /// checkmarked or diamond-marked sibling rows.
+  final bool reserveLeadingGutter;
 
   /// Optional inline action button at the trailing end (e.g. per-window
   /// minimize/restore).
@@ -799,12 +934,32 @@ class _DockMenuRowState extends State<DockMenuRow> {
             child: Row(
               children: [
                 if (widget.leading case final leading?) ...[
-                  leading,
-                  const SizedBox(width: 10),
+                  IconTheme.merge(
+                    data: IconThemeData(color: foreground),
+                    child: widget.reserveLeadingGutter
+                        ? SizedBox(width: 16, child: Center(child: leading))
+                        : leading,
+                  ),
+                  SizedBox(width: widget.reserveLeadingGutter ? 6 : 9),
+                ] else if (widget.leadingCheck) ...[
+                  SizedBox(
+                    width: 16,
+                    child: widget.selected
+                        ? Center(
+                            child: Icon(
+                              KitIcons.checkmark,
+                              size: 12.5,
+                              color: foreground,
+                            ),
+                          )
+                        : null,
+                  ),
+                  const SizedBox(width: 6),
                 ] else if (widget.icon case final icon?) ...[
-                  Icon(icon, size: 17, color: foreground),
-                  const SizedBox(width: 10),
-                ],
+                  Icon(icon, size: 15, color: foreground),
+                  const SizedBox(width: 9),
+                ] else if (widget.reserveLeadingGutter)
+                  const SizedBox(width: 22),
                 Expanded(
                   child: Text(
                     widget.label,
@@ -816,10 +971,10 @@ class _DockMenuRowState extends State<DockMenuRow> {
                   ),
                 ),
                 ?widget.trailing,
-                if (widget.selected)
+                if (widget.selected && !widget.leadingCheck)
                   Icon(
-                    Icons.check,
-                    size: 16,
+                    KitIcons.checkmark,
+                    size: 13,
                     color: _hot && KitStyle.of(context).accentMenuRows
                         ? foreground
                         : theme.kitAccent,

@@ -22,7 +22,9 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import 'package:denial_design/glass_card.dart';
+import 'package:denial_module_engine/preset_dock_menu_packs.dart';
 
+import 'dock_app_menu_atoms.dart';
 import 'dock_look_style.dart';
 import 'dock_click.dart';
 import 'dock_debug.dart';
@@ -386,6 +388,10 @@ class _DockItemWidgetState extends State<DockItemWidget>
 
   /// The desktop file's actions, read when the menu first opens.
   List<DesktopAction>? _desktopActions;
+
+  /// Resolved `.desktop` file path for "Show in Files", probed lazily.
+  String? _desktopFilePath;
+  bool _desktopFileProbed = false;
 
   /// Per-app recent documents parsed asynchronously from `recently-used.xbel`.
   List<DockRecentDocument> _recentDocs = const <DockRecentDocument>[];
@@ -755,7 +761,20 @@ class _DockItemWidgetState extends State<DockItemWidget>
     if (widget.showDesktopActions && _desktopActions == null) {
       unawaited(_loadDesktopActions());
     }
+    if (!_desktopFileProbed) {
+      unawaited(_loadDesktopFilePath());
+    }
     unawaited(_loadRecentDocs());
+  }
+
+  Future<void> _loadDesktopFilePath() async {
+    _desktopFileProbed = true;
+    final path = await DesktopActions.findFilePath([
+      ?widget.launchId,
+      widget.appId,
+    ]);
+    if (!mounted || path == null) return;
+    setState(() => _desktopFilePath = path);
   }
 
   Future<void> _loadRecentDocs() async {
@@ -1283,11 +1302,11 @@ class _DockItemWidgetState extends State<DockItemWidget>
     _closeOverlay();
   }
 
-  void _closeWindows() {
-    final ids = [for (final window in widget.windows) window.id];
+  void _showAllWindows() {
+    for (final window in widget.windows) {
+      _requestActivateWindow(window.id);
+    }
     _closeOverlay();
-    if (ids.isEmpty) return;
-    widget.onCloseWindows(ids);
   }
 
   void _requestActivateWindow(int id) {

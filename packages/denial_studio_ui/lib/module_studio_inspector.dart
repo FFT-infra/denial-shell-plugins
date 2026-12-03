@@ -173,6 +173,9 @@ extension _KitModStudioInspector on _KitModStudioPageState {
                 ],
               ),
             ),
+          if (node.kind == KitModNodeKind.atom &&
+              node.atomId.startsWith('dock.app.'))
+            ..._buildDockAppAtomOptions(context, node, zh),
           if (node.kind == KitModNodeKind.text ||
               node.kind == KitModNodeKind.button ||
               node.kind == KitModNodeKind.toggle ||
@@ -322,8 +325,13 @@ extension _KitModStudioInspector on _KitModStudioPageState {
               runSpacing: 6,
               children: <Widget>[
                 for (final (labelEn, labelZh, expr)
-                    in const <(String, String, String)>[
+                    in <(String, String, String)>[
                       ('Always', '始终显示', ''),
+                      if (_draft?.id.startsWith('panel.dock_app_menu') ??
+                          false) ...const <(String, String, String)>[
+                        ('App Running', '应用运行中', 'app.running == true'),
+                        ('Multiple Windows', '多窗口', 'app.windowCount > 1'),
+                      ],
                       ('On Battery', '电池供电', 'battery.charging == false'),
                       ('Low Battery ≤25%', '低电 ≤25%', 'battery.percent <= 25'),
                       ('Media Playing', '正在播放', 'media.playing == true'),
@@ -1073,6 +1081,107 @@ extension _KitModStudioInspector on _KitModStudioPageState {
         ],
       ),
     ];
+  }
+
+  List<Widget> _buildDockAppAtomOptions(
+    BuildContext context,
+    KitModNode node,
+    bool zh,
+  ) {
+    final opts = node.atomOptions;
+    void setOpt(String key, Object? value) {
+      _mutateSelectedNode(
+        (n) => n.copyWith(
+          atomOptions: <String, Object?>{...n.atomOptions, key: value},
+        ),
+      );
+    }
+
+    final rows = <Widget>[];
+    if (node.atomId != 'dock.app.header') {
+      rows.add(
+        KitSettingsToggle(
+          label: zh ? '显示菜单行图标' : 'Show row icons',
+          note: zh
+              ? '关闭为 macOS 纯文本对齐样式；开启则显示统一图标。'
+              : 'Off matches macOS text-first alignment; on displays row icons.',
+          value: opts['showIcons'] == true,
+          onChanged: (v) => setOpt('showIcons', v),
+        ),
+      );
+    }
+    switch (node.atomId) {
+      case 'dock.app.windows':
+        rows.addAll(<Widget>[
+          KitSettingsToggle(
+            label: zh ? '显示行内最小化/关闭按钮' : 'Show inline window buttons',
+            value: opts['showInlineActions'] == true,
+            onChanged: (v) => setOpt('showInlineActions', v),
+          ),
+          KitSettingsToggle(
+            label: zh ? '显示「打开的窗口」标题' : 'Show section header',
+            value: opts['showHeader'] == true,
+            onChanged: (v) => setOpt('showHeader', v),
+          ),
+        ]);
+      case 'dock.app.options':
+        rows.addAll(<Widget>[
+          KitSettingsToggle(
+            label: zh ? '扁平展开（不用「选项」子菜单）' : 'Flatten (no Options submenu)',
+            value: opts['flat'] == true,
+            onChanged: (v) => setOpt('flat', v),
+          ),
+          if (opts['flat'] != true)
+            KitSettingsToggle(
+              label: zh ? '显示「在文件中显示」' : 'Show "Show in Files"',
+              value: opts['showInFiles'] != false,
+              onChanged: (v) => setOpt('showInFiles', v),
+            ),
+        ]);
+      case 'dock.app.window_ops':
+        rows.addAll(<Widget>[
+          KitSettingsToggle(
+            label: zh ? '显示「显示所有窗口」' : 'Show "Show All Windows"',
+            value: opts['showAllWindows'] != false,
+            onChanged: (v) => setOpt('showAllWindows', v),
+          ),
+          KitSettingsToggle(
+            label: zh ? '显示「隐藏 / 最小化」' : 'Show "Hide / Minimize"',
+            value: opts['showHide'] != false,
+            onChanged: (v) => setOpt('showHide', v),
+          ),
+        ]);
+      case 'dock.app.quit':
+        final mode = opts['forceQuitMode'] is String
+            ? opts['forceQuitMode'] as String
+            : 'altSwap';
+        rows.add(
+          KitSettingsSegmentedRow<String>(
+            label: zh ? '强制退出显示方式' : 'Force Quit mode',
+            note: zh
+                ? 'macOS 默认按住 Alt/Option 时将「退出」实时切换为「强制退出」。'
+                : 'macOS swaps Quit to Force Quit while holding Alt/Option.',
+            value: mode,
+            expanded: true,
+            options: <KitSegmentOption<String>>[
+              KitSegmentOption<String>(
+                value: 'altSwap',
+                label: zh ? '按住 Alt 切换' : 'Alt Swap',
+              ),
+              KitSegmentOption<String>(
+                value: 'always',
+                label: zh ? '始终显示' : 'Always',
+              ),
+              KitSegmentOption<String>(
+                value: 'hidden',
+                label: zh ? '隐藏' : 'Hidden',
+              ),
+            ],
+            onChanged: (v) => setOpt('forceQuitMode', v),
+          ),
+        );
+    }
+    return rows;
   }
 
   List<KitModNode> _pathToNode(KitModNode root, String targetId) {

@@ -25,6 +25,7 @@ bool _studioBootstrapped = false;
 void _ensureShellStudioReady() {
   if (!_studioBootstrapped) {
     _studioBootstrapped = true;
+    registerDockAppMenuAtoms();
     registerShellStudioPages();
     registerDockSettingsPages();
   }

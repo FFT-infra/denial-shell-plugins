@@ -59,10 +59,17 @@ class ShellAutomationPage extends StatelessWidget {
         ),
         KitContextMenuActionsEditor(
           surface: 'dock',
-          title: zh ? '程序坞右键动作' : 'Dock Context Menu',
+          title: zh ? '程序坞空白处右键动作' : 'Dock Background Context Menu',
           note: zh
-              ? '为程序坞右键菜单追加自定义快捷动作。'
-              : 'Append custom quick actions to the Dock right-click menu.',
+              ? '为右键点击程序坞空白处弹出的菜单追加自定义快捷动作。'
+              : 'Append custom quick actions to the Dock background right-click menu.',
+        ),
+        KitContextMenuActionsEditor(
+          surface: 'dock_app',
+          title: zh ? '程序坞应用右键动作' : 'Dock App Context Menu',
+          note: zh
+              ? '为右键点击程序坞应用图标弹出的菜单追加自定义快捷动作，命令支持 {appId} / {appName} / {launchId}。'
+              : 'Append custom actions to the per-app Dock right-click menu (commands support {appId}, {appName}, {launchId}).',
         ),
         const KitEventHooksEditor(),
         KitSettingsSection(

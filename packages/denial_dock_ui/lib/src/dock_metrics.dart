@@ -141,10 +141,10 @@ class DockMetrics {
     labelGap: 8,
     labelFontSize: 13,
     labelWeight: 500,
-    menuWidth: 220,
-    menuRowHeight: 24,
-    menuRadius: 11,
-    menuRowRadius: 5,
+    menuWidth: 224,
+    menuRowHeight: 26,
+    menuRadius: 14,
+    menuRowRadius: 8,
     menuSeparator: 11,
   );
 

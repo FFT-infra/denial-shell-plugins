@@ -137,5 +137,48 @@ void main() {
   );
   if (owner1 != 1) throw StateError('Expected owner 1, got $owner1');
 
+  // 6. Safe-triangle submenu hover corridor checks (right-opening & left-opening)
+  // Trigger exit at (200, 500), submenu facing left edge at x=220, y in [420, 540]
+  final diagonalInside = DockMath.pointInSafeTriangle(
+    px: 210,
+    py: 480,
+    ax: 200,
+    ay: 500,
+    bx: 220,
+    by: 420,
+    cx: 220,
+    cy: 540,
+  );
+  if (!diagonalInside) {
+    throw StateError('Diagonal glide toward right submenu should stay inside safe triangle');
+  }
+  final verticalDropOutside = DockMath.pointInSafeTriangle(
+    px: 195,
+    py: 530,
+    ax: 200,
+    ay: 500,
+    bx: 220,
+    by: 420,
+    cx: 220,
+    cy: 540,
+  );
+  if (verticalDropOutside) {
+    throw StateError('Moving straight down away from submenu should leave safe triangle');
+  }
+  // Left-opening submenu facing right edge at x=180, y in [420, 540]
+  final leftInside = DockMath.pointInSafeTriangle(
+    px: 190,
+    py: 470,
+    ax: 200,
+    ay: 500,
+    bx: 180,
+    by: 420,
+    cx: 180,
+    cy: 540,
+  );
+  if (!leftInside) {
+    throw StateError('Diagonal glide toward left submenu should stay inside safe triangle');
+  }
+
   stdout.writeln('All DockMath unit tests passed successfully!');
 }

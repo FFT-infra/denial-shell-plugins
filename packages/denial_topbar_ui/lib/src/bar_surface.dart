@@ -51,7 +51,7 @@ import 'package:denial_design/kit_style.dart'
         setKitSystemDarkMode;
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:denial_services/kit_context_menu_actions.dart'
-    show kitContextMenuActions;
+    show kitContextMenuActions, parseKitContextMenuCommand;
 import 'package:denial_services/kit_event_hooks_store.dart'
     show kitEventHooks;
 import 'package:denial_module_engine/preset_popover_packs.dart';
@@ -2093,18 +2093,36 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
                       ),
                       if (custom.isNotEmpty) const BarMenuSeparator(),
                       for (final binding in custom)
-                        BarMenuItem(
-                          label: kitActions.byId(binding.actionId)?.label(
-                                chinese: zh,
-                              ) ??
-                              (binding.arg ?? binding.actionId),
-                          onSelected: () => unawaited(
-                            kitActions.invokeBinding(
-                              binding,
-                              monitorId: widget.monitorId,
+                        () {
+                          final isCustomCmd =
+                              binding.actionId == 'custom.command' &&
+                              binding.arg != null &&
+                              binding.arg!.trim().isNotEmpty;
+                          final parsedCmd = isCustomCmd
+                              ? parseKitContextMenuCommand(binding.arg!)
+                              : null;
+                          final label = parsedCmd != null
+                              ? parsedCmd.label
+                              : (kitActions.byId(binding.actionId)?.label(
+                                      chinese: zh,
+                                    ) ??
+                                    (binding.arg ?? binding.actionId));
+                          final execBinding = parsedCmd != null
+                              ? KitActionBinding(
+                                  actionId: 'custom.command',
+                                  arg: parsedCmd.command,
+                                )
+                              : binding;
+                          return BarMenuItem(
+                            label: label,
+                            onSelected: () => unawaited(
+                              kitActions.invokeBinding(
+                                execBinding,
+                                monitorId: widget.monitorId,
+                              ),
                             ),
-                          ),
-                        ),
+                          );
+                        }(),
                       const BarMenuSeparator(),
                       BarMenuItem(
                         label: context.tr('Menu Bar Settings…'),

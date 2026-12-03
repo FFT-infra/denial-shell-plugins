@@ -43,6 +43,7 @@ class KitModRenderer extends StatefulWidget {
     this.compactPreview = false,
     this.showDiagnostics = false,
     this.ink,
+    this.extraContext,
     super.key,
   });
 
@@ -55,6 +56,10 @@ class KitModRenderer extends StatefulWidget {
   final bool compactPreview;
   final bool showDiagnostics;
   final Color? ink;
+
+  /// Optional host-scoped dynamic context merged into template & `visibleWhen`
+  /// evaluation (e.g. `app.*` metadata inside a Dock application context menu).
+  final Map<String, Object?>? extraContext;
 
   @override
   State<KitModRenderer> createState() => _KitModRendererState();
@@ -293,6 +298,9 @@ class _KitModRendererState extends State<KitModRenderer> {
     final base = widget.useMockData
         ? Map<String, Object?>.of(kitModSampleContext)
         : kitModTelemetry.snapshot();
+    if (widget.extraContext case final extra? when extra.isNotEmpty) {
+      base.addAll(extra);
+    }
     final stateMap = kitModules.stateFor(widget.spec);
     base['state'] = widget.useMockData && stateMap.isEmpty
         ? kitModSampleContext['state']
