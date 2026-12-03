@@ -14,7 +14,8 @@ String kitTr(BuildContext context, String text, [String? arg]) {
 
 const Map<String, String> _zh = <String, String>{
   // Settings window chrome & groups
-  'Shell Settings': '外壳设置',
+  'Desktop Settings': '桌面设置',
+  'Shell Settings': '桌面设置',
   'Search settings': '搜索设置',
   'No matching settings': '没有匹配的设置项',
   'Edit Desktop Layout': '实时编辑桌面布局',

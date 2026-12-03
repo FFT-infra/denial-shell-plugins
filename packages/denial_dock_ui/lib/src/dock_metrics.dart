@@ -142,10 +142,11 @@ class DockMetrics {
     labelFontSize: 13,
     labelWeight: 500,
     menuWidth: 224,
-    menuRowHeight: 26,
+    menuRowHeight: 24,
     menuRadius: 14,
     menuRowRadius: 8,
-    menuSeparator: 11,
+    menuSeparator: 10,
+    menuTail: true,
   );
 
   /// A solid rounded dock: nothing grows, the icon under the pointer gets a

@@ -410,8 +410,8 @@ class KitLook {
   );
 
   /// macOS: Tahoe Liquid Glass, authentic system Apple Blue (#007aff) active
-  /// controls/switches/glyphs without blue menu row bars, crisp colour widget
-  /// cards, Inter, and fixed corners.
+  /// controls, switches, glyphs, and accent-highlighted menu rows, crisp colour
+  /// widget cards, Inter, and fixed corners.
   static const KitLook mac = KitLook(
     id: 'mac',
     label: 'macOS',
@@ -430,7 +430,7 @@ class KitLook {
     beadWidth: 0.96,
     beadHeight: 0.96,
     pressTuning: KitSpringTuning(620, 1),
-    accentMenuRows: false,
+    accentMenuRows: true,
     materials: KitMaterials.mac,
     dockKin: 'mac',
   );

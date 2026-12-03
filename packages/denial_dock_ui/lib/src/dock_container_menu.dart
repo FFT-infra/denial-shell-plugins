@@ -184,7 +184,7 @@ extension _DockContainerMenu on _DockContainerState {
                             ),
                             DockMenuRow(
                               icon: Icons.dashboard_customize_outlined,
-                              label: chinese ? '外壳设置…' : 'Shell Settings…',
+                              label: chinese ? '桌面设置…' : 'Desktop Settings…',
                               onTap: () => _openSettings(page: null),
                             ),
                             const DockMenuSeparator(),

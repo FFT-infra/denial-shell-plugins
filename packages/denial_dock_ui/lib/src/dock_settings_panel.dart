@@ -319,7 +319,7 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
         KitSettingsBanner(
           message: _t(
             'The Dock is currently hidden by the active preset or Shell settings.',
-            '当前预设或外壳设置已隐藏程序坞。开启后即可在屏幕上显示并实时预览更改。',
+            '当前预设或桌面设置已隐藏程序坞。开启后即可在屏幕上显示并实时预览更改。',
           ),
           accentTone: true,
           actionLabel: _t('Enable Dock', '开启程序坞'),

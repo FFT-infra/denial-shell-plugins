@@ -112,6 +112,7 @@ abstract final class PresetDockMenuPacks {
               id: 'dock_windows',
               kind: KitModNodeKind.atom,
               atomId: 'dock.app.windows',
+              visibleWhen: 'app.running == true',
               atomOptions: <String, Object?>{
                 'showIcons': false,
                 'showInlineActions': false,
@@ -130,9 +131,10 @@ abstract final class PresetDockMenuPacks {
               },
             ),
             KitModNode(
-              id: 'dock_actions',
+              id: 'dock_actions_running',
               kind: KitModNodeKind.atom,
               atomId: 'dock.app.actions',
+              visibleWhen: 'app.running == true',
               atomOptions: <String, Object?>{
                 'showIcons': false,
                 'desktopActionsFirst': false,
@@ -147,13 +149,25 @@ abstract final class PresetDockMenuPacks {
                 'flat': false,
                 'showIcons': false,
                 'showInFiles': true,
-                'groupWithFollowing': true,
+                'showAutostart': true,
+              },
+            ),
+            KitModNode(
+              id: 'dock_actions_closed',
+              kind: KitModNodeKind.atom,
+              atomId: 'dock.app.actions',
+              visibleWhen: 'app.running == false',
+              atomOptions: <String, Object?>{
+                'showIcons': false,
+                'desktopActionsFirst': false,
+                'showHeader': false,
               },
             ),
             KitModNode(
               id: 'dock_window_ops',
               kind: KitModNodeKind.atom,
               atomId: 'dock.app.window_ops',
+              visibleWhen: 'app.running == true',
               atomOptions: <String, Object?>{
                 'showIcons': false,
                 'showAllWindows': true,
@@ -166,6 +180,7 @@ abstract final class PresetDockMenuPacks {
               id: 'dock_quit',
               kind: KitModNodeKind.atom,
               atomId: 'dock.app.quit',
+              visibleWhen: 'app.running == true',
               atomOptions: <String, Object?>{
                 'showIcons': false,
                 'forceQuitMode': 'altSwap',

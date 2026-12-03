@@ -57,7 +57,7 @@ class KitSettingsGroupRegistry {
   }
 
   static const List<KitSettingsGroup> defaults = <KitSettingsGroup>[
-    KitSettingsGroup(id: 'shell', label: 'Shell', order: 50),
+    KitSettingsGroup(id: 'shell', label: 'General', order: 50),
     KitSettingsGroup(id: 'bar', label: 'Menu Bar', order: 100),
     KitSettingsGroup(id: 'dock', label: 'Dock', order: 200),
   ];

@@ -209,8 +209,8 @@ class KitActionRegistry {
       KitActionSpec(
         id: 'panel.settings',
         category: KitActionCategory.panel,
-        labelEn: 'Shell Settings',
-        labelZh: '外壳设置',
+        labelEn: 'Desktop Settings',
+        labelZh: '桌面设置',
         requestName: KitRequests.settings,
         iconName: 'gearshape',
       ),
