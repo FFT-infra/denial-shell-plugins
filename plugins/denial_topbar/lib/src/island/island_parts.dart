@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter, TileMode;
 
 import 'package:denial_flutter_sdk/system_services.dart'
     show MprisPlaybackState;
@@ -17,7 +18,7 @@ import '../media_art.dart';
 import 'island_cards.dart' show IslandRoundButton;
 import 'island_motion.dart';
 import 'island_skin.dart';
-import '../panels/mac_kit.dart' show Pressable;
+import '../panels/mac_kit.dart' show Pressable, macBlue;
 
 const Color _green = Color(0xff30d158);
 
@@ -26,6 +27,7 @@ class IslandCover extends StatelessWidget {
     required this.url,
     required this.size,
     required this.radius,
+    this.paused = false,
     super.key,
   });
 
@@ -33,33 +35,64 @@ class IslandCover extends StatelessWidget {
   final double size;
   final double radius;
 
+  /// When true, softly shrinks and dims the cover artwork like macOS/iOS
+  /// Dynamic Island paused playback.
+  final bool paused;
+
   @override
   Widget build(BuildContext context) {
     final skin = IslandSkin.of(context);
+    final reduced = KitMotion.reduced(context);
+    final duration = reduced
+        ? Duration.zero
+        : KitMotion.duration(context, const Duration(milliseconds: 280));
     // A new track's cover takes the old one's place: the old one draws
     // back and the new one comes up from small, on the look's own curve.
     return SizedBox.square(
       dimension: size,
-      child: IslandSwap(
-        shrink: 0.35,
-        child: MediaArtwork(
-          key: ValueKey<String>(url),
-          url: url,
-          size: size,
-          radius: radius,
-          fallback: Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              color: skin.plate,
-              borderRadius: BorderRadius.circular(radius),
+      child: AnimatedScale(
+        scale: paused ? 0.86 : 1.0,
+        duration: duration,
+        curve: Curves.easeOutCubic,
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            IslandSwap(
+              shrink: 0.35,
+              child: MediaArtwork(
+                key: ValueKey<String>(url),
+                url: url,
+                size: size,
+                radius: radius,
+                fallback: Container(
+                  width: size,
+                  height: size,
+                  decoration: BoxDecoration(
+                    color: skin.plate,
+                    borderRadius: BorderRadius.circular(radius),
+                  ),
+                  child: BarGlyph(
+                    BarIcons.playFill,
+                    size: size * 0.45,
+                    color: skin.dim,
+                  ),
+                ),
+              ),
             ),
-            child: BarGlyph(
-              BarIcons.playFill,
-              size: size * 0.45,
-              color: skin.dim,
+            IgnorePointer(
+              child: AnimatedOpacity(
+                opacity: paused ? 0.26 : 0.0,
+                duration: duration,
+                curve: Curves.easeOutCubic,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: const Color(0xff000000),
+                    borderRadius: BorderRadius.circular(radius),
+                  ),
+                ),
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -67,7 +100,7 @@ class IslandCover extends StatelessWidget {
 }
 
 /// Bars that move while something plays and rest as dots when it does not.
-/// The ticker only runs while playing.
+/// The ticker only runs while playing (and never under reduced motion).
 class IslandEqualizer extends StatefulWidget {
   const IslandEqualizer({
     required this.playing,
@@ -94,6 +127,7 @@ class _IslandEqualizerState extends State<IslandEqualizer>
     duration: KitMotion.now.scaled(KitMotion.wave),
   );
   Timer? _settleStop;
+  bool _reduced = false;
 
   static const List<double> _rates = <double>[3, 5, 2, 4, 3, 5];
   static const List<double> _harmonics = <double>[5, 3, 7, 2, 6, 4];
@@ -103,14 +137,37 @@ class _IslandEqualizerState extends State<IslandEqualizer>
   /// running controller from its current value instead of restarting it.
   void _repace() {
     _controller.duration = KitMotion.now.scaled(KitMotion.wave);
-    if (_controller.isAnimating) _controller.repeat();
+    if (_controller.isAnimating && !_reduced) _controller.repeat();
+  }
+
+  void _syncTicker() {
+    _settleStop?.cancel();
+    if (_reduced) {
+      if (_controller.isAnimating) _controller.stop();
+      return;
+    }
+    if (widget.playing) {
+      if (!_controller.isAnimating) _controller.repeat();
+    } else if (_controller.isAnimating) {
+      // Keep the wave gliding smoothly while `Sprung(target: 0)` eases the bars
+      // down into resting dots instead of freezing stiffly mid-stride.
+      _settleStop = Timer(const Duration(milliseconds: 360), () {
+        if (mounted && !widget.playing) _controller.stop();
+      });
+    }
   }
 
   @override
   void initState() {
     super.initState();
     kitSpeed.addListener(_repace);
-    if (widget.playing) _controller.repeat();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduced = KitMotion.reduced(context);
+    _syncTicker();
   }
 
   @override
@@ -125,72 +182,116 @@ class _IslandEqualizerState extends State<IslandEqualizer>
   void didUpdateWidget(IslandEqualizer oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.playing == oldWidget.playing) return;
-    _settleStop?.cancel();
-    if (widget.playing) {
-      _controller.repeat();
-    } else {
-      // Keep the wave gliding smoothly while `Sprung(target: 0)` eases the bars
-      // down into resting dots instead of freezing stiffly mid-stride.
-      _settleStop = Timer(const Duration(milliseconds: 360), () {
-        if (mounted && !widget.playing) _controller.stop();
-      });
-    }
+    _syncTicker();
   }
 
   @override
   Widget build(BuildContext context) {
-    const bar = 3.0;
-    const gap = 2.0;
+    const bar = 2.2;
+    const gap = 2.2;
     final skin = IslandSkin.of(context);
     final feel = IslandFeel.of(skin.style);
     final colour = widget.colour ?? skin.ink;
+    final width = widget.bars * bar + (widget.bars - 1) * gap;
     return SizedBox(
-      width: widget.bars * bar + (widget.bars - 1) * gap,
+      width: width,
       height: widget.height,
-      // The bars rise out of their dots and sink back into them on a
-      // spring; two superimposed harmonics produce an organic iOS-style
-      // spectrum instead of a mechanical single sine wave.
+      // Single CustomPaint pass with crisp gradient pill bars; zero ticker
+      // activity when paused or under reduced motion.
       child: Sprung(
         target: widget.playing ? 1 : 0,
         tuning: feel.level,
-        builder: (context, energy, _) => AnimatedBuilder(
-          animation: _controller,
-          builder: (context, _) => Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: <Widget>[
-              for (var index = 0; index < widget.bars; index++)
-                () {
-                  final phase = _controller.value * math.pi * 2;
-                  final w1 = math.sin(
-                    phase * _rates[index % 6] + _phases[index % 6],
-                  );
-                  final w2 = math.sin(
-                    phase * _harmonics[index % 6] + _phases[(index + 2) % 6],
-                  );
-                  final amp = 0.5 + 0.5 * (0.65 * w1 + 0.35 * w2);
-                  return Container(
-                    width: bar,
-                    height: math.max(
-                      bar,
-                      bar +
-                          (widget.height - bar) *
-                              energy.clamp(0.0, 1.15) *
-                              (0.18 + 0.82 * amp),
-                    ),
-                    decoration: BoxDecoration(
-                      color: colour,
-                      borderRadius: BorderRadius.circular(
-                        skin.corner(bar / 2, bar),
-                      ),
-                    ),
-                  );
-                }(),
-            ],
+        builder: (context, energy, _) => CustomPaint(
+          size: Size(width, widget.height),
+          painter: _EqualizerPainter(
+            phaseListenable: _controller,
+            energy: energy.clamp(0.0, 1.15),
+            bars: widget.bars,
+            barWidth: bar,
+            gap: gap,
+            colour: colour,
+            cornerRadius: skin.corner(bar / 2, bar),
+            reduced: _reduced,
+            rates: _rates,
+            harmonics: _harmonics,
+            phases: _phases,
           ),
         ),
       ),
     );
   }
+}
+
+class _EqualizerPainter extends CustomPainter {
+  _EqualizerPainter({
+    required this.phaseListenable,
+    required this.energy,
+    required this.bars,
+    required this.barWidth,
+    required this.gap,
+    required this.colour,
+    required this.cornerRadius,
+    required this.reduced,
+    required this.rates,
+    required this.harmonics,
+    required this.phases,
+  }) : super(repaint: phaseListenable);
+
+  final Animation<double> phaseListenable;
+  final double energy;
+  final int bars;
+  final double barWidth;
+  final double gap;
+  final Color colour;
+  final double cornerRadius;
+  final bool reduced;
+  final List<double> rates;
+  final List<double> harmonics;
+  final List<double> phases;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final topColor = Color.lerp(colour, const Color(0xffffffff), 0.22)!;
+    final paint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: <Color>[topColor, colour],
+      ).createShader(Offset.zero & size);
+    final phase = phaseListenable.value * math.pi * 2;
+    final radius = Radius.circular(cornerRadius);
+    for (var i = 0; i < bars; i++) {
+      final double amp;
+      if (reduced) {
+        // Static balanced bars under reduced motion.
+        amp = const <double>[0.45, 0.85, 0.62, 0.92, 0.54, 0.72][i % 6];
+      } else {
+        final w1 = math.sin(phase * rates[i % 6] + phases[i % 6]);
+        final w2 = math.sin(phase * harmonics[i % 6] + phases[(i + 2) % 6]);
+        amp = 0.5 + 0.5 * (0.65 * w1 + 0.35 * w2);
+      }
+      final h = math.max(
+        barWidth,
+        barWidth + (size.height - barWidth) * energy * (0.18 + 0.82 * amp),
+      );
+      final left = i * (barWidth + gap);
+      final top = (size.height - h) / 2;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(left, top, barWidth, h), radius),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_EqualizerPainter old) =>
+      old.energy != energy ||
+      old.bars != bars ||
+      old.barWidth != barWidth ||
+      old.gap != gap ||
+      old.colour != colour ||
+      old.cornerRadius != cornerRadius ||
+      old.reduced != reduced;
 }
 
 class IslandLevel extends StatelessWidget {
@@ -248,26 +349,9 @@ class IslandLevel extends StatelessWidget {
         ),
       ),
     );
-    Widget wrap(double bump) {
-      final mag = bump.abs().clamp(0.0, 1.5);
-      if (mag < 1e-4) return bar;
-      final stretchX = 1.0 + mag * 0.055;
-      final squashY = 1.0 - mag * 0.10;
-      final align = bump < 0 ? Alignment.centerRight : Alignment.centerLeft;
-      return Transform(
-        alignment: align,
-        transform: Matrix4.diagonal3Values(stretchX, squashY, 1),
-        child: bar,
-      );
-    }
-
-    if (edgeRepaint != null && edgeBumpOf != null) {
-      return AnimatedBuilder(
-        animation: edgeRepaint!,
-        builder: (_, _) => wrap(edgeBumpOf!()),
-      );
-    }
-    return wrap(edgeBump);
+    // The outer pill already applies elastic boundary lean and squash on 0%/100%
+    // hits; avoid stacking a second transform distortion onto the level track.
+    return bar;
   }
 }
 
@@ -520,6 +604,8 @@ class IslandMediaCard extends StatelessWidget {
     this.output = '',
     this.outputIcon,
     this.onSwitchOutput,
+    this.coverRepaint,
+    this.showInlineCover,
     super.key,
   });
 
@@ -546,6 +632,12 @@ class IslandMediaCard extends StatelessWidget {
 
   /// Cycles to the next available audio output device when tapped.
   final VoidCallback? onSwitchOutput;
+
+  /// Optional repaint source & predicate for rendering the inline [IslandCover]
+  /// once the island open/close hero cover flight has settled, so horizontal
+  /// page swipes transition the cover cleanly with the card.
+  final Listenable? coverRepaint;
+  final bool Function()? showInlineCover;
 
   Widget _second(IslandSkin skin, String artist) {
     Widget line(String text, {bool sung = false}) => Text(
@@ -625,10 +717,80 @@ class IslandMediaCard extends StatelessWidget {
       fallback: fallbackTone,
       builder: (context, artAccent, hasArtColor) {
         final eqColor = hasArtColor ? artAccent : fallbackTone;
+        final artProvider = mediaArtImageProvider(artUrl);
+        final reduced = KitMotion.reduced(context);
+        final glowDuration = reduced
+            ? Duration.zero
+            : KitMotion.duration(context, const Duration(milliseconds: 360));
+        final inlineCoverSlot = coverRepaint != null && showInlineCover != null
+            ? AnimatedBuilder(
+                animation: coverRepaint!,
+                builder: (context, _) => SizedBox(
+                  width: coverSlot + 14,
+                  child: showInlineCover!()
+                      ? Align(
+                          alignment: Alignment.centerLeft,
+                          child: IslandCover(
+                            url: artUrl,
+                            size: coverSlot,
+                            radius: skin.corner(14, coverSlot),
+                            paused: !playing,
+                          ),
+                        )
+                      : null,
+                ),
+              )
+            : SizedBox(width: coverSlot + 14);
         return Stack(
           fit: StackFit.expand,
           children: <Widget>[
-            if (hasArtColor)
+            // Guard-7-safe foreground 2× blurred ambient artwork glow
+            // (zero BackdropFilter): 32×32 decoded thumbnail blurred once inside
+            // RepaintBoundary and faded smoothly on play/pause.
+            if (artProvider != null)
+              IgnorePointer(
+                child: RepaintBoundary(
+                  child: AnimatedOpacity(
+                    opacity: playing ? 0.44 : 0.0,
+                    duration: glowDuration,
+                    curve: Curves.easeOutCubic,
+                    child: ShaderMask(
+                      blendMode: BlendMode.dstIn,
+                      shaderCallback: (bounds) => const RadialGradient(
+                        center: Alignment(-0.74, -0.34),
+                        radius: 1.18,
+                        colors: <Color>[
+                          Color(0xffffffff),
+                          Color(0x70ffffff),
+                          Color(0x00ffffff),
+                        ],
+                        stops: <double>[0.0, 0.46, 1.0],
+                      ).createShader(bounds),
+                      child: Transform.scale(
+                        scale: 2.0,
+                        alignment: const Alignment(-0.74, -0.34),
+                        child: ImageFiltered(
+                          imageFilter: ImageFilter.blur(
+                            sigmaX: 18,
+                            sigmaY: 18,
+                            tileMode: TileMode.decal,
+                          ),
+                          child: Image(
+                            image: ResizeImage.resizeIfNeeded(
+                              32,
+                              32,
+                              artProvider,
+                            ),
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            else if (hasArtColor)
               IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
@@ -653,7 +815,7 @@ class IslandMediaCard extends StatelessWidget {
                     height: coverSlot,
                     child: Row(
                       children: <Widget>[
-                        SizedBox(width: coverSlot + 14),
+                        inlineCoverSlot,
                         Expanded(
                           child: IslandSwap(
                             from: Offset(turn.toDouble(), 0),
@@ -1002,8 +1164,18 @@ class IslandNoticeCard extends StatelessWidget {
                             alignment: Alignment.center,
                             padding: const EdgeInsets.symmetric(horizontal: 10),
                             decoration: BoxDecoration(
-                              color: skin.plate,
+                              color: index == 0
+                                  ? skin.tone(macBlue).withValues(alpha: 0.26)
+                                  : skin.plate,
                               borderRadius: skin.disc(32),
+                              border: index == 0
+                                  ? Border.all(
+                                      color: skin
+                                          .tone(macBlue)
+                                          .withValues(alpha: 0.42),
+                                      width: 0.75,
+                                    )
+                                  : null,
                             ),
                             child: Text(
                               action.$1,

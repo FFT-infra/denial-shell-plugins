@@ -48,30 +48,53 @@ class IslandFeel {
   /// `DynamicNotchKit` 0.32–0.35s / 0.76–0.85): composed mass with subtle
   /// 1–2% organic overshoot and zero cartoonish rubber wobble.
   static const IslandFeel liquid = IslandFeel(
-    grow: KitSpringTuning(290, 0.80),
-    shrink: KitSpringTuning(340, 0.96),
-    reshape: KitSpringTuning(295, 0.82),
-    slot: KitSpringTuning(320, 1.0),
-    content: KitSpringTuning(320, 0.96),
-    contentOut: KitSpringTuning(860, 1.0),
-    split: KitSpringTuning(280, 0.80),
-    merge: KitSpringTuning(340, 0.92),
+    grow: KitSpringTuning(224, 0.78),
+    shrink: KitSpringTuning(195, 1.00),
+    reshape: KitSpringTuning(247, 0.80),
+    slot: KitSpringTuning(247, 1.00),
+    content: KitSpringTuning(322, 1.00),
+    contentOut: KitSpringTuning(640, 1.00),
+    split: KitSpringTuning(240, 0.80),
+    merge: KitSpringTuning(220, 0.96),
     pop: KitSpringTuning(360, 0.80),
     hover: KitSpringTuning(400, 0.82),
-    veil: KitSpringTuning(280, 1.0),
-    level: KitSpringTuning(390, 0.88),
-    press: KitSpringTuning(460, 0.78),
-    gulp: 0.45,
-    swap: 0.86,
+    veil: KitSpringTuning(280, 1.00),
+    level: KitSpringTuning(340, 0.88),
+    press: KitSpringTuning(400, 0.80),
+    gulp: 0.0,
+    swap: 0.88,
+  );
+
+  /// Calibrated macOS Dynamic Island / Notch feel matching `boring.notch`
+  /// (open 0.42s / ζ=0.80, close 0.45s / ζ=1.00) and `DynamicNotchKit`
+  /// (reshape 0.40s / ζ=0.84) so macOS gets composed, silky spring physics
+  /// rather than dead-beat stiff snaps.
+  static const IslandFeel macos = IslandFeel(
+    grow: KitSpringTuning(224, 0.80),
+    shrink: KitSpringTuning(195, 1.00),
+    reshape: KitSpringTuning(247, 0.84),
+    slot: KitSpringTuning(247, 1.00),
+    content: KitSpringTuning(322, 1.00),
+    contentOut: KitSpringTuning(640, 1.00),
+    split: KitSpringTuning(240, 0.80),
+    merge: KitSpringTuning(220, 0.96),
+    pop: KitSpringTuning(360, 0.80),
+    hover: KitSpringTuning(400, 0.82),
+    veil: KitSpringTuning(280, 1.00),
+    level: KitSpringTuning(340, 0.88),
+    press: KitSpringTuning(400, 0.82),
+    gulp: 0.0,
+    swap: 0.88,
   );
 
   static final Map<KitStyle, IslandFeel> _made = <KitStyle, IslandFeel>{};
 
-  /// The feel of [style]. Only a liquid look may pass a target: every other
-  /// look gets the same moves dead-beat, tuned to the look's own [KitPanelEntry]
-  /// and popup spring pace.
+  /// The feel of [style]. Liquid and macOS looks get calibrated benchmark
+  /// springs; every other look gets dead-beat motion tuned to its own
+  /// [KitPanelEntry] and popup spring pace.
   static IslandFeel of(KitStyle style) {
     if (style.liquid) return liquid;
+    if (style.archetype == KitShellArchetype.macos) return macos;
     return _made.putIfAbsent(style, () {
       final pace = islandPace(style.panelGrow.stiffness);
       final (growBase, shrinkBase, gulpBase) = switch (style.look.entry) {
@@ -172,6 +195,9 @@ class IslandSwap extends StatelessWidget {
     this.distance = 10,
     this.shrink = 0.1,
     this.alignment = Alignment.center,
+    this.duration,
+    this.reverseDuration,
+    this.blurs,
     super.key,
   });
 
@@ -186,6 +212,9 @@ class IslandSwap extends StatelessWidget {
   /// How much smaller than itself the content is as it comes and goes.
   final double shrink;
   final AlignmentGeometry alignment;
+  final Duration? duration;
+  final Duration? reverseDuration;
+  final bool? blurs;
 
   @override
   Widget build(BuildContext context) {
@@ -193,8 +222,14 @@ class IslandSwap extends StatelessWidget {
     final style = KitStyle.of(context);
     final feel = IslandFeel.of(style);
     return AnimatedSwitcher(
-      duration: KitMotion.duration(context, BarTokens.islandContentIn),
-      reverseDuration: KitMotion.duration(context, BarTokens.islandContentOut),
+      duration: KitMotion.duration(
+        context,
+        duration ?? BarTokens.islandContentIn,
+      ),
+      reverseDuration: KitMotion.duration(
+        context,
+        reverseDuration ?? BarTokens.islandContentOut,
+      ),
       layoutBuilder: (current, previous) => Stack(
         alignment: alignment,
         clipBehavior: Clip.none,
@@ -207,7 +242,7 @@ class IslandSwap extends StatelessWidget {
         shrink: shrink,
         damping: feel.swap,
         // A look with no blur behind its panels has none in here either.
-        blurs: style.glassy,
+        blurs: blurs ?? style.glassy,
         child: child,
       ),
       child: child,

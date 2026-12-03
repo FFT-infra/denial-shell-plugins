@@ -39,10 +39,15 @@ double islandRubber(double share) {
 /// the previous, 1 for the next, 0 for neither. A drag counts by its travel
 /// or by its speed, so a slow deliberate swipe works as well as a flick.
 int islandSwipeStep(double travel, double velocity) {
-  if (velocity.abs() >= 120) return velocity < 0 ? 1 : -1;
-  if (travel.abs() >= 36) return travel < 0 ? 1 : -1;
+  if (velocity.abs() >= 240) return velocity < 0 ? 1 : -1;
+  if (travel.abs() >= 40) return travel < 0 ? 1 : -1;
   return 0;
 }
+
+/// Whether a horizontal swipe on a transient notification/banner should dismiss
+/// it outright (either a committed drag distance or a brisk flick).
+bool islandDismissSwipe(double travel, double velocity) =>
+    travel.abs() >= 60 || (velocity.abs() >= 420 && travel.abs() >= 24);
 
 /// A share eased at both ends, so something that follows a spring's travel
 /// neither starts nor stops abruptly.
@@ -58,11 +63,33 @@ double islandEase(double share) {
 double islandFaceShare(double content, double open) =>
     (1 - kitPhase(content, 0, 0.45)) * (1 - islandEase(kitPhase(open, 0.1, 0.5)));
 
+/// Asymmetric face visibility while opening from pill to card: clears early so
+/// the expanding card never overlaps the compact face.
+double islandFaceEnterShare(double content, double open) =>
+    (1 - kitPhase(content, 0, 0.35)) *
+    (1 - islandEase(kitPhase(open, 0.08, 0.42)));
+
+/// Asymmetric face visibility while collapsing back to the compact pill: waits
+/// until the outline is nearly closed so compact chrome lands cleanly.
+double islandFaceExitShare(double content, double open) =>
+    (1 - kitPhase(content, 0.15, 0.65)) *
+    (1 - islandEase(kitPhase(open, 0.08, 0.38)));
+
 /// How much of the card shows. It needs the cross-over to be past the face
 /// and the outline to be [open] far enough to hold it: a card laid out at
 /// its full size must not show through an outline that is still a pill.
 double islandCardShare(double content, double open) =>
     kitPhase(content, 0.4, 1) * islandEase(kitPhase(open, 0.2, 0.65));
+
+/// Asymmetric card visibility while expanding: arrives once the outline has
+/// opened enough to frame the card without clipping.
+double islandCardEnterShare(double content, double open) =>
+    kitPhase(content, 0.32, 0.96) * islandEase(kitPhase(open, 0.18, 0.62));
+
+/// Asymmetric card visibility while collapsing: vanishes ahead of the shrinking
+/// outline without stalling frame 0 of the collapse spring.
+double islandCardExitShare(double content, double open) =>
+    kitPhase(content, 0.55, 1) * islandEase(kitPhase(open, 0.30, 0.80));
 
 /// Whether a closing outline still waits for its card to leave. The card
 /// goes first; the outline follows once most of it is gone.

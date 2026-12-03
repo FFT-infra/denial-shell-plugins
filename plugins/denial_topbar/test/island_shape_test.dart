@@ -36,6 +36,15 @@ void main() {
   _expect(islandSwipeStep(10, 0) == 0, 'a short one does nothing');
   _expect(islandSwipeStep(-5, -300) == 1, 'a flick counts by its speed');
   _expect(islandSwipeStep(5, 300) == -1, 'either way');
+  _expect(islandDismissSwipe(64, 0), 'committed swipe dismisses transient');
+  _expect(islandDismissSwipe(-28, -480), 'fast flick dismisses transient');
+  _expect(!islandDismissSwipe(18, 120), 'small nudge does not dismiss');
+
+  _expect(islandFaceEnterShare(0, 0) == 1, 'enter starts on face');
+  _expect(islandFaceEnterShare(0.35, 0) == 0, 'enter clears face briskly');
+  _expect(islandCardEnterShare(1, 1) == 1, 'enter finishes on card');
+  _expect(islandCardExitShare(0.55, 1) == 0, 'exit clears card early');
+  _expect(islandFaceExitShare(0, 0) == 1, 'exit restores face at rest');
 
 
   _expect(islandFaceShare(0, 0) == 1, 'the pill shows its face');
