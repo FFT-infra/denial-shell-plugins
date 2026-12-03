@@ -2,19 +2,45 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:denial_flutter_sdk/theme.dart';
-import 'package:denial_services/detached_run.dart';
+import 'package:denial_design/kit_material.dart'
+    show KitGlassSurfaceOverride, KitSurfaceMode, KitTier;
+import 'package:denial_design/kit_panel_style.dart'
+    show KitPanelStyle, KitWidgetStyle;
+import 'package:denial_design/kit_settings_ui.dart';
+import 'package:denial_design/kit_store.dart';
+import 'package:denial_design/kit_style.dart'
+    show
+        kitGlassBlur,
+        kitGlassFollowSystem,
+        kitGlassFrost,
+        kitGlassRefraction,
+        kitGlassRim,
+        kitGlassSurfaces,
+        kitPanelStyle,
+        kitSurfaceMode,
+        kitWidgetStyle;
 import 'package:denial_module_engine/kit_module_runtime.dart'
     show syncKitDeclarativeModules;
 import 'package:denial_module_engine/kit_module_schema.dart' show kitModules;
-import 'package:denial_design/kit_settings_ui.dart';
-import 'package:denial_design/kit_store.dart';
 import 'package:denial_module_engine/shell_preset.dart';
+import 'package:denial_services/detached_run.dart';
+import 'package:denial_services/kit_action_registry.dart' show KitActionBinding;
+import 'package:denial_services/kit_context_menu_actions.dart'
+    show kitContextMenuActions;
+import 'package:denial_services/kit_event_hooks.dart' show KitEventHookRule;
+import 'package:denial_services/kit_event_hooks_store.dart' show kitEventHooks;
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
+import '../island/island.dart'
+    show
+        islandHomeActions,
+        islandHomeModuleId,
+        setIslandHomeActions,
+        setIslandHomeModuleId;
 import '../l10n.dart';
 
 enum _Tool { none, naming, importing, exporting, deleting }
@@ -95,11 +121,124 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
   Map<String, Object?> _bundleExtras() {
     final base = widget.settings.exportBundle();
     final declarative = kitModules.exportJson();
-    if (declarative.isEmpty) return base;
+    final surfacesJson = <String, Map<String, double>>{
+      for (final entry in kitGlassSurfaces.value.entries)
+        if (entry.value.hasOverrides) entry.key.name: entry.value.toJson(),
+    };
+    final contextMenusJson = <String, List<Map<String, Object?>>>{
+      for (final entry in kitContextMenuActions.value.entries)
+        if (entry.value.isNotEmpty)
+          entry.key: <Map<String, Object?>>[
+            for (final b in entry.value) b.toJson(),
+          ],
+    };
+    final hooksJson = <Map<String, Object?>>[
+      for (final r in kitEventHooks.value) r.toJson(),
+    ];
     return <String, Object?>{
       ...base,
-      'declarativeModules': declarative,
+      if (declarative.isNotEmpty) 'declarativeModules': declarative,
+      'shellGlass': <String, Object?>{
+        'frost': kitGlassFrost.value,
+        'followSystem': kitGlassFollowSystem.value,
+        'refraction': kitGlassRefraction.value,
+        'rim': kitGlassRim.value,
+        'blur': kitGlassBlur.value,
+        if (kitSurfaceMode.value != null)
+          'surfaceMode': kitSurfaceMode.value!.name,
+        if (kitPanelStyle.value != null)
+          'panelStyle': kitPanelStyle.value!.name,
+        if (kitWidgetStyle.value != null)
+          'widgetStyle': kitWidgetStyle.value!.name,
+        if (surfacesJson.isNotEmpty) 'surfaces': surfacesJson,
+      },
+      'islandBundle': <String, Object?>{
+        'homeActions': islandHomeActions.value,
+        if (islandHomeModuleId.value != null)
+          'homeModuleId': islandHomeModuleId.value,
+      },
+      if (contextMenusJson.isNotEmpty) 'contextMenuActions': contextMenusJson,
+      if (hooksJson.isNotEmpty) 'eventHooks': hooksJson,
     };
+  }
+
+  void _applyShellBundleExtras(Map<String, Object?> extras) {
+    final glass = extras['shellGlass'];
+    if (glass is Map) {
+      final frost = glass['frost'];
+      if (frost is num && frost.isFinite) {
+        kitGlassFrost.value = frost.toDouble().clamp(0.0, 1.0);
+      }
+      final follow = glass['followSystem'];
+      if (follow is bool) kitGlassFollowSystem.value = follow;
+      final refraction = glass['refraction'];
+      if (refraction is num && refraction.isFinite) {
+        kitGlassRefraction.value = refraction.toDouble().clamp(0.0, 1.5);
+      }
+      final rim = glass['rim'];
+      if (rim is num && rim.isFinite) {
+        kitGlassRim.value = rim.toDouble().clamp(0.0, 1.5);
+      }
+      final blur = glass['blur'];
+      if (blur is num && blur.isFinite) {
+        kitGlassBlur.value = blur.toDouble().clamp(0.0, 1.5);
+      }
+      if (glass.containsKey('surfaceMode')) {
+        kitSurfaceMode.value = KitSurfaceMode.tryParse(glass['surfaceMode']);
+      }
+      if (glass.containsKey('panelStyle')) {
+        kitPanelStyle.value = KitPanelStyle.tryParse(glass['panelStyle']);
+      }
+      if (glass.containsKey('widgetStyle')) {
+        kitWidgetStyle.value = KitWidgetStyle.tryParse(glass['widgetStyle']);
+      }
+      final surfaces = glass['surfaces'];
+      if (surfaces is Map) {
+        final next = <KitTier, KitGlassSurfaceOverride>{};
+        for (final tier in KitTier.values) {
+          final ov = KitGlassSurfaceOverride.fromJson(surfaces[tier.name]);
+          if (ov.hasOverrides) next[tier] = ov;
+        }
+        kitGlassSurfaces.value = next;
+      }
+    }
+    final island = extras['islandBundle'];
+    if (island is Map) {
+      final actions = island['homeActions'];
+      if (actions is List) {
+        setIslandHomeActions(<String>[
+          for (final item in actions)
+            if (item is String && item.isNotEmpty) item,
+        ]);
+      }
+      if (island.containsKey('homeModuleId')) {
+        final modId = island['homeModuleId'];
+        setIslandHomeModuleId(modId is String ? modId : null);
+      }
+    }
+    final menus = extras['contextMenuActions'];
+    if (menus is Map) {
+      final parsed = <String, List<KitActionBinding>>{};
+      for (final entry in menus.entries) {
+        if (entry.key is! String || entry.value is! List) continue;
+        final list = <KitActionBinding>[];
+        for (final raw in entry.value as List) {
+          final b = KitActionBinding.fromJson(raw);
+          if (!b.isNone) list.add(b);
+        }
+        if (list.isNotEmpty) parsed[entry.key as String] = list;
+      }
+      kitContextMenuActions.value = parsed;
+    }
+    final hooks = extras['eventHooks'];
+    if (hooks is List) {
+      final parsed = <KitEventHookRule>[];
+      for (final raw in hooks) {
+        final r = KitEventHookRule.fromJson(raw);
+        if (r != null) parsed.add(r);
+      }
+      kitEventHooks.value = parsed;
+    }
   }
 
   void _import(String Function() read) {
@@ -129,6 +268,7 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
           customWidgets: legacyWidgets is List ? legacyWidgets : const <Object?>[],
           quickActions: legacyActions is List ? legacyActions : const <Object?>[],
         );
+        _applyShellBundleExtras(extras);
         syncKitDeclarativeModules();
         unawaited(
           ref.read(barSettingsProvider.notifier).save(
