@@ -218,4 +218,36 @@ void main() {
         qaSpec.root.onTap?.target == 'foot',
     'fromQuickActionJson migrates legacy quick action',
   );
+
+  // 8. Native declarative primitives (expandable, tabs, input) roundtrip.
+  final interactiveNode = KitModNode(
+    id: 'panel_tabs',
+    kind: KitModNodeKind.tabs,
+    children: const <KitModNode>[
+      KitModNode(
+        id: 'tab_wifi',
+        kind: KitModNodeKind.expandable,
+        text: 'Wi-Fi',
+        icon: 'wifi',
+        children: <KitModNode>[
+          KitModNode(
+            id: 'wifi_filter',
+            kind: KitModNodeKind.input,
+            text: 'Filter networks...',
+            valueExpr: 'wifiFilter',
+          ),
+        ],
+      ),
+    ],
+  );
+  final roundtripped = KitModNode.fromJson(interactiveNode.toJson());
+  _expect(
+    roundtripped.kind == KitModNodeKind.tabs &&
+        roundtripped.kind.isContainer &&
+        roundtripped.children.first.kind == KitModNodeKind.expandable &&
+        roundtripped.children.first.kind.isContainer &&
+        roundtripped.children.first.children.first.kind == KitModNodeKind.input &&
+        !roundtripped.children.first.children.first.kind.isContainer,
+    'expandable, tabs, and input node kinds serialize and parse cleanly',
+  );
 }

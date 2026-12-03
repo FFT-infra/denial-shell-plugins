@@ -1,7 +1,7 @@
 import 'package:denial_shell_kit/kit_requests.dart';
 import 'package:denial_shell_kit/kit_tiles.dart';
 import 'package:denial_topbar/src/bar_settings.dart';
-import 'package:denial_topbar/src/tray_usage.dart';
+import 'package:denial_services/tray_usage.dart';
 
 void _expect(bool condition, String message) {
   if (!condition) {

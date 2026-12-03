@@ -8,16 +8,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../bar_glyphs.dart';
-import '../bar_icons.dart';
+import 'package:denial_design/kit_glyphs.dart';
+import 'package:denial_design/kit_icons.dart';
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
-import '../bar_type.dart';
+import 'package:denial_design/kit_typography.dart';
 import '../island/island_parts.dart' show BatteryGlyph;
 import '../l10n.dart';
-import '../signal.dart';
+import 'package:denial_services/signal.dart';
 import '../tray_fold_bar.dart';
-import '../tray_names.dart';
+import 'package:denial_services/tray_names.dart';
 import 'tray_motion_widgets.dart';
 
 class _SearchItem {

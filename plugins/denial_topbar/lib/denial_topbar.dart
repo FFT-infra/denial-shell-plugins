@@ -15,8 +15,8 @@ import 'src/bar_reserve.dart';
 import 'src/bar_settings.dart' show BarRequests;
 import 'src/bar_surface.dart';
 import 'src/island/island.dart' show islandReach;
-import 'src/night_light.dart';
-import 'src/screen_tools.dart';
+import 'package:denial_services/night_light.dart';
+import 'package:denial_services/screen_tools.dart';
 
 /// A macOS 27 menu bar with an optional Dynamic Island.
 ///

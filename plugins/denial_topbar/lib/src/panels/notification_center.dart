@@ -27,20 +27,20 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../bar_icons.dart';
+import 'package:denial_design/kit_icons.dart';
 import '../bar_panel.dart';
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
 import '../bar_tokens.dart';
-import '../bar_type.dart';
+import 'package:denial_design/kit_typography.dart';
 import '../debug_remote.dart';
 import '../l10n.dart';
 import 'calendar_widget.dart';
-import 'mac_kit.dart';
+import 'package:denial_design/mac_kit.dart';
 import 'nc_card.dart';
 import 'nc_motion.dart';
 import 'nc_parts.dart';
-import 'tile_grid.dart';
+import 'package:denial_design/tile_grid.dart';
 import 'weather_widget.dart'
     show WeatherSummary, cachedWeatherSummary, fetchWeatherSummary;
 import 'widget_gallery.dart';

@@ -47,6 +47,10 @@ final List<(String label, RegExp pattern)> _forbiddenLeakPatterns =
       ('macOS mounted volume path', RegExp(r'/Volumes/[A-Za-z0-9._-]+/')),
       ('Windows absolute user path', RegExp(r'[A-Za-z]:\\Users\\[A-Za-z0-9._-]+\\')),
       ('Private 198.18.x.x benchmark/proxy IP', RegExp(r'\b198\.18\.\d+\.\d+\b')),
+      (
+        'Tailscale CGNAT IP (100.64.0.0/10)',
+        RegExp(r'\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.(?!0\.[12]\b)\d+\.\d+\b'),
+      ),
       ('Hardcoded SSH target', RegExp(r'\bssh\s+-[a-zA-Z0-9= ]*\s+[a-z0-9._-]+@[a-z0-9._-]+')),
     ];
 

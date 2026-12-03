@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import 'bar_button.dart';
 import 'bar_tokens.dart';
-import 'bar_type.dart';
+import 'package:denial_design/kit_typography.dart';
 
 /// A menu bar title.
 ///

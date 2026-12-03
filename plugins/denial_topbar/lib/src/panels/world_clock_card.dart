@@ -10,10 +10,10 @@ import 'package:denial_shell_kit/kit_widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../bar_icons.dart';
-import '../bar_type.dart';
+import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_typography.dart';
 import '../l10n.dart';
-import 'mac_kit.dart';
+import 'package:denial_design/mac_kit.dart';
 import 'nc_parts.dart';
 
 /// Curated city catalog users can cycle/toggle for World Clock.

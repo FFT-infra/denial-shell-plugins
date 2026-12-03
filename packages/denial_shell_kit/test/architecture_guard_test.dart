@@ -126,14 +126,15 @@ void main() {
     'packages/denial_shell_kit/pubspec.yaml must keep version: 0.0.0',
   );
 
-  // 6. Repo hygiene: forbid personal machine paths, hostnames, or usernames.
+  // 6. Repo hygiene: forbid personal machine paths or private tunnel IPs.
   final leakPattern = RegExp(
-    r'Lab/'
-    r'Bridge|/Users/|/Volumes/|/home/'
-    r'xinyang|100\.104\.110\.87',
+    r'/Users/[A-Za-z0-9._-]+/|/Volumes/[A-Za-z0-9._-]+/|'
+    r'\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.(?!0\.[12]\b)\d+\.\d+\b',
   );
   final repoRoot = Directory('../..');
   for (final sub in const <String>[
+    'packages/denial_design',
+    'packages/denial_services',
     'packages/denial_shell_kit',
     'plugins/denial_topbar',
     'plugins/denial_dock',
@@ -146,13 +147,13 @@ void main() {
       final text = entity.readAsStringSync();
       _expect(
         !leakPattern.hasMatch(text),
-        '${entity.path} must not contain personal local paths or hostnames',
+        '${entity.path} must not contain personal local paths or private IPs',
       );
     }
   }
 
   // 7. No BackdropFilter inside FadeTransition or Opacity in kit_glass.dart.
-  final kitGlass = File('lib/kit_glass.dart').readAsStringSync();
+  final kitGlass = File('../denial_design/lib/kit_glass.dart').readAsStringSync();
   _expect(
     !kitGlass.contains('FadeTransition('),
     'kit_glass.dart must never wrap BackdropFilter in FadeTransition',
@@ -176,6 +177,8 @@ void main() {
     r'\([^)]*-\s*1(\.0)?\)\.abs\(\)\s*<[^;]*\?[^;]*Transform\.scale',
   );
   for (final sub in const <String>[
+    'packages/denial_design/lib',
+    'packages/denial_services/lib',
     'packages/denial_shell_kit/lib',
     'plugins/denial_topbar/lib',
     'plugins/denial_dock/lib',
@@ -195,7 +198,7 @@ void main() {
 
   // 9. KitMorph retains ClipRRect/Transform layers and uses one unified
   // floating detailShell paint path before _arrived so settle cannot flash.
-  final kitMorph = File('lib/kit_morph.dart').readAsStringSync();
+  final kitMorph = File('../denial_design/lib/kit_morph.dart').readAsStringSync();
   _expect(
     kitMorph.contains('LayerHandle<ClipRRectLayer>'),
     'kit_morph.dart must retain ClipRRectLayer via LayerHandle',

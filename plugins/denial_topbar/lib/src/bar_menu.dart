@@ -9,9 +9,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'bar_icons.dart';
+import 'package:denial_design/kit_icons.dart';
 import 'bar_panel.dart';
-import 'bar_type.dart';
+import 'package:denial_design/kit_typography.dart';
 
 sealed class BarMenuEntry {
   const BarMenuEntry();

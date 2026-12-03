@@ -1,9 +1,9 @@
 import 'dart:io';
 
-import 'package:denial_topbar/src/clipboard_history.dart';
+import 'package:denial_services/clipboard_history.dart';
 import 'package:denial_topbar/src/island/island_timer.dart';
-import 'package:denial_topbar/src/mic_users.dart';
-import 'package:denial_topbar/src/tray_address.dart';
+import 'package:denial_services/mic_users.dart';
+import 'package:denial_services/tray_address.dart';
 
 void main() {
   final clips = ClipboardHistory(limit: 3);

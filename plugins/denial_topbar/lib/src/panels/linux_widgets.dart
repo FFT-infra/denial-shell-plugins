@@ -10,13 +10,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../bar_icons.dart';
-import '../bar_type.dart';
+import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_typography.dart';
 import '../l10n.dart';
-import '../linux_shell_services.dart';
-import '../screen_tools.dart';
-import '../system_telemetry_data.dart';
-import 'mac_kit.dart';
+import 'package:denial_services/linux_shell_services.dart';
+import 'package:denial_services/screen_tools.dart';
+import 'package:denial_services/system_telemetry_data.dart';
+import 'package:denial_design/mac_kit.dart';
 
 enum _ColorFormat {
   hex('HEX'),

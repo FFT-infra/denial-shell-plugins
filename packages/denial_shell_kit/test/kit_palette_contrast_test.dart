@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:denial_shell_kit/kit_look.dart';
-import 'package:denial_shell_kit/kit_look_refs.dart';
-import 'package:denial_shell_kit/kit_palette.dart';
+import 'package:denial_design/kit_look.dart';
+import 'package:denial_design/kit_look_refs.dart';
+import 'package:denial_design/kit_palette.dart';
 import 'package:denial_shell_kit/shell_preset.dart';
 
 void _expect(bool condition, String message) {

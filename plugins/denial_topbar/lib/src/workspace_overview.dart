@@ -18,13 +18,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'bar_icons.dart';
+import 'package:denial_design/kit_icons.dart';
 import 'bar_panel.dart';
 import 'bar_preferences.dart';
 import 'bar_settings.dart';
-import 'bar_type.dart';
+import 'package:denial_design/kit_typography.dart';
 import 'l10n.dart';
-import 'panels/mac_kit.dart';
+import 'package:denial_design/mac_kit.dart';
 import 'workspace_overview_layout.dart';
 
 abstract final class OverviewTuning {

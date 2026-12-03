@@ -15,8 +15,8 @@ import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/physics.dart';
 import 'package:flutter/widgets.dart';
 
-import '../bar_icons.dart';
-import '../bar_type.dart';
+import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_typography.dart';
 import '../l10n.dart';
 import 'dialogs.dart';
 

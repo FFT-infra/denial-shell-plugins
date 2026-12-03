@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:denial_topbar/src/bar_settings.dart';
-import 'package:denial_topbar/src/panels/tile_pack.dart';
+import 'package:denial_design/tile_pack.dart';
 
 void main() {
   const one = TileSize(1, 1);

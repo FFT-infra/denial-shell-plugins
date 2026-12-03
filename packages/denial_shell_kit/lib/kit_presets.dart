@@ -1,9 +1,9 @@
 import 'dart:io';
 
+import 'package:denial_design/kit_store.dart';
+import 'package:denial_design/kit_style.dart';
 import 'package:flutter/foundation.dart';
 
-import 'kit_store.dart';
-import 'kit_style.dart';
 import 'shell_preset.dart';
 
 /// The presets the user saved, kept under `userPresets` in
@@ -13,8 +13,18 @@ import 'shell_preset.dart';
 final KitPresetsNotifier kitPresets = KitPresetsNotifier._();
 
 class KitPresetsNotifier extends ValueNotifier<List<ShellPreset>> {
-  KitPresetsNotifier._() : super(ShellPreset.stored(kitStore.read()['userPresets'])) {
+  KitPresetsNotifier._()
+    : super(ShellPreset.stored(kitStore.read()['userPresets'])) {
     ShellPreset.user = value;
+    // A preset the user saved over a deleted look falls back to the base look
+    // so it never silently degrades on next apply.
+    kitLooks.addRemovedListener((removedId, fallbackId) {
+      for (final preset in value) {
+        if (preset.look == removedId) {
+          save(preset.renamed(look: fallbackId), keepMemory: true);
+        }
+      }
+    });
   }
 
   /// An id no preset has yet.
@@ -192,4 +202,24 @@ String _fresh(String prefix, Set<String> taken) {
     id = '$prefix-$stamp-$n';
   }
   return id;
+}
+
+/// The preset last applied, by id. It only names where the arrangement
+/// started from; the look and the bar's own settings are what is drawn.
+final KitPresetNotifier kitPreset = KitPresetNotifier._();
+
+class KitPresetNotifier extends KitStoredValue<String> {
+  KitPresetNotifier._()
+    : super(
+        storeKey: 'preset',
+        initial: _read(),
+        normalize: (next) => ShellPreset.byId(next).id,
+        encode: (v) => v,
+        rebuildShell: false,
+      );
+
+  static String _read() {
+    kitPresets.value;
+    return ShellPreset.byId(KitStore.textOf(kitStore.read(), 'preset')).id;
+  }
 }

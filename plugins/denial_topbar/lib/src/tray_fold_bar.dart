@@ -17,14 +17,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'bar_button.dart';
-import 'bar_icons.dart';
+import 'package:denial_design/kit_icons.dart';
 import 'bar_menu.dart';
 import 'bar_preferences.dart';
 import 'bar_settings.dart';
 import 'bar_tokens.dart';
-import 'bar_type.dart';
+import 'package:denial_design/kit_typography.dart';
 import 'l10n.dart';
-import 'tray_names.dart';
+import 'package:denial_services/tray_names.dart';
 
 /// Shared cross-surface coordination signals for menu-bar & tray collapse.
 abstract final class TrayFoldBus {

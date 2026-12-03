@@ -15,7 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'bar_panel.dart';
 import 'bar_settings.dart';
-import 'bar_type.dart';
+import 'package:denial_design/kit_typography.dart';
 import 'debug_remote.dart';
 import 'workspace_overview.dart';
 import 'workspace_overview_layout.dart';

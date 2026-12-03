@@ -19,17 +19,17 @@ import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../bar_icons.dart';
+import 'package:denial_design/kit_icons.dart';
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
-import '../bar_type.dart';
-import '../caffeine.dart';
+import 'package:denial_design/kit_typography.dart';
+import 'package:denial_services/caffeine.dart';
 import '../l10n.dart';
-import '../media_art.dart';
-import '../night_light.dart';
-import '../system_telemetry.dart';
+import 'package:denial_services/media_art.dart';
+import 'package:denial_services/night_light.dart';
+import 'package:denial_services/system_telemetry.dart';
 import 'calendar_widget.dart' show CompactMonthCalendar, calendarDayLabel;
-import 'mac_kit.dart';
+import 'package:denial_design/mac_kit.dart';
 import 'popovers.dart'
     show BluetoothPopover, DisplayPopover, SoundPopover, WifiPopover;
 import 'weather_widget.dart'

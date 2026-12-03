@@ -7,13 +7,13 @@ import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../bar_glyphs.dart';
-import '../bar_icons.dart';
-import '../bar_type.dart';
+import 'package:denial_design/kit_glyphs.dart';
+import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_typography.dart';
 import '../l10n.dart';
-import '../wifi_hotspot_probe.dart';
+import 'package:denial_services/wifi_hotspot_probe.dart';
 import 'dialogs.dart';
-import 'mac_kit.dart';
+import 'package:denial_design/mac_kit.dart';
 
 /// The "Join “SSID”" / WPA password prompt.
 ///

@@ -18,21 +18,21 @@ import 'package:denial_shell_kit/kit_widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../bar_icons.dart';
-import '../bar_type.dart';
+import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_typography.dart';
 import '../island/island_timer.dart';
 import '../l10n.dart';
-import '../media_art.dart';
-import '../night_light.dart';
-import '../system_telemetry.dart';
+import 'package:denial_services/media_art.dart';
+import 'package:denial_services/night_light.dart';
+import 'package:denial_services/system_telemetry.dart';
 import 'calendar_widget.dart';
 import 'extra_popovers.dart' show CalculatorWidgetCard;
 import 'linux_widgets.dart';
-import 'mac_kit.dart';
+import 'package:denial_design/mac_kit.dart';
 import 'nc_parts.dart';
 import 'popovers.dart';
 import 'productivity_widgets.dart';
-import 'tile_grid.dart';
+import 'package:denial_design/tile_grid.dart';
 import 'utility_widgets.dart'
     show
         AudioMixerWidgetCard,

@@ -5,10 +5,10 @@ import 'package:denial_shell_kit/kit_style.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../about_system_info.dart';
+import 'package:denial_services/about_system_info.dart';
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
-import '../bar_type.dart';
+import 'package:denial_design/kit_typography.dart';
 import '../l10n.dart';
 import 'dialogs.dart';
 

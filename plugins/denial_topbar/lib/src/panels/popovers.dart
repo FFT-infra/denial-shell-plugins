@@ -19,21 +19,21 @@ import 'package:denial_shell_kit/kit_style.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../bar_glyphs.dart';
-import '../bar_icons.dart';
+import 'package:denial_design/kit_glyphs.dart';
+import 'package:denial_design/kit_icons.dart';
 import '../bar_panel.dart';
 import '../bar_preferences.dart';
 import '../bar_settings.dart' show BarMetric;
 import '../bar_tokens.dart';
-import '../bar_type.dart';
+import 'package:denial_design/kit_typography.dart';
 import '../l10n.dart';
-import '../night_light.dart';
-import '../signal.dart';
-import '../wifi_hotspot_probe.dart';
+import 'package:denial_services/night_light.dart';
+import 'package:denial_services/signal.dart';
+import 'package:denial_services/wifi_hotspot_probe.dart';
 import 'caffeine_popover.dart';
 import 'dialogs.dart';
 import 'extra_popovers.dart';
-import 'mac_kit.dart';
+import 'package:denial_design/mac_kit.dart';
 import 'utility_widgets.dart';
 import 'vitals_widgets.dart';
 

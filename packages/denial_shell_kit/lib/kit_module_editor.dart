@@ -468,6 +468,56 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
           ],
         ),
       ),
+      KitModNodeKind.expandable => KitModNode(
+        id: id,
+        kind: kind,
+        text: 'More Options',
+        icon: 'chevron.right',
+        children: <KitModNode>[
+          KitModNode(
+            id: '${id}_body',
+            kind: KitModNodeKind.text,
+            text: 'Collapsible details',
+          ),
+        ],
+      ),
+      KitModNodeKind.tabs => KitModNode(
+        id: id,
+        kind: kind,
+        children: <KitModNode>[
+          KitModNode(
+            id: '${id}_tab1',
+            kind: KitModNodeKind.column,
+            text: 'Tab 1',
+            children: <KitModNode>[
+              KitModNode(
+                id: '${id}_t1_txt',
+                kind: KitModNodeKind.text,
+                text: 'First tab content',
+              ),
+            ],
+          ),
+          KitModNode(
+            id: '${id}_tab2',
+            kind: KitModNodeKind.column,
+            text: 'Tab 2',
+            children: <KitModNode>[
+              KitModNode(
+                id: '${id}_t2_txt',
+                kind: KitModNodeKind.text,
+                text: 'Second tab content',
+              ),
+            ],
+          ),
+        ],
+      ),
+      KitModNodeKind.input => KitModNode(
+        id: id,
+        kind: kind,
+        text: 'Filter...',
+        icon: 'magnifyingglass',
+        valueExpr: 'query',
+      ),
       KitModNodeKind.atom => KitModNode(
         id: id,
         kind: kind,

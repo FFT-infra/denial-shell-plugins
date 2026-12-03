@@ -21,12 +21,12 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'bar_glyphs.dart';
-import 'bar_icons.dart';
+import 'package:denial_design/kit_glyphs.dart';
+import 'package:denial_design/kit_icons.dart';
 import 'bar_settings.dart';
-import 'bar_type.dart';
+import 'package:denial_design/kit_typography.dart';
 import 'island/island_engine.dart' show IslandLevelGate;
-import 'panels/mac_kit.dart' show macGreen, macOrange;
+import 'package:denial_design/mac_kit.dart' show macGreen, macOrange;
 import 'panels/popovers.dart'
     show audioLevelStateProvider, outputDeviceIcon, outputDeviceLabel;
 

@@ -6,12 +6,12 @@ import 'package:denial_shell_kit/kit_store.dart';
 import 'bar_zones.dart';
 import 'system_menu_icon_data.dart';
 import 'tray_collapse.dart';
-import 'workspace_names.dart';
+import 'package:denial_services/workspace_names.dart';
 
 export 'bar_zones.dart';
 export 'system_menu_icon_data.dart';
 export 'tray_collapse.dart';
-export 'workspace_names.dart' show WorkspaceLabelStyle, WorkspaceNames;
+export 'package:denial_services/workspace_names.dart' show WorkspaceLabelStyle, WorkspaceNames;
 
 /// Canonical request identifiers dispatched across the top bar's surfaces,
 /// panels, island, and actions.

@@ -3,9 +3,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_material.dart';
+import 'package:denial_design/kit_motion.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 import 'detached_run.dart';
 import 'glass_card.dart';
@@ -21,56 +24,12 @@ import 'kit_tiles.dart';
 import 'kit_widget_builders.dart';
 import 'kit_widgets.dart';
 
-/// Maps a symbolic SF-style or Material icon name into a Flutter [IconData]
-/// shared across all surfaces in `denial_shell_kit` and plugins.
+/// Maps a symbolic SF-style or descriptive icon name into a crisp vendored
+/// [KitIcons] glyph shared across all shell surfaces and declarative modules.
 IconData kitModIconForName(
   String? name, {
-  IconData fallback = Icons.widgets_rounded,
-}) {
-  if (name == null || name.trim().isEmpty) return fallback;
-  return switch (name.trim().toLowerCase()) {
-    'battery.full' || 'battery_charging_full' || 'battery' =>
-      Icons.battery_charging_full_rounded,
-    'cpu' || 'memory' => Icons.memory_rounded,
-    'play.fill' || 'play' || 'media' => Icons.play_arrow_rounded,
-    'pause.fill' || 'pause' => Icons.pause_rounded,
-    'backward' => Icons.skip_previous_rounded,
-    'forward' => Icons.skip_next_rounded,
-    'speaker.wave.3.fill' ||
-    'speaker.wave.3' ||
-    'speaker' ||
-    'volume' ||
-    'audio' => Icons.volume_up_rounded,
-    'sun.max.fill' || 'sun.max' || 'sun' || 'brightness' =>
-      Icons.wb_sunny_rounded,
-    'moon.fill' || 'moon' || 'focus' || 'dnd' => Icons.dark_mode_rounded,
-    'wifi' || 'network' => Icons.wifi_rounded,
-    'bluetooth' => Icons.bluetooth_rounded,
-    'clock' || 'time' => Icons.schedule_rounded,
-    'timer' || 'stopwatch' => Icons.timer_rounded,
-    'calendar' => Icons.calendar_today_rounded,
-    'terminal' => Icons.terminal_rounded,
-    'exposure_plus_1' || 'plus' => Icons.exposure_plus_1_rounded,
-    'plus.circle' => Icons.add_circle_outline_rounded,
-    'minus.circle' => Icons.remove_circle_outline_rounded,
-    'info' || 'info.circle' => Icons.info_outline_rounded,
-    'camera' || 'screenshot' => Icons.camera_alt_rounded,
-    'paintbrush' || 'colorize' => Icons.palette_rounded,
-    'gearshape' || 'gear' || 'settings' => Icons.settings_rounded,
-    'bell.fill' || 'bell' || 'notifications' => Icons.notifications_rounded,
-    'internaldrive' || 'folder' || 'storage' => Icons.storage_rounded,
-    'globe' || 'vpn' => Icons.public_rounded,
-    'magnifyingglass' || 'search' => Icons.search_rounded,
-    'bolt' || 'bolt.fill' || 'power' => Icons.bolt_rounded,
-    'heart.fill' || 'heart' => Icons.favorite_rounded,
-    'star.fill' || 'star' => Icons.star_rounded,
-    'flame.fill' || 'flame' || 'temp' => Icons.local_fire_department_rounded,
-    'checkmark' || 'checklist' => Icons.check_circle_outline_rounded,
-    'sparkles' => Icons.auto_awesome_rounded,
-    'square.grid' || 'square.grid.2x2' => Icons.grid_view_rounded,
-    _ => fallback,
-  };
-}
+  IconData fallback = KitIcons.squareGrid,
+}) => kitIconForName(name, fallback: fallback);
 
 /// Signature for a natively compiled capability component (`LocalWidgetLibrary`
 /// analog from Flutter RFW) that declarative modules can compose by ID.
@@ -659,11 +618,14 @@ class _KitModRendererState extends State<KitModRenderer> {
                   ? Alignment.bottomCenter
                   : Alignment.topCenter,
               offset: Offset(0, placeAbove ? -8 : 8),
-              child: Material(
-                type: MaterialType.transparency,
+              child: DefaultTextStyle(
+                style: TextStyle(
+                  color: theme.colors.textPrimary,
+                  decoration: TextDecoration.none,
+                ),
                 child: GlassCard(
                   radius: style.corner(16),
-                  fill: theme.colors.panelBackground.withValues(alpha: 0.94),
+                  tier: KitTier.popover,
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(
                       minWidth: 160,
@@ -902,22 +864,31 @@ class _KitModRendererState extends State<KitModRenderer> {
         if (node.kind == KitModNodeKind.card) {
           final rad = style.corner(node.radius ?? 14);
           final pad = node.padding > 0 ? node.padding : 10.0;
-          final effectiveBg = bg ??
-              theme.colors.panelBackground.withValues(
-                alpha: theme.brightness == Brightness.dark ? 0.56 : 0.72,
-              );
-          core = Container(
-            padding: EdgeInsets.all(pad),
-            decoration: BoxDecoration(
-              color: effectiveBg,
-              borderRadius: BorderRadius.circular(rad),
-              border: Border.all(
-                color: theme.colors.textPrimary.withValues(alpha: 0.10),
-                width: 0.75,
+          final useGlass =
+              node.bgRole == 'glass' ||
+              node.bgRole == 'none' ||
+              node.bgRole == 'surface';
+          if (useGlass) {
+            core = GlassCard(
+              radius: rad,
+              tier: KitTier.card,
+              fill: node.bgRole == 'surface' ? bg : null,
+              child: Padding(padding: EdgeInsets.all(pad), child: col),
+            );
+          } else {
+            core = Container(
+              padding: EdgeInsets.all(pad),
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(rad),
+                border: Border.all(
+                  color: theme.colors.textPrimary.withValues(alpha: 0.10),
+                  width: 0.75,
+                ),
               ),
-            ),
-            child: col,
-          );
+              child: col,
+            );
+          }
         } else {
           core = col;
         }
@@ -1019,7 +990,7 @@ class _KitModRendererState extends State<KitModRenderer> {
           ),
           alignment: Alignment.center,
           child: Icon(
-            kitModIconForName(node.icon, fallback: Icons.image_rounded),
+            kitModIconForName(node.icon, fallback: KitIcons.photo),
             size: math.min(w, h) * 0.52,
             color: fg.withValues(alpha: 0.6),
           ),
@@ -1337,6 +1308,199 @@ class _KitModRendererState extends State<KitModRenderer> {
                 ],
               );
         core = CompositedTransformTarget(link: link, child: triggerChild);
+
+      case KitModNodeKind.expandable:
+        final stateKey = node.valueExpr.trim().isNotEmpty
+            ? node.valueExpr.trim().replaceFirst(RegExp(r'^state\.'), '')
+            : '${node.id}_open';
+        final rawOpen = kitModules.stateFor(widget.spec)[stateKey];
+        final isOpen = rawOpen == true || widget.onSelectNode != null;
+        final titleStr = evalKitModTemplate(
+          node.text.isEmpty ? 'Section' : node.text,
+          ctx,
+        );
+        core = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Pressable(
+              onTap: widget.onSelectNode != null
+                  ? () => widget.onSelectNode!(node.id)
+                  : widget.interactive
+                  ? () => kitModules.toggleStateKey(widget.spec, stateKey)
+                  : null,
+              shape: BorderRadius.circular(style.corner(10)),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                child: Row(
+                  children: <Widget>[
+                    if (node.icon.isNotEmpty) ...<Widget>[
+                      Icon(kitModIconForName(node.icon), size: 15, color: fg),
+                      const SizedBox(width: 8),
+                    ],
+                    Expanded(
+                      child: Text(
+                        titleStr,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: (node.fontSize ?? 13.0) * style.fontScale,
+                          fontWeight: _resolveWeight(
+                            node.fontWeight == 'normal'
+                                ? 'semibold'
+                                : node.fontWeight,
+                            style,
+                          ),
+                          color: fg,
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      isOpen ? KitIcons.chevronDown : KitIcons.chevronRight,
+                      size: 13,
+                      color: theme.colors.textSecondary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            AnimatedSize(
+              duration: KitMotion.duration(context, KitMotion.enter),
+              curve: KitMotion.outCubic,
+              alignment: Alignment.topCenter,
+              child: isOpen && node.children.isNotEmpty
+                  ? Padding(
+                      padding: EdgeInsets.only(top: node.gap),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: _crossAlign(node.align),
+                        children: <Widget>[
+                          for (var i = 0; i < node.children.length; i++) ...<Widget>[
+                            if (i > 0 && node.gap > 0) SizedBox(height: node.gap),
+                            _buildNode(context, node.children[i], ctx),
+                          ],
+                        ],
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ],
+        );
+
+      case KitModNodeKind.tabs:
+        final tabKey = node.valueExpr.trim().isNotEmpty
+            ? node.valueExpr.trim().replaceFirst(RegExp(r'^state\.'), '')
+            : '${node.id}_tab';
+        final rawIdx = kitModules.stateFor(widget.spec)[tabKey];
+        final count = node.children.length;
+        final activeIdx = count == 0
+            ? 0
+            : (rawIdx is num ? rawIdx.toInt() : 0).clamp(0, count - 1);
+        final accent = style.accent(theme);
+        core = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (count > 0)
+              Container(
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  color: theme.colors.textPrimary.withValues(alpha: 0.07),
+                  borderRadius: BorderRadius.circular(style.corner(10)),
+                ),
+                child: Row(
+                  children: <Widget>[
+                    for (var i = 0; i < count; i++)
+                      Expanded(
+                        child: Pressable(
+                          onTap: widget.onSelectNode != null
+                              ? () => widget.onSelectNode!(node.children[i].id)
+                              : widget.interactive
+                              ? () => kitModules.setStateKey(
+                                  widget.spec.id,
+                                  tabKey,
+                                  i,
+                                )
+                              : null,
+                          shape: BorderRadius.circular(style.corner(8)),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: i == activeIdx
+                                  ? accent.withValues(alpha: 0.22)
+                                  : null,
+                              borderRadius: BorderRadius.circular(
+                                style.corner(8),
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              evalKitModTemplate(
+                                node.children[i].text.isNotEmpty
+                                    ? node.children[i].text
+                                    : node.children[i].id,
+                                ctx,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12 * style.fontScale,
+                                fontWeight: i == activeIdx
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                color: i == activeIdx ? accent : fg,
+                                decoration: TextDecoration.none,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            if (count > 0) ...<Widget>[
+              SizedBox(height: node.gap),
+              _buildNode(context, node.children[activeIdx], ctx),
+            ],
+          ],
+        );
+
+      case KitModNodeKind.input:
+        final fieldKey = node.valueExpr.trim().isNotEmpty
+            ? node.valueExpr.trim().replaceFirst(RegExp(r'^state\.'), '')
+            : '${node.id}_text';
+        final current =
+            kitModules.stateFor(widget.spec)[fieldKey]?.toString() ?? '';
+        core = _KitModTextInput(
+          value: current,
+          placeholder: evalKitModTemplate(
+            node.text.isEmpty ? 'Type here...' : node.text,
+            ctx,
+          ),
+          icon: node.icon,
+          fg: fg,
+          radius: style.corner(node.radius ?? 9),
+          enabled: widget.interactive && widget.onSelectNode == null,
+          onChanged: (next) {
+            kitModules.setStateKey(widget.spec.id, fieldKey, next);
+            if (node.onChanged != null &&
+                node.onChanged!.kind != KitModActionKind.none) {
+              unawaited(
+                runKitModAction(
+                  context,
+                  widget.spec,
+                  node.onChanged,
+                  evalContext: ctx,
+                  newValue: next,
+                ),
+              );
+            }
+          },
+        );
 
       case KitModNodeKind.atom:
         final built = kitModAtoms.build(
@@ -1678,4 +1842,122 @@ void syncKitDeclarativeModules() {
   _syncedTileIds
     ..clear()
     ..addAll(nextTileIds);
+}
+
+/// Lightweight Material-free text input for declarative modules (`input` node).
+class _KitModTextInput extends StatefulWidget {
+  const _KitModTextInput({
+    required this.value,
+    required this.placeholder,
+    required this.icon,
+    required this.fg,
+    required this.radius,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final String value;
+  final String placeholder;
+  final String icon;
+  final Color fg;
+  final double radius;
+  final bool enabled;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_KitModTextInput> createState() => _KitModTextInputState();
+}
+
+class _KitModTextInputState extends State<_KitModTextInput> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.value,
+  );
+  late final FocusNode _focusNode = FocusNode();
+
+  @override
+  void didUpdateWidget(_KitModTextInput oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.value != _controller.text) {
+      _controller.value = TextEditingValue(
+        text: widget.value,
+        selection: TextSelection.collapsed(offset: widget.value.length),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final accent = style.accent(theme);
+    final textStyle = TextStyle(
+      fontFamily: style.fontFamily,
+      package: style.fontFamily == null ? null : style.fontPackage,
+      fontSize: 12.5 * style.fontScale,
+      color: widget.fg,
+      decoration: TextDecoration.none,
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+      decoration: BoxDecoration(
+        color: theme.colors.textPrimary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(widget.radius),
+        border: Border.all(
+          color: _focusNode.hasFocus
+              ? accent.withValues(alpha: 0.72)
+              : theme.colors.textPrimary.withValues(alpha: 0.14),
+          width: 0.9,
+        ),
+      ),
+      child: Row(
+        children: <Widget>[
+          if (widget.icon.isNotEmpty) ...<Widget>[
+            Icon(
+              kitModIconForName(widget.icon),
+              size: 13,
+              color: theme.colors.textSecondary,
+            ),
+            const SizedBox(width: 6),
+          ],
+          Expanded(
+            child: Stack(
+              alignment: Alignment.centerLeft,
+              children: <Widget>[
+                if (_controller.text.isEmpty)
+                  IgnorePointer(
+                    child: Text(
+                      widget.placeholder,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textStyle.copyWith(
+                        color: theme.colors.textSecondary,
+                      ),
+                    ),
+                  ),
+                EditableText(
+                  controller: _controller,
+                  focusNode: _focusNode,
+                  style: textStyle,
+                  cursorColor: accent,
+                  backgroundCursorColor: accent.withValues(alpha: 0.25),
+                  readOnly: !widget.enabled,
+                  onChanged: (next) {
+                    setState(() {});
+                    widget.onChanged(next);
+                  },
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

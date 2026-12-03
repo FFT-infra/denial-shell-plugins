@@ -5,9 +5,9 @@ import 'package:denial_shell_kit/kit_springs.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:flutter/widgets.dart';
 
-import '../bar_icons.dart';
-import '../bar_type.dart';
-import '../panels/mac_kit.dart';
+import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_typography.dart';
+import 'package:denial_design/mac_kit.dart';
 import 'island_motion.dart';
 import 'island_skin.dart';
 
