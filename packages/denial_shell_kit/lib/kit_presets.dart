@@ -79,7 +79,7 @@ class KitPresetsNotifier extends ValueNotifier<List<ShellPreset>> {
   }
 
   /// Exports [preset] together with portable shell extension [extras]
-  /// (`customBarModules`, `ccCustomTiles`, `customWidgets`, `partOptions`,
+  /// (`declarativeModules`, `declarativeModuleState`, `partOptions`,
   /// `widgetOptions`, `workspaceNames`, `controls`, `widgets`, `tileSizes`,
   /// `dockCustomShortcuts`, etc.).
   String exportBundle(

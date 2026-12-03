@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'glass_card.dart';
+import 'kit_action_registry.dart';
 import 'kit_controls.dart';
 import 'kit_l10n.dart';
 import 'kit_module_runtime.dart';
@@ -1008,15 +1009,16 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
               spacing: 6,
               runSpacing: 6,
               children: <Widget>[
-                for (final act in kitModShellActions)
+                for (final act in kitActions.specs)
                   KitSettingsChip(
-                    label: zh ? act.zhLabel : act.label,
-                    selected: action.target == act.id,
+                    label: act.label(chinese: zh),
+                    selected:
+                        KitActionRegistry.normalizeId(action.target) == act.id,
                     onTap: () {
                       final nextArg = switch (act.id) {
-                        'adjustVolume' || 'adjustBrightness' =>
+                        'system.volume_adjust' || 'system.brightness_adjust' =>
                           action.arg.isEmpty ? defaultArg : action.arg,
-                        'switchWorkspace' =>
+                        'workspace.switch' =>
                           action.arg.isEmpty
                               ? (defaultArg.startsWith('-') ? 'prev' : 'next')
                               : action.arg,

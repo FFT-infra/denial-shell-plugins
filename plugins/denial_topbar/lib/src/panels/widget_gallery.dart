@@ -3,7 +3,10 @@ import 'dart:math' as math;
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_shell_kit/kit_layer.dart';
+import 'package:denial_shell_kit/kit_module_schema.dart' show kitModules;
 import 'package:denial_shell_kit/kit_options_ui.dart';
+import 'package:denial_shell_kit/kit_settings.dart'
+    show openKitSettingsPage, showKitSettings;
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:denial_shell_kit/kit_widgets.dart';
 import 'package:flutter/widgets.dart';
@@ -26,44 +29,6 @@ import 'world_clock_card.dart'
 
 const String widgetGalleryDialogKey = 'denial_topbar.widget_gallery';
 
-const List<int?> _accentChoices = <int?>[
-  null,
-  0x0a84ff,
-  0x30d158,
-  0xff9f0a,
-  0xff453a,
-  0xbf5af2,
-  0x64d2ff,
-];
-
-const List<String?> _customIconChoices = <String?>[
-  null,
-  'cpu',
-  'clock',
-  'calendar',
-  'globe',
-  'sun.max.fill',
-  'battery.full',
-  'internaldrive',
-  'network',
-  'play.fill',
-  'speaker.wave.3',
-  'timer',
-  'checkmark',
-  'note.text',
-  'keyboard',
-  'photo',
-  'colorize',
-  'system_update',
-  'info',
-  'calculate',
-  'checklist',
-  'event',
-  'vpn_lock',
-  'exposure_plus_1',
-  'battery_charging_full',
-];
-
 const List<KitPartOption> _timerOptionsSchema = <KitPartOption>[
   KitPartOption.intRange(
     key: 'defaultMinutes',
@@ -83,7 +48,7 @@ const List<KitPartOption> _timerOptionsSchema = <KitPartOption>[
 ];
 
 /// Opens the floating macOS-style Widget Gallery modal with search, category
-/// filtering, live S/M/L previews, and full Custom Widget create/edit support.
+/// filtering, and live S/M/L previews.
 void showWidgetGalleryDialog({
   required WidgetRef ref,
   required ShellServices services,
@@ -92,7 +57,6 @@ void showWidgetGalleryDialog({
   void Function(String id)? onRemoveFromGrid,
   void Function(String id, KitWidgetSize size)? onResizeActive,
   bool keepPanelOpen = false,
-  KitCustomWidgetDef? editingCustom,
 }) {
   final sceneW = MediaQuery.maybeSizeOf(ref.context)?.width ?? 1280.0;
   final sideBySide = keepPanelOpen && sceneW >= 960;
@@ -116,7 +80,6 @@ void showWidgetGalleryDialog({
       child: WidgetGallery(
         services: services,
         activeIds: activeIds,
-        initialEdit: editingCustom,
         onAdd: (id, size) {
           onAdd(id, size);
         },
@@ -132,13 +95,11 @@ void showWidgetGalleryDialog({
 /// - Two-column macOS Tahoe layout (category sidebar + live preview gallery)
 /// - Glass vs Color card style toggle
 /// - Live S / M / L widget previews & live Add / Remove / Resize sync
-/// - Full Create & Edit Custom Widget form (Command / Shortcut / Note)
 class WidgetGallery extends ConsumerStatefulWidget {
   const WidgetGallery({
     required this.activeIds,
     required this.onAdd,
     this.services,
-    this.initialEdit,
     this.onRemoveFromGrid,
     this.onResizeActive,
     this.onClose,
@@ -147,7 +108,6 @@ class WidgetGallery extends ConsumerStatefulWidget {
 
   final ShellServices? services;
   final List<String> activeIds;
-  final KitCustomWidgetDef? initialEdit;
   final void Function(String id, KitWidgetSize size) onAdd;
   final void Function(String id)? onRemoveFromGrid;
   final void Function(String id, KitWidgetSize size)? onResizeActive;
@@ -165,45 +125,20 @@ class _WidgetGalleryState extends ConsumerState<WidgetGallery> {
   String _query = '';
   String? _configuringId;
 
-  bool _creating = false;
-  String? _editingCustomId;
-  KitCustomWidgetKind _newKind = KitCustomWidgetKind.command;
-  KitWidgetSize _newSize = KitWidgetSize.medium;
-  int? _newAccentRgb;
-  String? _newIconName;
-  KitCustomWidgetFormat _newFormat = KitCustomWidgetFormat.text;
-  bool _newShowHeader = true;
-  final TextEditingController _titleCtrl = TextEditingController();
-  final TextEditingController _subtitleCtrl = TextEditingController();
-  final TextEditingController _bodyCtrl = TextEditingController();
-  final TextEditingController _refreshCtrl = TextEditingController(text: '30');
-  final TextEditingController _unitCtrl = TextEditingController();
-  final TextEditingController _maxValueCtrl = TextEditingController();
-
   @override
   void initState() {
     super.initState();
-    ensureCustomWidgetsLoaded();
     kitWidgetRegistry.addListener(_refresh);
     _searchCtrl.addListener(() {
       final q = _searchCtrl.text.trim().toLowerCase();
       if (q != _query && mounted) setState(() => _query = q);
     });
-    if (widget.initialEdit != null) {
-      _beginEditCustom(widget.initialEdit!);
-    }
   }
 
   @override
   void dispose() {
     kitWidgetRegistry.removeListener(_refresh);
     _searchCtrl.dispose();
-    _titleCtrl.dispose();
-    _subtitleCtrl.dispose();
-    _bodyCtrl.dispose();
-    _refreshCtrl.dispose();
-    _unitCtrl.dispose();
-    _maxValueCtrl.dispose();
     super.dispose();
   }
 
@@ -211,81 +146,10 @@ class _WidgetGalleryState extends ConsumerState<WidgetGallery> {
     if (mounted) setState(() {});
   }
 
-  void _beginEditCustom(KitCustomWidgetDef def) {
-    _editingCustomId = def.id;
-    _newKind = def.kind;
-    _newSize = def.defaultSize;
-    _newAccentRgb = def.accentRgb;
-    _newIconName = def.iconName;
-    _newFormat = def.format;
-    _newShowHeader = def.showHeader;
-    _titleCtrl.text = def.title;
-    _subtitleCtrl.text = def.subtitle;
-    _bodyCtrl.text =
-        def.kind == KitCustomWidgetKind.note ? def.noteText : def.command;
-    _refreshCtrl.text = '${def.refreshSeconds}';
-    _unitCtrl.text = def.unit;
-    _maxValueCtrl.text = def.maxValue == null ? '' : '${def.maxValue}';
-    _creating = true;
-  }
-
-  void _resetForm() {
-    _editingCustomId = null;
-    _newKind = KitCustomWidgetKind.command;
-    _newSize = KitWidgetSize.medium;
-    _newAccentRgb = null;
-    _newIconName = null;
-    _newFormat = KitCustomWidgetFormat.text;
-    _newShowHeader = true;
-    _titleCtrl.clear();
-    _subtitleCtrl.clear();
-    _bodyCtrl.clear();
-    _refreshCtrl.text = '30';
-    _unitCtrl.clear();
-    _maxValueCtrl.clear();
-  }
-
-  void _saveCustom() {
-    final title = _titleCtrl.text.trim();
-    final subtitle = _subtitleCtrl.text.trim();
-    final body = _bodyCtrl.text.trim();
-    if (title.isEmpty) return;
-    final parsedSec = int.tryParse(_refreshCtrl.text.trim()) ?? 30;
-    final refresh = parsedSec == 0 ? 0 : parsedSec.clamp(5, 3600);
-    final parsedMax = double.tryParse(_maxValueCtrl.text.trim());
-    final maxValue = parsedMax != null && parsedMax.isFinite && parsedMax > 0
-        ? parsedMax
-        : null;
-    final isEdit = _editingCustomId != null;
-    final id = _editingCustomId ?? kitWidgetRegistry.freshCustomId(title);
-    final def = KitCustomWidgetDef(
-      id: id,
-      title: title,
-      subtitle: subtitle,
-      iconName: _newIconName,
-      kind: _newKind,
-      command: _newKind == KitCustomWidgetKind.note ? '' : body,
-      noteText: _newKind == KitCustomWidgetKind.note ? body : '',
-      refreshSeconds: refresh,
-      accentRgb: _newAccentRgb,
-      format: _newFormat,
-      showHeader: _newShowHeader,
-      unit: _unitCtrl.text.trim(),
-      maxValue: maxValue,
-      defaultSize: _newSize,
-    );
-    final chosenSize = _newSize;
-    kitWidgetRegistry.registerCustom(def);
-    persistCustomWidgets();
-    _resetForm();
-    final shouldAdd = !isEdit || !_activeIds.contains(id);
-    setState(() {
-      _creating = false;
-      if (shouldAdd) _activeIds.add(id);
-    });
-    if (shouldAdd) {
-      widget.onAdd(id, chosenSize);
-    }
+  void _openModuleStudio() {
+    widget.onClose?.call();
+    showKitSettings(ref: ref);
+    openKitSettingsPage('shell.modules');
   }
 
   void _saveWidgetOptions(String id, Map<String, Object?> next) {
@@ -417,236 +281,6 @@ class _WidgetGalleryState extends ConsumerState<WidgetGallery> {
       );
     }
 
-    final customForm = Reveal(
-      open: _creating,
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: ink.withValues(alpha: 0.06),
-            borderRadius: BorderRadius.circular(style.corner(12)),
-            border: style.controlLine(theme),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Row(
-                children: <Widget>[
-                  for (final kind in KitCustomWidgetKind.values) ...<Widget>[
-                    chip(
-                      context.tr(switch (kind) {
-                        KitCustomWidgetKind.command => 'Command',
-                        KitCustomWidgetKind.shortcut => 'Shortcut',
-                        KitCustomWidgetKind.note => 'Note',
-                      }),
-                      _newKind == kind,
-                      () => setState(() => _newKind = kind),
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  const Spacer(),
-                  if (_newKind == KitCustomWidgetKind.command)
-                    Text(
-                      context.tr('Runs via sh -c as your user'),
-                      style: BarType.caption.copyWith(
-                        fontSize: 10.5,
-                        color: theme.colors.textTertiary,
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: _field(
-                      context,
-                      _titleCtrl,
-                      context.tr('Widget title'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _field(
-                      context,
-                      _subtitleCtrl,
-                      context.tr('Subtitle (optional)'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: _field(
-                      context,
-                      _bodyCtrl,
-                      context.tr(switch (_newKind) {
-                        KitCustomWidgetKind.command =>
-                          'Shell command (e.g. uptime -p)',
-                        KitCustomWidgetKind.shortcut => 'Command to launch',
-                        KitCustomWidgetKind.note => 'Note text',
-                      }),
-                    ),
-                  ),
-                  if (_newKind == KitCustomWidgetKind.command) ...<Widget>[
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: 88,
-                      child: _field(
-                        context,
-                        _refreshCtrl,
-                        context.tr('Refresh (s)'),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 8),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: <Widget>[
-                    for (final fmt in KitCustomWidgetFormat.values) ...<Widget>[
-                      chip(
-                        context.tr(switch (fmt) {
-                          KitCustomWidgetFormat.text => 'Text',
-                          KitCustomWidgetFormat.gauge => 'Gauge',
-                          KitCustomWidgetFormat.badge => 'Badge',
-                          KitCustomWidgetFormat.progress => 'Progress',
-                        }),
-                        _newFormat == fmt,
-                        () => setState(() => _newFormat = fmt),
-                      ),
-                      const SizedBox(width: 5),
-                    ],
-                    const SizedBox(width: 6),
-                    chip(
-                      context.tr('Show Header'),
-                      _newShowHeader,
-                      () => setState(() => _newShowHeader = !_newShowHeader),
-                    ),
-                  ],
-                ),
-              ),
-              if (_newKind == KitCustomWidgetKind.command ||
-                  _newFormat != KitCustomWidgetFormat.text) ...<Widget>[
-                const SizedBox(height: 6),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: _field(context, _unitCtrl, context.tr('Unit')),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _field(
-                        context,
-                        _maxValueCtrl,
-                        context.tr('Max Value'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 8),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: <Widget>[
-                    for (final iconName in _customIconChoices) ...<Widget>[
-                      Pressable(
-                        onTap: () => setState(() => _newIconName = iconName),
-                        scale: Pressable.small,
-                        wash: true,
-                        shape: BorderRadius.circular(style.corner(8)),
-                        child: Container(
-                          width: 26,
-                          height: 24,
-                          margin: const EdgeInsets.only(right: 4),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(
-                              style.corner(8),
-                            ),
-                            color: _newIconName == iconName
-                                ? accent
-                                : ink.withValues(alpha: 0.07),
-                          ),
-                          child: iconName == null
-                              ? Text(
-                                  context.tr('Auto'),
-                                  style: BarType.caption.copyWith(
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: _newIconName == iconName
-                                        ? style.onAccent(theme)
-                                        : ink,
-                                  ),
-                                )
-                              : BarGlyph(
-                                  barIconForName(iconName),
-                                  size: 12,
-                                  color: _newIconName == iconName
-                                      ? style.onAccent(theme)
-                                      : ink,
-                                ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: <Widget>[
-                  for (final s in KitWidgetSize.values) ...<Widget>[
-                    chip(
-                      s.gridLabel,
-                      _newSize == s,
-                      () => setState(() => _newSize = s),
-                    ),
-                    const SizedBox(width: 4),
-                  ],
-                  const SizedBox(width: 8),
-                  for (final rgb in _accentChoices) ...<Widget>[
-                    Pressable(
-                      onTap: () => setState(() => _newAccentRgb = rgb),
-                      shape: style.disc(18),
-                      child: Container(
-                        width: 18,
-                        height: 18,
-                        margin: const EdgeInsets.only(right: 4),
-                        decoration: BoxDecoration(
-                          borderRadius: style.disc(18),
-                          color: rgb == null
-                              ? ink.withValues(alpha: 0.14)
-                              : Color(0xff000000 | rgb),
-                          border: Border.all(
-                            color: _newAccentRgb == rgb
-                                ? ink
-                                : const Color(0x00000000),
-                            width: 2,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                  const Spacer(),
-                  chip(
-                    context.tr(_editingCustomId == null ? 'Create' : 'Save'),
-                    true,
-                    _saveCustom,
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
     final galleryList = items.isEmpty
         ? Padding(
             padding: const EdgeInsets.symmetric(vertical: 28),
@@ -696,15 +330,12 @@ class _WidgetGalleryState extends ConsumerState<WidgetGallery> {
                               : spec.id,
                         )
                       : null,
-                  onEditCustom: spec.custom != null
-                      ? () => setState(() => _beginEditCustom(spec.custom!))
-                      : null,
+                  onEditCustom: spec.isCustom ? _openModuleStudio : null,
                   onDeleteCustom: spec.isCustom
                       ? () {
                           setState(() => _activeIds.remove(spec.id));
                           widget.onRemoveFromGrid?.call(spec.id);
-                          kitWidgetRegistry.removeCustom(spec.id);
-                          persistCustomWidgets();
+                          kitModules.remove(spec.id);
                         }
                       : null,
                 ),
@@ -787,17 +418,9 @@ class _WidgetGalleryState extends ConsumerState<WidgetGallery> {
                       ),
                     ),
                     chip(
-                      context.tr(_creating ? 'Close Form' : '+ Custom'),
-                      _creating,
-                      () => setState(() {
-                        if (_creating) {
-                          _creating = false;
-                          _resetForm();
-                        } else {
-                          _resetForm();
-                          _creating = true;
-                        }
-                      }),
+                      context.tr('+ Custom'),
+                      false,
+                      _openModuleStudio,
                     ),
                     if (widget.onClose != null) ...<Widget>[
                       const SizedBox(width: 8),
@@ -849,7 +472,7 @@ class _WidgetGalleryState extends ConsumerState<WidgetGallery> {
                 Flexible(
                   child: SingleChildScrollView(
                     child: Column(
-                      children: <Widget>[customForm, galleryList],
+                      children: <Widget>[galleryList],
                     ),
                   ),
                 ),
@@ -887,17 +510,9 @@ class _WidgetGalleryState extends ConsumerState<WidgetGallery> {
               ),
               const SizedBox(height: 8),
               chip(
-                context.tr(_creating ? 'Close Form' : '+ Custom'),
-                _creating,
-                () => setState(() {
-                  if (_creating) {
-                    _creating = false;
-                    _resetForm();
-                  } else {
-                    _resetForm();
-                    _creating = true;
-                  }
-                }),
+                context.tr('+ Custom'),
+                false,
+                _openModuleStudio,
               ),
               const SizedBox(height: 8),
               styleSwitch,
@@ -948,7 +563,7 @@ class _WidgetGalleryState extends ConsumerState<WidgetGallery> {
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
-                  child: Column(children: <Widget>[customForm, galleryList]),
+                  child: galleryList,
                 ),
               ),
               Container(

@@ -3,13 +3,11 @@ import 'dart:io';
 
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_shell_kit/detached_run.dart';
-import 'package:denial_shell_kit/kit_custom_modules.dart';
 import 'package:denial_shell_kit/kit_module_runtime.dart'
     show syncKitDeclarativeModules;
 import 'package:denial_shell_kit/kit_module_schema.dart' show kitModules;
 import 'package:denial_shell_kit/kit_settings_ui.dart';
 import 'package:denial_shell_kit/kit_store.dart';
-import 'package:denial_shell_kit/kit_widgets.dart';
 import 'package:denial_shell_kit/shell_preset.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
@@ -95,15 +93,7 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
   }
 
   Map<String, Object?> _bundleExtras() {
-    if (kitWidgetRegistry.customDefs.isEmpty) {
-      kitWidgetRegistry.loadCustomJson(
-        kitStore.read()['customWidgets'],
-        notify: false,
-      );
-    }
-    final base = widget.settings.exportBundle(
-      customWidgets: kitWidgetRegistry.exportCustomJson(),
-    );
+    final base = widget.settings.exportBundle();
     final declarative = kitModules.exportJson();
     if (declarative.isEmpty) return base;
     return <String, Object?>{
@@ -128,23 +118,22 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
         if (extras.containsKey('declarativeModules')) {
           kitModules.loadJson(extras['declarativeModules'], persist: true);
         }
-        if (extras.containsKey('customWidgets')) {
-          final customWidgets = BarSettings.bundleCustomWidgets(extras);
-          kitWidgetRegistry.loadCustomJson(customWidgets);
-          kitStore.put('customWidgets', kitWidgetRegistry.exportCustomJson());
-        }
+        // Migrate any legacy V1 keys carried in older exported preset files.
+        final legacyBars = extras['customBarModules'];
+        final legacyTiles = extras['ccCustomTiles'];
+        final legacyWidgets = extras['customWidgets'];
+        final legacyActions = extras['quickActionsCustom'];
+        kitModules.migrateLegacy(
+          barModules: legacyBars is List ? legacyBars : const <Object?>[],
+          ccTiles: legacyTiles is List ? legacyTiles : const <Object?>[],
+          customWidgets: legacyWidgets is List ? legacyWidgets : const <Object?>[],
+          quickActions: legacyActions is List ? legacyActions : const <Object?>[],
+        );
+        syncKitDeclarativeModules();
         unawaited(
-          ref.read(barSettingsProvider.notifier).save((current) {
-            final applied = current.applyBundle(extras);
-            kitCustomBarModules.loadJson(applied.customBarModules);
-            kitModules.migrateLegacy(
-              barModules: applied.customBarModules,
-              ccTiles: applied.ccCustomTiles,
-              customWidgets: BarSettings.bundleCustomWidgets(extras),
-            );
-            syncKitDeclarativeModules();
-            return applied;
-          }),
+          ref.read(barSettingsProvider.notifier).save(
+            (current) => current.applyBundle(extras),
+          ),
         );
       }
       _done(context.tr('Imported “{}”.', sound.label));

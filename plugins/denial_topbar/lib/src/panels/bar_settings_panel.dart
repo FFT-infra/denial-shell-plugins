@@ -9,7 +9,6 @@ import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_shell_kit/detached_run.dart';
 import 'package:denial_shell_kit/kit_action_registry.dart' show KitPartGestures;
 import 'package:denial_shell_kit/kit_controls.dart';
-import 'package:denial_shell_kit/kit_custom_modules.dart';
 import 'package:denial_shell_kit/kit_dock_link.dart';
 import 'package:denial_shell_kit/kit_glass.dart';
 import 'package:denial_shell_kit/kit_host.dart';
@@ -25,7 +24,6 @@ import 'package:denial_shell_kit/kit_settings.dart';
 import 'package:denial_shell_kit/kit_settings_ui.dart';
 import 'package:denial_shell_kit/kit_store.dart';
 import 'package:denial_shell_kit/kit_style.dart';
-import 'package:denial_shell_kit/kit_tiles.dart';
 import 'package:denial_shell_kit/shell_preset.dart';
 import 'package:flutter/material.dart'
     show Colors, Icons, Material;
@@ -396,8 +394,6 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
     kitGlassRim.value = 1.0;
     kitGlassBlur.value = 1.0;
     kitGlassSurfaces.clearAll();
-    kitTileRegistry.loadCustomJson(const <Object>[]);
-    kitCustomBarModules.loadJson(const <Object>[]);
     kitModules.loadJson(const <Object>[], persist: true);
     setIslandHomeActions(const <String>[]);
     ref

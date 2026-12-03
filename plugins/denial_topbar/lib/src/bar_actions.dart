@@ -1082,18 +1082,6 @@ class _HostedBarPartState extends ConsumerState<_HostedBarPart>
         ),
       );
     }
-    if (BarPart.isCustom(id)) {
-      final def = kitCustomBarModules.byId(id) ??
-          _TopBarSurfaceState._findCustomModule(settings.customBarModules, id);
-      if (def != null) {
-        return CustomBarModulePill(
-          def: def,
-          ink: ink,
-          horizontal: _horizontal,
-          crossExtent: cross,
-        );
-      }
-    }
     final statusSpacing =
         id == BarPart.status && part.options['compact'] == true
         ? 2.0
