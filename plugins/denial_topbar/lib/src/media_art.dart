@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
+import 'dart:typed_data' show BytesBuilder;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -49,6 +50,9 @@ class MediaArtPalette extends ChangeNotifier {
             bytes = await file.readAsBytes();
           }
         }
+      } else if (uri != null &&
+          (uri.scheme == 'http' || uri.scheme == 'https')) {
+        bytes = await _fetchRemote(uri);
       }
       if (bytes != null && bytes.isNotEmpty) {
         final codec = await ui.instantiateImageCodec(
@@ -85,6 +89,47 @@ class MediaArtPalette extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  static Future<Uint8List?> _fetchRemote(Uri uri) async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 2);
+    try {
+      final request = await client
+          .getUrl(uri)
+          .timeout(const Duration(seconds: 2));
+      final response = await request.close().timeout(
+        const Duration(seconds: 2),
+      );
+      if (response.statusCode != HttpStatus.ok) return null;
+      if (response.contentLength > _maxBytes) return null;
+      final builder = BytesBuilder(copy: false);
+      await for (final chunk in response.timeout(const Duration(seconds: 2))) {
+        if (builder.length + chunk.length > _maxBytes) return null;
+        builder.add(chunk);
+      }
+      return builder.takeBytes();
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+}
+
+/// Resolves an MPRIS `artUrl` (`file`, `http`, or `https`) to an
+/// [ImageProvider], or null if unsupported/empty.
+ImageProvider? mediaArtImageProvider(String url) {
+  final uri = Uri.tryParse(url.trim());
+  if (uri == null) return null;
+  if (uri.scheme == 'file') {
+    final path = uri.toFilePath();
+    if (path.isEmpty) return null;
+    return FileImage(File(path));
+  }
+  if (uri.scheme == 'http' || uri.scheme == 'https') {
+    return NetworkImage(uri.toString());
+  }
+  return null;
 }
 
 final MediaArtPalette mediaArtPalette = MediaArtPalette();
@@ -144,19 +189,7 @@ class MediaArtwork extends StatelessWidget {
   final double radius;
   final Widget fallback;
 
-  ImageProvider? get _provider {
-    final uri = Uri.tryParse(url.trim());
-    if (uri == null) return null;
-    if (uri.scheme == 'file') {
-      final path = uri.toFilePath();
-      if (path.isEmpty) return null;
-      return FileImage(File(path));
-    }
-    if (uri.scheme == 'http' || uri.scheme == 'https') {
-      return NetworkImage(uri.toString());
-    }
-    return null;
-  }
+  ImageProvider? get _provider => mediaArtImageProvider(url);
 
   @override
   Widget build(BuildContext context) {

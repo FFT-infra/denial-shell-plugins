@@ -344,6 +344,7 @@ class IslandEngine {
 
   void collapse(DateTime now) {
     if (_card == null) return;
+    final wasPreview = !_pinned;
     _card = null;
     _pinned = false;
     final current = _current;
@@ -351,6 +352,16 @@ class IslandEngine {
       _advance(now);
     } else if (!_holding && !now.isBefore(current.until)) {
       _advance(now);
+    } else if (wasPreview) {
+      // A hover-previewed transient should not linger for its full initial
+      // timeout after the preview closes; cap the remainder to afterHold.
+      final cap = now.add(rules.afterHold);
+      if (current.until.isAfter(cap)) {
+        _current = IslandItem(current.kind, current.id, cap);
+      }
+      if (_holding && _frozen > rules.afterHold) {
+        _frozen = rules.afterHold;
+      }
     }
   }
 
