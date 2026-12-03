@@ -87,10 +87,11 @@ void showNotificationCenter({
   final isTaskbarDenial =
       kitBarModeInForce == KitBarMode.hidden && arch == KitShellArchetype.denial;
   final useDeclarativeNc =
-      PresetPanelPacks.hasUserNotificationCenterOverride(arch) ||
       ncLayout == KitNcLayout.dualPane ||
       ncLayout == KitNcLayout.bottomCard ||
       ncLayout == KitNcLayout.sideDrawer ||
+      (ncLayout != KitNcLayout.floatingColumn &&
+          PresetPanelPacks.hasUserNotificationCenterOverride(arch)) ||
       (explicitLayout == null &&
           (arch.usesFramedNotificationCenter ||
               arch == KitShellArchetype.cutefish ||
@@ -1676,6 +1677,58 @@ class _ColumnState extends ConsumerState<_Column>
     };
     final menu = _menu;
 
+    final styleNow = KitStyle.of(context);
+    final hasCustomMacNc =
+        !framed &&
+        PresetPanelPacks.hasUserNotificationCenterOverride(styleNow.archetype);
+    final Widget? customMacNcBody = hasCustomMacNc
+        ? KitModPanelScope(
+            callbacks: KitModPanelCallbacks(
+              onClose: onClose,
+              onSettings: () {
+                onClose();
+                showKitSettings(ref: ref);
+              },
+              onEditPanel: () {
+                PresetPanelPacks.cloneNotificationCenterToUser(
+                  styleNow.archetype,
+                );
+                onClose();
+                openKitSettingsPage('shell.modules');
+              },
+              nativeNcFeedBuilder: (_) => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  for (final row in rows)
+                    if (row.key != const ValueKey<String>('widgets')) row,
+                ],
+              ),
+              nativeNcWidgetsBuilder: (_) => widgets
+                  ? Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        NcCard.reach,
+                        16,
+                        NcCard.reach,
+                        0,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: _widgets(context, plate),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+            child: KitModRenderer(
+              spec: PresetPanelPacks.resolveNotificationCenter(
+                styleNow.archetype,
+              ).spec,
+              host: KitModHost.controlCenter,
+            ),
+          )
+        : null;
+
     // One reading of the screen for every card's blur.
     final list = BackdropGroup(
       // What scrolls is cut above and below, where the column ends. Its
@@ -1696,19 +1749,25 @@ class _ColumnState extends ConsumerState<_Column>
             clipBehavior: Clip.none,
             hitTestBehavior: HitTestBehavior.opaque,
             slivers: <Widget>[
-              SliverPadding(
-                padding: const EdgeInsets.only(bottom: 4),
-                sliver: SliverList(
-                  // Every row keeps the repaint boundary the delegate gives
-                  // it, so a scroll moves painted cards.
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) =>
-                        _Row(key: rows[index].key, child: rows[index]),
-                    childCount: rows.length,
-                    findChildIndexCallback: (key) => places[key],
+              if (customMacNcBody != null)
+                SliverPadding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  sliver: SliverToBoxAdapter(child: customMacNcBody),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  sliver: SliverList(
+                    // Every row keeps the repaint boundary the delegate gives
+                    // it, so a scroll moves painted cards.
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) =>
+                          _Row(key: rows[index].key, child: rows[index]),
+                      childCount: rows.length,
+                      findChildIndexCallback: (key) => places[key],
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),

@@ -21,6 +21,9 @@ class KitModPanelCallbacks {
     this.onClose,
     this.onEditPanel,
     this.output,
+    this.nativeCcGridBuilder,
+    this.nativeNcFeedBuilder,
+    this.nativeNcWidgetsBuilder,
   });
 
   final ValueChanged<String>? onOpenPage;
@@ -32,6 +35,9 @@ class KitModPanelCallbacks {
   final VoidCallback? onClose;
   final VoidCallback? onEditPanel;
   final DisplayOutput? output;
+  final WidgetBuilder? nativeCcGridBuilder;
+  final WidgetBuilder? nativeNcFeedBuilder;
+  final WidgetBuilder? nativeNcWidgetsBuilder;
 }
 
 /// Inherited scope supplying [KitModPanelCallbacks] to atoms inside a panel.

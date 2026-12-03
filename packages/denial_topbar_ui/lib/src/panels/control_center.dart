@@ -949,34 +949,35 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         : floating
         ? FadeTransition(opacity: _detailFade, child: rawDetail)
         : rawDetail;
-    final useDeclarativePanel =
-        useCustomShell ||
-        PresetPanelPacks.hasUserControlCenterOverride(archetype);
-    final Widget homeBody = useDeclarativePanel
-        ? KitModPanelScope(
-            callbacks: KitModPanelCallbacks(
-              onOpenPage: _go,
-              onSettings: widget.onSettings,
-              onSettingsPage: widget.onSettingsPage,
-              onConfirmPower: widget.onConfirmPower,
-              onJoinNetwork: widget.onJoinNetwork,
-              onClose: widget.onClose,
-              output: widget.output,
-              onEditPanel: () {
-                PresetPanelPacks.cloneControlCenterToUser(archetype);
-                widget.onClose();
-                openKitSettingsPage('shell.modules');
-              },
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: KitModRenderer(
-                spec: PresetPanelPacks.resolveControlCenter(archetype),
-                host: KitModHost.controlCenter,
-              ),
-            ),
-          )
-        : _grid(context);
+    final hasUserCcOverride = PresetPanelPacks.hasUserControlCenterOverride(
+      archetype,
+    );
+    final Widget homeBody = KitModPanelScope(
+      callbacks: KitModPanelCallbacks(
+        onOpenPage: _go,
+        onSettings: widget.onSettings,
+        onSettingsPage: widget.onSettingsPage,
+        onConfirmPower: widget.onConfirmPower,
+        onJoinNetwork: widget.onJoinNetwork,
+        onClose: widget.onClose,
+        output: widget.output,
+        nativeCcGridBuilder: _grid,
+        onEditPanel: () {
+          PresetPanelPacks.cloneControlCenterToUser(archetype);
+          widget.onClose();
+          openKitSettingsPage('shell.modules');
+        },
+      ),
+      child: Padding(
+        padding: EdgeInsets.all(
+          !useCustomShell && floating && !hasUserCcOverride ? 0 : 12,
+        ),
+        child: KitModRenderer(
+          spec: PresetPanelPacks.resolveControlCenter(archetype),
+          host: KitModHost.controlCenter,
+        ),
+      ),
+    );
     final home = KeyedSubtree(
       key: const ValueKey<String>('home'),
       child: ExcludeFocus(

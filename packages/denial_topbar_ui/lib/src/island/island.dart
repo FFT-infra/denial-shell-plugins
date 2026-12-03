@@ -20,6 +20,8 @@ import 'package:denial_services/kit_requests.dart';
 import 'package:denial_design/kit_springs.dart';
 import 'package:denial_design/kit_store.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_module_engine/kit_module_runtime.dart';
+import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_services/launcher_entry_bus.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -102,6 +104,23 @@ void setIslandHomeActions(List<String> ids) {
       : ids.take(5).toList(growable: false);
   islandHomeActions.value = next;
   kitStore.put('islandHomeActions', next);
+}
+
+String? _readIslandHomeModuleId() {
+  final raw = kitStore.read()['islandHomeModuleId'];
+  return raw is String && raw.trim().isNotEmpty ? raw.trim() : null;
+}
+
+/// Optional custom [KitModSpec] id replacing [IslandHomeCard] when the resting
+/// Dynamic Island expands (`null` uses the built-in home card).
+final ValueNotifier<String?> islandHomeModuleId = ValueNotifier<String?>(
+  _readIslandHomeModuleId(),
+);
+
+void setIslandHomeModuleId(String? id) {
+  final cleaned = id == null || id.trim().isEmpty ? null : id.trim();
+  islandHomeModuleId.value = cleaned;
+  kitStore.put('islandHomeModuleId', cleaned);
 }
 
 abstract final class _I {
@@ -2709,6 +2728,24 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
             : (widget.dateLabelFor != null && homeNow != null
                   ? widget.dateLabelFor!(context, homeNow)
                   : '');
+        final customModuleId = islandHomeModuleId.value;
+        if (customModuleId != null) {
+          final customSpec = kitModules.byId(customModuleId);
+          if (customSpec != null) {
+            return Padding(
+              padding: const EdgeInsets.all(10),
+              child: KitModPanelScope(
+                callbacks: KitModPanelCallbacks(
+                  onClose: () => _setOpen(false),
+                ),
+                child: KitModRenderer(
+                  spec: customSpec,
+                  host: KitModHost.widget,
+                ),
+              ),
+            );
+          }
+        }
         return IslandHomeCard(
           time: timeText,
           date: dateText,
