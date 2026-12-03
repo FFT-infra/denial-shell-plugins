@@ -307,22 +307,30 @@ extension _DockContainerMenu on _DockContainerState {
                               in kitContextMenuActions.forSurface('dock'))
                             Builder(
                               builder: (context) {
+                                final isCustomCmd =
+                                    binding.actionId == 'custom.command' &&
+                                    binding.arg != null &&
+                                    binding.arg!.trim().isNotEmpty;
+                                final parsedCmd = isCustomCmd
+                                    ? parseKitContextMenuCommand(binding.arg!)
+                                    : null;
                                 final spec = kitActions.byId(binding.actionId);
-                                final label = spec != null
-                                    ? spec.label(chinese: chinese)
-                                    : (binding.arg ?? binding.actionId);
+                                final label = parsedCmd != null
+                                    ? parsedCmd.label
+                                    : (spec != null
+                                          ? spec.label(chinese: chinese)
+                                          : (binding.arg ?? binding.actionId));
                                 return DockMenuRow(
                                   icon: Icons.bolt_outlined,
                                   label: label,
                                   onTap: () {
                                     _closeDockMenu();
                                     unawaited(
-                                      binding.actionId == 'custom.command' &&
-                                              binding.arg != null &&
-                                              binding.arg!.trim().isNotEmpty
+                                      parsedCmd != null &&
+                                              parsedCmd.command.isNotEmpty
                                           ? runDetached('sh', <String>[
                                               '-c',
-                                              binding.arg!,
+                                              parsedCmd.command,
                                             ])
                                           : kitActions.invokeBinding(
                                               binding,

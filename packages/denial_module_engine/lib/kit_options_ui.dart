@@ -533,18 +533,21 @@ class _KitPartGesturesEditorState extends State<KitPartGesturesEditor> {
 }
 
 /// Shared editor for modular customizable right-click context menu items
-/// (`'bar'` or `'dock'`) backed by [kitContextMenuActions] & [kitActions].
+/// (`'bar'`, `'dock'`, or `'dock_app'`) backed by [kitContextMenuActions] &
+/// [kitActions].
 class KitContextMenuActionsEditor extends StatefulWidget {
   const KitContextMenuActionsEditor({
     required this.surface,
     this.title,
     this.note,
+    this.customCommandHint,
     super.key,
   });
 
   final String surface;
   final String? title;
   final String? note;
+  final String? customCommandHint;
 
   @override
   State<KitContextMenuActionsEditor> createState() =>
@@ -554,6 +557,7 @@ class KitContextMenuActionsEditor extends StatefulWidget {
 class _KitContextMenuActionsEditorState
     extends State<KitContextMenuActionsEditor> {
   bool _expanded = false;
+  String _draftCommand = '';
 
   void _onChanged() {
     if (mounted) setState(() {});
@@ -571,6 +575,37 @@ class _KitContextMenuActionsEditorState
     super.dispose();
   }
 
+  void _addCustomCommand() {
+    final trimmed = _draftCommand.trim();
+    if (trimmed.isEmpty) return;
+    kitContextMenuActions.addAction(
+      widget.surface,
+      KitActionBinding(actionId: 'custom.command', arg: trimmed),
+    );
+    setState(() => _draftCommand = '');
+  }
+
+  String _bindingLabel(KitActionBinding binding, {required bool zh}) {
+    if (binding.actionId == 'custom.command' &&
+        binding.arg != null &&
+        binding.arg!.trim().isNotEmpty) {
+      final parsed = parseKitContextMenuCommand(binding.arg!);
+      return parsed.label;
+    }
+    return kitActions.byId(binding.actionId)?.label(chinese: zh) ??
+        binding.actionId;
+  }
+
+  String? _bindingSubtitle(KitActionBinding binding) {
+    if (binding.actionId == 'custom.command' &&
+        binding.arg != null &&
+        binding.arg!.trim().isNotEmpty) {
+      final parsed = parseKitContextMenuCommand(binding.arg!);
+      if (parsed.command != parsed.label) return parsed.command;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final zh = kitIsChinese(context);
@@ -580,6 +615,14 @@ class _KitContextMenuActionsEditorState
       for (final s in kitActions.specs)
         if (!s.requiresArg && s.id != 'system.edit_mode') s,
     ];
+    final cmdPlaceholder = widget.customCommandHint ??
+        (widget.surface == 'dock_app'
+            ? (zh
+                  ? '名称::命令，例如 复制ID::wl-copy "{appId}"'
+                  : 'Label::command, e.g. Copy ID::wl-copy "{appId}"')
+            : (zh
+                  ? '名称::命令，例如 打开终端::foot'
+                  : 'Label::command, e.g. Terminal::foot'));
     return KitSettingsSection(
       title: widget.title ??
           (zh ? '右键菜单快捷动作' : 'Context Menu Quick Actions'),
@@ -602,8 +645,8 @@ class _KitContextMenuActionsEditorState
         if (_expanded) ...<Widget>[
           for (var i = 0; i < items.length; i++)
             KitSettingsRow(
-              label: kitActions.byId(items[i].actionId)?.label(chinese: zh) ??
-                  items[i].actionId,
+              label: _bindingLabel(items[i], zh: zh),
+              note: _bindingSubtitle(items[i]),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
@@ -650,6 +693,32 @@ class _KitContextMenuActionsEditorState
                   },
                 ),
             ],
+          ),
+          _OptionTextRow(
+            label: zh ? '追加自定义 Shell 命令' : 'Add Custom Shell Command',
+            note: widget.surface == 'dock_app'
+                ? (zh
+                      ? '支持占位符 {appId}、{appName}、{launchId}，格式「显示名::命令」。'
+                      : 'Supports {appId}, {appName}, {launchId} placeholders. Format: "Label::command".')
+                : (zh
+                      ? '格式「显示名::命令」，输入后点击右侧添加。'
+                      : 'Format: "Label::command", then tap Add.'),
+            value: _draftCommand,
+            placeholder: cmdPlaceholder,
+            maxLength: 240,
+            onChanged: (next) => setState(() => _draftCommand = next),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: KitSettingsButton(
+                label: zh ? '添加自定义命令' : 'Add Command',
+                icon: Icons.add_rounded,
+                primary: _draftCommand.trim().isNotEmpty,
+                onTap: _addCustomCommand,
+              ),
+            ),
           ),
         ],
       ],

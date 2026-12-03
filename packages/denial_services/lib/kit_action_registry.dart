@@ -38,6 +38,28 @@ class KitActionSpec {
   String label({required bool chinese}) => chinese ? labelZh : labelEn;
 }
 
+/// Parses an optional `Label::shell command` custom menu argument and expands
+/// `{appId}`, `{appName}`, and `{launchId}` placeholders when provided.
+({String label, String command}) parseKitContextMenuCommand(
+  String raw, {
+  String appId = '',
+  String appName = '',
+  String launchId = '',
+}) {
+  final trimmed = raw.trim();
+  final sep = trimmed.indexOf('::');
+  final hasLabel = sep > 0 && sep + 2 < trimmed.length;
+  final label = hasLabel ? trimmed.substring(0, sep).trim() : trimmed;
+  var cmd = hasLabel ? trimmed.substring(sep + 2).trim() : trimmed;
+  if (appId.isNotEmpty || appName.isNotEmpty || launchId.isNotEmpty) {
+    cmd = cmd
+        .replaceAll('{appId}', appId)
+        .replaceAll('{appName}', appName)
+        .replaceAll('{launchId}', launchId);
+  }
+  return (label: label, command: cmd);
+}
+
 /// Serializable binding of a [KitActionSpec] id and optional argument, suitable
 /// for per-widget mouse/wheel gestures, shortcuts, and event hooks.
 class KitActionBinding {

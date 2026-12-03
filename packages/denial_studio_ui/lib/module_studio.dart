@@ -8,6 +8,7 @@ import 'package:flutter/material.dart'
         MaterialType,
         TextField;
 import 'package:flutter/services.dart';
+import 'package:denial_module_engine/preset_dock_menu_packs.dart';
 import 'package:denial_module_engine/preset_panel_packs.dart';
 import 'package:flutter/widgets.dart';
 import 'shell_automation_page.dart';
@@ -808,8 +809,8 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
               ? '克隆并改造预设面板与弹层'
               : 'CUSTOMIZE PRESET PANELS & POPOVERS',
           note: zh
-              ? '先选目标预设（默认当前预设），即可一键克隆其控制中心、通知中心或 Wi-Fi/蓝牙/声音/显示/电池/电源弹层并可视化编辑。'
-              : 'Pick a preset (defaults to active) to clone and edit its Control Centre, Notification Centre, or any of the 6 detail popovers.',
+              ? '先选目标预设（默认当前预设），即可一键克隆其控制中心、通知中心、Dock 应用右键菜单或 6 个系统弹层并可视化编辑。'
+              : 'Pick a preset (defaults to active) to clone and edit its Control Centre, Notification Centre, Dock App Menu, or any of the 6 detail popovers.',
           children: <Widget>[
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
@@ -860,6 +861,21 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
                           PresetPanelPacks.cloneNotificationCenterToUser(
                             _cloneArchetype,
                           );
+                      _openEditor(cloned);
+                    },
+                  ),
+                  KitSettingsButton(
+                    label: zh
+                        ? '${_cloneArchetype.label} Dock 应用菜单${PresetDockMenuPacks.hasUserOverride(_cloneArchetype) ? ' · 已自定' : ''}'
+                        : '${_cloneArchetype.label} Dock App Menu${PresetDockMenuPacks.hasUserOverride(_cloneArchetype) ? ' · Custom' : ''}',
+                    icon: kitModIconForName('square.stack.3d.up'),
+                    primary: PresetDockMenuPacks.hasUserOverride(
+                      _cloneArchetype,
+                    ),
+                    onTap: () {
+                      final cloned = PresetDockMenuPacks.cloneToUser(
+                        _cloneArchetype,
+                      );
                       _openEditor(cloned);
                     },
                   ),
