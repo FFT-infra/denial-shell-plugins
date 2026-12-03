@@ -879,6 +879,21 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
                       _openEditor(cloned);
                     },
                   ),
+                  KitSettingsButton(
+                    label: zh
+                        ? '${_cloneArchetype.label} Dock 分隔线菜单${PresetDockSystemMenuPacks.hasUserOverride(_cloneArchetype) ? ' · 已自定' : ''}'
+                        : '${_cloneArchetype.label} Dock Menu${PresetDockSystemMenuPacks.hasUserOverride(_cloneArchetype) ? ' · Custom' : ''}',
+                    icon: kitModIconForName('dock.rectangle'),
+                    primary: PresetDockSystemMenuPacks.hasUserOverride(
+                      _cloneArchetype,
+                    ),
+                    onTap: () {
+                      final cloned = PresetDockSystemMenuPacks.cloneToUser(
+                        _cloneArchetype,
+                      );
+                      _openEditor(cloned);
+                    },
+                  ),
                 ],
               ),
             ),

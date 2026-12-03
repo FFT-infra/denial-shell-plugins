@@ -19,6 +19,8 @@ class GlassCard extends StatelessWidget {
     this.fade,
     this.grouped = false,
     this.tier = KitTier.popover,
+    this.surfaceMode,
+    this.convexityOverride,
     super.key,
   });
 
@@ -46,6 +48,12 @@ class GlassCard extends StatelessWidget {
 
   /// Which of the look's materials the card is made of.
   final KitTier tier;
+
+  /// Optional per-card surface mode override.
+  final KitSurfaceMode? surfaceMode;
+
+  /// Optional per-card 3D convex pillow bevel override (`0.0` flat, `1.0+` convex).
+  final double? convexityOverride;
   final Widget child;
 
   static Color fillOf(ShellThemeData theme, {double minOpacity = 0}) {
@@ -73,6 +81,8 @@ class GlassCard extends StatelessWidget {
       grouped: grouped,
       fade: fade,
       tier: tier,
+      surfaceMode: surfaceMode,
+      convexityOverride: convexityOverride,
       child: child,
     );
   }

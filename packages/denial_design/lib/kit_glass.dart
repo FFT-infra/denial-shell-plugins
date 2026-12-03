@@ -89,6 +89,7 @@ class KitGlass extends StatelessWidget {
     this.overrideLiquidAlpha = false,
     this.tier = KitTier.popover,
     this.surfaceMode,
+    this.convexityOverride,
     this.clipPath,
     super.key,
   });
@@ -160,6 +161,11 @@ class KitGlass extends StatelessWidget {
   /// Optional per-surface override; null reads the active [KitStyle.surfaceMode].
   final KitSurfaceMode? surfaceMode;
 
+  /// Optional per-card override for 3D convex crystal pillow bevel intensity
+  /// (`0.0` = flat glass, `1.0` = standard macOS convex, `1.2+` = pronounced).
+  /// Null follows the active [KitLiquidGlassTuning.convexity].
+  final double? convexityOverride;
+
   /// Optional custom unified silhouette clipper (e.g. a rounded callout menu
   /// panel fused with its pointer tail). When provided, the backdrop filter and
   /// glass fill clip seamlessly to [clipPath] with no interior seam, leaving
@@ -176,6 +182,8 @@ class KitGlass extends StatelessWidget {
     required double sigma,
     required double cornerRadius,
     KitTier tier = KitTier.popover,
+    bool controlCenter = false,
+    bool systemDark = false,
     bool useSystemGlass = false,
     double strength = 1.0,
     double? colorStrength,
@@ -201,7 +209,9 @@ class KitGlass extends StatelessWidget {
     if (useSystemGlass) {
       final tintColor = accentTint
           ? theme.kitAccent
-          : (dark ? const Color(0xff1e1e24) : const Color(0xffffffff));
+          : ((controlCenter ? systemDark : dark)
+                ? const Color(0xff1e1e24)
+                : const Color(0xffffffff));
       return ImageFilterConfig.glass(
         sigmaX: sigma,
         sigmaY: sigma,
@@ -254,10 +264,18 @@ class KitGlass extends StatelessWidget {
     }
 
     final frost = kitEffectiveGlassFrost(tier);
-    final tuning = kitResolveEffectiveMacLiquidGlass(tier, dark: dark);
+    final tuning = kitResolveEffectiveMacLiquidGlass(
+      tier,
+      dark: dark,
+      controlCenter: controlCenter,
+      systemDark: systemDark,
+    );
+    // Control Centre forces a dark ink theme even in light mode; its glass
+    // tint must still follow the real system appearance.
+    final tintDark = controlCenter ? systemDark : dark;
     final tintColor = accentTint
         ? theme.kitAccent
-        : (dark ? const Color(0xff1c1c1e) : const Color(0xffffffff));
+        : (tintDark ? const Color(0xff1c1c1e) : const Color(0xffffffff));
     return ImageFilterConfig.glass(
       sigmaX: sigma,
       sigmaY: sigma,
@@ -289,7 +307,13 @@ class KitGlass extends StatelessWidget {
         ShellGlassConfiguration.minimumTintStrength,
         ShellGlassConfiguration.maximumTintStrength,
       ),
-      brightness: (0.030 * (1.0 - frost) * cs + 0.032 * p).clamp(
+      brightness: ((controlCenter
+                  ? (dark
+                        ? -0.02 - 0.04 * frost
+                        : -0.035 - 0.07 * frost)
+                  : 0.032 * (1.0 - frost)) *
+              cs +
+          0.032 * p).clamp(
         ShellGlassConfiguration.minimumBrightness,
         ShellGlassConfiguration.maximumBrightness,
       ),
@@ -333,6 +357,8 @@ class KitGlass extends StatelessWidget {
   static double liquidGlassOpacity(
     ShellThemeData theme, {
     required KitTier tier,
+    bool controlCenter = false,
+    bool systemDark = false,
     bool useSystemGlass = false,
     double minOpacity = 0,
   }) {
@@ -346,7 +372,12 @@ class KitGlass extends StatelessWidget {
       };
       return math.max(minOpacity, target);
     }
-    final tuning = kitResolveEffectiveMacLiquidGlass(tier, dark: dark);
+    final tuning = kitResolveEffectiveMacLiquidGlass(
+      tier,
+      dark: dark,
+      controlCenter: controlCenter,
+      systemDark: systemDark,
+    );
     return math.max(minOpacity, tuning.fillOpacity);
   }
 
@@ -357,12 +388,16 @@ class KitGlass extends StatelessWidget {
     Color base,
     ShellThemeData theme, {
     required KitTier tier,
+    bool controlCenter = false,
+    bool systemDark = false,
     bool useSystemGlass = false,
     double minOpacity = 0,
   }) {
     final target = liquidGlassOpacity(
       theme,
       tier: tier,
+      controlCenter: controlCenter,
+      systemDark: systemDark,
       useSystemGlass: useSystemGlass,
       minOpacity: minOpacity,
     );
@@ -396,6 +431,8 @@ class KitGlass extends StatelessWidget {
     required double radius,
     required KitTier tier,
     KitSurfaceMode? surfaceMode,
+    bool controlCenter = false,
+    bool systemDark = false,
     double blurScale = 1,
     double? effectScale,
     double? colorScale,
@@ -418,6 +455,8 @@ class KitGlass extends StatelessWidget {
         : kitResolveEffectiveMacLiquidGlass(
             tier,
             dark: theme.brightness == Brightness.dark,
+            controlCenter: controlCenter,
+            systemDark: systemDark,
           );
     final plan = KitBlurMath.plan(
       material,
@@ -455,6 +494,8 @@ class KitGlass extends StatelessWidget {
         sigma: sigma,
         cornerRadius: radius,
         tier: tier,
+        controlCenter: controlCenter,
+        systemDark: systemDark,
         useSystemGlass: useSystemGlass,
         strength: resolvedStrength,
         colorStrength: resolvedColorStrength,
@@ -552,6 +593,8 @@ class KitGlass extends StatelessWidget {
     // Keep foreground controls out of the backdrop filter's intermediate layer
     // (matching Denial SDK's ShellBackdropBlur.separateChild guidance).
     final separate = this.separate ?? true;
+    final systemDark =
+        MediaQuery.maybeOf(context)?.platformBrightness == Brightness.dark;
     final fading = alpha < 0.999;
     final bool opticalWave =
         fadeFocusBlur > 0 && focusBlurEnabled && !KitMotion.reduced(context);
@@ -594,35 +637,36 @@ class KitGlass extends StatelessWidget {
       contentAlpha = 0.0;
       focusSigma = 0.0;
     } else if (condensing) {
-      // 2-stage macOS 26 Tahoe optical condensation matched to 120fps telemetry:
-      // 1) 0..32% (~0..90ms): colorless water-droplet lens establishes first —
-      //    blur reaches ~86% and clear refraction/bevel reaches ~38% while
-      //    smoked fill, saturation lift, tint, and foreground ink stay near 0.
-      // 2) 28..96% (~80..270ms): smoked glass density, bevel convergence, and
-      //    razor-sharp foreground icons/text lock cleanly into focus.
+      // Matched to 120fps macOS Control Centre open telemetry:
+      // optical blur leads smoothly while fill & icons bloom together so
+      // early frames never flash empty wireframe outlines.
       final t = ((alpha - 0.008) / 0.991).clamp(0.0, 1.0);
-      final blurLead = Curves.easeOutCubic.transform(phase(t, 0.0, 0.16));
-      blurAlpha = 0.88 * blurLead + 0.12 * phase(t, 0.16, 1.0);
-      final body = Curves.easeInOutCubic.transform(phase(t, 0.22, 0.92));
-      final lensLead = Curves.easeOutCubic.transform(phase(t, 0.0, 0.16));
-      effectAlpha = 0.45 * lensLead + 0.55 * body;
+      final blurLead = Curves.easeOutCubic.transform(phase(t, 0.0, 0.18));
+      blurAlpha = 0.86 * blurLead + 0.14 * phase(t, 0.18, 1.0);
+      final body = Curves.easeOutCubic.transform(phase(t, 0.08, 0.84));
+      final lensLead = Curves.easeOutCubic.transform(phase(t, 0.0, 0.18));
+      effectAlpha = 0.46 * lensLead + 0.54 * body;
       colorAlpha = body;
       fillAlpha = body;
-      rimAlpha = Curves.easeOutCubic.transform(phase(t, 0.16, 0.86));
+      rimAlpha = Curves.easeOutCubic.transform(phase(t, 0.14, 0.86));
       outerShadowAlpha = body * body;
-      contentAlpha = Curves.easeInOutCubic.transform(phase(t, 0.26, 0.94));
+      contentAlpha = Curves.easeOutCubic.transform(phase(t, 0.10, 0.86));
       focusSigma = opticalWave && contentAlpha > 0.002
           ? fadeFocusBlur * math.pow(1.0 - t, 1.15).toDouble()
           : 0.0;
     } else if (closing) {
+      // macOS close: fast ease-out (most of the shell clears in the first
+      // ~30ms) with a short soft tail; glass, rim and ink dissolve together so
+      // no empty frame or grey shell lingers after the icons.
       final t = ((alpha - 0.008) / 0.991).clamp(0.0, 1.0);
-      blurAlpha = t;
-      effectAlpha = t * t;
-      colorAlpha = t * t;
-      rimAlpha = t * t;
-      fillAlpha = t;
-      outerShadowAlpha = t * t;
-      contentAlpha = t;
+      final drop = Curves.easeInOutCubic.transform(t);
+      blurAlpha = drop;
+      effectAlpha = drop;
+      colorAlpha = drop;
+      rimAlpha = drop;
+      fillAlpha = drop;
+      outerShadowAlpha = drop * drop;
+      contentAlpha = drop;
       focusSigma = 0.0;
     } else if (!opticalWave) {
       final t = ((alpha - 0.008) / 0.991).clamp(0.0, 1.0);
@@ -661,6 +705,8 @@ class KitGlass extends StatelessWidget {
       radius: radius,
       tier: tier,
       surfaceMode: surfaceMode,
+      controlCenter: convexityOverride != null,
+      systemDark: systemDark,
       blurScale: fading ? blurScale * blurAlpha : blurScale,
       effectScale: fading ? blurScale * effectAlpha : null,
       colorScale: fading ? blurScale * colorAlpha : null,
@@ -685,6 +731,8 @@ class KitGlass extends StatelessWidget {
         tone,
         theme,
         tier: tier,
+        controlCenter: convexityOverride != null,
+        systemDark: systemDark,
         useSystemGlass: style.usesSystemGlass,
         minOpacity: minOpacity,
       );
@@ -734,10 +782,20 @@ class KitGlass extends StatelessWidget {
         reach: l.reach,
       );
     }
+    // Control Centre floats on Denial's native Stagecraft glass, whose shader
+    // already paints the refractive rim. Drawing KitGlass' own outer/inner
+    // strokes on top produces the visible double wireframe macOS never shows,
+    // so CC keeps only the native rim plus the convex bevel layer.
+    final nativeRimOnly = suppressRims && convexityOverride != null;
     final macRim = suppressRims && !style.usesSystemGlass
-        ? kitResolveEffectiveMacLiquidGlass(tier, dark: darkSurface)
+        ? kitResolveEffectiveMacLiquidGlass(
+            tier,
+            dark: darkSurface,
+            controlCenter: convexityOverride != null,
+            systemDark: systemDark,
+          )
         : null;
-    final outer = scaleLine(
+    final outer = nativeRimOnly ? null : scaleLine(
       highContrast
           ? _lineOf(
               KitLine(
@@ -882,6 +940,19 @@ class KitGlass extends StatelessWidget {
         child: fadedChild,
       );
     }
+    final double rawConvexity = suppressRims
+        ? (convexityOverride?.clamp(0.0, 1.6).toDouble() ??
+            macRim?.convexity ??
+            0.0)
+        : 0.0;
+    final double effectiveConvexity = rawConvexity > 0.001
+        ? ((rawConvexity + 0.20 * p) * (fading ? rimAlpha : 1.0))
+            .clamp(0.0, 1.8)
+            .toDouble()
+        : 0.0;
+    final double effectiveBevelWidth = effectiveConvexity > 0.001
+        ? ((macRim?.bevelDepthPx ?? 0.0) > 0.1 ? macRim!.bevelDepthPx : 10.0)
+        : 0.0;
     final customClip = clipPath;
     final Widget surface = customClip != null
         ? ColoredBox(
@@ -898,6 +969,8 @@ class KitGlass extends StatelessWidget {
             edges: inner?.edges ?? KitEdges.all,
             tail: inner?.tail ?? 0,
             reach: inner?.reach ?? 0,
+            convexity: effectiveConvexity,
+            bevelWidth: effectiveBevelWidth,
             fallback: (canvas, size) => _paintSurfaceFallback(
               canvas,
               size,
@@ -905,6 +978,8 @@ class KitGlass extends StatelessWidget {
               continuous: useContinuous,
               fill: resolvedTone,
               line: inner,
+              convexity: effectiveConvexity,
+              bevelWidth: effectiveBevelWidth,
             ),
             child: fadedChild ?? const SizedBox.expand(),
           );
@@ -1043,9 +1118,11 @@ void _paintSurfaceFallback(
   required bool continuous,
   required Color fill,
   required _Line? line,
+  double convexity = 0.0,
+  double bevelWidth = 0.0,
 }) {
   final rect = Offset.zero & size;
-  if (!continuous && line == null) {
+  if (!continuous && line == null && convexity <= 0.001) {
     canvas.drawRRect(
       RRect.fromRectAndRadius(rect, Radius.circular(radius)),
       Paint()..color = fill,
@@ -1054,6 +1131,33 @@ void _paintSurfaceFallback(
   }
   final shape = _shape(rect, radius, continuous);
   canvas.drawPath(shape, Paint()..color = fill);
+  if (convexity > 0.001 && bevelWidth > 0.5) {
+    final bw = bevelWidth.clamp(1.0, math.min(rect.width, rect.height) * 0.36);
+    canvas
+      ..save()
+      ..clipPath(shape);
+    canvas.drawPath(
+      _shape(
+        rect.deflate(bw * 0.25),
+        math.max(0.0, radius - bw * 0.25),
+        continuous,
+      ),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = bw * 0.55
+        ..shader = ui.Gradient.linear(
+          rect.topCenter,
+          rect.bottomCenter,
+          <Color>[
+            const Color(0xffffffff).withValues(alpha: (0.14 * convexity).clamp(0.0, 0.26)),
+            const Color(0x00000000),
+            const Color(0xff0a0c12).withValues(alpha: (0.20 * convexity).clamp(0.0, 0.34)),
+          ],
+          const <double>[0.0, 0.45, 1.0],
+        ),
+    );
+    canvas.restore();
+  }
   if (line == null) return;
   if (line.tail > 0 && line.reach > 0 && line.edges == KitEdges.topBottom) {
     // The glow behind a rim: from each long side inward.

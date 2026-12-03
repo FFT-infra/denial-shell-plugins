@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:denial_design/kit_panel_style.dart';
 import 'package:denial_dock_ui/src/dock_settings.dart';
+import 'package:denial_services/kit_action_registry.dart';
 
 void main() {
   // Defaults: empty dock, always shown, minimize, launcher leading, trash on.
@@ -612,6 +614,39 @@ Future<void> _storeRoundTrip(DockSettings settings) async {
               }).floatingMarginOverride ==
               8.0,
       'legacy edgeDistance key imports cleanly into floatingMarginOverride',
+    );
+    _expect(
+      DockSettings.defaults.effectiveDividerGestures().onRightClick.actionId ==
+              'dock.open_menu' &&
+          !DockSettings.defaults
+              .effectivePlateGestures(KitShellArchetype.macos)
+              .hasAny &&
+          DockSettings.defaults
+                  .effectivePlateGestures(KitShellArchetype.windows)
+                  .onRightClick
+                  .actionId ==
+              'dock.open_menu',
+      'mac defaults: divider right-click opens dock.open_menu, plate defaults none',
+    );
+    const customDivider = KitPartGestures(
+      onDoubleClick: KitActionBinding(actionId: 'dock.toggle_magnify'),
+      onRightClick: KitActionBinding(actionId: 'dock.open_menu'),
+    );
+    const customPlate = KitPartGestures(
+      onMiddleClick: KitActionBinding(actionId: 'dock.toggle_autohide'),
+    );
+    final gestureSettings = DockSettings.defaults.copyWith(
+      dividerGestures: () => customDivider,
+      plateGestures: () => customPlate,
+    );
+    final decodedGestures = DockSettings.fromJson(<String, Object?>{
+      'dividerGestures': gestureSettings.dividerGestures!.toJson(),
+      'plateGestures': gestureSettings.plateGestures!.toJson(),
+    });
+    _expect(
+      decodedGestures.dividerGestures == customDivider &&
+          decodedGestures.plateGestures == customPlate,
+      'dividerGestures and plateGestures round-trip through JSON',
     );
     stdout.writeln('All dock settings tests passed.');
   } finally {

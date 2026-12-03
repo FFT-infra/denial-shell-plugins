@@ -107,6 +107,7 @@ class KitActionBinding {
 class KitPartGestures {
   const KitPartGestures({
     this.onTap = KitActionBinding.none,
+    this.onDoubleClick = KitActionBinding.none,
     this.onMiddleClick = KitActionBinding.none,
     this.onRightClick = KitActionBinding.none,
     this.onScrollUp = KitActionBinding.none,
@@ -116,6 +117,7 @@ class KitPartGestures {
   static const KitPartGestures empty = KitPartGestures();
 
   final KitActionBinding onTap;
+  final KitActionBinding onDoubleClick;
   final KitActionBinding onMiddleClick;
   final KitActionBinding onRightClick;
   final KitActionBinding onScrollUp;
@@ -123,6 +125,7 @@ class KitPartGestures {
 
   bool get hasAny =>
       !onTap.isNone ||
+      !onDoubleClick.isNone ||
       !onMiddleClick.isNone ||
       !onRightClick.isNone ||
       !onScrollUp.isNone ||
@@ -130,12 +133,14 @@ class KitPartGestures {
 
   KitPartGestures copyWith({
     KitActionBinding? onTap,
+    KitActionBinding? onDoubleClick,
     KitActionBinding? onMiddleClick,
     KitActionBinding? onRightClick,
     KitActionBinding? onScrollUp,
     KitActionBinding? onScrollDown,
   }) => KitPartGestures(
     onTap: onTap ?? this.onTap,
+    onDoubleClick: onDoubleClick ?? this.onDoubleClick,
     onMiddleClick: onMiddleClick ?? this.onMiddleClick,
     onRightClick: onRightClick ?? this.onRightClick,
     onScrollUp: onScrollUp ?? this.onScrollUp,
@@ -144,6 +149,7 @@ class KitPartGestures {
 
   Map<String, Object?> toJson() => <String, Object?>{
     if (!onTap.isNone) 'onTap': onTap.toJson(),
+    if (!onDoubleClick.isNone) 'onDoubleClick': onDoubleClick.toJson(),
     if (!onMiddleClick.isNone) 'onMiddleClick': onMiddleClick.toJson(),
     if (!onRightClick.isNone) 'onRightClick': onRightClick.toJson(),
     if (!onScrollUp.isNone) 'onScrollUp': onScrollUp.toJson(),
@@ -154,6 +160,7 @@ class KitPartGestures {
     if (raw is! Map) return empty;
     return KitPartGestures(
       onTap: KitActionBinding.fromJson(raw['onTap']),
+      onDoubleClick: KitActionBinding.fromJson(raw['onDoubleClick']),
       onMiddleClick: KitActionBinding.fromJson(raw['onMiddleClick']),
       onRightClick: KitActionBinding.fromJson(raw['onRightClick']),
       onScrollUp: KitActionBinding.fromJson(raw['onScrollUp']),
@@ -165,14 +172,21 @@ class KitPartGestures {
   bool operator ==(Object other) =>
       other is KitPartGestures &&
       other.onTap == onTap &&
+      other.onDoubleClick == onDoubleClick &&
       other.onMiddleClick == onMiddleClick &&
       other.onRightClick == onRightClick &&
       other.onScrollUp == onScrollUp &&
       other.onScrollDown == onScrollDown;
 
   @override
-  int get hashCode =>
-      Object.hash(onTap, onMiddleClick, onRightClick, onScrollUp, onScrollDown);
+  int get hashCode => Object.hash(
+    onTap,
+    onDoubleClick,
+    onMiddleClick,
+    onRightClick,
+    onScrollUp,
+    onScrollDown,
+  );
 }
 
 /// Handler signature for direct or custom action execution.
@@ -508,6 +522,22 @@ class KitActionRegistry {
         labelZh: '切换程序坞自动隐藏',
         requestName: KitRequests.toggleDockAutoHide,
         iconName: 'dock.arrow.down.rectangle',
+      ),
+      KitActionSpec(
+        id: 'dock.open_menu',
+        category: KitActionCategory.dock,
+        labelEn: 'Open Dock Menu',
+        labelZh: '打开程序坞菜单',
+        requestName: KitRequests.openDockMenu,
+        iconName: 'list.bullet',
+      ),
+      KitActionSpec(
+        id: 'dock.toggle_magnify',
+        category: KitActionCategory.dock,
+        labelEn: 'Toggle Dock Magnification',
+        labelZh: '切换程序坞放大',
+        requestName: KitRequests.toggleDockMagnify,
+        iconName: 'plus.magnifyingglass',
       ),
       KitActionSpec(
         id: 'shell.preset',

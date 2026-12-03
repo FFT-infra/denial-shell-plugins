@@ -969,9 +969,10 @@ class _KitSliderState extends State<KitSlider>
   );
   late final KitSpring _ringProgress = KitSpring(0, _ringEnterTuning);
   late final KitSpring _stepPulse = KitSpring(0, _pulseTuning);
+  late final KitSpring _overdrag = KitSpring(0, _macGlassHold);
   late final KitSprings _springs = KitSprings(
     this,
-    <KitSpring>[_shown, _held, _knobReveal, _ringProgress, _stepPulse],
+    <KitSpring>[_shown, _held, _knobReveal, _ringProgress, _stepPulse, _overdrag],
   );
   final ValueNotifier<int> _poke = ValueNotifier<int>(0);
 
@@ -1070,6 +1071,22 @@ class _KitSliderState extends State<KitSlider>
       _held.target = 1;
       _kick();
     }
+    final halfKnob = _knob / 2;
+    final double excess;
+    if (dx < halfKnob) {
+      excess = dx - halfKnob;
+    } else if (_width > halfKnob && dx > _width - halfKnob) {
+      excess = dx - (_width - halfKnob);
+    } else {
+      excess = 0.0;
+    }
+    final double elastic = excess == 0.0
+        ? 0.0
+        : (excess.sign * 5.0 * (1.0 - 1.0 / (1.0 + excess.abs() / 42.0)));
+    _overdrag
+      ..value = elastic
+      ..target = elastic
+      ..velocity = 0;
     _pending = next;
     _put(next);
     _syncKnobReveal();
@@ -1082,6 +1099,7 @@ class _KitSliderState extends State<KitSlider>
     _pending = null;
     _expectEcho(value);
     _held.target = 0;
+    _overdrag.target = 0;
     _syncKnobReveal();
     _kick();
     widget.onChangeEnd?.call(value);
@@ -1194,6 +1212,7 @@ class _KitSliderState extends State<KitSlider>
         knobReveal: _knobReveal,
         ringProgress: _ringProgress,
         stepPulse: _stepPulse,
+        overdrag: _overdrag,
         ringEntering: _ringEntering,
         knobHeight: widget.height,
         accent: style.accent(theme),
@@ -1324,6 +1343,7 @@ class _KitSliderPainter extends CustomPainter {
     required this.knobReveal,
     required this.ringProgress,
     required this.stepPulse,
+    required this.overdrag,
     required this.ringEntering,
     required this.knobHeight,
     required this.accent,
@@ -1343,6 +1363,7 @@ class _KitSliderPainter extends CustomPainter {
   final KitSpring knobReveal;
   final KitSpring ringProgress;
   final KitSpring stepPulse;
+  final KitSpring overdrag;
   final bool ringEntering;
   final double knobHeight;
   final Color accent;
@@ -1567,9 +1588,18 @@ class _KitSliderPainter extends CustomPainter {
     final denialCapsule = archetype == KitShellArchetype.denial;
     final macCapsule = capsuleTrack && !denialCapsule;
     final macSettings = !capsuleTrack && !denialCapsule;
-    final track = (macCapsule || macSettings)
+    final baseTrack = macCapsule
+        ? (h * 0.20)
+        : macSettings
         ? (h * 0.28)
         : (capsuleTrack ? (h * 0.44) : (h / 3));
+    // Fluid vertical micro-expansion while actively dragging (continuity-craft).
+    final track = macCapsule
+        ? baseTrack * (1.0 + 0.34 * glass)
+        : baseTrack;
+    final double stretch = macCapsule ? overdrag.value : 0.0;
+    final double leftEdge = stretch < 0 ? stretch : 0.0;
+    final double rightEdge = size.width + (stretch > 0 ? stretch : 0.0);
     final knobRestW = macCapsule
         ? h * 1.24
         : macSettings
@@ -1580,7 +1610,8 @@ class _KitSliderPainter extends CustomPainter {
         : macSettings
         ? h * 0.94
         : (capsuleTrack ? h * 0.88 : h);
-    final centre = sliderCentreFor(shown.value, size.width, knobRestW);
+    final centre =
+        sliderCentreFor(shown.value, size.width, knobRestW) + stretch * 0.65;
     final fill = macCapsule
         ? _white
         : capsuleTrack
@@ -1590,7 +1621,7 @@ class _KitSliderPainter extends CustomPainter {
         : Color.lerp(accent, _black, 0.24 * glass)!;
     final groove = ink.withValues(
       alpha: macCapsule
-          ? (dark ? 0.24 : 0.16)
+          ? (dark ? 0.26 : 0.18)
           : macSettings
           ? (dark ? 0.26 : 0.18)
           : (capsuleTrack ? (dark ? 0.20 : 0.15) : 0.16),
@@ -1601,24 +1632,30 @@ class _KitSliderPainter extends CustomPainter {
         ? knobReveal.value.clamp(0.0, 1.0).toDouble()
         : 1.0;
     final trackRect = RRect.fromLTRBR(
-      0,
+      leftEdge,
       cy - track / 2,
-      size.width,
+      rightEdge,
       cy + track / 2,
       radius,
     );
     canvas.drawRRect(trackRect, Paint()..color = groove);
-    // When the capsule knob is hidden at rest (macOS Tahoe HUD / Control
-    // Centre), span the fill cleanly from true 0% (zero leftover stub) to
-    // true 100% (flush to the right edge), morphing smoothly to knob `centre`
-    // as the capsule knob reveals on hover.
-    final double rawEnd = shown.value.clamp(0.0, 1.0) * size.width;
+    // When the capsule knob is hidden at rest (macOS HUD / Control Centre),
+    // span the fill cleanly from true 0% (zero leftover stub) to true 100%
+    // (flush to the right edge), morphing smoothly to knob `centre` on hover.
+    final double rawEnd =
+        shown.value.clamp(0.0, 1.0) * size.width + (stretch > 0 ? stretch : 0.0);
     final double fillEnd = macCapsule
         ? (rawEnd + (centre - rawEnd) * reveal)
         : centre;
-    if (fillEnd > 0.5) {
+    if (fillEnd - leftEdge > 0.5) {
       canvas.drawRRect(
-        RRect.fromLTRBR(0, cy - track / 2, fillEnd, cy + track / 2, radius),
+        RRect.fromLTRBR(
+          leftEdge,
+          cy - track / 2,
+          fillEnd,
+          cy + track / 2,
+          radius,
+        ),
         Paint()..color = fill,
       );
     }

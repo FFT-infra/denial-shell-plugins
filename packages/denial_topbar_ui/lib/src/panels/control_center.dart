@@ -81,7 +81,7 @@ abstract final class _C {
   static const double inset = 14;
   static const double gap = 12;
   static const double row = 64;
-  static const double sliderRadius = 22;
+  static const double sliderRadius = 24;
 }
 
 /// Control Centre: connectivity capsules beside Now Playing, the round
@@ -141,10 +141,10 @@ class _FadeValue extends Animation<double>
   }
 }
 
-/// High-legibility white ink palette for macOS 26 Tahoe floating Control Centre
-/// glass: lifts secondary/tertiary labels (`84%` / `66%` white) so subtitles
-/// (`FT`, `Off`, `Personal Hotspot`) remain crisp even over `#FFFFFF` windows.
-final ShellColorScheme _tahoeDarkColors = ShellColorScheme(
+/// High-legibility white ink palette for macOS floating Control Centre glass:
+/// lifts secondary/tertiary labels (`84%` / `66%` white) so subtitles (`FT`,
+/// `Off`, `Personal Hotspot`) remain crisp even over `#FFFFFF` windows.
+final ShellColorScheme _ccDarkColors = ShellColorScheme(
   brightness: Brightness.dark,
   background: ShellColorScheme.dark.background,
   surfaceContainerLow: ShellColorScheme.dark.surfaceContainerLow,
@@ -182,11 +182,10 @@ final ShellColorScheme _tahoeDarkColors = ShellColorScheme(
   performanceBad: ShellColorScheme.dark.performanceBad,
 );
 
-/// Whether floating Control Centre modules should render in macOS 26 Tahoe's
-/// translucent smoked glass with pure `#FFFFFF` white ink regardless of system
-/// light/dark brightness (while still allowing users to switch to `Clear glass`
-/// for system-adaptive ink or `Smoked` for higher-contrast charcoal).
-bool _ccUsesTahoeDarkInk(
+/// Whether floating Control Centre modules should render in macOS translucent
+/// smoked glass with pure `#FFFFFF` white ink regardless of system light/dark
+/// brightness.
+bool _ccUsesDarkInk(
   BuildContext context, [
   BarCcGlassContrast? contrastOverride,
 ]) {
@@ -195,10 +194,9 @@ bool _ccUsesTahoeDarkInk(
   return style.archetype == KitShellArchetype.macos;
 }
 
-/// Neutral cool-silver Liquid Glass material tailored for floating Control
-/// Centre cards & detail popovers in macOS 26 Tahoe look, driven continuously
-/// by [kitGlassFrost] (`0.0` Clear <-> `1.0` Tinted) with Stagecraft Vulkan
-/// handling the 3D specular bevel cleanly (no double hard wireframe).
+/// Neutral cool-crystal 3D convex Liquid Glass material tailored for floating
+/// Control Centre cards & detail popovers in macOS look, driven continuously
+/// by [kitGlassFrost] (`0.0` Clear <-> `1.0` Tinted) and [kitGlassConvexity].
 KitMaterial _ccFloatingMaterial(
   BuildContext context, [
   BarCcGlassContrast? contrastOverride,
@@ -213,12 +211,28 @@ KitMaterial _ccFloatingMaterial(
     return base;
   }
   final dark = context.shellTheme.brightness == Brightness.dark;
+  final systemDark =
+      MediaQuery.maybeOf(context)?.platformBrightness == Brightness.dark;
   final tuning = kitResolveEffectiveMacLiquidGlass(
     KitTier.popover,
     dark: dark,
+    controlCenter: true,
+    systemDark: systemDark,
   );
+  // Calibrated to macOS 27 Control Center fitted glass (`black=0.107,
+  // white=0.685, fill=0`): deep cool cyan tone compression preserves vivid
+  // wallpaper color (`sat ~ 0.51`) across Clear/Balanced/Tinted while stepping
+  // blur smoothly from frosted Clear to plush Tinted without turning grey.
+  final frost = kitEffectiveGlassFrost(KitTier.popover);
+  final lightRgb =
+      Color.lerp(
+        const Color(0xff2c4254),
+        const Color(0xff647d90),
+        frost,
+      )!.toARGB32() &
+      0xffffff;
   return KitMaterial(
-    fill: KitTone(dark ? 0x26282C : 0x5A5E66, tuning.fillOpacity),
+    fill: KitTone(systemDark ? 0x22262C : lightRgb, tuning.fillOpacity),
     saturation: tuning.saturation,
     radius: base.radius,
     continuous: base.continuous,
@@ -380,8 +394,10 @@ class _WaveRowFade extends Animation<double>
     if (layer.status == AnimationStatus.reverse) {
       final revT = 1.0 - lv;
       final cEnd = (closeDelay + 0.93).clamp(0.0, 1.0);
-      final closeAlpha =
-          1.0 - Curves.easeOutCubic.transform(kitPhase(revT, closeDelay, cEnd));
+      // Fade in step with the panel's reverse timeline. An ease-out here made
+      // the ink drop to ~12% by the halfway point, so a 190ms close read as a
+      // ~40ms cut; linear keeps every frame of the exit visible.
+      final closeAlpha = 1.0 - kitPhase(revT, closeDelay, cEnd);
       final closing = (closeAlpha * morph).clamp(0.0, 1.0).toDouble();
       if (_hasSettled) {
         return math.min(fallback?.value ?? 1.0, closing);
@@ -822,11 +838,11 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         !isTaskbarDenial && archetype.usesFloatingControlCenter(style.panelStyle);
     final settings =
         ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
-    final tahoeDarkInk =
-        floating && _ccUsesTahoeDarkInk(context, settings.ccGlassContrast);
-    final effectiveTheme = tahoeDarkInk
+    final darkGlassInk =
+        floating && _ccUsesDarkInk(context, settings.ccGlassContrast);
+    final effectiveTheme = darkGlassInk
         ? outerTheme.copyWith(
-            colors: _tahoeDarkColors,
+            colors: _ccDarkColors,
             glass: outerTheme.glass.copyWith(
               appearance: ShellGlassAppearance.dark,
             ),
@@ -839,7 +855,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
           color: identical(effectiveTheme, outerTheme)
               ? null
               : effectiveTheme.colors.textPrimary,
-          shadows: tahoeDarkInk
+          shadows: darkGlassInk
               ? const <Shadow>[
                   Shadow(
                     color: Color(0x3a000000),
@@ -1052,6 +1068,10 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
                               ),
                               tier: KitTier.popover,
                               radius: shellRadius,
+                              convexityOverride:
+                                  style.archetype == KitShellArchetype.macos
+                                  ? kitEffectiveControlCenterConvexity()
+                                  : null,
                               blurScale: KitMorph.floatingDetailShellBlurScale(
                                 _grow.value,
                               ),
@@ -2038,6 +2058,12 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
                   condenseOpen: scope.waveOpen && !scope.morphing,
                   fadeFocusBlur: 0.0,
                   focusBlurEnabled: _shown.isEmpty,
+                  convexityOverride:
+                      floating &&
+                              KitStyle.of(context).archetype ==
+                                  KitShellArchetype.macos
+                          ? kitEffectiveControlCenterConvexity()
+                          : null,
                   materialOverride: floating
                       ? _ccFloatingMaterial(context)
                       : null,

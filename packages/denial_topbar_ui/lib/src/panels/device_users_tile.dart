@@ -24,6 +24,7 @@ class DeviceUsersTile extends StatefulWidget {
     this.condenseOpen = false,
     this.fadeFocusBlur = 0,
     this.focusBlurEnabled = true,
+    this.convexityOverride,
     this.materialOverride,
     super.key,
   });
@@ -34,6 +35,7 @@ class DeviceUsersTile extends StatefulWidget {
   final bool condenseOpen;
   final double fadeFocusBlur;
   final bool focusBlurEnabled;
+  final double? convexityOverride;
   final KitMaterial? materialOverride;
 
   @override
@@ -162,6 +164,7 @@ class _DeviceUsersTileState extends State<DeviceUsersTile> {
                 kitMaterialOf(context, KitTier.popover),
             tier: KitTier.popover,
             radius: radius,
+            convexityOverride: widget.convexityOverride,
             grouped: false,
             fade: widget.fade,
             condenseOpen: widget.condenseOpen,

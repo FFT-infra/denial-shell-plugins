@@ -1,4 +1,5 @@
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_services/kit_action_registry.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'dock_look.dart';
@@ -380,6 +381,12 @@ class DockSettingsController extends AsyncNotifier<DockSettings> {
 
   Future<void> setEmptyScrollAction(DockEmptyScrollAction action) =>
       _update((current) => current.copyWith(emptyScrollAction: action));
+
+  Future<void> setDividerGestures(KitPartGestures? gestures) =>
+      _update((current) => current.copyWith(dividerGestures: () => gestures));
+
+  Future<void> setPlateGestures(KitPartGestures? gestures) =>
+      _update((current) => current.copyWith(plateGestures: () => gestures));
 
   Future<void> setFolderShowHiddenFiles({required bool show}) =>
       _update((current) => current.copyWith(folderShowHiddenFiles: show));

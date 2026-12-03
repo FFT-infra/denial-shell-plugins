@@ -500,3 +500,140 @@ abstract final class PresetDockMenuPacks {
     }
   }
 }
+
+/// Complete declarative specification for a preset's Dock divider/surface
+/// system menu (`panel.dock_menu.<arch>`).
+class PresetDockSystemMenuPack {
+  const PresetDockSystemMenuPack({required this.spec, required this.width});
+
+  final KitModSpec spec;
+  final double width;
+}
+
+/// Pure-Dart catalog & override resolver for declarative Dock divider / surface
+/// context menus across every [KitShellArchetype] preset.
+abstract final class PresetDockSystemMenuPacks {
+  static String moduleId(KitShellArchetype arch) =>
+      'panel.dock_menu.${arch.name}';
+
+  static const String globalModuleId = 'panel.dock_menu';
+
+  static PresetDockSystemMenuPack resolve(KitShellArchetype arch) {
+    final base = builtin(arch);
+    final perArch = kitModules.byId(moduleId(arch));
+    if (perArch != null) {
+      return PresetDockSystemMenuPack(spec: perArch, width: base.width);
+    }
+    final global = kitModules.byId(globalModuleId);
+    if (global != null) {
+      return PresetDockSystemMenuPack(spec: global, width: base.width);
+    }
+    return base;
+  }
+
+  static bool hasUserOverride(KitShellArchetype arch) =>
+      kitModules.byId(moduleId(arch)) != null ||
+      kitModules.byId(globalModuleId) != null;
+
+  static KitModSpec cloneToUser(KitShellArchetype arch) {
+    final id = moduleId(arch);
+    final existing = kitModules.byId(id);
+    if (existing != null) return existing;
+    final copy = builtin(arch).spec;
+    kitModules.upsert(copy);
+    return copy;
+  }
+
+  static void resetUserOverride(KitShellArchetype arch) {
+    kitModules.remove(moduleId(arch));
+  }
+
+  static PresetDockSystemMenuPack builtin(KitShellArchetype arch) {
+    final id = moduleId(arch);
+    final showIcons = arch != KitShellArchetype.macos;
+    final macRowsOnly = arch == KitShellArchetype.macos;
+    final width = switch (arch) {
+      KitShellArchetype.windows => 240.0,
+      KitShellArchetype.denial => 232.0,
+      KitShellArchetype.macos => 210.0,
+      _ => 224.0,
+    };
+    return PresetDockSystemMenuPack(
+      width: width,
+      spec: KitModSpec(
+        id: id,
+        name: '${arch.label} Dock Divider Menu',
+        description:
+            'Declarative Dock divider and surface context menu for ${arch.label}.',
+        icon: 'dock.rectangle',
+        hosts: const <KitModHost>{KitModHost.dock},
+        root: KitModNode(
+          id: 'dock_menu_root',
+          kind: KitModNodeKind.column,
+          align: 'stretch',
+          gap: 0,
+          children: <KitModNode>[
+            KitModNode(
+              id: 'dock_menu_launcher_system',
+              kind: KitModNodeKind.atom,
+              atomId: 'dock.menu.launcher_system',
+              atomOptions: <String, Object?>{
+                'showIcons': showIcons,
+                'alwaysShow': false,
+              },
+            ),
+            KitModNode(
+              id: 'dock_menu_autohide',
+              kind: KitModNodeKind.atom,
+              atomId: 'dock.menu.autohide',
+              atomOptions: <String, Object?>{'showIcons': showIcons},
+            ),
+            KitModNode(
+              id: 'dock_menu_magnification',
+              kind: KitModNodeKind.atom,
+              atomId: 'dock.menu.magnification',
+              atomOptions: <String, Object?>{'showIcons': showIcons},
+            ),
+            KitModNode(
+              id: 'dock_menu_position',
+              kind: KitModNodeKind.atom,
+              atomId: 'dock.menu.position',
+              atomOptions: <String, Object?>{
+                'showIcons': showIcons,
+                'inline': false,
+              },
+            ),
+            KitModNode(
+              id: 'dock_menu_arrange',
+              kind: KitModNodeKind.atom,
+              atomId: 'dock.menu.arrange',
+              atomOptions: <String, Object?>{'showIcons': showIcons},
+            ),
+            if (!macRowsOnly)
+              KitModNode(
+                id: 'dock_menu_add_items',
+                kind: KitModNodeKind.atom,
+                atomId: 'dock.menu.add_items',
+                atomOptions: <String, Object?>{'showIcons': showIcons},
+              ),
+            KitModNode(
+              id: 'dock_menu_custom_actions',
+              kind: KitModNodeKind.atom,
+              atomId: 'dock.menu.custom_actions',
+              atomOptions: <String, Object?>{'showIcons': showIcons},
+            ),
+            KitModNode(
+              id: 'dock_menu_settings',
+              kind: KitModNodeKind.atom,
+              atomId: 'dock.menu.settings',
+              atomOptions: <String, Object?>{
+                'showIcons': showIcons,
+                'showEditLayout': true,
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

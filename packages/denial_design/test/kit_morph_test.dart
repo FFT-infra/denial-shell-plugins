@@ -8,10 +8,10 @@ void _expect(bool ok, String what) {
 bool _near(double a, double b, [double eps = 1e-9]) => (a - b).abs() < eps;
 
 void main() {
-  // Floating morph phase boundaries:
-  // - home dissolves 0.10 -> 0.85
+  // Anti-ghosting floating morph phase boundaries:
+  // - home exits swiftly 0.04 -> 0.38
   // - detailShell blooms 0.02 -> 0.14 (clears once frame returns onto tile)
-  // - detail foreground enters 0.08 -> 0.45
+  // - detail foreground enters 0.32 -> 0.82 (minimal crossover, zero ghosting)
   _expect(
     kitFloatingHomeOpacity(0.0) == 1.0 &&
         kitFloatingDetailShellOpacity(0.0) == 0.0 &&
@@ -28,27 +28,28 @@ void main() {
   );
 
   _expect(
-    kitFloatingHomeOpacity(0.20) > 0.8 &&
+    kitFloatingHomeOpacity(0.20) > 0.45 &&
+        kitFloatingHomeOpacity(0.20) < 0.60 &&
         kitFloatingDetailShellOpacity(0.20) == 1.0 &&
-        kitFloatingDetailOpacity(0.20) > 0.25 &&
+        kitFloatingDetailOpacity(0.20) == 0.0 &&
         kitFloatingDetailShellBlurScale(0.20) > 0.60,
-    'at 0.20, shell is full and detail content blooms inside moving glass frame',
+    'at 0.20, shell is full and home is clearing before detail fades in (zero ghosting)',
   );
 
   _expect(
-    kitFloatingHomeOpacity(0.50) > 0.4 &&
-        kitFloatingHomeOpacity(0.50) < 0.55 &&
-        kitFloatingDetailShellOpacity(0.50) == 1.0 &&
-        kitFloatingDetailOpacity(0.50) == 1.0 &&
-        kitFloatingDetailShellBlurScale(0.50) == 1.0,
-    'at 0.50, home dissolves smoothly underneath full detail card',
+    kitFloatingHomeOpacity(0.40) == 0.0 &&
+        kitFloatingDetailShellOpacity(0.40) == 1.0 &&
+        kitFloatingDetailOpacity(0.40) > 0.10 &&
+        kitFloatingDetailOpacity(0.40) < 0.25 &&
+        kitFloatingDetailShellBlurScale(0.40) == 1.0,
+    'at 0.40, home has cleared and detail begins crisp entry',
   );
 
   _expect(
     kitFloatingHomeOpacity(0.85) == 0.0 &&
         kitFloatingDetailShellOpacity(0.85) == 1.0 &&
         kitFloatingDetailOpacity(0.85) == 1.0,
-    'at 0.85, home grid has finished fading away behind detail card',
+    'at 0.85, detail foreground is fully locked in',
   );
 
   // Overshoot (e.g. 1.02) and settled (1.0) keep all opacities clamped in 0..1.

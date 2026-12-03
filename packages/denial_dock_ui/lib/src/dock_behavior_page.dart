@@ -481,6 +481,28 @@ extension _DockBehaviorPage on _DockSettingsPanelState {
         ],
       ),
       const KitContextMenuActionsEditor(surface: 'dock'),
+      KitPartGesturesEditor(
+        partLabel: _t('Dock Divider (dock.divider)', '分隔线 (dock.divider)'),
+        gestures: settings.effectiveDividerGestures(),
+        onChanged: (next) => _controller.setDividerGestures(
+          next == DockSettings.defaultDividerGestures ? null : next,
+        ),
+      ),
+      KitPartGesturesEditor(
+        partLabel: _t('Dock Background (dock.plate)', '空白区域 (dock.plate)'),
+        gestures: settings.effectivePlateGestures(
+          KitStyle.of(context).archetype,
+        ),
+        onChanged: (next) {
+          final arch = KitStyle.of(context).archetype;
+          final isDefault =
+              next ==
+              (arch == KitShellArchetype.macos
+                  ? KitPartGestures.empty
+                  : DockSettings.defaultDividerGestures);
+          _controller.setPlateGestures(isDefault ? null : next);
+        },
+      ),
       KitSettingsSection(
         title: _t('Window Previews & Menus', '窗口预览与菜单'),
         children: <Widget>[

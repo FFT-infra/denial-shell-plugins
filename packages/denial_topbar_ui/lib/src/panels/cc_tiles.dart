@@ -19,6 +19,9 @@ class _FloatingEditPill extends StatelessWidget {
       material: _ccFloatingMaterial(context),
       tier: KitTier.popover,
       radius: style.pill(24),
+      convexityOverride: style.archetype == KitShellArchetype.macos
+          ? kitEffectiveControlCenterConvexity()
+          : null,
       grouped: false,
       fade: scope.fade,
       condenseOpen: scope.waveOpen && !scope.morphing,
@@ -510,6 +513,10 @@ class _TileState extends State<_Tile> {
                   material: _ccFloatingMaterial(context),
                   tier: KitTier.popover,
                   radius: widget.radius,
+                  convexityOverride:
+                      KitStyle.of(context).archetype == KitShellArchetype.macos
+                      ? kitEffectiveControlCenterConvexity()
+                      : null,
                   grouped: false,
                   fade: scope.fade,
                   condenseOpen: scope.waveOpen && !scope.morphing,

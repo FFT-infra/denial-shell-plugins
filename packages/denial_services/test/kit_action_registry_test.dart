@@ -140,20 +140,28 @@ Future<void> main() async {
     'parseCommand rejects blank commands',
   );
 
-  // 5. Built-in edit mode action & per-widget KitPartGestures round-trip.
+  // 5. Built-in edit mode, Dock surface actions & per-widget KitPartGestures round-trip.
   _expect(
     registry.byId('system.edit_mode')?.requestName ==
         KitRequests.editDesktopMode,
     'system.edit_mode maps to KitRequests.editDesktopMode',
   );
+  _expect(
+    registry.byId('dock.open_menu')?.requestName == KitRequests.openDockMenu &&
+        registry.byId('dock.toggle_magnify')?.requestName ==
+            KitRequests.toggleDockMagnify,
+    'dock.open_menu and dock.toggle_magnify map to KitRequests constants',
+  );
   const gestures = KitPartGestures(
+    onDoubleClick: KitActionBinding(actionId: 'dock.toggle_magnify'),
     onMiddleClick: KitActionBinding(actionId: 'system.caffeine'),
+    onRightClick: KitActionBinding(actionId: 'dock.open_menu'),
     onScrollUp: KitActionBinding(actionId: 'workspace.prev'),
     onScrollDown: KitActionBinding(actionId: 'workspace.next'),
   );
   _expect(gestures.hasAny && !KitPartGestures.empty.hasAny, 'hasAny checks bindings');
   _expect(
     KitPartGestures.fromJson(gestures.toJson()) == gestures,
-    'KitPartGestures round-trips via JSON',
+    'KitPartGestures round-trips via JSON including onDoubleClick',
   );
 }

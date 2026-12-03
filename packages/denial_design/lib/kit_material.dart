@@ -85,13 +85,14 @@ enum KitTier { dock, popover, menu, card }
 /// Optional per-surface Liquid Glass optical overrides for a single [KitTier].
 ///
 /// Any null field inherits the corresponding global setting (`kitGlassFrost`,
-/// `kitGlassRefraction`, `kitGlassRim`, or `kitGlassBlur`).
+/// `kitGlassRefraction`, `kitGlassRim`, `kitGlassBlur`, or `kitGlassConvexity`).
 class KitGlassSurfaceOverride {
   const KitGlassSurfaceOverride({
     this.frost,
     this.refraction,
     this.rim,
     this.blur,
+    this.convexity,
   });
 
   static const KitGlassSurfaceOverride empty = KitGlassSurfaceOverride();
@@ -112,8 +113,16 @@ class KitGlassSurfaceOverride {
   /// `kitGlassBlur`.
   final double? blur;
 
+  /// Per-surface 3D convex pillow bevel multiplier (0.0..1.5), or null to
+  /// follow global `kitGlassConvexity`.
+  final double? convexity;
+
   bool get isEmpty =>
-      frost == null && refraction == null && rim == null && blur == null;
+      frost == null &&
+      refraction == null &&
+      rim == null &&
+      blur == null &&
+      convexity == null;
 
   bool get hasOverrides => !isEmpty;
 
@@ -128,6 +137,7 @@ class KitGlassSurfaceOverride {
     refraction: _clampOrNull(refraction, 0.0, 1.5),
     rim: _clampOrNull(rim, 0.0, 1.5),
     blur: _clampOrNull(blur, 0.5, 1.5),
+    convexity: _clampOrNull(convexity, 0.0, 1.5),
   );
 
   KitGlassSurfaceOverride copyWith({
@@ -135,11 +145,13 @@ class KitGlassSurfaceOverride {
     double? Function()? refraction,
     double? Function()? rim,
     double? Function()? blur,
+    double? Function()? convexity,
   }) => KitGlassSurfaceOverride(
     frost: frost != null ? frost() : this.frost,
     refraction: refraction != null ? refraction() : this.refraction,
     rim: rim != null ? rim() : this.rim,
     blur: blur != null ? blur() : this.blur,
+    convexity: convexity != null ? convexity() : this.convexity,
   ).normalized();
 
   Map<String, double> toJson() => <String, double>{
@@ -147,6 +159,7 @@ class KitGlassSurfaceOverride {
     'refraction': ?refraction,
     'rim': ?rim,
     'blur': ?blur,
+    'convexity': ?convexity,
   };
 
   static KitGlassSurfaceOverride fromJson(Object? raw) {
@@ -156,6 +169,7 @@ class KitGlassSurfaceOverride {
       refraction: _readNum(raw['refraction'], 0.0, 1.5),
       rim: _readNum(raw['rim'], 0.0, 1.5),
       blur: _readNum(raw['blur'], 0.5, 1.5),
+      convexity: _readNum(raw['convexity'], 0.0, 1.5),
     );
   }
 
@@ -168,7 +182,8 @@ class KitGlassSurfaceOverride {
       _nearOrNull(frost, other.frost) &&
       _nearOrNull(refraction, other.refraction) &&
       _nearOrNull(rim, other.rim) &&
-      _nearOrNull(blur, other.blur);
+      _nearOrNull(blur, other.blur) &&
+      _nearOrNull(convexity, other.convexity);
 
   @override
   int get hashCode => Object.hash(
@@ -176,11 +191,12 @@ class KitGlassSurfaceOverride {
     refraction?.toStringAsFixed(4),
     rim?.toStringAsFixed(4),
     blur?.toStringAsFixed(4),
+    convexity?.toStringAsFixed(4),
   );
 }
 
-/// Continuous macOS 26 Tahoe Liquid Glass optical parameters resolved from a
-/// single `frost` axis (`0.0` Clear crystal -> `1.0` Tinted frost) and [KitTier].
+/// Continuous macOS Liquid Glass optical parameters resolved from a single
+/// `frost` axis (`0.0` Clear crystal -> `1.0` Tinted frost) and [KitTier].
 class KitLiquidGlassTuning {
   const KitLiquidGlassTuning({
     required this.blurSigma,
@@ -203,6 +219,8 @@ class KitLiquidGlassTuning {
     required this.innerRimReach,
     required this.outerRimAlpha,
     required this.outerRimWidth,
+    this.convexity = 0.0,
+    this.bevelDepthPx = 0.0,
   });
 
   final double blurSigma;
@@ -225,32 +243,55 @@ class KitLiquidGlassTuning {
   final double innerRimReach;
   final double outerRimAlpha;
   final double outerRimWidth;
+
+  /// Effective 3D convex crystal pillow bevel intensity (`0.0..1.6`).
+  final double convexity;
+
+  /// Logical-pixel width of the curved inner refractive bevel cushion.
+  final double bevelDepthPx;
 }
 
 double _lerpNum(double a, double b, double t) => a + (b - a) * t;
 
+/// Computes 3D convex crystal pillow bevel intensity for independent floating
+/// glass tiles (Control Centre modules and Module Studio `convex` cards).
+/// General sheet popovers (Wi-Fi/Sound), menus, and Dock stay flat/sleek by
+/// default unless customized explicitly.
+double kitResolveControlCenterConvexity({
+  required double frost,
+  double convexityScale = 1.0,
+}) =>
+    (_lerpNum(1.02, 0.46, frost.clamp(0.0, 1.0).toDouble()) *
+            convexityScale.clamp(0.0, 1.5).toDouble())
+        .clamp(0.0, 1.6)
+        .toDouble();
+
 /// Computes unified Liquid Glass optical parameters along a single continuous
-/// `Clear (0.0) <-> Tinted (1.0)` curve calibrated to macOS 26/27 Tahoe's
-/// distinct per-surface glass variants:
+/// `Clear (0.0) <-> Tinted (1.0)` curve calibrated to macOS's distinct
+/// per-surface glass variants:
 /// - [KitTier.dock]: clear flat-slab glass with low blur and calm edge refraction.
 /// - [KitTier.menu]: high-legibility regular frosted glass for Dock/bar/context
 ///   menus with minimal corner refraction (zero fish-eye distortion).
-/// - [KitTier.popover]: expressive sculptural Liquid Glass for Control Centre,
-///   HUDs, and menu-bar popovers.
+/// - [KitTier.popover]: expressive 3D convex sculptural Liquid Glass for Control
+///   Centre, HUDs, and menu-bar popovers.
 /// - [KitTier.card]: balanced medium-refraction glass for desktop widgets,
 ///   notification cards, and glass bar backdrops.
 KitLiquidGlassTuning kitResolveMacLiquidGlass({
   required double frost,
   required KitTier tier,
   bool dark = false,
+  bool controlCenter = false,
+  bool systemDark = false,
   double refractionScale = 1.0,
   double rimScale = 1.0,
   double blurScale = 1.0,
+  double convexityScale = 1.0,
 }) {
   final f = frost.clamp(0.0, 1.0).toDouble();
   final r = refractionScale.clamp(0.0, 1.5).toDouble();
   final rim = rimScale.clamp(0.0, 1.5).toDouble();
   final b = blurScale.clamp(0.3, 2.0).toDouble();
+  final c = convexityScale.clamp(0.0, 1.5).toDouble();
   final ({
     double sigmaMin,
     double sigmaMax,
@@ -286,6 +327,10 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
     double tintMax,
     double satMin,
     double satMax,
+    double convexMin,
+    double convexMax,
+    double bevelPxMin,
+    double bevelPxMax,
   }) spec = switch (tier) {
     KitTier.dock => (
       sigmaMin: 5.5,
@@ -322,6 +367,10 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
       tintMax: 0.025,
       satMin: 1.24,
       satMax: 1.10,
+      convexMin: 0.0,
+      convexMax: 0.0,
+      bevelPxMin: 0.0,
+      bevelPxMax: 0.0,
     ),
     KitTier.menu => (
       sigmaMin: 12.0,
@@ -358,43 +407,100 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
       tintMax: 0.09,
       satMin: 1.22,
       satMax: 1.08,
+      convexMin: 0.0,
+      convexMax: 0.0,
+      bevelPxMin: 0.0,
+      bevelPxMax: 0.0,
     ),
-    KitTier.popover => (
-      sigmaMin: 5.5,
-      sigmaMax: 28.0,
-      opMin: 0.06,
-      opMax: 0.28,
-      refrMin: 0.46,
-      refrMax: 0.12,
-      thickMin: 26.0,
-      thickMax: 14.0,
-      bevelMin: 1.22,
-      bevelMax: 0.76,
-      depthMin: 1.38,
-      depthMax: 0.84,
-      lightMin: 1.16,
-      lightMax: 0.54,
-      edgeMin: 1.10,
-      edgeMax: 0.48,
-      oppMin: 0.78,
-      oppMax: 0.34,
-      innerAlphaMin: 0.74,
-      innerAlphaMax: 0.32,
-      innerWidthMin: 1.18,
-      innerWidthMax: 0.66,
-      innerTailMin: 0.09,
-      innerTailMax: 0.02,
-      innerReachMin: 5.8,
-      innerReachMax: 2.0,
-      outerAlphaMin: 0.18,
-      outerAlphaMax: 0.06,
-      rimWidthMin: 1.16,
-      rimWidthMax: 0.70,
-      tintMin: 0.02,
-      tintMax: 0.14,
-      satMin: 1.22,
-      satMax: 1.08,
-    ),
+    KitTier.popover =>
+      controlCenter
+          // Independent floating Control Centre crystal modules calibrated to
+          // macOS 27 `fitted` glass: progressive blur (`17.5 -> 30.0`), vivid
+          // chroma (`sat 1.80 -> 1.98`), cool mid-tone compression (`0.11 -> 0.25`)
+          // that lifts dark curls while softening stripes, and crisp rims.
+          ? (
+              sigmaMin: 17.5,
+              sigmaMax: 30.0,
+              opMin: systemDark ? 0.11 : 0.11,
+              opMax: systemDark ? 0.26 : 0.25,
+              refrMin: 0.50,
+              refrMax: 0.28,
+              thickMin: 34.0,
+              thickMax: 22.0,
+              bevelMin: 1.40,
+              bevelMax: 1.00,
+              depthMin: 1.45,
+              depthMax: 1.00,
+              lightMin: 1.38,
+              lightMax: 1.24,
+              edgeMin: 1.16,
+              edgeMax: 1.04,
+              oppMin: 1.02,
+              oppMax: 0.90,
+              innerAlphaMin: 0.68,
+              innerAlphaMax: 0.62,
+              innerWidthMin: 0.90,
+              innerWidthMax: 0.84,
+              innerTailMin: 0.035,
+              innerTailMax: 0.028,
+              innerReachMin: 2.0,
+              innerReachMax: 1.7,
+              outerAlphaMin: 0.06,
+              outerAlphaMax: 0.05,
+              rimWidthMin: 1.12,
+              rimWidthMax: 1.02,
+              tintMin: 0.008,
+              tintMax: 0.035,
+              satMin: 1.80,
+              satMax: 1.98,
+              convexMin: 0.52,
+              convexMax: 0.42,
+              bevelPxMin: 6.0,
+              bevelPxMax: 4.8,
+            )
+          // General floating sheet popovers (Wi-Fi, Sound, Bluetooth, Battery):
+          // flat sleek frosted sheet with crisp 0/50/100% ramp (`0.24 -> 0.80`
+          // light, `0.20 -> 0.68` dark), calm edges, and zero convex bulge.
+          : (
+              sigmaMin: 7.0,
+              sigmaMax: 24.0,
+              opMin: dark ? 0.20 : 0.24,
+              opMax: dark ? 0.68 : 0.80,
+              refrMin: 0.34,
+              refrMax: 0.09,
+              thickMin: 20.0,
+              thickMax: 11.0,
+              bevelMin: 0.98,
+              bevelMax: 0.62,
+              depthMin: 1.10,
+              depthMax: 0.68,
+              lightMin: 0.96,
+              lightMax: 0.44,
+              edgeMin: 0.88,
+              edgeMax: 0.38,
+              oppMin: 0.64,
+              oppMax: 0.28,
+              innerAlphaMin: 0.58,
+              innerAlphaMax: 0.28,
+              innerWidthMin: 0.88,
+              innerWidthMax: 0.60,
+              innerTailMin: 0.035,
+              innerTailMax: 0.015,
+              innerReachMin: 3.4,
+              innerReachMax: 1.8,
+              outerAlphaMin: dark ? 0.12 : 0.06,
+              outerAlphaMax: dark ? 0.06 : 0.04,
+              rimWidthMin: 0.95,
+              rimWidthMax: 0.60,
+              tintMin: 0.015,
+              tintMax: 0.10,
+              satMin: 1.20,
+              satMax: 1.08,
+              convexMin: 0.0,
+              convexMax: 0.0,
+              bevelPxMin: 0.0,
+              bevelPxMax: 0.0,
+            ),
     KitTier.card => (
       sigmaMin: 10.0,
       sigmaMax: 26.0,
@@ -430,6 +536,10 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
       tintMax: 0.12,
       satMin: 1.20,
       satMax: 1.08,
+      convexMin: 0.0,
+      convexMax: 0.0,
+      bevelPxMin: 0.0,
+      bevelPxMax: 0.0,
     ),
   };
 
@@ -442,6 +552,18 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
   final baseOppLight = _lerpNum(spec.oppMin, spec.oppMax, f);
   final baseInnerAlpha = _lerpNum(spec.innerAlphaMin, spec.innerAlphaMax, f);
   final baseOuterAlpha = _lerpNum(spec.outerAlphaMin, spec.outerAlphaMax, f);
+  final baseConvex = _lerpNum(spec.convexMin, spec.convexMax, f);
+  final baseBevelPx = _lerpNum(spec.bevelPxMin, spec.bevelPxMax, f);
+  // Scale lens geometry gently around baseline 1.0; only surfaces that opt in
+  // (Control Centre floating cards, per-surface convexity overrides, or
+  // explicit `convex` cards) apply the 3D pillow cushion (`bevelDepthPx` falls
+  // back to the canonical popover pillow depth when an external override opts in).
+  final convexLensGain = baseConvex > 0.001 ? 0.72 + 0.28 * c : 1.0;
+  final double resolvedConvexity = (baseConvex * c).clamp(0.0, 1.6).toDouble();
+  final double resolvedBevelPx =
+      ((baseBevelPx > 0 ? baseBevelPx : _lerpNum(11.0, 5.8, f)) * convexLensGain)
+          .clamp(0.0, 22.0)
+          .toDouble();
 
   return KitLiquidGlassTuning(
     blurSigma: (_lerpNum(spec.sigmaMin, spec.sigmaMax, f) * b)
@@ -452,10 +574,15 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
     dispersion: 0.0,
     saturation: _lerpNum(spec.satMin, spec.satMax, f),
     tintStrength: _lerpNum(spec.tintMin, spec.tintMax, f),
-    thickness: _lerpNum(6.0, baseThickness, r).clamp(4.0, 64.0).toDouble(),
-    bevelWidthScale: _lerpNum(0.35, baseBevel, r).clamp(0.35, 2.5).toDouble(),
-    refractionDepthScale:
-        _lerpNum(0.25, baseDepth, r).clamp(0.25, 2.5).toDouble(),
+    thickness: (_lerpNum(6.0, baseThickness, r) * convexLensGain)
+        .clamp(4.0, 64.0)
+        .toDouble(),
+    bevelWidthScale: (_lerpNum(0.35, baseBevel, r) * convexLensGain)
+        .clamp(0.35, 2.5)
+        .toDouble(),
+    refractionDepthScale: (_lerpNum(0.25, baseDepth, r) * convexLensGain)
+        .clamp(0.25, 2.5)
+        .toDouble(),
     rimWidth: _lerpNum(spec.rimWidthMin, spec.rimWidthMax, f),
     rimFalloff: _lerpNum(1.10, 1.55, f),
     lightIntensity: (baseLight * rim).clamp(0.0, 2.0).toDouble(),
@@ -467,6 +594,8 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
     innerRimReach: _lerpNum(spec.innerReachMin, spec.innerReachMax, f),
     outerRimAlpha: (baseOuterAlpha * rim).clamp(0.0, 1.0).toDouble(),
     outerRimWidth: _lerpNum(0.60, 0.45, f),
+    convexity: resolvedConvexity,
+    bevelDepthPx: resolvedBevelPx,
   );
 }
 

@@ -463,6 +463,7 @@ class _KitPartGesturesEditorState extends State<KitPartGesturesEditor> {
       1 => g.onRightClick,
       2 => g.onScrollUp,
       3 => g.onScrollDown,
+      4 => g.onDoubleClick,
       _ => g.onTap,
     };
     void setFor(int idx, KitActionBinding next) {
@@ -471,6 +472,7 @@ class _KitPartGesturesEditorState extends State<KitPartGesturesEditor> {
         1 => g.copyWith(onRightClick: next),
         2 => g.copyWith(onScrollUp: next),
         3 => g.copyWith(onScrollDown: next),
+        4 => g.copyWith(onDoubleClick: next),
         _ => g.copyWith(onTap: next),
       });
     }
@@ -486,8 +488,8 @@ class _KitPartGesturesEditorState extends State<KitPartGesturesEditor> {
           icon: Icons.touch_app_outlined,
           label: zh ? '自定义点击与滚轮动作' : 'Custom click & scroll actions',
           note: zh
-              ? '为该顶栏模块绑定中键、右键、滚轮上下或左键触发的全局动作。'
-              : 'Bind middle-click, right-click, scroll up/down, or tap actions.',
+              ? '为该组件绑定右键、双击、中键、滚轮上下或左键触发的全局动作。'
+              : 'Bind right-click, double-click, middle-click, scroll, or tap actions.',
           trailingText: g.hasAny
               ? (zh ? '已配置' : 'Active')
               : (zh ? '默认' : 'Default'),
@@ -499,11 +501,12 @@ class _KitPartGesturesEditorState extends State<KitPartGesturesEditor> {
             expanded: true,
             value: _slot,
             options: <KitSegmentOption<int>>[
-              KitSegmentOption<int>(value: 0, label: zh ? '中键' : 'Middle'),
               KitSegmentOption<int>(value: 1, label: zh ? '右键' : 'Right'),
+              KitSegmentOption<int>(value: 4, label: zh ? '双击' : 'Double'),
+              KitSegmentOption<int>(value: 0, label: zh ? '中键' : 'Middle'),
               KitSegmentOption<int>(value: 2, label: zh ? '上滚' : 'Up'),
               KitSegmentOption<int>(value: 3, label: zh ? '下滚' : 'Down'),
-              KitSegmentOption<int>(value: 4, label: zh ? '左键' : 'Tap'),
+              KitSegmentOption<int>(value: 5, label: zh ? '左键' : 'Tap'),
             ],
             onChanged: (next) => setState(() => _slot = next),
           ),

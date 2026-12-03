@@ -359,6 +359,7 @@ class KitModNode {
     this.customColorRgb,
     this.bgRole = 'none',
     this.customBgRgb,
+    this.glassProfile = '',
     this.radius,
     this.padding = 0,
     this.gap = 6,
@@ -394,6 +395,11 @@ class KitModNode {
   final int? customColorRgb;
   final String bgRole;
   final int? customBgRgb;
+
+  /// Optional glass surface profile for [KitModNodeKind.card] nodes:
+  /// `''` / `'auto'` (follow look), `'flat'` (flat frosted glass),
+  /// `'convex'` (3D convex crystal pillow glass), or `'solid'` (opaque).
+  final String glassProfile;
   final double? radius;
   final double padding;
   final double gap;
@@ -432,6 +438,7 @@ class KitModNode {
     String? bgRole,
     int? customBgRgb,
     bool clearCustomBg = false,
+    String? glassProfile,
     double? radius,
     bool clearRadius = false,
     double? padding,
@@ -478,6 +485,7 @@ class KitModNode {
         : (customColorRgb ?? this.customColorRgb),
     bgRole: bgRole ?? this.bgRole,
     customBgRgb: clearCustomBg ? null : (customBgRgb ?? this.customBgRgb),
+    glassProfile: glassProfile ?? this.glassProfile,
     radius: clearRadius ? null : (radius ?? this.radius),
     padding: padding ?? this.padding,
     gap: gap ?? this.gap,
@@ -611,6 +619,7 @@ class KitModNode {
     if (customColorRgb != null) 'customColorRgb': customColorRgb,
     if (bgRole != 'none') 'bgRole': bgRole,
     if (customBgRgb != null) 'customBgRgb': customBgRgb,
+    if (glassProfile.isNotEmpty) 'glassProfile': glassProfile,
     if (radius != null) 'radius': radius,
     if (padding != 0) 'padding': padding,
     if (gap != 6) 'gap': gap,
@@ -674,6 +683,9 @@ class KitModNode {
       customColorRgb: rgbOpt(raw['customColorRgb']),
       bgRole: raw['bgRole'] is String ? raw['bgRole'] as String : 'none',
       customBgRgb: rgbOpt(raw['customBgRgb']),
+      glassProfile: raw['glassProfile'] is String
+          ? raw['glassProfile'] as String
+          : '',
       radius: numOpt(raw['radius']),
       padding: numOpt(raw['padding']) ?? 0,
       gap: numOpt(raw['gap']) ?? 6,

@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:denial_design/kit_panel_style.dart';
 import 'package:denial_design/kit_store.dart';
+import 'package:denial_services/kit_action_registry.dart';
 
 import 'dock_look.dart';
 import 'dock_metrics.dart';
@@ -976,6 +978,8 @@ class DockSettings {
     this.folderGridColumns = defaultFolderGridColumns,
     this.emptyDoubleClickAction = DockEmptyClickAction.none,
     this.emptyScrollAction = DockEmptyScrollAction.none,
+    this.dividerGestures,
+    this.plateGestures,
   }) : monitorMode =
            monitorMode ??
            (allMonitors == false
@@ -1402,6 +1406,30 @@ class DockSettings {
   /// Action triggered when scrolling over empty Dock capsule background.
   final DockEmptyScrollAction emptyScrollAction;
 
+  /// Optional per-part gesture bindings on the Dock resize divider (`dock.divider`).
+  /// Null uses [defaultDividerGestures] (right-click opens the Dock menu).
+  final KitPartGestures? dividerGestures;
+
+  /// Optional per-part gesture bindings on empty Dock capsule surface (`dock.plate`).
+  /// Null follows preset archetype defaults (`none` on macOS, Dock menu on taskbar styles).
+  final KitPartGestures? plateGestures;
+
+  /// Default divider gesture: secondary click opens the declarative Dock menu.
+  static const KitPartGestures defaultDividerGestures = KitPartGestures(
+    onRightClick: KitActionBinding(actionId: 'dock.open_menu'),
+  );
+
+  /// Effective gestures for the Dock divider, falling back to [defaultDividerGestures].
+  KitPartGestures effectiveDividerGestures() =>
+      dividerGestures ?? defaultDividerGestures;
+
+  /// Effective gestures for the empty Dock plate background tailored by [arch].
+  KitPartGestures effectivePlateGestures(KitShellArchetype arch) =>
+      plateGestures ??
+      (arch == KitShellArchetype.macos
+          ? KitPartGestures.empty
+          : defaultDividerGestures);
+
   static bool? _leads(DockSide side) => switch (side) {
     DockSide.left => true,
     DockSide.right => false,
@@ -1631,6 +1659,8 @@ class DockSettings {
     int? folderGridColumns,
     DockEmptyClickAction? emptyDoubleClickAction,
     DockEmptyScrollAction? emptyScrollAction,
+    KitPartGestures? Function()? dividerGestures,
+    KitPartGestures? Function()? plateGestures,
   }) => DockSettings(
     pinned: pinned ?? this.pinned,
     visibility: visibility ?? this.visibility,
@@ -1784,6 +1814,12 @@ class DockSettings {
     emptyDoubleClickAction:
         emptyDoubleClickAction ?? this.emptyDoubleClickAction,
     emptyScrollAction: emptyScrollAction ?? this.emptyScrollAction,
+    dividerGestures: dividerGestures != null
+        ? dividerGestures()
+        : this.dividerGestures,
+    plateGestures: plateGestures != null
+        ? plateGestures()
+        : this.plateGestures,
   );
 
   /// Stored zones after one of the side settings changed: the part the
@@ -2437,6 +2473,12 @@ class DockSettings {
       emptyScrollAction: DockEmptyScrollAction.parse(
         json['emptyScrollAction'],
       ),
+      dividerGestures: json['dividerGestures'] is Map
+          ? KitPartGestures.fromJson(json['dividerGestures'])
+          : null,
+      plateGestures: json['plateGestures'] is Map
+          ? KitPartGestures.fromJson(json['plateGestures'])
+          : null,
     );
   }
 }
@@ -2617,6 +2659,16 @@ class DockPreferencesStore {
     json['folderGridColumns'] = settings.folderGridColumns;
     json['emptyDoubleClickAction'] = settings.emptyDoubleClickAction.key;
     json['emptyScrollAction'] = settings.emptyScrollAction.key;
+    if (settings.dividerGestures case final dg?) {
+      json['dividerGestures'] = dg.toJson();
+    } else {
+      json.remove('dividerGestures');
+    }
+    if (settings.plateGestures case final pg?) {
+      json['plateGestures'] = pg.toJson();
+    } else {
+      json.remove('plateGestures');
+    }
     await _io.writeAsync(json);
   }
 }

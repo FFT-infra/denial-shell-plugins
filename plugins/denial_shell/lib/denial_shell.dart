@@ -26,6 +26,7 @@ void _ensureShellStudioReady() {
   if (!_studioBootstrapped) {
     _studioBootstrapped = true;
     registerDockAppMenuAtoms();
+    registerDockMenuAtoms();
     registerShellStudioPages();
     registerDockSettingsPages();
   }
@@ -236,10 +237,10 @@ final class OpenShellSettings extends _ShellBarAction {
   const OpenShellSettings()
     : super(
         KitRequests.settings,
-        'Shell Settings',
-        '外壳设置',
-        'Opens unified Shell Studio for Top Bar, Dock, Presets, and Modules',
-        '打开统一的外壳工作室（顶栏、程序坞、预设与自定义模块）',
+        'Desktop Settings',
+        '桌面设置',
+        'Opens unified Desktop Settings for Top Bar, Dock, Presets, and Modules',
+        '打开统一的桌面设置（顶栏、程序坞、预设与自定义模块）',
       );
 }
 

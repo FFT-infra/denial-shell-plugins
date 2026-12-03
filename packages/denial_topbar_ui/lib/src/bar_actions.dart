@@ -495,8 +495,14 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     );
   }
 
-  GlobalKey _trayAnchorFor(GlobalKey key) =>
-      kitSceneRect(key) != null ? key : _trayKey;
+  GlobalKey _trayAnchorFor(GlobalKey key, {GlobalKey? morphFallback}) {
+    if (kitSceneRect(key) != null) return key;
+    if (morphFallback != null && kitSceneRect(morphFallback) != null) {
+      return morphFallback;
+    }
+    if (kitSceneRect(_trayKey) != null) return _trayKey;
+    return _controlCenterKey;
+  }
 
   void _openWifi([GlobalKey? anchor]) {
     final pack = PresetPopoverPacks.resolve(
@@ -550,7 +556,8 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     );
     _openPanel(
       'volume',
-      anchor ?? _trayAnchorFor(_volumeKey),
+      anchor ??
+          _trayAnchorFor(_volumeKey, morphFallback: _controlCenterKey),
       (_, close) => DeclarativeDetailPopover(
         kind: KitPopoverKind.audio,
         onSettings: () => _openSettingsApp(close, KitSystemSettingsPages.sound),
@@ -807,7 +814,7 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       },
       onWifi: () => _openWifi(_wifiKey),
       onBluetooth: () => _openBluetooth(_bluetoothKey),
-      onVolume: () => _openVolume(_volumeKey),
+      onVolume: () => _openVolume(),
       onBattery: () => _openBattery(_batteryKey),
       onSearch: () => KitRequests.triggerSearch(
         fallback: _services.toggleLauncher,
@@ -839,32 +846,32 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             true,
             null,
             null,
-            const Duration(milliseconds: 270),
-            const Duration(milliseconds: 200),
+            const Duration(milliseconds: 160),
+            const Duration(milliseconds: 120),
             5.0,
           ),
           BarCcOpenMotion.softBloom => (
             false,
             const Size.square(0.975),
             false,
-            const Duration(milliseconds: 240),
-            const Duration(milliseconds: 190),
+            const Duration(milliseconds: 175),
+            const Duration(milliseconds: 125),
             3.0,
           ),
           BarCcOpenMotion.cascade => (
             true,
             null,
             null,
-            const Duration(milliseconds: 240),
-            const Duration(milliseconds: 180),
+            const Duration(milliseconds: 165),
+            const Duration(milliseconds: 115),
             0.0,
           ),
           BarCcOpenMotion.spring => (
             false,
             const Size.square(0.92),
             true,
-            const Duration(milliseconds: 200),
-            const Duration(milliseconds: 160),
+            const Duration(milliseconds: 165),
+            const Duration(milliseconds: 125),
             6.0,
           ),
           BarCcOpenMotion.instant => (

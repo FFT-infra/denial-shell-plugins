@@ -28,6 +28,10 @@ uniform float uEdgeMode;
 uniform float uTail;
 // Inward glow reach in physical pixels.
 uniform float uReach;
+// 3D raised convex crystal pillow bevel intensity (0.0 = flat, 1.0 = macOS pillow).
+uniform float uConvexity;
+// Physical-pixel width of the inner refractive bevel band.
+uniform float uBevelWidth;
 
 out vec4 fragColor;
 
@@ -103,6 +107,41 @@ void main() {
 
   vec4 base = vec4(uFill.rgb * uFill.a, uFill.a);
 
+  if (uConvexity > 0.001 && uBevelWidth > 0.5) {
+    float depth = max(-d, 0.0);
+    float bw = clamp(uBevelWidth, 1.0, min(halfSize.x, halfSize.y) * 0.72);
+    if (depth < bw * 1.15) {
+      vec2 cGrad = vec2(
+          signedDist(pos + vec2(0.75, 0.0), halfSize, r, uExponent) - d,
+          signedDist(pos + vec2(0.0, 0.75), halfSize, r, uExponent) - d);
+      vec2 cn = normalize(cGrad + vec2(1e-6));
+      float b = clamp(depth / bw, 0.0, 1.0);
+
+      // 1) Cool refractive cushion inside the perimeter — deeper saturated
+      // lens band without muddy charcoal overpaint.
+      float cushion = smoothstep(0.05, 0.30, b) * pow(1.0 - b, 1.65);
+      float bottomWeight = 0.38 + 0.62 * clamp(cn.y * 0.75 + 0.35, 0.0, 1.0);
+      float darkA = clamp(0.025 * uConvexity * cushion * bottomWeight, 0.0, 0.04);
+      vec4 darkBevel = vec4(vec3(0.04, 0.10, 0.16) * darkA, darkA);
+      base = darkBevel + base * (1.0 - darkA);
+
+      // 2) Delicate thin top/left crystal rim shoulder sheen (~1.5px band).
+      float topFace = pow(clamp(-cn.y * 0.82 + 0.30, 0.0, 1.0), 1.45);
+      float domeBand = pow(1.0 - clamp(depth / (bw * 0.22), 0.0, 1.0), 2.4);
+      float domeA = clamp(0.10 * uConvexity * domeBand * topFace, 0.0, 0.13);
+      vec4 domeSheen = vec4(vec3(1.0) * domeA, domeA);
+      base = domeSheen + base * (1.0 - domeA);
+
+      // 3) Crisp narrow lower caustic rim bounce (~1.2px band).
+      float causticFace = pow(clamp(cn.y * 0.88 + 0.20, 0.0, 1.0), 1.5);
+      float causticBand = pow(1.0 - clamp(depth / (bw * 0.18), 0.0, 1.0), 2.4);
+      float causticA =
+          clamp(0.12 * uConvexity * causticBand * causticFace, 0.0, 0.15);
+      vec4 caustic = vec4(vec3(1.0) * causticA, causticA);
+      base = caustic + base * (1.0 - causticA);
+    }
+  }
+
   if (uTail > 0.0 && uReach > 0.0 && uStrokeColor.a > 0.0) {
     if (uEdgeMode > 2.5) {
       // Subtle top-left bevel sheen catching directional overhead light.
@@ -132,11 +171,15 @@ void main() {
           signedDist(pos + vec2(0.75, 0.0), halfSize, r, uExponent) - d,
           signedDist(pos + vec2(0.0, 0.75), halfSize, r, uExponent) - d);
       vec2 n = normalize(grad + vec2(1e-6));
-      // ~50° top-left directional specular key light + softer bottom-right bounce.
+      // ~50° top-left directional specular key light + opposing bottom-right
+      // bounce, lifted cleanly across top/bottom arches when uConvexity > 0.
       vec2 lightDir = normalize(vec2(-0.6428, -0.7660));
-      float primary = pow(max(dot(n, lightDir), 0.0), 1.55);
-      float opposite = pow(max(dot(n, -lightDir), 0.0), 2.1) * 0.44;
-      ef = clamp(0.16 + 0.84 * max(primary, opposite), 0.0, 1.0);
+      float cBoost = clamp(uConvexity, 0.0, 1.0);
+      float primary = pow(max(dot(n, lightDir), 0.0), 1.45);
+      float opposite = pow(max(dot(n, -lightDir), 0.0), 1.9) * (0.46 + 0.24 * cBoost);
+      float archGlow = pow(abs(n.y), 1.8) * 0.34 * cBoost;
+      float floorRim = 0.26 + 0.22 * cBoost;
+      ef = clamp(floorRim + (1.0 - floorRim) * max(max(primary, opposite), archGlow), 0.0, 1.0);
     } else {
       ef = edgeMask(pos, uSize, r, uEdgeMode);
     }
