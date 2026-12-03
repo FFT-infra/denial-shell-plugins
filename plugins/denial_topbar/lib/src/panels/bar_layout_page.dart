@@ -87,15 +87,6 @@ IconData _iconForPartName(String? name) => switch (name?.toLowerCase()) {
     case BarPart.gap:
       return ('Gap', BarIcons.ellipsis);
   }
-  final customModule = kitCustomBarModules.byId(id);
-  if (customModule != null) {
-    return (
-      customModule.label,
-      customModule.iconName != null
-          ? _iconForPartName(customModule.iconName)
-          : BarIcons.capsuleFill,
-    );
-  }
   final registered = kitParts[id];
   if (registered != null) {
     final label = (registered.label?.trim().isNotEmpty ?? false)
@@ -375,17 +366,9 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
   @override
   void initState() {
     super.initState();
-    if (kitCustomBarModules.all.isEmpty &&
-        widget.settings.customBarModules.isNotEmpty) {
-      kitCustomBarModules.loadJson(
-        widget.settings.customBarModules,
-        notify: false,
-      );
-    }
     kitDock.addListener(_shellChanged);
     kitBarMode.addListener(_shellChanged);
     kitParts.addListener(_shellChanged);
-    kitCustomBarModules.addListener(_shellChanged);
     kitPreset.addListener(_shellChanged);
     kitPresets.addListener(_shellChanged);
   }
@@ -396,13 +379,6 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
     if (oldWidget.settings.zones != widget.settings.zones) {
       _pruneChipKeys(barZones: widget.settings.zones);
     }
-    if (oldWidget.settings.customBarModules !=
-        widget.settings.customBarModules) {
-      kitCustomBarModules.loadJson(
-        widget.settings.customBarModules,
-        notify: false,
-      );
-    }
   }
 
   @override
@@ -410,7 +386,6 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
     kitDock.removeListener(_shellChanged);
     kitBarMode.removeListener(_shellChanged);
     kitParts.removeListener(_shellChanged);
-    kitCustomBarModules.removeListener(_shellChanged);
     kitPreset.removeListener(_shellChanged);
     kitPresets.removeListener(_shellChanged);
     _chipKeys.clear();
@@ -605,11 +580,6 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
       ...BarPart.all,
       for (final part in kitParts.partsFor(KitHostKind.bar))
         if (!BarPart.all.contains(part.id)) part.id,
-      for (final raw in s.customBarModules)
-        if (KitCustomBarModuleDef.fromJson(raw) case final def?)
-          if (!BarPart.all.contains(def.id)) def.id,
-      for (final def in kitCustomBarModules.all)
-        if (!BarPart.all.contains(def.id)) def.id,
     ];
     final seenCandidates = <String>{};
     final uniqueCandidates = <String>[
@@ -1241,7 +1211,18 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
             ),
           ],
         ),
-        _CustomBarModulesSection(settings: s, save: save),
+        KitSettingsSection(
+          title: context.tr('Custom Bar Modules'),
+          children: <Widget>[
+            KitSettingsRow(
+              label: kitTr(context, 'Custom Modules'),
+              trailing: KitSettingsButton(
+                label: context.tr('Edit'),
+                onTap: () => openKitSettingsPage('shell.modules'),
+              ),
+            ),
+          ],
+        ),
         if (dockZones != null && dockLayout != null)
           Stack(
             key: _groupKeys[1],
@@ -2089,464 +2070,3 @@ class _PresetShelf extends ConsumerWidget {
   }
 }
 
-class _CustomBarModulesSection extends StatefulWidget {
-  const _CustomBarModulesSection({required this.settings, required this.save});
-
-  final BarSettings settings;
-  final _Save save;
-
-  @override
-  State<_CustomBarModulesSection> createState() =>
-      _CustomBarModulesSectionState();
-}
-
-class _CustomBarModulesSectionState extends State<_CustomBarModulesSection> {
-  static const List<(String, String, IconData)> _iconChoices =
-      <(String, String, IconData)>[
-        ('terminal', 'Terminal', Icons.terminal_rounded),
-        ('bolt', 'Bolt', BarIcons.boltFill),
-        ('sun', 'Weather', BarIcons.sunMaxFill),
-        ('clock', 'Clock', BarIcons.clock),
-        ('folder', 'Folder', BarIcons.folder),
-        ('globe', 'Network', BarIcons.globe),
-        ('play', 'Media', BarIcons.playFill),
-        ('gear', 'Settings', BarIcons.gear),
-      ];
-
-  static const List<int?> _accentChoices = <int?>[
-    null,
-    0x0a84ff,
-    0x30d158,
-    0xff9f0a,
-    0xff453a,
-    0xbf5af2,
-    0x64d2ff,
-  ];
-
-  bool _editing = false;
-  String? _editingId;
-  String _iconName = 'terminal';
-  KitCustomModuleFormat _format = KitCustomModuleFormat.plain;
-  int _intervalSeconds = 5;
-  bool _showIcon = true;
-  bool _hideWhenEmpty = false;
-  int? _accentRgb;
-
-  final TextEditingController _labelCtrl = TextEditingController();
-  final TextEditingController _commandCtrl = TextEditingController();
-  final TextEditingController _prefixCtrl = TextEditingController();
-  final TextEditingController _suffixCtrl = TextEditingController();
-  final TextEditingController _onClickCtrl = TextEditingController();
-  final TextEditingController _onMiddleCtrl = TextEditingController();
-  final TextEditingController _onRightCtrl = TextEditingController();
-  final TextEditingController _onScrollUpCtrl = TextEditingController();
-  final TextEditingController _onScrollDownCtrl = TextEditingController();
-
-  @override
-  void dispose() {
-    _labelCtrl.dispose();
-    _commandCtrl.dispose();
-    _prefixCtrl.dispose();
-    _suffixCtrl.dispose();
-    _onClickCtrl.dispose();
-    _onMiddleCtrl.dispose();
-    _onRightCtrl.dispose();
-    _onScrollUpCtrl.dispose();
-    _onScrollDownCtrl.dispose();
-    super.dispose();
-  }
-
-  List<KitCustomBarModuleDef> get _defs => <KitCustomBarModuleDef>[
-    for (final raw in widget.settings.customBarModules)
-      ?KitCustomBarModuleDef.fromJson(raw),
-  ];
-
-  void _openCreate() {
-    setState(() {
-      _editing = true;
-      _editingId = null;
-      _iconName = 'terminal';
-      _format = KitCustomModuleFormat.plain;
-      _intervalSeconds = 5;
-      _showIcon = true;
-      _hideWhenEmpty = false;
-      _accentRgb = null;
-      _labelCtrl.clear();
-      _commandCtrl.clear();
-      _prefixCtrl.clear();
-      _suffixCtrl.clear();
-      _onClickCtrl.clear();
-      _onMiddleCtrl.clear();
-      _onRightCtrl.clear();
-      _onScrollUpCtrl.clear();
-      _onScrollDownCtrl.clear();
-    });
-  }
-
-  void _openEdit(KitCustomBarModuleDef def) {
-    setState(() {
-      _editing = true;
-      _editingId = def.id;
-      _iconName = def.iconName ?? 'terminal';
-      _format = def.format;
-      _intervalSeconds = def.intervalSeconds;
-      _showIcon = def.showIcon;
-      _hideWhenEmpty = def.hideWhenEmpty;
-      _accentRgb = def.accentRgb;
-      _labelCtrl.text = def.label;
-      _commandCtrl.text = def.command;
-      _prefixCtrl.text = def.prefix;
-      _suffixCtrl.text = def.suffix;
-      _onClickCtrl.text = def.onClickCommand;
-      _onMiddleCtrl.text = def.onMiddleClickCommand;
-      _onRightCtrl.text = def.onRightClickCommand;
-      _onScrollUpCtrl.text = def.onScrollUpCommand;
-      _onScrollDownCtrl.text = def.onScrollDownCommand;
-    });
-  }
-
-  void _saveModule() {
-    final label = _labelCtrl.text.trim();
-    if (label.isEmpty) return;
-    final id = _editingId ?? kitCustomBarModules.freshId(label);
-    final def = KitCustomBarModuleDef(
-      id: id,
-      label: label,
-      iconName: _iconName,
-      command: _commandCtrl.text.trim(),
-      intervalSeconds: _intervalSeconds,
-      format: _format,
-      prefix: _prefixCtrl.text,
-      suffix: _suffixCtrl.text,
-      onClickCommand: _onClickCtrl.text.trim(),
-      onMiddleClickCommand: _onMiddleCtrl.text.trim(),
-      onRightClickCommand: _onRightCtrl.text.trim(),
-      onScrollUpCommand: _onScrollUpCtrl.text.trim(),
-      onScrollDownCommand: _onScrollDownCtrl.text.trim(),
-      accentRgb: _accentRgb,
-      showIcon: _showIcon,
-      hideWhenEmpty: _hideWhenEmpty,
-    );
-    kitCustomBarModules.register(def);
-    widget.save((s) {
-      final updated = s.withCustomBarModule(def.toJson());
-      final zones = updated.zones;
-      return zones.contains(id)
-          ? updated
-          : updated.copyWith(zones: zones.inserted(2, id, 0));
-    });
-    setState(() {
-      _editing = false;
-      _editingId = null;
-    });
-  }
-
-  void _deleteModule(String id) {
-    kitCustomBarModules.remove(id);
-    widget.save((s) {
-      final updated = s.withoutCustomBarModule(id);
-      return updated.explicitZones != null
-          ? updated.copyWith(zones: updated.explicitZones!.without(id))
-          : updated;
-    });
-    if (_editingId == id) {
-      setState(() {
-        _editing = false;
-        _editingId = null;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final defs = _defs;
-    return KitSettingsSection(
-      title: context.tr('Custom Bar Modules'),
-      note: context.tr(
-        'Run custom shell scripts or Waybar JSON commands as live menu bar pills (`custom.*`).',
-      ),
-      trailing: KitSettingsButton(
-        label: _editing
-            ? context.tr('Cancel')
-            : context.tr('+ Add Custom Module'),
-        onTap: () => _editing
-            ? setState(() {
-                _editing = false;
-                _editingId = null;
-              })
-            : _openCreate(),
-      ),
-      children: <Widget>[
-        if (defs.isEmpty && !_editing)
-          KitSettingsRow(
-            label: context.tr('No custom bar modules yet'),
-            note: context.tr(
-              'Tap “+ Add Custom Module” to create a plain-text or Waybar JSON script pill.',
-            ),
-            trailing: const SizedBox.shrink(),
-          ),
-        for (final def in defs)
-          KitSettingsRow(
-            leading: Icon(
-              _iconForPartName(def.iconName),
-              size: 16,
-              color: def.accentRgb != null
-                  ? Color(0xff000000 | def.accentRgb!)
-                  : theme.colors.textSecondary,
-            ),
-            label: def.label,
-            note:
-                '${def.id} · ${def.format == KitCustomModuleFormat.waybarJson ? 'Waybar JSON' : context.tr('Plain text')}${def.command.isNotEmpty ? ' · ${def.command}' : ''}',
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                KitSettingsButton(
-                  label: context.tr('Edit'),
-                  onTap: () => _openEdit(def),
-                ),
-                const SizedBox(width: 6),
-                KitSettingsButton(
-                  label: context.tr('Remove'),
-                  danger: true,
-                  onTap: () => _deleteModule(def.id),
-                ),
-              ],
-            ),
-          ),
-        if (_editing)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        context.tr('Output format'),
-                        style: KitSettingsType.rowLabel(context),
-                      ),
-                    ),
-                    KitSegmentedControl<KitCustomModuleFormat>(
-                      value: _format,
-                      options: <KitSegmentOption<KitCustomModuleFormat>>[
-                        KitSegmentOption<KitCustomModuleFormat>(
-                          value: KitCustomModuleFormat.plain,
-                          label: context.tr('Plain text'),
-                        ),
-                        const KitSegmentOption<KitCustomModuleFormat>(
-                          value: KitCustomModuleFormat.waybarJson,
-                          label: 'Waybar JSON',
-                        ),
-                      ],
-                      onChanged: (v) => setState(() => _format = v),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                KitSettingsTextField(
-                  controller: _labelCtrl,
-                  hint: context.tr('Module label'),
-                  autofocus: false,
-                  maxLength: 32,
-                  onSubmitted: _saveModule,
-                ),
-                const SizedBox(height: 8),
-                KitSettingsTextField(
-                  controller: _commandCtrl,
-                  hint: _format == KitCustomModuleFormat.waybarJson
-                      ? context.tr(
-                          'Waybar JSON command (outputs {"text": ...})',
-                        )
-                      : context.tr('Shell command (e.g. uname -r)'),
-                  autofocus: false,
-                  maxLength: 200,
-                  onSubmitted: _saveModule,
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: KitSettingsTextField(
-                        controller: _prefixCtrl,
-                        hint: context.tr('Prefix (optional)'),
-                        autofocus: false,
-                        maxLength: 24,
-                        onSubmitted: _saveModule,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: KitSettingsTextField(
-                        controller: _suffixCtrl,
-                        hint: context.tr('Suffix (optional)'),
-                        autofocus: false,
-                        maxLength: 24,
-                        onSubmitted: _saveModule,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        context.tr('Refresh interval (seconds)'),
-                        style: KitSettingsType.rowLabel(context),
-                      ),
-                    ),
-                    KitSettingsStepper(
-                      value: _intervalSeconds,
-                      min: 0,
-                      max: 3600,
-                      onChanged: (v) => setState(() => _intervalSeconds = v),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        context.tr('Show icon'),
-                        style: KitSettingsType.rowLabel(context),
-                      ),
-                    ),
-                    KitSwitch(
-                      value: _showIcon,
-                      onChanged: (v) => setState(() => _showIcon = v),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        context.tr('Hide when output is empty'),
-                        style: KitSettingsType.rowLabel(context),
-                      ),
-                    ),
-                    KitSwitch(
-                      value: _hideWhenEmpty,
-                      onChanged: (v) => setState(() => _hideWhenEmpty = v),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                KitSettingsTextField(
-                  controller: _onClickCtrl,
-                  hint: context.tr('On click command (optional)'),
-                  autofocus: false,
-                  maxLength: 160,
-                  onSubmitted: _saveModule,
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: KitSettingsTextField(
-                        controller: _onMiddleCtrl,
-                        hint: context.tr('Middle-click command'),
-                        autofocus: false,
-                        maxLength: 160,
-                        onSubmitted: _saveModule,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: KitSettingsTextField(
-                        controller: _onRightCtrl,
-                        hint: context.tr('Right-click command'),
-                        autofocus: false,
-                        maxLength: 160,
-                        onSubmitted: _saveModule,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: KitSettingsTextField(
-                        controller: _onScrollUpCtrl,
-                        hint: context.tr('Scroll up command'),
-                        autofocus: false,
-                        maxLength: 160,
-                        onSubmitted: _saveModule,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: KitSettingsTextField(
-                        controller: _onScrollDownCtrl,
-                        hint: context.tr('Scroll down command'),
-                        autofocus: false,
-                        maxLength: 160,
-                        onSubmitted: _saveModule,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: <Widget>[
-                    for (final (name, label, icon) in _iconChoices)
-                      KitSettingsChip(
-                        label: context.tr(label),
-                        icon: icon,
-                        selected: _iconName == name,
-                        onTap: () => setState(() => _iconName = name),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: <Widget>[
-                    Text(
-                      context.tr('Accent colour'),
-                      style: KitSettingsType.caption(context),
-                    ),
-                    for (final rgb in _accentChoices)
-                      KitSettingsSwatch(
-                        color: rgb == null
-                            ? KitStyle.of(context).accent(theme)
-                            : Color(0xff000000 | rgb),
-                        selected: _accentRgb == rgb,
-                        onTap: () => setState(() => _accentRgb = rgb),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: <Widget>[
-                    KitSettingsButton(
-                      label: context.tr('Cancel'),
-                      onTap: () => setState(() {
-                        _editing = false;
-                        _editingId = null;
-                      }),
-                    ),
-                    const SizedBox(width: 8),
-                    KitSettingsButton(
-                      label: context.tr('Save'),
-                      primary: true,
-                      onTap: _saveModule,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-}

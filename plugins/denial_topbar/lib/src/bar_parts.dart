@@ -1,6 +1,4 @@
-import 'package:denial_shell_kit/kit_custom_modules.dart';
 import 'package:denial_shell_kit/kit_part.dart';
-import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 
 import 'bar_zones.dart';
@@ -692,83 +690,6 @@ final List<KitPart> _barParts = <KitPart>[
     }(),
 ];
 
-final Set<String> _registeredCustomIds = <String>{};
-List<Map<String, Object?>> _lastSyncedCustomJson = const <Map<String, Object?>>[];
-bool _customRegistryHooked = false;
-
-/// Synchronizes `kitCustomBarModules`, `BarPart`, and `kitParts` with the
-/// user-defined custom bar modules from [rawModules]. Safe to call repeatedly.
-void syncCustomBarParts(List<Map<String, Object?>> rawModules) {
-  final currentExport = kitCustomBarModules.exportJson();
-  final parsed = <KitCustomBarModuleDef>[
-    for (final raw in rawModules) ?KitCustomBarModuleDef.fromJson(raw),
-  ];
-  final nextJson = <Map<String, Object?>>[for (final d in parsed) d.toJson()];
-  final changed = !_customJsonListEquals(currentExport, nextJson);
-  _lastSyncedCustomJson = nextJson;
-  if (changed) {
-    kitCustomBarModules.loadJson(nextJson);
-  }
-  if (!changed || !_customRegistryHooked) {
-    _syncCustomKitPartsFromRegistry();
-  }
-}
-
-void _syncCustomKitPartsFromRegistry() {
-  final defs = kitCustomBarModules.all;
-  final nextIds = <String>{for (final d in defs) d.id};
-  for (final oldId in _registeredCustomIds.difference(nextIds)) {
-    kitParts.unregister(oldId);
-    BarPart.unregisterPart(oldId);
-  }
-  _registeredCustomIds
-    ..clear()
-    ..addAll(nextIds);
-  if (defs.isEmpty) return;
-  final customParts = <KitPart>[
-    for (final def in defs)
-      () {
-        BarPart.registerPart(def.id);
-        return KitPart(
-          id: def.id,
-          single: true,
-          hosts: const <KitHostKind>{KitHostKind.bar},
-          densities: const <KitDensity>{KitDensity.bar},
-          label: def.label,
-          iconName: def.iconName,
-          description: def.command,
-          category: KitPartCategory.custom,
-          build: (context, part) =>
-              BarHost.maybeOf(context)?.builders[def.id]?.call(part) ??
-              const SizedBox.shrink(),
-        );
-      }(),
-  ];
-  kitParts.register(customParts);
-}
-
-bool _customJsonListEquals(
-  List<Map<String, Object?>> a,
-  List<Map<String, Object?>> b,
-) {
-  if (identical(a, b)) return true;
-  if (a.length != b.length) return false;
-  for (var i = 0; i < a.length; i++) {
-    final ma = a[i];
-    final mb = b[i];
-    if (ma.length != mb.length) return false;
-    for (final key in ma.keys) {
-      if (!mb.containsKey(key) || ma[key] != mb[key]) return false;
-    }
-  }
-  return true;
-}
-
-/// Whether [rawModules] differs from the last synced custom bar module list.
-bool customBarPartsNeedSync(List<Map<String, Object?>> rawModules) =>
-    !listEquals(rawModules, _lastSyncedCustomJson) &&
-    !_customJsonListEquals(rawModules, _lastSyncedCustomJson);
-
 /// Offers the bar's content as parts. Safe to call from every bar.
 /// [outside] draws a part in a host that is not a bar.
 void registerBarParts({
@@ -776,9 +697,4 @@ void registerBarParts({
 }) {
   _outside = outside ?? _outside;
   kitParts.register(_barParts);
-  if (!_customRegistryHooked) {
-    _customRegistryHooked = true;
-    kitCustomBarModules.addListener(_syncCustomKitPartsFromRegistry);
-  }
-  _syncCustomKitPartsFromRegistry();
 }

@@ -10,7 +10,6 @@ extension _DesktopShells on _ShellControlCenterViewState {
     final s = _readState(context, ref);
     final settings = _ccSettings(ref);
     final caf = ref.watch(caffeineProvider);
-    final customTiles = _customTiles(settings);
     final accent = style.accent(theme);
     final onAccent = style.onAccent(theme);
     final plate = theme.colors.surfaceContainerHigh;
@@ -393,10 +392,9 @@ extension _DesktopShells on _ShellControlCenterViewState {
               onJoinNetwork: onJoinNetwork,
             ),
           ),
-          if (customTiles.isNotEmpty) ...<Widget>[
+          if (_hasCustomControlModules) ...<Widget>[
             const SizedBox(height: 10),
             _ShellCustomTilesStrip(
-              tiles: customTiles,
               radius: 23,
               cardBg: plate,
               borderColor: theme.colors.hairline.withValues(alpha: 0.35),
@@ -416,7 +414,6 @@ extension _DesktopShells on _ShellControlCenterViewState {
     final s = _readState(context, ref);
     final settings = _ccSettings(ref);
     final caf = ref.watch(caffeineProvider);
-    final customTiles = _customTiles(settings);
     final accent = style.accent(theme);
     final onAccent = style.onAccent(theme);
     final tileBg = theme.colors.surfaceContainerHigh;
@@ -562,10 +559,9 @@ extension _DesktopShells on _ShellControlCenterViewState {
                 hGap: 10,
                 vGap: 12,
               ),
-              if (customTiles.isNotEmpty) ...<Widget>[
+              if (_hasCustomControlModules) ...<Widget>[
                 const SizedBox(height: 12),
                 _ShellCustomTilesStrip(
-                  tiles: customTiles,
                   radius: 5,
                   cardBg: tileBg,
                   borderColor: border,
@@ -662,7 +658,6 @@ extension _DesktopShells on _ShellControlCenterViewState {
     final s = _readState(context, ref);
     final settings = _ccSettings(ref);
     final caf = ref.watch(caffeineProvider);
-    final customTiles = _customTiles(settings);
     final accent = style.accent(theme);
     final border = theme.colors.hairline;
 
@@ -944,10 +939,9 @@ extension _DesktopShells on _ShellControlCenterViewState {
                 hGap: 6,
                 vGap: 6,
               ),
-              if (customTiles.isNotEmpty) ...<Widget>[
+              if (_hasCustomControlModules) ...<Widget>[
                 const SizedBox(height: 8),
                 _ShellCustomTilesStrip(
-                  tiles: customTiles,
                   radius: 5,
                   cardBg: theme.colors.surfaceContainerHigh.withValues(alpha: 0.72),
                   borderColor: border.withValues(alpha: 0.6),
@@ -969,7 +963,6 @@ extension _DesktopShells on _ShellControlCenterViewState {
     final s = _readState(context, ref);
     final settings = _ccSettings(ref);
     final caf = ref.watch(caffeineProvider);
-    final customTiles = _customTiles(settings);
     final accent = style.accent(theme);
     final onAccent = style.onAccent(theme);
     final cardBg = theme.colors.surfaceContainerHigh.withValues(alpha: 0.72);
@@ -1185,10 +1178,9 @@ extension _DesktopShells on _ShellControlCenterViewState {
               ),
             ),
           ),
-          if (customTiles.isNotEmpty) ...<Widget>[
+          if (_hasCustomControlModules) ...<Widget>[
             const SizedBox(height: 10),
             _ShellCustomTilesStrip(
-              tiles: customTiles,
               radius: r,
               cardBg: cardBg,
               borderColor: theme.colors.hairline.withValues(alpha: 0.35),

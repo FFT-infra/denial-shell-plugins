@@ -9,14 +9,14 @@ import 'package:flutter/material.dart';
 
 import 'detached_run.dart';
 import 'glass_card.dart';
+import 'kit_action_registry.dart';
 import 'kit_controls.dart';
-import 'kit_custom_modules.dart';
 import 'kit_l10n.dart';
 import 'kit_module_schema.dart';
 import 'kit_part.dart';
 import 'kit_pressable.dart';
-import 'kit_requests.dart';
 import 'kit_style.dart';
+import 'kit_tile_builders.dart';
 import 'kit_tiles.dart';
 import 'kit_widget_builders.dart';
 import 'kit_widgets.dart';
@@ -133,18 +133,6 @@ class KitModAtomRegistry extends ChangeNotifier {
 }
 
 final KitModAtomRegistry kitModAtoms = KitModAtomRegistry._();
-
-/// Callback registered by `denial_topbar` to handle built-in shell actions
-/// triggered from declarative custom modules.
-typedef KitModShellActionHandler =
-    FutureOr<void> Function(String actionId, String arg);
-
-KitModShellActionHandler? _shellActionHandler;
-
-/// Registers the shell action dispatcher used by [KitModActionKind.shellAction].
-void registerKitModShellActionHandler(KitModShellActionHandler? handler) {
-  _shellActionHandler = handler;
-}
 
 /// Process-wide live telemetry snapshot shared across declarative modules in
 /// Top Bar, Dock, Control Centre, Widgets, and Module Studio preview.
@@ -324,21 +312,10 @@ Future<void> runKitModAction(
     case KitModActionKind.shellAction:
       final actionId = target.isNotEmpty ? target : arg;
       if (actionId.isEmpty) return;
-      final handler = _shellActionHandler;
-      if (handler != null) {
-        await handler(actionId, arg);
-      } else {
-        switch (actionId) {
-          case 'toggleControlCenter':
-            KitRequests.send(KitRequests.controlCentre);
-          case 'toggleNotificationCenter':
-            KitRequests.send(KitRequests.notificationCentre);
-          case 'openSettings':
-            KitRequests.send(KitRequests.settings);
-          case 'toggleDnd':
-            KitRequests.send(KitRequests.dnd);
-        }
-      }
+      final effectiveArg = arg.isNotEmpty
+          ? arg
+          : (newValue != null ? '$newValue' : null);
+      await kitActions.invoke(actionId, arg: effectiveArg);
   }
 }
 
@@ -466,14 +443,7 @@ class _KitModRendererState extends State<KitModRenderer> {
 
   Map<String, Object?> _parseShellOutput(KitModDataSource ds, String rawOut) {
     final out = rawOut.trim();
-    final fmt = ds.format == 'waybarJson'
-        ? KitCustomModuleFormat.waybarJson
-        : (ds.format == 'plain'
-              ? KitCustomModuleFormat.plain
-              : (out.startsWith('{')
-                    ? KitCustomModuleFormat.waybarJson
-                    : KitCustomModuleFormat.plain));
-    final waybar = parseCustomModuleOutput(out, fmt);
+    final waybar = parseKitShellOutput(out, ds.format);
     final parsed = <String, Object?>{
       'text': waybar.text.isEmpty && ds.defaultValue.isNotEmpty
           ? ds.defaultValue
@@ -1676,6 +1646,10 @@ void syncKitDeclarativeModules() {
           defaultSize: spec.tileSize,
         ),
       );
+      kitTileBuilders.register(spec.id, (context, tileCtx) {
+        final latest = kitModules.byId(spec.id) ?? spec;
+        return KitModRenderer(spec: latest, host: KitModHost.controlCenter);
+      });
     }
   }
 
@@ -1698,6 +1672,7 @@ void syncKitDeclarativeModules() {
     ..addAll(nextWidgetIds);
 
   for (final stale in _syncedTileIds.difference(nextTileIds)) {
+    kitTileBuilders.unregister(stale);
     kitTileRegistry.unregister(stale);
   }
   _syncedTileIds

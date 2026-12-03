@@ -10,7 +10,10 @@ import 'package:denial_shell_kit/continuous_corners.dart';
 import 'package:denial_shell_kit/kit_glass.dart';
 import 'package:denial_shell_kit/kit_host.dart';
 import 'package:denial_shell_kit/kit_material.dart';
+import 'package:denial_shell_kit/kit_module_schema.dart' show kitModules;
 import 'package:denial_shell_kit/kit_motion.dart';
+import 'package:denial_shell_kit/kit_settings.dart'
+    show openKitSettingsPage, showKitSettings;
 import 'package:denial_shell_kit/kit_springs.dart';
 import 'package:denial_shell_kit/kit_store.dart';
 import 'package:denial_shell_kit/kit_style.dart';
@@ -614,10 +617,7 @@ class _ColumnState extends ConsumerState<_Column>
     _resizeTo(id, TileSize(next.w, next.h));
   }
 
-  void _openGallery(
-    List<String> order, {
-    KitCustomWidgetDef? editingCustom,
-  }) {
+  void _openGallery(List<String> order) {
     List<String> liveOrder() =>
         ref.read(barSettingsProvider).value?.widgets ?? order;
     showWidgetGalleryDialog(
@@ -625,7 +625,6 @@ class _ColumnState extends ConsumerState<_Column>
       services: services,
       activeIds: liveOrder(),
       keepPanelOpen: true,
-      editingCustom: editingCustom,
       onAdd: (id, size) {
         _resizeTo(id, TileSize(size.w, size.h));
         final cur = liveOrder();
@@ -700,10 +699,14 @@ class _ColumnState extends ConsumerState<_Column>
             );
           },
         ),
-      if (spec.custom != null) ...<NcMenuItem>[
+      if (spec.isCustom) ...<NcMenuItem>[
         NcMenuItem(
           label: context.tr('Edit Widget'),
-          onTap: () => _openGallery(order, editingCustom: spec.custom),
+          onTap: () {
+            widget.onClose();
+            showKitSettings(ref: ref);
+            openKitSettingsPage('shell.modules');
+          },
         ),
         NcMenuItem(
           label: context.tr('Delete Custom Widget'),
@@ -712,8 +715,7 @@ class _ColumnState extends ConsumerState<_Column>
               for (final other in order)
                 if (other != id) other,
             ]);
-            kitWidgetRegistry.removeCustom(id);
-            persistCustomWidgets();
+            kitModules.remove(id);
           },
         ),
       ],
@@ -744,7 +746,6 @@ class _ColumnState extends ConsumerState<_Column>
   }
 
   List<Widget> _widgets(BuildContext context, double width) {
-    ensureCustomWidgetsLoaded();
     final theme = context.shellTheme;
     final wStyle = KitStyle.of(context).widgetStyle;
     final settings =

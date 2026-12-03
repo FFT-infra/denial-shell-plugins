@@ -1307,8 +1307,18 @@ extension _BarItemsSettingsPage on _BarSettingsPanelState {
           ),
         ],
       ),
-      _CustomTilesSection(settings: s, save: save),
-      _QuickActionsCustomSection(settings: s, save: save),
+      KitSettingsSection(
+        title: kitTr(context, 'Custom Modules'),
+        children: <Widget>[
+          KitSettingsRow(
+            label: kitTr(context, 'Custom Modules'),
+            trailing: KitSettingsButton(
+              label: context.tr('Edit'),
+              onTap: () => openKitSettingsPage('shell.modules'),
+            ),
+          ),
+        ],
+      ),
       KitSettingsSection(
         title: context.tr('Tray & Menu Bar Collapse'),
         resetLabel: trayCollapseModified ? context.tr('Reset') : null,

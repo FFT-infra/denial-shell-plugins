@@ -13,24 +13,23 @@ import 'package:denial_flutter_sdk/system_services.dart'
         logindServiceProvider,
         systemActionsServiceProvider;
 import 'package:denial_flutter_sdk/theme.dart';
-import 'package:denial_shell_kit/detached_run.dart';
 import 'package:denial_shell_kit/kit_control_math.dart';
 import 'package:denial_shell_kit/kit_entrance.dart';
 import 'package:denial_shell_kit/kit_glass.dart';
 import 'package:denial_shell_kit/kit_host.dart'
     show KitBarMode, kitBarModeInForce;
-import 'package:denial_shell_kit/kit_layer.dart'
-    show KitLayer, closeKitDialog, showKitDialog;
+import 'package:denial_shell_kit/kit_layer.dart' show KitLayer, closeKitDialog;
 import 'package:denial_shell_kit/kit_material.dart';
-import 'package:denial_shell_kit/kit_module_runtime.dart';
 import 'package:denial_shell_kit/kit_module_schema.dart';
 import 'package:denial_shell_kit/kit_morph.dart';
 import 'package:denial_shell_kit/kit_motion.dart';
 import 'package:denial_shell_kit/kit_mpris.dart';
 import 'package:denial_shell_kit/kit_requests.dart';
+import 'package:denial_shell_kit/kit_settings.dart' show openKitSettingsPage, showKitSettings;
 import 'package:denial_shell_kit/kit_springs.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:denial_shell_kit/kit_system_settings.dart';
+import 'package:denial_shell_kit/kit_tile_builders.dart';
 import 'package:denial_shell_kit/kit_tiles.dart';
 import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/services.dart';
@@ -1049,34 +1048,16 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
   static IconData _tileIconFor(KitTileSpec spec) =>
       barIconForName(spec.iconName, fallback: BarIcons.squareGrid);
 
-  List<TileChoice> _allTileChoices(
-    BuildContext context,
-    Map<String, KitCustomTileDef> customById,
-  ) {
+  List<TileChoice> _allTileChoices(BuildContext context) {
     final seen = <String>{};
     final out = <TileChoice>[];
     for (final spec in kitTileRegistry.all) {
-      if (spec.isCustom || !seen.add(spec.id)) continue;
+      if (!seen.add(spec.id)) continue;
       out.add(
         TileChoice(
           id: spec.id,
           icon: _tileIconFor(spec),
-          label: context.tr(spec.title),
-        ),
-      );
-    }
-    for (final def in customById.values) {
-      if (!seen.add(def.id)) continue;
-      out.add(
-        TileChoice(
-          id: def.id,
-          icon: barIconForName(
-            def.iconName,
-            fallback: def.kind == KitCustomTileKind.shortcut
-                ? BarIcons.playFill
-                : BarIcons.boltFill,
-          ),
-          label: def.title,
+          label: spec.isCustom ? spec.title : context.tr(spec.title),
         ),
       );
     }
@@ -1087,47 +1068,23 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
       .read(barSettingsProvider.notifier)
       .save((s) => s.copyWith(controls: controls));
 
-  void _saveCustomTile(KitCustomTileDef def, {required bool addToGrid}) {
-    ref.read(barSettingsProvider.notifier).save((s) {
-      final list = <Map<String, Object?>>[];
-      var replaced = false;
-      for (final raw in s.ccCustomTiles) {
-        final parsed = KitCustomTileDef.fromJson(raw);
-        if (parsed != null && parsed.id == def.id) {
-          list.add(def.toJson());
-          replaced = true;
-        } else {
-          list.add(raw);
-        }
-      }
-      if (!replaced) list.add(def.toJson());
-      final nextControls = addToGrid && !s.controls.contains(def.id)
-          ? <String>[...s.controls, def.id]
-          : s.controls;
-      final sizes = parseTileSizes(s.tileSizes);
-      sizes['cc.${def.id}'] = TileSize(def.defaultSize.w, def.defaultSize.h);
-      return s.copyWith(
-        ccCustomTiles: list,
-        controls: nextControls,
-        tileSizes: writeTileSizes(sizes),
-      );
-    });
-  }
-
   void _deleteCustomTile(String id) {
-    ref.read(barSettingsProvider.notifier).save((s) {
-      final list = <Map<String, Object?>>[
-        for (final raw in s.ccCustomTiles)
-          if (KitCustomTileDef.fromJson(raw)?.id != id) raw,
-      ];
-      return s.copyWith(
-        ccCustomTiles: list,
+    kitModules.remove(id);
+    ref.read(barSettingsProvider.notifier).save(
+      (s) => s.copyWith(
         controls: <String>[
           for (final c in s.controls)
             if (c != id) c,
         ],
-      );
-    });
+      ),
+    );
+  }
+
+  void _openModuleStudio() {
+    closeKitDialog(controlGalleryDialogKey);
+    widget.onClose();
+    showKitSettings(ref: ref);
+    openKitSettingsPage('shell.modules');
   }
 
   void _openControlGallery() {
@@ -1148,32 +1105,9 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
       },
       onResize: (id, size) =>
           _saveTileSize('cc.$id', TileSize(size.w, size.h)),
-      onCreateCustom: () => _openCustomTileDialog(),
-      onEditCustom: (def) => _openCustomTileDialog(existing: def),
+      onCreateCustom: _openModuleStudio,
+      onEditCustom: (_) => _openModuleStudio(),
       onDeleteCustom: _deleteCustomTile,
-    );
-  }
-
-  void _openCustomTileDialog({KitCustomTileDef? existing}) {
-    showKitDialog(
-      ref: ref,
-      width: 380,
-      keyName: 'denial_topbar.custom_tile_editor',
-      debugLabel: 'Custom control tile',
-      builder: (context, close) => _CustomTileEditorDialog(
-        existing: existing,
-        onSave: (def) {
-          _saveCustomTile(def, addToGrid: existing == null);
-          close();
-        },
-        onDelete: existing == null
-            ? null
-            : () {
-                _deleteCustomTile(existing.id);
-                close();
-              },
-        onClose: close,
-      ),
     );
   }
 
@@ -1192,7 +1126,6 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
     BuildContext context,
     String id, {
     required Map<String, TileSize> sizes,
-    required Map<String, KitCustomTileDef> customById,
     BarSettings? settings,
     List<String> trayFolded = const <String>[],
   }) {
@@ -1225,10 +1158,9 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
       );
     }
 
-    final customDef = customById[id];
     final regSpec = kitTileRegistry.byId(id);
-    final label = customDef != null
-        ? customDef.title
+    final label = regSpec != null && regSpec.isCustom
+        ? regSpec.title
         : context.tr(regSpec?.title ?? id);
     Widget fit(Widget control, TileSize natural) {
       final wide = (sizes[key] ?? natural).w > 1;
@@ -1262,29 +1194,6 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
     void act(VoidCallback action) {
       widget.onClose();
       action();
-    }
-
-    if (customDef != null) {
-      final natural = TileSize(
-        customDef.defaultSize.w,
-        customDef.defaultSize.h,
-      );
-      final supported = <TileSize>[
-        for (final s in customDef.supportedSizes)
-          if (s.w <= 2 && s.h <= 1) TileSize(s.w, s.h),
-      ];
-      final effSupported = supported.isEmpty ? toggleSizes : supported;
-      final wide = (sizes[key] ?? natural).w > 1;
-      return sized(
-        natural,
-        _CustomControlTile(
-          def: customDef,
-          wide: wide,
-          onClose: widget.onClose,
-        ),
-        supported: effSupported,
-        onSecondaryTap: (_) => _openCustomTileDialog(existing: customDef),
-      );
     }
 
     switch (id) {
@@ -1955,9 +1864,10 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
           ),
         );
     }
-    final modSpec = kitModules.byId(id);
-    if (modSpec != null) {
-      final natural = TileSize(modSpec.tileSize.w, modSpec.tileSize.h);
+    if (kitTileBuilders.contains(id)) {
+      final natural = regSpec != null
+          ? TileSize(regSpec.defaultSize.w, regSpec.defaultSize.h)
+          : const TileSize(2, 1);
       const supported = <TileSize>[
         TileSize(1, 1),
         TileSize(2, 1),
@@ -1965,16 +1875,26 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         TileSize(4, 1),
         TileSize(4, 2),
       ];
+      final cur = sizes[key] ?? natural;
+      final tileSize =
+          KitTileSize.fromDims(cur.w, cur.h) ??
+          regSpec?.defaultSize ??
+          KitTileSize.s2x1;
       return sized(
         natural,
         _Tile(
           radius: KitStyle.of(context).corner(22),
           child: Padding(
             padding: const EdgeInsets.all(10),
-            child: KitModRenderer(
-              spec: modSpec,
-              host: KitModHost.controlCenter,
-            ),
+            child: kitTileBuilders.build(
+              context,
+              id,
+              KitTileBuildContext(
+                id: id,
+                size: tileSize,
+                onClosePanel: widget.onClose,
+              ),
+            ) ?? const SizedBox.shrink(),
           ),
         ),
         supported: supported,
@@ -1997,11 +1917,6 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
     final theme = context.shellTheme;
     final settings =
         ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
-    final customById = <String, KitCustomTileDef>{};
-    for (final raw in settings.ccCustomTiles) {
-      final def = KitCustomTileDef.fromJson(raw);
-      if (def != null) customById[def.id] = def;
-    }
     final order = settings.controls;
     final wantsTray =
         settings.showTray &&
@@ -2031,7 +1946,6 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
               context,
               id,
               sizes: tileSizes,
-              customById: customById,
               settings: settings,
               trayFolded: trayFolded,
             )
@@ -2055,7 +1969,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         : false;
     final spare = _editing
         ? <TileChoice>[
-            for (final choice in _allTileChoices(context, customById))
+            for (final choice in _allTileChoices(context))
               if (!order.contains(choice.id) &&
                   (choice.id != 'battery' || batteryAvailable))
                 choice,
@@ -2156,7 +2070,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
                               ),
                             ),
                             Pressable(
-                              onTap: () => _openCustomTileDialog(),
+                              onTap: _openModuleStudio,
                               scale: Pressable.small,
                               wash: true,
                               shape: BorderRadius.circular(

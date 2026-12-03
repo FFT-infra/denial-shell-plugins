@@ -69,52 +69,30 @@ void main() {
     'unsupported size falls back to defaultSize',
   );
 
-  // Custom tile registration & JSON round-trip.
+  // Declarative / custom tile registration via unified register/unregister.
   var notified = 0;
   void onChange() => notified++;
   reg.addListener(onChange);
 
-  final id = reg.freshCustomId('Tailscale VPN');
-  _expect(id == 'custom.tailscale_vpn', 'freshCustomId slug');
-  final tileDef = KitCustomTileDef(
-    id: id,
-    title: 'Tailscale VPN',
-    kind: KitCustomTileKind.command,
-    subtitle: 'Toggle mesh VPN',
-    iconName: 'network.badge.shield.half.filled',
-    command: 'tailscale up',
-    offCommand: 'tailscale down',
-    statusCommand: 'tailscale status --json',
-    isToggle: true,
-    accentRgb: 0x34c759,
-    supportedSizes: const <KitTileSize>[
-      KitTileSize.s1x1,
-      KitTileSize.s2x1,
-      KitTileSize.s2x2,
-    ],
-    defaultSize: KitTileSize.s2x1,
+  reg.register(
+    const KitTileSpec(
+      id: 'mod.tile_tailscale',
+      title: 'Tailscale VPN',
+      description: 'Toggle mesh VPN',
+      iconName: 'network.badge.shield.half.filled',
+      category: KitTileCategory.custom,
+      supportedSizes: <KitTileSize>[
+        KitTileSize.s1x1,
+        KitTileSize.s2x1,
+        KitTileSize.s2x2,
+      ],
+      defaultSize: KitTileSize.s2x1,
+    ),
   );
-  reg.registerCustom(tileDef);
-  _expect(notified == 1, 'registerCustom notifies listeners');
-  _expect(reg.byId(id)?.isCustom == true, 'custom tile present');
-
-  final exported = reg.exportCustomJson();
-  final reg2 = KitTileRegistry()..loadCustomJson(exported);
-  final restored = reg2.byId(id);
-  _expect(
-    restored != null &&
-        restored.custom!.command == 'tailscale up' &&
-        restored.custom!.offCommand == 'tailscale down' &&
-        restored.custom!.statusCommand == 'tailscale status --json' &&
-        restored.custom!.isToggle == true &&
-        restored.custom!.accentRgb == 0x34c759 &&
-        restored.custom!.supportedSizes.length == 3 &&
-        restored.defaultSize == KitTileSize.s2x1,
-    'custom tile JSON round-trip',
-  );
-
-  reg2.removeCustom(id);
-  _expect(reg2.byId(id) == null, 'custom tile removed');
+  _expect(notified == 1, 'register notifies listeners');
+  _expect(reg.byId('mod.tile_tailscale')?.isCustom == true, 'custom tile present');
+  reg.unregister('mod.tile_tailscale');
+  _expect(reg.byId('mod.tile_tailscale') == null, 'custom tile unregistered');
 
   // Plugin tile with optionsSchema.
   reg.register(

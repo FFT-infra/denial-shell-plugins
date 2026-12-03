@@ -124,30 +124,65 @@ enum KitModActionKind {
   }
 }
 
-/// Standard built-in action targets supported by [KitModActionKind.shellAction].
-const List<({String id, String label, String zhLabel})> kitModShellActions =
-    <({String id, String label, String zhLabel})>[
-      (id: 'toggleDnd', label: 'Toggle Focus / DND', zhLabel: '开关专注 / 免打扰'),
-      (id: 'toggleWifi', label: 'Toggle Wi-Fi', zhLabel: '开关 Wi-Fi'),
-      (id: 'toggleBluetooth', label: 'Toggle Bluetooth', zhLabel: '开关蓝牙'),
-      (id: 'toggleCaffeine', label: 'Toggle Caffeine', zhLabel: '开关防休眠'),
-      (id: 'toggleDarkMode', label: 'Toggle Dark Mode', zhLabel: '切换深浅色模式'),
-      (id: 'toggleNightLight', label: 'Toggle Night Light', zhLabel: '开关护眼夜览'),
-      (id: 'adjustVolume', label: 'Adjust Volume (+/-)', zhLabel: '增减系统音量'),
-      (id: 'setVolume', label: 'Set Volume (%)', zhLabel: '设置系统音量'),
-      (id: 'adjustBrightness', label: 'Adjust Brightness (+/-)', zhLabel: '增减屏幕亮度'),
-      (id: 'setBrightness', label: 'Set Brightness (%)', zhLabel: '设置屏幕亮度'),
-      (id: 'switchWorkspace', label: 'Switch Workspace (next/prev/#)', zhLabel: '切换工作区'),
-      (id: 'mediaPlayPause', label: 'Media Play / Pause', zhLabel: '媒体播放 / 暂停'),
-      (id: 'mediaNext', label: 'Media Next Track', zhLabel: '下一首媒体'),
-      (id: 'mediaPrevious', label: 'Media Previous Track', zhLabel: '上一首媒体'),
-      (id: 'screenshotRegion', label: 'Screenshot: Region', zhLabel: '区域截图'),
-      (id: 'screenshotFull', label: 'Screenshot: Full Screen', zhLabel: '全屏截图'),
-      (id: 'pickColor', label: 'Color Picker', zhLabel: '屏幕取色器'),
-      (id: 'toggleControlCenter', label: 'Open Control Centre', zhLabel: '打开控制中心'),
-      (id: 'toggleNotificationCenter', label: 'Open Notification Centre', zhLabel: '打开通知中心'),
-      (id: 'openSettings', label: 'Open Shell Settings', zhLabel: '打开外壳设置'),
-    ];
+/// Parsed output from a shell command data source (plain text or Waybar JSON).
+class KitShellOutput {
+  const KitShellOutput({
+    this.text = '',
+    this.tooltip = '',
+    this.cssClass = '',
+    this.percentage,
+  });
+
+  final String text;
+  final String tooltip;
+  final String cssClass;
+  final int? percentage;
+}
+
+/// Parses raw stdout from a shell command data source in either `plain` or
+/// `waybarJson` format (auto-detecting JSON objects when [format] is empty).
+KitShellOutput parseKitShellOutput(String raw, String format) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return const KitShellOutput();
+  final tryJson =
+      format == 'waybarJson' ||
+      format == 'json' ||
+      (format != 'plain' && trimmed.startsWith('{'));
+  if (tryJson) {
+    try {
+      final decoded = jsonDecode(trimmed);
+      if (decoded is Map) {
+        final text = decoded['text']?.toString().trim() ?? '';
+        final tooltip = decoded['tooltip']?.toString().trim() ?? '';
+        final clsRaw = decoded['class'];
+        final cssClass = clsRaw is List
+            ? clsRaw.map((e) => e.toString()).join(' ')
+            : (clsRaw?.toString().trim() ?? '');
+        final pctRaw = decoded['percentage'];
+        final pct = pctRaw is num && pctRaw.isFinite
+            ? pctRaw.round().clamp(0, 100)
+            : null;
+        return KitShellOutput(
+          text: text,
+          tooltip: tooltip,
+          cssClass: cssClass,
+          percentage: pct,
+        );
+      }
+    } on FormatException {
+      // Fall through to plain-text first-line extraction.
+    }
+  }
+  final lines = trimmed
+      .split('\n')
+      .map((l) => l.trim())
+      .where((l) => l.isNotEmpty)
+      .toList();
+  return KitShellOutput(
+    text: lines.isEmpty ? '' : lines.first,
+    tooltip: lines.length > 1 ? lines.skip(1).join('\n') : '',
+  );
+}
 
 /// Named interaction action attached to a [KitModNode].
 class KitModAction {
@@ -1245,7 +1280,7 @@ abstract final class KitModBlueprints {
               icon: 'backward',
               onTap: KitModAction(
                 kind: KitModActionKind.shellAction,
-                target: 'mediaPrevious',
+                target: 'media.prev',
               ),
             ),
             KitModNode(
@@ -1256,7 +1291,7 @@ abstract final class KitModBlueprints {
               colorRole: 'onAccent',
               onTap: KitModAction(
                 kind: KitModActionKind.shellAction,
-                target: 'mediaPlayPause',
+                target: 'media.play_pause',
               ),
             ),
             KitModNode(
@@ -1265,7 +1300,7 @@ abstract final class KitModBlueprints {
               icon: 'forward',
               onTap: KitModAction(
                 kind: KitModActionKind.shellAction,
-                target: 'mediaNext',
+                target: 'media.next',
               ),
             ),
           ],
@@ -1325,7 +1360,7 @@ abstract final class KitModBlueprints {
       radius: 18,
       onTap: KitModAction(
         kind: KitModActionKind.shellAction,
-        target: 'toggleDnd',
+        target: 'system.dnd',
       ),
       children: <KitModNode>[
         KitModNode(
@@ -1411,8 +1446,9 @@ abstract final class KitModBlueprints {
           valueExpr: '{{audio.volume}}',
           maxValue: 100,
           onChanged: KitModAction(
-            kind: KitModActionKind.setStateValue,
-            key: 'level',
+            kind: KitModActionKind.shellAction,
+            target: 'system.volume_set',
+            arg: '{{value}}',
           ),
         ),
       ],
@@ -1432,7 +1468,7 @@ abstract final class KitModBlueprints {
       gap: 5,
       onTap: KitModAction(
         kind: KitModActionKind.shellAction,
-        target: 'toggleControlCenter',
+        target: 'panel.control_center',
       ),
       children: <KitModNode>[
         KitModNode(
@@ -1498,7 +1534,7 @@ abstract final class KitModBlueprints {
             text: 'Screenshot Region',
             onTap: KitModAction(
               kind: KitModActionKind.shellAction,
-              target: 'screenshotRegion',
+              target: 'capture.region',
             ),
           ),
           KitModNode(
@@ -1508,7 +1544,7 @@ abstract final class KitModBlueprints {
             text: 'Color Picker',
             onTap: KitModAction(
               kind: KitModActionKind.shellAction,
-              target: 'pickColor',
+              target: 'capture.color_picker',
             ),
           ),
         ],
@@ -1695,15 +1731,15 @@ abstract final class KitModBlueprints {
         gap: 6,
         onTap: KitModAction(
           kind: KitModActionKind.shellAction,
-          target: 'mediaPlayPause',
+          target: 'media.play_pause',
         ),
         onScrollUp: KitModAction(
           kind: KitModActionKind.shellAction,
-          target: 'mediaPrevious',
+          target: 'media.prev',
         ),
         onScrollDown: KitModAction(
           kind: KitModActionKind.shellAction,
-          target: 'mediaNext',
+          target: 'media.next',
         ),
         children: <KitModNode>[
           KitModNode(
@@ -1880,12 +1916,14 @@ class KitModRegistry {
   ];
 
   /// Idempotently converts any legacy V1 custom bar modules, Control Centre
-  /// tiles, or widgets into canonical [KitModSpec] entries without duplicating
-  /// already-migrated IDs. Returns the number of newly migrated modules.
+  /// tiles, widgets, or quick actions into canonical [KitModSpec] entries
+  /// without duplicating already-migrated IDs. Returns the number of newly
+  /// migrated modules.
   int migrateLegacy({
     Iterable<Object?> barModules = const <Object?>[],
     Iterable<Object?> ccTiles = const <Object?>[],
     Iterable<Object?> customWidgets = const <Object?>[],
+    Iterable<Object?> quickActions = const <Object?>[],
     bool persist = true,
   }) {
     final existingIds = <String>{for (final m in _modules) m.id};
@@ -1906,6 +1944,13 @@ class KitModRegistry {
     }
     for (final raw in customWidgets) {
       final spec = KitModLegacyMigrator.fromWidgetJson(raw);
+      if (spec != null && existingIds.add(spec.id)) {
+        _modules.add(spec);
+        added++;
+      }
+    }
+    for (final raw in quickActions) {
+      final spec = KitModLegacyMigrator.fromQuickActionJson(raw);
       if (spec != null && existingIds.add(spec.id)) {
         _modules.add(spec);
         added++;
@@ -2226,6 +2271,59 @@ abstract final class KitModLegacyMigrator {
             ],
           ),
           bodyNode,
+        ],
+      ),
+    );
+  }
+
+  /// Converts a legacy V1 `quickActionsCustom` map into a Widget/CC shortcut
+  /// [KitModSpec].
+  static KitModSpec? fromQuickActionJson(Object? raw) {
+    if (raw is! Map) return null;
+    final rawId = _str(raw, 'id');
+    final label = _str(raw, 'label');
+    final cmd = _str(raw, 'command');
+    if (rawId.isEmpty || label.isEmpty || cmd.isEmpty) return null;
+    final id = _v2Id(rawId, 'action');
+    final icon = _str(raw, 'iconName', 'bolt');
+    return KitModSpec(
+      id: id,
+      name: label,
+      description: 'Migrated from legacy quick action ($rawId)',
+      icon: icon.isEmpty ? 'bolt' : icon,
+      category: 'Custom',
+      hosts: const <KitModHost>{KitModHost.controlCenter, KitModHost.widget},
+      tileSize: KitTileSize.s1x1,
+      widgetSize: KitWidgetSize.small,
+      root: KitModNode(
+        id: 'root',
+        kind: KitModNodeKind.card,
+        bgRole: 'surface',
+        padding: 10,
+        radius: 16,
+        onTap: KitModAction(kind: KitModActionKind.shellCommand, target: cmd),
+        children: <KitModNode>[
+          KitModNode(
+            id: 'row',
+            kind: KitModNodeKind.row,
+            gap: 8,
+            children: <KitModNode>[
+              KitModNode(
+                id: 'ic',
+                kind: KitModNodeKind.icon,
+                icon: icon.isEmpty ? 'bolt' : icon,
+                fontSize: 16,
+                colorRole: 'accent',
+              ),
+              KitModNode(
+                id: 'lbl',
+                kind: KitModNodeKind.text,
+                text: label,
+                fontSize: 13,
+                fontWeight: 'semibold',
+              ),
+            ],
+          ),
         ],
       ),
     );
