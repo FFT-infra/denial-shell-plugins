@@ -27,8 +27,11 @@ export 'kit_monitor_overrides.dart'
     show KitBarMonitorOverride, KitDockMonitorOverride, KitMonitorScope;
 export 'kit_panel_style.dart'
     show
+        KitCcPlacement,
         KitDockLauncherIcon,
+        KitIslandSkinMode,
         KitNcLayout,
+        KitNcPlacement,
         KitPanelStyle,
         KitShellArchetype,
         KitSliderVariant,
@@ -129,6 +132,25 @@ class KitStyle {
 
   /// Resolved Notification Centre presentation layout.
   KitNcLayout get ncLayout => look.ncLayout ?? look.archetype.defaultNcLayout;
+
+  /// Resolved Control Centre logical width (override or archetype default).
+  double get controlCenterWidth =>
+      look.ccWidth ?? look.archetype.controlCenterWidth;
+
+  /// Resolved Control Centre horizontal placement.
+  KitCcPlacement get ccPlacement =>
+      look.ccPlacement ??
+      (look.archetype.centersControlCenter
+          ? KitCcPlacement.centered
+          : look.archetype.anchorsControlCenterAtTrigger(panelStyle)
+          ? KitCcPlacement.trigger
+          : KitCcPlacement.trailing);
+
+  /// Optional explicit Notification Centre placement override (`null` follows archetype/pack).
+  KitNcPlacement? get ncPlacement => look.ncPlacement;
+
+  /// Optional explicit Dynamic Island skin override (`null` follows auto rules).
+  KitIslandSkinMode? get islandSkinMode => look.islandSkinMode;
 
   /// Whether Dock context menus use flat hairline chrome without bubble tails.
   bool get flatDockMenu => look.flatDockMenu ?? look.archetype.flatDockMenu;

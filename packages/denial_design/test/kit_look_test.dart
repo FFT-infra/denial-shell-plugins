@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:denial_design/kit_look.dart';
 import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_palette.dart';
+import 'package:denial_design/kit_panel_style.dart';
 
 void _expect(bool condition, String message) {
   if (!condition) throw StateError(message);
@@ -342,5 +343,47 @@ void main() {
         painted.accentSource == KitAccentSource.palette &&
         KitLook.fromJson(_disk(painted)) == painted,
     'a look carries an inline palette through its JSON',
+  );
+
+  // Explicit panel/control/island geometry token overrides round-trip & clamp.
+  final tokenized = KitLook.mac.change(<String, Object?>{
+    'switchVariant': 'fluent',
+    'sliderVariant': 'm3Expressive',
+    'ccWidth': 412,
+    'ccPlacement': 'centered',
+    'ncPlacement': 'sideDrawer',
+    'islandSkinMode': 'tinted',
+    'dockLauncherIcon': 'gnome',
+    'flatDockMenu': true,
+  });
+  _expect(
+    tokenized.switchVariant == KitSwitchVariant.fluent &&
+        tokenized.sliderVariant == KitSliderVariant.m3Expressive &&
+        tokenized.ccWidth == 412.0 &&
+        tokenized.ccPlacement == KitCcPlacement.centered &&
+        tokenized.ncPlacement == KitNcPlacement.sideDrawer &&
+        tokenized.islandSkinMode == KitIslandSkinMode.tinted &&
+        tokenized.dockLauncherIcon == KitDockLauncherIcon.gnome &&
+        tokenized.flatDockMenu == true &&
+        KitLook.fromJson(_disk(tokenized)) == tokenized,
+    'explicit control, panel geometry, and island skin tokens round-trip cleanly',
+  );
+  final clampedWidth = KitLook.mac.change(<String, Object?>{'ccWidth': 999});
+  _expect(
+    clampedWidth.ccWidth == 520.0,
+    'ccWidth clamps to safe upper bound (520)',
+  );
+  final resetTokens = tokenized.change(<String, Object?>{
+    'ccWidth': null,
+    'ccPlacement': null,
+    'ncPlacement': null,
+    'islandSkinMode': null,
+  });
+  _expect(
+    resetTokens.ccWidth == null &&
+        resetTokens.ccPlacement == null &&
+        resetTokens.ncPlacement == null &&
+        resetTokens.islandSkinMode == null,
+    'explicit null clears panel/island token overrides back to Auto',
   );
 }

@@ -1391,4 +1391,17 @@ const Map<String, String> zh = <String, String>{
   // Multi-surface Liquid Glass preview labels
   'Popovers & Control Centre': '弹层与控制中心',
   'Context Menus': '右键菜单',
+  // Phase 1 tokenized controls & panel geometry
+  'Controls & panel geometry': '高级控件与面板几何',
+  'Fine-tune panel widths, anchors, island skin, and Dock chrome.':
+      '微调控制中心宽度、停靠锚点、灵动岛材质与程序坞细节。',
+  'Control Centre width': '控制中心宽度',
+  'Control Centre placement': '控制中心锚点',
+  'Notification Centre placement': '通知中心锚点',
+  'Dynamic Island skin': '灵动岛材质',
+  'Obsidian': '曜石黑',
+  'Trailing': '贴右边缘',
+  'Under trigger': '跟随触发器',
+  'Under clock': '跟随时间',
+  'Centered': '屏幕居中',
 };

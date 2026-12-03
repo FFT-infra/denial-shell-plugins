@@ -837,11 +837,13 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             0.0,
           ),
         };
+        final ccPlacement = style.ccPlacement;
+        final isCenteredCc = ccPlacement == KitCcPlacement.centered;
         _openPanel(
           'controlcenter',
           _controlCenterKey,
           (_, close) => _controlCenterBody(close),
-          width: archetype.controlCenterWidth,
+          width: style.controlCenterWidth,
           frameless: floating,
           fadeOnly: fadeOnly,
           beadOverride: beadOverride,
@@ -849,18 +851,18 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           openDuration: openDuration,
           closeDuration: closeDuration,
           settleDrop: settleDrop,
-          gap: archetype.centersControlCenter
+          gap: isCenteredCc
               ? -2
               : attached
               ? 0
               : null,
           // The sheet keeps its place at the screen's trailing side while its
           // item is on that side, and hangs under the item anywhere else.
-          placement: archetype.centersControlCenter
+          placement: isCenteredCc
               ? BarPanelAnchor.sceneCenter
               : isTaskbarDenial
               ? BarPanelAnchor.trailing
-              : archetype.anchorsControlCenterAtTrigger(panelStyle)
+              : ccPlacement == KitCcPlacement.trigger
               ? BarPanelAnchor.centred
               : _nearTrailingSide(_controlCenterKey)
               ? BarPanelAnchor.trailing

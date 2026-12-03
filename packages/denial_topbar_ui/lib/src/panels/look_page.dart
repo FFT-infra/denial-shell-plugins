@@ -97,6 +97,7 @@ class _LookPageState extends State<LookPage> {
   final TextEditingController _family = TextEditingController();
   final TextEditingController _fill = TextEditingController();
   bool _naming = false;
+  bool _geometryExpanded = false;
   KitTier _tier = KitTier.popover;
   String? _message;
   bool _failed = false;
@@ -1034,21 +1035,6 @@ class _LookPageState extends State<LookPage> {
                         }),
                       ),
                   ]),
-                  segments<KitNcLayout?>(
-                    'Notification Centre layout',
-                    draft.ncLayout,
-                    const <(KitNcLayout?, String)>[
-                      (null, 'Auto'),
-                      (KitNcLayout.floatingColumn, 'Floating column'),
-                      (KitNcLayout.framedPanel, 'Framed panel'),
-                      (KitNcLayout.dualPane, 'Dual pane'),
-                      (KitNcLayout.bottomCard, 'Bottom card'),
-                      (KitNcLayout.sideDrawer, 'Side drawer'),
-                    ],
-                    (value) => _set(<String, Object?>{
-                      'ncLayout': value?.name,
-                    }),
-                  ),
                   segments<KitSwitchVariant?>(
                     'Switch style',
                     draft.switchVariant,
@@ -1080,53 +1066,147 @@ class _LookPageState extends State<LookPage> {
                       'sliderVariant': value?.name,
                     }),
                   ),
-                  segments<KitDockLauncherIcon?>(
-                    'Dock launcher icon',
-                    draft.dockLauncherIcon,
-                    const <(KitDockLauncherIcon?, String)>[
-                      (null, 'Auto'),
-                      (KitDockLauncherIcon.denial, 'Denial'),
-                      (KitDockLauncherIcon.windows, 'Windows'),
-                      (KitDockLauncherIcon.plasma, 'Plasma'),
-                      (KitDockLauncherIcon.gnome, 'GNOME'),
-                      (KitDockLauncherIcon.cutefish, 'Cutefish'),
-                      (KitDockLauncherIcon.cosmic, 'COSMIC'),
-                    ],
-                    (value) => _set(<String, Object?>{
-                      'dockLauncherIcon': value?.name,
-                    }),
+                  KitSettingsActionRow(
+                    icon: Icons.tune,
+                    label: context.tr('Controls & panel geometry'),
+                    note: context.tr(
+                      'Fine-tune panel widths, anchors, island skin, and Dock chrome.',
+                    ),
+                    trailingText:
+                        draft.ccWidth != null ||
+                            draft.ccPlacement != null ||
+                            draft.ncLayout != null ||
+                            draft.ncPlacement != null ||
+                            draft.islandSkinMode != null ||
+                            draft.dockLauncherIcon != null ||
+                            draft.widgetStyleDefault != null ||
+                            draft.flatDockMenu != null
+                        ? context.tr('Customized')
+                        : context.tr('Default'),
+                    onTap: () => setState(
+                      () => _geometryExpanded = !_geometryExpanded,
+                    ),
                   ),
-                  segments<KitWidgetStyle?>(
-                    'Default widget card style',
-                    draft.widgetStyleDefault,
-                    const <(KitWidgetStyle?, String)>[
-                      (null, 'Auto'),
-                      (KitWidgetStyle.glass, 'Glass'),
-                      (KitWidgetStyle.color, 'Color'),
-                    ],
-                    (value) => _set(<String, Object?>{
-                      'widgetStyleDefault': value?.name,
-                    }),
-                  ),
-                  segments<bool?>(
-                    'Dock context menu chrome',
-                    draft.flatDockMenu,
-                    const <(bool?, String)>[
-                      (null, 'Auto'),
-                      (false, 'Bubble tail'),
-                      (true, 'Flat card'),
-                    ],
-                    (value) => _set(<String, Object?>{
-                      'flatDockMenu': value,
-                    }),
-                  ),
-                  KitSettingsToggle(
-                    label: context.tr('Show power actions in Control Centre'),
-                    value: draft.ccShowPowerRow,
-                    onChanged: (v) => _set(<String, Object?>{
-                      'ccShowPowerRow': v,
-                    }),
-                  ),
+                  if (_geometryExpanded) ...<Widget>[
+                    KitSettingsSlider(
+                      label: context.tr('Control Centre width'),
+                      value: draft.ccWidth ?? draft.archetype.controlCenterWidth,
+                      min: 280,
+                      max: 520,
+                      step: 4,
+                      commitOnRelease: false,
+                      text: (v) => draft.ccWidth == null
+                          ? '${context.tr('Auto')} (${v.round()} px)'
+                          : '${v.round()} px',
+                      resetLabel: context.tr('Auto'),
+                      onReset: draft.ccWidth != null
+                          ? () => _set(const <String, Object?>{'ccWidth': null})
+                          : null,
+                      onChanged: (v) => _set(<String, Object?>{'ccWidth': v}),
+                    ),
+                    segments<KitCcPlacement?>(
+                      'Control Centre placement',
+                      draft.ccPlacement,
+                      const <(KitCcPlacement?, String)>[
+                        (null, 'Auto'),
+                        (KitCcPlacement.trailing, 'Trailing'),
+                        (KitCcPlacement.trigger, 'Under trigger'),
+                        (KitCcPlacement.centered, 'Centered'),
+                      ],
+                      (value) => _set(<String, Object?>{
+                        'ccPlacement': value?.name,
+                      }),
+                    ),
+                    segments<KitNcLayout?>(
+                      'Notification Centre layout',
+                      draft.ncLayout,
+                      const <(KitNcLayout?, String)>[
+                        (null, 'Auto'),
+                        (KitNcLayout.floatingColumn, 'Floating column'),
+                        (KitNcLayout.framedPanel, 'Framed panel'),
+                        (KitNcLayout.dualPane, 'Dual pane'),
+                        (KitNcLayout.bottomCard, 'Bottom card'),
+                        (KitNcLayout.sideDrawer, 'Side drawer'),
+                      ],
+                      (value) => _set(<String, Object?>{
+                        'ncLayout': value?.name,
+                      }),
+                    ),
+                    segments<KitNcPlacement?>(
+                      'Notification Centre placement',
+                      draft.ncPlacement,
+                      const <(KitNcPlacement?, String)>[
+                        (null, 'Auto'),
+                        (KitNcPlacement.trailing, 'Trailing'),
+                        (KitNcPlacement.clock, 'Under clock'),
+                        (KitNcPlacement.centered, 'Centered'),
+                        (KitNcPlacement.sideDrawer, 'Side drawer'),
+                      ],
+                      (value) => _set(<String, Object?>{
+                        'ncPlacement': value?.name,
+                      }),
+                    ),
+                    segments<KitIslandSkinMode?>(
+                      'Dynamic Island skin',
+                      draft.islandSkinMode,
+                      const <(KitIslandSkinMode?, String)>[
+                        (null, 'Auto'),
+                        (KitIslandSkinMode.obsidian, 'Obsidian'),
+                        (KitIslandSkinMode.surface, 'Surface'),
+                        (KitIslandSkinMode.tinted, 'Tinted'),
+                      ],
+                      (value) => _set(<String, Object?>{
+                        'islandSkinMode': value?.name,
+                      }),
+                    ),
+                    segments<KitDockLauncherIcon?>(
+                      'Dock launcher icon',
+                      draft.dockLauncherIcon,
+                      const <(KitDockLauncherIcon?, String)>[
+                        (null, 'Auto'),
+                        (KitDockLauncherIcon.denial, 'Denial'),
+                        (KitDockLauncherIcon.windows, 'Windows'),
+                        (KitDockLauncherIcon.plasma, 'Plasma'),
+                        (KitDockLauncherIcon.gnome, 'GNOME'),
+                        (KitDockLauncherIcon.cutefish, 'Cutefish'),
+                        (KitDockLauncherIcon.cosmic, 'COSMIC'),
+                      ],
+                      (value) => _set(<String, Object?>{
+                        'dockLauncherIcon': value?.name,
+                      }),
+                    ),
+                    segments<KitWidgetStyle?>(
+                      'Default widget card style',
+                      draft.widgetStyleDefault,
+                      const <(KitWidgetStyle?, String)>[
+                        (null, 'Auto'),
+                        (KitWidgetStyle.glass, 'Glass'),
+                        (KitWidgetStyle.color, 'Color'),
+                      ],
+                      (value) => _set(<String, Object?>{
+                        'widgetStyleDefault': value?.name,
+                      }),
+                    ),
+                    segments<bool?>(
+                      'Dock context menu chrome',
+                      draft.flatDockMenu,
+                      const <(bool?, String)>[
+                        (null, 'Auto'),
+                        (false, 'Bubble tail'),
+                        (true, 'Flat card'),
+                      ],
+                      (value) => _set(<String, Object?>{
+                        'flatDockMenu': value,
+                      }),
+                    ),
+                    KitSettingsToggle(
+                      label: context.tr('Show power actions in Control Centre'),
+                      value: draft.ccShowPowerRow,
+                      onChanged: (v) => _set(<String, Object?>{
+                        'ccShowPowerRow': v,
+                      }),
+                    ),
+                  ],
                 ],
               ),
               KitSettingsSection(

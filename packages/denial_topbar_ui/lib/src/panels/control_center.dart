@@ -870,7 +870,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
   }) {
     final theme = context.shellTheme;
     final useCustomShell = archetype.usesCustomControlCenter;
-    final width = archetype.controlCenterWidth;
+    final width = style.controlCenterWidth;
     final ink = theme.colors.textPrimary;
     void openSettingsFor([String? page]) {
       final onPage = widget.onSettingsPage;
