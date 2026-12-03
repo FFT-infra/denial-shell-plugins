@@ -251,6 +251,104 @@ void registerShellAtoms(ShellServices services) {
           _PowerBarAtom(services: services),
     ),
     KitModAtomSpec(
+      id: 'cc.tile_grid',
+      label: 'Control Centre Tile Grid',
+      zhLabel: '控制中心磁贴网格',
+      icon: 'square.grid.2x2',
+      description:
+          'Interactive drag-and-drop macOS Tahoe Control Centre grid with Edit Controls & subpage morphing',
+      builder: (context, {required host, required options, required compact}) {
+        final cb = KitModPanelScope.of(context);
+        final native = cb.nativeCcGridBuilder;
+        if (native != null) return native(context);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: _WifiToggleAtom(
+                    services: services,
+                    compact: true,
+                    styleMode: 'auto',
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: _BluetoothToggleAtom(
+                    compact: true,
+                    styleMode: 'auto',
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            _AudioSliderAtom(services: services, compact: compact),
+          ],
+        );
+      },
+    ),
+    KitModAtomSpec(
+      id: 'nc.notifications_stack',
+      label: 'Notification Stack',
+      zhLabel: '通知卡片流',
+      icon: 'bell.fill',
+      description:
+          'Native interactive Notification Centre card stack with swipe-to-dismiss & grouping',
+      builder: (context, {required host, required options, required compact}) {
+        final cb = KitModPanelScope.of(context);
+        final native = cb.nativeNcFeedBuilder;
+        if (native != null) return native(context);
+        return kitModAtoms.build(
+              context,
+              'notifications.feed',
+              host: host,
+              options: const <String, Object?>{
+                'showDnd': false,
+                'maxHeight': 260,
+              },
+              compact: compact,
+            ) ??
+            const SizedBox.shrink();
+      },
+    ),
+    KitModAtomSpec(
+      id: 'nc.widget_grid',
+      label: 'Desktop Widget Grid',
+      zhLabel: '桌面小组件网格',
+      icon: 'rectangle.3.group',
+      description:
+          'Interactive resizable Notification Centre widget gallery grid (Calendar, World Clock, Weather, Custom Widgets)',
+      builder: (context, {required host, required options, required compact}) {
+        final cb = KitModPanelScope.of(context);
+        final native = cb.nativeNcWidgetsBuilder;
+        if (native != null) return native(context);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            kitModAtoms.build(
+                  context,
+                  'clock.digital',
+                  host: host,
+                  options: const <String, Object?>{'compact': true},
+                  compact: compact,
+                ) ??
+                const SizedBox.shrink(),
+            const SizedBox(height: 8),
+            kitModAtoms.build(
+                  context,
+                  'calendar.month',
+                  host: host,
+                  compact: compact,
+                ) ??
+                const SizedBox.shrink(),
+          ],
+        );
+      },
+    ),
+    KitModAtomSpec(
       id: 'wifi.subpage',
       label: 'Wi-Fi Networks List',
       zhLabel: 'Wi-Fi 列表页',

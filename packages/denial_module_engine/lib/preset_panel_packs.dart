@@ -126,7 +126,7 @@ abstract final class PresetPanelPacks {
         showWeather: arch == KitShellArchetype.noctalia,
       ),
       KitShellArchetype.cosmic || KitShellArchetype.cutefish => _desktopCc(),
-      KitShellArchetype.macos || KitShellArchetype.denial => _macCloneCc(),
+      KitShellArchetype.macos || KitShellArchetype.denial => _macTileGridCc(),
     };
     return KitModSpec(
       id: id,
@@ -419,6 +419,33 @@ abstract final class PresetPanelPacks {
                   'showDnd': false,
                   'maxHeight': 220,
                 },
+              ),
+            ],
+          ),
+        ),
+      ),
+      KitShellArchetype.macos || KitShellArchetype.denial => PresetNcPack(
+        width: 368,
+        placement: PresetNcPlacement.clock,
+        frameless: true,
+        spec: _ncSpec(
+          id: id,
+          label: arch.label,
+          root: const KitModNode(
+            id: 'nc_mac_col',
+            kind: KitModNodeKind.column,
+            gap: 0,
+            align: 'stretch',
+            children: <KitModNode>[
+              KitModNode(
+                id: 'nc_mac_feed',
+                kind: KitModNodeKind.atom,
+                atomId: 'nc.notifications_stack',
+              ),
+              KitModNode(
+                id: 'nc_mac_widgets',
+                kind: KitModNodeKind.atom,
+                atomId: 'nc.widget_grid',
               ),
             ],
           ),
@@ -1263,6 +1290,35 @@ abstract final class PresetPanelPacks {
         atomId: 'power.bar',
       ),
     ],
+  );
+
+  /// Default frameless macOS / Denial Control Centre backed by the first-class
+  /// interactive `cc.tile_grid` container atom (preserving exact Tahoe glass
+  /// capsules, wiggle edit mode, Control Gallery, and in-place subpage morphs,
+  /// while letting users compose custom modules above/below or unpack tiles).
+  static KitModNode _macTileGridCc() => const KitModNode(
+    id: 'cc_mac_root',
+    kind: KitModNodeKind.column,
+    gap: 8,
+    align: 'stretch',
+    children: <KitModNode>[
+      KitModNode(
+        id: 'cc_mac_tile_grid',
+        kind: KitModNodeKind.atom,
+        atomId: 'cc.tile_grid',
+      ),
+    ],
+  );
+
+  /// Fully unpacked atomic macOS Control Centre blueprint for users who prefer
+  /// to edit individual connectivity, slider, and media nodes directly.
+  static KitModSpec macAtomicControlCenter() => KitModSpec(
+    id: controlCenterModuleId(KitShellArchetype.macos),
+    name: 'macOS Atomic Control Centre',
+    description: 'Unpacked declarative macOS Control Centre tiles',
+    icon: 'slider.horizontal.3',
+    hosts: const <KitModHost>{KitModHost.controlCenter},
+    root: _macCloneCc(),
   );
 
   static KitModNode _macCloneCc() => const KitModNode(

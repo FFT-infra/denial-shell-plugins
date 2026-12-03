@@ -1404,4 +1404,9 @@ const Map<String, String> zh = <String, String>{
   'Under trigger': '跟随触发器',
   'Under clock': '跟随时间',
   'Centered': '屏幕居中',
+  // Phase 3 Dynamic Island custom home module slot
+  'Expanded home module': '展开卡片模块',
+  'Default home card': '默认主页卡片',
+  'Replace the resting Dynamic Island card with any custom module.':
+      '点击灵动岛展开时，可替换为任意自定义模块。',
 };
