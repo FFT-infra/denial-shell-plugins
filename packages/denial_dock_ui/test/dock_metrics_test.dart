@@ -225,8 +225,11 @@ void main() {
     'mac draws no tails',
   );
   _expect(
-    mac.menuRowHeight == 24 && mac.menuRadius == 11 && mac.menuSeparator == 11,
-    'mac menu',
+    mac.menuRowHeight == 26 &&
+        mac.menuRadius == 14 &&
+        mac.menuRowRadius == 8 &&
+        mac.menuSeparator == 11,
+    'mac Tahoe concentric menu',
   );
   // Its spacing follows its icons; the others keep theirs.
   _expect(

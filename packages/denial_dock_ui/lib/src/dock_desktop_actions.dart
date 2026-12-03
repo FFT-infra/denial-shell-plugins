@@ -190,6 +190,40 @@ abstract final class DesktopActions {
     return text.endsWith('.desktop') ? text : '$text.desktop';
   }
 
+  /// Resolves the filesystem path of the first `.desktop` file matching [ids].
+  static Future<String?> findFilePath(
+    Iterable<String> ids, {
+    Map<String, String>? environment,
+  }) async {
+    final names = <String>[];
+    for (final id in ids) {
+      final name = fileName(id);
+      if (name != null && !names.contains(name)) names.add(name);
+    }
+    if (names.isEmpty) return null;
+    final lower = {for (final name in names) name.toLowerCase()};
+    for (final directory in directories(environment ?? Platform.environment)) {
+      for (final name in names) {
+        final file = File('$directory/$name');
+        try {
+          if (await file.exists()) return file.path;
+        } on FileSystemException {
+          continue;
+        }
+      }
+      try {
+        await for (final entity in Directory(directory).list()) {
+          if (entity is! File) continue;
+          final base = entity.path.substring(entity.path.lastIndexOf('/') + 1);
+          if (lower.contains(base.toLowerCase())) return entity.path;
+        }
+      } on FileSystemException {
+        continue;
+      }
+    }
+    return null;
+  }
+
   /// The actions of the first desktop file one of [ids] names.
   static Future<List<DesktopAction>> load(
     Iterable<String> ids, {
