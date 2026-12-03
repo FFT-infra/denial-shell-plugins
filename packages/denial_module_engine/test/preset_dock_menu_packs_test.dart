@@ -46,8 +46,8 @@ void main() {
   );
   _expect(
     macAtoms.join(',') ==
-        'dock.app.windows,dock.app.recent,dock.app.actions,dock.app.options,dock.app.window_ops,dock.app.quit,dock.app.custom_actions',
-    'macOS Dock app menu follows authentic macOS section order',
+        'dock.app.windows,dock.app.recent,dock.app.actions,dock.app.options,dock.app.actions,dock.app.window_ops,dock.app.quit,dock.app.custom_actions',
+    'macOS Dock app menu places Options above Open when closed and separates Options above/below when running',
   );
   final macWin = mac.spec.root.findById('dock_windows')!;
   _expect(
@@ -59,8 +59,14 @@ void main() {
   _expect(
     macOpts.atomOptions['flat'] == false &&
         macOpts.atomOptions['showIcons'] == false &&
-        macOpts.atomOptions['groupWithFollowing'] == true,
-    'macOS Options is an iconless submenu grouped cleanly with Show All / Hide / Quit',
+        macOpts.atomOptions['showAutostart'] == true &&
+        macOpts.atomOptions['groupWithFollowing'] != true,
+    'macOS Options is an iconless submenu with Open at Login and clean separators above & below',
+  );
+  final macClosedActions = mac.spec.root.findById('dock_actions_closed')!;
+  _expect(
+    macClosedActions.visibleWhen == 'app.running == false',
+    'closed macOS app places Open directly below Options',
   );
   final macQuit = mac.spec.root.findById('dock_quit')!;
   _expect(

@@ -158,8 +158,54 @@ Terminal=true
             'nothing-here',
           ], environment: environment);
         })
-        .then((none) {
+        .then((none) async {
           _expect(none.isEmpty, 'nothing found');
+          final foundPath = await DesktopActions.findFilePath(
+            ['desktop:google-chrome.desktop'],
+            environment: environment,
+          );
+          _expect(
+            foundPath == '${apps.path}/Google-Chrome.desktop',
+            'findFilePath locates desktop file case-insensitively',
+          );
+          final autoEnv = {'XDG_CONFIG_HOME': '${root.path}/config'};
+          _expect(
+            !await DesktopActions.isAutostartEnabled(
+              foundPath,
+              environment: autoEnv,
+            ),
+            'autostart initially disabled',
+          );
+          _expect(
+            await DesktopActions.setAutostartEnabled(
+              foundPath,
+              enabled: true,
+              environment: autoEnv,
+            ),
+            'enable autostart succeeds',
+          );
+          _expect(
+            await DesktopActions.isAutostartEnabled(
+              foundPath,
+              environment: autoEnv,
+            ),
+            'autostart enabled after copy',
+          );
+          _expect(
+            await DesktopActions.setAutostartEnabled(
+              foundPath,
+              enabled: false,
+              environment: autoEnv,
+            ),
+            'disable autostart succeeds',
+          );
+          _expect(
+            !await DesktopActions.isAutostartEnabled(
+              foundPath,
+              environment: autoEnv,
+            ),
+            'autostart removed cleanly',
+          );
           root.deleteSync(recursive: true);
           stdout.writeln('All dock desktop action tests passed.');
         });

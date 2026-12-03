@@ -154,7 +154,7 @@ class _DockAppGroupItemState extends State<DockAppGroupItem> {
                       const DockMenuSeparator(),
                       DockMenuRow(
                         icon: Icons.tune,
-                        label: widget.zh ? '外壳设置…' : 'Shell Settings…',
+                        label: widget.zh ? '桌面设置…' : 'Desktop Settings…',
                         onTap: () {
                           _closeOverlay();
                           widget.onOpenSettings();

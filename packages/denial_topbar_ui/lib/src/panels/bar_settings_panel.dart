@@ -73,7 +73,7 @@ const List<String> barSettingsPageIds = <String>[
 const List<(String, String, List<String>, int)> _barPageMeta =
     <(String, String, List<String>, int)>[
       (
-        'Shell',
+        'General',
         'Choose presets, visual looks, surface materials, motion speed and shell scale.',
         <String>[
           'appearance',

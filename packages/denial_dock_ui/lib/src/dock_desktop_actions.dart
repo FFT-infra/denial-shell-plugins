@@ -332,6 +332,86 @@ abstract final class DesktopActions {
     return words.isEmpty ? null : words.first;
   }
 
+  /// Resolves the XDG autostart directory (`$XDG_CONFIG_HOME/autostart` or
+  /// `~/.config/autostart`).
+  static String? autostartDir([Map<String, String>? environment]) {
+    final env = environment ?? Platform.environment;
+    final cfg = env['XDG_CONFIG_HOME'];
+    if (cfg != null && cfg.startsWith('/')) {
+      return '${cfg.replaceFirst(RegExp(r'/+$'), '')}/autostart';
+    }
+    final home = env['HOME'];
+    if (home == null || !home.startsWith('/')) return null;
+    return '${home.replaceFirst(RegExp(r'/+$'), '')}/.config/autostart';
+  }
+
+  /// Target autostart `.desktop` path for [desktopFilePath], or null if
+  /// neither [desktopFilePath] nor the autostart directory can be resolved.
+  static String? autostartPath(
+    String? desktopFilePath, {
+    Map<String, String>? environment,
+  }) {
+    if (desktopFilePath == null || desktopFilePath.trim().isEmpty) return null;
+    final dir = autostartDir(environment);
+    if (dir == null) return null;
+    final base = desktopFilePath.substring(
+      desktopFilePath.lastIndexOf('/') + 1,
+    );
+    if (base.isEmpty || !base.endsWith('.desktop')) return null;
+    return '$dir/$base';
+  }
+
+  /// Returns `true` when [desktopFilePath] has an active XDG autostart entry.
+  static Future<bool> isAutostartEnabled(
+    String? desktopFilePath, {
+    Map<String, String>? environment,
+  }) async {
+    final target = autostartPath(desktopFilePath, environment: environment);
+    if (target == null) return false;
+    final file = File(target);
+    try {
+      if (!await file.exists()) return false;
+      final content = await file.readAsString();
+      for (final raw in content.split('\n')) {
+        final line = raw.trim().toLowerCase();
+        if (line == 'hidden=true' ||
+            line == 'x-gnome-autostart-enabled=false') {
+          return false;
+        }
+      }
+      return true;
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  /// Enables or disables XDG autostart ("Open at Login") for [desktopFilePath].
+  static Future<bool> setAutostartEnabled(
+    String? desktopFilePath, {
+    required bool enabled,
+    Map<String, String>? environment,
+  }) async {
+    final target = autostartPath(desktopFilePath, environment: environment);
+    if (target == null) return false;
+    final dest = File(target);
+    try {
+      if (enabled) {
+        final src = File(desktopFilePath!);
+        if (!await src.exists()) return false;
+        await dest.parent.create(recursive: true);
+        await src.copy(dest.path);
+        return true;
+      } else {
+        if (await dest.exists()) {
+          await dest.delete();
+        }
+        return true;
+      }
+    } on FileSystemException {
+      return false;
+    }
+  }
+
   static Future<bool> run(DesktopAction action) async {
     if (action.argv.isEmpty) return false;
     return spawnDetachedFireAndForget(

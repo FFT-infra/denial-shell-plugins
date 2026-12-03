@@ -221,14 +221,14 @@ void main() {
     'mac marks the application in front like any other',
   );
   _expect(
-    mac.label == DockLabelShape.capsule && !mac.menuTail,
-    'mac draws no tails',
+    mac.label == DockLabelShape.capsule && mac.menuTail,
+    'mac uses capsule icon labels and smooth Tahoe callout menu tail',
   );
   _expect(
-    mac.menuRowHeight == 26 &&
+    mac.menuRowHeight == 24 &&
         mac.menuRadius == 14 &&
         mac.menuRowRadius == 8 &&
-        mac.menuSeparator == 11,
+        mac.menuSeparator == 10,
     'mac Tahoe concentric menu',
   );
   // Its spacing follows its icons; the others keep theirs.

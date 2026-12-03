@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:dbus/dbus.dart';
 import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/services.dart';
@@ -57,6 +58,8 @@ class DockAppMenuData {
     required this.onOpenRecentDoc,
     required this.onRunDesktopAction,
     required this.onShowInFiles,
+    this.autostartEnabled = false,
+    this.onToggleAutostart,
     this.appIconBuilder,
     this.isPreviewMock = false,
   });
@@ -93,6 +96,8 @@ class DockAppMenuData {
   final ValueChanged<DockRecentDocument> onOpenRecentDoc;
   final ValueChanged<DesktopAction> onRunDesktopAction;
   final VoidCallback onShowInFiles;
+  final bool autostartEnabled;
+  final VoidCallback? onToggleAutostart;
   final WidgetBuilder? appIconBuilder;
   final bool isPreviewMock;
 
@@ -214,15 +219,209 @@ class DockAppMenuScope extends InheritedWidget {
       !leadingDividerAtoms.containsAll(oldWidget.leadingDividerAtoms);
 }
 
+Map<String, Object?> _appEvalContext(DockAppMenuData data) => <String, Object?>{
+  'app': <String, Object?>{
+    'id': data.appId,
+    'name': data.name,
+    'running': data.windows.isNotEmpty,
+    'pinned': data.pinned,
+    'windowCount': data.windows.length,
+    'allMinimized': data.allMinimized,
+    'altPressed': data.altPressed,
+  },
+};
+
+/// Measures the compact shrink-to-content width of a declarative Dock app menu
+/// for [data] before anchoring, so a 2-row closed app menu shrinks neatly like
+/// macOS while longer window titles expand naturally up to [maxWidth].
+double measureDockAppMenuWidth(
+  BuildContext context, {
+  required KitModSpec spec,
+  required DockAppMenuData data,
+  double minWidth = 102,
+  double maxWidth = 268,
+}) {
+  final chinese = Localizations.localeOf(context).languageCode == 'zh';
+  final arch = KitStyle.of(context).archetype;
+  final isTaskbarBar = data.dockShape == DockShape.bar;
+  final evalCtx = _appEvalContext(data);
+  final customActions = kitContextMenuActions.forSurface('dock_app');
+  final rows = <({String text, double extraWidth})>[];
+
+  // Base horizontal chrome: margin 5*2 + padding 9*2 = 28, plus 8px breathing room.
+  const baseChrome = 36.0;
+  const iconExtra = 23.0;
+  const chevronExtra = 20.0;
+  const gutterExtra = 18.0;
+
+  void visit(KitModNode node) {
+    if (node.visibleWhen.trim().isNotEmpty &&
+        !evalKitModBool(node.visibleWhen, evalCtx)) {
+      return;
+    }
+    if (node.kind == KitModNodeKind.atom &&
+        node.atomId.startsWith('dock.app.')) {
+      final opts = node.atomOptions;
+      final showIcons = opts['showIcons'] == true;
+      final extra = baseChrome + (showIcons ? iconExtra : 0.0);
+      switch (node.atomId) {
+        case 'dock.app.header':
+          if (data.name.trim().isNotEmpty) {
+            rows.add((text: data.name, extraWidth: 32));
+          }
+        case 'dock.app.windows':
+          final maxRaw = opts['maxWindows'];
+          final maxWin = maxRaw is num ? maxRaw.round().clamp(1, 20) : 8;
+          final shown = data.shownWindows.take(maxWin).toList();
+          final winGutter =
+              !showIcons && shown.any((w) => w.active || w.minimized);
+          final inlineExtra = opts['showInlineActions'] == true ? 44.0 : 0.0;
+          for (final w in shown) {
+            final label = w.title.trim().isEmpty
+                ? (chinese ? '未命名窗口' : 'Untitled window')
+                : w.title;
+            final wsExtra = data.offWorkspaceOf(w) != null ? 24.0 : 0.0;
+            rows.add((
+              text: label,
+              extraWidth:
+                  extra +
+                  (winGutter ? gutterExtra : 0.0) +
+                  inlineExtra +
+                  wsExtra,
+            ));
+          }
+        case 'dock.app.recent':
+          final maxRaw = opts['maxItems'];
+          final maxItems = maxRaw is num ? maxRaw.round().clamp(1, 10) : 5;
+          for (final doc in data.recentDocs.take(maxItems)) {
+            rows.add((text: doc.name, extraWidth: extra));
+          }
+        case 'dock.app.actions':
+          final winJump = opts['windowsJumpList'] == true;
+          rows.add((
+            text: winJump
+                ? data.name
+                : data.windows.isEmpty
+                ? (chinese ? '打开' : 'Open')
+                : (chinese ? '新建窗口' : 'New Window'),
+            extraWidth: extra + (winJump ? 24.0 : 0.0),
+          ));
+          if (data.showDesktopActions) {
+            for (final action in data.desktopActions) {
+              rows.add((text: action.name, extraWidth: extra));
+            }
+          }
+        case 'dock.app.options':
+          final flat = opts['flat'] == true || isTaskbarBar;
+          if (flat) {
+            final pinText = arch == KitShellArchetype.windows || isTaskbarBar
+                ? (data.pinned
+                      ? (chinese ? '从任务栏取消固定' : 'Unpin from taskbar')
+                      : (chinese ? '固定到任务栏' : 'Pin to taskbar'))
+                : arch == KitShellArchetype.plasma
+                ? (data.pinned
+                      ? (chinese ? '从任务管理器取消固定' : 'Unpin from Task Manager')
+                      : (chinese ? '固定到任务管理器' : 'Pin to Task Manager'))
+                : (data.pinned
+                      ? (chinese ? '取消固定' : 'Unpin')
+                      : (chinese ? '固定到常用栏' : 'Pin to Dash'));
+            rows.add((text: pinText, extraWidth: extra));
+            if (data.canMoveWorkspace) {
+              rows.add((
+                text: chinese ? '移动到工作区' : 'Move to Workspace',
+                extraWidth: extra + chevronExtra,
+              ));
+            }
+            if (data.canMoveOutput) {
+              rows.add((
+                text: chinese ? '移动到显示器' : 'Move to Display',
+                extraWidth: extra + chevronExtra,
+              ));
+            }
+          } else {
+            rows.add((
+              text: chinese ? '选项' : 'Options',
+              extraWidth: extra + chevronExtra,
+            ));
+          }
+        case 'dock.app.window_ops':
+          if (data.windows.isNotEmpty) {
+            if (opts['showAllWindows'] != false) {
+              rows.add((
+                text: chinese ? '显示所有窗口' : 'Show All Windows',
+                extraWidth: extra,
+              ));
+            }
+            if (opts['showHide'] != false) {
+              rows.add((
+                text: opts['hideAsMinimize'] == true
+                    ? (data.windows.length > 1
+                          ? (chinese ? '最小化全部窗口' : 'Minimize All')
+                          : (chinese ? '最小化' : 'Minimize'))
+                    : data.allMinimized
+                    ? (chinese ? '显示' : 'Show')
+                    : (chinese ? '隐藏' : 'Hide'),
+                extraWidth: extra,
+              ));
+            }
+          }
+        case 'dock.app.custom_actions':
+          for (final b in customActions) {
+            final isCmd =
+                b.actionId == 'custom.command' &&
+                b.arg != null &&
+                b.arg!.trim().isNotEmpty;
+            final label = isCmd
+                ? parseKitContextMenuCommand(b.arg!).label
+                : (kitActions.byId(b.actionId)?.label(chinese: chinese) ??
+                      (b.arg ?? b.actionId));
+            rows.add((text: label, extraWidth: extra));
+          }
+        case 'dock.app.quit':
+          if (data.windows.isNotEmpty) {
+            rows.add((
+              text: chinese ? '强制退出' : 'Force Quit',
+              extraWidth: extra,
+            ));
+          }
+      }
+      return;
+    }
+    if (node.text.isNotEmpty) {
+      rows.add((
+        text: evalKitModTemplate(node.text, evalCtx),
+        extraWidth: baseChrome,
+      ));
+    }
+    for (final child in node.children) {
+      visit(child);
+    }
+  }
+
+  visit(spec.root);
+  return measureDockMenuWidth(
+    context,
+    rows: rows,
+    minWidth: minWidth,
+    maxWidth: maxWidth,
+  );
+}
+
 /// Computes which `dock.app.*` section atoms need a leading separator given
-/// the declarative [spec] order and which sections are currently non-empty.
+/// the declarative [spec] order, `visibleWhen` conditions, and which sections
+/// are currently non-empty.
 Set<String> computeDockAppMenuLeadingDividers(
   KitModSpec spec,
   DockAppMenuData data, {
   required List<KitActionBinding> customActions,
 }) {
+  final evalCtx = _appEvalContext(data);
   final orderedAtoms = <KitModNode>[];
   void visit(KitModNode node) {
+    if (node.visibleWhen.trim().isNotEmpty &&
+        !evalKitModBool(node.visibleWhen, evalCtx)) {
+      return;
+    }
     if (node.kind == KitModNodeKind.atom &&
         node.atomId.startsWith('dock.app.')) {
       orderedAtoms.add(node);
@@ -365,6 +564,8 @@ class _DeclarativeDockAppMenuState extends State<DeclarativeDockAppMenu> {
             onOpenRecentDoc: widget.data.onOpenRecentDoc,
             onRunDesktopAction: widget.data.onRunDesktopAction,
             onShowInFiles: widget.data.onShowInFiles,
+            autostartEnabled: widget.data.autostartEnabled,
+            onToggleAutostart: widget.data.onToggleAutostart,
             appIconBuilder: widget.data.appIconBuilder,
             isPreviewMock: widget.data.isPreviewMock,
           );
@@ -373,32 +574,15 @@ class _DeclarativeDockAppMenuState extends State<DeclarativeDockAppMenu> {
       liveData,
       customActions: customActions,
     );
-    // Reserve the macOS 16px leading mark gutter only when windows are shown
-    // without full row icons, so active ✓ / minimized ♦ align cleanly with
-    // sibling plain-text rows.
-    final windowsNode = widget.spec.root.findById('dock_windows');
-    final iconlessWindows =
-        windowsNode == null || windowsNode.atomOptions['showIcons'] == false;
-    final reserveGutter = iconlessWindows && liveData.windows.isNotEmpty;
 
     return DockAppMenuScope(
       data: liveData,
       leadingDividerAtoms: leadingDividers,
-      reserveLeadingGutter: reserveGutter,
+      reserveLeadingGutter: false,
       child: KitModRenderer(
         spec: widget.spec,
         host: KitModHost.dock,
-        extraContext: <String, Object?>{
-          'app': <String, Object?>{
-            'id': liveData.appId,
-            'name': liveData.name,
-            'running': liveData.windows.isNotEmpty,
-            'pinned': liveData.pinned,
-            'windowCount': liveData.windows.length,
-            'allMinimized': liveData.allMinimized,
-            'altPressed': liveData.altPressed,
-          },
-        },
+        extraContext: _appEvalContext(liveData),
       ),
     );
   }
@@ -504,12 +688,13 @@ void registerDockAppMenuAtoms() {
   final defaultDividers = <String>{
     'dock.app.actions',
     'dock.app.options',
+    'dock.app.window_ops',
     'dock.app.custom_actions',
   };
   return (
     data: sample,
     leadingDivider: defaultDividers.contains(atomId),
-    reserveGutter: true,
+    reserveGutter: false,
     chinese: chinese,
   );
 }
@@ -570,8 +755,9 @@ Widget _buildWindowsAtom(
   final showHeader = options['showHeader'] == true;
   final maxRaw = options['maxWindows'];
   final maxWindows = maxRaw is num ? maxRaw.round().clamp(1, 20) : 8;
-  final shown = data.shownWindows.take(maxWindows);
-  final gutter = !showIcons && resolved.reserveGutter;
+  final shown = data.shownWindows.take(maxWindows).toList();
+  final gutter =
+      !showIcons && shown.any((w) => w.active || w.minimized);
 
   final rows = <Widget>[
     if (showHeader)
@@ -967,15 +1153,41 @@ Widget _buildOptionsAtom(
   }
 
   // Authentic macOS "Options >" submenu:
-  //   ✓ Keep in Dock
-  //     Show in Files
+  //   Remove from Dock / Keep in Dock
+  //   [✓] Open at Login
+  //   Show in Files
   //   ───────────────
   //   Assign To (Workspaces / Displays)
   final hasDesktopFile =
-      showInFiles &&
-      data.desktopFilePath != null &&
-      data.desktopFilePath!.isNotEmpty;
+      data.desktopFilePath != null && data.desktopFilePath!.isNotEmpty;
+  final showAutostart = options['showAutostart'] != false && hasDesktopFile;
+  final showFilesRow = showInFiles && hasDesktopFile;
   final hasAssign = data.canMoveWorkspace || data.canMoveOutput;
+  final macPinLabel = data.pinned
+      ? (chinese ? '从程序坞中移除' : 'Remove from Dock')
+      : (chinese ? '在程序坞中保留' : 'Keep in Dock');
+  final submenuRows = <({String text, double extraWidth})>[
+    (text: macPinLabel, extraWidth: 52),
+    if (showAutostart)
+      (text: chinese ? '登录时打开' : 'Open at Login', extraWidth: 52),
+    if (showFilesRow)
+      (
+        text: chinese ? '在文件管理器中显示' : 'Show in File Manager',
+        extraWidth: 52,
+      ),
+    if (hasAssign && data.canMoveWorkspace)
+      for (var ws = 1; ws <= data.workspaceStatus.count; ws++)
+        (text: chinese ? '工作区 $ws' : 'Workspace $ws', extraWidth: 52),
+    if (hasAssign && data.canMoveOutput)
+      for (final output in data.outputs)
+        (text: output.name, extraWidth: 52),
+  ];
+  final submenuWidth = measureDockMenuWidth(
+    context,
+    rows: submenuRows,
+    minWidth: 132,
+    maxWidth: 216,
+  );
 
   return _wrapSection(
     leadingDivider: resolved.leadingDivider,
@@ -983,24 +1195,34 @@ Widget _buildOptionsAtom(
       DockMenuSubmenuRow(
         icon: showIcons ? KitIcons.gear : null,
         reserveLeadingGutter: gutter,
+        submenuWidth: submenuWidth,
         label: chinese ? '选项' : 'Options',
         submenu: (context) => Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             DockMenuRow(
-              leadingCheck: true,
-              selected: data.pinned,
-              label: chinese ? '在程序坞中保留' : 'Keep in Dock',
+              reserveLeadingGutter: true,
+              label: macPinLabel,
               onTap: () {
                 data.onCloseMenu();
                 data.onTogglePin();
               },
             ),
-            if (hasDesktopFile)
+            if (showAutostart)
+              DockMenuRow(
+                leadingCheck: true,
+                selected: data.autostartEnabled,
+                label: chinese ? '登录时打开' : 'Open at Login',
+                onTap: () {
+                  data.onCloseMenu();
+                  data.onToggleAutostart?.call();
+                },
+              ),
+            if (showFilesRow)
               DockMenuRow(
                 reserveLeadingGutter: true,
-                label: chinese ? '在文件中显示' : 'Show in Files',
+                label: chinese ? '在文件管理器中显示' : 'Show in File Manager',
                 onTap: () {
                   data.onCloseMenu();
                   data.onShowInFiles();
@@ -1233,9 +1455,38 @@ Widget _buildQuitAtom(
   return _wrapSection(leadingDivider: resolved.leadingDivider, children: rows);
 }
 
-/// Opens the directory containing [filePath] in the system file manager.
+/// Reveals [filePath] in the active file manager, preferring the standard
+/// freedesktop DBus `org.freedesktop.FileManager1.ShowItems` call so the file
+/// is highlighted directly, and falling back to opening its parent directory.
 Future<void> showDockDesktopFileInFiles(String? filePath) async {
   if (filePath == null || filePath.trim().isEmpty) return;
+  final fileUri = Uri.file(filePath).toString();
+  DBusClient? client;
+  try {
+    client = DBusClient.session();
+    final remote = DBusRemoteObject(
+      client,
+      name: 'org.freedesktop.FileManager1',
+      path: DBusObjectPath('/org/freedesktop/FileManager1'),
+    );
+    await remote
+        .callMethod(
+          'org.freedesktop.FileManager1',
+          'ShowItems',
+          <DBusValue>[
+            DBusArray.string(<String>[fileUri]),
+            const DBusString(''),
+          ],
+          replySignature: DBusSignature.empty,
+        )
+        .timeout(const Duration(seconds: 2));
+    return;
+  } on Object {
+    // Fall back to opening the parent directory via xdg-open when no
+    // FileManager1 DBus service responds on the session bus.
+  } finally {
+    await client?.close();
+  }
   final parentDir = File(filePath).parent.path;
   if (parentDir.isEmpty) return;
   await DockExtras.openPath(parentDir);
