@@ -29,7 +29,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../bar_glyphs.dart' show AnimatedBrightnessGlyph, AnimatedVolumeGlyph;
 import '../bar_icons.dart';
 import '../bar_settings.dart';
-import '../bar_tokens.dart';
 import '../bar_type.dart';
 import '../debug_remote.dart';
 import '../l10n.dart';
@@ -126,6 +125,8 @@ abstract final class _I {
   static const double leanY = 5.2;
   static const Duration trackHold = Duration(seconds: 3);
   static const Duration settle = Duration(seconds: 6);
+  static const Duration mediaPauseGrace = Duration(milliseconds: 4500);
+  static const Duration minPreviewHold = Duration(milliseconds: 420);
 
   /// How many reporting applications the progress card lists.
   static const int progressRows = 3;
@@ -208,6 +209,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
   Timer? _clock;
   Timer? _dwell;
   Timer? _long;
+  Timer? _mediaPauseGrace;
   StreamSubscription<Object?>? _outside;
   StreamSubscription<Offset>? _cursor;
 
@@ -260,6 +262,8 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
 
   bool _hovered = false;
   bool _pressed = false;
+  bool _wasPlaying = false;
+  bool _mediaGraceActive = false;
 
   /// The press was held long enough to open the panel; its release is not a
   /// tap.
@@ -290,8 +294,8 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
   /// 0 shows the pill's face, 1 the card's content.
   late final KitSpring _content = KitSpring(0, IslandFeel.liquid.content);
 
-  /// A closing outline waits here for its card to leave; see [_release].
-  bool _waiting = false;
+  /// True while opening from pill to card, false while collapsing back.
+  bool _opening = false;
   Size _aim = const Size(_I.rest, 0);
   double _aimRadius = 0;
   late final KitSprings _shape = KitSprings(this, <KitSpring>[
@@ -328,6 +332,9 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
   /// Directional elastic bump when a HUD hits 0% (-1) or 100% (+1).
   late final KitSpring _hudEdge = KitSpring(0, IslandFeel.liquid.pop);
 
+  /// Live horizontal offset during a transient swipe-to-dismiss gesture.
+  late final KitSpring _swipeX = KitSpring(0, IslandFeel.liquid.hover);
+
   /// A press being held: the pill gathers itself towards the panel it is
   /// about to open, and is there as the press has lasted long enough.
   late final KitSpring _charge = KitSpring(0, IslandFeel.liquid.press);
@@ -341,6 +348,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     _splitLeft,
     _pop,
     _hudEdge,
+    _swipeX,
     _charge,
   ]);
 
@@ -374,6 +382,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
         : _cardRadius(open, size);
     if ((open != null) != _wasOpen) {
       _wasOpen = open != null;
+      _opening = _wasOpen;
       _shaping = _wasOpen ? _Shaping.grow : _Shaping.shrink;
     } else if (open == null && size.width != _w.target) {
       _shaping = _Shaping.reshape;
@@ -390,14 +399,9 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     // A hand on the island has the outline.
     if (_dragFrom != null) return;
     _content.target = open == null ? 0 : 1;
-    // The card leaves first. A closing outline keeps its size until most of
-    // the card has gone; with no travel to wait for it goes at once.
-    _waiting =
-        open == null &&
-        _shaped &&
-        islandHoldsOutline(_content.value) &&
-        !KitMotion.reduced(context);
-    if (!_waiting) _release();
+    // Start outline collapse on frame 0 in parallel with brisk card exit so
+    // closing never stalls waiting for the card fade.
+    _release();
     if (!_shaped) {
       _shaped = true;
       for (final spring in _shape.springs) {
@@ -410,7 +414,6 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
 
   /// Lets the outline go to where it was last aimed.
   void _release() {
-    _waiting = false;
     _w.target = _aim.width;
     _h.target = _aim.height;
     _r.target = _aimRadius;
@@ -420,7 +423,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     fade: widget.settings.islandHoverFade,
     dwelt: _dwelt,
     expanded: _engine.expanded,
-    arriving: _news,
+    arriving: _news || _engine.kind == IslandKind.notice,
     pressed: _pressed,
   );
 
@@ -463,10 +466,11 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
       ..target = bubbles > 1 ? 1 : 0;
     _pop.tune(feel.pop);
     _hudEdge.tune(feel.pop);
+    _swipeX.tune(feel.hover);
     if (_engine.arrivals != _arrivals) {
       _arrivals = _engine.arrivals;
-      // The breath: the pill draws in, then springs out past its size.
-      _pop.velocity -= feel.gulp;
+      // Optional breath when a non-macOS look requests one.
+      if (feel.gulp > 0) _pop.velocity -= feel.gulp;
       // News shows in full, whatever the pointer has been doing.
       if (_hovered) _news = true;
       _veil.target = 0;
@@ -510,9 +514,6 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     // The closing card's content is dropped once the outline is home.
     // It can come to rest inside a build (reduced motion settles at once),
     // so the redraw waits its turn.
-    _shape.before = (_) {
-      if (_waiting && !islandHoldsOutline(_content.value)) _release();
-    };
     _shape.onRest = () {
       if (!_cardBuilt || _engine.expanded || _dragFrom != null) return;
       scheduleMicrotask(() {
@@ -593,6 +594,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
       _progress,
       _dwell,
       _long,
+      _mediaPauseGrace,
       _hudEdgeReleaseTimer,
     ]) {
       timer?.cancel();
@@ -1293,7 +1295,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
       _kick(_feel);
     }
     if (settings.islandHoverFade) {
-      if (!_engine.expanded) _armDwell();
+      if (!_engine.expanded && _engine.kind != IslandKind.notice) _armDwell();
     } else if (settings.islandHoverPeek &&
         !_engine.expanded &&
         _engine.tap == IslandTap.open &&
@@ -1381,7 +1383,13 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     _engine.release(_now);
     if (_engine.expanded && !_engine.pinned) {
       _leave?.cancel();
-      _leave = Timer(widget.settings.islandLeaveGrace, () {
+      // Enforce a 420 ms post-expand floor so a freshly opened hover preview
+      // never collapses prematurely while the pointer settles onto the card.
+      final elapsed = _now.difference(_openedAt);
+      final floor = _I.minPreviewHold - elapsed;
+      final grace = widget.settings.islandLeaveGrace;
+      final wait = floor > grace ? floor : grace;
+      _leave = Timer(wait, () {
         if (mounted && !_hovered) _setOpen(false);
       });
     }
@@ -1456,7 +1464,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     _long?.cancel();
     _dragged = 0;
     if (!_engine.expanded && !_engine.canExpand) return;
-    _waiting = false;
+    _opening = !_engine.expanded;
     _card = _engine.card ?? _engine.opens;
     _dragFrom = islandOpenShare(
       _h.value,
@@ -1467,7 +1475,9 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
   }
 
   void _dragUpdate(DragUpdateDetails details) {
-    _dragged += details.primaryDelta ?? 0;
+    final delta = details.primaryDelta ?? 0;
+    _dragged += delta;
+    if (delta.abs() > 0.5) _opening = delta > 0;
     final from = _dragFrom;
     if (from == null) return;
     final share = islandRubber(from + _dragged / _travel);
@@ -1589,14 +1599,38 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     _recordingSince = recording ? (_recordingSince ?? _now) : null;
     final progress = _launcherProgress();
     if (progress.isNotEmpty) _progressCount = progress.length;
-    // Paused playback keeps its place while its card is open: pausing from
-    // the card must not take the card away.
+    // Paused playback keeps its place while its card is open, and lingers for
+    // a brief 4.5s grace period in the compact pill so brief track pauses or
+    // skips do not abruptly collapse the pill.
     final playing = playback?.playing ?? false;
-    final mediaOpen =
-        _engine.card == IslandKind.media && (playback?.available ?? false);
+    final mediaAvailable = playback?.available ?? false;
+    if (playing) {
+      _mediaPauseGrace?.cancel();
+      _mediaPauseGrace = null;
+      _mediaGraceActive = false;
+      _wasPlaying = true;
+    } else if (_wasPlaying && mediaAvailable && settings.activityMedia) {
+      _wasPlaying = false;
+      _mediaGraceActive = true;
+      _mediaPauseGrace?.cancel();
+      _mediaPauseGrace = Timer(_I.mediaPauseGrace, () {
+        _mediaPauseGrace = null;
+        if (!mounted || !_mediaGraceActive) return;
+        _mediaGraceActive = false;
+        _sync();
+      });
+    } else if (!mediaAvailable || !settings.activityMedia) {
+      _mediaPauseGrace?.cancel();
+      _mediaPauseGrace = null;
+      _mediaGraceActive = false;
+      _wasPlaying = false;
+    }
+    final mediaOpen = _engine.card == IslandKind.media && mediaAvailable;
     _engine
       ..homeCard = settings.islandHome
-      ..setMedia(settings.activityMedia && (playing || mediaOpen))
+      ..setMedia(
+        settings.activityMedia && (playing || mediaOpen || _mediaGraceActive),
+      )
       ..setLive(
         IslandKind.progress,
         settings.activityProgress && progress.isNotEmpty,
@@ -1784,8 +1818,12 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
         final height = math.max(h * 0.9, _h.value + 5 * charge);
         final radius = math.max(0.0, _r.value);
         final shown = _content.value;
-        final faceShown = islandFaceShare(shown, tc);
-        final cardShown = islandCardShare(shown, tc);
+        final faceShown = _opening
+            ? islandFaceEnterShare(shown, tc)
+            : islandFaceExitShare(shown, tc);
+        final cardShown = _opening
+            ? islandCardEnterShare(shown, tc)
+            : islandCardExitShare(shown, tc);
         final split = _split.value;
         final splitLeft = _splitLeft.value;
         final reach =
@@ -1799,9 +1837,10 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
         final press = _pressFeel.value;
         final coverSize = lerpDouble(_I.cover, _I.bigCover, tc)!;
         final coverInset = (h - _I.cover) / 2;
-        final blur = _skin.blurs
-            ? BarTokens.islandContentBlur * (1 - cardShown)
-            : 0.0;
+        // Subtle enter-only blur (<= 5.5) and crisp blur-free collapse exit.
+        final blur = (_skin.blurs && _opening) ? 5.5 * (1 - cardShown) : 0.0;
+        final inlineCoverActive =
+            _card == IslandKind.media && tc >= 0.995 && _dragFrom == null;
 
         final showSheen =
             !expanded &&
@@ -1849,9 +1888,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
                     opacity: cardShown,
                     child: Transform.scale(
                       alignment: Alignment.topCenter,
-                      scale:
-                          BarTokens.islandContentScale +
-                          (1 - BarTokens.islandContentScale) * cardShown,
+                      scale: 0.88 + 0.12 * cardShown,
                       child: ImageFiltered(
                         enabled: blur > 0.3,
                         imageFilter: ImageFilter.blur(
@@ -1871,7 +1908,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
                   ),
                 ),
               ),
-            if (_hasCover(tc > 0 ? _card : kind))
+            if (_hasCover(tc > 0 ? _card : kind) && !inlineCoverActive)
               Positioned(
                 left: lerpDouble(coverInset + 1, _I.pad, tc)!,
                 top: lerpDouble(coverInset, _I.pad, tc)!,
@@ -1880,6 +1917,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
                     url: coverUrl,
                     size: coverSize,
                     radius: _skin.corner(lerpDouble(5, 14, tc)!, coverSize),
+                    paused: !playing && tc > 0.2,
                   ),
                 ),
               ),
@@ -1905,6 +1943,8 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
             _hovered &&
             !_pressed &&
             !overWorkspaces;
+        final canDismissTransient = !swipes && _engine.transient != null;
+        final handlesHorizontal = swipes || canDismissTransient;
         final body = ShellInputRegion(
           debugLabel: 'denial_topbar.island',
           // Faded, the island gives its place up: the window underneath
@@ -1977,17 +2017,54 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
                     onVerticalDragStart: _dragStart,
                     onVerticalDragUpdate: _dragUpdate,
                     onVerticalDragEnd: _dragEnd,
-                    onHorizontalDragStart: swipes ? (_) => _swiped = 0 : null,
-                    onHorizontalDragUpdate: swipes
-                        ? (details) => _swiped += details.primaryDelta ?? 0
+                    onHorizontalDragStart: handlesHorizontal
+                        ? (_) => _swiped = 0
                         : null,
-                    onHorizontalDragEnd: swipes
-                        ? (details) => _turn(
-                            islandSwipeStep(
-                              _swiped,
-                              details.primaryVelocity ?? 0,
-                            ),
-                          )
+                    onHorizontalDragUpdate: handlesHorizontal
+                        ? (details) {
+                            _swiped += details.primaryDelta ?? 0;
+                            if (canDismissTransient) {
+                              final dragged = (_swiped * 0.65).clamp(
+                                -96.0,
+                                96.0,
+                              );
+                              _swipeX
+                                ..value = dragged
+                                ..target = dragged
+                                ..velocity = 0;
+                              _kick(_feel);
+                            }
+                          }
+                        : null,
+                    onHorizontalDragEnd: handlesHorizontal
+                        ? (details) {
+                            final velocity = details.primaryVelocity ?? 0;
+                            if (swipes) {
+                              _turn(islandSwipeStep(_swiped, velocity));
+                            } else if (canDismissTransient) {
+                              if (islandDismissSwipe(_swiped, velocity)) {
+                                if (_engine.transient?.kind ==
+                                        IslandKind.notice &&
+                                    note != null) {
+                                  ref
+                                      .read(
+                                        desktopNotificationsProvider.notifier,
+                                      )
+                                      .hideBanner(note.id);
+                                }
+                                _engine.dismiss(_now);
+                                _sync();
+                              }
+                              _swipeX.target = 0;
+                              _kick(_feel);
+                            }
+                          }
+                        : null,
+                    onHorizontalDragCancel: canDismissTransient
+                        ? () {
+                            _swipeX.target = 0;
+                            _kick(_feel);
+                          }
                         : null,
                     child: KeyedSubtree(key: _bodyKey, child: content),
                   ),
@@ -2090,7 +2167,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
           skin: _skin,
           child: Transform.translate(
             offset: Offset(
-              lean.dx * _I.leanX + hudBump * 5.0,
+              lean.dx * _I.leanX + hudBump * 5.0 + _swipeX.value,
               lean.dy * _I.leanY,
             ),
             child: Transform(
@@ -2433,6 +2510,9 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
                   from: Offset(0, _hudTurn.toDouble()),
                   distance: 7,
                   alignment: Alignment.centerRight,
+                  duration: const Duration(milliseconds: 120),
+                  reverseDuration: const Duration(milliseconds: 90),
+                  blurs: false,
                   child: Text(
                     '${(_hudLevel * 100).round()}',
                     key: ValueKey<int>((_hudLevel * 100).round()),
@@ -2507,6 +2587,33 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
                   style: BarType.islandLabel.copyWith(color: _skin.ink),
                 ),
               ),
+              if (_hovered && note != null) ...<Widget>[
+                const SizedBox(width: 6),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    ref
+                        .read(desktopNotificationsProvider.notifier)
+                        .hideBanner(note.id);
+                    _engine.end(IslandKind.notice, _now, id: '${note.id}');
+                    _sync();
+                  },
+                  child: Container(
+                    width: 18,
+                    height: 18,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: _skin.plate,
+                      shape: BoxShape.circle,
+                    ),
+                    child: BarGlyph(
+                      BarIcons.xmark,
+                      size: 9,
+                      color: _skin.ink.withValues(alpha: 0.85),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         );
@@ -2775,6 +2882,8 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
                   () {
                     notifications.invokeAction(note.id, action.key);
                     _setOpen(false);
+                    _engine.end(IslandKind.notice, _now, id: '${note.id}');
+                    _sync();
                   },
                 ),
           ],
@@ -2783,12 +2892,16 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
               : () {
                   notifications.invokeDefaultAction(note.id);
                   _setOpen(false);
+                  _engine.end(IslandKind.notice, _now, id: '${note.id}');
+                  _sync();
                 },
           onDismiss: note == null
               ? null
               : () {
                   notifications.hideBanner(note.id);
                   _setOpen(false);
+                  _engine.end(IslandKind.notice, _now, id: '${note.id}');
+                  _sync();
                 },
         );
       case IslandKind.charging:
@@ -2868,6 +2981,16 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
           coverSlot: _I.bigCover,
           padding: _I.pad,
           nothing: context.tr('Not Playing'),
+          coverRepaint: _shape,
+          showInlineCover: () =>
+              _card == IslandKind.media &&
+              islandOpenShare(
+                    _h.value,
+                    widget.height,
+                    _cardSize(_card).height,
+                  ) >=
+                  0.995 &&
+              _dragFrom == null,
         );
     }
   }
