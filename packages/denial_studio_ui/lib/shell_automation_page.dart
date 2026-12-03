@@ -50,31 +50,21 @@ class ShellAutomationPage extends StatelessWidget {
     final zh = kitIsChinese(context);
     return KitSettingsScrollView(
       children: <Widget>[
-        KitSettingsSection(
+        KitContextMenuActionsEditor(
+          surface: 'bar',
           title: zh ? '菜单栏右键动作' : 'Top Bar Context Menu',
           note: zh
               ? '为菜单栏右键菜单追加自定义快捷动作，统一使用标准动作注册表。'
               : 'Append custom quick actions to the Top Bar right-click menu.',
-          children: const <Widget>[
-            KitContextMenuActionsEditor(surface: 'bar'),
-          ],
         ),
-        KitSettingsSection(
+        KitContextMenuActionsEditor(
+          surface: 'dock',
           title: zh ? '程序坞右键动作' : 'Dock Context Menu',
           note: zh
               ? '为程序坞右键菜单追加自定义快捷动作。'
               : 'Append custom quick actions to the Dock right-click menu.',
-          children: const <Widget>[
-            KitContextMenuActionsEditor(surface: 'dock'),
-          ],
         ),
-        KitSettingsSection(
-          title: zh ? '事件自动化钩子' : 'Event Automation Hooks',
-          note: zh
-              ? '在电池低电量、工作区切换、媒体播放变化等系统事件触发时自动执行动作；未启用规则时零后台开销。'
-              : 'Trigger actions automatically on system events (low battery, workspace switch, media changes). Zero overhead when empty.',
-          children: const <Widget>[KitEventHooksEditor()],
-        ),
+        const KitEventHooksEditor(),
         KitSettingsSection(
           title: zh ? '实时 IPC 接口' : 'Live IPC Server',
           note: zh

@@ -69,7 +69,7 @@ void registerKitModuleStudioPage() {
       ],
       icon: Icons.widgets_rounded,
       colour: const Color(0xff5e5ce6),
-      order: 60,
+      order: 107,
       builder: (_) => const KitModStudioPage(),
     ),
   ]);
