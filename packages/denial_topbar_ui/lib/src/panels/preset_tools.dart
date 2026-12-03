@@ -11,6 +11,7 @@ import 'package:denial_design/kit_store.dart';
 import 'package:denial_design/kit_style.dart'
     show
         kitGlassBlur,
+        kitGlassConvexity,
         kitGlassFollowSystem,
         kitGlassFrost,
         kitGlassRefraction,
@@ -144,6 +145,7 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
         'refraction': kitGlassRefraction.value,
         'rim': kitGlassRim.value,
         'blur': kitGlassBlur.value,
+        'convexity': kitGlassConvexity.value,
         if (kitSurfaceMode.value != null)
           'surfaceMode': kitSurfaceMode.value!.name,
         if (kitPanelStyle.value != null)
@@ -182,6 +184,10 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
       final blur = glass['blur'];
       if (blur is num && blur.isFinite) {
         kitGlassBlur.value = blur.toDouble().clamp(0.0, 1.5);
+      }
+      final convexity = glass['convexity'];
+      if (convexity is num && convexity.isFinite) {
+        kitGlassConvexity.value = convexity.toDouble().clamp(0.0, 1.5);
       }
       if (glass.containsKey('surfaceMode')) {
         kitSurfaceMode.value = KitSurfaceMode.tryParse(glass['surfaceMode']);

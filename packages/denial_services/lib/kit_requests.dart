@@ -34,6 +34,8 @@ abstract final class KitRequests {
   static const String toggleBarAutoHide = 'toggleBarAutoHide';
   static const String toggleDockVisibility = 'toggleDockVisibility';
   static const String toggleDockAutoHide = 'toggleDockAutoHide';
+  static const String openDockMenu = 'openDockMenu';
+  static const String toggleDockMagnify = 'toggleDockMagnify';
   static const String toggleTrayFold = 'toggleTrayFold';
   static const String toggleTrayAlwaysHidden = 'toggleTrayAlwaysHidden';
 

@@ -625,14 +625,29 @@ class _KitModRendererState extends State<KitModRenderer> {
         if (node.kind == KitModNodeKind.card) {
           final rad = style.corner(node.radius ?? 14);
           final pad = node.padding > 0 ? node.padding : 10.0;
+          final profile = node.glassProfile;
           final useGlass =
+              profile == 'flat' ||
+              profile == 'convex' ||
+              profile == 'solid' ||
               node.bgRole == 'glass' ||
               node.bgRole == 'none' ||
               node.bgRole == 'surface';
           if (useGlass) {
+            final cardTier =
+                profile == 'convex' ? KitTier.popover : KitTier.card;
+            final cardSurfaceMode =
+                profile == 'solid' ? KitSurfaceMode.solid : null;
+            final double? cardConvexity = switch (profile) {
+              'flat' => 0.0,
+              'convex' => 1.2,
+              _ => null,
+            };
             core = GlassCard(
               radius: rad,
-              tier: KitTier.card,
+              tier: cardTier,
+              surfaceMode: cardSurfaceMode,
+              convexityOverride: cardConvexity,
               fill: node.bgRole == 'surface' ? bg : null,
               child: Padding(padding: EdgeInsets.all(pad), child: col),
             );

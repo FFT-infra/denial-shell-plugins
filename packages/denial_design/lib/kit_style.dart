@@ -1052,6 +1052,29 @@ class KitGlassBlurNotifier extends KitStoredValue<double> {
   }
 }
 
+/// 3D convex crystal pillow bevel intensity multiplier (`0.0..1.5`, default `1.0`)
+/// for plugin Liquid Glass surfaces when [KitStyle.usesSystemGlass] is false.
+final KitGlassConvexityNotifier kitGlassConvexity =
+    KitGlassConvexityNotifier._();
+
+class KitGlassConvexityNotifier extends KitStoredValue<double> {
+  KitGlassConvexityNotifier._()
+    : super(
+        storeKey: 'glassConvexity',
+        initial: _read(),
+        normalize: (v) => v.clamp(0.0, 1.5).toDouble(),
+        equals: (a, b) => (a - b).abs() < 1e-4,
+        encode: (v) => v,
+      );
+
+  static double _read() {
+    final raw = kitStore.read()['glassConvexity'];
+    return raw is num && raw.isFinite
+        ? raw.toDouble().clamp(0.0, 1.5).toDouble()
+        : 1.0;
+  }
+}
+
 /// Optional Dock-only Liquid Glass edge refraction multiplier (`null` follows
 /// global [kitGlassRefraction], `0.0..1.5` overrides Dock capsule curvature).
 ///
@@ -1209,20 +1232,65 @@ double kitEffectiveGlassRim(KitTier tier) =>
 double kitEffectiveGlassBlur(KitTier tier) =>
     kitGlassSurfaces.of(tier).blur ?? kitGlassBlur.value;
 
-/// Resolves macOS 26/27 Liquid Glass optical parameters for [tier], combining
+/// Effective Liquid Glass 3D convex pillow bevel multiplier (`0.0..1.5`) for [tier].
+double kitEffectiveGlassConvexity(KitTier tier) =>
+    kitGlassSurfaces.of(tier).convexity ?? kitGlassConvexity.value;
+
+/// Resolved 3D convex bevel intensity for Control Centre floating glass modules.
+double kitEffectiveControlCenterConvexity() => kitResolveControlCenterConvexity(
+  frost: kitEffectiveGlassFrost(KitTier.popover),
+  convexityScale: kitEffectiveGlassConvexity(KitTier.popover),
+);
+
+/// Resolves macOS Liquid Glass optical parameters for [tier], combining
 /// global Liquid Glass settings with any per-surface overrides in
 /// [kitGlassSurfaces].
 KitLiquidGlassTuning kitResolveEffectiveMacLiquidGlass(
   KitTier tier, {
   bool dark = false,
-}) => kitResolveMacLiquidGlass(
-  frost: kitEffectiveGlassFrost(tier),
-  tier: tier,
-  dark: dark,
-  refractionScale: kitEffectiveGlassRefraction(tier),
-  rimScale: kitEffectiveGlassRim(tier),
-  blurScale: kitEffectiveGlassBlur(tier),
-);
+  bool controlCenter = false,
+  bool systemDark = false,
+}) {
+  final ov = kitGlassSurfaces.of(tier);
+  final tuning = kitResolveMacLiquidGlass(
+    frost: kitEffectiveGlassFrost(tier),
+    tier: tier,
+    dark: dark,
+    controlCenter: controlCenter,
+    systemDark: systemDark,
+    refractionScale: kitEffectiveGlassRefraction(tier),
+    rimScale: kitEffectiveGlassRim(tier),
+    blurScale: kitEffectiveGlassBlur(tier),
+    convexityScale: kitEffectiveGlassConvexity(tier),
+  );
+  // Allow explicit per-surface convexity override on non-CC surfaces too.
+  final explicit = ov.convexity;
+  if (explicit == null) return tuning;
+  return KitLiquidGlassTuning(
+    blurSigma: tuning.blurSigma,
+    fillOpacity: tuning.fillOpacity,
+    refraction: tuning.refraction,
+    dispersion: tuning.dispersion,
+    saturation: tuning.saturation,
+    tintStrength: tuning.tintStrength,
+    thickness: tuning.thickness,
+    bevelWidthScale: tuning.bevelWidthScale,
+    refractionDepthScale: tuning.refractionDepthScale,
+    rimWidth: tuning.rimWidth,
+    rimFalloff: tuning.rimFalloff,
+    lightIntensity: tuning.lightIntensity,
+    edgeStrength: tuning.edgeStrength,
+    oppositeLightStrength: tuning.oppositeLightStrength,
+    innerRimAlpha: tuning.innerRimAlpha,
+    innerRimWidth: tuning.innerRimWidth,
+    innerRimTail: tuning.innerRimTail,
+    innerRimReach: tuning.innerRimReach,
+    outerRimAlpha: tuning.outerRimAlpha,
+    outerRimWidth: tuning.outerRimWidth,
+    convexity: explicit.clamp(0.0, 1.5).toDouble(),
+    bevelDepthPx: tuning.bevelDepthPx,
+  );
+}
 
 /// Live KDE-style Desktop Edit Mode state shared across Top Bar and Dock.
 final ValueNotifier<bool> kitDesktopEditMode = ValueNotifier<bool>(false);
