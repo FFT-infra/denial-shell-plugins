@@ -9,6 +9,7 @@ import 'package:denial_services/kit_event_hooks.dart';
 import 'package:denial_services/kit_ipc.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'kit_options.dart';
+import 'shell_preset.dart';
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
@@ -673,6 +674,7 @@ class _KitEventHooksEditorState extends State<KitEventHooksEditor> {
   int _draftThreshold = KitEventHookRule.defaultLowBatteryThreshold;
   String _draftFilter = '';
   String _draftCommand = '';
+  String _draftPresetId = ShellPreset.mac.id;
 
   @override
   void initState() {
@@ -692,8 +694,10 @@ class _KitEventHooksEditorState extends State<KitEventHooksEditor> {
 
   void _addDraft() {
     final isCmd = _draftActionId == 'custom.command';
+    final isPreset = _draftActionId == 'shell.preset';
     final cmd = _draftCommand.trim();
     if (isCmd && cmd.isEmpty) return;
+    if (isPreset && _draftPresetId.trim().isEmpty) return;
     final id = 'hook_${DateTime.now().microsecondsSinceEpoch}';
     kitEventHooks.addRule(
       KitEventHookRule(
@@ -701,7 +705,11 @@ class _KitEventHooksEditorState extends State<KitEventHooksEditor> {
         trigger: _draftTrigger,
         binding: KitActionBinding(
           actionId: _draftActionId,
-          arg: isCmd ? cmd : null,
+          arg: isCmd
+              ? cmd
+              : isPreset
+              ? _draftPresetId
+              : null,
         ),
         threshold: _draftTrigger.supportsThreshold ? _draftThreshold : null,
         deviceFilter: _draftTrigger.supportsDeviceFilter && _draftFilter.trim().isNotEmpty
@@ -718,7 +726,10 @@ class _KitEventHooksEditorState extends State<KitEventHooksEditor> {
     final rules = kitEventHooks.value;
     final specs = <KitActionSpec>[
       for (final s in kitActions.specs)
-        if (!s.requiresArg || s.id == 'custom.command') s,
+        if (!s.requiresArg ||
+            s.id == 'custom.command' ||
+            s.id == 'shell.preset')
+          s,
     ];
     final activeCount = rules.where((r) => r.enabled).length;
 
@@ -869,6 +880,18 @@ class _KitEventHooksEditorState extends State<KitEventHooksEditor> {
               value: _draftCommand,
               maxLength: 160,
               onChanged: (v) => setState(() => _draftCommand = v),
+            ),
+          if (_draftActionId == 'shell.preset')
+            _OptionChipGroupRow(
+              label: zh ? '目标预设' : 'Target preset',
+              children: <Widget>[
+                for (final preset in ShellPreset.everything)
+                  KitSettingsChip(
+                    label: preset.label,
+                    selected: _draftPresetId == preset.id,
+                    onTap: () => setState(() => _draftPresetId = preset.id),
+                  ),
+              ],
             ),
           KitSettingsRow(
             label: zh ? '添加到自动化列表' : 'Add rule to automation list',

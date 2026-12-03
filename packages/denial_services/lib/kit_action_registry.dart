@@ -488,6 +488,14 @@ class KitActionRegistry {
         iconName: 'dock.arrow.down.rectangle',
       ),
       KitActionSpec(
+        id: 'shell.preset',
+        category: KitActionCategory.system,
+        labelEn: 'Switch Shell Preset',
+        labelZh: '切换外壳预设',
+        iconName: 'sparkles',
+        requiresArg: true,
+      ),
+      KitActionSpec(
         id: 'custom.command',
         category: KitActionCategory.custom,
         labelEn: 'Run Command',
@@ -512,6 +520,7 @@ class KitActionRegistry {
     'adjustBrightness': 'system.brightness_adjust',
     'setBrightness': 'system.brightness_set',
     'switchWorkspace': 'workspace.switch',
+    'switchPreset': 'shell.preset',
     'mediaPlayPause': 'media.play_pause',
     'mediaNext': 'media.next',
     'mediaPrevious': 'media.prev',

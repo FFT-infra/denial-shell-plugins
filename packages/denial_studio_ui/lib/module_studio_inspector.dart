@@ -315,6 +315,33 @@ extension _KitModStudioInspector on _KitModStudioPageState {
               ),
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: <Widget>[
+                for (final (labelEn, labelZh, expr)
+                    in const <(String, String, String)>[
+                      ('Always', '始终显示', ''),
+                      ('On Battery', '电池供电', 'battery.charging == false'),
+                      ('Low Battery ≤25%', '低电 ≤25%', 'battery.percent <= 25'),
+                      ('Media Playing', '正在播放', 'media.playing == true'),
+                      ('High CPU ≥60%', 'CPU ≥60%', 'system.cpu >= 60'),
+                      ('Dark Mode', '深色模式', 'theme.dark == true'),
+                      ('Wi-Fi Connected', '已连 Wi-Fi', 'wifi.connected == true'),
+                    ])
+                  KitSettingsChip(
+                    label: zh ? labelZh : labelEn,
+                    selected: node.visibleWhen.trim() == expr,
+                    onTap: () => _mutateSelectedNode(
+                      (n) => n.copyWith(visibleWhen: expr),
+                      syncText: true,
+                    ),
+                  ),
+              ],
+            ),
+          ),
 
           // Point-and-click variable binding picker!
           if (node.kind != KitModNodeKind.atom)

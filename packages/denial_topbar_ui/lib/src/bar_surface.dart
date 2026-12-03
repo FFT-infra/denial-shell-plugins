@@ -502,6 +502,17 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
       _openBarSettings(pageId: page.isNotEmpty ? page : null);
       return true;
     });
+    kitActions.registerHandler('shell.preset', (arg, {monitorId}) {
+      if (!mounted) return false;
+      final id = (arg ?? '').trim();
+      if (id.isEmpty) return false;
+      final preset = ShellPreset.everything
+          .where((p) => p.id == id)
+          .firstOrNull;
+      if (preset == null) return false;
+      applyShellPreset(ref, preset);
+      return true;
+    });
   }
 
   void _closeEventHookSubs() {
