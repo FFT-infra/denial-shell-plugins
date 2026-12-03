@@ -6,6 +6,7 @@ import 'package:flutter/material.dart'
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'kit_icons.dart';
 import 'kit_l10n.dart';
 import 'kit_layer.dart';
 import 'kit_motion.dart';
@@ -587,6 +588,75 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
                           ],
                         ),
                       ),
+              ),
+              Container(
+                height: 1,
+                color: colors.hairline,
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: kitDesktopEditMode,
+                  builder: (context, editing, _) {
+                    final accent = look.accent(theme);
+                    return Pressable(
+                      onTap: () {
+                        kitDesktopEditMode.value = !editing;
+                        if (!editing) _closeWindow();
+                      },
+                      scale: 0.98,
+                      shape: BorderRadius.circular(look.corner(9)),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: editing
+                              ? accent.withValues(alpha: 0.20)
+                              : colors.textPrimary.withValues(
+                                  alpha: dark ? 0.07 : 0.055,
+                                ),
+                          borderRadius: BorderRadius.circular(look.corner(9)),
+                          border: Border.all(
+                            color: editing
+                                ? accent.withValues(alpha: 0.45)
+                                : colors.textPrimary.withValues(alpha: 0.08),
+                            width: 0.8,
+                          ),
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Icon(
+                              KitIcons.paintbrushFill,
+                              size: 13.5,
+                              color: editing ? accent : colors.textSecondary,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                kitTr(
+                                  context,
+                                  editing
+                                      ? 'Exit Desktop Edit'
+                                      : 'Edit Desktop Layout',
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: _type(
+                                  context,
+                                  12,
+                                  FontWeight.w600,
+                                  editing ? accent : colors.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
             ],
           ),

@@ -668,6 +668,8 @@ class KitSettingsSlider extends StatefulWidget {
     this.step = 1,
     this.text,
     this.note,
+    this.minLabel,
+    this.maxLabel,
     this.enabled = true,
     this.commitOnRelease = true,
     this.onReset,
@@ -683,6 +685,8 @@ class KitSettingsSlider extends StatefulWidget {
   final ValueChanged<double> onChanged;
   final String Function(double value)? text;
   final String? note;
+  final String? minLabel;
+  final String? maxLabel;
   final bool enabled;
   final bool commitOnRelease;
   final VoidCallback? onReset;
@@ -807,6 +811,25 @@ class _KitSettingsSliderState extends State<KitSettingsSlider> {
                       }
                     : null,
               ),
+              if (widget.minLabel != null || widget.maxLabel != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Row(
+                    children: <Widget>[
+                      if (widget.minLabel != null)
+                        Text(
+                          widget.minLabel!,
+                          style: KitSettingsType.note(context),
+                        ),
+                      const Spacer(),
+                      if (widget.maxLabel != null)
+                        Text(
+                          widget.maxLabel!,
+                          style: KitSettingsType.note(context),
+                        ),
+                    ],
+                  ),
+                ),
             ],
           ),
         ),

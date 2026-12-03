@@ -1,77 +1,85 @@
 # Architecture
 
-This repository builds a modular, themeable Wayland desktop shell for [Denial](https://github.com/denialwm/denial).
+This repository implements **Denial Shell** (`plugins/denial_shell`), a unified, modular, themeable Wayland desktop shell plugin for [Denial](https://github.com/denialwm/denial).
 
-## Design Goals
+## Design Principles
 
-1. **Pixel-faithful `mac` golden baseline**: The default `mac` preset (menu bar layout, Liquid Glass materials, Dynamic Island springs & cursor absorption, inline tray folding, Control Centre, Notification Centre & Widgets, floating wave Dock) is the golden baseline and must never regress visually or interactively.
-2. **One unified module & preset system**: Built-in modules and user-created modules share the same schema, registry, look tokens, data bindings, and action bus. Alternative desktop presets (e.g., Windows 11, GNOME, HyprPanel, Material/Noctalia, Omarchy) are expressed declaratively through Look tokens, container placement, and module trees—not hardcoded parallel UI forks.
-3. **Headless services, customizable UI**: System state, D-Bus/IPC probes, and control commands live in headless services; visible surfaces (including Wi-Fi, Bluetooth, audio, notifications, Control Centre, Dock styles, and top bar popovers) consume look tokens and declarative/composable layouts.
-4. **Single unified plugin externally, strict multi-package modularity internally**: Internally split into strictly layered Dart packages with unidirectional dependencies; externally assembled as one cohesive shell plugin (`plugins/denial_shell`) so presets, unified settings, and surface toggles work seamlessly together.
-5. **Zero remnants & Agent-friendly engineering**: No dead code, no parallel legacy V1/V2 registries, no God files, pure-Dart testable core logic, and automated architecture checks in `tools/check_arch.dart`.
+1. **Pixel-faithful `mac` golden baseline**: The default `mac` preset (menu bar layout, continuous Clear-to-Tinted Liquid Glass optics, Dynamic Island springs & cursor absorption, inline tray fold, Control Centre, Notification Centre & Widgets, and smootherstep wave Dock) is the golden baseline and must never regress visually or interactively.
+2. **One unified declarative module & preset engine**: Built-in capability atoms, alternative desktop presets (Windows 11, GNOME, Plasma, HyprPanel, Material, Noctalia, Caelestia, Ax-Shell, Omarchy, COSMIC, Cutefish), and user-created modules share one `KitModSpec` schema, one native `KitModRenderer`, one Look token system, and one bidirectional `kitActions` registry—eliminating parallel hardcoded shell forks.
+3. **Headless services, skin-aware UI**: System probes, D-Bus/MPRIS/PipeWire feeds, clipboard, caffeine, night light, telemetry, IPC, and event hooks live in `denial_services`. Visible controls and panels consume `KitStyle` / `KitLook` tokens and declarative `PresetPanelPacks`.
+4. **Single plugin externally, strict layered DAG internally**: Externally assembled as one cohesive Denial plugin (`plugins/denial_shell`); internally split into 6 strictly layered Dart packages with zero circular dependencies and zero cross-package `src/` imports.
+5. **Zero remnants & automated enforcement**: Legacy V1 custom registries, hardcoded multi-shell forks, and transitional dual-plugin wrappers are completely removed and permanently locked out by `tools/check_arch.dart`.
 
 ## Package Dependency Layers (Strict Top-Down DAG)
 
-Lower layers MUST NEVER import higher layers. Cross-package imports must use public package entrypoints, never internal `src/` paths.
+A package at Layer N may only import packages at Layer < N, and cross-package imports must target public library entrypoints (never another package's `src/` internals).
 
 ```text
 Layer 1 — packages/denial_design
-  Pure visual system & primitives: KitLook, KitStyle, KitMaterial, KitGlass,
-  shaders, KitSprings, KitMotion, KitCachedVector, KitLayer, KitControls,
-  KitIcons (Cupertino/SF icon font + Inter typography), EditableGrid.
-  Depends on: flutter, denial_flutter_sdk (theme/surfaces only).
+  Visual system & UI primitives: KitLook, KitStyle, KitMaterial, KitGlass,
+  kit_rrect_surface.frag shader, KitSprings, KitMotion, KitCachedVector,
+  KitLayer, KitControls (continuous macOS Liquid Glass slider & archetype controls),
+  KitIcons (vendored CupertinoIcons.ttf), KitTypography (vendored Inter),
+  KitGlyphs, MacKit, TileGrid, KitStore, KitSettings window chrome.
+  Depends on: flutter, flutter_riverpod, denial_flutter_sdk.
 
 Layer 2 — packages/denial_services
-  Headless Linux & Denial system services + unified bidirectional actions/bindings:
-  audio, brightness, Wi-Fi, Bluetooth, battery, media/MPRIS, telemetry,
-  notifications, workspaces, caffeine, night light, clipboard, screen tools,
-  external data source runner (shell poll/stream, HTTP, persistent state),
-  single KitActionRegistry (kitActions), KitEventHooks, KitIpcServer, KitStore.
-  Depends on: denial_design (tokens/l10n only where needed), dbus, flutter_riverpod, denial_flutter_sdk.
+  Headless Linux & Denial system services + unified bidirectional actions/automation:
+  system telemetry, caffeine, night light, clipboard history, Wi-Fi/hotspot probe,
+  PipeWire AudioSpectrumFeed, media art & color extraction, mic usage watcher,
+  screen tools, recent items, kitActions registry, KitEventHooks, KitIpcServer.
+  Depends on: denial_design, dbus, flutter, flutter_riverpod, denial_flutter_sdk.
 
 Layer 3 — packages/denial_module_engine
-  Single unified ShellModule protocol, multi-host registry (Bar, Dock,
-  Control Centre, Widget Board), declarative node schema & native-grade renderer
-  (using KitGlass/KitMaterial, KitIcons, KitLayer, KitCachedVector, list/subpage/tabs),
-  skin-aware headless atoms, and declarative Preset Pack schema & loader.
-  Depends on: denial_design, denial_services.
+  Unified declarative module & preset engine:
+  pure-Dart mod_schema, mod_eval, mod_blueprints, mod_registry, PresetPanelPacks,
+  ShellPreset, KitOptions, KitPart, KitTiles, KitWidgets, KitReserve,
+  native KitModRenderer (GlassCard, KitIcons, list/expandable/tabs/input/popover/atom),
+  KitModAtomRegistry, KitModPanelScope, KitOptionsUI, and surface coordination bus.
+  Depends on: denial_design, denial_services, flutter, flutter_riverpod, denial_flutter_sdk.
 
-Layer 4 — Feature UI Packages
-  - packages/denial_topbar_ui   : Menu bar container, tray fold/search, Dynamic Island engine.
-  - packages/denial_dock_ui     : Dock/taskbar container, wave magnification, folder stacks.
-  - packages/denial_panels_ui   : Control Centre, Notification Centre, Widget Board, Workspace Overview.
-  - packages/denial_studio_ui   : Unified Shell Studio (Presets & Look, Surfaces, Module Studio, Actions/Hooks).
+Layer 4 — Feature UI Packages (strictly independent peers, zero cross-imports)
+  - packages/denial_studio_ui  : Unified Shell Studio (WYSIWYG Module Studio, Built-in
+                                 Panel Cloner, Actions/Hooks/IPC Automation page).
+  - packages/denial_topbar_ui  : Menu Bar, Tray Fold & Search, Dynamic Island
+                                 (island_blob.frag), Control Centre, Notification Centre,
+                                 Widgets, Workspace Overview, first-class skin-aware
+                                 shell atoms, Appearance / Look / Bar settings.
+  - packages/denial_dock_ui    : Floating Dock / taskbar container, wave magnification,
+                                 folder stacks, live window previews, Dock settings.
   Depends on: denial_design, denial_services, denial_module_engine.
 
-Layer 5 — Plugin Entrypoint
-  - plugins/denial_shell        : Thin Denial @Plugin() wiring layer exposing
-                                  ShellSurface, ShellWorkArea, and ShellAction providers.
+Layer 5 — Unified Plugin Entrypoint
+  - plugins/denial_shell       : Thin Denial @Plugin() entrypoint declaring
+                                 DenialTopBarSurface, DenialDockSurface,
+                                 DenialTopBarWorkArea, DenialDockWorkArea, and all
+                                 Bar & Dock ShellAction providers.
   Depends on: Layer 1–4 packages, denial_sdk, denial_flutter_sdk.
 ```
 
-> **Migration note**: While refactoring on `refactor/modular-shell`, legacy packages (`denial_shell_kit`, `denial_topbar`, `denial_dock`) are dismantled phase by phase into the layers above until zero legacy remnants remain.
+## Hard Invariants (Enforced by `tools/check_arch.dart` & Guard Tests)
 
-## Hard Invariants (Enforced by `tools/check_arch.dart`)
-
-1. **Zero Personal / Machine Data Leaks**: No personal usernames, home/volume absolute paths (`/Users/...`, `/home/...`, `/Volumes/...`), local machine hostnames, LAN IPs, or passwords anywhere in the repository.
-2. **BackdropFilter Safety**: Never wrap a `BackdropFilter` inside `Opacity`, `FadeTransition`, or `ImageFiltered`—use `ShellBackdropBlur.opacity` or material alpha channels.
-3. **Crisp Icon Rendering**: Static vector icons on Denial's single-sample root surface must use the vendored icon font (`KitIcons`/`BarIcons`) or `KitCachedVector` (2x/4x MSAA cache), never raw uncached `CustomPaint`.
-4. **Pure-Dart Core Tests**: Schema models, binding evaluators, layout/grid math, preset serialization, action routing, and migration helpers must stay free of Flutter imports so `dart test` runs in under a second.
-5. **Zero Remnants**: When replacing a legacy subsystem, remove its old code, registry, settings fields, and UI entrypoints completely—retain only minimal one-shot config migration helpers at the persistence boundary.
+1. **Zero Personal / Machine Data Leaks**: No personal usernames, `/Users/...`, `/Volumes/...`, non-synthetic `/home/<user>/`, private tunnel/proxy IPs, or SSH targets anywhere in committed files.
+2. **BackdropFilter Safety**: Never wrap a `BackdropFilter` inside `Opacity`, `FadeTransition`, or `ImageFiltered`; fade glass through `ShellBackdropBlur.opacity` or material alpha channels.
+3. **Crisp Single-Sample AA Rendering**: Static icons must use the vendored icon font (`KitIcons`) or `KitCachedVector` (cached multisampled raster), never raw uncached `CustomPaint`.
+4. **No Raw `Process.*` in UI Packages**: All subprocess invocations must route through `packages/denial_services/lib/detached_run.dart`.
+5. **Pure-Dart Core Testability**: Schema, expression evaluator, preset packs, layout/grid math, action routing, and telemetry parsers remain free of Flutter imports so the full unit suite runs directly under `dart`.
+6. **Zero Remnants**: Retired files and directories (`packages/denial_shell_kit`, `plugins/denial_topbar`, `plugins/denial_dock`, legacy V1 custom modules, hardcoded `cc_shells/` and `nc_shell_views.dart`) are permanently forbidden by `tools/check_arch.dart`.
 
 ## Verification Commands
 
 ```sh
-# 1. Automated architecture, privacy, and hygiene guard
+# 1. Automated architecture, layer DAG, retired-path, and privacy guard
 dart tools/check_arch.dart
 
-# 2. Static analysis across all packages & plugins
-for d in packages/* plugins/*; do (cd "$d" && dart analyze lib test); done
-
-# 3. Run all pure-Dart unit tests
+# 2. Static analysis across every package and plugin
 for d in packages/* plugins/*; do
-  if [ -d "$d/test" ]; then
-    for t in "$d"/test/*_test.dart; do (cd "$d" && dart "$t"); done
-  fi
+  (cd "$d" && dart analyze lib $([ -d test ] && echo test))
+done
+
+# 3. Full pure-Dart unit test suite (106+ tests)
+for d in packages/*; do
+  [ -d "$d/test" ] || continue
+  for t in "$d"/test/*_test.dart; do (cd "$d" && dart "$t"); done
 done
 ```

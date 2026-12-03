@@ -1,0 +1,338 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_design/kit_layer.dart'
+    show
+        kitOverlayRect,
+        kitPressTargets,
+        kitScreenRect,
+        kitSecondaryPressTargets;
+import 'package:denial_design/kit_feedback.dart';
+import 'package:denial_design/kit_motion.dart';
+import 'package:denial_design/kit_style.dart';
+import 'package:flutter/material.dart';
+
+import 'bar_ground.dart';
+import 'bar_tokens.dart';
+import 'package:denial_design/kit_typography.dart';
+
+/// One clickable slot in the menu bar.
+///
+/// Menu-title pill delegate: the box is 28 logical px high,
+/// the hover plate is `width - 2` × `height - 6` with radius 12, filled
+/// `bpal.hover` (black 0.09 on a light bar, white 0.14 on a dark one). The
+/// plate stays lit while the item's popover is open, which is how macOS shows
+/// which title owns the open menu.
+class BarButton extends StatefulWidget {
+  const BarButton({
+    required this.child,
+    this.onTap,
+    this.onSecondaryTap,
+    this.onSecondaryTapAt,
+    this.open = false,
+    this.secondaryOpen = false,
+    this.width,
+    this.height = BarTokens.itemHeight,
+    this.padding = const EdgeInsets.symmetric(
+      horizontal: BarTokens.itemPadding,
+    ),
+    this.radius = BarTokens.itemRadius,
+    this.ink,
+    this.tooltip,
+    super.key,
+  });
+
+  final Widget child;
+  final VoidCallback? onTap;
+  final VoidCallback? onSecondaryTap;
+  final ValueChanged<Offset>? onSecondaryTapAt;
+
+  /// Keeps the plate visible while this button's popover is open.
+  final bool open;
+
+  /// Whether this button's secondary context menu is currently open.
+  final bool secondaryOpen;
+
+  /// Fixed box width, or null to size to the child.
+  final double? width;
+  final double height;
+  final EdgeInsets padding;
+  final double radius;
+
+  /// The bar's ink, which decides whether the hover plate lightens or
+  /// darkens. Defaults to the theme's text colour.
+  final Color? ink;
+  final String? tooltip;
+
+  static final Set<_BarButtonState> _mounted = <_BarButtonState>{};
+
+  /// Whether a resting pointer brings up an item's name.
+  static bool tips = true;
+
+  /// Hover delay in milliseconds before showing a bar button tooltip.
+  static int tipDelayMs = 600;
+
+  /// The tap action of the bar item under [position], if any.
+  static VoidCallback? targetAt(Offset position) {
+    for (final state in _mounted) {
+      final render = state.context.findRenderObject();
+      if (render is! RenderBox || !render.attached || !render.hasSize) continue;
+      if (kitScreenRect(render).contains(position)) {
+        return state.widget.open ? null : state.widget.onTap;
+      }
+    }
+    return null;
+  }
+
+  /// The secondary (right-click) action of the bar item under [position], if
+  /// any. Returns null when that item's context menu is already open so a
+  /// repeat right-click cleanly dismisses it.
+  static VoidCallback? secondaryTargetAt(Offset position) {
+    for (final state in _mounted) {
+      final render = state.context.findRenderObject();
+      if (render is! RenderBox || !render.attached || !render.hasSize) continue;
+      if (kitScreenRect(render).contains(position)) {
+        if (state.widget.secondaryOpen) return null;
+        final at = state.widget.onSecondaryTapAt;
+        if (at != null) return () => at(position);
+        return state.widget.onSecondaryTap;
+      }
+    }
+    return null;
+  }
+
+  @override
+  State<BarButton> createState() => _BarButtonState();
+}
+
+class _BarButtonState extends State<BarButton> {
+  bool _hovered = false;
+  bool _pressed = false;
+  static const double _tipSlot = 280;
+
+  Timer? _tipDelay;
+  OverlayEntry? _tip;
+
+  @override
+  void initState() {
+    super.initState();
+    BarButton._mounted.add(this);
+    // A press outside an open panel that lands on a bar item opens that item.
+    kitPressTargets.add(BarButton.targetAt);
+    kitSecondaryPressTargets.add(BarButton.secondaryTargetAt);
+  }
+
+  @override
+  void dispose() {
+    BarButton._mounted.remove(this);
+    _hideTip();
+    super.dispose();
+  }
+
+  void _armTip() {
+    final label = widget.tooltip;
+    _tipDelay?.cancel();
+    if (label == null || label.isEmpty || !BarButton.tips || widget.open) {
+      return;
+    }
+    final delayMs = BarButton.tipDelayMs;
+    if (delayMs <= 0) {
+      if (mounted && _hovered && !_pressed) _showTip(label);
+      return;
+    }
+    _tipDelay = Timer(Duration(milliseconds: delayMs), () {
+      if (mounted && _hovered && !_pressed) _showTip(label);
+    });
+  }
+
+  void _showTip(String label) {
+    final overlay = Overlay.maybeOf(context);
+    final box = context.findRenderObject();
+    if (overlay == null || box is! RenderBox || !box.hasSize) return;
+    final placed = kitOverlayRect(context, box);
+    if (placed == null) return;
+    final frame = placed.rect;
+    final screen = placed.size;
+    // The bar's surface only has room on the side the screen is on.
+    final below = frame.center.dy < screen.height / 2;
+    final double left = (frame.center.dx - _tipSlot / 2).clamp(
+      4.0,
+      math.max(4.0, screen.width - _tipSlot - 4),
+    );
+    _tip?.remove();
+    _tip = OverlayEntry(
+      builder: (context) => Positioned(
+        left: left,
+        width: _tipSlot,
+        top: below ? frame.bottom + 4 : null,
+        bottom: below ? null : screen.height - frame.top + 4,
+        child: IgnorePointer(
+          child: Align(
+            alignment: Alignment(
+              ((frame.center.dx - left) / _tipSlot * 2 - 1).clamp(-1.0, 1.0),
+              0,
+            ),
+            child: _Tip(label),
+          ),
+        ),
+      ),
+    );
+    overlay.insert(_tip!);
+  }
+
+  void _hideTip() {
+    _tipDelay?.cancel();
+    _tip?.remove();
+    _tip = null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = widget.ink ?? context.shellTheme.colors.textPrimary;
+    final darkInk = BarGroundLayer.isDark(ink);
+    final openOrPressed = widget.open || _pressed;
+    final active = _hovered || openOrPressed;
+    final double baseAlpha = darkInk
+        ? BarTokens.itemOpenAlphaDark
+        : BarTokens.itemOpenAlphaLight;
+    final fillAlpha = (_pressed ? baseAlpha * BarTokens.itemPressGain : baseAlpha)
+        .clamp(0.0, 0.36);
+    final style = KitStyle.of(context);
+    final borderAlpha = style.flat
+        ? KitFeedback.line(hovered: active, pressed: _pressed, flat: true)
+        : (openOrPressed ? (darkInk ? 0.14 : 0.08) : 0.0);
+    // Pill plate is inset inside the 28-high box: `width - 2`,
+    // `height - 6`, so the wash never touches the strip's edges.
+    Widget content = SizedBox(
+      width: widget.width,
+      height: widget.height,
+      child: Center(
+        widthFactor: widget.width == null ? 1.0 : null,
+        child: AnimatedScale(
+          scale: _pressed ? 0.94 : 1.0,
+          duration: KitMotion.duration(context, KitMotion.tap),
+          curve: KitMotion.out,
+          child: AnimatedContainer(
+            duration: KitMotion.duration(context, Motion.pill),
+            curve: KitMotion.out,
+            width: widget.width == null
+                ? null
+                : widget.width! - BarTokens.itemInsetX * 2,
+            height: widget.height - BarTokens.itemInsetY * 2,
+            padding: widget.width == null ? widget.padding : EdgeInsets.zero,
+            alignment: widget.width == null ? null : Alignment.center,
+            decoration: BoxDecoration(
+              // Only show the translucent rounded capsule pill on press or
+              // while the item's menu/popover is open — never on plain hover.
+              color: openOrPressed
+                  ? (darkInk
+                            ? const Color(0xffffffff)
+                            : const Color(0xff000000))
+                        .withValues(alpha: fillAlpha)
+                  : const Color(0x00000000),
+              borderRadius: BorderRadius.circular(style.corner(widget.radius)),
+            ),
+            // A flat look draws its hairline; liquid/frost looks add a faint
+            // rim sheen while pressed or while the item's panel is open.
+            foregroundDecoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(style.corner(widget.radius)),
+              border: Border.all(
+                color: ink.withValues(alpha: borderAlpha),
+                width: style.flat ? 1.0 : 0.75,
+              ),
+            ),
+            child: widget.width == null
+                ? Center(widthFactor: 1.0, child: widget.child)
+                : widget.child,
+          ),
+        ),
+      ),
+    );
+
+    content = MouseRegion(
+      cursor: widget.onTap == null
+          ? MouseCursor.defer
+          : SystemMouseCursors.click,
+      onEnter: (_) {
+        setState(() => _hovered = true);
+        _armTip();
+      },
+      onExit: (_) {
+        setState(() => _hovered = false);
+        _hideTip();
+      },
+      child: content,
+    );
+
+    if (widget.onTap != null ||
+        widget.onSecondaryTap != null ||
+        widget.onSecondaryTapAt != null) {
+      content = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: widget.onTap == null
+            ? null
+            : (_) {
+                _hideTip();
+                setState(() => _pressed = true);
+              },
+        onTapUp: widget.onTap == null
+            ? null
+            : (_) => setState(() => _pressed = false),
+        onTapCancel: widget.onTap == null
+            ? null
+            : () => setState(() => _pressed = false),
+        onTap: widget.onTap,
+        onSecondaryTapDown:
+            (widget.onSecondaryTap != null || widget.onSecondaryTapAt != null)
+            ? (_) => _hideTip()
+            : null,
+        onSecondaryTap: widget.onSecondaryTap,
+        onSecondaryTapUp: widget.onSecondaryTapAt == null
+            ? null
+            : (details) => widget.onSecondaryTapAt!(details.globalPosition),
+        child: content,
+      );
+    }
+    return content;
+  }
+}
+
+class _Tip extends StatelessWidget {
+  const _Tip(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: KitMotion.duration(context, KitMotion.ease),
+      builder: (context, shown, child) => Opacity(opacity: shown, child: child),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(
+          color: const Color(0xf02c2c2e),
+          borderRadius: BorderRadius.circular(KitStyle.of(context).corner(7)),
+          border: Border.all(color: const Color(0x29ffffff), width: 0.6),
+          boxShadow: KitStyle.of(context).cast(const <BoxShadow>[
+            BoxShadow(
+              color: Color(0x40000000),
+              blurRadius: 12,
+              offset: Offset(0, 4),
+            ),
+          ]),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          style: BarType.caption.copyWith(
+            fontSize: 12,
+            color: const Color(0xffffffff),
+            decoration: TextDecoration.none,
+          ),
+        ),
+      ),
+    );
+  }
+}

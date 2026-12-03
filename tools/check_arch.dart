@@ -12,16 +12,10 @@ const Map<String, int> _layerRank = <String, int>{
   'denial_design': 1,
   'denial_services': 2,
   'denial_module_engine': 3,
-  // Transitional package being dismantled into layers 1..4 (deleted in Step 5):
-  'denial_shell_kit': 4,
   'denial_topbar_ui': 4,
   'denial_dock_ui': 4,
-  'denial_panels_ui': 4,
   'denial_studio_ui': 4,
   'denial_shell': 5,
-  // Transitional plugins being merged into denial_shell:
-  'denial_topbar': 5,
-  'denial_dock': 5,
 };
 
 /// Generic synthetic fixture usernames allowed in `/home/<name>/` unit tests
@@ -56,13 +50,15 @@ final List<(String label, RegExp pattern)> _forbiddenLeakPatterns =
 
 /// Files/symbols retired during refactoring; re-introducing them fails CI.
 final List<String> _retiredRelativePaths = <String>[
-  'packages/denial_shell_kit/lib/kit_custom_modules.dart',
-  'plugins/denial_topbar/lib/src/panels/custom_bar_module.dart',
-  'plugins/denial_dock/lib/src/dock_core_settings.dart',
-  'plugins/denial_topbar/lib/src/panels/control_center_shells.dart',
-  'plugins/denial_topbar/lib/src/panels/cc_shells',
-  'plugins/denial_topbar/lib/src/panels/nc_shell_views.dart',
-  'plugins/denial_topbar/lib/src/mod_atoms.dart',
+  'packages/denial_shell_kit',
+  'plugins/denial_topbar',
+  'plugins/denial_dock',
+  'packages/denial_topbar_ui/lib/src/panels/custom_bar_module.dart',
+  'packages/denial_topbar_ui/lib/src/panels/control_center_shells.dart',
+  'packages/denial_topbar_ui/lib/src/panels/cc_shells',
+  'packages/denial_topbar_ui/lib/src/panels/nc_shell_views.dart',
+  'packages/denial_topbar_ui/lib/src/mod_atoms.dart',
+  'packages/denial_dock_ui/lib/src/dock_core_settings.dart',
 ];
 
 final RegExp _dartImportRe = RegExp(

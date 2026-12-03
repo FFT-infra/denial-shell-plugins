@@ -1,0 +1,38 @@
+name: denial_shell
+description: Unified modular desktop shell plugin for Denial — macOS Tahoe menu bar, Dynamic Island, Control Centre, Notification Centre, Widgets, Wave Dock, declarative Preset Packs, and Shell Studio.
+publish_to: none
+version: 0.0.0
+
+environment:
+  sdk: ^3.13.0
+  flutter: 3.47.5
+
+dependencies:
+  denial_design:
+    path: ../../packages/denial_design
+  denial_dock_ui:
+    path: ../../packages/denial_dock_ui
+  denial_flutter_sdk: '0.0.0'
+  denial_module_engine:
+    path: ../../packages/denial_module_engine
+  denial_sdk: '0.0.0'
+  denial_services:
+    path: ../../packages/denial_services
+  denial_studio_ui:
+    path: ../../packages/denial_studio_ui
+  denial_topbar_ui:
+    path: ../../packages/denial_topbar_ui
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.3.2
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+
+denial_plugin:
+  schema: 1
+  name: Denial Shell
+  provides:
+    - contract: package:denial_flutter_sdk/surfaces.dart#ShellSurface
+    - contract: package:denial_flutter_sdk/surfaces.dart#ShellWorkArea
+    - contract: package:denial_flutter_sdk/actions.dart#ShellAction
