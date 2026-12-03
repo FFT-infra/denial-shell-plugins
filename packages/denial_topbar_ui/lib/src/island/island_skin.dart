@@ -68,17 +68,18 @@ class IslandSkin {
     final Color ink;
     final Color edge;
     final double edgeWidth;
-    // Hardware-style Dynamic Island / Notch bodies (macOS, Denial/Soft, and
-    // any top-edge notch such as Ax-Shell) stay obsidian black with white ink
-    // in both light and dark modes so the cutout blends seamlessly with a
-    // top-edge hardware bezel. Only opaque non-Apple desktop themes render a
-    // surface-matched pill.
-    final alwaysBlack =
-        notch ||
-        !style.look.opaque ||
-        style.archetype == KitShellArchetype.macos ||
-        style.archetype == KitShellArchetype.denial;
-    if (!alwaysBlack) {
+    final mode = style.islandSkinMode;
+    final useSurface = switch (mode) {
+      KitIslandSkinMode.surface => true,
+      KitIslandSkinMode.obsidian || KitIslandSkinMode.tinted => false,
+      null => !(notch ||
+          !style.look.opaque ||
+          style.archetype == KitShellArchetype.macos ||
+          style.archetype == KitShellArchetype.denial),
+    };
+    final useTinted = mode == KitIslandSkinMode.tinted ||
+        (mode == null && !useSurface && style.liquid);
+    if (useSurface) {
       // A panel of this look, as its table of materials fills and lines it.
       final panel = style.materials.tier(KitTier.popover).of(dark: dark);
       fill = kitToneColor(panel.fill, theme, style).withValues(alpha: 1);
@@ -89,12 +90,12 @@ class IslandSkin {
           : kitToneColor(line.tone, theme, style);
       edgeWidth = line?.width ?? style.borderWidth;
     } else {
-      fill = style.liquid ? Color.lerp(black, accent, 0.09)! : black;
+      fill = useTinted ? Color.lerp(black, accent, 0.11)! : black;
       ink = const Color(0xffffffff);
-      edge = style.liquid
-          ? accent.withValues(alpha: 0.42)
+      edge = useTinted
+          ? accent.withValues(alpha: 0.45)
           : const Color(0x1fffffff);
-      edgeWidth = style.liquid ? 1 : 0.6;
+      edgeWidth = useTinted ? 1 : 0.6;
     }
     return IslandSkin(
       style: style,

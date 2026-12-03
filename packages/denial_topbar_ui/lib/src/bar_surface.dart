@@ -27,6 +27,7 @@ import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_springs.dart' show Sprung;
 import 'package:denial_design/kit_style.dart'
     show
+        KitCcPlacement,
         KitMonitorScope,
         KitPanelStyle,
         KitScaleScope,
