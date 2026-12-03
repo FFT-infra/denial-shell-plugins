@@ -10,11 +10,11 @@ import 'package:denial_shell_kit/kit_widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../bar_icons.dart';
-import '../bar_type.dart';
+import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_typography.dart';
 import '../l10n.dart';
-import '../system_telemetry.dart';
-import 'mac_kit.dart';
+import 'package:denial_services/system_telemetry.dart';
+import 'package:denial_design/mac_kit.dart';
 
 /// Detailed telemetry popover for the `status.vitals` bar module: CPU/GPU % and
 /// temperatures, RAM & Swap, live network RX/TX sparkline, mounted disks, and

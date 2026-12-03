@@ -6,10 +6,10 @@ import 'package:denial_shell_kit/kit_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../bar_icons.dart';
-import '../bar_type.dart';
+import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_typography.dart';
 import '../l10n.dart';
-import 'mac_kit.dart';
+import 'package:denial_design/mac_kit.dart';
 
 /// The red of the weekday and of today's date.
 const Color calendarRed = Color(0xffff453a);

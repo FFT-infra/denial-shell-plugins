@@ -11,14 +11,14 @@ import 'package:denial_shell_kit/kit_style.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
-import '../bar_glyphs.dart' show AnimatedPlayPauseGlyph;
-import '../bar_icons.dart';
-import '../bar_type.dart';
-import '../media_art.dart';
+import 'package:denial_design/kit_glyphs.dart' show AnimatedPlayPauseGlyph;
+import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_typography.dart';
+import 'package:denial_services/media_art.dart';
 import 'island_cards.dart' show IslandRoundButton;
 import 'island_motion.dart';
 import 'island_skin.dart';
-import '../panels/mac_kit.dart' show Pressable, macBlue;
+import 'package:denial_design/mac_kit.dart' show Pressable, macBlue;
 
 const Color _green = Color(0xff30d158);
 

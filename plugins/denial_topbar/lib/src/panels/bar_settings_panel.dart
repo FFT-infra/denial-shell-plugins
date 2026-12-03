@@ -30,7 +30,7 @@ import 'package:flutter/material.dart'
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../bar_icons.dart';
+import 'package:denial_design/kit_icons.dart';
 import '../bar_preferences.dart';
 import '../bar_reserve.dart';
 import '../bar_segments.dart';
@@ -46,9 +46,9 @@ import '../island/island.dart'
 import '../island/island_options.dart';
 import '../l10n.dart';
 import '../system_menu_icon.dart';
-import '../tray_names.dart';
+import 'package:denial_services/tray_names.dart';
 import 'look_page.dart';
-import 'mac_kit.dart' show macBlue, macOrange, macPurple;
+import 'package:denial_design/mac_kit.dart' show macBlue, macOrange, macPurple;
 import 'part_drop.dart';
 
 part 'bar_layout_page.dart';

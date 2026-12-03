@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'package:denial_shell_kit/kit_cached_vector.dart';
 import 'package:flutter/widgets.dart';
 
-import 'bar_icons.dart';
+import 'package:denial_design/kit_icons.dart';
 import 'bar_tokens.dart';
 import 'system_menu_icon_data.dart';
 

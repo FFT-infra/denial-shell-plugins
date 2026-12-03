@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:denial_topbar/src/l10n/tables.dart';
-import 'package:denial_topbar/src/recent_items.dart';
+import 'package:denial_services/recent_items.dart';
 
 void main() {
   const xbel = '''

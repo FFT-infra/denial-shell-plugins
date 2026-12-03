@@ -13,26 +13,26 @@ import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'bar_button.dart';
-import 'bar_glyphs.dart';
+import 'package:denial_design/kit_glyphs.dart';
 import 'bar_hud.dart' show BarHudHost, BarHudKind, BarHudSnapshot;
-import 'bar_icons.dart';
+import 'package:denial_design/kit_icons.dart';
 import 'bar_menu.dart';
 import 'bar_preferences.dart';
 import 'bar_settings.dart';
 import 'bar_tokens.dart';
-import 'bar_type.dart';
-import 'caffeine.dart';
-import 'clipboard_watch.dart';
+import 'package:denial_design/kit_typography.dart';
+import 'package:denial_services/caffeine.dart';
+import 'package:denial_services/clipboard_watch.dart';
 import 'island/island_engine.dart' show IslandLevelGate;
 import 'island/island_parts.dart' show BatteryGlyph;
 import 'l10n.dart';
-import 'mic_watch.dart';
-import 'panels/mac_kit.dart' show macOrange, macRed;
+import 'package:denial_services/mic_watch.dart';
+import 'package:denial_design/mac_kit.dart' show macOrange, macRed;
 import 'panels/popovers.dart';
-import 'signal.dart';
-import 'system_telemetry.dart';
+import 'package:denial_services/signal.dart';
+import 'package:denial_services/system_telemetry.dart';
 import 'tray_fold_bar.dart';
-import 'tray_names.dart';
+import 'package:denial_services/tray_names.dart';
 
 export 'tray_fold_bar.dart' show TrayFoldBus, buildTrayIcons;
 

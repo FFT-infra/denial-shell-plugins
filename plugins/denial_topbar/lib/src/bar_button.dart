@@ -15,7 +15,7 @@ import 'package:flutter/material.dart';
 
 import 'bar_ground.dart';
 import 'bar_tokens.dart';
-import 'bar_type.dart';
+import 'package:denial_design/kit_typography.dart';
 
 /// One clickable slot in the menu bar.
 ///

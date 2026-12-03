@@ -12,16 +12,16 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'bar_button.dart';
-import 'bar_icons.dart';
+import 'package:denial_design/kit_icons.dart';
 import 'bar_menu.dart';
 import 'bar_preferences.dart';
 import 'bar_settings.dart';
 import 'bar_tokens.dart';
-import 'bar_type.dart';
-import 'caffeine.dart';
+import 'package:denial_design/kit_typography.dart';
+import 'package:denial_services/caffeine.dart';
 import 'l10n.dart';
 import 'panels/utility_widgets.dart' show ShortcutsPopover;
-import 'recent_items.dart';
+import 'package:denial_services/recent_items.dart';
 
 class BarSystemMenu extends StatelessWidget {
   const BarSystemMenu({
