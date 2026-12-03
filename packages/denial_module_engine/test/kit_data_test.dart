@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:denial_services/kit_device_usage.dart';
 import 'package:denial_design/kit_look.dart';
 import 'package:denial_design/kit_store.dart';
-import 'package:denial_shell_kit/shell_preset.dart';
+import 'package:denial_module_engine/shell_preset.dart';
 
 void _expect(bool condition, String message) {
   if (!condition) throw StateError(message);

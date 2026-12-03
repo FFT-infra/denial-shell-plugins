@@ -1,5 +1,5 @@
-import 'package:denial_shell_kit/kit_panel_place.dart';
-import 'package:denial_shell_kit/kit_reserve.dart';
+import 'package:denial_design/kit_panel_place.dart';
+import 'package:denial_module_engine/kit_reserve.dart';
 
 void _expect(bool ok, String what) {
   if (!ok) throw StateError(what);

@@ -1,5 +1,5 @@
-import 'package:denial_shell_kit/kit_panel_style.dart';
-import 'package:denial_shell_kit/kit_widgets.dart';
+import 'package:denial_design/kit_panel_style.dart';
+import 'package:denial_module_engine/kit_widgets.dart';
 
 void _expect(bool condition, String label) {
   if (!condition) throw StateError('FAIL: $label');

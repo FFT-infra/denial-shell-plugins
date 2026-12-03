@@ -1,4 +1,4 @@
-import 'package:denial_shell_kit/kit_module_schema.dart';
+import 'package:denial_module_engine/kit_module_schema.dart';
 
 void _expect(bool condition, String message) {
   if (!condition) throw StateError('kit_module_schema_test failed: $message');

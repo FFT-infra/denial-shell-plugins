@@ -1,4 +1,4 @@
-import 'package:denial_shell_kit/kit_tiles.dart';
+import 'package:denial_module_engine/kit_tiles.dart';
 
 void _expect(bool condition, String label) {
   if (!condition) throw StateError('FAIL: $label');

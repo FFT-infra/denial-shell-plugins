@@ -12,8 +12,8 @@ const Map<String, int> _layerRank = <String, int>{
   'denial_design': 1,
   'denial_services': 2,
   'denial_module_engine': 3,
-  // Transitional package being split into layers 1..3:
-  'denial_shell_kit': 3,
+  // Transitional package being dismantled into layers 1..4 (deleted in Step 5):
+  'denial_shell_kit': 4,
   'denial_topbar_ui': 4,
   'denial_dock_ui': 4,
   'denial_panels_ui': 4,
@@ -59,6 +59,10 @@ final List<String> _retiredRelativePaths = <String>[
   'packages/denial_shell_kit/lib/kit_custom_modules.dart',
   'plugins/denial_topbar/lib/src/panels/custom_bar_module.dart',
   'plugins/denial_dock/lib/src/dock_core_settings.dart',
+  'plugins/denial_topbar/lib/src/panels/control_center_shells.dart',
+  'plugins/denial_topbar/lib/src/panels/cc_shells',
+  'plugins/denial_topbar/lib/src/panels/nc_shell_views.dart',
+  'plugins/denial_topbar/lib/src/mod_atoms.dart',
 ];
 
 final RegExp _dartImportRe = RegExp(

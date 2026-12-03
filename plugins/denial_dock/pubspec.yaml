@@ -9,6 +9,8 @@ dependencies:
   dbus: ^0.7.14
   denial_design:
     path: ../../packages/denial_design
+  denial_module_engine:
+    path: ../../packages/denial_module_engine
   denial_sdk: '0.0.0'
   denial_flutter_sdk: '0.0.0'
   denial_services:
