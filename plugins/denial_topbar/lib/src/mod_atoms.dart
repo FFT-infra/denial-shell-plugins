@@ -16,8 +16,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'bar_audio_spectrum.dart';
-import 'bar_icons.dart';
-import 'caffeine.dart';
+import 'package:denial_design/kit_icons.dart';
+import 'package:denial_services/caffeine.dart';
 import 'panels/calendar_widget.dart';
 
 bool _topbarAtomsRegistered = false;

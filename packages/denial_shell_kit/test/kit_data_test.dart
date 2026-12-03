@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:denial_shell_kit/kit_device_usage.dart';
-import 'package:denial_shell_kit/kit_look.dart';
-import 'package:denial_shell_kit/kit_store.dart';
+import 'package:denial_services/kit_device_usage.dart';
+import 'package:denial_design/kit_look.dart';
+import 'package:denial_design/kit_store.dart';
 import 'package:denial_shell_kit/shell_preset.dart';
 
 void _expect(bool condition, String message) {

@@ -7,13 +7,13 @@ import 'package:denial_shell_kit/kit_tiles.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../bar_icons.dart';
+import 'package:denial_design/kit_icons.dart';
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
-import '../bar_type.dart';
+import 'package:denial_design/kit_typography.dart';
 import '../l10n.dart';
-import 'mac_kit.dart';
-import 'tile_pack.dart' show parseTileSizes;
+import 'package:denial_design/mac_kit.dart';
+import 'package:denial_design/tile_pack.dart' show parseTileSizes;
 import 'widgets.dart' show barIconForName;
 
 const String controlGalleryDialogKey = 'denial_topbar.control_gallery';

@@ -11,15 +11,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../bar_icons.dart';
-import '../bar_type.dart';
-import '../calculator_eval.dart';
-import '../clipboard_history.dart';
-import '../clipboard_watch.dart';
+import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_typography.dart';
+import 'package:denial_services/calculator_eval.dart';
+import 'package:denial_services/clipboard_history.dart';
+import 'package:denial_services/clipboard_watch.dart';
 import '../l10n.dart';
-import 'mac_kit.dart';
+import 'package:denial_design/mac_kit.dart';
 
-export '../calculator_eval.dart';
+export 'package:denial_services/calculator_eval.dart';
 
 enum _ClipboardFilter { all, pinned, images }
 

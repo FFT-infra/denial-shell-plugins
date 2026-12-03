@@ -52,6 +52,9 @@ enum KitModNodeKind {
   toggle('Toggle', '开关'),
   slider('Slider', '滑块'),
   popover('Popover', '弹出卡片'),
+  expandable('Expandable / Subpage', '可展开子页'),
+  tabs('Tabs', '标签页'),
+  input('Input', '输入框'),
   atom('Native Component', '原生系统组件');
 
   const KitModNodeKind(this.label, this.zhLabel);
@@ -64,7 +67,9 @@ enum KitModNodeKind {
     KitModNodeKind.stack ||
     KitModNodeKind.grid ||
     KitModNodeKind.card ||
-    KitModNodeKind.popover => true,
+    KitModNodeKind.popover ||
+    KitModNodeKind.expandable ||
+    KitModNodeKind.tabs => true,
     _ => false,
   };
 

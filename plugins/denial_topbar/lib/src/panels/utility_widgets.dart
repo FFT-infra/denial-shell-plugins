@@ -15,11 +15,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../bar_icons.dart';
-import '../bar_type.dart';
+import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_typography.dart';
 import '../island/island_timer.dart';
 import '../l10n.dart';
-import 'mac_kit.dart';
+import 'package:denial_design/mac_kit.dart';
 
 /// Inline editable scratchpad/quick notes widget card persisted into
 /// [options]`['text']` via [onOptionsChanged].

@@ -6,11 +6,11 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_menus.dart';
-import '../bar_icons.dart';
+import 'package:denial_design/kit_icons.dart';
 import '../bar_panel.dart';
-import '../bar_type.dart';
+import 'package:denial_design/kit_typography.dart';
 import '../l10n.dart';
-import 'mac_kit.dart';
+import 'package:denial_design/mac_kit.dart';
 
 /// A capsule push button; delegates to canonical [KitPushButton].
 class DialogButton extends StatelessWidget {

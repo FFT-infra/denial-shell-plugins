@@ -8,7 +8,7 @@ import 'package:denial_shell_kit/kit_style.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
-import '../bar_type.dart';
+import 'package:denial_design/kit_typography.dart';
 import '../l10n.dart';
 
 /// Live privacy banner shown at the top of Control Centre whenever one or more

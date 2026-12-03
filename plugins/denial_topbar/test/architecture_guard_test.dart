@@ -108,7 +108,7 @@ void main() {
     );
   }
 
-  final macKit = File('lib/src/panels/mac_kit.dart').readAsStringSync();
+  final macKit = File('../../packages/denial_design/lib/mac_kit.dart').readAsStringSync();
   _expect(
     macKit.contains('shape: rowRadius') && macKit.contains('ringInside: true'),
     'MacRow must pass shape: rowRadius and ringInside: true to Pressable so focus rings never clip in Reveal/_Scroll',
