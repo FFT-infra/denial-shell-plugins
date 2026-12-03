@@ -1,61 +1,90 @@
-# Denial Shell 插件集
+# Denial Shell
 
-面向 [Denial](https://github.com/denialwm/denial) 桌面合成器的模块化外壳插件套装，包含菜单栏、灵动岛、液态玻璃控制中心、通知中心与桌面小组件、工作区总览以及带波浪放大和文件夹堆叠的程序坞。
+面向 [Denial](https://github.com/denialwm/denial) 桌面合成器的一体化模块化桌面外壳插件，完整集成 macOS Tahoe 风格菜单栏、灵动岛、液态玻璃控制中心、通知中心与小组件、工作区总览、波浪放大程序坞、声明式多风格预设包以及统一外壳工作室（Shell Studio）。
 
-每个插件均为独立的 Dart 包并共用底层的共享 UI 组件库，可按需单独安装，也可成套启用并实时联动。
+对外以**单一插件**（`plugins/denial_shell`）发布与安装；对内按**严格五层单向依赖 DAG** 拆分为独立 Dart 包，并配有全自动架构与隐私守卫脚本。
 
-| 包 | 路径 | 说明 |
-| --- | --- | --- |
-| `denial_topbar` | [`plugins/denial_topbar`](plugins/denial_topbar) | 四边可停靠/悬浮菜单栏、多活动灵动岛、模块化液态玻璃控制中心与双栏控制库、通知中心与可交互小组件画廊及工作区总览。 |
-| `denial_dock` | [`plugins/denial_dock`](plugins/denial_dock) | 悬浮程序坞：波浪放大、实时窗口预览与最小化缩略图、固定/运行/最近分区、文件夹堆叠（扇形/网格/列表及多类型文件封面）与智能避让隐藏。 |
-| `denial_shell_kit` | [`packages/denial_shell_kit`](packages/denial_shell_kit) | 共享核心库：五档表面材质（跟随系统 / 液态玻璃 / 玻璃 / 单纯模糊 / 实底）、多套外壳预设与外观工坊、统一动效时钟、弹层管理、自定义模块工坊及共享配置存储。 |
+## 核心特性
 
-`plugins.yaml` 为 Denial 插件管理器提供可安装插件清单。
+- **macOS Tahoe 黄金基线（`mac` 预设）**：连续无级通透↔磨砂液态玻璃光学曲线、行内托盘折叠与快捷搜索、物理弹簧灵动岛、控制中心、通知中心与小组件、波浪放大程序坞与文件夹堆叠。
+- **统一声明式模块引擎**：内置能力原子、全部非 macOS 预设面板（Windows 11、GNOME、Plasma、HyprPanel、Material、Noctalia、Caelestia、Ax-Shell、Omarchy、COSMIC、Cutefish）以及用户自定义模块全部共享同一套 Schema、渲染器、外观 Token、实时数据总线与动作注册表。
+- **统一外壳工作室（Shell Studio）**：一个可全文搜索的现代化设置与定制窗口，涵盖预设与外观（含 1:1 macOS 连续液态玻璃滑块）、外观工坊、可视化模块工坊（支持一键克隆并自由编辑任意内置组件或预设控制中心/通知中心面板）、实时桌面布局编辑模式、右键动作 / 事件自动化钩子 / IPC 接口。
+- **单插件一体协同**：菜单栏、程序坞、多边 `ShellWorkArea` 避让与全部快捷键 `ShellAction` 均在 `plugins/denial_shell` 中统一提供，配置与动效零割裂同步。
 
-## 协同架构
+## 仓库架构
 
-两个插件均运行于 Denial 的同一 shell 进程内并共享 `denial_shell_kit`，外观、材质、缩放比例与动效倍速在一侧调整后会立即同步至全局：
+| 层级 | 包名 | 路径 | 职责 |
+| --- | --- | --- | --- |
+| 1 | `denial_design` | [`packages/denial_design`](packages/denial_design) | 设计 Token、`KitLook`、`KitStyle`、`KitGlass`、着色器、弹簧动效、内嵌 `CupertinoIcons` 与 `Inter` 字体、`KitControls`、`TileGrid` 及设置窗口壳体。 |
+| 2 | `denial_services` | [`packages/denial_services`](packages/denial_services) | 无头 Linux 与 Denial 系统服务：系统监测、防休眠、夜览、剪贴板、Wi-Fi/热点探测、PipeWire 实时音频频谱、媒体封面、统一动作表（`kitActions`）、事件钩子与 Unix Socket IPC。 |
+| 3 | `denial_module_engine` | [`packages/denial_module_engine`](packages/denial_module_engine) | 纯 Dart 声明式 `ShellModule` Schema、模板/表达式求值器、蓝图、原生渲染器（`KitModRenderer`）、原生原子协议、声明式预设面板包（`PresetPanelPacks`）、`ShellPreset` 与表面协调总线。 |
+| 4 | `denial_studio_ui` | [`packages/denial_studio_ui`](packages/denial_studio_ui) | 统一外壳工作室：可视化模块工坊、一键预设面板克隆器与动作/钩子/IPC 自动化设置页。 |
+| 4 | `denial_topbar_ui` | [`packages/denial_topbar_ui`](packages/denial_topbar_ui) | 菜单栏、托盘折叠与搜索、灵动岛、控制中心、通知中心、小组件、工作区总览、皮肤自适应一等原子及外观/菜单栏设置页。 |
+| 4 | `denial_dock_ui` | [`packages/denial_dock_ui`](packages/denial_dock_ui) | 悬浮程序坞 / 任务栏、波浪放大、文件夹堆叠（扇形/网格/列表）、实时窗口预览与程序坞设置页。 |
+| 5 | `denial_shell` | [`plugins/denial_shell`](plugins/denial_shell) | 极薄的 Denial `@Plugin()` 入口，声明全部 `ShellSurface`、`ShellWorkArea` 与 `ShellAction` 提供者。 |
 
-- **工作区边界（Work Area）**：`denial_topbar` 实现 `ShellWorkArea` 并负责为所在边缘预留窗口避让区域；`denial_dock` 实现 `DockWorkArea` 并支持同边自动避让（`avoidReservedEdge`）。
-- **共享配置与独立配置**：全局外观预设、配色微调、材质档位、液态玻璃参数、自定义模块和动效速度保存在 `~/.config/denial/plugins/denial_shell_kit.json`；顶栏与程序坞各自的排布及交互设置分别存储在 `denial_topbar.json` 与 `denial_dock.json`。
-- **模块化不锁死**：任意预设下均可独立调整部件排布、开关与滑块形态、控制中心铺排方式，以及通过自定义模块工坊拼装自定义组件。
+[`plugins.yaml`](plugins.yaml) 为 Denial 插件管理器提供标准 `schema: 1` 插件清单。
 
-## 安装
+## 安装方式
 
-```sh
-denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/denial_topbar
-denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/denial_dock
-denial-plugins apply
-```
-
-由于顶栏声明了独占的 `ShellWorkArea`，应用前请先移除 Denial 自带顶栏：
+由于 `denial_shell` 声明了顶栏边缘的 `ShellWorkArea`，应用前需先移除 Denial 自带的 `denial_top_bar`：
 
 ```sh
 denial-plugins remove denial_top_bar
+denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/denial_shell
+denial-plugins apply
 ```
 
-如需回退至之前的插件组合，可执行 `denial-plugins undo`。
-
-## 本地 IPC 控制通道
-
-`denial_topbar` 默认提供零轮询本地 Unix 套接字 `$XDG_RUNTIME_DIR/denial-shell.sock`（同时支持命令文件 `~/.config/denial/plugins/denial_shell.ipc`），可直接绑定系统快捷键或脚本驱动任意外壳动作：
+若此前安装过旧版双插件（`denial_topbar` + `denial_dock`），先移除旧插件再安装新版即可（`~/.config/denial/plugins/` 下的历史配置会自动保留并静默迁移）：
 
 ```sh
-# 查询状态或列出全部可用动作
+denial-plugins remove denial_topbar denial_dock denial_top_bar
+denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/denial_shell
+denial-plugins apply
+```
+
+随时可执行 `denial-plugins undo` 回退到之前的插件组合。
+
+## 配置与本地 IPC 控制
+
+- **全局共享配置**：`~/.config/denial/plugins/denial_shell_kit.json`（外观预设、自定义 Look、液态玻璃连续参数、声明式自定义模块、事件钩子、右键动作、全局缩放）。
+- **表面布局配置**：`~/.config/denial/plugins/denial_topbar.json` 与 `denial_dock.json`（菜单栏与程序坞分区、隐藏规则、托盘折叠、固定应用与文件夹）。
+- **本地 IPC 套接字**：`$XDG_RUNTIME_DIR/denial-shell.sock`（同时支持命令文件 `~/.config/denial/plugins/denial_shell.ipc`）：
+
+```sh
+# 查询运行状态或列出全部已注册动作
 printf 'status\n' | socat - UNIX-CONNECT:"$XDG_RUNTIME_DIR/denial-shell.sock"
 printf 'list-actions\n' | socat - UNIX-CONNECT:"$XDG_RUNTIME_DIR/denial-shell.sock"
 
-# 触发动作、切换预设、打开面板或进入实时桌面编辑模式
+# 触发动作、切换预设或开关实时桌面编辑模式
 printf 'action panel.control_center\n' | socat - UNIX-CONNECT:"$XDG_RUNTIME_DIR/denial-shell.sock"
 printf 'preset mac\n' > ~/.config/denial/plugins/denial_shell.ipc
 printf 'editmode toggle\n' > ~/.config/denial/plugins/denial_shell.ipc
 ```
 
-## 详细文档
+## 本地开发与验证
 
-- 顶栏文档：[中文](plugins/denial_topbar/README.zh-CN.md) · [English](plugins/denial_topbar/README.md)
-- 程序坞文档：[中文](plugins/denial_dock/README.zh-CN.md) · [English](plugins/denial_dock/README.md)
-- English Overview: [README.md](README.md)
+```sh
+# 1. 运行自动化架构、分层依赖与隐私守卫检查
+dart tools/check_arch.dart
+
+# 2. 对所有内部包与插件执行静态分析
+for d in packages/* plugins/*; do
+  (cd "$d" && dart analyze lib $([ -d test ] && echo test))
+done
+
+# 3. 运行全部纯 Dart 单元测试（无需 Wayland 会话）
+for d in packages/*; do
+  [ -d "$d/test" ] || continue
+  for t in "$d"/test/*_test.dart; do (cd "$d" && dart "$t"); done
+done
+```
+
+## 文档索引
+
+- 架构与分层规范：[ARCHITECTURE.md](ARCHITECTURE.md)
+- 插件契约与功能说明：[中文](plugins/denial_shell/README.zh-CN.md) · [English](plugins/denial_shell/README.md)
+- English Overview：[README.md](README.md)
 
 ## 许可证
 

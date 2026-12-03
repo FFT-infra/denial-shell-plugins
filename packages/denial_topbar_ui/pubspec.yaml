@@ -1,0 +1,30 @@
+name: denial_topbar_ui
+description: Menu Bar, Dynamic Island, Control Centre, Notification Centre, Widgets, Workspace Overview, and Top Bar settings UI for the Denial shell.
+publish_to: none
+version: 0.0.0
+
+environment:
+  sdk: ^3.13.0
+  flutter: 3.47.5
+
+dependencies:
+  dbus: ^0.7.14
+  denial_design:
+    path: ../denial_design
+  denial_flutter_sdk: '0.0.0'
+  denial_module_engine:
+    path: ../denial_module_engine
+  denial_services:
+    path: ../denial_services
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.3.2
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+
+flutter:
+  assets:
+    - assets/distro-fedora.png
+  shaders:
+    - shaders/island_blob.frag

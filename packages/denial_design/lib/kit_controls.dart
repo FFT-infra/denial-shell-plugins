@@ -1562,22 +1562,33 @@ class _KitSliderPainter extends CustomPainter {
     double glass,
   ) {
     final macCapsule = capsuleTrack && archetype == KitShellArchetype.macos;
-    final track = macCapsule
+    final macSettings = !capsuleTrack && archetype == KitShellArchetype.macos;
+    final track = (macCapsule || macSettings)
         ? (h * 0.28)
         : (capsuleTrack ? (h * 0.44) : (h / 3));
     final knobRestW = macCapsule
         ? h * 1.24
+        : macSettings
+        ? h * 1.625
         : (capsuleTrack ? h * 1.32 : h * 1.5);
-    final knobRestH = macCapsule ? h * 0.74 : (capsuleTrack ? h * 0.88 : h);
+    final knobRestH = macCapsule
+        ? h * 0.74
+        : macSettings
+        ? h * 0.94
+        : (capsuleTrack ? h * 0.88 : h);
     final centre = sliderCentreFor(shown.value, size.width, knobRestW);
     final fill = macCapsule
         ? _white
         : capsuleTrack
         ? Color.lerp(_white, accent, 0.10 * glass)!
+        : macSettings
+        ? accent
         : Color.lerp(accent, _black, 0.24 * glass)!;
     final groove = ink.withValues(
       alpha: macCapsule
           ? (dark ? 0.24 : 0.16)
+          : macSettings
+          ? (dark ? 0.26 : 0.18)
           : (capsuleTrack ? (dark ? 0.20 : 0.15) : 0.16),
     );
     final radius = Radius.circular(square ? 0 : track / 2);
