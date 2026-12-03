@@ -144,6 +144,33 @@ void main() {
     'plain command uses raw string as both label and command',
   );
 
+  // 5. PresetDockSystemMenuPacks covers every archetype with panel.dock_menu.<arch>
+  for (final arch in KitShellArchetype.values) {
+    final sys = PresetDockSystemMenuPacks.resolve(arch);
+    final atoms = <String>[
+      for (final n in sys.spec.root.children)
+        if (n.atomId.isNotEmpty) n.atomId,
+    ];
+    _expect(
+      sys.spec.id == 'panel.dock_menu.${arch.name}' &&
+          atoms.contains('dock.menu.autohide') &&
+          atoms.contains('dock.menu.magnification') &&
+          atoms.contains('dock.menu.position') &&
+          atoms.contains('dock.menu.settings'),
+      'Dock system menu for ${arch.name} contains core dock.menu.* atoms',
+    );
+  }
+  final clonedSys = PresetDockSystemMenuPacks.cloneToUser(
+    KitShellArchetype.macos,
+  );
+  _expect(
+    PresetDockSystemMenuPacks.hasUserOverride(KitShellArchetype.macos) &&
+        PresetDockSystemMenuPacks.resolve(KitShellArchetype.macos).spec.id ==
+            clonedSys.id,
+    'PresetDockSystemMenuPacks cloneToUser registers user override',
+  );
+  PresetDockSystemMenuPacks.resetUserOverride(KitShellArchetype.macos);
+
   if (exitCode == 0) {
     stdout.writeln('PASS: preset_dock_menu_packs_test (all assertions passed)');
   }

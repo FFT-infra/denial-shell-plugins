@@ -1329,7 +1329,6 @@ class KitPanelFrame extends StatelessWidget {
     final isMacLiquid = glass &&
         style.surfaceMode == KitSurfaceMode.liquidGlass &&
         !style.usesSystemGlass;
-    final frost = kitEffectiveGlassFrost(tier).clamp(0.0, 1.0).toDouble();
     final cardColor =
         fill ??
         (isMacLiquid
@@ -1340,12 +1339,7 @@ class KitPanelFrame extends StatelessWidget {
     final double panelMinOpacity = !glass
         ? 0
         : isMacLiquid
-        ? (menu
-              ? kitResolveEffectiveMacLiquidGlass(
-                  KitTier.menu,
-                  dark: dark,
-                ).fillOpacity
-              : (dark ? (0.44 + 0.42 * frost) : (0.44 + 0.44 * frost)))
+        ? kitResolveEffectiveMacLiquidGlass(tier, dark: dark).fillOpacity
         : (dark ? 0.56 : 0.65);
 
     return Stack(

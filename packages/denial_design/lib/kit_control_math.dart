@@ -88,11 +88,10 @@ double mediaProgress(int positionMicros, int lengthMicros) {
 }
 
 /// Opacity of the Control Centre home grid during a floating [KitMorph]
-/// transition from `0` (home) to `1` (detail); stays visible behind the
-/// expanding glass card and dissolves smoothly across `0.10..0.85` (and
-/// returns symmetrically as soon as the card starts shrinking back).
+/// transition from `0` (home) to `1` (detail); exits cleanly across
+/// `0.04..0.38` so outgoing tiles never ghost behind the incoming subpage.
 double kitFloatingHomeOpacity(double progress) =>
-    (1 - kitPhase(progress, 0.10, 0.85)).clamp(0.0, 1.0);
+    (1 - kitPhase(progress, 0.04, 0.38)).clamp(0.0, 1.0);
 
 /// Opacity of the morphing floating glass shell during a [KitMorph]
 /// transition; rises immediately (`0.02..0.14`) and clears right before
@@ -107,7 +106,7 @@ double kitFloatingDetailShellBlurScale(double progress) =>
     (0.06 + 0.94 * kitPhase(progress, 0.04, 0.28)).clamp(0.06, 1.0);
 
 /// Opacity of the floating detail card's foreground content during a [KitMorph]
-/// transition; blooms inside the moving glass frame across `0.08..0.45` and
-/// remains legible inside the shrinking card on return.
+/// transition; enters cleanly across `0.32..0.82` after the home grid clears
+/// to eliminate cross-fade ghosting.
 double kitFloatingDetailOpacity(double progress) =>
-    kitPhase(progress, 0.08, 0.45).clamp(0.0, 1.0);
+    kitPhase(progress, 0.32, 0.82).clamp(0.0, 1.0);

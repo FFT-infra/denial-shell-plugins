@@ -286,31 +286,37 @@ extension _DockContainerSurface on _DockContainerState {
   double get _dividerReach =>
       math.max(6.0, _fit.dividerSpan * _spacing / 2) + _settings.touchHitSlop;
 
-  Widget _dividerHandle(Color color) {
+  Widget _dividerHandle(Color color, {required double surfaceMain}) {
     final vertical = !_position.isVertical;
     return MouseRegion(
       cursor: vertical
           ? SystemMouseCursors.resizeUpDown
           : SystemMouseCursors.resizeLeftRight,
       // A raw pointer listener, not a pan recogniser: the handle takes the
-      // drag on the first pixel instead of waiting out the pan slop.
-      child: Listener(
-        behavior: HitTestBehavior.opaque,
-        onPointerDown: (event) {
-          if (event.buttons != kPrimaryButton || _settings.lockItems) return;
-          _resizing = true;
-          _dragIconSize = _iconSize;
-        },
-        onPointerMove: (event) {
-          if (_resizing) _resizeFromDivider(event.delta);
-        },
-        onPointerUp: (_) => _commitIconSize(),
-        onPointerCancel: (_) => _commitIconSize(),
-        child: Center(
-          child: SizedBox(
-            width: vertical ? 1 : double.infinity,
-            height: vertical ? double.infinity : 1,
-            child: ColoredBox(color: color),
+      // drag on the first pixel instead of waiting out the pan slop, while
+      // universal KitPartGestures handle secondary/double/middle/scroll.
+      child: _DockSurfaceGestureWrapper(
+        gestures: _settings.effectiveDividerGestures(),
+        monitorId: widget.monitorId,
+        onOpenDockMenuAtPosition: (_) => _openDockMenu(surfaceMain),
+        child: Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (event) {
+            if (event.buttons != kPrimaryButton || _settings.lockItems) return;
+            _resizing = true;
+            _dragIconSize = _iconSize;
+          },
+          onPointerMove: (event) {
+            if (_resizing) _resizeFromDivider(event.delta);
+          },
+          onPointerUp: (_) => _commitIconSize(),
+          onPointerCancel: (_) => _commitIconSize(),
+          child: Center(
+            child: SizedBox(
+              width: vertical ? 1 : double.infinity,
+              height: vertical ? double.infinity : 1,
+              child: ColoredBox(color: color),
+            ),
           ),
         ),
       ),
@@ -452,6 +458,7 @@ extension _DockContainerSurface on _DockContainerState {
               : dividerTheme.colors.textPrimary.withValues(
                   alpha: dividerAlpha,
                 ),
+          surfaceMain: main + slot.half,
         );
         return switch (_position) {
           DockPosition.bottom => AnimatedPositioned(
@@ -1098,5 +1105,99 @@ extension _DockContainerSurface on _DockContainerState {
       ),
       _SlotKind.divider || _SlotKind.spacer || _SlotKind.part => null,
     };
+  }
+}
+
+/// Universal mouse & scroll gesture dispatcher for `dock.divider` & `dock.plate`.
+class _DockSurfaceGestureWrapper extends StatefulWidget {
+  const _DockSurfaceGestureWrapper({
+    required this.gestures,
+    required this.monitorId,
+    required this.child,
+    this.onOpenDockMenuAtPosition,
+    this.fallbackTap,
+    this.fallbackDoubleTap,
+  });
+
+  final KitPartGestures gestures;
+  final int monitorId;
+  final void Function(Offset localPosition)? onOpenDockMenuAtPosition;
+  final VoidCallback? fallbackTap;
+  final VoidCallback? fallbackDoubleTap;
+  final Widget child;
+
+  @override
+  State<_DockSurfaceGestureWrapper> createState() =>
+      _DockSurfaceGestureWrapperState();
+}
+
+class _DockSurfaceGestureWrapperState extends State<_DockSurfaceGestureWrapper> {
+  DateTime? _lastScroll;
+
+  void _fire(KitActionBinding binding, {Offset? localPosition}) {
+    if (binding.isNone) return;
+    if (binding.actionId == 'dock.open_menu' &&
+        widget.onOpenDockMenuAtPosition != null) {
+      widget.onOpenDockMenuAtPosition!(localPosition ?? Offset.zero);
+      return;
+    }
+    unawaited(kitActions.invokeBinding(binding, monitorId: widget.monitorId));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = widget.gestures;
+    Widget out = widget.child;
+    if (!g.onMiddleClick.isNone ||
+        !g.onScrollUp.isNone ||
+        !g.onScrollDown.isNone) {
+      out = Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: g.onMiddleClick.isNone
+            ? null
+            : (event) {
+                if (event.buttons & kMiddleMouseButton != 0) {
+                  _fire(g.onMiddleClick, localPosition: event.localPosition);
+                }
+              },
+        onPointerSignal: g.onScrollUp.isNone && g.onScrollDown.isNone
+            ? null
+            : (event) {
+                if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) {
+                  return;
+                }
+                final now = DateTime.now();
+                if (_lastScroll != null &&
+                    now.difference(_lastScroll!) <
+                        const Duration(milliseconds: 120)) {
+                  return;
+                }
+                _lastScroll = now;
+                _fire(
+                  event.scrollDelta.dy < 0 ? g.onScrollUp : g.onScrollDown,
+                  localPosition: event.localPosition,
+                );
+              },
+        child: out,
+      );
+    }
+    final tap = !g.onTap.isNone ? () => _fire(g.onTap) : widget.fallbackTap;
+    final doubleTap = !g.onDoubleClick.isNone
+        ? () => _fire(g.onDoubleClick)
+        : widget.fallbackDoubleTap;
+    final rightTap = !g.onRightClick.isNone
+        ? (TapDownDetails d) =>
+              _fire(g.onRightClick, localPosition: d.localPosition)
+        : null;
+    if (tap != null || doubleTap != null || rightTap != null) {
+      out = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: tap,
+        onDoubleTap: doubleTap,
+        onSecondaryTapDown: rightTap,
+        child: out,
+      );
+    }
+    return out;
   }
 }

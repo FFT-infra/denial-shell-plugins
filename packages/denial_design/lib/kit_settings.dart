@@ -137,8 +137,9 @@ void showKitSettings({required WidgetRef ref, String? page}) {
   showKitDialog(
     ref: ref,
     width: math.max(_settingsWidth, sceneWidth - 32),
+    radius: 24,
     keyName: kitSettingsKey,
-    debugLabel: 'Shell settings',
+    debugLabel: 'Desktop settings',
     builder: (context, close) => _KitSettingsWindow(
       onClose: close,
       maxWidth: MediaQuery.sizeOf(context).width - 48,
@@ -465,13 +466,24 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     final look = KitStyle.of(context);
     final colors = theme.colors;
     final dark = theme.brightness == Brightness.dark;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Container(
-          width: _sidebarWidth,
-          color: colors.textPrimary.withValues(alpha: dark ? 0.035 : 0.03),
-          child: Column(
+    final outerRadius = look.outer(theme, 20);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(outerRadius),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Container(
+            width: _sidebarWidth,
+            decoration: BoxDecoration(
+              color: colors.textPrimary.withValues(alpha: dark ? 0.068 : 0.048),
+              border: Border(
+                right: BorderSide(
+                  color: colors.hairline.withValues(alpha: dark ? 0.72 : 0.85),
+                  width: 0.75,
+                ),
+              ),
+            ),
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               KitWindowHandle(
@@ -661,7 +673,6 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
             ],
           ),
         ),
-        SizedBox(width: 1, child: ColoredBox(color: colors.hairline)),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -750,6 +761,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
           ),
         ),
       ],
+      ),
     );
   }
 }

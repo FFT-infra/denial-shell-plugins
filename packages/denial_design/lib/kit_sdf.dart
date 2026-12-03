@@ -63,6 +63,8 @@ class KitSdfSurface extends SingleChildRenderObjectWidget {
     required this.edges,
     required this.tail,
     required this.reach,
+    this.convexity = 0.0,
+    this.bevelWidth = 0.0,
     required this.fallback,
     super.child,
     super.key,
@@ -77,6 +79,8 @@ class KitSdfSurface extends SingleChildRenderObjectWidget {
   final KitEdges edges;
   final double tail;
   final double reach;
+  final double convexity;
+  final double bevelWidth;
   final void Function(Canvas canvas, Size size) fallback;
 
   @override
@@ -91,6 +95,8 @@ class KitSdfSurface extends SingleChildRenderObjectWidget {
     edges: edges,
     tail: tail,
     reach: reach,
+    convexity: convexity,
+    bevelWidth: bevelWidth,
     fallback: fallback,
   );
 
@@ -107,6 +113,8 @@ class KitSdfSurface extends SingleChildRenderObjectWidget {
       ..edges = edges
       ..tail = tail
       ..reach = reach
+      ..convexity = convexity
+      ..bevelWidth = bevelWidth
       ..fallback = fallback;
   }
 }
@@ -123,6 +131,8 @@ class _RenderKitSdfSurface extends RenderProxyBox {
     required this._edges,
     required this._tail,
     required this._reach,
+    required this._convexity,
+    required this._bevelWidth,
     required this.fallback,
   });
 
@@ -136,6 +146,8 @@ class _RenderKitSdfSurface extends RenderProxyBox {
   KitEdges _edges;
   double _tail;
   double _reach;
+  double _convexity;
+  double _bevelWidth;
   void Function(Canvas canvas, Size size) fallback;
 
   ui.FragmentShader? _shader;
@@ -198,6 +210,18 @@ class _RenderKitSdfSurface extends RenderProxyBox {
   set reach(double v) {
     if (_reach == v) return;
     _reach = v;
+    markNeedsPaint();
+  }
+
+  set convexity(double v) {
+    if (_convexity == v) return;
+    _convexity = v;
+    markNeedsPaint();
+  }
+
+  set bevelWidth(double v) {
+    if (_bevelWidth == v) return;
+    _bevelWidth = v;
     markNeedsPaint();
   }
 
@@ -268,7 +292,9 @@ class _RenderKitSdfSurface extends RenderProxyBox {
             ..setFloat(17, _outside ? 1.0 : 0.0)
             ..setFloat(18, edgeMode)
             ..setFloat(19, _tail)
-            ..setFloat(20, reachPx);
+            ..setFloat(20, reachPx)
+            ..setFloat(21, _outside ? 0.0 : _convexity)
+            ..setFloat(22, _outside ? 0.0 : _bevelWidth * scale);
           _paint.shader = shader;
           final pad = _outside ? _strokeWidth + 2.0 : 1.0;
           canvas.drawRect((offset & size).inflate(pad), _paint);

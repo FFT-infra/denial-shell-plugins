@@ -6,9 +6,13 @@ import 'package:denial_design/kit_controls.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_material.dart' show KitTier;
 import 'package:denial_module_engine/kit_options_ui.dart'
-    show KitContextMenuActionsEditor, KitMonitorOverridesEditor;
+    show
+        KitContextMenuActionsEditor,
+        KitMonitorOverridesEditor,
+        KitPartGesturesEditor;
 import 'package:denial_design/kit_palette.dart';
 import 'package:denial_module_engine/kit_part.dart';
+import 'package:denial_services/kit_action_registry.dart';
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_settings.dart';
 import 'package:denial_design/kit_settings_ui.dart';

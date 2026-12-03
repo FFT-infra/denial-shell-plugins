@@ -468,6 +468,28 @@ extension _KitModStudioInspector on _KitModStudioPageState {
               ],
             ),
           ),
+          if (node.kind == KitModNodeKind.card)
+            KitSettingsRow(
+              label: zh ? '卡片玻璃质感' : 'Card Glass Profile',
+              trailing: Wrap(
+                spacing: 6,
+                children: <Widget>[
+                  for (final p in <(String, String)>[
+                    ('', zh ? '跟随预设' : 'Auto'),
+                    ('flat', zh ? '扁平玻璃' : 'Flat'),
+                    ('convex', zh ? '3D 凸面' : '3D Convex'),
+                    ('solid', zh ? '实底' : 'Solid'),
+                  ])
+                    KitSettingsChip(
+                      label: p.$2,
+                      selected: node.glassProfile == p.$1,
+                      onTap: () => _mutateSelectedNode(
+                        (n) => n.copyWith(glassProfile: p.$1),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           if (node.kind == KitModNodeKind.text ||
               node.kind == KitModNodeKind.button ||
               node.kind == KitModNodeKind.toggle ||

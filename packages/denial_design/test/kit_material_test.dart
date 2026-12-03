@@ -312,7 +312,7 @@ void main() {
   }
 
   // macOS per-surface glass personality: menus stay substantially calmer and
-  // more opaque (regular glass) than floating popovers across all 3 stops.
+  // keep lower corner refraction than floating popovers across all 3 stops.
   for (final frost in const <double>[0.0, 0.5, 1.0]) {
     final menuLight = kitResolveMacLiquidGlass(
       frost: frost,
@@ -336,8 +336,8 @@ void main() {
     );
     _expect(
       menuLight.fillOpacity > menuDark.fillOpacity &&
-          menuDark.fillOpacity > pop.fillOpacity,
-      'menu keeps higher legibility opacity than popover at frost=$frost',
+          menuLight.fillOpacity > card.fillOpacity,
+      'menu keeps higher legibility opacity than card at frost=$frost',
     );
     _expect(
       menuLight.refraction < card.refraction &&
@@ -351,6 +351,20 @@ void main() {
       'menu avoids thick popover fish-eye corner bevels at frost=$frost',
     );
   }
+  final popClear = kitResolveMacLiquidGlass(
+    frost: 0.0,
+    tier: KitTier.popover,
+    dark: false,
+  );
+  final popTinted = kitResolveMacLiquidGlass(
+    frost: 1.0,
+    tier: KitTier.popover,
+    dark: false,
+  );
+  _expect(
+    popClear.fillOpacity < 0.30 && popTinted.fillOpacity > 0.72,
+    'popover spans clear crystal (0.24) to frosted sheet (0.80)',
+  );
 
   // Per-surface override serialization, normalization & clamping.
   const emptyOv = KitGlassSurfaceOverride.empty;
@@ -360,13 +374,15 @@ void main() {
     'refraction': -0.2,
     'rim': 0.8,
     'blur': 0.2,
+    'convexity': 2.5,
   });
   _expect(
     parsedOv.hasOverrides &&
         parsedOv.frost == 1.0 &&
         parsedOv.refraction == 0.0 &&
         _near(parsedOv.rim!, 0.8) &&
-        parsedOv.blur == 0.5,
+        parsedOv.blur == 0.5 &&
+        parsedOv.convexity == 1.5,
     'surface override clamps out-of-range JSON values',
   );
   final roundTripOv = KitGlassSurfaceOverride.fromJson(parsedOv.toJson());
@@ -376,8 +392,33 @@ void main() {
     refraction: () => null,
     rim: () => null,
     blur: () => null,
+    convexity: () => null,
   );
   _expect(clearedOv.isEmpty, 'clearing all fields yields empty override');
+
+  // Non-CC tiers default convexity to 0.0 (sleek sheet glass without pillow bulge);
+  // floating Control Centre modules opt in via `kitResolveControlCenterConvexity`.
+  final ccClear = kitResolveControlCenterConvexity(frost: 0.0);
+  final ccMid = kitResolveControlCenterConvexity(frost: 0.5);
+  final ccTinted = kitResolveControlCenterConvexity(frost: 1.0);
+  final ccFlat = kitResolveControlCenterConvexity(frost: 0.0, convexityScale: 0.0);
+  final popSheet = kitResolveMacLiquidGlass(frost: 0.0, tier: KitTier.popover);
+  final popBoosted = kitResolveMacLiquidGlass(
+    frost: 0.0,
+    tier: KitTier.popover,
+    convexityScale: 1.5,
+  );
+  _expect(
+    ccFlat == 0.0 &&
+        ccClear > ccMid &&
+        ccMid > ccTinted &&
+        ccTinted > 0.35 &&
+        popSheet.convexity == 0.0 &&
+        popSheet.bevelDepthPx > 8.0 &&
+        (popBoosted.thickness - popSheet.thickness).abs() < 1e-9 &&
+        (popBoosted.bevelWidthScale - popSheet.bevelWidthScale).abs() < 1e-9,
+    'convexity is scoped to CC: Clear has strong bevel, Tinted softens, and popovers stay 0.0',
+  );
 
   // Optional low-battery glass saver only downgrades liquidGlass to blur when
   // both batterySaver=true and lowBattery=true.

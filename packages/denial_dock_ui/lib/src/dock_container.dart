@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'dart:ui' as ui show BlendMode;
 import 'dart:ui' show PointerDeviceKind;
 
-import 'package:denial_services/detached_run.dart';
 import 'package:denial_design/glass_card.dart';
 import 'package:denial_services/kit_action_registry.dart';
 import 'package:denial_module_engine/kit_dock_link.dart';
@@ -21,7 +20,6 @@ import 'package:denial_design/kit_pressable.dart'
 import 'package:denial_services/kit_requests.dart';
 import 'package:denial_design/kit_settings.dart';
 import 'package:denial_design/kit_style.dart';
-import 'package:denial_services/kit_context_menu_actions.dart';
 import 'package:denial_services/kit_system_settings.dart';
 import 'package:denial_flutter_sdk/applications.dart'
     show applicationRecentsProvider;
@@ -46,6 +44,7 @@ import 'package:flutter/gestures.dart'
         GestureBinding,
         PointerScrollEvent,
         PointerSignalEvent,
+        kMiddleMouseButton,
         kPrimaryButton,
         kSecondaryMouseButton;
 import 'package:flutter/material.dart';
@@ -73,10 +72,14 @@ import 'dock_item.dart';
 import 'package:denial_services/launcher_entry.dart';
 import 'package:denial_services/launcher_entry_bus.dart';
 
+import 'package:denial_module_engine/preset_dock_menu_packs.dart'
+    show PresetDockSystemMenuPacks;
+
 import 'dock_layout.dart';
 import 'dock_look.dart';
 import 'dock_look_style.dart';
 import 'dock_menu.dart';
+import 'dock_menu_atoms.dart';
 import 'dock_mime_drop.dart';
 import 'dock_stack_style.dart' show DockCalloutPath, DockStackPalette;
 import 'dock_metrics.dart';
@@ -602,6 +605,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
     DockStackThumbs.sweepCache();
     _hotkeys = DockHotkeys.requests.listen(_onHotkey);
     _commands = DockHotkeys.commands.listen(_onCommand);
+    _requests = KitRequests.stream.listen(_onKitRequest);
     _debug = DockDebug.commands.listen(_onDebug);
     kitOpenPanel.addListener(_onShellState);
     kitReservation.addListener(_onShellState);
@@ -659,6 +663,35 @@ class _DockContainerState extends ConsumerState<DockContainer>
 
   StreamSubscription<DockHotkey>? _hotkeys;
   StreamSubscription<DockCommand>? _commands;
+  StreamSubscription<({String name, int? monitorId})>? _requests;
+
+  void _onKitRequest(({String name, int? monitorId}) request) {
+    if (!mounted) return;
+    final monitor = request.monitorId;
+    if (monitor == null
+        ? !widget.environment.isMainOutput
+        : monitor != widget.monitorId) {
+      return;
+    }
+    switch (request.name) {
+      case KitRequests.openDockMenu:
+        _openDockMenu((_vertical ? _surfaceHeight : _surfaceWidth) / 2);
+      case KitRequests.toggleDockMagnify:
+        unawaited(
+          ref
+              .read(dockSettingsProvider.notifier)
+              .setMagnification(magnification: !_fit.magnify),
+        );
+      case KitRequests.toggleDockAutoHide:
+        final current = _settings.visibility;
+        final next = current == DockVisibilityMode.always
+            ? (_lastHideMode ?? DockVisibilityMode.smart)
+            : DockVisibilityMode.always;
+        unawaited(ref.read(dockSettingsProvider.notifier).setVisibility(next));
+      case KitRequests.toggleDockVisibility:
+        kitDockEnabled.value = !kitDockEnabled.value;
+    }
+  }
   DockVisibilityMode? _lastHideMode;
   StreamSubscription<Offset>? _cursorMonitorSub;
   bool _cursorOnThisOutput = false;
@@ -793,6 +826,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
     _cancelPendingActivation();
     unawaited(_hotkeys?.cancel());
     unawaited(_commands?.cancel());
+    unawaited(_requests?.cancel());
     unawaited(_debug?.cancel());
     unawaited(_cursorMonitorSub?.cancel());
     _cursorMonitorSub = null;
@@ -1991,21 +2025,26 @@ class _DockContainerState extends ConsumerState<DockContainer>
                               clipBehavior: Clip.none,
                               children: [
                                 Positioned.fill(
-                                  child: GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onTap: _onEmptyTap,
-                                    onDoubleTap:
+                                  child: _DockSurfaceGestureWrapper(
+                                    gestures: settings.effectivePlateGestures(
+                                      KitStyle.of(context).archetype,
+                                    ),
+                                    monitorId: widget.monitorId,
+                                    onOpenDockMenuAtPosition: (local) =>
+                                        _openDockMenu(
+                                          _capsuleStart +
+                                              (_vertical ? local.dy : local.dx),
+                                        ),
+                                    fallbackTap:
+                                        settings.emptyClickAction ==
+                                            DockEmptyClickAction.none
+                                        ? null
+                                        : _onEmptyTap,
+                                    fallbackDoubleTap:
                                         settings.emptyDoubleClickAction ==
                                             DockEmptyClickAction.none
                                         ? null
                                         : _onEmptyDoubleTap,
-                                    onSecondaryTapDown: (details) =>
-                                        _openDockMenu(
-                                          _capsuleStart +
-                                              (_vertical
-                                                  ? details.localPosition.dy
-                                                  : details.localPosition.dx),
-                                        ),
                                     child: _look.shape == DockShape.bar
                                         ? const SizedBox.expand()
                                         : _capsuleSurface(context, theme),
