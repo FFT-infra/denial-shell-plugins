@@ -1,7 +1,4 @@
 schema: 1
 plugins:
   - git: https://github.com/FFT-infra/denial-shell-plugins.git
-    path: plugins/denial_dock
-
-  - git: https://github.com/FFT-infra/denial-shell-plugins.git
-    path: plugins/denial_topbar
+    path: plugins/denial_shell
