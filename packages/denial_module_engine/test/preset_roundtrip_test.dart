@@ -1,9 +1,9 @@
 import 'dart:io';
 
-import 'package:denial_shell_kit/kit_look.dart';
-import 'package:denial_shell_kit/kit_look_refs.dart';
-import 'package:denial_shell_kit/kit_material.dart';
-import 'package:denial_shell_kit/shell_preset.dart';
+import 'package:denial_design/kit_look.dart';
+import 'package:denial_design/kit_look_refs.dart';
+import 'package:denial_design/kit_material.dart';
+import 'package:denial_module_engine/shell_preset.dart';
 
 void _expect(bool cond, String msg) {
   if (!cond) throw StateError('FAIL: $msg');

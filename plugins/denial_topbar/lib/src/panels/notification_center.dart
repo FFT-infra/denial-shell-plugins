@@ -10,7 +10,12 @@ import 'package:denial_shell_kit/continuous_corners.dart';
 import 'package:denial_shell_kit/kit_glass.dart';
 import 'package:denial_shell_kit/kit_host.dart';
 import 'package:denial_shell_kit/kit_material.dart';
-import 'package:denial_shell_kit/kit_module_schema.dart' show kitModules;
+import 'package:denial_design/glass_card.dart';
+import 'package:denial_module_engine/kit_module_runtime.dart'
+    show KitModPanelCallbacks, KitModPanelScope, KitModRenderer;
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show KitModHost, kitModules;
+import 'package:denial_module_engine/preset_panel_packs.dart';
 import 'package:denial_shell_kit/kit_motion.dart';
 import 'package:denial_shell_kit/kit_settings.dart'
     show openKitSettingsPage, showKitSettings;
@@ -31,23 +36,17 @@ import 'package:denial_design/kit_icons.dart';
 import '../bar_panel.dart';
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
-import '../bar_tokens.dart';
 import 'package:denial_design/kit_typography.dart';
 import '../debug_remote.dart';
 import '../l10n.dart';
-import 'calendar_widget.dart';
 import 'package:denial_design/mac_kit.dart';
 import 'nc_card.dart';
 import 'nc_motion.dart';
 import 'nc_parts.dart';
 import 'package:denial_design/tile_grid.dart';
-import 'weather_widget.dart'
-    show WeatherSummary, cachedWeatherSummary, fetchWeatherSummary;
 import 'widget_gallery.dart';
 import 'widgets.dart';
 import 'world_clock_card.dart';
-
-part 'nc_shell_views.dart';
 
 double get notificationCenterWidth => NcLook.layout.width;
 
@@ -85,154 +84,99 @@ void showNotificationCenter({
   );
   final sceneWidth = out.rect.width;
 
-  if (anchor != null && ncLayout == KitNcLayout.dualPane) {
-    final dualWidth = math.min(640.0, sceneWidth - 24);
-    showBarPanel(
-      ref: ref,
-      panelId: panelId,
-      anchor: anchor,
-      side: side,
-      barHeight: barHeight,
-      placement: BarPanelAnchor.centred,
-      width: dualWidth,
-      builder: (context, close) => _GnomeDateMenu(
-        services: services,
-        side: side,
-        barHeight: barHeight,
-        onClose: close,
-      ),
-    );
-    return;
-  }
-
-  if (anchor != null && ncLayout == KitNcLayout.bottomCard) {
-    showBarPanel(
-      ref: ref,
-      panelId: panelId,
-      anchor: anchor,
-      side: side,
-      barHeight: barHeight,
-      placement: BarPanelAnchor.clock,
-      frameless: true,
-      width: math.min(368.0, sceneWidth - 16),
-      builder: (context, close) => _WindowsNotificationCenter(
-        services: services,
-        side: side,
-        barHeight: barHeight,
-        onClose: close,
-      ),
-    );
-    return;
-  }
-
-  if (ncLayout == KitNcLayout.sideDrawer) {
-    showKitLayer(
-      ref: ref,
-      keyName: kitPanelKey,
-      panelId: panelId,
-      open: KitMotion.settle,
-      close: KitMotion.enter,
-      builder: (context, close) => _CaelestiaNotifSidebar(
-        services: services,
-        side: side,
-        barHeight: barHeight,
-        onClose: close,
-      ),
-    );
-    return;
-  }
-
-  if (explicitLayout == null &&
-      anchor != null &&
-      arch == KitShellArchetype.hyprpanel) {
-    showBarPanel(
-      ref: ref,
-      panelId: panelId,
-      anchor: anchor,
-      side: side,
-      barHeight: barHeight,
-      placement: BarPanelAnchor.clock,
-      width: math.min(352.0, sceneWidth - 16),
-      builder: (context, close) => _HyprPanelClockMenu(
-        services: services,
-        side: side,
-        barHeight: barHeight,
-        onClose: close,
-      ),
-    );
-    return;
-  }
-
-  if (explicitLayout == null &&
-      anchor != null &&
-      arch == KitShellArchetype.omarchy) {
-    showBarPanel(
-      ref: ref,
-      panelId: panelId,
-      anchor: anchor,
-      side: side,
-      barHeight: barHeight,
-      placement: BarPanelAnchor.centred,
-      gap: style.panelStyle == KitPanelStyle.attached ? 0 : null,
-      width: math.min(336.0, sceneWidth - 16),
-      builder: (context, close) => _OmarchyClockPanel(
-        services: services,
-        side: side,
-        barHeight: barHeight,
-        onClose: close,
-      ),
-    );
-    return;
-  }
-
-  if (explicitLayout == null &&
-      anchor != null &&
-      arch == KitShellArchetype.plasma) {
-    showBarPanel(
-      ref: ref,
-      panelId: panelId,
-      anchor: anchor,
-      side: side,
-      barHeight: barHeight,
-      placement: BarPanelAnchor.clock,
-      width: math.min(540.0, sceneWidth - 24),
-      builder: (context, close) => _PlasmaDigitalClockPanel(
-        services: services,
-        side: side,
-        barHeight: barHeight,
-        onClose: close,
-      ),
-    );
-    return;
-  }
-
   final isTaskbarDenial =
       kitBarModeInForce == KitBarMode.hidden && arch == KitShellArchetype.denial;
-  if (explicitLayout == null &&
-      anchor != null &&
-      (arch == KitShellArchetype.material ||
-          arch == KitShellArchetype.noctalia ||
-          arch == KitShellArchetype.cosmic ||
-          arch == KitShellArchetype.cutefish ||
-          isTaskbarDenial)) {
-    final dockRight = isTaskbarDenial || arch == KitShellArchetype.cutefish;
-    showBarPanel(
-      ref: ref,
-      panelId: panelId,
-      anchor: anchor,
-      side: side,
-      barHeight: barHeight,
-      gap: style.panelStyle == KitPanelStyle.attached ? 0 : null,
-      placement: dockRight ? BarPanelAnchor.clock : BarPanelAnchor.centred,
-      width: math.min(368.0, sceneWidth - 16),
-      builder: (context, close) => _DesktopDateNotifPanel(
-        services: services,
+  final useDeclarativeNc =
+      PresetPanelPacks.hasUserNotificationCenterOverride(arch) ||
+      ncLayout == KitNcLayout.dualPane ||
+      ncLayout == KitNcLayout.bottomCard ||
+      ncLayout == KitNcLayout.sideDrawer ||
+      (explicitLayout == null &&
+          (arch.usesFramedNotificationCenter ||
+              arch == KitShellArchetype.cutefish ||
+              isTaskbarDenial));
+
+  if (useDeclarativeNc) {
+    final pack = PresetPanelPacks.resolveNotificationCenter(arch);
+    final effectivePlacement = switch (ncLayout) {
+      KitNcLayout.sideDrawer => PresetNcPlacement.sideDrawer,
+      KitNcLayout.dualPane => PresetNcPlacement.centred,
+      KitNcLayout.bottomCard => PresetNcPlacement.clock,
+      _ => pack.placement,
+    };
+    Widget buildDeclarativeBody(BuildContext context, VoidCallback close) =>
+        KitModPanelScope(
+          callbacks: KitModPanelCallbacks(
+            onClose: close,
+            onSettings: () {
+              close();
+              showKitSettings(ref: ref);
+            },
+            onEditPanel: () {
+              PresetPanelPacks.cloneNotificationCenterToUser(arch);
+              close();
+              openKitSettingsPage('shell.modules');
+            },
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: KitModRenderer(
+              spec: pack.spec,
+              host: KitModHost.controlCenter,
+            ),
+          ),
+        );
+
+    if (effectivePlacement == PresetNcPlacement.sideDrawer) {
+      final drawerW = math.min(pack.width, sceneWidth - 24);
+      showKitLayer(
+        ref: ref,
+        keyName: kitPanelKey,
+        panelId: panelId,
+        open: KitMotion.settle,
+        close: KitMotion.enter,
+        builder: (context, close) => Align(
+          alignment: Alignment.centerRight,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              12,
+              side == PanelEdge.top ? barHeight + 10 : 12,
+              12,
+              side == PanelEdge.bottom ? barHeight + 10 : 12,
+            ),
+            child: SizedBox(
+              width: drawerW,
+              child: GlassCard(
+                radius: style.corner(18),
+                tier: KitTier.popover,
+                child: SingleChildScrollView(
+                  child: buildDeclarativeBody(context, close),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
+    if (anchor != null) {
+      showBarPanel(
+        ref: ref,
+        panelId: panelId,
+        anchor: anchor,
         side: side,
         barHeight: barHeight,
-        onClose: close,
-      ),
-    );
-    return;
+        gap: style.panelStyle == KitPanelStyle.attached ? 0 : null,
+        placement: effectivePlacement == PresetNcPlacement.centred
+            ? BarPanelAnchor.centred
+            : BarPanelAnchor.clock,
+        frameless: pack.frameless || ncLayout == KitNcLayout.bottomCard,
+        width: math.min(pack.width, sceneWidth - 16),
+        builder: buildDeclarativeBody,
+      );
+      return;
+    }
   }
 
   if (anchor != null &&
@@ -311,7 +255,6 @@ class _Column extends ConsumerStatefulWidget {
     required this.onClose,
     this.framed = false,
     this.showDndToggle,
-    this.showHeader = true,
   });
 
   /// Hung in a framed panel under a bar item; see [NcHost.framed].
@@ -320,11 +263,6 @@ class _Column extends ConsumerStatefulWidget {
   /// Explicit override for DND switch visibility (`null` follows
   /// [BarSettings.ncShowDndToggle]).
   final bool? showDndToggle;
-
-  /// Whether to render the top "Notification Center" title / Clear header.
-  /// Disabled when embedded inside `_GnomeDateMenu` which renders its own
-  /// bottom Do Not Disturb + Clear bar per `gnome-shell/js/ui/dateMenu.js`.
-  final bool showHeader;
   final ShellServices services;
   final PanelEdge side;
   final double barHeight;
@@ -1628,14 +1566,13 @@ class _ColumnState extends ConsumerState<_Column>
       barSettingsProvider.select((s) => s.value?.ncShowFilterBar ?? false),
     );
     final rows = <Widget>[
-      if (notifications && widget.showHeader)
+      if (notifications)
         KeyedSubtree(
           key: const ValueKey<String>('title'),
           child: _title(context, canClear),
         ),
       if (showFilterBar &&
           notifications &&
-          widget.showHeader &&
           (groups.isNotEmpty || _query.isNotEmpty || _appFilter != null))
         KeyedSubtree(
           key: const ValueKey<String>('filter'),
@@ -1677,8 +1614,7 @@ class _ColumnState extends ConsumerState<_Column>
             services: services,
             going: _cardsGoing,
             leaving: _groupsGoing.containsKey(group.key),
-            showGroupHeader: widget.showHeader && shown.length > 1 ||
-                group.members.length > 1,
+            showGroupHeader: shown.length > 1 || group.members.length > 1,
             collapsed: _collapsedGroups.contains(group.key),
             onToggleCollapsed: () => setState(() {
               if (!_collapsedGroups.add(group.key)) {

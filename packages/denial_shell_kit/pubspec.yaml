@@ -10,6 +10,8 @@ dependencies:
   denial_design:
     path: ../denial_design
   denial_flutter_sdk: '0.0.0'
+  denial_module_engine:
+    path: ../denial_module_engine
   denial_services:
     path: ../denial_services
   flutter:
