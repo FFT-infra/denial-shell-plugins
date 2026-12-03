@@ -52,8 +52,10 @@ import 'package:denial_services/night_light.dart';
 import 'package:denial_services/screen_tools.dart';
 import '../tray_fold_bar.dart' show showTrayItemTierMenu;
 import 'package:denial_services/tray_names.dart';
+import 'package:denial_module_engine/kit_module_runtime.dart'
+    show KitModPanelCallbacks, KitModPanelScope, KitModRenderer;
+import 'package:denial_module_engine/preset_panel_packs.dart';
 import 'caffeine_popover.dart' show CaffeinePopover;
-import 'control_center_shells.dart';
 import 'control_gallery.dart';
 import 'device_users_tile.dart';
 import 'extra_popovers.dart' show ClipboardRichPopover, PowerModePopover;
@@ -928,18 +930,32 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         : floating
         ? FadeTransition(opacity: _detailFade, child: rawDetail)
         : rawDetail;
-    final Widget homeBody = useCustomShell
-        ? ShellControlCenterView(
-            archetype: archetype,
-            services: services,
-            output: widget.output,
-            tileKeys: _tileKeys,
-            onOpenPage: _go,
-            onJoinNetwork: widget.onJoinNetwork,
-            onSettings: widget.onSettings,
-            onSettingsPage: widget.onSettingsPage,
-            onConfirmPower: widget.onConfirmPower,
-            onClose: widget.onClose,
+    final useDeclarativePanel =
+        useCustomShell ||
+        PresetPanelPacks.hasUserControlCenterOverride(archetype);
+    final Widget homeBody = useDeclarativePanel
+        ? KitModPanelScope(
+            callbacks: KitModPanelCallbacks(
+              onOpenPage: _go,
+              onSettings: widget.onSettings,
+              onSettingsPage: widget.onSettingsPage,
+              onConfirmPower: widget.onConfirmPower,
+              onJoinNetwork: widget.onJoinNetwork,
+              onClose: widget.onClose,
+              output: widget.output,
+              onEditPanel: () {
+                PresetPanelPacks.cloneControlCenterToUser(archetype);
+                widget.onClose();
+                openKitSettingsPage('shell.modules');
+              },
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: KitModRenderer(
+                spec: PresetPanelPacks.resolveControlCenter(archetype),
+                host: KitModHost.controlCenter,
+              ),
+            ),
           )
         : _grid(context);
     final home = KeyedSubtree(

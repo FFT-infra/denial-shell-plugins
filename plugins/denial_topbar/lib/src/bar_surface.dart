@@ -83,7 +83,7 @@ import 'package:denial_design/kit_typography.dart';
 import 'bar_wallpaper_strip.dart';
 import 'package:denial_services/caffeine.dart';
 import 'package:denial_services/clock_label.dart';
-import 'mod_atoms.dart';
+import 'shell_atoms.dart';
 import 'package:denial_services/night_light.dart';
 import 'package:denial_services/tray_names.dart';
 import 'island/island.dart';
@@ -163,7 +163,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     TrayFoldBus.searchSignal.addListener(_onTraySearchSignal);
     registerBarParts(outside: _hostedBarPart);
     registerBarSettingsPages(widget.services);
-    registerTopbarModAtoms(_services);
+    registerShellAtoms(_services);
     syncKitDeclarativeModules();
     _registerShellActionHandlers();
     kitModTelemetry.addSubscriberListener(_syncModTelemetry);

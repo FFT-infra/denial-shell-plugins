@@ -1,6 +1,7 @@
 import 'dart:io';
 
-import 'package:denial_shell_kit/kit_panel_style.dart';
+import 'package:denial_design/kit_panel_style.dart';
+import 'package:denial_module_engine/preset_panel_packs.dart';
 
 void _expect(bool condition, String message) {
   if (!condition) throw StateError('Architecture guard failed: $message');
@@ -79,6 +80,9 @@ void main() {
     'lib/src/panels/setting_bits.dart',
     'lib/src/panels/bar_settings_widgets.dart',
     'lib/src/tethered.dart',
+    'lib/src/panels/control_center_shells.dart',
+    'lib/src/panels/nc_shell_views.dart',
+    'lib/src/mod_atoms.dart',
   ]) {
     _expect(
       !File(removed).existsSync(),
@@ -86,27 +90,24 @@ void main() {
     );
   }
 
-  final ccShells = File(
-    'lib/src/panels/control_center_shells.dart',
-  ).readAsStringSync();
   for (final arch in KitShellArchetype.values) {
-    if (!arch.usesCustomControlCenter) continue;
+    final cc = PresetPanelPacks.builtinControlCenter(arch);
+    final nc = PresetPanelPacks.builtinNotificationCenter(arch);
     _expect(
-      ccShells.contains('KitShellArchetype.${arch.name} =>'),
-      'control_center_shells.dart missing dispatch for ${arch.name}',
+      cc.root.children.isNotEmpty,
+      'PresetPanelPacks.builtinControlCenter missing tree for ${arch.name}',
+    );
+    _expect(
+      nc.spec.root.children.isNotEmpty,
+      'PresetPanelPacks.builtinNotificationCenter missing tree for ${arch.name}',
     );
   }
 
-  for (final ncPath in const <String>[
-    'lib/src/panels/notification_center.dart',
-    'lib/src/panels/nc_shell_views.dart',
-  ]) {
-    final ncFile = File(ncPath).readAsStringSync();
-    _expect(
-      !ncFile.contains('_CompactMonthCalendar') && !ncFile.contains('_enMonths'),
-      '$ncPath must use canonical CompactMonthCalendar from calendar_widget.dart',
-    );
-  }
+  final ncFile = File('lib/src/panels/notification_center.dart').readAsStringSync();
+  _expect(
+    !ncFile.contains('_CompactMonthCalendar') && !ncFile.contains('_enMonths'),
+    'notification_center.dart must use canonical CompactMonthCalendar from calendar_widget.dart',
+  );
 
   final macKit = File('../../packages/denial_design/lib/mac_kit.dart').readAsStringSync();
   _expect(
