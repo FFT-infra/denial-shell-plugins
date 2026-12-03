@@ -112,12 +112,20 @@ class WifiPopover extends ConsumerStatefulWidget {
     required this.onJoin,
     required this.onSettings,
     this.onBack,
+    this.showHeader = true,
+    this.showNetworks = true,
+    this.showFooter = true,
+    this.embedded = false,
     super.key,
   });
 
   final ValueChanged<WifiNetwork> onJoin;
   final VoidCallback onSettings;
   final VoidCallback? onBack;
+  final bool showHeader;
+  final bool showNetworks;
+  final bool showFooter;
+  final bool embedded;
 
   @override
   ConsumerState<WifiPopover> createState() => _WifiPopoverState();
@@ -143,6 +151,7 @@ class _WifiPopoverState extends ConsumerState<WifiPopover> {
   @override
   void initState() {
     super.initState();
+    if (!widget.showNetworks) return;
     wifiHotspotStore.addListener(_onHotspotChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -162,7 +171,9 @@ class _WifiPopoverState extends ConsumerState<WifiPopover> {
 
   @override
   void dispose() {
-    wifiHotspotStore.removeListener(_onHotspotChanged);
+    if (widget.showNetworks) {
+      wifiHotspotStore.removeListener(_onHotspotChanged);
+    }
     _scanDelay?.cancel();
     super.dispose();
   }
@@ -282,93 +293,101 @@ class _WifiPopoverState extends ConsumerState<WifiPopover> {
           : null,
     );
 
-    return SingleChildScrollView(
-      child: _Popover(
-        children: <Widget>[
-          MacHeader(
-            title: 'Wi-Fi',
-            onBack: widget.onBack,
-            trailing: MacSwitch(
-              value: on,
-              busy: state.radioChanging,
-              onChanged: controller.setWirelessEnabled,
-            ),
+    final children = <Widget>[
+      if (widget.showHeader)
+        MacHeader(
+          title: 'Wi-Fi',
+          onBack: widget.onBack,
+          trailing: MacSwitch(
+            value: on,
+            busy: state.radioChanging,
+            onChanged: controller.setWirelessEnabled,
           ),
-          Reveal(
-            open: on,
-            child: AnimatedSize(
-              duration: KitMotion.duration(context, KitMotion.reveal),
-              curve: KitMotion.outCubic,
-              alignment: Alignment.topCenter,
-              clipBehavior: Clip.none,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  const MacDivider(),
-                  if (hotspots.isNotEmpty) ...<Widget>[
-                    MacSection(
-                      context.tr('Personal Hotspot'),
-                      trailing: spinnerSlot,
-                    ),
-                    for (final network in hotspots) row(network, hotspot: true),
-                    const MacDivider(),
-                  ],
+        ),
+      if (widget.showNetworks)
+        Reveal(
+          open: on,
+          child: AnimatedSize(
+            duration: KitMotion.duration(context, KitMotion.reveal),
+            curve: KitMotion.outCubic,
+            alignment: Alignment.topCenter,
+            clipBehavior: Clip.none,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                const MacDivider(),
+                if (hotspots.isNotEmpty) ...<Widget>[
                   MacSection(
-                    context.tr(known.isEmpty ? 'Networks' : 'Known Networks'),
-                    trailing: hotspots.isEmpty ? spinnerSlot : null,
+                    context.tr('Personal Hotspot'),
+                    trailing: spinnerSlot,
                   ),
-                  if (known.isNotEmpty) ...<Widget>[
-                    for (final network in known) row(network),
-                    const MacDivider(),
-                  ],
-                  MacRow(
-                    title: context.tr('Other Networks'),
-                    height: 32,
-                    onTap: () => setState(() => _others = !_others),
-                    trailing: AnimatedRotation(
-                      duration: KitMotion.duration(
-                        context,
-                        KitMotion.enterLarge,
-                      ),
-                      curve: KitMotion.outCubic,
-                      turns: _others ? 0.25 : 0,
-                      child: BarGlyph(
-                        BarIcons.chevronRight,
-                        size: 12,
-                        color: theme.colors.textSecondary,
-                      ),
+                  for (final network in hotspots) row(network, hotspot: true),
+                  const MacDivider(),
+                ],
+                MacSection(
+                  context.tr(known.isEmpty ? 'Networks' : 'Known Networks'),
+                  trailing: hotspots.isEmpty ? spinnerSlot : null,
+                ),
+                if (known.isNotEmpty) ...<Widget>[
+                  for (final network in known) row(network),
+                  const MacDivider(),
+                ],
+                MacRow(
+                  title: context.tr('Other Networks'),
+                  height: 32,
+                  onTap: () => setState(() => _others = !_others),
+                  trailing: AnimatedRotation(
+                    duration: KitMotion.duration(
+                      context,
+                      KitMotion.enterLarge,
+                    ),
+                    curve: KitMotion.outCubic,
+                    turns: _others ? 0.25 : 0,
+                    child: BarGlyph(
+                      BarIcons.chevronRight,
+                      size: 12,
+                      color: theme.colors.textSecondary,
                     ),
                   ),
-                  Reveal(
-                    open: _others,
-                    child: others.isEmpty
-                        ? _Note(
-                            context.tr(
-                              state.scanning
-                                  ? 'Looking for networks…'
-                                  : 'No other networks',
-                            ),
-                          )
-                        : _Scroll(
-                            maxHeight: 228,
-                            children: <Widget>[
-                              for (final network in others) row(network),
-                            ],
+                ),
+                Reveal(
+                  open: _others,
+                  child: others.isEmpty
+                      ? _Note(
+                          context.tr(
+                            state.scanning
+                                ? 'Looking for networks…'
+                                : 'No other networks',
                           ),
-                  ),
-                ],
-              ),
+                        )
+                      : _Scroll(
+                          maxHeight: 228,
+                          children: <Widget>[
+                            for (final network in others) row(network),
+                          ],
+                        ),
+                ),
+              ],
             ),
           ),
-          const MacDivider(),
-          MacRow(
-            title: context.tr('Wi-Fi Settings…'),
-            height: 32,
-            onTap: widget.onSettings,
-          ),
-        ],
-      ),
-    );
+        ),
+      if (widget.showFooter) ...<Widget>[
+        const MacDivider(),
+        MacRow(
+          title: context.tr('Wi-Fi Settings…'),
+          height: 32,
+          onTap: widget.onSettings,
+        ),
+      ],
+    ];
+    if (widget.embedded) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      );
+    }
+    return SingleChildScrollView(child: _Popover(children: children));
   }
 }
 
@@ -387,10 +406,22 @@ IconData _bluetoothIcon(BluetoothDeviceInfo device) {
 }
 
 class BluetoothPopover extends ConsumerStatefulWidget {
-  const BluetoothPopover({required this.onSettings, this.onBack, super.key});
+  const BluetoothPopover({
+    required this.onSettings,
+    this.onBack,
+    this.showHeader = true,
+    this.showDevices = true,
+    this.showFooter = true,
+    this.embedded = false,
+    super.key,
+  });
 
   final VoidCallback onSettings;
   final VoidCallback? onBack;
+  final bool showHeader;
+  final bool showDevices;
+  final bool showFooter;
+  final bool embedded;
 
   @override
   ConsumerState<BluetoothPopover> createState() => _BluetoothPopoverState();
@@ -410,6 +441,7 @@ class _BluetoothPopoverState extends ConsumerState<BluetoothPopover> {
   @override
   void initState() {
     super.initState();
+    if (!widget.showDevices) return;
     final state = ref.read(bluetoothProvider);
     if (state.available && state.powered) {
       _startedScan = true;
@@ -534,10 +566,9 @@ class _BluetoothPopoverState extends ConsumerState<BluetoothPopover> {
       );
     }
 
-    return SingleChildScrollView(
-      child: _Popover(
-        children: <Widget>[
-          MacHeader(
+    final children = <Widget>[
+      if (widget.showHeader)
+        MacHeader(
           title: context.tr('Bluetooth'),
           onBack: widget.onBack,
           trailing: MacSwitch(
@@ -546,6 +577,7 @@ class _BluetoothPopoverState extends ConsumerState<BluetoothPopover> {
             onChanged: state.available ? (_) => controller.togglePower() : null,
           ),
         ),
+      if (widget.showDevices) ...<Widget>[
         Reveal(
           open: on,
           child: Column(
@@ -597,6 +629,8 @@ class _BluetoothPopoverState extends ConsumerState<BluetoothPopover> {
             request: state.pairingRequest!,
             onRespond: controller.respondToPairing,
           ),
+      ],
+      if (widget.showFooter) ...<Widget>[
         const MacDivider(),
         MacRow(
           title: context.tr('Bluetooth Settings…'),
@@ -604,8 +638,15 @@ class _BluetoothPopoverState extends ConsumerState<BluetoothPopover> {
           onTap: widget.onSettings,
         ),
       ],
-    ),
-    );
+    ];
+    if (widget.embedded) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      );
+    }
+    return SingleChildScrollView(child: _Popover(children: children));
   }
 }
 
@@ -852,12 +893,22 @@ class SoundPopover extends ConsumerWidget {
     required this.services,
     required this.onSettings,
     this.onBack,
+    this.showMaster = true,
+    this.showOutputs = true,
+    this.showStreams = true,
+    this.showFooter = true,
+    this.embedded = false,
     super.key,
   });
 
   final ShellServices services;
   final VoidCallback onSettings;
   final VoidCallback? onBack;
+  final bool showMaster;
+  final bool showOutputs;
+  final bool showStreams;
+  final bool showFooter;
+  final bool embedded;
 
   /// Remembers each application stream's volume before muting to 0% so tapping
   /// its speaker icon again restores the prior level.
@@ -879,9 +930,8 @@ class SoundPopover extends ConsumerWidget {
     _preMuteLevel.removeWhere((id, _) => !liveIds.contains(id));
     final apps = ref.read(appAudioProvider.notifier);
     final masterMuted = volume <= 0.001;
-    return SingleChildScrollView(
-      child: _Popover(
-      children: <Widget>[
+    final children = <Widget>[
+      if (showMaster) ...<Widget>[
         MacHeader(
           title: context.tr('Sound'),
           onBack: onBack,
@@ -954,6 +1004,8 @@ class SoundPopover extends ConsumerWidget {
             onChangeEnd: services.commitVolume,
           ),
         ),
+      ],
+      if (showOutputs) ...<Widget>[
         const MacDivider(),
         MacSection(context.tr('Output')),
         if (devices.isEmpty)
@@ -979,92 +1031,93 @@ class SoundPopover extends ConsumerWidget {
                 ),
             ],
           ),
-        if (streams.isNotEmpty) ...<Widget>[
-          const MacDivider(),
-          MacSection(context.tr('Applications')),
-          _Scroll(
-            maxHeight: 165,
-            children: <Widget>[
-              for (final stream in streams)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 2, 4, 4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          Pressable(
-                            onTap: () {
-                              final muted =
-                                  stream.muted || stream.level <= 0.001;
-                              if (muted) {
-                                final restore =
-                                    _preMuteLevel.remove(stream.id) ?? 0.5;
-                                apps.commitVolume(stream.id, restore);
-                              } else {
-                                _preMuteLevel[stream.id] = stream.level;
-                                apps.commitVolume(stream.id, 0);
-                              }
-                            },
-                            scale: Pressable.small,
-                            wash: true,
-                            shape: KitStyle.of(context).disc(22),
-                            child: SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: Center(
-                                child: BarGlyph(
-                                  stream.muted || stream.level <= 0.001
-                                      ? BarIcons.speakerSlashFill
-                                      : BarIcons.speaker1Fill,
-                                  size: 12,
-                                  color: stream.muted || stream.level <= 0.001
-                                      ? theme.colors.textTertiary
-                                      : theme.colors.textSecondary,
-                                ),
+      ],
+      if (showStreams && streams.isNotEmpty) ...<Widget>[
+        const MacDivider(),
+        MacSection(context.tr('Applications')),
+        _Scroll(
+          maxHeight: 165,
+          children: <Widget>[
+            for (final stream in streams)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(6, 2, 4, 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Pressable(
+                          onTap: () {
+                            final muted = stream.muted || stream.level <= 0.001;
+                            if (muted) {
+                              final restore =
+                                  _preMuteLevel.remove(stream.id) ?? 0.5;
+                              apps.commitVolume(stream.id, restore);
+                            } else {
+                              _preMuteLevel[stream.id] = stream.level;
+                              apps.commitVolume(stream.id, 0);
+                            }
+                          },
+                          scale: Pressable.small,
+                          wash: true,
+                          shape: KitStyle.of(context).disc(22),
+                          child: SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: Center(
+                              child: BarGlyph(
+                                stream.muted || stream.level <= 0.001
+                                    ? BarIcons.speakerSlashFill
+                                    : BarIcons.speaker1Fill,
+                                size: 12,
+                                color: stream.muted || stream.level <= 0.001
+                                    ? theme.colors.textTertiary
+                                    : theme.colors.textSecondary,
                               ),
                             ),
                           ),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              stream.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: BarType.caption.copyWith(
-                                color: theme.colors.textPrimary,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            '${(stream.level * 100).round()}%',
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            stream.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: BarType.caption.copyWith(
-                              fontSize: 11,
-                              color: theme.colors.textSecondary,
-                              fontFeatures: const <FontFeature>[
-                                FontFeature.tabularFigures(),
-                              ],
+                              color: theme.colors.textPrimary,
                             ),
                           ),
-                        ],
-                      ),
-                      MacSlider(
-                        height: 14,
-                        inList: true,
-                        value: stream.level,
-                        onChanged: (value) {
-                          if (value > 0.001) _preMuteLevel.remove(stream.id);
-                          apps.setVolume(stream.id, value);
-                        },
-                        onChangeEnd: (value) =>
-                            apps.commitVolume(stream.id, value),
-                      ),
-                    ],
-                  ),
+                        ),
+                        Text(
+                          '${(stream.level * 100).round()}%',
+                          style: BarType.caption.copyWith(
+                            fontSize: 11,
+                            color: theme.colors.textSecondary,
+                            fontFeatures: const <FontFeature>[
+                              FontFeature.tabularFigures(),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    MacSlider(
+                      height: 14,
+                      inList: true,
+                      value: stream.level,
+                      onChanged: (value) {
+                        if (value > 0.001) _preMuteLevel.remove(stream.id);
+                        apps.setVolume(stream.id, value);
+                      },
+                      onChangeEnd: (value) =>
+                          apps.commitVolume(stream.id, value),
+                    ),
+                  ],
                 ),
-            ],
-          ),
-        ],
+              ),
+          ],
+        ),
+      ],
+      if (showFooter) ...<Widget>[
         const MacDivider(),
         MacRow(
           title: context.tr('Sound Settings…'),
@@ -1072,8 +1125,15 @@ class SoundPopover extends ConsumerWidget {
           onTap: onSettings,
         ),
       ],
-    ),
-    );
+    ];
+    if (embedded) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      );
+    }
+    return SingleChildScrollView(child: _Popover(children: children));
   }
 }
 
@@ -1085,12 +1145,20 @@ class DisplayPopover extends ConsumerStatefulWidget {
     required this.output,
     required this.onSettings,
     this.onBack,
+    this.showBrightness = true,
+    this.showControls = true,
+    this.showFooter = true,
+    this.embedded = false,
     super.key,
   });
 
   final DisplayOutput output;
   final VoidCallback onSettings;
   final VoidCallback? onBack;
+  final bool showBrightness;
+  final bool showControls;
+  final bool showFooter;
+  final bool embedded;
 
   @override
   ConsumerState<DisplayPopover> createState() => _DisplayPopoverState();
@@ -1107,162 +1175,169 @@ class _DisplayPopoverState extends ConsumerState<DisplayPopover> {
     final layout = ref.watch(displayLayoutProvider);
     final outputs = layout?.outputs ?? <DisplayOutput>[widget.output];
     final mainLevel = brightnessState.levels[widget.output.monitorId];
-    return SingleChildScrollView(
-      child: _Popover(
-        children: <Widget>[
-          MacHeader(
-            title: context.tr('Display'),
-            onBack: widget.onBack,
-            trailing: mainLevel != null
-                ? Padding(
-                    padding: const EdgeInsets.only(right: 4),
-                    child: Text(
-                      '${(mainLevel * 100).round()}%',
-                      style: BarType.caption.copyWith(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: theme.colors.textSecondary,
-                        fontFeatures: const <FontFeature>[
-                          FontFeature.tabularFigures(),
-                        ],
-                      ),
-                    ),
-                  )
-                : null,
-          ),
-          if (outputs.length <= 1)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: MacSlider(
-                value: mainLevel ?? 0,
-                enabled: mainLevel != null,
-                leading: BarIcons.sunMax,
-                trailing: BarIcons.sunMaxFill,
-                onChanged: (value) => brightness.setLevel(widget.output, value),
-                onChangeEnd: (value) =>
-                    brightness.commitLevel(widget.output, value),
-              ),
-            )
-          else ...<Widget>[
-            MacSection(context.tr('Displays')),
-            for (final item in outputs)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(6, 2, 4, 4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            item.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: BarType.caption.copyWith(
-                              color: theme.colors.textPrimary,
-                            ),
-                          ),
-                        ),
-                        if (brightnessState.levels[item.monitorId] != null)
-                          Text(
-                            '${(brightnessState.levels[item.monitorId]! * 100).round()}%',
-                            style: BarType.caption.copyWith(
-                              fontSize: 11,
-                              color: theme.colors.textSecondary,
-                              fontFeatures: const <FontFeature>[
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
+    final children = <Widget>[
+      if (widget.showBrightness) ...<Widget>[
+        MacHeader(
+          title: context.tr('Display'),
+          onBack: widget.onBack,
+          trailing: mainLevel != null
+              ? Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: Text(
+                    '${(mainLevel * 100).round()}%',
+                    style: BarType.caption.copyWith(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: theme.colors.textSecondary,
+                      fontFeatures: const <FontFeature>[
+                        FontFeature.tabularFigures(),
                       ],
                     ),
-                    MacSlider(
-                      height: 15,
-                      value: brightnessState.levels[item.monitorId] ?? 0,
-                      enabled: brightnessState.levels[item.monitorId] != null,
-                      leading: BarIcons.sunMax,
-                      trailing: BarIcons.sunMaxFill,
-                      onChanged: (value) => brightness.setLevel(item, value),
-                      onChangeEnd: (value) =>
-                          brightness.commitLevel(item, value),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-          const MacDivider(),
-          Builder(
-            builder: (context) {
-              final dark = ref.watch(
-                shellSettingsProvider.select(kitSystemIsDark),
-              );
-              return MacRow(
-                leading: MacDisc(
-                  icon: BarIcons.circleHalf,
-                  on: dark,
-                  colour: const Color(0xff636366),
-                ),
-                title: context.tr('Dark Mode'),
-                detail: context.tr(dark ? 'On' : 'Off'),
-                trailing: ExcludeFocus(
-                  child: MacSwitch(
-                    value: dark,
-                    onChanged: (next) => setKitSystemDarkMode(ref, next),
                   ),
-                ),
-                onTap: () => setKitSystemDarkMode(ref, !dark),
-              );
-            },
-          ),
-          ValueListenableBuilder<bool>(
-            valueListenable: NightLight.enabled,
-            builder: (context, night, _) => MacRow(
-              leading: MacDisc(
-                icon: night ? BarIcons.sunMaxFill : BarIcons.sunMax,
-                on: night,
-                colour: macOrange,
+                )
+              : null,
+        ),
+        if (outputs.length <= 1)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: MacSlider(
+              value: mainLevel ?? 0,
+              enabled: mainLevel != null,
+              leading: BarIcons.sunMax,
+              trailing: BarIcons.sunMaxFill,
+              onChanged: (value) => brightness.setLevel(widget.output, value),
+              onChangeEnd: (value) =>
+                  brightness.commitLevel(widget.output, value),
+            ),
+          )
+        else ...<Widget>[
+          MacSection(context.tr('Displays')),
+          for (final item in outputs)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 2, 4, 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          item.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: BarType.caption.copyWith(
+                            color: theme.colors.textPrimary,
+                          ),
+                        ),
+                      ),
+                      if (brightnessState.levels[item.monitorId] != null)
+                        Text(
+                          '${(brightnessState.levels[item.monitorId]! * 100).round()}%',
+                          style: BarType.caption.copyWith(
+                            fontSize: 11,
+                            color: theme.colors.textSecondary,
+                            fontFeatures: const <FontFeature>[
+                              FontFeature.tabularFigures(),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                  MacSlider(
+                    height: 15,
+                    value: brightnessState.levels[item.monitorId] ?? 0,
+                    enabled: brightnessState.levels[item.monitorId] != null,
+                    leading: BarIcons.sunMax,
+                    trailing: BarIcons.sunMaxFill,
+                    onChanged: (value) => brightness.setLevel(item, value),
+                    onChangeEnd: (value) => brightness.commitLevel(item, value),
+                  ),
+                ],
               ),
-              title: context.tr('Night Light'),
-              detail: context.tr(night ? 'On' : 'Off'),
+            ),
+        ],
+      ],
+      if (widget.showControls) ...<Widget>[
+        const MacDivider(),
+        Builder(
+          builder: (context) {
+            final dark = ref.watch(
+              shellSettingsProvider.select(kitSystemIsDark),
+            );
+            return MacRow(
+              leading: MacDisc(
+                icon: BarIcons.circleHalf,
+                on: dark,
+                colour: const Color(0xff636366),
+              ),
+              title: context.tr('Dark Mode'),
+              detail: context.tr(dark ? 'On' : 'Off'),
               trailing: ExcludeFocus(
                 child: MacSwitch(
-                  value: night,
-                  onChanged: (_) => NightLight.toggle(),
+                  value: dark,
+                  onChanged: (next) => setKitSystemDarkMode(ref, next),
                 ),
               ),
-              onTap: NightLight.toggle,
+              onTap: () => setKitSystemDarkMode(ref, !dark),
+            );
+          },
+        ),
+        ValueListenableBuilder<bool>(
+          valueListenable: NightLight.enabled,
+          builder: (context, night, _) => MacRow(
+            leading: MacDisc(
+              icon: night ? BarIcons.sunMaxFill : BarIcons.sunMax,
+              on: night,
+              colour: macOrange,
             ),
-          ),
-          const MacDivider(),
-          MacRow(
-            title: context.tr('Display & Input'),
-            height: 32,
-            trailing: BarGlyph(
-              _showDisplayAndInput
-                  ? BarIcons.chevronUp
-                  : BarIcons.chevronDown,
-              size: 12,
-              color: theme.colors.textSecondary,
+            title: context.tr('Night Light'),
+            detail: context.tr(night ? 'On' : 'Off'),
+            trailing: ExcludeFocus(
+              child: MacSwitch(
+                value: night,
+                onChanged: (_) => NightLight.toggle(),
+              ),
             ),
-            onTap: () =>
-                setState(() => _showDisplayAndInput = !_showDisplayAndInput),
+            onTap: NightLight.toggle,
           ),
-          Reveal(
-            open: _showDisplayAndInput,
-            child: const Padding(
-              padding: EdgeInsets.only(top: 4, bottom: 4),
-              child: DisplayOutputsQuickSection(compact: true),
-            ),
+        ),
+        const MacDivider(),
+        MacRow(
+          title: context.tr('Display & Input'),
+          height: 32,
+          trailing: BarGlyph(
+            _showDisplayAndInput ? BarIcons.chevronUp : BarIcons.chevronDown,
+            size: 12,
+            color: theme.colors.textSecondary,
           ),
-          const MacDivider(),
-          MacRow(
-            title: context.tr('Display Settings…'),
-            height: 32,
-            onTap: widget.onSettings,
+          onTap: () =>
+              setState(() => _showDisplayAndInput = !_showDisplayAndInput),
+        ),
+        Reveal(
+          open: _showDisplayAndInput,
+          child: const Padding(
+            padding: EdgeInsets.only(top: 4, bottom: 4),
+            child: DisplayOutputsQuickSection(compact: true),
           ),
-        ],
-      ),
-    );
+        ),
+      ],
+      if (widget.showFooter) ...<Widget>[
+        const MacDivider(),
+        MacRow(
+          title: context.tr('Display Settings…'),
+          height: 32,
+          onTap: widget.onSettings,
+        ),
+      ],
+    ];
+    if (widget.embedded) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      );
+    }
+    return SingleChildScrollView(child: _Popover(children: children));
   }
 }
 
@@ -1270,11 +1345,23 @@ class BatteryPopover extends ConsumerWidget {
   const BatteryPopover({
     required this.services,
     required this.onSettings,
+    this.onBack,
+    this.showSummary = true,
+    this.showProfiles = true,
+    this.showHealth = true,
+    this.showFooter = true,
+    this.embedded = false,
     super.key,
   });
 
   final ShellServices services;
   final VoidCallback onSettings;
+  final VoidCallback? onBack;
+  final bool showSummary;
+  final bool showProfiles;
+  final bool showHealth;
+  final bool showFooter;
+  final bool embedded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1289,63 +1376,74 @@ class BatteryPopover extends ConsumerWidget {
         : onAc
         ? 'Power Source: Power Adapter'
         : 'Power Source: Battery';
-    return SingleChildScrollView(
-      child: _Popover(
-        children: <Widget>[
-          MacHeader(
-            title: context.tr('Battery'),
-            trailing: Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: Text(
-                battery.capacity == null ? '' : '${battery.capacity}%',
-                style: BarType.title.copyWith(
-                  fontSize: 14,
-                  color: theme.colors.textSecondary,
-                  fontFeatures: const <FontFeature>[
-                    FontFeature.tabularFigures(),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+    final children = <Widget>[
+      if (showSummary) ...<Widget>[
+        MacHeader(
+          title: context.tr('Battery'),
+          onBack: onBack,
+          trailing: Padding(
+            padding: const EdgeInsets.only(right: 4),
             child: Text(
-              context.tr(powerSourceLabel),
-              style: BarType.caption.copyWith(
-                fontSize: 12,
+              battery.capacity == null ? '' : '${battery.capacity}%',
+              style: BarType.title.copyWith(
+                fontSize: 14,
                 color: theme.colors.textSecondary,
+                fontFeatures: const <FontFeature>[
+                  FontFeature.tabularFigures(),
+                ],
               ),
             ),
           ),
-          if (power.systemAvailable) ...<Widget>[
-            const MacDivider(),
-            MacSection(context.tr('Energy Mode')),
-            for (final (profile, label, icon)
-                in const <(String, String, IconData)>[
-                  ('power-save', 'Low Power', BarIcons.batteryEmpty),
-                  ('balanced', 'Automatic', BarIcons.battery75),
-                  ('performance', 'High Power', BarIcons.boltFill),
-                ])
-              MacRow(
-                leading: MacDisc(icon: icon, on: power.systemProfile == profile),
-                title: context.tr(label),
-                onTap: () => ref
-                    .read(desktopPowerModesProvider.notifier)
-                    .selectSystemProfile(profile),
-              ),
-          ],
-          const MacDivider(),
-          const BatteryHealthDetails(compact: true),
-          const MacDivider(),
-          MacRow(
-            title: context.tr('Battery Settings…'),
-            height: 32,
-            onTap: onSettings,
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+          child: Text(
+            context.tr(powerSourceLabel),
+            style: BarType.caption.copyWith(
+              fontSize: 12,
+              color: theme.colors.textSecondary,
+            ),
           ),
-        ],
-      ),
-    );
+        ),
+      ],
+      if (showProfiles && power.systemAvailable) ...<Widget>[
+        const MacDivider(),
+        MacSection(context.tr('Energy Mode')),
+        for (final (profile, label, icon)
+            in const <(String, String, IconData)>[
+              ('power-save', 'Low Power', BarIcons.batteryEmpty),
+              ('balanced', 'Automatic', BarIcons.battery75),
+              ('performance', 'High Power', BarIcons.boltFill),
+            ])
+          MacRow(
+            leading: MacDisc(icon: icon, on: power.systemProfile == profile),
+            title: context.tr(label),
+            onTap: () => ref
+                .read(desktopPowerModesProvider.notifier)
+                .selectSystemProfile(profile),
+          ),
+      ],
+      if (showHealth) ...<Widget>[
+        const MacDivider(),
+        const BatteryHealthDetails(compact: true),
+      ],
+      if (showFooter) ...<Widget>[
+        const MacDivider(),
+        MacRow(
+          title: context.tr('Battery Settings…'),
+          height: 32,
+          onTap: onSettings,
+        ),
+      ],
+    ];
+    if (embedded) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      );
+    }
+    return SingleChildScrollView(child: _Popover(children: children));
   }
 }
 

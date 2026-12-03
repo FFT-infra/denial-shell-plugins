@@ -12,15 +12,15 @@ import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart';
+import 'package:denial_module_engine/preset_popover_packs.dart';
 import 'package:denial_services/caffeine.dart';
-import 'package:denial_services/kit_system_settings.dart';
 import 'package:denial_services/night_light.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'bar_audio_spectrum.dart';
-import 'panels/popovers.dart';
 import 'shell_info_atoms.dart';
+import 'shell_popover_atoms.dart';
 
 bool _shellAtomsRegistered = false;
 
@@ -34,6 +34,7 @@ bool _shellAtomsRegistered = false;
 void registerShellAtoms(ShellServices services) {
   if (_shellAtomsRegistered) return;
   _shellAtomsRegistered = true;
+  registerShellPopoverAtoms(services);
   kitModAtoms.registerAll(<KitModAtomSpec>[
     KitModAtomSpec(
       id: 'system.header',
@@ -257,15 +258,13 @@ void registerShellAtoms(ShellServices services) {
       description: 'Full interactive Wi-Fi network chooser',
       builder: (context, {required host, required options, required compact}) {
         final cb = KitModPanelScope.of(context);
-        return WifiPopover(
-          onJoin: cb.onJoinNetwork ?? (_) {},
-          onSettings: () {
-            if (cb.onSettingsPage != null) {
-              cb.onSettingsPage!(KitSystemSettingsPages.wifi);
-            } else {
-              cb.onSettings?.call();
-            }
-          },
+        return DeclarativeDetailPopover(
+          kind: KitPopoverKind.wifi,
+          onBack: cb.onBack,
+          onJoinNetwork: cb.onJoinNetwork,
+          onSettings: cb.onSettings,
+          onSettingsPage: cb.onSettingsPage,
+          onClose: cb.onClose,
         );
       },
     ),
@@ -277,14 +276,12 @@ void registerShellAtoms(ShellServices services) {
       description: 'Full interactive Bluetooth device manager',
       builder: (context, {required host, required options, required compact}) {
         final cb = KitModPanelScope.of(context);
-        return BluetoothPopover(
-          onSettings: () {
-            if (cb.onSettingsPage != null) {
-              cb.onSettingsPage!(KitSystemSettingsPages.bluetooth);
-            } else {
-              cb.onSettings?.call();
-            }
-          },
+        return DeclarativeDetailPopover(
+          kind: KitPopoverKind.bluetooth,
+          onBack: cb.onBack,
+          onSettings: cb.onSettings,
+          onSettingsPage: cb.onSettingsPage,
+          onClose: cb.onClose,
         );
       },
     ),
@@ -296,15 +293,12 @@ void registerShellAtoms(ShellServices services) {
       description: 'Full interactive sound output device chooser',
       builder: (context, {required host, required options, required compact}) {
         final cb = KitModPanelScope.of(context);
-        return SoundPopover(
-          services: services,
-          onSettings: () {
-            if (cb.onSettingsPage != null) {
-              cb.onSettingsPage!(KitSystemSettingsPages.sound);
-            } else {
-              cb.onSettings?.call();
-            }
-          },
+        return DeclarativeDetailPopover(
+          kind: KitPopoverKind.audio,
+          onBack: cb.onBack,
+          onSettings: cb.onSettings,
+          onSettingsPage: cb.onSettingsPage,
+          onClose: cb.onClose,
         );
       },
     ),
@@ -316,21 +310,48 @@ void registerShellAtoms(ShellServices services) {
       description: 'Full interactive display brightness and scale controls',
       builder: (context, {required host, required options, required compact}) {
         final cb = KitModPanelScope.of(context);
-        return Consumer(
-          builder: (context, ref, _) {
-            final output = cb.output ?? ref.watch(displayLayoutProvider)?.mainOutput;
-            if (output == null) return const SizedBox.shrink();
-            return DisplayPopover(
-              output: output,
-              onSettings: () {
-                if (cb.onSettingsPage != null) {
-                  cb.onSettingsPage!(KitSystemSettingsPages.displays);
-                } else {
-                  cb.onSettings?.call();
-                }
-              },
-            );
-          },
+        return DeclarativeDetailPopover(
+          kind: KitPopoverKind.display,
+          onBack: cb.onBack,
+          output: cb.output,
+          onSettings: cb.onSettings,
+          onSettingsPage: cb.onSettingsPage,
+          onClose: cb.onClose,
+        );
+      },
+    ),
+    KitModAtomSpec(
+      id: 'battery.subpage',
+      label: 'Battery Details Page',
+      zhLabel: '电池详情页',
+      icon: 'battery.100',
+      description: 'Full interactive battery summary, modes, and health details',
+      builder: (context, {required host, required options, required compact}) {
+        final cb = KitModPanelScope.of(context);
+        return DeclarativeDetailPopover(
+          kind: KitPopoverKind.battery,
+          onBack: cb.onBack,
+          onSettings: cb.onSettings,
+          onSettingsPage: cb.onSettingsPage,
+          onClose: cb.onClose,
+        );
+      },
+    ),
+    KitModAtomSpec(
+      id: 'power.subpage',
+      label: 'Power Profiles Page',
+      zhLabel: '电源性能页',
+      icon: 'bolt.fill',
+      description: 'Full interactive CPU/GPU power profiles and session actions',
+      builder: (context, {required host, required options, required compact}) {
+        final cb = KitModPanelScope.of(context);
+        return DeclarativeDetailPopover(
+          kind: KitPopoverKind.power,
+          onBack: cb.onBack,
+          onConfirmPower: cb.onConfirmPower,
+          onSettings: cb.onSettings,
+          onSettingsPage: cb.onSettingsPage,
+          onClose: cb.onClose,
         );
       },
     ),
