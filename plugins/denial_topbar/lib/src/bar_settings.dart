@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:denial_shell_kit/kit_module_schema.dart' show kitModules;
 import 'package:denial_shell_kit/kit_store.dart';
 
 import 'bar_zones.dart';
@@ -865,16 +866,6 @@ String? _normalizeOptionalText(String? value) {
   return trimmed.isEmpty ? null : trimmed;
 }
 
-List<Map<String, Object?>> _sanitizeCustomTileList(Object? raw) {
-  if (raw is! List) return const <Map<String, Object?>>[];
-  final items = <Map<String, Object?>>[];
-  for (final entry in raw) {
-    final map = sanitizeOptionMap(entry);
-    if (map.isNotEmpty) items.add(map);
-  }
-  return List<Map<String, Object?>>.unmodifiable(items);
-}
-
 class BarSettings {
   const BarSettings({
     this.shape = BarShape.strip,
@@ -1049,9 +1040,6 @@ class BarSettings {
     this.controls = defaultControls,
     this.widgets = defaultWidgets,
     this.statusOrder = defaultStatusOrder,
-    this.ccCustomTiles = const <Map<String, Object?>>[],
-    this.customBarModules = const <Map<String, Object?>>[],
-    this.quickActionsCustom = const <Map<String, Object?>>[],
     this.ncWidgetColumns = BarMetric.ncWidgetColumns,
     this.ncShowDndToggle = true,
     this.ncShowFilterBar = false,
@@ -1392,15 +1380,6 @@ class BarSettings {
   final List<String> widgets;
   final List<String> statusOrder;
 
-  /// User-defined Control Centre custom tiles.
-  final List<Map<String, Object?>> ccCustomTiles;
-
-  /// User-defined Waybar-style custom bar modules (`custom.*`).
-  final List<Map<String, Object?>> customBarModules;
-
-  /// User-defined buttons for the Quick Actions widget.
-  final List<Map<String, Object?>> quickActionsCustom;
-
   /// Notification Centre widget grid column count (1..3), DND toggle, and filter bar.
   final int ncWidgetColumns;
   final bool ncShowDndToggle;
@@ -1714,11 +1693,8 @@ class BarSettings {
   }
 
   /// Exports a full portable user setup bundle including layout, controls,
-  /// widgets, tile sizes, custom tiles/modules/actions, per-part & per-widget
-  /// options, workspace names, and optional [customWidgets].
-  Map<String, Object?> exportBundle({
-    List<Map<String, Object?>> customWidgets = const <Map<String, Object?>>[],
-  }) {
+  /// widgets, tile sizes, per-part & per-widget options, and workspace names.
+  Map<String, Object?> exportBundle() {
     final json = <String, dynamic>{};
     writeJson(json);
     final layout = layoutJson();
@@ -1728,16 +1704,12 @@ class BarSettings {
       'controls': List<String>.of(controls),
       'widgets': List<String>.of(widgets),
       'tileSizes': List<String>.of(tileSizes),
-      'customWidgets': _sanitizeCustomTileList(customWidgets),
-      'ccCustomTiles': _sanitizeCustomTileList(ccCustomTiles),
-      'customBarModules': _sanitizeCustomTileList(customBarModules),
       'partOptions': BarZones.partOptionsToJson(effectivePartOptions),
       'widgetOptions': <String, Map<String, Object?>>{
         for (final entry in widgetOptions.entries)
           entry.key: Map<String, Object?>.of(entry.value),
       },
       'workspaceNames': WorkspaceNames.toJson(workspaceNames),
-      'quickActionsCustom': _sanitizeCustomTileList(quickActionsCustom),
     });
   }
 
@@ -1771,93 +1743,6 @@ class BarSettings {
     Map<String, Object?> bundle, {
     BarSettings base = BarSettings.defaults,
   }) => base.applyBundle(bundle);
-
-  /// Extracts sanitized custom widget definitions carried in an exported
-  /// [bundle].
-  static List<Map<String, Object?>> bundleCustomWidgets(
-    Map<String, Object?> bundle,
-  ) => _sanitizeCustomTileList(bundle['customWidgets']);
-
-  /// Looks up a serialized custom bar module definition by [id].
-  Map<String, Object?>? customBarModule(String id) {
-    final normalized = id.startsWith('custom.') ? id : 'custom.$id';
-    for (final module in customBarModules) {
-      if (module['id'] == id || module['id'] == normalized) return module;
-    }
-    return null;
-  }
-
-  /// Inserts or replaces a custom bar module entry (keyed by `'id'`).
-  BarSettings withCustomBarModule(Map<String, Object?> module) {
-    final cleaned = sanitizeOptionMap(module);
-    final rawId = cleaned['id'];
-    if (rawId is! String || rawId.trim().isEmpty) return this;
-    final trimmedId = rawId.trim();
-    final id = trimmedId.startsWith('custom.')
-        ? trimmedId
-        : 'custom.$trimmedId';
-    final normalized = Map<String, Object?>.unmodifiable(<String, Object?>{
-      ...cleaned,
-      'id': id,
-    });
-    final next = <Map<String, Object?>>[];
-    var replaced = false;
-    for (final existing in customBarModules) {
-      if (existing['id'] == id || existing['id'] == trimmedId) {
-        next.add(normalized);
-        replaced = true;
-      } else {
-        next.add(existing);
-      }
-    }
-    if (!replaced) next.add(normalized);
-    return copyWith(customBarModules: next);
-  }
-
-  /// Removes any custom bar module matching [id].
-  BarSettings withoutCustomBarModule(String id) {
-    final normalized = id.startsWith('custom.') ? id : 'custom.$id';
-    final next = <Map<String, Object?>>[
-      for (final existing in customBarModules)
-        if (existing['id'] != id && existing['id'] != normalized) existing,
-    ];
-    if (next.length == customBarModules.length) return this;
-    return copyWith(customBarModules: next);
-  }
-
-  /// Inserts or replaces a custom Quick Actions button entry (keyed by `'id'`).
-  BarSettings withQuickActionCustom(Map<String, Object?> action) {
-    final cleaned = sanitizeOptionMap(action);
-    final rawId = cleaned['id'];
-    if (rawId is! String || rawId.trim().isEmpty) return this;
-    final id = rawId.trim();
-    final normalized = Map<String, Object?>.unmodifiable(<String, Object?>{
-      ...cleaned,
-      'id': id,
-    });
-    final next = <Map<String, Object?>>[];
-    var replaced = false;
-    for (final existing in quickActionsCustom) {
-      if (existing['id'] == id) {
-        next.add(normalized);
-        replaced = true;
-      } else {
-        next.add(existing);
-      }
-    }
-    if (!replaced) next.add(normalized);
-    return copyWith(quickActionsCustom: next);
-  }
-
-  /// Removes any custom Quick Actions button matching [id].
-  BarSettings withoutQuickActionCustom(String id) {
-    final next = <Map<String, Object?>>[
-      for (final existing in quickActionsCustom)
-        if (existing['id'] != id) existing,
-    ];
-    if (next.length == quickActionsCustom.length) return this;
-    return copyWith(quickActionsCustom: next);
-  }
 
   /// Partitions [itemKeys] (SNI tray keys and/or `'status.<id>'` built-in
   /// keys) according to the current selective collapse rules.
@@ -2113,9 +1998,6 @@ class BarSettings {
     List<String>? controls,
     List<String>? widgets,
     List<String>? statusOrder,
-    List<Map<String, Object?>>? ccCustomTiles,
-    List<Map<String, Object?>>? customBarModules,
-    List<Map<String, Object?>>? quickActionsCustom,
     int? ncWidgetColumns,
     bool? ncShowDndToggle,
     bool? ncShowFilterBar,
@@ -2481,15 +2363,6 @@ class BarSettings {
       controls: controls ?? this.controls,
       widgets: widgets ?? this.widgets,
       statusOrder: statusOrder ?? this.statusOrder,
-      ccCustomTiles: ccCustomTiles == null
-          ? this.ccCustomTiles
-          : _sanitizeCustomTileList(ccCustomTiles),
-      customBarModules: customBarModules == null
-          ? this.customBarModules
-          : _sanitizeCustomTileList(customBarModules),
-      quickActionsCustom: quickActionsCustom == null
-          ? this.quickActionsCustom
-          : _sanitizeCustomTileList(quickActionsCustom),
       ncWidgetColumns: (ncWidgetColumns ?? this.ncWidgetColumns).clamp(
         BarMetric.ncWidgetColumnsMin,
         BarMetric.ncWidgetColumnsMax,
@@ -2982,9 +2855,6 @@ class BarSettings {
       }(),
       widgets: ids('widgets', defaultWidgets),
       statusOrder: ids('statusOrder', defaultStatusOrder),
-      ccCustomTiles: _sanitizeCustomTileList(json['ccCustomTiles']),
-      customBarModules: _sanitizeCustomTileList(json['customBarModules']),
-      quickActionsCustom: _sanitizeCustomTileList(json['quickActionsCustom']),
       ncWidgetColumns: whole(
         'ncWidgetColumns',
         BarMetric.ncWidgetColumnsMin,
@@ -3217,27 +3087,10 @@ class BarSettings {
     json['statusOrder'] = statusOrder;
     json['workspaceStyle'] = workspaceStyle.name;
     json['workspaceIndicatorStyle'] = workspaceIndicatorStyle.key;
-    if (ccCustomTiles.isEmpty) {
-      json.remove('ccCustomTiles');
-    } else {
-      json['ccCustomTiles'] = <Map<String, Object?>>[
-        for (final tile in ccCustomTiles) Map<String, Object?>.of(tile),
-      ];
-    }
-    if (customBarModules.isEmpty) {
-      json.remove('customBarModules');
-    } else {
-      json['customBarModules'] = <Map<String, Object?>>[
-        for (final module in customBarModules) Map<String, Object?>.of(module),
-      ];
-    }
-    if (quickActionsCustom.isEmpty) {
-      json.remove('quickActionsCustom');
-    } else {
-      json['quickActionsCustom'] = <Map<String, Object?>>[
-        for (final action in quickActionsCustom) Map<String, Object?>.of(action),
-      ];
-    }
+    json
+      ..remove('ccCustomTiles')
+      ..remove('customBarModules')
+      ..remove('quickActionsCustom');
     json['ncWidgetColumns'] = ncWidgetColumns;
     json['ncShowDndToggle'] = ncShowDndToggle;
     json['ncShowFilterBar'] = ncShowFilterBar;
@@ -3306,8 +3159,37 @@ class BarPreferencesStore {
     return resolved;
   }
 
-  Future<BarSettings> read() async =>
-      BarSettings.fromJson(await _io.readAsync(strict: true));
+  Future<BarSettings> read() async {
+    final raw = await _io.readAsync(strict: true);
+    // One-shot silent migration of retired V1 custom entries into the single
+    // canonical `kitModules` registry, then strip legacy keys from disk.
+    final legacyBars = raw['customBarModules'];
+    final legacyTiles = raw['ccCustomTiles'];
+    final legacyActions = raw['quickActionsCustom'];
+    final legacyWidgets = kitStore.read()['customWidgets'];
+    final hasLegacy =
+        (legacyBars is List && legacyBars.isNotEmpty) ||
+        (legacyTiles is List && legacyTiles.isNotEmpty) ||
+        (legacyActions is List && legacyActions.isNotEmpty) ||
+        (legacyWidgets is List && legacyWidgets.isNotEmpty);
+    if (hasLegacy) {
+      kitModules.migrateLegacy(
+        barModules: legacyBars is List ? legacyBars : const <Object?>[],
+        ccTiles: legacyTiles is List ? legacyTiles : const <Object?>[],
+        customWidgets: legacyWidgets is List ? legacyWidgets : const <Object?>[],
+        quickActions: legacyActions is List ? legacyActions : const <Object?>[],
+      );
+      if (legacyWidgets is List) {
+        kitStore.put('customWidgets', null);
+      }
+      raw
+        ..remove('customBarModules')
+        ..remove('ccCustomTiles')
+        ..remove('quickActionsCustom');
+      await _io.writeAsync(raw);
+    }
+    return BarSettings.fromJson(raw);
+  }
 
   Future<void> write(BarSettings settings) async {
     final json = await _io.readAsync(strict: true);

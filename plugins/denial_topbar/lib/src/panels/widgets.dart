@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:denial_flutter_sdk/localization.dart';
@@ -9,7 +8,6 @@ import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/system_services.dart'
     show systemActionsServiceProvider;
 import 'package:denial_flutter_sdk/theme.dart';
-import 'package:denial_shell_kit/detached_run.dart';
 import 'package:denial_shell_kit/kit_layer.dart' show showKitDialog;
 import 'package:denial_shell_kit/kit_motion.dart';
 import 'package:denial_shell_kit/kit_settings.dart';
@@ -21,7 +19,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_icons.dart';
-import '../bar_preferences.dart' show barSettingsProvider;
 import '../bar_type.dart';
 import '../island/island_timer.dart';
 import '../l10n.dart';
@@ -48,24 +45,6 @@ import 'utility_widgets.dart'
 import 'vitals_widgets.dart' show NetworkWidgetCard, StorageWidgetCard;
 import 'weather_widget.dart';
 import 'world_clock_card.dart';
-
-bool _customLoaded = false;
-
-/// Ensures custom widgets stored in `denial_shell_kit.json` are loaded into
-/// [kitWidgetRegistry] once per session without firing build-time listeners.
-void ensureCustomWidgetsLoaded() {
-  if (_customLoaded) return;
-  _customLoaded = true;
-  kitWidgetRegistry.loadCustomJson(
-    kitStore.read()['customWidgets'],
-    notify: false,
-  );
-}
-
-/// Persists the current custom widgets from [kitWidgetRegistry] to `kitStore`.
-void persistCustomWidgets() {
-  kitStore.put('customWidgets', kitWidgetRegistry.exportCustomJson());
-}
 
 /// Whether the Clock widget draws a digital face instead of analog hands.
 final ValueNotifier<bool> widgetClockDigital = ValueNotifier<bool>(
@@ -156,7 +135,6 @@ IconData widgetIconFor(String id) {
 String widgetSizeKey(String id) => 'w.$id';
 
 List<TileSize> widgetSupportedTileSizes(String id) {
-  ensureCustomWidgetsLoaded();
   final spec = kitWidgetRegistry.byId(id);
   if (spec == null) return const <TileSize>[];
   return <TileSize>[for (final s in spec.supportedSizes) TileSize(s.w, s.h)];
@@ -165,7 +143,6 @@ List<TileSize> widgetSupportedTileSizes(String id) {
 bool widgetResizable(String id) => widgetSupportedTileSizes(id).length > 1;
 
 KitWidgetSize? resolveWidgetSize(String id, Map<String, TileSize> stored) {
-  ensureCustomWidgetsLoaded();
   final spec = kitWidgetRegistry.byId(id);
   if (spec == null) return null;
   final saved = stored[widgetSizeKey(id)];
@@ -187,11 +164,6 @@ Color? widgetPlate(
   KitWidgetStyle style = KitWidgetStyle.glass,
 }) {
   if (style == KitWidgetStyle.glass) return null;
-  ensureCustomWidgetsLoaded();
-  final spec = kitWidgetRegistry.byId(id);
-  if (spec?.custom?.accentRgb != null) {
-    return Color(0xff000000 | spec!.custom!.accentRgb!);
-  }
   return switch (id) {
     'calendar' || 'date' => NcLook.paper(theme),
     'worldclock' => NcLook.night,
@@ -202,7 +174,7 @@ Color? widgetPlate(
 
 /// Builds a widget for a grid whose cells are [cell] on a side.
 /// Checks [kitWidgetBuilders] first so plugin-registered builders render
-/// dynamically before falling back to custom or built-in cards.
+/// dynamically before falling back to built-in cards.
 Widget buildBarWidget(
   String id,
   ShellServices services,
@@ -213,7 +185,6 @@ Widget buildBarWidget(
   ValueChanged<Map<String, Object?>>? onOptionsChanged,
   VoidCallback? onClosePanel,
 }) {
-  ensureCustomWidgetsLoaded();
   final spec = kitWidgetRegistry.byId(id);
   final resolvedOptions = spec?.resolveOptions(options) ?? options;
   final buildContext = KitWidgetBuildContext(
@@ -231,13 +202,6 @@ Widget buildBarWidget(
     id: id,
     widget: buildContext,
     fallback: (_) {
-      if (spec?.custom != null) {
-        return _CustomWidgetCard(
-          def: spec!.custom!,
-          size: size,
-          onClosePanel: onClosePanel,
-        );
-      }
       return switch (id) {
         'calendar' => CalendarWidget(size: size, options: resolvedOptions),
         'date' => CalendarWidget(
@@ -2348,13 +2312,7 @@ class _QuickActionsWidget extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
-    final accent = style.accent(theme);
     final dark = ref.watch(shellSettingsProvider.select(kitSystemIsDark));
-    final customActionsRaw = ref.watch(
-      barSettingsProvider.select(
-        (s) => s.value?.quickActionsCustom ?? const <Map<String, Object?>>[],
-      ),
-    );
 
     Widget btn(
       IconData icon,
@@ -2401,36 +2359,10 @@ class _QuickActionsWidget extends ConsumerWidget {
       ),
     );
 
-    final customButtons = <Widget>[];
-    for (final raw in customActionsRaw) {
-      final rawLabel = raw['label'];
-      final rawCmd = raw['command'];
-      if (rawLabel is! String || rawCmd is! String) continue;
-      final label = rawLabel.trim();
-      final cmd = rawCmd.trim();
-      if (label.isEmpty || cmd.isEmpty) continue;
-      final iconName = raw['iconName'];
-      customButtons.add(
-        btn(
-          barIconForName(
-            iconName is String ? iconName : null,
-            fallback: BarIcons.boltFill,
-          ),
-          label,
-          false,
-          accent,
-          () {
-            onClosePanel?.call();
-            spawnDetachedFireAndForget('sh', <String>['-c', cmd]);
-          },
-        ),
-      );
-    }
-
     return ValueListenableBuilder<bool>(
       valueListenable: NightLight.enabled,
       builder: (context, night, _) {
-        final defaults = <Widget>[
+        final actions = <Widget>[
           btn(
             BarIcons.circleHalf,
             context.tr('Dark Mode'),
@@ -2466,14 +2398,6 @@ class _QuickActionsWidget extends ConsumerWidget {
             },
           ),
         ];
-
-        final actions = customButtons.isEmpty
-            ? defaults
-            : <Widget>[
-                ...customButtons,
-                if (customButtons.length < 4)
-                  ...defaults.take(4 - customButtons.length),
-              ];
 
         Widget buildRow(List<Widget> rowItems, double gap) => Row(
           children: <Widget>[
@@ -2516,406 +2440,6 @@ class _QuickActionsWidget extends ConsumerWidget {
                 ),
         );
       },
-    );
-  }
-}
-
-// ── Extensible Custom Widget Card (Command / Shortcut / Note) ──
-
-class _CustomWidgetCard extends StatefulWidget {
-  const _CustomWidgetCard({
-    required this.def,
-    required this.size,
-    this.onClosePanel,
-  });
-
-  final KitCustomWidgetDef def;
-  final KitWidgetSize size;
-  final VoidCallback? onClosePanel;
-
-  @override
-  State<_CustomWidgetCard> createState() => _CustomWidgetCardState();
-}
-
-class _CustomWidgetCardState extends State<_CustomWidgetCard> {
-  static final Map<String, String> _outputCache = <String, String>{};
-  static const Duration _commandTimeout = Duration(seconds: 3);
-  static const int _commandMaxBytes = 16384;
-
-  String _output = '';
-  bool _failed = false;
-  bool _running = false;
-  int? _runningPid;
-  Timer? _tick;
-
-  @override
-  void initState() {
-    super.initState();
-    _output = _outputCache[widget.def.id] ?? '';
-    _startIfCommand();
-  }
-
-  @override
-  void didUpdateWidget(covariant _CustomWidgetCard oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.def.id != widget.def.id ||
-        oldWidget.def.kind != widget.def.kind ||
-        oldWidget.def.command != widget.def.command ||
-        oldWidget.def.refreshSeconds != widget.def.refreshSeconds) {
-      _tick?.cancel();
-      _tick = null;
-      _runGen++;
-      _running = false;
-      _killRunning();
-      _output = _outputCache[widget.def.id] ?? '';
-      _failed = false;
-      _startIfCommand();
-    }
-  }
-
-  int _runGen = 0;
-
-  void _startIfCommand() {
-    if (widget.def.kind == KitCustomWidgetKind.command &&
-        widget.def.command.isNotEmpty) {
-      _runCommand();
-      final refresh = widget.def.refreshSeconds;
-      if (refresh > 0) {
-        _tick = Timer.periodic(
-          Duration(seconds: math.max(5, refresh)),
-          (_) => _runCommand(),
-        );
-      }
-    }
-  }
-
-  void _killRunning() {
-    final pid = _runningPid;
-    _runningPid = null;
-    if (pid == null) return;
-    try {
-      Process.killPid(pid, ProcessSignal.sigterm);
-    } catch (_) {}
-  }
-
-  @override
-  void dispose() {
-    _tick?.cancel();
-    _killRunning();
-    super.dispose();
-  }
-
-  Future<void> _onTap() async {
-    final def = widget.def;
-    if (def.kind == KitCustomWidgetKind.shortcut) {
-      if (def.command.isEmpty) return;
-      await spawnDetachedFireAndForget('sh', <String>['-c', def.command]);
-      widget.onClosePanel?.call();
-      return;
-    }
-    if (def.kind == KitCustomWidgetKind.command) {
-      await _runCommand();
-    }
-  }
-
-  Future<void> _runCommand() async {
-    if (widget.def.command.isEmpty || _running) return;
-    _running = true;
-    final gen = _runGen;
-    final id = widget.def.id;
-    try {
-      final res = await runDetached(
-        'sh',
-        <String>['-c', widget.def.command],
-        timeout: _commandTimeout,
-        maxOutputBytes: _commandMaxBytes,
-        onStart: (pid) {
-          if (gen == _runGen) {
-            _runningPid = pid;
-          } else {
-            try {
-              Process.killPid(pid, ProcessSignal.sigterm);
-            } catch (_) {}
-          }
-        },
-      );
-      if (gen != _runGen) return;
-      _runningPid = null;
-      if (!mounted || widget.def.id != id) return;
-      if (res.exitCode == 124) {
-        setState(() {
-          _failed = true;
-          _output = res.stdout.trim().isNotEmpty
-              ? res.stdout.trim()
-              : context.tr('Timed out');
-        });
-        return;
-      }
-      final text = res.stdout.trim();
-      final ok = res.exitCode == 0;
-      if (ok && text.isNotEmpty) {
-        _outputCache[id] = text;
-      }
-      setState(() {
-        _failed = !ok;
-        _output = text.isNotEmpty
-            ? text
-            : (ok ? '' : 'exit ${res.exitCode}');
-      });
-    } catch (_) {
-      if (gen == _runGen) _runningPid = null;
-    } finally {
-      if (gen == _runGen) _running = false;
-    }
-  }
-
-  static final RegExp _numPattern = RegExp(r'-?\d+(?:\.\d+)?');
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final style = KitStyle.of(context);
-    final accent = widget.def.accentRgb != null
-        ? Color(0xff000000 | widget.def.accentRgb!)
-        : style.accent(theme);
-    final def = widget.def;
-    final fallbackIcon = switch (def.kind) {
-      KitCustomWidgetKind.shortcut => BarIcons.playFill,
-      KitCustomWidgetKind.command => BarIcons.cpu,
-      KitCustomWidgetKind.note => BarIcons.doc,
-    };
-    final icon = barIconForName(def.iconName, fallback: fallbackIcon);
-    final rawText = switch (def.kind) {
-      KitCustomWidgetKind.command =>
-        _output.isEmpty ? context.tr('Tap to run') : _output,
-      KitCustomWidgetKind.shortcut =>
-        def.subtitle.isNotEmpty ? def.subtitle : def.command,
-      KitCustomWidgetKind.note =>
-        def.noteText.isNotEmpty ? def.noteText : context.tr('Empty note'),
-    };
-    final unitSuffix = def.unit.isNotEmpty
-        ? (def.unit.startsWith('%') || def.unit.startsWith('°')
-              ? def.unit
-              : ' ${def.unit}')
-        : '';
-    final numMatch = _output.isEmpty ? null : _numPattern.firstMatch(_output);
-    final parsedNum = numMatch == null ? null : double.tryParse(numMatch.group(0)!);
-    final maxVal = (def.maxValue != null && def.maxValue! > 0)
-        ? def.maxValue!
-        : 100.0;
-    final ratio = parsedNum == null
-        ? 0.0
-        : (parsedNum / maxVal).clamp(0.0, 1.0);
-    final formattedValue = parsedNum != null
-        ? '${parsedNum == parsedNum.roundToDouble() ? parsedNum.toInt() : parsedNum.toStringAsFixed(1)}$unitSuffix'
-        : (_output.isEmpty
-              ? '--'
-              : (def.unit.isNotEmpty && !_output.endsWith(def.unit)
-                    ? '$_output$unitSuffix'
-                    : _output));
-
-    Widget header() => Row(
-      children: <Widget>[
-        BarGlyph(icon, size: 14, color: accent),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(
-            def.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: BarType.title.copyWith(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w700,
-              color: theme.colors.textPrimary,
-            ),
-          ),
-        ),
-      ],
-    );
-
-    Widget content;
-    switch (def.format) {
-      case KitCustomWidgetFormat.gauge:
-        content = _Gauge(
-          wide: widget.size != KitWidgetSize.small,
-          level: ratio,
-          colour: _failed ? macRed : accent,
-          icon: icon,
-          value: formattedValue,
-          caption: def.showHeader
-              ? def.title
-              : (def.subtitle.isNotEmpty ? def.subtitle : def.title),
-          lines: widget.size != KitWidgetSize.small && def.subtitle.isNotEmpty
-              ? <String>[def.subtitle]
-              : const <String>[],
-        );
-      case KitCustomWidgetFormat.badge:
-        content = Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              if (def.showHeader) header(),
-              const Spacer(),
-              Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: (_failed ? macRed : accent).withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(style.pill(32)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      if (!def.showHeader) ...<Widget>[
-                        BarGlyph(
-                          icon,
-                          size: 16,
-                          color: _failed ? macRed : accent,
-                        ),
-                        const SizedBox(width: 6),
-                      ],
-                      Flexible(
-                        child: Text(
-                          formattedValue,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: BarType.display.copyWith(
-                            fontSize: widget.size == KitWidgetSize.small
-                                ? 20
-                                : 26,
-                            fontWeight: FontWeight.w700,
-                            color: _failed ? macRed : accent,
-                            fontFeatures: const <FontFeature>[
-                              FontFeature.tabularFigures(),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const Spacer(),
-              if (def.subtitle.isNotEmpty || !def.showHeader)
-                Text(
-                  def.subtitle.isNotEmpty ? def.subtitle : def.title,
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: BarType.caption.copyWith(
-                    fontSize: 11.5,
-                    color: theme.colors.textSecondary,
-                  ),
-                ),
-            ],
-          ),
-        );
-      case KitCustomWidgetFormat.progress:
-        content = Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              if (def.showHeader) ...<Widget>[
-                header(),
-                const Spacer(),
-              ] else
-                const Spacer(),
-              _Fit(
-                child: Text(
-                  formattedValue,
-                  style: BarType.display.copyWith(
-                    fontSize: widget.size == KitWidgetSize.small ? 26 : 32,
-                    fontWeight: FontWeight.w600,
-                    color: _failed ? macRed : theme.colors.textPrimary,
-                    fontFeatures: const <FontFeature>[
-                      FontFeature.tabularFigures(),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: SizedBox(
-                  height: 6,
-                  child: Stack(
-                    children: <Widget>[
-                      ColoredBox(
-                        color: theme.colors.textPrimary.withValues(alpha: 0.12),
-                        child: const SizedBox.expand(),
-                      ),
-                      FractionallySizedBox(
-                        widthFactor: ratio,
-                        child: ColoredBox(
-                          color: _failed ? macRed : accent,
-                          child: const SizedBox.expand(),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (def.subtitle.isNotEmpty) ...<Widget>[
-                const SizedBox(height: 4),
-                Text(
-                  def.subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: BarType.caption.copyWith(
-                    fontSize: 11,
-                    color: theme.colors.textSecondary,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        );
-      case KitCustomWidgetFormat.text:
-        final displayBody =
-            def.kind == KitCustomWidgetKind.command &&
-                _output.isNotEmpty &&
-                unitSuffix.isNotEmpty &&
-                !_output.endsWith(def.unit)
-            ? '$_output$unitSuffix'
-            : rawText;
-        content = Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              if (def.showHeader) ...<Widget>[
-                header(),
-                const SizedBox(height: 8),
-              ],
-              Expanded(
-                child: Text(
-                  displayBody,
-                  maxLines: widget.size == KitWidgetSize.large ? 8 : 4,
-                  overflow: TextOverflow.ellipsis,
-                  style: BarType.caption.copyWith(
-                    fontSize: 12.5,
-                    height: 1.35,
-                    color: _failed
-                        ? const Color(0xffff453a)
-                        : theme.colors.textSecondary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-    }
-
-    return Pressable(
-      onTap: def.kind == KitCustomWidgetKind.note ? null : _onTap,
-      scale: Pressable.large,
-      wash: def.kind != KitCustomWidgetKind.note,
-      child: content,
     );
   }
 }

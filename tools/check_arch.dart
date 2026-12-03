@@ -52,7 +52,9 @@ final List<(String label, RegExp pattern)> _forbiddenLeakPatterns =
 
 /// Files/symbols retired during refactoring; re-introducing them fails CI.
 final List<String> _retiredRelativePaths = <String>[
-  // Populated as each phase retires legacy systems so they can never creep back.
+  'packages/denial_shell_kit/lib/kit_custom_modules.dart',
+  'plugins/denial_topbar/lib/src/panels/custom_bar_module.dart',
+  'plugins/denial_dock/lib/src/dock_core_settings.dart',
 ];
 
 final RegExp _dartImportRe = RegExp(

@@ -135,43 +135,24 @@ void main() {
   );
   _expect(snapBackSmall == KitWidgetSize.small, 'drag up-left snaps L -> S');
 
-  // Custom widget registration & JSON round-trip (including extended fields).
-  final id = reg.freshCustomId('Disk Usage');
-  _expect(id == 'custom.disk_usage', 'freshCustomId slug');
-  final def = KitCustomWidgetDef(
-    id: id,
-    title: 'Disk Usage',
-    kind: KitCustomWidgetKind.command,
-    iconName: 'internaldrive',
-    command: 'df -h / | tail -1',
-    refreshSeconds: 60,
-    format: KitCustomWidgetFormat.gauge,
-    showHeader: false,
-    unit: '%',
-    maxValue: 100,
+  // Declarative custom widget spec registration via unified register/unregister.
+  reg.register(
+    const KitWidgetSpec(
+      id: 'mod.widget_disk_usage',
+      title: 'Disk Usage',
+      category: KitWidgetCategory.custom,
+      iconName: 'internaldrive',
+      supportedSizes: KitWidgetSize.values,
+      defaultSize: KitWidgetSize.medium,
+    ),
   );
-  reg.registerCustom(def);
-  _expect(reg.byId(id)?.isCustom == true, 'custom widget registered');
+  _expect(reg.byId('mod.widget_disk_usage')?.isCustom == true, 'custom widget registered');
   _expect(
-    reg.byId(id)?.iconName == 'internaldrive',
+    reg.byId('mod.widget_disk_usage')?.iconName == 'internaldrive',
     'custom widget propagates iconName to KitWidgetSpec',
   );
-  final exported = reg.exportCustomJson();
-  final reg2 = KitWidgetRegistry()..loadCustomJson(exported);
-  final restored = reg2.byId(id);
-  _expect(
-    restored != null &&
-        restored.custom!.command == 'df -h / | tail -1' &&
-        restored.custom!.refreshSeconds == 60 &&
-        restored.custom!.iconName == 'internaldrive' &&
-        restored.custom!.format == KitCustomWidgetFormat.gauge &&
-        restored.custom!.showHeader == false &&
-        restored.custom!.unit == '%' &&
-        restored.custom!.maxValue == 100,
-    'custom widget extended JSON round-trip',
-  );
-  reg2.removeCustom(id);
-  _expect(reg2.byId(id) == null, 'custom widget removed');
+  reg.unregister('mod.widget_disk_usage');
+  _expect(reg.byId('mod.widget_disk_usage') == null, 'custom widget unregistered');
 
   // Third-party widget registration with defaultOptions + optionsSchema.
   reg.register(

@@ -59,169 +59,7 @@ enum KitWidgetCategory {
   final String label;
 }
 
-/// Kind of user-created custom widget.
-enum KitCustomWidgetKind {
-  /// Runs a shell command periodically (or on tap) and displays its output.
-  command,
-
-  /// Launches a command or app on tap.
-  shortcut,
-
-  /// Editable sticky note card.
-  note;
-
-  static KitCustomWidgetKind parse(Object? value) => switch (value) {
-    'command' => KitCustomWidgetKind.command,
-    'shortcut' => KitCustomWidgetKind.shortcut,
-    'note' => KitCustomWidgetKind.note,
-    _ => KitCustomWidgetKind.note,
-  };
-}
-
-/// Visual output format for custom command/metric widgets.
-enum KitCustomWidgetFormat {
-  text,
-  gauge,
-  badge,
-  progress;
-
-  static KitCustomWidgetFormat parse(Object? value) => switch (value) {
-    'gauge' => KitCustomWidgetFormat.gauge,
-    'badge' => KitCustomWidgetFormat.badge,
-    'progress' => KitCustomWidgetFormat.progress,
-    _ => KitCustomWidgetFormat.text,
-  };
-}
-
-/// A user-defined custom widget persisted in shell config JSON.
-class KitCustomWidgetDef {
-  const KitCustomWidgetDef({
-    required this.id,
-    required this.title,
-    required this.kind,
-    this.subtitle = '',
-    this.iconName,
-    this.command = '',
-    this.noteText = '',
-    this.refreshSeconds = 30,
-    this.accentRgb,
-    this.format = KitCustomWidgetFormat.text,
-    this.showHeader = true,
-    this.unit = '',
-    this.maxValue,
-    this.supportedSizes = const <KitWidgetSize>[
-      KitWidgetSize.small,
-      KitWidgetSize.medium,
-      KitWidgetSize.large,
-    ],
-    this.defaultSize = KitWidgetSize.medium,
-  });
-
-  final String id;
-  final String title;
-  final KitCustomWidgetKind kind;
-  final String subtitle;
-  final String? iconName;
-  final String command;
-  final String noteText;
-  final int refreshSeconds;
-  final int? accentRgb;
-  final KitCustomWidgetFormat format;
-  final bool showHeader;
-  final String unit;
-  final double? maxValue;
-  final List<KitWidgetSize> supportedSizes;
-  final KitWidgetSize defaultSize;
-
-  KitCustomWidgetDef copyWith({
-    String? title,
-    KitCustomWidgetKind? kind,
-    String? subtitle,
-    String? iconName,
-    bool clearIconName = false,
-    String? command,
-    String? noteText,
-    int? refreshSeconds,
-    int? accentRgb,
-    bool clearAccentRgb = false,
-    KitCustomWidgetFormat? format,
-    bool? showHeader,
-    String? unit,
-    double? maxValue,
-    bool clearMaxValue = false,
-    List<KitWidgetSize>? supportedSizes,
-    KitWidgetSize? defaultSize,
-  }) => KitCustomWidgetDef(
-    id: id,
-    title: title ?? this.title,
-    kind: kind ?? this.kind,
-    subtitle: subtitle ?? this.subtitle,
-    iconName: clearIconName ? null : (iconName ?? this.iconName),
-    command: command ?? this.command,
-    noteText: noteText ?? this.noteText,
-    refreshSeconds: refreshSeconds ?? this.refreshSeconds,
-    accentRgb: clearAccentRgb ? null : (accentRgb ?? this.accentRgb),
-    format: format ?? this.format,
-    showHeader: showHeader ?? this.showHeader,
-    unit: unit ?? this.unit,
-    maxValue: clearMaxValue ? null : (maxValue ?? this.maxValue),
-    supportedSizes: supportedSizes ?? this.supportedSizes,
-    defaultSize: defaultSize ?? this.defaultSize,
-  );
-
-  Map<String, Object?> toJson() => <String, Object?>{
-    'id': id,
-    'title': title,
-    'kind': kind.name,
-    if (subtitle.isNotEmpty) 'subtitle': subtitle,
-    if (iconName != null && iconName!.isNotEmpty) 'iconName': iconName,
-    if (command.isNotEmpty) 'command': command,
-    if (noteText.isNotEmpty) 'noteText': noteText,
-    'refreshSeconds': refreshSeconds,
-    if (accentRgb != null) 'accentRgb': accentRgb,
-    'format': format.name,
-    'showHeader': showHeader,
-    if (unit.isNotEmpty) 'unit': unit,
-    if (maxValue != null) 'maxValue': maxValue,
-    'defaultSize': defaultSize.name,
-  };
-
-  static KitCustomWidgetDef? fromJson(Object? raw) {
-    if (raw is! Map) return null;
-    final id = raw['id'];
-    final title = raw['title'];
-    if (id is! String || id.isEmpty || title is! String || title.isEmpty) {
-      return null;
-    }
-    final refresh = raw['refreshSeconds'];
-    final rgb = raw['accentRgb'];
-    final iconName = raw['iconName'];
-    final maxVal = raw['maxValue'];
-    return KitCustomWidgetDef(
-      id: id.startsWith('custom.') ? id : 'custom.$id',
-      title: title,
-      kind: KitCustomWidgetKind.parse(raw['kind']),
-      subtitle: raw['subtitle'] is String ? raw['subtitle'] as String : '',
-      iconName: iconName is String && iconName.isNotEmpty ? iconName : null,
-      command: raw['command'] is String ? raw['command'] as String : '',
-      noteText: raw['noteText'] is String ? raw['noteText'] as String : '',
-      refreshSeconds: refresh is num
-          ? refresh.round().clamp(0, 3600)
-          : 30,
-      accentRgb: rgb is int ? rgb : null,
-      format: KitCustomWidgetFormat.parse(raw['format']),
-      showHeader: raw['showHeader'] is bool ? raw['showHeader'] as bool : true,
-      unit: raw['unit'] is String ? raw['unit'] as String : '',
-      maxValue: maxVal is num && maxVal.isFinite && maxVal > 0
-          ? maxVal.toDouble()
-          : null,
-      defaultSize:
-          KitWidgetSize.tryParse(raw['defaultSize']) ?? KitWidgetSize.medium,
-    );
-  }
-}
-
-/// Metadata for a registered widget (built-in or custom).
+/// Metadata for a registered widget (built-in or declarative module).
 class KitWidgetSpec {
   const KitWidgetSpec({
     required this.id,
@@ -233,7 +71,6 @@ class KitWidgetSpec {
     this.iconName,
     this.defaultOptions = const <String, Object?>{},
     this.optionsSchema = const <KitPartOption>[],
-    this.custom,
   });
 
   final String id;
@@ -245,9 +82,8 @@ class KitWidgetSpec {
   final String? iconName;
   final Map<String, Object?> defaultOptions;
   final List<KitPartOption> optionsSchema;
-  final KitCustomWidgetDef? custom;
 
-  bool get isCustom => custom != null;
+  bool get isCustom => category == KitWidgetCategory.custom;
   bool get resizable => supportedSizes.length > 1;
   bool get hasOptions => optionsSchema.isNotEmpty;
 
@@ -883,14 +719,9 @@ class KitWidgetRegistry {
 
   List<KitWidgetSpec> get all => List<KitWidgetSpec>.unmodifiable(_specs.values);
 
-  List<KitCustomWidgetDef> get customDefs => <KitCustomWidgetDef>[
-    for (final spec in _specs.values)
-      if (spec.custom != null) spec.custom!,
-  ];
-
   KitWidgetSpec? byId(String id) => _specs[id];
 
-  /// Registers a third-party/plugin widget spec.
+  /// Registers a plugin or declarative widget spec.
   void register(KitWidgetSpec spec) {
     _specs[spec.id] = spec;
     _notify();
@@ -901,69 +732,6 @@ class KitWidgetRegistry {
     if (_specs.remove(id) != null) {
       _notify();
     }
-  }
-
-  /// Registers or updates a user custom widget.
-  void registerCustom(KitCustomWidgetDef def, {bool notify = true}) {
-    _specs[def.id] = KitWidgetSpec(
-      id: def.id,
-      title: def.title,
-      description: def.subtitle.isNotEmpty
-          ? def.subtitle
-          : switch (def.kind) {
-              KitCustomWidgetKind.command => 'Command output card',
-              KitCustomWidgetKind.shortcut => 'Quick launch shortcut',
-              KitCustomWidgetKind.note => 'Sticky note card',
-            },
-      iconName: def.iconName,
-      category: KitWidgetCategory.custom,
-      supportedSizes: def.supportedSizes,
-      defaultSize: def.defaultSize,
-      custom: def,
-    );
-    if (notify) _notify();
-  }
-
-  void removeCustom(String id) {
-    final existing = _specs[id];
-    if (existing == null || !existing.isCustom) return;
-    _specs.remove(id);
-    _notify();
-  }
-
-  /// Loads persisted custom widget definitions from a JSON list.
-  ///
-  /// Pass `notify: false` during lazy startup hydration so listeners are not
-  /// triggered synchronously inside a widget `build()`.
-  void loadCustomJson(Object? raw, {bool notify = true}) {
-    _specs.removeWhere((_, spec) => spec.isCustom);
-    if (raw is List) {
-      for (final item in raw) {
-        final def = KitCustomWidgetDef.fromJson(item);
-        if (def != null) registerCustom(def, notify: false);
-      }
-    }
-    if (notify) _notify();
-  }
-
-  List<Map<String, Object?>> exportCustomJson() => <Map<String, Object?>>[
-    for (final def in customDefs) def.toJson(),
-  ];
-
-  /// Generates a unique `custom.<slug>` id.
-  String freshCustomId(String title) {
-    final slug = title
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
-        .replaceAll(RegExp(r'^_+|_+$'), '');
-    final base = slug.isEmpty ? 'widget' : slug;
-    var candidate = 'custom.$base';
-    var n = 2;
-    while (_specs.containsKey(candidate)) {
-      candidate = 'custom.${base}_$n';
-      n++;
-    }
-    return candidate;
   }
 }
 

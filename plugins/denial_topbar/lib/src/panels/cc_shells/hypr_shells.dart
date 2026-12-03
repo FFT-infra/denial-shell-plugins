@@ -9,7 +9,6 @@ extension _HyprShells on _ShellControlCenterViewState {
     final s = _readState(context, ref);
     final settings = _ccSettings(ref);
     final caf = ref.watch(caffeineProvider);
-    final customTiles = _customTiles(settings);
     final dark = theme.brightness == Brightness.dark;
     final cardBg = theme.colors.surfaceContainerHigh;
     final border = theme.colors.hairline;
@@ -492,10 +491,9 @@ extension _HyprShells on _ShellControlCenterViewState {
               ),
             ];
           }(),
-          if (customTiles.isNotEmpty) ...<Widget>[
+          if (_hasCustomControlModules) ...<Widget>[
             const SizedBox(height: 8),
             _ShellCustomTilesStrip(
-              tiles: customTiles,
               radius: 7,
               cardBg: cardBg,
               borderColor: border,
@@ -572,7 +570,6 @@ extension _HyprShells on _ShellControlCenterViewState {
     final s = _readState(context, ref);
     final settings = _ccSettings(ref);
     final caf = ref.watch(caffeineProvider);
-    final customTiles = _customTiles(settings);
     final fg = theme.colors.textPrimary;
     final dim = theme.colors.textSecondary;
     // Border and control tokens:
@@ -834,10 +831,9 @@ extension _HyprShells on _ShellControlCenterViewState {
               on: caf.active,
               onToggle: () => _toggleCaffeine(ref),
             ),
-          if (customTiles.isNotEmpty) ...<Widget>[
+          if (_hasCustomControlModules) ...<Widget>[
             separator(),
             _ShellCustomTilesStrip(
-              tiles: customTiles,
               radius: 0,
               cardBg: idleFill,
               borderColor: idleBorder,
@@ -964,7 +960,6 @@ extension _HyprShells on _ShellControlCenterViewState {
     final s = _readState(context, ref);
     final settings = _ccSettings(ref);
     final caf = ref.watch(caffeineProvider);
-    final customTiles = _customTiles(settings);
     final accent = style.accent(theme);
     final cardBg = theme.colors.surfaceContainerHigh;
     final border = theme.colors.hairline;
@@ -1139,10 +1134,9 @@ extension _HyprShells on _ShellControlCenterViewState {
               ),
             ];
           }(),
-          if (customTiles.isNotEmpty) ...<Widget>[
+          if (_hasCustomControlModules) ...<Widget>[
             const SizedBox(height: 8),
             _ShellCustomTilesStrip(
-              tiles: customTiles,
               radius: 8,
               cardBg: cardBg,
               borderColor: border,

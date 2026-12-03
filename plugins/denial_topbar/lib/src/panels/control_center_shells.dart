@@ -15,7 +15,6 @@ import 'package:denial_shell_kit/kit_module_schema.dart';
 import 'package:denial_shell_kit/kit_requests.dart';
 import 'package:denial_shell_kit/kit_style.dart';
 import 'package:denial_shell_kit/kit_system_settings.dart';
-import 'package:denial_shell_kit/kit_tiles.dart';
 import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -35,7 +34,6 @@ import 'popovers.dart'
     show BluetoothPopover, DisplayPopover, SoundPopover, WifiPopover;
 import 'weather_widget.dart'
     show WeatherSummary, cachedWeatherSummary, fetchWeatherSummary;
-import 'widgets.dart' show barIconForName;
 
 part 'cc_shells/desktop_shells.dart';
 part 'cc_shells/hypr_shells.dart';
@@ -320,9 +318,8 @@ class _ShellControlCenterViewState
     return controls.contains(id);
   }
 
-  List<KitCustomTileDef> _customTiles(BarSettings settings) => <KitCustomTileDef>[
-    for (final raw in settings.ccCustomTiles) ?KitCustomTileDef.fromJson(raw),
-  ];
+  bool get _hasCustomControlModules =>
+      kitModules.all.any((m) => m.hosts.contains(KitModHost.controlCenter));
 
   void _toggleCaffeine(WidgetRef ref) =>
       unawaited(ref.read(caffeineProvider.notifier).toggle());
@@ -353,11 +350,9 @@ class _ShellControlCenterViewState
   }
 }
 
-/// Archetype-styled strip of user-defined custom Control Centre command/shortcut
-/// tiles (`BarSettings.ccCustomTiles`).
+/// Archetype-styled strip of declarative custom Control Centre modules.
 class _ShellCustomTilesStrip extends StatelessWidget {
   const _ShellCustomTilesStrip({
-    required this.tiles,
     required this.radius,
     required this.cardBg,
     required this.borderColor,
@@ -365,7 +360,6 @@ class _ShellCustomTilesStrip extends StatelessWidget {
     this.square = false,
   });
 
-  final List<KitCustomTileDef> tiles;
   final double radius;
   final Color cardBg;
   final Color borderColor;
@@ -378,40 +372,8 @@ class _ShellCustomTilesStrip extends StatelessWidget {
       for (final spec in kitModules.all)
         if (spec.hosts.contains(KitModHost.controlCenter)) spec,
     ];
-    if (tiles.isEmpty && declarative.isEmpty) return const SizedBox.shrink();
+    if (declarative.isEmpty) return const SizedBox.shrink();
     final rows = <Widget>[];
-    for (var i = 0; i < tiles.length; i += 2) {
-      if (rows.isNotEmpty) rows.add(const SizedBox(height: 6));
-      rows.add(
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: _ShellCustomTileChip(
-                def: tiles[i],
-                radius: radius,
-                cardBg: cardBg,
-                borderColor: borderColor,
-                onClose: onClose,
-                square: square,
-              ),
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: i + 1 < tiles.length
-                  ? _ShellCustomTileChip(
-                      def: tiles[i + 1],
-                      radius: radius,
-                      cardBg: cardBg,
-                      borderColor: borderColor,
-                      onClose: onClose,
-                      square: square,
-                    )
-                  : const SizedBox.shrink(),
-            ),
-          ],
-        ),
-      );
-    }
     for (final spec in declarative) {
       if (rows.isNotEmpty) rows.add(const SizedBox(height: 6));
       rows.add(
@@ -430,193 +392,6 @@ class _ShellCustomTilesStrip extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: rows,
-    );
-  }
-}
-
-class _ShellCustomTileChip extends StatefulWidget {
-  const _ShellCustomTileChip({
-    required this.def,
-    required this.radius,
-    required this.cardBg,
-    required this.borderColor,
-    required this.onClose,
-    required this.square,
-  });
-
-  final KitCustomTileDef def;
-  final double radius;
-  final Color cardBg;
-  final Color borderColor;
-  final VoidCallback onClose;
-  final bool square;
-
-  @override
-  State<_ShellCustomTileChip> createState() => _ShellCustomTileChipState();
-}
-
-class _ShellCustomTileChipState extends State<_ShellCustomTileChip> {
-  bool _on = false;
-  String _detail = '';
-  bool _running = false;
-  Timer? _pollTimer;
-
-  @override
-  void initState() {
-    super.initState();
-    _syncPolling();
-  }
-
-  @override
-  void didUpdateWidget(covariant _ShellCustomTileChip oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.def.statusCommand != widget.def.statusCommand ||
-        oldWidget.def.id != widget.def.id) {
-      _syncPolling();
-    }
-  }
-
-  @override
-  void dispose() {
-    _pollTimer?.cancel();
-    super.dispose();
-  }
-
-  void _syncPolling() {
-    _pollTimer?.cancel();
-    _pollTimer = null;
-    if (widget.def.kind == KitCustomTileKind.command &&
-        widget.def.statusCommand.trim().isNotEmpty) {
-      unawaited(_pollStatus());
-      _pollTimer = Timer.periodic(
-        const Duration(seconds: 5),
-        (_) => unawaited(_pollStatus()),
-      );
-    }
-  }
-
-  Future<void> _pollStatus() async {
-    final cmd = widget.def.statusCommand.trim();
-    if (cmd.isEmpty) return;
-    final res = await runDetached(
-      'sh',
-      <String>['-c', cmd],
-      timeout: const Duration(seconds: 2),
-      maxOutputBytes: 4096,
-    );
-    if (!mounted) return;
-    final line = res.stdout
-        .split('\n')
-        .map((e) => e.trim())
-        .firstWhere((e) => e.isNotEmpty, orElse: () => '');
-    setState(() {
-      _on = res.exitCode == 0;
-      _detail = line;
-    });
-  }
-
-  Future<void> _activate() async {
-    if (_running) return;
-    final def = widget.def;
-    if (def.kind == KitCustomTileKind.shortcut) {
-      if (def.command.trim().isEmpty) return;
-      await spawnDetachedFireAndForget('sh', <String>['-c', def.command]);
-      widget.onClose();
-      return;
-    }
-    final cmd = def.isToggle && _on && def.offCommand.trim().isNotEmpty
-        ? def.offCommand
-        : def.command;
-    if (cmd.trim().isEmpty) return;
-    if (def.isToggle || def.statusCommand.trim().isNotEmpty) {
-      setState(() => _running = true);
-      await runDetached(
-        'sh',
-        <String>['-c', cmd],
-        timeout: const Duration(seconds: 4),
-        maxOutputBytes: 4096,
-      );
-      if (!mounted) return;
-      setState(() {
-        _running = false;
-        if (def.statusCommand.trim().isEmpty && def.isToggle) {
-          _on = !_on;
-        }
-      });
-      if (def.statusCommand.trim().isNotEmpty) {
-        await _pollStatus();
-      }
-    } else {
-      await spawnDetachedFireAndForget('sh', <String>['-c', cmd]);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final style = KitStyle.of(context);
-    final def = widget.def;
-    final accent = def.accentRgb != null
-        ? Color(0xff000000 | def.accentRgb!)
-        : style.accent(theme);
-    final onAccent = style.onAccent(theme);
-    final isStateful = def.isToggle || def.statusCommand.trim().isNotEmpty;
-    final active = isStateful && _on;
-    final fg = active ? onAccent : theme.colors.textPrimary;
-    final sub = active
-        ? onAccent.withValues(alpha: 0.78)
-        : theme.colors.textSecondary;
-    final icon = barIconForName(
-      def.iconName,
-      fallback: def.kind == KitCustomTileKind.shortcut
-          ? BarIcons.playFill
-          : BarIcons.boltFill,
-    );
-    final detail = _detail.isNotEmpty ? _detail : def.subtitle;
-    final r = widget.square ? BorderRadius.zero : BorderRadius.circular(widget.radius);
-
-    return Pressable(
-      onTap: _running ? null : () => unawaited(_activate()),
-      shape: r,
-      child: Container(
-        height: 40,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: active ? accent : widget.cardBg,
-          borderRadius: r,
-          border: Border.all(
-            color: active ? accent : widget.borderColor,
-            width: 0.8,
-          ),
-        ),
-        child: Row(
-          children: <Widget>[
-            BarGlyph(icon, size: 14, color: active ? fg : accent),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    def.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: BarType.title.copyWith(fontSize: 11.5, color: fg),
-                  ),
-                  if (detail.isNotEmpty)
-                    Text(
-                      detail,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: BarType.caption.copyWith(fontSize: 10, color: sub),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

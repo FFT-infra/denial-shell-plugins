@@ -10,7 +10,6 @@ extension _MaterialShells on _ShellControlCenterViewState {
     final s = _readState(context, ref);
     final settings = _ccSettings(ref);
     final caf = ref.watch(caffeineProvider);
-    final customTiles = _customTiles(settings);
     final accent = style.accent(theme);
     final onAccent = style.onAccent(theme);
     final cardBg = theme.colors.surfaceContainerHigh;
@@ -427,10 +426,9 @@ extension _MaterialShells on _ShellControlCenterViewState {
               ),
             ];
           }(),
-          if (customTiles.isNotEmpty) ...<Widget>[
+          if (_hasCustomControlModules) ...<Widget>[
             const SizedBox(height: 10),
             _ShellCustomTilesStrip(
-              tiles: customTiles,
               radius: 18,
               cardBg: cardBg,
               borderColor: theme.colors.hairline.withValues(alpha: 0.35),
@@ -519,7 +517,6 @@ extension _MaterialShells on _ShellControlCenterViewState {
     final s = _readState(context, ref);
     final settings = _ccSettings(ref);
     final caf = ref.watch(caffeineProvider);
-    final customTiles = _customTiles(settings);
     final accent = style.accent(theme);
     final onAccent = style.onAccent(theme);
     final r = style.corner(14);
@@ -922,10 +919,9 @@ extension _MaterialShells on _ShellControlCenterViewState {
               ),
             ],
           ),
-          if (customTiles.isNotEmpty) ...<Widget>[
+          if (_hasCustomControlModules) ...<Widget>[
             const SizedBox(height: 8),
             _ShellCustomTilesStrip(
-              tiles: customTiles,
               radius: r,
               cardBg: cardBg,
               borderColor: theme.colors.hairline.withValues(alpha: 0.35),
@@ -1000,7 +996,6 @@ extension _MaterialShells on _ShellControlCenterViewState {
     final s = _readState(context, ref);
     final settings = _ccSettings(ref);
     final caf = ref.watch(caffeineProvider);
-    final customTiles = _customTiles(settings);
     final accent = style.accent(theme);
     final onAccent = style.onAccent(theme);
     final r = style.corner(18);
@@ -1602,10 +1597,9 @@ extension _MaterialShells on _ShellControlCenterViewState {
               ),
             );
           }(),
-          if (customTiles.isNotEmpty) ...<Widget>[
+          if (_hasCustomControlModules) ...<Widget>[
             const SizedBox(height: 10),
             _ShellCustomTilesStrip(
-              tiles: customTiles,
               radius: r,
               cardBg: padBg,
               borderColor: theme.colors.hairline.withValues(alpha: 0.35),
@@ -1625,7 +1619,6 @@ extension _MaterialShells on _ShellControlCenterViewState {
     final s = _readState(context, ref);
     final settings = _ccSettings(ref);
     final caf = ref.watch(caffeineProvider);
-    final customTiles = _customTiles(settings);
     final accent = style.accent(theme);
     final onAccent = style.onAccent(theme);
     final r = style.corner(14);
@@ -1921,10 +1914,9 @@ extension _MaterialShells on _ShellControlCenterViewState {
                 vGap: 8,
               ),
             ],
-            if (customTiles.isNotEmpty) ...<Widget>[
+            if (_hasCustomControlModules) ...<Widget>[
               const SizedBox(height: 10),
               _ShellCustomTilesStrip(
-                tiles: customTiles,
                 radius: r,
                 cardBg: padBg,
                 borderColor: theme.colors.hairline.withValues(alpha: 0.45),
@@ -2027,10 +2019,9 @@ extension _MaterialShells on _ShellControlCenterViewState {
                 ),
               ),
             ],
-            if (customTiles.isNotEmpty) ...<Widget>[
+            if (_hasCustomControlModules) ...<Widget>[
               const SizedBox(height: 10),
               _ShellCustomTilesStrip(
-                tiles: customTiles,
                 radius: r,
                 cardBg: padBg,
                 borderColor: theme.colors.hairline.withValues(alpha: 0.45),

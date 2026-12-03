@@ -163,18 +163,6 @@ Future<void> main() async {
   }
 
   // 6. Deep customization settings round-trip, clamp, and reset cleanly.
-  const tileDef = KitCustomTileDef(
-    id: 'custom.vpn',
-    title: 'VPN',
-    kind: KitCustomTileKind.command,
-    command: 'warp-cli connect',
-    offCommand: 'warp-cli disconnect',
-    statusCommand: 'warp-cli status | grep -q Connected',
-    isToggle: true,
-    iconName: 'globe',
-    accentRgb: 0x0a84ff,
-    defaultSize: KitTileSize.s2x1,
-  );
   final customized = def
       .copyWith(
         barAutoHideMode: BarAutoHideMode.dodgeActive,
@@ -224,7 +212,6 @@ Future<void> main() async {
         islandNoticeSeconds: 10,
         ncWidgetColumns: 3,
         ncShowDndToggle: false,
-        ccCustomTiles: <Map<String, Object?>>[tileDef.toJson()],
         recentsClearedAt: 123456,
       )
       .withWorkspaceName(1, 'Code')
@@ -285,10 +272,8 @@ Future<void> main() async {
         decoded.islandNoticeSeconds == 10 &&
         decoded.ncWidgetColumns == 3 &&
         !decoded.ncShowDndToggle &&
-        decoded.ccCustomTiles.length == 1 &&
-        KitCustomTileDef.fromJson(decoded.ccCustomTiles.first)?.id == 'custom.vpn' &&
         decoded.partOptionsFor(BarPart.clock)['showSeconds'] == true,
-    'island, nc, ccCustomTiles, and partOptions round-trip JSON',
+    'island, nc, and partOptions round-trip JSON',
   );
 
   // Restore Bar Defaults keeps recentsClearedAt while resetting bar keys.
@@ -299,7 +284,6 @@ Future<void> main() async {
     restoredDefaults.recentsClearedAt == 123456 &&
         restoredDefaults.barAutoHideMode == BarAutoHideMode.never &&
         restoredDefaults.workspaceIndicatorStyle == WorkspaceLabelStyle.dots &&
-        restoredDefaults.ccCustomTiles.isEmpty &&
         restoredDefaults.partOptions.isEmpty &&
         restoredDefaults.ncWidgetColumns == 2,
     'restore bar defaults preserves recentsClearedAt and resets all bar keys',
@@ -334,20 +318,28 @@ Future<void> main() async {
     BarPart.unregisterPart('ext.sample');
   }
 
-  // 8. KitTileRegistry custom tile load/register/remove round-trip.
+  // 8. KitTileRegistry declarative tile register/unregister round-trip.
   try {
-    kitTileRegistry.loadCustomJson(decoded.ccCustomTiles);
-    _expect(
-      kitTileRegistry.byId('custom.vpn')?.custom?.isToggle == true,
-      'kitTileRegistry loads custom tile from BarSettings JSON',
+    kitTileRegistry.register(
+      const KitTileSpec(
+        id: 'mod.tile_vpn',
+        title: 'VPN',
+        category: KitTileCategory.custom,
+        supportedSizes: <KitTileSize>[KitTileSize.s1x1, KitTileSize.s2x1],
+        defaultSize: KitTileSize.s2x1,
+      ),
     );
-    kitTileRegistry.removeCustom('custom.vpn');
     _expect(
-      kitTileRegistry.byId('custom.vpn') == null,
-      'kitTileRegistry removes custom tile cleanly',
+      kitTileRegistry.byId('mod.tile_vpn')?.isCustom == true,
+      'kitTileRegistry registers declarative custom tile',
+    );
+    kitTileRegistry.unregister('mod.tile_vpn');
+    _expect(
+      kitTileRegistry.byId('mod.tile_vpn') == null,
+      'kitTileRegistry unregisters custom tile cleanly',
     );
   } finally {
-    kitTileRegistry.loadCustomJson(const <Object>[]);
+    kitTileRegistry.unregister('mod.tile_vpn');
   }
 
   // 9. Wave 4A/4B Tray & Menu Bar Collapse: all 6 BarTrayFold modes, behavior

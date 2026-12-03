@@ -27,7 +27,7 @@ void showControlGalleryDialog({
   required ValueChanged<String> onRemove,
   required void Function(String id, KitTileSize size) onResize,
   required VoidCallback onCreateCustom,
-  required ValueChanged<KitCustomTileDef> onEditCustom,
+  required ValueChanged<String> onEditCustom,
   required ValueChanged<String> onDeleteCustom,
 }) {
   final sceneW = MediaQuery.maybeSizeOf(ref.context)?.width ?? 1280.0;
@@ -80,7 +80,7 @@ class ControlGallery extends ConsumerStatefulWidget {
   final ValueChanged<String> onRemove;
   final void Function(String id, KitTileSize size) onResize;
   final VoidCallback onCreateCustom;
-  final ValueChanged<KitCustomTileDef> onEditCustom;
+  final ValueChanged<String> onEditCustom;
   final ValueChanged<String> onDeleteCustom;
   final VoidCallback? onClose;
 
@@ -150,27 +150,7 @@ class _ControlGalleryState extends ConsumerState<ControlGallery> {
         ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
     final activeIds = settings.controls.toSet();
     final storedSizes = parseTileSizes(settings.tileSizes);
-    final customById = <String, KitCustomTileDef>{};
-    for (final raw in settings.ccCustomTiles) {
-      final def = KitCustomTileDef.fromJson(raw);
-      if (def != null) customById[def.id] = def;
-    }
-
-    final specs = <KitTileSpec>[
-      for (final spec in kitTileRegistry.all)
-        if (!spec.isCustom) spec,
-      for (final def in customById.values)
-        KitTileSpec(
-          id: def.id,
-          title: def.title,
-          description: def.subtitle,
-          iconName: def.iconName,
-          category: KitTileCategory.custom,
-          supportedSizes: def.supportedSizes,
-          defaultSize: def.defaultSize,
-          custom: def,
-        ),
-    ];
+    final specs = kitTileRegistry.all;
 
     final filtered = <KitTileSpec>[
       for (final spec in specs)
@@ -421,8 +401,8 @@ class _ControlGalleryState extends ConsumerState<ControlGallery> {
                                       widget.onAdd(spec.id);
                                     }
                                   },
-                                  onEditCustom: spec.custom != null
-                                      ? () => widget.onEditCustom(spec.custom!)
+                                  onEditCustom: spec.isCustom
+                                      ? () => widget.onEditCustom(spec.id)
                                       : null,
                                   onDeleteCustom: spec.isCustom
                                       ? () => widget.onDeleteCustom(spec.id)

@@ -249,6 +249,28 @@ class KitActionRegistry {
         iconName: 'chevron.left',
       ),
       KitActionSpec(
+        id: 'workspace.switch',
+        category: KitActionCategory.workspace,
+        labelEn: 'Switch Workspace',
+        labelZh: '切换工作区',
+        iconName: 'rectangle.3.group',
+        requiresArg: true,
+      ),
+      KitActionSpec(
+        id: 'system.wifi_toggle',
+        category: KitActionCategory.system,
+        labelEn: 'Toggle Wi-Fi',
+        labelZh: '开关 Wi-Fi',
+        iconName: 'wifi',
+      ),
+      KitActionSpec(
+        id: 'system.bluetooth_toggle',
+        category: KitActionCategory.system,
+        labelEn: 'Toggle Bluetooth',
+        labelZh: '开关蓝牙',
+        iconName: 'bluetooth',
+      ),
+      KitActionSpec(
         id: 'system.caffeine',
         category: KitActionCategory.system,
         labelEn: 'Toggle Caffeine',
@@ -376,6 +398,59 @@ class KitActionRegistry {
         iconName: 'speaker.slash',
       ),
       KitActionSpec(
+        id: 'system.volume_adjust',
+        category: KitActionCategory.system,
+        labelEn: 'Adjust Volume (+/-)',
+        labelZh: '增减系统音量',
+        iconName: 'speaker.wave.2',
+        requiresArg: true,
+      ),
+      KitActionSpec(
+        id: 'system.volume_set',
+        category: KitActionCategory.system,
+        labelEn: 'Set Volume (%)',
+        labelZh: '设置系统音量',
+        iconName: 'speaker.wave.3',
+        requiresArg: true,
+      ),
+      KitActionSpec(
+        id: 'system.brightness_adjust',
+        category: KitActionCategory.system,
+        labelEn: 'Adjust Brightness (+/-)',
+        labelZh: '增减屏幕亮度',
+        iconName: 'sun.max',
+        requiresArg: true,
+      ),
+      KitActionSpec(
+        id: 'system.brightness_set',
+        category: KitActionCategory.system,
+        labelEn: 'Set Brightness (%)',
+        labelZh: '设置屏幕亮度',
+        iconName: 'sun.max.fill',
+        requiresArg: true,
+      ),
+      KitActionSpec(
+        id: 'capture.region',
+        category: KitActionCategory.system,
+        labelEn: 'Screenshot: Region',
+        labelZh: '区域截图',
+        iconName: 'camera',
+      ),
+      KitActionSpec(
+        id: 'capture.full',
+        category: KitActionCategory.system,
+        labelEn: 'Screenshot: Full Screen',
+        labelZh: '全屏截图',
+        iconName: 'camera.fill',
+      ),
+      KitActionSpec(
+        id: 'capture.color_picker',
+        category: KitActionCategory.system,
+        labelEn: 'Color Picker',
+        labelZh: '屏幕取色器',
+        iconName: 'eyedropper',
+      ),
+      KitActionSpec(
         id: 'media.play_pause',
         category: KitActionCategory.system,
         labelEn: 'Play / Pause Media',
@@ -423,12 +498,43 @@ class KitActionRegistry {
     ],
   );
 
+  /// Maps legacy camelCase declarative module action ids to canonical
+  /// dot-separated [KitActionSpec.id] values.
+  static const Map<String, String> legacyAliases = <String, String>{
+    'toggleDnd': 'system.dnd',
+    'toggleWifi': 'system.wifi_toggle',
+    'toggleBluetooth': 'system.bluetooth_toggle',
+    'toggleCaffeine': 'system.caffeine',
+    'toggleDarkMode': 'system.dark_mode',
+    'toggleNightLight': 'system.night_light',
+    'adjustVolume': 'system.volume_adjust',
+    'setVolume': 'system.volume_set',
+    'adjustBrightness': 'system.brightness_adjust',
+    'setBrightness': 'system.brightness_set',
+    'switchWorkspace': 'workspace.switch',
+    'mediaPlayPause': 'media.play_pause',
+    'mediaNext': 'media.next',
+    'mediaPrevious': 'media.prev',
+    'screenshotRegion': 'capture.region',
+    'screenshotFull': 'capture.full',
+    'pickColor': 'capture.color_picker',
+    'toggleControlCenter': 'panel.control_center',
+    'toggleNotificationCenter': 'panel.notifications',
+    'openSettings': 'panel.settings',
+  };
+
+  /// Returns the canonical action id for [id], resolving any legacy alias.
+  static String normalizeId(String id) {
+    final trimmed = id.trim();
+    return legacyAliases[trimmed] ?? trimmed;
+  }
+
   final Map<String, KitActionSpec> _specs = <String, KitActionSpec>{};
   final Map<String, KitActionHandler> _handlers = <String, KitActionHandler>{};
 
   List<KitActionSpec> get specs => List<KitActionSpec>.unmodifiable(_specs.values);
 
-  KitActionSpec? byId(String id) => _specs[id];
+  KitActionSpec? byId(String id) => _specs[normalizeId(id)];
 
   List<KitActionSpec> byCategory(KitActionCategory category) =>
       _specs.values.where((spec) => spec.category == category).toList();
@@ -438,30 +544,31 @@ class KitActionRegistry {
   }
 
   void registerHandler(String id, KitActionHandler handler) {
-    _handlers[id] = handler;
+    _handlers[normalizeId(id)] = handler;
   }
 
   /// Removes the handler for [id]. When [handler] is provided, removes it only
   /// if it matches the currently registered handler so late cleanups do not
   /// clobber newer registrations.
   void unregisterHandler(String id, [KitActionHandler? handler]) {
-    if (handler == null || identical(_handlers[id], handler)) {
-      _handlers.remove(id);
+    final canonical = normalizeId(id);
+    if (handler == null || identical(_handlers[canonical], handler)) {
+      _handlers.remove(canonical);
     }
   }
 
-  bool hasHandler(String id) => _handlers.containsKey(id);
+  bool hasHandler(String id) => _handlers.containsKey(normalizeId(id));
 
   /// Executes [id] using any registered local handler first, falling back to
   /// broadcasting its mapped [KitRequests] request when present.
   Future<bool> invoke(String id, {String? arg, int? monitorId}) async {
-    final trimmed = id.trim();
-    if (trimmed.isEmpty) return false;
-    final handler = _handlers[trimmed];
+    final canonical = normalizeId(id);
+    if (canonical.isEmpty) return false;
+    final handler = _handlers[canonical];
     if (handler != null) {
       return await handler(arg, monitorId: monitorId);
     }
-    final spec = _specs[trimmed];
+    final spec = _specs[canonical];
     final requestName = spec?.requestName;
     if (requestName != null && requestName.isNotEmpty) {
       KitRequests.send(requestName, monitorId: monitorId);

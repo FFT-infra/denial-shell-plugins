@@ -79,10 +79,7 @@ Future<void> main() async {
     'island defaults',
   );
   _expect(
-    defaults.ccCustomTiles.isEmpty &&
-        defaults.customBarModules.isEmpty &&
-        defaults.quickActionsCustom.isEmpty &&
-        defaults.barTooltipEnabled &&
+    defaults.barTooltipEnabled &&
         defaults.tooltips &&
         defaults.barTooltipDelayMs == 600 &&
         !defaults.barShowAppIcon &&
@@ -355,38 +352,6 @@ Future<void> main() async {
     'barTooltipEnabled stays synced with legacy tooltips flag',
   );
 
-  // Custom bar module & quick action helpers.
-  final withMods = defaults
-      .withCustomBarModule(<String, Object?>{
-        'id': 'weather_pill',
-        'label': 'Weather',
-        'command': 'curl -s wttr.in?format=1',
-      })
-      .withCustomBarModule(<String, Object?>{
-        'id': 'custom.weather_pill',
-        'label': 'Weather Updated',
-        'command': 'echo 24C',
-      })
-      .withQuickActionCustom(<String, Object?>{
-        'id': 'qa_term',
-        'label': 'Terminal',
-        'iconName': 'terminal',
-        'command': 'foot',
-      });
-  _expect(
-    withMods.customBarModules.length == 1 &&
-        withMods.customBarModule('weather_pill')?['label'] ==
-            'Weather Updated' &&
-        withMods.withoutCustomBarModule('custom.weather_pill')
-            .customBarModules
-            .isEmpty &&
-        withMods.quickActionsCustom.length == 1 &&
-        withMods.withoutQuickActionCustom('qa_term')
-            .quickActionsCustom
-            .isEmpty,
-    'custom bar module and quick action helpers work',
-  );
-
   final timings = <String, dynamic>{};
   const BarSettings(
     islandFadeDelayMs: 900,
@@ -528,13 +493,6 @@ Future<void> main() async {
             islandLyricsEnabled: false,
             islandOnlineLyrics: true,
             islandNotchLabel: 'Denial',
-            ccCustomTiles: const <Map<String, Object?>>[
-              <String, Object?>{
-                'id': 'custom.term',
-                'label': 'Terminal',
-                'command': 'foot',
-              },
-            ],
             ncWidgetColumns: 3,
             ncShowDndToggle: false,
             trayHidden: const <String>['nm-applet'],
@@ -555,18 +513,6 @@ Future<void> main() async {
             barShowAppIcon: true,
             barCompactMode: true,
           )
-          .withCustomBarModule(<String, Object?>{
-            'id': 'custom.uptime',
-            'label': 'Uptime',
-            'command': 'uptime -p',
-            'intervalSeconds': 30,
-          })
-          .withQuickActionCustom(<String, Object?>{
-            'id': 'qa_files',
-            'label': 'Files',
-            'iconName': 'folder',
-            'command': 'nautilus',
-          })
           .withWorkspaceName(1, 'Code')
           .withWorkspaceName(2, 'Web')
           .withWidgetOption('weather', 'city', 'Tokyo')
@@ -640,13 +586,7 @@ Future<void> main() async {
       'bar behavior settings persist',
     );
     _expect(
-      again.ccCustomTiles.length == 1 &&
-          again.ccCustomTiles.single['command'] == 'foot' &&
-          again.customBarModules.length == 1 &&
-          again.customBarModule('custom.uptime')?['command'] == 'uptime -p' &&
-          again.quickActionsCustom.length == 1 &&
-          again.quickActionsCustom.single['command'] == 'nautilus' &&
-          !again.barTooltipEnabled &&
+      !again.barTooltipEnabled &&
           !again.tooltips &&
           again.barTooltipDelayMs == 950 &&
           again.barShowAppIcon &&
@@ -676,45 +616,26 @@ Future<void> main() async {
     );
 
     // Full portable bundle export / import round-trip.
-    final customWidgetDefs = <Map<String, Object?>>[
-      <String, Object?>{
-        'id': 'custom.disk_io',
-        'title': 'Disk IO',
-        'kind': 'command',
-        'command': 'iostat',
-      },
-    ];
-    final bundle = jsonDecode(
-      jsonEncode(again.exportBundle(customWidgets: customWidgetDefs)),
-    ) as Map<String, dynamic>;
+    final bundle =
+        jsonDecode(jsonEncode(again.exportBundle())) as Map<String, dynamic>;
     for (final requiredKey in const <String>[
       'controls',
       'widgets',
       'tileSizes',
-      'customWidgets',
-      'ccCustomTiles',
-      'customBarModules',
       'partOptions',
       'widgetOptions',
       'workspaceNames',
-      'quickActionsCustom',
     ]) {
       _expect(bundle.containsKey(requiredKey), 'bundle carries $requiredKey');
     }
     final imported = BarSettings.fromBundle(bundle);
-    final importedCustomWidgets = BarSettings.bundleCustomWidgets(bundle);
     _expect(
       imported.controls.join(',') == again.controls.join(',') &&
           imported.widgets.join(',') == again.widgets.join(',') &&
           imported.tileSizes.single == 'cc.wifi:1x1' &&
-          importedCustomWidgets.length == 1 &&
-          importedCustomWidgets.single['id'] == 'custom.disk_io' &&
-          imported.ccCustomTiles.single['id'] == 'custom.term' &&
-          imported.customBarModule('custom.uptime')?['label'] == 'Uptime' &&
           imported.partOptionsFor(BarPart.clock)['showSeconds'] == true &&
           imported.widgetOptionsFor('weather')['city'] == 'Tokyo' &&
           imported.workspaceName(1) == 'Code' &&
-          imported.quickActionsCustom.single['id'] == 'qa_files' &&
           !imported.barTooltipEnabled &&
           imported.barTooltipDelayMs == 950 &&
           imported.barShowAppIcon &&

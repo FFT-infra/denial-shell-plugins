@@ -17,7 +17,6 @@ class _ArchUserWidgetsSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ensureCustomWidgetsLoaded();
     final settings =
         ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
     final order = settings.widgets;

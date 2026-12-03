@@ -62,12 +62,12 @@ void main() {
     multi.rootFor(KitModHost.bar).id == 'bar_root' &&
         multi.rootFor(KitModHost.widget).kind == KitModNodeKind.atom &&
         multi.rootFor(KitModHost.widget).atomId == 'media.player' &&
-        multi.rootFor(KitModHost.bar).onScrollUp?.target == 'mediaPrevious',
+        multi.rootFor(KitModHost.bar).onScrollUp?.target == 'media.prev',
     'rootFor resolves host variant and scroll actions',
   );
   final restoredMulti = KitModSpec.fromJson(multi.toJson())!;
   _expect(
-    restoredMulti.rootFor(KitModHost.bar).onScrollDown?.target == 'mediaNext' &&
+    restoredMulti.rootFor(KitModHost.bar).onScrollDown?.target == 'media.next' &&
         restoredMulti.withVariant(KitModHost.bar, null).variants.isEmpty,
     'variants & withVariant work cleanly',
   );
@@ -188,4 +188,34 @@ void main() {
   kitModules.remove('mod.bar_gpu_temp');
   kitModules.remove('mod.tile_vpn_quick');
   kitModules.remove('mod.widget_disk_ring');
+
+  // 7. Pure-Dart shell output parser & legacy quick action migration.
+  final waybarParsed = parseKitShellOutput(
+    '{"text":"55C","tooltip":"GPU temp","class":["warm"],"percentage":72}',
+    'waybarJson',
+  );
+  _expect(
+    waybarParsed.text == '55C' &&
+        waybarParsed.tooltip == 'GPU temp' &&
+        waybarParsed.cssClass == 'warm' &&
+        waybarParsed.percentage == 72,
+    'parseKitShellOutput parses Waybar JSON',
+  );
+  final plainParsed = parseKitShellOutput('Line 1\nLine 2\nLine 3', 'plain');
+  _expect(
+    plainParsed.text == 'Line 1' && plainParsed.tooltip == 'Line 2\nLine 3',
+    'parseKitShellOutput parses plain multi-line output',
+  );
+  final qaSpec = KitModLegacyMigrator.fromQuickActionJson(<String, Object?>{
+    'id': 'qa_term',
+    'label': 'Terminal',
+    'iconName': 'terminal',
+    'command': 'foot',
+  });
+  _expect(
+    qaSpec != null &&
+        qaSpec.id == 'mod.action_qa_term' &&
+        qaSpec.root.onTap?.target == 'foot',
+    'fromQuickActionJson migrates legacy quick action',
+  );
 }

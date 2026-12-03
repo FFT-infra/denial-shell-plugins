@@ -1092,9 +1092,6 @@ class ShellPresetException implements Exception {
 /// Known top-level keys for portable shell extension payloads bundled with a
 /// preset export. Arbitrary additional keys are also preserved cleanly.
 const List<String> kitPresetExtensionKeys = <String>[
-  'customBarModules',
-  'ccCustomTiles',
-  'customWidgets',
   'declarativeModules',
   'declarativeModuleState',
   'partOptions',
@@ -1134,9 +1131,10 @@ class ShellPresetFile {
   /// The preset's look in full, when it does not ship with the shell.
   final Map<String, Object?>? look;
 
-  /// Optional portable extension payloads (`customBarModules`, `ccCustomTiles`,
-  /// `customWidgets`, `partOptions`, `widgetOptions`, `workspaceNames`,
-  /// `controls`, `widgets`, `tileSizes`, `dockCustomShortcuts`, etc.).
+  /// Optional portable extension payloads (`declarativeModules`,
+  /// `declarativeModuleState`, `partOptions`, `widgetOptions`,
+  /// `workspaceNames`, `controls`, `widgets`, `tileSizes`,
+  /// `dockCustomShortcuts`, etc.).
   final Map<String, Object?> extras;
 
   static Map<String, Object?> sanitizeExtras(Object? raw) {

@@ -55,146 +55,6 @@ enum KitTileCategory {
   final String label;
 }
 
-/// Kind of user-defined custom Control Center tile.
-enum KitCustomTileKind {
-  /// Executes a shell command (optionally polling/toggling state).
-  command,
-
-  /// Launches an application or desktop shortcut on tap.
-  shortcut;
-
-  static KitCustomTileKind parse(Object? value) => switch (value) {
-    'shortcut' => KitCustomTileKind.shortcut,
-    _ => KitCustomTileKind.command,
-  };
-}
-
-/// User-defined custom command or shortcut tile persisted in config JSON.
-class KitCustomTileDef {
-  const KitCustomTileDef({
-    required this.id,
-    required this.title,
-    this.kind = KitCustomTileKind.command,
-    this.subtitle = '',
-    this.iconName,
-    this.command = '',
-    this.offCommand = '',
-    this.statusCommand = '',
-    this.isToggle = false,
-    this.accentRgb,
-    this.supportedSizes = const <KitTileSize>[
-      KitTileSize.s1x1,
-      KitTileSize.s2x1,
-    ],
-    this.defaultSize = KitTileSize.s2x1,
-  });
-
-  final String id;
-  final String title;
-  final KitCustomTileKind kind;
-  final String subtitle;
-  final String? iconName;
-  final String command;
-  final String offCommand;
-  final String statusCommand;
-  final bool isToggle;
-  final int? accentRgb;
-  final List<KitTileSize> supportedSizes;
-  final KitTileSize defaultSize;
-
-  KitCustomTileDef copyWith({
-    String? title,
-    KitCustomTileKind? kind,
-    String? subtitle,
-    String? iconName,
-    bool clearIconName = false,
-    String? command,
-    String? offCommand,
-    String? statusCommand,
-    bool? isToggle,
-    int? accentRgb,
-    bool clearAccentRgb = false,
-    List<KitTileSize>? supportedSizes,
-    KitTileSize? defaultSize,
-  }) => KitCustomTileDef(
-    id: id,
-    title: title ?? this.title,
-    kind: kind ?? this.kind,
-    subtitle: subtitle ?? this.subtitle,
-    iconName: clearIconName ? null : (iconName ?? this.iconName),
-    command: command ?? this.command,
-    offCommand: offCommand ?? this.offCommand,
-    statusCommand: statusCommand ?? this.statusCommand,
-    isToggle: isToggle ?? this.isToggle,
-    accentRgb: clearAccentRgb ? null : (accentRgb ?? this.accentRgb),
-    supportedSizes: supportedSizes ?? this.supportedSizes,
-    defaultSize: defaultSize ?? this.defaultSize,
-  );
-
-  Map<String, Object?> toJson() => <String, Object?>{
-    'id': id,
-    'title': title,
-    'kind': kind.name,
-    if (subtitle.isNotEmpty) 'subtitle': subtitle,
-    if (iconName != null && iconName!.isNotEmpty) 'iconName': iconName,
-    if (command.isNotEmpty) 'command': command,
-    if (offCommand.isNotEmpty) 'offCommand': offCommand,
-    if (statusCommand.isNotEmpty) 'statusCommand': statusCommand,
-    'isToggle': isToggle,
-    if (accentRgb != null) 'accentRgb': accentRgb,
-    'supportedSizes': <String>[for (final s in supportedSizes) s.code],
-    'defaultSize': defaultSize.code,
-  };
-
-  static KitCustomTileDef? fromJson(Object? raw) {
-    if (raw is! Map) return null;
-    final id = raw['id'];
-    final title = raw['title'];
-    if (id is! String || id.isEmpty || title is! String || title.isEmpty) {
-      return null;
-    }
-    final iconName = raw['iconName'];
-    final rgb = raw['accentRgb'];
-    final rawSizes = raw['supportedSizes'];
-    final parsedSizes = <KitTileSize>[];
-    if (rawSizes is List) {
-      for (final item in rawSizes) {
-        final size = KitTileSize.tryParse(item);
-        if (size != null && !parsedSizes.contains(size)) {
-          parsedSizes.add(size);
-        }
-      }
-    }
-    final supportedSizes = parsedSizes.isNotEmpty
-        ? List<KitTileSize>.unmodifiable(parsedSizes)
-        : const <KitTileSize>[KitTileSize.s1x1, KitTileSize.s2x1];
-    final parsedDefault = KitTileSize.tryParse(raw['defaultSize']);
-    final defaultSize =
-        parsedDefault != null && supportedSizes.contains(parsedDefault)
-        ? parsedDefault
-        : supportedSizes.first;
-
-    return KitCustomTileDef(
-      id: id.startsWith('custom.') ? id : 'custom.$id',
-      title: title,
-      kind: KitCustomTileKind.parse(raw['kind']),
-      subtitle: raw['subtitle'] is String ? raw['subtitle'] as String : '',
-      iconName: iconName is String && iconName.isNotEmpty ? iconName : null,
-      command: raw['command'] is String ? raw['command'] as String : '',
-      offCommand: raw['offCommand'] is String
-          ? raw['offCommand'] as String
-          : '',
-      statusCommand: raw['statusCommand'] is String
-          ? raw['statusCommand'] as String
-          : '',
-      isToggle: raw['isToggle'] is bool ? raw['isToggle'] as bool : false,
-      accentRgb: rgb is int ? rgb : null,
-      supportedSizes: supportedSizes,
-      defaultSize: defaultSize,
-    );
-  }
-}
-
 /// Metadata for a registered Control Center / Quick Settings tile.
 class KitTileSpec {
   const KitTileSpec({
@@ -208,7 +68,6 @@ class KitTileSpec {
     this.hasDetailPage = false,
     this.defaultOptions = const <String, Object?>{},
     this.optionsSchema = const <KitPartOption>[],
-    this.custom,
   });
 
   final String id;
@@ -221,9 +80,8 @@ class KitTileSpec {
   final bool hasDetailPage;
   final Map<String, Object?> defaultOptions;
   final List<KitPartOption> optionsSchema;
-  final KitCustomTileDef? custom;
 
-  bool get isCustom => custom != null;
+  bool get isCustom => category == KitTileCategory.custom;
   bool get resizable => supportedSizes.length > 1;
   bool get hasOptions => optionsSchema.isNotEmpty;
 
@@ -519,11 +377,6 @@ class KitTileRegistry {
 
   List<KitTileSpec> get all => List<KitTileSpec>.unmodifiable(_specs.values);
 
-  List<KitCustomTileDef> get customDefs => <KitCustomTileDef>[
-    for (final spec in _specs.values)
-      if (spec.custom != null) spec.custom!,
-  ];
-
   KitTileSpec? byId(String id) => _specs[id];
 
   List<KitTileSpec> byCategory(KitTileCategory category) => <KitTileSpec>[
@@ -531,7 +384,7 @@ class KitTileRegistry {
       if (spec.category == category) spec,
   ];
 
-  /// Registers or replaces a plugin/third-party tile spec.
+  /// Registers or replaces a plugin/declarative tile spec.
   void register(KitTileSpec spec) {
     _specs[spec.id] = spec;
     _notify();
@@ -542,65 +395,6 @@ class KitTileRegistry {
     if (_specs.remove(id) != null) {
       _notify();
     }
-  }
-
-  /// Registers or updates a user custom command/shortcut tile.
-  void registerCustom(KitCustomTileDef def, {bool notify = true}) {
-    _specs[def.id] = KitTileSpec(
-      id: def.id,
-      title: def.title,
-      description: def.subtitle.isNotEmpty
-          ? def.subtitle
-          : switch (def.kind) {
-              KitCustomTileKind.command => 'Custom command tile',
-              KitCustomTileKind.shortcut => 'Quick launch shortcut tile',
-            },
-      iconName: def.iconName,
-      category: KitTileCategory.custom,
-      supportedSizes: def.supportedSizes,
-      defaultSize: def.defaultSize,
-      custom: def,
-    );
-    if (notify) _notify();
-  }
-
-  void removeCustom(String id) {
-    final existing = _specs[id];
-    if (existing == null || !existing.isCustom) return;
-    _specs.remove(id);
-    _notify();
-  }
-
-  /// Loads persisted custom tile definitions from a JSON list.
-  void loadCustomJson(Object? raw, {bool notify = true}) {
-    _specs.removeWhere((_, spec) => spec.isCustom);
-    if (raw is List) {
-      for (final item in raw) {
-        final def = KitCustomTileDef.fromJson(item);
-        if (def != null) registerCustom(def, notify: false);
-      }
-    }
-    if (notify) _notify();
-  }
-
-  List<Map<String, Object?>> exportCustomJson() => <Map<String, Object?>>[
-    for (final def in customDefs) def.toJson(),
-  ];
-
-  /// Generates a unique `custom.<slug>` id.
-  String freshCustomId(String title) {
-    final slug = title
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
-        .replaceAll(RegExp(r'^_+|_+$'), '');
-    final base = slug.isEmpty ? 'tile' : slug;
-    var candidate = 'custom.$base';
-    var n = 2;
-    while (_specs.containsKey(candidate)) {
-      candidate = 'custom.${base}_$n';
-      n++;
-    }
-    return candidate;
   }
 }
 
