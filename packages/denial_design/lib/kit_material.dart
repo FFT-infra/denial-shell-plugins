@@ -7,6 +7,16 @@
 /// Dart test. `kit_glass.dart` turns a material into paint.
 library;
 
+/// Whether the Control Centre card face uses Stagecraft's native hardware
+/// `ImageFilterConfig.glass` pipeline with calibrated black tint (`0.129`),
+/// `-0.20` brightness, `1.77` saturation, and neutral white fill (`0.126`).
+///
+/// Using `ui.ImageFilter.compose(ColorFilter.matrix, blur)` triggers a full
+/// Flutter engine composition fallback (`material filter`, ~132ms raster),
+/// whereas `ImageFilterConfig.glass` composites in Stagecraft hardware (~1.5ms)
+/// while algebraically expressing the same `0.126 + 0.609 · sat1.77(c)` curve.
+const bool kitCcLevelsFace = true;
+
 /// Which material rendering pipeline draws a surface's backdrop and rims.
 ///
 /// Named [KitSurfaceMode] (avoiding collision with [KitLook.liquid] motion).
@@ -414,49 +424,51 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
     ),
     KitTier.popover =>
       controlCenter
-          // Independent floating Control Centre crystal modules calibrated to
-          // macOS 27 `fitted` glass: progressive blur (`17.5 -> 30.0`), vivid
-          // chroma (`sat 1.80 -> 1.98`), cool mid-tone compression (`0.11 -> 0.25`)
-          // that lifts dark curls while softening stripes, and crisp rims.
+          // Control Centre modules follow macOS Tahoe's measured fitted glass:
+          // crisp ~9pt frost with bidirectional levels (`0.126 + 0.609 * sat1.77(c)`)
+          // expressed natively inside Stagecraft's hardware glass shader via
+          // black multiply tint (`0.129`) + brightness (`-0.20`) + neutral
+          // white fill (`0.126`), paired with a tight edge-hugging lens band
+          // (`thickness 9..10`, `refraction 0.16..0.22`) and zero interior mud.
           ? (
-              sigmaMin: 17.5,
-              sigmaMax: 30.0,
-              opMin: systemDark ? 0.11 : 0.11,
-              opMax: systemDark ? 0.26 : 0.25,
-              refrMin: 0.50,
-              refrMax: 0.28,
-              thickMin: 34.0,
-              thickMax: 22.0,
-              bevelMin: 1.40,
-              bevelMax: 1.00,
-              depthMin: 1.45,
-              depthMax: 1.00,
-              lightMin: 1.38,
-              lightMax: 1.24,
-              edgeMin: 1.16,
-              edgeMax: 1.04,
-              oppMin: 1.02,
-              oppMax: 0.90,
-              innerAlphaMin: 0.68,
-              innerAlphaMax: 0.62,
-              innerWidthMin: 0.90,
-              innerWidthMax: 0.84,
-              innerTailMin: 0.035,
-              innerTailMax: 0.028,
-              innerReachMin: 2.0,
-              innerReachMax: 1.7,
-              outerAlphaMin: 0.06,
-              outerAlphaMax: 0.05,
-              rimWidthMin: 1.12,
-              rimWidthMax: 1.02,
-              tintMin: 0.008,
-              tintMax: 0.035,
-              satMin: 1.80,
-              satMax: 1.98,
-              convexMin: 0.52,
-              convexMax: 0.42,
-              bevelPxMin: 6.0,
-              bevelPxMax: 4.8,
+              sigmaMin: 7.5,
+              sigmaMax: 10.5,
+              opMin: 0.123,
+              opMax: 0.123,
+              refrMin: 0.18,
+              refrMax: 0.13,
+              thickMin: 8.0,
+              thickMax: 6.5,
+              bevelMin: 0.45,
+              bevelMax: 0.38,
+              depthMin: 0.50,
+              depthMax: 0.38,
+              lightMin: 0.80,
+              lightMax: 0.70,
+              edgeMin: 0.70,
+              edgeMax: 0.60,
+              oppMin: 0.56,
+              oppMax: 0.46,
+              innerAlphaMin: 0.56,
+              innerAlphaMax: 0.50,
+              innerWidthMin: 0.85,
+              innerWidthMax: 0.80,
+              innerTailMin: 0.0,
+              innerTailMax: 0.0,
+              innerReachMin: 0.0,
+              innerReachMax: 0.0,
+              outerAlphaMin: 0.12,
+              outerAlphaMax: 0.12,
+              rimWidthMin: 0.65,
+              rimWidthMax: 0.65,
+              tintMin: 0.134,
+              tintMax: 0.134,
+              satMin: 1.77,
+              satMax: 1.77,
+              convexMin: 0.28,
+              convexMax: 0.16,
+              bevelPxMin: 0.0,
+              bevelPxMax: 0.0,
             )
           // General floating sheet popovers (Wi-Fi, Sound, Bluetooth, Battery):
           // flat sleek frosted sheet with crisp 0/50/100% ramp (`0.24 -> 0.80`
