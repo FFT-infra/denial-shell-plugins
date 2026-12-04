@@ -432,15 +432,16 @@ class _BluetoothPopoverState extends ConsumerState<BluetoothPopover> {
   /// BlueZ keeps the radio advertising for its full window otherwise, and a
   /// scan left running is how a battery dies.
   ///
-  /// The controller is kept from initState because a ref may not be read
-  /// while the widget is being disposed.
-  late final _bluetooth = ref.read(bluetoothProvider.notifier);
+  /// The controller is captured eagerly in `initState` so `dispose()` never
+  /// evaluates `ref.read(...)` lazily during unmount (even when closed < 260 ms).
+  late final BluetoothController _bluetooth;
   bool _startedScan = false;
   Timer? _scanDelay;
 
   @override
   void initState() {
     super.initState();
+    _bluetooth = ref.read(bluetoothProvider.notifier);
     if (!widget.showDevices) return;
     final state = ref.read(bluetoothProvider);
     if (state.available && state.powered) {
