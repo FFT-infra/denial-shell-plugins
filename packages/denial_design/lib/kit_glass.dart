@@ -190,6 +190,7 @@ class KitGlass extends StatelessWidget {
     double press = 0.0,
     double fadeProgress = 1.0,
     bool focusExpand = false,
+    bool neutralColor = false,
   }) {
     final g = theme.glass;
     final s = strength.clamp(0.0, 1.0).toDouble();
@@ -270,11 +271,15 @@ class KitGlass extends StatelessWidget {
       controlCenter: controlCenter,
       systemDark: systemDark,
     );
-    // Control Centre forces a dark ink theme even in light mode; its glass
-    // tint must still follow the real system appearance.
+    // Control Centre uses a pure black multiply tint (`0xff000000`) in
+    // `applyGlassTint` alongside `-0.20` brightness and `1.77` saturation so
+    // Stagecraft's native glass shader achieves the exact `0.608` levels slope
+    // while keeping hardware composition active.
     final tintDark = controlCenter ? systemDark : dark;
     final tintColor = accentTint
         ? theme.kitAccent
+        : controlCenter
+        ? const Color(0xff000000)
         : (tintDark ? const Color(0xff1c1c1e) : const Color(0xffffffff));
     return ImageFilterConfig.glass(
       sigmaX: sigma,
@@ -296,27 +301,35 @@ class KitGlass extends StatelessWidget {
         ShellGlassConfiguration.minimumDispersion,
         ShellGlassConfiguration.maximumDispersion,
       ),
-      saturation: kitSaturate.value
+      saturation: neutralColor
+          ? 1.0
+          : kitSaturate.value
           ? (1 + (tuning.saturation - 1) * cs).clamp(
               ShellGlassConfiguration.minimumSaturation,
               ShellGlassConfiguration.maximumSaturation,
             )
           : 1,
-      tint: tintColor,
-      tintStrength: (tuning.tintStrength * cs * (accentTint ? 1.45 : 1.0)).clamp(
-        ShellGlassConfiguration.minimumTintStrength,
-        ShellGlassConfiguration.maximumTintStrength,
-      ),
-      brightness: ((controlCenter
-                  ? (dark
-                        ? -0.02 - 0.04 * frost
-                        : -0.035 - 0.07 * frost)
-                  : 0.032 * (1.0 - frost)) *
-              cs +
-          0.032 * p).clamp(
-        ShellGlassConfiguration.minimumBrightness,
-        ShellGlassConfiguration.maximumBrightness,
-      ),
+      tint: neutralColor ? const Color(0x00000000) : tintColor,
+      tintStrength: neutralColor
+          ? 0.0
+          : (tuning.tintStrength * cs * (accentTint ? 1.45 : 1.0)).clamp(
+              ShellGlassConfiguration.minimumTintStrength,
+              ShellGlassConfiguration.maximumTintStrength,
+            ),
+      // Control Centre uses `-0.20` brightness paired with `0.129` black tint
+      // (`0.871 * 0.80 = 0.697`) and `0.126` white fill (`0.874 * 0.697 = 0.609`)
+      // to express the measured macOS levels curve inside Stagecraft glass.
+      brightness: neutralColor
+          ? 0.0
+          : ((controlCenter
+                        ? -0.20
+                        : 0.032 * (1.0 - frost)) *
+                    cs +
+                (controlCenter ? 0.0 : 0.032 * p))
+                .clamp(
+                  ShellGlassConfiguration.minimumBrightness,
+                  ShellGlassConfiguration.maximumBrightness,
+                ),
       lightAngle: g.lightAngle * math.pi / 180,
       lightIntensity: (tuning.lightIntensity * s + 0.34 * p).clamp(
         ShellGlassConfiguration.minimumLightIntensity,
@@ -488,7 +501,7 @@ class KitGlass extends StatelessWidget {
     final resolvedColorStrength = colorScale != null && blurScale > 1e-4
         ? (plan.strength * (colorScale / blurScale)).clamp(0.0, 1.0).toDouble()
         : resolvedStrength;
-    final ImageFilterConfig config = switch (plan.mode) {
+    final ImageFilterConfig glassConfig = switch (plan.mode) {
       KitSurfaceMode.liquidGlass => liquidGlassFilterFor(
         theme,
         sigma: sigma,
@@ -516,7 +529,7 @@ class KitGlass extends StatelessWidget {
         cornerRadius: radius,
       ),
     };
-    return (plan: plan, directConfig: config);
+    return (plan: plan, directConfig: glassConfig);
   }
 
   /// The filter for a blur or measured glass the kit carries out itself.
@@ -567,16 +580,22 @@ class KitGlass extends StatelessWidget {
   Widget build(BuildContext context) {
     final fade = this.fade;
     if (fade == null) {
-      return _buildGlass(context, 1.0);
+      return _buildGlass(context, 1.0, child);
     }
+    final cachedChild =
+        child == null ? null : RepaintBoundary(child: child);
     return AnimatedBuilder(
       animation: fade,
-      builder: (context, _) => _buildGlass(context, fade.value.clamp(0.0, 1.0)),
+      child: cachedChild,
+      builder: (context, builtChild) =>
+          _buildGlass(context, fade.value.clamp(0.0, 1.0), builtChild),
     );
   }
 
-  Widget _buildGlass(BuildContext context, double alpha) {
-    if (alpha <= 0.002) {
+  Widget _buildGlass(BuildContext context, double alpha, Widget? passedChild) {
+    final status = fade?.status;
+    final bool closing = status == AnimationStatus.reverse;
+    if (alpha <= 0.002 && !closing) {
       // Keep the subtree mounted and laid out at zero paint/raster cost so
       // cross-fading faces and initial frames never re-inflate on transition.
       return Visibility(
@@ -584,7 +603,7 @@ class KitGlass extends StatelessWidget {
         maintainState: true,
         maintainAnimation: true,
         maintainSize: true,
-        child: child ?? const SizedBox.expand(),
+        child: passedChild ?? const SizedBox.expand(),
       );
     }
     final theme = context.shellTheme;
@@ -598,12 +617,10 @@ class KitGlass extends StatelessWidget {
     final fading = alpha < 0.999;
     final bool opticalWave =
         fadeFocusBlur > 0 && focusBlurEnabled && !KitMotion.reduced(context);
-    final status = fade?.status;
     final bool condensing =
         condenseOpen &&
         status == AnimationStatus.forward &&
         !KitMotion.reduced(context);
-    final bool closing = status == AnimationStatus.reverse;
     double phase(double v, double a, double b) =>
         b <= a ? (v >= b ? 1.0 : 0.0) : ((v - a) / (b - a)).clamp(0.0, 1.0);
 
@@ -625,24 +642,23 @@ class KitGlass extends StatelessWidget {
       contentAlpha = 1.0;
       focusSigma = 0.0;
     } else if (alpha <= 0.008) {
-      // Pre-warm floor (alpha = 0.004): mounts ClipRRect + BackdropFilter +
-      // KitSdfSurface upfront with zero visible pixels so mid-transition frames
-      // never stall inflating BackdropFilter subtrees.
-      blurAlpha = 0.004;
-      effectAlpha = 0.0;
-      colorAlpha = 0.0;
+      // Pre-warm floor (alpha = 0.004): mounts and actually submits the target
+      // blur kernel, glass shader, and foreground glyph atlas at imperceptible
+      // 0.004 opacity on Frame 0 so Frame 1..N never stall mid-animation.
+      blurAlpha = condenseOpen ? 1.0 : 0.004;
+      effectAlpha = condenseOpen ? 0.004 : 0.0;
+      colorAlpha = condenseOpen ? 0.004 : 0.0;
       rimAlpha = 0.0;
       fillAlpha = 0.0;
       outerShadowAlpha = 0.0;
-      contentAlpha = 0.0;
+      contentAlpha = (!closing && condenseOpen) ? 0.004 : 0.0;
       focusSigma = 0.0;
     } else if (condensing) {
-      // Matched to 120fps macOS Control Centre open telemetry:
-      // optical blur leads smoothly while fill & icons bloom together so
-      // early frames never flash empty wireframe outlines.
+      // Optical blur settles immediately to full kernel radius so Stagecraft
+      // avoids reallocating 12 blur pyramids per frame while body, lens, fill,
+      // rim and content bloom smoothly together.
       final t = ((alpha - 0.008) / 0.991).clamp(0.0, 1.0);
-      final blurLead = Curves.easeOutCubic.transform(phase(t, 0.0, 0.18));
-      blurAlpha = 0.86 * blurLead + 0.14 * phase(t, 0.18, 1.0);
+      blurAlpha = 1.0;
       final body = Curves.easeOutCubic.transform(phase(t, 0.08, 0.84));
       final lensLead = Curves.easeOutCubic.transform(phase(t, 0.0, 0.18));
       effectAlpha = 0.46 * lensLead + 0.54 * body;
@@ -655,12 +671,11 @@ class KitGlass extends StatelessWidget {
           ? fadeFocusBlur * math.pow(1.0 - t, 1.15).toDouble()
           : 0.0;
     } else if (closing) {
-      // macOS close: fast ease-out (most of the shell clears in the first
-      // ~30ms) with a short soft tail; glass, rim and ink dissolve together so
-      // no empty frame or grey shell lingers after the icons.
+      // macOS close: keep blur kernel radius fixed across the brief 120ms exit
+      // while lens, color, fill, rim and ink dissolve together smoothly.
       final t = ((alpha - 0.008) / 0.991).clamp(0.0, 1.0);
       final drop = Curves.easeInOutCubic.transform(t);
-      blurAlpha = drop;
+      blurAlpha = 1.0;
       effectAlpha = drop;
       colorAlpha = drop;
       rimAlpha = drop;
@@ -782,11 +797,8 @@ class KitGlass extends StatelessWidget {
         reach: l.reach,
       );
     }
-    // Control Centre floats on Denial's native Stagecraft glass, whose shader
-    // already paints the refractive rim. Drawing KitGlass' own outer/inner
-    // strokes on top produces the visible double wireframe macOS never shows,
-    // so CC keeps only the native rim plus the convex bevel layer.
-    final nativeRimOnly = suppressRims && convexityOverride != null;
+    // Keep the delicate outer dark hairline enabled on Control Centre cards
+    // so they separate cleanly over white and bright backgrounds.
     final macRim = suppressRims && !style.usesSystemGlass
         ? kitResolveEffectiveMacLiquidGlass(
             tier,
@@ -795,7 +807,7 @@ class KitGlass extends StatelessWidget {
             systemDark: systemDark,
           )
         : null;
-    final outer = nativeRimOnly ? null : scaleLine(
+    final outer = scaleLine(
       highContrast
           ? _lineOf(
               KitLine(
@@ -874,38 +886,50 @@ class KitGlass extends StatelessWidget {
       filtered: filtered,
       mode: plan.mode,
     );
-    final Widget under = DecoratedBox(
-      decoration: ShapeDecoration(
-        // Always use a hardware RRect shape for soft blurred drop shadows so
-        // Impeller uses its analytical RRect shadow fast path.
-        shape: RoundedRectangleBorder(borderRadius: corners),
-        shadows: shadows,
-      ),
-      child: outer == null
-          ? null
-          : KitSdfSurface(
-              radius: radius,
-              continuous: useContinuous,
-              fill: const Color(0x00000000),
-              strokeColor: outer.color,
-              strokeWidth: outer.width,
+    final bool outerOnlyShadow =
+        kitCcLevelsFace && convexityOverride != null && shadows.isNotEmpty;
+    final Widget? outerRim = outer == null || outerOnlyShadow
+        ? null
+        : KitSdfSurface(
+            radius: radius,
+            continuous: useContinuous,
+            fill: const Color(0x00000000),
+            strokeColor: outer.color,
+            strokeWidth: outer.width,
+            outside: true,
+            edges: outer.edges,
+            tail: 0,
+            reach: 0,
+            fallback: (canvas, size) => _strokeLine(
+              canvas,
+              Offset.zero & size,
+              radius,
+              useContinuous,
+              outer,
               outside: true,
-              edges: outer.edges,
-              tail: 0,
-              reach: 0,
-              fallback: (canvas, size) => _strokeLine(
-                canvas,
-                Offset.zero & size,
-                radius,
-                useContinuous,
-                outer,
-                outside: true,
-              ),
             ),
-    );
+          );
+    final Widget under = outerOnlyShadow
+        ? CustomPaint(
+            painter: _OuterShadowPainter(
+              radius: radius,
+              shadows: shadows,
+              hairlineColor: outer?.color,
+              hairlineWidth: outer?.width ?? 0.0,
+            ),
+          )
+        : DecoratedBox(
+            decoration: ShapeDecoration(
+              // Always use a hardware RRect shape for soft blurred drop shadows so
+              // Impeller uses its analytical RRect shadow fast path.
+              shape: RoundedRectangleBorder(borderRadius: corners),
+              shadows: shadows,
+            ),
+            child: outerRim,
+          );
 
     final Color resolvedTone = tone;
-    final Widget? content = child;
+    final Widget? content = passedChild;
     Widget? fadedChild = content;
     if (content != null && fade != null) {
       final bool filterActive = opticalWave && focusSigma > 0.22;
@@ -921,22 +945,20 @@ class KitGlass extends StatelessWidget {
           : content;
       fadedChild = Opacity(opacity: contentAlpha, child: innerChild);
     }
-    if (fadedChild != null) {
+    if (fadedChild != null && p > 0.001) {
       fadedChild = DecoratedBox(
-        decoration: p > 0.001
-            ? BoxDecoration(
-                gradient: RadialGradient(
-                  center: pressOrigin ?? Alignment.center,
-                  radius: 0.95 + 0.35 * p,
-                  colors: <Color>[
-                    const Color(0xffffffff).withValues(alpha: 0.055 * p),
-                    const Color(0xffffffff).withValues(alpha: 0.018 * p),
-                    const Color(0x00ffffff),
-                  ],
-                  stops: const <double>[0.0, 0.55, 1.0],
-                ),
-              )
-            : const BoxDecoration(),
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: pressOrigin ?? Alignment.center,
+            radius: 0.95 + 0.35 * p,
+            colors: <Color>[
+              const Color(0xffffffff).withValues(alpha: 0.055 * p),
+              const Color(0xffffffff).withValues(alpha: 0.018 * p),
+              const Color(0x00ffffff),
+            ],
+            stops: const <double>[0.0, 0.55, 1.0],
+          ),
+        ),
         child: fadedChild,
       );
     }
@@ -951,7 +973,7 @@ class KitGlass extends StatelessWidget {
             .toDouble()
         : 0.0;
     final double effectiveBevelWidth = effectiveConvexity > 0.001
-        ? ((macRim?.bevelDepthPx ?? 0.0) > 0.1 ? macRim!.bevelDepthPx : 10.0)
+        ? (macRim?.bevelDepthPx ?? 0.0)
         : 0.0;
     final customClip = clipPath;
     final Widget surface = customClip != null
@@ -1190,4 +1212,74 @@ void _paintSurfaceFallback(
     canvas.restore();
   }
   _strokeLine(canvas, rect, radius, continuous, line, outside: false);
+}
+
+/// Paints soft drop shadows and the outer hairline strictly *outside* the
+/// card silhouette using analytical concentric RRect strokes (zero
+/// `MaskFilter.blur`, zero `clipPath`, and zero extra fragment shader passes),
+/// so an overlying `BackdropFilter` never samples its own card's drop shadow
+/// and Impeller stays on its pure vector fast path.
+class _OuterShadowPainter extends CustomPainter {
+  const _OuterShadowPainter({
+    required this.radius,
+    required this.shadows,
+    this.hairlineColor,
+    this.hairlineWidth = 0.0,
+  });
+
+  final double radius;
+  final List<BoxShadow> shadows;
+  final Color? hairlineColor;
+  final double hairlineWidth;
+
+  static const List<(double widthScale, double alphaScale)> _rings = <(double, double)>[
+    (0.70, 0.08),
+    (0.40, 0.14),
+    (0.20, 0.18),
+    (0.08, 0.22),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final rect = Offset.zero & size;
+    final baseRRect = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    final paint = Paint()..style = PaintingStyle.stroke;
+    for (final s in shadows) {
+      final a = s.color.a;
+      if (a <= 0) continue;
+      final spread = s.spreadRadius;
+      if (s.blurRadius > 0.5) {
+        final maxSpan = s.blurRadius.clamp(2.0, 24.0);
+        for (final (wScale, aScale) in _rings) {
+          final w = (maxSpan * wScale).clamp(1.0, maxSpan);
+          paint
+            ..strokeWidth = w
+            ..color = s.color.withValues(alpha: a * aScale);
+          canvas.drawRRect(baseRRect.inflate(spread + w * 0.5), paint);
+        }
+      }
+    }
+    final hc = hairlineColor;
+    if (hc != null && hc.a > 0 && hairlineWidth > 0) {
+      paint
+        ..strokeWidth = hairlineWidth
+        ..color = hc;
+      canvas.drawRRect(baseRRect.inflate(hairlineWidth * 0.5), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_OuterShadowPainter old) {
+    if (radius != old.radius ||
+        hairlineColor != old.hairlineColor ||
+        hairlineWidth != old.hairlineWidth ||
+        shadows.length != old.shadows.length) {
+      return true;
+    }
+    for (var i = 0; i < shadows.length; i++) {
+      if (shadows[i] != old.shadows[i]) return true;
+    }
+    return false;
+  }
 }

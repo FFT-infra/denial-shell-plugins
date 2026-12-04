@@ -219,20 +219,13 @@ KitMaterial _ccFloatingMaterial(
     controlCenter: true,
     systemDark: systemDark,
   );
-  // Calibrated to macOS 27 Control Center fitted glass (`black=0.107,
-  // white=0.685, fill=0`): deep cool cyan tone compression preserves vivid
-  // wallpaper color (`sat ~ 0.51`) across Clear/Balanced/Tinted while stepping
-  // blur smoothly from frosted Clear to plush Tinted without turning grey.
-  final frost = kitEffectiveGlassFrost(KitTier.popover);
-  final lightRgb =
-      Color.lerp(
-        const Color(0xff2c4254),
-        const Color(0xff647d90),
-        frost,
-      )!.toARGB32() &
-      0xffffff;
+  // macOS Control Centre module face (`out = 0.123 + 0.608 · sat1.77(c)`):
+  // `ImageFilterConfig.glass` applies `0.134` black multiply tint + `-0.20`
+  // brightness + `1.77` saturation (`0.866 * 0.80 = 0.693`), and this neutral
+  // white fill (`alpha = 0.123`) provides the exact `0.123` black-point lift
+  // while keeping Stagecraft's native hardware composition fast path active.
   return KitMaterial(
-    fill: KitTone(systemDark ? 0x22262C : lightRgb, tuning.fillOpacity),
+    fill: KitTone(0xffffff, tuning.fillOpacity),
     saturation: tuning.saturation,
     radius: base.radius,
     continuous: base.continuous,
@@ -249,9 +242,9 @@ KitMaterial _ccFloatingMaterial(
       reach: tuning.innerRimReach,
     ),
     shadow: const KitShadow(
-      KitTone(KitTone.black, 0.16),
-      blur: 26,
-      dy: 8,
+      KitTone(KitTone.black, 0.14),
+      blur: 20,
+      dy: 0,
     ),
   );
 }
