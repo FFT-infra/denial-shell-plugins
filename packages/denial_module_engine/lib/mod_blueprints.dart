@@ -5,8 +5,8 @@ import 'kit_tiles.dart' show KitTileSize;
 import 'kit_widgets.dart' show KitWidgetSize;
 import 'mod_schema.dart';
 
-/// Ten complete, immediately usable & cloneable starter blueprints spanning
-/// every host surface and widget/control family in the shell.
+/// Built-in, cloneable starter blueprints spanning shell host surfaces and
+/// widget/control families.
 abstract final class KitModBlueprints {
   static const KitModSpec batteryRing = KitModSpec(
     id: 'blueprint.battery_ring',
