@@ -185,6 +185,7 @@ class KitGlass extends StatelessWidget {
     bool controlCenter = false,
     bool systemDark = false,
     bool useSystemGlass = false,
+    KitLiquidGlassTuning? macTuning,
     double strength = 1.0,
     double? colorStrength,
     double press = 0.0,
@@ -265,12 +266,14 @@ class KitGlass extends StatelessWidget {
     }
 
     final frost = kitEffectiveGlassFrost(tier);
-    final tuning = kitResolveEffectiveMacLiquidGlass(
-      tier,
-      dark: dark,
-      controlCenter: controlCenter,
-      systemDark: systemDark,
-    );
+    final tuning =
+        macTuning ??
+        kitResolveEffectiveMacLiquidGlass(
+          tier,
+          dark: dark,
+          controlCenter: controlCenter,
+          systemDark: systemDark,
+        );
     // Control Centre uses a pure black multiply tint (`0xff000000`) in
     // `applyGlassTint` alongside `-0.20` brightness and `1.77` saturation so
     // Stagecraft's native glass shader achieves the exact `0.608` levels slope
@@ -373,6 +376,7 @@ class KitGlass extends StatelessWidget {
     bool controlCenter = false,
     bool systemDark = false,
     bool useSystemGlass = false,
+    KitLiquidGlassTuning? macTuning,
     double minOpacity = 0,
   }) {
     final dark = theme.brightness == Brightness.dark;
@@ -385,12 +389,14 @@ class KitGlass extends StatelessWidget {
       };
       return math.max(minOpacity, target);
     }
-    final tuning = kitResolveEffectiveMacLiquidGlass(
-      tier,
-      dark: dark,
-      controlCenter: controlCenter,
-      systemDark: systemDark,
-    );
+    final tuning =
+        macTuning ??
+        kitResolveEffectiveMacLiquidGlass(
+          tier,
+          dark: dark,
+          controlCenter: controlCenter,
+          systemDark: systemDark,
+        );
     return math.max(minOpacity, tuning.fillOpacity);
   }
 
@@ -404,6 +410,7 @@ class KitGlass extends StatelessWidget {
     bool controlCenter = false,
     bool systemDark = false,
     bool useSystemGlass = false,
+    KitLiquidGlassTuning? macTuning,
     double minOpacity = 0,
   }) {
     final target = liquidGlassOpacity(
@@ -412,6 +419,7 @@ class KitGlass extends StatelessWidget {
       controlCenter: controlCenter,
       systemDark: systemDark,
       useSystemGlass: useSystemGlass,
+      macTuning: macTuning,
       minOpacity: minOpacity,
     );
     if (!useSystemGlass) {
@@ -446,6 +454,7 @@ class KitGlass extends StatelessWidget {
     KitSurfaceMode? surfaceMode,
     bool controlCenter = false,
     bool systemDark = false,
+    KitLiquidGlassTuning? macTuning,
     double blurScale = 1,
     double? effectScale,
     double? colorScale,
@@ -463,20 +472,21 @@ class KitGlass extends StatelessWidget {
         theme.backdropBlurEnabled &&
         theme.transparencyMode != ShellTransparencyMode.off;
     final useSystemGlass = style.usesSystemGlass;
-    final macTuning = useSystemGlass
+    final resolvedMacTuning = useSystemGlass
         ? null
-        : kitResolveEffectiveMacLiquidGlass(
-            tier,
-            dark: theme.brightness == Brightness.dark,
-            controlCenter: controlCenter,
-            systemDark: systemDark,
-          );
+        : (macTuning ??
+              kitResolveEffectiveMacLiquidGlass(
+                tier,
+                dark: theme.brightness == Brightness.dark,
+                controlCenter: controlCenter,
+                systemDark: systemDark,
+              ));
     final plan = KitBlurMath.plan(
       material,
       enabled: systemEnabled,
       glass: glassMode,
       base: requestedMode == KitSurfaceMode.liquidGlass || glassMode
-          ? (macTuning?.blurSigma ?? theme.glass.blurSigma)
+          ? (resolvedMacTuning?.blurSigma ?? theme.glass.blurSigma)
           : theme.backdropBlurSigma,
       scale: blurScale,
       mode: requestedMode,
@@ -492,8 +502,8 @@ class KitGlass extends StatelessWidget {
             material.sigma != null &&
             effectiveScale > 1e-3
         ? plan.sigma / effectiveScale
-        : (plan.mode == KitSurfaceMode.liquidGlass && macTuning != null)
-        ? macTuning.blurSigma * blurScale
+        : (plan.mode == KitSurfaceMode.liquidGlass && resolvedMacTuning != null)
+        ? resolvedMacTuning.blurSigma * blurScale
         : plan.sigma;
     final resolvedStrength = effectScale != null && blurScale > 1e-4
         ? (plan.strength * (effectScale / blurScale)).clamp(0.0, 1.0).toDouble()
@@ -510,6 +520,7 @@ class KitGlass extends StatelessWidget {
         controlCenter: controlCenter,
         systemDark: systemDark,
         useSystemGlass: useSystemGlass,
+        macTuning: resolvedMacTuning,
         strength: resolvedStrength,
         colorStrength: resolvedColorStrength,
         press: press,
@@ -714,6 +725,14 @@ class KitGlass extends StatelessWidget {
         : condensing
         ? colorAlpha
         : ((alpha - 0.008) / 0.991).clamp(0.0, 1.0);
+    final macTuning = style.usesSystemGlass
+        ? null
+        : kitResolveEffectiveMacLiquidGlass(
+            tier,
+            dark: theme.brightness == Brightness.dark,
+            controlCenter: convexityOverride != null,
+            systemDark: systemDark,
+          );
     final resolved = resolveBackdrop(
       context,
       material: material,
@@ -722,6 +741,7 @@ class KitGlass extends StatelessWidget {
       surfaceMode: surfaceMode,
       controlCenter: convexityOverride != null,
       systemDark: systemDark,
+      macTuning: macTuning,
       blurScale: fading ? blurScale * blurAlpha : blurScale,
       effectScale: fading ? blurScale * effectAlpha : null,
       colorScale: fading ? blurScale * colorAlpha : null,
@@ -749,6 +769,7 @@ class KitGlass extends StatelessWidget {
         controlCenter: convexityOverride != null,
         systemDark: systemDark,
         useSystemGlass: style.usesSystemGlass,
+        macTuning: macTuning,
         minOpacity: minOpacity,
       );
     }
@@ -800,12 +821,13 @@ class KitGlass extends StatelessWidget {
     // Keep the delicate outer dark hairline enabled on Control Centre cards
     // so they separate cleanly over white and bright backgrounds.
     final macRim = suppressRims && !style.usesSystemGlass
-        ? kitResolveEffectiveMacLiquidGlass(
-            tier,
-            dark: darkSurface,
-            controlCenter: convexityOverride != null,
-            systemDark: systemDark,
-          )
+        ? (macTuning ??
+              kitResolveEffectiveMacLiquidGlass(
+                tier,
+                dark: darkSurface,
+                controlCenter: convexityOverride != null,
+                systemDark: systemDark,
+              ))
         : null;
     final outer = scaleLine(
       highContrast
@@ -943,7 +965,15 @@ class KitGlass extends StatelessWidget {
               child: content,
             )
           : content;
-      fadedChild = Opacity(opacity: contentAlpha, child: innerChild);
+      // Only foreground content (isolated inside `separate` / `surface`) uses
+      // compositor `FadeTransition` (`OpacityLayer`), keeping `BackdropFilter`
+      // completely outside any `OpacityLayer` so backdrop sampling never cuts.
+      fadedChild = separate
+          ? FadeTransition(
+              opacity: AlwaysStoppedAnimation<double>(contentAlpha),
+              child: innerChild,
+            )
+          : Opacity(opacity: contentAlpha, child: innerChild);
     }
     if (fadedChild != null && p > 0.001) {
       fadedChild = DecoratedBox(

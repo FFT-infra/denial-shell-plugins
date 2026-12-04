@@ -158,15 +158,15 @@ void main() {
 
   // 7. No BackdropFilter inside FadeTransition or Opacity in kit_glass.dart.
   final kitGlass = File('../denial_design/lib/kit_glass.dart').readAsStringSync();
-  _expect(
-    !kitGlass.contains('FadeTransition('),
-    'kit_glass.dart must never wrap BackdropFilter in FadeTransition',
-  );
   final backdropIdx = kitGlass.indexOf('BackdropFilter(');
   _expect(backdropIdx > 0, 'kit_glass.dart must construct BackdropFilter');
   final postBackdropTail = kitGlass.substring(
     backdropIdx,
     kitGlass.indexOf('Path _shape('),
+  );
+  _expect(
+    !postBackdropTail.contains('FadeTransition('),
+    'kit_glass.dart must never wrap BackdropFilter or plate in FadeTransition()',
   );
   _expect(
     !postBackdropTail.contains('Opacity('),

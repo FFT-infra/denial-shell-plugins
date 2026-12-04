@@ -16,12 +16,14 @@ class _FloatingEditPill extends StatelessWidget {
     if (!scope.floating) return child;
     final style = KitStyle.of(context);
     return KitGlass(
-      material: _ccFloatingMaterial(context),
+      material: scope.floatingMaterial ?? _ccFloatingMaterial(context),
       tier: KitTier.popover,
       radius: style.pill(24),
-      convexityOverride: style.archetype == KitShellArchetype.macos
-          ? kitEffectiveControlCenterConvexity()
-          : null,
+      convexityOverride:
+          scope.floatingConvexity ??
+          (style.archetype == KitShellArchetype.macos
+              ? kitEffectiveControlCenterConvexity()
+              : null),
       grouped: false,
       fade: scope.fade,
       condenseOpen: scope.waveOpen && !scope.morphing,
@@ -510,13 +512,16 @@ class _TileState extends State<_Tile> {
                 alignment: Alignment.center,
                 transform: Matrix4.diagonal3Values(sx, sy, 1),
                 child: KitGlass(
-                  material: _ccFloatingMaterial(context),
+                  material:
+                      scope.floatingMaterial ?? _ccFloatingMaterial(context),
                   tier: KitTier.popover,
                   radius: widget.radius,
                   convexityOverride:
-                      KitStyle.of(context).archetype == KitShellArchetype.macos
-                      ? kitEffectiveControlCenterConvexity()
-                      : null,
+                      scope.floatingConvexity ??
+                      (KitStyle.of(context).archetype ==
+                              KitShellArchetype.macos
+                          ? kitEffectiveControlCenterConvexity()
+                          : null),
                   grouped: false,
                   fade: scope.fade,
                   condenseOpen: scope.waveOpen && !scope.morphing,
