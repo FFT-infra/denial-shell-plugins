@@ -6,8 +6,7 @@
 import 'dart:io';
 
 /// Strict package dependency layers (lower number = lower layer).
-/// A package at layer N may only depend on packages at layer < N
-/// (or same-layer peer ONLY when explicitly allowlisted during transition).
+/// A package at layer N may only depend on packages at layer < N.
 const Map<String, int> _layerRank = <String, int>{
   'denial_design': 1,
   'denial_services': 2,
@@ -17,6 +16,9 @@ const Map<String, int> _layerRank = <String, int>{
   'denial_studio_ui': 4,
   'denial_shell': 5,
 };
+
+/// Only `denial_services/lib/detached_run.dart` may call `Process.*` directly.
+const String _canonicalProcessWrapper = 'packages/denial_services/lib/detached_run.dart';
 
 /// Generic synthetic fixture usernames allowed in `/home/<name>/` unit tests
 /// and doc comments. Any real username or any `/Users/` or `/Volumes/` path
@@ -34,7 +36,6 @@ const Set<String> _syntheticHomeUsers = <String>{
 final RegExp _linuxHomePathRe = RegExp(r'/home/([A-Za-z0-9._-]+)/');
 
 /// Patterns that must NEVER appear in committed repository files.
-/// Uses generic structural matchers so no local strings exist in this file.
 final List<(String label, RegExp pattern)> _forbiddenLeakPatterns =
     <(String, RegExp)>[
       ('macOS absolute user path', RegExp(r'/Users/[A-Za-z0-9._-]+/')),
@@ -59,6 +60,9 @@ final List<String> _retiredRelativePaths = <String>[
   'packages/denial_topbar_ui/lib/src/panels/nc_shell_views.dart',
   'packages/denial_topbar_ui/lib/src/mod_atoms.dart',
   'packages/denial_dock_ui/lib/src/dock_core_settings.dart',
+  'packages/denial_topbar_ui/lib/src/panels/setting_bits.dart',
+  'packages/denial_topbar_ui/lib/src/panels/bar_settings_widgets.dart',
+  'packages/denial_topbar_ui/lib/src/tethered.dart',
 ];
 
 final RegExp _dartImportRe = RegExp(
@@ -83,17 +87,30 @@ void main(List<String> args) {
   final errors = <String>[];
   final warnings = <String>[];
 
+  _checkRepoHygiene(repoRoot, errors);
   _checkPrivacyLeaks(repoRoot, errors);
   _checkRetiredPaths(repoRoot, errors);
   final packages = _discoverPackages(repoRoot);
+  if (packages.isEmpty) {
+    errors.add('No packages/plugins discovered (refusing vacuously empty run).');
+  }
+  _checkPubspecVersions(repoRoot, packages, errors);
   _checkLayerDependencies(repoRoot, packages, errors);
+  _checkRawProcessCalls(repoRoot, packages, errors);
+  _checkStagecraftComposeBan(repoRoot, packages, errors);
   _checkBackdropFilterSafety(repoRoot, packages, errors);
+  _checkRefReadInDispose(repoRoot, packages, errors);
+  _checkConditionalTransformScale(repoRoot, packages, errors);
+  _checkPureDartTests(repoRoot, packages, errors);
+  _checkDocsSync(repoRoot, packages, errors);
   _checkOrphanSrcFiles(repoRoot, packages, warnings);
   _checkFileSizes(repoRoot, packages, warnings);
 
   stdout.writeln('=== Denial Architecture Guard ===');
-  stdout.writeln('Packages discovered (${packages.length}): '
-      '${packages.keys.toList()..sort()}');
+  stdout.writeln(
+    'Packages discovered (${packages.length}): '
+    '${packages.keys.toList()..sort()}',
+  );
 
   if (warnings.isNotEmpty) {
     stdout.writeln('\nWarnings (${warnings.length}):');
@@ -194,16 +211,111 @@ Iterable<File> _iterRepoTextFiles(Directory root) sync* {
   yield* all;
 }
 
+Iterable<File> _iterPackageDartFiles(
+  Map<String, Directory> packages, {
+  bool includeTest = false,
+}) sync* {
+  for (final pkgDir in packages.values) {
+    final dirs = <Directory>[
+      Directory('${pkgDir.path}/lib'),
+      if (includeTest) Directory('${pkgDir.path}/test'),
+    ];
+    for (final dir in dirs) {
+      if (!dir.existsSync()) continue;
+      for (final entity in dir.listSync(recursive: true, followLinks: false)) {
+        if (entity is File && entity.path.endsWith('.dart')) {
+          yield entity;
+        }
+      }
+    }
+  }
+}
+
+/// Strips `//` line comments and `/* ... */` block comments while preserving
+/// newlines so static regex/brace scanners never fire on doc comments.
+String _stripDartComments(String source) {
+  final out = StringBuffer();
+  var i = 0;
+  var inSingleQuote = false;
+  var inDoubleQuote = false;
+  var escaped = false;
+  while (i < source.length) {
+    final ch = source[i];
+    final next = i + 1 < source.length ? source[i + 1] : '';
+    if (inSingleQuote) {
+      out.write(ch);
+      if (escaped) {
+        escaped = false;
+      } else if (ch == r'\') {
+        escaped = true;
+      } else if (ch == "'") {
+        inSingleQuote = false;
+      }
+      i++;
+      continue;
+    }
+    if (inDoubleQuote) {
+      out.write(ch);
+      if (escaped) {
+        escaped = false;
+      } else if (ch == r'\') {
+        escaped = true;
+      } else if (ch == '"') {
+        inDoubleQuote = false;
+      }
+      i++;
+      continue;
+    }
+    if (ch == '/' && next == '/') {
+      while (i < source.length && source[i] != '\n') {
+        i++;
+      }
+      continue;
+    }
+    if (ch == '/' && next == '*') {
+      i += 2;
+      while (i + 1 < source.length && !(source[i] == '*' && source[i + 1] == '/')) {
+        if (source[i] == '\n') out.write('\n');
+        i++;
+      }
+      i += 2;
+      continue;
+    }
+    if (ch == "'") inSingleQuote = true;
+    if (ch == '"') inDoubleQuote = true;
+    out.write(ch);
+    i++;
+  }
+  return out.toString();
+}
+
 String _rel(Directory root, File f) {
   final p = f.path;
   final prefix = '${root.path}/';
   return p.startsWith(prefix) ? p.substring(prefix.length) : p;
 }
 
+void _checkRepoHygiene(Directory root, List<String> errors) {
+  void walk(Directory dir) {
+    for (final entity in dir.listSync(followLinks: false)) {
+      final name = entity.uri.pathSegments.where((s) => s.isNotEmpty).last;
+      if (entity is Directory) {
+        if (name == '.git' || name == '.dart_tool' || name == 'build') continue;
+        walk(entity);
+      } else if (entity is File) {
+        if (name == '.DS_Store' || name.startsWith('._')) {
+          errors.add('OS junk/AppleDouble file present: ${_rel(root, entity)}');
+        }
+      }
+    }
+  }
+
+  walk(root);
+}
+
 void _checkPrivacyLeaks(Directory root, List<String> errors) {
   for (final file in _iterRepoTextFiles(root)) {
     final relPath = _rel(root, file);
-    // Do not flag regex definitions inside this validator itself.
     if (relPath == 'tools/check_arch.dart') continue;
     final lines = file.readAsLinesSync();
     for (var i = 0; i < lines.length; i++) {
@@ -216,7 +328,9 @@ void _checkPrivacyLeaks(Directory root, List<String> errors) {
       for (final m in _linuxHomePathRe.allMatches(line)) {
         final user = m.group(1)!;
         if (!_syntheticHomeUsers.contains(user)) {
-          errors.add('Privacy leak (Linux absolute user path /home/$user/) in $relPath:${i + 1}');
+          errors.add(
+            'Privacy leak (Linux absolute user path /home/$user/) in $relPath:${i + 1}',
+          );
         }
       }
     }
@@ -228,6 +342,20 @@ void _checkRetiredPaths(Directory root, List<String> errors) {
     if (File('${root.path}/$relPath').existsSync() ||
         Directory('${root.path}/$relPath').existsSync()) {
       errors.add('Retired remnant still exists: $relPath');
+    }
+  }
+}
+
+void _checkPubspecVersions(
+  Directory root,
+  Map<String, Directory> packages,
+  List<String> errors,
+) {
+  final versionRe = RegExp(r'^version:\s*0\.0\.0\s*$', multiLine: true);
+  for (final entry in packages.entries) {
+    final pubspec = File('${entry.value.path}/pubspec.yaml');
+    if (!versionRe.hasMatch(pubspec.readAsStringSync())) {
+      errors.add('${_rel(root, pubspec)} must stay pinned at version: 0.0.0');
     }
   }
 }
@@ -246,33 +374,68 @@ void _checkLayerDependencies(
       continue;
     }
 
-    final libDir = Directory('${pkgDir.path}/lib');
-    if (!libDir.existsSync()) continue;
+    for (final sub in const <String>['lib', 'test']) {
+      final dir = Directory('${pkgDir.path}/$sub');
+      if (!dir.existsSync()) continue;
+      for (final entity in dir.listSync(recursive: true, followLinks: false)) {
+        if (entity is! File || !entity.path.endsWith('.dart')) continue;
+        final content = entity.readAsStringSync();
+        final relPath = _rel(root, entity);
+        for (final match in _dartImportRe.allMatches(content)) {
+          final targetPkg = match.group(1)!;
+          final targetPath = match.group(2)!;
+          if (!packages.containsKey(targetPkg)) continue;
+          if (targetPkg == pkgName) continue;
 
-    for (final entity in libDir.listSync(recursive: true, followLinks: false)) {
-      if (entity is! File || !entity.path.endsWith('.dart')) continue;
-      final content = entity.readAsStringSync();
-      final relPath = _rel(root, entity);
-      for (final match in _dartImportRe.allMatches(content)) {
-        final targetPkg = match.group(1)!;
-        final targetPath = match.group(2)!;
-        if (!packages.containsKey(targetPkg)) continue;
-        if (targetPkg == pkgName) continue;
-
-        final targetRank = _layerRank[targetPkg]!;
-        if (targetRank >= pkgRank) {
-          errors.add(
-            'Layer violation: $relPath ($pkgName, L$pkgRank) imports '
-            'package:$targetPkg/$targetPath (L$targetRank).',
-          );
-        }
-        if (targetPath.startsWith('src/')) {
-          errors.add(
-            'Encapsulation violation: $relPath imports internal '
-            'package:$targetPkg/$targetPath.',
-          );
+          final targetRank = _layerRank[targetPkg]!;
+          if (targetRank >= pkgRank) {
+            errors.add(
+              'Layer violation: $relPath ($pkgName, L$pkgRank) imports '
+              'package:$targetPkg/$targetPath (L$targetRank).',
+            );
+          }
+          if (targetPath.startsWith('src/')) {
+            errors.add(
+              'Encapsulation violation: $relPath imports internal '
+              'package:$targetPkg/$targetPath.',
+            );
+          }
         }
       }
+    }
+  }
+}
+
+void _checkRawProcessCalls(
+  Directory root,
+  Map<String, Directory> packages,
+  List<String> errors,
+) {
+  final rawProcess = RegExp(r'\bProcess\.(run|runSync|start)\s*\(');
+  for (final file in _iterPackageDartFiles(packages)) {
+    final relPath = _rel(root, file);
+    if (relPath == _canonicalProcessWrapper) continue;
+    final clean = _stripDartComments(file.readAsStringSync());
+    if (rawProcess.hasMatch(clean)) {
+      errors.add(
+        'Subprocess violation: $relPath calls raw Process.*; route through $_canonicalProcessWrapper.',
+      );
+    }
+  }
+}
+
+void _checkStagecraftComposeBan(
+  Directory root,
+  Map<String, Directory> packages,
+  List<String> errors,
+) {
+  final composeRe = RegExp(r'\bImageFilterConfig\.compose\s*\(');
+  for (final file in _iterPackageDartFiles(packages)) {
+    final clean = _stripDartComments(file.readAsStringSync());
+    if (composeRe.hasMatch(clean)) {
+      errors.add(
+        'Stagecraft redline: ${_rel(root, file)} uses ImageFilterConfig.compose() (causes -37 material filter fallback); use ImageFilterConfig.glass or .blur.',
+      );
     }
   }
 }
@@ -282,25 +445,197 @@ void _checkBackdropFilterSafety(
   Map<String, Directory> packages,
   List<String> errors,
 ) {
-  // Flags direct single-expression wrappers: Opacity(..., child: BackdropFilter(...))
-  // or FadeTransition(..., child: BackdropFilter(...)).
-  final dangerousRe = RegExp(
-    r'\b(?:Opacity|FadeTransition|ImageFiltered)\s*\([^;{]{0,240}\bBackdropFilter\s*\(',
-    dotAll: true,
-  );
-  for (final pkgDir in packages.values) {
-    final libDir = Directory('${pkgDir.path}/lib');
-    if (!libDir.existsSync()) continue;
-    for (final entity in libDir.listSync(recursive: true, followLinks: false)) {
-      if (entity is! File || !entity.path.endsWith('.dart')) continue;
-      final content = entity.readAsStringSync();
-      if (!content.contains('BackdropFilter')) continue;
-      if (dangerousRe.hasMatch(content)) {
+  // Matches any `Opacity(...)`, `FadeTransition(...)`, or `ImageFiltered(...)`
+  // constructor across balanced parentheses (multi-line safe) and checks whether
+  // `BackdropFilter(` or `BackdropFilter.grouped(` appears inside.
+  final wrapperStartRe = RegExp(r'\b(?:Opacity|FadeTransition|ImageFiltered)\s*\(');
+  final backdropRe = RegExp(r'\bBackdropFilter(?:\.grouped)?\s*\(');
+
+  for (final file in _iterPackageDartFiles(packages)) {
+    final raw = file.readAsStringSync();
+    if (!raw.contains('BackdropFilter')) continue;
+    final clean = _stripDartComments(raw);
+    for (final m in wrapperStartRe.allMatches(clean)) {
+      final openIdx = m.end - 1;
+      var depth = 0;
+      var i = openIdx;
+      var inSq = false;
+      var inDq = false;
+      var esc = false;
+      var endIdx = clean.length;
+      while (i < clean.length) {
+        final ch = clean[i];
+        if (inSq) {
+          if (esc) {
+            esc = false;
+          } else if (ch == r'\') {
+            esc = true;
+          } else if (ch == "'") {
+            inSq = false;
+          }
+        } else if (inDq) {
+          if (esc) {
+            esc = false;
+          } else if (ch == r'\') {
+            esc = true;
+          } else if (ch == '"') {
+            inDq = false;
+          }
+        } else {
+          if (ch == "'") {
+            inSq = true;
+          } else if (ch == '"') {
+            inDq = true;
+          } else if (ch == '(') {
+            depth++;
+          } else if (ch == ')') {
+            depth--;
+            if (depth == 0) {
+              endIdx = i + 1;
+              break;
+            }
+          }
+        }
+        i++;
+      }
+      final expr = clean.substring(m.start, endIdx);
+      if (backdropRe.hasMatch(expr)) {
         errors.add(
-          'Guard 7 violation: Opacity/FadeTransition/ImageFiltered directly '
-          'wraps BackdropFilter in ${_rel(root, entity)}.',
+          'BackdropFilter safety violation: Opacity/FadeTransition/ImageFiltered '
+          'wraps BackdropFilter in ${_rel(root, file)}.',
         );
       }
+    }
+  }
+}
+
+void _checkRefReadInDispose(
+  Directory root,
+  Map<String, Directory> packages,
+  List<String> errors,
+) {
+  final disposeRe = RegExp(r'\bvoid\s+dispose\s*\(\s*\)\s*\{');
+  for (final file in _iterPackageDartFiles(packages)) {
+    final clean = _stripDartComments(file.readAsStringSync());
+    if (!clean.contains('dispose(') || !clean.contains('ref.read(')) continue;
+    for (final match in disposeRe.allMatches(clean)) {
+      var depth = 0;
+      var index = match.end - 1;
+      final start = index;
+      while (index < clean.length) {
+        final ch = clean.codeUnitAt(index);
+        if (ch == 0x7b /* { */) {
+          depth++;
+        } else if (ch == 0x7d /* } */) {
+          depth--;
+          if (depth == 0) {
+            final body = clean.substring(start, index + 1);
+            if (body.contains('ref.read(')) {
+              errors.add(
+                'Dispose safety violation: ${_rel(root, file)} calls ref.read() inside dispose().',
+              );
+            }
+            break;
+          }
+        }
+        index++;
+      }
+    }
+  }
+}
+
+void _checkConditionalTransformScale(
+  Directory root,
+  Map<String, Directory> packages,
+  List<String> errors,
+) {
+  final conditionalScaleExact = RegExp(
+    r'(?<!\.)\b(value|scale)\s*==\s*1(\.0)?\s*\?[^;]*Transform\.scale',
+  );
+  final conditionalScaleEps = RegExp(
+    r'\([^)]*-\s*1(\.0)?\)\.abs\(\)\s*<[^;]*\?[^;]*Transform\.scale',
+  );
+  for (final file in _iterPackageDartFiles(packages)) {
+    final clean = _stripDartComments(file.readAsStringSync());
+    if (!clean.contains('Transform.scale')) continue;
+    if (conditionalScaleExact.hasMatch(clean) || conditionalScaleEps.hasMatch(clean)) {
+      errors.add(
+        'Widget tree stability violation: ${_rel(root, file)} conditionally swaps Transform.scale in/out of the widget tree.',
+      );
+    }
+  }
+}
+
+void _checkPureDartTests(
+  Directory root,
+  Map<String, Directory> packages,
+  List<String> errors,
+) {
+  final testFiles = <File>[];
+  for (final pkgDir in packages.values) {
+    final testDir = Directory('${pkgDir.path}/test');
+    if (!testDir.existsSync()) continue;
+    for (final e in testDir.listSync(recursive: true, followLinks: false)) {
+      if (e is File && e.path.endsWith('_test.dart')) {
+        testFiles.add(e);
+      }
+    }
+  }
+  if (testFiles.isEmpty) {
+    errors.add('Zero *_test.dart files found (refusing vacuously passing suite).');
+    return;
+  }
+
+  final flutterImportRe = RegExp(r'''['"]package:flutter(?:_test)?/''');
+  for (final testFile in testFiles) {
+    final testSrc = testFile.readAsStringSync();
+    // Skip any explicit widget tests that opt into flutter_test.
+    if (testSrc.contains("package:flutter_test/")) continue;
+
+    final visited = <String>{};
+    final queue = <File>[testFile];
+    while (queue.isNotEmpty) {
+      final current = queue.removeLast();
+      final norm = Uri.file(current.path).normalizePath().toFilePath();
+      if (!visited.add(norm)) continue;
+
+      final content = current.readAsStringSync();
+      if (flutterImportRe.hasMatch(content)) {
+        errors.add(
+          'Pure-Dart test violation: ${_rel(root, testFile)} transitively imports Flutter via ${_rel(root, current)}.',
+        );
+        break;
+      }
+
+      for (final m in _dartImportRe.allMatches(content)) {
+        final targetPkg = m.group(1)!;
+        final targetPath = m.group(2)!;
+        final targetDir = packages[targetPkg];
+        if (targetDir == null) continue;
+        final targetFile = File('${targetDir.path}/lib/$targetPath');
+        if (targetFile.existsSync()) queue.add(targetFile);
+      }
+      for (final m in _relativeImportRe.allMatches(content)) {
+        final rel = m.group(1)!;
+        if (rel.startsWith('dart:') || rel.startsWith('package:')) continue;
+        final targetFile = File('${current.parent.path}/$rel');
+        if (targetFile.existsSync()) queue.add(targetFile);
+      }
+    }
+  }
+}
+
+void _checkDocsSync(
+  Directory root,
+  Map<String, Directory> packages,
+  List<String> errors,
+) {
+  final archFile = File('${root.path}/ARCHITECTURE.md');
+  if (!archFile.existsSync()) return;
+  final archText = archFile.readAsStringSync();
+  for (final pkgName in packages.keys) {
+    if (!archText.contains(pkgName)) {
+      errors.add('ARCHITECTURE.md is missing discovered package "$pkgName".');
     }
   }
 }
@@ -333,7 +668,6 @@ void _checkOrphanSrcFiles(
         referenced.add(resolved);
       }
     }
-    // Also count references from test/ so test-only helpers aren't falsely flagged.
     final testDir = Directory('${pkgDir.path}/test');
     if (testDir.existsSync()) {
       for (final e in testDir.listSync(recursive: true, followLinks: false)) {

@@ -134,7 +134,7 @@ class _KitModRendererState extends State<KitModRenderer> {
     }
     _timers.clear();
     for (final p in _listenProcs) {
-      p.kill();
+      stopTethered(p);
     }
     _listenProcs.clear();
     _sourceErrors.clear();
@@ -191,13 +191,9 @@ class _KitModRendererState extends State<KitModRenderer> {
       return;
     }
     try {
-      final proc = await Process.start(
-        'sh',
-        <String>['-c', ds.command],
-        mode: ProcessStartMode.detachedWithStdio,
-      );
+      final proc = await startTethered(<String>['sh', '-c', ds.command]);
       if (gen != _generation || !mounted) {
-        proc.kill();
+        stopTethered(proc);
         return;
       }
       _listenProcs.add(proc);

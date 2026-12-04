@@ -9,19 +9,20 @@ void _expect(bool condition, String message) {
   if (!condition) throw StateError('Architecture guard failed: $message');
 }
 
-/// Enforces `denial_shell_kit` architectural invariants:
+/// Enforces `denial_module_engine` & `denial_design` runtime & structural
+/// invariants (static layer DAG, version pins, privacy leaks, BackdropFilter,
+/// and Transform.scale guards run repo-wide in `tools/check_arch.dart`):
 /// 1. Every [KitShellArchetype] has valid canonical capabilities, labels, and
 ///    matching built-in [KitLook] + [ShellPreset] entries (SSOT).
 /// 2. [kitRec709Luminance], [kitDesaturateMatrix], [kitTintMatrix], and
 ///    [kitMonochromeTintMatrix] produce valid normalized outputs.
 /// 3. Legacy settings page aliases resolve cleanly through [kitPageIndex].
-/// 4. `denial_shell_kit` never depends on plugin packages (`denial_topbar` or
-///    `denial_dock`).
-/// 5. `pubspec.yaml` stays pinned at `version: 0.0.0`.
+/// 4. [KitMorph] retains ClipRRect/Transform layers and uses one unified
+///    floating detailShell paint path before `_arrived`.
 void main() {
   final libDir = Directory('lib');
   if (!libDir.existsSync()) {
-    throw StateError('Run from packages/denial_shell_kit');
+    throw StateError('Run from packages/denial_module_engine');
   }
 
   // 1. Exhaustive archetype SSOT capability & look/preset matrix.
@@ -108,101 +109,7 @@ void main() {
     );
   }
 
-  // 4. Module engine must never import Layer 4 UI or Layer 5 plugin packages.
-  final forbidden = RegExp(
-    r'package:(denial_topbar_ui|denial_dock_ui|denial_studio_ui|denial_shell|denial_topbar|denial_dock)/',
-  );
-  for (final entity in libDir.listSync(recursive: true)) {
-    if (entity is! File || !entity.path.endsWith('.dart')) continue;
-    final text = entity.readAsStringSync();
-    _expect(
-      !forbidden.hasMatch(text),
-      '${entity.path} must not import a UI or plugin package',
-    );
-  }
-
-  // 5. Version pin.
-  final pubspec = File('pubspec.yaml').readAsStringSync();
-  _expect(
-    RegExp(r'^version:\s*0\.0\.0\s*$', multiLine: true).hasMatch(pubspec),
-    'packages/denial_module_engine/pubspec.yaml must keep version: 0.0.0',
-  );
-
-  // 6. Repo hygiene: forbid personal machine paths or private tunnel IPs.
-  final leakPattern = RegExp(
-    r'/Users/[A-Za-z0-9._-]+/|/Volumes/[A-Za-z0-9._-]+/|'
-    r'\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.(?!0\.[12]\b)\d+\.\d+\b',
-  );
-  final repoRoot = Directory('../..');
-  for (final sub in const <String>[
-    'packages/denial_design',
-    'packages/denial_services',
-    'packages/denial_module_engine',
-    'packages/denial_studio_ui',
-    'packages/denial_topbar_ui',
-    'packages/denial_dock_ui',
-    'plugins/denial_shell',
-  ]) {
-    final dir = Directory('${repoRoot.path}/$sub');
-    if (!dir.existsSync()) continue;
-    for (final entity in dir.listSync(recursive: true)) {
-      if (entity is! File || !entity.path.endsWith('.dart')) continue;
-      if (entity.path.endsWith('architecture_guard_test.dart')) continue;
-      final text = entity.readAsStringSync();
-      _expect(
-        !leakPattern.hasMatch(text),
-        '${entity.path} must not contain personal local paths or private IPs',
-      );
-    }
-  }
-
-  // 7. No BackdropFilter inside FadeTransition or Opacity in kit_glass.dart.
-  final kitGlass = File('../denial_design/lib/kit_glass.dart').readAsStringSync();
-  final backdropIdx = kitGlass.indexOf('BackdropFilter(');
-  _expect(backdropIdx > 0, 'kit_glass.dart must construct BackdropFilter');
-  final postBackdropTail = kitGlass.substring(
-    backdropIdx,
-    kitGlass.indexOf('Path _shape('),
-  );
-  _expect(
-    !postBackdropTail.contains('FadeTransition('),
-    'kit_glass.dart must never wrap BackdropFilter or plate in FadeTransition()',
-  );
-  _expect(
-    !postBackdropTail.contains('Opacity('),
-    'kit_glass.dart must never wrap BackdropFilter or plate in Opacity()',
-  );
-
-  // 8. No conditional Transform.scale tree-depth swap in any lib/*.dart (eats taps).
-  final conditionalScaleExact = RegExp(
-    r'(?<!\.)\b(value|scale)\s*==\s*1(\.0)?\s*\?[^;]*Transform\.scale',
-  );
-  final conditionalScaleEps = RegExp(
-    r'\([^)]*-\s*1(\.0)?\)\.abs\(\)\s*<[^;]*\?[^;]*Transform\.scale',
-  );
-  for (final sub in const <String>[
-    'packages/denial_design/lib',
-    'packages/denial_services/lib',
-    'packages/denial_module_engine/lib',
-    'packages/denial_studio_ui/lib',
-    'packages/denial_topbar_ui/lib',
-    'packages/denial_dock_ui/lib',
-    'plugins/denial_shell/lib',
-  ]) {
-    final dir = Directory('${repoRoot.path}/$sub');
-    if (!dir.existsSync()) continue;
-    for (final entity in dir.listSync(recursive: true)) {
-      if (entity is! File || !entity.path.endsWith('.dart')) continue;
-      final text = entity.readAsStringSync();
-      _expect(
-        !conditionalScaleExact.hasMatch(text) &&
-            !conditionalScaleEps.hasMatch(text),
-        '${entity.path} must keep Transform.scale unconditionally in the widget tree',
-      );
-    }
-  }
-
-  // 9. KitMorph retains ClipRRect/Transform layers and uses one unified
+  // 4. KitMorph retains ClipRRect/Transform layers and uses one unified
   // floating detailShell paint path before _arrived so settle cannot flash.
   final kitMorph = File('../denial_design/lib/kit_morph.dart').readAsStringSync();
   _expect(
