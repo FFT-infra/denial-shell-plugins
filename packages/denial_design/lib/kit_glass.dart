@@ -191,7 +191,6 @@ class KitGlass extends StatelessWidget {
     double press = 0.0,
     double fadeProgress = 1.0,
     bool focusExpand = false,
-    bool neutralColor = false,
   }) {
     final g = theme.glass;
     final s = strength.clamp(0.0, 1.0).toDouble();
@@ -304,35 +303,26 @@ class KitGlass extends StatelessWidget {
         ShellGlassConfiguration.minimumDispersion,
         ShellGlassConfiguration.maximumDispersion,
       ),
-      saturation: neutralColor
-          ? 1.0
-          : kitSaturate.value
+      saturation: kitSaturate.value
           ? (1 + (tuning.saturation - 1) * cs).clamp(
               ShellGlassConfiguration.minimumSaturation,
               ShellGlassConfiguration.maximumSaturation,
             )
           : 1,
-      tint: neutralColor ? const Color(0x00000000) : tintColor,
-      tintStrength: neutralColor
-          ? 0.0
-          : (tuning.tintStrength * cs * (accentTint ? 1.45 : 1.0)).clamp(
-              ShellGlassConfiguration.minimumTintStrength,
-              ShellGlassConfiguration.maximumTintStrength,
-            ),
-      // Control Centre uses `-0.20` brightness paired with `0.129` black tint
-      // (`0.871 * 0.80 = 0.697`) and `0.126` white fill (`0.874 * 0.697 = 0.609`)
+      tint: tintColor,
+      tintStrength: (tuning.tintStrength * cs * (accentTint ? 1.45 : 1.0)).clamp(
+        ShellGlassConfiguration.minimumTintStrength,
+        ShellGlassConfiguration.maximumTintStrength,
+      ),
+      // Control Centre uses `-0.20` brightness paired with `0.134` black tint
+      // (`0.866 * 0.80 = 0.693`) and `0.123` white fill (`0.877 * 0.693 = 0.608`)
       // to express the measured macOS levels curve inside Stagecraft glass.
-      brightness: neutralColor
-          ? 0.0
-          : ((controlCenter
-                        ? -0.20
-                        : 0.032 * (1.0 - frost)) *
-                    cs +
-                (controlCenter ? 0.0 : 0.032 * p))
-                .clamp(
-                  ShellGlassConfiguration.minimumBrightness,
-                  ShellGlassConfiguration.maximumBrightness,
-                ),
+      brightness: ((controlCenter ? -0.20 : 0.032 * (1.0 - frost)) * cs +
+              (controlCenter ? 0.0 : 0.032 * p))
+          .clamp(
+            ShellGlassConfiguration.minimumBrightness,
+            ShellGlassConfiguration.maximumBrightness,
+          ),
       lightAngle: g.lightAngle * math.pi / 180,
       lightIntensity: (tuning.lightIntensity * s + 0.34 * p).clamp(
         ShellGlassConfiguration.minimumLightIntensity,
@@ -1281,12 +1271,28 @@ class _OuterShadowPainter extends CustomPainter {
       final spread = s.spreadRadius;
       if (s.blurRadius > 0.5) {
         final maxSpan = s.blurRadius.clamp(2.0, 24.0);
+        final hasOffset = s.offset != Offset.zero;
+        final shadowOriginRRect =
+            hasOffset ? baseRRect.shift(s.offset) : baseRRect;
+        if (hasOffset) {
+          canvas.save();
+          final clipBounds = rect.inflate(maxSpan + spread + s.offset.distance + 4);
+          canvas.clipPath(
+            Path()
+              ..fillType = PathFillType.evenOdd
+              ..addRect(clipBounds)
+              ..addRRect(baseRRect),
+          );
+        }
         for (final (wScale, aScale) in _rings) {
           final w = (maxSpan * wScale).clamp(1.0, maxSpan);
           paint
             ..strokeWidth = w
             ..color = s.color.withValues(alpha: a * aScale);
-          canvas.drawRRect(baseRRect.inflate(spread + w * 0.5), paint);
+          canvas.drawRRect(shadowOriginRRect.inflate(spread + w * 0.5), paint);
+        }
+        if (hasOffset) {
+          canvas.restore();
         }
       }
     }
