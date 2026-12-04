@@ -8,13 +8,13 @@
 library;
 
 /// Whether the Control Centre card face uses Stagecraft's native hardware
-/// `ImageFilterConfig.glass` pipeline with calibrated black tint (`0.129`),
-/// `-0.20` brightness, `1.77` saturation, and neutral white fill (`0.126`).
+/// `ImageFilterConfig.glass` pipeline with calibrated black tint (`0.134`),
+/// `-0.20` brightness, `1.77` saturation, and neutral white fill (`0.123`).
 ///
 /// Using `ui.ImageFilter.compose(ColorFilter.matrix, blur)` triggers a full
 /// Flutter engine composition fallback (`material filter`, ~132ms raster),
 /// whereas `ImageFilterConfig.glass` composites in Stagecraft hardware (~1.5ms)
-/// while algebraically expressing the same `0.126 + 0.609 · sat1.77(c)` curve.
+/// while algebraically expressing the same `0.123 + 0.608 · sat1.77(c)` curve.
 const bool kitCcLevelsFace = true;
 
 /// Which material rendering pipeline draws a surface's backdrop and rims.
@@ -425,11 +425,11 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
     KitTier.popover =>
       controlCenter
           // Control Centre modules follow macOS Tahoe's measured fitted glass:
-          // crisp ~9pt frost with bidirectional levels (`0.126 + 0.609 * sat1.77(c)`)
+          // crisp ~9pt frost with bidirectional levels (`0.123 + 0.608 * sat1.77(c)`)
           // expressed natively inside Stagecraft's hardware glass shader via
-          // black multiply tint (`0.129`) + brightness (`-0.20`) + neutral
-          // white fill (`0.126`), paired with a tight edge-hugging lens band
-          // (`thickness 9..10`, `refraction 0.16..0.22`) and zero interior mud.
+          // black multiply tint (`0.134`) + brightness (`-0.20`) + neutral
+          // white fill (`0.123`), paired with a tight edge-hugging lens band
+          // (`thickness 6.5..8.0`, `refraction 0.13..0.18`) and zero interior mud.
           ? (
               sigmaMin: 7.5,
               sigmaMax: 10.5,
