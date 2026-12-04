@@ -262,6 +262,8 @@ class _CcGlassScope extends InheritedWidget {
     this.morphing = false,
     this.contrast = BarCcGlassContrast.followPreset,
     this.sliderReading = BarCcSliderReading.followLook,
+    this.floatingMaterial,
+    this.floatingConvexity,
     required super.child,
   });
 
@@ -274,6 +276,8 @@ class _CcGlassScope extends InheritedWidget {
   final bool morphing;
   final BarCcGlassContrast contrast;
   final BarCcSliderReading sliderReading;
+  final KitMaterial? floatingMaterial;
+  final double? floatingConvexity;
 
   static _CcGlassScope of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_CcGlassScope>() ??
@@ -289,7 +293,9 @@ class _CcGlassScope extends InheritedWidget {
       waveOpen != old.waveOpen ||
       morphing != old.morphing ||
       contrast != old.contrast ||
-      sliderReading != old.sliderReading;
+      sliderReading != old.sliderReading ||
+      floatingMaterial != old.floatingMaterial ||
+      floatingConvexity != old.floatingConvexity;
 }
 
 class _WaveRowFade extends Animation<double>
@@ -413,65 +419,6 @@ class _WaveRowFade extends Animation<double>
   AnimationStatus get status => _layer?.status ?? AnimationStatus.completed;
 }
 
-class _CcWaveItem extends StatefulWidget {
-  const _CcWaveItem({
-    required this.row,
-    required this.child,
-    this.col = 0,
-  });
-
-  final int row;
-  final int col;
-  final Widget child;
-
-  @override
-  State<_CcWaveItem> createState() => _CcWaveItemState();
-}
-
-class _CcWaveItemState extends State<_CcWaveItem> {
-  late final _WaveRowFade _rowFade = _WaveRowFade(
-    delay: _delay,
-    closeDelay: _closeDelay,
-  );
-
-  double get _delay => (widget.row * 0.009 + widget.col * 0.003).clamp(0.0, 0.06);
-  double get _closeDelay =>
-      ((6 - widget.row).clamp(0, 6) * 0.008).clamp(0.0, 0.05);
-
-  @override
-  void dispose() {
-    _rowFade._detach();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scope = _CcGlassScope.of(context);
-    final layer = scope.layer;
-    if (!scope.waveOpen || layer == null || KitMotion.reduced(context)) {
-      return widget.child;
-    }
-    _rowFade.attach(
-      layer: layer,
-      fallback: scope.fade,
-      homeMorphFade: scope.homeMorphFade,
-      delay: _delay,
-      closeDelay: _closeDelay,
-    );
-    return _CcGlassScope(
-      floating: scope.floating,
-      blur: scope.blur,
-      fade: _rowFade,
-      layer: scope.layer,
-      homeMorphFade: scope.homeMorphFade,
-      waveOpen: scope.waveOpen,
-      contrast: scope.contrast,
-      sliderReading: scope.sliderReading,
-      child: widget.child,
-    );
-  }
-}
-
 class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
     with SingleTickerProviderStateMixin {
   /// The page the panel is heading for; empty is the grid.
@@ -494,6 +441,10 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
     ..onRest = _rested;
   late final _FadeValue _homeFade = _FadeValue(1.0);
   late final _FadeValue _homeMorphFade = _FadeValue(1.0);
+  late final _WaveRowFade _panelWaveFade = _WaveRowFade(
+    delay: 0.0,
+    closeDelay: 0.0,
+  );
   late final _FadeValue _detailShellFade = _FadeValue(0.0);
   late final _FadeValue _detailFade = _FadeValue(0.0);
   Animation<double>? _layerAnim;
@@ -699,6 +650,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
     trayNames.removeListener(_onTrayNames);
     kitTileRegistry.removeListener(_onTileRegistryChanged);
     kitModules.removeListener(_onTileRegistryChanged);
+    _panelWaveFade._detach();
     _springs.dispose();
     _root.dispose();
     _detailFocus.dispose();
@@ -1008,6 +960,13 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
               child: detail,
             ),
           );
+    final resolvedFloatingMaterial = floating
+        ? _ccFloatingMaterial(context, settings.ccGlassContrast)
+        : null;
+    final resolvedFloatingConvexity =
+        floating && style.archetype == KitShellArchetype.macos
+        ? kitEffectiveControlCenterConvexity()
+        : null;
     Widget content = SizedBox(
       width: width,
       child: FocusScope(
@@ -1055,16 +1014,10 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
                       detail: page,
                       detailShell: floating && page != null
                           ? KitGlass(
-                              material: _ccFloatingMaterial(
-                                context,
-                                settings.ccGlassContrast,
-                              ),
+                              material: resolvedFloatingMaterial!,
                               tier: KitTier.popover,
                               radius: shellRadius,
-                              convexityOverride:
-                                  style.archetype == KitShellArchetype.macos
-                                  ? kitEffectiveControlCenterConvexity()
-                                  : null,
+                              convexityOverride: resolvedFloatingConvexity,
                               blurScale: KitMorph.floatingDetailShellBlurScale(
                                 _grow.value,
                               ),
@@ -1080,16 +1033,32 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
       ),
     );
     final waveOpen = floating && settings.ccOpenMotion == BarCcOpenMotion.dissolve;
+    final layer = floating ? _layerAnim : null;
+    final usePanelWave =
+        waveOpen && layer != null && !KitMotion.reduced(context);
+    if (usePanelWave) {
+      _panelWaveFade.attach(
+        layer: layer,
+        fallback: _homeFade,
+        homeMorphFade: _homeMorphFade,
+        delay: 0.0,
+        closeDelay: 0.0,
+      );
+    } else {
+      _panelWaveFade._detach();
+    }
     return _CcGlassScope(
       floating: floating,
       blur: _settled,
-      fade: floating ? _homeFade : null,
-      layer: floating ? _layerAnim : null,
+      fade: floating ? (usePanelWave ? _panelWaveFade : _homeFade) : null,
+      layer: layer,
       homeMorphFade: floating ? _homeMorphFade : null,
       waveOpen: waveOpen,
       morphing: _shown.isNotEmpty,
       contrast: settings.ccGlassContrast,
       sliderReading: settings.ccSliderReading,
+      floatingMaterial: resolvedFloatingMaterial,
+      floatingConvexity: resolvedFloatingConvexity,
       child: content,
     );
   }
@@ -2028,8 +1997,6 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
     final basePad = floating ? 6.0 * density : _C.inset * density;
     final pad = _editing ? math.max(8.0, basePad) : basePad;
     final gap = _C.gap * density;
-    final waveOpen =
-        floating && settings.ccOpenMotion == BarCcOpenMotion.dissolve;
     // On a short screen, or with every control added, the sheet is taller
     // than the room above a dock: it scrolls then, and only then, so a tile
     // dragged while editing is not taken for a scroll when all of it fits.
@@ -2039,30 +2006,20 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          _CcWaveItem(
-            row: 0,
-            child: Builder(
-              builder: (context) {
-                final scope = _CcGlassScope.of(context);
-                return DeviceUsersTile(
-                  floating: floating,
-                  blur: _settled,
-                  fade: scope.fade,
-                  condenseOpen: scope.waveOpen && !scope.morphing,
-                  fadeFocusBlur: 0.0,
-                  focusBlurEnabled: _shown.isEmpty,
-                  convexityOverride:
-                      floating &&
-                              KitStyle.of(context).archetype ==
-                                  KitShellArchetype.macos
-                          ? kitEffectiveControlCenterConvexity()
-                          : null,
-                  materialOverride: floating
-                      ? _ccFloatingMaterial(context)
-                      : null,
-                );
-              },
-            ),
+          Builder(
+            builder: (context) {
+              final scope = _CcGlassScope.of(context);
+              return DeviceUsersTile(
+                floating: floating,
+                blur: _settled,
+                fade: scope.fade,
+                condenseOpen: scope.waveOpen && !scope.morphing,
+                fadeFocusBlur: 0.0,
+                focusBlurEnabled: _shown.isEmpty,
+                convexityOverride: scope.floatingConvexity,
+                materialOverride: scope.floatingMaterial,
+              );
+            },
           ),
           LayoutBuilder(
             builder: (context, constraints) {
@@ -2081,10 +2038,6 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
                 editing: _editing,
                 onRequestEdit: () => setState(() => _editing = true),
                 showEntrance: settings.ccOpenMotion == BarCcOpenMotion.cascade,
-                itemWrapper: waveOpen
-                    ? (context, row, col, child) =>
-                          _CcWaveItem(row: row, col: col, child: child)
-                    : null,
                 onReorder: (next) => _saveControls(<String>[
                   for (final id in next)
                     if (id != 'tray') id,
@@ -2168,11 +2121,9 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
             ),
           ),
           const SizedBox(height: 12),
-          _CcWaveItem(
-            row: 7,
-            child: KitEntranceItem(
-              row: 5,
-              child: Row(
+          KitEntranceItem(
+            row: 5,
+            child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
                   if (_editing) ...<Widget>[
@@ -2214,7 +2165,6 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
                   ),
                 ],
               ),
-            ),
           ),
         ],
       ),
