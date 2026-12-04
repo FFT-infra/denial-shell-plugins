@@ -197,6 +197,7 @@ class _KitModRendererState extends State<KitModRenderer> {
         return;
       }
       _listenProcs.add(proc);
+      unawaited(proc.stderr.drain<void>().catchError((Object _) {}));
       proc.stdout
           .transform(utf8.decoder)
           .transform(const LineSplitter())
@@ -209,7 +210,9 @@ class _KitModRendererState extends State<KitModRenderer> {
                 _sourceData[ds.id] = parsed;
               });
             },
+            onDone: () => _listenProcs.remove(proc),
             onError: (Object err) {
+              _listenProcs.remove(proc);
               if (gen == _generation && mounted) {
                 setState(() => _sourceErrors[ds.id] = '$err');
               }

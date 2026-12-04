@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:denial_flutter_sdk/models.dart';
+import 'package:denial_flutter_sdk/platform.dart' show DenialBridge;
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/settings.dart';
 import 'package:denial_flutter_sdk/state.dart';
@@ -429,7 +430,7 @@ class _WorkspaceOverviewState extends ConsumerState<WorkspaceOverview> {
   final Set<int> _closing = <int>{};
   final List<Timer> _timers = <Timer>[];
   final TextEditingController _renameCtrl = TextEditingController();
-  late final _bridge = ref.read(denialBridgeProvider);
+  late final DenialBridge _bridge;
 
   OverviewGrid? _grid;
   Rect _bounds = Rect.zero;
@@ -448,6 +449,7 @@ class _WorkspaceOverviewState extends ConsumerState<WorkspaceOverview> {
   @override
   void initState() {
     super.initState();
+    _bridge = ref.read(denialBridgeProvider);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _focus.requestFocus();
@@ -1726,8 +1728,14 @@ class _FocusedWorkspacePreview extends ConsumerStatefulWidget {
 class _FocusedWorkspacePreviewState
     extends ConsumerState<_FocusedWorkspacePreview> {
   final GlobalKey _rootKey = GlobalKey();
-  late final _bridge = ref.read(denialBridgeProvider);
+  late final DenialBridge _bridge;
   _ContextMenuData? _contextMenu;
+
+  @override
+  void initState() {
+    super.initState();
+    _bridge = ref.read(denialBridgeProvider);
+  }
 
   @override
   Widget build(BuildContext context) {
