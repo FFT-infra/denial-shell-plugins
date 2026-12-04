@@ -1,37 +1,41 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:denial_services/kit_action_registry.dart';
 import 'package:denial_services/kit_requests.dart';
 
 Future<void> main() async {
-  // All canonical request constants are distinct non-empty names.
-  const requests = <String>[
-    KitRequests.about,
-    KitRequests.controlCentre,
-    KitRequests.notificationCentre,
-    KitRequests.settings,
-    KitRequests.workspaceOverview,
-    KitRequests.nextWorkspace,
-    KitRequests.prevWorkspace,
-    KitRequests.clipboard,
-    KitRequests.caffeine,
-    KitRequests.dnd,
-    KitRequests.widgetGallery,
-    KitRequests.toggleIsland,
-    KitRequests.toggleBarAutoHide,
-    KitRequests.toggleDockVisibility,
-    KitRequests.toggleDockAutoHide,
-    KitRequests.toggleTrayFold,
-    KitRequests.toggleTrayAlwaysHidden,
-    KitRequests.search,
-  ];
+  // Automatically extract every static const String on KitRequests so new
+  // constants can never drift out of uniqueness/non-emptiness verification.
+  final src = File('lib/kit_requests.dart').readAsStringSync();
+  final extracted = RegExp(
+    r'''static\s+const\s+String\s+\w+\s*=\s*['"]([^'"]*)['"]\s*;''',
+  ).allMatches(src).map((m) => m.group(1)!).toList();
+
   _expect(
-    requests.every((r) => r.trim().isNotEmpty),
-    'all request constants must be non-empty',
+    extracted.length >= 18,
+    'expected >= 18 KitRequests constants, parsed ${extracted.length}',
   );
   _expect(
-    requests.toSet().length == requests.length,
-    'all request constants must be unique',
+    extracted.every((r) => r.trim().isNotEmpty),
+    'all KitRequests constants must be non-empty',
   );
+  _expect(
+    extracted.toSet().length == extracted.length,
+    'all KitRequests constants must share distinct wire names',
+  );
+
+  // Every built-in KitActionSpec requestName must match a declared KitRequests constant.
+  final builtins = KitActionRegistry.withBuiltins();
+  final declaredSet = extracted.toSet();
+  for (final spec in builtins.specs) {
+    if (spec.requestName != null) {
+      _expect(
+        declaredSet.contains(spec.requestName),
+        '${spec.id}.requestName="${spec.requestName}" missing from KitRequests',
+      );
+    }
+  }
 
   // Nobody listening: a sender can tell, and sending is harmless.
   _expect(!KitRequests.answered, 'no listener at first');
