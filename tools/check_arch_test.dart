@@ -167,6 +167,14 @@ void main() {
     );
   });
 
+  _assertFailsWith(guardScript, 'Lazy late final ref.read', 'Lazy ref.read violation', (r) {
+    _write(
+      r,
+      'packages/denial_topbar_ui/lib/bad_late.dart',
+      'class S { late final _b = ref.read(p); }\n',
+    );
+  });
+
   _assertFailsWith(guardScript, 'Conditional Transform.scale', 'Widget tree stability violation', (r) {
     _write(
       r,
@@ -187,5 +195,5 @@ void main() {
     _write(r, 'ARCHITECTURE.md', 'minimal empty doc\n');
   });
 
-  stdout.writeln('PASS: all 14 negative + 1 clean guard tests verified non-vacuous.');
+  stdout.writeln('PASS: all 15 negative + 1 clean guard tests verified non-vacuous.');
 }

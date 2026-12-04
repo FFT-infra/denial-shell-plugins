@@ -515,8 +515,14 @@ void _checkRefReadInDispose(
   List<String> errors,
 ) {
   final disposeRe = RegExp(r'\bvoid\s+dispose\s*\(\s*\)\s*\{');
+  final lazyLateRefReadRe = RegExp(r'\blate\s+final\b[^;\n]*=\s*[^;\n]*\bref\.read\s*\(');
   for (final file in _iterPackageDartFiles(packages)) {
     final clean = _stripDartComments(file.readAsStringSync());
+    if (lazyLateRefReadRe.hasMatch(clean)) {
+      errors.add(
+        'Lazy ref.read violation: ${_rel(root, file)} initializes `late final` with ref.read(); assign eagerly inside initState().',
+      );
+    }
     if (!clean.contains('dispose(') || !clean.contains('ref.read(')) continue;
     for (final match in disposeRe.allMatches(clean)) {
       var depth = 0;
