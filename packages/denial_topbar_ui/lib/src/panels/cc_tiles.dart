@@ -688,6 +688,7 @@ class _MediaTileState extends ConsumerState<_MediaTile> {
           a[i].length != b[i].length ||
           a[i].position.inSeconds != b[i].position.inSeconds ||
           a[i].artUrl != b[i].artUrl ||
+          a[i].mediaUrl != b[i].mediaUrl ||
           a[i].desktopEntry != b[i].desktopEntry) {
         return false;
       }
@@ -813,6 +814,7 @@ class _MediaTileState extends ConsumerState<_MediaTile> {
                 MediaArtworkBadge(
                   services: widget.services,
                   artUrl: artUrl,
+                  mediaUrl: activePlayer?.mediaUrl ?? '',
                   iconId: iconId,
                   size: 42,
                   radius: style.corner(10),
@@ -907,7 +909,7 @@ class _MediaTileState extends ConsumerState<_MediaTile> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: <Widget>[
                 control(
-                  BarIcons.backward,
+                  BarIcons.backwardFill,
                   canPrev,
                   override != null
                       ? () => unawaited(
@@ -933,7 +935,7 @@ class _MediaTileState extends ConsumerState<_MediaTile> {
                   24,
                 ),
                 control(
-                  BarIcons.forward,
+                  BarIcons.forwardFill,
                   canNext,
                   override != null
                       ? () => unawaited(

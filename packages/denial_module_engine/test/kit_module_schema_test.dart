@@ -5,8 +5,8 @@ void _expect(bool condition, String message) {
 }
 
 void main() {
-  // 1. All 12 blueprints survive JSON export/import round-trip.
-  _expect(KitModBlueprints.all.length == 12, 'expected 12 blueprints');
+  // 1. All 13 blueprints survive JSON export/import round-trip.
+  _expect(KitModBlueprints.all.length == 13, 'expected 13 blueprints');
   for (final bp in KitModBlueprints.all) {
     final encoded = bp.exportJsonString();
     final imported = KitModSpec.importJsonString(encoded);
@@ -28,7 +28,10 @@ void main() {
 
   // 2. Invalid JSON reports friendly error.
   final badJson = KitModSpec.importJsonString('{not json');
-  _expect(badJson.spec == null && badJson.error != null, 'rejects malformed JSON');
+  _expect(
+    badJson.spec == null && badJson.error != null,
+    'rejects malformed JSON',
+  );
 
   // 3. Template / pipes / number / bool / series evaluators.
   final rendered = evalKitModTemplate(
@@ -54,7 +57,10 @@ void main() {
     'negated bool evaluates false',
   );
   final series = evalKitModSeries('{{system.cpuHistory}}', kitModSampleContext);
-  _expect(series.length == 10 && series.first == 18, 'series eval extracts list');
+  _expect(
+    series.length == 10 && series.first == 18,
+    'series eval extracts list',
+  );
 
   // 3b. Native atom, scroll action, listen mode, and multi-host variant round-trip.
   final multi = KitModBlueprints.mediaMultiSurface;
@@ -67,7 +73,8 @@ void main() {
   );
   final restoredMulti = KitModSpec.fromJson(multi.toJson())!;
   _expect(
-    restoredMulti.rootFor(KitModHost.bar).onScrollDown?.target == 'media.next' &&
+    restoredMulti.rootFor(KitModHost.bar).onScrollDown?.target ==
+            'media.next' &&
         restoredMulti.withVariant(KitModHost.bar, null).variants.isEmpty,
     'variants & withVariant work cleanly',
   );
@@ -84,10 +91,17 @@ void main() {
 
   // 4. Immutable tree edits (findById / insertChild / replaceById / removeById).
   final root = KitModBlueprints.batteryRing.root;
-  _expect(root.findById('ring')?.kind == KitModNodeKind.ring, 'findById locates ring');
+  _expect(
+    root.findById('ring')?.kind == KitModNodeKind.ring,
+    'findById locates ring',
+  );
   final withChild = root.insertChild(
     'root',
-    const KitModNode(id: 'extra', kind: KitModNodeKind.text, text: 'Health 99%'),
+    const KitModNode(
+      id: 'extra',
+      kind: KitModNodeKind.text,
+      text: 'Health 99%',
+    ),
   );
   _expect(
     withChild.findById('extra')?.text == 'Health 99%',
@@ -111,9 +125,15 @@ void main() {
   kitModules.upsert(custom);
   _expect(kitModules.byId(id) != null, 'upsert stores module');
   kitModules.incrementStateKey(custom, 'count', 5);
-  _expect(kitModules.stateFor(custom)['count'] == 5, 'incrementStateKey updates state');
+  _expect(
+    kitModules.stateFor(custom)['count'] == 5,
+    'incrementStateKey updates state',
+  );
   kitModules.toggleStateKey(custom, 'active');
-  _expect(kitModules.stateFor(custom)['active'] == true, 'toggleStateKey toggles bool');
+  _expect(
+    kitModules.stateFor(custom)['active'] == true,
+    'toggleStateKey toggles bool',
+  );
   kitModules.remove(id);
   _expect(kitModules.byId(id) == null, 'remove deletes module');
 
@@ -167,20 +187,33 @@ void main() {
   );
   final firstRun = kitModules.migrateLegacy(
     barModules: <Object?>[
-      <String, Object?>{'id': 'gpu_temp', 'label': 'GPU', 'command': 'echo 55C'},
+      <String, Object?>{
+        'id': 'gpu_temp',
+        'label': 'GPU',
+        'command': 'echo 55C',
+      },
     ],
     ccTiles: <Object?>[
       <String, Object?>{'id': 'vpn_quick', 'title': 'VPN', 'command': 'wg'},
     ],
     customWidgets: <Object?>[
-      <String, Object?>{'id': 'disk_ring', 'title': 'Disk', 'kind': 'note', 'noteText': 'OK'},
+      <String, Object?>{
+        'id': 'disk_ring',
+        'title': 'Disk',
+        'kind': 'note',
+        'noteText': 'OK',
+      },
     ],
     persist: false,
   );
   _expect(firstRun == 3, 'migrateLegacy imports all 3 legacy items');
   final secondRun = kitModules.migrateLegacy(
     barModules: <Object?>[
-      <String, Object?>{'id': 'gpu_temp', 'label': 'GPU', 'command': 'echo 55C'},
+      <String, Object?>{
+        'id': 'gpu_temp',
+        'label': 'GPU',
+        'command': 'echo 55C',
+      },
     ],
     persist: false,
   );
@@ -246,7 +279,8 @@ void main() {
         roundtripped.kind.isContainer &&
         roundtripped.children.first.kind == KitModNodeKind.expandable &&
         roundtripped.children.first.kind.isContainer &&
-        roundtripped.children.first.children.first.kind == KitModNodeKind.input &&
+        roundtripped.children.first.children.first.kind ==
+            KitModNodeKind.input &&
         !roundtripped.children.first.children.first.kind.isContainer,
     'expandable, tabs, and input node kinds serialize and parse cleanly',
   );

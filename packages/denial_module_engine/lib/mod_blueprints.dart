@@ -49,7 +49,8 @@ abstract final class KitModBlueprints {
   static const KitModSpec systemVitals = KitModSpec(
     id: 'blueprint.system_vitals',
     name: 'System Vitals',
-    description: 'CPU & Memory progress bars paired with a live sparkline chart.',
+    description:
+        'CPU & Memory progress bars paired with a live sparkline chart.',
     icon: 'cpu',
     category: 'System',
     hosts: <KitModHost>{KitModHost.widget, KitModHost.controlCenter},
@@ -332,7 +333,8 @@ abstract final class KitModBlueprints {
   static const KitModSpec barCapsule = KitModSpec(
     id: 'blueprint.bar_capsule',
     name: 'Bar Live Pill',
-    description: 'Compact Top Bar or Dock capsule showing CPU and network rate.',
+    description:
+        'Compact Top Bar or Dock capsule showing CPU and network rate.',
     icon: 'cpu',
     category: 'Top Bar',
     hosts: <KitModHost>{KitModHost.bar, KitModHost.dock},
@@ -429,7 +431,8 @@ abstract final class KitModBlueprints {
   static const KitModSpec quickCounter = KitModSpec(
     id: 'blueprint.quick_counter',
     name: 'Interactive Counter',
-    description: 'Stateful card using persistent local counter buttons (- / +).',
+    description:
+        'Stateful card using persistent local counter buttons (- / +).',
     icon: 'bolt',
     category: 'Productivity',
     hosts: <KitModHost>{KitModHost.widget, KitModHost.controlCenter},
@@ -494,7 +497,8 @@ abstract final class KitModBlueprints {
   static const KitModSpec shellMonitor = KitModSpec(
     id: 'blueprint.shell_monitor',
     name: 'Script / API Monitor',
-    description: 'Runs a shell script or HTTP API and renders text + progress bar.',
+    description:
+        'Runs a shell script or HTTP API and renders text + progress bar.',
     icon: 'terminal',
     category: 'Custom',
     hosts: <KitModHost>{KitModHost.bar, KitModHost.widget},
@@ -552,8 +556,7 @@ abstract final class KitModBlueprints {
   static const KitModSpec audioDisplayDeck = KitModSpec(
     id: 'blueprint.audio_display_deck',
     name: 'Live Audio & Display Deck',
-    description:
-        'Composes native bidirectional Sound & Display sliders for Control Centre or Widgets.',
+    description: 'Composes native bidirectional Sound & Display sliders for Control Centre or Widgets.',
     icon: 'speaker.wave.3.fill',
     category: 'System',
     hosts: <KitModHost>{KitModHost.widget, KitModHost.controlCenter},
@@ -584,8 +587,7 @@ abstract final class KitModBlueprints {
   static const KitModSpec mediaMultiSurface = KitModSpec(
     id: 'blueprint.media_multi_surface',
     name: 'Adaptive Now Playing',
-    description:
-        'Multi-variant module: compact pill on Menu Bar + full native player card in Widgets.',
+    description: 'Multi-variant module: compact pill on Menu Bar + full native player card in Widgets.',
     icon: 'play.fill',
     category: 'Media',
     hosts: <KitModHost>{KitModHost.bar, KitModHost.widget},
@@ -635,6 +637,74 @@ abstract final class KitModBlueprints {
     },
   );
 
+  static const KitModSpec customMediaDeck = KitModSpec(
+    id: 'blueprint.custom_media_deck',
+    name: 'Composable Media Deck',
+    description: 'Modular media player built from artwork, title, transport, and scrubber atoms.',
+    icon: 'play.circle.fill',
+    category: 'Media',
+    hosts: <KitModHost>{KitModHost.controlCenter, KitModHost.widget},
+    tileSize: KitTileSize.s2x2,
+    widgetSize: KitWidgetSize.medium,
+    root: KitModNode(
+      id: 'root',
+      kind: KitModNodeKind.card,
+      bgRole: 'glass',
+      padding: 12,
+      radius: 20,
+      gap: 10,
+      children: <KitModNode>[
+        KitModNode(
+          id: 'top_row',
+          kind: KitModNodeKind.row,
+          gap: 12,
+          align: 'center',
+          children: <KitModNode>[
+            KitModNode(
+              id: 'art',
+              kind: KitModNodeKind.atom,
+              atomId: 'media.artwork',
+              atomOptions: <String, Object?>{
+                'size': 64,
+                'radius': 12,
+                'badgeSize': 20,
+                'showBadge': true,
+              },
+            ),
+            KitModNode(
+              id: 'right_col',
+              kind: KitModNodeKind.column,
+              flex: 1,
+              gap: 8,
+              align: 'stretch',
+              children: <KitModNode>[
+                KitModNode(
+                  id: 'meta',
+                  kind: KitModNodeKind.atom,
+                  atomId: 'media.meta',
+                ),
+                KitModNode(
+                  id: 'transport',
+                  kind: KitModNodeKind.atom,
+                  atomId: 'media.transport',
+                ),
+              ],
+            ),
+          ],
+        ),
+        KitModNode(
+          id: 'scrubber',
+          kind: KitModNodeKind.atom,
+          atomId: 'media.progress',
+          atomOptions: <String, Object?>{
+            'showTimestamps': true,
+            'accentFill': true,
+          },
+        ),
+      ],
+    ),
+  );
+
   static const List<KitModSpec> all = <KitModSpec>[
     batteryRing,
     systemVitals,
@@ -648,9 +718,9 @@ abstract final class KitModBlueprints {
     shellMonitor,
     audioDisplayDeck,
     mediaMultiSurface,
+    customMediaDeck,
   ];
 }
-
 
 /// Lossless, pure-Dart migrators from legacy V1 custom JSON definitions
 /// (`customBarModules`, `ccCustomTiles`, `customWidgets`) to V2 [KitModSpec].
@@ -671,10 +741,10 @@ abstract final class KitModLegacyMigrator {
   }
 
   static String _v2Id(String rawId, String prefix) {
-    final cleaned = rawId
-        .trim()
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9._-]+'), '_');
+    final cleaned = rawId.trim().toLowerCase().replaceAll(
+      RegExp(r'[^a-z0-9._-]+'),
+      '_',
+    );
     if (cleaned.isEmpty) return '';
     return cleaned.startsWith('mod.') ? cleaned : 'mod.${prefix}_$cleaned';
   }
@@ -919,7 +989,9 @@ abstract final class KitModLegacyMigrator {
             kind: KitModDataSourceKind.shell,
             command: cmd,
             intervalSeconds: refresh,
-            format: format == 'ring' || format == 'bar' ? 'waybarJson' : 'plain',
+            format: format == 'ring' || format == 'bar'
+                ? 'waybarJson'
+                : 'plain',
           ),
       ],
       root: KitModNode(
