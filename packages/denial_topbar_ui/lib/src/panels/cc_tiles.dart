@@ -641,79 +641,6 @@ class _Round extends StatelessWidget {
   }
 }
 
-/// Artwork thumbnail with an optional bottom-right source-app icon badge.
-class _MediaArtworkBadge extends StatelessWidget {
-  const _MediaArtworkBadge({
-    required this.services,
-    required this.artUrl,
-    required this.iconId,
-    required this.size,
-    required this.radius,
-    required this.badgeSize,
-  });
-
-  final ShellServices services;
-  final String artUrl;
-  final String iconId;
-  final double size;
-  final double radius;
-  final double badgeSize;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final artwork = MediaArtwork(
-      url: artUrl,
-      size: size,
-      radius: radius,
-      fallback: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: theme.colors.textPrimary.withValues(alpha: 0.10),
-          borderRadius: BorderRadius.circular(radius),
-        ),
-        child: BarGlyph(
-          BarIcons.playFill,
-          size: size * 0.43,
-          color: theme.colors.textSecondary,
-        ),
-      ),
-    );
-    if (iconId.isEmpty) return artwork;
-    return Stack(
-      clipBehavior: Clip.none,
-      children: <Widget>[
-        artwork,
-        Positioned(
-          right: -4,
-          bottom: -3,
-          child: Container(
-            width: badgeSize,
-            height: badgeSize,
-            padding: const EdgeInsets.all(1.5),
-            decoration: BoxDecoration(
-              color: const Color(0xffffffff),
-              borderRadius: BorderRadius.circular(badgeSize * 0.28),
-              boxShadow: const <BoxShadow>[
-                BoxShadow(
-                  color: Color(0x40000000),
-                  blurRadius: 4,
-                  offset: Offset(0, 1),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(badgeSize * 0.22),
-              child: services.buildApplicationIcon(context, iconId),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _MediaTile extends ConsumerStatefulWidget {
   const _MediaTile({required this.services, required this.onOpen});
 
@@ -725,9 +652,8 @@ class _MediaTile extends ConsumerStatefulWidget {
 }
 
 class _MediaTileState extends ConsumerState<_MediaTile> {
-  static List<KitMprisPlayer> _cachedPlayers = const <KitMprisPlayer>[];
-
-  List<KitMprisPlayer> _players = _cachedPlayers;
+  List<KitMprisPlayer> _players = MediaPlayersCache.players;
+  DateTime _fetchedAt = MediaPlayersCache.fetchedAt;
   String? _selectedService;
   Timer? _initTimer;
   Timer? _poll;
@@ -771,14 +697,20 @@ class _MediaTileState extends ConsumerState<_MediaTile> {
 
   Future<void> _refreshPlayers() async {
     final list = await KitMprisControl.listPlayers();
-    _cachedPlayers = list;
+    final now = DateTime.now();
+    final merged = mergeMprisPlayerOrder(_players, list);
+    MediaPlayersCache.update(merged, now);
     if (!mounted) return;
     final clearSel =
         _selectedService != null &&
-        !list.any((p) => p.serviceName == _selectedService);
-    if (!clearSel && _samePlayers(_players, list)) return;
+        !merged.any((p) => p.serviceName == _selectedService);
+    if (!clearSel && _samePlayers(_players, merged)) {
+      _fetchedAt = now;
+      return;
+    }
     setState(() {
-      _players = list;
+      _players = merged;
+      _fetchedAt = now;
       if (clearSel) _selectedService = null;
     });
   }
@@ -807,29 +739,45 @@ class _MediaTileState extends ConsumerState<_MediaTile> {
     final playback = ref.watch(widget.services.media).value;
     final commands = ref.watch(widget.services.mediaCommands);
     final override = _overridePlayer;
-    final title = override != null
-        ? (override.title.isNotEmpty ? override.title : override.shortLabel)
+    KitMprisPlayer? matched;
+    if (override == null && _players.isNotEmpty) {
+      final pbTitle = playback?.title ?? '';
+      if (pbTitle.isNotEmpty) {
+        for (final p in _players) {
+          if (p.title == pbTitle) {
+            matched = p;
+            break;
+          }
+        }
+      }
+    }
+    final bool hasPlayback = (playback?.title ?? '').isNotEmpty;
+    final KitMprisPlayer? activePlayer =
+        override ??
+        (hasPlayback ? matched : (_players.isNotEmpty ? _players.first : null));
+    final title = activePlayer != null
+        ? (activePlayer.title.isNotEmpty
+              ? activePlayer.title
+              : activePlayer.shortLabel)
         : (playback?.title ?? '');
-    final artist = override != null
-        ? override.artist
+    final artist = activePlayer != null
+        ? activePlayer.artist
         : (playback?.artistLabel ?? '');
-    final playing = override?.playing ?? (playback?.playing ?? false);
-    final length = override?.length ?? (playback?.length ?? Duration.zero);
+    final playing = activePlayer?.playing ?? (playback?.playing ?? false);
+    final length = activePlayer?.length ?? (playback?.length ?? Duration.zero);
     final has = title.isNotEmpty;
     final canPrev =
-        override?.canGoPrevious ?? (playback?.canGoPrevious ?? false);
-    final canNext = override?.canGoNext ?? (playback?.canGoNext ?? false);
-    final available = override != null || (playback?.available ?? false);
+        activePlayer?.canGoPrevious ?? (playback?.canGoPrevious ?? false);
+    final canNext = activePlayer?.canGoNext ?? (playback?.canGoNext ?? false);
+    final available = activePlayer != null || (playback?.available ?? false);
     final activeLabel =
-        override?.shortLabel ??
+        activePlayer?.shortLabel ??
         (_players.isNotEmpty ? _players.first.shortLabel : '');
     final ink = theme.colors.textPrimary;
     final style = KitStyle.of(context);
-    final activePlayer =
-        override ?? (_players.isNotEmpty ? _players.first : null);
-    final artUrl = (override != null && override.artUrl.isNotEmpty)
-        ? override.artUrl
-        : (playback?.artUrl ?? activePlayer?.artUrl ?? '');
+    final artUrl = (activePlayer != null && activePlayer.artUrl.isNotEmpty)
+        ? activePlayer.artUrl
+        : (override == null ? (playback?.artUrl ?? '') : '');
     final iconId = has ? (activePlayer?.iconId ?? '') : '';
     final canExpand = has || _players.isNotEmpty;
 
@@ -862,13 +810,13 @@ class _MediaTileState extends ConsumerState<_MediaTile> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                _MediaArtworkBadge(
+                MediaArtworkBadge(
                   services: widget.services,
                   artUrl: artUrl,
                   iconId: iconId,
                   size: 42,
                   radius: style.corner(10),
-                  badgeSize: 18,
+                  badgeSize: 20,
                 ),
                 const Spacer(),
                 if (_players.length > 1)
@@ -934,15 +882,15 @@ class _MediaTileState extends ConsumerState<_MediaTile> {
               ),
             const Spacer(),
             if (has && length > Duration.zero)
-              _MediaProgress(
+              MediaProgress(
                 playing: playing,
                 length: length,
                 positionAt: override != null
-                    ? (_) => override.position
+                    ? (now) => override.positionAt(now, _fetchedAt)
                     : playback!.positionAt,
                 onSeek: (target) {
                   final curPos = override != null
-                      ? override.position
+                      ? override.positionAt(DateTime.now(), _fetchedAt)
                       : playback?.positionAt(DateTime.now());
                   unawaited(
                     KitMprisControl.seekTo(
@@ -1013,124 +961,6 @@ class _MediaTileState extends ConsumerState<_MediaTile> {
         onTap: widget.onOpen,
         child: tile,
       ),
-    );
-  }
-}
-
-/// Interactive progress scrubber for the active MPRIS track.
-class _MediaProgress extends StatefulWidget {
-  const _MediaProgress({
-    required this.playing,
-    required this.length,
-    required this.positionAt,
-    this.onSeek,
-  });
-
-  final bool playing;
-  final Duration length;
-  final Duration Function(DateTime now) positionAt;
-  final ValueChanged<Duration>? onSeek;
-
-  @override
-  State<_MediaProgress> createState() => _MediaProgressState();
-}
-
-class _MediaProgressState extends State<_MediaProgress> {
-  Timer? _tick;
-  double? _scrubFraction;
-
-  void _syncTick() {
-    if (widget.playing && _tick == null) {
-      _tick = Timer.periodic(const Duration(milliseconds: 500), (_) {
-        if (mounted && _scrubFraction == null) setState(() {});
-      });
-    } else if (!widget.playing && _tick != null) {
-      _tick?.cancel();
-      _tick = null;
-    }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _syncTick();
-  }
-
-  @override
-  void didUpdateWidget(covariant _MediaProgress oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.playing != widget.playing) _syncTick();
-  }
-
-  @override
-  void dispose() {
-    _tick?.cancel();
-    super.dispose();
-  }
-
-  double _fractionFor(double dx, double width) =>
-      width <= 0 ? 0.0 : (dx / width).clamp(0.0, 1.0);
-
-  void _commitSeek(double fraction) {
-    final us = (widget.length.inMicroseconds * fraction).round();
-    widget.onSeek?.call(Duration(microseconds: us));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ink = context.shellTheme.colors.textPrimary;
-    final ends = BorderRadius.circular(KitStyle.of(context).pill(4));
-    final played =
-        _scrubFraction ??
-        mediaProgress(
-          widget.positionAt(DateTime.now()).inMicroseconds,
-          widget.length.inMicroseconds,
-        );
-    final bar = SizedBox(
-      height: _scrubFraction != null ? 5 : 3,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: ink.withValues(alpha: 0.14),
-          borderRadius: ends,
-        ),
-        child: FractionallySizedBox(
-          alignment: Alignment.centerLeft,
-          widthFactor: played,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: ink.withValues(alpha: _scrubFraction != null ? 0.9 : 0.6),
-              borderRadius: ends,
-            ),
-          ),
-        ),
-      ),
-    );
-    if (widget.onSeek == null) return bar;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final w = constraints.maxWidth;
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapUp: (d) {
-            final f = _fractionFor(d.localPosition.dx, w);
-            setState(() => _scrubFraction = null);
-            _commitSeek(f);
-          },
-          onHorizontalDragUpdate: (d) => setState(
-            () => _scrubFraction = _fractionFor(d.localPosition.dx, w),
-          ),
-          onHorizontalDragEnd: (_) {
-            final f = _scrubFraction;
-            setState(() => _scrubFraction = null);
-            if (f != null) _commitSeek(f);
-          },
-          onHorizontalDragCancel: () => setState(() => _scrubFraction = null),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 5),
-            child: bar,
-          ),
-        );
-      },
     );
   }
 }

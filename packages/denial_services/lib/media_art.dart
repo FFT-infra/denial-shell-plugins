@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data' show BytesBuilder;
 import 'dart:ui' as ui;
 
@@ -91,8 +92,7 @@ class MediaArtPalette extends ChangeNotifier {
   }
 
   static Future<Uint8List?> _fetchRemote(Uri uri) async {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 2);
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 2);
     try {
       final request = await client
           .getUrl(uri)
@@ -146,7 +146,11 @@ class MediaArtAccentBuilder extends StatelessWidget {
 
   final String url;
   final Color fallback;
-  final Widget Function(BuildContext context, Color accent, bool hasArtworkColor)
+  final Widget Function(
+    BuildContext context,
+    Color accent,
+    bool hasArtworkColor,
+  )
   builder;
 
   @override
@@ -168,6 +172,18 @@ class MediaArtAccentBuilder extends StatelessWidget {
   }
 }
 
+final LinkedHashMap<String, double> _mediaArtAspectCache =
+    LinkedHashMap<String, double>();
+
+void _cacheMediaArtAspect(String url, double aspect) {
+  if (url.isEmpty || aspect <= 0 || !aspect.isFinite) return;
+  _mediaArtAspectCache.remove(url);
+  _mediaArtAspectCache[url] = aspect;
+  while (_mediaArtAspectCache.length > 64) {
+    _mediaArtAspectCache.remove(_mediaArtAspectCache.keys.first);
+  }
+}
+
 /// Cover art for the current track.
 ///
 /// MPRIS hands the artwork over as `mpris:artUrl`, which the SDK has already
@@ -175,12 +191,13 @@ class MediaArtAccentBuilder extends StatelessWidget {
 /// local file far more often than a URL, and `Image.network` cannot read
 /// `file://`, so the scheme picks the provider. Anything else, and any load
 /// failure, falls back to the caller's placeholder.
-class MediaArtwork extends StatelessWidget {
+class MediaArtwork extends StatefulWidget {
   const MediaArtwork({
     required this.url,
     required this.size,
     required this.radius,
     required this.fallback,
+    this.adaptLandscape = false,
     super.key,
   });
 
@@ -189,28 +206,107 @@ class MediaArtwork extends StatelessWidget {
   final double radius;
   final Widget fallback;
 
-  ImageProvider? get _provider => mediaArtImageProvider(url);
+  /// When true, widens landscape thumbnails (such as 16:9 YouTube/Bilibili
+  /// frames) into a 16:10 rounded box instead of cropping them into a square.
+  final bool adaptLandscape;
+
+  @override
+  State<MediaArtwork> createState() => _MediaArtworkState();
+}
+
+class _MediaArtworkState extends State<MediaArtwork> {
+  ImageStream? _stream;
+  ImageStreamListener? _listener;
+
+  void _untrackAspect() {
+    if (_stream != null && _listener != null) {
+      _stream!.removeListener(_listener!);
+    }
+    _stream = null;
+    _listener = null;
+  }
+
+  void _syncAspectProbe() {
+    _untrackAspect();
+    final key = widget.url.trim();
+    if (!widget.adaptLandscape || key.isEmpty) return;
+    if (_mediaArtAspectCache.containsKey(key)) return;
+    final provider = mediaArtImageProvider(key);
+    if (provider == null) return;
+    final stream = provider.resolve(ImageConfiguration.empty);
+    final listener = ImageStreamListener((ImageInfo info, bool _) {
+      final w = info.image.width;
+      final h = info.image.height;
+      if (w > 0 && h > 0) {
+        final aspect = w / h;
+        _cacheMediaArtAspect(key, aspect);
+        if (mounted) setState(() {});
+      }
+      _untrackAspect();
+    }, onError: (Object _, StackTrace? _) => _untrackAspect());
+    _stream = stream;
+    _listener = listener;
+    stream.addListener(listener);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _syncAspectProbe();
+  }
+
+  @override
+  void didUpdateWidget(covariant MediaArtwork oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url ||
+        oldWidget.adaptLandscape != widget.adaptLandscape) {
+      _syncAspectProbe();
+    }
+  }
+
+  @override
+  void dispose() {
+    _untrackAspect();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final provider = _provider;
-    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
-    final px = (size * dpr).round().clamp(32, 512);
+    final key = widget.url.trim();
+    final provider = mediaArtImageProvider(key);
+    final aspect = widget.adaptLandscape ? _mediaArtAspectCache[key] : null;
+    final bool isLandscape = aspect != null && aspect > 1.25;
+    final double boxW = widget.size;
+    final double boxH = isLandscape
+        ? (widget.size * 0.60).roundToDouble()
+        : widget.size;
+    final dpr = math.max(
+      MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0,
+      2.0,
+    );
+    final targetShort = (widget.size * dpr).round().clamp(64, 512);
+    final maxSide = (targetShort * 1.8).round().clamp(96, 768);
     final resized = provider == null
         ? null
-        : ResizeImage.resizeIfNeeded(px, px, provider);
+        : ResizeImage(
+            provider,
+            width: maxSide,
+            height: maxSide,
+            policy: ResizeImagePolicy.fit,
+          );
     return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
+      borderRadius: BorderRadius.circular(widget.radius),
       child: SizedBox(
-        width: size,
-        height: size,
+        width: boxW,
+        height: boxH,
         child: resized == null
-            ? fallback
+            ? widget.fallback
             : Image(
                 image: resized,
                 fit: BoxFit.cover,
                 filterQuality: FilterQuality.medium,
-                errorBuilder: (context, _, _) => fallback,
+                isAntiAlias: true,
+                errorBuilder: (context, _, _) => widget.fallback,
               ),
       ),
     );

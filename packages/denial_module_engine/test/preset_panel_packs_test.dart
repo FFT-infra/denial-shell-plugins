@@ -27,7 +27,9 @@ void main() {
     );
     final ccRound = KitModSpec.fromJson(cc.toJson());
     _expect(
-      ccRound != null && ccRound.id == cc.id && ccRound.root.children.length == cc.root.children.length,
+      ccRound != null &&
+          ccRound.id == cc.id &&
+          ccRound.root.children.length == cc.root.children.length,
       'CC pack JSON round-trip succeeds for ${arch.name}',
     );
 
@@ -53,16 +55,19 @@ void main() {
 
   // 2. Placement fidelity for key desktop archetypes.
   _expect(
-    PresetPanelPacks.builtinNotificationCenter(KitShellArchetype.gnome).placement ==
+    PresetPanelPacks.builtinNotificationCenter(KitShellArchetype.gnome)
+            .placement ==
         PresetNcPlacement.centred,
     'GNOME dual-pane date menu centers below top bar',
   );
   _expect(
-    PresetPanelPacks.builtinNotificationCenter(KitShellArchetype.windows).frameless,
+    PresetPanelPacks.builtinNotificationCenter(KitShellArchetype.windows)
+        .frameless,
     'Windows 11 notification centre uses frameless stacked Fluent cards',
   );
   _expect(
-    PresetPanelPacks.builtinNotificationCenter(KitShellArchetype.caelestia).placement ==
+    PresetPanelPacks.builtinNotificationCenter(KitShellArchetype.caelestia)
+            .placement ==
         PresetNcPlacement.sideDrawer,
     'Caelestia notification centre opens as trailing side drawer',
   );
@@ -92,7 +97,7 @@ void main() {
     'Removing override cleanly restores built-in preset pack',
   );
 
-  // 4. All 6 detail popovers across all 13 archetypes resolve, round-trip,
+  // 4. All 7 detail popovers across all 13 archetypes resolve, round-trip,
   //    and honor per-preset > global > built-in precedence.
   for (final arch in KitShellArchetype.values) {
     for (final kind in KitPopoverKind.values) {
@@ -119,13 +124,45 @@ void main() {
     }
   }
 
-  final globalWifi = PresetPopoverPacks.builtin(
-    KitPopoverKind.wifi,
+  final macMediaAtoms = PresetPopoverPacks.builtin(
+    KitPopoverKind.media,
     KitShellArchetype.macos,
-  ).spec.copyWith(id: PresetPopoverPacks.globalModuleId(KitPopoverKind.wifi), name: 'Global Custom Wi-Fi');
+  ).spec.root.children.map((n) => n.atomId).toList(growable: false);
+  _expect(
+    !macMediaAtoms.contains('media.header') &&
+        macMediaAtoms.contains('media.players'),
+    'macOS media popover omits media.header and includes media.players',
+  );
+  for (final desktopArch in <KitShellArchetype>[
+    KitShellArchetype.windows,
+    KitShellArchetype.omarchy,
+  ]) {
+    final atoms = PresetPopoverPacks.builtin(
+      KitPopoverKind.media,
+      desktopArch,
+    ).spec.root.children.map((n) => n.atomId).toList(growable: false);
+    _expect(
+      atoms.length >= 2 &&
+          atoms[0] == 'media.header' &&
+          atoms.contains('media.players'),
+      '${desktopArch.name} media popover includes media.header and media.players',
+    );
+  }
+
+  final globalWifi =
+      PresetPopoverPacks.builtin(
+        KitPopoverKind.wifi,
+        KitShellArchetype.macos,
+      ).spec.copyWith(
+        id: PresetPopoverPacks.globalModuleId(KitPopoverKind.wifi),
+        name: 'Global Custom Wi-Fi',
+      );
   kitModules.upsert(globalWifi);
   _expect(
-    PresetPopoverPacks.resolve(KitPopoverKind.wifi, KitShellArchetype.gnome).spec.name ==
+    PresetPopoverPacks.resolve(
+          KitPopoverKind.wifi,
+          KitShellArchetype.gnome,
+        ).spec.name ==
         'Global Custom Wi-Fi',
     'Global popover override applies across archetypes',
   );
@@ -135,7 +172,10 @@ void main() {
   ).copyWith(name: 'GNOME Custom Wi-Fi');
   kitModules.upsert(perGnomeWifi);
   _expect(
-    PresetPopoverPacks.resolve(KitPopoverKind.wifi, KitShellArchetype.gnome).spec.name ==
+    PresetPopoverPacks.resolve(
+          KitPopoverKind.wifi,
+          KitShellArchetype.gnome,
+        ).spec.name ==
         'GNOME Custom Wi-Fi',
     'Per-archetype popover override wins over global override',
   );

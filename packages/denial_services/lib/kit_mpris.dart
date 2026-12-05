@@ -47,6 +47,61 @@ class KitMprisPlayer {
     final dot = stem.indexOf('.');
     return dot > 0 ? stem.substring(0, dot) : stem;
   }
+
+  /// Live playback position interpolated from [fetchedAt] while playing,
+  /// clamped to `Duration.zero..length` when [length] is positive.
+  Duration positionAt(DateTime now, DateTime fetchedAt) {
+    final raw = playing ? position + now.difference(fetchedAt) : position;
+    if (raw <= Duration.zero) return Duration.zero;
+    if (length > Duration.zero && raw > length) return length;
+    return raw;
+  }
+}
+
+/// Merges [fresh] players into [previous] order so rows never jump under the
+/// cursor when a player pauses or resumes.
+///
+/// When [previous] is empty, preserves [fresh] order directly. Otherwise keeps
+/// still-present players in their prior order with updated snapshots, drops
+/// vanished players, and appends newly discovered players at the end.
+List<KitMprisPlayer> mergeMprisPlayerOrder(
+  List<KitMprisPlayer> previous,
+  List<KitMprisPlayer> fresh,
+) {
+  if (previous.isEmpty || fresh.isEmpty) {
+    return List<KitMprisPlayer>.unmodifiable(fresh);
+  }
+  final byService = <String, KitMprisPlayer>{
+    for (final p in fresh) p.serviceName: p,
+  };
+  final merged = <KitMprisPlayer>[];
+  final seen = <String>{};
+  for (final old in previous) {
+    final updated = byService[old.serviceName];
+    if (updated != null && seen.add(old.serviceName)) {
+      merged.add(updated);
+    }
+  }
+  for (final p in fresh) {
+    if (seen.add(p.serviceName)) {
+      merged.add(p);
+    }
+  }
+  return List<KitMprisPlayer>.unmodifiable(merged);
+}
+
+/// Formats a playback duration as `m:ss` (or `h:mm:ss` for >= 1 hour).
+/// Prefixes `-` when [negative] is true and seconds > 0.
+String formatMediaTimestamp(Duration duration, {bool negative = false}) {
+  final totalSeconds = duration.inSeconds.clamp(0, 359999);
+  final hours = totalSeconds ~/ 3600;
+  final minutes = (totalSeconds % 3600) ~/ 60;
+  final seconds = totalSeconds % 60;
+  final ss = seconds.toString().padLeft(2, '0');
+  final core = hours > 0
+      ? '$hours:${minutes.toString().padLeft(2, '0')}:$ss'
+      : '$minutes:$ss';
+  return negative && totalSeconds > 0 ? '-$core' : core;
 }
 
 /// Lightweight MPRIS2 multi-player switcher & seek helper over session D-Bus.

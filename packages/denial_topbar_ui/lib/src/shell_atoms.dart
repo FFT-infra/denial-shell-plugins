@@ -87,7 +87,8 @@ void registerShellAtoms(ShellServices services) {
       label: 'Caffeine Switch',
       zhLabel: '防休眠开关',
       icon: 'flame.fill',
-      description: 'Toggle display sleep inhibition lock and open duration page',
+      description:
+          'Toggle display sleep inhibition lock and open duration page',
       builder: (context, {required host, required options, required compact}) =>
           _CaffeineToggleAtom(
             compact: compact,
@@ -233,7 +234,8 @@ void registerShellAtoms(ShellServices services) {
       label: 'Notifications Feed',
       zhLabel: '通知列表流',
       icon: 'bell.fill',
-      description: 'Interactive notification feed with DND switch and clear all',
+      description:
+          'Interactive notification feed with DND switch and clear all',
       builder: (context, {required host, required options, required compact}) =>
           ShellNotificationsFeedAtom(
             services: services,
@@ -246,7 +248,8 @@ void registerShellAtoms(ShellServices services) {
       label: 'Panel Footer Bar',
       zhLabel: '底部电源与编辑栏',
       icon: 'power.circle',
-      description: 'Battery badge, customize-in-studio, settings, lock, and power',
+      description:
+          'Battery badge, customize-in-studio, settings, lock, and power',
       builder: (context, {required host, required options, required compact}) =>
           _PowerBarAtom(services: services),
     ),
@@ -255,8 +258,7 @@ void registerShellAtoms(ShellServices services) {
       label: 'Control Centre Tile Grid',
       zhLabel: '控制中心磁贴网格',
       icon: 'square.grid.2x2',
-      description:
-          'Interactive drag-and-drop macOS Tahoe Control Centre grid with Edit Controls & subpage morphing',
+      description: 'Interactive drag-and-drop macOS Tahoe Control Centre grid with Edit Controls & subpage morphing',
       builder: (context, {required host, required options, required compact}) {
         final cb = KitModPanelScope.of(context);
         final native = cb.nativeCcGridBuilder;
@@ -276,10 +278,7 @@ void registerShellAtoms(ShellServices services) {
                 ),
                 const SizedBox(width: 8),
                 const Expanded(
-                  child: _BluetoothToggleAtom(
-                    compact: true,
-                    styleMode: 'auto',
-                  ),
+                  child: _BluetoothToggleAtom(compact: true, styleMode: 'auto'),
                 ),
               ],
             ),
@@ -294,8 +293,7 @@ void registerShellAtoms(ShellServices services) {
       label: 'Notification Stack',
       zhLabel: '通知卡片流',
       icon: 'bell.fill',
-      description:
-          'Native interactive Notification Centre card stack with swipe-to-dismiss & grouping',
+      description: 'Native interactive Notification Centre card stack with swipe-to-dismiss & grouping',
       builder: (context, {required host, required options, required compact}) {
         final cb = KitModPanelScope.of(context);
         final native = cb.nativeNcFeedBuilder;
@@ -318,8 +316,7 @@ void registerShellAtoms(ShellServices services) {
       label: 'Desktop Widget Grid',
       zhLabel: '桌面小组件网格',
       icon: 'rectangle.3.group',
-      description:
-          'Interactive resizable Notification Centre widget gallery grid (Calendar, World Clock, Weather, Custom Widgets)',
+      description: 'Interactive resizable Notification Centre widget gallery grid (Calendar, World Clock, Weather, Custom Widgets)',
       builder: (context, {required host, required options, required compact}) {
         final cb = KitModPanelScope.of(context);
         final native = cb.nativeNcWidgetsBuilder;
@@ -423,7 +420,8 @@ void registerShellAtoms(ShellServices services) {
       label: 'Battery Details Page',
       zhLabel: '电池详情页',
       icon: 'battery.100',
-      description: 'Full interactive battery summary, modes, and health details',
+      description:
+          'Full interactive battery summary, modes, and health details',
       builder: (context, {required host, required options, required compact}) {
         final cb = KitModPanelScope.of(context);
         return DeclarativeDetailPopover(
@@ -440,7 +438,8 @@ void registerShellAtoms(ShellServices services) {
       label: 'Power Profiles Page',
       zhLabel: '电源性能页',
       icon: 'bolt.fill',
-      description: 'Full interactive CPU/GPU power profiles and session actions',
+      description:
+          'Full interactive CPU/GPU power profiles and session actions',
       builder: (context, {required host, required options, required compact}) {
         final cb = KitModPanelScope.of(context);
         return DeclarativeDetailPopover(
@@ -449,6 +448,21 @@ void registerShellAtoms(ShellServices services) {
           onConfirmPower: cb.onConfirmPower,
           onSettings: cb.onSettings,
           onSettingsPage: cb.onSettingsPage,
+          onClose: cb.onClose,
+        );
+      },
+    ),
+    KitModAtomSpec(
+      id: 'media.subpage',
+      label: 'Now Playing Page',
+      zhLabel: '正在播放列表页',
+      icon: 'play.circle.fill',
+      description: 'Full interactive multi-player Now Playing accordion card',
+      builder: (context, {required host, required options, required compact}) {
+        final cb = KitModPanelScope.of(context);
+        return DeclarativeDetailPopover(
+          kind: KitPopoverKind.media,
+          onBack: cb.onBack,
           onClose: cb.onClose,
         );
       },
@@ -696,9 +710,7 @@ class _SkinToggleTile extends StatelessWidget {
                       width: 26,
                       height: 26,
                       decoration: BoxDecoration(
-                        shape: isOmarchy
-                            ? BoxShape.rectangle
-                            : BoxShape.circle,
+                        shape: isOmarchy ? BoxShape.rectangle : BoxShape.circle,
                         color: on && !isPill
                             ? accent
                             : fg.withValues(alpha: isPill ? 0.16 : 0.10),
@@ -749,12 +761,11 @@ class _SkinToggleTile extends StatelessWidget {
               scale: 0.94,
               shape: BorderRadius.circular(rad),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-                child: Icon(
-                  KitIcons.chevronRight,
-                  size: 12.5,
-                  color: subFg,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 10,
                 ),
+                child: Icon(KitIcons.chevronRight, size: 12.5, color: subFg),
               ),
             ),
         ],
@@ -787,7 +798,9 @@ class _SystemHeaderAtom extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
             decoration: BoxDecoration(
               color: theme.colors.textPrimary.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(KitStyle.of(context).corner(14)),
+              borderRadius: BorderRadius.circular(
+                KitStyle.of(context).corner(14),
+              ),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -815,7 +828,11 @@ class _SystemHeaderAtom extends ConsumerWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Icon(KitIcons.person, size: 15, color: theme.colors.textSecondary),
+              Icon(
+                KitIcons.person,
+                size: 15,
+                color: theme.colors.textSecondary,
+              ),
               const SizedBox(width: 6),
               Text(
                 user,
@@ -983,7 +1000,9 @@ class _BluetoothToggleAtom extends ConsumerWidget {
       compact: compact,
       styleMode: styleMode,
       onToggle: () => ref.read(bluetoothProvider.notifier).togglePower(),
-      onDetail: cb.onOpenPage != null ? () => cb.onOpenPage!('bluetooth') : null,
+      onDetail: cb.onOpenPage != null
+          ? () => cb.onOpenPage!('bluetooth')
+          : null,
     );
   }
 }
@@ -1093,10 +1112,14 @@ class _PowerModeToggleAtom extends ConsumerWidget {
           _ => PowerProfile.powerSave,
         };
         unawaited(
-          ref.read(desktopPowerModesProvider.notifier).selectSystemProfile(next),
+          ref
+              .read(desktopPowerModesProvider.notifier)
+              .selectSystemProfile(next),
         );
       },
-      onDetail: cb.onOpenPage != null ? () => cb.onOpenPage!('powermode') : null,
+      onDetail: cb.onOpenPage != null
+          ? () => cb.onOpenPage!('powermode')
+          : null,
     );
   }
 }
@@ -1228,7 +1251,11 @@ class _DisplaySliderAtom extends ConsumerWidget {
       children: <Widget>[
         Padding(
           padding: const EdgeInsets.all(4),
-          child: Icon(KitIcons.sunMax, size: 16, color: theme.colors.textPrimary),
+          child: Icon(
+            KitIcons.sunMax,
+            size: 16,
+            color: theme.colors.textPrimary,
+          ),
         ),
         const SizedBox(width: 8),
         Expanded(
@@ -1275,4 +1302,3 @@ class _DisplaySliderAtom extends ConsumerWidget {
     );
   }
 }
-
