@@ -174,4 +174,31 @@ void main() {
         '1:02:05',
     'formats h:mm:ss',
   );
+
+  // isLocalVideoMediaUrl & localVideoThumbCacheKey tests
+  _expect(
+    isLocalVideoMediaUrl('file:///tmp/demo_video.mp4'),
+    'accepts file:// mp4 URI',
+  );
+  _expect(
+    isLocalVideoMediaUrl('/home/user/Movies/Clip.MKV'),
+    'accepts uppercase local path',
+  );
+  _expect(
+    !isLocalVideoMediaUrl('file:///tmp/song.mp3'),
+    'rejects audio mp3 file',
+  );
+  _expect(
+    !isLocalVideoMediaUrl('https://example.com/video.mp4'),
+    'rejects remote http/https URL',
+  );
+  _expect(!isLocalVideoMediaUrl(''), 'rejects empty url');
+
+  final k1 = localVideoThumbCacheKey('/tmp/a.mp4', 1000, 2048);
+  final k2 = localVideoThumbCacheKey('/tmp/a.mp4', 1000, 2048);
+  final k3 = localVideoThumbCacheKey('/tmp/a.mp4', 1001, 2048);
+  _expect(
+    RegExp(r'^[0-9a-f]{16}$').hasMatch(k1) && k1 == k2 && k1 != k3,
+    'thumb cache key is unsigned 16-char lowercase hex and changes on mtime',
+  );
 }
