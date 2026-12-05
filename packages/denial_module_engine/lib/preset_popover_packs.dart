@@ -1,14 +1,14 @@
 /// Pure-Dart declarative Detail Popover Packs for Wi-Fi, Bluetooth, Audio,
-/// Display, Battery, and Power across every [KitShellArchetype].
+/// Display, Battery, Power, and Now Playing Media across every [KitShellArchetype].
 ///
 /// Every detail popover is composed from first-class interactive system atoms
 /// (`wifi.header`, `wifi.networks`, `wifi.footer`, `bluetooth.header`,
 /// `bluetooth.devices`, `bluetooth.footer`, `audio.master`, `audio.outputs`,
 /// `audio.streams`, `audio.footer`, `display.brightness`, `display.controls`,
 /// `display.footer`, `battery.summary`, `battery.profiles`, `battery.health`,
-/// `battery.footer`, `power.profiles`, `power.actions`) so users can clone,
-/// reorder, prune, or augment any secondary popover with custom modules in
-/// Module Studio.
+/// `battery.footer`, `power.profiles`, `media.header`, `media.players`) so users
+/// can clone, reorder, prune, or augment any secondary popover with custom
+/// modules in Module Studio.
 library;
 
 import 'package:denial_design/kit_panel_style.dart';
@@ -23,7 +23,8 @@ enum KitPopoverKind {
   audio('Sound', '声音', 'speaker.wave.3', 284),
   display('Display', '显示器', 'display', 284),
   battery('Battery', '电池', 'battery.100', 284),
-  power('Power', '电源', 'bolt.fill', 284);
+  power('Power', '电源', 'bolt.fill', 284),
+  media('Now Playing', '正在播放', 'play.circle.fill', 320);
 
   const KitPopoverKind(this.label, this.zhLabel, this.icon, this.defaultWidth);
 
@@ -49,7 +50,7 @@ class PresetPopoverPack {
   final double width;
 }
 
-/// Pure-Dart catalog & override resolver for all 6 declarative detail popovers.
+/// Pure-Dart catalog & override resolver for all 7 declarative detail popovers.
 abstract final class PresetPopoverPacks {
   static String moduleId(KitPopoverKind kind, KitShellArchetype arch) =>
       'panel.popover.${kind.name}.${arch.name}';
@@ -114,7 +115,8 @@ abstract final class PresetPopoverPacks {
       KitShellArchetype.plasma ||
       KitShellArchetype.hyprpanel ||
       KitShellArchetype.noctalia ||
-      KitShellArchetype.caelestia => 304.0,
+      KitShellArchetype.caelestia =>
+        kind == KitPopoverKind.media ? 320.0 : 304.0,
       _ => kind.defaultWidth,
     };
     final root = switch (kind) {
@@ -124,6 +126,7 @@ abstract final class PresetPopoverPacks {
       KitPopoverKind.display => _displayTree(arch),
       KitPopoverKind.battery => _batteryTree(arch),
       KitPopoverKind.power => _powerTree(arch),
+      KitPopoverKind.media => _mediaTree(arch),
     };
     return PresetPopoverPack(
       width: width,
@@ -346,6 +349,29 @@ abstract final class PresetPopoverPacks {
             kind: KitModNodeKind.atom,
             atomId: 'power.bar',
           ),
+      ],
+    );
+  }
+
+  static KitModNode _mediaTree(KitShellArchetype arch) {
+    final includeHeader = arch != KitShellArchetype.macos;
+    return KitModNode(
+      id: 'media_root',
+      kind: KitModNodeKind.column,
+      gap: 2,
+      align: 'stretch',
+      children: <KitModNode>[
+        if (includeHeader)
+          const KitModNode(
+            id: 'media_header',
+            kind: KitModNodeKind.atom,
+            atomId: 'media.header',
+          ),
+        const KitModNode(
+          id: 'media_players',
+          kind: KitModNodeKind.atom,
+          atomId: 'media.players',
+        ),
       ],
     );
   }

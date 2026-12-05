@@ -1,11 +1,13 @@
 import 'dart:math' as math;
 
 import 'package:denial_flutter_sdk/theme.dart';
+
 import 'kit_controls.dart';
 import 'kit_motion.dart';
 import 'kit_pressable.dart';
 import 'kit_springs.dart';
 import 'kit_style.dart';
+
 import 'package:flutter/widgets.dart';
 
 import 'kit_icons.dart';
@@ -113,8 +115,9 @@ class MacDisc extends StatelessWidget {
         arch == KitShellArchetype.material ||
         arch == KitShellArchetype.caelestia ||
         arch == KitShellArchetype.axshell;
-    final effectiveColour =
-        !meaning && colour == macBlue ? style.accent(theme) : colour;
+    final effectiveColour = !meaning && colour == macBlue
+        ? style.accent(theme)
+        : colour;
     final fillColor = isOmarchy
         ? theme.colors.textPrimary.withValues(alpha: 0.16)
         : isHypr
@@ -283,6 +286,10 @@ class MacHeader extends StatelessWidget {
     final arch = style.archetype;
     final isOmarchy = arch == KitShellArchetype.omarchy;
     final isHypr = arch == KitShellArchetype.hyprpanel;
+    final showBack =
+        onBack != null &&
+        !(arch == KitShellArchetype.macos &&
+            style.panelStyle == KitPanelStyle.floating);
     final titleColor = isHypr
         ? _hyprAccentForTitle(
             title,
@@ -296,7 +303,7 @@ class MacHeader extends StatelessWidget {
         height: 30,
         child: Row(
           children: <Widget>[
-            if (onBack != null)
+            if (showBack)
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: Pressable(
@@ -381,8 +388,7 @@ class MacRow extends StatelessWidget {
       _ => BorderRadius.circular(style.corner(9)),
     };
     final dark = theme.brightness == Brightness.dark;
-    final Color hoverTint =
-        arch == KitShellArchetype.macos && dark
+    final Color hoverTint = arch == KitShellArchetype.macos && dark
         ? const Color(0xffffffff)
         : theme.colors.textPrimary;
     return Pressable(
