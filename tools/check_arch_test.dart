@@ -24,9 +24,21 @@ void _createCleanFixture(Directory root) {
     'denial_design denial_services denial_module_engine '
         'denial_studio_ui denial_topbar_ui denial_dock_ui denial_shell\n',
   );
-  _write(root, 'packages/denial_design/pubspec.yaml', 'name: denial_design\nversion: 0.0.0\n');
-  _write(root, 'packages/denial_design/lib/a.dart', 'int ok() => 1;\n');
-  _write(root, 'packages/denial_services/pubspec.yaml', 'name: denial_services\nversion: 0.0.0\n');
+  _write(
+    root,
+    'packages/denial_design/pubspec.yaml',
+    'name: denial_design\nversion: 0.0.0\n',
+  );
+  _write(
+    root,
+    'packages/denial_design/lib/a.dart',
+    "String ok() => 'Song \u00B7 Artist';\nRegExp re() => RegExp(r'[|\u00B7]');\n",
+  );
+  _write(
+    root,
+    'packages/denial_services/pubspec.yaml',
+    'name: denial_services\nversion: 0.0.0\n',
+  );
   _write(
     root,
     'packages/denial_services/lib/detached_run.dart',
@@ -37,25 +49,43 @@ void _createCleanFixture(Directory root) {
     'packages/denial_module_engine/pubspec.yaml',
     'name: denial_module_engine\nversion: 0.0.0\n',
   );
-  _write(root, 'packages/denial_module_engine/lib/engine.dart', 'int e() => 2;\n');
+  _write(
+    root,
+    'packages/denial_module_engine/lib/engine.dart',
+    'int e() => 2;\n',
+  );
   _write(
     root,
     'packages/denial_module_engine/test/engine_test.dart',
     "import 'package:denial_module_engine/engine.dart';\nvoid main() {}\n",
   );
-  _write(root, 'packages/denial_studio_ui/pubspec.yaml', 'name: denial_studio_ui\nversion: 0.0.0\n');
-  _write(root, 'packages/denial_topbar_ui/pubspec.yaml', 'name: denial_topbar_ui\nversion: 0.0.0\n');
-  _write(root, 'packages/denial_dock_ui/pubspec.yaml', 'name: denial_dock_ui\nversion: 0.0.0\n');
-  _write(root, 'plugins/denial_shell/pubspec.yaml', 'name: denial_shell\nversion: 0.0.0\n');
+  _write(
+    root,
+    'packages/denial_studio_ui/pubspec.yaml',
+    'name: denial_studio_ui\nversion: 0.0.0\n',
+  );
+  _write(
+    root,
+    'packages/denial_topbar_ui/pubspec.yaml',
+    'name: denial_topbar_ui\nversion: 0.0.0\n',
+  );
+  _write(
+    root,
+    'packages/denial_dock_ui/pubspec.yaml',
+    'name: denial_dock_ui\nversion: 0.0.0\n',
+  );
+  _write(
+    root,
+    'plugins/denial_shell/pubspec.yaml',
+    'name: denial_shell\nversion: 0.0.0\n',
+  );
   _write(root, 'plugins/denial_shell/lib/shell.dart', 'void s() {}\n');
 }
 
 ProcessResult _runGuard(Directory fixtureRoot, File guardScript) =>
-    Process.runSync(
-      Platform.resolvedExecutable,
-      <String>[guardScript.absolute.path],
-      workingDirectory: fixtureRoot.path,
-    );
+    Process.runSync(Platform.resolvedExecutable, <String>[
+      guardScript.absolute.path,
+    ], workingDirectory: fixtureRoot.path);
 
 void _assertFailsWith(
   File guardScript,
@@ -107,7 +137,9 @@ void main() {
   });
 
   _assertFailsWith(guardScript, 'Privacy leak', 'Privacy leak', (r) {
-    final fakeLeak = '/Us' 'ers/alice/x';
+    final fakeLeak =
+        '/Us'
+        'ers/alice/x';
     _write(r, 'packages/denial_design/lib/a.dart', "const p = '$fakeLeak';\n");
   });
 
@@ -116,7 +148,11 @@ void main() {
   });
 
   _assertFailsWith(guardScript, 'Pubspec version pin', 'version: 0.0.0', (r) {
-    _write(r, 'packages/denial_design/pubspec.yaml', 'name: denial_design\nversion: 1.2.3\n');
+    _write(
+      r,
+      'packages/denial_design/pubspec.yaml',
+      'name: denial_design\nversion: 1.2.3\n',
+    );
   });
 
   _assertFailsWith(guardScript, 'Layer inversion', 'Layer violation', (r) {
@@ -127,15 +163,22 @@ void main() {
     );
   });
 
-  _assertFailsWith(guardScript, 'Cross-pkg src import', 'Encapsulation violation', (r) {
-    _write(
-      r,
-      'packages/denial_topbar_ui/lib/ui.dart',
-      "import 'package:denial_design/src/internal.dart';\n",
-    );
-  });
+  _assertFailsWith(
+    guardScript,
+    'Cross-pkg src import',
+    'Encapsulation violation',
+    (r) {
+      _write(
+        r,
+        'packages/denial_topbar_ui/lib/ui.dart',
+        "import 'package:denial_design/src/internal.dart';\n",
+      );
+    },
+  );
 
-  _assertFailsWith(guardScript, 'Raw Process call', 'Subprocess violation', (r) {
+  _assertFailsWith(guardScript, 'Raw Process call', 'Subprocess violation', (
+    r,
+  ) {
     _write(
       r,
       'packages/denial_studio_ui/lib/bad.dart',
@@ -143,57 +186,126 @@ void main() {
     );
   });
 
-  _assertFailsWith(guardScript, 'ImageFilterConfig.compose ban', 'Stagecraft redline', (r) {
-    _write(
-      r,
-      'packages/denial_design/lib/bad_glass.dart',
-      'final x = ImageFilterConfig.compose(outer: a, inner: b);\n',
-    );
-  });
+  _assertFailsWith(
+    guardScript,
+    'ImageFilterConfig.compose ban',
+    'Stagecraft redline',
+    (r) {
+      _write(
+        r,
+        'packages/denial_design/lib/bad_glass.dart',
+        'final x = ImageFilterConfig.compose(outer: a, inner: b);\n',
+      );
+    },
+  );
 
-  _assertFailsWith(guardScript, 'BackdropFilter inside Opacity', 'BackdropFilter safety violation', (r) {
-    _write(
-      r,
-      'packages/denial_topbar_ui/lib/bad_bf.dart',
-      'Widget b() => Opacity(\n  opacity: 0.5,\n  child: BackdropFilter.grouped(child: child),\n);\n',
-    );
-  });
+  _assertFailsWith(
+    guardScript,
+    'BackdropFilter inside Opacity',
+    'BackdropFilter safety violation',
+    (r) {
+      _write(
+        r,
+        'packages/denial_topbar_ui/lib/bad_bf.dart',
+        'Widget b() => Opacity(\n  opacity: 0.5,\n  child: BackdropFilter.grouped(child: child),\n);\n',
+      );
+    },
+  );
 
-  _assertFailsWith(guardScript, 'ref.read in dispose()', 'Dispose safety violation', (r) {
-    _write(
-      r,
-      'packages/denial_studio_ui/lib/bad_disp.dart',
-      'class S { void dispose() { ref.read(x); } }\n',
-    );
-  });
+  _assertFailsWith(
+    guardScript,
+    'ref.read in dispose()',
+    'Dispose safety violation',
+    (r) {
+      _write(
+        r,
+        'packages/denial_studio_ui/lib/bad_disp.dart',
+        'class S { void dispose() { ref.read(x); } }\n',
+      );
+    },
+  );
 
-  _assertFailsWith(guardScript, 'Lazy late final ref.read', 'Lazy ref.read violation', (r) {
-    _write(
-      r,
-      'packages/denial_topbar_ui/lib/bad_late.dart',
-      'class S { late final _b = ref.read(p); }\n',
-    );
-  });
+  _assertFailsWith(
+    guardScript,
+    'Lazy late final ref.read',
+    'Lazy ref.read violation',
+    (r) {
+      _write(
+        r,
+        'packages/denial_topbar_ui/lib/bad_late.dart',
+        'class S { late final _b = ref.read(p); }\n',
+      );
+    },
+  );
 
-  _assertFailsWith(guardScript, 'Conditional Transform.scale', 'Widget tree stability violation', (r) {
-    _write(
-      r,
-      'packages/denial_dock_ui/lib/bad_scale.dart',
-      'Widget w(double scale) => scale == 1.0 ? child : Transform.scale(scale: scale, child: child);\n',
-    );
-  });
+  _assertFailsWith(
+    guardScript,
+    'Conditional Transform.scale',
+    'Widget tree stability violation',
+    (r) {
+      _write(
+        r,
+        'packages/denial_dock_ui/lib/bad_scale.dart',
+        'Widget w(double scale) => scale == 1.0 ? child : Transform.scale(scale: scale, child: child);\n',
+      );
+    },
+  );
 
-  _assertFailsWith(guardScript, 'Pure-Dart transitive Flutter import', 'Pure-Dart test violation', (r) {
-    _write(r, 'packages/denial_module_engine/lib/engine.dart', "import 'package:flutter/widgets.dart';\n");
-  });
+  _assertFailsWith(
+    guardScript,
+    'Pure-Dart transitive Flutter import',
+    'Pure-Dart test violation',
+    (r) {
+      _write(
+        r,
+        'packages/denial_module_engine/lib/engine.dart',
+        "import 'package:flutter/widgets.dart';\n",
+      );
+    },
+  );
 
-  _assertFailsWith(guardScript, 'Vacuously empty tests', 'vacuously passing suite', (r) {
-    File('${r.path}/packages/denial_module_engine/test/engine_test.dart').deleteSync();
-  });
+  _assertFailsWith(
+    guardScript,
+    'Vacuously empty tests',
+    'vacuously passing suite',
+    (r) {
+      File('${r.path}/packages/denial_module_engine/test/engine_test.dart')
+          .deleteSync();
+    },
+  );
 
-  _assertFailsWith(guardScript, 'Docs package sync', 'ARCHITECTURE.md is missing', (r) {
-    _write(r, 'ARCHITECTURE.md', 'minimal empty doc\n');
-  });
+  _assertFailsWith(
+    guardScript,
+    'Docs package sync',
+    'ARCHITECTURE.md is missing',
+    (r) {
+      _write(r, 'ARCHITECTURE.md', 'minimal empty doc\n');
+    },
+  );
 
-  stdout.writeln('PASS: all 15 negative + 1 clean guard tests verified non-vacuous.');
+  _assertFailsWith(
+    guardScript,
+    'Middle dot in Markdown',
+    'forbidden in Markdown',
+    (r) {
+      _write(r, 'README.md', 'Title \u00B7 Subtitle\n');
+    },
+  );
+
+  _assertFailsWith(
+    guardScript,
+    'Middle dot in Dart comment',
+    'forbidden in Dart comment',
+    (r) {
+      _write(
+        r,
+        'packages/denial_design/lib/bad_doc.dart',
+        '// Header \u00B7 Note\nint x() => 1;\n',
+      );
+    },
+  );
+
+  stdout.writeln(
+    'PASS: all 17 negative + 1 clean guard tests verified non-vacuous.',
+  );
 }

@@ -200,8 +200,8 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
       _ => zh ? '底部' : 'Bottom',
     };
     final activeDimensionText = isDock
-        ? '${zh ? '程序坞' : 'Dock'} · $dockEdgeLabel · ${dockIconSize.round()} px'
-        : '${zh ? '菜单栏' : 'Menu Bar'} · $barEdgeLabel · ${liveBarHeight.round()} px';
+        ? '${zh ? '程序坞' : 'Dock'}: $dockEdgeLabel, ${dockIconSize.round()} px'
+        : '${zh ? '菜单栏' : 'Menu Bar'}: $barEdgeLabel, ${liveBarHeight.round()} px';
 
     Widget snapZone(KitEditSnapEdge edge) {
       final active = _hoverSnapEdge == edge;

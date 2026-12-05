@@ -1148,7 +1148,7 @@ extension _BarItemsSettingsPage on _BarSettingsPanelState {
             note: context.tr(
               'Optional pattern (e.g. HH:mm:ss, EEE d MMM); leave blank for system format.',
             ),
-            hint: 'HH:mm · EEE d MMM',
+            hint: 'HH:mm EEE d MMM',
             value: s.clockCustomFormat ?? '',
             maxLength: 40,
             onChanged: (v) => save((s) => s.copyWith(clockCustomFormat: v)),

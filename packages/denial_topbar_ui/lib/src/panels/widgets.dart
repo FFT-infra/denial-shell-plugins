@@ -475,7 +475,7 @@ class _ClockWidgetState extends State<_ClockWidget> {
                       ),
                     ),
                     Text(
-                      ':${_two(now.second)}$amPm · ${now.timeZoneName}',
+                      ':${_two(now.second)}$amPm ${now.timeZoneName}',
                       style: BarType.caption.copyWith(
                         fontSize: 11,
                         color: theme.colors.textSecondary,
@@ -519,7 +519,7 @@ class _ClockWidgetState extends State<_ClockWidget> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${localizedWeekday(context.l10n, now.weekday)} · ${localizedMonth(context.l10n, now.month)} ${now.day} · ${now.timeZoneName}',
+                  '${localizedWeekday(context.l10n, now.weekday)} ${localizedMonth(context.l10n, now.month)} ${now.day}, ${now.timeZoneName}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: BarType.caption.copyWith(
@@ -572,7 +572,7 @@ class _ClockWidgetState extends State<_ClockWidget> {
                       ),
                     ),
                     Text(
-                      '${localizedMonth(context.l10n, now.month)} ${now.day} · ${now.timeZoneName}',
+                      '${localizedMonth(context.l10n, now.month)} ${now.day}, ${now.timeZoneName}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: BarType.caption.copyWith(
@@ -1408,7 +1408,7 @@ class _SystemWidgetState extends ConsumerState<_SystemWidget> {
                   Expanded(
                     child: gpu != null
                         ? quad(
-                            'GPU · ${gpu.label}',
+                            'GPU (${gpu.label})',
                             gpuLoad == null
                                 ? '--'
                                 : '${(gpuLoad * 100).round()}%',
@@ -1507,9 +1507,9 @@ class _SystemWidgetState extends ConsumerState<_SystemWidget> {
     return _Gauge(
       wide: true,
       lines: <String>[
-        '${context.tr('Memory')}: $memText${swapText != null ? ' · SW $swapText' : ''}',
+        '${context.tr('Memory')}: $memText${swapText != null ? '  SW $swapText' : ''}',
         if (gpu != null)
-          'GPU ${gpu.label}: ${gpuLoad == null ? '--' : '${(gpuLoad * 100).round()}%'}${gpuTemp != null ? ' · ${gpuTemp.round()}°C' : ''}',
+          'GPU ${gpu.label}: ${gpuLoad == null ? '--' : '${(gpuLoad * 100).round()}%'}${gpuTemp != null ? ' (${gpuTemp.round()}°C)' : ''}',
       ],
       extra: hasNetSpark
           ? CustomPaint(
@@ -1533,7 +1533,7 @@ class _SystemWidgetState extends ConsumerState<_SystemWidget> {
       value: load == null ? '--' : '${(load * 100).round()}%',
       caption: temperature == null
           ? context.tr('Processor')
-          : '${context.tr('Processor')} · ${temperature.round()}°C',
+          : '${context.tr('Processor')}: ${temperature.round()}°C',
     );
   }
 }

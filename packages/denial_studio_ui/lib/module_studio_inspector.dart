@@ -128,8 +128,8 @@ extension _KitModStudioInspector on _KitModStudioPageState {
       // Selected Node Inspector
       KitSettingsSection(
         title: zh
-            ? '当前选中组件 · ${node.kind.zhLabel} (${node.id})'
-            : 'SELECTED NODE · ${node.kind.label} (${node.id})',
+            ? '当前选中组件：${node.kind.zhLabel} (${node.id})'
+            : 'SELECTED NODE: ${node.kind.label} (${node.id})',
         children: <Widget>[
           if (node.kind == KitModNodeKind.atom)
             Padding(
@@ -868,7 +868,7 @@ extension _KitModStudioInspector on _KitModStudioPageState {
           for (final entry in flat)
             KitSettingsRow(
               label:
-                  '${'  ' * entry.depth}${zh ? entry.node.kind.zhLabel : entry.node.kind.label} · ${entry.node.id}',
+                  '${'  ' * entry.depth}${zh ? entry.node.kind.zhLabel : entry.node.kind.label} (${entry.node.id})',
               note: entry.node.atomId.isNotEmpty
                   ? entry.node.atomId
                   : (entry.node.text.isNotEmpty ? entry.node.text : null),

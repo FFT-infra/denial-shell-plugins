@@ -491,7 +491,7 @@ String trayFoldModeLabel(BuildContext context, BarTrayFold mode) =>
       BarTrayFold.controlCenter => context.tr('Control Centre'),
     };
 
-/// Opens the context menu for the tray collapse handle (`<<`, `·`, or `^`).
+/// Opens the context menu for the tray collapse handle (`<<`, dot, or `^`).
 void showTrayHandleMenu({
   required WidgetRef ref,
   required BarSettings settings,
@@ -1740,7 +1740,7 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
         ? context.tr('Hide Always Hidden')
         : (widget.alwaysHiddenEntries.isNotEmpty &&
                   widget.settings.trayEnableAlwaysHidden
-              ? '${context.tr(activeOpen ? 'Collapse' : 'Expand')} · ${context.tr('Shift+Click for Always Hidden')}'
+              ? '${context.tr(activeOpen ? 'Collapse' : 'Expand')} (${context.tr('Shift+Click for Always Hidden')})'
               : context.tr(activeOpen ? 'Collapse' : 'Expand'));
 
     return KeyedSubtree(
