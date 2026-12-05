@@ -106,4 +106,62 @@ void main() {
       'closing fades blur/fill/color/content in lockstep at alpha=$a (blur=${c.blur})',
     );
   }
+
+  // 5. Foreground pointer sheen stays off when idle, illuminates smoothly on
+  //    hover at the cursor coordinate, intensifies on press, and uses a subtle
+  //    darkened wash on opaque white active discs.
+  final idleSheen = kitGlassPointerSheen(hover: 0, press: 0);
+  _expect(
+    idleSheen.centerAlpha == 0.0 &&
+        idleSheen.midAlpha == 0.0 &&
+        idleSheen.rimAlphaBoost == 0.0,
+    'idle pointer sheen must stay zero',
+  );
+
+  final hoverSheen = kitGlassPointerSheen(
+    hover: 1.0,
+    press: 0.0,
+    hoverX: -0.6,
+    hoverY: 0.4,
+  );
+  _expect(
+    hoverSheen.centerAlpha > 0.10 &&
+        hoverSheen.midAlpha > 0.02 &&
+        hoverSheen.rimAlphaBoost > 0.05 &&
+        (hoverSheen.originX - (-0.6)).abs() < 1e-9 &&
+        (hoverSheen.originY - 0.4).abs() < 1e-9,
+    'hover sheen must track pointer origin and lift rim',
+  );
+
+  final pressedSheen = kitGlassPointerSheen(
+    hover: 1.0,
+    press: 1.0,
+    hoverX: -0.6,
+    hoverY: 0.4,
+    pressX: 0.25,
+    pressY: -0.2,
+  );
+  _expect(
+    pressedSheen.centerAlpha > hoverSheen.centerAlpha &&
+        pressedSheen.radius > hoverSheen.radius &&
+        pressedSheen.rimAlphaBoost > hoverSheen.rimAlphaBoost &&
+        (pressedSheen.originX - 0.25).abs() < 1e-9 &&
+        (pressedSheen.originY - (-0.2)).abs() < 1e-9,
+    'pressed sheen must deepen glow, expand radius, and lock to press origin',
+  );
+
+  final whiteDiscSheen = kitGlassPointerSheen(
+    hover: 1.0,
+    press: 0.0,
+    hoverX: 0.3,
+    hoverY: -0.5,
+    darken: true,
+  );
+  _expect(
+    whiteDiscSheen.centerAlpha > 0.04 &&
+        whiteDiscSheen.midAlpha > 0.01 &&
+        whiteDiscSheen.rimAlphaBoost == 0.0 &&
+        (whiteDiscSheen.originX - 0.3).abs() < 1e-9,
+    'active white disc hover must use darkened wash with zero white rim boost',
+  );
 }

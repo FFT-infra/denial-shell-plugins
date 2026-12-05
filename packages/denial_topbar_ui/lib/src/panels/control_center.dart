@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show lerpDouble;
+import 'dart:ui' show PointerDeviceKind, lerpDouble;
 
 import 'package:denial_flutter_sdk/models.dart';
 import 'package:denial_flutter_sdk/services.dart';
@@ -25,7 +25,8 @@ import 'package:denial_design/kit_morph.dart';
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_services/kit_mpris.dart';
 import 'package:denial_services/kit_requests.dart';
-import 'package:denial_design/kit_settings.dart' show openKitSettingsPage, showKitSettings;
+import 'package:denial_design/kit_settings.dart'
+    show openKitSettingsPage, showKitSettings;
 import 'package:denial_design/kit_springs.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_services/kit_system_settings.dart';
@@ -37,38 +38,50 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:denial_design/kit_icons.dart';
+
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
 import '../bar_status.dart';
 import '../bar_tokens.dart';
+
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_services/caffeine.dart';
 import 'package:denial_services/clipboard_watch.dart' show barClipboardProvider;
+
 import '../debug_remote.dart';
 import '../island/island_timer.dart';
 import '../l10n.dart';
+
 import 'package:denial_services/media_art.dart';
 import 'package:denial_services/night_light.dart';
 import 'package:denial_services/screen_tools.dart';
+
 import '../tray_fold_bar.dart' show showTrayItemTierMenu;
+
 import 'package:denial_services/tray_names.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart'
     show KitModPanelCallbacks, KitModPanelScope, KitModRenderer;
 import 'package:denial_module_engine/preset_panel_packs.dart';
+
 import '../shell_popover_atoms.dart' show DeclarativeDetailPopover;
 import 'caffeine_popover.dart' show CaffeinePopover;
 import 'control_gallery.dart';
 import 'device_users_tile.dart';
 import 'extra_popovers.dart' show ClipboardRichPopover;
+
 import 'package:denial_design/mac_kit.dart';
+
 import 'popovers.dart';
+
 import 'package:denial_design/tile_grid.dart';
+
 import 'tray_motion_widgets.dart';
 import 'utility_widgets.dart' show ShortcutsPopover;
 import 'vitals_widgets.dart' show SystemVitalsPopover;
 import 'widgets.dart' show barIconForName;
 
 part 'cc_tiles.dart';
+part 'cc_tile_shell.dart';
 part 'cc_subpages.dart';
 
 const double controlCenterWidth = 320;
@@ -241,11 +254,7 @@ KitMaterial _ccFloatingMaterial(
       tail: tuning.innerRimTail,
       reach: tuning.innerRimReach,
     ),
-    shadow: const KitShadow(
-      KitTone(KitTone.black, 0.095),
-      blur: 22,
-      dy: 5,
-    ),
+    shadow: const KitShadow(KitTone(KitTone.black, 0.095), blur: 22, dy: 5),
   );
 }
 
@@ -281,7 +290,11 @@ class _CcGlassScope extends InheritedWidget {
 
   static _CcGlassScope of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_CcGlassScope>() ??
-      const _CcGlassScope(floating: false, blur: true, child: SizedBox.shrink());
+      const _CcGlassScope(
+        floating: false,
+        blur: true,
+        child: SizedBox.shrink(),
+      );
 
   @override
   bool updateShouldNotify(_CcGlassScope old) =>
@@ -780,7 +793,8 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         kitBarModeInForce == KitBarMode.hidden &&
         archetype == KitShellArchetype.denial;
     final floating =
-        !isTaskbarDenial && archetype.usesFloatingControlCenter(style.panelStyle);
+        !isTaskbarDenial &&
+        archetype.usesFloatingControlCenter(style.panelStyle);
     final settings =
         ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
     final darkGlassInk =
@@ -1032,7 +1046,8 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         ),
       ),
     );
-    final waveOpen = floating && settings.ccOpenMotion == BarCcOpenMotion.dissolve;
+    final waveOpen =
+        floating && settings.ccOpenMotion == BarCcOpenMotion.dissolve;
     final layer = floating ? _layerAnim : null;
     final usePanelWave =
         waveOpen && layer != null && !KitMotion.reduced(context);
@@ -1088,14 +1103,16 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
 
   void _deleteCustomTile(String id) {
     kitModules.remove(id);
-    ref.read(barSettingsProvider.notifier).save(
-      (s) => s.copyWith(
-        controls: <String>[
-          for (final c in s.controls)
-            if (c != id) c,
-        ],
-      ),
-    );
+    ref
+        .read(barSettingsProvider.notifier)
+        .save(
+          (s) => s.copyWith(
+            controls: <String>[
+              for (final c in s.controls)
+                if (c != id) c,
+            ],
+          ),
+        );
   }
 
   void _openModuleStudio() {
@@ -1109,20 +1126,19 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
     showControlGalleryDialog(
       ref: ref,
       onAdd: (id) {
-        final cur = ref.read(barSettingsProvider).value?.controls ??
-            defaultControls;
+        final cur =
+            ref.read(barSettingsProvider).value?.controls ?? defaultControls;
         if (!cur.contains(id)) _saveControls(<String>[...cur, id]);
       },
       onRemove: (id) {
-        final cur = ref.read(barSettingsProvider).value?.controls ??
-            defaultControls;
+        final cur =
+            ref.read(barSettingsProvider).value?.controls ?? defaultControls;
         _saveControls(<String>[
           for (final other in cur)
             if (other != id) other,
         ]);
       },
-      onResize: (id, size) =>
-          _saveTileSize('cc.$id', TileSize(size.w, size.h)),
+      onResize: (id, size) => _saveTileSize('cc.$id', TileSize(size.w, size.h)),
       onCreateCustom: _openModuleStudio,
       onEditCustom: (_) => _openModuleStudio(),
       onDeleteCustom: _deleteCustomTile,
@@ -1370,10 +1386,8 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
             builder: (context, ref, _) {
               final power = ref.watch(
                 desktopPowerModesProvider.select(
-                  (p) => (
-                    available: p.systemAvailable,
-                    profile: p.systemProfile,
-                  ),
+                  (p) =>
+                      (available: p.systemAvailable, profile: p.systemProfile),
                 ),
               );
               final saving = power.profile == PowerProfile.powerSave;
@@ -1482,7 +1496,9 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
                 enabled: audible,
                 leading: volume <= 0.001
                     ? BarIcons.speakerSlashFill
-                    : (headphones ? BarIcons.headphones : BarIcons.speaker1Fill),
+                    : (headphones
+                          ? BarIcons.headphones
+                          : BarIcons.speaker1Fill),
                 trailingWidget: Pressable(
                   onTap: () => _go('sound'),
                   scale: Pressable.small,
@@ -1825,7 +1841,8 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
               return fit(
                 _Capsule(
                   icon: BarIcons.sliderHorizontal3,
-                  on: caps.hasTouchpad &&
+                  on:
+                      caps.hasTouchpad &&
                       (caps.tapToClickEnabled || caps.naturalScrollEnabled),
                   colour: macBlue,
                   title: context.tr('Touchpad'),
@@ -1904,15 +1921,17 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
           radius: KitStyle.of(context).corner(22),
           child: Padding(
             padding: const EdgeInsets.all(10),
-            child: kitTileBuilders.build(
-              context,
-              id,
-              KitTileBuildContext(
-                id: id,
-                size: tileSize,
-                onClosePanel: widget.onClose,
-              ),
-            ) ?? const SizedBox.shrink(),
+            child:
+                kitTileBuilders.build(
+                  context,
+                  id,
+                  KitTileBuildContext(
+                    id: id,
+                    size: tileSize,
+                    onClosePanel: widget.onClose,
+                  ),
+                ) ??
+                const SizedBox.shrink(),
           ),
         ),
         supported: supported,
@@ -2124,47 +2143,47 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
           KitEntranceItem(
             row: 5,
             child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  if (_editing) ...<Widget>[
-                    _FloatingEditPill(
-                      child: TileEditButton(
-                        label: context.tr('+ Controls'),
-                        glassPill: floating,
-                        onTap: _openControlGallery,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    _FloatingEditPill(
-                      child: TileEditButton(
-                        label: context.tr('Reset'),
-                        glassPill: floating,
-                        onTap: () {
-                          ref.read(barSettingsProvider.notifier).save((s) {
-                            final kept = <String>[
-                              for (final entry in s.tileSizes)
-                                if (entry.startsWith('w.')) entry,
-                            ];
-                            return s.copyWith(
-                              controls: defaultControls,
-                              tileSizes: kept,
-                            );
-                          });
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                if (_editing) ...<Widget>[
                   _FloatingEditPill(
                     child: TileEditButton(
-                      label: context.tr(_editing ? 'Done' : 'Edit Controls'),
-                      strong: _editing,
+                      label: context.tr('+ Controls'),
                       glassPill: floating,
-                      onTap: () => setState(() => _editing = !_editing),
+                      onTap: _openControlGallery,
                     ),
                   ),
+                  const SizedBox(width: 8),
+                  _FloatingEditPill(
+                    child: TileEditButton(
+                      label: context.tr('Reset'),
+                      glassPill: floating,
+                      onTap: () {
+                        ref.read(barSettingsProvider.notifier).save((s) {
+                          final kept = <String>[
+                            for (final entry in s.tileSizes)
+                              if (entry.startsWith('w.')) entry,
+                          ];
+                          return s.copyWith(
+                            controls: defaultControls,
+                            tileSizes: kept,
+                          );
+                        });
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                 ],
-              ),
+                _FloatingEditPill(
+                  child: TileEditButton(
+                    label: context.tr(_editing ? 'Done' : 'Edit Controls'),
+                    strong: _editing,
+                    glassPill: floating,
+                    onTap: () => setState(() => _editing = !_editing),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),

@@ -27,7 +27,7 @@ class _FloatingEditPill extends StatelessWidget {
       grouped: false,
       fade: scope.fade,
       condenseOpen: scope.waveOpen && !scope.morphing,
-                fadeFocusBlur: 0.0,
+      fadeFocusBlur: 0.0,
       focusBlurEnabled: !scope.morphing,
       blur: scope.blur,
       child: child,
@@ -76,6 +76,7 @@ class _LargeActionTile extends StatelessWidget {
         onTap: onTap,
         radius: radius,
         darken: on,
+        glassHoverDarken: false,
         shape: BorderRadius.circular(radius),
         child: inner,
       );
@@ -118,7 +119,9 @@ class _TrayShelf extends ConsumerWidget {
           children: <Widget>[
             Text(
               context.tr('System tray'),
-              style: BarType.caption.copyWith(color: theme.colors.textSecondary),
+              style: BarType.caption.copyWith(
+                color: theme.colors.textSecondary,
+              ),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -212,9 +215,7 @@ class _PowerRow extends ConsumerWidget {
     final style = KitStyle.of(context);
     final scope = _CcGlassScope.of(context);
     final ink = theme.colors.textPrimary;
-    final radius = scope.floating
-        ? style.corner(20)
-        : style.radius(theme, 14);
+    final radius = scope.floating ? style.corner(20) : style.radius(theme, 14);
     final shape = BorderRadius.circular(radius);
 
     Widget button(
@@ -258,6 +259,7 @@ class _PowerRow extends ConsumerWidget {
           onTap: onTap,
           radius: radius,
           darken: true,
+          glassHoverDarken: false,
           shape: shape,
           child: SizedBox(height: 56, child: body),
         );
@@ -294,7 +296,9 @@ class _PowerRow extends ConsumerWidget {
     VoidCallback? at(SessionPowerAction action, VoidCallback run) =>
         can(action) ? run : null;
     final skipTip = context.tr('Hold or Alt-click to skip confirmation');
-    final showSleep = session.availabilityFor(SessionPowerAction.suspend).enabled;
+    final showSleep = session
+        .availabilityFor(SessionPowerAction.suspend)
+        .enabled;
 
     final buttons = <Widget>[
       if (showSleep)
@@ -364,249 +368,6 @@ class _PowerRow extends ConsumerWidget {
           buttons[i],
         ],
       ],
-    );
-  }
-}
-
-class _Tile extends StatefulWidget {
-  const _Tile({
-    required this.radius,
-    required this.child,
-    this.hovered = false,
-    this.pressed = false,
-  });
-
-  /// The corner radius as drawn: the caller has taken it through the look.
-  final double radius;
-  final Widget child;
-
-  /// A tile that can be pressed as a whole lifts a shade under the pointer
-  /// and another under a press.
-  final bool hovered;
-  final bool pressed;
-
-  @override
-  State<_Tile> createState() => _TileState();
-}
-
-class _TileState extends State<_Tile> {
-  Alignment _pressOrigin = Alignment.center;
-  Offset? _downLocal;
-  Offset _dragPull = Offset.zero;
-  double _stretchX = 1.0;
-  double _stretchY = 1.0;
-
-  void _recordOrigin(PointerDownEvent event) {
-    final box = context.findRenderObject();
-    if (box is! RenderBox || !box.hasSize || box.size.isEmpty) return;
-    final local = box.globalToLocal(event.position);
-    _downLocal = local;
-    _dragPull = Offset.zero;
-    _stretchX = 1.0;
-    _stretchY = 1.0;
-    final ax = ((local.dx / box.size.width) * 2.0 - 1.0).clamp(-1.0, 1.0);
-    final ay = ((local.dy / box.size.height) * 2.0 - 1.0).clamp(-1.0, 1.0);
-    final next = Alignment(ax, ay);
-    if (next == _pressOrigin) return;
-    if (widget.pressed) {
-      setState(() => _pressOrigin = next);
-    } else {
-      _pressOrigin = next;
-    }
-  }
-
-  void _trackDrag(PointerMoveEvent event) {
-    if (!widget.pressed || _downLocal == null) return;
-    final box = context.findRenderObject();
-    if (box is! RenderBox || !box.hasSize || box.size.isEmpty) return;
-    final local = box.globalToLocal(event.position);
-    final w = box.size.width;
-    final h = box.size.height;
-    final aspect = w / h;
-    final dx = (local.dx - _downLocal!.dx) / aspect;
-    final dy = local.dy - _downLocal!.dy;
-    final len = math.sqrt(dx * dx + dy * dy);
-    final ax = ((local.dx / w) * 2.0 - 1.0).clamp(-1.0, 1.0);
-    final ay = ((local.dy / h) * 2.0 - 1.0).clamp(-1.0, 1.0);
-    if (len < 0.5) {
-      if (_dragPull != Offset.zero || _stretchX != 1.0 || _stretchY != 1.0) {
-        setState(() {
-          _pressOrigin = Alignment(ax, ay);
-          _dragPull = Offset.zero;
-          _stretchX = 1.0;
-          _stretchY = 1.0;
-        });
-      }
-      return;
-    }
-    final nx = dx / len;
-    final ny = dy / len;
-    final rubber = 1.0 - 1.0 / (1.0 + len / h / (5.0 * aspect));
-    final stretch = 1.0 + (4.2 / h) * rubber * (nx.abs() - ny.abs()).abs();
-    final horizontal = nx.abs() > ny.abs();
-    setState(() {
-      _pressOrigin = Alignment(ax, ay);
-      _stretchX = horizontal ? stretch : 1.0 / stretch;
-      _stretchY = horizontal ? 1.0 / stretch : stretch;
-      _dragPull = Offset(nx * 4.5 * rubber, ny * 4.5 * rubber);
-    });
-  }
-
-  void _clearDrag() {
-    if (_downLocal == null && _dragPull == Offset.zero) return;
-    _downLocal = null;
-    if (mounted) {
-      setState(() {
-        _dragPull = Offset.zero;
-        _stretchX = 1.0;
-        _stretchY = 1.0;
-      });
-    }
-  }
-
-  @override
-  void didUpdateWidget(_Tile old) {
-    super.didUpdateWidget(old);
-    if (old.pressed && !widget.pressed) {
-      _downLocal = null;
-      _dragPull = Offset.zero;
-      _stretchX = 1.0;
-      _stretchY = 1.0;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final scope = _CcGlassScope.of(context);
-    if (scope.floating) {
-      final dark = theme.brightness == Brightness.dark;
-      final innerHover = AnimatedContainer(
-        duration: KitMotion.duration(
-          context,
-          widget.pressed ? KitMotion.wash : KitMotion.enter,
-        ),
-        color: const Color(0xffffffff).withValues(
-          alpha: widget.hovered ? (dark ? 0.06 : 0.12) : 0.0,
-        ),
-        child: widget.child,
-      );
-      return Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerDown: _recordOrigin,
-        onPointerMove: _trackDrag,
-        onPointerUp: (_) => _clearDrag(),
-        onPointerCancel: (_) => _clearDrag(),
-        child: Sprung(
-          target: widget.pressed ? 1.0 : 0.0,
-          tuning: Pressable.glassPressTuning,
-          builder: (context, p, child) {
-            final t = p.clamp(0.0, 1.15).toDouble();
-            final scale = 1.0 + (Pressable.glassGrow - 1.0) * p;
-            final sx = scale * (1.0 + (_stretchX - 1.0) * t);
-            final sy = scale * (1.0 + (_stretchY - 1.0) * t);
-            final pull = _dragPull * p.clamp(0.0, 1.0);
-            return Transform.translate(
-              offset: pull,
-              child: Transform(
-                alignment: Alignment.center,
-                transform: Matrix4.diagonal3Values(sx, sy, 1),
-                child: KitGlass(
-                  material:
-                      scope.floatingMaterial ?? _ccFloatingMaterial(context),
-                  tier: KitTier.popover,
-                  radius: widget.radius,
-                  convexityOverride:
-                      scope.floatingConvexity ??
-                      (KitStyle.of(context).archetype ==
-                              KitShellArchetype.macos
-                          ? kitEffectiveControlCenterConvexity()
-                          : null),
-                  grouped: false,
-                  fade: scope.fade,
-                  condenseOpen: scope.waveOpen && !scope.morphing,
-                  fadeFocusBlur: 0.0,
-                  focusBlurEnabled: !scope.morphing,
-                  press: p.clamp(0.0, 1.0).toDouble(),
-                  pressOrigin: _pressOrigin,
-                  blur: scope.blur,
-                  child: child,
-                ),
-              ),
-            );
-          },
-          child: innerHover,
-        ),
-      );
-    }
-    return AnimatedContainer(
-      duration: KitMotion.duration(
-        context,
-        widget.pressed ? KitMotion.wash : KitMotion.enter,
-      ),
-      decoration: BoxDecoration(
-        color: theme.colors.textPrimary.withValues(
-          alpha: widget.pressed
-              ? 0.17
-              : widget.hovered
-              ? 0.10
-              : 0.07,
-        ),
-        borderRadius: BorderRadius.circular(widget.radius),
-        border:
-            KitStyle.of(context).controlLine(theme) ??
-            Border.all(color: theme.colors.textPrimary.withValues(alpha: 0.08)),
-      ),
-      child: widget.child,
-    );
-  }
-}
-
-class _FloatingPressTile extends StatefulWidget {
-  const _FloatingPressTile({
-    required this.onTap,
-    required this.radius,
-    required this.darken,
-    required this.shape,
-    required this.child,
-  });
-
-  final VoidCallback? onTap;
-  final double radius;
-  final bool darken;
-  final BorderRadius shape;
-  final Widget child;
-
-  @override
-  State<_FloatingPressTile> createState() => _FloatingPressTileState();
-}
-
-class _FloatingPressTileState extends State<_FloatingPressTile> {
-  bool _hovered = false;
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return Pressable(
-      onTap: widget.onTap,
-      scale: 1.0,
-      wash: false,
-      darken: widget.darken,
-      shape: widget.shape,
-      onHighlight: (hovered, pressed) {
-        if ((hovered != _hovered || pressed != _pressed) && mounted) {
-          setState(() {
-            _hovered = hovered;
-            _pressed = pressed;
-          });
-        }
-      },
-      child: _Tile(
-        radius: widget.radius,
-        hovered: _hovered,
-        pressed: _pressed,
-        child: widget.child,
-      ),
     );
   }
 }
@@ -705,6 +466,7 @@ class _CapsuleState extends State<_Capsule> {
       },
       child: _Tile(
         radius: radius,
+        interactive: action != null,
         hovered: _hovered && action != null,
         pressed: _togglePressed || _bodyPressed,
         child: Row(
@@ -852,6 +614,7 @@ class _Round extends StatelessWidget {
         onTap: onTap,
         radius: radius,
         darken: true,
+        glassHoverDarken: macWhiteDisc,
         shape: shape,
         child: inner,
       );
@@ -934,7 +697,8 @@ class _MediaTileState extends ConsumerState<_MediaTile> {
     final list = await KitMprisControl.listPlayers();
     _cachedPlayers = list;
     if (!mounted) return;
-    final clearSel = _selectedService != null &&
+    final clearSel =
+        _selectedService != null &&
         !list.any((p) => p.serviceName == _selectedService);
     if (!clearSel && _samePlayers(_players, list)) return;
     setState(() {
@@ -976,10 +740,12 @@ class _MediaTileState extends ConsumerState<_MediaTile> {
     final playing = override?.playing ?? (playback?.playing ?? false);
     final length = override?.length ?? (playback?.length ?? Duration.zero);
     final has = title.isNotEmpty;
-    final canPrev = override?.canGoPrevious ?? (playback?.canGoPrevious ?? false);
+    final canPrev =
+        override?.canGoPrevious ?? (playback?.canGoPrevious ?? false);
     final canNext = override?.canGoNext ?? (playback?.canGoNext ?? false);
     final available = override != null || (playback?.available ?? false);
-    final activeLabel = override?.shortLabel ??
+    final activeLabel =
+        override?.shortLabel ??
         (_players.isNotEmpty ? _players.first.shortLabel : '');
     final ink = theme.colors.textPrimary;
     final style = KitStyle.of(context);
@@ -1265,8 +1031,9 @@ class _MediaProgressState extends State<_MediaProgress> {
             setState(() => _scrubFraction = null);
             _commitSeek(f);
           },
-          onHorizontalDragUpdate: (d) =>
-              setState(() => _scrubFraction = _fractionFor(d.localPosition.dx, w)),
+          onHorizontalDragUpdate: (d) => setState(
+            () => _scrubFraction = _fractionFor(d.localPosition.dx, w),
+          ),
           onHorizontalDragEnd: (_) {
             final f = _scrubFraction;
             setState(() => _scrubFraction = null);
@@ -1364,6 +1131,7 @@ class _SliderTileState extends State<_SliderTile> {
       onExit: (_) => _setHovered(false),
       child: _Tile(
         radius: style.corner(_C.sliderRadius),
+        interactive: macFloating,
         hovered: _hovered && macFloating,
         pressed: _headerPressed,
         child: Padding(
@@ -1426,7 +1194,8 @@ class _SliderTileState extends State<_SliderTile> {
               MacSlider(
                 value: widget.value,
                 enabled: widget.enabled,
-                showKnob: !macFloating || _hovered || _dragging || touchInput.value,
+                showKnob:
+                    !macFloating || _hovered || _dragging || touchInput.value,
                 leading: widget.leading,
                 trailing: widget.trailing,
                 trailingWidget: widget.trailingWidget,
@@ -1453,4 +1222,3 @@ class _SliderTileState extends State<_SliderTile> {
     return tile;
   }
 }
-
