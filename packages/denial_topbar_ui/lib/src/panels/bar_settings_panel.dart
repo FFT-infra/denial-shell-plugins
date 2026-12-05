@@ -604,8 +604,8 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                 commitOnRelease: false,
                 text: (v) {
                   final pct = (v * 100).round();
-                  if (pct <= 2) return '${context.tr('Clear glass')} · 0%';
-                  if (pct >= 98) return '${context.tr('Tinted')} · 100%';
+                  if (pct <= 2) return '${context.tr('Clear glass')} (0%)';
+                  if (pct >= 98) return '${context.tr('Tinted')} (100%)';
                   return '$pct%';
                 },
                 resetLabel: context.tr('Reset'),

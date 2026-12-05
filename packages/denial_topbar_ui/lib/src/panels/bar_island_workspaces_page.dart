@@ -361,7 +361,7 @@ extension _BarIslandWorkspacesPage on _BarSettingsPanelState {
               for (var i = 0; i < BarMetric.islandTimerSets.length; i++)
                 KitSegmentOption<int>(
                   value: i,
-                  label: BarMetric.islandTimerSets[i].join(' · '),
+                  label: BarMetric.islandTimerSets[i].join(' / '),
                 ),
             ],
             onChanged: (v) => save((s) => s.copyWith(islandTimerSet: v)),

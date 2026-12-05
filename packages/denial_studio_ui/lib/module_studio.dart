@@ -835,8 +835,8 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
                 children: <Widget>[
                   KitSettingsButton(
                     label: zh
-                        ? '${_cloneArchetype.label} 控制中心${PresetPanelPacks.hasUserControlCenterOverride(_cloneArchetype) ? ' · 已自定' : ''}'
-                        : '${_cloneArchetype.label} Control Centre${PresetPanelPacks.hasUserControlCenterOverride(_cloneArchetype) ? ' · Custom' : ''}',
+                        ? '${_cloneArchetype.label} 控制中心${PresetPanelPacks.hasUserControlCenterOverride(_cloneArchetype) ? '（已自定）' : ''}'
+                        : '${_cloneArchetype.label} Control Centre${PresetPanelPacks.hasUserControlCenterOverride(_cloneArchetype) ? ' (Custom)' : ''}',
                     icon: kitModIconForName('slider.horizontal.3'),
                     primary: PresetPanelPacks.hasUserControlCenterOverride(
                       _cloneArchetype,
@@ -850,8 +850,8 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
                   ),
                   KitSettingsButton(
                     label: zh
-                        ? '${_cloneArchetype.label} 通知中心${PresetPanelPacks.hasUserNotificationCenterOverride(_cloneArchetype) ? ' · 已自定' : ''}'
-                        : '${_cloneArchetype.label} Notification Centre${PresetPanelPacks.hasUserNotificationCenterOverride(_cloneArchetype) ? ' · Custom' : ''}',
+                        ? '${_cloneArchetype.label} 通知中心${PresetPanelPacks.hasUserNotificationCenterOverride(_cloneArchetype) ? '（已自定）' : ''}'
+                        : '${_cloneArchetype.label} Notification Centre${PresetPanelPacks.hasUserNotificationCenterOverride(_cloneArchetype) ? ' (Custom)' : ''}',
                     icon: kitModIconForName('bell.fill'),
                     primary: PresetPanelPacks.hasUserNotificationCenterOverride(
                       _cloneArchetype,
@@ -866,8 +866,8 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
                   ),
                   KitSettingsButton(
                     label: zh
-                        ? '${_cloneArchetype.label} Dock 应用菜单${PresetDockMenuPacks.hasUserOverride(_cloneArchetype) ? ' · 已自定' : ''}'
-                        : '${_cloneArchetype.label} Dock App Menu${PresetDockMenuPacks.hasUserOverride(_cloneArchetype) ? ' · Custom' : ''}',
+                        ? '${_cloneArchetype.label} Dock 应用菜单${PresetDockMenuPacks.hasUserOverride(_cloneArchetype) ? '（已自定）' : ''}'
+                        : '${_cloneArchetype.label} Dock App Menu${PresetDockMenuPacks.hasUserOverride(_cloneArchetype) ? ' (Custom)' : ''}',
                     icon: kitModIconForName('square.stack.3d.up'),
                     primary: PresetDockMenuPacks.hasUserOverride(
                       _cloneArchetype,
@@ -881,8 +881,8 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
                   ),
                   KitSettingsButton(
                     label: zh
-                        ? '${_cloneArchetype.label} Dock 分隔线菜单${PresetDockSystemMenuPacks.hasUserOverride(_cloneArchetype) ? ' · 已自定' : ''}'
-                        : '${_cloneArchetype.label} Dock Menu${PresetDockSystemMenuPacks.hasUserOverride(_cloneArchetype) ? ' · Custom' : ''}',
+                        ? '${_cloneArchetype.label} Dock 分隔线菜单${PresetDockSystemMenuPacks.hasUserOverride(_cloneArchetype) ? '（已自定）' : ''}'
+                        : '${_cloneArchetype.label} Dock Menu${PresetDockSystemMenuPacks.hasUserOverride(_cloneArchetype) ? ' (Custom)' : ''}',
                     icon: kitModIconForName('dock.rectangle'),
                     primary: PresetDockSystemMenuPacks.hasUserOverride(
                       _cloneArchetype,
@@ -906,8 +906,8 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
                   for (final kind in KitPopoverKind.values)
                     KitSettingsButton(
                       label: zh
-                          ? '${kind.zhLabel}弹层${PresetPopoverPacks.hasUserOverride(kind, _cloneArchetype) ? ' · 已自定' : ''}'
-                          : '${kind.label}${PresetPopoverPacks.hasUserOverride(kind, _cloneArchetype) ? ' · Custom' : ''}',
+                          ? '${kind.zhLabel}弹层${PresetPopoverPacks.hasUserOverride(kind, _cloneArchetype) ? '（已自定）' : ''}'
+                          : '${kind.label}${PresetPopoverPacks.hasUserOverride(kind, _cloneArchetype) ? ' (Custom)' : ''}',
                       icon: kitModIconForName(kind.icon),
                       primary: PresetPopoverPacks.hasUserOverride(
                         kind,

@@ -34,5 +34,5 @@ for d in packages/*; do [ -d "$d/test" ] || continue; for t in "$d"/test/*_test.
 
 ## Docs & License
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) · [Plugin README](plugins/denial_shell/README.md) · [中文总览](README.zh-CN.md)
-- GPL-3.0-or-later ([LICENSE](LICENSE), [LICENSES/GPL-3.0-only.txt](LICENSES/GPL-3.0-only.txt))
+- [ARCHITECTURE.md](ARCHITECTURE.md) | [Plugin README](plugins/denial_shell/README.md) | [中文总览](README.zh-CN.md)
+- GPL-3.0-or-later ([LICENSE](LICENSE))

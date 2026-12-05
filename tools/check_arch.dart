@@ -18,7 +18,8 @@ const Map<String, int> _layerRank = <String, int>{
 };
 
 /// Only `denial_services/lib/detached_run.dart` may call `Process.*` directly.
-const String _canonicalProcessWrapper = 'packages/denial_services/lib/detached_run.dart';
+const String _canonicalProcessWrapper =
+    'packages/denial_services/lib/detached_run.dart';
 
 /// Generic synthetic fixture usernames allowed in `/home/<name>/` unit tests
 /// and doc comments. Any real username or any `/Users/` or `/Volumes/` path
@@ -40,13 +41,24 @@ final List<(String label, RegExp pattern)> _forbiddenLeakPatterns =
     <(String, RegExp)>[
       ('macOS absolute user path', RegExp(r'/Users/[A-Za-z0-9._-]+/')),
       ('macOS mounted volume path', RegExp(r'/Volumes/[A-Za-z0-9._-]+/')),
-      ('Windows absolute user path', RegExp(r'[A-Za-z]:\\Users\\[A-Za-z0-9._-]+\\')),
-      ('Private 198.18.x.x benchmark/proxy IP', RegExp(r'\b198\.18\.\d+\.\d+\b')),
+      (
+        'Windows absolute user path',
+        RegExp(r'[A-Za-z]:\\Users\\[A-Za-z0-9._-]+\\'),
+      ),
+      (
+        'Private 198.18.x.x benchmark/proxy IP',
+        RegExp(r'\b198\.18\.\d+\.\d+\b'),
+      ),
       (
         'Tailscale CGNAT IP (100.64.0.0/10)',
-        RegExp(r'\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.(?!0\.[12]\b)\d+\.\d+\b'),
+        RegExp(
+          r'\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.(?!0\.[12]\b)\d+\.\d+\b',
+        ),
       ),
-      ('Hardcoded SSH target', RegExp(r'\bssh\s+-[a-zA-Z0-9= ]*\s+[a-z0-9._-]+@[a-z0-9._-]+')),
+      (
+        'Hardcoded SSH target',
+        RegExp(r'\bssh\s+-[a-zA-Z0-9= ]*\s+[a-z0-9._-]+@[a-z0-9._-]+'),
+      ),
     ];
 
 /// Files/symbols retired during refactoring; re-introducing them fails CI.
@@ -92,7 +104,9 @@ void main(List<String> args) {
   _checkRetiredPaths(repoRoot, errors);
   final packages = _discoverPackages(repoRoot);
   if (packages.isEmpty) {
-    errors.add('No packages/plugins discovered (refusing vacuously empty run).');
+    errors.add(
+      'No packages/plugins discovered (refusing vacuously empty run).',
+    );
   }
   _checkPubspecVersions(repoRoot, packages, errors);
   _checkLayerDependencies(repoRoot, packages, errors);
@@ -103,6 +117,7 @@ void main(List<String> args) {
   _checkConditionalTransformScale(repoRoot, packages, errors);
   _checkPureDartTests(repoRoot, packages, errors);
   _checkDocsSync(repoRoot, packages, errors);
+  _checkNoMiddleDotInDocsAndComments(repoRoot, errors);
   _checkOrphanSrcFiles(repoRoot, packages, warnings);
   _checkFileSizes(repoRoot, packages, warnings);
 
@@ -170,13 +185,7 @@ Map<String, Directory> _discoverPackages(Directory root) {
 }
 
 Iterable<File> _iterRepoTextFiles(Directory root) sync* {
-  const skipDirs = <String>{
-    '.git',
-    '.dart_tool',
-    'build',
-    'assets',
-    'LICENSES',
-  };
+  const skipDirs = <String>{'.git', '.dart_tool', 'build', 'assets'};
   const allowedExt = <String>{
     '.dart',
     '.yaml',
@@ -231,63 +240,140 @@ Iterable<File> _iterPackageDartFiles(
   }
 }
 
-/// Strips `//` line comments and `/* ... */` block comments while preserving
-/// newlines so static regex/brace scanners never fire on doc comments.
-String _stripDartComments(String source) {
+/// Scans Dart [source], emitting code (when [emitCode] is true) and/or comment
+/// contents (when [emitComments] is true) while keeping newlines aligned so
+/// 1-based line numbers remain accurate for diagnostics.
+String _scanDartSource(
+  String source, {
+  required bool emitCode,
+  required bool emitComments,
+}) {
   final out = StringBuffer();
   var i = 0;
-  var inSingleQuote = false;
-  var inDoubleQuote = false;
-  var escaped = false;
-  while (i < source.length) {
+  final n = source.length;
+
+  void writeChar(String ch, bool active) {
+    if (active || ch == '\n') out.write(ch);
+  }
+
+  bool isIdentChar(int index) {
+    if (index < 0 || index >= n) return false;
+    final c = source.codeUnitAt(index);
+    return (c >= 48 && c <= 57) ||
+        (c >= 65 && c <= 90) ||
+        (c >= 97 && c <= 122) ||
+        c == 95 ||
+        c == 36;
+  }
+
+  while (i < n) {
     final ch = source[i];
-    final next = i + 1 < source.length ? source[i + 1] : '';
-    if (inSingleQuote) {
-      out.write(ch);
-      if (escaped) {
-        escaped = false;
-      } else if (ch == r'\') {
-        escaped = true;
-      } else if (ch == "'") {
-        inSingleQuote = false;
+    final next = i + 1 < n ? source[i + 1] : '';
+
+    final isRaw =
+        (ch == 'r' || ch == 'R') &&
+        i + 1 < n &&
+        (next == "'" || next == '"') &&
+        !isIdentChar(i - 1);
+    if (isRaw || ch == "'" || ch == '"') {
+      final quote = isRaw ? next : ch;
+      if (isRaw) {
+        writeChar(ch, emitCode);
+        i++;
       }
-      i++;
+      final isTriple =
+          i + 2 < n && source[i + 1] == quote && source[i + 2] == quote;
+      final delimLen = isTriple ? 3 : 1;
+      for (var k = 0; k < delimLen; k++) {
+        writeChar(source[i++], emitCode);
+      }
+      while (i < n) {
+        final c = source[i];
+        if (!isRaw && c == r'\' && i + 1 < n) {
+          writeChar(c, emitCode);
+          writeChar(source[i + 1], emitCode);
+          i += 2;
+          continue;
+        }
+        if (isTriple) {
+          if (i + 2 < n &&
+              source[i] == quote &&
+              source[i + 1] == quote &&
+              source[i + 2] == quote) {
+            for (var k = 0; k < 3; k++) {
+              writeChar(source[i++], emitCode);
+            }
+            break;
+          }
+        } else {
+          if (c == quote) {
+            writeChar(c, emitCode);
+            i++;
+            break;
+          }
+          if (c == '\n') {
+            writeChar(c, emitCode);
+            i++;
+            break;
+          }
+        }
+        writeChar(c, emitCode);
+        i++;
+      }
       continue;
     }
-    if (inDoubleQuote) {
-      out.write(ch);
-      if (escaped) {
-        escaped = false;
-      } else if (ch == r'\') {
-        escaped = true;
-      } else if (ch == '"') {
-        inDoubleQuote = false;
-      }
-      i++;
-      continue;
-    }
+
     if (ch == '/' && next == '/') {
-      while (i < source.length && source[i] != '\n') {
+      while (i < n && source[i] != '\n') {
+        writeChar(source[i], emitComments);
+        i++;
+      }
+      if (i < n && source[i] == '\n') {
+        out.write('\n');
         i++;
       }
       continue;
     }
+
     if (ch == '/' && next == '*') {
+      writeChar('/', emitComments);
+      writeChar('*', emitComments);
       i += 2;
-      while (i + 1 < source.length && !(source[i] == '*' && source[i + 1] == '/')) {
-        if (source[i] == '\n') out.write('\n');
+      var depth = 1;
+      while (i < n && depth > 0) {
+        if (i + 1 < n && source[i] == '/' && source[i + 1] == '*') {
+          writeChar('/', emitComments);
+          writeChar('*', emitComments);
+          i += 2;
+          depth++;
+          continue;
+        }
+        if (i + 1 < n && source[i] == '*' && source[i + 1] == '/') {
+          writeChar('*', emitComments);
+          writeChar('/', emitComments);
+          i += 2;
+          depth--;
+          continue;
+        }
+        writeChar(source[i], emitComments);
         i++;
       }
-      i += 2;
       continue;
     }
-    if (ch == "'") inSingleQuote = true;
-    if (ch == '"') inDoubleQuote = true;
-    out.write(ch);
+
+    writeChar(ch, emitCode);
     i++;
   }
   return out.toString();
 }
+
+/// Strips `//` line comments and `/* ... */` block comments while preserving
+/// newlines so static regex/brace scanners never fire on doc comments.
+String _stripDartComments(String source) =>
+    _scanDartSource(source, emitCode: true, emitComments: false);
+
+String _extractDartComments(String source) =>
+    _scanDartSource(source, emitCode: false, emitComments: true);
 
 String _rel(Directory root, File f) {
   final p = f.path;
@@ -448,7 +534,9 @@ void _checkBackdropFilterSafety(
   // Matches any `Opacity(...)`, `FadeTransition(...)`, or `ImageFiltered(...)`
   // constructor across balanced parentheses (multi-line safe) and checks whether
   // `BackdropFilter(` or `BackdropFilter.grouped(` appears inside.
-  final wrapperStartRe = RegExp(r'\b(?:Opacity|FadeTransition|ImageFiltered)\s*\(');
+  final wrapperStartRe = RegExp(
+    r'\b(?:Opacity|FadeTransition|ImageFiltered)\s*\(',
+  );
   final backdropRe = RegExp(r'\bBackdropFilter(?:\.grouped)?\s*\(');
 
   for (final file in _iterPackageDartFiles(packages)) {
@@ -515,7 +603,9 @@ void _checkRefReadInDispose(
   List<String> errors,
 ) {
   final disposeRe = RegExp(r'\bvoid\s+dispose\s*\(\s*\)\s*\{');
-  final lazyLateRefReadRe = RegExp(r'\blate\s+final\b[^;\n]*=\s*[^;\n]*\bref\.read\s*\(');
+  final lazyLateRefReadRe = RegExp(
+    r'\blate\s+final\b[^;\n]*=\s*[^;\n]*\bref\.read\s*\(',
+  );
   for (final file in _iterPackageDartFiles(packages)) {
     final clean = _stripDartComments(file.readAsStringSync());
     if (lazyLateRefReadRe.hasMatch(clean)) {
@@ -530,9 +620,9 @@ void _checkRefReadInDispose(
       final start = index;
       while (index < clean.length) {
         final ch = clean.codeUnitAt(index);
-        if (ch == 0x7b /* { */) {
+        if (ch == 0x7b /* { */ ) {
           depth++;
-        } else if (ch == 0x7d /* } */) {
+        } else if (ch == 0x7d /* } */ ) {
           depth--;
           if (depth == 0) {
             final body = clean.substring(start, index + 1);
@@ -564,7 +654,8 @@ void _checkConditionalTransformScale(
   for (final file in _iterPackageDartFiles(packages)) {
     final clean = _stripDartComments(file.readAsStringSync());
     if (!clean.contains('Transform.scale')) continue;
-    if (conditionalScaleExact.hasMatch(clean) || conditionalScaleEps.hasMatch(clean)) {
+    if (conditionalScaleExact.hasMatch(clean) ||
+        conditionalScaleEps.hasMatch(clean)) {
       errors.add(
         'Widget tree stability violation: ${_rel(root, file)} conditionally swaps Transform.scale in/out of the widget tree.',
       );
@@ -588,7 +679,9 @@ void _checkPureDartTests(
     }
   }
   if (testFiles.isEmpty) {
-    errors.add('Zero *_test.dart files found (refusing vacuously passing suite).');
+    errors.add(
+      'Zero *_test.dart files found (refusing vacuously passing suite).',
+    );
     return;
   }
 
@@ -646,6 +739,35 @@ void _checkDocsSync(
   }
 }
 
+const String _middleDot = '\u00B7';
+
+void _checkNoMiddleDotInDocsAndComments(Directory root, List<String> errors) {
+  for (final file in _iterRepoTextFiles(root)) {
+    final relPath = _rel(root, file);
+    if (relPath.endsWith('.md')) {
+      final lines = file.readAsLinesSync();
+      for (var i = 0; i < lines.length; i++) {
+        if (lines[i].contains(_middleDot)) {
+          errors.add(
+            'Middle-dot typography ("$_middleDot") forbidden in Markdown: '
+            '$relPath:${i + 1} (use spaces, hyphens, colons, or pipes instead)',
+          );
+        }
+      }
+    } else if (relPath.endsWith('.dart')) {
+      final lines = _extractDartComments(file.readAsStringSync()).split('\n');
+      for (var i = 0; i < lines.length; i++) {
+        if (lines[i].contains(_middleDot)) {
+          errors.add(
+            'Middle-dot typography ("$_middleDot") forbidden in Dart comment: '
+            '$relPath:${i + 1}',
+          );
+        }
+      }
+    }
+  }
+}
+
 void _checkOrphanSrcFiles(
   Directory root,
   Map<String, Directory> packages,
@@ -670,7 +792,9 @@ void _checkOrphanSrcFiles(
         if (target.startsWith('dart:') || target.startsWith('package:')) {
           continue;
         }
-        final resolved = Uri.file('$dirPath/$target').normalizePath().toFilePath();
+        final resolved = Uri.file('$dirPath/$target')
+            .normalizePath()
+            .toFilePath();
         referenced.add(resolved);
       }
     }
@@ -717,11 +841,15 @@ void _checkFileSizes(
       final lines = entity.readAsLinesSync().length;
       if (lines > threshold) {
         oversizedCount++;
-        warnings.add('Oversized file ($lines LOC > $threshold): ${_rel(root, entity)}');
+        warnings.add(
+          'Oversized file ($lines LOC > $threshold): ${_rel(root, entity)}',
+        );
       }
     }
   }
   if (oversizedCount > 0) {
-    stdout.writeln('Tech-debt metric: $oversizedCount files exceed $threshold LOC.');
+    stdout.writeln(
+      'Tech-debt metric: $oversizedCount files exceed $threshold LOC.',
+    );
   }
 }

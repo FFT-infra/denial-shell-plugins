@@ -74,7 +74,7 @@ class KitMotionPace {
   /// The simulated time one frame advances a spring: the frame time times the
   /// speed. A spring's trajectory is a function of its own clock, so feeding
   /// it the scaled clock makes every part of the motion take 1/speed the
-  /// time. In stiffness terms that is k · speed² while the damping ratio is
+  /// time. In stiffness terms that is `k * speed^2` while the damping ratio is
   /// unchanged, which is why the shape — the overshoot above all — stays the
   /// same at every speed.
   double springStep(double dt) => dt * speed;

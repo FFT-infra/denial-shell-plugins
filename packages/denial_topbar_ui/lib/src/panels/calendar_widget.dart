@@ -169,7 +169,7 @@ class _CalendarWidgetState extends ConsumerState<CalendarWidget> {
               const Spacer(),
               Text(
                 showWeekNumbers
-                    ? '${localizedMonth(context.l10n, now.month)} ${now.year} · W${_isoWeekNumber(now)}'
+                    ? '${localizedMonth(context.l10n, now.month)} ${now.year} (W${_isoWeekNumber(now)})'
                     : '${localizedMonth(context.l10n, now.month)} ${now.year}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -217,7 +217,7 @@ class _CalendarWidgetState extends ConsumerState<CalendarWidget> {
                           ),
                         ),
                         Text(
-                          '${localizedWeekday(context.l10n, now.weekday)} · ${now.month}/${now.day}',
+                          '${localizedWeekday(context.l10n, now.weekday)} ${now.month}/${now.day}',
                           style: BarType.caption.copyWith(
                             fontSize: 11,
                             color: calendarRed,
@@ -397,7 +397,7 @@ class _CalendarWidgetState extends ConsumerState<CalendarWidget> {
                     const Spacer(),
                     Text(
                       showWeekNumbers
-                          ? '${localizedMonth(context.l10n, now.month)} · W${_isoWeekNumber(now)}'
+                          ? '${localizedMonth(context.l10n, now.month)} (W${_isoWeekNumber(now)})'
                           : '${localizedMonth(context.l10n, now.month)} ${now.year}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

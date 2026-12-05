@@ -243,8 +243,8 @@ int volumeWaveCount(double volume, {required bool muted}) {
 /// `speaker.slash.fill` SF Symbols with per-layer animation hooks:
 /// - Independent per-arc opacity (`variableValue`: active `1.0`, dim `0.34`)
 /// - Independent per-arc radial ripple pulse when stepping up tiers
-/// - Midpoint-outward arc `drawOn` (`· · ·` -> `) ) )`)
-/// - Center-split outward arc `drawOff` (`) ) )` -> `: :` -> `· ·`)
+/// - Midpoint-outward arc `drawOn` (`. . .` -> `) ) )`)
+/// - Center-split outward arc `drawOff` (`) ) )` -> `: :` -> `. .`)
 /// - Continuous horizontal speaker glide (`speakerShiftX`) for Magic Replace
 /// - Diagonal slash `drawOn` / `drawOff` with analytic transparent knockout gap
 class VolumeGlyphPainter extends CustomPainter {
