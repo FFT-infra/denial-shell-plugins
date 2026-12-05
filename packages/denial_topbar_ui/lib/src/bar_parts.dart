@@ -369,7 +369,7 @@ _PartMeta _metaForBarPart(String id) {
       description: 'Adaptive centre pill for live activities, HUD, and controls',
       category: KitPartCategory.media,
       defaultOptions: <String, Object?>{
-        'hoverPeek': true,
+        'hoverPeek': false,
         'hoverFade': false,
         'split': true,
         'widthPercent': 100,
@@ -378,7 +378,7 @@ _PartMeta _metaForBarPart(String id) {
         KitPartOption.toggle(
           key: 'hoverPeek',
           label: 'Hover Peek',
-          defaultValue: true,
+          defaultValue: false,
         ),
         KitPartOption.toggle(
           key: 'hoverFade',

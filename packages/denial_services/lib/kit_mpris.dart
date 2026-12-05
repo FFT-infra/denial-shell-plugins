@@ -15,6 +15,8 @@ class KitMprisPlayer {
     required this.trackId,
     required this.canGoNext,
     required this.canGoPrevious,
+    this.artUrl = '',
+    this.desktopEntry = '',
   });
 
   final String serviceName;
@@ -27,10 +29,24 @@ class KitMprisPlayer {
   final String? trackId;
   final bool canGoNext;
   final bool canGoPrevious;
+  final String artUrl;
+  final String desktopEntry;
 
   String get shortLabel => identity.isNotEmpty
       ? identity
       : serviceName.replaceFirst('org.mpris.MediaPlayer2.', '');
+
+  /// Application identifier for resolving the player's icon badge (prefers
+  /// MPRIS `DesktopEntry`, falling back to `Identity` and the bus name stem).
+  String get iconId {
+    if (desktopEntry.isNotEmpty) return desktopEntry;
+    final lower = identity.trim().toLowerCase();
+    if (lower == 'chrome' || lower == 'google chrome') return 'google-chrome';
+    if (identity.isNotEmpty) return identity;
+    final stem = serviceName.replaceFirst('org.mpris.MediaPlayer2.', '');
+    final dot = stem.indexOf('.');
+    return dot > 0 ? stem.substring(0, dot) : stem;
+  }
 }
 
 /// Lightweight MPRIS2 multi-player switcher & seek helper over session D-Bus.
@@ -52,16 +68,18 @@ abstract final class KitMprisControl {
       client = DBusClient.session();
       final names = await client.listNames().timeout(_timeout);
       final services = names
-          .where((n) => n.startsWith(_prefix))
+          .where(
+            (n) =>
+                n.startsWith(_prefix) &&
+                n != 'org.mpris.MediaPlayer2.playerctld',
+          )
           .take(8)
           .toList(growable: false);
       if (services.isEmpty) return const <KitMprisPlayer>[];
       final results = await Future.wait(
         services.map((name) => _readPlayer(client!, name)),
       );
-      final players = <KitMprisPlayer>[
-        for (final p in results) ?p,
-      ];
+      final players = <KitMprisPlayer>[for (final p in results) ?p];
       players.sort((a, b) {
         if (a.playing != b.playing) return a.playing ? -1 : 1;
         return a.shortLabel.toLowerCase().compareTo(b.shortLabel.toLowerCase());
@@ -114,24 +132,19 @@ abstract final class KitMprisControl {
       final clampedUs = target.inMicroseconds < 0 ? 0 : target.inMicroseconds;
       if (tid != null && tid.startsWith('/')) {
         await obj
-            .callMethod(
-              _playerIface,
-              'SetPosition',
-              <DBusValue>[DBusObjectPath(tid), DBusInt64(clampedUs)],
-              replySignature: DBusSignature.empty,
-            )
+            .callMethod(_playerIface, 'SetPosition', <DBusValue>[
+              DBusObjectPath(tid),
+              DBusInt64(clampedUs),
+            ], replySignature: DBusSignature.empty)
             .timeout(_timeout);
         return true;
       }
       if (curPos != null) {
         final deltaUs = clampedUs - curPos.inMicroseconds;
         await obj
-            .callMethod(
-              _playerIface,
-              'Seek',
-              <DBusValue>[DBusInt64(deltaUs)],
-              replySignature: DBusSignature.empty,
-            )
+            .callMethod(_playerIface, 'Seek', <DBusValue>[
+              DBusInt64(deltaUs),
+            ], replySignature: DBusSignature.empty)
             .timeout(_timeout);
         return true;
       }
@@ -169,6 +182,42 @@ abstract final class KitMprisControl {
     }
   }
 
+  /// Asks [serviceName] to bring its window to the front (`Raise` on the
+  /// root MPRIS interface). Returns false when the player does not support it
+  /// (`CanRaise` is false) or the call fails.
+  static Future<bool> raise(String serviceName) async {
+    DBusClient? client;
+    try {
+      client = DBusClient.session();
+      final obj = DBusRemoteObject(
+        client,
+        name: serviceName,
+        path: DBusObjectPath(_path),
+      );
+      try {
+        final can = await obj
+            .getProperty(_rootIface, 'CanRaise')
+            .timeout(_timeout);
+        if (can is DBusBoolean && !can.value) return false;
+      } on Object {
+        // Treat a missing CanRaise as raisable and let the call decide.
+      }
+      await obj
+          .callMethod(
+            _rootIface,
+            'Raise',
+            const <DBusValue>[],
+            replySignature: DBusSignature.empty,
+          )
+          .timeout(_timeout);
+      return true;
+    } on Object {
+      return false;
+    } finally {
+      await client?.close();
+    }
+  }
+
   static Future<KitMprisPlayer?> _readPlayer(
     DBusClient client,
     String serviceName,
@@ -186,11 +235,13 @@ abstract final class KitMprisControl {
           .getAllProperties(_playerIface)
           .timeout(_timeout);
       final identity = _asString(rootProps['Identity']);
+      final desktopEntry = _asString(rootProps['DesktopEntry']);
       final status = _asString(playerProps['PlaybackStatus']);
       final meta = playerProps['Metadata'];
       final metaMap = _asDict(meta);
       final title = _asString(metaMap['xesam:title']);
       final artist = _asArtist(metaMap['xesam:artist']);
+      final artUrl = _asString(metaMap['mpris:artUrl']);
       final lengthUs = _asInt(metaMap['mpris:length']);
       final posUs = _asInt(playerProps['Position']);
       final trackId = _extractTrackId(meta);
@@ -207,6 +258,8 @@ abstract final class KitMprisControl {
         trackId: trackId,
         canGoNext: canNext,
         canGoPrevious: canPrev,
+        artUrl: artUrl,
+        desktopEntry: desktopEntry,
       );
     } on Object {
       return null;

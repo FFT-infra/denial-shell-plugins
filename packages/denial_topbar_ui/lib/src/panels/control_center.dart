@@ -734,6 +734,8 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
       _from = tile.localToGlobal(Offset.zero, ancestor: panel) & tile.size;
       _fromRadius = (id == 'sound' || id == 'display')
           ? style.corner(_C.sliderRadius)
+          : id == 'media'
+          ? style.corner(26)
           : style.pill(tile.size.height);
     } else {
       _from = null;
@@ -886,6 +888,11 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         onBack: () => _go(''),
         onSettings: () => openSettingsFor(KitSystemSettingsPages.sound),
         onSettingsPage: openSettingsFor,
+        onClose: widget.onClose,
+      ),
+      'media' => _MediaPage(
+        services: services,
+        onBack: () => _go(''),
         onClose: widget.onClose,
       ),
       'timer' => _TimerPage(onBack: () => _go('')),
@@ -1305,7 +1312,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         return Tile(
           id: id,
           size: const TileSize(2, 2),
-          child: _MediaTile(services: services),
+          child: _MediaTile(services: services, onOpen: () => _go('media')),
         );
       case 'focus':
         return sized(
@@ -1426,7 +1433,9 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
                   on: rec.recording,
                   colour: macRed,
                   title: context.tr('Screen Recording'),
-                  detail: context.tr(rec.recording ? 'On' : 'Off'),
+                  detail: !rec.available
+                      ? context.tr('Unavailable')
+                      : context.tr(rec.recording ? 'On' : 'Off'),
                   onToggle: rec.available
                       ? () => act(
                           () => ref

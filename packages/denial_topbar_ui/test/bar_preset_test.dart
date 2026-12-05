@@ -31,6 +31,7 @@ void main() {
         !mac.trayShowDivider &&
         !mac.trayHighlightHidden &&
         mac.trayCollapseBuiltinStatus &&
+        !mac.islandHoverPeek &&
         mac.volumeVisibility == BarStatusVisibility.whenActive &&
         mac.mediaVisibility == BarStatusVisibility.whenActive,
     'macOS preset enables island, leading numbered workspaces, tray fold, and dynamic volume/media',

@@ -30,8 +30,7 @@ const Map<String, String> zh = <String, String>{
   'Check that the device shows this number: {}': '确认设备上显示的是这个数字：{}',
   'Code from the device': '设备上显示的代码',
   'Forget “{}”?': '忘记“{}”？',
-  'The device will need to be paired again to be used.':
-      '以后要用这台设备，需要重新配对。',
+  'The device will need to be paired again to be used.': '以后要用这台设备，需要重新配对。',
   'Forget': '忘记',
   'Log Out…': '退出登录…',
   'Log Out': '退出登录',
@@ -311,7 +310,8 @@ const Map<String, String> zh = <String, String>{
   'Square': '方角',
   'Strip': '通栏',
   'Text size': '文字大小',
-  'The Dock is a plugin of its own. This switch works under every preset, and no preset changes it.': 'Dock 是另一个插件。这个开关在任何预设下都能用，切换预设不会改动它。',
+  'The Dock is a plugin of its own. This switch works under every preset, and no preset changes it.':
+      'Dock 是另一个插件。这个开关在任何预设下都能用，切换预设不会改动它。',
   'The height of the bar is set in the system settings.': '栏的高度在系统设置里调整。',
   'Theme': '主题',
   'Wallpaper': '壁纸',
@@ -326,7 +326,8 @@ const Map<String, String> zh = <String, String>{
   'Drag a part to where it should sit; by touch, press and hold it first. Or pick a part, then move it along the bar with the arrows; at the end of a zone it goes on into the next. With pointed ends, a separator starts a new segment.': '把部件拖到想放的位置，触屏上先长按再拖。也可以选中一个部件，用箭头沿着栏移动它，移到分区尽头会进入下一个分区。端头为尖角时，分隔线之后另起一段。',
   'Fade after the pointer rests for': '指针停留多久后淡出',
   'Press and hold to open after': '长按多久后展开',
-  'Pressing and holding opens it too; click outside or press Esc to close it.': '长按也可展开；点外面或按 Esc 收回',
+  'Pressing and holding opens it too; click outside or press Esc to close it.':
+      '长按也可展开；点外面或按 Esc 收回',
   '{} ms': '{} 毫秒',
   'Launcher': '启动台',
   'Folders and files': '文件夹与文件',
@@ -341,8 +342,10 @@ const Map<String, String> zh = <String, String>{
   'Centred': '居中',
   'At the start': '靠起始',
   'Dock parts': '程序坞部件',
-  'With the bar hidden or reduced to its island, a Dock that always shows keeps its edge free of windows. Without a Dock the bar shows in full, so the settings stay within reach.': '栏体隐藏或只留灵动岛时，始终显示的程序坞会让窗口避开它所在的边。没有程序坞时顶栏照常完整显示，免得找不到设置入口。',
-  'What sits before and after the applications. Parts of the bar placed here open their panels from the Dock. A part sits in one place: added here it leaves the bar, and added to the bar it leaves the Dock.': '应用图标前后放什么。放到这里的顶栏部件会从程序坞一侧展开面板。一个部件只放在一处：加到这里就从顶栏移走，加回顶栏就从程序坞移走。',
+  'With the bar hidden or reduced to its island, a Dock that always shows keeps its edge free of windows. Without a Dock the bar shows in full, so the settings stay within reach.':
+      '栏体隐藏或只留灵动岛时，始终显示的程序坞会让窗口避开它所在的边。没有程序坞时顶栏照常完整显示，免得找不到设置入口。',
+  'What sits before and after the applications. Parts of the bar placed here open their panels from the Dock. A part sits in one place: added here it leaves the bar, and added to the bar it leaves the Dock.':
+      '应用图标前后放什么。放到这里的顶栏部件会从程序坞一侧展开面板。一个部件只放在一处：加到这里就从顶栏移走，加回顶栏就从程序坞移走。',
   'Always show': '始终显示',
   'Application area': '应用区',
   'Enter the Wi‑Fi password': '请输入 Wi‑Fi 密码',
@@ -355,7 +358,8 @@ const Map<String, String> zh = <String, String>{
   'The WLAN “{}” requires a WEP password.': '无线局域网“{}”需要 WEP 密码。',
   'The saved password will be used to join this WLAN.': '将使用已保存的密码加入此无线局域网。',
   'Enter the password to join this WLAN.': '输入密码以加入此无线局域网。',
-  'The password will be stored securely by NetworkManager.': '密码由 NetworkManager 安全保存。',
+  'The password will be stored securely by NetworkManager.':
+      '密码由 NetworkManager 安全保存。',
   'Forget this network?': '忘记此网络？',
   '✓  Password saved': '✓  密码已保存',
   'Change': '更改',
@@ -503,8 +507,7 @@ const Map<String, String> zh = <String, String>{
   'Floating bar': '悬浮条',
   'Grid': '网格',
   'Collect tray icons': '收纳托盘图标',
-  'Not used while icons sit inside Control Centre.':
-      '收入控制中心时无需定时自动收起。',
+  'Not used while icons sit inside Control Centre.': '收入控制中心时无需定时自动收起。',
   'No folded tray icons.': '暂无已收纳的托盘图标。',
   'Preset & Look': '预设与外观',
   'Look only': '只换外观',
@@ -532,8 +535,7 @@ const Map<String, String> zh = <String, String>{
       '当前预设：“{}”。预设会协同编排菜单栏与程序坞布局；外观控制色彩、玻璃材质与动效。',
   'Turn on “Automatically hide and show the menu bar” to set a reveal delay.':
       '开启“自动隐藏和显示菜单栏”后才能设置唤出延迟。',
-  'Enable System tray above to change icon appearance.':
-      '开启上方的系统托盘后才能调整图标外观。',
+  'Enable System tray above to change icon appearance.': '开启上方的系统托盘后才能调整图标外观。',
   'System tray is turned off.': '系统托盘已关闭。',
   'Items marked Hidden below are collected either way; this adds every other icon.':
       '下方设为“隐藏”的图标总会被收纳；打开后其余图标也一并收纳。',
@@ -561,8 +563,7 @@ const Map<String, String> zh = <String, String>{
   'Bar height': '顶栏高度',
   'Concave bar corners': '顶栏内凹衔接角',
   'Notch-style island': '贴顶外扩刘海',
-  'Disabled while the island fades under the pointer.':
-      '指针悬停淡出开启时不可用。',
+  'Disabled while the island fades under the pointer.': '指针悬停淡出开启时不可用。',
   'Auto': '自动',
   'Surface material': '表面材质',
   'As look': '随外观',
@@ -694,8 +695,7 @@ const Map<String, String> zh = <String, String>{
   'Icons clicked fewer times than the threshold fold automatically.':
       '点击次数低于阈值的托盘图标会自动收纳。',
   'Usage threshold': '常用点击阈值',
-  'Turn on “Auto-hide by usage frequency” first.':
-      '请先开启“按使用频率自动收纳”。',
+  'Turn on “Auto-hide by usage frequency” first.': '请先开启“按使用频率自动收纳”。',
   'Icons with fewer clicks than this number are folded.':
       '点击次数少于该值的托盘图标将被自动收纳。',
   'Usage history': '点击频率记录',
@@ -706,8 +706,7 @@ const Map<String, String> zh = <String, String>{
   'Enable “Use workspaces” first.': '请先开启“使用工作台”。',
   '+ Widget': '+ 添加小组件',
   'All up to date!': '一切皆已最新！',
-  'Appearance currently overrides Surface material.':
-      '当前在「外观」页中覆盖了表面材质。',
+  'Appearance currently overrides Surface material.': '当前在「外观」页中覆盖了表面材质。',
   'City': '城市',
   'Cycle World Clock Cities': '切换世界时钟城市组',
   'Delete Custom Widget': '删除自定义小组件',
@@ -763,8 +762,7 @@ const Map<String, String> zh = <String, String>{
   'Crisp': '利落克制',
   'Snappy': '疾速顺滑',
   'Instant': '瞬时响应',
-  'Appearance currently overrides Control Center style.':
-      '「外观」页当前覆盖了控制中心布局风格。',
+  'Appearance currently overrides Control Center style.': '「外观」页当前覆盖了控制中心布局风格。',
   'Control Center style override is active in Appearance; clear it to see per-look layout edits live.':
       '「外观」页当前启用了控制中心风格覆盖；清除后即可实时预览此处单外观布局调整。',
   'Home': '主页',
@@ -893,17 +891,14 @@ const Map<String, String> zh = <String, String>{
   'Always show keyboard layout': '始终显示键盘布局',
   'Keep the layout badge visible even when only one layout is active.':
       '即使当前只有一个输入布局，也在状态栏保留显示。',
-  'Enable Keyboard layout in the list above first.':
-      '请先在上方列表中开启键盘布局。',
+  'Enable Keyboard layout in the list above first.': '请先在上方列表中开启键盘布局。',
   'Show unread count badge': '显示未读通知角标',
-  'Enable Notifications in the list above first.':
-      '请先在上方列表中开启通知图标。',
+  'Enable Notifications in the list above first.': '请先在上方列表中开启通知图标。',
   'Clipboard history limit': '剪贴板历史上限',
 
   // Dynamic Island
   'Idle notch label': '静息刘海文本',
-  'Optional text displayed inside the resting island.':
-      '静息状态的灵动岛中显示的可选自定义文字。',
+  'Optional text displayed inside the resting island.': '静息状态的灵动岛中显示的可选自定义文字。',
   'Default (blank)': '默认（留空）',
   'Hover intent delay': '悬停触发延迟',
   'Leave grace delay': '离开收回缓冲',
@@ -1041,12 +1036,16 @@ const Map<String, String> zh = <String, String>{
   'Workspace switcher dots, labels, and overview trigger': '工作区指示器、标签与总览入口',
   'Focused application title and window menu': '当前活动应用名称与窗口菜单',
   'Focused window title and optional application icon': '当前聚焦窗口标题与可选应用图标',
-  'Compact running window chips on the active monitor or workspace': '当前显示器或工作区上运行中窗口的紧凑标签',
-  'Adaptive centre pill for live activities, HUD, and controls': '用于实时活动、HUD 与快捷控制的居中灵动胶囊',
+  'Compact running window chips on the active monitor or workspace':
+      '当前显示器或工作区上运行中窗口的紧凑标签',
+  'Adaptive centre pill for live activities, HUD, and controls':
+      '用于实时活动、HUD 与快捷控制的居中灵动胶囊',
   'Date, time, and Notification Centre trigger': '日期、时间与通知中心入口',
   'Microphone and screen recording privacy indicators': '麦克风与屏幕录制隐私指示器',
-  'Keep screen and system awake with optional countdown timer': '阻止息屏与系统休眠，支持可选倒计时',
-  'Live CPU, memory, GPU, thermal, and network metrics': '实时 CPU、内存、GPU、温度与网络指标',
+  'Keep screen and system awake with optional countdown timer':
+      '阻止息屏与系统休眠，支持可选倒计时',
+  'Live CPU, memory, GPU, thermal, and network metrics':
+      '实时 CPU、内存、GPU、温度与网络指标',
   'Compact media playback status and transport controls': '紧凑媒体播放状态与播放控制',
   'Quick access to recent clipboard history': '快速访问最近的剪贴板历史记录',
   'Combined system status icons and tray cluster': '系统状态图标与托盘组合区',
@@ -1116,8 +1115,7 @@ const Map<String, String> zh = <String, String>{
   'Always Hidden': '始终隐藏',
   'Arrange Icons': '排列图标',
   'Arrange Icons on Menu Bar': '在顶栏排列图标',
-  'Choose Auto, Shown, Hidden, Always Hidden, or Never per tray icon and status module. Always Hidden items stay hidden until secondary reveal; Never hides items completely.':
-      '为每个托盘图标与状态模块选择「自动」「始终显示」「隐藏」「始终隐藏」或「从不显示」。「始终隐藏」项仅在二级展开时显示；「从不显示」会完全隐藏该项。',
+  'Choose Auto, Shown, Hidden, Always Hidden, or Never per tray icon and status module. Always Hidden items stay hidden until secondary reveal; Never hides items completely.': '为每个托盘图标与状态模块选择「自动」「始终显示」「隐藏」「始终隐藏」或「从不显示」。「始终隐藏」项仅在二级展开时显示；「从不显示」会完全隐藏该项。',
   'Collapse style': '折叠样式',
   'Control Center': '控制中心',
   'Done Arranging': '完成排列',
@@ -1200,8 +1198,7 @@ const Map<String, String> zh = <String, String>{
   'Clipboard (Status)': '剪贴板（状态栏）',
   'Auto follows the active look (e.g. Color cards for macOS, Glass for Denial).':
       '自动跟随当前外观（如 macOS 默认高对比独立卡片，Denial 默认玻璃）。',
-  'Show search and app filter bar in Notification Centre':
-      '在通知中心显示搜索与应用过滤栏',
+  'Show search and app filter bar in Notification Centre': '在通知中心显示搜索与应用过滤栏',
   'Control Centre power strip': '控制中心底部电源栏',
   'Notification Centre layout': '通知中心形态',
   'Floating column': '右侧浮列',
@@ -1238,10 +1235,8 @@ const Map<String, String> zh = <String, String>{
   'Search controls…': '搜索控制…',
   'All Controls': '所有控制',
   'No matching controls.': '没有匹配的控制项。',
-  'Add, remove or resize controls with live preview…':
-      '添加、移除或调整控制项大小，右侧实时预览…',
-  'Click to add, resize, or remove widgets live…':
-      '点按可实时添加、调整尺寸或移除小组件…',
+  'Add, remove or resize controls with live preview…': '添加、移除或调整控制项大小，右侧实时预览…',
+  'Click to add, resize, or remove widgets live…': '点按可实时添加、调整尺寸或移除小组件…',
   '+ Controls': '+ 添加控制',
   'Connectivity': '连接',
   'Wireless toggle and known network picker': '开关无线网络并快速切换已知网络',
@@ -1255,15 +1250,12 @@ const Map<String, String> zh = <String, String>{
   'Sample a screen pixel color to clipboard': '吸取屏幕像素色值并复制到剪贴板',
   'Open clipboard history': '打开剪贴板历史记录',
   'Open wallpaper selector': '打开壁纸选择器',
-  'Cycle power-save, balanced and performance profiles':
-      '在省电、平衡与性能模式间循环切换',
+  'Cycle power-save, balanced and performance profiles': '在省电、平衡与性能模式间循环切换',
   'System & GPU power profile selector': '切换系统与显卡能耗模式',
   'Start or stop screen capture': '开始或停止录制屏幕',
   'Lock or unlock automatic display orientation': '锁定或解锁屏幕自动旋转',
-  'Tap-to-click and natural scrolling quick toggles':
-      '快捷开关轻点点击与自然滚动',
-  'Brightness slider and per-output display controls':
-      '调节屏幕亮度与多显示器参数',
+  'Tap-to-click and natural scrolling quick toggles': '快捷开关轻点点击与自然滚动',
+  'Brightness slider and per-output display controls': '调节屏幕亮度与多显示器参数',
   'Volume slider and output device picker': '调节音量并切换音频输出设备',
   'Charge status, health and power telemetry': '查看电量状态、电池健康与功耗',
   'Lock the current session immediately': '立即锁定当前会话',

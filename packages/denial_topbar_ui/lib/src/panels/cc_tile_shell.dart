@@ -290,7 +290,7 @@ class _TileState extends State<_Tile> with SingleTickerProviderStateMixin {
     final effectiveHovered =
         widget.hovered ||
         (widget.interactive && !touchInput.value && _pointerHovered);
-    return AnimatedContainer(
+    final flat = AnimatedContainer(
       duration: KitMotion.duration(
         context,
         widget.pressed ? KitMotion.wash : KitMotion.enter,
@@ -309,6 +309,14 @@ class _TileState extends State<_Tile> with SingleTickerProviderStateMixin {
             Border.all(color: theme.colors.textPrimary.withValues(alpha: 0.08)),
       ),
       child: widget.child,
+    );
+    if (!widget.interactive) return flat;
+    return MouseRegion(
+      hitTestBehavior: HitTestBehavior.translucent,
+      opaque: false,
+      onEnter: _onHoverEnter,
+      onExit: _onHoverExit,
+      child: flat,
     );
   }
 }

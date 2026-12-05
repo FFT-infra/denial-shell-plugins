@@ -888,7 +888,7 @@ class BarSettings {
     this.concaveEdge = false,
     this.islandNotch = false,
     this.islandEnabled = true,
-    this.islandHoverPeek = true,
+    this.islandHoverPeek = false,
     this.islandHoverFade = false,
     this.islandCursorAbsorb = true,
     this.islandNoticeSeconds = 5,
@@ -2542,7 +2542,7 @@ class BarSettings {
       concaveEdge: flag('concaveEdge', false),
       islandNotch: flag('islandNotch', false),
       islandEnabled: flag('islandEnabled', true),
-      islandHoverPeek: flag('islandHoverPeek', true),
+      islandHoverPeek: flag('islandHoverPeek', false),
       islandHoverFade: flag('islandHoverFade', false),
       islandCursorAbsorb: flag('islandCursorAbsorb', true),
       islandNoticeSeconds: (json['islandNoticeSeconds'] is num)
