@@ -24,6 +24,14 @@ bool _part(String id) =>
       'spacer',
       'separator',
       'gap',
+      'media',
+      'vitals',
+      'windowTitle',
+      'taskbar',
+      'privacy',
+      'caffeine',
+      'spectrum',
+      'clipboard',
       'dock.launcher',
       'dock.stacks',
       'dock.trash',
@@ -80,15 +88,21 @@ void main() {
     _expect(back.group == ShellPresetGroup.user, 'what is read is the user\'s');
   }
 
-  // The reference shelf: a preset for every reference look, under a label
-  // that says "style".
+  // The reference shelf: curated reference presets, under labels that say
+  // "style", plus Windows 11 promoted to built-in right after macOS.
   final references = ShellPreset.all
       .where((preset) => preset.group == ShellPresetGroup.reference)
       .toList();
   _expect(references.isNotEmpty, 'reference presets ship');
   _expect(
-    references.length == KitLook.builtins.length - KitLook.core.length,
-    'one preset to a reference look',
+    references.length == ShellPreset.references.length,
+    'reference shelf matches ShellPreset.references',
+  );
+  _expect(
+    ShellPreset.windows.group == ShellPresetGroup.builtin &&
+        ShellPreset.all.indexOf(ShellPreset.windows) ==
+            ShellPreset.all.indexOf(ShellPreset.mac) + 1,
+    'Windows 11 is built-in right after macOS',
   );
   for (final preset in references) {
     _expect(preset.look == preset.id, '${preset.id} takes its own look');
