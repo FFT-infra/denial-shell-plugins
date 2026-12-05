@@ -5,6 +5,9 @@ void _expect(bool condition, String message) {
 }
 
 void main() {
+  kitModules.persistToStore = false;
+  kitModules.loadJson(null, persist: false);
+
   // 1. All 13 blueprints survive JSON export/import round-trip.
   _expect(KitModBlueprints.all.length == 13, 'expected 13 blueprints');
   for (final bp in KitModBlueprints.all) {

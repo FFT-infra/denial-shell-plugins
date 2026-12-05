@@ -852,9 +852,10 @@ class ShortcutsWidgetCard extends ConsumerWidget {
 
 /// Searchable keybindings cheat-sheet popover reading [shortcutConfigurationProvider].
 class ShortcutsPopover extends ConsumerStatefulWidget {
-  const ShortcutsPopover({this.onBack, super.key});
+  const ShortcutsPopover({this.onBack, this.embedded = false, super.key});
 
   final VoidCallback? onBack;
+  final bool embedded;
 
   @override
   ConsumerState<ShortcutsPopover> createState() => _ShortcutsPopoverState();
@@ -888,12 +889,10 @@ class _ShortcutsPopoverState extends ConsumerState<ShortcutsPopover> {
               )
               .toList(growable: false);
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
+    final body = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
           MacHeader(
             title: context.tr('Keyboard Shortcuts'),
             onBack: widget.onBack,
@@ -952,8 +951,14 @@ class _ShortcutsPopoverState extends ConsumerState<ShortcutsPopover> {
                     ),
                   ),
           ),
-        ],
-      ),
+      ],
+    );
+    if (widget.embedded) {
+      return Padding(padding: const EdgeInsets.only(bottom: 2), child: body);
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+      child: body,
     );
   }
 }

@@ -361,3 +361,70 @@ class _MultilineJsonBox extends StatelessWidget {
     );
   }
 }
+
+class _AtomTextOptionRow extends StatefulWidget {
+  const _AtomTextOptionRow({
+    required this.label,
+    required this.value,
+    required this.hint,
+    required this.applyLabel,
+    required this.onSubmitted,
+    super.key,
+  });
+
+  final String label;
+  final String value;
+  final String hint;
+  final String applyLabel;
+  final ValueChanged<String> onSubmitted;
+
+  @override
+  State<_AtomTextOptionRow> createState() => _AtomTextOptionRowState();
+}
+
+class _AtomTextOptionRowState extends State<_AtomTextOptionRow> {
+  late final TextEditingController _ctrl = TextEditingController(
+    text: widget.value,
+  );
+
+  @override
+  void didUpdateWidget(covariant _AtomTextOptionRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value != widget.value && _ctrl.text != widget.value) {
+      _ctrl.text = widget.value;
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return KitSettingsRow(
+      label: widget.label,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          SizedBox(
+            width: 190,
+            child: KitSettingsTextField(
+              controller: _ctrl,
+              autofocus: false,
+              maxLength: 120,
+              hint: widget.hint,
+              onSubmitted: () => widget.onSubmitted(_ctrl.text),
+            ),
+          ),
+          const SizedBox(width: 6),
+          KitSettingsButton(
+            label: widget.applyLabel,
+            onTap: () => widget.onSubmitted(_ctrl.text),
+          ),
+        ],
+      ),
+    );
+  }
+}

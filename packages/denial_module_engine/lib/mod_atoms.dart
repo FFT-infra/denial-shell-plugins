@@ -6,6 +6,9 @@ import 'package:flutter/widgets.dart';
 import 'mod_eval.dart';
 import 'mod_schema.dart';
 
+export 'mod_schema.dart'
+    show KitModAtomChoice, KitModAtomOption, KitModAtomOptionType;
+
 /// Live panel callbacks propagated through [KitModRenderer] so first-class
 /// native atoms rendered inside Control Centre or Notification Centre can
 /// open detail subpages, settings, power confirmation, or Module Studio
@@ -21,6 +24,7 @@ class KitModPanelCallbacks {
     this.onClose,
     this.onEditPanel,
     this.output,
+    this.maxClipboardItems,
     this.nativeCcGridBuilder,
     this.nativeNcFeedBuilder,
     this.nativeNcWidgetsBuilder,
@@ -35,6 +39,7 @@ class KitModPanelCallbacks {
   final VoidCallback? onClose;
   final VoidCallback? onEditPanel;
   final DisplayOutput? output;
+  final int? maxClipboardItems;
   final WidgetBuilder? nativeCcGridBuilder;
   final WidgetBuilder? nativeNcFeedBuilder;
   final WidgetBuilder? nativeNcWidgetsBuilder;
@@ -81,6 +86,7 @@ class KitModAtomSpec {
     required this.icon,
     required this.builder,
     this.description = '',
+    this.options = const <KitModAtomOption>[],
   });
 
   final String id;
@@ -88,6 +94,7 @@ class KitModAtomSpec {
   final String zhLabel;
   final String icon;
   final String description;
+  final List<KitModAtomOption> options;
   final KitModAtomBuilder builder;
 }
 

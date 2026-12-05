@@ -900,3 +900,50 @@ class KitModSpec {
   }
 }
 
+/// Visual control type auto-rendered in Module Studio for a [KitModAtomOption].
+enum KitModAtomOptionType { toggle, choice, number, text }
+
+/// Discrete option choice for [KitModAtomOptionType.choice].
+class KitModAtomChoice {
+  const KitModAtomChoice({
+    required this.value,
+    required this.label,
+    required this.zhLabel,
+  });
+
+  final String value;
+  final String label;
+  final String zhLabel;
+}
+
+/// Typed schema descriptor for one `atomOptions[key]` entry supported by a
+/// registered native capability atom, enabling automatic form generation in
+/// Module Studio without hand-editing JSON.
+class KitModAtomOption {
+  const KitModAtomOption({
+    required this.key,
+    required this.label,
+    required this.zhLabel,
+    required this.type,
+    required this.defaultValue,
+    this.note = '',
+    this.zhNote = '',
+    this.choices = const <KitModAtomChoice>[],
+    this.min = 0,
+    this.max = 100,
+    this.step = 1,
+  });
+
+  final String key;
+  final String label;
+  final String zhLabel;
+  final String note;
+  final String zhNote;
+  final KitModAtomOptionType type;
+  final Object? defaultValue;
+  final List<KitModAtomChoice> choices;
+  final double min;
+  final double max;
+  final double step;
+}
+
