@@ -10,17 +10,22 @@ import 'package:denial_services/kit_system_settings.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'panels/extra_popovers.dart' show PowerModePopover;
+import 'panels/caffeine_popover.dart' show CaffeinePopover;
+import 'panels/cc_subpages.dart' show InputTouchpadPopoverPage, TimerPopoverPage;
+import 'panels/extra_popovers.dart' show ClipboardRichPopover, PowerModePopover;
 import 'panels/media_atoms.dart';
 import 'panels/media_popover.dart'
     show MediaPlayersLayout, MediaPlayersPopover, MediaPopoverHeader;
 import 'panels/popovers.dart';
+import 'panels/utility_widgets.dart' show ShortcutsPopover;
+import 'panels/vitals_widgets.dart' show SystemVitalsPopover;
 
 bool _popoverAtomsRegistered = false;
 
-/// Registers the 24 composable detail-popover atoms (`wifi.*`, `bluetooth.*`,
-/// `audio.*`, `display.*`, `battery.*`, `power.profiles`, `media.*`) into
-/// [kitModAtoms].
+/// Registers the 30 composable detail-popover atoms (`wifi.*`, `bluetooth.*`,
+/// `audio.*`, `display.*`, `battery.*`, `power.profiles`, `media.*`,
+/// `timer.panel`, `caffeine.panel`, `clipboard.feed`, `input.touchpad`,
+/// `shortcuts.list`, `vitals.monitor`) into [kitModAtoms].
 ///
 /// Each atom delegates directly to the canonical Denial SDK & Linux service
 /// widgets so every preset and user-edited popover shares one zero-duplication
@@ -424,6 +429,70 @@ void registerShellPopoverAtoms(ShellServices services) {
       zhLabel: '媒体播放器列表',
       icon: 'play.circle.fill',
       description: 'Expandable active MPRIS players with scrubber, artwork, and controls',
+      options: const <KitModAtomOption>[
+        KitModAtomOption(
+          key: 'layout',
+          label: 'Players Layout',
+          zhLabel: '多播放器布局',
+          type: KitModAtomOptionType.choice,
+          defaultValue: 'accordion',
+          choices: <KitModAtomChoice>[
+            KitModAtomChoice(
+              value: 'accordion',
+              label: 'Accordion',
+              zhLabel: '手风琴聚焦',
+            ),
+            KitModAtomChoice(
+              value: 'expanded',
+              label: 'All Expanded',
+              zhLabel: '全部展开',
+            ),
+            KitModAtomChoice(
+              value: 'compact',
+              label: 'Compact',
+              zhLabel: '紧凑条',
+            ),
+          ],
+        ),
+        KitModAtomOption(
+          key: 'showProgress',
+          label: 'Show Progress Bar',
+          zhLabel: '显示播放进度条',
+          type: KitModAtomOptionType.toggle,
+          defaultValue: true,
+        ),
+        KitModAtomOption(
+          key: 'showTimestamps',
+          label: 'Show Elapsed & Remaining Time',
+          zhLabel: '显示播放时间戳',
+          type: KitModAtomOptionType.toggle,
+          defaultValue: true,
+        ),
+        KitModAtomOption(
+          key: 'showArtwork',
+          label: 'Show Album Artwork',
+          zhLabel: '显示专辑封面',
+          type: KitModAtomOptionType.toggle,
+          defaultValue: true,
+        ),
+        KitModAtomOption(
+          key: 'showBadge',
+          label: 'Show Source App Badge',
+          zhLabel: '显示应用角标',
+          type: KitModAtomOptionType.toggle,
+          defaultValue: true,
+        ),
+        KitModAtomOption(
+          key: 'maxPlayers',
+          label: 'Max Visible Players',
+          zhLabel: '最多显示播放器数量',
+          type: KitModAtomOptionType.number,
+          defaultValue: 8,
+          min: 1,
+          max: 12,
+          step: 1,
+        ),
+      ],
       builder: (context, {required host, required options, required compact}) {
         final cb = KitModPanelScope.of(context);
         return MediaPlayersPopover(
@@ -454,6 +523,52 @@ void registerShellPopoverAtoms(ShellServices services) {
       zhLabel: '媒体封面',
       icon: 'photo',
       description: 'Active media cover art or local video thumbnail with optional app badge',
+      options: const <KitModAtomOption>[
+        KitModAtomOption(
+          key: 'size',
+          label: 'Artwork Size (px)',
+          zhLabel: '封面尺寸',
+          type: KitModAtomOptionType.number,
+          defaultValue: 64,
+          min: 24,
+          max: 160,
+          step: 4,
+        ),
+        KitModAtomOption(
+          key: 'radius',
+          label: 'Corner Radius',
+          zhLabel: '圆角大小',
+          type: KitModAtomOptionType.number,
+          defaultValue: 12,
+          min: 0,
+          max: 40,
+          step: 2,
+        ),
+        KitModAtomOption(
+          key: 'badgeSize',
+          label: 'App Badge Size',
+          zhLabel: '应用角标尺寸',
+          type: KitModAtomOptionType.number,
+          defaultValue: 20,
+          min: 12,
+          max: 40,
+          step: 2,
+        ),
+        KitModAtomOption(
+          key: 'showBadge',
+          label: 'Show App Badge',
+          zhLabel: '显示应用角标',
+          type: KitModAtomOptionType.toggle,
+          defaultValue: true,
+        ),
+        KitModAtomOption(
+          key: 'raiseOnTap',
+          label: 'Focus Player Window on Tap',
+          zhLabel: '点击封面聚焦播放窗口',
+          type: KitModAtomOptionType.toggle,
+          defaultValue: true,
+        ),
+      ],
       builder: (context, {required host, required options, required compact}) {
         final cb = KitModPanelScope.of(context);
         return MediaArtworkAtom(
@@ -469,6 +584,44 @@ void registerShellPopoverAtoms(ShellServices services) {
       zhLabel: '媒体标题与歌手',
       icon: 'textformat',
       description: 'Active media track title and artist or player label',
+      options: const <KitModAtomOption>[
+        KitModAtomOption(
+          key: 'showArtist',
+          label: 'Show Artist / Player Subtitle',
+          zhLabel: '显示歌手或播放器副标题',
+          type: KitModAtomOptionType.toggle,
+          defaultValue: true,
+        ),
+        KitModAtomOption(
+          key: 'titleSize',
+          label: 'Title Font Size',
+          zhLabel: '标题字号',
+          type: KitModAtomOptionType.number,
+          defaultValue: 13.5,
+          min: 10,
+          max: 24,
+          step: 0.5,
+        ),
+        KitModAtomOption(
+          key: 'align',
+          label: 'Text Alignment',
+          zhLabel: '文字对齐方式',
+          type: KitModAtomOptionType.choice,
+          defaultValue: 'start',
+          choices: <KitModAtomChoice>[
+            KitModAtomChoice(value: 'start', label: 'Leading', zhLabel: '左对齐'),
+            KitModAtomChoice(value: 'center', label: 'Center', zhLabel: '居中'),
+            KitModAtomChoice(value: 'end', label: 'Trailing', zhLabel: '右对齐'),
+          ],
+        ),
+        KitModAtomOption(
+          key: 'emptyText',
+          label: 'Idle Placeholder Text',
+          zhLabel: '未播放占位文字',
+          type: KitModAtomOptionType.text,
+          defaultValue: '',
+        ),
+      ],
       builder: (context, {required host, required options, required compact}) =>
           MediaMetaAtom(services: services, options: options),
     ),
@@ -478,6 +631,42 @@ void registerShellPopoverAtoms(ShellServices services) {
       zhLabel: '媒体播控按钮',
       icon: 'play.fill',
       description: 'Previous, Play/Pause, and Next transport controls',
+      options: const <KitModAtomOption>[
+        KitModAtomOption(
+          key: 'showPrev',
+          label: 'Show Previous Track',
+          zhLabel: '显示上一曲按钮',
+          type: KitModAtomOptionType.toggle,
+          defaultValue: true,
+        ),
+        KitModAtomOption(
+          key: 'showNext',
+          label: 'Show Next Track',
+          zhLabel: '显示下一曲按钮',
+          type: KitModAtomOptionType.toggle,
+          defaultValue: true,
+        ),
+        KitModAtomOption(
+          key: 'iconSize',
+          label: 'Skip Button Icon Size',
+          zhLabel: '切歌图标尺寸',
+          type: KitModAtomOptionType.number,
+          defaultValue: 20,
+          min: 12,
+          max: 32,
+          step: 1,
+        ),
+        KitModAtomOption(
+          key: 'playSize',
+          label: 'Play/Pause Icon Size',
+          zhLabel: '播放暂停图标尺寸',
+          type: KitModAtomOptionType.number,
+          defaultValue: 26,
+          min: 14,
+          max: 36,
+          step: 1,
+        ),
+      ],
       builder: (context, {required host, required options, required compact}) =>
           MediaTransportAtom(
             services: services,
@@ -492,14 +681,135 @@ void registerShellPopoverAtoms(ShellServices services) {
       icon: 'slider.horizontal.3',
       description:
           'Interactive seek scrubber with optional elapsed/remaining time',
+      options: const <KitModAtomOption>[
+        KitModAtomOption(
+          key: 'showTimestamps',
+          label: 'Show Timestamps',
+          zhLabel: '显示时间刻度',
+          type: KitModAtomOptionType.toggle,
+          defaultValue: true,
+        ),
+        KitModAtomOption(
+          key: 'accentFill',
+          label: 'Use Theme Accent Fill',
+          zhLabel: '使用主题强调色填充',
+          type: KitModAtomOptionType.toggle,
+          defaultValue: true,
+        ),
+        KitModAtomOption(
+          key: 'seekable',
+          label: 'Allow Scrubbing Seek',
+          zhLabel: '允许拖拽跳转进度',
+          type: KitModAtomOptionType.toggle,
+          defaultValue: true,
+        ),
+      ],
       builder: (context, {required host, required options, required compact}) =>
           MediaProgressAtom(services: services, options: options),
+    ),
+
+    // ── Utility Subpages ───────────────────────────────────────────────────
+    KitModAtomSpec(
+      id: 'timer.panel',
+      label: 'Countdown Timer',
+      zhLabel: '倒计时器',
+      icon: 'timer',
+      description: 'Quick preset countdown chips and live island timer controls',
+      builder: (context, {required host, required options, required compact}) {
+        final cb = KitModPanelScope.of(context);
+        return TimerPopoverPage(onBack: cb.onBack, embedded: true);
+      },
+    ),
+    KitModAtomSpec(
+      id: 'caffeine.panel',
+      label: 'Keep Awake Controls',
+      zhLabel: '防休眠控制',
+      icon: 'cup.and.saucer.fill',
+      description: 'Idle sleep inhibition switch, duration presets, and inhibitors',
+      builder: (context, {required host, required options, required compact}) {
+        final cb = KitModPanelScope.of(context);
+        return CaffeinePopover(
+          onBack: cb.onBack,
+          onClose: cb.onClose,
+          embedded: true,
+        );
+      },
+    ),
+    KitModAtomSpec(
+      id: 'clipboard.feed',
+      label: 'Clipboard History',
+      zhLabel: '剪贴板历史',
+      icon: 'clipboard',
+      description: 'Searchable clipboard history with pin, image preview, and drag',
+      options: const <KitModAtomOption>[
+        KitModAtomOption(
+          key: 'maxItems',
+          label: 'Max Visible Items',
+          zhLabel: '最多显示条数',
+          type: KitModAtomOptionType.number,
+          defaultValue: 30,
+          min: 5,
+          max: 100,
+          step: 5,
+        ),
+      ],
+      builder: (context, {required host, required options, required compact}) {
+        final cb = KitModPanelScope.of(context);
+        final maxItems = options['maxItems'] is num
+            ? (options['maxItems'] as num).round()
+            : (cb.maxClipboardItems ?? 30);
+        return ClipboardRichPopover(
+          maxItems: maxItems,
+          onBack: cb.onBack,
+          onClose: cb.onClose,
+          embedded: true,
+        );
+      },
+    ),
+    KitModAtomSpec(
+      id: 'input.touchpad',
+      label: 'Touchpad Settings',
+      zhLabel: '触控板选项',
+      icon: 'hand.tap.fill',
+      description: 'Tap-to-click and natural scrolling toggles for touchpad devices',
+      builder: (context, {required host, required options, required compact}) {
+        final cb = KitModPanelScope.of(context);
+        return InputTouchpadPopoverPage(onBack: cb.onBack, embedded: true);
+      },
+    ),
+    KitModAtomSpec(
+      id: 'shortcuts.list',
+      label: 'Keyboard Shortcuts',
+      zhLabel: '快捷键速查',
+      icon: 'keyboard',
+      description: 'Searchable list of active compositor keybindings',
+      builder: (context, {required host, required options, required compact}) {
+        final cb = KitModPanelScope.of(context);
+        return ShortcutsPopover(onBack: cb.onBack, embedded: true);
+      },
+    ),
+    KitModAtomSpec(
+      id: 'vitals.monitor',
+      label: 'System Vitals Detail',
+      zhLabel: '系统详情监测',
+      icon: 'cpu',
+      description: 'CPU/GPU load, thermal sensors, memory, network RX/TX, and disks',
+      builder: (context, {required host, required options, required compact}) {
+        final cb = KitModPanelScope.of(context);
+        return SystemVitalsPopover(
+          services: services,
+          onBack: cb.onBack,
+          onOpenSettings: cb.onSettingsPage != null
+              ? () => cb.onSettingsPage!(null)
+              : cb.onSettings,
+          embedded: true,
+        );
+      },
     ),
   ]);
 }
 
-/// Renders any of the 7 detail popovers (`wifi`, `bluetooth`, `audio`,
-/// `display`, `battery`, `power`, `media`) through [PresetPopoverPacks] +
+/// Renders any of the 13 detail popovers through [PresetPopoverPacks] +
 /// [KitModRenderer].
 ///
 /// Automatically honors per-preset user overrides (`panel.popover.<kind>.<arch>`),
@@ -514,6 +824,7 @@ class DeclarativeDetailPopover extends StatefulWidget {
     this.onConfirmPower,
     this.onClose,
     this.output,
+    this.maxClipboardItems,
     super.key,
   });
 
@@ -525,6 +836,7 @@ class DeclarativeDetailPopover extends StatefulWidget {
   final ValueChanged<SessionPowerAction>? onConfirmPower;
   final VoidCallback? onClose;
   final DisplayOutput? output;
+  final int? maxClipboardItems;
 
   @override
   State<DeclarativeDetailPopover> createState() =>
@@ -564,6 +876,7 @@ class _DeclarativeDetailPopoverState extends State<DeclarativeDetailPopover> {
             onConfirmPower: widget.onConfirmPower,
             onClose: widget.onClose,
             output: widget.output,
+            maxClipboardItems: widget.maxClipboardItems,
           ),
           child: KitModRenderer(
             spec: pack.spec,

@@ -24,7 +24,13 @@ enum KitPopoverKind {
   display('Display', '显示器', 'display', 284),
   battery('Battery', '电池', 'battery.100', 284),
   power('Power', '电源', 'bolt.fill', 284),
-  media('Now Playing', '正在播放', 'play.circle.fill', 320);
+  media('Now Playing', '正在播放', 'play.circle.fill', 320),
+  timer('Timer', '计时器', 'timer', 284),
+  caffeine('Keep Awake', '保持亮屏', 'cup.and.saucer.fill', 284),
+  clipboard('Clipboard', '剪贴板', 'clipboard', 300),
+  input('Touchpad', '触控板', 'hand.tap.fill', 284),
+  shortcuts('Shortcuts', '快捷键', 'keyboard', 320),
+  vitals('System Vitals', '系统监测', 'cpu', 320);
 
   const KitPopoverKind(this.label, this.zhLabel, this.icon, this.defaultWidth);
 
@@ -50,7 +56,7 @@ class PresetPopoverPack {
   final double width;
 }
 
-/// Pure-Dart catalog & override resolver for all 7 declarative detail popovers.
+/// Pure-Dart catalog & override resolver for all 13 declarative detail popovers.
 abstract final class PresetPopoverPacks {
   static String moduleId(KitPopoverKind kind, KitShellArchetype arch) =>
       'panel.popover.${kind.name}.${arch.name}';
@@ -127,6 +133,12 @@ abstract final class PresetPopoverPacks {
       KitPopoverKind.battery => _batteryTree(arch),
       KitPopoverKind.power => _powerTree(arch),
       KitPopoverKind.media => _mediaTree(arch),
+      KitPopoverKind.timer => _timerTree(arch),
+      KitPopoverKind.caffeine => _caffeineTree(arch),
+      KitPopoverKind.clipboard => _clipboardTree(arch),
+      KitPopoverKind.input => _inputTree(arch),
+      KitPopoverKind.shortcuts => _shortcutsTree(arch),
+      KitPopoverKind.vitals => _vitalsTree(arch),
     };
     return PresetPopoverPack(
       width: width,
@@ -375,4 +387,54 @@ abstract final class PresetPopoverPacks {
       ],
     );
   }
+
+  static KitModNode _timerTree(KitShellArchetype arch) => _singleAtomTree(
+    rootId: 'timer_root',
+    nodeId: 'timer_panel',
+    atomId: 'timer.panel',
+  );
+
+  static KitModNode _caffeineTree(KitShellArchetype arch) => _singleAtomTree(
+    rootId: 'caffeine_root',
+    nodeId: 'caffeine_panel',
+    atomId: 'caffeine.panel',
+  );
+
+  static KitModNode _clipboardTree(KitShellArchetype arch) => _singleAtomTree(
+    rootId: 'clipboard_root',
+    nodeId: 'clipboard_feed',
+    atomId: 'clipboard.feed',
+  );
+
+  static KitModNode _inputTree(KitShellArchetype arch) => _singleAtomTree(
+    rootId: 'input_root',
+    nodeId: 'input_touchpad',
+    atomId: 'input.touchpad',
+  );
+
+  static KitModNode _shortcutsTree(KitShellArchetype arch) => _singleAtomTree(
+    rootId: 'shortcuts_root',
+    nodeId: 'shortcuts_list',
+    atomId: 'shortcuts.list',
+  );
+
+  static KitModNode _vitalsTree(KitShellArchetype arch) => _singleAtomTree(
+    rootId: 'vitals_root',
+    nodeId: 'vitals_monitor',
+    atomId: 'vitals.monitor',
+  );
+
+  static KitModNode _singleAtomTree({
+    required String rootId,
+    required String nodeId,
+    required String atomId,
+  }) => KitModNode(
+    id: rootId,
+    kind: KitModNodeKind.column,
+    gap: 0,
+    align: 'stretch',
+    children: <KitModNode>[
+      KitModNode(id: nodeId, kind: KitModNodeKind.atom, atomId: atomId),
+    ],
+  );
 }

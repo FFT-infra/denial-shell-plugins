@@ -13,6 +13,9 @@ void _expect(bool condition, String message) {
 }
 
 void main() {
+  kitModules.persistToStore = false;
+  kitModules.loadJson(null, persist: false);
+
   // 1. Every archetype produces a valid built-in Dock App Menu pack.
   for (final arch in KitShellArchetype.values) {
     final pack = PresetDockMenuPacks.builtin(arch);

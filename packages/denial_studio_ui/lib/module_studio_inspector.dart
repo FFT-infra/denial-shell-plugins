@@ -175,7 +175,9 @@ extension _KitModStudioInspector on _KitModStudioPageState {
             ),
           if (node.kind == KitModNodeKind.atom &&
               node.atomId.startsWith('dock.app.'))
-            ..._buildDockAppAtomOptions(context, node, zh),
+            ..._buildDockAppAtomOptions(context, node, zh)
+          else if (node.kind == KitModNodeKind.atom)
+            ..._buildSchemaAtomOptions(context, node, zh),
           if (node.kind == KitModNodeKind.text ||
               node.kind == KitModNodeKind.button ||
               node.kind == KitModNodeKind.toggle ||
@@ -1208,6 +1210,164 @@ extension _KitModStudioInspector on _KitModStudioPageState {
             onChanged: (v) => setOpt('forceQuitMode', v),
           ),
         );
+    }
+    return rows;
+  }
+
+  List<Widget> _buildSchemaAtomOptions(
+    BuildContext context,
+    KitModNode node,
+    bool zh,
+  ) {
+    final spec = kitModAtoms.byId(node.atomId);
+    if (spec == null || spec.options.isEmpty) return const <Widget>[];
+    final opts = node.atomOptions;
+
+    void setOpt(String key, Object? value) {
+      _mutateSelectedNode(
+        (n) => n.copyWith(
+          atomOptions: <String, Object?>{...n.atomOptions, key: value},
+        ),
+      );
+    }
+
+    void unsetOpt(String key) {
+      if (!opts.containsKey(key)) return;
+      _mutateSelectedNode((n) {
+        final next = Map<String, Object?>.of(n.atomOptions)..remove(key);
+        return n.copyWith(atomOptions: next);
+      });
+    }
+
+    final schemaKeys = <String>{for (final o in spec.options) o.key};
+    final hasAnyCustom = opts.keys.any(schemaKeys.contains);
+    final rows = <Widget>[];
+
+    for (final opt in spec.options) {
+      final label = zh ? opt.zhLabel : opt.label;
+      final note = zh ? opt.zhNote : opt.note;
+      switch (opt.type) {
+        case KitModAtomOptionType.toggle:
+          final cur = opts.containsKey(opt.key)
+              ? opts[opt.key] == true
+              : opt.defaultValue == true;
+          rows.add(
+            KitSettingsToggle(
+              label: label,
+              note: note.isEmpty ? null : note,
+              value: cur,
+              onChanged: (v) => setOpt(opt.key, v),
+            ),
+          );
+        case KitModAtomOptionType.choice:
+          if (opt.choices.isEmpty) break;
+          final cur =
+              opts[opt.key]?.toString() ??
+              opt.defaultValue?.toString() ??
+              opt.choices.first.value;
+          if (opt.choices.length <= 4) {
+            rows.add(
+              KitSettingsSegmentedRow<String>(
+                label: label,
+                note: note.isEmpty ? null : note,
+                value: cur,
+                expanded: true,
+                options: <KitSegmentOption<String>>[
+                  for (final c in opt.choices)
+                    KitSegmentOption<String>(
+                      value: c.value,
+                      label: zh ? c.zhLabel : c.label,
+                    ),
+                ],
+                onChanged: (v) => setOpt(opt.key, v),
+              ),
+            );
+          } else {
+            rows.add(
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(label, style: KitSettingsType.rowLabel(context)),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: <Widget>[
+                        for (final c in opt.choices)
+                          KitSettingsChip(
+                            label: zh ? c.zhLabel : c.label,
+                            selected: cur == c.value,
+                            onTap: () => setOpt(opt.key, c.value),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+        case KitModAtomOptionType.number:
+          final rawNum = opts[opt.key];
+          final defNum = opt.defaultValue is num
+              ? (opt.defaultValue as num).toDouble()
+              : opt.min;
+          final cur = (rawNum is num ? rawNum.toDouble() : defNum)
+              .clamp(opt.min, opt.max)
+              .toDouble();
+          final integerMode =
+              (opt.step - opt.step.roundToDouble()).abs() < 1e-6 &&
+              (opt.min - opt.min.roundToDouble()).abs() < 1e-6;
+          rows.add(
+            KitSettingsSlider(
+              label: label,
+              note: note.isEmpty ? null : note,
+              value: cur,
+              min: opt.min,
+              max: opt.max,
+              step: opt.step,
+              text: (v) => integerMode
+                  ? '${v.round()}'
+                  : KitSettingsSlider.number(v),
+              onReset: opts.containsKey(opt.key)
+                  ? () => unsetOpt(opt.key)
+                  : null,
+              resetLabel: zh ? '默认' : 'Default',
+              onChanged: (v) =>
+                  setOpt(opt.key, integerMode ? v.round() : v),
+            ),
+          );
+        case KitModAtomOptionType.text:
+          final cur =
+              opts[opt.key]?.toString() ??
+              opt.defaultValue?.toString() ??
+              '';
+          rows.add(
+            _AtomTextOptionRow(
+              key: ValueKey<String>('${node.id}:${node.atomId}:${opt.key}'),
+              label: label,
+              value: cur,
+              hint: zh ? '留空使用默认文案' : 'Empty uses default',
+              applyLabel: zh ? '应用' : 'Set',
+              onSubmitted: (v) => v.isEmpty ? unsetOpt(opt.key) : setOpt(opt.key, v),
+            ),
+          );
+      }
+    }
+
+    if (hasAnyCustom) {
+      rows.add(
+        KitSettingsActionRow(
+          label: zh ? '恢复此组件全部默认选项' : 'Reset component options',
+          trailingText: zh ? '全部重置' : 'Reset All',
+          onTap: () => _mutateSelectedNode((n) {
+            final next = Map<String, Object?>.of(n.atomOptions)
+              ..removeWhere((k, _) => schemaKeys.contains(k));
+            return n.copyWith(atomOptions: next);
+          }),
+        ),
+      );
     }
     return rows;
   }

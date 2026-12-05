@@ -1,16 +1,27 @@
-part of 'control_center.dart';
+import 'dart:async';
+
+import 'package:denial_design/kit_style.dart';
+import 'package:denial_design/kit_typography.dart';
+import 'package:denial_design/mac_kit.dart';
+import 'package:denial_flutter_sdk/state.dart';
+import 'package:denial_flutter_sdk/theme.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../island/island_timer.dart';
+import '../l10n.dart';
 
 /// Rebuilds once a second while the timer runs, and whenever it changes.
-class _TimerWatch extends StatefulWidget {
-  const _TimerWatch({required this.builder});
+class TimerWatch extends StatefulWidget {
+  const TimerWatch({required this.builder, super.key});
 
   final Widget Function(BuildContext context, DateTime now) builder;
 
   @override
-  State<_TimerWatch> createState() => _TimerWatchState();
+  State<TimerWatch> createState() => _TimerWatchState();
 }
 
-class _TimerWatchState extends State<_TimerWatch> {
+class _TimerWatchState extends State<TimerWatch> {
   Timer? _tick;
 
   void _syncTick() {
@@ -48,10 +59,11 @@ class _TimerWatchState extends State<_TimerWatch> {
   Widget build(BuildContext context) => widget.builder(context, DateTime.now());
 }
 
-class _TimerPage extends StatelessWidget {
-  const _TimerPage({required this.onBack});
+class TimerPopoverPage extends StatelessWidget {
+  const TimerPopoverPage({this.onBack, this.embedded = false, super.key});
 
-  final VoidCallback onBack;
+  final VoidCallback? onBack;
+  final bool embedded;
 
   static const List<int> _minutes = <int>[1, 3, 5, 10, 15, 20, 25, 30, 45, 60];
 
@@ -87,10 +99,8 @@ class _TimerPage extends StatelessWidget {
             ),
           ),
         );
-    return Padding(
-      padding: const EdgeInsets.all(8),
-      child: _TimerWatch(
-        builder: (context, now) => Column(
+    final watch = TimerWatch(
+      builder: (context, now) => Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
@@ -153,15 +163,21 @@ class _TimerPage extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
+      );
+    if (embedded) return watch;
+    return Padding(padding: const EdgeInsets.all(8), child: watch);
   }
 }
 
-class _InputTouchpadPage extends ConsumerWidget {
-  const _InputTouchpadPage({required this.onBack});
+class InputTouchpadPopoverPage extends ConsumerWidget {
+  const InputTouchpadPopoverPage({
+    this.onBack,
+    this.embedded = false,
+    super.key,
+  });
 
-  final VoidCallback onBack;
+  final VoidCallback? onBack;
+  final bool embedded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -170,13 +186,11 @@ class _InputTouchpadPage extends ConsumerWidget {
     final controller = ref.read(inputDeviceCapabilitiesProvider.notifier);
     final caps = state.capabilities;
 
-    return Padding(
-      padding: const EdgeInsets.all(8),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          MacHeader(title: context.tr('Touchpad'), onBack: onBack),
+    final column = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        MacHeader(title: context.tr('Touchpad'), onBack: onBack),
           const MacDivider(),
           if (!caps.hasTouchpad)
             Padding(
@@ -217,8 +231,9 @@ class _InputTouchpadPage extends ConsumerWidget {
                         controller.setNaturalScroll(!caps.naturalScrollEnabled),
             ),
           ],
-        ],
-      ),
+      ],
     );
+    if (embedded) return column;
+    return Padding(padding: const EdgeInsets.all(8), child: column);
   }
 }

@@ -20,6 +20,10 @@ class KitModRegistry {
       <String, Map<String, Object?>>{};
   final List<void Function()> _listeners = <void Function()>[];
 
+  /// When false (used by isolated unit tests), mutations stay in memory without
+  /// overwriting the host's `denial_shell_kit.json`.
+  bool persistToStore = true;
+
   void addListener(void Function() listener) => _listeners.add(listener);
   void removeListener(void Function() listener) => _listeners.remove(listener);
 
@@ -136,6 +140,7 @@ class KitModRegistry {
   }
 
   void _persistModules() {
+    if (!persistToStore) return;
     kitStore.put('declarativeModules', exportJson());
   }
 
@@ -193,6 +198,7 @@ class KitModRegistry {
   }
 
   void _persistState() {
+    if (!persistToStore) return;
     kitStore.put('declarativeModuleState', _stateByModule);
   }
 }

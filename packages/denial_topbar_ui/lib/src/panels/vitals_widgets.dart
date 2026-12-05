@@ -24,12 +24,14 @@ class SystemVitalsPopover extends ConsumerWidget {
     required this.services,
     this.onOpenSettings,
     this.onBack,
+    this.embedded = false,
     super.key,
   });
 
   final ShellServices services;
   final VoidCallback? onOpenSettings;
   final VoidCallback? onBack;
+  final bool embedded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -49,13 +51,10 @@ class SystemVitalsPopover extends ConsumerWidget {
     final mem = telemetry.memory;
     final netIfaces = telemetry.networkInterfaces;
 
-    return SingleChildScrollView(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
+    final body = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
             MacHeader(
               title: context.tr('System Vitals'),
               onBack: onBack,
@@ -295,8 +294,15 @@ class SystemVitalsPopover extends ConsumerWidget {
                 ),
               ),
             ],
-          ],
-        ),
+      ],
+    );
+    if (embedded) {
+      return Padding(padding: const EdgeInsets.only(bottom: 2), child: body);
+    }
+    return SingleChildScrollView(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+        child: body,
       ),
     );
   }
