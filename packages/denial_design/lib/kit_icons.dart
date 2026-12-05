@@ -1,4 +1,5 @@
 import 'kit_style.dart';
+
 import 'package:flutter/widgets.dart';
 
 /// SF Symbols-shaped glyphs taken from the vendored Cupertino icon font.
@@ -135,6 +136,16 @@ abstract final class KitIcons {
   );
   static const IconData backward = IconData(
     0xf577,
+    fontFamily: _family,
+    fontPackage: _package,
+  );
+  static const IconData forwardFill = IconData(
+    0xf683,
+    fontFamily: _family,
+    fontPackage: _package,
+  );
+  static const IconData backwardFill = IconData(
+    0xf57c,
     fontFamily: _family,
     fontPackage: _package,
   );
@@ -493,8 +504,9 @@ IconData kitIconForName(
 }) {
   if (name == null || name.trim().isEmpty) return fallback;
   return switch (name.trim().toLowerCase()) {
-    'battery.full' || 'battery_charging_full' || 'battery' =>
-      KitIcons.batteryFull,
+    'battery.full' ||
+    'battery_charging_full' ||
+    'battery' => KitIcons.batteryFull,
     'battery.75' => KitIcons.battery75,
     'battery.empty' => KitIcons.batteryEmpty,
     'cpu' || 'memory' => KitIcons.cpu,
@@ -503,6 +515,8 @@ IconData kitIconForName(
     'stop.fill' || 'stop' => KitIcons.stopFill,
     'backward' => KitIcons.backward,
     'forward' => KitIcons.forward,
+    'backward.fill' => KitIcons.backwardFill,
+    'forward.fill' => KitIcons.forwardFill,
     'speaker.wave.3.fill' ||
     'speaker.wave.3' ||
     'speaker' ||

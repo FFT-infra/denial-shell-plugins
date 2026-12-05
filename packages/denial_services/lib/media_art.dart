@@ -8,6 +8,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import 'detached_run.dart';
+import 'kit_mpris.dart';
 import 'media_art_color.dart';
 
 export 'media_art_color.dart' show extractVibrantAccentArgb;
@@ -169,6 +171,122 @@ class MediaArtAccentBuilder extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+final LocalVideoThumbCache localVideoThumbs = LocalVideoThumbCache();
+
+/// Asynchronous cached frame extractor for local videos whose MPRIS player
+/// exposes `xesam:url` (`file://...`) without an embedded `mpris:artUrl`.
+class LocalVideoThumbCache extends ChangeNotifier {
+  static const int _maxEntries = 64;
+
+  final LinkedHashMap<String, String?> _cache =
+      LinkedHashMap<String, String?>();
+  final Set<String> _inFlight = <String>{};
+
+  String? artUrlFor(String mediaUrl) {
+    final key = mediaUrl.trim();
+    if (!isLocalVideoMediaUrl(key)) return null;
+    if (_cache.containsKey(key)) {
+      final value = _cache.remove(key);
+      _cache[key] = value;
+      return value;
+    }
+    if (_inFlight.add(key)) {
+      unawaited(_extract(key));
+    }
+    return null;
+  }
+
+  static String _cacheDirPath() {
+    final env = Platform.environment;
+    final xdg = env['XDG_CACHE_HOME'];
+    if (xdg != null && xdg.isNotEmpty) return '$xdg/denial/media-thumbs';
+    final home = env['HOME'];
+    if (home != null && home.isNotEmpty) {
+      return '$home/.cache/denial/media-thumbs';
+    }
+    return '/tmp/denial-media-thumbs';
+  }
+
+  Future<void> _extract(String key) async {
+    String? resolved;
+    try {
+      final String srcPath;
+      if (key.startsWith('/')) {
+        srcPath = key;
+      } else {
+        srcPath = Uri.parse(key).toFilePath();
+      }
+      final file = File(srcPath);
+      if (!await file.exists()) {
+        _store(key, null);
+        return;
+      }
+      final stat = await file.stat();
+      final digest = localVideoThumbCacheKey(
+        srcPath,
+        stat.modified.millisecondsSinceEpoch,
+        stat.size,
+      );
+      final dirPath = _cacheDirPath();
+      final outPath = '$dirPath/$digest.jpg';
+      final outFile = File(outPath);
+      if (await outFile.exists() && await outFile.length() > 0) {
+        resolved = Uri.file(outPath).toString();
+        return;
+      }
+      await Directory(dirPath).create(recursive: true);
+      final tmpPath = '$dirPath/$digest.tmp.jpg';
+      Future<bool> runSeek(String sec) async {
+        final result = await runDetached('ffmpeg', <String>[
+          '-y',
+          '-ss',
+          sec,
+          '-i',
+          srcPath,
+          '-frames:v',
+          '1',
+          '-vf',
+          'scale=480:-2',
+          '-q:v',
+          '3',
+          tmpPath,
+        ], timeout: const Duration(seconds: 4));
+        if (result.exitCode != 0) return false;
+        final tmp = File(tmpPath);
+        return await tmp.exists() && await tmp.length() > 0;
+      }
+
+      var ok = await runSeek('2');
+      if (!ok) ok = await runSeek('0');
+      if (ok) {
+        await File(tmpPath).rename(outPath);
+        resolved = Uri.file(outPath).toString();
+      } else {
+        try {
+          final tmp = File(tmpPath);
+          if (await tmp.exists()) await tmp.delete();
+        } on Object {
+          // Best-effort temp cleanup.
+        }
+      }
+    } on Object {
+      resolved = null;
+    } finally {
+      _inFlight.remove(key);
+      _store(key, resolved);
+    }
+  }
+
+  void _store(String key, String? value) {
+    _cache.remove(key);
+    _cache[key] = value;
+    while (_cache.length > _maxEntries) {
+      _cache.remove(_cache.keys.first);
+    }
+    notifyListeners();
   }
 }
 

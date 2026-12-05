@@ -17,6 +17,7 @@ class KitMprisPlayer {
     required this.canGoPrevious,
     this.artUrl = '',
     this.desktopEntry = '',
+    this.mediaUrl = '',
   });
 
   final String serviceName;
@@ -31,6 +32,7 @@ class KitMprisPlayer {
   final bool canGoPrevious;
   final String artUrl;
   final String desktopEntry;
+  final String mediaUrl;
 
   String get shortLabel => identity.isNotEmpty
       ? identity
@@ -102,6 +104,62 @@ String formatMediaTimestamp(Duration duration, {bool negative = false}) {
       ? '$hours:${minutes.toString().padLeft(2, '0')}:$ss'
       : '$minutes:$ss';
   return negative && totalSeconds > 0 ? '-$core' : core;
+}
+
+const Set<String> _localVideoExtensions = <String>{
+  '.mp4',
+  '.mkv',
+  '.webm',
+  '.mov',
+  '.avi',
+  '.m4v',
+  '.flv',
+  '.ts',
+  '.ogv',
+  '.wmv',
+};
+
+/// Returns true when [url] refers to a local `file://` or filesystem video
+/// path whose extension is a supported video container.
+bool isLocalVideoMediaUrl(String url) {
+  final trimmed = url.trim();
+  if (trimmed.isEmpty) return false;
+  final String path;
+  if (trimmed.startsWith('/')) {
+    path = trimmed;
+  } else {
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null || uri.scheme != 'file') return false;
+    try {
+      path = uri.toFilePath();
+    } on UnsupportedError {
+      return false;
+    }
+  }
+  final dot = path.lastIndexOf('.');
+  if (dot < 0) return false;
+  final ext = path.substring(dot).toLowerCase();
+  return _localVideoExtensions.contains(ext);
+}
+
+/// Computes a deterministic 64-bit FNV-1a hex cache key for a local video file
+/// from its [filePath], [modifiedMs], and [lengthBytes].
+String localVideoThumbCacheKey(
+  String filePath,
+  int modifiedMs,
+  int lengthBytes,
+) {
+  var hash = 0xcbf29ce484222325;
+  const int prime = 0x100000001b3;
+  const int mask64 = 0xffffffffffffffff;
+  final input = '$filePath|$modifiedMs|$lengthBytes';
+  for (var i = 0; i < input.length; i++) {
+    hash ^= input.codeUnitAt(i);
+    hash = (hash * prime) & mask64;
+  }
+  final hi = ((hash >>> 32) & 0xffffffff).toRadixString(16).padLeft(8, '0');
+  final lo = (hash & 0xffffffff).toRadixString(16).padLeft(8, '0');
+  return '$hi$lo';
 }
 
 /// Lightweight MPRIS2 multi-player switcher & seek helper over session D-Bus.
@@ -297,6 +355,7 @@ abstract final class KitMprisControl {
       final title = _asString(metaMap['xesam:title']);
       final artist = _asArtist(metaMap['xesam:artist']);
       final artUrl = _asString(metaMap['mpris:artUrl']);
+      final mediaUrl = _asString(metaMap['xesam:url']);
       final lengthUs = _asInt(metaMap['mpris:length']);
       final posUs = _asInt(playerProps['Position']);
       final trackId = _extractTrackId(meta);
@@ -315,6 +374,7 @@ abstract final class KitMprisControl {
         canGoPrevious: canPrev,
         artUrl: artUrl,
         desktopEntry: desktopEntry,
+        mediaUrl: mediaUrl,
       );
     } on Object {
       return null;

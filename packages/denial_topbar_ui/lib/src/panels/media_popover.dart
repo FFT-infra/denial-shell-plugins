@@ -63,6 +63,8 @@ class MediaArtworkBadge extends StatelessWidget {
     required this.size,
     required this.radius,
     required this.badgeSize,
+    this.mediaUrl = '',
+    this.showBadge = true,
     super.key,
   });
 
@@ -72,11 +74,27 @@ class MediaArtworkBadge extends StatelessWidget {
   final double size;
   final double radius;
   final double badgeSize;
+  final String mediaUrl;
+  final bool showBadge;
 
   @override
   Widget build(BuildContext context) {
+    if (artUrl.isEmpty && isLocalVideoMediaUrl(mediaUrl)) {
+      return ListenableBuilder(
+        listenable: localVideoThumbs,
+        builder: (context, _) =>
+            _buildContent(context, localVideoThumbs.artUrlFor(mediaUrl) ?? ''),
+      );
+    }
+    return _buildContent(context, artUrl);
+  }
+
+  Widget _buildContent(BuildContext context, String resolvedArtUrl) {
     final theme = context.shellTheme;
+    final style = KitStyle.of(context);
     final dark = theme.brightness == Brightness.dark;
+    final badgeRadius = style.corner(badgeSize * 0.28);
+    final badgeInnerRadius = style.corner(badgeSize * 0.20);
     final Widget fallbackWidget = iconId.isNotEmpty
         ? Container(
             width: size,
@@ -108,7 +126,7 @@ class MediaArtworkBadge extends StatelessWidget {
             ),
           );
     final rawArtwork = MediaArtwork(
-      url: artUrl,
+      url: resolvedArtUrl,
       size: size,
       radius: radius,
       adaptLandscape: true,
@@ -122,7 +140,7 @@ class MediaArtworkBadge extends StatelessWidget {
             child: rawArtwork,
           )
         : rawArtwork;
-    if (iconId.isEmpty) return artwork;
+    if (!showBadge || iconId.isEmpty) return artwork;
     return Stack(
       clipBehavior: Clip.none,
       children: <Widget>[
@@ -137,7 +155,7 @@ class MediaArtworkBadge extends StatelessWidget {
             decoration: ShapeDecoration(
               color: const Color(0xffffffff),
               shape: ContinuousCorners(
-                radius: badgeSize * 0.28,
+                radius: badgeRadius,
                 side: const BorderSide(color: Color(0x20000000), width: 0.5),
               ),
               shadows: const <BoxShadow>[
@@ -148,12 +166,17 @@ class MediaArtworkBadge extends StatelessWidget {
                 ),
               ],
             ),
-            child: ClipPath(
-              clipper: ShapeBorderClipper(
-                shape: ContinuousCorners(radius: badgeSize * 0.20),
-              ),
-              child: _OversampledAppIcon(services: services, iconId: iconId),
-            ),
+            child: badgeInnerRadius > 0
+                ? ClipPath(
+                    clipper: ShapeBorderClipper(
+                      shape: ContinuousCorners(radius: badgeInnerRadius),
+                    ),
+                    child: _OversampledAppIcon(
+                      services: services,
+                      iconId: iconId,
+                    ),
+                  )
+                : _OversampledAppIcon(services: services, iconId: iconId),
           ),
         ),
       ],
@@ -499,15 +522,46 @@ class MediaPopoverHeader extends StatelessWidget {
   }
 }
 
+/// Display mode for [MediaPlayersPopover].
+enum MediaPlayersLayout {
+  accordion,
+  expanded,
+  compact;
+
+  static MediaPlayersLayout parse(Object? raw) {
+    if (raw is! String) return MediaPlayersLayout.accordion;
+    for (final v in values) {
+      if (v.name == raw.trim().toLowerCase()) return v;
+    }
+    return MediaPlayersLayout.accordion;
+  }
+}
+
 /// Multi-player Now Playing accordion atom: displays all active MPRIS players
 /// simultaneously, keeps at most one focused player expanded with full artwork,
 /// centered transport controls, and interactive scrubber, while collapsing all
 /// other players into compact rows that toggle expand/collapse in place on tap.
 class MediaPlayersPopover extends ConsumerStatefulWidget {
-  const MediaPlayersPopover({required this.services, this.onClose, super.key});
+  const MediaPlayersPopover({
+    required this.services,
+    this.onClose,
+    this.layout = MediaPlayersLayout.accordion,
+    this.showProgress = true,
+    this.showTimestamps = true,
+    this.showArtwork = true,
+    this.showBadge = true,
+    this.maxPlayers = 8,
+    super.key,
+  });
 
   final ShellServices services;
   final VoidCallback? onClose;
+  final MediaPlayersLayout layout;
+  final bool showProgress;
+  final bool showTimestamps;
+  final bool showArtwork;
+  final bool showBadge;
+  final int maxPlayers;
 
   @override
   ConsumerState<MediaPlayersPopover> createState() =>
@@ -621,6 +675,7 @@ class _MediaPlayersPopoverState extends ConsumerState<MediaPlayersPopover> {
       required String title,
       required String subtitle,
       required String artUrl,
+      required String mediaUrl,
       required String iconId,
       required bool playing,
       required bool canPrev,
@@ -638,10 +693,12 @@ class _MediaPlayersPopoverState extends ConsumerState<MediaPlayersPopover> {
       final artWidget = MediaArtworkBadge(
         services: widget.services,
         artUrl: artUrl,
+        mediaUrl: mediaUrl,
         iconId: iconId,
         size: 96,
         radius: style.corner(12),
         badgeSize: 24,
+        showBadge: widget.showBadge,
       );
       final titleBlock = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -669,16 +726,18 @@ class _MediaPlayersPopoverState extends ConsumerState<MediaPlayersPopover> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: <Widget>[
-            onRaise == null
-                ? artWidget
-                : Pressable(
-                    onTap: onRaise,
-                    scale: Pressable.large,
-                    wash: true,
-                    shape: BorderRadius.circular(style.corner(12)),
-                    child: artWidget,
-                  ),
-            const SizedBox(width: 14),
+            if (widget.showArtwork) ...<Widget>[
+              onRaise == null
+                  ? artWidget
+                  : Pressable(
+                      onTap: onRaise,
+                      scale: Pressable.large,
+                      wash: true,
+                      shape: BorderRadius.circular(style.corner(12)),
+                      child: artWidget,
+                    ),
+              const SizedBox(width: 14),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -695,7 +754,13 @@ class _MediaPlayersPopoverState extends ConsumerState<MediaPlayersPopover> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: <Widget>[
-                      btn(BarIcons.backward, canPrev, onPrev, 22, width: 38),
+                      btn(
+                        BarIcons.backwardFill,
+                        canPrev,
+                        onPrev,
+                        22,
+                        width: 38,
+                      ),
                       btn(
                         playing ? BarIcons.pauseFill : BarIcons.playFill,
                         canPlayPause,
@@ -704,18 +769,20 @@ class _MediaPlayersPopoverState extends ConsumerState<MediaPlayersPopover> {
                         width: 42,
                         height: 36,
                       ),
-                      btn(BarIcons.forward, canNext, onNext, 22, width: 38),
+                      btn(BarIcons.forwardFill, canNext, onNext, 22, width: 38),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  MediaProgress(
-                    playing: playing,
-                    length: length,
-                    positionAt: positionAt,
-                    onSeek: onSeek,
-                    showTimestamps: true,
-                    accentFill: true,
-                  ),
+                  if (widget.showProgress) ...<Widget>[
+                    const SizedBox(height: 6),
+                    MediaProgress(
+                      playing: playing,
+                      length: length,
+                      positionAt: positionAt,
+                      onSeek: onSeek,
+                      showTimestamps: widget.showTimestamps,
+                      accentFill: true,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -734,6 +801,7 @@ class _MediaPlayersPopoverState extends ConsumerState<MediaPlayersPopover> {
       required String title,
       required String subtitle,
       required String artUrl,
+      required String mediaUrl,
       required String iconId,
       required bool playing,
       required bool canPlayPause,
@@ -747,21 +815,25 @@ class _MediaPlayersPopoverState extends ConsumerState<MediaPlayersPopover> {
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
         child: Row(
           children: <Widget>[
-            Pressable(
-              onTap: onRaise,
-              scale: Pressable.large,
-              wash: true,
-              shape: BorderRadius.circular(style.corner(10)),
-              child: MediaArtworkBadge(
-                services: widget.services,
-                artUrl: artUrl,
-                iconId: iconId,
-                size: 44,
-                radius: style.corner(10),
-                badgeSize: 20,
+            if (widget.showArtwork) ...<Widget>[
+              Pressable(
+                onTap: onRaise,
+                scale: Pressable.large,
+                wash: true,
+                shape: BorderRadius.circular(style.corner(10)),
+                child: MediaArtworkBadge(
+                  services: widget.services,
+                  artUrl: artUrl,
+                  mediaUrl: mediaUrl,
+                  iconId: iconId,
+                  size: 44,
+                  radius: style.corner(10),
+                  badgeSize: 20,
+                  showBadge: widget.showBadge,
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
+              const SizedBox(width: 8),
+            ],
             Expanded(
               child: Pressable(
                 onTap: onFocus,
@@ -807,7 +879,7 @@ class _MediaPlayersPopoverState extends ConsumerState<MediaPlayersPopover> {
               onPlayPause,
               20,
             ),
-            btn(BarIcons.forward, canNext, onNext, 18),
+            btn(BarIcons.forwardFill, canNext, onNext, 18),
           ],
         ),
       );
@@ -832,6 +904,7 @@ class _MediaPlayersPopoverState extends ConsumerState<MediaPlayersPopover> {
         title: pb.title,
         subtitle: pb.artistLabel,
         artUrl: pb.artUrl,
+        mediaUrl: '',
         iconId: '',
         playing: pb.playing,
         canPrev: pb.canGoPrevious,
@@ -856,18 +929,26 @@ class _MediaPlayersPopoverState extends ConsumerState<MediaPlayersPopover> {
     }
 
     final settle = KitMotion.duration(context, KitMotion.settle);
+    final limit = widget.maxPlayers.clamp(1, 8);
+    final visiblePlayers = _players.length > limit
+        ? _players.sublist(0, limit)
+        : _players;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        for (var i = 0; i < _players.length; i++) ...<Widget>[
+        for (var i = 0; i < visiblePlayers.length; i++) ...<Widget>[
           if (i > 0) const MacDivider(),
           Builder(
             builder: (context) {
-              final p = _players[i];
-              final isFocused =
-                  _focusedService != null && p.serviceName == _focusedService;
+              final p = visiblePlayers[i];
+              final isFocused = switch (widget.layout) {
+                MediaPlayersLayout.expanded => true,
+                MediaPlayersLayout.compact => false,
+                MediaPlayersLayout.accordion =>
+                  _focusedService != null && p.serviceName == _focusedService,
+              };
               final isPrimaryMatch =
                   playback != null &&
                   playback.title.isNotEmpty &&
@@ -891,6 +972,7 @@ class _MediaPlayersPopoverState extends ConsumerState<MediaPlayersPopover> {
                         title: title,
                         subtitle: sub,
                         artUrl: art,
+                        mediaUrl: p.mediaUrl,
                         iconId: p.iconId,
                         playing: p.playing,
                         canPrev: p.canGoPrevious,
@@ -912,8 +994,10 @@ class _MediaPlayersPopoverState extends ConsumerState<MediaPlayersPopover> {
                               )
                             : null,
                         onRaise: raiseApp,
-                        onCollapse: () =>
-                            setState(() => _focusedService = null),
+                        onCollapse:
+                            widget.layout == MediaPlayersLayout.accordion
+                            ? () => setState(() => _focusedService = null)
+                            : null,
                         onPrev: () => unawaited(
                           KitMprisControl.sendCommand(
                             p.serviceName,
@@ -937,13 +1021,17 @@ class _MediaPlayersPopoverState extends ConsumerState<MediaPlayersPopover> {
                         title: title,
                         subtitle: sub,
                         artUrl: art,
+                        mediaUrl: p.mediaUrl,
                         iconId: p.iconId,
                         playing: p.playing,
                         canPlayPause: true,
                         canNext: p.canGoNext,
                         onRaise: raiseApp,
-                        onFocus: () =>
-                            setState(() => _focusedService = p.serviceName),
+                        onFocus: widget.layout == MediaPlayersLayout.compact
+                            ? raiseApp
+                            : () => setState(
+                                () => _focusedService = p.serviceName,
+                              ),
                         onPlayPause: () => unawaited(
                           KitMprisControl.sendCommand(
                             p.serviceName,

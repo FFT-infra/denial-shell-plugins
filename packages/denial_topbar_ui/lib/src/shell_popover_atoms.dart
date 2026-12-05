@@ -11,12 +11,14 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'panels/extra_popovers.dart' show PowerModePopover;
-import 'panels/media_popover.dart' show MediaPlayersPopover, MediaPopoverHeader;
+import 'panels/media_atoms.dart';
+import 'panels/media_popover.dart'
+    show MediaPlayersLayout, MediaPlayersPopover, MediaPopoverHeader;
 import 'panels/popovers.dart';
 
 bool _popoverAtomsRegistered = false;
 
-/// Registers the 20 composable detail-popover atoms (`wifi.*`, `bluetooth.*`,
+/// Registers the 24 composable detail-popover atoms (`wifi.*`, `bluetooth.*`,
 /// `audio.*`, `display.*`, `battery.*`, `power.profiles`, `media.*`) into
 /// [kitModAtoms].
 ///
@@ -424,8 +426,74 @@ void registerShellPopoverAtoms(ShellServices services) {
       description: 'Expandable active MPRIS players with scrubber, artwork, and controls',
       builder: (context, {required host, required options, required compact}) {
         final cb = KitModPanelScope.of(context);
-        return MediaPlayersPopover(services: services, onClose: cb.onClose);
+        return MediaPlayersPopover(
+          services: services,
+          onClose: cb.onClose,
+          layout: MediaPlayersLayout.parse(options['layout']),
+          showProgress: options['showProgress'] is bool
+              ? options['showProgress'] as bool
+              : true,
+          showTimestamps: options['showTimestamps'] is bool
+              ? options['showTimestamps'] as bool
+              : true,
+          showArtwork: options['showArtwork'] is bool
+              ? options['showArtwork'] as bool
+              : true,
+          showBadge: options['showBadge'] is bool
+              ? options['showBadge'] as bool
+              : true,
+          maxPlayers: options['maxPlayers'] is num
+              ? (options['maxPlayers'] as num).round()
+              : 8,
+        );
       },
+    ),
+    KitModAtomSpec(
+      id: 'media.artwork',
+      label: 'Media Artwork',
+      zhLabel: '媒体封面',
+      icon: 'photo',
+      description: 'Active media cover art or local video thumbnail with optional app badge',
+      builder: (context, {required host, required options, required compact}) {
+        final cb = KitModPanelScope.of(context);
+        return MediaArtworkAtom(
+          services: services,
+          options: options,
+          onClose: cb.onClose,
+        );
+      },
+    ),
+    KitModAtomSpec(
+      id: 'media.meta',
+      label: 'Media Title & Artist',
+      zhLabel: '媒体标题与歌手',
+      icon: 'textformat',
+      description: 'Active media track title and artist or player label',
+      builder: (context, {required host, required options, required compact}) =>
+          MediaMetaAtom(services: services, options: options),
+    ),
+    KitModAtomSpec(
+      id: 'media.transport',
+      label: 'Media Transport',
+      zhLabel: '媒体播控按钮',
+      icon: 'play.fill',
+      description: 'Previous, Play/Pause, and Next transport controls',
+      builder: (context, {required host, required options, required compact}) =>
+          MediaTransportAtom(
+            services: services,
+            options: options,
+            compact: compact,
+          ),
+    ),
+    KitModAtomSpec(
+      id: 'media.progress',
+      label: 'Media Progress',
+      zhLabel: '媒体进度条',
+      icon: 'slider.horizontal.3',
+      description:
+          'Interactive seek scrubber with optional elapsed/remaining time',
+      builder: (context, {required host, required options, required compact}) =>
+          MediaProgressAtom(services: services, options: options),
     ),
   ]);
 }
