@@ -2728,23 +2728,25 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
             : (widget.dateLabelFor != null && homeNow != null
                   ? widget.dateLabelFor!(context, homeNow)
                   : '');
-        final customModuleId = islandHomeModuleId.value;
-        if (customModuleId != null) {
-          final customSpec = kitModules.byId(customModuleId);
-          if (customSpec != null) {
-            return Padding(
-              padding: const EdgeInsets.all(10),
-              child: KitModPanelScope(
-                callbacks: KitModPanelCallbacks(
-                  onClose: () => _setOpen(false),
-                ),
-                child: KitModRenderer(
-                  spec: customSpec,
-                  host: KitModHost.widget,
-                ),
+        final archName = KitStyle.of(context).archetype.name;
+        final customModuleId =
+            islandHomeModuleId.value ?? 'panel.island.$archName';
+        final customSpec = kitModules.byId(customModuleId);
+        if (customSpec != null) {
+          return Padding(
+            padding: const EdgeInsets.all(10),
+            child: KitModPanelScope(
+              callbacks: KitModPanelCallbacks(
+                onClose: () => _setOpen(false),
               ),
-            );
-          }
+              child: KitModRenderer(
+                spec: customSpec,
+                host: customSpec.hosts.contains(KitModHost.island)
+                    ? KitModHost.island
+                    : KitModHost.widget,
+              ),
+            ),
+          );
         }
         return IslandHomeCard(
           time: timeText,

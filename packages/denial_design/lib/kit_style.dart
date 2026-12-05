@@ -1534,6 +1534,23 @@ class KitDockNotifier extends KitStoredValue<bool> {
       );
 }
 
+/// Opt-in flag to write active semantic theme tokens to
+/// `$XDG_CACHE_HOME/denial/palette.json` and `palette.css` on theme updates.
+final KitStoredValue<bool> kitPaletteExportEnabled = KitStoredValue<bool>(
+  storeKey: 'paletteExport',
+  initial: kitStore.read()['paletteExport'] == true,
+  encode: (v) => v,
+  rebuildShell: false,
+);
+
+/// Optional detached shell command run after exporting the live palette files.
+final KitStoredValue<String> kitPaletteExportHook = KitStoredValue<String>(
+  storeKey: 'paletteExportHook',
+  initial: KitStore.textOf(kitStore.read(), 'paletteExportHook') ?? '',
+  encode: (v) => v,
+  rebuildShell: false,
+);
+
 extension KitThemeAccent on ShellThemeData {
   /// The accent of the look in force: the shell's, or the look's own.
   Color get kitAccent => kitStyle.value.accent(this);
