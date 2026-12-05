@@ -36,4 +36,11 @@ void main() {
       'dock_settings_panel.dart must use canonical kit controls instead of $forbidden',
     );
   }
+
+  final surface = File('lib/src/dock_container_surface.dart').readAsStringSync();
+  _expect(
+    surface.contains('surfaceMain: slot.center') &&
+        !surface.contains('surfaceMain: main + slot.half'),
+    'dock divider context menu must anchor to surface-global slot.center, not capsule-local main',
+  );
 }
