@@ -11,12 +11,14 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'panels/extra_popovers.dart' show PowerModePopover;
+import 'panels/media_popover.dart' show MediaPlayersPopover, MediaPopoverHeader;
 import 'panels/popovers.dart';
 
 bool _popoverAtomsRegistered = false;
 
-/// Registers the 18 composable detail-popover atoms (`wifi.*`, `bluetooth.*`,
-/// `audio.*`, `display.*`, `battery.*`, `power.profiles`) into [kitModAtoms].
+/// Registers the 20 composable detail-popover atoms (`wifi.*`, `bluetooth.*`,
+/// `audio.*`, `display.*`, `battery.*`, `power.profiles`, `media.*`) into
+/// [kitModAtoms].
 ///
 /// Each atom delegates directly to the canonical Denial SDK & Linux service
 /// widgets so every preset and user-edited popover shares one zero-duplication
@@ -115,7 +117,8 @@ void registerShellPopoverAtoms(ShellServices services) {
       label: 'Bluetooth Devices',
       zhLabel: '蓝牙设备列表',
       icon: 'bluetooth',
-      description: 'Paired devices, nearby scan discovery, and inline PIN pairing',
+      description:
+          'Paired devices, nearby scan discovery, and inline PIN pairing',
       builder: (context, {required host, required options, required compact}) {
         final cb = KitModPanelScope.of(context);
         return BluetoothPopover(
@@ -151,7 +154,8 @@ void registerShellPopoverAtoms(ShellServices services) {
       label: 'Master Volume',
       zhLabel: '主音量滑块',
       icon: 'speaker.wave.3',
-      description: 'Sound header, mute button, percentage, and master volume slider',
+      description:
+          'Sound header, mute button, percentage, and master volume slider',
       builder: (context, {required host, required options, required compact}) {
         final cb = KitModPanelScope.of(context);
         return SoundPopover(
@@ -257,7 +261,8 @@ void registerShellPopoverAtoms(ShellServices services) {
       label: 'Display & Night Light',
       zhLabel: '深浅色与夜览',
       icon: 'circle.lefthalf.filled',
-      description: 'Dark Mode toggle, Night Light LUT toggle, and output controls',
+      description:
+          'Dark Mode toggle, Night Light LUT toggle, and output controls',
       builder: (context, {required host, required options, required compact}) {
         final cb = KitModPanelScope.of(context);
         return Consumer(
@@ -311,7 +316,8 @@ void registerShellPopoverAtoms(ShellServices services) {
       label: 'Battery Summary',
       zhLabel: '电池电量概览',
       icon: 'battery.100',
-      description: 'Battery header, live percentage, and AC/battery source status',
+      description:
+          'Battery header, live percentage, and AC/battery source status',
       builder: (context, {required host, required options, required compact}) {
         final cb = KitModPanelScope.of(context);
         return BatteryPopover(
@@ -350,7 +356,8 @@ void registerShellPopoverAtoms(ShellServices services) {
       label: 'Battery Health Details',
       zhLabel: '电池健康与功耗',
       icon: 'heart.fill',
-      description: 'Live watt draw, cycle count, capacity health, and time estimate',
+      description:
+          'Live watt draw, cycle count, capacity health, and time estimate',
       builder: (context, {required host, required options, required compact}) {
         final cb = KitModPanelScope.of(context);
         return BatteryPopover(
@@ -396,11 +403,36 @@ void registerShellPopoverAtoms(ShellServices services) {
         return PowerModePopover(onBack: cb.onBack);
       },
     ),
+
+    // ── Now Playing Media ───────────────────────────────────────────────────
+    KitModAtomSpec(
+      id: 'media.header',
+      label: 'Now Playing Header',
+      zhLabel: '正在播放顶栏',
+      icon: 'play.circle.fill',
+      description: 'Now Playing header title with back navigation button',
+      builder: (context, {required host, required options, required compact}) {
+        final cb = KitModPanelScope.of(context);
+        return MediaPopoverHeader(onBack: cb.onBack);
+      },
+    ),
+    KitModAtomSpec(
+      id: 'media.players',
+      label: 'Media Players List',
+      zhLabel: '媒体播放器列表',
+      icon: 'play.circle.fill',
+      description: 'Expandable active MPRIS players with scrubber, artwork, and controls',
+      builder: (context, {required host, required options, required compact}) {
+        final cb = KitModPanelScope.of(context);
+        return MediaPlayersPopover(services: services, onClose: cb.onClose);
+      },
+    ),
   ]);
 }
 
-/// Renders any of the 6 detail popovers (`wifi`, `bluetooth`, `audio`,
-/// `display`, `battery`, `power`) through [PresetPopoverPacks] + [KitModRenderer].
+/// Renders any of the 7 detail popovers (`wifi`, `bluetooth`, `audio`,
+/// `display`, `battery`, `power`, `media`) through [PresetPopoverPacks] +
+/// [KitModRenderer].
 ///
 /// Automatically honors per-preset user overrides (`panel.popover.<kind>.<arch>`),
 /// global user overrides (`panel.popover.<kind>`), and shipped archetype packs.

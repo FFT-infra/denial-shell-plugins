@@ -52,7 +52,6 @@ import '../debug_remote.dart';
 import '../island/island_timer.dart';
 import '../l10n.dart';
 
-import 'package:denial_services/media_art.dart';
 import 'package:denial_services/night_light.dart';
 import 'package:denial_services/screen_tools.dart';
 
@@ -62,6 +61,8 @@ import 'package:denial_services/tray_names.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart'
     show KitModPanelCallbacks, KitModPanelScope, KitModRenderer;
 import 'package:denial_module_engine/preset_panel_packs.dart';
+import 'package:denial_module_engine/preset_popover_packs.dart'
+    show KitPopoverKind;
 
 import '../shell_popover_atoms.dart' show DeclarativeDetailPopover;
 import 'caffeine_popover.dart' show CaffeinePopover;
@@ -71,6 +72,8 @@ import 'extra_popovers.dart' show ClipboardRichPopover;
 
 import 'package:denial_design/mac_kit.dart';
 
+import 'media_popover.dart'
+    show MediaArtworkBadge, MediaPlayersCache, MediaProgress;
 import 'popovers.dart';
 
 import 'package:denial_design/tile_grid.dart';
@@ -890,8 +893,8 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         onSettingsPage: openSettingsFor,
         onClose: widget.onClose,
       ),
-      'media' => _MediaPage(
-        services: services,
+      'media' => DeclarativeDetailPopover(
+        kind: KitPopoverKind.media,
         onBack: () => _go(''),
         onClose: widget.onClose,
       ),
@@ -978,7 +981,13 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
             child: Focus(
               focusNode: _detailFocus,
               skipTraversal: true,
-              child: detail,
+              child: floating && archetype == KitShellArchetype.macos
+                  ? GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTap: () => _go(''),
+                      child: detail,
+                    )
+                  : detail,
             ),
           );
     final resolvedFloatingMaterial = floating
