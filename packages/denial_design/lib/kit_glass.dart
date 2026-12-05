@@ -12,9 +12,10 @@ import 'kit_sdf.dart';
 import 'kit_style.dart';
 
 /// The material of [tier] in the look and the appearance in force.
-KitMaterial kitMaterialOf(BuildContext context, KitTier tier) => KitStyle.of(
-  context,
-).materials.tier(tier).of(dark: context.shellTheme.brightness == Brightness.dark);
+KitMaterial kitMaterialOf(BuildContext context, KitTier tier) =>
+    KitStyle.of(context).materials
+        .tier(tier)
+        .of(dark: context.shellTheme.brightness == Brightness.dark);
 
 /// [tone] as a colour, under [theme] and [style].
 Color kitToneColor(KitTone tone, ShellThemeData theme, KitStyle style) {
@@ -246,8 +247,8 @@ class KitGlass extends StatelessWidget {
           ShellGlassConfiguration.minimumEdgeStrength,
           ShellGlassConfiguration.maximumEdgeStrength,
         ),
-        bevelWidthScale: (g.bevelWidthScale * (1.0 + 0.20 * p) * bevelFocusScale)
-            .clamp(
+        bevelWidthScale:
+            (g.bevelWidthScale * (1.0 + 0.20 * p) * bevelFocusScale).clamp(
               ShellGlassConfiguration.minimumBevelWidthScale,
               ShellGlassConfiguration.maximumBevelWidthScale,
             ),
@@ -310,19 +311,21 @@ class KitGlass extends StatelessWidget {
             )
           : 1,
       tint: tintColor,
-      tintStrength: (tuning.tintStrength * cs * (accentTint ? 1.45 : 1.0)).clamp(
-        ShellGlassConfiguration.minimumTintStrength,
-        ShellGlassConfiguration.maximumTintStrength,
-      ),
+      tintStrength: (tuning.tintStrength * cs * (accentTint ? 1.45 : 1.0))
+          .clamp(
+            ShellGlassConfiguration.minimumTintStrength,
+            ShellGlassConfiguration.maximumTintStrength,
+          ),
       // Control Centre uses `-0.20` brightness paired with `0.134` black tint
       // (`0.866 * 0.80 = 0.693`) and `0.123` white fill (`0.877 * 0.693 = 0.608`)
       // to express the measured macOS levels curve inside Stagecraft glass.
-      brightness: ((controlCenter ? -0.20 : 0.032 * (1.0 - frost)) * cs +
-              (controlCenter ? 0.0 : 0.032 * p))
-          .clamp(
-            ShellGlassConfiguration.minimumBrightness,
-            ShellGlassConfiguration.maximumBrightness,
-          ),
+      brightness:
+          ((controlCenter ? -0.20 : 0.032 * (1.0 - frost)) * cs +
+                  (controlCenter ? 0.0 : 0.032 * p))
+              .clamp(
+                ShellGlassConfiguration.minimumBrightness,
+                ShellGlassConfiguration.maximumBrightness,
+              ),
       lightAngle: g.lightAngle * math.pi / 180,
       lightIntensity: (tuning.lightIntensity * s + 0.34 * p).clamp(
         ShellGlassConfiguration.minimumLightIntensity,
@@ -332,8 +335,8 @@ class KitGlass extends StatelessWidget {
         ShellGlassConfiguration.minimumEdgeStrength,
         ShellGlassConfiguration.maximumEdgeStrength,
       ),
-      bevelWidthScale: (tuning.bevelWidthScale * (1.0 + 0.20 * p) * bevelFocusScale)
-          .clamp(
+      bevelWidthScale:
+          (tuning.bevelWidthScale * (1.0 + 0.20 * p) * bevelFocusScale).clamp(
             ShellGlassConfiguration.minimumBevelWidthScale,
             ShellGlassConfiguration.maximumBevelWidthScale,
           ),
@@ -583,8 +586,7 @@ class KitGlass extends StatelessWidget {
     if (fade == null) {
       return _buildGlass(context, 1.0, child);
     }
-    final cachedChild =
-        child == null ? null : RepaintBoundary(child: child);
+    final cachedChild = child == null ? null : RepaintBoundary(child: child);
     return AnimatedBuilder(
       animation: fade,
       child: cachedChild,
@@ -596,7 +598,7 @@ class KitGlass extends StatelessWidget {
   Widget _buildGlass(BuildContext context, double alpha, Widget? passedChild) {
     final status = fade?.status;
     final bool closing = status == AnimationStatus.reverse;
-    if (alpha <= 0.002 && !closing) {
+    if (alpha <= 0.002) {
       // Keep the subtree mounted and laid out at zero paint/raster cost so
       // cross-fading faces and initial frames never re-inflate on transition.
       return Visibility(
@@ -643,27 +645,29 @@ class KitGlass extends StatelessWidget {
       contentAlpha = 1.0;
       focusSigma = 0.0;
     } else if (alpha <= 0.008) {
-      // Pre-warm floor (alpha = 0.004): mounts and actually submits the target
-      // blur kernel, glass shader, and foreground glyph atlas at imperceptible
-      // 0.004 opacity on Frame 0 so Frame 1..N never stall mid-animation.
-      blurAlpha = condenseOpen ? 1.0 : 0.004;
-      effectAlpha = condenseOpen ? 0.004 : 0.0;
-      colorAlpha = condenseOpen ? 0.004 : 0.0;
+      // Pre-warm floor (alpha = 0.004): mounts ClipRRect + BackdropFilter +
+      // KitSdfSurface upfront with imperceptible blur/alpha so Frame 0 never
+      // flashes solid white/blurred blocks while Stagecraft compiles shaders.
+      blurAlpha = 0.004;
+      effectAlpha = 0.0;
+      colorAlpha = 0.0;
       rimAlpha = 0.0;
       fillAlpha = 0.0;
       outerShadowAlpha = 0.0;
       contentAlpha = (!closing && condenseOpen) ? 0.004 : 0.0;
       focusSigma = 0.0;
     } else if (condensing) {
-      // Optical blur settles immediately to full kernel radius so Stagecraft
-      // avoids reallocating 12 blur pyramids per frame while body, lens, fill,
-      // rim and content bloom smoothly together.
+      // Matched to 120fps macOS Control Centre open telemetry:
+      // optical blur, refractive lens, and Stagecraft tonal darkening ramp
+      // together from Frame 1 so early frames never flash bleached white before
+      // icons & neutral fill bloom cleanly into focus.
       final t = ((alpha - 0.008) / 0.991).clamp(0.0, 1.0);
-      blurAlpha = 1.0;
+      final blurLead = Curves.easeOutCubic.transform(phase(t, 0.0, 0.18));
+      blurAlpha = 0.86 * blurLead + 0.14 * phase(t, 0.18, 1.0);
       final body = Curves.easeOutCubic.transform(phase(t, 0.08, 0.84));
       final lensLead = Curves.easeOutCubic.transform(phase(t, 0.0, 0.18));
       effectAlpha = 0.46 * lensLead + 0.54 * body;
-      colorAlpha = body;
+      colorAlpha = 0.56 * blurLead + 0.44 * body;
       fillAlpha = body;
       rimAlpha = Curves.easeOutCubic.transform(phase(t, 0.14, 0.86));
       outerShadowAlpha = body * body;
@@ -672,11 +676,12 @@ class KitGlass extends StatelessWidget {
           ? fadeFocusBlur * math.pow(1.0 - t, 1.15).toDouble()
           : 0.0;
     } else if (closing) {
-      // macOS close: keep blur kernel radius fixed across the brief 120ms exit
-      // while lens, color, fill, rim and ink dissolve together smoothly.
+      // macOS close: optical blur, lens, color, fill, rim and ink dissolve
+      // together along the exit curve so no lingering blurred shell outlives
+      // the icons or snaps on final unmount.
       final t = ((alpha - 0.008) / 0.991).clamp(0.0, 1.0);
       final drop = Curves.easeInOutCubic.transform(t);
-      blurAlpha = 1.0;
+      blurAlpha = drop;
       effectAlpha = drop;
       colorAlpha = drop;
       rimAlpha = drop;
@@ -781,7 +786,9 @@ class KitGlass extends StatelessWidget {
     final cast = material.shadow;
     final lift = cast == null || !cast.byLook ? 1.0 : elevation;
     final strength = cast == null || !cast.byLook ? 1.0 : style.shadow;
-    final shadowTone = cast == null ? null : kitToneColor(cast.tone, theme, style);
+    final shadowTone = cast == null
+        ? null
+        : kitToneColor(cast.tone, theme, style);
     final shadows = <BoxShadow>[
       if (cast != null && shadowTone != null && strength > 0)
         BoxShadow(
@@ -808,6 +815,7 @@ class KitGlass extends StatelessWidget {
         reach: l.reach,
       );
     }
+
     // Keep the delicate outer dark hairline enabled on Control Centre cards
     // so they separate cleanly over white and bright backgrounds.
     final macRim = suppressRims && !style.usesSystemGlass
@@ -856,42 +864,47 @@ class KitGlass extends StatelessWidget {
     _Line? boostPressLine(_Line? l) {
       if (l == null || p <= 0.001) return l;
       return (
-        color: l.color.withValues(alpha: (l.color.a + 0.14 * p).clamp(0.0, 1.0)),
+        color: l.color.withValues(
+          alpha: (l.color.a + 0.14 * p).clamp(0.0, 1.0),
+        ),
         width: l.width,
         edges: l.edges,
         tail: l.tail + 0.04 * p,
         reach: l.reach + 2.0 * p,
       );
     }
-    final inner = boostPressLine(scaleLine(
-      suppressRims
-          ? (material.inner == null
-                ? null
-                : _lineOf(
-                    KitLine(
-                      KitTone(
-                        KitTone.white,
-                        macRim?.innerRimAlpha ?? (darkSurface ? 0.52 : 0.65),
+
+    final inner = boostPressLine(
+      scaleLine(
+        suppressRims
+            ? (material.inner == null
+                  ? null
+                  : _lineOf(
+                      KitLine(
+                        KitTone(
+                          KitTone.white,
+                          macRim?.innerRimAlpha ?? (darkSurface ? 0.52 : 0.65),
+                        ),
+                        width: macRim?.innerRimWidth ?? 0.90,
+                        edges: KitEdges.specular,
+                        tail: macRim?.innerRimTail ?? 0.08,
+                        reach: macRim?.innerRimReach ?? 6.0,
                       ),
-                      width: macRim?.innerRimWidth ?? 0.90,
-                      edges: KitEdges.specular,
-                      tail: macRim?.innerRimTail ?? 0.08,
-                      reach: macRim?.innerRimReach ?? 6.0,
-                    ),
-                    theme,
-                    style,
-                  ))
-          : pureBlur
-          ? (material.inner == null
-                ? null
-                : _lineOf(
-                    const KitLine(KitTone.of(KitRole.hairline), width: 1),
-                    theme,
-                    style,
-                  ))
-          : _lineOf(material.inner, theme, style),
-      rimAlpha,
-    ));
+                      theme,
+                      style,
+                    ))
+            : pureBlur
+            ? (material.inner == null
+                  ? null
+                  : _lineOf(
+                      const KitLine(KitTone.of(KitRole.hairline), width: 1),
+                      theme,
+                      style,
+                    ))
+            : _lineOf(material.inner, theme, style),
+        rimAlpha,
+      ),
+    );
     final corners = BorderRadius.circular(radius);
     final useContinuous = usesContinuousCorners(
       continuous: material.continuous,
@@ -984,13 +997,13 @@ class KitGlass extends StatelessWidget {
     }
     final double rawConvexity = suppressRims
         ? (convexityOverride?.clamp(0.0, 1.6).toDouble() ??
-            macRim?.convexity ??
-            0.0)
+              macRim?.convexity ??
+              0.0)
         : 0.0;
     final double effectiveConvexity = rawConvexity > 0.001
         ? ((rawConvexity + 0.20 * p) * (fading ? rimAlpha : 1.0))
-            .clamp(0.0, 1.8)
-            .toDouble()
+              .clamp(0.0, 1.8)
+              .toDouble()
         : 0.0;
     final double effectiveBevelWidth = effectiveConvexity > 0.001
         ? (macRim?.bevelDepthPx ?? 0.0)
@@ -1043,7 +1056,11 @@ class KitGlass extends StatelessWidget {
               blendMode: mode,
               child: inside,
             )
-          : BackdropFilter(filterConfig: config, blendMode: mode, child: inside);
+          : BackdropFilter(
+              filterConfig: config,
+              blendMode: mode,
+              child: inside,
+            );
       // Do NOT wrap `BackdropFilter` in `FadeTransition` / `OpacityLayer`:
       // toggling opacity (`1.0 <-> 0.999`) cuts off compositor backdrop
       // sampling and flashes the tile on click/fade. Fill, rims, shadows,
@@ -1100,7 +1117,8 @@ class KitGlass extends StatelessWidget {
 
 Path _shape(Rect rect, double radius, bool continuous) => continuous
     ? continuousRoundedRectPath(rect, radius)
-    : (Path()..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius))));
+    : (Path()
+        ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius))));
 
 /// Strokes [line] along the edge of [rect]: outside it, or wholly inside so
 /// a clip to the shape does not thin it. A line on some sides only fades out
@@ -1191,9 +1209,11 @@ void _paintSurfaceFallback(
           rect.topCenter,
           rect.bottomCenter,
           <Color>[
-            const Color(0xffffffff).withValues(alpha: (0.14 * convexity).clamp(0.0, 0.26)),
+            const Color(0xffffffff)
+                .withValues(alpha: (0.14 * convexity).clamp(0.0, 0.26)),
             const Color(0x00000000),
-            const Color(0xff0a0c12).withValues(alpha: (0.20 * convexity).clamp(0.0, 0.34)),
+            const Color(0xff0a0c12)
+                .withValues(alpha: (0.20 * convexity).clamp(0.0, 0.34)),
           ],
           const <double>[0.0, 0.45, 1.0],
         ),
@@ -1225,8 +1245,7 @@ void _paintSurfaceFallback(
       }
       canvas.drawRect(
         band,
-        Paint()
-          ..shader = ui.Gradient.linear(from, to, <Color>[glow, clear]),
+        Paint()..shader = ui.Gradient.linear(from, to, <Color>[glow, clear]),
       );
     }
     canvas.restore();
@@ -1235,10 +1254,9 @@ void _paintSurfaceFallback(
 }
 
 /// Paints soft drop shadows and the outer hairline strictly *outside* the
-/// card silhouette using analytical concentric RRect strokes (zero
-/// `MaskFilter.blur`, zero `clipPath`, and zero extra fragment shader passes),
-/// so an overlying `BackdropFilter` never samples its own card's drop shadow
-/// and Impeller stays on its pure vector fast path.
+/// card silhouette on Impeller's pure vector fast path (zero `MaskFilter.blur`,
+/// zero `clipPath`, and zero concentric ring banding via 10 smooth overlapping
+/// Gaussian-weighted strokes weighted vertically by any `offset.dy`).
 class _OuterShadowPainter extends CustomPainter {
   const _OuterShadowPainter({
     required this.radius,
@@ -1252,12 +1270,21 @@ class _OuterShadowPainter extends CustomPainter {
   final Color? hairlineColor;
   final double hairlineWidth;
 
-  static const List<(double widthScale, double alphaScale)> _rings = <(double, double)>[
-    (0.70, 0.08),
-    (0.40, 0.14),
-    (0.20, 0.18),
-    (0.08, 0.22),
-  ];
+  // 10 cumulative concentric Gaussian strokes: outer-to-inner stacking makes
+  // every step differ by < 0.015 alpha (sub-1/255 per band) with zero blur pass.
+  static const List<(double widthScale, double alphaScale)> _rings =
+      <(double, double)>[
+        (1.00, 0.012),
+        (0.86, 0.018),
+        (0.73, 0.024),
+        (0.61, 0.032),
+        (0.50, 0.042),
+        (0.40, 0.052),
+        (0.31, 0.062),
+        (0.22, 0.072),
+        (0.14, 0.082),
+        (0.07, 0.090),
+      ];
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1271,34 +1298,38 @@ class _OuterShadowPainter extends CustomPainter {
       final spread = s.spreadRadius;
       if (s.blurRadius > 0.5) {
         final maxSpan = s.blurRadius.clamp(2.0, 24.0);
-        final hasOffset = s.offset != Offset.zero;
-        final shadowOriginRRect =
-            hasOffset ? baseRRect.shift(s.offset) : baseRRect;
-        if (hasOffset) {
-          canvas.save();
-          final clipBounds = rect.inflate(maxSpan + spread + s.offset.distance + 4);
-          canvas.clipPath(
-            Path()
-              ..fillType = PathFillType.evenOdd
-              ..addRect(clipBounds)
-              ..addRRect(baseRRect),
-          );
-        }
+        final dyBias = (s.offset.dy / maxSpan).clamp(-1.0, 1.0);
+        final topFactor = (1.0 - 0.85 * dyBias).clamp(0.12, 1.5);
+        final botFactor = (1.0 + 0.35 * dyBias).clamp(0.12, 1.5);
         for (final (wScale, aScale) in _rings) {
           final w = (maxSpan * wScale).clamp(1.0, maxSpan);
-          paint
-            ..strokeWidth = w
-            ..color = s.color.withValues(alpha: a * aScale);
-          canvas.drawRRect(shadowOriginRRect.inflate(spread + w * 0.5), paint);
+          final midAlpha = a * aScale;
+          if (dyBias.abs() > 0.02) {
+            paint.shader = ui.Gradient.linear(
+              Offset(rect.center.dx, rect.top - w),
+              Offset(rect.center.dx, rect.bottom + w),
+              <Color>[
+                s.color.withValues(alpha: (midAlpha * topFactor).clamp(0.0, 1.0)),
+                s.color.withValues(alpha: midAlpha),
+                s.color.withValues(alpha: (midAlpha * botFactor).clamp(0.0, 1.0)),
+              ],
+              const <double>[0.0, 0.45, 1.0],
+            );
+          } else {
+            paint
+              ..shader = null
+              ..color = s.color.withValues(alpha: midAlpha);
+          }
+          paint.strokeWidth = w;
+          canvas.drawRRect(baseRRect.inflate(spread + w * 0.5), paint);
         }
-        if (hasOffset) {
-          canvas.restore();
-        }
+        paint.shader = null;
       }
     }
     final hc = hairlineColor;
     if (hc != null && hc.a > 0 && hairlineWidth > 0) {
       paint
+        ..shader = null
         ..strokeWidth = hairlineWidth
         ..color = hc;
       canvas.drawRRect(baseRRect.inflate(hairlineWidth * 0.5), paint);

@@ -117,26 +117,26 @@ void main() {
       vec2 cn = normalize(cGrad + vec2(1e-6));
       float b = clamp(depth / bw, 0.0, 1.0);
 
-      // 1) Cool refractive cushion inside the perimeter — deeper saturated
-      // lens band without muddy charcoal overpaint.
-      float cushion = smoothstep(0.05, 0.30, b) * pow(1.0 - b, 1.65);
-      float bottomWeight = 0.38 + 0.62 * clamp(cn.y * 0.75 + 0.35, 0.0, 1.0);
-      float darkA = clamp(0.025 * uConvexity * cushion * bottomWeight, 0.0, 0.04);
-      vec4 darkBevel = vec4(vec3(0.04, 0.10, 0.16) * darkA, darkA);
+      // 1) Cool refractive meniscus trough inside the perimeter — gives the
+      // rounded dome lip visible 3D depth (~-6..-12 luma) before leveling out.
+      float cushion = smoothstep(0.06, 0.36, b) * pow(1.0 - b, 1.45);
+      float bottomWeight = 0.42 + 0.58 * clamp(cn.y * 0.75 + 0.35, 0.0, 1.0);
+      float darkA = clamp(0.12 * uConvexity * cushion * bottomWeight, 0.0, 0.15);
+      vec4 darkBevel = vec4(vec3(0.02, 0.04, 0.07) * darkA, darkA);
       base = darkBevel + base * (1.0 - darkA);
 
-      // 2) Delicate thin top/left crystal rim shoulder sheen (~1.5px band).
+      // 2) Smooth curved top/left crystal rim shoulder sheen (~4-6px band).
       float topFace = pow(clamp(-cn.y * 0.82 + 0.30, 0.0, 1.0), 1.45);
-      float domeBand = pow(1.0 - clamp(depth / (bw * 0.22), 0.0, 1.0), 2.4);
-      float domeA = clamp(0.10 * uConvexity * domeBand * topFace, 0.0, 0.13);
+      float domeBand = pow(1.0 - clamp(depth / (bw * 0.45), 0.0, 1.0), 2.1);
+      float domeA = clamp(0.16 * uConvexity * domeBand * topFace, 0.0, 0.20);
       vec4 domeSheen = vec4(vec3(1.0) * domeA, domeA);
       base = domeSheen + base * (1.0 - domeA);
 
-      // 3) Crisp narrow lower caustic rim bounce (~1.2px band).
+      // 3) Smooth lower caustic rim bounce (~4-5px band).
       float causticFace = pow(clamp(cn.y * 0.88 + 0.20, 0.0, 1.0), 1.5);
-      float causticBand = pow(1.0 - clamp(depth / (bw * 0.18), 0.0, 1.0), 2.4);
+      float causticBand = pow(1.0 - clamp(depth / (bw * 0.40), 0.0, 1.0), 2.0);
       float causticA =
-          clamp(0.12 * uConvexity * causticBand * causticFace, 0.0, 0.15);
+          clamp(0.18 * uConvexity * causticBand * causticFace, 0.0, 0.22);
       vec4 caustic = vec4(vec3(1.0) * causticA, causticA);
       base = caustic + base * (1.0 - causticA);
     }
@@ -178,7 +178,7 @@ void main() {
       float primary = pow(max(dot(n, lightDir), 0.0), 1.45);
       float opposite = pow(max(dot(n, -lightDir), 0.0), 1.9) * (0.46 + 0.24 * cBoost);
       float archGlow = pow(abs(n.y), 1.8) * 0.34 * cBoost;
-      float floorRim = 0.26 + 0.22 * cBoost;
+      float floorRim = 0.12 + 0.08 * cBoost;
       ef = clamp(floorRim + (1.0 - floorRim) * max(max(primary, opposite), archGlow), 0.0, 1.0);
     } else {
       ef = edgeMask(pos, uSize, r, uEdgeMode);
