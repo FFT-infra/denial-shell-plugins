@@ -1,5 +1,7 @@
 # Denial Shell
 
+English | [简体中文](README.zh-CN.md)
+
 Unified modular desktop shell plugin for [Denial](https://github.com/denialwm/denial) (`plugins/denial_shell`). See [ARCHITECTURE.md](ARCHITECTURE.md) for the internal 5-layer package layout and automated enforcement.
 
 ## Install
@@ -34,5 +36,5 @@ for d in packages/*; do [ -d "$d/test" ] || continue; for t in "$d"/test/*_test.
 
 ## Docs & License
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) | [Plugin README](plugins/denial_shell/README.md) | [中文总览](README.zh-CN.md)
+- [ARCHITECTURE.md](ARCHITECTURE.md) | [Plugin README](plugins/denial_shell/README.md)
 - GPL-3.0-or-later ([LICENSE](LICENSE))
