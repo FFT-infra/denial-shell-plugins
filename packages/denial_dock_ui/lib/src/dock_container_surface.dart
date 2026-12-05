@@ -458,7 +458,7 @@ extension _DockContainerSurface on _DockContainerState {
               : dividerTheme.colors.textPrimary.withValues(
                   alpha: dividerAlpha,
                 ),
-          surfaceMain: main + slot.half,
+          surfaceMain: slot.center,
         );
         return switch (_position) {
           DockPosition.bottom => AnimatedPositioned(
