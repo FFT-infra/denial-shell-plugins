@@ -14,7 +14,7 @@ library;
 /// Using `ui.ImageFilter.compose(ColorFilter.matrix, blur)` triggers a full
 /// Flutter engine composition fallback (`material filter`, ~132ms raster),
 /// whereas `ImageFilterConfig.glass` composites in Stagecraft hardware (~1.5ms)
-/// while algebraically expressing the same `0.123 + 0.608 · sat1.77(c)` curve.
+/// while algebraically expressing the same `0.123 + 0.608 * sat1.77(c)` curve.
 const bool kitCcLevelsFace = true;
 
 /// Which material rendering pipeline draws a surface's backdrop and rims.

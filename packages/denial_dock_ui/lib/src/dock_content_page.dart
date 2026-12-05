@@ -476,7 +476,7 @@ extension _DockContentPage on _DockSettingsPanelState {
               ),
             ),
             KitSettingsSegmentedRow<DockStackMode>(
-              label: _t('${folder.label} · View as', '${folder.label} · 展开方式'),
+              label: _t('${folder.label}: View as', '${folder.label}：展开方式'),
               value: folder.view,
               options: <KitSegmentOption<DockStackMode>>[
                 KitSegmentOption<DockStackMode>(
@@ -499,7 +499,7 @@ extension _DockContentPage on _DockSettingsPanelState {
               onChanged: (v) => _controller.setFolderView(folder.path, v),
             ),
             KitSettingsSegmentedRow<DockStackSortMode>(
-              label: _t('${folder.label} · Sort by', '${folder.label} · 排序方式'),
+              label: _t('${folder.label}: Sort by', '${folder.label}：排序方式'),
               value: folder.sort,
               options: <KitSegmentOption<DockStackSortMode>>[
                 KitSegmentOption<DockStackSortMode>(
@@ -527,7 +527,7 @@ extension _DockContentPage on _DockSettingsPanelState {
               onChanged: (v) => _controller.setFolderSort(folder.path, v),
             ),
             KitSettingsToggle(
-              label: _t('${folder.label} · Display as stack', '${folder.label} · 显示为叠放'),
+              label: _t('${folder.label}: Display as stack', '${folder.label}：显示为叠放'),
               value: folder.stacked,
               onChanged: (v) => _controller.setFolderStacked(folder.path, v),
             ),
@@ -865,7 +865,7 @@ extension _DockContentPage on _DockSettingsPanelState {
             ),
             label: shortcut.label,
             note: shortcut.isUrl
-                ? 'URL · ${shortcut.command}'
+                ? 'URL: ${shortcut.command}'
                 : shortcut.command,
             trailing: Row(
               mainAxisSize: MainAxisSize.min,

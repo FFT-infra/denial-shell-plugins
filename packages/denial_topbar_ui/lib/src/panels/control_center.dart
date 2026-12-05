@@ -219,7 +219,7 @@ KitMaterial _ccFloatingMaterial(
     controlCenter: true,
     systemDark: systemDark,
   );
-  // macOS Control Centre module face (`out = 0.123 + 0.608 · sat1.77(c)`):
+  // macOS Control Centre module face (`out = 0.123 + 0.608 * sat1.77(c)`):
   // `ImageFilterConfig.glass` applies `0.134` black multiply tint + `-0.20`
   // brightness + `1.77` saturation (`0.866 * 0.80 = 0.693`), and this neutral
   // white fill (`alpha = 0.123`) provides the exact `0.123` black-point lift
@@ -1541,7 +1541,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
                   colour: macGreen,
                   title: context.tr('Battery'),
                   detail: plugged
-                      ? '${battery.capacity}% · ${context.tr('Charging')}'
+                      ? '${battery.capacity}%, ${context.tr('Charging')}'
                       : '${battery.capacity}%',
                   onToggle: widget.onSettings,
                 ),

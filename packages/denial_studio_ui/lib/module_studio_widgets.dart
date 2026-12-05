@@ -97,7 +97,7 @@ class _SavedModuleRow extends StatelessWidget {
     final zh = kitIsChinese(context);
     final hostsText = spec.hosts
         .map((h) => zh ? h.zhLabel : h.label)
-        .join(' · ');
+        .join(', ');
     return KitSettingsRow(
       leading: Icon(
         kitModIconForName(spec.icon),
@@ -265,10 +265,10 @@ class _DataSourceRowState extends State<_DataSourceRow> {
     return KitSettingsRow(
       label: '${widget.source.id} (${isHttp ? "HTTP" : (isListen ? "Listen" : "Poll")})',
       note: isListen
-          ? (zh ? '实时流监听 stdout · {{source.text}}' : 'Streaming stdout · {{source.text}}')
+          ? (zh ? '实时流监听 stdout: {{source.text}}' : 'Streaming stdout: {{source.text}}')
           : (zh
-                ? '每 ${widget.source.intervalSeconds} 秒刷新 · {{source.text}}'
-                : 'Every ${widget.source.intervalSeconds}s · {{source.text}}'),
+                ? '每 ${widget.source.intervalSeconds} 秒刷新: {{source.text}}'
+                : 'Every ${widget.source.intervalSeconds}s: {{source.text}}'),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[

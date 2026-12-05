@@ -906,7 +906,7 @@ class _KitEventHooksEditorState extends State<KitEventHooksEditor> {
               ),
             ),
           _OptionChipGroupRow(
-            label: zh ? '新建规则 · 触发条件' : 'New Rule · Trigger',
+            label: zh ? '新建规则：触发条件' : 'New Rule: Trigger',
             children: <Widget>[
               for (final t in KitEventTrigger.values)
                 KitSettingsChip(

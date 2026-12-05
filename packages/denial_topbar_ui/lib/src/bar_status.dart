@@ -482,7 +482,7 @@ class BarStatusCluster extends ConsumerWidget {
                       label: audible ? '${(volume * 100).round()}%' : '--',
                       tooltip: audible
                           ? '${context.tr('Sound')} ${(volume * 100).round()}%'
-                          : '${context.tr('Sound')} · ${context.tr('Unavailable')}',
+                          : '${context.tr('Sound')}: ${context.tr('Unavailable')}',
                       open: openPanel == 'volume',
                       onTap: onVolume,
                       onSecondaryTapAt: volumeMenu,
@@ -525,7 +525,7 @@ class BarStatusCluster extends ConsumerWidget {
                                 secondaryOpen: removeOpen('volume'),
                                 tooltip: audible
                                     ? '${context.tr('Sound')} ${(shownVol * 100).round()}%'
-                                    : '${context.tr('Sound')} · ${context.tr('Unavailable')}',
+                                    : '${context.tr('Sound')}: ${context.tr('Unavailable')}',
                                 open:
                                     openPanel == 'volume' ||
                                     hudKind == BarHudKind.volume,
@@ -604,7 +604,7 @@ class BarStatusCluster extends ConsumerWidget {
                       onSecondaryTapAt: removeMenu('battery'),
                       secondaryOpen: removeOpen('battery'),
                       tooltip: battery.held && !battery.charging
-                          ? '${context.tr('Battery')} ${battery.capacity ?? 0}% · ${context.tr('Not Charging')}'
+                          ? '${context.tr('Battery')} ${battery.capacity ?? 0}%, ${context.tr('Not Charging')}'
                           : '${context.tr('Battery')} ${battery.capacity ?? 0}%',
                       open: openPanel == 'battery',
                       child: Row(
@@ -1701,7 +1701,7 @@ class BarCaffeinePill extends ConsumerWidget {
     final glyphColor = active ? macOrange : ink.withValues(alpha: 0.78);
     final tooltip = active
         ? (countdown.isNotEmpty
-              ? '${context.tr('Keep Awake')} · $countdown'
+              ? '${context.tr('Keep Awake')} ($countdown)'
               : context.tr('Keep Awake'))
         : context.tr('Keep Awake');
 
@@ -2518,7 +2518,7 @@ class _ControlCentreSlotState extends ConsumerState<_ControlCentreSlot> {
             final tooltip = showVolume
                 ? (audible
                       ? '${context.tr('Sound')} ${(effectiveVol * 100).round()}%'
-                      : '${context.tr('Sound')} · ${context.tr('Unavailable')}')
+                      : '${context.tr('Sound')}: ${context.tr('Unavailable')}')
                 : showBrightness
                 ? context.tr('Display')
                 : context.tr('Control Centre');
@@ -2682,7 +2682,7 @@ class _TransientVolumeCellState extends ConsumerState<_TransientVolumeCell> {
       secondaryOpen: widget.secondaryOpen,
       tooltip: audible
           ? '${context.tr('Sound')} ${(effectiveVol * 100).round()}%'
-          : '${context.tr('Sound')} · ${context.tr('Unavailable')}',
+          : '${context.tr('Sound')}: ${context.tr('Unavailable')}',
       child: headphones
           ? BarGlyph(
               BarIcons.headphones,
