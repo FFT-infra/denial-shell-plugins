@@ -193,7 +193,9 @@ enum KitShellArchetype {
   caelestia,
   axshell,
   omarchy,
-  cosmic;
+  cosmic,
+  clavis,
+  dms;
 
   static KitShellArchetype? tryParse(Object? value) {
     if (value is! String) return null;
@@ -215,9 +217,11 @@ enum KitShellArchetype {
     noctalia => 'Noctalia',
     hyprpanel => 'HyprPanel',
     caelestia => 'Caelestia',
-    axshell => 'Ax-Shell',
+    axshell => 'Ambxst',
     omarchy => 'Omarchy',
     cosmic => 'COSMIC',
+    clavis => 'Clavis',
+    dms => 'DMS',
   };
 
   /// Canonical native switch geometry for this archetype.
@@ -225,7 +229,7 @@ enum KitShellArchetype {
     omarchy => KitSwitchVariant.omarchy,
     windows => KitSwitchVariant.fluent,
     cosmic => KitSwitchVariant.cosmic,
-    material || caelestia => KitSwitchVariant.material3,
+    material || caelestia || clavis => KitSwitchVariant.material3,
     _ => KitSwitchVariant.capsule,
   };
 
@@ -233,7 +237,7 @@ enum KitShellArchetype {
   KitSliderVariant get sliderVariant => switch (this) {
     omarchy => KitSliderVariant.omarchy,
     windows => KitSliderVariant.fluent,
-    material || caelestia => KitSliderVariant.m3Expressive,
+    material || caelestia || clavis => KitSliderVariant.m3Expressive,
     axshell => KitSliderVariant.axExpressive,
     gnome ||
     plasma ||
@@ -241,7 +245,7 @@ enum KitShellArchetype {
     noctalia ||
     cosmic ||
     cutefish => KitSliderVariant.thinTrack,
-    denial || macos => KitSliderVariant.capsuleGlass,
+    denial || macos || dms => KitSliderVariant.capsuleGlass,
   };
 
   /// Optional dark-mode top bar plate RGB override (used only in dark mode so
@@ -272,14 +276,20 @@ enum KitShellArchetype {
 
   /// Whether Control Centre needs periodic CPU/RAM telemetry polling.
   bool get ccNeedsStatsTimer =>
-      this == hyprpanel || this == caelestia || this == axshell;
+      this == hyprpanel ||
+      this == caelestia ||
+      this == axshell ||
+      this == clavis ||
+      this == dms;
 
   /// Whether Control Centre fetches weather summary data.
   bool get ccNeedsWeather =>
       this == hyprpanel ||
       this == caelestia ||
       this == noctalia ||
-      this == axshell;
+      this == axshell ||
+      this == clavis ||
+      this == dms;
 
   /// Whether Control Centre renders a desktop-specific archetype view instead
   /// of the default macOS / Denial Control Centre grid.
@@ -304,7 +314,9 @@ enum KitShellArchetype {
     cutefish => 440,
     noctalia => 436,
     axshell => 430,
+    dms => 436,
     plasma => 400,
+    clavis => 388,
     material => 384,
     hyprpanel => 372,
     gnome => 368,
@@ -339,7 +351,7 @@ enum KitShellArchetype {
   KitNcLayout get defaultNcLayout => switch (this) {
     gnome => KitNcLayout.dualPane,
     windows => KitNcLayout.bottomCard,
-    caelestia => KitNcLayout.sideDrawer,
+    caelestia || clavis => KitNcLayout.sideDrawer,
     macos || denial => KitNcLayout.floatingColumn,
     _ => KitNcLayout.framedPanel,
   };

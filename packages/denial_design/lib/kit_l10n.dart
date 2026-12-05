@@ -58,9 +58,13 @@ const Map<String, String> _zh = <String, String>{
   'Material style': 'Material 风格',
   'HyprPanel style': 'HyprPanel 风格',
   'Caelestia style': 'Caelestia 风格',
+  'Ambxst style': 'Ambxst 风格',
   'Ax-Shell style': 'Ax-Shell 风格',
+  'Clavis style': 'Clavis 风格',
+  'DMS style': 'DMS 风格',
   'Plasma style': 'Plasma 风格',
   'GNOME style': 'GNOME 风格',
+  'Windows 11': 'Windows 11',
   'Windows 11 style': 'Windows 11 风格',
   'COSMIC style': 'COSMIC 风格',
   'Cutefish style': 'Cutefish 风格',
@@ -85,6 +89,9 @@ const Map<String, String> _zh = <String, String>{
   'Slate': '板岩',
   'Cutefish': 'Cutefish',
   'Caelestia': 'Caelestia',
+  'Clavis': 'Clavis',
+  'DMS': 'DMS',
+  'Ambxst': 'Ambxst',
 
   // Canonical terms
   'Trash': '废纸篓',
