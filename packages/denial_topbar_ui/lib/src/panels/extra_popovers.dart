@@ -32,12 +32,14 @@ class ClipboardRichPopover extends ConsumerStatefulWidget {
     this.maxItems = 30,
     this.onBack,
     this.onClose,
+    this.embedded = false,
     super.key,
   });
 
   final int maxItems;
   final VoidCallback? onBack;
   final VoidCallback? onClose;
+  final bool embedded;
 
   @override
   ConsumerState<ClipboardRichPopover> createState() =>
@@ -71,12 +73,10 @@ class _ClipboardRichPopoverState extends ConsumerState<ClipboardRichPopover> {
         baseEntries.where((e) => e.isImage).toList(growable: false),
     };
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
+    final body = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
           MacHeader(
             title: context.tr('Clipboard History'),
             onBack: widget.onBack,
@@ -244,8 +244,14 @@ class _ClipboardRichPopoverState extends ConsumerState<ClipboardRichPopover> {
               ),
             ),
           ],
-        ],
-      ),
+      ],
+    );
+    if (widget.embedded) {
+      return Padding(padding: const EdgeInsets.only(bottom: 2), child: body);
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+      child: body,
     );
   }
 }

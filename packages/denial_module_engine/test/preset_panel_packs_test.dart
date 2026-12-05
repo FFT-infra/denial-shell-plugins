@@ -9,6 +9,9 @@ void _expect(bool condition, String message) {
 }
 
 void main() {
+  kitModules.persistToStore = false;
+  kitModules.loadJson(null, persist: false);
+
   // 1. Every archetype has a valid declarative Control Centre & Notification
   //    Centre pack that round-trips cleanly through JSON.
   for (final arch in KitShellArchetype.values) {
@@ -97,8 +100,12 @@ void main() {
     'Removing override cleanly restores built-in preset pack',
   );
 
-  // 4. All 7 detail popovers across all 13 archetypes resolve, round-trip,
+  // 4. All 13 detail popovers across all 13 archetypes resolve, round-trip,
   //    and honor per-preset > global > built-in precedence.
+  _expect(
+    KitPopoverKind.values.length == 13,
+    'Expected 13 KitPopoverKind surfaces (including timer, caffeine, clipboard, input, shortcuts, vitals)',
+  );
   for (final arch in KitShellArchetype.values) {
     for (final kind in KitPopoverKind.values) {
       final pack = PresetPopoverPacks.builtin(kind, arch);
@@ -190,6 +197,51 @@ void main() {
       KitShellArchetype.gnome,
     ),
     'Clearing overrides restores built-in popover pack',
+  );
+
+  // 5. Pure-Dart KitModAtomOption metadata constructs cleanly for all 4 types.
+  const schemaSamples = <KitModAtomOption>[
+    KitModAtomOption(
+      key: 'layout',
+      label: 'Layout',
+      zhLabel: '布局',
+      type: KitModAtomOptionType.choice,
+      defaultValue: 'accordion',
+      choices: <KitModAtomChoice>[
+        KitModAtomChoice(value: 'accordion', label: 'Accordion', zhLabel: '手风琴'),
+        KitModAtomChoice(value: 'expanded', label: 'Expanded', zhLabel: '展开'),
+      ],
+    ),
+    KitModAtomOption(
+      key: 'showProgress',
+      label: 'Progress',
+      zhLabel: '进度条',
+      type: KitModAtomOptionType.toggle,
+      defaultValue: true,
+    ),
+    KitModAtomOption(
+      key: 'maxPlayers',
+      label: 'Max Players',
+      zhLabel: '上限',
+      type: KitModAtomOptionType.number,
+      defaultValue: 8,
+      min: 1,
+      max: 12,
+      step: 1,
+    ),
+    KitModAtomOption(
+      key: 'emptyText',
+      label: 'Placeholder',
+      zhLabel: '占位',
+      type: KitModAtomOptionType.text,
+      defaultValue: '',
+    ),
+  ];
+  _expect(
+    schemaSamples.length == KitModAtomOptionType.values.length &&
+        schemaSamples.first.choices.length == 2 &&
+        schemaSamples[2].max == 12,
+    'Atom option schema metadata covers all 4 control types cleanly',
   );
 
   stdout.writeln('All PresetPanelPacks tests passed.');

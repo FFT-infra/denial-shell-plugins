@@ -18,10 +18,16 @@ import 'package:denial_design/mac_kit.dart';
 /// (15m / 30m / 1h / Indefinite), live countdown, and active system
 /// inhibitors from [logindServiceProvider].
 class CaffeinePopover extends ConsumerWidget {
-  const CaffeinePopover({this.onBack, this.onClose, super.key});
+  const CaffeinePopover({
+    this.onBack,
+    this.onClose,
+    this.embedded = false,
+    super.key,
+  });
 
   final VoidCallback? onBack;
   final VoidCallback? onClose;
+  final bool embedded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -31,10 +37,7 @@ class CaffeinePopover extends ConsumerWidget {
     final state = ref.watch(caffeineProvider);
     final controller = ref.read(caffeineProvider.notifier);
 
-    return SingleChildScrollView(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
-        child: Column(
+    final body = Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
@@ -183,7 +186,14 @@ class CaffeinePopover extends ConsumerWidget {
                 ),
               ),
           ],
-        ),
+        );
+    if (embedded) {
+      return Padding(padding: const EdgeInsets.only(bottom: 2), child: body);
+    }
+    return SingleChildScrollView(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+        child: body,
       ),
     );
   }

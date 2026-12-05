@@ -61,14 +61,11 @@ import 'package:denial_services/tray_names.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart'
     show KitModPanelCallbacks, KitModPanelScope, KitModRenderer;
 import 'package:denial_module_engine/preset_panel_packs.dart';
-import 'package:denial_module_engine/preset_popover_packs.dart'
-    show KitPopoverKind;
 
 import '../shell_popover_atoms.dart' show DeclarativeDetailPopover;
-import 'caffeine_popover.dart' show CaffeinePopover;
+import 'cc_subpages.dart' show TimerWatch;
 import 'control_gallery.dart';
 import 'device_users_tile.dart';
-import 'extra_popovers.dart' show ClipboardRichPopover;
 
 import 'package:denial_design/mac_kit.dart';
 
@@ -79,13 +76,10 @@ import 'popovers.dart';
 import 'package:denial_design/tile_grid.dart';
 
 import 'tray_motion_widgets.dart';
-import 'utility_widgets.dart' show ShortcutsPopover;
-import 'vitals_widgets.dart' show SystemVitalsPopover;
 import 'widgets.dart' show barIconForName;
 
 part 'cc_tiles.dart';
 part 'cc_tile_shell.dart';
-part 'cc_subpages.dart';
 
 const double controlCenterWidth = 320;
 
@@ -898,8 +892,12 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         onBack: () => _go(''),
         onClose: widget.onClose,
       ),
-      'timer' => _TimerPage(onBack: () => _go('')),
-      'caffeine' => CaffeinePopover(
+      'timer' => DeclarativeDetailPopover(
+        kind: KitPopoverKind.timer,
+        onBack: () => _go(''),
+      ),
+      'caffeine' => DeclarativeDetailPopover(
+        kind: KitPopoverKind.caffeine,
         onBack: () => _go(''),
         onClose: widget.onClose,
       ),
@@ -911,17 +909,25 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         onSettingsPage: openSettingsFor,
         onClose: widget.onClose,
       ),
-      'clipboard' => ClipboardRichPopover(
-        maxItems: settings.clipboardLimit,
+      'clipboard' => DeclarativeDetailPopover(
+        kind: KitPopoverKind.clipboard,
+        maxClipboardItems: settings.clipboardLimit,
         onBack: () => _go(''),
         onClose: widget.onClose,
       ),
-      'input' => _InputTouchpadPage(onBack: () => _go('')),
-      'shortcuts' => ShortcutsPopover(onBack: () => _go('')),
-      'vitals' => SystemVitalsPopover(
-        services: services,
+      'input' => DeclarativeDetailPopover(
+        kind: KitPopoverKind.input,
         onBack: () => _go(''),
-        onOpenSettings: () => openSettingsFor(),
+      ),
+      'shortcuts' => DeclarativeDetailPopover(
+        kind: KitPopoverKind.shortcuts,
+        onBack: () => _go(''),
+      ),
+      'vitals' => DeclarativeDetailPopover(
+        kind: KitPopoverKind.vitals,
+        onBack: () => _go(''),
+        onSettings: () => openSettingsFor(),
+        onSettingsPage: openSettingsFor,
       ),
       _ => null,
     };
@@ -1586,7 +1592,7 @@ class _ControlCenterPanelState extends ConsumerState<ControlCenterPanel>
         );
       case 'timer':
         return capsule(
-          _TimerWatch(
+          TimerWatch(
             builder: (context, now) => fit(
               _Capsule(
                 icon: BarIcons.timer,
