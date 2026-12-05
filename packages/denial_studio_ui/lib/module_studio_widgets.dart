@@ -73,6 +73,32 @@ class _PreviewSurfaceFrame extends StatelessWidget {
         ),
         child: child,
       ),
+      KitModHost.island => Container(
+        width: 340,
+        constraints: const BoxConstraints(minHeight: 112),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: boxColor,
+          borderRadius: BorderRadius.circular(style.corner(26)),
+          border: Border.all(
+            color: theme.colors.textPrimary.withValues(alpha: 0.16),
+          ),
+        ),
+        child: child,
+      ),
+      KitModHost.drawer => Container(
+        width: 340,
+        constraints: const BoxConstraints(minHeight: 320),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: boxColor,
+          borderRadius: BorderRadius.circular(style.corner(20)),
+          border: Border.all(
+            color: theme.colors.textPrimary.withValues(alpha: 0.14),
+          ),
+        ),
+        child: child,
+      ),
     };
   }
 }

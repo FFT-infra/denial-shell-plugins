@@ -1248,3 +1248,69 @@ class ShellPresetFile {
     return '${short.isEmpty ? 'preset' : short}.json';
   }
 }
+
+/// Portable rollback snapshot captured immediately before applying an imported
+/// [ShellPresetFile] bundle so the user can try any community pack risk-free
+/// and revert in one click.
+class ShellPackSnapshot {
+  const ShellPackSnapshot({
+    required this.preset,
+    required this.barLayout,
+    required this.declarativeModules,
+    required this.extras,
+    this.look,
+  });
+
+  final ShellPreset preset;
+  final Map<String, Object?>? look;
+  final Map<String, Object?> barLayout;
+  final List<Map<String, Object?>> declarativeModules;
+  final Map<String, Object?> extras;
+
+  String encode() => const JsonEncoder.withIndent('  ').convert(<String, Object?>{
+    'preset': preset.toJson(),
+    if (look != null) 'look': look,
+    'barLayout': barLayout,
+    'declarativeModules': declarativeModules,
+    if (extras.isNotEmpty) 'extras': ShellPresetFile.sanitizeExtras(extras),
+  });
+
+  static ShellPackSnapshot? decode(String text) {
+    try {
+      final raw = jsonDecode(text);
+      if (raw is! Map) return null;
+      final preset = ShellPreset.fromJson(raw['preset']);
+      if (preset == null) return null;
+      final rawLook = raw['look'];
+      final rawLayout = raw['barLayout'];
+      final rawMods = raw['declarativeModules'];
+      return ShellPackSnapshot(
+        preset: preset,
+        look: rawLook is Map
+            ? <String, Object?>{
+                for (final e in rawLook.entries)
+                  if (e.key is String) e.key as String: e.value,
+              }
+            : null,
+        barLayout: rawLayout is Map
+            ? <String, Object?>{
+                for (final e in rawLayout.entries)
+                  if (e.key is String) e.key as String: e.value,
+              }
+            : const <String, Object?>{},
+        declarativeModules: <Map<String, Object?>>[
+          if (rawMods is List)
+            for (final m in rawMods)
+              if (m is Map)
+                <String, Object?>{
+                  for (final e in m.entries)
+                    if (e.key is String) e.key as String: e.value,
+                },
+        ],
+        extras: ShellPresetFile.sanitizeExtras(raw['extras']),
+      );
+    } on FormatException {
+      return null;
+    }
+  }
+}

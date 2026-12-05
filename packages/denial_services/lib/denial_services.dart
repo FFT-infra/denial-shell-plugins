@@ -14,6 +14,7 @@ export 'kit_event_hooks.dart';
 export 'kit_event_hooks_store.dart';
 export 'kit_ipc.dart';
 export 'kit_mpris.dart';
+export 'kit_palette_export.dart';
 export 'kit_recent_docs.dart';
 export 'kit_requests.dart';
 export 'kit_system_settings.dart';

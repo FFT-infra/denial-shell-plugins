@@ -129,7 +129,10 @@ void showNotificationCenter({
             padding: const EdgeInsets.all(12),
             child: KitModRenderer(
               spec: pack.spec,
-              host: KitModHost.controlCenter,
+              host: effectivePlacement == PresetNcPlacement.sideDrawer &&
+                      pack.spec.hosts.contains(KitModHost.drawer)
+                  ? KitModHost.drawer
+                  : KitModHost.controlCenter,
             ),
           ),
         );

@@ -20,6 +20,7 @@ import 'package:denial_module_engine/kit_dock_link.dart';
 import 'package:denial_services/kit_event_hooks.dart';
 import 'package:denial_module_engine/kit_host.dart';
 import 'package:denial_services/kit_ipc.dart';
+import 'package:denial_services/kit_palette_export.dart';
 import 'package:denial_design/kit_look_motion.dart';
 import 'package:denial_design/kit_material.dart' show KitTier;
 import 'package:denial_module_engine/kit_module_runtime.dart';
@@ -43,6 +44,8 @@ import 'package:denial_design/kit_style.dart'
         kitGlassFrost,
         kitGlassSurfaces,
         kitLowBatteryActive,
+        kitPaletteExportEnabled,
+        kitPaletteExportHook,
         kitSetLowBatteryActive,
         kitShellScale,
         kitStyle,
@@ -147,6 +150,48 @@ class TopBarSurface extends ConsumerStatefulWidget {
 class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     with _BarActions<TopBarSurface> {
   final GlobalKey _appKey = GlobalKey();
+  KitPaletteTokens? _lastExportedPalette;
+
+  void _onPaletteExportChanged() {
+    _lastExportedPalette = null;
+    if (mounted) setState(() {});
+  }
+
+  void _syncPaletteExport(ShellThemeData theme, KitStyle style) {
+    if (!widget.environment.isMainOutput || !kitPaletteExportEnabled.value) {
+      return;
+    }
+    final dark = theme.brightness == Brightness.dark;
+    final accent = style.accent(theme);
+    final tokens = KitPaletteTokens(
+      dark: dark,
+      accentHex: KitPaletteTokens.hexRgb(accent.toARGB32()),
+      accentTextHex: KitPaletteTokens.hexRgb(style.onPlate(theme).toARGB32()),
+      surfaceHex: KitPaletteTokens.hexRgb(theme.colors.panelBackground.toARGB32()),
+      panelHex: KitPaletteTokens.hexRgba(
+        theme.colors.panelBackground.withValues(alpha: dark ? 0.86 : 0.90).toARGB32(),
+      ),
+      inkHex: KitPaletteTokens.hexRgb(theme.colors.textPrimary.toARGB32()),
+      mutedHex: KitPaletteTokens.hexRgb(theme.colors.textSecondary.toARGB32()),
+      borderHex: KitPaletteTokens.hexRgba(
+        theme.colors.textPrimary.withValues(alpha: dark ? 0.14 : 0.12).toARGB32(),
+      ),
+      lookId: style.id,
+    );
+    if (_lastExportedPalette == tokens) return;
+    _lastExportedPalette = tokens;
+    final rawHook = kitPaletteExportHook.value.trim();
+    final hookParts = rawHook.isEmpty
+        ? null
+        : rawHook.split(RegExp(r'\s+')).where((s) => s.isNotEmpty).toList();
+    unawaited(
+      KitPaletteExport.exportIfEnabled(
+        enabled: true,
+        tokens: tokens,
+        hookCommand: hookParts,
+      ),
+    );
+  }
 
   void _panelChanged() {
     if (!mounted) return;
@@ -175,6 +220,8 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     _syncModTelemetry();
     if (widget.environment.isMainOutput) {
       kitEventHooks.addListener(_syncEventHooks);
+      kitPaletteExportEnabled.addListener(_onPaletteExportChanged);
+      kitPaletteExportHook.addListener(_onPaletteExportChanged);
       _syncEventHooks();
       unawaited(KitIpcServer.instance.start(_handleIpcCommand, owner: this));
     }
@@ -1061,6 +1108,8 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     kitModTelemetry.removeSubscriberListener(_syncModTelemetry);
     if (widget.environment.isMainOutput) {
       kitEventHooks.removeListener(_syncEventHooks);
+      kitPaletteExportEnabled.removeListener(_onPaletteExportChanged);
+      kitPaletteExportHook.removeListener(_onPaletteExportChanged);
       _closeEventHookSubs();
       closeKitDialog(_desktopEditLayerKey);
       unawaited(KitIpcServer.instance.stop(owner: this));
@@ -1602,6 +1651,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
       aspectRatio: aspectRatio,
     );
     final style = KitStyle.of(context);
+    _syncPaletteExport(theme, style);
     final ink = BarGroundLayer.inkFor(
       wallpaper,
       settings,

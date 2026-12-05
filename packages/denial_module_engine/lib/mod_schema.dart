@@ -16,7 +16,9 @@ enum KitModHost {
   bar('Top Bar', '顶栏'),
   dock('Dock', '程序坞'),
   controlCenter('Control Centre', '控制中心'),
-  widget('Widget', '小组件');
+  widget('Widget', '小组件'),
+  island('Dynamic Island', '灵动岛'),
+  drawer('Side Drawer', '侧边抽屉');
 
   const KitModHost(this.label, this.zhLabel);
   final String label;
