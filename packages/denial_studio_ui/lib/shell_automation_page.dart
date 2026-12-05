@@ -2,8 +2,11 @@ import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_settings.dart';
 import 'package:denial_design/kit_settings_ui.dart';
+import 'package:denial_design/kit_style.dart'
+    show kitPaletteExportEnabled, kitPaletteExportHook;
 import 'package:denial_module_engine/kit_options_ui.dart';
 import 'package:denial_services/kit_ipc.dart' show kitIpcSocketPath;
+import 'package:denial_services/kit_palette_export.dart' show KitPaletteExport;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 
@@ -91,6 +94,88 @@ class ShellAutomationPage extends StatelessWidget {
             ),
           ],
         ),
+        const _PaletteExportSection(),
+      ],
+    );
+  }
+}
+
+class _PaletteExportSection extends StatefulWidget {
+  const _PaletteExportSection();
+
+  @override
+  State<_PaletteExportSection> createState() => _PaletteExportSectionState();
+}
+
+class _PaletteExportSectionState extends State<_PaletteExportSection> {
+  late final TextEditingController _hookCtrl = TextEditingController(
+    text: kitPaletteExportHook.value,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    kitPaletteExportEnabled.addListener(_changed);
+    kitPaletteExportHook.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    kitPaletteExportEnabled.removeListener(_changed);
+    kitPaletteExportHook.removeListener(_changed);
+    _hookCtrl.dispose();
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final zh = kitIsChinese(context);
+    final cacheDir = KitPaletteExport.defaultDirectory()?.path;
+    final pathLabel = cacheDir != null
+        ? '$cacheDir/palette.json | palette.css'
+        : 'palette.json | palette.css';
+    return KitSettingsSection(
+      title: zh ? '可选主题色板导出' : 'Opt-In Theme Palette Export',
+      note: zh
+          ? '开启后，壁纸取色或风格切换时将当前语义色板写入本地 JSON 与 CSS 文件，默认关闭。'
+          : 'Off by default. When enabled, writes active semantic palette tokens to JSON & CSS files on theme/wallpaper updates.',
+      children: <Widget>[
+        KitSettingsToggle(
+          label: zh ? '自动导出实时色板文件' : 'Export live palette JSON & CSS',
+          note: pathLabel,
+          value: kitPaletteExportEnabled.value,
+          onChanged: (v) => kitPaletteExportEnabled.value = v,
+        ),
+        if (kitPaletteExportEnabled.value)
+          KitSettingsRow(
+            label: zh ? '导出后刷新命令（可选）' : 'Post-export command (optional)',
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                SizedBox(
+                  width: 210,
+                  child: KitSettingsTextField(
+                    controller: _hookCtrl,
+                    autofocus: false,
+                    maxLength: 200,
+                    hint: 'e.g. killall -USR1 kitty',
+                    onSubmitted: () =>
+                        kitPaletteExportHook.value = _hookCtrl.text.trim(),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                KitSettingsButton(
+                  label: zh ? '保存' : 'Save',
+                  onTap: () =>
+                      kitPaletteExportHook.value = _hookCtrl.text.trim(),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }

@@ -10,6 +10,7 @@ import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_store.dart';
 import 'package:denial_design/kit_style.dart'
     show
+        KitStyle,
         kitGlassBlur,
         kitGlassConvexity,
         kitGlassFollowSystem,
@@ -64,6 +65,7 @@ class PresetTools extends ConsumerStatefulWidget {
 }
 
 class _PresetToolsState extends ConsumerState<PresetTools> {
+  static String? _lastImportRollbackJson;
   final TextEditingController _name = TextEditingController();
   _Tool _tool = _Tool.none;
   List<File> _files = const <File>[];
@@ -249,7 +251,21 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
 
   void _import(String Function() read) {
     try {
-      final (:preset, :extras) = kitPresets.importBundle(read());
+      final rawText = read();
+      final (:preset, :extras) = kitPresets.importBundle(rawText);
+      final curPreset = widget.current;
+      final curLook = KitStyle.byId(curPreset.look);
+      final rollbackSnap = ShellPackSnapshot(
+        preset: curPreset,
+        look: curLook.custom && curLook.id == curPreset.look
+            ? curLook.look.toJson()
+            : null,
+        barLayout: widget.settings.layoutJson(),
+        declarativeModules: kitModules.exportJson(),
+        extras: _bundleExtras(),
+      );
+      _lastImportRollbackJson = rollbackSnap.encode();
+
       final validatedBar = BarSettings.defaults
           .withLayout(preset.bar)
           .layoutJson();
@@ -288,6 +304,30 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
     } on FileSystemException {
       _done(_fault(ShellPresetFault.notPreset), failed: true);
     }
+  }
+
+  void _undoImport() {
+    final raw = _lastImportRollbackJson;
+    if (raw == null) return;
+    final snap = ShellPackSnapshot.decode(raw);
+    if (snap == null) {
+      _lastImportRollbackJson = null;
+      _done(context.tr('Nothing to restore.'), failed: true);
+      return;
+    }
+    _lastImportRollbackJson = null;
+    applyShellPreset(ref, snap.preset, fresh: true);
+    kitModules.loadJson(snap.declarativeModules, persist: true);
+    if (snap.extras.isNotEmpty) {
+      _applyShellBundleExtras(snap.extras);
+    }
+    syncKitDeclarativeModules();
+    unawaited(
+      ref.read(barSettingsProvider.notifier).save(
+        (current) => current.applyBundle(snap.extras).withLayout(snap.barLayout),
+      ),
+    );
+    _done(context.tr('Restored “{}”.', snap.preset.label));
   }
 
   Future<void> _importClipboard() async {
@@ -458,6 +498,12 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
               icon: Icons.file_upload_outlined,
               onTap: () => _open(_Tool.exporting),
             ),
+            if (_lastImportRollbackJson != null)
+              KitSettingsButton(
+                label: context.tr('Undo Import'),
+                icon: Icons.undo_rounded,
+                onTap: _undoImport,
+              ),
             if (mine)
               KitSettingsButton(
                 label: context.tr('Delete…'),

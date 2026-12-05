@@ -1402,4 +1402,7 @@ const Map<String, String> zh = <String, String>{
   'General': '通用',
   'Replace the resting Dynamic Island card with any custom module.':
       '点击灵动岛展开时，可替换为任意自定义模块。',
+  'Undo Import': '还原导入',
+  'Restored “{}”.': '已还原“{}”。',
+  'Nothing to restore.': '没有可还原的快照。',
 };

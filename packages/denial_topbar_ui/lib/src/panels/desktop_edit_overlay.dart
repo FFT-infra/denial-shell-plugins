@@ -6,6 +6,7 @@ import 'package:denial_design/kit_controls.dart';
 import 'package:denial_module_engine/kit_dock_link.dart';
 import 'package:denial_design/kit_edit_mode.dart';
 import 'package:denial_module_engine/kit_host.dart';
+import 'package:denial_module_engine/preset_panel_packs.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_pressable.dart';
@@ -380,6 +381,28 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                                   showKitSettings(ref: ref, page: 'shell.modules'),
                             ),
                             KitSettingsButton(
+                              label: zh ? '定制控制中心' : 'Edit CC',
+                              icon: Icons.tune_rounded,
+                              onTap: () {
+                                PresetPanelPacks.cloneControlCenterToUser(
+                                  style.archetype,
+                                );
+                                widget.onClose();
+                                showKitSettings(ref: ref, page: 'shell.modules');
+                              },
+                            ),
+                            KitSettingsButton(
+                              label: zh ? '定制通知中心' : 'Edit NC',
+                              icon: Icons.notifications_outlined,
+                              onTap: () {
+                                PresetPanelPacks.cloneNotificationCenterToUser(
+                                  style.archetype,
+                                );
+                                widget.onClose();
+                                showKitSettings(ref: ref, page: 'shell.modules');
+                              },
+                            ),
+                            KitSettingsButton(
                               label: zh ? '外观' : 'Appearance',
                               icon: Icons.palette_outlined,
                               onTap: () => showKitSettings(
@@ -700,6 +723,46 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                                 ),
                               ),
                             ],
+                            const SizedBox(height: 10),
+                            Text(
+                              zh
+                                  ? '面板与弹窗直达工坊'
+                                  : 'Panel & Popover Studio',
+                              style: KitSettingsType.sectionTitle(context),
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: <Widget>[
+                                KitSettingsButton(
+                                  label: zh ? '控制中心布局' : 'Control Centre',
+                                  onTap: () {
+                                    PresetPanelPacks.cloneControlCenterToUser(
+                                      style.archetype,
+                                    );
+                                    widget.onClose();
+                                    showKitSettings(
+                                      ref: ref,
+                                      page: 'shell.modules',
+                                    );
+                                  },
+                                ),
+                                KitSettingsButton(
+                                  label: zh ? '通知与侧栏' : 'Notifications / Drawer',
+                                  onTap: () {
+                                    PresetPanelPacks.cloneNotificationCenterToUser(
+                                      style.archetype,
+                                    );
+                                    widget.onClose();
+                                    showKitSettings(
+                                      ref: ref,
+                                      page: 'shell.modules',
+                                    );
+                                  },
+                                ),
+                              ],
+                            ),
                           ],
                         ),
                       ),

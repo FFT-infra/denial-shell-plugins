@@ -431,6 +431,24 @@ void main() {
           (decodedBundled.extras['declarativeModules']! as List).length == 1,
       'ShellPresetFile preserves V2 declarativeModules across encode/decode',
     );
+
+    // ShellPackSnapshot round-trips pre-import state for one-click rollback.
+    final snap = ShellPackSnapshot(
+      preset: ShellPreset.mac,
+      barLayout: ShellPreset.mac.bar,
+      declarativeModules: const <Map<String, Object?>>[
+        <String, Object?>{'id': 'panel.cc.macos', 'name': 'Saved Mac CC'},
+      ],
+      extras: const <String, Object?>{'workspaceNames': <String, Object?>{'1': 'Code'}},
+    );
+    final decodedSnap = ShellPackSnapshot.decode(snap.encode());
+    _expect(
+      decodedSnap != null &&
+          decodedSnap.preset.id == 'mac' &&
+          decodedSnap.declarativeModules.length == 1 &&
+          decodedSnap.extras['workspaceNames'] is Map,
+      'ShellPackSnapshot round-trips rollback payload cleanly',
+    );
     stdout.writeln('All shell preset and store tests passed.');
   } finally {
     directory.deleteSync(recursive: true);
