@@ -292,3 +292,61 @@ kitGlassTransitionAlphas({
     fadeProgress: t,
   );
 }
+
+/// Computes foreground pointer-sheen and specular rim boost parameters from
+/// continuous [hover] (`0..1`) and [press] (`0..1`) states so hover tracking
+/// illuminates glass without reconfiguring BackdropFilter uniforms.
+({
+  double centerAlpha,
+  double midAlpha,
+  double radius,
+  double rimAlphaBoost,
+  double rimTailBoost,
+  double rimReachBoost,
+  double originX,
+  double originY,
+})
+kitGlassPointerSheen({
+  required double hover,
+  required double press,
+  double hoverX = 0.0,
+  double hoverY = 0.0,
+  double pressX = 0.0,
+  double pressY = 0.0,
+  bool darken = false,
+}) {
+  final h = hover.clamp(0.0, 1.0).toDouble();
+  final p = press.clamp(0.0, 1.0).toDouble();
+  final double centerAlpha = darken
+      ? (0.065 * h + 0.12 * p * (1.0 - 0.45 * h)).clamp(0.0, 0.14).toDouble()
+      : (0.14 * h + 0.16 * p * (1.0 - 0.5 * h)).clamp(0.0, 0.22).toDouble();
+  final double midAlpha = darken
+      ? (0.032 * h + 0.06 * p * (1.0 - 0.45 * h)).clamp(0.0, 0.07).toDouble()
+      : (0.045 * h + 0.055 * p * (1.0 - 0.5 * h)).clamp(0.0, 0.075).toDouble();
+  final double radius = 0.92 + 0.14 * h + 0.26 * p;
+  final double rimAlphaBoost = darken ? 0.0 : 0.08 * h + 0.14 * p;
+  final double rimTailBoost = darken ? 0.0 : 0.025 * h + 0.04 * p;
+  final double rimReachBoost = darken ? 0.0 : 1.2 * h + 2.0 * p;
+  final double originX;
+  final double originY;
+  if (p > 0.001 && h > 0.001) {
+    originX = (hoverX + (pressX - hoverX) * p).clamp(-1.0, 1.0).toDouble();
+    originY = (hoverY + (pressY - hoverY) * p).clamp(-1.0, 1.0).toDouble();
+  } else if (p > 0.001) {
+    originX = pressX.clamp(-1.0, 1.0).toDouble();
+    originY = pressY.clamp(-1.0, 1.0).toDouble();
+  } else {
+    originX = hoverX.clamp(-1.0, 1.0).toDouble();
+    originY = hoverY.clamp(-1.0, 1.0).toDouble();
+  }
+  return (
+    centerAlpha: centerAlpha,
+    midAlpha: midAlpha,
+    radius: radius,
+    rimAlphaBoost: rimAlphaBoost,
+    rimTailBoost: rimTailBoost,
+    rimReachBoost: rimReachBoost,
+    originX: originX,
+    originY: originY,
+  );
+}

@@ -6,6 +6,7 @@ import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/widgets.dart';
 
 import 'continuous_corners.dart';
+import 'kit_control_math.dart';
 import 'kit_material.dart';
 import 'kit_motion.dart';
 import 'kit_sdf.dart';
@@ -84,6 +85,9 @@ class KitGlass extends StatelessWidget {
     this.condenseOpen = false,
     this.fadeFocusBlur = 0,
     this.focusBlurEnabled = true,
+    this.hover = 0.0,
+    this.hoverOrigin,
+    this.hoverDarken = false,
     this.press = 0.0,
     this.pressOrigin,
     this.separate,
@@ -139,6 +143,17 @@ class KitGlass extends StatelessWidget {
   /// Dynamically enables/disables [fadeFocusBlur] without changing the widget
   /// tree depth (so morph transitions avoid unnecessary foreground blur passes).
   final bool focusBlurEnabled;
+
+  /// Continuous `0..1` pointer hover intensity for foreground radial sheen
+  /// and specular rim lift without reconfiguring BackdropFilter uniforms.
+  final double hover;
+
+  /// Local `-1..1` normalized pointer origin for radial hover sheen.
+  final Alignment? hoverOrigin;
+
+  /// When true, applies a restrained dark spotlight over opaque white plates
+  /// (such as active macOS Control Centre discs) instead of white-on-white.
+  final bool hoverDarken;
 
   /// Continuous `0..1` interactive press intensity for live Liquid Glass
   /// optical bloom (brightness, light intensity, refraction, bevel highlight).
@@ -712,7 +727,17 @@ class KitGlass extends StatelessWidget {
           ? 0.0
           : fadeFocusBlur * math.pow(1.0 - t, 1.15).toDouble();
     }
+    final h = hover.clamp(0.0, 1.0).toDouble();
     final p = press.clamp(0.0, 1.0).toDouble();
+    final sheen = kitGlassPointerSheen(
+      hover: h,
+      press: p,
+      hoverX: hoverOrigin?.x ?? 0.0,
+      hoverY: hoverOrigin?.y ?? 0.0,
+      pressX: pressOrigin?.x ?? 0.0,
+      pressY: pressOrigin?.y ?? 0.0,
+      darken: hoverDarken,
+    );
     final fadeProgress = !fading
         ? 1.0
         : alpha <= 0.008
@@ -861,20 +886,25 @@ class KitGlass extends StatelessWidget {
           : _lineOf(material.outer, theme, style),
       outerShadowAlpha,
     );
-    _Line? boostPressLine(_Line? l) {
-      if (l == null || p <= 0.001) return l;
+    _Line? boostPointerLine(_Line? l) {
+      if (l == null ||
+          (sheen.rimAlphaBoost <= 0.001 &&
+              sheen.rimTailBoost <= 0.001 &&
+              sheen.rimReachBoost <= 0.001)) {
+        return l;
+      }
       return (
         color: l.color.withValues(
-          alpha: (l.color.a + 0.14 * p).clamp(0.0, 1.0),
+          alpha: (l.color.a + sheen.rimAlphaBoost).clamp(0.0, 1.0),
         ),
         width: l.width,
         edges: l.edges,
-        tail: l.tail + 0.04 * p,
-        reach: l.reach + 2.0 * p,
+        tail: l.tail + sheen.rimTailBoost,
+        reach: l.reach + sheen.rimReachBoost,
       );
     }
 
-    final inner = boostPressLine(
+    final inner = boostPointerLine(
       scaleLine(
         suppressRims
             ? (material.inner == null
@@ -978,16 +1008,23 @@ class KitGlass extends StatelessWidget {
             )
           : Opacity(opacity: contentAlpha, child: innerChild);
     }
-    if (fadedChild != null && p > 0.001) {
+    if (fadedChild != null && sheen.centerAlpha > 0.001) {
+      final sheenColor = hoverDarken
+          ? const Color(0xff000000)
+          : const Color(0xffffffff);
+      final transparentSheen = sheenColor.withValues(alpha: 0.0);
       fadedChild = DecoratedBox(
+        position: hoverDarken
+            ? DecorationPosition.foreground
+            : DecorationPosition.background,
         decoration: BoxDecoration(
           gradient: RadialGradient(
-            center: pressOrigin ?? Alignment.center,
-            radius: 0.95 + 0.35 * p,
+            center: Alignment(sheen.originX, sheen.originY),
+            radius: sheen.radius,
             colors: <Color>[
-              const Color(0xffffffff).withValues(alpha: 0.055 * p),
-              const Color(0xffffffff).withValues(alpha: 0.018 * p),
-              const Color(0x00ffffff),
+              sheenColor.withValues(alpha: sheen.centerAlpha),
+              sheenColor.withValues(alpha: sheen.midAlpha),
+              transparentSheen,
             ],
             stops: const <double>[0.0, 0.55, 1.0],
           ),
@@ -1309,9 +1346,13 @@ class _OuterShadowPainter extends CustomPainter {
               Offset(rect.center.dx, rect.top - w),
               Offset(rect.center.dx, rect.bottom + w),
               <Color>[
-                s.color.withValues(alpha: (midAlpha * topFactor).clamp(0.0, 1.0)),
+                s.color.withValues(
+                  alpha: (midAlpha * topFactor).clamp(0.0, 1.0),
+                ),
                 s.color.withValues(alpha: midAlpha),
-                s.color.withValues(alpha: (midAlpha * botFactor).clamp(0.0, 1.0)),
+                s.color.withValues(
+                  alpha: (midAlpha * botFactor).clamp(0.0, 1.0),
+                ),
               ],
               const <double>[0.0, 0.45, 1.0],
             );
