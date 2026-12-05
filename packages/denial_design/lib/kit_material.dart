@@ -424,51 +424,50 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
     ),
     KitTier.popover =>
       controlCenter
-          // Control Centre modules follow macOS Tahoe's measured fitted glass:
-          // crisp ~9pt frost with bidirectional levels (`0.123 + 0.608 * sat1.77(c)`)
-          // expressed natively inside Stagecraft's hardware glass shader via
-          // black multiply tint (`0.134`) + brightness (`-0.20`) + neutral
-          // white fill (`0.123`), paired with a tight edge-hugging lens band
-          // (`thickness 6.5..8.0`, `refraction 0.13..0.18`) and zero interior mud.
+          // Control Centre modules combine macOS Tahoe's measured bidirectional
+          // levels face (`0.123 + 0.608 * sat1.77(c)`) with the 3D convex
+          // perimeter lens & specular meniscus (`thickness 18..22`,
+          // `bevelWidthScale 0.85..1.00`, `refraction 0.24..0.34`, wide
+          // exponential `rimWidth 1.80..2.25` compensated for `-0.20` brightness).
           ? (
-              sigmaMin: 7.5,
-              sigmaMax: 10.5,
+              sigmaMin: 10.5,
+              sigmaMax: 14.5,
               opMin: 0.123,
               opMax: 0.123,
-              refrMin: 0.18,
-              refrMax: 0.13,
-              thickMin: 8.0,
-              thickMax: 6.5,
-              bevelMin: 0.45,
-              bevelMax: 0.38,
-              depthMin: 0.50,
-              depthMax: 0.38,
-              lightMin: 0.80,
-              lightMax: 0.70,
-              edgeMin: 0.70,
-              edgeMax: 0.60,
-              oppMin: 0.56,
-              oppMax: 0.46,
-              innerAlphaMin: 0.56,
-              innerAlphaMax: 0.50,
-              innerWidthMin: 0.85,
-              innerWidthMax: 0.80,
+              refrMin: 0.36,
+              refrMax: 0.26,
+              thickMin: 22.0,
+              thickMax: 18.0,
+              bevelMin: 1.00,
+              bevelMax: 0.85,
+              depthMin: 1.00,
+              depthMax: 0.78,
+              lightMin: 1.32,
+              lightMax: 1.14,
+              edgeMin: 1.14,
+              edgeMax: 0.98,
+              oppMin: 1.00,
+              oppMax: 0.84,
+              innerAlphaMin: 0.44,
+              innerAlphaMax: 0.36,
+              innerWidthMin: 0.78,
+              innerWidthMax: 0.72,
               innerTailMin: 0.0,
               innerTailMax: 0.0,
               innerReachMin: 0.0,
               innerReachMax: 0.0,
-              outerAlphaMin: 0.12,
-              outerAlphaMax: 0.12,
-              rimWidthMin: 0.65,
-              rimWidthMax: 0.65,
+              outerAlphaMin: 0.045,
+              outerAlphaMax: 0.045,
+              rimWidthMin: 2.25,
+              rimWidthMax: 1.80,
               tintMin: 0.134,
               tintMax: 0.134,
               satMin: 1.77,
               satMax: 1.77,
-              convexMin: 0.28,
-              convexMax: 0.16,
-              bevelPxMin: 0.0,
-              bevelPxMax: 0.0,
+              convexMin: 0.62,
+              convexMax: 0.42,
+              bevelPxMin: 14.0,
+              bevelPxMax: 10.0,
             )
           // General floating sheet popovers (Wi-Fi, Sound, Bluetooth, Battery):
           // flat sleek frosted sheet with crisp 0/50/100% ramp (`0.24 -> 0.80`
@@ -596,7 +595,7 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
         .clamp(0.25, 2.5)
         .toDouble(),
     rimWidth: _lerpNum(spec.rimWidthMin, spec.rimWidthMax, f),
-    rimFalloff: _lerpNum(1.10, 1.55, f),
+    rimFalloff: controlCenter ? _lerpNum(0.68, 0.90, f) : _lerpNum(1.10, 1.55, f),
     lightIntensity: (baseLight * rim).clamp(0.0, 2.0).toDouble(),
     edgeStrength: (baseEdge * rim).clamp(0.0, 2.0).toDouble(),
     oppositeLightStrength: (baseOppLight * rim).clamp(0.0, 2.0).toDouble(),
@@ -605,7 +604,7 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
     innerRimTail: _lerpNum(spec.innerTailMin, spec.innerTailMax, f),
     innerRimReach: _lerpNum(spec.innerReachMin, spec.innerReachMax, f),
     outerRimAlpha: (baseOuterAlpha * rim).clamp(0.0, 1.0).toDouble(),
-    outerRimWidth: _lerpNum(0.60, 0.45, f),
+    outerRimWidth: controlCenter ? 0.50 : _lerpNum(0.60, 0.45, f),
     convexity: resolvedConvexity,
     bevelDepthPx: resolvedBevelPx,
   );
