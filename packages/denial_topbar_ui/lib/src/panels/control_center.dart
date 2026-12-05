@@ -242,9 +242,9 @@ KitMaterial _ccFloatingMaterial(
       reach: tuning.innerRimReach,
     ),
     shadow: const KitShadow(
-      KitTone(KitTone.black, 0.14),
-      blur: 20,
-      dy: 0,
+      KitTone(KitTone.black, 0.095),
+      blur: 22,
+      dy: 5,
     ),
   );
 }

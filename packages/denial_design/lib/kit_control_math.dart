@@ -5,6 +5,8 @@
 /// No Flutter import, so it runs as an ordinary Dart test.
 library;
 
+import 'dart:math' as math;
+
 /// What one notch of a wheel moves a slider by.
 const double sliderWheelStep = 0.05;
 
@@ -110,3 +112,183 @@ double kitFloatingDetailShellBlurScale(double progress) =>
 /// to eliminate cross-fade ghosting.
 double kitFloatingDetailOpacity(double progress) =>
     kitPhase(progress, 0.32, 0.82).clamp(0.0, 1.0);
+
+/// Evaluates a standard CSS/Flutter cubic-bezier easing curve `(p1x, p1y, p2x, p2y)`
+/// at normalized time [t] in `0..1` without importing `dart:ui` or `flutter`.
+double _cubicBezier(double a, double b, double c, double d, double t) {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  double sampleX(double s) {
+    final u = 1 - s;
+    return 3 * u * u * s * a + 3 * u * s * s * c + s * s * s;
+  }
+
+  double sampleY(double s) {
+    final u = 1 - s;
+    return 3 * u * u * s * b + 3 * u * s * s * d + s * s * s;
+  }
+
+  var lo = 0.0;
+  var hi = 1.0;
+  var mid = 0.5;
+  for (var i = 0; i < 18; i++) {
+    mid = 0.5 * (lo + hi);
+    if (sampleX(mid) < t) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  return sampleY(mid).clamp(0.0, 1.0);
+}
+
+double _easeOutCubic(double t) => _cubicBezier(0.215, 0.61, 0.355, 1.0, t);
+double _easeInOutCubic(double t) => _cubicBezier(0.645, 0.045, 0.355, 1.0, t);
+
+/// Resolved per-channel transition multipliers for a glass panel frame.
+///
+/// Kept pure-Dart so open/close/prewarm invariants are verified by CI tests.
+({
+  bool visible,
+  double blur,
+  double effect,
+  double color,
+  double rim,
+  double fill,
+  double outerShadow,
+  double content,
+  double focusSigma,
+  double fadeProgress,
+})
+kitGlassTransitionAlphas({
+  required double alpha,
+  required bool condensing,
+  required bool closing,
+  required bool condenseOpen,
+  required bool opticalWave,
+  required double fadeFocusBlur,
+}) {
+  if (alpha <= 0.002) {
+    return (
+      visible: false,
+      blur: 0.0,
+      effect: 0.0,
+      color: 0.0,
+      rim: 0.0,
+      fill: 0.0,
+      outerShadow: 0.0,
+      content: 0.0,
+      focusSigma: 0.0,
+      fadeProgress: 0.0,
+    );
+  }
+  final fading = alpha < 0.999;
+  if (!fading) {
+    return (
+      visible: true,
+      blur: 1.0,
+      effect: 1.0,
+      color: 1.0,
+      rim: 1.0,
+      fill: 1.0,
+      outerShadow: 1.0,
+      content: 1.0,
+      focusSigma: 0.0,
+      fadeProgress: 1.0,
+    );
+  }
+  if (alpha <= 0.008) {
+    // Frame 0 pre-warm floor: mounts ClipRRect + BackdropFilter + KitSdfSurface
+    // with imperceptible sub-pixel blur so shaders & glyphs warm cleanly with
+    // zero visible white/blurred flash before Frame 1 begins ticking.
+    return (
+      visible: true,
+      blur: 0.004,
+      effect: 0.0,
+      color: 0.0,
+      rim: 0.0,
+      fill: 0.0,
+      outerShadow: 0.0,
+      content: (!closing && condenseOpen) ? 0.004 : 0.0,
+      focusSigma: 0.0,
+      fadeProgress: 0.0,
+    );
+  }
+  final t = ((alpha - 0.008) / 0.991).clamp(0.0, 1.0);
+  if (condensing) {
+    // Calibrated to 120fps macOS Control Centre open telemetry:
+    // optical blur, refractive lens, and Stagecraft tonal darkening lead
+    // together while fill & glyphs bloom right behind so no bleached white
+    // silhouette or empty shell stalls early frames.
+    final blurLead = _easeOutCubic(kitPhase(t, 0.0, 0.18));
+    final blurAlpha = 0.86 * blurLead + 0.14 * kitPhase(t, 0.18, 1.0);
+    final body = _easeOutCubic(kitPhase(t, 0.03, 0.80));
+    final lensLead = _easeOutCubic(kitPhase(t, 0.0, 0.18));
+    final effectAlpha = 0.46 * lensLead + 0.54 * body;
+    final colorAlpha = 0.56 * blurLead + 0.44 * body;
+    final contentAlpha = _easeOutCubic(kitPhase(t, 0.04, 0.82));
+    final rem = (1.0 - t).clamp(0.0, 1.0);
+    final focus = opticalWave && contentAlpha > 0.002
+        ? fadeFocusBlur * math.pow(rem, 1.15).toDouble()
+        : 0.0;
+    return (
+      visible: true,
+      blur: blurAlpha,
+      effect: effectAlpha,
+      color: colorAlpha,
+      rim: _easeOutCubic(kitPhase(t, 0.08, 0.84)),
+      fill: body,
+      outerShadow: body * body,
+      content: contentAlpha,
+      focusSigma: focus,
+      fadeProgress: colorAlpha,
+    );
+  }
+  if (closing) {
+    // macOS close: blur radius, lens, color, fill, rim and ink dissolve in
+    // lockstep along the exit curve so neither popovers nor Control Centre
+    // leave a lingering full-blur ghost before unmount.
+    final drop = _easeInOutCubic(t);
+    return (
+      visible: true,
+      blur: drop,
+      effect: drop,
+      color: drop,
+      rim: drop,
+      fill: drop,
+      outerShadow: drop * drop,
+      content: drop,
+      focusSigma: 0.0,
+      fadeProgress: t,
+    );
+  }
+  if (!opticalWave) {
+    return (
+      visible: true,
+      blur: math.pow(t, 0.78).toDouble(),
+      effect: t,
+      color: t,
+      rim: t,
+      fill: t,
+      outerShadow: t * t,
+      content: t,
+      focusSigma: 0.0,
+      fadeProgress: t,
+    );
+  }
+  final contentAlpha = ((t - 0.04) / 0.96).clamp(0.0, 1.0);
+  return (
+    visible: true,
+    blur: math.pow(t, 0.72).toDouble(),
+    effect: t,
+    color: t,
+    rim: t,
+    fill: t,
+    outerShadow: t * t,
+    content: contentAlpha,
+    focusSigma: contentAlpha <= 0.002
+        ? 0.0
+        : fadeFocusBlur * math.pow(1.0 - t, 1.15).toDouble(),
+    fadeProgress: t,
+  );
+}
