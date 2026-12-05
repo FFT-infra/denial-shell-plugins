@@ -641,10 +641,84 @@ class _Round extends StatelessWidget {
   }
 }
 
-class _MediaTile extends ConsumerStatefulWidget {
-  const _MediaTile({required this.services});
+/// Artwork thumbnail with an optional bottom-right source-app icon badge.
+class _MediaArtworkBadge extends StatelessWidget {
+  const _MediaArtworkBadge({
+    required this.services,
+    required this.artUrl,
+    required this.iconId,
+    required this.size,
+    required this.radius,
+    required this.badgeSize,
+  });
 
   final ShellServices services;
+  final String artUrl;
+  final String iconId;
+  final double size;
+  final double radius;
+  final double badgeSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final artwork = MediaArtwork(
+      url: artUrl,
+      size: size,
+      radius: radius,
+      fallback: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: theme.colors.textPrimary.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(radius),
+        ),
+        child: BarGlyph(
+          BarIcons.playFill,
+          size: size * 0.43,
+          color: theme.colors.textSecondary,
+        ),
+      ),
+    );
+    if (iconId.isEmpty) return artwork;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: <Widget>[
+        artwork,
+        Positioned(
+          right: -4,
+          bottom: -3,
+          child: Container(
+            width: badgeSize,
+            height: badgeSize,
+            padding: const EdgeInsets.all(1.5),
+            decoration: BoxDecoration(
+              color: const Color(0xffffffff),
+              borderRadius: BorderRadius.circular(badgeSize * 0.28),
+              boxShadow: const <BoxShadow>[
+                BoxShadow(
+                  color: Color(0x40000000),
+                  blurRadius: 4,
+                  offset: Offset(0, 1),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(badgeSize * 0.22),
+              child: services.buildApplicationIcon(context, iconId),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MediaTile extends ConsumerStatefulWidget {
+  const _MediaTile({required this.services, required this.onOpen});
+
+  final ShellServices services;
+  final VoidCallback onOpen;
 
   @override
   ConsumerState<_MediaTile> createState() => _MediaTileState();
@@ -686,7 +760,9 @@ class _MediaTileState extends ConsumerState<_MediaTile> {
           a[i].artist != b[i].artist ||
           a[i].playing != b[i].playing ||
           a[i].length != b[i].length ||
-          a[i].position.inSeconds != b[i].position.inSeconds) {
+          a[i].position.inSeconds != b[i].position.inSeconds ||
+          a[i].artUrl != b[i].artUrl ||
+          a[i].desktopEntry != b[i].desktopEntry) {
         return false;
       }
     }
@@ -749,6 +825,13 @@ class _MediaTileState extends ConsumerState<_MediaTile> {
         (_players.isNotEmpty ? _players.first.shortLabel : '');
     final ink = theme.colors.textPrimary;
     final style = KitStyle.of(context);
+    final activePlayer =
+        override ?? (_players.isNotEmpty ? _players.first : null);
+    final artUrl = (override != null && override.artUrl.isNotEmpty)
+        ? override.artUrl
+        : (playback?.artUrl ?? activePlayer?.artUrl ?? '');
+    final iconId = has ? (activePlayer?.iconId ?? '') : '';
+    final canExpand = has || _players.isNotEmpty;
 
     Widget control(IconData icon, bool enabled, VoidCallback onTap, double s) =>
         Pressable(
@@ -768,8 +851,9 @@ class _MediaTileState extends ConsumerState<_MediaTile> {
           ),
         );
 
-    return _Tile(
+    final tile = _Tile(
       radius: style.corner(26),
+      interactive: canExpand,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(13, 13, 13, 7),
         child: Column(
@@ -778,23 +862,13 @@ class _MediaTileState extends ConsumerState<_MediaTile> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                MediaArtwork(
-                  url: override == null ? (playback?.artUrl ?? '') : '',
+                _MediaArtworkBadge(
+                  services: widget.services,
+                  artUrl: artUrl,
+                  iconId: iconId,
                   size: 42,
                   radius: style.corner(10),
-                  fallback: Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: ink.withValues(alpha: 0.10),
-                      borderRadius: BorderRadius.circular(style.corner(10)),
-                    ),
-                    child: BarGlyph(
-                      BarIcons.playFill,
-                      size: 18,
-                      color: theme.colors.textSecondary,
-                    ),
-                  ),
+                  badgeSize: 18,
                 ),
                 const Spacer(),
                 if (_players.length > 1)
@@ -927,6 +1001,17 @@ class _MediaTileState extends ConsumerState<_MediaTile> {
             ),
           ],
         ),
+      ),
+    );
+    if (!canExpand) return tile;
+    // The whole card expands to Now Playing; the transport buttons, scrubber,
+    // and player switcher keep their own taps because inner recognisers win.
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: widget.onOpen,
+        child: tile,
       ),
     );
   }
