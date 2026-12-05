@@ -143,7 +143,7 @@ const KitLook _caelestia = KitLook(
 /// corners, panels that slide out with an overshoot.
 const KitLook _axShell = KitLook(
   id: 'axshell',
-  label: 'Ax-Shell style',
+  label: 'Ambxst style',
   palette: KitPalette.graphite,
   scaleCorners: false,
   opaque: true,
@@ -308,7 +308,71 @@ const KitLook _cutefish = KitLook(
   },
 );
 
+/// Clavis Quickshell look: translucent wallpaper-clean bar with slate-indigo
+/// Material tonal cards and attached/side popovers.
+const KitLook _clavis = KitLook(
+  id: 'clavis',
+  label: 'Clavis style',
+  palette: KitPalette.clavis,
+  accentSource: KitAccentSource.palette,
+  scaleCorners: false,
+  surfaceMode: KitSurfaceMode.blur,
+  panelStyle: KitPanelStyle.framed,
+  archetype: KitShellArchetype.clavis,
+  materials: KitMaterials.clavis,
+  shadow: 0.55,
+  cornerScale: 0.85,
+  borderWidth: 1,
+  accentMenuRows: true,
+  panelGrow: KitSpringTuning(560, 0.88),
+  panelShrink: KitSpringTuning(780, 1),
+  pressTuning: KitSpringTuning(600, 0.78),
+  switchTuning: KitSpringTuning(600, 0.86),
+  entry: KitPanelEntry.slide,
+  dockKin: 'soft',
+  dock: <String, Object?>{
+    'radius': 14,
+    'indicator': 'pill',
+    'iconSize': 42,
+    'magnify': false,
+    'opacity': 0.84,
+  },
+);
+
+/// DankMaterialShell + Materia-wal look: warm translucent frosted pods with
+/// dense telemetry pills and bottom capsule dock.
+const KitLook _dms = KitLook(
+  id: 'dms',
+  label: 'DMS style',
+  palette: KitPalette.dms,
+  accentSource: KitAccentSource.palette,
+  scaleCorners: false,
+  surfaceMode: KitSurfaceMode.blur,
+  panelStyle: KitPanelStyle.framed,
+  archetype: KitShellArchetype.dms,
+  materials: KitMaterials.dms,
+  shadow: 0.6,
+  cornerScale: 0.95,
+  borderWidth: 1,
+  accentMenuRows: true,
+  panelGrow: KitSpringTuning(540, 0.86),
+  panelShrink: KitSpringTuning(760, 1),
+  pressTuning: KitSpringTuning(580, 0.78),
+  switchTuning: KitSpringTuning(600, 0.85),
+  entry: KitPanelEntry.zoom,
+  dockKin: 'soft',
+  dock: <String, Object?>{
+    'radius': 16,
+    'indicator': 'dot',
+    'iconSize': 42,
+    'magnify': false,
+    'opacity': 0.80,
+  },
+);
+
 const List<KitLook> kitReferenceLooks = <KitLook>[
+  _clavis,
+  _dms,
   _noctalia,
   _material,
   _hyprpanel,

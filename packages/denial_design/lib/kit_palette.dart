@@ -624,6 +624,62 @@ class KitPalette {
     ),
   );
 
+  /// Clavis: twilight slate-indigo tonal spot with crisp silver-blue accent.
+  static const KitPalette clavis = KitPalette(
+    id: 'clavis',
+    label: 'Clavis',
+    dark: KitTones(
+      background: 0x11131a,
+      surface: 0x1a1d26,
+      raised: 0x252a36,
+      text: 0xe6e8f2,
+      subtext: 0xbac0d4,
+      faint: 0x8a91a8,
+      outline: 0x3b4254,
+      accent: 0x8fb4ff,
+      onAccent: 0x0b1f44,
+    ),
+    light: KitTones(
+      background: 0xf4f6fc,
+      surface: 0xffffff,
+      raised: 0xe9eef8,
+      text: 0x171a24,
+      subtext: 0x4b5368,
+      faint: 0x7b8399,
+      outline: 0xcbd2e3,
+      accent: 0x2d5fd6,
+      onAccent: 0xffffff,
+    ),
+  );
+
+  /// DMS: DankMaterialShell & Materia-wal warm charcoal-terracotta glass tones.
+  static const KitPalette dms = KitPalette(
+    id: 'dms',
+    label: 'DMS',
+    dark: KitTones(
+      background: 0x121010,
+      surface: 0x1c1816,
+      raised: 0x292320,
+      text: 0xf2eae4,
+      subtext: 0xc9bdb4,
+      faint: 0x94877e,
+      outline: 0x453b35,
+      accent: 0xebb088,
+      onAccent: 0x2b170b,
+    ),
+    light: KitTones(
+      background: 0xf9f5f2,
+      surface: 0xffffff,
+      raised: 0xefe7e1,
+      text: 0x211a16,
+      subtext: 0x574b44,
+      faint: 0x877970,
+      outline: 0xd9cdc5,
+      accent: 0x9c4d24,
+      onAccent: 0xffffff,
+    ),
+  );
+
   static const List<KitPalette> all = <KitPalette>[
     graphite,
     catppuccin,
@@ -642,5 +698,7 @@ class KitPalette {
     slate,
     cutefish,
     caelestia,
+    clavis,
+    dms,
   ];
 }

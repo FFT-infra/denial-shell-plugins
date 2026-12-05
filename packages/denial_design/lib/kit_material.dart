@@ -1746,6 +1746,164 @@ class KitMaterials {
     ),
   );
 
+  /// Clavis: Quickshell translucent twilight cards with 10px M3 tonal corners.
+  static const KitMaterials clavis = KitMaterials(
+    dock: KitMaterialPair.same(
+      KitMaterial(
+        fill: KitTone.of(KitRole.surface, alpha: 0.86),
+        radius: 14,
+        continuous: true,
+        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.45), width: 1),
+      ),
+    ),
+    popover: KitMaterialPair(
+      dark: KitMaterial(
+        fill: KitTone.of(KitRole.panel, alpha: 0.90),
+        radius: 14,
+        continuous: true,
+        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.50), width: 1),
+        shadow: KitShadow(
+          KitTone.of(KitRole.shadow, alpha: 0.24),
+          blur: 20,
+          dy: 6,
+          byLook: true,
+        ),
+        solid: 0.95,
+      ),
+      light: KitMaterial(
+        fill: KitTone.of(KitRole.panel, alpha: 0.92),
+        radius: 14,
+        continuous: true,
+        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.45), width: 1),
+        shadow: KitShadow(
+          KitTone.of(KitRole.shadow, alpha: 0.12),
+          blur: 18,
+          dy: 5,
+          byLook: true,
+        ),
+        solid: 0.96,
+      ),
+    ),
+    menu: KitMaterialPair.same(
+      KitMaterial(
+        fill: KitTone.of(KitRole.panel, alpha: 0.92),
+        radius: 12,
+        continuous: true,
+        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.48), width: 1),
+        solid: 0.96,
+      ),
+    ),
+    card: KitMaterialPair.same(
+      KitMaterial(
+        fill: KitTone.of(KitRole.panel, alpha: 0.90),
+        radius: 12,
+        continuous: true,
+        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.46), width: 1),
+        shadow: KitShadow(
+          KitTone.of(KitRole.shadow, alpha: 0.16),
+          blur: 14,
+          dy: 4,
+          byLook: true,
+        ),
+        solid: 0.95,
+      ),
+    ),
+    cardLayout: KitCardLayout(
+      width: 360,
+      gap: 8,
+      edge: 12,
+      peek: 6,
+      inset: 10,
+      dim: 0.12,
+      dimReach: 120,
+    ),
+  );
+
+  /// DMS: DankMaterialShell & Materia-wal compact warm frosted translucent surfaces.
+  static const KitMaterials dms = KitMaterials(
+    dock: KitMaterialPair(
+      dark: KitMaterial(
+        fill: KitTone.of(KitRole.surface, alpha: 0.80),
+        radius: 16,
+        continuous: true,
+        sigma: 22,
+        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.42), width: 1),
+      ),
+      light: KitMaterial(
+        fill: KitTone.of(KitRole.surface, alpha: 0.86),
+        radius: 16,
+        continuous: true,
+        sigma: 22,
+        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.38), width: 1),
+      ),
+    ),
+    popover: KitMaterialPair(
+      dark: KitMaterial(
+        fill: KitTone.of(KitRole.panel, alpha: 0.84),
+        radius: 16,
+        continuous: true,
+        sigma: 24,
+        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.48), width: 1),
+        shadow: KitShadow(
+          KitTone.of(KitRole.shadow, alpha: 0.26),
+          blur: 24,
+          dy: 8,
+          byLook: true,
+        ),
+        solid: 0.94,
+      ),
+      light: KitMaterial(
+        fill: KitTone.of(KitRole.panel, alpha: 0.90),
+        radius: 16,
+        continuous: true,
+        sigma: 22,
+        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.40), width: 1),
+        shadow: KitShadow(
+          KitTone.of(KitRole.shadow, alpha: 0.14),
+          blur: 20,
+          dy: 6,
+          byLook: true,
+        ),
+        solid: 0.95,
+      ),
+    ),
+    menu: KitMaterialPair.same(
+      KitMaterial(
+        fill: KitTone.of(KitRole.panel, alpha: 0.88),
+        radius: 12,
+        continuous: true,
+        sigma: 20,
+        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.44), width: 1),
+        solid: 0.95,
+      ),
+    ),
+    card: KitMaterialPair.same(
+      KitMaterial(
+        fill: KitTone.of(KitRole.panel, alpha: 0.86),
+        radius: 14,
+        continuous: true,
+        sigma: 22,
+        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.44), width: 1),
+        shadow: KitShadow(
+          KitTone.of(KitRole.shadow, alpha: 0.18),
+          blur: 16,
+          dy: 4,
+          byLook: true,
+        ),
+        solid: 0.94,
+      ),
+    ),
+    cardLayout: KitCardLayout(
+      width: 368,
+      gap: 8,
+      edge: 12,
+      peek: 6,
+      inset: 10,
+      dim: 0.14,
+      dimReach: 120,
+    ),
+  );
+
   /// Omarchy: zero-radius flat Tokyo Night / Jade Horse surfaces with zero shadow.
   /// Structural tokens:
   /// - Popups: 2px active border (`KitRole.border`).

@@ -82,7 +82,9 @@ abstract final class PresetDockMenuPacks {
       KitShellArchetype.gnome ||
       KitShellArchetype.hyprpanel ||
       KitShellArchetype.noctalia ||
-      KitShellArchetype.caelestia => 228.0,
+      KitShellArchetype.caelestia ||
+      KitShellArchetype.clavis ||
+      KitShellArchetype.dms => 228.0,
       _ => 224.0,
     };
     return PresetDockMenuPack(
@@ -349,6 +351,8 @@ abstract final class PresetDockMenuPacks {
       case KitShellArchetype.omarchy:
       case KitShellArchetype.cosmic:
       case KitShellArchetype.material:
+      case KitShellArchetype.clavis:
+      case KitShellArchetype.dms:
         return const KitModNode(
           id: 'dock_app_menu_root',
           kind: KitModNodeKind.column,

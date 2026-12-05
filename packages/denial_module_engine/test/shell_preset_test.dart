@@ -83,6 +83,8 @@ void main() {
     'noctalia': 'hover',
     'material': 'hover',
     'caelestia': 'hover',
+    'clavis': 'hover',
+    'dms': 'hover',
     'omarchy': 'hover',
   };
   for (final preset in ShellPreset.all) {
@@ -448,6 +450,33 @@ void main() {
           decodedSnap.declarativeModules.length == 1 &&
           decodedSnap.extras['workspaceNames'] is Map,
       'ShellPackSnapshot round-trips rollback payload cleanly',
+    );
+
+    // Preset lineup, Windows promotion, legacy aliases, and macOS invariant.
+    final builtin = ShellPreset.inGroup(ShellPresetGroup.builtin).toList();
+    final macIndex = builtin.indexOf(ShellPreset.mac);
+    final winIndex = builtin.indexOf(ShellPreset.windows);
+    _expect(
+      macIndex >= 0 && winIndex == macIndex + 1,
+      'Windows 11 sits immediately after macOS in built-in presets',
+    );
+    _expect(
+      ShellPreset.axShell.label == 'Ambxst style' &&
+          ShellPreset.references.contains(ShellPreset.clavis) &&
+          ShellPreset.references.contains(ShellPreset.dms),
+      'Curated reference shelf includes Clavis, DMS, and Ambxst',
+    );
+    for (final entry in ShellPreset.legacyAliases.entries) {
+      _expect(
+        ShellPreset.byId(entry.key).id == entry.value,
+        'Legacy preset ${entry.key} redirects to ${entry.value}',
+      );
+    }
+    _expect(
+      ShellPreset.mac.look == 'mac' &&
+          ShellPreset.mac.barMode == 'shown' &&
+          ShellPreset.mac.dockVisible == true,
+      'macOS preset properties remain strictly unchanged',
     );
     stdout.writeln('All shell preset and store tests passed.');
   } finally {

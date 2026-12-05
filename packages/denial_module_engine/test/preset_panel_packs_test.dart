@@ -71,9 +71,48 @@ void main() {
   _expect(
     PresetPanelPacks.builtinNotificationCenter(KitShellArchetype.caelestia)
             .placement ==
-        PresetNcPlacement.sideDrawer,
-    'Caelestia notification centre opens as trailing side drawer',
+        PresetNcPlacement.sideDrawer &&
+        PresetPanelPacks.builtinNotificationCenter(KitShellArchetype.clavis)
+            .spec
+            .hosts
+            .contains(KitModHost.drawer),
+    'Caelestia & Clavis notification centres open as trailing side drawers',
   );
+
+  // Guard: every non-macOS/non-Denial CC carries core connectivity, sliders,
+  // and media controls while macOS / Denial keep cc.tile_grid intact.
+  Iterable<String> collectAtoms(KitModNode node) sync* {
+    if (node.kind == KitModNodeKind.atom && node.atomId.isNotEmpty) {
+      yield node.atomId;
+    }
+    for (final child in node.children) {
+      yield* collectAtoms(child);
+    }
+  }
+
+  for (final arch in KitShellArchetype.values) {
+    final atoms = collectAtoms(
+      PresetPanelPacks.builtinControlCenter(arch).root,
+    ).toSet();
+    if (!arch.usesCustomControlCenter) {
+      _expect(
+        atoms.contains('cc.tile_grid'),
+        '${arch.name} keeps native cc.tile_grid untouched',
+      );
+      continue;
+    }
+    for (final req in const <String>[
+      'wifi.toggle',
+      'audio.slider',
+      'display.slider',
+      'media.player',
+    ]) {
+      _expect(
+        atoms.contains(req),
+        '${arch.name} CC includes required atom $req',
+      );
+    }
+  }
 
   // 3. User override precedence & clone-to-studio workflow.
   _expect(

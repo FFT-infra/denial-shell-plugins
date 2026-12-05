@@ -409,12 +409,12 @@ class ShellPreset {
     },
   );
 
-  /// After Ax-Shell's default bar: floating pills at the two ends and the
+  /// After Ambxst (Ax-Shell): floating pills at the two ends and the
   /// flared top-edge notch between them.
-  /// Not reproduced: Ax-Shell's optional vertical bar layout.
+  /// Not reproduced: vertical bar layout.
   static final ShellPreset axShell = _reference(
     'axshell',
-    'Ax-Shell style',
+    'Ambxst style',
     dockVisible: false,
     bar: const <String, Object?>{
       'shape': 'islands',
@@ -432,6 +432,76 @@ class ShellPreset {
       'start': <String>['system', 'separator', 'workspaces'],
       'center': <String>['island'],
       'end': <String>['status', 'separator', 'clock'],
+    },
+  );
+
+  /// After Clavis Quickshell: transparent top bar sitting directly over the
+  /// wallpaper with clean slate-indigo tonal surfaces and floating dock.
+  static final ShellPreset clavis = _reference(
+    'clavis',
+    'Clavis style',
+    dockVisible: true,
+    bar: const <String, Object?>{
+      'shape': 'strip',
+      'ground': 'none',
+      'groundTint': 'wallpaper',
+      'barHeight': 36,
+      'edgeMargin': 6,
+      'endInset': 6,
+      'contentPadding': 6,
+      'partGap': 6,
+      'cornerRadius': 10,
+      'partPill': 'none',
+      'workspaceStyle': 'numbers',
+      'workspacePlacement': 'leading',
+      'trayFold': 'hover',
+      'start': <String>['system', 'workspaces', 'app'],
+      'center': <String>['clock'],
+      'end': <String>['media', 'status'],
+    },
+    dock: const <String, Object?>{
+      'leading': <String>['dock.launcher'],
+      'trailing': <String>['dock.stacks', 'dock.trash'],
+      'shape': 'floating',
+      'align': 'packed',
+      'visibility': 'always',
+      'showMinimizedWindows': false,
+    },
+  );
+
+  /// After DankMaterialShell (DMS) & Materia-wal: translucent frosted bar pods
+  /// with compact telemetry readouts and a floating pill dock.
+  static final ShellPreset dms = _reference(
+    'dms',
+    'DMS style',
+    dockVisible: true,
+    bar: const <String, Object?>{
+      'shape': 'floating',
+      'ground': 'plate',
+      'groundOpacity': 0.82,
+      'groundTint': 'panel',
+      'barHeight': 34,
+      'edgeMargin': 6,
+      'endInset': 10,
+      'contentPadding': 8,
+      'partGap': 6,
+      'partPill': 'uniform',
+      'concaveEdge': false,
+      'cornerRadius': 16,
+      'workspaceStyle': 'dots',
+      'workspacePlacement': 'leading',
+      'trayFold': 'hover',
+      'start': <String>['system', 'workspaces'],
+      'center': <String>['clock', 'media'],
+      'end': <String>['vitals', 'status'],
+    },
+    dock: const <String, Object?>{
+      'leading': <String>['dock.launcher'],
+      'trailing': <String>['dock.stacks', 'dock.trash'],
+      'shape': 'floating',
+      'align': 'packed',
+      'visibility': 'always',
+      'showMinimizedWindows': false,
     },
   );
 
@@ -481,11 +551,13 @@ class ShellPreset {
   /// After the Windows 11 taskbar: one bar along the bottom with the
   /// launcher and the applications in its centre and the tray, status and
   /// clock at the end.
-  static final ShellPreset windows = _reference(
-    'windows',
-    'Windows 11 style',
+  static final ShellPreset windows = ShellPreset(
+    id: 'windows',
+    label: 'Windows 11',
+    look: 'windows',
     barMode: 'hidden',
-    bar: const <String, Object?>{'trayFold': 'popover'},
+    dockVisible: true,
+    bar: _barWith(const <String, Object?>{'trayFold': 'popover'}),
     dock: const <String, Object?>{
       'leading': <String>['dock.launcher'],
       'trailing': <String>['status.tray', 'status', 'clock'],
@@ -608,30 +680,37 @@ class ShellPreset {
   /// The presets made after other desktop shells; see `kit_look_refs.dart`
   /// for the look each one takes.
   static final List<ShellPreset> references = <ShellPreset>[
-    noctalia,
-    material,
-    hyprpanel,
-    caelestia,
+    clavis,
+    dms,
     axShell,
+    caelestia,
+    noctalia,
+    hyprpanel,
     plasma,
     gnome,
-    windows,
-    cosmic,
-    cutefish,
   ];
 
   static final List<ShellPreset> all = <ShellPreset>[
     denial,
     mac,
+    windows,
+    omarchy,
     tablet,
     blank,
-    omarchy,
-    segments,
-    compact,
-    taskbar,
-    unified,
     ...references,
   ];
+
+  /// Legacy preset IDs retired from [all] / [references] mapped cleanly to
+  /// their closest curated successor so saved configurations keep resolving.
+  static const Map<String, String> legacyAliases = <String, String>{
+    'taskbar': 'windows',
+    'cutefish': 'mac',
+    'cosmic': 'gnome',
+    'material': 'caelestia',
+    'segments': 'denial',
+    'compact': 'denial',
+    'unified': 'denial',
+  };
 
   /// The presets the user saved, as the kit's store holds them. The kit
   /// sets this when it reads the store and whenever one is saved or dropped.
@@ -643,8 +722,13 @@ class ShellPreset {
   static Iterable<ShellPreset> inGroup(ShellPresetGroup group) =>
       everything.where((preset) => preset.group == group);
 
-  static ShellPreset byId(String? id) =>
-      everything.firstWhere((preset) => preset.id == id, orElse: () => denial);
+  static ShellPreset byId(String? id) {
+    final resolved = legacyAliases[id] ?? id;
+    return everything.firstWhere(
+      (preset) => preset.id == resolved,
+      orElse: () => denial,
+    );
+  }
 
   static const List<String> barModes = <String>[
     'shown',

@@ -122,6 +122,8 @@ abstract final class PresetPanelPacks {
       KitShellArchetype.omarchy => _omarchyCc(),
       KitShellArchetype.caelestia => _caelestiaCc(),
       KitShellArchetype.axshell => _axshellCc(),
+      KitShellArchetype.clavis => _clavisCc(),
+      KitShellArchetype.dms => _dmsCc(),
       KitShellArchetype.material || KitShellArchetype.noctalia => _materialCc(
         showWeather: arch == KitShellArchetype.noctalia,
       ),
@@ -266,6 +268,10 @@ abstract final class PresetPanelPacks {
         spec: _ncSpec(
           id: id,
           label: arch.label,
+          hosts: const <KitModHost>{
+            KitModHost.controlCenter,
+            KitModHost.drawer,
+          },
           root: const KitModNode(
             id: 'nc_caelestia_col',
             kind: KitModNodeKind.column,
@@ -424,6 +430,91 @@ abstract final class PresetPanelPacks {
           ),
         ),
       ),
+      KitShellArchetype.clavis => PresetNcPack(
+        width: 384,
+        placement: PresetNcPlacement.sideDrawer,
+        spec: _ncSpec(
+          id: id,
+          label: arch.label,
+          hosts: const <KitModHost>{
+            KitModHost.controlCenter,
+            KitModHost.drawer,
+          },
+          root: const KitModNode(
+            id: 'nc_clavis_col',
+            kind: KitModNodeKind.column,
+            gap: 10,
+            align: 'stretch',
+            children: <KitModNode>[
+              KitModNode(
+                id: 'nc_clavis_clock',
+                kind: KitModNodeKind.atom,
+                atomId: 'clock.digital',
+              ),
+              KitModNode(
+                id: 'nc_clavis_weather',
+                kind: KitModNodeKind.atom,
+                atomId: 'weather.summary',
+              ),
+              KitModNode(
+                id: 'nc_clavis_vitals',
+                kind: KitModNodeKind.atom,
+                atomId: 'vitals.strip',
+              ),
+              KitModNode(
+                id: 'nc_clavis_feed',
+                kind: KitModNodeKind.atom,
+                atomId: 'notifications.feed',
+                atomOptions: <String, Object?>{
+                  'showDnd': true,
+                  'maxHeight': 400,
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      KitShellArchetype.dms => PresetNcPack(
+        width: 400,
+        placement: PresetNcPlacement.centred,
+        spec: _ncSpec(
+          id: id,
+          label: arch.label,
+          root: const KitModNode(
+            id: 'nc_dms_col',
+            kind: KitModNodeKind.column,
+            gap: 10,
+            align: 'stretch',
+            children: <KitModNode>[
+              KitModNode(
+                id: 'nc_dms_clock',
+                kind: KitModNodeKind.atom,
+                atomId: 'clock.digital',
+                atomOptions: <String, Object?>{'compact': true},
+              ),
+              KitModNode(
+                id: 'nc_dms_weather',
+                kind: KitModNodeKind.atom,
+                atomId: 'weather.summary',
+              ),
+              KitModNode(
+                id: 'nc_dms_cal',
+                kind: KitModNodeKind.atom,
+                atomId: 'calendar.month',
+              ),
+              KitModNode(
+                id: 'nc_dms_feed',
+                kind: KitModNodeKind.atom,
+                atomId: 'notifications.feed',
+                atomOptions: <String, Object?>{
+                  'showDnd': true,
+                  'maxHeight': 320,
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
       KitShellArchetype.macos || KitShellArchetype.denial => PresetNcPack(
         width: 368,
         placement: PresetNcPlacement.clock,
@@ -498,13 +589,14 @@ abstract final class PresetPanelPacks {
     required String id,
     required String label,
     required KitModNode root,
+    Set<KitModHost> hosts = const <KitModHost>{KitModHost.controlCenter},
     Map<String, Object?> initialState = const <String, Object?>{},
   }) => KitModSpec(
     id: id,
     name: '$label Notification Centre',
     description: 'Declarative Notification Centre layout for $label',
     icon: 'bell.fill',
-    hosts: const <KitModHost>{KitModHost.controlCenter},
+    hosts: hosts,
     root: root,
     initialState: initialState,
   );
@@ -576,6 +668,21 @@ abstract final class PresetPanelPacks {
             id: 'win_vol',
             kind: KitModNodeKind.atom,
             atomId: 'audio.slider',
+          ),
+        ],
+      ),
+      KitModNode(
+        id: 'cc_win_media',
+        kind: KitModNodeKind.card,
+        bgRole: 'glass',
+        padding: 10,
+        radius: 10,
+        align: 'stretch',
+        children: <KitModNode>[
+          KitModNode(
+            id: 'win_media',
+            kind: KitModNodeKind.atom,
+            atomId: 'media.player',
           ),
         ],
       ),
@@ -906,6 +1013,11 @@ abstract final class PresetPanelPacks {
         kind: KitModNodeKind.atom,
         atomId: 'display.slider',
       ),
+      KitModNode(
+        id: 'omarchy_media',
+        kind: KitModNodeKind.atom,
+        atomId: 'media.player',
+      ),
       KitModNode(id: 'cc_omarchy_div2', kind: KitModNodeKind.divider),
       KitModNode(
         id: 'cc_omarchy_footer',
@@ -1214,6 +1326,209 @@ abstract final class PresetPanelPacks {
       ),
       KitModNode(
         id: 'cc_ax_footer',
+        kind: KitModNodeKind.atom,
+        atomId: 'power.bar',
+      ),
+    ],
+  );
+
+  static KitModNode _clavisCc() => const KitModNode(
+    id: 'cc_clavis_root',
+    kind: KitModNodeKind.column,
+    gap: 10,
+    align: 'stretch',
+    children: <KitModNode>[
+      KitModNode(
+        id: 'cc_clavis_header',
+        kind: KitModNodeKind.atom,
+        atomId: 'system.header',
+      ),
+      KitModNode(
+        id: 'cc_clavis_grid',
+        kind: KitModNodeKind.grid,
+        columns: 2,
+        gap: 8,
+        children: <KitModNode>[
+          KitModNode(
+            id: 'clavis_wifi',
+            kind: KitModNodeKind.atom,
+            atomId: 'wifi.toggle',
+            atomOptions: <String, Object?>{'style': 'pill'},
+          ),
+          KitModNode(
+            id: 'clavis_bt',
+            kind: KitModNodeKind.atom,
+            atomId: 'bluetooth.toggle',
+            atomOptions: <String, Object?>{'style': 'pill'},
+          ),
+          KitModNode(
+            id: 'clavis_focus',
+            kind: KitModNodeKind.atom,
+            atomId: 'focus.toggle',
+            atomOptions: <String, Object?>{'style': 'pill'},
+          ),
+          KitModNode(
+            id: 'clavis_night',
+            kind: KitModNodeKind.atom,
+            atomId: 'nightlight.toggle',
+            atomOptions: <String, Object?>{'style': 'pill'},
+          ),
+          KitModNode(
+            id: 'clavis_caffeine',
+            kind: KitModNodeKind.atom,
+            atomId: 'caffeine.toggle',
+            atomOptions: <String, Object?>{'style': 'pill'},
+          ),
+          KitModNode(
+            id: 'clavis_power',
+            kind: KitModNodeKind.atom,
+            atomId: 'powermode.toggle',
+            atomOptions: <String, Object?>{'style': 'pill'},
+          ),
+        ],
+      ),
+      KitModNode(
+        id: 'cc_clavis_sliders',
+        kind: KitModNodeKind.card,
+        bgRole: 'glass',
+        padding: 10,
+        gap: 8,
+        radius: 12,
+        align: 'stretch',
+        children: <KitModNode>[
+          KitModNode(
+            id: 'clavis_vol',
+            kind: KitModNodeKind.atom,
+            atomId: 'audio.slider',
+          ),
+          KitModNode(
+            id: 'clavis_bright',
+            kind: KitModNodeKind.atom,
+            atomId: 'display.slider',
+          ),
+        ],
+      ),
+      KitModNode(
+        id: 'clavis_media',
+        kind: KitModNodeKind.atom,
+        atomId: 'media.player',
+      ),
+      KitModNode(
+        id: 'clavis_vitals',
+        kind: KitModNodeKind.atom,
+        atomId: 'vitals.strip',
+      ),
+      KitModNode(
+        id: 'cc_clavis_footer',
+        kind: KitModNodeKind.atom,
+        atomId: 'power.bar',
+      ),
+    ],
+  );
+
+  static KitModNode _dmsCc() => const KitModNode(
+    id: 'cc_dms_root',
+    kind: KitModNodeKind.column,
+    gap: 10,
+    align: 'stretch',
+    children: <KitModNode>[
+      KitModNode(
+        id: 'cc_dms_header',
+        kind: KitModNodeKind.atom,
+        atomId: 'system.header',
+      ),
+      KitModNode(
+        id: 'cc_dms_cols',
+        kind: KitModNodeKind.row,
+        gap: 10,
+        align: 'start',
+        children: <KitModNode>[
+          KitModNode(
+            id: 'dms_left',
+            kind: KitModNodeKind.column,
+            flex: 6,
+            gap: 8,
+            align: 'stretch',
+            children: <KitModNode>[
+              KitModNode(
+                id: 'dms_grid',
+                kind: KitModNodeKind.grid,
+                columns: 2,
+                gap: 6,
+                children: <KitModNode>[
+                  KitModNode(
+                    id: 'dms_wifi',
+                    kind: KitModNodeKind.atom,
+                    atomId: 'wifi.toggle',
+                  ),
+                  KitModNode(
+                    id: 'dms_bt',
+                    kind: KitModNodeKind.atom,
+                    atomId: 'bluetooth.toggle',
+                  ),
+                  KitModNode(
+                    id: 'dms_focus',
+                    kind: KitModNodeKind.atom,
+                    atomId: 'focus.toggle',
+                  ),
+                  KitModNode(
+                    id: 'dms_caffeine',
+                    kind: KitModNodeKind.atom,
+                    atomId: 'caffeine.toggle',
+                  ),
+                ],
+              ),
+              KitModNode(
+                id: 'dms_vol',
+                kind: KitModNodeKind.atom,
+                atomId: 'audio.slider',
+              ),
+              KitModNode(
+                id: 'dms_bright',
+                kind: KitModNodeKind.atom,
+                atomId: 'display.slider',
+              ),
+            ],
+          ),
+          KitModNode(
+            id: 'dms_right',
+            kind: KitModNodeKind.column,
+            flex: 5,
+            gap: 8,
+            align: 'stretch',
+            children: <KitModNode>[
+              KitModNode(
+                id: 'dms_weather',
+                kind: KitModNodeKind.atom,
+                atomId: 'weather.summary',
+              ),
+              KitModNode(
+                id: 'dms_powermode',
+                kind: KitModNodeKind.atom,
+                atomId: 'powermode.toggle',
+              ),
+              KitModNode(
+                id: 'dms_night',
+                kind: KitModNodeKind.atom,
+                atomId: 'nightlight.toggle',
+              ),
+            ],
+          ),
+        ],
+      ),
+      KitModNode(
+        id: 'dms_vitals',
+        kind: KitModNodeKind.atom,
+        atomId: 'vitals.strip',
+        atomOptions: <String, Object?>{'detailed': true},
+      ),
+      KitModNode(
+        id: 'dms_media',
+        kind: KitModNodeKind.atom,
+        atomId: 'media.player',
+      ),
+      KitModNode(
+        id: 'cc_dms_footer',
         kind: KitModNodeKind.atom,
         atomId: 'power.bar',
       ),

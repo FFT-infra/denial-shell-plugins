@@ -50,10 +50,11 @@ void main() {
       'KitLook.builtins missing a look for archetype ${arch.name}',
     );
     _expect(
-      ShellPreset.all.any(
-        (preset) => KitLook.builtin(preset.look)?.archetype == arch,
-      ),
-      'ShellPreset.all missing a preset for archetype ${arch.name}',
+      ShellPreset.legacyAliases.containsKey(arch.name) ||
+          ShellPreset.all.any(
+            (preset) => KitLook.builtin(preset.look)?.archetype == arch,
+          ),
+      'ShellPreset.all or legacyAliases missing a preset for archetype ${arch.name}',
     );
   }
   _expect(
