@@ -1,5 +1,7 @@
 # Denial Shell
 
+[English](README.md) | 简体中文
+
 面向 [Denial](https://github.com/denialwm/denial) 的一体化模块化桌面外壳插件（`plugins/denial_shell`），内部包分层与自动化守卫见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 ## 安装
@@ -34,5 +36,5 @@ for d in packages/*; do [ -d "$d/test" ] || continue; for t in "$d"/test/*_test.
 
 ## 文档与许可证
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) | [插件说明](plugins/denial_shell/README.zh-CN.md) | [English](README.md)
+- [ARCHITECTURE.md](ARCHITECTURE.md) | [插件说明](plugins/denial_shell/README.zh-CN.md)
 - GPL-3.0-or-later（[LICENSE](LICENSE)）
