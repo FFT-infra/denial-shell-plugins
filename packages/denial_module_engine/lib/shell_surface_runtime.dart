@@ -3,8 +3,10 @@
 library;
 
 import 'island_engine.dart';
+import 'kit_options.dart';
 import 'mod_registry.dart';
 import 'mod_schema.dart';
+import 'shell_manifest_store.dart';
 import 'shell_surface_manifest.dart';
 
 export 'kit_reserve.dart';
@@ -319,8 +321,11 @@ class ShellManifestRegistry {
   final Map<String, ShellManifest> _builtins = <String, ShellManifest>{};
   final Map<String, ShellManifest> _overrides = <String, ShellManifest>{};
   final Map<String, String> _aliases = <String, String>{};
+  final Map<String, Map<String, Object?>> _manifestSettings =
+      <String, Map<String, Object?>>{};
   final List<void Function()> _listeners = <void Function()>[];
   String? _activeOverrideId;
+  bool _persistedLoaded = false;
 
   String? get activeOverrideId => _activeOverrideId;
 
@@ -333,34 +338,95 @@ class ShellManifestRegistry {
     _aliases[aliasId] = targetId;
   }
 
-  void setOverride(ShellManifest manifest) {
+  /// Loads persisted user manifest overrides & active override ID from disk
+  /// once during startup, automatically quarantining invalid JSON files.
+  List<String> loadPersistedOverrides() {
+    if (_persistedLoaded) return const <String>[];
+    _persistedLoaded = true;
+    final loaded = loadPersistedManifestOverrides(resolve: resolve);
+    for (final manifest in loaded.manifests) {
+      _overrides[manifest.id] = manifest;
+    }
+    if (loaded.activeId != null && _overrides.containsKey(loaded.activeId)) {
+      _activeOverrideId = loaded.activeId;
+    }
+    if (loaded.manifests.isNotEmpty || _activeOverrideId != null) {
+      _notify();
+    }
+    return loaded.diagnostics;
+  }
+
+  void setOverride(ShellManifest manifest, {bool persist = false}) {
     _overrides[manifest.id] = manifest;
+    if (persist) savePersistedManifestOverride(manifest);
     _notify();
   }
 
-  void setActiveOverride(ShellManifest manifest) {
+  void setActiveOverride(ShellManifest manifest, {bool persist = false}) {
     _overrides[manifest.id] = manifest;
     _activeOverrideId = manifest.id;
+    if (persist) {
+      savePersistedManifestOverride(manifest);
+      setPersistedActiveManifestId(manifest.id);
+    }
     _notify();
   }
 
-  void clearActiveOverride() {
+  void clearActiveOverride({bool persist = false}) {
     if (_activeOverrideId == null) return;
     _activeOverrideId = null;
+    if (persist) setPersistedActiveManifestId(null);
     _notify();
   }
 
-  void clearOverride(String id) {
+  void clearOverride(String id, {bool persist = false}) {
     final removed = _overrides.remove(id) != null;
     final clearedActive = _activeOverrideId == id;
     if (clearedActive) _activeOverrideId = null;
+    if (persist) {
+      deletePersistedManifestOverride(id);
+      if (clearedActive) setPersistedActiveManifestId(null);
+    }
     if (removed || clearedActive) _notify();
   }
 
-  void clearAllOverrides() {
-    if (_overrides.isEmpty && _activeOverrideId == null) return;
+  void clearAllOverrides({bool persist = false}) {
+    if (_overrides.isEmpty && _activeOverrideId == null && !persist) return;
     _overrides.clear();
     _activeOverrideId = null;
+    if (persist) clearPersistedManifestOverrides();
+    _notify();
+  }
+
+  /// Resolves sanitized per-manifest user settings combining `settingsSchema`
+  /// defaults with persisted `kitStore` values.
+  Map<String, Object?> settingsFor(String manifestId) {
+    final manifest = resolve(manifestId);
+    final cached = _manifestSettings[manifestId] ??=
+        readPersistedManifestSettings(manifestId);
+    final schema = manifest?.settingsSchema ?? const <KitPartOption>[];
+    return resolveKitOptions(schema, const <String, Object?>{}, cached);
+  }
+
+  void setSetting(
+    String manifestId,
+    String key,
+    Object? value, {
+    bool persist = true,
+  }) {
+    final manifest = resolve(manifestId);
+    final schema = manifest?.settingsSchema ?? const <KitPartOption>[];
+    final current = Map<String, Object?>.of(
+      _manifestSettings[manifestId] ?? readPersistedManifestSettings(manifestId),
+    );
+    final opt = schema.where((o) => o.key == key).firstOrNull;
+    if (value == null) {
+      current.remove(key);
+    } else {
+      current[key] = opt != null ? opt.sanitize(value) : value;
+    }
+    _manifestSettings[manifestId] = Map<String, Object?>.unmodifiable(current);
+    if (persist) savePersistedManifestSettings(manifestId, current);
     _notify();
   }
 

@@ -4,6 +4,7 @@ library;
 
 import 'dart:convert';
 
+import 'kit_options.dart';
 import 'mod_schema.dart';
 import 'shell_surface_placement.dart';
 
@@ -127,6 +128,13 @@ class ShellSurfaceSpec {
   ShellSurfaceSpec resolvedForOutput(String outputName) {
     final patch = perOutputOverrides[outputName];
     if (patch == null || patch.isEmpty) return this;
+    return applyPatch(patch);
+  }
+
+  /// Applies a shallow JSON patch map (`enabled`, `placement`, `lifecycle`,
+  /// `chrome`, `config`) returning an updated immutable [ShellSurfaceSpec].
+  ShellSurfaceSpec applyPatch(Map<String, Object?> patch) {
+    if (patch.isEmpty) return this;
     final nextPlacement = patch['placement'] is Map
         ? ShellSurfacePlacementSpec.fromJson(<String, Object?>{
             ...placement.toJson(),
@@ -216,7 +224,11 @@ class ShellSurfaceSpec {
 
   /// Builds a [KitModSpec] wrapper referencing this surface's root, active
   /// subpage, or named state subtree so [KitModRenderer] renders it directly.
-  KitModSpec toModSpec({String? subpageId, String? stateKey}) {
+  KitModSpec toModSpec({
+    String? subpageId,
+    String? stateKey,
+    List<KitModDataSource> manifestDataSources = const <KitModDataSource>[],
+  }) {
     final activeSub = subpageId == null ? null : subpages[subpageId];
     final stateNode = stateKey == null ? null : states[stateKey];
     final targetHost = switch (role) {
@@ -227,6 +239,12 @@ class ShellSurfaceSpec {
       ShellSurfaceRole.desktopLayer => KitModHost.widget,
       _ => KitModHost.controlCenter,
     };
+    final mergedSources = manifestDataSources.isEmpty
+        ? dataSources
+        : List<KitModDataSource>.unmodifiable(<KitModDataSource>[
+            ...manifestDataSources,
+            ...dataSources,
+          ]);
     return KitModSpec(
       id: activeSub != null
           ? '$id.${activeSub.id}'
@@ -235,7 +253,7 @@ class ShellSurfaceSpec {
           : id,
       name: activeSub?.title ?? id,
       hosts: <KitModHost>{targetHost},
-      dataSources: dataSources,
+      dataSources: mergedSources,
       initialState: initialState,
       root: activeSub?.root ?? stateNode ?? root,
     );
@@ -396,6 +414,8 @@ class ShellManifest {
     this.screenCorners = const ShellScreenCornersSpec(),
     this.screenFrame = const ShellScreenFrameSpec(),
     this.defaults = const <String, Object?>{},
+    this.dataSources = const <KitModDataSource>[],
+    this.settingsSchema = const <KitPartOption>[],
     this.surfaces = const <ShellSurfaceSpec>[],
     this.extensions = const <String, Object?>{},
   });
@@ -410,6 +430,13 @@ class ShellManifest {
   final ShellScreenCornersSpec screenCorners;
   final ShellScreenFrameSpec screenFrame;
   final Map<String, Object?> defaults;
+
+  /// Shared manifest-wide data sources (Route 2 script/command pollers) passed
+  /// down to hosted surfaces so multiple bars/panels share one definition.
+  final List<KitModDataSource> dataSources;
+
+  /// Declarative settings form schema auto-rendered in Settings -> Appearance.
+  final List<KitPartOption> settingsSchema;
   final List<ShellSurfaceSpec> surfaces;
   final Map<String, Object?> extensions;
 
@@ -444,6 +471,8 @@ class ShellManifest {
     ShellScreenCornersSpec? screenCorners,
     ShellScreenFrameSpec? screenFrame,
     Map<String, Object?>? defaults,
+    List<KitModDataSource>? dataSources,
+    List<KitPartOption>? settingsSchema,
     List<ShellSurfaceSpec>? surfaces,
     Map<String, Object?>? extensions,
   }) => ShellManifest(
@@ -457,6 +486,8 @@ class ShellManifest {
     screenCorners: screenCorners ?? this.screenCorners,
     screenFrame: screenFrame ?? this.screenFrame,
     defaults: defaults ?? this.defaults,
+    dataSources: dataSources ?? this.dataSources,
+    settingsSchema: settingsSchema ?? this.settingsSchema,
     surfaces: surfaces ?? this.surfaces,
     extensions: extensions ?? this.extensions,
   );
@@ -473,6 +504,10 @@ class ShellManifest {
     'screenCorners': screenCorners.toJson(),
     if (screenFrame.enabled) 'screenFrame': screenFrame.toJson(),
     if (defaults.isNotEmpty) 'defaults': defaults,
+    if (dataSources.isNotEmpty)
+      'dataSources': <Object?>[for (final d in dataSources) d.toJson()],
+    if (settingsSchema.isNotEmpty)
+      'settingsSchema': <Object?>[for (final o in settingsSchema) o.toJson()],
     'surfaces': <Object?>[for (final s in surfaces) s.toJson()],
     if (extensions.isNotEmpty) 'extensions': extensions,
   };
@@ -502,6 +537,20 @@ class ShellManifest {
         }
       }
     }
+    final sources = <KitModDataSource>[];
+    if (raw['dataSources'] is List) {
+      for (final item in raw['dataSources'] as List) {
+        final parsed = KitModDataSource.fromJson(item);
+        if (parsed != null) sources.add(parsed);
+      }
+    }
+    final schema = <KitPartOption>[];
+    if (raw['settingsSchema'] is List) {
+      for (final item in raw['settingsSchema'] as List) {
+        final parsed = KitPartOption.fromJson(item);
+        if (parsed != null) schema.add(parsed);
+      }
+    }
     final rawFallback = raw['fallbackManifestId']?.toString().trim();
     return ShellManifest(
       id: id,
@@ -516,6 +565,8 @@ class ShellManifest {
       screenCorners: ShellScreenCornersSpec.fromJson(raw['screenCorners']),
       screenFrame: ShellScreenFrameSpec.fromJson(raw['screenFrame']),
       defaults: _shallowCopyMap(raw['defaults']),
+      dataSources: List<KitModDataSource>.unmodifiable(sources),
+      settingsSchema: List<KitPartOption>.unmodifiable(schema),
       surfaces: List<ShellSurfaceSpec>.unmodifiable(list),
       extensions: _shallowCopyMap(raw['extensions']),
     );

@@ -15,6 +15,7 @@ import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../bar_preferences.dart';
 import '../l10n.dart';
 import '../panels/nc_parts.dart' show NcLook, ncChipBorder, ncFloatFill;
 
@@ -106,7 +107,10 @@ class ShellNcHeaderAtom extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(desktopNotificationsProvider);
+    final showDnd =
+        ref.watch(barSettingsProvider).value?.ncShowDndToggle ?? true;
     final theme = context.shellTheme;
+    final style = KitStyle.of(context);
     final ink = framed ? theme.colors.textPrimary : NcLook.onWallpaper;
     final shadows = framed ? null : NcLook.onWallpaperShadow;
     return Row(
@@ -121,6 +125,33 @@ class ShellNcHeaderAtom extends ConsumerWidget {
           ),
         ),
         const Spacer(),
+        if (showDnd)
+          Padding(
+            padding: EdgeInsets.only(right: state.history.isNotEmpty ? 6 : 0),
+            child: Pressable(
+              onTap: () => unawaited(
+                shellActions.dispatch(
+                  const ShellActionEnvelope(id: 'notifications.toggle_dnd'),
+                ),
+              ),
+              shape: BorderRadius.circular(999),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: framed
+                      ? theme.colors.textPrimary.withValues(alpha: 0.10)
+                      : ncFloatFill(theme),
+                  borderRadius: BorderRadius.circular(999),
+                  border: ncChipBorder(context),
+                ),
+                child: Icon(
+                  state.doNotDisturb ? KitIcons.bellSlash : KitIcons.bell,
+                  size: 13,
+                  color: state.doNotDisturb ? style.accent(theme) : ink,
+                ),
+              ),
+            ),
+          ),
         if (state.history.isNotEmpty)
           Pressable(
             onTap: () => unawaited(

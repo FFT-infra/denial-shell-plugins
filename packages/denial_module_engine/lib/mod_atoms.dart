@@ -1,8 +1,6 @@
 import 'package:denial_flutter_sdk/models.dart';
-import 'package:denial_services/shell_data_bus.dart';
 import 'package:flutter/widgets.dart';
 
-import 'mod_eval.dart';
 import 'mod_schema.dart';
 
 export 'mod_schema.dart'
@@ -119,110 +117,4 @@ class KitModAtomRegistry extends ChangeNotifier {
 }
 
 final KitModAtomRegistry kitModAtoms = KitModAtomRegistry._();
-
-/// Process-wide live telemetry snapshot shared across declarative modules in
-/// Top Bar, Dock, Control Centre, Widgets, and Module Studio preview.
-class KitModTelemetryStore extends ChangeNotifier {
-  final Map<String, Map<String, Object?>> _groups =
-      <String, Map<String, Object?>>{
-        for (final entry in kitModSampleContext.entries)
-          if (entry.key != 'state' && entry.key != 'source')
-            entry.key: Map<String, Object?>.of(
-              entry.value as Map<String, Object?>,
-            ),
-      };
-
-  void updateGroup(
-    String group,
-    Map<String, Object?> values, {
-    bool notify = true,
-  }) {
-    final prev = _groups[group];
-    if (prev != null && _shallowMapEqual(prev, values)) return;
-    _groups[group] = Map<String, Object?>.unmodifiable(values);
-    shellDataBus.publish(group, values, notify: true);
-    if (notify) notifyListeners();
-  }
-
-  void updateAll(Map<String, Map<String, Object?>> data) {
-    var changed = false;
-    for (final entry in data.entries) {
-      final prev = _groups[entry.key];
-      if (prev == null || !_shallowMapEqual(prev, entry.value)) {
-        _groups[entry.key] = Map<String, Object?>.unmodifiable(entry.value);
-        changed = true;
-      }
-    }
-    shellDataBus.publishAll(data);
-    if (changed) notifyListeners();
-  }
-
-  final Set<void Function(bool hasSubscribers)> _subscriberListeners =
-      <void Function(bool hasSubscribers)>{};
-
-  bool get hasSubscribers => hasListeners;
-
-  void addSubscriberListener(void Function(bool hasSubscribers) listener) =>
-      _subscriberListeners.add(listener);
-
-  void removeSubscriberListener(void Function(bool hasSubscribers) listener) =>
-      _subscriberListeners.remove(listener);
-
-  void _notifySubscribersChanged() {
-    final active = hasListeners;
-    for (final listener
-        in List<void Function(bool hasSubscribers)>.of(_subscriberListeners)) {
-      listener(active);
-    }
-  }
-
-  @override
-  void addListener(VoidCallback listener) {
-    final had = hasListeners;
-    super.addListener(listener);
-    if (!had && hasListeners) {
-      _notifySubscribersChanged();
-    }
-  }
-
-  @override
-  void removeListener(VoidCallback listener) {
-    final had = hasListeners;
-    super.removeListener(listener);
-    if (had && !hasListeners) {
-      _notifySubscribersChanged();
-    }
-  }
-
-  Map<String, Object?> snapshot({String? outputName}) {
-    final busSnap = shellDataBus.snapshot(outputName: outputName);
-    return <String, Object?>{
-      ..._groups,
-      ...busSnap,
-    };
-  }
-
-  static bool _shallowMapEqual(
-    Map<String, Object?> a,
-    Map<String, Object?> b,
-  ) {
-    if (a.length != b.length) return false;
-    for (final entry in a.entries) {
-      if (!b.containsKey(entry.key)) return false;
-      final bv = b[entry.key];
-      if (entry.value is List && bv is List) {
-        final al = entry.value as List;
-        if (al.length != bv.length) return false;
-        for (var i = 0; i < al.length; i++) {
-          if (al[i] != bv[i]) return false;
-        }
-      } else if (entry.value != bv) {
-        return false;
-      }
-    }
-    return true;
-  }
-}
-
-final KitModTelemetryStore kitModTelemetry = KitModTelemetryStore();
 

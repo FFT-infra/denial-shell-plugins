@@ -12,6 +12,7 @@ import '../bar_ground.dart';
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
 import '../bar_wallpaper_strip.dart';
+import 'declarative_panel_layout.dart';
 
 /// Shared adaptive ink scope propagated by [BarChromeShell] to child atoms.
 class BarChromeInkScope extends InheritedWidget {
@@ -65,7 +66,7 @@ class BarChromeShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
-    final mat = surface.material;
+    final mat = resolveEffectiveSurfaceMaterial(surface.material, style);
     final radius = _radiusFor(style.corner(surface.cornerRadius));
     final wallpaper = ref.watch(wallpaperAccentProvider).color;
 

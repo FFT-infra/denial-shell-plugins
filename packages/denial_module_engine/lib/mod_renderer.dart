@@ -166,11 +166,13 @@ class _KitModRendererState extends State<KitModRenderer> {
   }
 
   Map<String, Object?> _buildEvalContext() {
-    final base = widget.useMockData
-        ? Map<String, Object?>.of(kitModSampleContext)
-        : kitModTelemetry.snapshot(
-            outputName: _outputName.isNotEmpty ? _outputName : null,
-          );
+    final base = Map<String, Object?>.of(
+      widget.useMockData
+          ? kitModSampleContext
+          : shellDataBus.snapshot(
+              outputName: _outputName.isNotEmpty ? _outputName : null,
+            ),
+    );
     if (widget.extraContext case final extra? when extra.isNotEmpty) {
       base.addAll(extra);
     }
@@ -461,7 +463,11 @@ class _KitModRendererState extends State<KitModRenderer> {
         );
 
       case KitModNodeKind.text:
-        final rendered = evalKitModTemplate(node.text, ctx);
+        final localized =
+            kitIsChinese(context) && node.zhText.isNotEmpty
+            ? node.zhText
+            : node.text;
+        final rendered = evalKitModTemplate(localized, ctx);
         final fSize = (node.fontSize ?? (isBar ? 12.0 : 13.0)) * style.fontScale;
         core = Text(
           rendered,

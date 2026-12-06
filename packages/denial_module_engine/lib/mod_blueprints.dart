@@ -79,7 +79,7 @@ abstract final class KitModBlueprints {
             KitModNode(
               id: 'title',
               kind: KitModNodeKind.text,
-              text: 'CPU {{system.cpu}}% · RAM {{system.ram}}%',
+              text: 'CPU {{system.cpu}}% / RAM {{system.ram}}%',
               fontSize: 12.5,
               fontWeight: 'semibold',
               colorRole: 'primary',
@@ -210,7 +210,7 @@ abstract final class KitModBlueprints {
         KitModNode(
           id: 'wk',
           kind: KitModNodeKind.text,
-          text: '{{time.weekday}} · {{time.hhmm}}',
+          text: '{{time.weekday}}, {{time.hhmm}}',
           fontSize: 12,
           colorRole: 'secondary',
         ),
@@ -356,7 +356,7 @@ abstract final class KitModBlueprints {
         KitModNode(
           id: 'txt',
           kind: KitModNodeKind.text,
-          text: '{{system.cpu}}% · {{system.netRx}}',
+          text: '{{system.cpu}}% / {{system.netRx}}',
           fontSize: 12,
           fontWeight: 'medium',
         ),

@@ -19,6 +19,7 @@ import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_typography.dart';
 import '../l10n.dart';
 import 'dialogs.dart';
+import 'manifest_settings_form.dart';
 
 const KitSettingsPage _lookPage = KitSettingsPage(
   id: 'bar.look',
@@ -1415,6 +1416,7 @@ class _LookPageState extends State<LookPage> {
                   ),
                 ],
               ),
+              const ManifestSettingsForm(),
             ],
           ),
         ),

@@ -47,7 +47,8 @@ void registerCoreShellManifests() {
     ..registerAlias('unified', 'mac')
     ..registerAlias('tablet', 'mac')
     ..registerAlias('blank', 'mac')
-    ..registerAlias('taskbar', 'windows');
+    ..registerAlias('taskbar', 'windows')
+    ..loadPersistedOverrides();
 }
 
 /// DMS (DankMaterialShell) `ShellManifest` v1: top-center wide 3-column Bento
@@ -110,7 +111,8 @@ final ShellManifest dmsShellManifest = ShellManifest(
               KitModNode(
                 id: 'dms_tab_overview',
                 kind: KitModNodeKind.row,
-                text: '概览',
+                text: 'Overview',
+                zhText: '概览',
                 gap: 10,
                 align: 'start',
                 children: <KitModNode>[
@@ -272,7 +274,8 @@ final ShellManifest dmsShellManifest = ShellManifest(
               KitModNode(
                 id: 'dms_tab_monitor',
                 kind: KitModNodeKind.column,
-                text: '系统监测',
+                text: 'Monitor',
+                zhText: '系统监测',
                 gap: 10,
                 align: 'stretch',
                 children: <KitModNode>[
@@ -286,7 +289,8 @@ final ShellManifest dmsShellManifest = ShellManifest(
               KitModNode(
                 id: 'dms_tab_clipboard',
                 kind: KitModNodeKind.column,
-                text: '剪贴板',
+                text: 'Clipboard',
+                zhText: '剪贴板',
                 gap: 10,
                 align: 'stretch',
                 children: <KitModNode>[
@@ -378,7 +382,8 @@ final ShellManifest noctaliaShellManifest = ShellManifest(
               KitModNode(
                 id: 'noctalia_tab_control',
                 kind: KitModNodeKind.column,
-                text: '控制',
+                text: 'Controls',
+                zhText: '控制',
                 gap: 10,
                 align: 'stretch',
                 children: <KitModNode>[
@@ -472,7 +477,8 @@ final ShellManifest noctaliaShellManifest = ShellManifest(
               KitModNode(
                 id: 'noctalia_tab_media',
                 kind: KitModNodeKind.column,
-                text: '媒体',
+                text: 'Media',
+                zhText: '媒体',
                 gap: 10,
                 align: 'stretch',
                 children: <KitModNode>[
@@ -491,7 +497,8 @@ final ShellManifest noctaliaShellManifest = ShellManifest(
               KitModNode(
                 id: 'noctalia_tab_system',
                 kind: KitModNodeKind.column,
-                text: '系统',
+                text: 'System',
+                zhText: '系统',
                 gap: 10,
                 align: 'stretch',
                 children: <KitModNode>[
@@ -593,7 +600,8 @@ final ShellManifest caelestiaShellManifest = ShellManifest(
               KitModNode(
                 id: 'caelestia_tab_dash',
                 kind: KitModNodeKind.column,
-                text: '仪表盘',
+                text: 'Dashboard',
+                zhText: '仪表盘',
                 gap: 10,
                 align: 'stretch',
                 children: <KitModNode>[
@@ -687,7 +695,8 @@ final ShellManifest caelestiaShellManifest = ShellManifest(
               KitModNode(
                 id: 'caelestia_tab_media',
                 kind: KitModNodeKind.column,
-                text: '媒体',
+                text: 'Media',
+                zhText: '媒体',
                 gap: 10,
                 align: 'stretch',
                 children: <KitModNode>[
@@ -711,7 +720,8 @@ final ShellManifest caelestiaShellManifest = ShellManifest(
               KitModNode(
                 id: 'caelestia_tab_sys',
                 kind: KitModNodeKind.column,
-                text: '系统',
+                text: 'System',
+                zhText: '系统',
                 gap: 10,
                 align: 'stretch',
                 children: <KitModNode>[

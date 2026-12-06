@@ -8,6 +8,7 @@ import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/system_services.dart';
 import 'package:denial_flutter_sdk/wallpaper.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
+import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:denial_module_engine/shell_preset.dart';
 import 'package:denial_services/detached_run.dart';
 import 'package:denial_services/kit_requests.dart';
@@ -406,6 +407,126 @@ class ShellActionHandlersHost {
         return ShellActionResult.error('unknown manifest/preset: $id');
       }
       hooks.applyPreset(preset);
+      return ShellActionResult.okResult;
+    });
+    _bind('manifest.load', (env) {
+      final rawJson = env.stringParam('json', fallbackToArg: true);
+      final rawObj = env.params['manifest'];
+      final String? payload =
+          rawJson ?? (rawObj is Map ? ShellManifest.fromJson(rawObj)?.toJsonString() : null);
+      if (payload == null || payload.trim().isEmpty) {
+        return ShellActionResult.error('missing manifest json');
+      }
+      final parsed = ShellManifestGuard.parseJsonString(
+        payload,
+        resolveFallback: shellManifestRegistry.resolve,
+      );
+      if (parsed.manifest == null || parsed.usedFallback) {
+        final detail = parsed.diagnostics.isEmpty
+            ? 'invalid manifest'
+            : parsed.diagnostics.join('; ');
+        return ShellActionResult.error(detail);
+      }
+      final manifest = parsed.manifest!;
+      final activate = env.boolParam('activate') ?? true;
+      if (activate) {
+        shellManifestRegistry.setActiveOverride(manifest, persist: true);
+      } else {
+        shellManifestRegistry.setOverride(manifest, persist: true);
+      }
+      return ShellActionResult.ok(<String, Object?>{
+        'manifestId': manifest.id,
+        'surfaceCount': manifest.surfaces.length,
+        'active': activate,
+      });
+    });
+    _bind('manifest.patch', (env) {
+      final targetId =
+          env.stringParam('manifestId') ??
+          shellManifestRegistry.activeOverrideId ??
+          kitPreset.value;
+      final base = shellManifestRegistry.resolveActive(targetId);
+      if (base == null) {
+        return ShellActionResult.error('manifest not found: $targetId');
+      }
+      final rawPatch = env.params['patch'] ?? env.params;
+      if (rawPatch is! Map) {
+        return ShellActionResult.error('missing patch map');
+      }
+      final patch = <String, Object?>{
+        for (final e in rawPatch.entries)
+          if (e.key is String) e.key as String: e.value,
+      };
+      final res = patchShellManifest(base, patch);
+      if (res.errors.isNotEmpty) {
+        return ShellActionResult.error(res.errors.join('; '));
+      }
+      shellManifestRegistry.setActiveOverride(res.manifest, persist: true);
+      return ShellActionResult.ok(<String, Object?>{
+        'manifestId': res.manifest.id,
+        'surfaceCount': res.manifest.surfaces.length,
+      });
+    });
+    _bind('surface.patch', (env) {
+      final sid = env.stringParam('surfaceId') ?? env.target?.surfaceId ?? '';
+      final targetManifestId =
+          env.stringParam('manifestId') ??
+          shellManifestRegistry.activeOverrideId ??
+          kitPreset.value;
+      final base = shellManifestRegistry.resolveActive(targetManifestId);
+      if (base == null) {
+        return ShellActionResult.error('manifest not found');
+      }
+      final rawPatch = env.params['patch'] ?? env.params;
+      if (rawPatch is! Map) {
+        return ShellActionResult.error('missing patch map');
+      }
+      final patch = <String, Object?>{
+        for (final e in rawPatch.entries)
+          if (e.key is String) e.key as String: e.value,
+      };
+      final res = patchShellSurface(base, sid, patch);
+      if (res.manifest == null) {
+        return ShellActionResult.error(res.error ?? 'surface.patch failed');
+      }
+      shellManifestRegistry.setActiveOverride(res.manifest!, persist: true);
+      return ShellActionResult.ok(<String, Object?>{
+        'manifestId': res.manifest!.id,
+        'surfaceId': sid,
+      });
+    });
+    _bind('manifest.set_setting', (env) {
+      final manifestId =
+          env.stringParam('manifestId') ??
+          shellManifestRegistry.activeOverrideId ??
+          kitPreset.value;
+      final key = env.stringParam('key') ?? '';
+      if (key.isEmpty) return ShellActionResult.error('missing setting key');
+      shellManifestRegistry.setSetting(manifestId, key, env.params['value']);
+      shellDataBus.publish(
+        'shell',
+        <String, Object?>{
+          ...shellDataBus.readTopic('shell'),
+          'manifestSettings': shellManifestRegistry.settingsFor(manifestId),
+        },
+        notify: true,
+      );
+      return ShellActionResult.okResult;
+    });
+    _bind('script.publish', (env) {
+      final pluginId = env.stringParam('pluginId') ?? '';
+      final topic = env.stringParam('topic') ?? env.stringParam('subTopic') ?? '';
+      if (!shellDataBus.publishScript(pluginId, topic, env.params['value'])) {
+        return ShellActionResult.error(
+          'invalid script pluginId "$pluginId" or subTopic "$topic"',
+        );
+      }
+      return ShellActionResult.okResult;
+    });
+    _bind('script.clear', (env) {
+      final pluginId = env.stringParam('pluginId', fallbackToArg: true) ?? '';
+      if (pluginId.isEmpty) return ShellActionResult.error('missing pluginId');
+      shellDataBus.clearScriptPlugin(pluginId);
       return ShellActionResult.okResult;
     });
     _bind('shell.toggle_edit_mode', (env) {

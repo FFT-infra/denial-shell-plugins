@@ -66,6 +66,7 @@ class KitModNode {
     required this.kind,
     this.keyExpr = '',
     this.text = '',
+    this.zhText = '',
     this.icon = '',
     this.imageUrl = '',
     this.valueExpr = '',
@@ -113,6 +114,7 @@ class KitModNode {
   final KitModNodeKind kind;
   final String keyExpr;
   final String text;
+  final String zhText;
   final String icon;
   final String imageUrl;
   final String valueExpr;
@@ -182,6 +184,7 @@ class KitModNode {
     KitModNodeKind? kind,
     String? keyExpr,
     String? text,
+    String? zhText,
     String? icon,
     String? imageUrl,
     String? valueExpr,
@@ -245,6 +248,7 @@ class KitModNode {
     kind: kind ?? this.kind,
     keyExpr: keyExpr ?? this.keyExpr,
     text: text ?? this.text,
+    zhText: zhText ?? this.zhText,
     icon: icon ?? this.icon,
     imageUrl: imageUrl ?? this.imageUrl,
     valueExpr: valueExpr ?? this.valueExpr,
@@ -392,6 +396,7 @@ class KitModNode {
     'kind': kind.name,
     if (keyExpr.isNotEmpty) 'keyExpr': keyExpr,
     if (text.isNotEmpty) 'text': text,
+    if (zhText.isNotEmpty) 'zhText': zhText,
     if (icon.isNotEmpty) 'icon': icon,
     if (imageUrl.isNotEmpty) 'imageUrl': imageUrl,
     if (valueExpr.isNotEmpty) 'valueExpr': valueExpr,
@@ -496,6 +501,7 @@ class KitModNode {
       kind: KitModNodeKind.parse(raw['kind']),
       keyExpr: raw['keyExpr'] is String ? raw['keyExpr'] as String : '',
       text: raw['text'] is String ? raw['text'] as String : '',
+      zhText: raw['zhText'] is String ? raw['zhText'] as String : '',
       icon: raw['icon'] is String ? raw['icon'] as String : '',
       imageUrl: raw['imageUrl'] is String ? raw['imageUrl'] as String : '',
       valueExpr: raw['valueExpr'] is String ? raw['valueExpr'] as String : '',

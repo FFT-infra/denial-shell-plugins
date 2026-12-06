@@ -101,7 +101,7 @@ void applyShellPreset(WidgetRef ref, ShellPreset preset, {bool fresh = false}) {
   }
   kitStore.put('presets', memory);
   final next = preset.recall(memory[preset.id]);
-  shellManifestRegistry.clearActiveOverride();
+  shellManifestRegistry.clearActiveOverride(persist: true);
   kitStyle.choose(KitStyle.byId(next.look));
   kitPreset.value = preset.id;
   var nextMode = KitBarMode.parse(next.barMode);

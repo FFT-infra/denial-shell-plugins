@@ -24,6 +24,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_preferences.dart';
+import '../bar_settings.dart' show BarCcSliderReading;
 import '../island/island_timer.dart';
 import '../l10n.dart';
 import '../panels/cc_media_tile.dart';
@@ -104,6 +105,14 @@ class ShellCcTileAtom extends ConsumerWidget {
     final output = cb.output ?? ref.watch(displayLayoutProvider)?.mainOutput;
     final settings = ref.watch(barSettingsProvider).value;
     final regSpec = kitTileRegistry.byId(tileId);
+    final sliderMode = settings?.ccSliderReading ?? BarCcSliderReading.followLook;
+    final bool? alwaysReading = switch (sliderMode) {
+      BarCcSliderReading.always => true,
+      BarCcSliderReading.hidden => false,
+      _ => null,
+    };
+    final bool onlyWhileDragging =
+        sliderMode == BarCcSliderReading.whileDragging;
     final label = regSpec != null && regSpec.isCustom
         ? regSpec.title
         : context.tr(regSpec?.title ?? tileId);
@@ -301,6 +310,8 @@ class ShellCcTileAtom extends ConsumerWidget {
         return CcSliderTile(
           label: context.tr('Display'),
           reading: level == null ? null : '${(level * 100).round()}%',
+          alwaysShowReading: alwaysReading,
+          onlyWhileDragging: onlyWhileDragging,
           value: level ?? 0,
           enabled: output != null && level != null,
           leading: BarIcons.sunMax,
@@ -333,6 +344,8 @@ class ShellCcTileAtom extends ConsumerWidget {
         return CcSliderTile(
           label: context.tr('Sound'),
           reading: audible ? '${(volume * 100).round()}%' : null,
+          alwaysShowReading: alwaysReading,
+          onlyWhileDragging: onlyWhileDragging,
           value: volume,
           enabled: audible,
           leading: volume <= 0.001

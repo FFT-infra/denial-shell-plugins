@@ -494,7 +494,7 @@ const Map<String, Object?> kitModSampleContext = <String, Object?>{
     'playing': true,
   },
   'source': <String, Object?>{
-    'text': '24 °C · Clear',
+    'text': '24 °C / Clear',
     'percentage': 68,
     'tooltip': 'Updated just now',
   },

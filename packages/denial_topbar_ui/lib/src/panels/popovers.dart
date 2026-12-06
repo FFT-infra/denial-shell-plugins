@@ -33,6 +33,7 @@ import 'package:denial_services/wifi_hotspot_probe.dart';
 import 'caffeine_popover.dart';
 import 'dialogs.dart';
 import 'extra_popovers.dart';
+import 'sound_input_section.dart';
 import 'package:denial_design/mac_kit.dart';
 import 'utility_widgets.dart';
 import 'vitals_widgets.dart';
@@ -1033,6 +1034,7 @@ class SoundPopover extends ConsumerWidget {
             ],
           ),
       ],
+      if (showOutputs) const SoundInputSection(),
       if (showStreams && streams.isNotEmpty) ...<Widget>[
         const MacDivider(),
         MacSection(context.tr('Applications')),

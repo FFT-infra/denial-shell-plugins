@@ -379,4 +379,101 @@ void main() {
         shellSurfaceRuntime.edgeSlideMotion('DP-1', 'mac.nc') == null,
     'clearOutput cleans up editing and edgeSlide motion state',
   );
+
+  // 9. Route 2 prerequisites: manifest.patch, surface.patch, node tree patch,
+  //    manifest dataSources/settingsSchema round-trip, and KitModNode zhText.
+  final route2Base = ShellManifest.fromJson(<String, Object?>{
+    'id': 'route2_demo',
+    'dataSources': <Object?>[
+      <String, Object?>{
+        'id': 'ticker',
+        'kind': 'command',
+        'command': 'date',
+        'intervalSeconds': 30,
+      },
+    ],
+    'settingsSchema': <Object?>[
+      <String, Object?>{
+        'key': 'denseMode',
+        'label': 'Dense layout',
+        'kind': 'toggle',
+        'defaultValue': true,
+      },
+      <String, Object?>{
+        'key': 'opacity',
+        'label': 'Card opacity',
+        'kind': 'doubleRange',
+        'defaultValue': 0.85,
+        'min': 0.2,
+        'max': 1.0,
+      },
+    ],
+    'surfaces': <Object?>[
+      <String, Object?>{
+        'id': 'demo.bar',
+        'role': 'bar',
+        'root': <String, Object?>{
+          'id': 'bar_root',
+          'kind': 'row',
+          'children': <Object?>[
+            <String, Object?>{
+              'id': 'lbl',
+              'kind': 'text',
+              'text': 'Overview',
+              'zhText': '概览',
+            },
+          ],
+        },
+      },
+    ],
+  })!;
+  final route2Rt = ShellManifest.fromJson(route2Base.toJson())!;
+  _expect(
+    route2Rt.dataSources.length == 1 &&
+        route2Rt.settingsSchema.length == 2 &&
+        route2Rt.surfaces.first.toModSpec(
+          manifestDataSources: route2Rt.dataSources,
+        ).dataSources.length == 1 &&
+        route2Rt.surfaces.first.root.children.first.zhText == '概览',
+    'Route 2 manifest dataSources, settingsSchema, and KitModNode zhText round-trip',
+  );
+
+  final surfacePatched = patchShellSurface(
+    route2Rt,
+    'demo.bar',
+    <String, Object?>{
+      'patchNodes': <String, Object?>{
+        'lbl': <String, Object?>{'text': 'Dashboard', 'zhText': '仪表盘'},
+      },
+    },
+  );
+  _expect(
+    surfacePatched.manifest != null &&
+        surfacePatched.manifest!.surfaces.first.root.children.first.text ==
+            'Dashboard' &&
+        surfacePatched.manifest!.surfaces.first.root.children.first.zhText ==
+            '仪表盘',
+    'patchShellSurface patches nested KitModNode properties cleanly',
+  );
+
+  final manifestPatched = patchShellManifest(
+    surfacePatched.manifest!,
+    <String, Object?>{
+      'screenCorners': <String, Object?>{'enabled': true, 'radius': 24},
+      'addSurfaces': <Object?>[
+        <String, Object?>{
+          'id': 'demo.widget',
+          'role': 'desktopLayer',
+          'root': <String, Object?>{'id': 'w', 'kind': 'text', 'text': 'Hi'},
+        },
+      ],
+    },
+  );
+  _expect(
+    manifestPatched.errors.isEmpty &&
+        manifestPatched.manifest.screenCorners.enabled &&
+        manifestPatched.manifest.screenCorners.radius == 24 &&
+        manifestPatched.manifest.surfaces.length == 2,
+    'patchShellManifest adds surfaces and updates screenCorners cleanly',
+  );
 }

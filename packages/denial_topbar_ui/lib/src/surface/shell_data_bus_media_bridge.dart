@@ -53,6 +53,7 @@ class ShellDataBusMediaPublisher {
 
   void dispose() {
     _disposed = true;
+    shellLyricService.follow(null);
     if (_spectrumListening) {
       AudioSpectrumFeed.instance.removeListener(_onSpectrumChanged);
       AudioSpectrumFeed.instance.release(_spectrumToken);
@@ -66,7 +67,10 @@ class ShellDataBusMediaPublisher {
   // Media, Lyrics & PipeWire Spectrum
   // ---------------------------------------------------------------------------
   void reconcileMedia() {
-    final active = _demands('media') || _demands('lyrics');
+    final active =
+        _demands('media') ||
+        _demands('lyrics') ||
+        _demands('media.spectrum');
     setTopicSubs(
       'media',
       active,
