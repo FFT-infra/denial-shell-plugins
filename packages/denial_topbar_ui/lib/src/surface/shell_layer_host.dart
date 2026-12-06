@@ -242,7 +242,11 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     }
 
     if (surface.role == ShellSurfaceRole.bar) {
-      if (surface.slot == 'primaryBar') {
+      final isNativeBarStrip =
+          surface.slot == 'primaryBar' &&
+          surface.root.kind == KitModNodeKind.atom &&
+          surface.root.atomId == 'bar.strip';
+      if (isNativeBarStrip) {
         final layout = env.settings.layout;
         final side = effectiveTopBarSide(layout);
         if (side == PanelEdge.hidden ||

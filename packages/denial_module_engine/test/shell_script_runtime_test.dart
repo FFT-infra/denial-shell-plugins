@@ -383,6 +383,38 @@ for (var i = 0; i < 1000000; i++) { junk.push(new Array(1024).join('x')); }
   await manager.stop();
 }
 
+Future<void> _testToJsonTimeoutInterruption(String libPath) async {
+  final engine = QjsNativeEngine.open(
+    libraryPath: libPath,
+    memoryLimitBytes: 8 * 1024 * 1024,
+    timeoutMs: 100,
+  );
+  _expect(engine != null, 'open engine for toJSON timeout test');
+  try {
+    final evalRes = engine!.evalJson(
+      '({ toJSON: function () { while (true) {} } })',
+      filename: 'tojson_eval.js',
+    );
+    _expect(
+      evalRes.status == QjsEvalStatus.timeout,
+      'dqjs_eval_json interrupts infinite loop inside toJSON() (got ${evalRes.status}: ${evalRes.error})',
+    );
+
+    final defRes = engine.evalJson(
+      'globalThis.__tojson_trap = function () { return { toJSON: function () { while (true) {} } }; }; null;',
+      filename: 'tojson_call_def.js',
+    );
+    _expect(defRes.isOk, 'defined __tojson_trap');
+    final callRes = engine.callJson('__tojson_trap', null);
+    _expect(
+      callRes.status == QjsEvalStatus.timeout,
+      'dqjs_call_json interrupts infinite loop inside toJSON() (got ${callRes.status}: ${callRes.error})',
+    );
+  } finally {
+    engine?.dispose();
+  }
+}
+
 Future<void> main() async {
   await _testLocatorOrder();
   final tmpDir = Directory.systemTemp.createTempSync('denial_script_test_');
@@ -390,6 +422,7 @@ Future<void> main() async {
     await _testMissingSoDegradesGracefully(tmpDir);
     final probe = QjsLibraryLocator.locate();
     if (probe.found) {
+      await _testToJsonTimeoutInterruption(probe.libraryPath!);
       await _testOverlayServiceShellPermissionsAndFaults(
         tmpDir,
         probe.libraryPath!,
