@@ -155,6 +155,11 @@ class KitStyle {
   /// Whether Dock context menus use flat hairline chrome without bubble tails.
   bool get flatDockMenu => look.flatDockMenu ?? look.archetype.flatDockMenu;
 
+  /// Whether dot-style workspace indicators expand the active dot into a wide
+  /// horizontal pill.
+  bool get usesWideActiveWorkspaceDot =>
+      look.archetype.usesWideActiveWorkspaceDot;
+
   /// Whether Control Centre shows the session power row unless overridden by BarSettings.
   bool get ccShowPowerRow => look.ccShowPowerRow;
 

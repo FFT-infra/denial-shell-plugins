@@ -355,4 +355,8 @@ enum KitShellArchetype {
     macos || denial => KitNcLayout.floatingColumn,
     _ => KitNcLayout.framedPanel,
   };
+
+  /// Whether dot-style workspace indicators expand the active dot into a wide
+  /// horizontal pill.
+  bool get usesWideActiveWorkspaceDot => this == gnome;
 }

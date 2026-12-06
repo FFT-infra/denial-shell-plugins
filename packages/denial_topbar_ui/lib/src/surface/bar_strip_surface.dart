@@ -561,7 +561,7 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
         ? workspacesExtent(
                 workspaceStatus.count,
                 settings.workspaceStyle,
-                gnome: style.archetype == KitShellArchetype.gnome && barHorizontal,
+                gnome: style.usesWideActiveWorkspaceDot && barHorizontal,
               ) +
               4.0
         : 0.0;

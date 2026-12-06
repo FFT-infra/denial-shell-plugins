@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:denial_design/kit_icons.dart' show BarGlyph, BarIcons;
 import 'package:denial_design/kit_layer.dart' show kitOpenPanel;
 import 'package:denial_design/kit_panel_place.dart' show KitEdge;
-import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_flutter_sdk/surfaces.dart';
 import 'package:denial_flutter_sdk/theme.dart';
@@ -103,7 +102,6 @@ class _BarClockPartState extends ConsumerState<BarClockPart> {
     final resolved = probe.needsSeconds
         ? widget.resolveParts(context, now)
         : probe;
-    final style = KitStyle.of(context);
     if (widget.tile) {
       return TileClock(
         key: widget.clockKey,
@@ -115,9 +113,7 @@ class _BarClockPartState extends ConsumerState<BarClockPart> {
         onTap: widget.onTap,
       );
     }
-    if (style.archetype == KitShellArchetype.hyprpanel &&
-        widget.settings.partPill == BarPartPill.split &&
-        !widget.vertical) {
+    if (widget.settings.partPill == BarPartPill.split && !widget.vertical) {
       final dark = context.shellTheme.brightness == Brightness.dark;
       final cPink = dark ? const Color(0xfff5c2e7) : const Color(0xffea76cb);
       final label = resolved.showDate && resolved.date.isNotEmpty
