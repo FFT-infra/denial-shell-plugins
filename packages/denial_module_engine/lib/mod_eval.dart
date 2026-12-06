@@ -182,6 +182,9 @@ KitModTopicDemand extractKitModTopics(KitModNode root) {
     scanTemplate(node.imageUrl);
     scanExpr(node.valueExpr);
     scanExpr(node.seriesExpr);
+    for (final s in node.seriesExprs) {
+      scanExpr(s);
+    }
     scanExpr(node.visibleWhen);
     scanExpr(node.keyExpr);
     if (_hctColorRoles.contains(node.colorRole) &&
@@ -191,6 +194,16 @@ KitModTopicDemand extractKitModTopics(KitModNode root) {
     if (_hctColorRoles.contains(node.bgRole) &&
         !_legacyColorRoles.contains(node.bgRole)) {
       topics.add('palette');
+    }
+    if (node.borderColorRole.isNotEmpty &&
+        _hctColorRoles.contains(node.borderColorRole) &&
+        !_legacyColorRoles.contains(node.borderColorRole)) {
+      topics.add('palette');
+    }
+    for (final sc in node.seriesColors) {
+      if (_hctColorRoles.contains(sc) && !_legacyColorRoles.contains(sc)) {
+        topics.add('palette');
+      }
     }
     scanAction(node.onTap);
     scanAction(node.onSecondaryTap);

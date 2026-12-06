@@ -112,6 +112,7 @@ import 'system_menu.dart';
 import 'surface/declarative_panel_host.dart';
 import 'surface/shell_action_handlers.dart';
 import 'surface/shell_data_bus_bridge.dart';
+import 'surface/shell_dialog_router.dart';
 import 'system_menu_icon.dart';
 import 'tray_fold_bar.dart' show canonicalTrayItemKey;
 import 'tray_motion_spec.dart';
@@ -225,6 +226,13 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
       isMounted: () => mounted,
     )..start();
     if (widget.environment.isMainOutput) {
+      final dialogRouter = ShellDialogRouter(
+        ref: ref,
+        services: _services,
+        monitorId: widget.monitorId,
+        openBarSettings: ({String? pageId}) =>
+            _openBarSettings(pageId: pageId),
+      );
       _actionHandlers = ShellActionHandlersHost(
         ref: ref,
         services: _services,
@@ -232,16 +240,15 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
         isMounted: () => mounted,
         hooks: ShellActionUiHooks(
           stepWorkspace: _stepWorkspace,
-          openSettings: ({String? pageId}) => _openBarSettings(pageId: pageId),
+          openSettings: dialogRouter.openSettings,
           applyPreset: (preset) => applyShellPreset(ref, preset),
-          openAbout: _openAbout,
-          openWidgetGallery: () => KitRequests.send(
-            KitRequests.widgetGallery,
-            monitorId: widget.monitorId,
-          ),
-          openForceQuit: _openForceQuit,
-          openConfirmPower: _confirmPower,
-          openJoinWifi: _openWifiJoin,
+          openAbout: dialogRouter.openAbout,
+          openWidgetGallery: dialogRouter.openWidgetGallery,
+          openControlGallery: dialogRouter.openControlGallery,
+          openWorldClockCities: dialogRouter.openWorldClockCities,
+          openForceQuit: dialogRouter.openForceQuit,
+          openConfirmPower: dialogRouter.openConfirmPower,
+          openJoinWifi: dialogRouter.openJoinWifi,
           openDeclarativeSurface: _openDeclarativeSurfaceById,
           exportPalette: _onPaletteExportChanged,
         ),

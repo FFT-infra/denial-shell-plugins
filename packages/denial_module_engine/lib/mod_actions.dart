@@ -149,6 +149,20 @@ Future<void> runKitModAction(
     }
     return;
   }
+  if (canonical == 'surface.set_editing') {
+    final targetSid =
+        interpolated.stringParam('surfaceId') ??
+        interpolated.target?.surfaceId ??
+        '';
+    if (targetSid.isNotEmpty) {
+      final out = interpolated.target?.outputName ?? '';
+      final explicit = interpolated.boolParam('editing');
+      final next =
+          explicit ?? !shellSurfaceRuntime.isEditing(out, targetSid);
+      shellSurfaceRuntime.setEditing(out, targetSid, next);
+      return;
+    }
+  }
   if (canonical == 'surface.close' && !shellActions.hasHandler(canonical)) {
     panelCb.onClose?.call();
     return;

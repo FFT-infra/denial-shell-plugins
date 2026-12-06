@@ -383,6 +383,12 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
       ),
       KitModNodeKind.stack => KitModNode(id: id, kind: kind, align: 'center'),
       KitModNodeKind.grid => KitModNode(id: id, kind: kind, columns: 2, gap: 6),
+      KitModNodeKind.tileGrid => KitModNode(
+        id: id,
+        kind: kind,
+        columns: 4,
+        gap: 10,
+      ),
       KitModNodeKind.spacer => KitModNode(id: id, kind: kind, width: 8, height: 8),
       KitModNodeKind.divider => KitModNode(id: id, kind: kind, height: 1),
       KitModNodeKind.text => KitModNode(
