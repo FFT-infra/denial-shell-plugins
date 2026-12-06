@@ -56,6 +56,11 @@ void _createCleanFixture(Directory root) {
   );
   _write(
     root,
+    'packages/denial_module_engine/lib/preset_popover_packs.dart',
+    'const x = KitShellArchetype.macos;\n',
+  );
+  _write(
+    root,
     'packages/denial_module_engine/test/engine_test.dart',
     "import 'package:denial_module_engine/engine.dart';\nvoid main() {}\n",
   );
@@ -305,7 +310,46 @@ void main() {
     },
   );
 
+  _assertFailsWith(
+    guardScript,
+    'Retired dual-track bar_surface.dart',
+    'Retired remnant',
+    (r) {
+      _write(
+        r,
+        'packages/denial_topbar_ui/lib/src/bar_surface.dart',
+        '// legacy\n',
+      );
+    },
+  );
+
+  _assertFailsWith(
+    guardScript,
+    'Preset archetype branch in surface/',
+    'Preset hardcoding violation',
+    (r) {
+      _write(
+        r,
+        'packages/denial_topbar_ui/lib/src/surface/bar_strip_surface.dart',
+        'final g = KitShellArchetype.gnome;\n',
+      );
+    },
+  );
+
+  _assertFailsWith(
+    guardScript,
+    'Preset string branch in module engine',
+    'Preset hardcoding violation',
+    (r) {
+      _write(
+        r,
+        'packages/denial_module_engine/lib/engine.dart',
+        "bool f(String preset) => preset == 'mac';\n",
+      );
+    },
+  );
+
   stdout.writeln(
-    'PASS: all 17 negative + 1 clean guard tests verified non-vacuous.',
+    'PASS: all 20 negative + 1 clean guard tests verified non-vacuous.',
   );
 }

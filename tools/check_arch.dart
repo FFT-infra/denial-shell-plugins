@@ -75,6 +75,37 @@ final List<String> _retiredRelativePaths = <String>[
   'packages/denial_topbar_ui/lib/src/panels/setting_bits.dart',
   'packages/denial_topbar_ui/lib/src/panels/bar_settings_widgets.dart',
   'packages/denial_topbar_ui/lib/src/tethered.dart',
+  'packages/denial_topbar_ui/lib/src/panels/control_center.dart',
+  'packages/denial_topbar_ui/lib/src/panels/notification_center.dart',
+  'packages/denial_topbar_ui/lib/src/panels/cc_tiles.dart',
+  'packages/denial_topbar_ui/lib/src/panels/cc_tile_shell.dart',
+  'packages/denial_module_engine/lib/preset_panel_packs.dart',
+  'packages/denial_topbar_ui/lib/src/bar_surface.dart',
+  'packages/denial_topbar_ui/lib/src/bar_actions.dart',
+  'packages/denial_topbar_ui/lib/src/bar_reserve.dart',
+  'packages/denial_design/lib/kit_host.dart',
+  'packages/denial_services/lib/kit_dock_link.dart',
+];
+
+/// Preset data / manifest tables in `denial_module_engine` that legitimately
+/// store per-preset schemas, blueprints, or pack mappings.
+const Set<String> _presetDataManifestFiles = <String>{
+  'packages/denial_module_engine/lib/shell_preset.dart',
+  'packages/denial_module_engine/lib/kit_presets.dart',
+  'packages/denial_module_engine/lib/core_shell_manifests.dart',
+  'packages/denial_module_engine/lib/mac_shell_manifest.dart',
+  'packages/denial_module_engine/lib/desktop_shell_manifests.dart',
+  'packages/denial_module_engine/lib/tiling_shell_manifests.dart',
+  'packages/denial_module_engine/lib/preset_dock_menu_packs.dart',
+  'packages/denial_module_engine/lib/preset_popover_packs.dart',
+};
+
+final List<RegExp> _forbiddenPresetBranchPatterns = <RegExp>[
+  RegExp(r'\bKitShellArchetype\.'),
+  RegExp(r'''\b(?:preset|kitPreset\.value|presetId)\s*[!=]=\s*['"]'''),
+  RegExp(
+    r'''['"][A-Za-z0-9_-]+['"]\s*[!=]=\s*(?:preset|kitPreset\.value|presetId)\b''',
+  ),
 ];
 
 final RegExp _dartImportRe = RegExp(
@@ -102,6 +133,7 @@ void main(List<String> args) {
   _checkRepoHygiene(repoRoot, errors);
   _checkPrivacyLeaks(repoRoot, errors);
   _checkRetiredPaths(repoRoot, errors);
+  _checkNoPresetBranchingInCoreAndSurface(repoRoot, errors);
   final packages = _discoverPackages(repoRoot);
   if (packages.isEmpty) {
     errors.add(
@@ -428,6 +460,44 @@ void _checkRetiredPaths(Directory root, List<String> errors) {
     if (File('${root.path}/$relPath').existsSync() ||
         Directory('${root.path}/$relPath').existsSync()) {
       errors.add('Retired remnant still exists: $relPath');
+    }
+  }
+}
+
+void _checkNoPresetBranchingInCoreAndSurface(
+  Directory root,
+  List<String> errors,
+) {
+  final targetDirs = <Directory>[
+    Directory('${root.path}/packages/denial_module_engine/lib'),
+    Directory('${root.path}/packages/denial_topbar_ui/lib/src/surface'),
+  ];
+  for (final dir in targetDirs) {
+    if (!dir.existsSync()) continue;
+    final files =
+        dir
+            .listSync(recursive: true, followLinks: false)
+            .whereType<File>()
+            .where((f) => f.path.endsWith('.dart'))
+            .toList()
+          ..sort((a, b) => a.path.compareTo(b.path));
+    for (final file in files) {
+      final relPath = _rel(root, file);
+      if (_presetDataManifestFiles.contains(relPath)) continue;
+      final codeLines = _stripDartComments(file.readAsStringSync()).split('\n');
+      for (var i = 0; i < codeLines.length; i++) {
+        final line = codeLines[i];
+        for (final pattern in _forbiddenPresetBranchPatterns) {
+          final m = pattern.firstMatch(line);
+          if (m != null) {
+            errors.add(
+              'Preset hardcoding violation: $relPath:${i + 1} contains '
+              'forbidden preset/archetype branching ("${m.group(0)}")',
+            );
+            break;
+          }
+        }
+      }
     }
   }
 }
