@@ -297,12 +297,14 @@ DQJS_EXPORT int32_t dqjs_eval_json(
     return err;
   }
   int32_t job_rc = dqjs_drain_jobs(h, out_error);
-  dqjs_disarm_deadline(h);
   if (job_rc != DQJS_OK) {
+    dqjs_disarm_deadline(h);
     JS_FreeValue(h->ctx, val);
     return job_rc;
   }
-  return dqjs_stringify_result(h, val, out_json, out_error);
+  int32_t str_rc = dqjs_stringify_result(h, val, out_json, out_error);
+  dqjs_disarm_deadline(h);
+  return str_rc;
 }
 
 DQJS_EXPORT int32_t dqjs_call_json(
@@ -349,12 +351,14 @@ DQJS_EXPORT int32_t dqjs_call_json(
     return err;
   }
   int32_t job_rc = dqjs_drain_jobs(h, out_error);
-  dqjs_disarm_deadline(h);
   if (job_rc != DQJS_OK) {
+    dqjs_disarm_deadline(h);
     JS_FreeValue(h->ctx, val);
     return job_rc;
   }
-  return dqjs_stringify_result(h, val, out_json, out_error);
+  int32_t str_rc = dqjs_stringify_result(h, val, out_json, out_error);
+  dqjs_disarm_deadline(h);
+  return str_rc;
 }
 
 DQJS_EXPORT uint64_t dqjs_memory_usage(void* handle) {

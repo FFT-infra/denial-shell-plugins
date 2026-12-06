@@ -165,7 +165,7 @@ class ShellSurfaceSpec {
         : config;
     return ShellSurfaceSpec(
       id: id,
-      slot: slot,
+      slot: patch['slot'] is String ? patch['slot'] as String : slot,
       role: role,
       layer: _explicitLayer,
       enabled: patch['enabled'] is bool ? patch['enabled'] as bool : enabled,
