@@ -8,6 +8,7 @@ library;
 import 'desktop_shell_manifests.dart';
 import 'mac_shell_manifest.dart';
 import 'mod_schema.dart';
+import 'shell_manifest_chrome.dart';
 import 'shell_manifest_subpages.dart';
 import 'shell_surface_manifest.dart';
 import 'tiling_shell_manifests.dart';
@@ -63,6 +64,7 @@ final ShellManifest dmsShellManifest = ShellManifest(
   defaults: const <String, Object?>{'paletteSource': 'wallpaperHct'},
   screenCorners: const ShellScreenCornersSpec(enabled: false),
   surfaces: <ShellSurfaceSpec>[
+    ...standardChromeSurfaces('dms', barMaterial: ShellSurfaceMaterial.solid),
     ShellSurfaceSpec(
       id: 'dms.dankdash',
       slot: 'primaryPanel',
@@ -331,6 +333,7 @@ final ShellManifest noctaliaShellManifest = ShellManifest(
     outputs: ShellOutputSelector(scope: ShellOutputScope.all),
   ),
   surfaces: <ShellSurfaceSpec>[
+    ...standardChromeSurfaces('noctalia', barMaterial: ShellSurfaceMaterial.solid),
     ShellSurfaceSpec(
       id: 'noctalia.drawer',
       slot: 'primaryPanel',
@@ -540,6 +543,12 @@ final ShellManifest caelestiaShellManifest = ShellManifest(
     outputs: ShellOutputSelector(scope: ShellOutputScope.all),
   ),
   surfaces: <ShellSurfaceSpec>[
+    ...standardChromeSurfaces(
+      'caelestia',
+      barEdge: ShellSurfaceEdge.left,
+      barThickness: 42,
+      barMaterial: ShellSurfaceMaterial.solid,
+    ),
     ShellSurfaceSpec(
       id: 'caelestia.drawer',
       slot: 'primaryPanel',

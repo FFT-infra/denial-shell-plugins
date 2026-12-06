@@ -24,7 +24,7 @@ void main() {
     _expect(
       result ==
           const KitReservation(
-            owner: KitReserver.bar,
+            ownerId: KitReservationOwner.bar,
             edge: KitEdge.top,
             thickness: 33,
           ),
@@ -43,7 +43,7 @@ void main() {
     _expect(
       result ==
           const KitReservation(
-            owner: KitReserver.dock,
+            ownerId: KitReservationOwner.dock,
             edge: KitEdge.bottom,
             thickness: 68,
           ),
@@ -90,8 +90,8 @@ void main() {
           barEdge: null,
           barThickness: 33,
           dock: pinned,
-        )?.owner ==
-        KitReserver.dock,
+        )?.ownerId ==
+        KitReservationOwner.dock,
     'a bar the system hides leaves the edge to the dock',
   );
   _expect(
@@ -158,13 +158,13 @@ void main() {
     multi.length == 2 &&
         multi[0] ==
             const KitReservation(
-              owner: KitReserver.bar,
+              ownerId: KitReservationOwner.bar,
               edge: KitEdge.top,
               thickness: 33,
             ) &&
         multi[1] ==
             const KitReservation(
-              owner: KitReserver.dock,
+              ownerId: KitReservationOwner.dock,
               edge: KitEdge.bottom,
               thickness: 68,
             ),
@@ -179,7 +179,7 @@ void main() {
     dock: hiding,
   );
   _expect(
-    barOnly.length == 1 && barOnly.first.owner == KitReserver.bar,
+    barOnly.length == 1 && barOnly.first.ownerId == KitReservationOwner.bar,
     'hiding dock adds no reservation alongside shown bar: $barOnly',
   );
 }

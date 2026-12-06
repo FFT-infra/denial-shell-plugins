@@ -1,3 +1,4 @@
+export 'island_engine.dart';
 export 'kit_module_runtime.dart';
 export 'kit_module_schema.dart';
 export 'kit_options.dart';

@@ -433,6 +433,34 @@ class ShellManifest {
   /// Alias of [surfaceForSlot] matching [surfaceById].
   ShellSurfaceSpec? surfaceBySlot(String slot) => surfaceForSlot(slot);
 
+  ShellManifest copyWith({
+    int? schemaVersion,
+    String? minEngineVersion,
+    String? id,
+    String? name,
+    String? zhName,
+    String? look,
+    String? fallbackManifestId,
+    ShellScreenCornersSpec? screenCorners,
+    ShellScreenFrameSpec? screenFrame,
+    Map<String, Object?>? defaults,
+    List<ShellSurfaceSpec>? surfaces,
+    Map<String, Object?>? extensions,
+  }) => ShellManifest(
+    id: id ?? this.id,
+    schemaVersion: schemaVersion ?? this.schemaVersion,
+    minEngineVersion: minEngineVersion ?? this.minEngineVersion,
+    name: name ?? this.name,
+    zhName: zhName ?? this.zhName,
+    look: look ?? this.look,
+    fallbackManifestId: fallbackManifestId ?? this.fallbackManifestId,
+    screenCorners: screenCorners ?? this.screenCorners,
+    screenFrame: screenFrame ?? this.screenFrame,
+    defaults: defaults ?? this.defaults,
+    surfaces: surfaces ?? this.surfaces,
+    extensions: extensions ?? this.extensions,
+  );
+
   Map<String, Object?> toJson() => <String, Object?>{
     'schemaVersion': schemaVersion,
     if (minEngineVersion != null && minEngineVersion!.isNotEmpty)

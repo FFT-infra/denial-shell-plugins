@@ -49,6 +49,35 @@ final Set<KitPressTarget> kitPressTargets = <KitPressTarget>{};
 /// primary left-click action while dismissing an open popup.
 final Set<KitPressTarget> kitSecondaryPressTargets = <KitPressTarget>{};
 
+final Map<String, KitPressTarget> _keyedPressTargets =
+    <String, KitPressTarget>{};
+final Map<String, KitPressTarget> _keyedSecondaryPressTargets =
+    <String, KitPressTarget>{};
+
+/// Registers a surface-scoped click-through target resolver (A5 primitive) so
+/// multi-instance bars, docks, and atoms can hand off popups on single click
+/// without colliding or leaking stale callbacks across hot reloads/disposes.
+void registerKitPressTarget(
+  String key,
+  KitPressTarget target, {
+  bool secondary = false,
+}) {
+  if (secondary) {
+    _keyedSecondaryPressTargets[key] = target;
+  } else {
+    _keyedPressTargets[key] = target;
+  }
+}
+
+/// Unregisters a previously registered surface-scoped target resolver.
+void unregisterKitPressTarget(String key, {bool secondary = false}) {
+  if (secondary) {
+    _keyedSecondaryPressTargets.remove(key);
+  } else {
+    _keyedPressTargets.remove(key);
+  }
+}
+
 _KitLayerState? _currentPanel;
 final Map<String, _KitLayerState> _openDialogs = <String, _KitLayerState>{};
 
@@ -697,14 +726,26 @@ class _KitLayerState extends State<_KitLayerHost>
         !isMouse || (event.buttons & kPrimaryMouseButton) != 0;
     VoidCallback? target;
     if (isSecondary) {
-      for (final resolve in kitSecondaryPressTargets) {
+      for (final resolve in _keyedSecondaryPressTargets.values) {
         target = resolve(event.position);
         if (target != null) break;
       }
+      if (target == null) {
+        for (final resolve in kitSecondaryPressTargets) {
+          target = resolve(event.position);
+          if (target != null) break;
+        }
+      }
     } else if (isPrimary) {
-      for (final resolve in kitPressTargets) {
+      for (final resolve in _keyedPressTargets.values) {
         target = resolve(event.position);
         if (target != null) break;
+      }
+      if (target == null) {
+        for (final resolve in kitPressTargets) {
+          target = resolve(event.position);
+          if (target != null) break;
+        }
       }
     }
     if (target == null && _steppedOutsideTap()) return;

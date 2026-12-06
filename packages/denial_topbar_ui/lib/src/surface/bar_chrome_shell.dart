@@ -1,0 +1,161 @@
+import 'package:denial_design/kit_glass.dart';
+import 'package:denial_design/kit_material.dart';
+import 'package:denial_design/kit_style.dart';
+import 'package:denial_flutter_sdk/models.dart' show PanelEdge;
+import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_flutter_sdk/wallpaper.dart';
+import 'package:denial_module_engine/kit_module_schema.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../bar_ground.dart';
+import '../bar_preferences.dart';
+import '../bar_settings.dart';
+import '../bar_wallpaper_strip.dart';
+
+/// Shared adaptive ink scope propagated by [BarChromeShell] to child atoms.
+class BarChromeInkScope extends InheritedWidget {
+  const BarChromeInkScope({
+    required this.ink,
+    required super.child,
+    super.key,
+  });
+
+  final Color ink;
+
+  static Color? maybeInkOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<BarChromeInkScope>()
+      ?.ink;
+
+  @override
+  bool updateShouldNotify(BarChromeInkScope oldWidget) => ink != oldWidget.ink;
+}
+
+/// Generic strip/card Chrome shell supporting `wallpaperAdaptive` (`A2`
+/// primitive: top/edge wallpaper strip contrast sensing + [BarFeather]护读渐变),
+/// `blur`, `liquidGlass`, `solid`, `translucent`, and `frameless`.
+class BarChromeShell extends ConsumerWidget {
+  const BarChromeShell({
+    required this.surface,
+    required this.outputName,
+    required this.edge,
+    required this.thickness,
+    required this.child,
+    super.key,
+  });
+
+  final ShellSurfaceSpec surface;
+  final String outputName;
+  final PanelEdge edge;
+  final double thickness;
+  final Widget child;
+
+  BorderRadius _radiusFor(double r) {
+    final c = Radius.circular(r);
+    return switch (surface.chrome.edgeAttachment) {
+      ShellEdgeAttachment.none => BorderRadius.all(c),
+      ShellEdgeAttachment.topEdge => BorderRadius.only(bottomLeft: c, bottomRight: c),
+      ShellEdgeAttachment.bottomEdge => BorderRadius.only(topLeft: c, topRight: c),
+      ShellEdgeAttachment.leftEdge => BorderRadius.only(topRight: c, bottomRight: c),
+      ShellEdgeAttachment.rightEdge => BorderRadius.only(topLeft: c, bottomLeft: c),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final mat = surface.material;
+    final radius = _radiusFor(style.corner(surface.cornerRadius));
+    final wallpaper = ref.watch(wallpaperAccentProvider).color;
+
+    if (mat == ShellSurfaceMaterial.wallpaperAdaptive) {
+      final settings =
+          ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
+      final wallAssign = ref.watch(
+        wallpaperControllerProvider.select((s) => s.assignment),
+      );
+      final scene = MediaQuery.sizeOf(context);
+      final aspect = scene.height > 0 ? scene.width / scene.height : 1.5;
+      final sample = BarWallpaperStripCache.sampleFor(
+        resource: wallAssign.forOutput(outputName),
+        alignment: wallAssign.alignmentForOutput(outputName),
+        darkness: wallAssign.outputDarknessOverrides[outputName] ??
+            wallAssign.allDarkness,
+        zoom: wallAssign.zoomForOutput(outputName),
+        side: edge,
+        aspectRatio: aspect,
+        outputName: outputName,
+      );
+      final ink = BarGroundLayer.inkFor(
+        wallpaper,
+        settings,
+        theme,
+        archetype: style.archetype,
+        stripSample: sample,
+        style: style,
+      );
+      final ground = BarGroundLayer(
+        settings: settings,
+        borderRadius: radius,
+        backdrop: wallpaper,
+        stripSample: sample,
+        side: edge,
+        child: BarChromeInkScope(
+          ink: ink,
+          child: Padding(
+            padding: EdgeInsets.all(surface.padding),
+            child: child,
+          ),
+        ),
+      );
+      final useFeather = settings.ground == BarGround.none;
+      return Stack(
+        fit: StackFit.passthrough,
+        children: <Widget>[
+          if (useFeather)
+            Positioned.fill(
+              child: BarFeather(
+                tint: BarGroundLayer.plateFor(wallpaper),
+                height: thickness,
+                visible: true,
+                side: edge,
+              ),
+            ),
+          ground,
+        ],
+      );
+    }
+
+    final padded = Padding(
+      padding: EdgeInsets.all(surface.padding),
+      child: BarChromeInkScope(ink: theme.colors.textPrimary, child: child),
+    );
+
+    return switch (mat) {
+      ShellSurfaceMaterial.frameless => padded,
+      ShellSurfaceMaterial.solid || ShellSurfaceMaterial.translucent => DecoratedBox(
+        decoration: BoxDecoration(
+          color: theme.colors.panelBackground.withValues(
+            alpha: mat == ShellSurfaceMaterial.solid ? 1.0 : 0.88,
+          ),
+          borderRadius: radius,
+          border: Border.all(color: theme.colors.hairlineSoft, width: 0.8),
+        ),
+        child: ClipRRect(borderRadius: radius, child: padded),
+      ),
+      ShellSurfaceMaterial.blur ||
+      ShellSurfaceMaterial.liquidGlass ||
+      ShellSurfaceMaterial.inherit ||
+      ShellSurfaceMaterial.wallpaperAdaptive => KitGlass(
+        material: kitMaterialOf(context, KitTier.card),
+        tier: KitTier.card,
+        radius: style.corner(surface.cornerRadius),
+        surfaceMode: mat == ShellSurfaceMaterial.blur
+            ? KitSurfaceMode.blur
+            : null,
+        child: padded,
+      ),
+    };
+  }
+}

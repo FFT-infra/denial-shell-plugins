@@ -3,6 +3,7 @@
 library;
 
 import 'mod_schema.dart';
+import 'shell_manifest_chrome.dart';
 import 'shell_manifest_subpages.dart';
 import 'shell_surface_manifest.dart';
 
@@ -39,6 +40,12 @@ final ShellManifest windowsShellManifest = ShellManifest(
   look: 'windows',
   fallbackManifestId: 'mac',
   surfaces: <ShellSurfaceSpec>[
+    ...standardChromeSurfaces(
+      'windows',
+      barEdge: ShellSurfaceEdge.bottom,
+      barThickness: 44,
+      barMaterial: ShellSurfaceMaterial.translucent,
+    ),
     ShellSurfaceSpec(
       id: 'windows.quick_settings',
       slot: 'primaryPanel',
@@ -117,6 +124,7 @@ final ShellManifest gnomeShellManifest = ShellManifest(
   look: 'gnome',
   fallbackManifestId: 'mac',
   surfaces: <ShellSurfaceSpec>[
+    ...standardChromeSurfaces('gnome', barMaterial: ShellSurfaceMaterial.solid),
     ShellSurfaceSpec(
       id: 'gnome.quick_settings',
       slot: 'primaryPanel',
@@ -193,6 +201,12 @@ final ShellManifest plasmaShellManifest = ShellManifest(
   look: 'plasma',
   fallbackManifestId: 'mac',
   surfaces: <ShellSurfaceSpec>[
+    ...standardChromeSurfaces(
+      'plasma',
+      barEdge: ShellSurfaceEdge.bottom,
+      barThickness: 44,
+      barMaterial: ShellSurfaceMaterial.translucent,
+    ),
     ShellSurfaceSpec(
       id: 'plasma.control_center',
       slot: 'primaryPanel',
@@ -271,6 +285,7 @@ final ShellManifest cosmicShellManifest = ShellManifest(
   look: 'cosmic',
   fallbackManifestId: 'mac',
   surfaces: <ShellSurfaceSpec>[
+    ...standardChromeSurfaces('cosmic', barMaterial: ShellSurfaceMaterial.solid),
     ShellSurfaceSpec(
       id: 'cosmic.control_center',
       slot: 'primaryPanel',
@@ -349,6 +364,10 @@ final ShellManifest cutefishShellManifest = ShellManifest(
   look: 'cutefish',
   fallbackManifestId: 'mac',
   surfaces: <ShellSurfaceSpec>[
+    ...standardChromeSurfaces(
+      'cutefish',
+      barMaterial: ShellSurfaceMaterial.liquidGlass,
+    ),
     ShellSurfaceSpec(
       id: 'cutefish.control_center',
       slot: 'primaryPanel',

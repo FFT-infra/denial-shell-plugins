@@ -61,32 +61,37 @@ class KitHostState {
   String toString() => 'KitHostState($edge, $thickness, pinned: $pinned)';
 }
 
-enum KitReserver { bar, dock }
+/// Canonical owner IDs used for built-in work-area reservations alongside
+/// arbitrary declarative `surfaceId` owners.
+abstract final class KitReservationOwner {
+  static const String bar = 'bar';
+  static const String dock = 'dock';
+}
 
-/// The one edge the shell reserves, and for whom.
+/// One edge the shell reserves, and for which surface/owner ID.
 class KitReservation {
   const KitReservation({
-    required this.owner,
+    required this.ownerId,
     required this.edge,
     required this.thickness,
   });
 
-  final KitReserver owner;
+  final String ownerId;
   final KitEdge edge;
   final double thickness;
 
   @override
   bool operator ==(Object other) =>
       other is KitReservation &&
-      other.owner == owner &&
+      other.ownerId == ownerId &&
       other.edge == edge &&
       other.thickness == thickness;
 
   @override
-  int get hashCode => Object.hash(owner, edge, thickness);
+  int get hashCode => Object.hash(ownerId, edge, thickness);
 
   @override
-  String toString() => 'KitReservation(${owner.name}, $edge, $thickness)';
+  String toString() => 'KitReservation($ownerId, $edge, $thickness)';
 }
 
 /// The mode the bar draws in. With no dock on screen a bar that is hidden or
@@ -97,11 +102,6 @@ KitBarMode barModeInForce(KitBarMode chosen, {required bool dock}) =>
 
 /// Decides all active work-area reservations for Denial 0.6.11+, where the
 /// compositor accepts multiple [ShellWorkArea] edges simultaneously.
-///
-/// The bar reserves its edge when drawn in [KitBarMode.shown]. A pinned dock
-/// also reserves its own edge (even alongside a shown bar!). When both occupy
-/// the exact same edge, both entries are returned so the compositor applies the
-/// thickest reservation on that edge.
 List<KitReservation> resolveKitReservations({
   required KitBarMode barMode,
   required KitEdge? barEdge,
@@ -115,7 +115,7 @@ List<KitReservation> resolveKitReservations({
       barThickness > 0) {
     out.add(
       KitReservation(
-        owner: KitReserver.bar,
+        ownerId: KitReservationOwner.bar,
         edge: barEdge,
         thickness: barThickness,
       ),
@@ -127,7 +127,7 @@ List<KitReservation> resolveKitReservations({
       dock.thickness > 0) {
     out.add(
       KitReservation(
-        owner: KitReserver.dock,
+        ownerId: KitReservationOwner.dock,
         edge: dock.edge,
         thickness: dock.thickness,
       ),
