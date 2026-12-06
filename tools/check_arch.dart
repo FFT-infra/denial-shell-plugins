@@ -83,8 +83,8 @@ final List<String> _retiredRelativePaths = <String>[
   'packages/denial_topbar_ui/lib/src/bar_surface.dart',
   'packages/denial_topbar_ui/lib/src/bar_actions.dart',
   'packages/denial_topbar_ui/lib/src/bar_reserve.dart',
-  'packages/denial_design/lib/kit_host.dart',
-  'packages/denial_services/lib/kit_dock_link.dart',
+  'packages/denial_module_engine/lib/kit_host.dart',
+  'packages/denial_module_engine/lib/kit_dock_link.dart',
 ];
 
 /// Preset data / manifest tables in `denial_module_engine` that legitimately

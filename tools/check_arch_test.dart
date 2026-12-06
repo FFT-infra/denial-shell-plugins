@@ -349,7 +349,20 @@ void main() {
     },
   );
 
+  _assertFailsWith(
+    guardScript,
+    'Retired dual-track kit_host.dart',
+    'Retired remnant',
+    (r) {
+      _write(
+        r,
+        'packages/denial_module_engine/lib/kit_host.dart',
+        '// legacy\n',
+      );
+    },
+  );
+
   stdout.writeln(
-    'PASS: all 20 negative + 1 clean guard tests verified non-vacuous.',
+    'PASS: all 21 negative + 1 clean guard tests verified non-vacuous.',
   );
 }
