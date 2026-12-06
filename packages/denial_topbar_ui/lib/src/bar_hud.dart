@@ -17,6 +17,9 @@ import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_springs.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show shellManifestRegistry;
+import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -353,12 +356,22 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
     }
   }
 
+  bool _isControlCenterOpen(String? openPanel) {
+    if (openPanel == null) return false;
+    if (openPanel == 'controlcenter') return true;
+    return shellManifestRegistry
+            .resolve(kitPreset.value)
+            ?.surfaceBySlot('primaryPanel')
+            ?.id ==
+        openPanel;
+  }
+
   void _showVolumeHud(double level, {bool? mutedOverride}) {
     final openPanel = kitOpenPanel.value;
     if (!barHudShouldRouteToTopRight(
       islandInBar: widget.settings.showsIsland,
       activityEnabled: widget.settings.activityHud,
-      panelCoversHud: openPanel == 'volume' || openPanel == 'controlcenter',
+      panelCoversHud: openPanel == 'volume' || _isControlCenterOpen(openPanel),
     )) {
       return;
     }
@@ -418,7 +431,7 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
     if (!barHudShouldRouteToTopRight(
       islandInBar: widget.settings.showsIsland,
       activityEnabled: widget.settings.activityHud,
-      panelCoversHud: openPanel == 'controlcenter',
+      panelCoversHud: _isControlCenterOpen(openPanel),
     )) {
       return;
     }

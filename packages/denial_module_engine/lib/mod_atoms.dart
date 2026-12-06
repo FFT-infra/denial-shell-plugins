@@ -1,6 +1,4 @@
 import 'package:denial_flutter_sdk/models.dart';
-import 'package:denial_flutter_sdk/state.dart';
-import 'package:denial_flutter_sdk/system_services.dart' show WifiNetwork;
 import 'package:denial_services/shell_data_bus.dart';
 import 'package:flutter/widgets.dart';
 
@@ -10,44 +8,26 @@ import 'mod_schema.dart';
 export 'mod_schema.dart'
     show KitModAtomChoice, KitModAtomOption, KitModAtomOptionType;
 
-/// Live panel callbacks propagated through [KitModRenderer] so first-class
-/// native atoms rendered inside Control Centre or Notification Centre can
-/// open detail subpages, settings, power confirmation, or Module Studio
-/// without coupling to concrete panel widget classes.
+/// Pure-data host context propagated through [KitModRenderer] so native atoms
+/// know which surface instance, display output, and material mode they occupy.
+///
+/// Strictly free of Dart callbacks and widget builders: every user interaction
+/// dispatches a serializable [ShellActionEnvelope] via `shellActions`.
 class KitModPanelCallbacks {
   const KitModPanelCallbacks({
     this.surfaceId,
-    this.onOpenPage,
-    this.onSubpageAnchor,
-    this.onBack,
-    this.onSettings,
-    this.onSettingsPage,
-    this.onConfirmPower,
-    this.onJoinNetwork,
-    this.onClose,
-    this.onEditPanel,
     this.output,
     this.maxClipboardItems,
-    this.nativeCcGridBuilder,
-    this.nativeNcFeedBuilder,
-    this.nativeNcWidgetsBuilder,
+    this.floatingGlass = false,
   });
 
   final String? surfaceId;
-  final ValueChanged<String>? onOpenPage;
-  final void Function(Rect globalRect, double radius)? onSubpageAnchor;
-  final VoidCallback? onBack;
-  final VoidCallback? onSettings;
-  final ValueChanged<String?>? onSettingsPage;
-  final ValueChanged<SessionPowerAction>? onConfirmPower;
-  final ValueChanged<WifiNetwork>? onJoinNetwork;
-  final VoidCallback? onClose;
-  final VoidCallback? onEditPanel;
   final DisplayOutput? output;
   final int? maxClipboardItems;
-  final WidgetBuilder? nativeCcGridBuilder;
-  final WidgetBuilder? nativeNcFeedBuilder;
-  final WidgetBuilder? nativeNcWidgetsBuilder;
+
+  /// True when the hosting surface is frameless floating glass (so individual
+  /// tiles render their own convex liquid glass shell instead of flat ink).
+  final bool floatingGlass;
 }
 
 /// Inherited scope supplying [KitModPanelCallbacks] to atoms inside a panel.

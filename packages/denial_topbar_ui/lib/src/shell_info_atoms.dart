@@ -12,7 +12,6 @@ import 'package:denial_design/kit_typography.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/theme.dart';
-import 'package:denial_module_engine/kit_module_runtime.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_widgets.dart';
 import 'package:denial_services/system_telemetry.dart';
@@ -479,7 +478,6 @@ class ShellNotificationsFeedAtomState
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
-    final cb = KitModPanelScope.of(context);
     final state = ref.watch(desktopNotificationsProvider);
     final notifier = ref.read(desktopNotificationsProvider.notifier);
     final groups = state.groups;
@@ -576,7 +574,11 @@ class ShellNotificationsFeedAtomState
                     clearable: note.clearable,
                     onTap: () {
                       notifier.invokeDefaultAction(note.id);
-                      cb.onClose?.call();
+                      unawaited(
+                        shellActions.dispatch(
+                          const ShellActionEnvelope(id: 'surface.close'),
+                        ),
+                      );
                     },
                     onDismiss: (_) => notifier.dismiss(note.id),
                     onAction: (key) => notifier.invokeAction(note.id, key),

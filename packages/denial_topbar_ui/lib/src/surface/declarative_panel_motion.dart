@@ -1,9 +1,13 @@
 import 'dart:math' as math;
 
+import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_layer.dart';
 import 'package:denial_design/kit_morph.dart';
 import 'package:denial_design/kit_motion.dart';
+import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_design/kit_typography.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:flutter/physics.dart';
@@ -369,4 +373,105 @@ class _DeclarativeSubpageTransitionState
       if (currentChild != null) currentChild,
     ],
   );
+}
+
+/// Edge-anchored linear dimming scrim painted behind frameless sliding drawers
+/// so white-on-wallpaper text remains legible over bright windows.
+class DeclarativeEdgeDimPainter extends CustomPainter {
+  DeclarativeEdgeDimPainter({
+    required this.shown,
+    required this.fromLeft,
+    required this.strength,
+  }) : super(repaint: shown);
+
+  final Animation<double> shown;
+  final bool fromLeft;
+  final double strength;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final alpha = strength * shown.value.clamp(0.0, 1.0);
+    if (alpha <= 0 || size.isEmpty) return;
+    Color dark(double share) =>
+        Color.fromRGBO(0, 0, 0, (alpha * share).clamp(0.0, 1.0));
+    final rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: fromLeft ? Alignment.centerLeft : Alignment.centerRight,
+          end: fromLeft ? Alignment.centerRight : Alignment.centerLeft,
+          colors: <Color>[dark(1), dark(0.82), dark(0.3), dark(0)],
+          stops: const <double>[0, 0.55, 0.82, 1],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(DeclarativeEdgeDimPainter old) =>
+      old.shown != shown ||
+      old.fromLeft != fromLeft ||
+      old.strength != strength;
+}
+
+/// Generic subpage back header rendered when a declarative subpage does not
+/// supply its own self-headed title bar.
+class DeclarativeSubpageBackHeader extends StatelessWidget {
+  const DeclarativeSubpageBackHeader({
+    required this.title,
+    required this.onBack,
+    super.key,
+  });
+
+  final String title;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    return Row(
+      children: <Widget>[
+        Pressable(
+          onTap: onBack,
+          scale: Pressable.small,
+          shape: BorderRadius.circular(style.corner(8)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(
+                  KitIcons.chevronLeft,
+                  size: 14,
+                  color: style.accent(theme),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  kitTr(context, 'Back'),
+                  style: KitTypography.caption.copyWith(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: style.accent(theme),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: KitTypography.title.copyWith(
+              fontSize: 14,
+              color: theme.colors.textPrimary,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }

@@ -1,114 +1,52 @@
-/// Pure-data `ShellManifest` v1 definitions for the core declarative proof
-/// shells (`dms`, `noctalia`, `caelestia`).
-///
-/// Every manifest uses `schemaVersion: 1`, `fallbackManifestId: 'mac'`,
-/// structured `placement` / `lifecycle` / `chrome` blocks, strict `atomOptions`
-/// (zero `options` aliases), and stable unique node IDs.
+/// Pure-Dart `ShellManifest` v1 registry entry point covering all 15 built-in
+/// shell archetypes (`mac`, `denial`, `dms`, `noctalia`, `caelestia`, `windows`,
+/// `gnome`, `plasma`, `cosmic`, `cutefish`, `hyprpanel`, `omarchy`, `axshell`,
+/// `clavis`, `material`) with both Control Centre (`primaryPanel`) and
+/// Notification Centre (`notificationPanel`) surfaces.
 library;
 
+import 'desktop_shell_manifests.dart';
+import 'mac_shell_manifest.dart';
 import 'mod_schema.dart';
+import 'shell_manifest_subpages.dart';
 import 'shell_surface_manifest.dart';
+import 'tiling_shell_manifests.dart';
+
+export 'desktop_shell_manifests.dart';
+export 'mac_shell_manifest.dart';
+export 'shell_manifest_subpages.dart';
+export 'tiling_shell_manifests.dart';
 
 bool _coreManifestsRegistered = false;
 
-/// Registers the built-in declarative [ShellManifest] records into
-/// [shellManifestRegistry]. Safe to call multiple times.
+/// Registers all 15 built-in declarative [ShellManifest] records and preset
+/// aliases into [shellManifestRegistry]. Safe to call multiple times.
 void registerCoreShellManifests() {
   if (_coreManifestsRegistered) return;
   _coreManifestsRegistered = true;
   shellManifestRegistry
+    ..registerBuiltin(macShellManifest)
+    ..registerBuiltin(denialShellManifest)
     ..registerBuiltin(dmsShellManifest)
     ..registerBuiltin(noctaliaShellManifest)
-    ..registerBuiltin(caelestiaShellManifest);
-}
-
-Map<String, ShellPanelSubpageSpec> _standardSubpages(String prefix) {
-  final soundSpec = ShellPanelSubpageSpec(
-    id: 'sound',
-    title: 'Sound',
-    zhTitle: '声音输出',
-    root: KitModNode(
-      id: '${prefix}_sub_audio',
-      kind: KitModNodeKind.atom,
-      atomId: 'audio.subpage',
-    ),
-  );
-  final powerSpec = ShellPanelSubpageSpec(
-    id: 'powermode',
-    title: 'Power Mode',
-    zhTitle: '电源模式',
-    root: KitModNode(
-      id: '${prefix}_sub_power',
-      kind: KitModNodeKind.atom,
-      atomId: 'power.subpage',
-    ),
-  );
-  return <String, ShellPanelSubpageSpec>{
-    'wifi': ShellPanelSubpageSpec(
-      id: 'wifi',
-      title: 'Wi-Fi',
-      zhTitle: '无线网络',
-      root: KitModNode(
-        id: '${prefix}_sub_wifi',
-        kind: KitModNodeKind.atom,
-        atomId: 'wifi.subpage',
-      ),
-    ),
-    'bluetooth': ShellPanelSubpageSpec(
-      id: 'bluetooth',
-      title: 'Bluetooth',
-      zhTitle: '蓝牙设备',
-      root: KitModNode(
-        id: '${prefix}_sub_bt',
-        kind: KitModNodeKind.atom,
-        atomId: 'bluetooth.subpage',
-      ),
-    ),
-    'sound': soundSpec,
-    'audio': soundSpec,
-    'display': ShellPanelSubpageSpec(
-      id: 'display',
-      title: 'Display',
-      zhTitle: '显示器',
-      root: KitModNode(
-        id: '${prefix}_sub_display',
-        kind: KitModNodeKind.atom,
-        atomId: 'display.subpage',
-      ),
-    ),
-    'battery': ShellPanelSubpageSpec(
-      id: 'battery',
-      title: 'Battery',
-      zhTitle: '电池信息',
-      root: KitModNode(
-        id: '${prefix}_sub_battery',
-        kind: KitModNodeKind.atom,
-        atomId: 'battery.subpage',
-      ),
-    ),
-    'powermode': powerSpec,
-    'power': powerSpec,
-    'caffeine': ShellPanelSubpageSpec(
-      id: 'caffeine',
-      title: 'Caffeine',
-      zhTitle: '防休眠',
-      root: KitModNode(
-        id: '${prefix}_sub_caffeine',
-        kind: KitModNodeKind.atom,
-        atomId: 'caffeine.panel',
-      ),
-    ),
-    'media': ShellPanelSubpageSpec(
-      id: 'media',
-      title: 'Media',
-      zhTitle: '正在播放',
-      root: KitModNode(
-        id: '${prefix}_sub_media',
-        kind: KitModNodeKind.atom,
-        atomId: 'media.subpage',
-      ),
-    ),
-  };
+    ..registerBuiltin(caelestiaShellManifest)
+    ..registerBuiltin(windowsShellManifest)
+    ..registerBuiltin(gnomeShellManifest)
+    ..registerBuiltin(plasmaShellManifest)
+    ..registerBuiltin(cosmicShellManifest)
+    ..registerBuiltin(cutefishShellManifest)
+    ..registerBuiltin(hyprpanelShellManifest)
+    ..registerBuiltin(omarchyShellManifest)
+    ..registerBuiltin(axshellShellManifest)
+    ..registerBuiltin(clavisShellManifest)
+    ..registerBuiltin(materialShellManifest)
+    ..registerAlias('macos', 'mac')
+    ..registerAlias('segments', 'mac')
+    ..registerAlias('compact', 'mac')
+    ..registerAlias('unified', 'mac')
+    ..registerAlias('tablet', 'mac')
+    ..registerAlias('blank', 'mac')
+    ..registerAlias('taskbar', 'windows');
 }
 
 /// DMS (DankMaterialShell) `ShellManifest` v1: top-center wide 3-column Bento
@@ -149,7 +87,7 @@ final ShellManifest dmsShellManifest = ShellManifest(
         'exclusiveGroup': 'primary',
         'subpageTransition': 'slide',
       },
-      subpages: _standardSubpages('dms'),
+      subpages: standardShellSubpages('dms'),
       root: const KitModNode(
         id: 'dms_root',
         kind: KitModNodeKind.column,
@@ -362,6 +300,15 @@ final ShellManifest dmsShellManifest = ShellManifest(
         ],
       ),
     ),
+    buildFramedNotificationSurface(
+      id: 'dms.notifications',
+      prefix: 'dms',
+      anchor: ShellSurfaceAnchor.topCenter,
+      width: 440,
+      cornerRadius: 20,
+      material: ShellSurfaceMaterial.solid,
+      includeWeather: true,
+    ),
   ],
 );
 
@@ -407,7 +354,7 @@ final ShellManifest noctaliaShellManifest = ShellManifest(
         'exclusiveGroup': 'primary',
         'subpageTransition': 'slide',
       },
-      subpages: _standardSubpages('noctalia'),
+      subpages: standardShellSubpages('noctalia'),
       root: const KitModNode(
         id: 'noctalia_root',
         kind: KitModNodeKind.column,
@@ -562,6 +509,15 @@ final ShellManifest noctaliaShellManifest = ShellManifest(
         ],
       ),
     ),
+    buildFramedNotificationSurface(
+      id: 'noctalia.notifications',
+      prefix: 'noctalia',
+      anchor: ShellSurfaceAnchor.rightFullHeight,
+      width: 384,
+      cornerRadius: 18,
+      material: ShellSurfaceMaterial.solid,
+      includeWeather: true,
+    ),
   ],
 );
 
@@ -607,7 +563,7 @@ final ShellManifest caelestiaShellManifest = ShellManifest(
         'exclusiveGroup': 'primary',
         'subpageTransition': 'slide',
       },
-      subpages: _standardSubpages('caelestia'),
+      subpages: standardShellSubpages('caelestia'),
       root: const KitModNode(
         id: 'caelestia_root',
         kind: KitModNodeKind.column,
@@ -766,6 +722,15 @@ final ShellManifest caelestiaShellManifest = ShellManifest(
           ),
         ],
       ),
+    ),
+    buildFramedNotificationSurface(
+      id: 'caelestia.notifications',
+      prefix: 'caelestia',
+      anchor: ShellSurfaceAnchor.rightFullHeight,
+      width: 392,
+      cornerRadius: 20,
+      material: ShellSurfaceMaterial.solid,
+      includeWeather: true,
     ),
   ],
 );

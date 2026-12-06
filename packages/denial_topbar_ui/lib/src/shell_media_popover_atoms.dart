@@ -14,7 +14,6 @@ import 'surface/shell_window_preview_atom.dart';
 bool _mediaAndSurfaceAtomsRegistered = false;
 
 VoidCallback? _resolveBackAction(KitModPanelCallbacks cb) {
-  if (cb.onBack != null) return cb.onBack;
   final sid = cb.surfaceId ?? '';
   if (sid.isEmpty) return null;
   final out = cb.output?.name ?? '';
@@ -34,11 +33,9 @@ VoidCallback? _resolveBackAction(KitModPanelCallbacks cb) {
   );
 }
 
-VoidCallback _resolveCloseAction(KitModPanelCallbacks cb) =>
-    cb.onClose ??
-    () => unawaited(
-      shellActions.dispatch(const ShellActionEnvelope(id: 'surface.close')),
-    );
+void _closeSurfaceAction() => unawaited(
+  shellActions.dispatch(const ShellActionEnvelope(id: 'surface.close')),
+);
 
 /// Registers the composable media popover atoms (`media.*`) plus the native
 /// `window.preview` and `notifications.stack` (D2) atoms into [kitModAtoms].
@@ -130,10 +127,9 @@ void registerShellMediaAndSurfaceAtoms(ShellServices services) {
         ),
       ],
       builder: (context, {required host, required options, required compact}) {
-        final cb = KitModPanelScope.of(context);
         return MediaPlayersPopover(
           services: services,
-          onClose: _resolveCloseAction(cb),
+          onClose: _closeSurfaceAction,
           layout: MediaPlayersLayout.parse(options['layout']),
           showProgress: options['showProgress'] is bool
               ? options['showProgress'] as bool
@@ -206,14 +202,12 @@ void registerShellMediaAndSurfaceAtoms(ShellServices services) {
           defaultValue: true,
         ),
       ],
-      builder: (context, {required host, required options, required compact}) {
-        final cb = KitModPanelScope.of(context);
-        return MediaArtworkAtom(
-          services: services,
-          options: options,
-          onClose: _resolveCloseAction(cb),
-        );
-      },
+      builder: (context, {required host, required options, required compact}) =>
+          MediaArtworkAtom(
+            services: services,
+            options: options,
+            onClose: _closeSurfaceAction,
+          ),
     ),
     KitModAtomSpec(
       id: 'media.meta',

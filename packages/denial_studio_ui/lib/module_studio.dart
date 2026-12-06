@@ -9,7 +9,7 @@ import 'package:flutter/material.dart'
         TextField;
 import 'package:flutter/services.dart';
 import 'package:denial_module_engine/preset_dock_menu_packs.dart';
-import 'package:denial_module_engine/preset_panel_packs.dart';
+import 'package:denial_module_engine/preset_popover_packs.dart';
 import 'package:flutter/widgets.dart';
 import 'shell_automation_page.dart';
 
@@ -840,34 +840,55 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
                 runSpacing: 8,
                 children: <Widget>[
                   KitSettingsButton(
-                    label: zh
-                        ? '${_cloneArchetype.label} 控制中心${PresetPanelPacks.hasUserControlCenterOverride(_cloneArchetype) ? '（已自定）' : ''}'
-                        : '${_cloneArchetype.label} Control Centre${PresetPanelPacks.hasUserControlCenterOverride(_cloneArchetype) ? ' (Custom)' : ''}',
+                    label: () {
+                      registerCoreShellManifests();
+                      final custom = shellManifestRegistry
+                          .hasUserSurfaceOverride(
+                            _cloneArchetype.name,
+                            'primaryPanel',
+                          );
+                      return zh
+                          ? '${_cloneArchetype.label} 控制中心${custom ? '（已自定）' : ''}'
+                          : '${_cloneArchetype.label} Control Centre${custom ? ' (Custom)' : ''}';
+                    }(),
                     icon: kitModIconForName('slider.horizontal.3'),
-                    primary: PresetPanelPacks.hasUserControlCenterOverride(
-                      _cloneArchetype,
+                    primary: shellManifestRegistry.hasUserSurfaceOverride(
+                      _cloneArchetype.name,
+                      'primaryPanel',
                     ),
                     onTap: () {
-                      final cloned = PresetPanelPacks.cloneControlCenterToUser(
-                        _cloneArchetype,
+                      registerCoreShellManifests();
+                      final cloned = shellManifestRegistry.cloneSurfaceToUser(
+                        _cloneArchetype.name,
+                        'primaryPanel',
                       );
-                      _openEditor(cloned);
+                      if (cloned != null) _openEditor(cloned);
                     },
                   ),
                   KitSettingsButton(
-                    label: zh
-                        ? '${_cloneArchetype.label} 通知中心${PresetPanelPacks.hasUserNotificationCenterOverride(_cloneArchetype) ? '（已自定）' : ''}'
-                        : '${_cloneArchetype.label} Notification Centre${PresetPanelPacks.hasUserNotificationCenterOverride(_cloneArchetype) ? ' (Custom)' : ''}',
+                    label: () {
+                      registerCoreShellManifests();
+                      final custom = shellManifestRegistry
+                          .hasUserSurfaceOverride(
+                            _cloneArchetype.name,
+                            'notificationPanel',
+                          );
+                      return zh
+                          ? '${_cloneArchetype.label} 通知中心${custom ? '（已自定）' : ''}'
+                          : '${_cloneArchetype.label} Notification Centre${custom ? ' (Custom)' : ''}';
+                    }(),
                     icon: kitModIconForName('bell.fill'),
-                    primary: PresetPanelPacks.hasUserNotificationCenterOverride(
-                      _cloneArchetype,
+                    primary: shellManifestRegistry.hasUserSurfaceOverride(
+                      _cloneArchetype.name,
+                      'notificationPanel',
                     ),
                     onTap: () {
-                      final cloned =
-                          PresetPanelPacks.cloneNotificationCenterToUser(
-                            _cloneArchetype,
-                          );
-                      _openEditor(cloned);
+                      registerCoreShellManifests();
+                      final cloned = shellManifestRegistry.cloneSurfaceToUser(
+                        _cloneArchetype.name,
+                        'notificationPanel',
+                      );
+                      if (cloned != null) _openEditor(cloned);
                     },
                   ),
                   KitSettingsButton(

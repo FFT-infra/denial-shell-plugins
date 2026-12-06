@@ -8,6 +8,7 @@ import 'mod_schema.dart';
 import 'shell_surface_placement.dart';
 
 export 'shell_surface_placement.dart';
+export 'shell_surface_runtime.dart';
 
 /// Current highest supported `ShellManifest.schemaVersion`.
 const int kSupportedShellManifestSchemaVersion = 1;
@@ -174,6 +175,44 @@ class ShellSurfaceSpec {
       extensions: extensions,
     );
   }
+
+  ShellSurfaceSpec copyWith({
+    String? id,
+    String? slot,
+    ShellSurfaceRole? role,
+    ShellSurfaceLayerSpec? layer,
+    bool? enabled,
+    ShellOutputSelector? outputs,
+    ShellSurfacePlacementSpec? placement,
+    ShellSurfaceLifecycleSpec? lifecycle,
+    ShellSurfaceChromeSpec? chrome,
+    Map<String, Object?>? config,
+    Map<String, Object?>? initialState,
+    List<KitModDataSource>? dataSources,
+    KitModNode? root,
+    Map<String, ShellPanelSubpageSpec>? subpages,
+    Map<String, KitModNode>? states,
+    Map<String, Map<String, Object?>>? perOutputOverrides,
+    Map<String, Object?>? extensions,
+  }) => ShellSurfaceSpec(
+    id: id ?? this.id,
+    slot: slot ?? this.slot,
+    role: role ?? this.role,
+    layer: layer ?? _explicitLayer,
+    enabled: enabled ?? this.enabled,
+    outputs: outputs ?? this.outputs,
+    placement: placement ?? this.placement,
+    lifecycle: lifecycle ?? this.lifecycle,
+    chrome: chrome ?? this.chrome,
+    config: config ?? this.config,
+    initialState: initialState ?? this.initialState,
+    dataSources: dataSources ?? this.dataSources,
+    root: root ?? this.root,
+    subpages: subpages ?? this.subpages,
+    states: states ?? this.states,
+    perOutputOverrides: perOutputOverrides ?? this.perOutputOverrides,
+    extensions: extensions ?? this.extensions,
+  );
 
   /// Builds a [KitModSpec] wrapper referencing this surface's root, active
   /// subpage, or named state subtree so [KitModRenderer] renders it directly.
@@ -391,6 +430,9 @@ class ShellManifest {
     return null;
   }
 
+  /// Alias of [surfaceForSlot] matching [surfaceById].
+  ShellSurfaceSpec? surfaceBySlot(String slot) => surfaceForSlot(slot);
+
   Map<String, Object?> toJson() => <String, Object?>{
     'schemaVersion': schemaVersion,
     if (minEngineVersion != null && minEngineVersion!.isNotEmpty)
@@ -451,231 +493,3 @@ class ShellManifest {
     );
   }
 }
-
-/// External pure-Dart runtime state store keyed by `(outputName, surfaceId)`,
-/// keeping subpage stacks, visibility/hide state, and instance-scoped state
-/// strictly outside Flutter widget trees.
-class ShellSurfaceRuntimeStore {
-  final Map<String, List<String>> _subpageStacks = <String, List<String>>{};
-  final Map<String, Map<String, Object?>> _localState =
-      <String, Map<String, Object?>>{};
-  final Set<String> _hiddenSurfaces = <String>{};
-  final Set<String> _editingSurfaces = <String>{};
-  final Map<String, ({double value, double velocity})> _edgeSlideMotion =
-      <String, ({double value, double velocity})>{};
-  final List<void Function()> _listeners = <void Function()>[];
-
-  static String _bucketKey(String outputName, String surfaceId) =>
-      '$outputName::$surfaceId';
-
-  List<String> subpageStack(String surfaceId, {String outputName = ''}) =>
-      List<String>.unmodifiable(
-        _subpageStacks[_bucketKey(outputName, surfaceId)] ?? const <String>[],
-      );
-
-  String? activeSubpage(String surfaceId, {String outputName = ''}) {
-    final stack = _subpageStacks[_bucketKey(outputName, surfaceId)];
-    if (stack == null || stack.isEmpty) return null;
-    return stack.last;
-  }
-
-  void pushSubpage(
-    String surfaceId,
-    String subpageId, {
-    String outputName = '',
-  }) {
-    final key = _bucketKey(outputName, surfaceId);
-    final stack = _subpageStacks.putIfAbsent(key, () => <String>[]);
-    if (stack.isNotEmpty && stack.last == subpageId) return;
-    stack.add(subpageId);
-    _notify();
-  }
-
-  bool popSubpage(String surfaceId, {String outputName = ''}) {
-    final key = _bucketKey(outputName, surfaceId);
-    final stack = _subpageStacks[key];
-    if (stack == null || stack.isEmpty) return false;
-    stack.removeLast();
-    if (stack.isEmpty) _subpageStacks.remove(key);
-    _notify();
-    return true;
-  }
-
-  void clearSubpages(String surfaceId, {String outputName = ''}) {
-    if (_subpageStacks.remove(_bucketKey(outputName, surfaceId)) != null) {
-      _notify();
-    }
-  }
-
-  bool isHidden(String outputName, String surfaceId) =>
-      _hiddenSurfaces.contains(_bucketKey(outputName, surfaceId));
-
-  void setHidden(String outputName, String surfaceId, bool hidden) {
-    final key = _bucketKey(outputName, surfaceId);
-    final changed = hidden
-        ? _hiddenSurfaces.add(key)
-        : _hiddenSurfaces.remove(key);
-    if (changed) _notify();
-  }
-
-  Map<String, Object?> localState(String outputName, String surfaceId) =>
-      Map<String, Object?>.unmodifiable(
-        _localState[_bucketKey(outputName, surfaceId)] ??
-            const <String, Object?>{},
-      );
-
-  void setLocalState(
-    String outputName,
-    String surfaceId,
-    String key,
-    Object? value,
-  ) {
-    final bucket = _localState.putIfAbsent(
-      _bucketKey(outputName, surfaceId),
-      () => <String, Object?>{},
-    );
-    if (bucket[key] == value) return;
-    bucket[key] = value;
-    _notify();
-  }
-
-  bool isEditing(String outputName, String surfaceId) =>
-      _editingSurfaces.contains(_bucketKey(outputName, surfaceId));
-
-  void setEditing(String outputName, String surfaceId, bool editing) {
-    final key = _bucketKey(outputName, surfaceId);
-    final changed = editing
-        ? _editingSurfaces.add(key)
-        : _editingSurfaces.remove(key);
-    if (changed) _notify();
-  }
-
-  /// Reads live spring continuity `(value, velocity)` for an `edgeSlide`
-  /// surface instance (replacing legacy static `_liveValue`/`_liveVelocity`).
-  ({double value, double velocity})? edgeSlideMotion(
-    String outputName,
-    String surfaceId,
-  ) => _edgeSlideMotion[_bucketKey(outputName, surfaceId)];
-
-  void setEdgeSlideMotion(
-    String outputName,
-    String surfaceId, {
-    required double value,
-    required double velocity,
-  }) {
-    _edgeSlideMotion[_bucketKey(outputName, surfaceId)] = (
-      value: value,
-      velocity: velocity,
-    );
-  }
-
-  void clearEdgeSlideMotion(String outputName, String surfaceId) {
-    _edgeSlideMotion.remove(_bucketKey(outputName, surfaceId));
-  }
-
-  void clearOutput(String outputName) {
-    final prefix = '$outputName::';
-    var changed = false;
-    final subKeys = _subpageStacks.keys
-        .where((k) => k.startsWith(prefix))
-        .toList();
-    for (final k in subKeys) {
-      _subpageStacks.remove(k);
-      changed = true;
-    }
-    final stateKeys = _localState.keys
-        .where((k) => k.startsWith(prefix))
-        .toList();
-    for (final k in stateKeys) {
-      _localState.remove(k);
-      changed = true;
-    }
-    final hiddenKeys = _hiddenSurfaces
-        .where((k) => k.startsWith(prefix))
-        .toList();
-    for (final k in hiddenKeys) {
-      _hiddenSurfaces.remove(k);
-      changed = true;
-    }
-    final editKeys = _editingSurfaces
-        .where((k) => k.startsWith(prefix))
-        .toList();
-    for (final k in editKeys) {
-      _editingSurfaces.remove(k);
-      changed = true;
-    }
-    final slideKeys = _edgeSlideMotion.keys
-        .where((k) => k.startsWith(prefix))
-        .toList();
-    for (final k in slideKeys) {
-      _edgeSlideMotion.remove(k);
-    }
-    if (changed) _notify();
-  }
-
-  void addListener(void Function() listener) {
-    if (!_listeners.contains(listener)) _listeners.add(listener);
-  }
-
-  void removeListener(void Function() listener) {
-    _listeners.remove(listener);
-  }
-
-  void _notify() {
-    for (final listener in List<void Function()>.of(_listeners)) {
-      listener();
-    }
-  }
-}
-
-/// Registry holding pure-data [ShellManifest] records (built-ins + overrides)
-/// queried generically by manifest ID with zero preset hardcoding in hosts.
-class ShellManifestRegistry {
-  final Map<String, ShellManifest> _builtins = <String, ShellManifest>{};
-  final Map<String, ShellManifest> _overrides = <String, ShellManifest>{};
-  final List<void Function()> _listeners = <void Function()>[];
-
-  void registerBuiltin(ShellManifest manifest) {
-    _builtins[manifest.id] = manifest;
-    _notify();
-  }
-
-  void setOverride(ShellManifest manifest) {
-    _overrides[manifest.id] = manifest;
-    _notify();
-  }
-
-  void clearOverride(String id) {
-    if (_overrides.remove(id) != null) _notify();
-  }
-
-  ShellManifest? resolve(String id) => _overrides[id] ?? _builtins[id];
-
-  ShellSurfaceSpec? resolveSurfaceForSlot(String manifestId, String slot) =>
-      resolve(manifestId)?.surfaceForSlot(slot);
-
-  List<String> get registeredIds => <String>{
-    ..._builtins.keys,
-    ..._overrides.keys,
-  }.toList(growable: false);
-
-  void addListener(void Function() listener) {
-    if (!_listeners.contains(listener)) _listeners.add(listener);
-  }
-
-  void removeListener(void Function() listener) {
-    _listeners.remove(listener);
-  }
-
-  void _notify() {
-    for (final listener in List<void Function()>.of(_listeners)) {
-      listener();
-    }
-  }
-}
-
-/// Shared pure-Dart runtime surface store.
-final ShellSurfaceRuntimeStore shellSurfaceRuntime = ShellSurfaceRuntimeStore();
-
-/// Shared pure-Dart declarative manifest registry.
-final ShellManifestRegistry shellManifestRegistry = ShellManifestRegistry();

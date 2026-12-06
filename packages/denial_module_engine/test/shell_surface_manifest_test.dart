@@ -89,10 +89,19 @@ void main() {
     _collectUniqueIds(orig.root, <String>{}, manifest.id);
   }
 
-  // 2. Stage 2 baseline check: mac stays unregistered in Stage 3A-1.
+  // 2. Stage 3B single-core cutover check: mac primary & notification panels
+  //    are registered directly in shellManifestRegistry.
   _expect(
-    shellManifestRegistry.resolveSurfaceForSlot('mac', 'primaryPanel') == null,
-    'mac stays unregistered until Stage 3B',
+    shellManifestRegistry.resolveSurfaceForSlot('mac', 'primaryPanel')?.id ==
+        'mac.control_center',
+    'mac primaryPanel must resolve to mac.control_center in Stage 3B',
+  );
+  _expect(
+    shellManifestRegistry
+            .resolveSurfaceForSlot('mac', 'notificationPanel')
+            ?.id ==
+        'mac.notification_center',
+    'mac notificationPanel must resolve to mac.notification_center in Stage 3B',
   );
 
   // 3. Anti-brick guardrails: broken JSON, future schemaVersion, duplicate
