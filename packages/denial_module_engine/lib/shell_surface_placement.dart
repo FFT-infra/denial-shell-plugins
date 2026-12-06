@@ -9,6 +9,8 @@ library;
 
 import 'dart:math' as math;
 
+export 'shell_screen_frame.dart';
+
 
 
 /// Semantic role of a declarative surface instance inside a [ShellManifest].
@@ -677,6 +679,7 @@ class ShellSurfaceChromeSpec {
   const ShellSurfaceChromeSpec({
     this.material = ShellSurfaceMaterial.inherit,
     this.cornerRadius = 18,
+    this.concaveRadius = 0,
     this.padding = 14,
     this.edgeAttachment = ShellEdgeAttachment.none,
     this.scrimOpacity = 0.0,
@@ -685,6 +688,10 @@ class ShellSurfaceChromeSpec {
 
   final ShellSurfaceMaterial material;
   final double cornerRadius;
+
+  /// Optional inward concave fillet radius (`0..48` px) connecting an
+  /// edge-attached surface seamlessly into the screen border or parent bar.
+  final double concaveRadius;
   final double padding;
   final ShellEdgeAttachment edgeAttachment;
   final double scrimOpacity;
@@ -693,6 +700,7 @@ class ShellSurfaceChromeSpec {
   Map<String, Object?> toJson() => <String, Object?>{
     'material': material.name,
     'cornerRadius': cornerRadius,
+    if (concaveRadius > 0) 'concaveRadius': concaveRadius,
     'padding': padding,
     'edgeAttachment': edgeAttachment.name,
     'scrimOpacity': scrimOpacity,
@@ -706,6 +714,10 @@ class ShellSurfaceChromeSpec {
       cornerRadius: ((raw['cornerRadius'] as num?)?.toDouble() ?? 18).clamp(
         0,
         128,
+      ),
+      concaveRadius: ((raw['concaveRadius'] as num?)?.toDouble() ?? 0).clamp(
+        0,
+        48,
       ),
       padding: ((raw['padding'] as num?)?.toDouble() ?? 14).clamp(0, 128),
       edgeAttachment: ShellEdgeAttachment.parse(raw['edgeAttachment']),

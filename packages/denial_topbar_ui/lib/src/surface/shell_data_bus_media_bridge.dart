@@ -1,0 +1,483 @@
+import 'dart:async';
+
+import 'package:denial_flutter_sdk/models.dart';
+import 'package:denial_flutter_sdk/services.dart';
+import 'package:denial_flutter_sdk/state.dart';
+import 'package:denial_flutter_sdk/wallpaper.dart';
+import 'package:denial_services/audio_spectrum_feed.dart';
+import 'package:denial_services/kit_device_usage.dart';
+import 'package:denial_services/lyric_service.dart';
+import 'package:denial_services/shell_data_bus.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// Domain publisher handling `media`, `lyrics`, `media.spectrum`, `audio`,
+/// `privacy`, `clipboard`, and `wallpaper` topics on [ShellDataBus].
+class ShellDataBusMediaPublisher {
+  ShellDataBusMediaPublisher({
+    required this.ref,
+    required this.services,
+    required this.outputName,
+    required this.isMounted,
+    required this.bus,
+    required this.setTopicSubs,
+  });
+
+  final WidgetRef ref;
+  final ShellServices services;
+  final String outputName;
+  final bool Function() isMounted;
+  final ShellDataBus bus;
+  final void Function(
+    String topic,
+    bool active,
+    List<ProviderSubscription<Object?>> Function() attach,
+    void Function() publishNow,
+  ) setTopicSubs;
+
+  final Object _spectrumToken = Object();
+  bool _disposed = false;
+  bool _spectrumListening = false;
+  Timer? _privacyTimer;
+
+  bool _demands(String topic) =>
+      bus.hasSubscribers(topic) || bus.hasSubscribers('*');
+
+  void reconcileAll() {
+    reconcileMedia();
+    reconcileSpectrum();
+    reconcileAudio();
+    reconcilePrivacy();
+    reconcileClipboard();
+    reconcileWallpaper();
+  }
+
+  void dispose() {
+    _disposed = true;
+    if (_spectrumListening) {
+      AudioSpectrumFeed.instance.removeListener(_onSpectrumChanged);
+      AudioSpectrumFeed.instance.release(_spectrumToken);
+      _spectrumListening = false;
+    }
+    _privacyTimer?.cancel();
+    _privacyTimer = null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Media, Lyrics & PipeWire Spectrum
+  // ---------------------------------------------------------------------------
+  void reconcileMedia() {
+    final active = _demands('media') || _demands('lyrics');
+    setTopicSubs(
+      'media',
+      active,
+      () => <ProviderSubscription<Object?>>[
+        ref.listenManual(services.media, (_, _) => publishMedia()),
+        ref.listenManual(services.mediaPlayers, (_, _) => publishMedia()),
+      ],
+      publishMedia,
+    );
+    if (!active) {
+      shellLyricService.follow(null);
+      reconcileSpectrum();
+    }
+  }
+
+  void syncLyricsFromMedia() {
+    if (_disposed || !isMounted()) return;
+    final media = ref.read(services.media).value;
+    if (media == null || !media.available) {
+      shellLyricService.follow(null);
+      return;
+    }
+    shellLyricService.follow(
+      LyricTrackDescriptor(
+        serviceName: media.serviceName,
+        title: media.title,
+        artist: media.artistLabel,
+        album: media.album,
+        length: media.length,
+        playing: media.playing,
+        positionAt: media.positionAt,
+      ),
+    );
+  }
+
+  void publishMedia() {
+    if (_disposed || !isMounted()) return;
+    final media = ref.read(services.media).value;
+    final players =
+        ref.read(services.mediaPlayers).value ?? const <MprisPlaybackState>[];
+
+    if (_demands('lyrics')) syncLyricsFromMedia();
+    reconcileSpectrum();
+
+    final now = DateTime.now();
+    final lenMs = media?.length.inMilliseconds ?? 0;
+    final posMs = media != null ? media.positionAt(now).inMilliseconds : 0;
+    final progress = lenMs > 0
+        ? ((posMs / lenMs) * 100).round().clamp(0, 100)
+        : 0;
+    final remMs = lenMs > posMs ? lenMs - posMs : 0;
+
+    Map<String, Object?> encodePlayer(MprisPlaybackState p) {
+      final pLen = p.length.inMilliseconds;
+      final pPos = p.positionAt(now).inMilliseconds;
+      return <String, Object?>{
+        'available': p.available,
+        'playing': p.playing,
+        'status': p.status.name,
+        'serviceName': p.serviceName,
+        'identity': p.identity,
+        'desktopEntry': p.desktopEntry,
+        'title': p.title,
+        'artist': p.artistLabel,
+        'album': p.album,
+        'artUrl': p.artUrl,
+        'positionMs': pPos,
+        'lengthMs': pLen,
+        'progress': pLen > 0 ? ((pPos / pLen) * 100).round().clamp(0, 100) : 0,
+        'canNext': p.canGoNext,
+        'canPrev': p.canGoPrevious,
+        'canSeek': p.seekable,
+        'canRaise': p.canRaise,
+      };
+    }
+
+    bus.publish('media', <String, Object?>{
+      'available': media?.available ?? false,
+      'playing': media?.playing ?? false,
+      'status': media?.status.name ?? 'stopped',
+      'serviceName': media?.serviceName ?? '',
+      'identity': media?.identity ?? '',
+      'desktopEntry': media?.desktopEntry ?? '',
+      'title': media?.title ?? '',
+      'artist': media?.artistLabel ?? '',
+      'album': media?.album ?? '',
+      'artUrl': media?.artUrl ?? '',
+      'positionMs': posMs,
+      'lengthMs': lenMs,
+      'progress': progress,
+      'elapsedLabel': _formatMmSs(posMs),
+      'remainingLabel': lenMs > 0 ? '-${_formatMmSs(remMs)}' : '-0:00',
+      'canNext': media?.canGoNext ?? false,
+      'canPrev': media?.canGoPrevious ?? false,
+      'canSeek': media?.seekable ?? false,
+      'canRaise': media?.canRaise ?? false,
+      'players': <Map<String, Object?>>[for (final p in players) encodePlayer(p)],
+      if (_spectrumListening) 'spectrum': AudioSpectrumFeed.instance.bands,
+    });
+  }
+
+  void reconcileSpectrum() {
+    final wants = bus.hasSubscribers('media.spectrum');
+    final playing =
+        wants &&
+        isMounted() &&
+        (ref.read(services.media).value?.playing ?? false);
+    if (wants && !_spectrumListening) {
+      _spectrumListening = true;
+      AudioSpectrumFeed.instance.addListener(_onSpectrumChanged);
+    } else if (!wants && _spectrumListening) {
+      _spectrumListening = false;
+      AudioSpectrumFeed.instance.removeListener(_onSpectrumChanged);
+      AudioSpectrumFeed.instance.release(_spectrumToken);
+      return;
+    }
+    if (_spectrumListening) {
+      AudioSpectrumFeed.instance.setDemand(_spectrumToken, active: playing);
+    }
+  }
+
+  void _onSpectrumChanged() {
+    if (_disposed || !_spectrumListening) return;
+    bus.publishPath('media.spectrum', AudioSpectrumFeed.instance.bands);
+  }
+
+  static String _formatMmSs(int ms) {
+    final sec = (ms < 0 ? 0 : ms) ~/ 1000;
+    final m = sec ~/ 60;
+    final s = (sec % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  // ---------------------------------------------------------------------------
+  // Audio & Privacy
+  // ---------------------------------------------------------------------------
+  void reconcileAudio() {
+    setTopicSubs(
+      'audio',
+      _demands('audio'),
+      () => <ProviderSubscription<Object?>>[
+        ref.listenManual(services.volumeAvailable, (_, _) => publishAudio()),
+        ref.listenManual(services.volume, (_, _) => publishAudio()),
+        ref.listenManual(services.muted, (_, _) => publishAudio()),
+        ref.listenManual(audioDevicesProvider, (_, _) => publishAudio()),
+        ref.listenManual(appAudioProvider, (_, _) => publishAudio()),
+        ref.listenManual(microphonesProvider, (_, _) => publishAudio()),
+      ],
+      publishAudio,
+    );
+  }
+
+  static String _audioIconKind(AudioOutputDevice d) {
+    final lower = '${d.name} ${d.description}'.toLowerCase();
+    if (lower.contains('bluez') || lower.contains('bluetooth')) {
+      return 'bluetooth';
+    }
+    if (lower.contains('headphone') ||
+        lower.contains('headset') ||
+        lower.contains('ear')) {
+      return 'headphones';
+    }
+    if (lower.contains('hdmi') || lower.contains('displayport')) return 'hdmi';
+    return 'speaker';
+  }
+
+  void publishAudio() {
+    if (_disposed || !isMounted()) return;
+    final avail = ref.read(services.volumeAvailable);
+    final vol = (ref.read(services.volume) * 100).round().clamp(0, 100);
+    final muted = ref.read(services.muted);
+    final devState = ref.read(audioDevicesProvider);
+    final appState = ref.read(appAudioProvider);
+    final mic = ref.read(microphonesProvider);
+
+    final byId = <int, String>{
+      for (final d in devState.devices) d.id: d.name,
+    };
+    final activeOut = devState.activeDevice;
+    AudioDevice? activeIn;
+    if (mic != null) {
+      for (final d in mic.devices) {
+        if (d.active) {
+          activeIn = d;
+          break;
+        }
+      }
+    }
+
+    bus.publish('audio', <String, Object?>{
+      'available': avail,
+      'volume': vol,
+      'muted': muted,
+      'activeOutput': activeOut == null
+          ? null
+          : <String, Object?>{
+              'id': activeOut.id,
+              'name': activeOut.name,
+              'description': activeOut.description,
+              'iconKind': _audioIconKind(activeOut),
+            },
+      'outputs': <Map<String, Object?>>[
+        for (final d in devState.devices)
+          <String, Object?>{
+            'id': d.id,
+            'name': d.name,
+            'description': d.description,
+            'active': d.active,
+            'available': d.available,
+            'iconKind': _audioIconKind(d),
+          },
+      ],
+      'apps': <Map<String, Object?>>[
+        for (final s in appState.streams)
+          <String, Object?>{
+            'id': s.id,
+            'name': s.name,
+            'appId': s.appId,
+            'volume': (s.level * 100).round().clamp(0, 100),
+            'muted': s.muted,
+            'outputName': byId[s.deviceId] ?? '',
+          },
+      ],
+      'mic': <String, Object?>{
+        'available': mic != null && mic.devices.isNotEmpty,
+        'volume': mic == null ? 0 : (mic.level * 100).round().clamp(0, 100),
+        'muted': mic?.muted ?? false,
+        'activeInput': activeIn == null
+            ? null
+            : <String, Object?>{
+                'id': activeIn.id,
+                'name': activeIn.name,
+                'description': activeIn.description,
+              },
+        'inputs': <Map<String, Object?>>[
+          if (mic != null)
+            for (final d in mic.devices)
+              <String, Object?>{
+                'id': d.id,
+                'name': d.name,
+                'description': d.description,
+                'active': d.active,
+                'available': d.available,
+              },
+        ],
+      },
+    });
+  }
+
+  void reconcilePrivacy() {
+    final active = _demands('privacy');
+    setTopicSubs(
+      'privacy',
+      active,
+      () => <ProviderSubscription<Object?>>[
+        ref.listenManual(microphonesProvider, (_, _) => unawaited(probePrivacy())),
+        ref.listenManual(screenRecordingProvider, (_, _) => unawaited(probePrivacy())),
+      ],
+      () => unawaited(probePrivacy()),
+    );
+    if (active && _privacyTimer == null) {
+      _privacyTimer = Timer.periodic(
+        const Duration(seconds: 4),
+        (_) => unawaited(probePrivacy()),
+      );
+    } else if (!active && _privacyTimer != null) {
+      _privacyTimer?.cancel();
+      _privacyTimer = null;
+    }
+  }
+
+  Future<void> probePrivacy() async {
+    if (_disposed || !isMounted()) return;
+    final uses = await KitDeviceUsage.probe();
+    if (_disposed || !isMounted()) return;
+    final mic = ref.read(microphonesProvider);
+    final rec = ref.read(screenRecordingProvider);
+
+    final micUsers = <Map<String, Object?>>[
+      for (final u in uses)
+        if (u.kind == KitDeviceUseKind.microphone)
+          <String, Object?>{'pid': u.pid, 'appId': u.appId, 'name': u.name},
+      if (mic != null)
+        for (final r in mic.recordings)
+          if (!uses.any((u) => u.kind == KitDeviceUseKind.microphone && u.name == r.name))
+            <String, Object?>{'pid': 0, 'appId': r.appId, 'name': r.name},
+    ];
+    final camUsers = <Map<String, Object?>>[
+      for (final u in uses)
+        if (u.kind == KitDeviceUseKind.camera)
+          <String, Object?>{'pid': u.pid, 'appId': u.appId, 'name': u.name},
+    ];
+    final screenUsers = <Map<String, Object?>>[
+      for (final u in uses)
+        if (u.kind == KitDeviceUseKind.systemAudio)
+          <String, Object?>{'pid': u.pid, 'appId': u.appId, 'name': u.name},
+      if (rec.recording)
+        const <String, Object?>{
+          'pid': 0,
+          'appId': 'org.denial.ScreenRecorder',
+          'name': 'Screen Recording',
+        },
+    ];
+
+    bus.publish('privacy', <String, Object?>{
+      'micActive': micUsers.isNotEmpty,
+      'cameraActive': camUsers.isNotEmpty,
+      'screenCaptureActive': screenUsers.isNotEmpty || rec.recording,
+      'micUsers': micUsers,
+      'cameraUsers': camUsers,
+      'screenCaptureUsers': screenUsers,
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Clipboard History (`clipboard.*`) — Denial 0.6.14 ClipboardHistoryService
+  // ---------------------------------------------------------------------------
+  void reconcileClipboard() {
+    setTopicSubs(
+      'clipboard',
+      _demands('clipboard'),
+      () => <ProviderSubscription<Object?>>[
+        ref.listenManual(clipboardHistoryProvider, (_, _) => publishClipboard()),
+      ],
+      publishClipboard,
+    );
+  }
+
+  void publishClipboard() {
+    if (_disposed || !isMounted()) return;
+    final state = ref.read(clipboardHistoryProvider);
+    final snap = state.snapshot;
+    final entries = state.entries;
+    bus.publish('clipboard', <String, Object?>{
+      'available': snap != null,
+      'loading': state.loading,
+      'paused': snap?.paused ?? false,
+      'locked': snap?.locked ?? false,
+      'revision': snap?.revision ?? 0,
+      'activeId': snap?.activeId,
+      'count': entries.length,
+      'items': <Map<String, Object?>>[
+        for (final entry in entries.take(40))
+          <String, Object?>{
+            'id': entry.id,
+            'preview': entry.preview,
+            'mimeType': entry.mimeTypes.isNotEmpty ? entry.primaryMimeType : '',
+            'kind': entry.kind.name,
+            'isImage': entry.isImage,
+            'width': entry.width,
+            'height': entry.height,
+            'byteLength': entry.byteLength,
+            'pinned': entry.pinned,
+            'active': entry.active,
+            'sourceAppId': entry.sourceAppId,
+            'sourceTitle': entry.sourceTitle,
+            'capturedAtMs': entry.capturedAt.millisecondsSinceEpoch,
+          },
+      ],
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Wallpaper (`wallpaper.*`) — Denial 0.6.14 WallpaperController
+  // ---------------------------------------------------------------------------
+  void reconcileWallpaper() {
+    setTopicSubs(
+      'wallpaper',
+      _demands('wallpaper'),
+      () => <ProviderSubscription<Object?>>[
+        ref.listenManual(wallpaperControllerProvider, (_, _) => publishWallpaper()),
+      ],
+      publishWallpaper,
+    );
+  }
+
+  void publishWallpaper() {
+    if (_disposed || !isMounted()) return;
+    final wp = ref.read(wallpaperControllerProvider);
+    final assignment = wp.assignment;
+    final activeRes = assignment.forOutput(outputName);
+    final align = assignment.alignmentForOutput(outputName);
+    final darkness =
+        assignment.outputDarknessOverrides[outputName] ??
+        assignment.allDarkness;
+    final zoom = assignment.zoomForOutput(outputName);
+
+    bus.publish('wallpaper', <String, Object?>{
+      'currentPath': activeRes.path,
+      'kind': activeRes.kind.name,
+      'persistenceValue': activeRes.persistenceValue,
+      'darkness': darkness,
+      'zoom': zoom,
+      'alignmentX': align.x,
+      'alignmentY': align.y,
+      'selectorVisible': wp.selectorVisible,
+      'loading': wp.loading,
+      'candidateCount': wp.candidates.length,
+      'candidates': <Map<String, Object?>>[
+        for (final c in wp.candidates.take(24))
+          <String, Object?>{
+            'key': c.key,
+            'id': c.id,
+            'providerId': c.providerId,
+            'label': c.label,
+            'previewUri': c.previewUri.toString(),
+            'width': c.width,
+            'height': c.height,
+            'persistenceValue': c.resource?.persistenceValue ?? '',
+          },
+      ],
+    });
+  }
+}

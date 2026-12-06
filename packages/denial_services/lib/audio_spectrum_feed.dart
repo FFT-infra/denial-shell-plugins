@@ -7,15 +7,24 @@ import 'detached_run.dart';
 import 'kit_audio_spectrum.dart';
 
 /// Shared zero-idle PipeWire / PulseAudio monitor PCM capture feeding real-time
-/// FFT bars.
+/// FFT bars, with an anti-pop linger buffer so rapid pause/resume or track
+/// transitions do not repeatedly tear down and recreate the PipeWire monitor
+/// stream.
 ///
-/// Strictly zero-idle: no subprocess and no timer exist unless at least one
-/// visible widget requests capture AND audio playback is active (or
-/// `captureAllAudio` is explicitly enabled).
+/// Strictly zero-idle at rest: once all subscribers drop to inactive, bands
+/// smoothly decay to zero immediately and the capture subprocess terminates
+/// after [lingerDuration] if no new demand arrives.
 class AudioSpectrumFeed extends ChangeNotifier {
   AudioSpectrumFeed._();
 
   static final AudioSpectrumFeed instance = AudioSpectrumFeed._();
+
+  /// Duration the PipeWire monitor capture stream stays warm after demand
+  /// drops to zero to prevent audible PipeWire stream teardown pops during
+  /// quick track skips or brief pauses.
+  static const Duration defaultLingerDuration = Duration(milliseconds: 2500);
+
+  Duration lingerDuration = defaultLingerDuration;
 
   final Map<Object, bool> _subscribers = <Object, bool>{};
   final KitAudioSpectrumProcessor _processor = KitAudioSpectrumProcessor(
@@ -28,13 +37,17 @@ class AudioSpectrumFeed extends ChangeNotifier {
   StreamSubscription<List<int>>? _stdoutSub;
   Timer? _notifyThrottle;
   Timer? _decayTimer;
+  Timer? _lingerTimer;
   bool _dirty = false;
   bool _starting = false;
+  bool _activelyConsuming = false;
   List<double> _snapshot = List<double>.filled(16, 0.0, growable: false);
 
   List<double> get bands => _snapshot;
 
   bool get isCapturing => _process != null;
+
+  bool get isLingering => _lingerTimer != null;
 
   /// Registers or updates whether [token] currently needs live capture.
   void setDemand(Object token, {required bool active}) {
@@ -50,17 +63,41 @@ class AudioSpectrumFeed extends ChangeNotifier {
     }
   }
 
+  /// Immediately tears down capture without waiting for [lingerDuration].
+  void stopImmediately() {
+    _subscribers.clear();
+    _activelyConsuming = false;
+    _lingerTimer?.cancel();
+    _lingerTimer = null;
+    _stopCapture();
+    _startDecayIfNeeded();
+  }
+
   void _reconcile() {
     final shouldRun = _subscribers.values.any((active) => active);
+    _activelyConsuming = shouldRun;
     if (shouldRun) {
+      _lingerTimer?.cancel();
+      _lingerTimer = null;
       _decayTimer?.cancel();
       _decayTimer = null;
       if (_process == null && !_starting) {
         unawaited(_startCapture());
       }
     } else {
-      _stopCapture();
       _startDecayIfNeeded();
+      if (_process != null && _lingerTimer == null) {
+        if (lingerDuration <= Duration.zero) {
+          _stopCapture();
+        } else {
+          _lingerTimer = Timer(lingerDuration, () {
+            _lingerTimer = null;
+            if (!_subscribers.values.any((a) => a)) {
+              _stopCapture();
+            }
+          });
+        }
+      }
     }
   }
 
@@ -99,13 +136,11 @@ class AudioSpectrumFeed extends ChangeNotifier {
         }
       }
       if (proc == null) return;
-      // Check if demand disappeared while spawning.
       if (!_subscribers.values.any((a) => a)) {
         stopTethered(proc);
         return;
       }
       _process = proc;
-      // Drain stderr silently so the child process never blocks on a full pipe.
       proc.stderr.drain<void>().catchError((Object _) {});
       _stdoutSub = proc.stdout.listen(
         _onPcmChunk,
@@ -114,6 +149,8 @@ class AudioSpectrumFeed extends ChangeNotifier {
           if (identical(_process, proc)) {
             _process = null;
             _stdoutSub = null;
+            _lingerTimer?.cancel();
+            _lingerTimer = null;
           }
         },
         cancelOnError: true,
@@ -124,13 +161,15 @@ class AudioSpectrumFeed extends ChangeNotifier {
   }
 
   void _onPcmChunk(List<int> chunk) {
-    if (chunk.isEmpty) return;
+    // Keep draining stdout during linger so PipeWire never blocks, without
+    // pushing audio energy into the decaying UI bars.
+    if (!_activelyConsuming || chunk.isEmpty) return;
     final bytes = chunk is Uint8List ? chunk : Uint8List.fromList(chunk);
     _processor.pushFloat32Bytes(bytes);
     _dirty = true;
     _notifyThrottle ??= Timer(const Duration(milliseconds: 33), () {
       _notifyThrottle = null;
-      if (!_dirty) return;
+      if (!_dirty || !_activelyConsuming) return;
       _dirty = false;
       _snapshot = _processor.bands;
       notifyListeners();
@@ -138,6 +177,8 @@ class AudioSpectrumFeed extends ChangeNotifier {
   }
 
   void _stopCapture() {
+    _lingerTimer?.cancel();
+    _lingerTimer = null;
     _notifyThrottle?.cancel();
     _notifyThrottle = null;
     _dirty = false;

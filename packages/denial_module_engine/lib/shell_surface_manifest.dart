@@ -113,6 +113,7 @@ class ShellSurfaceSpec {
   double? get maxHeight => placement.maxHeight;
   ShellSurfaceInsets get insets => placement.insets;
   double get cornerRadius => chrome.cornerRadius;
+  double get concaveRadius => chrome.concaveRadius;
   double get padding => chrome.padding;
   bool get dismissOnOutsideTap => lifecycle.dismissOnOutsideTap;
   double get scrimOpacity => chrome.scrimOpacity;
@@ -354,6 +355,7 @@ class ShellManifest {
     this.look,
     this.fallbackManifestId = 'mac',
     this.screenCorners = const ShellScreenCornersSpec(),
+    this.screenFrame = const ShellScreenFrameSpec(),
     this.defaults = const <String, Object?>{},
     this.surfaces = const <ShellSurfaceSpec>[],
     this.extensions = const <String, Object?>{},
@@ -367,6 +369,7 @@ class ShellManifest {
   final String? look;
   final String fallbackManifestId;
   final ShellScreenCornersSpec screenCorners;
+  final ShellScreenFrameSpec screenFrame;
   final Map<String, Object?> defaults;
   final List<ShellSurfaceSpec> surfaces;
   final Map<String, Object?> extensions;
@@ -398,6 +401,7 @@ class ShellManifest {
     if (look != null && look!.isNotEmpty) 'look': look,
     'fallbackManifestId': fallbackManifestId,
     'screenCorners': screenCorners.toJson(),
+    if (screenFrame.enabled) 'screenFrame': screenFrame.toJson(),
     if (defaults.isNotEmpty) 'defaults': defaults,
     'surfaces': <Object?>[for (final s in surfaces) s.toJson()],
     if (extensions.isNotEmpty) 'extensions': extensions,
@@ -440,6 +444,7 @@ class ShellManifest {
           ? rawFallback
           : 'mac',
       screenCorners: ShellScreenCornersSpec.fromJson(raw['screenCorners']),
+      screenFrame: ShellScreenFrameSpec.fromJson(raw['screenFrame']),
       defaults: _shallowCopyMap(raw['defaults']),
       surfaces: List<ShellSurfaceSpec>.unmodifiable(list),
       extensions: _shallowCopyMap(raw['extensions']),
@@ -455,6 +460,9 @@ class ShellSurfaceRuntimeStore {
   final Map<String, Map<String, Object?>> _localState =
       <String, Map<String, Object?>>{};
   final Set<String> _hiddenSurfaces = <String>{};
+  final Set<String> _editingSurfaces = <String>{};
+  final Map<String, ({double value, double velocity})> _edgeSlideMotion =
+      <String, ({double value, double velocity})>{};
   final List<void Function()> _listeners = <void Function()>[];
 
   static String _bucketKey(String outputName, String surfaceId) =>
@@ -531,6 +539,40 @@ class ShellSurfaceRuntimeStore {
     _notify();
   }
 
+  bool isEditing(String outputName, String surfaceId) =>
+      _editingSurfaces.contains(_bucketKey(outputName, surfaceId));
+
+  void setEditing(String outputName, String surfaceId, bool editing) {
+    final key = _bucketKey(outputName, surfaceId);
+    final changed = editing
+        ? _editingSurfaces.add(key)
+        : _editingSurfaces.remove(key);
+    if (changed) _notify();
+  }
+
+  /// Reads live spring continuity `(value, velocity)` for an `edgeSlide`
+  /// surface instance (replacing legacy static `_liveValue`/`_liveVelocity`).
+  ({double value, double velocity})? edgeSlideMotion(
+    String outputName,
+    String surfaceId,
+  ) => _edgeSlideMotion[_bucketKey(outputName, surfaceId)];
+
+  void setEdgeSlideMotion(
+    String outputName,
+    String surfaceId, {
+    required double value,
+    required double velocity,
+  }) {
+    _edgeSlideMotion[_bucketKey(outputName, surfaceId)] = (
+      value: value,
+      velocity: velocity,
+    );
+  }
+
+  void clearEdgeSlideMotion(String outputName, String surfaceId) {
+    _edgeSlideMotion.remove(_bucketKey(outputName, surfaceId));
+  }
+
   void clearOutput(String outputName) {
     final prefix = '$outputName::';
     var changed = false;
@@ -554,6 +596,19 @@ class ShellSurfaceRuntimeStore {
     for (final k in hiddenKeys) {
       _hiddenSurfaces.remove(k);
       changed = true;
+    }
+    final editKeys = _editingSurfaces
+        .where((k) => k.startsWith(prefix))
+        .toList();
+    for (final k in editKeys) {
+      _editingSurfaces.remove(k);
+      changed = true;
+    }
+    final slideKeys = _edgeSlideMotion.keys
+        .where((k) => k.startsWith(prefix))
+        .toList();
+    for (final k in slideKeys) {
+      _edgeSlideMotion.remove(k);
     }
     if (changed) _notify();
   }

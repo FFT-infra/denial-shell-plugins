@@ -380,4 +380,64 @@ void main() {
         !evalKitModBool('audio.muted && audio.volume != 100', fallbackCtx),
     'evalKitModBool supports || and && operators',
   );
+
+  // 10. Stage 3A-3 cross-preset & mac single-core node primitives:
+  //     tileGrid, quarterTurns, orientation, borderWidth/borderColorRole,
+  //     wavy barStyle (and style alias), multi-series chart + topic extraction.
+  final s3a3Node = KitModNode.fromJson(<String, Object?>{
+    'id': 'cc_tile_grid',
+    'kind': 'tileGrid',
+    'columns': 4,
+    'gap': 10,
+    'borderWidth': 1.5,
+    'borderColorRole': 'outlineVariant',
+    'children': <Object?>[
+      <String, Object?>{
+        'id': 'wavy_media',
+        'kind': 'bar',
+        'style': 'wavy',
+        'orientation': 'vertical',
+        'quarterTurns': 1,
+        'valueExpr': 'media.progress',
+      },
+      <String, Object?>{
+        'id': 'multi_net_chart',
+        'kind': 'chart',
+        'seriesExprs': <String>[
+          'telemetry.network.rxHistory',
+          'telemetry.network.txHistory',
+        ],
+        'seriesColors': <String>['primary', 'tertiaryContainer'],
+      },
+      <String, Object?>{
+        'id': 'convex_tile',
+        'kind': 'card',
+        'glassProfile': 'convexInteractive',
+        'atomOptions': <String, Object?>{
+          'w': 2,
+          'h': 1,
+          'supportedSizes': <String>['1x1', '2x1'],
+        },
+      },
+    ],
+  });
+  final s3a3Roundtrip = KitModNode.fromJson(s3a3Node.toJson());
+  _expect(
+    s3a3Roundtrip.kind == KitModNodeKind.tileGrid &&
+        s3a3Roundtrip.kind.isContainer &&
+        s3a3Roundtrip.borderWidth == 1.5 &&
+        s3a3Roundtrip.borderColorRole == 'outlineVariant' &&
+        s3a3Roundtrip.children[0].barStyle == 'wavy' &&
+        s3a3Roundtrip.children[0].orientation == 'vertical' &&
+        s3a3Roundtrip.children[0].quarterTurns == 1 &&
+        s3a3Roundtrip.children[1].seriesExprs.length == 2 &&
+        s3a3Roundtrip.children[1].seriesColors.length == 2 &&
+        s3a3Roundtrip.children[2].glassProfile == 'convexInteractive',
+    'Stage 3A-3 tileGrid, wavy bar, vertical orientation, quarterTurns, multi-series chart & convexInteractive round-trip',
+  );
+  final s3a3Demand = extractKitModTopics(s3a3Roundtrip);
+  _expect(
+    s3a3Demand.topics.containsAll(<String>{'media', 'telemetry', 'palette'}),
+    'extractKitModTopics discovers seriesExprs, HCT borderColorRole & seriesColors: ${s3a3Demand.topics}',
+  );
 }

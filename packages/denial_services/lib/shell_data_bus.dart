@@ -66,6 +66,8 @@ class ShellDataBus {
     'telemetry',
     'weather',
     'palette',
+    'clipboard',
+    'wallpaper',
     'time',
     'shell',
     'script',

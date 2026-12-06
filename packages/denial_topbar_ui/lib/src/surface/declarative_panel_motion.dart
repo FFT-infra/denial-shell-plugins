@@ -1,0 +1,372 @@
+import 'dart:math' as math;
+
+import 'package:denial_design/kit_layer.dart';
+import 'package:denial_design/kit_morph.dart';
+import 'package:denial_design/kit_motion.dart';
+import 'package:denial_design/kit_style.dart';
+import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_module_engine/kit_module_schema.dart';
+import 'package:flutter/physics.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
+
+import '../panels/nc_motion.dart';
+
+/// Velocity-continuing single-spring edge-slide container (D1 primitive).
+///
+/// Tracks `(value, velocity)` per `(outputName, surfaceId)` in
+/// [shellSurfaceRuntime] (zero static fields, multi-output safe) so rapid
+/// close-during-open or reopen-during-close reversals turn smoothly from their
+/// instantaneous position and velocity on a single critically damped spring
+/// (`NcMotion.slide`).
+///
+/// Optional [deferHeavyChildren] mounts a lightweight placeholder on frame 0
+/// and promotes [child] after the first frame so the opening slide starts
+/// without first-frame layout jank.
+class DeclarativeEdgeSlideShell extends StatefulWidget {
+  const DeclarativeEdgeSlideShell({
+    required this.outputName,
+    required this.surfaceId,
+    required this.edge,
+    required this.travelDistance,
+    required this.child,
+    this.deferHeavyChildren = false,
+    super.key,
+  });
+
+  final String outputName;
+  final String surfaceId;
+  final ShellEdgeAttachment edge;
+  final double travelDistance;
+  final bool deferHeavyChildren;
+  final Widget child;
+
+  @override
+  State<DeclarativeEdgeSlideShell> createState() =>
+      _DeclarativeEdgeSlideShellState();
+}
+
+class _DeclarativeEdgeSlideShellState extends State<DeclarativeEdgeSlideShell>
+    with SingleTickerProviderStateMixin {
+  late final Ticker _ticker = createTicker(_onTick);
+  SpringSimulation? _sim;
+  Duration _simOrigin = Duration.zero;
+  double _value = 0.0;
+  double _velocity = 0.0;
+  double _target = 1.0;
+  Animation<double>? _layerAnim;
+  VoidCallback? _finishClose;
+  bool _finishSignaled = false;
+  bool _bodyMounted = true;
+
+  @override
+  void initState() {
+    super.initState();
+    final saved = shellSurfaceRuntime.edgeSlideMotion(
+      widget.outputName,
+      widget.surfaceId,
+    );
+    _value = (saved?.value ?? 0.0).clamp(0.0, 1.0);
+    _velocity = saved?.velocity ?? 0.0;
+    _bodyMounted = !widget.deferHeavyChildren;
+    if (widget.deferHeavyChildren) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_bodyMounted) {
+          setState(() => _bodyMounted = true);
+        }
+      });
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final layer = KitLayer.of(context);
+    _finishClose = layer.finish;
+    if (_layerAnim != layer.animation) {
+      _layerAnim?.removeStatusListener(_onLayerStatus);
+      _layerAnim = layer.animation;
+      _layerAnim!.addStatusListener(_onLayerStatus);
+      _syncTargetForStatus(_layerAnim!.status);
+    }
+  }
+
+  void _onLayerStatus(AnimationStatus status) => _syncTargetForStatus(status);
+
+  void _syncTargetForStatus(AnimationStatus status) {
+    final closing =
+        status == AnimationStatus.reverse ||
+        status == AnimationStatus.dismissed;
+    final nextTarget = closing ? 0.0 : 1.0;
+    if (_sim != null && (_target - nextTarget).abs() < 1e-4) return;
+    _target = nextTarget;
+    _finishSignaled = false;
+
+    if (KitMotion.reduced(context)) {
+      _ticker.stop();
+      _sim = null;
+      _value = nextTarget;
+      _velocity = 0.0;
+      _saveState();
+      if (closing && !_finishSignaled) {
+        _finishSignaled = true;
+        _finishClose?.call();
+      }
+      if (mounted) setState(() {});
+      return;
+    }
+
+    final desc = SpringDescription.withDampingRatio(
+      mass: 1.0,
+      stiffness: NcMotion.slide.stiffness,
+      ratio: NcMotion.slide.dampingRatio,
+    );
+    _sim = SpringSimulation(desc, _value, nextTarget, _velocity);
+    _simOrigin = Duration.zero;
+    if (!_ticker.isActive) _ticker.start();
+  }
+
+  void _onTick(Duration elapsed) {
+    final sim = _sim;
+    if (sim == null) {
+      _ticker.stop();
+      return;
+    }
+    if (_simOrigin == Duration.zero) _simOrigin = elapsed;
+    final t = (elapsed - _simOrigin).inMicroseconds / 1e6;
+    _value = sim.x(t);
+    _velocity = sim.dx(t);
+    _saveState();
+    if (sim.isDone(t)) {
+      _value = _target;
+      _velocity = 0.0;
+      _sim = null;
+      _ticker.stop();
+      _saveState();
+      if (_target <= 0.001 && !_finishSignaled) {
+        _finishSignaled = true;
+        _finishClose?.call();
+      }
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _saveState() {
+    shellSurfaceRuntime.setEdgeSlideMotion(
+      widget.outputName,
+      widget.surfaceId,
+      value: _value,
+      velocity: _velocity,
+    );
+  }
+
+  @override
+  void dispose() {
+    _layerAnim?.removeStatusListener(_onLayerStatus);
+    _ticker.dispose();
+    if (_value <= 0.005) {
+      shellSurfaceRuntime.clearEdgeSlideMotion(
+        widget.outputName,
+        widget.surfaceId,
+      );
+    } else {
+      _saveState();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = (1.0 - _value.clamp(0.0, 1.0)) * math.max(24.0, widget.travelDistance);
+    final offset = switch (widget.edge) {
+      ShellEdgeAttachment.leftEdge => Offset(-d, 0),
+      ShellEdgeAttachment.rightEdge => Offset(d, 0),
+      ShellEdgeAttachment.topEdge => Offset(0, -d),
+      ShellEdgeAttachment.bottomEdge => Offset(0, d),
+      ShellEdgeAttachment.none => Offset(d, 0),
+    };
+    return Transform.translate(
+      offset: offset,
+      child: _bodyMounted ? widget.child : const SizedBox.shrink(),
+    );
+  }
+}
+
+/// Generic declarative subpage transition container (C2 primitive).
+///
+/// Supports `subpageTransition`:
+/// - `'tileMorph'`: grows the detail page out of the tapped source tile's rect
+///   via [KitMorph] (falling back to a smooth spring cross-fade when opened
+///   from IPC with no tap anchor).
+/// - `'slide'`: horizontal slide-and-crossfade transition.
+/// - `'fade'`: crisp fade transition.
+/// - `'instant'`: immediate swap.
+class DeclarativeSubpageTransition extends StatefulWidget {
+  const DeclarativeSubpageTransition({
+    required this.transitionKind,
+    required this.rootChild,
+    required this.subpageId,
+    required this.subpageChild,
+    required this.panelRadius,
+    this.fadeChildren = true,
+    this.anchorGlobalRect,
+    this.anchorRadius,
+    super.key,
+  });
+
+  final String transitionKind;
+  final Widget rootChild;
+  final String? subpageId;
+  final Widget? subpageChild;
+  final double panelRadius;
+  final bool fadeChildren;
+  final Rect? anchorGlobalRect;
+  final double? anchorRadius;
+
+  @override
+  State<DeclarativeSubpageTransition> createState() =>
+      _DeclarativeSubpageTransitionState();
+}
+
+class _DeclarativeSubpageTransitionState
+    extends State<DeclarativeSubpageTransition>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _morph = AnimationController.unbounded(
+    vsync: this,
+    value: widget.subpageId != null ? 1.0 : 0.0,
+  );
+  Widget? _lastDetail;
+  Rect? _localFrom;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastDetail = widget.subpageChild;
+  }
+
+  @override
+  void didUpdateWidget(DeclarativeSubpageTransition old) {
+    super.didUpdateWidget(old);
+    if (widget.subpageChild != null) {
+      _lastDetail = widget.subpageChild;
+    }
+    if (old.subpageId != widget.subpageId) {
+      _resolveLocalAnchor();
+      if (widget.transitionKind == 'tileMorph') {
+        final target = widget.subpageId != null ? 1.0 : 0.0;
+        if (KitMotion.reduced(context)) {
+          _morph.value = target;
+        } else {
+          final sim = SpringSimulation(
+            const SpringDescription(mass: 1, stiffness: 360, damping: 32),
+            _morph.value,
+            target,
+            _morph.velocity,
+          );
+          _morph.animateWith(sim);
+        }
+      }
+    }
+  }
+
+  void _resolveLocalAnchor() {
+    final global = widget.anchorGlobalRect;
+    if (global == null) {
+      _localFrom = null;
+      return;
+    }
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) {
+      _localFrom = null;
+      return;
+    }
+    final localTopLeft = box.globalToLocal(global.topLeft);
+    _localFrom = localTopLeft & global.size;
+  }
+
+  @override
+  void dispose() {
+    _morph.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final activeKey = ValueKey<String>(widget.subpageId ?? 'root');
+    final activeChild = widget.subpageChild ?? widget.rootChild;
+
+    if (widget.transitionKind == 'instant' || KitMotion.reduced(context)) {
+      return KeyedSubtree(key: activeKey, child: activeChild);
+    }
+
+    if (widget.transitionKind == 'tileMorph') {
+      final theme = context.shellTheme;
+      final style = KitStyle.of(context);
+      return AnimatedBuilder(
+        animation: _morph,
+        builder: (context, _) {
+          final p = _morph.value;
+          final settled = !_morph.isAnimating;
+          final detail = widget.subpageChild ?? (p > 0.005 ? _lastDetail : null);
+          return KitMorph(
+            progress: p,
+            from: _localFrom,
+            fromRadius: widget.anchorRadius ?? style.corner(14),
+            toRadius: style.corner(widget.panelRadius),
+            plate: theme.colors.panelBackground.withValues(alpha: 0.14),
+            rim: theme.colors.hairlineSoft,
+            settled: settled,
+            fadeChildren: widget.fadeChildren,
+            home: widget.rootChild,
+            detail: detail,
+          );
+        },
+      );
+    }
+
+    if (widget.transitionKind == 'fade' && widget.fadeChildren) {
+      return AnimatedSwitcher(
+        duration: KitMotion.duration(context, KitMotion.enter),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        layoutBuilder: _topAlignedLayoutBuilder,
+        child: KeyedSubtree(key: activeKey, child: activeChild),
+      );
+    }
+
+    // Default `'slide'`: subtle horizontal slide transition on subpage navigation.
+    final forward = widget.subpageId != null;
+    return AnimatedSwitcher(
+      duration: KitMotion.duration(context, KitMotion.enter),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      layoutBuilder: _topAlignedLayoutBuilder,
+      transitionBuilder: (child, anim) {
+        final isIncoming = child.key == activeKey;
+        final dx = isIncoming ? (forward ? 0.08 : -0.08) : (forward ? -0.06 : 0.06);
+        final slid = SlideTransition(
+          position: Tween<Offset>(
+            begin: Offset(dx, 0),
+            end: Offset.zero,
+          ).animate(anim),
+          child: child,
+        );
+        return widget.fadeChildren
+            ? FadeTransition(opacity: anim, child: slid)
+            : slid;
+      },
+      child: KeyedSubtree(key: activeKey, child: activeChild),
+    );
+  }
+
+  static Widget _topAlignedLayoutBuilder(
+    Widget? currentChild,
+    List<Widget> previousChildren,
+  ) => Stack(
+    alignment: Alignment.topCenter,
+    children: <Widget>[
+      ...previousChildren,
+      if (currentChild != null) currentChild,
+    ],
+  );
+}

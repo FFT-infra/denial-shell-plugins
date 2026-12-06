@@ -294,4 +294,59 @@ Future<void> main() async {
     'LyricService stops 250ms ticker immediately when last subscriber cancels',
   );
   lyricSvc.dispose();
+
+  // 5. Stage 3A-3 high-value SDK topics: clipboard.*, wallpaper.*, and
+  //    workspaces.items[].appIds per-output preservation.
+  final sdkBus = ShellDataBus();
+  _expect(
+    ShellDataBus.builtinTopics.contains('clipboard') &&
+        ShellDataBus.builtinTopics.contains('wallpaper'),
+    'builtinTopics includes clipboard and wallpaper',
+  );
+  sdkBus.publish('clipboard', <String, Object?>{
+    'count': 2,
+    'pinnedCount': 1,
+    'latestText': 'hello world',
+    'items': <Object?>[
+      <String, Object?>{'id': 1, 'text': 'hello world', 'pinned': true},
+      <String, Object?>{'id': 2, 'text': 'second item', 'pinned': false},
+    ],
+  });
+  sdkBus.publish('wallpaper', <String, Object?>{
+    'id': 'wall-1',
+    'path': '/usr/share/wallpapers/aurora.jpg',
+    'darkness': 0.25,
+    'candidateCount': 6,
+  });
+  sdkBus.publish(
+    'workspaces',
+    <String, Object?>{
+      'active': 1,
+      'count': 2,
+      'items': <Object?>[
+        <String, Object?>{
+          'index': 1,
+          'active': true,
+          'occupied': true,
+          'windowCount': 2,
+          'appIds': <String>['org.mozilla.firefox', 'foot'],
+        },
+      ],
+    },
+    outputName: 'eDP-1',
+  );
+  final sdkSnap = sdkBus.snapshot(outputName: 'eDP-1');
+  final clipSnap = sdkSnap['clipboard'] as Map<String, Object?>;
+  final wallSnap = sdkSnap['wallpaper'] as Map<String, Object?>;
+  final wsSnap = sdkSnap['workspaces'] as Map<String, Object?>;
+  final wsItems = wsSnap['items'] as List<Object?>;
+  final firstWs = wsItems.first as Map<String, Object?>;
+  _expect(
+    clipSnap['count'] == 2 &&
+        clipSnap['pinnedCount'] == 1 &&
+        wallSnap['darkness'] == 0.25 &&
+        (firstWs['appIds'] as List<Object?>).length == 2 &&
+        (firstWs['appIds'] as List<Object?>).first == 'org.mozilla.firefox',
+    'clipboard.*, wallpaper.*, and workspaces.items[].appIds flow through ShellDataBus',
+  );
 }

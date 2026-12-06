@@ -119,6 +119,197 @@ class KitModSparklinePainter extends CustomPainter {
       old.color != color || old.series != series;
 }
 
+/// Smooth cubic-Bezier multi-series telemetry chart painter supporting
+/// overlaid series (e.g. CPU + GPU + RAM or network RX + TX) on a shared scale.
+class KitModMultiSeriesChartPainter extends CustomPainter {
+  const KitModMultiSeriesChartPainter({
+    required this.seriesList,
+    required this.colors,
+    this.fillAlpha = 0.22,
+    this.strokeWidth = 1.8,
+  });
+
+  final List<List<double>> seriesList;
+  final List<Color> colors;
+  final double fillAlpha;
+  final double strokeWidth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
+    double? minV;
+    double? maxV;
+    for (final s in seriesList) {
+      for (final v in s) {
+        if (!v.isFinite) continue;
+        minV = minV == null ? v : math.min(minV, v);
+        maxV = maxV == null ? v : math.max(maxV, v);
+      }
+    }
+    if (minV == null || maxV == null) return;
+    final span = (maxV - minV).abs() < 1e-6 ? 1.0 : (maxV - minV);
+
+    for (var sIdx = 0; sIdx < seriesList.length; sIdx++) {
+      final series = seriesList[sIdx];
+      if (series.length < 2) continue;
+      final color = colors[sIdx % colors.length];
+      final pts = <Offset>[
+        for (var i = 0; i < series.length; i++)
+          Offset(
+            size.width * i / (series.length - 1),
+            size.height -
+                2 -
+                ((series[i] - minV) / span) * math.max(1.0, size.height - 4),
+          ),
+      ];
+
+      final line = Path()..moveTo(pts.first.dx, pts.first.dy);
+      for (var i = 0; i < pts.length - 1; i++) {
+        final p0 = pts[i];
+        final p1 = pts[i + 1];
+        final midX = (p0.dx + p1.dx) * 0.5;
+        line.cubicTo(midX, p0.dy, midX, p1.dy, p1.dx, p1.dy);
+      }
+
+      if (fillAlpha > 0) {
+        final fill = Path.from(line)
+          ..lineTo(pts.last.dx, size.height)
+          ..lineTo(pts.first.dx, size.height)
+          ..close();
+        canvas.drawPath(
+          fill,
+          Paint()
+            ..shader = LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: <Color>[
+                color.withValues(alpha: fillAlpha),
+                color.withValues(alpha: 0.01),
+              ],
+            ).createShader(Offset.zero & size),
+        );
+      }
+      canvas.drawPath(
+        line,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = strokeWidth
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(KitModMultiSeriesChartPainter old) =>
+      old.seriesList != seriesList ||
+      old.colors != colors ||
+      old.fillAlpha != fillAlpha ||
+      old.strokeWidth != strokeWidth;
+}
+
+/// Material 3 Expressive wavy progress track painter (`barStyle: 'wavy'`),
+/// supporting both horizontal and vertical orientations.
+class KitModWavyBarPainter extends CustomPainter {
+  const KitModWavyBarPainter({
+    required this.progress,
+    required this.color,
+    required this.trackColor,
+    this.vertical = false,
+    this.wavelength = 14.0,
+    this.amplitude = 2.6,
+    this.strokeWidth = 2.8,
+  });
+
+  final double progress;
+  final Color color;
+  final Color trackColor;
+  final bool vertical;
+  final double wavelength;
+  final double amplitude;
+  final double strokeWidth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
+    final p = progress.clamp(0.0, 1.0);
+    final trackPaint = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
+    final activePaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    if (!vertical) {
+      final cy = size.height * 0.5;
+      final splitX = size.width * p;
+      final amp = math.min(amplitude, math.max(0.5, cy - strokeWidth * 0.6));
+      if (splitX < size.width) {
+        canvas.drawLine(
+          Offset(math.min(size.width, splitX + 3), cy),
+          Offset(size.width, cy),
+          trackPaint,
+        );
+      }
+      if (splitX > 1.0) {
+        final wave = Path();
+        const step = 1.5;
+        for (double x = 0; x <= splitX; x += step) {
+          final y = cy + math.sin((x / wavelength) * math.pi * 2) * amp;
+          if (x == 0) {
+            wave.moveTo(x, y);
+          } else {
+            wave.lineTo(x, y);
+          }
+        }
+        canvas.drawPath(wave, activePaint);
+      }
+    } else {
+      final cx = size.width * 0.5;
+      final activeH = size.height * p;
+      final splitY = size.height - activeH;
+      final amp = math.min(amplitude, math.max(0.5, cx - strokeWidth * 0.6));
+      if (splitY > 0) {
+        canvas.drawLine(
+          Offset(cx, 0),
+          Offset(cx, math.max(0.0, splitY - 3)),
+          trackPaint,
+        );
+      }
+      if (activeH > 1.0) {
+        final wave = Path();
+        const step = 1.5;
+        for (double dy = 0; dy <= activeH; dy += step) {
+          final y = size.height - dy;
+          final x = cx + math.sin((dy / wavelength) * math.pi * 2) * amp;
+          if (dy == 0) {
+            wave.moveTo(x, y);
+          } else {
+            wave.lineTo(x, y);
+          }
+        }
+        canvas.drawPath(wave, activePaint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(KitModWavyBarPainter old) =>
+      old.progress != progress ||
+      old.color != color ||
+      old.trackColor != trackColor ||
+      old.vertical != vertical ||
+      old.wavelength != wavelength ||
+      old.amplitude != amplitude ||
+      old.strokeWidth != strokeWidth;
+}
+
 /// Lightweight Material-free text input for declarative modules (`input` node).
 class KitModTextInput extends StatefulWidget {
   const KitModTextInput({

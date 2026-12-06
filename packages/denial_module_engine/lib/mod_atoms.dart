@@ -18,6 +18,7 @@ class KitModPanelCallbacks {
   const KitModPanelCallbacks({
     this.surfaceId,
     this.onOpenPage,
+    this.onSubpageAnchor,
     this.onBack,
     this.onSettings,
     this.onSettingsPage,
@@ -34,6 +35,7 @@ class KitModPanelCallbacks {
 
   final String? surfaceId;
   final ValueChanged<String>? onOpenPage;
+  final void Function(Rect globalRect, double radius)? onSubpageAnchor;
   final VoidCallback? onBack;
   final VoidCallback? onSettings;
   final ValueChanged<String?>? onSettingsPage;

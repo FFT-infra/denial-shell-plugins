@@ -310,4 +310,64 @@ void main() {
   );
   shellSurfaceRuntime.clearOutput('eDP-2');
   shellSurfaceRuntime.clearOutput('HDMI-A-1');
+
+  // 8. Stage 3A-3 ShellScreenFrameSpec, chrome.concaveRadius, editing & edgeSlide
+  //    per-output runtime isolation.
+  final frameFromShorthand = ShellScreenFrameSpec.fromJson(<String, Object?>{
+    'enabled': true,
+    'thickness': 10,
+    'innerRadius': 18,
+    'colorArgb': 0xff111318,
+    'opacity': 0.95,
+    'outputs': <String, Object?>{'scope': 'primary'},
+  });
+  final frameRoundTrip = ShellScreenFrameSpec.fromJson(
+    frameFromShorthand.toJson(),
+  );
+  _expect(
+    frameRoundTrip.enabled &&
+        frameRoundTrip.top == 10 &&
+        frameRoundTrip.right == 10 &&
+        frameRoundTrip.bottom == 10 &&
+        frameRoundTrip.left == 10 &&
+        frameRoundTrip.innerRadius == 18 &&
+        frameRoundTrip.outputs.scope == ShellOutputScope.primary,
+    'ShellScreenFrameSpec thickness shorthand and outputs round-trip cleanly',
+  );
+
+  final concaveChrome = ShellSurfaceChromeSpec.fromJson(<String, Object?>{
+    'material': 'solid',
+    'cornerRadius': 20,
+    'concaveRadius': 16,
+    'motion': 'edgeSlide',
+  });
+  final concaveRoundTrip = ShellSurfaceChromeSpec.fromJson(
+    concaveChrome.toJson(),
+  );
+  _expect(
+    concaveRoundTrip.concaveRadius == 16 &&
+        concaveRoundTrip.motion == 'edgeSlide',
+    'ShellSurfaceChromeSpec concaveRadius and edgeSlide motion round-trip',
+  );
+
+  shellSurfaceRuntime.setEditing('DP-1', 'mac.cc', true);
+  shellSurfaceRuntime.setEdgeSlideMotion(
+    'DP-1',
+    'mac.nc',
+    value: 0.65,
+    velocity: -2.4,
+  );
+  _expect(
+    shellSurfaceRuntime.isEditing('DP-1', 'mac.cc') &&
+        !shellSurfaceRuntime.isEditing('HDMI-A-1', 'mac.cc') &&
+        shellSurfaceRuntime.edgeSlideMotion('DP-1', 'mac.nc')?.value == 0.65 &&
+        shellSurfaceRuntime.edgeSlideMotion('HDMI-A-1', 'mac.nc') == null,
+    'editing and edgeSlide motion state isolate cleanly per (outputName, surfaceId)',
+  );
+  shellSurfaceRuntime.clearOutput('DP-1');
+  _expect(
+    !shellSurfaceRuntime.isEditing('DP-1', 'mac.cc') &&
+        shellSurfaceRuntime.edgeSlideMotion('DP-1', 'mac.nc') == null,
+    'clearOutput cleans up editing and edgeSlide motion state',
+  );
 }
