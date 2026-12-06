@@ -1405,4 +1405,5 @@ const Map<String, String> zh = <String, String>{
   'Undo Import': '还原导入',
   'Restored “{}”.': '已还原“{}”。',
   'Nothing to restore.': '没有可还原的快照。',
+  'Input': '输入',
 };

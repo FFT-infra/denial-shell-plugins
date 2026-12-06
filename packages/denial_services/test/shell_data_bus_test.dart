@@ -349,4 +349,29 @@ Future<void> main() async {
         (firstWs['appIds'] as List<Object?>).first == 'org.mozilla.firefox',
     'clipboard.*, wallpaper.*, and workspaces.items[].appIds flow through ShellDataBus',
   );
+
+  // 6. Controlled script.<plugin>.* channel validation and cleanup.
+  var scriptNotified = 0;
+  final scriptSub = sdkBus.subscribe(
+    const <String>{'script'},
+    () => scriptNotified++,
+  );
+  _expect(
+    !sdkBus.publishScript('Bad.Plugin', 'status', 'x') &&
+        !sdkBus.publishScript('weather', 'bad/sub', 'x'),
+    'publishScript rejects unsafe pluginId or subTopic',
+  );
+  _expect(
+    sdkBus.publishScript('pomodoro_js', 'phase', 'focus') &&
+        scriptNotified == 1 &&
+        (sdkBus.readTopic('script')['pomodoro_js'] as Map?)?['phase'] == 'focus',
+    'publishScript publishes script.<pluginId>.<subTopic> and notifies listeners',
+  );
+  sdkBus.clearScriptPlugin('pomodoro_js');
+  _expect(
+    scriptNotified == 2 &&
+        (sdkBus.readTopic('script')['pomodoro_js'] as Map?)?['phase'] == null,
+    'clearScriptPlugin removes script namespace cleanly',
+  );
+  scriptSub.cancel();
 }

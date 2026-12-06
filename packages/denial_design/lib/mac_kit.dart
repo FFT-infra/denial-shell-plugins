@@ -23,6 +23,130 @@ const Color macYellow = Color(0xffffd60a);
 const Color macGreen = Color(0xff30d158);
 const Color macRed = Color(0xffff453a);
 
+class _MacPresetTokens {
+  const _MacPresetTokens({
+    required this.squareCorners,
+    required this.sharpHeader,
+    required this.tintedTitles,
+    required this.m3Surface,
+    required this.macDarkHover,
+    required this.macFloating,
+    required this.discCorner,
+    required this.rowCorner,
+    required this.rowPressScale,
+  });
+
+  final bool squareCorners;
+  final bool sharpHeader;
+  final bool tintedTitles;
+  final bool m3Surface;
+  final bool macDarkHover;
+  final bool macFloating;
+  final double? discCorner;
+  final double rowCorner;
+  final double rowPressScale;
+
+  static _MacPresetTokens resolve(KitStyle style, ShellThemeData theme) {
+    final arch = style.archetype;
+    final dark = theme.brightness == Brightness.dark;
+    return switch (arch) {
+      KitShellArchetype.omarchy => const _MacPresetTokens(
+        squareCorners: true,
+        sharpHeader: true,
+        tintedTitles: false,
+        m3Surface: false,
+        macDarkHover: false,
+        macFloating: false,
+        discCorner: 0,
+        rowCorner: 0,
+        rowPressScale: 1.0,
+      ),
+      KitShellArchetype.hyprpanel => const _MacPresetTokens(
+        squareCorners: false,
+        sharpHeader: false,
+        tintedTitles: true,
+        m3Surface: false,
+        macDarkHover: false,
+        macFloating: false,
+        discCorner: 7,
+        rowCorner: 6,
+        rowPressScale: 0.985,
+      ),
+      KitShellArchetype.windows ||
+      KitShellArchetype.cosmic ||
+      KitShellArchetype.plasma => _MacPresetTokens(
+        squareCorners: false,
+        sharpHeader: false,
+        tintedTitles: false,
+        m3Surface: false,
+        macDarkHover: false,
+        macFloating: false,
+        discCorner: 6,
+        rowCorner: arch == KitShellArchetype.cosmic ? 8 : 6,
+        rowPressScale: 0.985,
+      ),
+      KitShellArchetype.material ||
+      KitShellArchetype.caelestia ||
+      KitShellArchetype.axshell => _MacPresetTokens(
+        squareCorners: false,
+        sharpHeader: false,
+        tintedTitles: false,
+        m3Surface: true,
+        macDarkHover: false,
+        macFloating: false,
+        discCorner: arch == KitShellArchetype.axshell ? null : 11,
+        rowCorner: 14,
+        rowPressScale: 0.985,
+      ),
+      KitShellArchetype.gnome => const _MacPresetTokens(
+        squareCorners: false,
+        sharpHeader: false,
+        tintedTitles: false,
+        m3Surface: false,
+        macDarkHover: false,
+        macFloating: false,
+        discCorner: null,
+        rowCorner: 12,
+        rowPressScale: 0.985,
+      ),
+      KitShellArchetype.macos => _MacPresetTokens(
+        squareCorners: false,
+        sharpHeader: false,
+        tintedTitles: false,
+        m3Surface: false,
+        macDarkHover: dark,
+        macFloating: style.panelStyle == KitPanelStyle.floating,
+        discCorner: null,
+        rowCorner: 12,
+        rowPressScale: 0.985,
+      ),
+      _ => const _MacPresetTokens(
+        squareCorners: false,
+        sharpHeader: false,
+        tintedTitles: false,
+        m3Surface: false,
+        macDarkHover: false,
+        macFloating: false,
+        discCorner: null,
+        rowCorner: 9,
+        rowPressScale: 0.985,
+      ),
+    };
+  }
+
+  BorderRadius discShape(KitStyle style, double size) {
+    if (squareCorners) return BorderRadius.zero;
+    if (discCorner != null) {
+      return BorderRadius.circular(style.corner(discCorner!));
+    }
+    return style.disc(size);
+  }
+
+  BorderRadius rowShape(KitStyle style) => squareCorners
+      ? BorderRadius.zero
+      : BorderRadius.circular(style.corner(rowCorner));
+}
+
 /// A glyph whose colour eases to a new one instead of switching.
 class MacGlyph extends StatelessWidget {
   const MacGlyph(
@@ -101,51 +225,33 @@ class MacDisc extends StatelessWidget {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final arch = style.archetype;
+    final tokens = _MacPresetTokens.resolve(style, theme);
     // macOS 26/27 uses a white disc + accent glyph inside Control Centre
     // floating glass cards (`img09`/`img16`), and a solid accent disc + white
     // glyph in Wi-Fi/Bluetooth/Sound popovers (`img05`/`img06`).
-    final isMacGlass =
-        onGlassCard &&
-        arch == KitShellArchetype.macos &&
-        style.panelStyle == KitPanelStyle.floating;
-    final isOmarchy = arch == KitShellArchetype.omarchy;
-    final isHypr = arch == KitShellArchetype.hyprpanel;
-    final isM3 =
-        arch == KitShellArchetype.material ||
-        arch == KitShellArchetype.caelestia ||
-        arch == KitShellArchetype.axshell;
+    final isMacGlass = onGlassCard && tokens.macFloating;
     final effectiveColour = !meaning && colour == macBlue
         ? style.accent(theme)
         : colour;
-    final fillColor = isOmarchy
+    final fillColor = tokens.squareCorners
         ? theme.colors.textPrimary.withValues(alpha: 0.16)
-        : isHypr
+        : tokens.tintedTitles
         ? (meaning ? colour : style.accent(theme))
         : isMacGlass
         ? const Color(0xffffffff)
-        : isM3 && on
+        : tokens.m3Surface && on
         ? style.accent(theme)
         : style.plate(theme, effectiveColour, meaning: meaning);
     final glyphColor = !on
         ? theme.colors.textPrimary
-        : isOmarchy
+        : tokens.squareCorners
         ? theme.colors.textPrimary
-        : isHypr
+        : tokens.tintedTitles
         ? (dark ? const Color(0xff1e1e2e) : const Color(0xffffffff))
         : isMacGlass
         ? effectiveColour
         : style.onPlate(theme, meaning: meaning);
-    final BorderRadius shape = switch (arch) {
-      KitShellArchetype.omarchy => BorderRadius.zero,
-      KitShellArchetype.hyprpanel => BorderRadius.circular(style.corner(7)),
-      KitShellArchetype.windows ||
-      KitShellArchetype.cosmic ||
-      KitShellArchetype.plasma => BorderRadius.circular(style.corner(6)),
-      KitShellArchetype.material ||
-      KitShellArchetype.caelestia => BorderRadius.circular(style.corner(11)),
-      _ => style.disc(size),
-    };
+    final BorderRadius shape = tokens.discShape(style, size);
     return Container(
       width: size,
       height: size,
@@ -163,7 +269,7 @@ class MacDisc extends StatelessWidget {
                 color: const Color(0xffffffff).withValues(alpha: 0.28),
                 width: 0.6,
               )
-            : isOmarchy
+            : tokens.squareCorners
             ? Border.all(
                 color: theme.colors.textPrimary.withValues(
                   alpha: on ? 0.55 : 0.28,
@@ -239,10 +345,8 @@ class MacSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
-    final arch = style.archetype;
-    final isOmarchy = arch == KitShellArchetype.omarchy;
-    final isHypr = arch == KitShellArchetype.hyprpanel;
-    final color = isHypr
+    final tokens = _MacPresetTokens.resolve(style, theme);
+    final color = tokens.tintedTitles
         ? _hyprAccentForTitle(
             title,
             theme.brightness == Brightness.dark,
@@ -255,12 +359,14 @@ class MacSection extends StatelessWidget {
         children: <Widget>[
           Expanded(
             child: Text(
-              isOmarchy ? title.toUpperCase() : title,
+              tokens.sharpHeader ? title.toUpperCase() : title,
               style: BarType.section.copyWith(
                 color: color,
-                fontSize: isOmarchy ? 10.5 : null,
-                letterSpacing: isOmarchy ? 1.0 : null,
-                fontWeight: isOmarchy || isHypr ? FontWeight.w700 : null,
+                fontSize: tokens.sharpHeader ? 10.5 : null,
+                letterSpacing: tokens.sharpHeader ? 1.0 : null,
+                fontWeight: tokens.sharpHeader || tokens.tintedTitles
+                    ? FontWeight.w700
+                    : null,
               ),
             ),
           ),
@@ -283,11 +389,9 @@ class MacHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
-    final arch = style.archetype;
-    final isOmarchy = arch == KitShellArchetype.omarchy;
-    final isHypr = arch == KitShellArchetype.hyprpanel;
+    final tokens = _MacPresetTokens.resolve(style, theme);
     final showBack = onBack != null;
-    final titleColor = isHypr
+    final titleColor = tokens.tintedTitles
         ? _hyprAccentForTitle(
             title,
             theme.brightness == Brightness.dark,
@@ -327,11 +431,11 @@ class MacHeader extends StatelessWidget {
               ),
             Expanded(
               child: Text(
-                isOmarchy ? title.toUpperCase() : title,
+                tokens.sharpHeader ? title.toUpperCase() : title,
                 style: BarType.title.copyWith(
-                  fontSize: isOmarchy ? 13 : 14,
+                  fontSize: tokens.sharpHeader ? 13 : 14,
                   fontWeight: FontWeight.w700,
-                  letterSpacing: isOmarchy ? 0.8 : null,
+                  letterSpacing: tokens.sharpHeader ? 0.8 : null,
                   color: titleColor,
                 ),
               ),
@@ -367,30 +471,17 @@ class MacRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
-    final arch = style.archetype;
-    final effectiveHeight = arch == KitShellArchetype.omarchy
+    final tokens = _MacPresetTokens.resolve(style, theme);
+    final effectiveHeight = tokens.squareCorners
         ? (detail == null ? math.min(height, 28.0) : math.max(height, 36.0))
         : height;
-    final rowRadius = switch (arch) {
-      KitShellArchetype.omarchy => BorderRadius.zero,
-      KitShellArchetype.material ||
-      KitShellArchetype.caelestia ||
-      KitShellArchetype.axshell => BorderRadius.circular(style.corner(14)),
-      KitShellArchetype.gnome ||
-      KitShellArchetype.macos => BorderRadius.circular(style.corner(12)),
-      KitShellArchetype.cosmic => BorderRadius.circular(style.corner(8)),
-      KitShellArchetype.windows ||
-      KitShellArchetype.plasma ||
-      KitShellArchetype.hyprpanel => BorderRadius.circular(style.corner(6)),
-      _ => BorderRadius.circular(style.corner(9)),
-    };
-    final dark = theme.brightness == Brightness.dark;
-    final Color hoverTint = arch == KitShellArchetype.macos && dark
+    final rowRadius = tokens.rowShape(style);
+    final Color hoverTint = tokens.macDarkHover
         ? const Color(0xffffffff)
         : theme.colors.textPrimary;
     return Pressable(
       onTap: onTap,
-      scale: arch == KitShellArchetype.omarchy ? 1.0 : 0.985,
+      scale: tokens.rowPressScale,
       shape: rowRadius,
       ringInside: true,
       child: const SizedBox.shrink(),
@@ -403,9 +494,9 @@ class MacRow extends StatelessWidget {
             alpha: onTap == null
                 ? 0
                 : pressed
-                ? (arch == KitShellArchetype.macos && dark ? 0.16 : 0.12)
+                ? (tokens.macDarkHover ? 0.16 : 0.12)
                 : hovered
-                ? (arch == KitShellArchetype.macos && dark ? 0.10 : 0.07)
+                ? (tokens.macDarkHover ? 0.10 : 0.07)
                 : 0,
           ),
           borderRadius: rowRadius,

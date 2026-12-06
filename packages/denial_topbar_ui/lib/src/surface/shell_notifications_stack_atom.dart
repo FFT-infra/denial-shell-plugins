@@ -15,6 +15,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../bar_preferences.dart';
 import '../panels/nc_card.dart';
 import '../panels/nc_motion.dart';
 import '../panels/nc_parts.dart';
@@ -190,7 +191,9 @@ class _ShellNotificationsStackAtomState
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final showHeader = widget.options['showHeader'] != false;
-    final showFilter = widget.options['showFilter'] == true;
+    final showFilter =
+        widget.options['showFilter'] == true ||
+        (ref.watch(barSettingsProvider).value?.ncShowFilterBar ?? false);
     final groupByApp = widget.options['groupByApp'] != false;
     final rawMax = widget.options['maxItems'];
     final maxItems = rawMax is num && rawMax.isFinite

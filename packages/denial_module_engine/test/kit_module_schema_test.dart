@@ -38,11 +38,11 @@ void main() {
 
   // 3. Template / pipes / number / bool / series evaluators.
   final rendered = evalKitModTemplate(
-    'CPU {{system.cpu}}% · {{media.title | upper}} · {{wifi.missing | default:Offline}} · Count {{state.count}}',
+    'CPU {{system.cpu}}% / {{media.title | upper}} / {{wifi.missing | default:Offline}} / Count {{state.count}}',
     kitModSampleContext,
   );
   _expect(
-    rendered == 'CPU 28% · MIDNIGHT CITY · Offline · Count 3',
+    rendered == 'CPU 28% / MIDNIGHT CITY / Offline / Count 3',
     'template interpolation + pipes: $rendered',
   );
   _expect(

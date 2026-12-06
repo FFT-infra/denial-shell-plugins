@@ -573,7 +573,7 @@ class _ShellRuntimeControllerState
           openDeclarativeSurface: _openDeclarativeSurfaceById,
           exportPalette: _onPaletteExportChanged,
         ),
-      );
+      )..registerAll();
       kitEventHooks.addListener(_syncEventHooks);
       kitPaletteExportEnabled.addListener(_onPaletteExportChanged);
       kitPaletteExportHook.addListener(_onPaletteExportChanged);

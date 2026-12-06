@@ -13,11 +13,15 @@ import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
+import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../bar_preferences.dart' show barSettingsProvider;
+import '../bar_settings.dart' show BarCcDetailLayout, BarSettings;
 import '../panels/nc_parts.dart' show NcLook;
+import 'declarative_panel_layout.dart';
 import 'declarative_panel_motion.dart';
 
 const Set<String> _selfHeadedSubpageAtoms = <String>{
@@ -92,12 +96,13 @@ void showDeclarativePanelSurface({
       output: output,
       barSide: barSide,
       barExtent: barExtent,
+      anchorRect: anchorRect,
       onClose: close,
     ),
   );
 }
 
-class _DeclarativePanelHost extends StatefulWidget {
+class _DeclarativePanelHost extends ConsumerStatefulWidget {
   const _DeclarativePanelHost({
     required this.surface,
     required this.services,
@@ -105,6 +110,7 @@ class _DeclarativePanelHost extends StatefulWidget {
     required this.barSide,
     required this.barExtent,
     required this.onClose,
+    this.anchorRect,
   });
 
   final ShellSurfaceSpec surface;
@@ -112,13 +118,15 @@ class _DeclarativePanelHost extends StatefulWidget {
   final DisplayOutput output;
   final PanelEdge barSide;
   final double barExtent;
+  final Rect? anchorRect;
   final VoidCallback onClose;
 
   @override
-  State<_DeclarativePanelHost> createState() => _DeclarativePanelHostState();
+  ConsumerState<_DeclarativePanelHost> createState() =>
+      _DeclarativePanelHostState();
 }
 
-class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
+class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
   static int _nextSessionToken = 0;
   static final Map<String, int> _activeSessionTokens = <String, int>{};
 
@@ -135,6 +143,15 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
     super.initState();
     _activeSessionTokens[_sessionKey] = _sessionToken;
     shellSurfaceRuntime.addListener(_onRuntimeChanged);
+    shellManifestRegistry.addListener(_onStyleOrManifestChanged);
+    kitModules.addListener(_onStyleOrManifestChanged);
+    kitStyle.addListener(_onStyleOrManifestChanged);
+    kitSurfaceMode.addListener(_onStyleOrManifestChanged);
+    kitGlassFollowSystem.addListener(_onStyleOrManifestChanged);
+  }
+
+  void _onStyleOrManifestChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -165,6 +182,11 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
     _intercept?.call(null);
     _outsideIntercept?.call(null);
     shellSurfaceRuntime.removeListener(_onRuntimeChanged);
+    shellManifestRegistry.removeListener(_onStyleOrManifestChanged);
+    kitModules.removeListener(_onStyleOrManifestChanged);
+    kitStyle.removeListener(_onStyleOrManifestChanged);
+    kitSurfaceMode.removeListener(_onStyleOrManifestChanged);
+    kitGlassFollowSystem.removeListener(_onStyleOrManifestChanged);
     if (_activeSessionTokens[_sessionKey] == _sessionToken) {
       _activeSessionTokens.remove(_sessionKey);
       shellSurfaceRuntime.clearSubpages(
@@ -262,9 +284,18 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
     return KeyEventResult.ignored;
   }
 
-  BorderRadius _borderRadius(double radius) {
+  ShellManifest? get _liveManifest =>
+      shellManifestRegistry.resolveActive(kitPreset.value);
+
+  ShellSurfaceSpec get _liveSurface =>
+      _liveManifest
+          ?.surfaceById(widget.surface.id)
+          ?.resolvedForOutput(widget.output.name) ??
+      widget.surface;
+
+  BorderRadius _borderRadius(double radius, ShellEdgeAttachment edge) {
     final c = Radius.circular(radius);
-    return switch (widget.surface.edgeAttachment) {
+    return switch (edge) {
       ShellEdgeAttachment.none => BorderRadius.all(c),
       ShellEdgeAttachment.leftEdge => BorderRadius.only(
         topRight: c,
@@ -285,7 +316,7 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
     };
   }
 
-  KitConcaveEdge _concaveEdge() => switch (widget.surface.edgeAttachment) {
+  KitConcaveEdge _concaveEdge(ShellEdgeAttachment edge) => switch (edge) {
     ShellEdgeAttachment.topEdge => KitConcaveEdge.top,
     ShellEdgeAttachment.bottomEdge => KitConcaveEdge.bottom,
     ShellEdgeAttachment.leftEdge => KitConcaveEdge.left,
@@ -293,13 +324,8 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
     ShellEdgeAttachment.none => KitConcaveEdge.none,
   };
 
-  bool _usesBackdropGlass(BuildContext context) {
-    final style = KitStyle.of(context);
-    final mat = widget.surface.material == ShellSurfaceMaterial.inherit
-        ? (style.surfaceMode == KitSurfaceMode.solid
-              ? ShellSurfaceMaterial.solid
-              : ShellSurfaceMaterial.liquidGlass)
-        : widget.surface.material;
+  bool _usesBackdropGlass(EffectivePanelLayout layout) {
+    final mat = layout.material;
     return mat == ShellSurfaceMaterial.blur ||
         mat == ShellSurfaceMaterial.liquidGlass ||
         mat == ShellSurfaceMaterial.wallpaperAdaptive ||
@@ -307,8 +333,11 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
         mat == ShellSurfaceMaterial.inherit;
   }
 
-  bool _useHighContrastDarkGlass(BuildContext context) {
-    if (widget.surface.config['highContrastDarkGlass'] != true) return false;
+  bool _useHighContrastDarkGlass(
+    BuildContext context,
+    ShellSurfaceSpec surface,
+  ) {
+    if (surface.config['highContrastDarkGlass'] != true) return false;
     final style = KitStyle.of(context);
     if (style.custom ||
         kitGlassTint.value ||
@@ -321,18 +350,16 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
 
   Widget _buildMaterialShell({
     required BuildContext context,
+    required ShellSurfaceSpec surface,
+    required EffectivePanelLayout layout,
     required double radius,
     required Widget child,
   }) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final scaledRadius = style.corner(radius);
-    final br = _borderRadius(scaledRadius);
-    final mat = widget.surface.material == ShellSurfaceMaterial.inherit
-        ? (style.surfaceMode == KitSurfaceMode.solid
-              ? ShellSurfaceMaterial.solid
-              : ShellSurfaceMaterial.liquidGlass)
-        : widget.surface.material;
+    final br = _borderRadius(scaledRadius, layout.edgeAttachment);
+    final mat = layout.material;
 
     Color concaveColor = theme.colors.panelBackground;
     Widget shell;
@@ -382,8 +409,8 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
         );
     }
 
-    final concaveR = widget.surface.concaveRadius;
-    final edge = _concaveEdge();
+    final concaveR = surface.concaveRadius;
+    final edge = _concaveEdge(layout.edgeAttachment);
     if (concaveR > 0 && edge != KitConcaveEdge.none) {
       shell = KitConcaveCornerJoiner(
         edge: edge,
@@ -395,15 +422,22 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
     return shell;
   }
 
-  bool _shouldShowSubpageHeader(ShellPanelSubpageSpec sub) {
-    if (widget.surface.config['hideSubpageBackButton'] == true) return false;
-    final explicit = widget.surface.config['showSubpageHeader'];
+  bool _shouldShowSubpageHeader(
+    ShellSurfaceSpec surface,
+    ShellPanelSubpageSpec sub,
+  ) {
+    if (surface.config['hideSubpageBackButton'] == true) return false;
+    final explicit = surface.config['showSubpageHeader'];
     if (explicit is bool) return explicit;
     return !_isSelfHeadedSubpage(sub);
   }
 
-  Widget _buildFace(BuildContext context, {ShellPanelSubpageSpec? subSpec}) {
-    final surface = widget.surface;
+  Widget _buildFace(
+    BuildContext context, {
+    required ShellSurfaceSpec surface,
+    required EffectivePanelLayout layout,
+    ShellPanelSubpageSpec? subSpec,
+  }) {
     final outName = widget.output.name;
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
@@ -414,13 +448,17 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
     Widget face = SingleChildScrollView(
       child: KitModRenderer(
         key: ValueKey<String>('${surface.id}:${subSpec?.id ?? 'root'}'),
-        spec: surface.toModSpec(subpageId: subSpec?.id),
+        spec: surface.toModSpec(
+          subpageId: subSpec?.id,
+          manifestDataSources:
+              _liveManifest?.dataSources ?? const <KitModDataSource>[],
+        ),
         host: hostKind,
         interactive: true,
       ),
     );
 
-    if (subSpec != null && _shouldShowSubpageHeader(subSpec)) {
+    if (subSpec != null && _shouldShowSubpageHeader(surface, subSpec)) {
       face = Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -447,12 +485,12 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
 
     final wrapConvex =
         subSpec != null &&
-        !(surface.config['subpageTransition'] == 'tileMorph' &&
-            surface.material == ShellSurfaceMaterial.frameless) &&
+        !(layout.subpageTransition == 'tileMorph' &&
+            layout.material == ShellSurfaceMaterial.frameless) &&
         (surface.config['subpageMaterial'] == 'convexGlass' ||
-            surface.material == ShellSurfaceMaterial.frameless);
+            layout.material == ShellSurfaceMaterial.frameless);
     if (wrapConvex) {
-      final highContrast = _useHighContrastDarkGlass(context);
+      final highContrast = _useHighContrastDarkGlass(context, surface);
       face = KitConvexGlassShell(
         radius: style.corner(surface.cornerRadius),
         tier: KitTier.popover,
@@ -465,8 +503,13 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
     return face;
   }
 
-  Widget _buildContent(BuildContext context, double maxScrollHeight) {
-    final surface = widget.surface;
+  Widget _buildContent(
+    BuildContext context, {
+    required ShellSurfaceSpec surface,
+    required EffectivePanelLayout layout,
+    required BarSettings settings,
+    required double maxScrollHeight,
+  }) {
     final outName = widget.output.name;
     final subId = shellSurfaceRuntime.activeSubpage(
       surface.id,
@@ -481,16 +524,21 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
     final callbacks = KitModPanelCallbacks(
       surfaceId: surface.id,
       output: widget.output,
-      floatingGlass: surface.material == ShellSurfaceMaterial.frameless,
-      hideSubpageBackButton: surface.config['hideSubpageBackButton'] == true,
+      floatingGlass: layout.material == ShellSurfaceMaterial.frameless,
+      hideSubpageBackButton:
+          surface.config['hideSubpageBackButton'] == true &&
+          settings.ccDetailLayout != BarCcDetailLayout.fullPanel,
     );
 
-    final transitionKind =
-        surface.config['subpageTransition'] as String? ?? 'slide';
-    final rootFace = _buildFace(context);
+    final rootFace = _buildFace(context, surface: surface, layout: layout);
     final subFace = subSpec == null
         ? null
-        : _buildFace(context, subSpec: subSpec);
+        : _buildFace(
+            context,
+            surface: surface,
+            layout: layout,
+            subSpec: subSpec,
+          );
 
     Widget body = FocusTraversalGroup(
       policy: OrderedTraversalPolicy(),
@@ -503,12 +551,12 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
           child: Padding(
             padding: EdgeInsets.all(surface.padding),
             child: DeclarativeSubpageTransition(
-              transitionKind: transitionKind,
+              transitionKind: layout.subpageTransition,
               rootChild: rootFace,
               subpageId: subSpec?.id,
               subpageChild: subFace,
               panelRadius: surface.cornerRadius,
-              fadeChildren: surface.material != ShellSurfaceMaterial.frameless,
+              fadeChildren: layout.material != ShellSurfaceMaterial.frameless,
               anchorGlobalRect: anchorRect,
               anchorRadius: anchor?.radius,
             ),
@@ -517,7 +565,7 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
       ),
     );
 
-    if (_useHighContrastDarkGlass(context)) {
+    if (_useHighContrastDarkGlass(context, surface)) {
       body = ShellTheme(
         data: context.shellTheme.copyWith(
           colors: kitHighContrastDarkGlassColors,
@@ -530,6 +578,8 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
       constraints: BoxConstraints(maxHeight: maxScrollHeight),
       child: _buildMaterialShell(
         context: context,
+        surface: surface,
+        layout: layout,
         radius: surface.cornerRadius,
         child: body,
       ),
@@ -538,7 +588,17 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
 
   @override
   Widget build(BuildContext context) {
-    final surface = widget.surface;
+    final surface = _liveSurface;
+    final style = KitStyle.of(context);
+    final settings =
+        ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
+    final layout = resolveEffectivePanelLayout(
+      surface: surface,
+      style: style,
+      settings: settings,
+      barSide: widget.barSide,
+      anchorRect: widget.anchorRect,
+    );
     final scene = MediaQuery.sizeOf(context);
     final barTop = widget.barSide == PanelEdge.top ? widget.barExtent : 0.0;
     final barBottom =
@@ -556,38 +616,41 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
     final resolvedW = math.min(
       availW,
       surface.maxWidth != null
-          ? math.min(surface.width ?? availW, surface.maxWidth!)
-          : (surface.width ?? 392.0),
+          ? math.min(layout.width ?? availW, surface.maxWidth!)
+          : (layout.width ?? 392.0),
     );
-    final resolvedMaxH = math.min(availH, surface.maxHeight ?? availH);
+    final resolvedMaxH = math.min(availH, layout.maxHeight ?? availH);
 
-    final panel = _buildContent(context, resolvedMaxH);
+    final panel = _buildContent(
+      context,
+      surface: surface,
+      layout: layout,
+      settings: settings,
+      maxScrollHeight: resolvedMaxH,
+    );
     final anim = KitLayer.of(context).animation;
-    final Widget animatedPanel;
-    if (surface.chrome.motion == 'edgeSlide') {
-      animatedPanel = DeclarativeEdgeSlideShell(
-        outputName: widget.output.name,
-        surfaceId: surface.id,
-        edge: surface.edgeAttachment,
-        travelDistance: resolvedW + 24,
-        deferHeavyChildren: surface.config['deferHeavyChildren'] == true,
-        child: panel,
-      );
-    } else {
-      final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
-      animatedPanel = _wrapMotion(
-        context,
-        panel,
-        curved,
-        fadeOpacity: !_usesBackdropGlass(context),
-      );
-    }
+    final Widget animatedPanel = layout.useEdgeSlide
+        ? DeclarativeEdgeSlideShell(
+            outputName: widget.output.name,
+            surfaceId: surface.id,
+            edge: layout.edgeAttachment,
+            travelDistance: resolvedW + 24,
+            deferHeavyChildren: surface.config['deferHeavyChildren'] == true,
+            child: panel,
+          )
+        : wrapDeclarativeMotion(
+            child: panel,
+            animation: anim,
+            anchor: layout.anchor,
+            openMotion: settings.ccOpenMotion,
+            fadeOpacity: !_usesBackdropGlass(layout),
+          );
 
     final usesEdgeScrim = surface.config['edgeScrim'] == true;
     final edgeFromLeft =
-        surface.edgeAttachment == ShellEdgeAttachment.leftEdge ||
-        surface.anchor == ShellSurfaceAnchor.leftFullHeight ||
-        surface.anchor == ShellSurfaceAnchor.leftCenter;
+        layout.edgeAttachment == ShellEdgeAttachment.leftEdge ||
+        layout.anchor == ShellSurfaceAnchor.leftFullHeight ||
+        layout.anchor == ShellSurfaceAnchor.leftCenter;
     final edgeScrimLayer = usesEdgeScrim
         ? Positioned(
             left: edgeFromLeft ? 0 : null,
@@ -628,8 +691,8 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
               width: scene.width,
               height: scene.height,
             );
-      final targetH = surface.height != null
-          ? math.min(availH, surface.height!)
+      final targetH = layout.height != null
+          ? math.min(availH, layout.height!)
           : resolvedMaxH;
       final relRect = surface.placement.resolveRelativeRect(
         base: base,
@@ -644,7 +707,7 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
             left: relRect.left,
             top: relRect.top,
             width: relRect.width,
-            height: surface.height != null ? relRect.height : null,
+            height: layout.height != null ? relRect.height : null,
             child: animatedPanel,
           ),
         ],
@@ -655,138 +718,21 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
       fit: StackFit.expand,
       children: <Widget>[
         if (edgeScrimLayer != null) edgeScrimLayer,
-        _positionSurface(
+        positionDeclarativeSurface(
           child: animatedPanel,
+          anchor: layout.anchor,
           width: resolvedW,
-          height: surface.height != null
-              ? math.min(availH, surface.height!)
+          height: layout.height != null
+              ? math.min(availH, layout.height!)
               : null,
           leftPad: leftPad,
           rightPad: rightPad,
           topPad: topPad,
           bottomPad: bottomPad,
+          sceneWidth: scene.width,
+          nearCenterDx: layout.nearCenterDx,
         ),
       ],
     );
-  }
-
-  Widget _wrapMotion(
-    BuildContext context,
-    Widget child,
-    Animation<double> progress, {
-    required bool fadeOpacity,
-  }) {
-    final moved = AnimatedBuilder(
-      animation: progress,
-      builder: (context, inner) {
-        final t = progress.value;
-        final dx = switch (widget.surface.anchor) {
-          ShellSurfaceAnchor.leftFullHeight ||
-          ShellSurfaceAnchor.leftCenter => (t - 1.0) * 28.0,
-          ShellSurfaceAnchor.rightFullHeight ||
-          ShellSurfaceAnchor.rightCenter => (1.0 - t) * 28.0,
-          _ => 0.0,
-        };
-        final dy = switch (widget.surface.anchor) {
-          ShellSurfaceAnchor.topLeading ||
-          ShellSurfaceAnchor.topCenter ||
-          ShellSurfaceAnchor.topTrailing => (1.0 - t) * -10.0,
-          ShellSurfaceAnchor.bottomLeading ||
-          ShellSurfaceAnchor.bottomCenter ||
-          ShellSurfaceAnchor.bottomTrailing => (1.0 - t) * 10.0,
-          _ => 0.0,
-        };
-        return Transform.translate(offset: Offset(dx, dy), child: inner);
-      },
-      child: child,
-    );
-    if (!fadeOpacity) return moved;
-    return FadeTransition(opacity: progress, child: moved);
-  }
-
-  Widget _positionSurface({
-    required Widget child,
-    required double width,
-    required double? height,
-    required double leftPad,
-    required double rightPad,
-    required double topPad,
-    required double bottomPad,
-  }) {
-    final sized = SizedBox(width: width, height: height, child: child);
-    return switch (widget.surface.anchor) {
-      ShellSurfaceAnchor.leftFullHeight => Positioned(
-        left: leftPad,
-        top: topPad,
-        bottom: bottomPad,
-        width: width,
-        child: child,
-      ),
-      ShellSurfaceAnchor.rightFullHeight => Positioned(
-        right: rightPad,
-        top: topPad,
-        bottom: bottomPad,
-        width: width,
-        child: child,
-      ),
-      ShellSurfaceAnchor.fullScreen => Positioned(
-        left: leftPad,
-        right: rightPad,
-        top: topPad,
-        bottom: bottomPad,
-        child: child,
-      ),
-      ShellSurfaceAnchor.topLeading => Positioned(
-        left: leftPad,
-        top: topPad,
-        child: sized,
-      ),
-      ShellSurfaceAnchor.topCenter => Positioned(
-        left: leftPad,
-        right: rightPad,
-        top: topPad,
-        child: Align(alignment: Alignment.topCenter, child: sized),
-      ),
-      ShellSurfaceAnchor.topTrailing => Positioned(
-        right: rightPad,
-        top: topPad,
-        child: sized,
-      ),
-      ShellSurfaceAnchor.leftCenter => Positioned(
-        left: leftPad,
-        top: topPad,
-        bottom: bottomPad,
-        child: Align(alignment: Alignment.centerLeft, child: sized),
-      ),
-      ShellSurfaceAnchor.center => Positioned(
-        left: leftPad,
-        right: rightPad,
-        top: topPad,
-        bottom: bottomPad,
-        child: Align(alignment: Alignment.center, child: sized),
-      ),
-      ShellSurfaceAnchor.rightCenter => Positioned(
-        right: rightPad,
-        top: topPad,
-        bottom: bottomPad,
-        child: Align(alignment: Alignment.centerRight, child: sized),
-      ),
-      ShellSurfaceAnchor.bottomLeading => Positioned(
-        left: leftPad,
-        bottom: bottomPad,
-        child: sized,
-      ),
-      ShellSurfaceAnchor.bottomCenter => Positioned(
-        left: leftPad,
-        right: rightPad,
-        bottom: bottomPad,
-        child: Align(alignment: Alignment.bottomCenter, child: sized),
-      ),
-      ShellSurfaceAnchor.bottomTrailing => Positioned(
-        right: rightPad,
-        bottom: bottomPad,
-        child: sized,
-      ),
-    };
   }
 }

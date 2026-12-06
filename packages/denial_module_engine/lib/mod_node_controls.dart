@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:denial_design/kit_controls.dart';
 import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_style.dart';
@@ -561,9 +562,17 @@ Widget buildKitModTabs(
                       alignment: Alignment.center,
                       child: Text(
                         evalKitModTemplate(
-                          node.children[i].text.isNotEmpty
-                              ? node.children[i].text
-                              : node.children[i].id,
+                          () {
+                            final tabNode = node.children[i];
+                            final localized =
+                                kitIsChinese(context) &&
+                                    tabNode.zhText.isNotEmpty
+                                ? tabNode.zhText
+                                : tabNode.text;
+                            return localized.isNotEmpty
+                                ? localized
+                                : tabNode.id;
+                          }(),
                           ctx,
                         ),
                         maxLines: 1,

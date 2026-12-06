@@ -467,6 +467,46 @@ class ShellDataBus {
     }
   }
 
+  static final RegExp _scriptPluginIdPattern = RegExp(r'^[a-z0-9_-]{1,64}$');
+
+  /// Validates [pluginId] and writes a sandboxed script payload under
+  /// `script.<pluginId>.<subTopic>` (or `script.<pluginId>` when [subTopic] is
+  /// empty), preventing scripts from overwriting built-in system topics.
+  bool publishScript(
+    String pluginId,
+    String subTopic,
+    Object? value, {
+    bool notify = true,
+  }) {
+    final cleanPlugin = pluginId.trim();
+    if (!_scriptPluginIdPattern.hasMatch(cleanPlugin)) return false;
+    final cleanSub = subTopic.trim();
+    if (cleanSub.isEmpty) {
+      if (value is Map) {
+        return publishPath('script.$cleanPlugin', value, notify: notify);
+      }
+      return publishPath('script.$cleanPlugin.value', value, notify: notify);
+    }
+    if (!RegExp(r'^[a-zA-Z0-9_.-]+$').hasMatch(cleanSub)) return false;
+    return publishPath('script.$cleanPlugin.$cleanSub', value, notify: notify);
+  }
+
+  /// Removes all bus entries published by script plugin [pluginId].
+  void clearScriptPlugin(String pluginId, {bool notify = true}) {
+    final cleanPlugin = pluginId.trim();
+    final cur = _global['script'];
+    if (cleanPlugin.isEmpty || cur == null || !cur.containsKey(cleanPlugin)) {
+      return;
+    }
+    final next = _mutableCloneMap(cur)..remove(cleanPlugin);
+    if (next.isEmpty) {
+      _global.remove('script');
+    } else {
+      _global['script'] = Map<String, Object?>.unmodifiable(next);
+    }
+    if (notify) _notifySubscribers('script');
+  }
+
   /// Removes all monitor-scoped data for a hot-unplugged output.
   void clearOutput(String outputName) {
     final clean = outputName.trim();

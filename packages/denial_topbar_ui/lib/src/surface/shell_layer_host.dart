@@ -149,6 +149,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     required ShellSurfaceSpec surface,
     required ShellSurfaceEnvironment env,
     required ShellRect workArea,
+    List<KitModDataSource> manifestDataSources = const <KitModDataSource>[],
   }) {
     final outRect = env.output.logicalRect;
     final outShell = ShellRect(
@@ -190,7 +191,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
           thickness: ch,
           child: KitModRenderer(
             key: ValueKey<String>('${env.output.name}:${surface.id}'),
-            spec: surface.toModSpec(),
+            spec: surface.toModSpec(manifestDataSources: manifestDataSources),
             host: KitModHost.widget,
             interactive: !surface.lifecycle.clickThrough,
           ),
@@ -219,6 +220,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     required ShellSurfaceEnvironment env,
     required ShellManifestReservationResult reservations,
     required ShellRect workArea,
+    List<KitModDataSource> manifestDataSources = const <KitModDataSource>[],
   }) {
     final edgeOffset = reservations.edgeOffsetFor(env.output.name, surface.id);
     if (surface.role == ShellSurfaceRole.dock) {
@@ -231,7 +233,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
           workArea: workArea,
           child: KitModRenderer(
             key: ValueKey<String>('${env.output.name}:${surface.id}'),
-            spec: surface.toModSpec(),
+            spec: surface.toModSpec(manifestDataSources: manifestDataSources),
             host: KitModHost.dock,
             interactive: true,
           ),
@@ -269,7 +271,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
             workArea: workArea,
             child: KitModRenderer(
               key: ValueKey<String>('${env.output.name}:${surface.id}'),
-              spec: surface.toModSpec(),
+              spec: surface.toModSpec(manifestDataSources: manifestDataSources),
               host: KitModHost.bar,
               interactive: true,
             ),
@@ -308,7 +310,9 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
                 thickness: thickness,
                 child: KitModRenderer(
                   key: ValueKey<String>('${env.output.name}:${surface.id}'),
-                  spec: surface.toModSpec(),
+                  spec: surface.toModSpec(
+                    manifestDataSources: manifestDataSources,
+                  ),
                   host: KitModHost.bar,
                   interactive: true,
                 ),
@@ -352,7 +356,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
             ),
             child: KitModRenderer(
               key: ValueKey<String>('${env.output.name}:${surface.id}'),
-              spec: surface.toModSpec(),
+              spec: surface.toModSpec(manifestDataSources: manifestDataSources),
               host: KitModHost.bar,
               interactive: true,
             ),
@@ -443,6 +447,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
             env: env,
             reservations: res,
             workArea: workArea,
+            manifestDataSources: manifest.dataSources,
           )
       else
         for (final s in matching)
@@ -450,6 +455,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
             surface: s,
             env: env,
             workArea: workArea,
+            manifestDataSources: manifest.dataSources,
           ),
       if (widget.layer == ShellSurfaceLayerSpec.aboveWindows &&
           !env.locked &&

@@ -333,7 +333,7 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
             KitModNode(
               id: 'text_1',
               kind: KitModNodeKind.text,
-              text: '{{time.hhmm}} · CPU {{system.cpu}}%',
+              text: '{{time.hhmm}} - CPU {{system.cpu}}%',
               fontWeight: 'semibold',
             ),
           ],
@@ -486,7 +486,7 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
             KitModNode(
               id: '${id}_pop_txt',
               kind: KitModNodeKind.text,
-              text: 'CPU {{system.cpu}}% · RAM {{system.ram}}%',
+              text: 'CPU {{system.cpu}}% / RAM {{system.ram}}%',
             ),
           ],
         ),

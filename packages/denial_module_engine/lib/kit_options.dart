@@ -231,6 +231,61 @@ class KitPartOption {
     if (maxVal != null && out > maxVal.toDouble()) out = maxVal.toDouble();
     return out;
   }
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'key': key,
+    'label': label,
+    'kind': kind.name,
+    if (defaultValue != null) 'defaultValue': defaultValue,
+    if (description.isNotEmpty) 'description': description,
+    if (min != null) 'min': min,
+    if (max != null) 'max': max,
+    if (step != null) 'step': step,
+    if (unit.isNotEmpty) 'unit': unit,
+    if (choices.isNotEmpty)
+      'choices': <Map<String, Object?>>[
+        for (final c in choices)
+          <String, Object?>{'value': c.value, 'label': c.label},
+      ],
+    if (placeholder.isNotEmpty) 'placeholder': placeholder,
+    if (maxLength != null) 'maxLength': maxLength,
+  };
+
+  static KitPartOption? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final key = raw['key']?.toString().trim() ?? '';
+    final label = raw['label']?.toString().trim() ?? key;
+    if (key.isEmpty) return null;
+    final rawKind = raw['kind']?.toString().trim() ?? 'text';
+    final kind = KitPartOptionKind.values.firstWhere(
+      (k) => k.name == rawKind,
+      orElse: () => KitPartOptionKind.text,
+    );
+    final rawChoices = raw['choices'];
+    final choices = <KitOptionChoice>[
+      if (rawChoices is List)
+        for (final item in rawChoices)
+          if (item is Map && item['value'] != null)
+            KitOptionChoice(
+              value: item['value'].toString(),
+              label: (item['label'] ?? item['value']).toString(),
+            ),
+    ];
+    return KitPartOption(
+      key: key,
+      label: label,
+      kind: kind,
+      defaultValue: raw['defaultValue'],
+      description: raw['description']?.toString() ?? '',
+      min: raw['min'] is num ? raw['min'] as num : null,
+      max: raw['max'] is num ? raw['max'] as num : null,
+      step: raw['step'] is num ? raw['step'] as num : null,
+      unit: raw['unit']?.toString() ?? '',
+      choices: List<KitOptionChoice>.unmodifiable(choices),
+      placeholder: raw['placeholder']?.toString() ?? '',
+      maxLength: raw['maxLength'] is num ? (raw['maxLength'] as num).toInt() : null,
+    );
+  }
 }
 
 /// Resolves effective options by layering [schema] defaults, [defaultOptions],

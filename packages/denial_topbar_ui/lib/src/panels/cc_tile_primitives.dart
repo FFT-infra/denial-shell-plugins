@@ -428,6 +428,8 @@ class CcSliderTile extends StatefulWidget {
     this.trailing,
     this.trailingWidget,
     this.reading,
+    this.alwaysShowReading,
+    this.onlyWhileDragging = false,
     this.onChangeStart,
     this.onOpen,
     this.enabled = true,
@@ -436,6 +438,8 @@ class CcSliderTile extends StatefulWidget {
 
   final String label;
   final String? reading;
+  final bool? alwaysShowReading;
+  final bool onlyWhileDragging;
   final double value;
   final bool enabled;
   final IconData leading;
@@ -477,7 +481,9 @@ class _CcSliderTileState extends State<CcSliderTile> {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final floating = KitModPanelScope.of(context).floatingGlass;
-    final showReading = !floating || _dragging;
+    final showReading = widget.alwaysShowReading != null
+        ? widget.alwaysShowReading!
+        : (widget.onlyWhileDragging ? _dragging : (!floating || _dragging));
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),

@@ -40,6 +40,7 @@ class _ShellWindowPreviewAtomState
     extends ConsumerState<ShellWindowPreviewAtom> {
   VoidCallback? _releaseEmphasis;
   int? _emphasizedId;
+  bool _clearScheduled = false;
 
   @override
   void dispose() {
@@ -48,10 +49,20 @@ class _ShellWindowPreviewAtomState
   }
 
   void _clearEmphasis() {
+    _clearScheduled = false;
     final release = _releaseEmphasis;
     _releaseEmphasis = null;
     _emphasizedId = null;
     release?.call();
+  }
+
+  void _scheduleClearEmphasis() {
+    if (_clearScheduled || _emphasizedId == null) return;
+    _clearScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _clearEmphasis();
+    });
   }
 
   void _applyEmphasis(int windowId, int monitorId) {
@@ -108,7 +119,7 @@ class _ShellWindowPreviewAtomState
     final scaledRadius = style.corner(radius);
 
     if (windowId == null) {
-      _clearEmphasis();
+      _scheduleClearEmphasis();
       return Container(
         width: width,
         height: height,

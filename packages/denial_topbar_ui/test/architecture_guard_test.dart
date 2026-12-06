@@ -325,7 +325,9 @@ void main() {
       final src = entity.readAsStringSync();
       if (entity.path.endsWith('shell_surface_runtime_buckets.dart')) continue;
       _expect(
-        !src.contains('TrayFoldBus') && !src.contains('enum KitReserver'),
+        !src.contains('TrayFoldBus') &&
+            !src.contains('enum KitReserver') &&
+            !src.contains('kitModTelemetry'),
         'Retired singleton symbol referenced in ${entity.path}',
       );
     }

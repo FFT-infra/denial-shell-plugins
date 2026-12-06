@@ -138,7 +138,7 @@ class BarIpcCommandDispatcher {
     final lower = trimmed.toLowerCase();
     if (lower == 'manifest reset' ||
         (cmd.args.isNotEmpty && cmd.args.first == 'reset')) {
-      shellManifestRegistry.clearAllOverrides();
+      shellManifestRegistry.clearAllOverrides(persist: true);
       final restoreId = _preOverridePreset;
       _preOverridePreset = null;
       final targetPreset = restoreId != null && restoreId.isNotEmpty
@@ -164,7 +164,7 @@ class BarIpcCommandDispatcher {
       }
       final manifest = parsed.manifest!;
       _preOverridePreset ??= kitPreset.value;
-      shellManifestRegistry.setActiveOverride(manifest);
+      shellManifestRegistry.setActiveOverride(manifest, persist: true);
       return 'ok: ${manifest.id} (${manifest.surfaces.length} surfaces)';
     }
     return 'err: usage: manifest set <json> | manifest reset';
@@ -257,7 +257,7 @@ class BarIpcCommandDispatcher {
         }
       case 'preset':
         if (words.length > 1) {
-          shellManifestRegistry.clearAllOverrides();
+          shellManifestRegistry.clearAllOverrides(persist: true);
           _preOverridePreset = null;
           applyShellPreset(ref, ShellPreset.byId(words[1]));
         }
