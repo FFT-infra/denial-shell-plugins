@@ -475,11 +475,13 @@ class ShellCcTileAtom extends ConsumerWidget {
           icon: BarIcons.gear,
           on: false,
           stateless: true,
-          onToggle: () => unawaited(
-            shellActions.dispatch(
-              const ShellActionEnvelope(
-                id: 'dialog.open',
-                params: <String, Object?>{'kind': 'settings'},
+          onToggle: () => _closeAndRun(
+            () => unawaited(
+              shellActions.dispatch(
+                const ShellActionEnvelope(
+                  id: 'dialog.open',
+                  params: <String, Object?>{'kind': 'settings'},
+                ),
               ),
             ),
           ),

@@ -286,10 +286,7 @@ class MacHeader extends StatelessWidget {
     final arch = style.archetype;
     final isOmarchy = arch == KitShellArchetype.omarchy;
     final isHypr = arch == KitShellArchetype.hyprpanel;
-    final showBack =
-        onBack != null &&
-        !(arch == KitShellArchetype.macos &&
-            style.panelStyle == KitPanelStyle.floating);
+    final showBack = onBack != null;
     final titleColor = isHypr
         ? _hyprAccentForTitle(
             title,

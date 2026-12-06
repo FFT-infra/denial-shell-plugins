@@ -1,7 +1,16 @@
+import 'package:denial_design/kit_panel_style.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
+import 'package:denial_module_engine/preset_popover_packs.dart';
 
 void _expect(bool cond, String msg) {
   if (!cond) throw StateError('Assertion failed: $msg');
+}
+
+void _walkNodes(KitModNode node, void Function(KitModNode n) visit) {
+  visit(node);
+  for (final c in node.children) {
+    _walkNodes(c, visit);
+  }
 }
 
 void main() {
@@ -103,6 +112,10 @@ void main() {
     'mac.control_center must enable highContrastDarkGlass',
   );
   _expect(
+    macCc.config['popSubpageOnOutsideTap'] == true,
+    'mac.control_center must enable popSubpageOnOutsideTap',
+  );
+  _expect(
     macCc.root.children.any(
       (n) =>
           n.kind == KitModNodeKind.tileGrid &&
@@ -190,4 +203,102 @@ void main() {
     shellSurfaceRuntime.subpageAnchor('DP-1', 'mac.control_center') == null,
     'clearOutput must remove subpageAnchor',
   );
+
+  // Verify retired invalid toggle IDs (`dnd.toggle` / `power.mode`) are gone
+  // from all 15 manifests, and Windows 11 Quick Settings renders compact tiles.
+  for (final mid in shellManifestRegistry.registeredIds) {
+    final manifest = shellManifestRegistry.resolve(mid)!;
+    for (final surface in manifest.surfaces) {
+      _walkNodes(surface.root, (n) {
+        _expect(
+          n.atomId != 'dnd.toggle' && n.atomId != 'power.mode',
+          'Manifest "${manifest.id}" (${surface.id}) must not use invalid atomId "${n.atomId}"',
+        );
+      });
+    }
+  }
+  final winCc = shellManifestRegistry
+      .resolve('windows')!
+      .surfaceById('windows.quick_settings')!;
+  final winAtoms = <KitModNode>[];
+  _walkNodes(winCc.root, (n) {
+    if (n.kind == KitModNodeKind.atom) winAtoms.add(n);
+  });
+  _expect(
+    winAtoms.any((n) => n.atomId == 'focus.toggle' && n.atomOptions['style'] == 'tile') &&
+        winAtoms.any((n) => n.atomId == 'powermode.toggle' && n.atomOptions['style'] == 'tile'),
+    'windows.quick_settings must use focus.toggle + powermode.toggle with style: tile',
+  );
+
+  // Verify PresetPopoverPacks across all 13 kinds x all 15 archetypes (195 cases).
+  for (final kind in KitPopoverKind.values) {
+    for (final arch in KitShellArchetype.values) {
+      final pack = PresetPopoverPacks.resolve(kind, arch);
+      final ids = <String>[];
+      _walkNodes(pack.spec.root, (n) {
+        if (n.kind == KitModNodeKind.atom && n.atomId.isNotEmpty) {
+          ids.add(n.atomId);
+        }
+      });
+      _expect(
+        ids.isNotEmpty,
+        'PresetPopoverPacks(${kind.name}, ${arch.name}) produced zero atoms',
+      );
+      if (kind == KitPopoverKind.media) {
+        _expect(
+          ids.contains('media.header'),
+          'PresetPopoverPacks(media, ${arch.name}) must keep media.header',
+        );
+      }
+    }
+  }
+
+  // Verify stepped-back / outside-tap subpage stack + editing + multi-output isolation.
+  shellSurfaceRuntime.clearOutput('DP-1');
+  shellSurfaceRuntime.clearOutput('HDMI-1');
+  shellSurfaceRuntime.pushSubpage('mac.control_center', 'wifi', outputName: 'DP-1');
+  shellSurfaceRuntime.pushSubpage('mac.control_center', 'sound', outputName: 'DP-1');
+  shellSurfaceRuntime.setEditing('DP-1', 'mac.control_center', true);
+  _expect(
+    shellSurfaceRuntime.activeSubpage('mac.control_center', outputName: 'DP-1') ==
+        'sound',
+    'Expected top subpage "sound" on DP-1',
+  );
+  _expect(
+    shellSurfaceRuntime.activeSubpage('mac.control_center', outputName: 'HDMI-1') ==
+        null,
+    'Subpage stack must stay isolated per output',
+  );
+  _expect(
+    shellSurfaceRuntime.popSubpage('mac.control_center', outputName: 'DP-1'),
+    'First popSubpage must pop "sound"',
+  );
+  _expect(
+    shellSurfaceRuntime.activeSubpage('mac.control_center', outputName: 'DP-1') ==
+        'wifi',
+    'Expected "wifi" after first pop',
+  );
+  _expect(
+    shellSurfaceRuntime.popSubpage('mac.control_center', outputName: 'DP-1'),
+    'Second popSubpage must pop "wifi" back to root',
+  );
+  _expect(
+    shellSurfaceRuntime.activeSubpage('mac.control_center', outputName: 'DP-1') ==
+        null,
+    'Expected root after second pop',
+  );
+  _expect(
+    !shellSurfaceRuntime.popSubpage('mac.control_center', outputName: 'DP-1'),
+    'Third popSubpage at root must return false',
+  );
+  _expect(
+    shellSurfaceRuntime.isEditing('DP-1', 'mac.control_center'),
+    'Editing mode remains active until stepped exit',
+  );
+  shellSurfaceRuntime.setEditing('DP-1', 'mac.control_center', false);
+  _expect(
+    !shellSurfaceRuntime.isEditing('DP-1', 'mac.control_center'),
+    'Editing mode must exit cleanly',
+  );
+  shellSurfaceRuntime.clearOutput('DP-1');
 }

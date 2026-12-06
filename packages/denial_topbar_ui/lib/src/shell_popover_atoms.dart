@@ -61,7 +61,10 @@ void registerShellPopoverAtoms(ShellServices services) {
       shellActions.dispatch(
         ShellActionEnvelope(
           id: 'network.open_join_dialog',
-          params: <String, Object?>{'ssid': network.ssid},
+          params: <String, Object?>{
+            'identity': network.identity,
+            'ssid': network.ssid,
+          },
         ),
       ),
     );

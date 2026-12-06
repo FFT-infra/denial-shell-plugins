@@ -20,6 +20,7 @@ import 'package:denial_module_engine/kit_module_schema.dart'
     show ShellActionEnvelope, kitModules, shellActions, shellSurfaceRuntime;
 import 'package:denial_module_engine/kit_tiles.dart';
 import 'package:denial_module_engine/kit_widgets.dart';
+import 'package:denial_services/tray_names.dart' show trayNames, trayUsage;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -84,6 +85,25 @@ List<TileSize>? _supportedCcSizes(String id) => switch (id) {
   _ => const <TileSize>[TileSize(1, 1), TileSize(2, 1)],
 };
 
+List<String> _foldedTrayForControlCenter(
+  WidgetRef ref,
+  ShellServices services,
+  BarSettings settings,
+) {
+  if (settings.trayFoldInForce != BarTrayFold.controlCenter) {
+    return const <String>[];
+  }
+  final trayIds = ref.watch(services.trayItemIds);
+  if (trayIds.isEmpty) return const <String>[];
+  trayNames.resolve(trayIds);
+  return partitionTrayIds(
+    trayIds,
+    settings: settings,
+    resolveKey: (id) => trayNames.of(id).key,
+    usageCounts: trayUsage.counts,
+  ).folded;
+}
+
 class _ControlsGridBinding extends KitModTileGridBinding {
   const _ControlsGridBinding(this.services);
 
@@ -104,6 +124,7 @@ class _ControlsGridBinding extends KitModTileGridBinding {
       );
       final showPower =
           settings.ccShowPowerRow ?? KitStyle.of(ctx).ccShowPowerRow;
+      final foldedTray = _foldedTrayForControlCenter(ref, services, settings);
 
       final order = <String>[];
       final sizes = <String, TileSize>{};
@@ -123,6 +144,10 @@ class _ControlsGridBinding extends KitModTileGridBinding {
         sizes[id] = clamped;
         if (sup != null) supported[id] = sup;
       }
+      if (foldedTray.isNotEmpty) {
+        order.add('tray');
+        sizes['tray'] = const TileSize(4, 1);
+      }
 
       return builder(
         ctx,
@@ -137,14 +162,19 @@ class _ControlsGridBinding extends KitModTileGridBinding {
 
   @override
   void onReorder(BuildContext context, List<String> nextOrder) {
+    final persisted = <String>[
+      for (final id in nextOrder)
+        if (id != 'tray') id,
+    ];
     final container = ProviderScope.containerOf(context, listen: false);
     container
         .read(barSettingsProvider.notifier)
-        .save((s) => s.copyWith(controls: nextOrder));
+        .save((s) => s.copyWith(controls: persisted));
   }
 
   @override
   void onResize(BuildContext context, String id, TileSize nextSize) {
+    if (id == 'tray') return;
     final container = ProviderScope.containerOf(context, listen: false);
     container
         .read(barSettingsProvider.notifier)
@@ -160,6 +190,7 @@ class _ControlsGridBinding extends KitModTileGridBinding {
 
   @override
   void onRemove(BuildContext context, String id) {
+    if (id == 'tray') return;
     final container = ProviderScope.containerOf(context, listen: false);
     container
         .read(barSettingsProvider.notifier)
@@ -180,7 +211,94 @@ class _ControlsGridBinding extends KitModTileGridBinding {
     required TileSize size,
     required double cellWidth,
     required bool editing,
-  }) => ShellCcTileAtom(tileId: id, size: size, services: services);
+  }) {
+    if (id == 'tray') {
+      return Consumer(
+        builder: (_, ref, _) {
+          final settings =
+              ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
+          final folded = _foldedTrayForControlCenter(ref, services, settings);
+          return ShellCcTileAtom(
+            tileId: id,
+            size: size,
+            services: services,
+            trayFolded: folded,
+          );
+        },
+      );
+    }
+    return ShellCcTileAtom(tileId: id, size: size, services: services);
+  }
+
+  @override
+  void onSecondaryTap(BuildContext context, String id, Rect anchor) {
+    if (id == 'tray') return;
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final settings =
+        container.read(barSettingsProvider).value ?? BarSettings.defaults;
+    final rawSizes = parseTileSizes(settings.tileSizes);
+    final nat = _naturalCcSize(id);
+    final sup = _supportedCcSizes(id);
+    final cur = rawSizes['cc.$id'] ?? nat;
+    final cb = KitModPanelScope.of(context);
+    final sid = cb.surfaceId ?? '';
+    final out = cb.output?.name ?? '';
+    final editing = sid.isNotEmpty && shellSurfaceRuntime.isEditing(out, sid);
+
+    OverlayEntry? entry;
+    void closeMenu() {
+      entry?.remove();
+      entry = null;
+    }
+
+    String sizeLabel(TileSize sz) => switch ((sz.w, sz.h)) {
+      (1, 1) => '${context.tr('Small')} (1×1)',
+      (2, 1) => '${context.tr('Medium')} (2×1)',
+      (2, 2) => '${context.tr('Large')} (2×2)',
+      _ => '${sz.w}×${sz.h}',
+    };
+
+    final items = <NcMenuItem>[
+      if (sup != null && sup.length > 1)
+        for (final sz in sup)
+          NcMenuItem(
+            label:
+                '${sz.w == cur.w && sz.h == cur.h ? '✓ ' : '   '}${sizeLabel(sz)}',
+            onTap: () => onResize(context, id, sz),
+          ),
+      if (sid.isNotEmpty)
+        NcMenuItem(
+          label: context.tr(editing ? 'Done' : 'Edit Controls'),
+          onTap: () => shellSurfaceRuntime.setEditing(out, sid, !editing),
+        ),
+      NcMenuItem(
+        label: context.tr('Remove'),
+        onTap: () => onRemove(context, id),
+      ),
+    ];
+
+    entry = OverlayEntry(
+      builder: (_) => Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: closeMenu,
+            child: const SizedBox.expand(),
+          ),
+          NcMenu(
+            anchor: anchor,
+            items: items,
+            onClose: closeMenu,
+            keyboard: false,
+          ),
+        ],
+      ),
+    );
+    overlay.insert(entry!);
+  }
 }
 
 class _WidgetsGridBinding extends KitModTileGridBinding {

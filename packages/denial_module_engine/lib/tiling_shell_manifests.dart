@@ -66,9 +66,9 @@ final ShellManifest hyprpanelShellManifest = ShellManifest(
           _tilingGrid('hp', const <String>[
             'wifi.toggle',
             'bluetooth.toggle',
-            'dnd.toggle',
+            'focus.toggle',
             'nightlight.toggle',
-            'power.mode',
+            'powermode.toggle',
             'caffeine.toggle',
           ]),
           const KitModNode(
@@ -149,9 +149,9 @@ final ShellManifest omarchyShellManifest = ShellManifest(
           _tilingGrid('omarchy', const <String>[
             'wifi.toggle',
             'bluetooth.toggle',
-            'dnd.toggle',
+            'focus.toggle',
             'nightlight.toggle',
-            'power.mode',
+            'powermode.toggle',
             'caffeine.toggle',
           ]),
           const KitModNode(
@@ -227,9 +227,9 @@ final ShellManifest axshellShellManifest = ShellManifest(
           _tilingGrid('ax', const <String>[
             'wifi.toggle',
             'bluetooth.toggle',
-            'dnd.toggle',
+            'focus.toggle',
             'nightlight.toggle',
-            'power.mode',
+            'powermode.toggle',
             'caffeine.toggle',
           ]),
           const KitModNode(
@@ -305,9 +305,9 @@ final ShellManifest clavisShellManifest = ShellManifest(
           _tilingGrid('clavis', const <String>[
             'wifi.toggle',
             'bluetooth.toggle',
-            'dnd.toggle',
+            'focus.toggle',
             'nightlight.toggle',
-            'power.mode',
+            'powermode.toggle',
             'caffeine.toggle',
           ]),
           const KitModNode(
@@ -385,9 +385,9 @@ final ShellManifest materialShellManifest = ShellManifest(
           _tilingGrid('m3', const <String>[
             'wifi.toggle',
             'bluetooth.toggle',
-            'dnd.toggle',
+            'focus.toggle',
             'nightlight.toggle',
-            'power.mode',
+            'powermode.toggle',
             'caffeine.toggle',
           ]),
           const KitModNode(

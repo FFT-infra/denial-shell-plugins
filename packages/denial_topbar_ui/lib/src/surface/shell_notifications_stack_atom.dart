@@ -59,6 +59,20 @@ class _ShellNotificationsStackAtomState
   OverlayEntry? _menuEntry;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        _dispatchOrFallback(
+          const ShellActionEnvelope(id: 'notifications.mark_all_read'),
+          () => ref.read(desktopNotificationsProvider.notifier).markAllRead(),
+        ),
+      );
+    });
+  }
+
+  @override
   ValueListenable<bool> get keys => _keys;
 
   @override
@@ -419,15 +433,19 @@ class _ShellNotificationsStackAtomState
                 unawaited(
                   _dispatchOrFallback(
                     ShellActionEnvelope(
-                      id: 'notifications.invoke_action',
-                      params: <String, Object?>{
-                        'id': id,
-                        'actionKey': 'default',
-                      },
+                      id: 'notifications.open_default',
+                      params: <String, Object?>{'id': id},
                     ),
-                    () => notifier.invokeAction(id, 'default'),
+                    () => notifier.invokeDefaultAction(id),
                   ),
                 );
+                if (shellActions.hasHandler('surface.close')) {
+                  unawaited(
+                    shellActions.dispatch(
+                      const ShellActionEnvelope(id: 'surface.close'),
+                    ),
+                  );
+                }
               },
               onDismiss: (_) {
                 if (i == 0 && !expanded && items.length > 1) {
