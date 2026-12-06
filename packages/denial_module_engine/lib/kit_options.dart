@@ -23,6 +23,18 @@ enum KitPartOptionKind {
 
   /// Single-line text or format string.
   text,
+
+  /// Color hex (`#RRGGBB` / `#AARRGGBB`) option.
+  color,
+
+  /// Named `KitIcons` icon picker option.
+  icon,
+
+  /// Ordered free-form `List<String>` option.
+  stringList,
+
+  /// Masked / password string option (`obscureText: true`).
+  secret,
 }
 
 /// One selectable value in a `choice` or `multiChoice` option.
@@ -49,6 +61,7 @@ class KitPartOption {
     this.choices = const <KitOptionChoice>[],
     this.placeholder = '',
     this.maxLength,
+    this.visibleWhen,
   });
 
   /// Boolean switch option.
@@ -57,6 +70,7 @@ class KitPartOption {
     required this.label,
     bool this.defaultValue = false,
     this.description = '',
+    this.visibleWhen,
   }) : kind = KitPartOptionKind.toggle,
        min = null,
        max = null,
@@ -76,6 +90,7 @@ class KitPartOption {
     int this.step = 1,
     this.unit = '',
     this.description = '',
+    this.visibleWhen,
   }) : kind = KitPartOptionKind.intRange,
        choices = const <KitOptionChoice>[],
        placeholder = '',
@@ -91,6 +106,7 @@ class KitPartOption {
     double? this.step,
     this.unit = '',
     this.description = '',
+    this.visibleWhen,
   }) : kind = KitPartOptionKind.doubleRange,
        choices = const <KitOptionChoice>[],
        placeholder = '',
@@ -103,6 +119,7 @@ class KitPartOption {
     required String this.defaultValue,
     required this.choices,
     this.description = '',
+    this.visibleWhen,
   }) : kind = KitPartOptionKind.choice,
        min = null,
        max = null,
@@ -118,6 +135,7 @@ class KitPartOption {
     required List<String> this.defaultValue,
     required this.choices,
     this.description = '',
+    this.visibleWhen,
   }) : kind = KitPartOptionKind.multiChoice,
        min = null,
        max = null,
@@ -134,7 +152,72 @@ class KitPartOption {
     this.placeholder = '',
     this.maxLength,
     this.description = '',
+    this.visibleWhen,
   }) : kind = KitPartOptionKind.text,
+       min = null,
+       max = null,
+       step = null,
+       unit = '',
+       choices = const <KitOptionChoice>[];
+
+  /// Color hex picker option.
+  const KitPartOption.color({
+    required this.key,
+    required this.label,
+    String this.defaultValue = '#4DA3FF',
+    this.description = '',
+    this.visibleWhen,
+  }) : kind = KitPartOptionKind.color,
+       min = null,
+       max = null,
+       step = null,
+       unit = '',
+       choices = const <KitOptionChoice>[],
+       placeholder = '',
+       maxLength = 9;
+
+  /// Icon name picker option.
+  const KitPartOption.icon({
+    required this.key,
+    required this.label,
+    String this.defaultValue = 'sparkles',
+    this.description = '',
+    this.visibleWhen,
+  }) : kind = KitPartOptionKind.icon,
+       min = null,
+       max = null,
+       step = null,
+       unit = '',
+       choices = const <KitOptionChoice>[],
+       placeholder = '',
+       maxLength = null;
+
+  /// Ordered free-form string list option.
+  const KitPartOption.stringList({
+    required this.key,
+    required this.label,
+    List<String> this.defaultValue = const <String>[],
+    this.placeholder = '',
+    this.description = '',
+    this.visibleWhen,
+  }) : kind = KitPartOptionKind.stringList,
+       min = null,
+       max = null,
+       step = null,
+       unit = '',
+       choices = const <KitOptionChoice>[],
+       maxLength = null;
+
+  /// Masked password/token text option.
+  const KitPartOption.secret({
+    required this.key,
+    required this.label,
+    String this.defaultValue = '',
+    this.placeholder = '',
+    this.maxLength,
+    this.description = '',
+    this.visibleWhen,
+  }) : kind = KitPartOptionKind.secret,
        min = null,
        max = null,
        step = null,
@@ -153,6 +236,23 @@ class KitPartOption {
   final List<KitOptionChoice> choices;
   final String placeholder;
   final int? maxLength;
+  final Map<String, Object?>? visibleWhen;
+
+  /// Returns whether this option should be shown given resolved [values].
+  bool isVisibleWith(Map<String, Object?> values) {
+    final cond = visibleWhen;
+    if (cond == null || cond.isEmpty) return true;
+    for (final entry in cond.entries) {
+      final actual = values[entry.key];
+      final expected = entry.value;
+      if (expected is List) {
+        if (!expected.contains(actual)) return false;
+      } else if (actual != expected) {
+        return false;
+      }
+    }
+    return true;
+  }
 
   /// Validates and normalizes an incoming [raw] value against this option's
   /// constraints, falling back to [defaultValue] when invalid.
@@ -204,6 +304,8 @@ class KitPartOption {
         return const <String>[];
 
       case KitPartOptionKind.text:
+      case KitPartOptionKind.secret:
+      case KitPartOptionKind.icon:
         if (raw is String) {
           if (maxLen != null && maxLen > 0 && raw.length > maxLen) {
             return raw.substring(0, maxLen);
@@ -211,6 +313,24 @@ class KitPartOption {
           return raw;
         }
         return dv is String ? dv : '';
+
+      case KitPartOptionKind.color:
+        if (raw is String &&
+            RegExp(r'^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$').hasMatch(raw.trim())) {
+          return raw.trim();
+        }
+        return dv is String ? dv : '#4DA3FF';
+
+      case KitPartOptionKind.stringList:
+        if (raw is Iterable) {
+          return <String>[
+            for (final item in raw)
+              if (item != null && item.toString().trim().isNotEmpty)
+                item.toString().trim(),
+          ];
+        }
+        if (dv is List<String>) return List<String>.of(dv);
+        return const <String>[];
     }
   }
 
@@ -249,6 +369,8 @@ class KitPartOption {
       ],
     if (placeholder.isNotEmpty) 'placeholder': placeholder,
     if (maxLength != null) 'maxLength': maxLength,
+    if (visibleWhen != null && visibleWhen!.isNotEmpty)
+      'visibleWhen': visibleWhen,
   };
 
   static KitPartOption? fromJson(Object? raw) {
@@ -284,6 +406,12 @@ class KitPartOption {
       choices: List<KitOptionChoice>.unmodifiable(choices),
       placeholder: raw['placeholder']?.toString() ?? '',
       maxLength: raw['maxLength'] is num ? (raw['maxLength'] as num).toInt() : null,
+      visibleWhen: raw['visibleWhen'] is Map
+          ? <String, Object?>{
+              for (final e in (raw['visibleWhen'] as Map).entries)
+                e.key.toString(): e.value,
+            }
+          : null,
     );
   }
 }

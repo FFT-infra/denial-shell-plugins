@@ -123,10 +123,18 @@ class ShellDataBus {
   int subscriberCount(String topic, {String? outputName}) {
     final canonical = normalizeTopic(topic);
     if (canonical.isEmpty) return 0;
-    if (outputName != null && outputName.isNotEmpty) {
-      return _outputTopicCounts[outputName]?[canonical] ?? 0;
+    final map = outputName != null && outputName.isNotEmpty
+        ? _outputTopicCounts[outputName]
+        : _topicCounts;
+    if (map == null) return 0;
+    if (canonical == 'script' && !topic.trim().contains('.')) {
+      var sum = map['script'] ?? 0;
+      for (final entry in map.entries) {
+        if (entry.key.startsWith('script.')) sum += entry.value;
+      }
+      return sum;
     }
-    return _topicCounts[canonical] ?? 0;
+    return map[canonical] ?? 0;
   }
 
   /// Whether at least one listener subscribes to [topic] (optionally for [outputName]).
@@ -177,6 +185,11 @@ class ShellDataBus {
       }
       if (t == 'media.spectrum') {
         normalized.add('media.spectrum');
+        continue;
+      }
+      if (t.startsWith('script.') &&
+          RegExp(r'^script\.[a-z0-9_-]{1,64}(?:\.[a-zA-Z0-9_.-]+)?$').hasMatch(t)) {
+        normalized.add(t);
         continue;
       }
       final canonical = normalizeTopic(t);
@@ -475,14 +488,27 @@ class ShellDataBus {
     final cleanPlugin = pluginId.trim();
     if (!_scriptPluginIdPattern.hasMatch(cleanPlugin)) return false;
     final cleanSub = subTopic.trim();
-    if (cleanSub.isEmpty) {
-      if (value is Map) {
-        return publishPath('script.$cleanPlugin', value, notify: notify);
-      }
-      return publishPath('script.$cleanPlugin.value', value, notify: notify);
+    final path = cleanSub.isEmpty
+        ? (value is Map ? 'script.$cleanPlugin' : 'script.$cleanPlugin.value')
+        : 'script.$cleanPlugin.$cleanSub';
+    if (cleanSub.isNotEmpty && !RegExp(r'^[a-zA-Z0-9_.-]+$').hasMatch(cleanSub)) {
+      return false;
     }
-    if (!RegExp(r'^[a-zA-Z0-9_.-]+$').hasMatch(cleanSub)) return false;
-    return publishPath('script.$cleanPlugin.$cleanSub', value, notify: notify);
+    final changed = publishPath(path, value, notify: false);
+    if (changed && notify) {
+      final notifyTopics = <String>{'script', 'script.$cleanPlugin'};
+      if (cleanSub.isNotEmpty) {
+        final parts = cleanSub.split('.');
+        var prefix = 'script.$cleanPlugin';
+        for (final seg in parts) {
+          if (seg.isEmpty) continue;
+          prefix = '$prefix.$seg';
+          notifyTopics.add(prefix);
+        }
+      }
+      _notifyMany(notifyTopics);
+    }
+    return changed;
   }
 
   /// Removes all bus entries published by script plugin [pluginId].
@@ -498,7 +524,7 @@ class ShellDataBus {
     } else {
       _global['script'] = Map<String, Object?>.unmodifiable(next);
     }
-    if (notify) _notifySubscribers('script');
+    if (notify) _notifyMany(<String>{'script', 'script.$cleanPlugin'});
   }
 
   /// Removes all monitor-scoped data for a hot-unplugged output.

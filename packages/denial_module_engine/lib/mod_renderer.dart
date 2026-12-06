@@ -12,6 +12,8 @@ import 'mod_canvas_painter.dart';
 import 'mod_data_runner.dart';
 import 'mod_eval.dart';
 import 'mod_node_controls.dart';
+import 'mod_node_drop.dart';
+import 'mod_node_extras.dart';
 import 'mod_node_interactive.dart';
 import 'mod_registry.dart';
 import 'mod_schema.dart';
@@ -515,6 +517,13 @@ class _KitModRendererState extends State<KitModRenderer> {
           fg: fg,
           width: node.width,
           height: node.height,
+          node: node,
+          spec: widget.spec,
+          ctx: ctx,
+          interactive: widget.interactive && widget.onSelectNode == null,
+          surfaceId: _surfaceId,
+          outputName: _outputName,
+          monitorId: _monitorId,
         );
 
       case KitModNodeKind.list:
@@ -573,39 +582,53 @@ class _KitModRendererState extends State<KitModRenderer> {
 
       case KitModNodeKind.popover:
         final link = _popoverLinks.putIfAbsent(node.id, LayerLink.new);
-        final triggerChild = node.children.isNotEmpty
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  for (var i = 0; i < node.children.length; i++) ...<Widget>[
-                    if (i > 0 && node.gap > 0) SizedBox(width: node.gap),
-                    _buildNode(context, node.children[i], ctx),
-                  ],
-                ],
-              )
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  if (node.icon.isNotEmpty) ...<Widget>[
-                    Icon(kitModIconForName(node.icon), size: 14, color: fg),
-                    if (node.text.isNotEmpty) const SizedBox(width: 5),
-                  ],
-                  if (node.text.isNotEmpty)
-                    Text(
-                      evalKitModTemplate(node.text, ctx),
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: (node.fontSize ?? 12.0) * style.fontScale,
-                        fontWeight: resolveKitModWeight(node.fontWeight, style),
-                        color: fg,
-                        decoration: TextDecoration.none,
-                      ),
-                    ),
-                ],
-              );
+        final triggerChild = buildKitModPopoverTrigger(
+          context,
+          node: node,
+          ctx: ctx,
+          fg: fg,
+          fontScale: style.fontScale,
+          resolvedWeight: resolveKitModWeight(node.fontWeight, style),
+          buildNode: _buildNode,
+        );
         core = CompositedTransformTarget(link: link, child: triggerChild);
+
+      case KitModNodeKind.dropZone:
+        core = buildKitModDropZone(
+          context,
+          spec: widget.spec,
+          node: node,
+          ctx: ctx,
+          buildNode: _buildNode,
+          crossAlign: _crossAlign(node.align),
+          interactive: widget.interactive && widget.onSelectNode == null,
+          surfaceId: _surfaceId,
+          outputName: _outputName,
+          monitorId: _monitorId,
+        );
+
+      case KitModNodeKind.markdown:
+        core = buildKitModMarkdown(
+          context,
+          node: node,
+          ctx: ctx,
+          fg: fg,
+          isBar: isBar,
+        );
+
+      case KitModNodeKind.select:
+        core = buildKitModSelect(
+          context,
+          spec: widget.spec,
+          node: node,
+          ctx: ctx,
+          fg: fg,
+          interactive: widget.interactive,
+          onSelectNode: widget.onSelectNode,
+          surfaceId: _surfaceId,
+          outputName: _outputName,
+          monitorId: _monitorId,
+        );
 
       case KitModNodeKind.expandable:
         core = buildKitModExpandable(
@@ -654,30 +677,7 @@ class _KitModRendererState extends State<KitModRenderer> {
           options: node.atomOptions,
           compact: isBar,
         );
-        if (built != null) {
-          core = built;
-        } else {
-          final atomMeta = kitModAtoms.byId(node.atomId);
-          core = Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(
-                kitModIconForName(atomMeta?.icon ?? node.icon),
-                size: 14,
-                color: fg,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                node.atomId.isEmpty ? 'atom' : node.atomId,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: fg,
-                  decoration: TextDecoration.none,
-                ),
-              ),
-            ],
-          );
-        }
+        core = built ?? buildKitModAtomFallback(node, kitModAtoms.byId(node.atomId)?.icon, fg);
     }
 
     final border = resolveKitModBorder(
@@ -732,6 +732,19 @@ class _KitModRendererState extends State<KitModRenderer> {
       outputName: _outputName,
       monitorId: _monitorId,
     );
+    if (node.dragSource != null) {
+      core = wrapKitModDragSource(
+        context,
+        spec: widget.spec,
+        node: node,
+        ctx: ctx,
+        child: core,
+        interactive: widget.interactive && widget.onSelectNode == null,
+        surfaceId: _surfaceId,
+        outputName: _outputName,
+        monitorId: _monitorId,
+      );
+    }
     return _wrapSelectionAndAction(context, node, ctx, core);
   }
 

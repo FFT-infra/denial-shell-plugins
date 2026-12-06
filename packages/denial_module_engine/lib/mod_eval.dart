@@ -180,6 +180,7 @@ KitModTopicDemand extractKitModTopics(KitModNode root) {
     if (depth > 16) return;
     scanTemplate(node.text);
     scanTemplate(node.zhText);
+    scanTemplate(node.tooltip);
     scanTemplate(node.placeholder);
     scanTemplate(node.value);
     scanTemplate(node.imageUrl);
@@ -219,6 +220,11 @@ KitModTopicDemand extractKitModTopics(KitModNode root) {
     scanAction(node.onSubmit);
     scanAction(node.onHoverEnter);
     scanAction(node.onHoverExit);
+    scanAction(node.onPointerDown);
+    scanAction(node.onPointerMove);
+    scanAction(node.onPointerUp);
+    scanAction(node.onHover);
+    scanAction(node.onDrop);
     for (final item in node.contextMenu) {
       scanTemplate(item.label);
       scanTemplate(item.zhLabel);

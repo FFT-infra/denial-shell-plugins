@@ -114,6 +114,7 @@ class ScriptIsolateSandbox {
     ScriptModuleBundle? bundle,
     Map<String, Object?> initialSettings = const <String, Object?>{},
     Map<String, Object?> initialStorage = const <String, Object?>{},
+    Map<String, Object?> restoredState = const <String, Object?>{},
   }) async {
     if (_disposed) {
       return ScriptSandboxTurnResult.failure(
@@ -140,15 +141,60 @@ class ScriptIsolateSandbox {
         'id': pack.id,
         'name': pack.name,
         'mode': pack.mode.name,
+        'dir': pack.directoryPath,
         'fallbackManifestId': pack.fallbackManifestId,
         'entryFile': bundle?.entryRelativePath ?? pack.mainFile,
         'files': bundle?.files,
         'settings': initialSettings,
         'storage': initialStorage,
+        if (restoredState.isNotEmpty) 'restoredState': restoredState,
       },
     });
     _loaded = res.ok;
     return res;
+  }
+
+  /// Invokes `onBeforeReload()` inside the sandbox and captures `_localState`
+  /// so transient UI state survives hot reload.
+  Future<Map<String, Object?>> captureStateBeforeReload() async {
+    if (_disposed || !_loaded || !isRunning) return const <String, Object?>{};
+    final port = _workerPort;
+    if (port == null) return const <String, Object?>{};
+    final reqId = _nextReqId++;
+    final completer = Completer<Map<String, Object?>>();
+    _pending[reqId] = completer;
+    port.send(<String, Object?>{'op': 'beforeReload', 'reqId': reqId});
+    try {
+      final raw = await completer.future.timeout(
+        Duration(milliseconds: pack.timeoutMs + 250),
+      );
+      final data = raw['data'];
+      if (raw['ok'] == true && data is Map && data['state'] is Map) {
+        return <String, Object?>{
+          for (final e in (data['state'] as Map).entries)
+            if (e.key is String) e.key as String: e.value,
+        };
+      }
+    } on Object {
+      _pending.remove(reqId);
+    }
+    return const <String, Object?>{};
+  }
+
+  /// Invokes `onUnload()` hooks cleanly before pack disable or disposal.
+  Future<void> unloadLifecycle() async {
+    if (_disposed || !_loaded || !isRunning) return;
+    final port = _workerPort;
+    if (port == null) return;
+    final reqId = _nextReqId++;
+    final completer = Completer<Map<String, Object?>>();
+    _pending[reqId] = completer;
+    port.send(<String, Object?>{'op': 'unload', 'reqId': reqId});
+    try {
+      await completer.future.timeout(const Duration(milliseconds: 400));
+    } on Object {
+      _pending.remove(reqId);
+    }
   }
 
   /// Hot-reloads [source] or [bundle] by resetting the QuickJS-ng context
@@ -159,6 +205,7 @@ class ScriptIsolateSandbox {
     ScriptModuleBundle? bundle,
     Map<String, Object?> initialSettings = const <String, Object?>{},
     Map<String, Object?> initialStorage = const <String, Object?>{},
+    Map<String, Object?> restoredState = const <String, Object?>{},
   }) async {
     if (_disposed) {
       return ScriptSandboxTurnResult.failure(
@@ -172,6 +219,7 @@ class ScriptIsolateSandbox {
         bundle: bundle,
         initialSettings: initialSettings,
         initialStorage: initialStorage,
+        restoredState: restoredState,
       );
     }
     final res = await _request(<String, Object?>{
@@ -184,11 +232,13 @@ class ScriptIsolateSandbox {
         'id': pack.id,
         'name': pack.name,
         'mode': pack.mode.name,
+        'dir': pack.directoryPath,
         'fallbackManifestId': pack.fallbackManifestId,
         'entryFile': bundle?.entryRelativePath ?? pack.mainFile,
         'files': bundle?.files,
         'settings': initialSettings,
         'storage': initialStorage,
+        if (restoredState.isNotEmpty) 'restoredState': restoredState,
       },
     });
     _loaded = res.ok;
@@ -200,6 +250,8 @@ class ScriptIsolateSandbox {
   Future<ScriptSandboxTurnResult> render({
     required Map<String, Object?> busSnapshot,
     required Map<String, Object?> settings,
+    Map<String, Object?>? output,
+    Map<String, Object?>? outputs,
   }) async {
     if (_disposed || !_loaded || !isRunning) {
       return ScriptSandboxTurnResult.failure(
@@ -211,6 +263,8 @@ class ScriptIsolateSandbox {
       'op': 'render',
       'bus': busSnapshot,
       'settings': settings,
+      if (output != null) 'output': output,
+      if (outputs != null) 'outputs': outputs,
     });
   }
 
@@ -559,7 +613,7 @@ void _qjsWorkerMain(_WorkerStartup startup) {
       inbox.close();
       return;
     }
-    final preludeRes = _evalBothPreludes(engine);
+    final preludeRes = _evalAllPreludes(engine);
     if (!preludeRes.isOk) {
       engine.dispose();
       inbox.close();
@@ -612,7 +666,7 @@ void _qjsWorkerMain(_WorkerStartup startup) {
             error: 'Failed recreating QuickJS-ng engine',
           );
         } else {
-          final pre = _evalBothPreludes(next);
+          final pre = _evalAllPreludes(next);
           if (!pre.isOk) {
             next.dispose();
             evalRes = pre;
@@ -629,10 +683,16 @@ void _qjsWorkerMain(_WorkerStartup startup) {
       }
     } else if (op == 'load') {
       evalRes = _loadBundleOrSource(eng, rawMsg);
+    } else if (op == 'beforeReload') {
+      evalRes = eng.callJson('__denial_before_reload', null);
+    } else if (op == 'unload') {
+      evalRes = eng.callJson('__denial_unload', null);
     } else if (op == 'render') {
       evalRes = eng.callJson('__denial_render', <String, Object?>{
         'bus': rawMsg['bus'],
         'settings': rawMsg['settings'],
+        if (rawMsg['output'] != null) 'output': rawMsg['output'],
+        if (rawMsg['outputs'] != null) 'outputs': rawMsg['outputs'],
       });
     } else if (op == 'invoke') {
       evalRes = eng.callJson('__denial_invoke', <String, Object?>{
@@ -673,12 +733,17 @@ void _qjsWorkerMain(_WorkerStartup startup) {
   });
 }
 
-QjsEvalResult _evalBothPreludes(QjsNativeEngine engine) {
+QjsEvalResult _evalAllPreludes(QjsNativeEngine engine) {
   final coreRes = engine.evalJson(
     kDenialScriptSdkPrelude,
     filename: '<denial_sdk_prelude>',
   );
   if (!coreRes.isOk) return coreRes;
+  final hostRes = engine.evalJson(
+    kDenialScriptHostPrelude,
+    filename: '<denial_sdk_host_prelude>',
+  );
+  if (!hostRes.isOk) return hostRes;
   return engine.evalJson(
     kDenialScriptUiPrelude,
     filename: '<denial_sdk_ui_prelude>',

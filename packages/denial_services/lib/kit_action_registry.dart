@@ -605,6 +605,10 @@ class KitActionRegistry {
     _specs[spec.id] = spec;
   }
 
+  void unregisterSpec(String id) {
+    _specs.remove(normalizeId(id));
+  }
+
   void registerHandler(String id, KitActionHandler handler) {
     _handlers[normalizeId(id)] = handler;
   }

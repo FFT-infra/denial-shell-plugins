@@ -26,6 +26,12 @@ enum KitModCanvasCommandKind {
   arc,
   cubic,
   path,
+  save,
+  restore,
+  translate,
+  rotate,
+  scale,
+  image,
   linearGradient,
   radialGradient,
   text,
@@ -52,6 +58,16 @@ class KitModCanvasCommand {
   final KitModCanvasCommandKind kind;
   final Map<String, Object?> data;
 
+  static List<KitModCanvasCommand> parseList(Object? raw) {
+    if (raw is! List) return const <KitModCanvasCommand>[];
+    final out = <KitModCanvasCommand>[];
+    for (final item in raw) {
+      final cmd = fromJson(item);
+      if (cmd != null) out.add(cmd);
+    }
+    return List<KitModCanvasCommand>.unmodifiable(out);
+  }
+
   static KitModCanvasCommand? fromJson(Object? raw) {
     if (raw is! Map) return null;
     final kind = KitModCanvasCommandKind.parse(raw['kind'] ?? raw['op']);
@@ -65,6 +81,12 @@ class KitModCanvasCommand {
       clean[k] = v;
     }
     if (!_validateCommandNumerics(kind, clean)) return null;
+    if (kind == KitModCanvasCommandKind.image) {
+      final src =
+          (clean['src'] ?? clean['path'] ?? clean['url'])?.toString().trim() ??
+          '';
+      if (src.isEmpty) return null;
+    }
     return KitModCanvasCommand(
       kind: kind,
       data: Map<String, Object?>.unmodifiable(clean),
@@ -111,6 +133,14 @@ class KitModCanvasCommand {
       'strokeWidth',
       'fontSize',
       'opacity',
+      'dx',
+      'dy',
+      'angle',
+      'radians',
+      'sx',
+      'sy',
+      'scale',
+      'maxWidth',
     ])) {
       return false;
     }

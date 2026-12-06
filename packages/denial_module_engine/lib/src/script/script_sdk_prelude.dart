@@ -1,8 +1,10 @@
 /// Core runtime JS SDK prelude injected into each QuickJS-ng script context:
-/// CommonJS `require('./...')`, persistent `storage`, `timers`, `proc`, `http`,
-/// `fs`, `dbus`, `bus`, `actions`, `launcher`, `settings`, and `state`.
+/// CommonJS `require('./...')`, persistent `storage`, reactive `bus`, `state`,
+/// Promise-returning `actions`, `settings`, `pack.assetUrl`, and hot-reload
+/// lifecycle hooks.
 library;
 
+export 'script_sdk_host_prelude.dart' show kDenialScriptHostPrelude;
 export 'script_sdk_ui_prelude.dart' show kDenialScriptUiPrelude;
 
 const String kDenialScriptSdkPrelude = r'''
@@ -12,6 +14,7 @@ const String kDenialScriptSdkPrelude = r'''
   var _packId = 'script';
   var _packName = 'Script';
   var _packMode = 'widget';
+  var _packDir = '';
   var _fallbackManifestId = 'mac';
   var _entryFile = 'index.js';
   var _moduleFiles = Object.create(null);
@@ -21,6 +24,8 @@ const String kDenialScriptSdkPrelude = r'''
   var _settingsValues = {};
   var _settingsSchema = [];
   var _localState = {};
+  var _outputInfo = null;
+  var _outputsInfo = {};
   var _storageData = {};
   var _storageOps = [];
   var _hostRequests = [];
@@ -33,6 +38,9 @@ const String kDenialScriptSdkPrelude = r'''
   var _callbacks = Object.create(null);
   var _pendingPromises = Object.create(null);
   var _actionHandlers = Object.create(null);
+  var _initCallbacks = [];
+  var _beforeReloadCallbacks = [];
+  var _unloadCallbacks = [];
   var _launcherSearch = null;
   var _launcherActivate = null;
   var _launcherItemCallbacks = Object.create(null);
@@ -63,7 +71,7 @@ const String kDenialScriptSdkPrelude = r'''
       }
     }
     _logs.push(level + ': ' + parts.join(' '));
-    if (_logs.length > 50) _logs.shift();
+    if (_logs.length > 80) _logs.shift();
   }
 
   function _isPlainObject(v) {
@@ -102,7 +110,7 @@ const String kDenialScriptSdkPrelude = r'''
     return _packId + '_' + kind + '_' + _nodeSeq;
   }
 
-  function _normalizeAction(raw) {
+  function _normalizeAction(raw, extraParams) {
     if (!raw) return undefined;
     if (typeof raw === 'function') {
       _handlerSeq += 1;
@@ -118,14 +126,17 @@ const String kDenialScriptSdkPrelude = r'''
     }
     if (typeof raw === 'string') {
       var id = raw.trim();
-      return id ? { id: id } : undefined;
+      if (!id) return undefined;
+      var env = { id: id };
+      if (_isPlainObject(extraParams)) env.params = _cloneJson(extraParams);
+      return env;
     }
     if (_isPlainObject(raw)) {
       if (typeof raw.id === 'string' && raw.id.trim().length > 0) {
-        var env = { id: raw.id.trim() };
-        if (_isPlainObject(raw.params)) env.params = _cloneJson(raw.params);
-        if (_isPlainObject(raw.target)) env.target = _cloneJson(raw.target);
-        return env;
+        var out = { id: raw.id.trim() };
+        if (_isPlainObject(raw.params)) out.params = _cloneJson(raw.params);
+        if (_isPlainObject(raw.target)) out.target = _cloneJson(raw.target);
+        return out;
       }
       if (typeof raw.kind === 'string') {
         return _cloneJson(raw);
@@ -258,6 +269,10 @@ const String kDenialScriptSdkPrelude = r'''
           _subscriptions['time'] = true;
           continue;
         }
+        if (/^script\.[a-z0-9_-]{1,64}(?:\.[a-zA-Z0-9_.-]+)?$/.test(t)) {
+          _subscriptions[t] = true;
+          continue;
+        }
         var dot = t.indexOf('.');
         var top = dot > 0 ? t.slice(0, dot) : t;
         if (top === 'system') top = 'telemetry';
@@ -287,11 +302,24 @@ const String kDenialScriptSdkPrelude = r'''
       if (_isPlainObject(target)) out.target = _cloneJson(target);
       return out;
     },
-    dispatch: function (raw) {
-      var env = _normalizeAction(raw);
-      if (!env || typeof env.id !== 'string' || !env.id) return false;
-      _actions.push(env);
-      return true;
+    dispatch: function (raw, params, target) {
+      var env = _normalizeAction(raw, params);
+      if (!env || typeof env.id !== 'string' || !env.id) {
+        return Promise.resolve({ ok: false, error: 'Invalid action envelope' });
+      }
+      if (_isPlainObject(target) && !env.target) env.target = _cloneJson(target);
+      _handleSeq += 1;
+      var pid = 'act_' + _handleSeq;
+      env.actionPromiseId = pid;
+      return new Promise(function (resolve) {
+        _pendingPromises[pid] = {
+          resolve: resolve,
+          reject: function (err) {
+            resolve({ ok: false, error: String(err && err.message ? err.message : err) });
+          }
+        };
+        _actions.push(env);
+      });
     },
     register: function (verbOrId, fn) {
       if (typeof verbOrId !== 'string' || typeof fn !== 'function') return '';
@@ -378,148 +406,30 @@ const String kDenialScriptSdkPrelude = r'''
     }
   };
 
-  var timers = {
-    setInterval: function (ms, cb) {
-      if (typeof cb !== 'function') throw new Error('timers.setInterval requires callback');
-      var tid = _nextHandle('tmr');
-      var cid = _registerCallback(cb);
-      _hostRequests.push({ op: 'timer.setInterval', id: tid, delayMs: Number(ms) || 100, callbackId: cid });
-      return tid;
-    },
-    setTimeout: function (ms, cb) {
-      if (typeof cb !== 'function') throw new Error('timers.setTimeout requires callback');
-      var tid = _nextHandle('tmr');
-      var cid = _registerCallback(cb);
-      _hostRequests.push({ op: 'timer.setTimeout', id: tid, delayMs: Number(ms) || 100, callbackId: cid });
-      return tid;
-    },
-    clear: function (id) {
-      if (typeof id !== 'string' || !id) return;
-      _hostRequests.push({ op: 'timer.clear', id: id });
-    }
-  };
+  function _packMetaPayload() {
+    return {
+      id: _packId,
+      name: _packName,
+      mode: _packMode,
+      dir: _packDir,
+      fallbackManifestId: _fallbackManifestId,
+      assetUrl: function (relPath) {
+        var clean = String(relPath || '').replace(/^\/+/, '');
+        return 'pack://' + _packId + '/' + clean;
+      }
+    };
+  }
 
-  var proc = {
-    exec: function (cmd, args, opts) {
-      var o = _isPlainObject(opts) ? opts : {};
-      return _makeHostPromise({
-        op: 'proc.exec',
-        command: String(cmd || ''),
-        args: Array.isArray(args) ? args.map(String) : [],
-        timeoutMs: typeof o.timeoutMs === 'number' ? o.timeoutMs : 5000,
-        stdin: typeof o.stdin === 'string' ? o.stdin : undefined
-      });
-    },
-    spawn: function (cmd, args, opts) {
-      var o = _isPlainObject(opts) ? opts : {};
-      var pid = _nextHandle('proc');
-      _hostRequests.push({
-        op: 'proc.spawn',
-        id: pid,
-        command: String(cmd || ''),
-        args: Array.isArray(args) ? args.map(String) : [],
-        onLineCallbackId: _registerCallback(o.onLine),
-        onStderrCallbackId: _registerCallback(o.onStderr),
-        onExitCallbackId: _registerCallback(o.onExit)
-      });
-      return {
-        id: pid,
-        kill: function () {
-          _hostRequests.push({ op: 'proc.kill', id: pid });
-        }
-      };
-    },
-    kill: function (idOrHandle) {
-      var pid = _isPlainObject(idOrHandle) ? String(idOrHandle.id || '') : String(idOrHandle || '');
-      if (!pid) return;
-      _hostRequests.push({ op: 'proc.kill', id: pid });
-    }
-  };
-
-  var http = {
-    fetch: function (url, opts) {
-      var o = _isPlainObject(opts) ? opts : {};
-      return _makeHostPromise({
-        op: 'http.fetch',
-        url: String(url || ''),
-        method: typeof o.method === 'string' ? o.method : 'GET',
-        headers: _isPlainObject(o.headers) ? _cloneJson(o.headers) : undefined,
-        body: typeof o.body === 'string' ? o.body : undefined,
-        timeoutMs: typeof o.timeoutMs === 'number' ? o.timeoutMs : 5000
-      });
-    }
-  };
-
-  var fs = {
-    readText: function (path) {
-      return _makeHostPromise({ op: 'fs.readText', path: String(path || '') });
-    },
-    writeText: function (path, text) {
-      return _makeHostPromise({
-        op: 'fs.writeText',
-        path: String(path || ''),
-        text: String(text || '')
-      });
-    },
-    watch: function (path, cb) {
-      if (typeof cb !== 'function') throw new Error('fs.watch requires callback');
-      var wid = _nextHandle('fsw');
-      _hostRequests.push({
-        op: 'fs.watch',
-        id: wid,
-        path: String(path || ''),
-        callbackId: _registerCallback(cb)
-      });
-      return {
-        id: wid,
-        close: function () {
-          _hostRequests.push({ op: 'fs.unwatch', id: wid });
-        }
-      };
-    }
-  };
-
-  var dbus = {
-    call: function (opts) {
-      var o = _isPlainObject(opts) ? opts : {};
-      return _makeHostPromise({
-        op: 'dbus.call',
-        bus: typeof o.bus === 'string' ? o.bus : 'session',
-        destination: String(o.destination || o.dest || ''),
-        path: String(o.path || ''),
-        interface: String(o.interface || o.iface || ''),
-        method: String(o.method || ''),
-        signature: typeof o.signature === 'string' ? o.signature : '',
-        args: Array.isArray(o.args) ? o.args.map(String) : [],
-        timeoutMs: typeof o.timeoutMs === 'number' ? o.timeoutMs : 4000
-      });
-    },
-    watchSignal: function (opts, cb) {
-      var o = _isPlainObject(opts) ? opts : {};
-      var fn = typeof cb === 'function' ? cb : o.onSignal;
-      if (typeof fn !== 'function') throw new Error('dbus.watchSignal requires callback');
-      var wid = _nextHandle('dbw');
-      _hostRequests.push({
-        op: 'dbus.watchSignal',
-        id: wid,
-        bus: typeof o.bus === 'string' ? o.bus : 'session',
-        sender: typeof o.sender === 'string' ? o.sender : '',
-        path: typeof o.path === 'string' ? o.path : '',
-        interface: typeof o.interface === 'string' ? o.interface : '',
-        member: typeof o.member === 'string' ? o.member : '',
-        callbackId: _registerCallback(fn)
-      });
-      return {
-        id: wid,
-        close: function () {
-          _hostRequests.push({ op: 'dbus.unwatch', id: wid });
-        }
-      };
-    }
-  };
-
-  var launcher = {
-    register: function (searchFnOrObj, activateFn) {
+  global.__denialSdkInternal = {
+    isPlainObject: _isPlainObject,
+    cloneJson: _cloneJson,
+    nextNodeId: _nextNodeId,
+    normalizeAction: _normalizeAction,
+    nextHandle: _nextHandle,
+    registerCallback: _registerCallback,
+    pushHostRequest: function (req) { _hostRequests.push(req); },
+    makeHostPromise: _makeHostPromise,
+    setLauncherHandlers: function (searchFnOrObj, activateFn) {
       if (typeof searchFnOrObj === 'function') {
         _launcherSearch = searchFnOrObj;
         _launcherActivate = typeof activateFn === 'function' ? activateFn : null;
@@ -527,25 +437,9 @@ const String kDenialScriptSdkPrelude = r'''
         _launcherSearch = typeof searchFnOrObj.search === 'function' ? searchFnOrObj.search : null;
         _launcherActivate = typeof searchFnOrObj.onActivate === 'function' ? searchFnOrObj.onActivate : null;
       }
-    }
-  };
-
-  global.__denialSdkInternal = {
-    isPlainObject: _isPlainObject,
-    cloneJson: _cloneJson,
-    nextNodeId: _nextNodeId,
-    normalizeAction: _normalizeAction,
-    getMeta: function () {
-      return {
-        id: _packId,
-        name: _packName,
-        mode: _packMode,
-        fallbackManifestId: _fallbackManifestId
-      };
     },
-    getSettingsSchema: function () {
-      return _settingsSchema;
-    }
+    getMeta: function () { return _packMetaPayload(); },
+    getSettingsSchema: function () { return _settingsSchema; }
   };
 
   var moduleObj = { exports: {} };
@@ -559,13 +453,10 @@ const String kDenialScriptSdkPrelude = r'''
   global.settings = settings;
   global.state = state;
   global.storage = storage;
-  global.timers = timers;
-  global.proc = proc;
-  global.http = http;
-  global.fs = fs;
-  global.dbus = dbus;
-  global.launcher = launcher;
   global.console = globalConsole;
+  global.onInit = function (cb) { if (typeof cb === 'function') _initCallbacks.push(cb); };
+  global.onBeforeReload = function (cb) { if (typeof cb === 'function') _beforeReloadCallbacks.push(cb); };
+  global.onUnload = function (cb) { if (typeof cb === 'function') _unloadCallbacks.push(cb); };
 
   function _collectOutbox() {
     var pubs = _publishes;
@@ -596,11 +487,34 @@ const String kDenialScriptSdkPrelude = r'''
     };
   }
 
+  function _ctxPayload() {
+    return {
+      bus: bus,
+      actions: actions,
+      settings: settings,
+      state: state,
+      storage: storage,
+      timers: global.timers,
+      proc: global.proc,
+      http: global.http,
+      fs: global.fs,
+      dbus: global.dbus,
+      launcher: global.launcher,
+      ui: global.ui,
+      pack: _packMetaPayload(),
+      busData: _busSnapshot,
+      settingsData: _settingsValues,
+      output: _outputInfo,
+      outputs: _outputsInfo
+    };
+  }
+
   global.__denial_init_meta = function (meta) {
     if (_isPlainObject(meta)) {
       _packId = String(meta.id || 'script');
       _packName = String(meta.name || _packId);
       _packMode = String(meta.mode || 'widget');
+      _packDir = String(meta.dir || '');
       _fallbackManifestId = String(meta.fallbackManifestId || 'mac');
       if (typeof meta.entryFile === 'string' && meta.entryFile.trim()) {
         _entryFile = meta.entryFile.trim();
@@ -608,6 +522,7 @@ const String kDenialScriptSdkPrelude = r'''
       if (_isPlainObject(meta.files)) _moduleFiles = meta.files;
       if (_isPlainObject(meta.settings)) _settingsValues = meta.settings;
       if (_isPlainObject(meta.storage)) _storageData = _cloneJson(meta.storage);
+      if (_isPlainObject(meta.restoredState)) _localState = _cloneJson(meta.restoredState);
       _moduleCache = Object.create(null);
     }
   };
@@ -631,14 +546,20 @@ const String kDenialScriptSdkPrelude = r'''
     } else {
       _renderFn = null;
     }
-    if (_isPlainObject(exp) && _isPlainObject(exp.actions)) {
-      var akeys = Object.keys(exp.actions);
-      for (var i = 0; i < akeys.length; i++) {
-        actions.register(akeys[i], exp.actions[akeys[i]]);
+    if (_isPlainObject(exp)) {
+      if (_isPlainObject(exp.actions)) {
+        var akeys = Object.keys(exp.actions);
+        for (var i = 0; i < akeys.length; i++) {
+          actions.register(akeys[i], exp.actions[akeys[i]]);
+        }
       }
+      if (exp.launcher !== undefined) launcher.register(exp.launcher);
+      if (typeof exp.onInit === 'function') _initCallbacks.push(exp.onInit);
+      if (typeof exp.onBeforeReload === 'function') _beforeReloadCallbacks.push(exp.onBeforeReload);
+      if (typeof exp.onUnload === 'function') _unloadCallbacks.push(exp.onUnload);
     }
-    if (_isPlainObject(exp) && _isPlainObject(exp.launcher)) {
-      launcher.register(exp.launcher);
+    for (var ic = 0; ic < _initCallbacks.length; ic++) {
+      _initCallbacks[ic](_ctxPayload());
     }
     var res = _collectOutbox();
     res.hasRender = typeof _renderFn === 'function';
@@ -647,30 +568,26 @@ const String kDenialScriptSdkPrelude = r'''
 
   global.__denial_finish_load = global.__denial_run_bundle;
 
-  function _ctxPayload() {
-    return {
-      bus: bus,
-      actions: actions,
-      settings: settings,
-      state: state,
-      storage: storage,
-      timers: timers,
-      proc: proc,
-      http: http,
-      fs: fs,
-      dbus: dbus,
-      launcher: launcher,
-      ui: global.ui,
-      pack: { id: _packId, name: _packName, mode: _packMode },
-      busData: _busSnapshot,
-      settingsData: _settingsValues
-    };
-  }
+  global.__denial_before_reload = function () {
+    for (var i = 0; i < _beforeReloadCallbacks.length; i++) {
+      try { _beforeReloadCallbacks[i](_ctxPayload()); } catch (_) {}
+    }
+    return { state: _cloneJson(_localState) };
+  };
+
+  global.__denial_unload = function () {
+    for (var i = 0; i < _unloadCallbacks.length; i++) {
+      try { _unloadCallbacks[i](_ctxPayload()); } catch (_) {}
+    }
+    return { ok: true };
+  };
 
   global.__denial_render = function (payload) {
     if (_isPlainObject(payload)) {
       if (_isPlainObject(payload.bus)) _busSnapshot = payload.bus;
       if (_isPlainObject(payload.settings)) _settingsValues = payload.settings;
+      _outputInfo = _isPlainObject(payload.output) ? payload.output : null;
+      _outputsInfo = _isPlainObject(payload.outputs) ? payload.outputs : {};
     }
     _handlers = Object.create(null);
     _handlerSeq = 0;

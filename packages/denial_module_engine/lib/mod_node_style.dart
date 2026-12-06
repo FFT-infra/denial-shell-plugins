@@ -15,6 +15,7 @@ import 'mod_actions.dart';
 import 'mod_atoms.dart';
 import 'mod_eval.dart';
 import 'mod_schema.dart';
+import 'mod_svg_painter.dart';
 import 'shell_surface_manifest.dart';
 
 /// Parses a `#RRGGBB` / `RRGGBB` color literal, or resolves a named HCT token
@@ -235,7 +236,11 @@ Widget buildKitModImage(
   final style = KitStyle.of(context);
   final w = node.width ?? (isBar ? 20.0 : 48.0);
   final h = node.height ?? (isBar ? 20.0 : 48.0);
-  final url = evalKitModTemplate(node.imageUrl, ctx).trim();
+  final url =
+      KitModAssetResolver.resolveUrlOrPath(
+        evalKitModTemplate(node.imageUrl, ctx).trim(),
+      ) ??
+      '';
   final rad = style.corner(node.radius ?? 8);
   Widget fallbackBox() => Container(
     width: w,
@@ -251,6 +256,18 @@ Widget buildKitModImage(
       color: fg.withValues(alpha: 0.6),
     ),
   );
+  if (url.toLowerCase().endsWith('.svg') || url.trimLeft().startsWith('<svg')) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(rad),
+      child: KitModSvgView(
+        source: url,
+        color: fg,
+        width: w,
+        height: h,
+        fallback: fallbackBox(),
+      ),
+    );
+  }
   if (url.startsWith('http://') || url.startsWith('https://')) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(rad),

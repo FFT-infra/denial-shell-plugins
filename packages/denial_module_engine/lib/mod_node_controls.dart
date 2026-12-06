@@ -15,6 +15,7 @@ import 'mod_node_style.dart';
 import 'mod_painters.dart';
 import 'mod_registry.dart';
 import 'mod_schema.dart';
+import 'shell_surface_runtime.dart';
 
 export 'mod_node_style.dart';
 
@@ -521,7 +522,14 @@ Widget buildKitModTabs(
       ? node.valueExpr.trim().replaceFirst(RegExp(r'^state\.'), '')
       : '${node.id}_tab';
   final rawIdx = kitModules.stateFor(spec)[tabKey];
-  final count = node.children.length;
+  final acceptExtTabs =
+      node.atomOptions['acceptExtensionDashTabs'] == true ||
+      node.id.contains('dash');
+  final tabs = <KitModNode>[
+    ...node.children,
+    if (acceptExtTabs) ...shellManifestRegistry.extensionDashTabs,
+  ];
+  final count = tabs.length;
   final activeIdx = count == 0
       ? 0
       : (rawIdx is num ? rawIdx.toInt() : 0).clamp(0, count - 1);
@@ -543,7 +551,7 @@ Widget buildKitModTabs(
                 Expanded(
                   child: Pressable(
                     onTap: onSelectNode != null
-                        ? () => onSelectNode(node.children[i].id)
+                        ? () => onSelectNode(tabs[i].id)
                         : interactive
                         ? () => kitModules.setStateKey(spec.id, tabKey, i)
                         : null,
@@ -563,7 +571,7 @@ Widget buildKitModTabs(
                       child: Text(
                         evalKitModTemplate(
                           () {
-                            final tabNode = node.children[i];
+                            final tabNode = tabs[i];
                             final localized =
                                 kitIsChinese(context) &&
                                     tabNode.zhText.isNotEmpty
@@ -594,7 +602,7 @@ Widget buildKitModTabs(
         ),
       if (count > 0) ...<Widget>[
         SizedBox(height: node.gap),
-        buildNode(context, node.children[activeIdx], ctx),
+        buildNode(context, tabs[activeIdx], ctx),
       ],
     ],
   );
@@ -631,6 +639,7 @@ Widget buildKitModInput(
     enabled: interactive && !node.readOnly && onSelectNode == null,
     autofocus: node.autofocus,
     multiline: node.multiline,
+    obscureText: node.obscureText,
     onChanged: (next) {
       kitModules.setStateKey(spec.id, fieldKey, next);
       if (node.onChanged != null && node.onChanged!.isActive) {

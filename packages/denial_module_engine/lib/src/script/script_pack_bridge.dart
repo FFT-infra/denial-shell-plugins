@@ -4,10 +4,13 @@ library;
 
 import 'dart:async';
 
+import 'package:denial_services/kit_action_registry.dart';
 import 'package:denial_services/shell_action_envelope.dart';
 import 'package:denial_services/shell_data_bus.dart';
 
 import '../../kit_options.dart';
+import '../../mod_asset_resolver.dart';
+import '../../mod_node.dart';
 import '../../shell_surface_manifest.dart';
 import 'qjs_library_locator.dart';
 import 'script_host_capabilities.dart';
@@ -98,6 +101,7 @@ void commitScriptPackOutput({
       validated.surfaces,
       settingsSchema: managed.settingsSchema,
     );
+    registry.setExtensionDashTabs(meta.id, _extractDashTabNodes(rawOutput));
     publishDiagnostic(
       meta.id,
       diagnostics: validated.diagnostics,
@@ -199,7 +203,11 @@ void applyScriptTurnSideEffects({
   required ScriptPackStorage storage,
   required ScriptHostCapabilities hostCaps,
   required ShellDataBus bus,
-  required void Function(ManagedScriptPack pack, ShellActionEnvelope env)
+  required void Function(
+    ManagedScriptPack pack,
+    ShellActionEnvelope env,
+    String? actionPromiseId,
+  )
   dispatchAction,
 }) {
   final packId = managed.meta.id;
@@ -234,7 +242,11 @@ void applyScriptTurnSideEffects({
       );
       continue;
     }
-    dispatchAction(managed, env);
+    dispatchAction(
+      managed,
+      env,
+      rawAction['actionPromiseId']?.toString(),
+    );
   }
   managed.diagnostics = diags;
 }
@@ -313,6 +325,94 @@ List<ScriptLauncherItem> parseScriptLauncherResults({
   return out;
 }
 
+/// Extracts `output` and `outputs` metadata passed into JS `render(ctx)`.
+({Map<String, Object?>? output, Map<String, Object?>? outputs})
+resolvePackOutputContext(ShellDataBus bus) {
+  final full = bus.snapshot();
+  Map<String, Object?>? outputMap;
+  final display = full['display'];
+  if (display is Map && display['output'] is Map) {
+    outputMap = <String, Object?>{
+      for (final e in (display['output'] as Map).entries)
+        if (e.key is String) e.key as String: e.value,
+    };
+  }
+  Map<String, Object?>? outputsMap;
+  final outputs = full['outputs'];
+  if (outputs is Map && outputs.isNotEmpty) {
+    outputsMap = <String, Object?>{
+      for (final e in outputs.entries)
+        if (e.key is String) e.key as String: e.value,
+    };
+  }
+  return (output: outputMap, outputs: outputsMap);
+}
+
+/// Registers static pack assets & contributed action metadata on load.
+void registerPackContributions(ScriptPackMeta meta) {
+  if (meta.directoryPath.isNotEmpty) {
+    KitModAssetResolver.registerPackRoot(meta.id, meta.directoryPath);
+  }
+  for (final act in meta.contributions.actions) {
+    final fullId = act.id.contains('.')
+        ? act.id
+        : 'script.${meta.id}.${act.id}';
+    final label = act.title.isNotEmpty ? act.title : fullId;
+    kitActions.registerSpec(
+      KitActionSpec(
+        id: fullId,
+        category: KitActionCategory.custom,
+        labelEn: label,
+        labelZh: label,
+      ),
+    );
+  }
+}
+
+/// Unregisters pack asset roots and static contributed action specs on unload.
+void unregisterPackContributions(ScriptPackMeta meta) {
+  KitModAssetResolver.unregisterPackRoot(meta.id);
+  for (final act in meta.contributions.actions) {
+    final fullId = act.id.contains('.')
+        ? act.id
+        : 'script.${meta.id}.${act.id}';
+    kitActions.unregisterSpec(fullId);
+  }
+}
+
+List<KitModNode> _extractDashTabNodes(Object? rawOutput) {
+  if (rawOutput is! Map || rawOutput['dashTabs'] is! List) {
+    return const <KitModNode>[];
+  }
+  final out = <KitModNode>[];
+  for (final raw in rawOutput['dashTabs'] as List) {
+    if (raw is! Map) continue;
+    final m = <String, Object?>{
+      for (final e in raw.entries)
+        if (e.key is String) e.key as String: e.value,
+    };
+    if (m['kind'] is String) {
+      out.add(KitModNode.fromJson(m));
+      continue;
+    }
+    final id = (m['id'] ?? 'tab_${out.length}').toString();
+    final label = (m['label'] ?? m['title'] ?? m['text'] ?? id).toString();
+    final zhLabel = (m['zhLabel'] ?? m['zhTitle'] ?? m['zhText'] ?? '').toString();
+    final rootRaw = m['root'] ?? m['content'];
+    final child = rootRaw is Map ? KitModNode.fromJson(rootRaw) : null;
+    out.add(
+      KitModNode(
+        id: id,
+        kind: KitModNodeKind.column,
+        text: label,
+        zhText: zhLabel,
+        children: child != null ? <KitModNode>[child] : const <KitModNode>[],
+      ),
+    );
+  }
+  return out;
+}
+
 /// Shallow equality helper for per-pack settings maps.
 bool mapsShallowEqual(Map<String, Object?> a, Map<String, Object?> b) {
   if (a.length != b.length) return false;
@@ -352,6 +452,7 @@ Future<bool> activateScriptLauncherItem({
   required Future<void> Function(
     ManagedScriptPack pack,
     ShellActionEnvelope env,
+    String? actionPromiseId,
   )
   onDispatchAction,
 }) async {
@@ -373,7 +474,7 @@ Future<bool> activateScriptLauncherItem({
       id: item.actionId,
       params: item.actionParams,
     );
-    await onDispatchAction(pack, env);
+    await onDispatchAction(pack, env, null);
     handled = true;
   }
   return handled;
@@ -452,3 +553,94 @@ Map<String, Object?> buildScriptStatusSnapshot({
       },
   ],
 };
+
+/// Dispatches an outbound script action and resolves optional JS Promise.
+Future<void> dispatchPackAction({
+  required ManagedScriptPack managed,
+  required ShellActionEnvelope envelope,
+  required ShellActionDispatcher actions,
+  required Set<String> grantedPermissions,
+  required void Function(String packId, String message) onDiagnostic,
+  required Future<void> Function(String packId, Map<String, Object?> event)
+  onHostEvent,
+  String? actionPromiseId,
+}) async {
+  final res = await actions.dispatch(
+    envelope,
+    caller: ShellActionCaller.script,
+    grantedPermissions: grantedPermissions,
+  );
+  if (res.status == ShellActionStatus.denied) {
+    onDiagnostic(managed.meta.id, res.message);
+  }
+  final pid = actionPromiseId?.trim() ?? '';
+  if (pid.isNotEmpty && managed.sandbox.isLoaded) {
+    await onHostEvent(managed.meta.id, <String, Object?>{
+      'kind': 'promise',
+      'promiseId': pid,
+      'ok': true,
+      'value': <String, Object?>{
+        'ok': res.isOk,
+        'status': res.status.name,
+        if (!res.isOk) 'error': res.message,
+        if (res.data != null && res.data!.isNotEmpty) 'data': res.data,
+      },
+    });
+  }
+}
+
+/// Invokes a JS closure handler registered during the last render pass.
+Future<ShellActionResult> invokePackHandlerAction({
+  required ShellActionEnvelope envelope,
+  required ManagedScriptPack? Function(String id) lookupPack,
+  required void Function(ManagedScriptPack pack, String err) onFault,
+  required void Function(ManagedScriptPack pack, ScriptSandboxTurnResult res)
+  onSideEffects,
+  required Future<void> Function(ManagedScriptPack pack) onRender,
+}) async {
+  final scriptId = envelope.stringParam('scriptId') ?? '';
+  final handlerId = envelope.stringParam('handlerId') ?? '';
+  if (scriptId.isEmpty || handlerId.isEmpty) {
+    return ShellActionResult.error('missing scriptId or handlerId');
+  }
+  final managed = lookupPack(scriptId);
+  if (managed == null || !managed.sandbox.isLoaded) {
+    return ShellActionResult.error('script pack not loaded: $scriptId');
+  }
+  final res = await managed.sandbox.invokeHandler(
+    handlerId: handlerId,
+    params: envelope.params,
+  );
+  if (!res.ok) {
+    onFault(managed, res.error ?? 'Handler execution failed');
+    return ShellActionResult.error(res.error ?? 'Handler execution failed');
+  }
+  onSideEffects(managed, res);
+  if (res.stateChanged) {
+    await onRender(managed);
+  }
+  return ShellActionResult.okResult;
+}
+
+/// Restores the fallback built-in manifest when an active script shell faults.
+bool fallbackBrokenScriptShell({
+  required ManagedScriptPack managed,
+  required String? activeShellId,
+  required ShellManifestRegistry registry,
+  required String defaultFallbackManifestId,
+  required void Function() onClearActive,
+}) {
+  if (activeShellId != managed.meta.id &&
+      registry.activeOverrideId != managed.meta.id) {
+    return false;
+  }
+  onClearActive();
+  registry.clearOverride(managed.meta.id, persist: false);
+  final fallbackId = managed.meta.fallbackManifestId.isNotEmpty
+      ? managed.meta.fallbackManifestId
+      : defaultFallbackManifestId;
+  final fallback =
+      registry.resolve(fallbackId) ??
+      registry.resolve(defaultFallbackManifestId);
+  return fallback != null;
+}

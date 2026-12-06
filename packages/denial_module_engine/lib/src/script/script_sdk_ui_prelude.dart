@@ -78,7 +78,8 @@ const String kDenialScriptUiPrelude = r'''
       'seriesExpr', 'barStyle', 'orientation', 'fontWeight',
       'colorRole', 'bgRole', 'borderColorRole', 'glassProfile',
       'align', 'visibleWhen', 'atomId',
-      'shape', 'placeholder', 'value', 'direction'
+      'shape', 'placeholder', 'value', 'direction',
+      'tooltip', 'selectedValue'
     ];
     for (var i = 0; i < strFields.length; i++) {
       var f = strFields[i];
@@ -95,14 +96,18 @@ const String kDenialScriptUiPrelude = r'''
     var numFields = [
       'maxValue', 'quarterTurns', 'fontSize', 'customColorRgb', 'customBgRgb',
       'borderWidth', 'radius', 'padding', 'gap', 'width', 'height',
-      'flex', 'columns', 'opacity', 'letterSpacing', 'maxLines', 'maxHeight'
+      'flex', 'columns', 'opacity', 'letterSpacing', 'maxLines', 'maxHeight',
+      'translateX', 'translateY', 'scale', 'rotation'
     ];
     for (var j = 0; j < numFields.length; j++) {
       var nf = numFields[j];
       if (typeof p[nf] === 'number' && isFinite(p[nf])) node[nf] = p[nf];
     }
 
-    var boolFields = ['tabularFigures', 'multiline', 'readOnly', 'autofocus'];
+    var boolFields = [
+      'tabularFigures', 'multiline', 'readOnly', 'autofocus',
+      'obscureText', 'stickToBottom'
+    ];
     for (var b = 0; b < boolFields.length; b++) {
       var bf = boolFields[b];
       if (typeof p[bf] === 'boolean') node[bf] = p[bf];
@@ -110,13 +115,18 @@ const String kDenialScriptUiPrelude = r'''
 
     if (Array.isArray(p.seriesExprs)) node.seriesExprs = _cloneJson(p.seriesExprs);
     if (Array.isArray(p.seriesColors)) node.seriesColors = _cloneJson(p.seriesColors);
+    if (Array.isArray(p.mimeTypes)) node.mimeTypes = _cloneJson(p.mimeTypes);
+    if (Array.isArray(p.options)) node.options = _cloneJson(p.options);
     if (_isPlainObject(p.atomOptions)) node.atomOptions = _cloneJson(p.atomOptions);
+    if (_isPlainObject(p.dragSource)) node.dragSource = _cloneJson(p.dragSource);
+    if (_isPlainObject(p.animate)) node.animate = _cloneJson(p.animate);
     if (Array.isArray(p.commands)) node.commands = _cloneJson(p.commands);
 
     var actionFields = [
       'onTap', 'onSecondaryTap', 'onMiddleTap', 'onDoubleTap',
       'onLongPress', 'onChanged', 'onScrollUp', 'onScrollDown',
-      'onSubmit', 'onHoverEnter', 'onHoverExit'
+      'onSubmit', 'onHoverEnter', 'onHoverExit',
+      'onDrop', 'onPointerDown', 'onPointerMove', 'onPointerUp', 'onHover'
     ];
     for (var k = 0; k < actionFields.length; k++) {
       var af = actionFields[k];
@@ -210,6 +220,11 @@ const String kDenialScriptUiPrelude = r'''
     stack: function (a, b) { return _container('stack', a, b); },
     grid: function (a, b) { return _container('grid', a, b); },
     scroll: function (a, b) { return _container('scroll', a, b); },
+    dropZone: function (a, b) { return _container('dropZone', a, b); },
+    list: function (a, b) { return _container('list', a, b); },
+    tabs: function (a, b) { return _container('tabs', a, b); },
+    expandable: function (a, b) { return _container('expandable', a, b); },
+    tileGrid: function (a, b) { return _container('tileGrid', a, b); },
     card: function (a, b) {
       if (_isPlainObject(a) && !Array.isArray(a) && typeof a.kind === 'string') {
         return _container('card', [a], b);
@@ -255,6 +270,15 @@ const String kDenialScriptUiPrelude = r'''
       return _normalizeNode('button', labelOrProps);
     },
     input: function (props) { return _normalizeNode('input', props || {}); },
+    markdown: function (textOrProps, extra) {
+      if (typeof textOrProps === 'string') {
+        var props = _isPlainObject(extra) ? Object.assign({}, extra) : {};
+        props.text = textOrProps;
+        return _normalizeNode('markdown', props);
+      }
+      return _normalizeNode('markdown', textOrProps || {});
+    },
+    select: function (props) { return _normalizeNode('select', props || {}); },
     canvas: function (props) { return _normalizeNode('canvas', props || {}); },
     toggle: function (props) { return _normalizeNode('toggle', props); },
     slider: function (props) { return _normalizeNode('slider', props); },
@@ -311,6 +335,8 @@ const String kDenialScriptUiPrelude = r'''
       if (typeof p.padding === 'number' && chrome.padding === undefined) chrome.padding = p.padding;
       if (typeof p.edgeAttachment === 'string' && chrome.edgeAttachment === undefined) chrome.edgeAttachment = p.edgeAttachment;
       if (typeof p.motion === 'string' && chrome.motion === undefined) chrome.motion = p.motion;
+      if (typeof p.concaveRadius === 'number' && chrome.concaveRadius === undefined) chrome.concaveRadius = p.concaveRadius;
+      if (typeof p.scrimOpacity === 'number' && chrome.scrimOpacity === undefined) chrome.scrimOpacity = p.scrimOpacity;
 
       var lifecycle = _isPlainObject(p.lifecycle) ? _cloneJson(p.lifecycle) : {};
       if (typeof p.reserveWorkArea === 'boolean' && lifecycle.reserveWorkArea === undefined) {
@@ -321,6 +347,12 @@ const String kDenialScriptUiPrelude = r'''
       }
       if (typeof p.dismissOnOutsideTap === 'boolean' && lifecycle.dismissOnOutsideTap === undefined) {
         lifecycle.dismissOnOutsideTap = p.dismissOnOutsideTap;
+      }
+      if (typeof p.autoHide === 'boolean' && lifecycle.autoHide === undefined) {
+        lifecycle.autoHide = p.autoHide;
+      }
+      if (typeof p.hideOnFullscreen === 'boolean' && lifecycle.hideOnFullscreen === undefined) {
+        lifecycle.hideOnFullscreen = p.hideOnFullscreen;
       }
 
       var out = {
@@ -339,6 +371,8 @@ const String kDenialScriptUiPrelude = r'''
         out.layer = lifecycle.clickThrough ? 'desktop' : 'desktopControls';
       }
       if (_isPlainObject(p.outputs)) out.outputs = _cloneJson(p.outputs);
+      if (_isPlainObject(p.perOutputOverrides)) out.perOutputOverrides = _cloneJson(p.perOutputOverrides);
+      if (_isPlainObject(p.states)) out.states = _cloneJson(p.states);
       if (_isPlainObject(p.config)) out.config = _cloneJson(p.config);
       if (_isPlainObject(p.subpages)) out.subpages = _cloneJson(p.subpages);
       return out;

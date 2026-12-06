@@ -445,11 +445,17 @@ class ShellScriptManager {
 
     final initialSettings = _registry.settingsFor(meta.id);
     final initialStorage = _storage.readAll(meta.id);
+    final restoredState =
+        managed.sandbox.isRunning && managed.sandbox.isLoaded
+        ? await managed.sandbox.captureStateBeforeReload()
+        : const <String, Object?>{};
+    registerPackContributions(meta);
     final loadRes = managed.sandbox.isRunning
         ? await managed.sandbox.reload(
             bundle: bundle,
             initialSettings: initialSettings,
             initialStorage: initialStorage,
+            restoredState: restoredState,
           )
         : await managed.sandbox.load(
             bundle: bundle,
@@ -487,10 +493,13 @@ class ShellScriptManager {
         managed.renderAgain = false;
         if (!managed.sandbox.isLoaded) break;
         final snap = _buildBusSnapshotFor(managed);
+        final outCtx = resolvePackOutputContext(_bus);
         final settings = _registry.settingsFor(managed.meta.id);
         final res = await managed.sandbox.render(
           busSnapshot: snap,
           settings: settings,
+          output: outCtx.output,
+          outputs: outCtx.outputs,
         );
         if (!res.ok) {
           _handlePackFault(managed, res.error ?? 'Script render failed');
@@ -573,7 +582,8 @@ class ShellScriptManager {
       storage: _storage,
       hostCaps: _hostCaps,
       bus: _bus,
-      dispatchAction: (pack, env) => unawaited(_dispatchScriptAction(pack, env)),
+      dispatchAction: (pack, env, promiseId) =>
+          unawaited(_dispatchScriptAction(pack, env, actionPromiseId: promiseId)),
     );
   }
 
@@ -646,49 +656,33 @@ class ShellScriptManager {
         item: item,
         onSideEffects: _applySideEffects,
         onRender: _renderPack,
-        onDispatchAction: _dispatchScriptAction,
+        onDispatchAction: (pack, env, promiseId) =>
+            _dispatchScriptAction(pack, env, actionPromiseId: promiseId),
       );
 
   Future<void> _dispatchScriptAction(
     ManagedScriptPack managed,
-    ShellActionEnvelope envelope,
-  ) async {
-    final res = await _actions.dispatch(
-      envelope,
-      caller: ShellActionCaller.script,
-      grantedPermissions: managed.meta.permissions,
-    );
-    if (res.status == ShellActionStatus.denied) {
-      _recordPackDiagnostic(managed.meta.id, res.message);
-    }
-  }
+    ShellActionEnvelope envelope, {
+    String? actionPromiseId,
+  }) => dispatchPackAction(
+    managed: managed,
+    envelope: envelope,
+    actions: _actions,
+    grantedPermissions: managed.meta.permissions,
+    onDiagnostic: _recordPackDiagnostic,
+    onHostEvent: _handleHostEvent,
+    actionPromiseId: actionPromiseId,
+  );
 
   Future<ShellActionResult> _handleInvokeAction(
     ShellActionEnvelope envelope,
-  ) async {
-    final scriptId = envelope.stringParam('scriptId') ?? '';
-    final handlerId = envelope.stringParam('handlerId') ?? '';
-    if (scriptId.isEmpty || handlerId.isEmpty) {
-      return ShellActionResult.error('missing scriptId or handlerId');
-    }
-    final managed = _packs[scriptId];
-    if (managed == null || !managed.sandbox.isLoaded) {
-      return ShellActionResult.error('script pack not loaded: $scriptId');
-    }
-    final res = await managed.sandbox.invokeHandler(
-      handlerId: handlerId,
-      params: envelope.params,
-    );
-    if (!res.ok) {
-      _handlePackFault(managed, res.error ?? 'Handler execution failed');
-      return ShellActionResult.error(res.error ?? 'Handler execution failed');
-    }
-    _applySideEffects(managed, res);
-    if (res.stateChanged) {
-      await _renderPack(managed);
-    }
-    return ShellActionResult.okResult;
-  }
+  ) => invokePackHandlerAction(
+    envelope: envelope,
+    lookupPack: (id) => _packs[id],
+    onFault: _handlePackFault,
+    onSideEffects: _applySideEffects,
+    onRender: _renderPack,
+  );
 
   void _handlePackFault(ManagedScriptPack managed, String message) {
     _hostCaps.disposePack(managed.meta.id);
@@ -713,19 +707,14 @@ class ShellScriptManager {
   }
 
   void _fallbackFromBrokenShell(ManagedScriptPack managed) {
-    if (_activeShellId == managed.meta.id ||
-        _registry.activeOverrideId == managed.meta.id) {
-      _activeShellId = null;
-      _registry.clearOverride(managed.meta.id, persist: false);
-      final fallbackId = managed.meta.fallbackManifestId.isNotEmpty
-          ? managed.meta.fallbackManifestId
-          : _defaultFallbackManifestId;
-      final fallback =
-          _registry.resolve(fallbackId) ??
-          _registry.resolve(_defaultFallbackManifestId);
-      if (fallback != null) {
-        _publishRuntimeStatus();
-      }
+    if (fallbackBrokenScriptShell(
+      managed: managed,
+      activeShellId: _activeShellId,
+      registry: _registry,
+      defaultFallbackManifestId: _defaultFallbackManifestId,
+      onClearActive: () => _activeShellId = null,
+    )) {
+      _publishRuntimeStatus();
     }
   }
 
@@ -750,8 +739,10 @@ class ShellScriptManager {
     if (managed == null) return;
     _hostCaps.disposePack(id);
     _unregisterPackActions(managed);
+    unregisterPackContributions(managed.meta);
     managed.busSub?.cancel();
     managed.busSub = null;
+    await managed.sandbox.unloadLifecycle();
     await managed.sandbox.dispose();
     _registry.removeExtensionSurfaces(id);
     if (_activeShellId == id) {

@@ -1408,4 +1408,5 @@ const Map<String, String> zh = <String, String>{
   'Input': '输入',
   'Capsule': '胶囊',
   'Shell Packs & Extensions': '壳包与扩展',
+  'Add item': '添加项',
 };

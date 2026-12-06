@@ -132,10 +132,12 @@ Widget buildKitModScroll(
           ],
         );
 
-  Widget scrollable = SingleChildScrollView(
-    scrollDirection: isHorizontal ? Axis.horizontal : Axis.vertical,
-    child: inner,
-  );
+  Widget scrollable = node.stickToBottom && !isHorizontal
+      ? _StickyBottomScroll(child: inner)
+      : SingleChildScrollView(
+          scrollDirection: isHorizontal ? Axis.horizontal : Axis.vertical,
+          child: inner,
+        );
   if (node.maxHeight != null && node.maxHeight! > 0) {
     scrollable = ConstrainedBox(
       constraints: BoxConstraints(maxHeight: node.maxHeight!),
@@ -143,6 +145,51 @@ Widget buildKitModScroll(
     );
   }
   return scrollable;
+}
+
+class _StickyBottomScroll extends StatefulWidget {
+  const _StickyBottomScroll({required this.child});
+  final Widget child;
+  @override
+  State<_StickyBottomScroll> createState() => _StickyBottomScrollState();
+}
+
+class _StickyBottomScrollState extends State<_StickyBottomScroll> {
+  final ScrollController _controller = ScrollController();
+  double _lastMax = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _snapToEnd(force: true));
+  }
+
+  @override
+  void didUpdateWidget(_StickyBottomScroll oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _snapToEnd(force: false));
+  }
+
+  void _snapToEnd({required bool force}) {
+    if (!mounted || !_controller.hasClients) return;
+    final pos = _controller.position;
+    final max = pos.maxScrollExtent;
+    final nearBottom = (_lastMax - pos.pixels) <= 40;
+    if (force || (max > _lastMax && nearBottom)) {
+      _controller.jumpTo(max);
+    }
+    _lastMax = max;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      SingleChildScrollView(controller: _controller, child: widget.child);
 }
 
 /// Applies `shape`, `opacity` (skipped on `card` glass containers), hover
@@ -174,6 +221,48 @@ Widget wrapKitModVisualAndEvents(
       node.opacity! < 1.0 &&
       node.kind != KitModNodeKind.card) {
     out = Opacity(opacity: node.opacity!.clamp(0.0, 1.0), child: out);
+  }
+
+  if (node.translateX != null ||
+      node.translateY != null ||
+      node.scale != null ||
+      node.rotation != null) {
+    final tx = node.translateX ?? 0.0;
+    final ty = node.translateY ?? 0.0;
+    final s = (node.scale ?? 1.0).clamp(0.05, 8.0);
+    final rad = (node.rotation ?? 0.0) * math.pi / 180.0;
+    final matrix = Matrix4.translationValues(tx, ty, 0.0)
+      ..multiply(Matrix4.rotationZ(rad))
+      ..multiply(Matrix4.diagonal3Values(s, s, 1.0));
+    final anim = node.animate;
+    if (anim != null) {
+      final rawMs = anim['durationMs'];
+      final ms = rawMs is num ? rawMs.round().clamp(40, 2000) : 200;
+      final curve = switch (anim['curve']?.toString()) {
+        'linear' => Curves.linear,
+        'easeIn' => Curves.easeIn,
+        'easeOut' => Curves.easeOut,
+        'easeInOut' => Curves.easeInOut,
+        _ => Curves.easeOutCubic,
+      };
+      out = TweenAnimationBuilder<Matrix4>(
+        tween: Matrix4Tween(begin: matrix, end: matrix),
+        duration: Duration(milliseconds: ms),
+        curve: curve,
+        builder: (_, value, child) =>
+            Transform(alignment: Alignment.center, transform: value, child: child),
+        child: out,
+      );
+    } else {
+      out = Transform(alignment: Alignment.center, transform: matrix, child: out);
+    }
+  }
+
+  final tooltipMsg = node.tooltip.trim().isNotEmpty
+      ? evalKitModTemplate(node.tooltip, ctx).trim()
+      : '';
+  if (tooltipMsg.isNotEmpty) {
+    out = _KitModTooltip(message: tooltipMsg, child: out);
   }
 
   void trigger(KitModAction? action) {
@@ -345,6 +434,86 @@ void _showContextMenu(
     },
   );
   overlay.insert(entry);
+}
+
+class _KitModTooltip extends StatefulWidget {
+  const _KitModTooltip({required this.message, required this.child});
+  final String message;
+  final Widget child;
+  @override
+  State<_KitModTooltip> createState() => _KitModTooltipState();
+}
+
+class _KitModTooltipState extends State<_KitModTooltip> {
+  OverlayEntry? _entry;
+
+  void _show() {
+    if (_entry != null || widget.message.isEmpty || !mounted) return;
+    final box = context.findRenderObject() as RenderBox?;
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (box == null || overlay == null) return;
+    final offset = box.localToGlobal(Offset(box.size.width / 2, box.size.height + 6));
+    _entry = OverlayEntry(
+      builder: (ctx) {
+        final theme = ctx.shellTheme;
+        final style = KitStyle.of(ctx);
+        final screen = MediaQuery.sizeOf(ctx);
+        final left = (offset.dx - 110)
+            .clamp(8.0, math.max(8.0, screen.width - 228.0))
+            .toDouble();
+        final top = offset.dy
+            .clamp(8.0, math.max(8.0, screen.height - 44.0))
+            .toDouble();
+        return Positioned(
+          left: left,
+          top: top,
+          child: IgnorePointer(
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 220),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              decoration: BoxDecoration(
+                color: theme.colors.panelBackground.withValues(alpha: 0.96),
+                borderRadius: BorderRadius.circular(style.corner(8)),
+                border: Border.all(
+                  color: theme.colors.textPrimary.withValues(alpha: 0.14),
+                  width: 0.8,
+                ),
+              ),
+              child: Text(
+                widget.message,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5 * style.fontScale,
+                  color: theme.colors.textPrimary,
+                  decoration: TextDecoration.none,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    overlay.insert(_entry!);
+  }
+
+  void _hide() {
+    _entry?.remove();
+    _entry = null;
+  }
+
+  @override
+  void dispose() {
+    _hide();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => _show(),
+    onExit: (_) => _hide(),
+    child: widget.child,
+  );
 }
 
 class _PanelScopedShortcuts extends StatefulWidget {

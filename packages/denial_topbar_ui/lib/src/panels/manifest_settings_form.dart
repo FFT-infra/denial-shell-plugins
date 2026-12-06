@@ -12,6 +12,7 @@ import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart';
 
 import '../l10n.dart';
+import 'manifest_settings_rows.dart';
 
 /// Auto-rendered declarative configuration section built from a
 /// `ShellManifest.settingsSchema` or script pack `settings.define(schema)`,
@@ -139,12 +140,18 @@ class _ManifestSettingsFormState extends State<ManifestSettingsForm> {
       return const SizedBox.shrink();
     }
     final values = shellManifestRegistry.settingsFor(targetId);
+    final resolvedValues = resolveKitOptions(effectiveSchema, values);
+    final visibleSchema = <KitPartOption>[
+      for (final opt in effectiveSchema)
+        if (opt.isVisibleWith(resolvedValues)) opt,
+    ];
+    if (visibleSchema.isEmpty) return const SizedBox.shrink();
     final label = widget.titleOverride ?? context.tr(active?.name ?? targetId);
 
     return KitSettingsSection(
       title: '$label ${context.tr('Options')}',
       children: <Widget>[
-        for (final opt in effectiveSchema)
+        for (final opt in visibleSchema)
           _buildOptionRow(context, targetId, opt, values[opt.key]),
       ],
     );
@@ -256,6 +263,55 @@ class _ManifestSettingsFormState extends State<ManifestSettingsForm> {
       case KitPartOptionKind.text:
         final cur = currentValue?.toString() ?? opt.defaultValue?.toString() ?? '';
         return _ManifestTextOptionRow(
+          key: ValueKey<String>('$manifestId:${opt.key}'),
+          label: context.tr(opt.label),
+          note: opt.description.isEmpty ? null : context.tr(opt.description),
+          placeholder: opt.placeholder.isNotEmpty
+              ? context.tr(opt.placeholder)
+              : context.tr(opt.label),
+          value: cur,
+          maxLength: opt.maxLength,
+          onCommit: (next) => _update(manifestId, opt.key, next),
+        );
+
+      case KitPartOptionKind.color:
+        final cur = currentValue?.toString() ?? opt.defaultValue?.toString() ?? '#4DA3FF';
+        return ManifestColorOptionRow(
+          key: ValueKey<String>('$manifestId:${opt.key}'),
+          label: context.tr(opt.label),
+          note: opt.description.isEmpty ? null : context.tr(opt.description),
+          value: cur,
+          onCommit: (next) => _update(manifestId, opt.key, next),
+        );
+
+      case KitPartOptionKind.icon:
+        final cur = currentValue?.toString() ?? opt.defaultValue?.toString() ?? 'sparkles';
+        return ManifestIconOptionRow(
+          key: ValueKey<String>('$manifestId:${opt.key}'),
+          label: context.tr(opt.label),
+          note: opt.description.isEmpty ? null : context.tr(opt.description),
+          value: cur,
+          onCommit: (next) => _update(manifestId, opt.key, next),
+        );
+
+      case KitPartOptionKind.stringList:
+        final cur = currentValue is Iterable
+            ? <String>[for (final v in currentValue) '$v']
+            : (opt.defaultValue is List<String>
+                  ? List<String>.of(opt.defaultValue as List<String>)
+                  : const <String>[]);
+        return ManifestStringListOptionRow(
+          key: ValueKey<String>('$manifestId:${opt.key}'),
+          label: context.tr(opt.label),
+          note: opt.description.isEmpty ? null : context.tr(opt.description),
+          placeholder: opt.placeholder.isEmpty ? null : context.tr(opt.placeholder),
+          values: cur,
+          onCommit: (next) => _update(manifestId, opt.key, next),
+        );
+
+      case KitPartOptionKind.secret:
+        final cur = currentValue?.toString() ?? opt.defaultValue?.toString() ?? '';
+        return ManifestSecretOptionRow(
           key: ValueKey<String>('$manifestId:${opt.key}'),
           label: context.tr(opt.label),
           note: opt.description.isEmpty ? null : context.tr(opt.description),
