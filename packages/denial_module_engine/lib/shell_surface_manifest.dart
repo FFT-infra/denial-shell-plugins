@@ -163,24 +163,86 @@ class ShellSurfaceSpec {
               if (e.key is String) e.key as String: e.value,
           })
         : config;
+    final nextOutputs = patch['outputs'] is Map
+        ? ShellOutputSelector.fromJson(patch['outputs'])
+        : outputs;
+    final nextRole = patch['role'] != null
+        ? ShellSurfaceRole.parse(patch['role'])
+        : role;
+    final nextLayer = patch['layer'] != null
+        ? ShellSurfaceLayerSpec.parse(patch['layer'], fallback: nextRole.defaultLayer)
+        : _explicitLayer;
+    final nextInitialState = patch['initialState'] is Map
+        ? Map<String, Object?>.unmodifiable(<String, Object?>{
+            ...initialState,
+            for (final e in (patch['initialState'] as Map).entries)
+              if (e.key is String) e.key as String: e.value,
+          })
+        : initialState;
+    var nextDataSources = dataSources;
+    if (patch['dataSources'] is List) {
+      final parsedSources = <KitModDataSource>[];
+      for (final raw in patch['dataSources'] as List) {
+        final parsed = KitModDataSource.fromJson(raw);
+        if (parsed != null) parsedSources.add(parsed);
+      }
+      nextDataSources = List<KitModDataSource>.unmodifiable(parsedSources);
+    }
+    var nextSubpages = subpages;
+    if (patch['subpages'] is Map) {
+      final map = <String, ShellPanelSubpageSpec>{};
+      for (final entry in (patch['subpages'] as Map).entries) {
+        final parsed = ShellPanelSubpageSpec.fromJson(entry.value);
+        if (parsed != null) map[entry.key.toString()] = parsed;
+      }
+      nextSubpages = Map<String, ShellPanelSubpageSpec>.unmodifiable(map);
+    }
+    var nextStates = states;
+    if (patch['states'] is Map) {
+      final map = <String, KitModNode>{};
+      for (final entry in (patch['states'] as Map).entries) {
+        if (entry.value is Map) {
+          final k = entry.key.toString();
+          map[k] = KitModNode.fromJson(entry.value, fallbackId: '${id}_state_$k');
+        }
+      }
+      nextStates = Map<String, KitModNode>.unmodifiable(map);
+    }
+    var nextOverrides = perOutputOverrides;
+    if (patch['perOutputOverrides'] is Map) {
+      final map = <String, Map<String, Object?>>{};
+      for (final entry in (patch['perOutputOverrides'] as Map).entries) {
+        if (entry.key is String && entry.value is Map) {
+          map[entry.key as String] = _shallowCopyMap(entry.value);
+        }
+      }
+      nextOverrides = Map<String, Map<String, Object?>>.unmodifiable(map);
+    }
+    final nextExtensions = patch['extensions'] is Map
+        ? Map<String, Object?>.unmodifiable(<String, Object?>{
+            ...extensions,
+            for (final e in (patch['extensions'] as Map).entries)
+              if (e.key is String) e.key as String: e.value,
+          })
+        : extensions;
     return ShellSurfaceSpec(
       id: id,
       slot: patch['slot'] is String ? patch['slot'] as String : slot,
-      role: role,
-      layer: _explicitLayer,
+      role: nextRole,
+      layer: nextLayer,
       enabled: patch['enabled'] is bool ? patch['enabled'] as bool : enabled,
-      outputs: outputs,
+      outputs: nextOutputs,
       placement: nextPlacement,
       lifecycle: nextLifecycle,
       chrome: nextChrome,
       config: nextConfig,
-      initialState: initialState,
-      dataSources: dataSources,
+      initialState: nextInitialState,
+      dataSources: nextDataSources,
       root: root,
-      subpages: subpages,
-      states: states,
-      perOutputOverrides: perOutputOverrides,
-      extensions: extensions,
+      subpages: nextSubpages,
+      states: nextStates,
+      perOutputOverrides: nextOverrides,
+      extensions: nextExtensions,
     );
   }
 
@@ -410,6 +472,7 @@ class ShellManifest {
     this.name,
     this.zhName,
     this.look,
+    this.appearance = const <String, Object?>{},
     this.fallbackManifestId = 'mac',
     this.screenCorners = const ShellScreenCornersSpec(),
     this.screenFrame = const ShellScreenFrameSpec(),
@@ -426,6 +489,7 @@ class ShellManifest {
   final String? name;
   final String? zhName;
   final String? look;
+  final Map<String, Object?> appearance;
   final String fallbackManifestId;
   final ShellScreenCornersSpec screenCorners;
   final ShellScreenFrameSpec screenFrame;
@@ -467,6 +531,7 @@ class ShellManifest {
     String? name,
     String? zhName,
     String? look,
+    Map<String, Object?>? appearance,
     String? fallbackManifestId,
     ShellScreenCornersSpec? screenCorners,
     ShellScreenFrameSpec? screenFrame,
@@ -482,6 +547,7 @@ class ShellManifest {
     name: name ?? this.name,
     zhName: zhName ?? this.zhName,
     look: look ?? this.look,
+    appearance: appearance ?? this.appearance,
     fallbackManifestId: fallbackManifestId ?? this.fallbackManifestId,
     screenCorners: screenCorners ?? this.screenCorners,
     screenFrame: screenFrame ?? this.screenFrame,
@@ -500,6 +566,7 @@ class ShellManifest {
     if (name != null && name!.isNotEmpty) 'name': name,
     if (zhName != null && zhName!.isNotEmpty) 'zhName': zhName,
     if (look != null && look!.isNotEmpty) 'look': look,
+    if (appearance.isNotEmpty) 'appearance': appearance,
     'fallbackManifestId': fallbackManifestId,
     'screenCorners': screenCorners.toJson(),
     if (screenFrame.enabled) 'screenFrame': screenFrame.toJson(),
@@ -559,6 +626,7 @@ class ShellManifest {
       name: raw['name']?.toString(),
       zhName: raw['zhName']?.toString(),
       look: raw['look']?.toString(),
+      appearance: _shallowCopyMap(raw['appearance']),
       fallbackManifestId: rawFallback != null && rawFallback.isNotEmpty
           ? rawFallback
           : 'mac',

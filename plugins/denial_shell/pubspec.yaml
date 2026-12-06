@@ -36,3 +36,4 @@ denial_plugin:
     - contract: package:denial_flutter_sdk/surfaces.dart#ShellSurface
     - contract: package:denial_flutter_sdk/surfaces.dart#ShellWorkArea
     - contract: package:denial_flutter_sdk/actions.dart#ShellAction
+    - contract: package:denial_flutter_sdk/launcher.dart#ShellLauncherSource

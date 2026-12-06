@@ -1,8 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 
-import 'package:denial_flutter_sdk/models.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
+import 'package:denial_flutter_sdk/system_services.dart';
 import 'package:denial_flutter_sdk/wallpaper.dart';
 import 'package:denial_services/audio_spectrum_feed.dart';
 import 'package:denial_services/kit_device_usage.dart';
@@ -38,6 +39,8 @@ class ShellDataBusMediaPublisher {
   bool _disposed = false;
   bool _spectrumListening = false;
   Timer? _privacyTimer;
+  final Map<int, String> _clipThumbPaths = <int, String>{};
+  final Set<int> _clipThumbInFlight = <int>{};
 
   bool _demands(String topic) =>
       bus.hasSubscribers(topic) || bus.hasSubscribers('*');
@@ -168,12 +171,11 @@ class ShellDataBusMediaPublisher {
       'canSeek': media?.seekable ?? false,
       'canRaise': media?.canRaise ?? false,
       'players': <Map<String, Object?>>[for (final p in players) encodePlayer(p)],
-      if (_spectrumListening) 'spectrum': AudioSpectrumFeed.instance.bands,
     });
   }
 
   void reconcileSpectrum() {
-    final wants = bus.hasSubscribers('media.spectrum');
+    final wants = _demands('media.spectrum');
     final playing =
         wants &&
         isMounted() &&
@@ -414,23 +416,86 @@ class ShellDataBusMediaPublisher {
       'count': entries.length,
       'items': <Map<String, Object?>>[
         for (final entry in entries.take(40))
-          <String, Object?>{
-            'id': entry.id,
-            'preview': entry.preview,
-            'mimeType': entry.mimeTypes.isNotEmpty ? entry.primaryMimeType : '',
-            'kind': entry.kind.name,
-            'isImage': entry.isImage,
-            'width': entry.width,
-            'height': entry.height,
-            'byteLength': entry.byteLength,
-            'pinned': entry.pinned,
-            'active': entry.active,
-            'sourceAppId': entry.sourceAppId,
-            'sourceTitle': entry.sourceTitle,
-            'capturedAtMs': entry.capturedAt.millisecondsSinceEpoch,
-          },
+          () {
+            String? thumbPath;
+            if (entry.isImage) {
+              thumbPath = _clipThumbPaths[entry.id];
+              if (thumbPath == null &&
+                  !_clipThumbInFlight.contains(entry.id) &&
+                  _clipThumbInFlight.length < 4 &&
+                  entry.mimeTypes.isNotEmpty) {
+                unawaited(_ensureClipThumb(entry.id, entry.primaryMimeType));
+              }
+            }
+            return <String, Object?>{
+              'id': entry.id,
+              'preview': entry.preview,
+              'mimeType': entry.mimeTypes.isNotEmpty ? entry.primaryMimeType : '',
+              'kind': entry.kind.name,
+              'isImage': entry.isImage,
+              if (thumbPath != null) 'thumbnailPath': thumbPath,
+              if (thumbPath != null) 'imagePath': thumbPath,
+              'width': entry.width,
+              'height': entry.height,
+              'byteLength': entry.byteLength,
+              'pinned': entry.pinned,
+              'active': entry.active,
+              'sourceAppId': entry.sourceAppId,
+              'sourceTitle': entry.sourceTitle,
+              'capturedAtMs': entry.capturedAt.millisecondsSinceEpoch,
+            };
+          }(),
       ],
     });
+  }
+
+  Future<void> _ensureClipThumb(int itemId, String mimeType) async {
+    if (_disposed || _clipThumbInFlight.contains(itemId)) return;
+    _clipThumbInFlight.add(itemId);
+    try {
+      final ext = switch (mimeType) {
+        'image/jpeg' || 'image/jpg' => 'jpg',
+        'image/webp' => 'webp',
+        'image/gif' => 'gif',
+        _ => 'png',
+      };
+      final env = Platform.environment;
+      final cacheBase = env['XDG_CACHE_HOME'] ?? '${env['HOME']}/.cache';
+      final dir = Directory('$cacheBase/denial/clipboard_thumbs');
+      await dir.create(recursive: true);
+      final target = File('${dir.path}/clip_$itemId.$ext');
+      if (await target.exists()) {
+        _clipThumbPaths[itemId] = target.path;
+        if (!_disposed && isMounted()) publishClipboard();
+        return;
+      }
+      final data = await ref
+          .read(clipboardHistoryServiceProvider)
+          .readData(itemId, mimeType);
+      if (_disposed || data.bytes.isEmpty || data.bytes.length > 8 * 1024 * 1024) {
+        return;
+      }
+      final tmp = File('${target.path}.$pid.tmp');
+      await tmp.writeAsBytes(data.bytes, flush: true);
+      await tmp.rename(target.path);
+      _clipThumbPaths[itemId] = target.path;
+      if (_clipThumbPaths.length > 32) {
+        final evictId = _clipThumbPaths.keys.first;
+        final evictPath = _clipThumbPaths.remove(evictId);
+        if (evictPath != null) {
+          try {
+            await File(evictPath).delete();
+          } on FileSystemException {
+            // Ignore cleanup race.
+          }
+        }
+      }
+      if (!_disposed && isMounted()) publishClipboard();
+    } on Object {
+      // Ignore transient clipboard read errors cleanly.
+    } finally {
+      _clipThumbInFlight.remove(itemId);
+    }
   }
 
   // ---------------------------------------------------------------------------

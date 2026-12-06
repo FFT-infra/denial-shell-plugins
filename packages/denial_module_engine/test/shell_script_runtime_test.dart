@@ -199,8 +199,9 @@ module.exports.render = function () {
     'widget extension surface mounted onto mac manifest',
   );
   _expect(
-    activeMac.settingsSchema.any((o) => o.key == 'accent'),
-    'extension settingsSchema merged into active manifest',
+    registry.settingsSchemaFor('neon_clock').any((o) => o.key == 'accent') &&
+        !activeMac.settingsSchema.any((o) => o.key == 'accent'),
+    'extension settingsSchema isolated in its own extId namespace',
   );
   final blockedNode = mountedSurface!.root.findById('blocked_btn');
   _expect(

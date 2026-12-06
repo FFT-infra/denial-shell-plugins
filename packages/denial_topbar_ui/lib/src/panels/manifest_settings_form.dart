@@ -8,7 +8,7 @@ import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_options.dart';
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
-import 'package:flutter/material.dart' show Icons;
+import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart';
 
 import '../l10n.dart';
@@ -31,6 +31,68 @@ class ManifestSettingsForm extends StatefulWidget {
 
   @override
   State<ManifestSettingsForm> createState() => _ManifestSettingsFormState();
+}
+
+/// Renders isolated [ManifestSettingsForm] sections for every loaded extension
+/// or background service pack that defines `settingsSchema`, each bound to its
+/// own `extId` namespace instead of polluting the active shell manifest.
+class ExtensionSettingsFormsList extends StatefulWidget {
+  const ExtensionSettingsFormsList({super.key});
+
+  @override
+  State<ExtensionSettingsFormsList> createState() =>
+      _ExtensionSettingsFormsListState();
+}
+
+class _ExtensionSettingsFormsListState extends State<ExtensionSettingsFormsList> {
+  void _onChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    shellManifestRegistry.addListener(_onChanged);
+  }
+
+  @override
+  void dispose() {
+    shellManifestRegistry.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final schemas = shellManifestRegistry.extensionSettingsSchemas;
+    if (schemas.isEmpty) return const SizedBox.shrink();
+    final ids = schemas.keys.toList()..sort();
+    final discovered = <String, ScriptPackMeta>{
+      for (final p in shellScriptManager.discoveredPacks()) p.id: p,
+    };
+    final zh = Localizations.localeOf(context).languageCode.startsWith('zh');
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        for (final extId in ids)
+          if (schemas[extId]!.isNotEmpty)
+            Builder(
+              builder: (_) {
+                final pack = discovered[extId];
+                final title = pack == null
+                    ? extId
+                    : (zh && pack.zhName.isNotEmpty ? pack.zhName : pack.name);
+                return ManifestSettingsForm(
+                  key: ValueKey<String>('ext_form_$extId'),
+                  manifestId: extId,
+                  schema: schemas[extId],
+                  titleOverride: title,
+                );
+              },
+            ),
+      ],
+    );
+  }
 }
 
 class _ManifestSettingsFormState extends State<ManifestSettingsForm> {
@@ -193,13 +255,122 @@ class _ManifestSettingsFormState extends State<ManifestSettingsForm> {
 
       case KitPartOptionKind.text:
         final cur = currentValue?.toString() ?? opt.defaultValue?.toString() ?? '';
-        return KitSettingsActionRow(
-          icon: Icons.edit_outlined,
+        return _ManifestTextOptionRow(
+          key: ValueKey<String>('$manifestId:${opt.key}'),
           label: context.tr(opt.label),
           note: opt.description.isEmpty ? null : context.tr(opt.description),
-          trailingText: cur.isEmpty ? context.tr('Empty') : cur,
-          onTap: () {},
+          placeholder: opt.placeholder.isNotEmpty
+              ? context.tr(opt.placeholder)
+              : context.tr(opt.label),
+          value: cur,
+          maxLength: opt.maxLength,
+          onCommit: (next) => _update(manifestId, opt.key, next),
         );
     }
+  }
+}
+
+class _ManifestTextOptionRow extends StatefulWidget {
+  const _ManifestTextOptionRow({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onCommit,
+    this.note,
+    this.placeholder,
+    this.maxLength,
+  });
+
+  final String label;
+  final String? note;
+  final String? placeholder;
+  final String value;
+  final int? maxLength;
+  final ValueChanged<String> onCommit;
+
+  @override
+  State<_ManifestTextOptionRow> createState() => _ManifestTextOptionRowState();
+}
+
+class _ManifestTextOptionRowState extends State<_ManifestTextOptionRow> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.value,
+  );
+  late final FocusNode _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_onFocusChange);
+  }
+
+  @override
+  void didUpdateWidget(_ManifestTextOptionRow old) {
+    super.didUpdateWidget(old);
+    if (widget.value != old.value &&
+        !_focus.hasFocus &&
+        widget.value != _controller.text) {
+      _controller.text = widget.value;
+    }
+  }
+
+  @override
+  void dispose() {
+    _focus.removeListener(_onFocusChange);
+    _focus.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onFocusChange() {
+    if (!_focus.hasFocus) _commit();
+  }
+
+  void _commit() {
+    var next = _controller.text;
+    final cap = widget.maxLength;
+    if (cap != null && cap > 0 && next.length > cap) {
+      next = next.substring(0, cap);
+      _controller.text = next;
+    }
+    if (next != widget.value) widget.onCommit(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                flex: 4,
+                child: Text(
+                  widget.label,
+                  style: KitSettingsType.rowLabel(context),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 5,
+                child: KitTextField(
+                  controller: _controller,
+                  focusNode: _focus,
+                  hintText: widget.placeholder,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _commit(),
+                ),
+              ),
+            ],
+          ),
+          if (widget.note != null && widget.note!.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 4),
+            Text(widget.note!, style: KitSettingsType.note(context)),
+          ],
+        ],
+      ),
+    );
   }
 }

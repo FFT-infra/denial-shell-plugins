@@ -179,6 +179,9 @@ KitModTopicDemand extractKitModTopics(KitModNode root) {
   void walk(KitModNode node, int depth) {
     if (depth > 16) return;
     scanTemplate(node.text);
+    scanTemplate(node.zhText);
+    scanTemplate(node.placeholder);
+    scanTemplate(node.value);
     scanTemplate(node.imageUrl);
     scanExpr(node.valueExpr);
     scanExpr(node.seriesExpr);
@@ -213,6 +216,23 @@ KitModTopicDemand extractKitModTopics(KitModNode root) {
     scanAction(node.onChanged);
     scanAction(node.onScrollUp);
     scanAction(node.onScrollDown);
+    scanAction(node.onSubmit);
+    scanAction(node.onHoverEnter);
+    scanAction(node.onHoverExit);
+    for (final item in node.contextMenu) {
+      scanTemplate(item.label);
+      scanTemplate(item.zhLabel);
+      scanAction(item.action);
+    }
+    for (final cut in node.shortcuts) {
+      scanAction(cut.action);
+    }
+    for (final cmd in node.commands) {
+      final t = cmd.data['text'];
+      if (t is String) scanTemplate(t);
+      final src = cmd.data['src'] ?? cmd.data['url'];
+      if (src is String) scanTemplate(src);
+    }
     for (final child in node.children) {
       walk(child, depth + 1);
     }

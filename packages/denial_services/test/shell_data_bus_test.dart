@@ -374,4 +374,31 @@ Future<void> main() async {
     'clearScriptPlugin removes script namespace cleanly',
   );
   scriptSub.cancel();
+
+  // 7. media.spectrum is an isolated notification channel that must never wake
+  // plain `media` subscribers on 60/120fps spectrum ticks.
+  var plainMediaTicks = 0;
+  var spectrumTicks = 0;
+  final plainMediaSub = sdkBus.subscribe(
+    const <String>{'media'},
+    () => plainMediaTicks++,
+  );
+  final spectrumSub = sdkBus.subscribe(
+    const <String>{'media.spectrum'},
+    () => spectrumTicks++,
+  );
+  sdkBus.publish('media', const <String, Object?>{'title': 'Track 1', 'playing': true});
+  _expect(plainMediaTicks == 1 && spectrumTicks == 0, 'media updates wake media only');
+  sdkBus.publishPath('media.spectrum', const <double>[0.2, 0.8, 0.4]);
+  _expect(
+    plainMediaTicks == 1 && spectrumTicks == 1,
+    'media.spectrum tick does not wake plain media subscribers',
+  );
+  final mediaRead = sdkBus.readTopic('media');
+  _expect(
+    mediaRead['spectrum'] is List && (mediaRead['spectrum'] as List).length == 3,
+    'readTopic("media") still exposes latest spectrum array',
+  );
+  plainMediaSub.cancel();
+  spectrumSub.cancel();
 }

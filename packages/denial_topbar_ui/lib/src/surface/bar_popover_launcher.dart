@@ -283,6 +283,7 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     required bool merged,
     GlobalKey? anchorOverride,
   }) {
+    shellSurfaceRuntime.setNotificationCenterMerged(merged);
     final anchorKey =
         anchorOverride ??
         (id == 'notifications' ? barNotificationsKey : barClockKey);

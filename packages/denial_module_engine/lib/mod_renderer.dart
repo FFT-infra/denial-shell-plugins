@@ -541,12 +541,6 @@ class _KitModRendererState extends State<KitModRenderer> {
           outputName: _outputName,
           monitorId: _monitorId,
         );
-        if (node.quarterTurns != 0) {
-          core = RotatedBox(quarterTurns: node.quarterTurns, child: core);
-        }
-        return widget.onSelectNode != null
-            ? _wrapSelectionAndAction(context, node, ctx, core)
-            : core;
 
       case KitModNodeKind.toggle:
         core = buildKitModToggle(

@@ -27,10 +27,13 @@ class TetheredDbusWatch {
 
   final Process process;
   StreamSubscription<String>? stdoutSub;
+  StreamSubscription<String>? stderrSub;
 
   void dispose() {
     unawaited(stdoutSub?.cancel());
     stdoutSub = null;
+    unawaited(stderrSub?.cancel());
+    stderrSub = null;
     stopTethered(process);
   }
 }
@@ -338,6 +341,10 @@ Future<void> startScriptDbusWatch({
     }
     final handle = TetheredDbusWatch(proc);
     map[watchId] = handle;
+    handle.stderrSub = proc.stderr
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen((_) {}, onError: (_) {});
     handle.stdoutSub = proc.stdout
         .transform(utf8.decoder)
         .transform(const LineSplitter())

@@ -75,6 +75,7 @@ class EffectivePanelLayout {
     required this.subpageTransition,
     required this.useEdgeSlide,
     required this.nearCenterDx,
+    required this.ncLayout,
   });
 
   final ShellSurfaceAnchor anchor;
@@ -87,6 +88,7 @@ class EffectivePanelLayout {
   final String subpageTransition;
   final bool useEdgeSlide;
   final double? nearCenterDx;
+  final KitNcLayout ncLayout;
 }
 
 EffectivePanelLayout resolveEffectivePanelLayout({
@@ -177,6 +179,46 @@ EffectivePanelLayout resolveEffectivePanelLayout({
   }
 
   if (isNc) {
+    if ((kitPanelStyle.value != null || look.panelStyle != null) &&
+        look.ncLayout != KitNcLayout.sideDrawer &&
+        look.ncLayout != KitNcLayout.bottomCard &&
+        look.ncPlacement != KitNcPlacement.sideDrawer) {
+      switch (style.panelStyle) {
+        case KitPanelStyle.floating:
+          material = ShellSurfaceMaterial.frameless;
+          edgeAttachment = ShellEdgeAttachment.none;
+        case KitPanelStyle.framed:
+          if (material == ShellSurfaceMaterial.frameless) {
+            material = resolveEffectiveSurfaceMaterial(
+              ShellSurfaceMaterial.inherit,
+              style,
+            );
+          }
+          edgeAttachment = ShellEdgeAttachment.none;
+        case KitPanelStyle.anchored:
+          if (material == ShellSurfaceMaterial.frameless) {
+            material = resolveEffectiveSurfaceMaterial(
+              ShellSurfaceMaterial.inherit,
+              style,
+            );
+          }
+          if (anchorRect != null) nearCenterDx = anchorRect.center.dx;
+        case KitPanelStyle.attached:
+          if (material == ShellSurfaceMaterial.frameless) {
+            material = resolveEffectiveSurfaceMaterial(
+              ShellSurfaceMaterial.inherit,
+              style,
+            );
+          }
+          edgeAttachment = switch (barSide) {
+            PanelEdge.top => ShellEdgeAttachment.topEdge,
+            PanelEdge.bottom => ShellEdgeAttachment.bottomEdge,
+            PanelEdge.left => ShellEdgeAttachment.leftEdge,
+            PanelEdge.right => ShellEdgeAttachment.rightEdge,
+            PanelEdge.hidden => ShellEdgeAttachment.none,
+          };
+      }
+    }
     switch (look.ncLayout) {
       case KitNcLayout.floatingColumn:
         material = ShellSurfaceMaterial.frameless;
@@ -195,7 +237,9 @@ EffectivePanelLayout resolveEffectivePanelLayout({
             style,
           );
         }
-        width = math.max(width ?? 420.0, 560.0);
+        edgeAttachment = ShellEdgeAttachment.none;
+        motion = 'springPop';
+        width = math.max(width ?? 420.0, 580.0);
       case KitNcLayout.bottomCard:
         if (material == ShellSurfaceMaterial.frameless) {
           material = resolveEffectiveSurfaceMaterial(
@@ -255,7 +299,73 @@ EffectivePanelLayout resolveEffectivePanelLayout({
     subpageTransition: subpageTransition,
     useEdgeSlide: motion == 'edgeSlide',
     nearCenterDx: nearCenterDx,
+    ncLayout: style.ncLayout,
   );
+}
+
+bool _isNcWidgetNode(KitModNode node) =>
+    node.kind == KitModNodeKind.tileGrid ||
+    node.atomId == 'nc.widget_card' ||
+    node.id.contains('nc_widgets');
+
+/// Adapts a Notification Centre surface for `merged` toggle and `dualPane`
+/// side-by-side presentation while staying pure declarative data transformation.
+ShellSurfaceSpec adaptNcSurfaceForLayout({
+  required ShellSurfaceSpec surface,
+  required EffectivePanelLayout layout,
+  required bool merged,
+}) {
+  if (surface.slot != 'notificationPanel' ||
+      surface.root.kind != KitModNodeKind.column) {
+    return surface;
+  }
+  final dualPane = merged && layout.ncLayout == KitNcLayout.dualPane;
+  if (merged && !dualPane) return surface;
+
+  if (!merged) {
+    final filtered = surface.root.children
+        .where((c) => !_isNcWidgetNode(c))
+        .toList(growable: false);
+    return surface.copyWith(
+      root: surface.root.copyWith(
+        children: List<KitModNode>.unmodifiable(filtered),
+      ),
+    );
+  }
+
+  final widgetNodes = surface.root.children
+      .where(_isNcWidgetNode)
+      .toList(growable: false);
+  final notifNodes = surface.root.children
+      .where((c) => !_isNcWidgetNode(c))
+      .toList(growable: false);
+  if (widgetNodes.isEmpty || notifNodes.isEmpty) return surface;
+
+  final dualRoot = KitModNode(
+    id: '${surface.root.id}_dual_row',
+    kind: KitModNodeKind.row,
+    gap: 14,
+    align: 'start',
+    children: <KitModNode>[
+      KitModNode(
+        id: '${surface.root.id}_left_widgets',
+        kind: KitModNodeKind.column,
+        flex: 5,
+        gap: 10,
+        align: 'stretch',
+        children: List<KitModNode>.unmodifiable(widgetNodes),
+      ),
+      KitModNode(
+        id: '${surface.root.id}_right_notifs',
+        kind: KitModNodeKind.column,
+        flex: 6,
+        gap: 10,
+        align: 'stretch',
+        children: List<KitModNode>.unmodifiable(notifNodes),
+      ),
+    ],
+  );
+  return surface.copyWith(root: dualRoot);
 }
 
 Widget wrapDeclarativeMotion({
@@ -264,6 +374,8 @@ Widget wrapDeclarativeMotion({
   required ShellSurfaceAnchor anchor,
   required BarCcOpenMotion openMotion,
   required bool fadeOpacity,
+  KitPanelEntry panelEntry = KitPanelEntry.grow,
+  Size panelBead = const Size(0.94, 0.94),
 }) {
   if (openMotion == BarCcOpenMotion.instant) {
     return child;
@@ -279,14 +391,14 @@ Widget wrapDeclarativeMotion({
     animation: progress,
     builder: (context, inner) {
       final t = progress.value;
-      final dx = switch (anchor) {
+      var dx = switch (anchor) {
         ShellSurfaceAnchor.leftFullHeight ||
         ShellSurfaceAnchor.leftCenter => (t - 1.0) * 28.0,
         ShellSurfaceAnchor.rightFullHeight ||
         ShellSurfaceAnchor.rightCenter => (1.0 - t) * 28.0,
         _ => 0.0,
       };
-      final dy = switch (anchor) {
+      var dy = switch (anchor) {
         ShellSurfaceAnchor.topLeading ||
         ShellSurfaceAnchor.topCenter ||
         ShellSurfaceAnchor.topTrailing => (1.0 - t) * -10.0,
@@ -295,16 +407,33 @@ Widget wrapDeclarativeMotion({
         ShellSurfaceAnchor.bottomTrailing => (1.0 - t) * 10.0,
         _ => 0.0,
       };
-      final scale = switch (openMotion) {
+      if (panelEntry == KitPanelEntry.slide) {
+        dy += (1.0 - t) * 18.0;
+      }
+      final baseScale = switch (openMotion) {
         BarCcOpenMotion.softBloom => 0.94 + 0.06 * t,
         BarCcOpenMotion.cascade => 0.96 + 0.04 * t,
         BarCcOpenMotion.spring => 0.90 + 0.10 * t,
         BarCcOpenMotion.dissolve || BarCcOpenMotion.instant => 1.0,
       };
+      final sx = switch (panelEntry) {
+        KitPanelEntry.grow =>
+          panelBead.width.clamp(0.4, 1.0) +
+              (1.0 - panelBead.width.clamp(0.4, 1.0)) * t,
+        KitPanelEntry.zoom => 0.86 + 0.14 * t,
+        KitPanelEntry.slide || KitPanelEntry.fade => baseScale,
+      };
+      final sy = switch (panelEntry) {
+        KitPanelEntry.grow =>
+          panelBead.height.clamp(0.3, 1.0) +
+              (1.0 - panelBead.height.clamp(0.3, 1.0)) * t,
+        KitPanelEntry.zoom => 0.86 + 0.14 * t,
+        KitPanelEntry.slide || KitPanelEntry.fade => baseScale,
+      };
       Widget out = Transform.translate(offset: Offset(dx, dy), child: inner);
-      if (scale != 1.0) {
-        out = Transform.scale(
-          scale: scale,
+      if ((sx - 1.0).abs() > 0.001 || (sy - 1.0).abs() > 0.001) {
+        out = Transform(
+          transform: Matrix4.diagonal3Values(sx, sy, 1.0),
           alignment: Alignment.topCenter,
           child: out,
         );

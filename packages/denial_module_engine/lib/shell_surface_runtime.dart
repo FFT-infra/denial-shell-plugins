@@ -41,6 +41,7 @@ class ShellSurfaceRuntimeStore {
   final Map<String, ShellDockSurfaceRuntime> _dockRuntimes =
       <String, ShellDockSurfaceRuntime>{};
   ShellBarModeState? _barModeState;
+  bool? _notificationMergedOverride;
   List<ShellSurfaceReservationSnapshot> _activeReservations =
       const <ShellSurfaceReservationSnapshot>[];
   final List<void Function()> _listeners = <void Function()>[];
@@ -83,6 +84,14 @@ class ShellSurfaceRuntimeStore {
   }
 
   KitBarMode get barMode => _barState.mode;
+
+  bool? get notificationCenterMerged => _notificationMergedOverride;
+
+  void setNotificationCenterMerged(bool? merged) {
+    if (_notificationMergedOverride == merged) return;
+    _notificationMergedOverride = merged;
+    _notify();
+  }
 
   bool get dockAwaited => _barState.dockAwaited;
 
@@ -445,30 +454,21 @@ class ShellManifestRegistry {
     _notify();
   }
 
-  List<KitPartOption> _effectiveSettingsSchema(ShellManifest? manifest) {
-    final baseSchema = manifest?.settingsSchema ?? const <KitPartOption>[];
-    if (_extensionSettingsSchemas.isEmpty) return baseSchema;
-    final merged = <KitPartOption>[];
-    final seenKeys = <String>{};
-    for (final opt in baseSchema) {
-      if (seenKeys.add(opt.key)) merged.add(opt);
-    }
-    final extIds = _extensionSettingsSchemas.keys.toList()..sort();
-    for (final extId in extIds) {
-      for (final opt in _extensionSettingsSchemas[extId]!) {
-        if (seenKeys.add(opt.key)) merged.add(opt);
-      }
-    }
-    return List<KitPartOption>.unmodifiable(merged);
+  Map<String, List<KitPartOption>> get extensionSettingsSchemas =>
+      Map<String, List<KitPartOption>>.unmodifiable(_extensionSettingsSchemas);
+
+  List<KitPartOption> settingsSchemaFor(String manifestOrExtId) {
+    final extSchema = _extensionSettingsSchemas[manifestOrExtId];
+    if (extSchema != null) return extSchema;
+    return resolve(manifestOrExtId)?.settingsSchema ?? const <KitPartOption>[];
   }
 
-  /// Resolves sanitized per-manifest user settings combining `settingsSchema`
-  /// defaults with persisted `kitStore` values.
+  /// Resolves sanitized per-manifest or per-extension user settings combining
+  /// `settingsSchema` defaults with persisted `kitStore` values.
   Map<String, Object?> settingsFor(String manifestId) {
-    final manifest = resolve(manifestId);
     final cached = _manifestSettings[manifestId] ??=
         readPersistedManifestSettings(manifestId);
-    final schema = _effectiveSettingsSchema(manifest);
+    final schema = settingsSchemaFor(manifestId);
     return resolveKitOptions(schema, const <String, Object?>{}, cached);
   }
 
@@ -478,8 +478,7 @@ class ShellManifestRegistry {
     Object? value, {
     bool persist = true,
   }) {
-    final manifest = resolve(manifestId);
-    final schema = _effectiveSettingsSchema(manifest);
+    final schema = settingsSchemaFor(manifestId);
     final current = Map<String, Object?>.of(
       _manifestSettings[manifestId] ?? readPersistedManifestSettings(manifestId),
     );
@@ -524,7 +523,7 @@ class ShellManifestRegistry {
     }
     base ??= resolveOrFallback(presetId, fallbackId: fallbackId);
     if (base == null) return null;
-    if (_extensionSurfaces.isEmpty && _extensionSettingsSchemas.isEmpty) {
+    if (_extensionSurfaces.isEmpty) {
       return base;
     }
     final seenSurfaceIds = <String>{for (final s in base.surfaces) s.id};
@@ -539,7 +538,6 @@ class ShellManifestRegistry {
     }
     return base.copyWith(
       surfaces: List<ShellSurfaceSpec>.unmodifiable(mergedSurfaces),
-      settingsSchema: _effectiveSettingsSchema(base),
     );
   }
 

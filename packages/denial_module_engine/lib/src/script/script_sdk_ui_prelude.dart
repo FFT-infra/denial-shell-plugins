@@ -40,6 +40,7 @@ const String kDenialScriptUiPrelude = r'''
         out.icon = item.icon;
       }
       if (item.danger === true) out.danger = true;
+      if (item.enabled === false) out.enabled = false;
       if (act !== undefined) out.action = act;
       if (out.label.length > 0 || out.action !== undefined) items.push(out);
     }

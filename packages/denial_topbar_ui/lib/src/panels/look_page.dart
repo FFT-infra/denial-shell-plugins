@@ -1417,6 +1417,7 @@ class _LookPageState extends State<LookPage> {
                 ],
               ),
               const ManifestSettingsForm(),
+              const ExtensionSettingsFormsList(),
             ],
           ),
         ),
