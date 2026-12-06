@@ -198,7 +198,7 @@ class ShellVitalsStripAtom extends ConsumerWidget {
     Widget metric(String label, String value, double ratio, Color color) =>
         Expanded(
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
             decoration: BoxDecoration(
               color: theme.colors.textPrimary.withValues(alpha: 0.06),
               borderRadius: BorderRadius.circular(style.corner(10)),
@@ -208,19 +208,25 @@ class ShellVitalsStripAtom extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: <Widget>[
-                    Text(
-                      label,
-                      style: KitTypography.caption.copyWith(
-                        fontSize: 10.5,
-                        color: theme.colors.textSecondary,
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.clip,
+                        style: KitTypography.caption.copyWith(
+                          fontSize: 9.8,
+                          color: theme.colors.textSecondary,
+                        ),
                       ),
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 4),
                     Text(
                       value,
+                      maxLines: 1,
                       style: KitTypography.caption.copyWith(
-                        fontSize: 11,
+                        fontSize: 10.5,
                         fontWeight: FontWeight.w600,
                         color: theme.colors.textPrimary,
                       ),
