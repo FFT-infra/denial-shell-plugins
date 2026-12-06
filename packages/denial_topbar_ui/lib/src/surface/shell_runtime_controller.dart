@@ -581,6 +581,8 @@ class _ShellRuntimeControllerState
       unawaited(
         KitIpcServer.instance.start(_ipcDispatcher!.handleIpcCommand, owner: this),
       );
+      registerCoreShellManifests();
+      unawaited(shellScriptManager.start(owner: this));
       startDebugRemote();
       debugCommand.addListener(_onDebug);
       kitDesktopEditMode.addListener(_onDesktopEditModeChanged);
@@ -617,6 +619,7 @@ class _ShellRuntimeControllerState
       _closeEventHookSubs();
       closeKitDialog(_desktopEditLayerKey);
       unawaited(KitIpcServer.instance.stop(owner: this));
+      unawaited(shellScriptManager.stop(owner: this));
       debugCommand.removeListener(_onDebug);
       kitDesktopEditMode.removeListener(_onDesktopEditModeChanged);
     }

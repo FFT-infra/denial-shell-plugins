@@ -54,7 +54,7 @@ class BarIpcCommandDispatcher {
     if (!isMounted()) return 'err: unmounted';
     switch (cmd.verb) {
       case 'help':
-        return 'commands: action <id> [arg|json] | bus [topic|demands] | manifest <set <json>|reset> | preset <id> | editmode [on|off|toggle|bar|dock] | panel <cc|nc|wifi|bt|volume|battery|clipboard|settings|about|tray|close> | theme <dark|light|toggle> | dock <on|off|toggle> | glassfrost <0..1> | glasssurface ... | hook <trigger> | list-actions | status';
+        return 'commands: action <id> [arg|json] | bus [topic|demands] | manifest <set <json>|reset> | script <status|list|activate <id>|deactivate|reload [id]> | preset <id> | editmode [on|off|toggle|bar|dock] | panel <cc|nc|wifi|bt|volume|battery|clipboard|settings|about|tray|close> | theme <dark|light|toggle> | dock <on|off|toggle> | glassfrost <0..1> | glasssurface ... | hook <trigger> | list-actions | status';
       case 'list-actions':
         return <String>[
           for (final id in <String>{
@@ -68,6 +68,8 @@ class BarIpcCommandDispatcher {
         return _handleBus(cmd);
       case 'manifest':
         return _handleManifest(cmd);
+      case 'script':
+        return _handleScript(cmd);
       case 'status':
         return jsonEncode(<String, Object?>{
           'preset': kitPreset.value,
@@ -78,6 +80,7 @@ class BarIpcCommandDispatcher {
           'glassFrost': kitGlassFrost.value,
           'activeHooks': kitEventHooks.value.where((r) => r.enabled).length,
           'busActiveTopics': shellDataBus.activeTopics.toList()..sort(),
+          'scriptRuntime': shellScriptManager.statusSummary(),
         });
       case 'action':
         final env = ShellActionEnvelope.parseIpcCommand(cmd.rawLine);
@@ -138,6 +141,7 @@ class BarIpcCommandDispatcher {
     final lower = trimmed.toLowerCase();
     if (lower == 'manifest reset' ||
         (cmd.args.isNotEmpty && cmd.args.first == 'reset')) {
+      shellScriptManager.deactivateShell();
       shellManifestRegistry.clearAllOverrides(persist: true);
       final restoreId = _preOverridePreset;
       _preOverridePreset = null;
@@ -168,6 +172,33 @@ class BarIpcCommandDispatcher {
       return 'ok: ${manifest.id} (${manifest.surfaces.length} surfaces)';
     }
     return 'err: usage: manifest set <json> | manifest reset';
+  }
+
+  Future<String> _handleScript(KitIpcCommand cmd) async {
+    final sub = cmd.args.isEmpty ? 'status' : cmd.args.first.trim().toLowerCase();
+    switch (sub) {
+      case 'status':
+      case 'list':
+        return jsonEncode(shellScriptManager.statusSnapshot());
+      case 'deactivate':
+        shellScriptManager.deactivateShell();
+        return 'ok';
+      case 'activate':
+        final id = cmd.args.length > 1 ? cmd.args[1].trim() : '';
+        if (id.isEmpty) return 'err: missing script shell id';
+        final ok = await shellScriptManager.activateShell(id);
+        return ok ? 'ok: $id' : 'err: failed activating script shell $id';
+      case 'reload':
+        final id = cmd.args.length > 1 ? cmd.args[1].trim() : '';
+        if (id.isEmpty) {
+          await shellScriptManager.reloadAll();
+        } else {
+          await shellScriptManager.reloadPack(id);
+        }
+        return jsonEncode(shellScriptManager.statusSnapshot());
+      default:
+        return 'err: usage: script <status|list|activate <id>|deactivate|reload [id]>';
+    }
   }
 
   void runCommandWords(List<String> words) {
@@ -257,6 +288,7 @@ class BarIpcCommandDispatcher {
         }
       case 'preset':
         if (words.length > 1) {
+          shellScriptManager.deactivateShell();
           shellManifestRegistry.clearAllOverrides(persist: true);
           _preOverridePreset = null;
           applyShellPreset(ref, ShellPreset.byId(words[1]));

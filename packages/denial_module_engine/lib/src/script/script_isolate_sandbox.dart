@@ -1,0 +1,564 @@
+/// Dedicated Dart `Isolate` sandbox hosting one QuickJS-ng runtime per script
+/// pack with hard memory cap, C interrupt timeout, and crash isolation.
+library;
+
+import 'dart:async';
+import 'dart:isolate';
+
+import 'qjs_ffi_bindings.dart';
+import 'script_pack_spec.dart';
+import 'script_sdk_prelude.dart';
+
+/// Structured turn output produced by a sandboxed script invocation.
+class ScriptSandboxTurnResult {
+  const ScriptSandboxTurnResult({
+    required this.ok,
+    this.status = QjsEvalStatus.ok,
+    this.error,
+    this.output,
+    this.subscriptions = const <String>[],
+    this.includeSeconds = false,
+    this.settingsSchema = const <Object?>[],
+    this.publishes = const <({String key, Object? value})>[],
+    this.actions = const <Map<String, Object?>>[],
+    this.logs = const <String>[],
+    this.handled = false,
+    this.stateChanged = false,
+    this.memoryUsageBytes = 0,
+  });
+
+  final bool ok;
+  final QjsEvalStatus status;
+  final String? error;
+  final Object? output;
+  final List<String> subscriptions;
+  final bool includeSeconds;
+  final List<Object?> settingsSchema;
+  final List<({String key, Object? value})> publishes;
+  final List<Map<String, Object?>> actions;
+  final List<String> logs;
+  final bool handled;
+  final bool stateChanged;
+  final int memoryUsageBytes;
+
+  static ScriptSandboxTurnResult failure(
+    QjsEvalStatus status,
+    String error, {
+    int memoryUsageBytes = 0,
+  }) => ScriptSandboxTurnResult(
+    ok: false,
+    status: status,
+    error: error,
+    memoryUsageBytes: memoryUsageBytes,
+  );
+}
+
+class _WorkerStartup {
+  const _WorkerStartup({
+    required this.replyPort,
+    required this.libraryPath,
+    required this.memoryLimitBytes,
+    required this.timeoutMs,
+  });
+
+  final SendPort replyPort;
+  final String libraryPath;
+  final int memoryLimitBytes;
+  final int timeoutMs;
+}
+
+/// Manages one background Dart `Isolate` + `QjsNativeEngine` for a single
+/// script pack. Never executes JS on the Flutter UI isolate.
+class ScriptIsolateSandbox {
+  ScriptIsolateSandbox({
+    required this.libraryPath,
+    required this.pack,
+  });
+
+  final String libraryPath;
+  final ScriptPackMeta pack;
+
+  Isolate? _isolate;
+  SendPort? _workerPort;
+  ReceivePort? _replyPort;
+  ReceivePort? _errorPort;
+  ReceivePort? _exitPort;
+  StreamSubscription<dynamic>? _replySub;
+  StreamSubscription<dynamic>? _errorSub;
+  StreamSubscription<dynamic>? _exitSub;
+  final Map<int, Completer<Map<String, Object?>>> _pending =
+      <int, Completer<Map<String, Object?>>>{};
+  int _nextReqId = 1;
+  bool _disposed = false;
+  bool _loaded = false;
+
+  bool get isRunning => _isolate != null && _workerPort != null && !_disposed;
+  bool get isLoaded => _loaded;
+
+  /// Spawns the worker Isolate if needed, evaluates the pack source, and
+  /// returns initial subscriptions, settings schema, and side effects.
+  Future<ScriptSandboxTurnResult> load({
+    required String source,
+    Map<String, Object?> initialSettings = const <String, Object?>{},
+  }) async {
+    if (_disposed) {
+      return ScriptSandboxTurnResult.failure(
+        QjsEvalStatus.runtimeUnavailable,
+        'Sandbox disposed',
+      );
+    }
+    try {
+      await _ensureStarted();
+    } on Object catch (err) {
+      await _killWorker('Sandbox startup failed: $err');
+      return ScriptSandboxTurnResult.failure(
+        QjsEvalStatus.runtimeUnavailable,
+        '$err',
+      );
+    }
+    final res = await _request(<String, Object?>{
+      'op': 'load',
+      'source': source,
+      'filename': pack.entryFilePath,
+      'meta': <String, Object?>{
+        'id': pack.id,
+        'name': pack.name,
+        'mode': pack.mode.name,
+        'fallbackManifestId': pack.fallbackManifestId,
+        'settings': initialSettings,
+      },
+    });
+    _loaded = res.ok;
+    return res;
+  }
+
+  /// Hot-reloads [source] by resetting the QuickJS-ng context inside the
+  /// existing warm Isolate when healthy (sub-10ms reload), or respawning the
+  /// Isolate if it was killed/unstarted.
+  Future<ScriptSandboxTurnResult> reload({
+    required String source,
+    Map<String, Object?> initialSettings = const <String, Object?>{},
+  }) async {
+    if (_disposed) {
+      return ScriptSandboxTurnResult.failure(
+        QjsEvalStatus.runtimeUnavailable,
+        'Sandbox disposed',
+      );
+    }
+    if (!isRunning) {
+      return load(source: source, initialSettings: initialSettings);
+    }
+    final res = await _request(<String, Object?>{
+      'op': 'reload',
+      'source': source,
+      'filename': pack.entryFilePath,
+      'meta': <String, Object?>{
+        'id': pack.id,
+        'name': pack.name,
+        'mode': pack.mode.name,
+        'fallbackManifestId': pack.fallbackManifestId,
+        'settings': initialSettings,
+      },
+    });
+    _loaded = res.ok;
+    return res;
+  }
+
+  /// Evaluates `render(ctx)` inside the worker Isolate with the current bus
+  /// snapshot and settings.
+  Future<ScriptSandboxTurnResult> render({
+    required Map<String, Object?> busSnapshot,
+    required Map<String, Object?> settings,
+  }) async {
+    if (_disposed || !_loaded || !isRunning) {
+      return ScriptSandboxTurnResult.failure(
+        QjsEvalStatus.runtimeUnavailable,
+        'Script sandbox not loaded',
+      );
+    }
+    return _request(<String, Object?>{
+      'op': 'render',
+      'bus': busSnapshot,
+      'settings': settings,
+    });
+  }
+
+  /// Invokes a JS closure handler registered during the last `render(ctx)` turn.
+  Future<ScriptSandboxTurnResult> invokeHandler({
+    required String handlerId,
+    Map<String, Object?> params = const <String, Object?>{},
+  }) async {
+    if (_disposed || !_loaded || !isRunning) {
+      return ScriptSandboxTurnResult.failure(
+        QjsEvalStatus.runtimeUnavailable,
+        'Script sandbox not loaded',
+      );
+    }
+    return _request(<String, Object?>{
+      'op': 'invoke',
+      'handlerId': handlerId,
+      'params': params,
+    });
+  }
+
+  Future<void> dispose() async {
+    _disposed = true;
+    _loaded = false;
+    final port = _workerPort;
+    if (port != null) {
+      try {
+        port.send(<String, Object?>{'op': 'dispose'});
+      } on Object {
+        // Ignore if worker already closed.
+      }
+    }
+    await _killWorker('Sandbox disposed');
+  }
+
+  Future<void> _ensureStarted() async {
+    if (isRunning) return;
+    await _killWorker('Restarting worker');
+
+    final replyPort = ReceivePort();
+    final errorPort = ReceivePort();
+    final exitPort = ReceivePort();
+    final ready = Completer<SendPort>();
+
+    _replyPort = replyPort;
+    _errorPort = errorPort;
+    _exitPort = exitPort;
+
+    _replySub = replyPort.listen((dynamic message) {
+      if (message is SendPort) {
+        if (!ready.isCompleted) ready.complete(message);
+        return;
+      }
+      if (message is Map) {
+        final id = message['reqId'];
+        if (id is int) {
+          final completer = _pending.remove(id);
+          if (completer != null && !completer.isCompleted) {
+            completer.complete(<String, Object?>{
+              for (final e in message.entries)
+                if (e.key is String) e.key as String: e.value,
+            });
+          }
+        }
+      }
+    });
+
+    _errorSub = errorPort.listen((dynamic err) {
+      final msg = 'Worker isolate error: $err';
+      if (!ready.isCompleted) ready.completeError(StateError(msg));
+      _failAllPending(QjsEvalStatus.jsError, msg);
+    });
+
+    _exitSub = exitPort.listen((_) {
+      if (!ready.isCompleted) {
+        ready.completeError(StateError('Worker isolate exited before ready'));
+      }
+      _failAllPending(
+        QjsEvalStatus.runtimeUnavailable,
+        'Worker isolate exited unexpectedly',
+      );
+    });
+
+    _isolate = await Isolate.spawn<_WorkerStartup>(
+      _qjsWorkerMain,
+      _WorkerStartup(
+        replyPort: replyPort.sendPort,
+        libraryPath: libraryPath,
+        memoryLimitBytes: pack.memoryLimitBytes,
+        timeoutMs: pack.timeoutMs,
+      ),
+      errorsAreFatal: true,
+      onError: errorPort.sendPort,
+      onExit: exitPort.sendPort,
+      debugName: 'denial_qjs_${pack.id}',
+    );
+
+    _workerPort = await ready.future.timeout(
+      const Duration(seconds: 3),
+      onTimeout: () => throw TimeoutException('QuickJS worker handshake timed out'),
+    );
+  }
+
+  Future<ScriptSandboxTurnResult> _request(Map<String, Object?> payload) async {
+    final port = _workerPort;
+    if (port == null || _disposed) {
+      return ScriptSandboxTurnResult.failure(
+        QjsEvalStatus.runtimeUnavailable,
+        'Worker unavailable',
+      );
+    }
+    final reqId = _nextReqId++;
+    final completer = Completer<Map<String, Object?>>();
+    _pending[reqId] = completer;
+    port.send(<String, Object?>{...payload, 'reqId': reqId});
+
+    // Hard host watchdog slightly above C interrupt deadline so even native
+    // stalls cannot hang the shell host.
+    final watchdogMs = pack.timeoutMs + 350;
+    try {
+      final raw = await completer.future.timeout(
+        Duration(milliseconds: watchdogMs),
+      );
+      return _parseWorkerResponse(raw);
+    } on TimeoutException {
+      _pending.remove(reqId);
+      _loaded = false;
+      await _killWorker('Sandbox watchdog timeout after ${pack.timeoutMs}ms');
+      return ScriptSandboxTurnResult.failure(
+        QjsEvalStatus.timeout,
+        'Script execution timed out after ${pack.timeoutMs} ms',
+      );
+    } on Object catch (err) {
+      _pending.remove(reqId);
+      _loaded = false;
+      await _killWorker('Sandbox request error: $err');
+      return ScriptSandboxTurnResult.failure(
+        QjsEvalStatus.jsError,
+        '$err',
+      );
+    }
+  }
+
+  ScriptSandboxTurnResult _parseWorkerResponse(Map<String, Object?> raw) {
+    final statusCode = raw['status'] is int ? raw['status'] as int : 1;
+    final status = QjsEvalStatus.fromCode(statusCode);
+    final mem = raw['memoryUsageBytes'] is int
+        ? raw['memoryUsageBytes'] as int
+        : 0;
+    if (raw['ok'] != true) {
+      return ScriptSandboxTurnResult.failure(
+        status,
+        raw['error']?.toString() ?? 'Unknown script error',
+        memoryUsageBytes: mem,
+      );
+    }
+    final data = raw['data'] is Map ? raw['data'] as Map : const <Object?, Object?>{};
+    final subs = <String>[
+      if (data['subscriptions'] is List)
+        for (final item in data['subscriptions'] as List)
+          if (item is String && item.trim().isNotEmpty) item.trim(),
+    ];
+    final pubs = <({String key, Object? value})>[
+      if (data['publishes'] is List)
+        for (final item in data['publishes'] as List)
+          if (item is Map && item['key'] is String)
+            (key: item['key'] as String, value: item['value']),
+    ];
+    final acts = <Map<String, Object?>>[
+      if (data['actions'] is List)
+        for (final item in data['actions'] as List)
+          if (item is Map)
+            <String, Object?>{
+              for (final e in item.entries)
+                if (e.key is String) e.key as String: e.value,
+            },
+    ];
+    final logs = <String>[
+      if (data['logs'] is List)
+        for (final item in data['logs'] as List)
+          if (item is String) item,
+    ];
+    final schema = data['settingsSchema'] is List
+        ? List<Object?>.unmodifiable(data['settingsSchema'] as List)
+        : const <Object?>[];
+    return ScriptSandboxTurnResult(
+      ok: true,
+      status: QjsEvalStatus.ok,
+      output: data['output'],
+      subscriptions: List<String>.unmodifiable(subs),
+      includeSeconds: data['includeSeconds'] == true,
+      settingsSchema: schema,
+      publishes: List<({String key, Object? value})>.unmodifiable(pubs),
+      actions: List<Map<String, Object?>>.unmodifiable(acts),
+      logs: List<String>.unmodifiable(logs),
+      handled: data['handled'] == true,
+      stateChanged: data['stateChanged'] == true,
+      memoryUsageBytes: mem,
+    );
+  }
+
+  void _failAllPending(QjsEvalStatus status, String message) {
+    if (_pending.isEmpty) return;
+    final entries = _pending.values.toList(growable: false);
+    _pending.clear();
+    for (final c in entries) {
+      if (!c.isCompleted) {
+        c.complete(<String, Object?>{
+          'ok': false,
+          'status': status.code,
+          'error': message,
+        });
+      }
+    }
+  }
+
+  Future<void> _killWorker(String reason) async {
+    _loaded = false;
+    _workerPort = null;
+    _failAllPending(QjsEvalStatus.runtimeUnavailable, reason);
+    await _replySub?.cancel();
+    await _errorSub?.cancel();
+    await _exitSub?.cancel();
+    _replySub = null;
+    _errorSub = null;
+    _exitSub = null;
+    _replyPort?.close();
+    _errorPort?.close();
+    _exitPort?.close();
+    _replyPort = null;
+    _errorPort = null;
+    _exitPort = null;
+    final iso = _isolate;
+    _isolate = null;
+    iso?.kill(priority: Isolate.immediate);
+  }
+}
+
+void _qjsWorkerMain(_WorkerStartup startup) {
+  final inbox = ReceivePort();
+  QjsNativeEngine? engine;
+  try {
+    engine = QjsNativeEngine.open(
+      libraryPath: startup.libraryPath,
+      memoryLimitBytes: startup.memoryLimitBytes,
+      timeoutMs: startup.timeoutMs,
+    );
+    if (engine == null) {
+      startup.replyPort.send(<String, Object?>{
+        'reqId': -1,
+        'ok': false,
+        'status': QjsEvalStatus.runtimeUnavailable.code,
+        'error': 'Failed creating QuickJS-ng engine',
+      });
+      inbox.close();
+      return;
+    }
+    final preludeRes = engine.evalJson(
+      kDenialScriptSdkPrelude,
+      filename: '<denial_sdk_prelude>',
+    );
+    if (!preludeRes.isOk) {
+      engine.dispose();
+      inbox.close();
+      return;
+    }
+  } on Object {
+    engine?.dispose();
+    inbox.close();
+    return;
+  }
+
+  startup.replyPort.send(inbox.sendPort);
+
+  inbox.listen((dynamic rawMsg) {
+    if (rawMsg is! Map) return;
+    final op = rawMsg['op']?.toString() ?? '';
+    final reqId = rawMsg['reqId'] is int ? rawMsg['reqId'] as int : 0;
+
+    if (op == 'dispose') {
+      engine?.dispose();
+      engine = null;
+      inbox.close();
+      return;
+    }
+
+    final eng = engine;
+    if (eng == null || eng.isDisposed) {
+      startup.replyPort.send(<String, Object?>{
+        'reqId': reqId,
+        'ok': false,
+        'status': QjsEvalStatus.runtimeUnavailable.code,
+        'error': 'QuickJS-ng engine disposed',
+      });
+      return;
+    }
+
+    QjsEvalResult evalRes;
+    if (op == 'reload') {
+      engine?.dispose();
+      engine = null;
+      try {
+        final next = QjsNativeEngine.open(
+          libraryPath: startup.libraryPath,
+          memoryLimitBytes: startup.memoryLimitBytes,
+          timeoutMs: startup.timeoutMs,
+        );
+        if (next == null) {
+          evalRes = const QjsEvalResult(
+            status: QjsEvalStatus.runtimeUnavailable,
+            error: 'Failed recreating QuickJS-ng engine',
+          );
+        } else {
+          final pre = next.evalJson(
+            kDenialScriptSdkPrelude,
+            filename: '<denial_sdk_prelude>',
+          );
+          if (!pre.isOk) {
+            next.dispose();
+            evalRes = pre;
+          } else {
+            engine = next;
+            final metaRes = next.callJson('__denial_init_meta', rawMsg['meta']);
+            if (!metaRes.isOk) {
+              evalRes = metaRes;
+            } else {
+              final code = rawMsg['source']?.toString() ?? '';
+              final filename = rawMsg['filename']?.toString() ?? 'index.js';
+              final scriptRes = next.evalJson(code, filename: filename);
+              evalRes = scriptRes.isOk
+                  ? next.callJson('__denial_finish_load', null)
+                  : scriptRes;
+            }
+          }
+        }
+      } on Object catch (err) {
+        evalRes = QjsEvalResult(
+          status: QjsEvalStatus.runtimeUnavailable,
+          error: '$err',
+        );
+      }
+    } else if (op == 'load') {
+      final metaRes = eng.callJson('__denial_init_meta', rawMsg['meta']);
+      if (!metaRes.isOk) {
+        evalRes = metaRes;
+      } else {
+        final code = rawMsg['source']?.toString() ?? '';
+        final filename = rawMsg['filename']?.toString() ?? 'index.js';
+        final scriptRes = eng.evalJson(code, filename: filename);
+        if (!scriptRes.isOk) {
+          evalRes = scriptRes;
+        } else {
+          evalRes = eng.callJson('__denial_finish_load', null);
+        }
+      }
+    } else if (op == 'render') {
+      evalRes = eng.callJson('__denial_render', <String, Object?>{
+        'bus': rawMsg['bus'],
+        'settings': rawMsg['settings'],
+      });
+    } else if (op == 'invoke') {
+      evalRes = eng.callJson('__denial_invoke', <String, Object?>{
+        'handlerId': rawMsg['handlerId'],
+        'params': rawMsg['params'],
+      });
+    } else {
+      evalRes = const QjsEvalResult(
+        status: QjsEvalStatus.invalidArg,
+        error: 'Unknown worker op',
+      );
+    }
+
+    startup.replyPort.send(<String, Object?>{
+      'reqId': reqId,
+      'ok': evalRes.isOk,
+      'status': evalRes.status.code,
+      'error': evalRes.error,
+      'data': evalRes.value,
+      'memoryUsageBytes': evalRes.memoryUsageBytes,
+    });
+  });
+}

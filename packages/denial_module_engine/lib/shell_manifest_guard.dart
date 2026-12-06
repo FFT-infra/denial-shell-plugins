@@ -8,6 +8,8 @@ library;
 
 import 'dart:convert';
 
+import 'kit_options.dart';
+import 'mod_types.dart';
 import 'shell_manifest_reservations.dart';
 import 'shell_surface_manifest.dart';
 
@@ -178,6 +180,20 @@ abstract final class ShellManifestGuard {
               if (e.key is String) e.key as String: e.value,
           })
         : const <String, Object?>{};
+    final sources = <KitModDataSource>[];
+    if (decoded['dataSources'] is List) {
+      for (final item in decoded['dataSources'] as List) {
+        final parsed = KitModDataSource.fromJson(item);
+        if (parsed != null) sources.add(parsed);
+      }
+    }
+    final schema = <KitPartOption>[];
+    if (decoded['settingsSchema'] is List) {
+      for (final item in decoded['settingsSchema'] as List) {
+        final parsed = KitPartOption.fromJson(item);
+        if (parsed != null) schema.add(parsed);
+      }
+    }
 
     final manifest = ShellManifest(
       id: rawId,
@@ -188,7 +204,10 @@ abstract final class ShellManifestGuard {
       look: decoded['look']?.toString(),
       fallbackManifestId: fallbackId,
       screenCorners: ShellScreenCornersSpec.fromJson(decoded['screenCorners']),
+      screenFrame: ShellScreenFrameSpec.fromJson(decoded['screenFrame']),
       defaults: defaults,
+      dataSources: List<KitModDataSource>.unmodifiable(sources),
+      settingsSchema: List<KitPartOption>.unmodifiable(schema),
       surfaces: List<ShellSurfaceSpec>.unmodifiable(validSurfaces),
       extensions: extensions,
     );

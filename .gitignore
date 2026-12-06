@@ -4,3 +4,6 @@ build/
 pubspec_overrides.yaml
 pubspec.lock
 .vscode/settings.json
+*.so
+*.so.*
+native/denial_qjs/build/
