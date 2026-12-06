@@ -253,20 +253,35 @@ class ShellBarModeState {
 
   KitBarMode _mode;
   bool _dockAwaited = true;
+  final List<void Function()> _listeners = <void Function()>[];
 
   KitBarMode get mode => _mode;
   bool get dockAwaited => _dockAwaited;
+
+  void addListener(void Function() listener) {
+    if (!_listeners.contains(listener)) _listeners.add(listener);
+  }
+
+  void removeListener(void Function() listener) => _listeners.remove(listener);
+
+  void _notify() {
+    for (final listener in List<void Function()>.of(_listeners)) {
+      listener();
+    }
+  }
 
   bool setMode(KitBarMode next) {
     if (next == _mode) return false;
     _mode = next;
     kitStore.put('bar', next.key);
+    _notify();
     return true;
   }
 
   bool setDockAwaited(bool next) {
     if (next == _dockAwaited) return false;
     _dockAwaited = next;
+    _notify();
     return true;
   }
 

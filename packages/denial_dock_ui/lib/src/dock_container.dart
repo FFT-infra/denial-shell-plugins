@@ -6,8 +6,7 @@ import 'dart:ui' show PointerDeviceKind;
 
 import 'package:denial_design/glass_card.dart';
 import 'package:denial_services/kit_action_registry.dart';
-import 'package:denial_module_engine/kit_dock_link.dart';
-import 'package:denial_module_engine/kit_host.dart';
+import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_design/kit_layer.dart'
     show closeAllKitDialogs, closeKitDialog, kitOpenPanel, showKitDialog;
 import 'package:denial_design/kit_glass.dart';
@@ -253,12 +252,14 @@ class DockContainer extends ConsumerStatefulWidget {
     required this.monitorId,
     required this.services,
     required this.environment,
+    this.surfaceId = 'primary',
     super.key,
   });
 
   final int monitorId;
   final ShellServices services;
   final ShellSurfaceEnvironment environment;
+  final String surfaceId;
 
   @override
   ConsumerState<DockContainer> createState() => _DockContainerState();
@@ -552,9 +553,9 @@ class _DockContainerState extends ConsumerState<DockContainer>
     final report = (jsonEncode(layout), jsonEncode(extras), _kitEdge, thickness, pinned);
     if (_lastShellReport == report) return;
     _lastShellReport = report;
-    kitDock.publish(layout, extras: extras);
-    kitHosts.report(
-      KitHosts.dock,
+    final dockRuntime = shellSurfaceRuntime.dockRuntime(widget.surfaceId);
+    dockRuntime.publish(layout, extras: extras);
+    dockRuntime.reportHostState(
       KitHostState(
         edge: _kitEdge,
         thickness: thickness,
@@ -608,14 +609,15 @@ class _DockContainerState extends ConsumerState<DockContainer>
     _requests = KitRequests.stream.listen(_onKitRequest);
     _debug = DockDebug.commands.listen(_onDebug);
     kitOpenPanel.addListener(_onShellState);
-    kitReservation.addListener(_onShellState);
-    kitReservations.addListener(_onShellState);
+    shellSurfaceRuntime.addListener(_onShellState);
     kitShellScale.addListener(_onShellState);
     kitDockMonitorOverrides.addListener(_onShellState);
     watchKitInput();
     touchInput.addListener(_onShellState);
     _cursorOnThisOutput = widget.environment.isMainOutput;
-    if (widget.environment.isMainOutput) kitDock.attach(_applyLayout);
+    if (widget.environment.isMainOutput) {
+      shellSurfaceRuntime.dockRuntime(widget.surfaceId).attach(_applyLayout);
+    }
     registerDockSettingsPages();
     registerDockParts();
   }
@@ -804,17 +806,17 @@ class _DockContainerState extends ConsumerState<DockContainer>
   void dispose() {
     kitSpeed.removeListener(_onSpeed);
     kitOpenPanel.removeListener(_onShellState);
-    kitReservation.removeListener(_onShellState);
-    kitReservations.removeListener(_onShellState);
+    shellSurfaceRuntime.removeListener(_onShellState);
     kitShellScale.removeListener(_onShellState);
     kitDockMonitorOverrides.removeListener(_onShellState);
     touchInput.removeListener(_onShellState);
     // Listeners rebuild, which they may not do while the tree is torn down.
     scheduleMicrotask(() {
-      kitDock.detach(_applyLayout);
+      final dockRuntime = shellSurfaceRuntime.dockRuntime(widget.surfaceId);
+      dockRuntime.detach(_applyLayout);
       if (identical(_speaker, this)) {
         _speaker = null;
-        kitHosts.report(KitHosts.dock, null);
+        dockRuntime.reportHostState(null);
       }
     });
     _hideTimer?.cancel();
@@ -1588,12 +1590,8 @@ class _DockContainerState extends ConsumerState<DockContainer>
     // bar occupying that same edge (never maximized-window work-area padding).
     _reserved = 0;
     if (settings.avoidReservedEdge) {
-      final allHeld = kitReservations.value;
       final barHeld =
-          allHeld.where((r) => r.ownerId == KitReservationOwner.bar).firstOrNull ??
-          (kitReservation.value?.ownerId == KitReservationOwner.bar
-              ? kitReservation.value
-              : null);
+          shellSurfaceRuntime.reservationForOwner(KitReservationOwner.bar);
       if (barHeld != null) {
         if (barHeld.edge == _kitEdge) {
           _reserved = barHeld.thickness;

@@ -38,7 +38,7 @@ void _customizePanelAction(BuildContext context) {
   final cb = KitModPanelScope.of(context);
   final sid = cb.surfaceId ?? '';
   if (sid.isNotEmpty) {
-    final activeManifest = shellManifestRegistry.resolve(kitPreset.value);
+    final activeManifest = shellManifestRegistry.resolveActive(kitPreset.value);
     final slot = activeManifest?.surfaceById(sid)?.slot;
     if (slot != null && activeManifest != null) {
       shellManifestRegistry.cloneSurfaceToUser(activeManifest.id, slot);

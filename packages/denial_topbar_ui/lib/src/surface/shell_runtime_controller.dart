@@ -1,0 +1,663 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:denial_design/kit_layer.dart'
+    show
+        closeAllKitDialogs,
+        closeKitDialog,
+        closeKitPanel,
+        kitOpenPanel,
+        showKitDialog,
+        showKitLayer;
+import 'package:denial_design/kit_settings.dart'
+    show closeKitSettings, showKitSettings;
+import 'package:denial_design/kit_style.dart';
+import 'package:denial_design/tile_pack.dart'
+    show TileSize, parseTileSizes, writeTileSizes;
+import 'package:denial_flutter_sdk/settings.dart' show shellSettingsProvider;
+import 'package:denial_flutter_sdk/state.dart';
+import 'package:denial_flutter_sdk/surfaces.dart';
+import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_module_engine/kit_module_runtime.dart'
+    show syncKitDeclarativeModules;
+import 'package:denial_module_engine/kit_module_schema.dart';
+import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
+import 'package:denial_services/caffeine.dart';
+import 'package:denial_services/kit_action_registry.dart';
+import 'package:denial_services/kit_event_hooks.dart';
+import 'package:denial_services/kit_event_hooks_store.dart';
+import 'package:denial_services/kit_ipc.dart';
+import 'package:denial_services/kit_palette_export.dart';
+import 'package:denial_services/kit_requests.dart';
+import 'package:denial_services/kit_system_settings.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../bar_hud.dart';
+import '../bar_parts.dart';
+import '../bar_preferences.dart';
+import '../bar_settings.dart';
+import '../bar_tokens.dart';
+import '../bar_wallpaper_strip.dart';
+import '../debug_remote.dart';
+import '../panels/about_dialog.dart';
+import '../panels/bar_settings_panel.dart';
+import '../panels/desktop_edit_overlay.dart';
+import '../panels/widget_gallery.dart';
+import '../panels/widgets.dart' show widgetSizeKey;
+import '../shell_atoms.dart';
+import 'bar_hosted_parts.dart';
+import 'bar_ipc_commands.dart';
+import 'bar_runtime_bridge.dart';
+import 'declarative_panel_host.dart';
+import 'shell_action_handlers.dart';
+import 'shell_data_bus_bridge.dart';
+import 'shell_dialog_router.dart';
+import 'shell_manifest_work_area.dart';
+import 'shell_osd_host.dart';
+
+/// Headless per-output runtime controller mounted once in [ShellLayerHost]'s
+/// `aboveWindows` layer so IPC commands, `ShellDataBus`, `ShellActionEnvelope`
+/// dispatch, `KitRequests`, event hooks, palette export, desktop edit overlay,
+/// and OSD stay active regardless of how many bars (0, 1, or N) are shown.
+class ShellRuntimeController extends ConsumerStatefulWidget {
+  const ShellRuntimeController({
+    required this.environment,
+    required this.services,
+    super.key,
+  });
+
+  final ShellSurfaceEnvironment environment;
+  final ShellServices services;
+
+  @override
+  ConsumerState<ShellRuntimeController> createState() =>
+      _ShellRuntimeControllerState();
+}
+
+class _ShellRuntimeControllerState
+    extends ConsumerState<ShellRuntimeController> {
+  static const String _desktopEditLayerKey = 'desktop-edit-mode';
+
+  ShellDataBusBridge? _dataBusBridge;
+  ShellActionHandlersHost? _actionHandlers;
+  BarIpcCommandDispatcher? _ipcDispatcher;
+  StreamSubscription<KitRequest>? _requests;
+  Timer? _dockAwaitTimer;
+  final KitEventHookEngine _eventHookEngine = KitEventHookEngine();
+  bool _eventHookEvalQueued = false;
+  final List<ProviderSubscription<Object?>> _eventHookSubs =
+      <ProviderSubscription<Object?>>[];
+  KitPaletteTokens? _lastExportedPalette;
+  BarAutoHideMode _lastAutoHideMode = BarAutoHideMode.always;
+  int _lastSearchRev = 0;
+
+  int get _monitorId => widget.environment.output.monitorId;
+
+  PanelEdge _effectiveSide(BarSettings settings) =>
+      settings.barSide.resolve(effectiveTopBarSide(widget.environment.settings.layout));
+
+  double _effectiveBodyHeight(BarSettings settings) {
+    final thickness =
+        settings.barHeight ?? widget.environment.settings.layout.systemBarThickness;
+    final margin = settings.shape == BarShape.strip ? 0.0 : settings.edgeMargin;
+    return margin + math.max(BarTokens.height, thickness - margin * 2);
+  }
+
+  void _onChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _onTraySearchSignal() {
+    if (!mounted) return;
+    final tray = shellSurfaceRuntime.trayState();
+    if (tray.searchRev == _lastSearchRev) return;
+    _lastSearchRev = tray.searchRev;
+    BarRuntimeBridge.forMonitor(_monitorId)?.onOpenTraySearch();
+  }
+
+  void _onDesktopEditModeChanged() {
+    if (!mounted || !widget.environment.isMainOutput) return;
+    if (kitDesktopEditMode.value) {
+      final settings =
+          ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+      showKitLayer(
+        ref: ref,
+        keyName: _desktopEditLayerKey,
+        debugLabel: 'Desktop Edit Mode',
+        dismissOnOutsideTap: false,
+        passthrough: true,
+        trackDialog: true,
+        builder: (context, close) => DesktopEditOverlay(
+          settings: settings,
+          effectiveBarSide: _effectiveSide(settings),
+          barHeight: _effectiveBodyHeight(settings),
+          onClose: () {
+            kitDesktopEditMode.value = false;
+            close();
+          },
+        ),
+      );
+    } else {
+      closeKitDialog(_desktopEditLayerKey);
+    }
+  }
+
+  void _onPaletteExportChanged() {
+    _lastExportedPalette = null;
+    if (mounted) setState(() {});
+  }
+
+  void _syncPaletteExport(ShellThemeData theme, KitStyle style) {
+    if (!widget.environment.isMainOutput || !kitPaletteExportEnabled.value) {
+      return;
+    }
+    final dark = theme.brightness == Brightness.dark;
+    final accent = style.accent(theme);
+    final tokens = KitPaletteTokens(
+      dark: dark,
+      accentHex: KitPaletteTokens.hexRgb(accent.toARGB32()),
+      accentTextHex: KitPaletteTokens.hexRgb(style.onPlate(theme).toARGB32()),
+      surfaceHex: KitPaletteTokens.hexRgb(theme.colors.panelBackground.toARGB32()),
+      panelHex: KitPaletteTokens.hexRgba(
+        theme.colors.panelBackground.withValues(alpha: dark ? 0.86 : 0.90).toARGB32(),
+      ),
+      inkHex: KitPaletteTokens.hexRgb(theme.colors.textPrimary.toARGB32()),
+      mutedHex: KitPaletteTokens.hexRgb(theme.colors.textSecondary.toARGB32()),
+      borderHex: KitPaletteTokens.hexRgba(
+        theme.colors.textPrimary.withValues(alpha: dark ? 0.14 : 0.12).toARGB32(),
+      ),
+      lookId: style.id,
+    );
+    if (_lastExportedPalette == tokens) return;
+    _lastExportedPalette = tokens;
+    final rawHook = kitPaletteExportHook.value.trim();
+    final hookParts = rawHook.isEmpty
+        ? null
+        : rawHook.split(RegExp(r'\s+')).where((s) => s.isNotEmpty).toList();
+    unawaited(
+      KitPaletteExport.exportIfEnabled(
+        enabled: true,
+        tokens: tokens,
+        hct: dark
+            ? BarWallpaperStripCache.latestHctDark
+            : BarWallpaperStripCache.latestHctLight,
+        hookCommand: hookParts,
+      ),
+    );
+  }
+
+  bool _openDeclarativeSurfaceById(String surfaceId) {
+    if (!mounted) return false;
+    registerCoreShellManifests();
+    registerShellAtoms(widget.services);
+    final activeManifestId =
+        shellManifestRegistry.activeOverrideId ?? kitPreset.value;
+    final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
+    var surface = manifest?.surfaceById(surfaceId);
+    if (surface != null && surface.slot.isNotEmpty) {
+      surface =
+          shellManifestRegistry.resolveSurfaceForSlot(
+            activeManifestId,
+            surface.slot,
+            fallbackArchetype: kitStyle.value.archetype.name,
+          ) ??
+          surface;
+    } else if (surface == null) {
+      surface = shellManifestRegistry.resolveSurfaceForSlot(
+        activeManifestId,
+        surfaceId,
+        fallbackArchetype: kitStyle.value.archetype.name,
+      );
+    }
+    if (surface == null) return false;
+    final settings =
+        ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+    showDeclarativePanelSurface(
+      ref: ref,
+      surface: surface,
+      services: widget.services,
+      output: widget.environment.output,
+      barSide: _effectiveSide(settings),
+      barExtent: _effectiveBodyHeight(settings),
+    );
+    return true;
+  }
+
+  void _openDeclarativeSlotFallback(String slot) {
+    registerCoreShellManifests();
+    registerShellAtoms(widget.services);
+    final activeManifestId =
+        shellManifestRegistry.activeOverrideId ?? kitPreset.value;
+    final manifestSurface = shellManifestRegistry.resolveSurfaceForSlot(
+      activeManifestId,
+      slot,
+      fallbackArchetype: kitStyle.value.archetype.name,
+    );
+    if (manifestSurface == null) return;
+    if (kitOpenPanel.value == manifestSurface.id) {
+      closeKitPanel();
+      return;
+    }
+    final settings =
+        ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+    final hiddenFallback =
+        shellSurfaceRuntime.effectiveBarMode(dockEnabled: kitDockEnabled.value) ==
+        KitBarMode.hidden;
+    showDeclarativePanelSurface(
+      ref: ref,
+      surface: manifestSurface,
+      services: widget.services,
+      output: widget.environment.output,
+      barSide: hiddenFallback ? PanelEdge.bottom : _effectiveSide(settings),
+      barExtent: hiddenFallback ? 56.0 : _effectiveBodyHeight(settings),
+    );
+  }
+
+  void _stepWorkspace(int delta) {
+    final status = ref.read(widget.services.workspace(_monitorId));
+    if (status.count <= 0) return;
+    final settings =
+        ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+    var next = status.active + delta;
+    if (next < 1) {
+      next = settings.workspaceScrollWrap ? status.count : 1;
+    } else if (next > status.count) {
+      next = settings.workspaceScrollWrap ? 1 : status.count;
+    }
+    if (next != status.active) {
+      widget.services.switchWorkspace(monitorId: _monitorId, workspaceId: next);
+    }
+  }
+
+  void _closeEventHookSubs() {
+    for (final sub in _eventHookSubs) {
+      sub.close();
+    }
+    _eventHookSubs.clear();
+    _eventHookEngine.reset();
+  }
+
+  void _syncEventHooks() {
+    if (!mounted ||
+        !widget.environment.isMainOutput ||
+        !kitEventHooks.hasEnabledRules) {
+      _closeEventHookSubs();
+      return;
+    }
+    if (_eventHookSubs.isNotEmpty) return;
+    void onChange(Object? _, Object? _) => _scheduleEventHookEval();
+    _eventHookSubs.addAll(<ProviderSubscription<Object?>>[
+      ref.listenManual(widget.services.battery, onChange),
+      ref.listenManual(
+        upowerProvider.select((s) => s.snapshot?.onBattery),
+        onChange,
+      ),
+      ref.listenManual(
+        shellSettingsProvider.select(kitSystemIsDark),
+        onChange,
+      ),
+      ref.listenManual(widget.services.connectedWifi, onChange),
+      ref.listenManual(
+        bluetoothProvider.select(
+          (b) => <String>[
+            for (final d in b.devices)
+              if (d.connected) d.name,
+          ].join('|'),
+        ),
+        onChange,
+      ),
+    ]);
+    _evaluateEventHooks();
+  }
+
+  void _scheduleEventHookEval() {
+    if (_eventHookEvalQueued || !mounted) return;
+    _eventHookEvalQueued = true;
+    scheduleMicrotask(() {
+      _eventHookEvalQueued = false;
+      _evaluateEventHooks();
+    });
+  }
+
+  void _evaluateEventHooks() {
+    if (!mounted || !kitEventHooks.hasEnabledRules) return;
+    final battery = ref.read(widget.services.battery);
+    final upowerOnBattery = ref.read(upowerProvider).snapshot?.onBattery;
+    final onAc = upowerOnBattery != null ? !upowerOnBattery : battery.charging;
+    final dark = kitSystemIsDark(ref.read(shellSettingsProvider));
+    final wifi = ref.read(widget.services.connectedWifi);
+    final bt = ref.read(bluetoothProvider);
+    final btConnected = <String>{
+      for (final d in bt.devices)
+        if (d.connected && d.name.trim().isNotEmpty) d.name.trim(),
+    };
+    final snapshot = KitEventSnapshot(
+      onAc: onAc,
+      batteryPercent: battery.capacity,
+      darkMode: dark,
+      wifiSsid: wifi?.ssid,
+      bluetoothConnected: btConnected,
+    );
+    final fired = _eventHookEngine.evaluate(snapshot, kitEventHooks.value);
+    for (final rule in fired) {
+      unawaited(kitActions.invokeBinding(rule.binding, monitorId: _monitorId));
+    }
+  }
+
+  void _handleRequest(KitRequest request) {
+    final hooks = BarRuntimeBridge.forMonitor(_monitorId);
+    switch (request.name) {
+      case KitRequests.about:
+        if (hooks != null) {
+          hooks.onOpenAbout();
+        } else {
+          _openAboutFallback();
+        }
+      case KitRequests.controlCentre:
+        if (KitRequests.take(request)) {
+          if (hooks != null) {
+            hooks.onOpenControlCenter();
+          } else {
+            _openDeclarativeSlotFallback('primaryPanel');
+          }
+        }
+      case KitRequests.notificationCentre:
+        if (KitRequests.take(request)) {
+          if (hooks != null) {
+            hooks.onOpenNotifications();
+          } else {
+            _openDeclarativeSlotFallback('notificationPanel');
+          }
+        }
+      case KitRequests.settings:
+        if (KitRequests.take(request)) {
+          if (hooks != null) {
+            hooks.onOpenSettings();
+          } else {
+            showKitSettings(ref: ref, page: barSettingsPageIds.first);
+          }
+        }
+      case KitRequests.editDesktopMode:
+        if (KitRequests.take(request)) {
+          kitDesktopEditMode.value = !kitDesktopEditMode.value;
+        }
+      case BarRequests.workspaceOverview:
+        if (KitRequests.take(request)) {
+          hooks?.onOpenWorkspaceOverview();
+        }
+      case BarRequests.nextWorkspace:
+        if (KitRequests.take(request)) _stepWorkspace(1);
+      case BarRequests.prevWorkspace:
+        if (KitRequests.take(request)) _stepWorkspace(-1);
+      case BarRequests.toggleIsland:
+        if (KitRequests.take(request)) hooks?.onToggleIsland();
+      case BarRequests.clipboard:
+        if (KitRequests.take(request)) hooks?.onOpenClipboard();
+      case BarRequests.caffeine:
+        if (KitRequests.take(request)) {
+          unawaited(ref.read(caffeineProvider.notifier).toggle());
+        }
+      case BarRequests.dnd:
+        if (KitRequests.take(request)) {
+          ref.read(desktopNotificationsProvider.notifier).toggleDoNotDisturb();
+        }
+      case BarRequests.toggleBarAutoHide:
+        if (KitRequests.take(request)) {
+          final current =
+              ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+          final nextMode = current.barAutoHideMode == BarAutoHideMode.never
+              ? _lastAutoHideMode
+              : BarAutoHideMode.never;
+          if (current.barAutoHideMode != BarAutoHideMode.never) {
+            _lastAutoHideMode = current.barAutoHideMode;
+          }
+          unawaited(
+            ref
+                .read(barSettingsProvider.notifier)
+                .save((s) => s.copyWith(barAutoHideMode: nextMode)),
+          );
+        }
+      case BarRequests.toggleTrayFold:
+        if (KitRequests.take(request)) {
+          final fold = hooks?.effectiveTrayFoldName();
+          if (fold == BarTrayFold.floatingBar.key ||
+              fold == BarTrayFold.popover.key ||
+              fold == BarTrayFold.labeledDrawer.key) {
+            if (hooks?.isTrayPanelOpen() == true) {
+              closeKitPanel();
+            } else {
+              hooks?.onOpenTray()?.call();
+            }
+          } else if (fold == BarTrayFold.controlCenter.key) {
+            if (hooks != null) {
+              hooks.onOpenControlCenter();
+            } else {
+              _openDeclarativeSlotFallback('primaryPanel');
+            }
+          } else {
+            shellSurfaceRuntime.trayState().toggle();
+          }
+        }
+      case BarRequests.toggleTrayAlwaysHidden:
+        if (KitRequests.take(request)) {
+          hooks?.onToggleTrayAlwaysHidden();
+        }
+      case BarRequests.searchTrayItems:
+        if (KitRequests.take(request)) {
+          hooks?.onOpenTraySearch();
+        }
+      case BarRequests.toggleTrayAutoRehide:
+        if (KitRequests.take(request)) {
+          unawaited(
+            ref
+                .read(barSettingsProvider.notifier)
+                .save(
+                  (s) => s.copyWith(
+                    trayAutoRehideOnOutsideClick:
+                        !s.trayAutoRehideOnOutsideClick,
+                  ),
+                ),
+          );
+        }
+      case BarRequests.widgetGallery:
+        if (KitRequests.take(request)) {
+          final settings =
+              ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+          showWidgetGalleryDialog(
+            ref: ref,
+            services: widget.services,
+            activeIds: settings.widgets,
+            onAdd: (id, size) {
+              unawaited(
+                ref.read(barSettingsProvider.notifier).save((cur) {
+                  final sizes = parseTileSizes(cur.tileSizes)
+                    ..[widgetSizeKey(id)] = TileSize(size.w, size.h);
+                  final nextWidgets = cur.widgets.contains(id)
+                      ? cur.widgets
+                      : <String>[...cur.widgets, id];
+                  return cur.copyWith(
+                    widgets: nextWidgets,
+                    tileSizes: writeTileSizes(sizes),
+                  );
+                }),
+              );
+            },
+          );
+        }
+    }
+  }
+
+  void _openAboutFallback() {
+    showKitDialog(
+      ref: ref,
+      width: AboutSystemDialog.width,
+      builder: (context, close) => AboutSystemDialog(
+        onMoreInfo: () => ref
+            .read(denialBridgeProvider)
+            .launchApplication(
+              kitSystemSettingsCommand(page: KitSystemSettingsPages.about),
+            ),
+        onClose: close,
+      ),
+    );
+  }
+
+  void _openBarSettings({int page = 0, String? pageId}) => showKitSettings(
+    ref: ref,
+    page: pageId ??
+        barSettingsPageIds[page.clamp(0, barSettingsPageIds.length - 1)],
+  );
+
+  void _closeAll() {
+    kitDesktopEditMode.value = false;
+    BarHudHost.dismiss(ref);
+    closeKitPanel();
+    closeAllKitDialogs();
+    closeKitSettings();
+  }
+
+  void _onDebug() => _ipcDispatcher?.runCommandWords(debugWords());
+
+  @override
+  void initState() {
+    super.initState();
+    registerBarParts(outside: hostedBarPart);
+    registerBarSettingsPages(widget.services);
+    registerShellAtoms(widget.services);
+    syncKitDeclarativeModules();
+    _dataBusBridge = ShellDataBusBridge(
+      ref: ref,
+      services: widget.services,
+      output: widget.environment.output,
+      isMainOutput: widget.environment.isMainOutput,
+      isMounted: () => mounted,
+    )..start();
+
+    _ipcDispatcher = BarIpcCommandDispatcher(
+      ref: ref,
+      monitorId: _monitorId,
+      outputName: widget.environment.output.name,
+      isMounted: () => mounted,
+      dataBusBridge: () => _dataBusBridge,
+      fallbackOpenDeclarativeSlot: _openDeclarativeSlotFallback,
+      fallbackOpenAbout: _openAboutFallback,
+      fallbackOpenSettings: _openBarSettings,
+      fallbackCloseAll: _closeAll,
+    );
+
+    if (widget.environment.isMainOutput) {
+      final dialogRouter = ShellDialogRouter(
+        ref: ref,
+        services: widget.services,
+        monitorId: _monitorId,
+        openBarSettings: ({String? pageId}) => _openBarSettings(pageId: pageId),
+      );
+      _actionHandlers = ShellActionHandlersHost(
+        ref: ref,
+        services: widget.services,
+        output: widget.environment.output,
+        isMounted: () => mounted,
+        hooks: ShellActionUiHooks(
+          stepWorkspace: _stepWorkspace,
+          openSettings: dialogRouter.openSettings,
+          applyPreset: (preset) => applyShellPreset(ref, preset),
+          openSystemSettings: dialogRouter.openSystemSettingsPage,
+          openAbout: dialogRouter.openAbout,
+          openWidgetGallery: dialogRouter.openWidgetGallery,
+          openControlGallery: dialogRouter.openControlGallery,
+          openWorldClockCities: dialogRouter.openWorldClockCities,
+          openForceQuit: dialogRouter.openForceQuit,
+          openConfirmPower: dialogRouter.openConfirmPower,
+          openJoinWifi: dialogRouter.openJoinWifi,
+          openDeclarativeSurface: _openDeclarativeSurfaceById,
+          exportPalette: _onPaletteExportChanged,
+        ),
+      );
+      kitEventHooks.addListener(_syncEventHooks);
+      kitPaletteExportEnabled.addListener(_onPaletteExportChanged);
+      kitPaletteExportHook.addListener(_onPaletteExportChanged);
+      _syncEventHooks();
+      unawaited(
+        KitIpcServer.instance.start(_ipcDispatcher!.handleIpcCommand, owner: this),
+      );
+      startDebugRemote();
+      debugCommand.addListener(_onDebug);
+      kitDesktopEditMode.addListener(_onDesktopEditModeChanged);
+    }
+
+    _requests = KitRequests.stream.listen((request) {
+      if (!mounted) return;
+      final monitor = request.monitorId;
+      if (monitor != null && monitor != _monitorId) return;
+      _handleRequest(request);
+    });
+    shellSurfaceRuntime.trayState().addListener(_onTraySearchSignal);
+    if (shellSurfaceRuntime.dockAwaited) {
+      _dockAwaitTimer = Timer(
+        const Duration(seconds: 3),
+        () => shellSurfaceRuntime.setDockAwaited(false),
+      );
+    }
+    kitGlassBatterySaver.addListener(_onChanged);
+  }
+
+  @override
+  void dispose() {
+    _dataBusBridge?.dispose();
+    _dataBusBridge = null;
+    _actionHandlers?.dispose();
+    _actionHandlers = null;
+    _dockAwaitTimer?.cancel();
+    _dockAwaitTimer = null;
+    if (widget.environment.isMainOutput) {
+      kitEventHooks.removeListener(_syncEventHooks);
+      kitPaletteExportEnabled.removeListener(_onPaletteExportChanged);
+      kitPaletteExportHook.removeListener(_onPaletteExportChanged);
+      _closeEventHookSubs();
+      closeKitDialog(_desktopEditLayerKey);
+      unawaited(KitIpcServer.instance.stop(owner: this));
+      debugCommand.removeListener(_onDebug);
+      kitDesktopEditMode.removeListener(_onDesktopEditModeChanged);
+    }
+    _requests?.cancel();
+    shellSurfaceRuntime.trayState().removeListener(_onTraySearchSignal);
+    kitGlassBatterySaver.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    if (kitGlassBatterySaver.value) {
+      final lowBattery = ref.watch(
+        widget.services.battery.select(
+          (b) => !b.charging && b.capacity != null && b.capacity! <= 25,
+        ),
+      );
+      if (kitLowBatteryActive.value != lowBattery) {
+        scheduleMicrotask(() => kitSetLowBatteryActive(lowBattery));
+      }
+    } else if (kitLowBatteryActive.value) {
+      scheduleMicrotask(() => kitSetLowBatteryActive(false));
+    }
+    _syncPaletteExport(theme, style);
+
+    if (!widget.environment.isMainOutput) {
+      return const SizedBox.shrink();
+    }
+    final hooks = BarRuntimeBridge.forMonitor(_monitorId);
+    final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
+    final osdSpec = manifest?.surfaceBySlot('primaryOsd');
+    if (osdSpec != null && !osdSpec.enabled) {
+      return const SizedBox.shrink();
+    }
+    return ShellOsdHost(
+      services: widget.services,
+      environment: widget.environment,
+      volumeAnchorKey: hooks?.volumeKey,
+      controlCenterAnchorKey: hooks?.controlCenterKey,
+    );
+  }
+}

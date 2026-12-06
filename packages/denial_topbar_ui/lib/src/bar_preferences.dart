@@ -1,5 +1,4 @@
-import 'package:denial_module_engine/kit_dock_link.dart';
-import 'package:denial_module_engine/kit_host.dart';
+import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_presets.dart';
 import 'package:denial_design/kit_store.dart';
 import 'package:denial_design/kit_style.dart';
@@ -63,13 +62,14 @@ void applyShellPreset(WidgetRef ref, ShellPreset preset, {bool fresh = false}) {
   final known = ShellPreset.everything.any(
     (one) => one.id == kitPreset.value,
   );
+  final dockRuntime = shellSurfaceRuntime.dockRuntime();
   if (settings != null && known && leaving.id != preset.id) {
     final diff = leaving.remember(
       look: kitStyle.chosen,
-      barMode: kitBarMode.value.key,
+      barMode: shellSurfaceRuntime.barMode.key,
       dockVisible: kitDockEnabled.value,
       bar: settings.layoutJson(),
-      dock: kitDock.layout,
+      dock: dockRuntime.layout,
       before: memory[leaving.id],
     );
     if (diff.isNotEmpty) {
@@ -101,6 +101,7 @@ void applyShellPreset(WidgetRef ref, ShellPreset preset, {bool fresh = false}) {
   }
   kitStore.put('presets', memory);
   final next = preset.recall(memory[preset.id]);
+  shellManifestRegistry.clearActiveOverride();
   kitStyle.choose(KitStyle.byId(next.look));
   kitPreset.value = preset.id;
   var nextMode = KitBarMode.parse(next.barMode);
@@ -112,8 +113,8 @@ void applyShellPreset(WidgetRef ref, ShellPreset preset, {bool fresh = false}) {
       nextMode = KitBarMode.shown;
     }
   }
-  kitBarMode.value = nextMode;
-  kitDock.apply(next.dock);
+  shellSurfaceRuntime.setBarMode(nextMode);
+  dockRuntime.apply(next.dock);
   ref
       .read(barSettingsProvider.notifier)
       .save((settings) => settings.withLayout(next.bar));
@@ -125,8 +126,8 @@ bool shellPresetModified(ShellPreset preset, BarSettings settings) =>
     !preset.matches(
       look: kitStyle.chosen,
       bar: settings.layoutJson(),
-      dock: kitDock.layout,
-      barMode: kitBarMode.value.key,
+      dock: shellSurfaceRuntime.dockRuntime().layout,
+      barMode: shellSurfaceRuntime.barMode.key,
       dockVisible: kitDockEnabled.value,
     );
 
@@ -140,9 +141,11 @@ ShellPreset snapshotShellPreset(
 }) => ShellPreset.fromJson(<String, Object?>{
   'label': label,
   'look': kitStyle.chosen,
-  'barMode': kitBarMode.value.key,
+  'barMode': shellSurfaceRuntime.barMode.key,
   'bar': settings.layoutJson(),
-  'dock': kitDock.layout ?? ShellPreset.byId(kitPreset.value).dock,
+  'dock':
+      shellSurfaceRuntime.dockRuntime().layout ??
+      ShellPreset.byId(kitPreset.value).dock,
 }, id: id)!;
 
 /// Saves the shell as it stands as a new preset called [label] and makes it

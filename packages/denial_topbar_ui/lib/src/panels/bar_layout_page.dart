@@ -366,8 +366,8 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
   @override
   void initState() {
     super.initState();
-    kitDock.addListener(_shellChanged);
-    kitBarMode.addListener(_shellChanged);
+    shellSurfaceRuntime.dockRuntime().addListener(_shellChanged);
+    shellSurfaceRuntime.barModeState.addListener(_shellChanged);
     kitParts.addListener(_shellChanged);
     kitPreset.addListener(_shellChanged);
     kitPresets.addListener(_shellChanged);
@@ -383,8 +383,8 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
 
   @override
   void dispose() {
-    kitDock.removeListener(_shellChanged);
-    kitBarMode.removeListener(_shellChanged);
+    shellSurfaceRuntime.dockRuntime().removeListener(_shellChanged);
+    shellSurfaceRuntime.barModeState.removeListener(_shellChanged);
     kitParts.removeListener(_shellChanged);
     kitPreset.removeListener(_shellChanged);
     kitPresets.removeListener(_shellChanged);
@@ -393,7 +393,7 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
   }
 
   List<List<String>>? get _dockZones {
-    final layout = kitDock.layout;
+    final layout = shellSurfaceRuntime.dockRuntime().layout;
     if (layout == null) return null;
     return <List<String>>[
       for (final key in _dockZoneKeys)
@@ -406,7 +406,7 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
 
   void _setDockZones(List<List<String>> zones) {
     _pruneChipKeys(dockZones: zones);
-    kitDock.apply(
+    shellSurfaceRuntime.dockRuntime().apply(
       <String, Object?>{_dockZoneKeys[0]: zones[0], _dockZoneKeys[1]: zones[1]},
     );
   }
@@ -453,7 +453,8 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
     zones[_dockTarget].add(id);
     setState(() => _dockPicked = (_dockTarget, zones[_dockTarget].length - 1));
     _setDockZones(zones);
-    if (kitBarModeInForce == KitBarMode.shown &&
+    if (shellSurfaceRuntime.effectiveBarMode(dockEnabled: kitDockEnabled.value) ==
+            KitBarMode.shown &&
         !BarPart.repeats(id) &&
         _s.zones.contains(id)) {
       setState(() => _picked = null);
@@ -557,7 +558,7 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
     final pickedId = picked == null ? null : zones.zone(picked.$1)[picked.$2];
     final pickedPart = pickedId == null ? null : kitParts[pickedId];
 
-    final dockLayout = kitDock.layout;
+    final dockLayout = shellSurfaceRuntime.dockRuntime().layout;
     final dockZones = _dockZones;
     var dockPicked = _dockPicked;
     if (dockPicked != null &&

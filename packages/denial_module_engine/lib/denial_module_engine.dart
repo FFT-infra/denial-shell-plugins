@@ -12,6 +12,4 @@ export 'kit_widgets.dart';
 export 'preset_dock_menu_packs.dart';
 export 'preset_popover_packs.dart';
 export 'shell_preset.dart';
-export 'kit_dock_link.dart';
-export 'kit_host.dart';
 export 'kit_options_ui.dart';

@@ -303,4 +303,182 @@ void main() {
     'Editing mode must exit cleanly',
   );
   shellSurfaceRuntime.clearOutput('DP-1');
+
+  // Stage 3C: Verify all 15 built-in manifests declare multi-instance Chrome
+  // surfaces (primaryBar, primaryDock, primaryOsd + island on mac/denial/axshell).
+  for (final id in allManifestIds) {
+    final manifest = shellManifestRegistry.resolve(id)!;
+    final bar = manifest.surfaceBySlot('primaryBar');
+    final dock = manifest.surfaceBySlot('primaryDock');
+    final osd = manifest.surfaceBySlot('primaryOsd');
+    _expect(
+      bar != null && bar.role == ShellSurfaceRole.bar,
+      'Manifest "$id" missing primaryBar (role: bar)',
+    );
+    _expect(
+      dock != null && dock.role == ShellSurfaceRole.dock,
+      'Manifest "$id" missing primaryDock (role: dock)',
+    );
+    _expect(
+      osd != null && osd.role == ShellSurfaceRole.osd,
+      'Manifest "$id" missing primaryOsd (role: osd)',
+    );
+    final expectsIsland = id == 'mac' || id == 'denial' || id == 'axshell';
+    final hasIsland = manifest.surfaces.any(
+      (s) => s.role == ShellSurfaceRole.island,
+    );
+    _expect(
+      !expectsIsland || hasIsland,
+      'Manifest "$id" missing Dynamic Island surface',
+    );
+  }
+
+  // Stage 3C: Verify multi-instance reservation stacking (2 stacked bars on
+  // top + 2 docks + desktop-layer widgets) and per-surfaceId state isolation.
+  final multiManifest = ShellManifest(
+    id: 'test_multi',
+    surfaces: const <ShellSurfaceSpec>[
+      ShellSurfaceSpec(
+        id: 'bar_top_1',
+        slot: 'primaryBar',
+        role: ShellSurfaceRole.bar,
+        placement: ShellSurfacePlacementSpec.edge(
+          edge: ShellSurfaceEdge.top,
+          order: 0,
+          thickness: 32,
+        ),
+        lifecycle: ShellSurfaceLifecycleSpec(reserveWorkArea: true),
+        root: KitModNode(
+          id: 'r_b1',
+          kind: KitModNodeKind.atom,
+          atomId: 'bar.strip',
+        ),
+      ),
+      ShellSurfaceSpec(
+        id: 'bar_top_2',
+        role: ShellSurfaceRole.bar,
+        placement: ShellSurfacePlacementSpec.edge(
+          edge: ShellSurfaceEdge.top,
+          order: 1,
+          thickness: 24,
+        ),
+        lifecycle: ShellSurfaceLifecycleSpec(reserveWorkArea: true),
+        root: KitModNode(
+          id: 'r_b2',
+          kind: KitModNodeKind.atom,
+          atomId: 'bar.zone_layout',
+        ),
+      ),
+      ShellSurfaceSpec(
+        id: 'dock_bottom',
+        slot: 'primaryDock',
+        role: ShellSurfaceRole.dock,
+        placement: ShellSurfacePlacementSpec.edge(
+          edge: ShellSurfaceEdge.bottom,
+          order: 0,
+          thickness: 64,
+        ),
+        lifecycle: ShellSurfaceLifecycleSpec(reserveWorkArea: true),
+        root: KitModNode(
+          id: 'r_d1',
+          kind: KitModNodeKind.atom,
+          atomId: 'dock.surface',
+        ),
+      ),
+      ShellSurfaceSpec(
+        id: 'dock_right',
+        role: ShellSurfaceRole.dock,
+        placement: ShellSurfacePlacementSpec.edge(
+          edge: ShellSurfaceEdge.right,
+          order: 0,
+          thickness: 52,
+        ),
+        lifecycle: ShellSurfaceLifecycleSpec(reserveWorkArea: true),
+        root: KitModNode(
+          id: 'r_d2',
+          kind: KitModNodeKind.atom,
+          atomId: 'dock.surface',
+        ),
+      ),
+      ShellSurfaceSpec(
+        id: 'desktop_clock',
+        role: ShellSurfaceRole.desktopLayer,
+        layer: ShellSurfaceLayerSpec.desktop,
+        placement: ShellSurfacePlacementSpec.relative(
+          xNorm: 0.5,
+          yNorm: 0.16,
+          width: 300,
+          height: 120,
+        ),
+        lifecycle: ShellSurfaceLifecycleSpec(
+          reserveWorkArea: false,
+          clickThrough: true,
+        ),
+        root: KitModNode(
+          id: 'r_dc',
+          kind: KitModNodeKind.atom,
+          atomId: 'bar.clock',
+        ),
+      ),
+    ],
+  );
+  final multiRes = resolveManifestReservations(
+    manifest: multiManifest,
+    outputs: const <ShellOutputDescriptor>[
+      ShellOutputDescriptor(name: 'DP-1', isPrimary: true, isActive: true),
+    ],
+  );
+  _expect(
+    multiRes.primary != null &&
+        multiRes.primary!.edge == ShellSurfaceEdge.top &&
+        (multiRes.primary!.thickness - 56.0).abs() < 1e-4,
+    'Expected stacked top bars 32+24=56, got ${multiRes.primary?.thickness}',
+  );
+  _expect(
+    (multiRes.edgeOffsetFor('DP-1', 'bar_top_1') - 0.0).abs() < 1e-4 &&
+        (multiRes.edgeOffsetFor('DP-1', 'bar_top_2') - 32.0).abs() < 1e-4,
+    'Stacked bar edgeOffsets must be 0 and 32',
+  );
+  _expect(
+    multiRes.extra.any(
+          (e) =>
+              e.edge == ShellSurfaceEdge.bottom &&
+              (e.thickness - 64.0).abs() < 1e-4,
+        ) &&
+        multiRes.extra.any(
+          (e) =>
+              e.edge == ShellSurfaceEdge.right &&
+              (e.thickness - 52.0).abs() < 1e-4,
+        ),
+    'Multi-dock reservations must preserve both bottom (64) and right (52)',
+  );
+
+  // Per-surfaceId isolation for IslandEngine & ShellTrayFoldState.
+  final engA = shellSurfaceRuntime.islandEngine('island_a', outputName: 'DP-1');
+  final engB = shellSurfaceRuntime.islandEngine('island_b', outputName: 'DP-1');
+  engA.expand();
+  _expect(engA.expanded && !engB.expanded, 'IslandEngine must stay isolated');
+  final trayA = shellSurfaceRuntime.trayState('bar_a');
+  final trayB = shellSurfaceRuntime.trayState('bar_b');
+  trayA.setArrangeMode(true);
+  _expect(
+    trayA.arrangeMode && !trayB.arrangeMode,
+    'ShellTrayFoldState must stay isolated per surfaceId',
+  );
+
+  // Active runtime manifest override must supersede preset fallback without
+  // overwriting built-in preset resolution, and clear cleanly.
+  shellManifestRegistry.setActiveOverride(multiManifest);
+  _expect(
+    shellManifestRegistry.resolveActive('mac')?.id == 'test_multi' &&
+        shellManifestRegistry.resolve('mac')?.id == 'mac',
+    'resolveActive must return active override while preserving built-in resolve',
+  );
+  shellManifestRegistry.clearActiveOverride();
+  _expect(
+    shellManifestRegistry.resolveActive('mac')?.id == 'mac' &&
+        shellManifestRegistry.activeOverrideId == null,
+    'clearActiveOverride must restore resolveActive("mac") to "mac"',
+  );
+  shellManifestRegistry.clearOverride('test_multi');
 }

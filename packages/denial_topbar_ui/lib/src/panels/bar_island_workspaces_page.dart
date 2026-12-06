@@ -25,7 +25,10 @@ extension _BarIslandWorkspacesPage on _BarSettingsPanelState {
     );
     final side = s.barSide.resolve(hostSide);
     final isTop = side == PanelEdge.top || side == PanelEdge.hidden;
-    final options = IslandOptions(s, mode: kitBarModeInForce, top: isTop);
+    final mode = shellSurfaceRuntime.effectiveBarMode(
+      dockEnabled: kitDockEnabled.value,
+    );
+    final options = IslandOptions(s, mode: mode, top: isTop);
     final absent = options.present ? null : options[IslandOption.media].why;
     String? note(IslandOption option) {
       final why = options[option].why;

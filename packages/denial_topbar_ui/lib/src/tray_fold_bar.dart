@@ -23,85 +23,10 @@ import 'bar_preferences.dart';
 import 'bar_settings.dart';
 import 'bar_tokens.dart';
 import 'package:denial_design/kit_typography.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show ShellTrayFoldState, shellSurfaceRuntime;
 import 'l10n.dart';
 import 'package:denial_services/tray_names.dart';
-
-/// Shared cross-surface coordination signals for menu-bar & tray collapse.
-abstract final class TrayFoldBus {
-  static final ValueNotifier<int> toggleSignal = ValueNotifier<int>(0);
-  static final ValueNotifier<int> alwaysHiddenSignal = ValueNotifier<int>(0);
-  static final ValueNotifier<int> searchSignal = ValueNotifier<int>(0);
-  static final ValueNotifier<int> focusChangedSignal = ValueNotifier<int>(0);
-  static final ValueNotifier<bool> arrangeMode = ValueNotifier<bool>(false);
-  static final ValueNotifier<bool> inlineExpanded = ValueNotifier<bool>(false);
-  static final ValueNotifier<bool> draggingActive = ValueNotifier<bool>(false);
-  static final ValueNotifier<bool> popupAlwaysHidden = ValueNotifier<bool>(
-    false,
-  );
-  static final ValueNotifier<Offset?> lastPointerGlobal =
-      ValueNotifier<Offset?>(null);
-
-  /// Item keys temporarily promoted into `shown` after opening from overflow
-  /// / search or via attention detection, mapped to their expiration time.
-  static final ValueNotifier<Map<String, DateTime>> tempShown =
-      ValueNotifier<Map<String, DateTime>>(const <String, DateTime>{});
-
-  static Timer? _tempPruneTimer;
-
-  static void toggle() => toggleSignal.value++;
-
-  static void toggleAlwaysHidden() => alwaysHiddenSignal.value++;
-
-  static void openSearch() => searchSignal.value++;
-
-  static void notifyFocusChanged() => focusChangedSignal.value++;
-
-  static void toggleArrangeMode() => arrangeMode.value = !arrangeMode.value;
-
-  static void tempShow(String key, int seconds) {
-    final canonical = canonicalTrayItemKey(key);
-    if (canonical.isEmpty || seconds <= 0) return;
-    final now = DateTime.now();
-    final next = <String, DateTime>{
-      for (final e in tempShown.value.entries)
-        if (e.value.isAfter(now)) e.key: e.value,
-    };
-    next[canonical] = now.add(Duration(seconds: seconds));
-    tempShown.value = Map<String, DateTime>.unmodifiable(next);
-    _scheduleTempPrune();
-  }
-
-  static bool isTempShown(String key) {
-    final until = tempShown.value[canonicalTrayItemKey(key)];
-    return until != null && until.isAfter(DateTime.now());
-  }
-
-  static void _scheduleTempPrune() {
-    _tempPruneTimer?.cancel();
-    if (tempShown.value.isEmpty) return;
-    final now = DateTime.now();
-    DateTime? soonest;
-    for (final until in tempShown.value.values) {
-      if (until.isAfter(now) && (soonest == null || until.isBefore(soonest))) {
-        soonest = until;
-      }
-    }
-    if (soonest == null) {
-      tempShown.value = const <String, DateTime>{};
-      return;
-    }
-    final wait = soonest.difference(now) + const Duration(milliseconds: 50);
-    _tempPruneTimer = Timer(wait, () {
-      final t = DateTime.now();
-      final kept = <String, DateTime>{
-        for (final e in tempShown.value.entries)
-          if (e.value.isAfter(t)) e.key: e.value,
-      };
-      tempShown.value = Map<String, DateTime>.unmodifiable(kept);
-      _scheduleTempPrune();
-    });
-  }
-}
 
 /// Whether [modifier] is currently held on [HardwareKeyboard.instance].
 bool isTrayDragModifierPressed(BarTrayDragModifier modifier) {
@@ -505,7 +430,8 @@ void showTrayHandleMenu({
   bool vertical = false,
   VoidCallback? onOpenSettings,
 }) {
-  final arranging = TrayFoldBus.arrangeMode.value;
+  final trayState = shellSurfaceRuntime.trayState();
+  final arranging = trayState.arrangeMode;
   showBarMenu(
     ref: ref,
     panelId: 'tray-handle-menu',
@@ -527,12 +453,12 @@ void showTrayHandleMenu({
         ),
       BarMenuItem(
         label: ctx.tr('Search Menu Bar Icons…'),
-        onSelected: TrayFoldBus.openSearch,
+        onSelected: trayState.openSearch,
       ),
       BarMenuItem(
         label: ctx.tr('Arrange Icons'),
         checked: arranging,
-        onSelected: TrayFoldBus.toggleArrangeMode,
+        onSelected: trayState.toggleArrangeMode,
       ),
       BarMenuItem(
         label: ctx.tr('Collapse Style'),
@@ -587,6 +513,7 @@ class TrayFoldBar extends ConsumerStatefulWidget {
     this.onPopupTap,
     this.showCollapseControls = true,
     this.onOpenSettings,
+    this.surfaceId = 'primary',
     super.key,
   });
 
@@ -605,6 +532,7 @@ class TrayFoldBar extends ConsumerStatefulWidget {
   final VoidCallback? onPopupTap;
   final bool showCollapseControls;
   final VoidCallback? onOpenSettings;
+  final String surfaceId;
 
   @override
   ConsumerState<TrayFoldBar> createState() => _TrayFoldBarState();
@@ -649,8 +577,35 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
   TrayItemTier? _dropTier;
   int? _dropIndexInTier;
   Offset? _lastPointerGlobal;
+  int _lastToggleRev = 0;
+  int _lastAlwaysHiddenRev = 0;
+  int _lastFocusRev = 0;
+  bool _lastArrangeMode = false;
 
-  bool get _arrangeMode => TrayFoldBus.arrangeMode.value;
+  ShellTrayFoldState get _trayState =>
+      shellSurfaceRuntime.trayState(widget.surfaceId);
+
+  bool get _arrangeMode => _trayState.arrangeMode;
+
+  void _onTrayStateChanged() {
+    final s = _trayState;
+    if (_lastToggleRev != s.toggleRev) {
+      _lastToggleRev = s.toggleRev;
+      _onToggleSignal();
+    }
+    if (_lastAlwaysHiddenRev != s.alwaysHiddenRev) {
+      _lastAlwaysHiddenRev = s.alwaysHiddenRev;
+      _onAlwaysHiddenSignal();
+    }
+    if (_lastFocusRev != s.focusRev) {
+      _lastFocusRev = s.focusRev;
+      _onFocusChangedSignal();
+    }
+    if (_lastArrangeMode != s.arrangeMode) {
+      _lastArrangeMode = s.arrangeMode;
+      _onArrangeModeChanged();
+    }
+  }
 
   bool get _isDragRevealing =>
       (_draggingKey != null || _draggingDivider || _draggingAlwaysDivider) &&
@@ -684,10 +639,12 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
     _lastAlwaysNow = initAlways;
     if (_arrangeMode) _arrangePulse.repeat(reverse: true);
 
-    TrayFoldBus.toggleSignal.addListener(_onToggleSignal);
-    TrayFoldBus.alwaysHiddenSignal.addListener(_onAlwaysHiddenSignal);
-    TrayFoldBus.focusChangedSignal.addListener(_onFocusChangedSignal);
-    TrayFoldBus.arrangeMode.addListener(_onArrangeModeChanged);
+    final s = _trayState;
+    _lastToggleRev = s.toggleRev;
+    _lastAlwaysHiddenRev = s.alwaysHiddenRev;
+    _lastFocusRev = s.focusRev;
+    _lastArrangeMode = s.arrangeMode;
+    s.addListener(_onTrayStateChanged);
     HardwareKeyboard.instance.addHandler(_onHardwareKey);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onGlobalPointer);
     _outsideSub = ref
@@ -727,17 +684,14 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
     _autoHideTimer?.cancel();
     _hoverTimer?.cancel();
     _outsideSub?.cancel();
-    TrayFoldBus.toggleSignal.removeListener(_onToggleSignal);
-    TrayFoldBus.alwaysHiddenSignal.removeListener(_onAlwaysHiddenSignal);
-    TrayFoldBus.focusChangedSignal.removeListener(_onFocusChangedSignal);
-    TrayFoldBus.arrangeMode.removeListener(_onArrangeModeChanged);
+    _trayState.removeListener(_onTrayStateChanged);
     HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_onGlobalPointer);
-    if (TrayFoldBus.inlineExpanded.value) {
-      TrayFoldBus.inlineExpanded.value = false;
+    if (_trayState.inlineExpanded) {
+      _trayState.setInlineExpanded(false);
     }
-    if (TrayFoldBus.draggingActive.value) {
-      TrayFoldBus.draggingActive.value = false;
+    if (_trayState.draggingActive) {
+      _trayState.setDraggingActive(false);
     }
     _arrangePulse.dispose();
     _expandSprings.dispose();
@@ -824,7 +778,7 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
         event.logicalKey == LogicalKeyboardKey.escape &&
         (_open || _arrangeMode || _draggingKey != null)) {
       if (_draggingKey != null) _endItemDrag(false);
-      if (_arrangeMode) TrayFoldBus.arrangeMode.value = false;
+      if (_arrangeMode) _trayState.setArrangeMode(false);
       _collapse();
     }
     return false;
@@ -974,17 +928,18 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
           widget.settings.trayEnableAlwaysHidden &&
           widget.alwaysHiddenEntries.isNotEmpty) {
         if (!widget.popupOpen) {
-          TrayFoldBus.popupAlwaysHidden.value = true;
+          _trayState.setPopupAlwaysHidden(true);
           widget.onPopupTap?.call();
         } else {
-          TrayFoldBus.toggleAlwaysHidden();
+          _trayState.toggleAlwaysHidden();
         }
       } else {
         if (!widget.popupOpen) {
-          TrayFoldBus.popupAlwaysHidden.value =
-              widget.hiddenEntries.isEmpty &&
-              widget.settings.trayEnableAlwaysHidden &&
-              widget.alwaysHiddenEntries.isNotEmpty;
+          _trayState.setPopupAlwaysHidden(
+            widget.hiddenEntries.isEmpty &&
+                widget.settings.trayEnableAlwaysHidden &&
+                widget.alwaysHiddenEntries.isNotEmpty,
+          );
         }
         widget.onPopupTap?.call();
       }
@@ -1001,10 +956,10 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
     }
     if (widget.popupMode) {
       if (!widget.popupOpen) {
-        TrayFoldBus.popupAlwaysHidden.value = true;
+        _trayState.setPopupAlwaysHidden(true);
         widget.onPopupTap?.call();
-      } else if (!TrayFoldBus.popupAlwaysHidden.value) {
-        TrayFoldBus.toggleAlwaysHidden();
+      } else if (!_trayState.popupAlwaysHidden) {
+        _trayState.toggleAlwaysHidden();
       } else {
         closeKitPanel('tray');
       }
@@ -1120,7 +1075,7 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
   }
 
   void _onGlobalPointer(PointerEvent event) {
-    TrayFoldBus.lastPointerGlobal.value = event.position;
+    _trayState.setLastPointerGlobal(event.position.dx, event.position.dy);
     if (event is! PointerDownEvent ||
         !mounted ||
         !widget.settings.trayAutoRehideOnOutsideClick ||
@@ -1245,7 +1200,7 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
       closeKitPanel('tray');
     }
     final showAll = widget.settings.trayShowAllOnDrag;
-    TrayFoldBus.draggingActive.value = true;
+    _trayState.setDraggingActive(true);
     setState(() {
       _draggingKey = entry.key;
       _draggingTitle = entry.title;
@@ -1277,7 +1232,7 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
         widget.settings.trayEnableAlwaysHidden &&
         (_showAlwaysHidden || _isDragRevealing || _arrangeMode);
     _removeDragGhost();
-    TrayFoldBus.draggingActive.value = false;
+    _trayState.setDraggingActive(false);
     setState(() {
       _draggingKey = null;
       _draggingTitle = null;
@@ -1642,7 +1597,7 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
 
   void _openHandleMenu(Offset globalPos) {
     final alwaysRevealed = widget.popupMode
-        ? TrayFoldBus.popupAlwaysHidden.value
+        ? _trayState.popupAlwaysHidden
         : _showAlwaysHidden;
     showTrayHandleMenu(
       ref: ref,
@@ -1662,10 +1617,10 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
       onToggleAlwaysHidden: () {
         if (widget.popupMode) {
           if (!widget.popupOpen) {
-            TrayFoldBus.popupAlwaysHidden.value = true;
+            _trayState.setPopupAlwaysHidden(true);
             widget.onPopupTap?.call();
           } else {
-            TrayFoldBus.toggleAlwaysHidden();
+            _trayState.toggleAlwaysHidden();
           }
         } else {
           _toggle(forceSecondary: true);
@@ -2003,9 +1958,9 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
     }
 
     final nextInlineExpanded = !widget.popupMode && openNow;
-    if (TrayFoldBus.inlineExpanded.value != nextInlineExpanded) {
+    if (_trayState.inlineExpanded != nextInlineExpanded) {
       scheduleMicrotask(() {
-        if (mounted) TrayFoldBus.inlineExpanded.value = nextInlineExpanded;
+        if (mounted) _trayState.setInlineExpanded(nextInlineExpanded);
       });
     }
 

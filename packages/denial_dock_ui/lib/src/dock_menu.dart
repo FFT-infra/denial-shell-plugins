@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:denial_design/kit_icons.dart';
-import 'package:denial_module_engine/kit_dock_link.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show shellSurfaceRuntime;
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_springs.dart';
 import 'package:denial_design/kit_style.dart';
@@ -384,7 +385,8 @@ class DockMenuPanel extends StatelessWidget {
     // stands off its anchor, and draws nothing in it.
     final style = KitStyle.of(context);
     final arch = style.archetype;
-    final isTaskbarBar = kitDock.layout?['shape'] == 'bar';
+    final isTaskbarBar =
+        shellSurfaceRuntime.dockRuntime().layout?['shape'] == 'bar';
     // Honor explicit look.flatDockMenu override when set, otherwise fall back
     // to the archetype tail rule (never in taskbar mode).
     final explicitFlat = style.look.flatDockMenu;

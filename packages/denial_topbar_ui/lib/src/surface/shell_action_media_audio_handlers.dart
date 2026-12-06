@@ -15,7 +15,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
-import '../tray_fold_bar.dart';
 
 /// Registration callback used by [registerShellMediaAudioActionHandlers].
 typedef ShellActionBinder =
@@ -579,7 +578,7 @@ void registerShellMediaAudioActionHandlers({
     return ShellActionResult.okResult;
   });
   bind('tray.open_search', (_) {
-    TrayFoldBus.openSearch();
+    shellSurfaceRuntime.trayState().openSearch();
     return ShellActionResult.okResult;
   });
 

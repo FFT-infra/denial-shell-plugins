@@ -35,6 +35,7 @@ void registerDockSurfaceAtom([KitModAtomRegistry? registry]) {
               monitorId: scope.output.monitorId,
               services: scope.services,
               environment: scope.environment,
+              surfaceId: scope.surface.id,
             );
           },
         );

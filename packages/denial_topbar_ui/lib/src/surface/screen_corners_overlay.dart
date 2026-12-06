@@ -64,7 +64,7 @@ class _ScreenCornersOverlayState extends State<ScreenCornersOverlay> {
 
   @override
   Widget build(BuildContext context) {
-    final manifest = shellManifestRegistry.resolve(kitPreset.value);
+    final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
     final frame = widget.overrideFrameSpec ?? manifest?.screenFrame;
     if (frame != null &&
         frame.enabled &&

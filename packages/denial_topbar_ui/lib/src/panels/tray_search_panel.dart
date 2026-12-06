@@ -15,6 +15,8 @@ import '../bar_settings.dart';
 import 'package:denial_design/kit_typography.dart';
 import '../island/island_parts.dart' show BatteryGlyph;
 import '../l10n.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show shellSurfaceRuntime;
 import 'package:denial_services/signal.dart';
 import '../tray_fold_bar.dart';
 import 'package:denial_services/tray_names.dart';
@@ -105,7 +107,10 @@ class _TraySearchPanelState extends ConsumerState<TraySearchPanel> {
         : 8;
     if (item.tier == TrayItemTier.hidden ||
         item.tier == TrayItemTier.alwaysHidden) {
-      TrayFoldBus.tempShow(item.key, tempSec);
+      shellSurfaceRuntime.trayState().tempShow(
+        canonicalTrayItemKey(item.key),
+        tempSec,
+      );
     }
     widget.onClose();
     if (item.isStatusItem) {

@@ -1766,18 +1766,19 @@ extension _BarItemsSettingsPage on _BarSettingsPanelState {
               children: <Widget>[
                 KitSettingsButton(
                   label: context.tr('Search Menu Bar Icons'),
-                  onTap: s.showTray ? TrayFoldBus.openSearch : null,
+                  onTap: s.showTray
+                      ? shellSurfaceRuntime.trayState().openSearch
+                      : null,
                 ),
                 const SizedBox(width: 8),
-                ValueListenableBuilder<bool>(
-                  valueListenable: TrayFoldBus.arrangeMode,
-                  builder: (context, active, _) => KitSettingsButton(
-                    label: active
-                        ? context.tr('Done Arranging')
-                        : context.tr('Arrange Icons'),
-                    primary: active,
-                    onTap: s.showTray ? TrayFoldBus.toggleArrangeMode : null,
-                  ),
+                KitSettingsButton(
+                  label: shellSurfaceRuntime.trayState().arrangeMode
+                      ? context.tr('Done Arranging')
+                      : context.tr('Arrange Icons'),
+                  primary: shellSurfaceRuntime.trayState().arrangeMode,
+                  onTap: s.showTray
+                      ? shellSurfaceRuntime.trayState().toggleArrangeMode
+                      : null,
                 ),
               ],
             ),

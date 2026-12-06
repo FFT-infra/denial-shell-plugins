@@ -360,7 +360,7 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
     if (openPanel == null) return false;
     if (openPanel == 'controlcenter') return true;
     return shellManifestRegistry
-            .resolve(kitPreset.value)
+            .resolveActive(kitPreset.value)
             ?.surfaceBySlot('primaryPanel')
             ?.id ==
         openPanel;
