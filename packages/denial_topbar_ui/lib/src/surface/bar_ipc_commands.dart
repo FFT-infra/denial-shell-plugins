@@ -196,8 +196,14 @@ class BarIpcCommandDispatcher {
           await shellScriptManager.reloadPack(id);
         }
         return jsonEncode(shellScriptManager.statusSnapshot());
+      case 'launcher':
+        final query = cmd.args.length > 1 ? cmd.args.sublist(1).join(' ') : '';
+        final items = await shellScriptManager.searchLauncher(query);
+        return jsonEncode(<Map<String, Object?>>[
+          for (final item in items) item.toJson(),
+        ]);
       default:
-        return 'err: usage: script <status|list|activate <id>|deactivate|reload [id]>';
+        return 'err: usage: script <status|list|activate <id>|deactivate|reload [id]|launcher [q]>';
     }
   }
 

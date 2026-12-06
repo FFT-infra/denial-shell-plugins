@@ -63,16 +63,7 @@ class ScriptDirectoryWatcher {
       final group = Directory('${root.path}/$sub');
       if (!group.existsSync()) continue;
       desired.add(group.path);
-      try {
-        for (final entity in group.listSync(followLinks: false)) {
-          if (entity is Directory) {
-            final name = entity.uri.pathSegments.where((s) => s.isNotEmpty).last;
-            if (!name.startsWith('.')) desired.add(entity.path);
-          }
-        }
-      } on Object {
-        // Ignore transient directory listing failures.
-      }
+      _collectSubdirectories(group, desired, depth: 0, maxDepth: 5);
     }
 
     for (final stale in _watchedDirs.keys.toList(growable: false)) {
@@ -83,6 +74,33 @@ class ScriptDirectoryWatcher {
     for (final path in desired) {
       if (_watchedDirs.containsKey(path)) continue;
       _watchDirectory(Directory(path));
+    }
+  }
+
+  void _collectSubdirectories(
+    Directory dir,
+    Set<String> desired, {
+    required int depth,
+    required int maxDepth,
+  }) {
+    if (depth > maxDepth) return;
+    try {
+      for (final entity in dir.listSync(followLinks: false)) {
+        if (entity is! Directory) continue;
+        final segs = entity.uri.pathSegments.where((s) => s.isNotEmpty);
+        if (segs.isEmpty) continue;
+        final name = segs.last;
+        if (name.startsWith('.')) continue;
+        desired.add(entity.path);
+        _collectSubdirectories(
+          entity,
+          desired,
+          depth: depth + 1,
+          maxDepth: maxDepth,
+        );
+      }
+    } on Object {
+      // Ignore transient directory listing failures.
     }
   }
 
@@ -120,7 +138,7 @@ class ScriptDirectoryWatcher {
       _schedule('*');
       return;
     }
-    if (parts.length == 2) {
+    if (parts.length >= 2) {
       sync();
     }
     _schedule(parts[1]);

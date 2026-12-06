@@ -28,12 +28,183 @@ enum ScriptPackMode {
           return ScriptPackMode.shell;
         case 'widget':
         case 'overlay':
+        case 'panel':
+        case 'dashtab':
           return ScriptPackMode.widget;
         case 'service':
           return ScriptPackMode.service;
       }
     }
     return fallback;
+  }
+}
+
+/// Custom action or global shortcut contributed by a script pack (`script.<id>.<verb>`).
+class ScriptActionContribution {
+  const ScriptActionContribution({
+    required this.id,
+    this.title = '',
+    this.shortcut = '',
+  });
+
+  final String id;
+  final String title;
+  final String shortcut;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'id': id,
+    if (title.isNotEmpty) 'title': title,
+    if (shortcut.isNotEmpty) 'shortcut': shortcut,
+  };
+}
+
+/// Declared extension capabilities (`contributes`) inside a script pack's `package.json`.
+class ScriptPackContributions {
+  const ScriptPackContributions({
+    this.modes = const <String>{},
+    this.service = false,
+    this.launcherSource = false,
+    this.launcherPrefix = '',
+    this.panelSlots = const <String>[],
+    this.dashTabs = const <String>[],
+    this.actions = const <ScriptActionContribution>[],
+  });
+
+  /// Surface/capability keywords declared in `contributes.modes` or inferred.
+  final Set<String> modes;
+  final bool service;
+  final bool launcherSource;
+  final String launcherPrefix;
+  final List<String> panelSlots;
+  final List<String> dashTabs;
+  final List<ScriptActionContribution> actions;
+
+  bool get hasAnyCapability =>
+      service ||
+      launcherSource ||
+      panelSlots.isNotEmpty ||
+      dashTabs.isNotEmpty ||
+      actions.isNotEmpty;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'modes': modes.toList()..sort(),
+    'service': service,
+    'launcherSource': launcherSource,
+    if (launcherPrefix.isNotEmpty) 'launcherPrefix': launcherPrefix,
+    if (panelSlots.isNotEmpty) 'panels': panelSlots,
+    if (dashTabs.isNotEmpty) 'dashTabs': dashTabs,
+    if (actions.isNotEmpty)
+      'actions': actions.map((a) => a.toJson()).toList(growable: false),
+  };
+
+  static ScriptPackContributions parse({
+    required String packId,
+    required ScriptPackMode primaryMode,
+    required Map<String, Object?> pkg,
+  }) {
+    final contributes = pkg['contributes'] is Map
+        ? Map<String, Object?>.from(pkg['contributes'] as Map)
+        : const <String, Object?>{};
+    final modes = <String>{primaryMode.name};
+    void addModeList(Object? raw) {
+      if (raw is List) {
+        for (final item in raw) {
+          if (item is String && item.trim().isNotEmpty) {
+            modes.add(item.trim());
+          }
+        }
+      }
+    }
+
+    addModeList(pkg['modes']);
+    addModeList(contributes['modes']);
+
+    final service =
+        primaryMode == ScriptPackMode.service ||
+        contributes['service'] == true ||
+        pkg['service'] == true ||
+        modes.contains('service');
+
+    final launcherRaw = contributes['launcherSource'] ?? pkg['launcherSource'];
+    final launcherSource =
+        launcherRaw == true ||
+        (launcherRaw is Map && launcherRaw['enabled'] != false);
+    final launcherPrefix = launcherRaw is Map && launcherRaw['prefix'] is String
+        ? (launcherRaw['prefix'] as String).trim()
+        : '';
+
+    final panelSlots = <String>[];
+    for (final raw in <Object?>[contributes['panels'], contributes['panel']]) {
+      if (raw is List) {
+        for (final item in raw) {
+          if (item is String && item.trim().isNotEmpty) {
+            panelSlots.add(item.trim());
+          }
+        }
+      } else if (raw is String && raw.trim().isNotEmpty) {
+        panelSlots.add(raw.trim());
+      }
+    }
+
+    final dashTabs = <String>[];
+    for (final raw in <Object?>[
+      contributes['dashTabs'],
+      contributes['dashTab'],
+    ]) {
+      if (raw is List) {
+        for (final item in raw) {
+          if (item is String && item.trim().isNotEmpty) {
+            dashTabs.add(item.trim());
+          }
+        }
+      } else if (raw is String && raw.trim().isNotEmpty) {
+        dashTabs.add(raw.trim());
+      }
+    }
+
+    final actions = <ScriptActionContribution>[];
+    void parseActions(Object? raw, {bool fromShortcuts = false}) {
+      if (raw is! List) return;
+      for (final item in raw) {
+        if (item is String && item.trim().isNotEmpty) {
+          actions.add(ScriptActionContribution(id: item.trim()));
+          continue;
+        }
+        if (item is Map) {
+          final verbOrId = (item['id'] ?? item['action'] ?? '').toString().trim();
+          if (verbOrId.isEmpty) continue;
+          final fullId = verbOrId.contains('.')
+              ? verbOrId
+              : 'script.$packId.$verbOrId';
+          final title = (item['title'] ?? '').toString().trim();
+          final shortcut = (item['shortcut'] ?? item['keys'] ?? '')
+              .toString()
+              .trim();
+          actions.add(
+            ScriptActionContribution(
+              id: fullId,
+              title: title,
+              shortcut: fromShortcuts && shortcut.isEmpty
+                  ? (item['key'] ?? '').toString().trim()
+                  : shortcut,
+            ),
+          );
+        }
+      }
+    }
+
+    parseActions(contributes['actions'] ?? pkg['actions']);
+    parseActions(contributes['shortcuts'] ?? pkg['shortcuts'], fromShortcuts: true);
+
+    return ScriptPackContributions(
+      modes: Set<String>.unmodifiable(modes),
+      service: service,
+      launcherSource: launcherSource,
+      launcherPrefix: launcherPrefix,
+      panelSlots: List<String>.unmodifiable(panelSlots),
+      dashTabs: List<String>.unmodifiable(dashTabs),
+      actions: List<ScriptActionContribution>.unmodifiable(actions),
+    );
   }
 }
 
@@ -53,6 +224,7 @@ class ScriptPackMeta {
     this.permissions = const <String>{},
     this.memoryLimitBytes = defaultMemoryLimitBytes,
     this.timeoutMs = defaultTimeoutMs,
+    this.contributions = const ScriptPackContributions(),
   });
 
   static const int defaultMemoryLimitBytes = 16 * 1024 * 1024;
@@ -75,6 +247,7 @@ class ScriptPackMeta {
   final Set<String> permissions;
   final int memoryLimitBytes;
   final int timeoutMs;
+  final ScriptPackContributions contributions;
 
   Map<String, Object?> toJson() => <String, Object?>{
     'id': id,
@@ -90,6 +263,7 @@ class ScriptPackMeta {
     'timeoutMs': timeoutMs,
     'directoryPath': directoryPath,
     'entryFilePath': entryFilePath,
+    'contributes': contributions.toJson(),
   };
 }
 
@@ -258,6 +432,12 @@ ScriptPackDiscoveryResult discoverScriptPacks(Directory rootDir) {
       final zhName = (pkg['zhName'] is String ? pkg['zhName'] as String : name)
           .trim();
 
+      final contributions = ScriptPackContributions.parse(
+        packId: rawId,
+        primaryMode: mode,
+        pkg: pkg,
+      );
+
       packs.add(
         ScriptPackMeta(
           id: rawId,
@@ -273,6 +453,7 @@ ScriptPackDiscoveryResult discoverScriptPacks(Directory rootDir) {
           permissions: Set<String>.unmodifiable(perms),
           memoryLimitBytes: memBytes,
           timeoutMs: timeoutMs,
+          contributions: contributions,
         ),
       );
     }

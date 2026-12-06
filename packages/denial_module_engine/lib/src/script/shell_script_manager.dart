@@ -11,34 +11,17 @@ import 'package:denial_design/kit_store.dart' show kitStore;
 import 'package:denial_services/shell_action_envelope.dart';
 import 'package:denial_services/shell_data_bus.dart';
 
-import '../../kit_options.dart';
 import '../../shell_surface_manifest.dart';
 import 'qjs_library_locator.dart';
 import 'script_directory_watcher.dart';
+import 'script_host_capabilities.dart';
 import 'script_isolate_sandbox.dart';
+import 'script_launcher_models.dart';
+import 'script_module_loader.dart';
 import 'script_output_guard.dart';
+import 'script_pack_bridge.dart';
 import 'script_pack_spec.dart';
-
-class _ManagedPack {
-  _ManagedPack({required this.meta, required this.sandbox});
-
-  ScriptPackMeta meta;
-  ScriptIsolateSandbox sandbox;
-  ShellBusSubscription? busSub;
-  Set<String> subscribedTopics = const <String>{};
-  bool includeSeconds = false;
-  List<KitPartOption> settingsSchema = const <KitPartOption>[];
-  ShellManifest? lastShellManifest;
-  List<ShellSurfaceSpec> lastExtensionSurfaces = const <ShellSurfaceSpec>[];
-  String status = 'idle';
-  String? lastError;
-  List<String> diagnostics = const <String>[];
-  int memoryUsageBytes = 0;
-  int lastReloadMs = 0;
-  bool renderQueued = false;
-  bool rendering = false;
-  bool renderAgain = false;
-}
+import 'script_storage.dart';
 
 /// Manages lifecycle, hot reload, bus bindings, and fault isolation for
 /// external QuickJS-ng script packs.
@@ -67,7 +50,18 @@ class ShellScriptManager {
   final Duration _hotReloadDebounce;
   final String _defaultFallbackManifestId;
 
-  final Map<String, _ManagedPack> _packs = <String, _ManagedPack>{};
+  final Map<String, ManagedScriptPack> _packs = <String, ManagedScriptPack>{};
+  late final ScriptPackStorage _storage = ScriptPackStorage(
+    rootDirectory: () => rootDirectory,
+  );
+  late final ScriptHostCapabilities _hostCaps = ScriptHostCapabilities(
+    rootDirectory: () => rootDirectory ?? Directory.systemTemp,
+    permissionsForPack: (packId) =>
+        _packs[packId]?.meta.permissions ?? const <String>{},
+    onHostEvent: _handleHostEvent,
+    environment: _environment,
+    onDiagnostic: _recordPackDiagnostic,
+  );
   late final ScriptDirectoryWatcher _watcher = ScriptDirectoryWatcher(
     rootDirectory: () => rootDirectory,
     debounce: _hotReloadDebounce,
@@ -106,6 +100,12 @@ class ShellScriptManager {
   int get lastGlobalReloadMs => _lastGlobalReloadMs;
 
   Directory? get rootDirectory => _explicitRootDir ?? kitStore.file?.parent;
+  ScriptPackStorage get storage => _storage;
+  ScriptHostCapabilities get hostCapabilities => _hostCaps;
+
+  bool get hasLauncherSources => _packs.values.any(
+    (p) => p.hasLauncher && p.sandbox.isLoaded && p.status != 'error',
+  );
 
   void addListener(void Function() listener) {
     if (!_listeners.contains(listener)) _listeners.add(listener);
@@ -166,6 +166,7 @@ class ShellScriptManager {
       if (!_started || _owners.isNotEmpty) return;
       _started = false;
       await _watcher.stop();
+      await _hostCaps.disposeAll();
       _registry.removeListener(_onRegistryChanged);
       if (_handlerBound) {
         _actions.unregisterHandler('script.invoke', _invokeHandler);
@@ -347,6 +348,7 @@ class ShellScriptManager {
     if (libPath == null) return;
 
     var managed = _packs[meta.id];
+    _hostCaps.disposePack(meta.id);
     final configChanged =
         managed != null &&
         (managed.meta.memoryLimitBytes != meta.memoryLimitBytes ||
@@ -354,10 +356,11 @@ class ShellScriptManager {
 
     if (managed == null || configChanged) {
       if (managed != null) {
+        _unregisterPackActions(managed);
         await managed.sandbox.dispose();
         managed.busSub?.cancel();
       }
-      managed = _ManagedPack(
+      managed = ManagedScriptPack(
         meta: meta,
         sandbox: ScriptIsolateSandbox(libraryPath: libPath, pack: meta),
       );
@@ -366,24 +369,31 @@ class ShellScriptManager {
       managed.meta = meta;
     }
 
-    String source;
+    ScriptModuleBundle bundle;
     try {
-      source = File(meta.entryFilePath).readAsStringSync();
+      bundle = loadScriptModuleBundle(
+        packId: meta.id,
+        packDirectory: Directory(meta.directoryPath),
+        entryRelativePath: meta.mainFile,
+      );
     } on Object catch (err) {
-      _handlePackFault(managed, 'Failed reading ${meta.entryFilePath}: $err');
+      _handlePackFault(managed, 'Failed loading pack bundle: $err');
       managed.lastReloadMs = sw.elapsedMilliseconds;
       return;
     }
 
     final initialSettings = _registry.settingsFor(meta.id);
+    final initialStorage = _storage.readAll(meta.id);
     final loadRes = managed.sandbox.isRunning
         ? await managed.sandbox.reload(
-            source: source,
+            bundle: bundle,
             initialSettings: initialSettings,
+            initialStorage: initialStorage,
           )
         : await managed.sandbox.load(
-            source: source,
+            bundle: bundle,
             initialSettings: initialSettings,
+            initialStorage: initialStorage,
           );
 
     if (!loadRes.ok) {
@@ -396,6 +406,8 @@ class ShellScriptManager {
     managed.lastError = null;
     managed.memoryUsageBytes = loadRes.memoryUsageBytes;
     managed.settingsSchema = parseScriptSettingsSchema(loadRes.settingsSchema);
+    managed.hasLauncher = loadRes.hasLauncher || meta.contributions.launcherSource;
+    _syncRegisteredActions(managed, loadRes.registeredActions);
     _applySideEffects(managed, loadRes);
     _syncSubscriptions(managed, loadRes.subscriptions, loadRes.includeSeconds);
 
@@ -403,7 +415,7 @@ class ShellScriptManager {
     managed.lastReloadMs = sw.elapsedMilliseconds;
   }
 
-  Future<void> _renderPack(_ManagedPack managed) async {
+  Future<void> _renderPack(ManagedScriptPack managed) async {
     if (managed.rendering) {
       managed.renderAgain = true;
       return;
@@ -426,6 +438,8 @@ class ShellScriptManager {
         managed.memoryUsageBytes = res.memoryUsageBytes;
         final schema = parseScriptSettingsSchema(res.settingsSchema);
         if (schema.isNotEmpty) managed.settingsSchema = schema;
+        managed.hasLauncher = res.hasLauncher || managed.meta.contributions.launcherSource;
+        _syncRegisteredActions(managed, res.registeredActions);
         _syncSubscriptions(managed, res.subscriptions, res.includeSeconds);
         _applySideEffects(managed, res);
         _commitOutput(managed, res.output);
@@ -435,99 +449,23 @@ class ShellScriptManager {
     }
   }
 
-  Map<String, Object?> _buildBusSnapshotFor(_ManagedPack managed) {
-    final full = _bus.snapshot();
-    if (managed.subscribedTopics.isEmpty) {
-      return <String, Object?>{
-        if (full['script'] != null) 'script': full['script'],
-      };
-    }
-    final out = <String, Object?>{};
-    for (final topic in managed.subscribedTopics) {
-      final canonical = ShellDataBus.normalizeTopic(topic);
-      if (canonical == 'media.spectrum') {
-        if (full['media'] != null) out['media'] = full['media'];
-      } else if (full.containsKey(canonical)) {
-        out[canonical] = full[canonical];
-      }
-    }
-    if (full.containsKey('script')) {
-      out['script'] = full['script'];
-    }
-    return out;
-  }
+  Map<String, Object?> _buildBusSnapshotFor(ManagedScriptPack managed) =>
+      buildPackBusSnapshot(_bus, managed);
 
-  void _commitOutput(_ManagedPack managed, Object? rawOutput) {
-    final meta = managed.meta;
-    if (meta.mode == ScriptPackMode.service) {
-      managed.status = 'running';
-      managed.lastError = null;
-      _publishPackDiagnostic(
-        meta.id,
-        diagnostics: managed.diagnostics,
-        clearError: true,
-      );
-      return;
-    }
-
-    if (meta.mode == ScriptPackMode.widget) {
-      final validated = validateScriptExtensionSurfaces(
-        rawOutput: rawOutput,
-        pack: meta,
-        previous: managed.lastExtensionSurfaces,
-      );
-      if (validated.error != null) {
-        _handlePackFault(managed, validated.error!);
-        return;
-      }
-      managed.lastExtensionSurfaces = validated.surfaces;
-      managed.diagnostics = validated.diagnostics;
-      managed.status = 'running';
-      managed.lastError = null;
-      _registry.setExtensionSurfaces(
-        meta.id,
-        validated.surfaces,
-        settingsSchema: managed.settingsSchema,
-      );
-      _publishPackDiagnostic(
-        meta.id,
-        diagnostics: validated.diagnostics,
-        clearError: true,
-      );
-      return;
-    }
-
-    // mode == ScriptPackMode.shell
-    final validated = validateScriptShellManifest(
+  void _commitOutput(ManagedScriptPack managed, Object? rawOutput) {
+    commitScriptPackOutput(
+      managed: managed,
       rawOutput: rawOutput,
-      pack: meta,
-      settingsSchema: managed.settingsSchema,
-      resolveFallback: _registry.resolve,
-      previous: managed.lastShellManifest,
-    );
-    if (validated.error != null || validated.manifest == null) {
-      _handlePackFault(managed, validated.error ?? 'Invalid shell manifest');
-      return;
-    }
-    managed.lastShellManifest = validated.manifest;
-    managed.diagnostics = validated.diagnostics;
-    managed.status = 'ready';
-    managed.lastError = null;
-    _registry.setOverride(validated.manifest!, persist: false);
-    if (_activeShellId == meta.id || meta.active) {
-      _activeShellId = meta.id;
-      managed.status = 'active';
-      _registry.setActiveOverride(validated.manifest!, persist: false);
-    }
-    _publishPackDiagnostic(
-      meta.id,
-      diagnostics: validated.diagnostics,
-      clearError: true,
+      registry: _registry,
+      activeShellId: _activeShellId,
+      onShellActivated: (id) => _activeShellId = id,
+      onFault: _handlePackFault,
+      publishDiagnostic: _publishPackDiagnostic,
     );
   }
 
   void _syncSubscriptions(
-    _ManagedPack managed,
+    ManagedScriptPack managed,
     List<String> topics,
     bool includeSeconds,
   ) {
@@ -555,7 +493,7 @@ class ShellScriptManager {
     );
   }
 
-  void _scheduleRender(_ManagedPack managed) {
+  void _scheduleRender(ManagedScriptPack managed) {
     if (managed.renderQueued || !managed.sandbox.isLoaded) return;
     managed.renderQueued = true;
     scheduleMicrotask(() {
@@ -565,32 +503,110 @@ class ShellScriptManager {
   }
 
   void _applySideEffects(
-    _ManagedPack managed,
+    ManagedScriptPack managed,
     ScriptSandboxTurnResult result,
   ) {
-    final packId = managed.meta.id;
-    final diags = <String>[...managed.diagnostics];
-    for (final pub in result.publishes) {
-      final subTopic = normalizeScriptPublishSubTopic(packId, pub.key);
-      if (subTopic == null) {
-        diags.add('Blocked out-of-scope bus.publish("${pub.key}")');
-        continue;
-      }
-      _bus.publishScript(packId, subTopic, pub.value);
+    applyScriptTurnSideEffects(
+      managed: managed,
+      result: result,
+      storage: _storage,
+      hostCaps: _hostCaps,
+      bus: _bus,
+      dispatchAction: (pack, env) => unawaited(_dispatchScriptAction(pack, env)),
+    );
+  }
+
+  void _syncRegisteredActions(
+    ManagedScriptPack managed,
+    List<String> actionIds,
+  ) {
+    syncRegisteredScriptActions(
+      managed: managed,
+      actionIds: actionIds,
+      actions: _actions,
+      lookupPack: (id) => _packs[id],
+      onSideEffects: _applySideEffects,
+      onRender: _renderPack,
+      onFault: _handlePackFault,
+    );
+  }
+
+  void _unregisterPackActions(ManagedScriptPack managed) {
+    unregisterPackActions(managed, _actions);
+  }
+
+  Future<void> _handleHostEvent(
+    String packId,
+    Map<String, Object?> event,
+  ) async {
+    final managed = _packs[packId];
+    if (managed == null || !managed.sandbox.isLoaded || !_started) return;
+    final res = await managed.sandbox.deliverHostEvent(event);
+    if (!res.ok) {
+      _recordPackDiagnostic(packId, res.error ?? 'Async script callback failed');
+      return;
     }
-    for (final rawAction in result.actions) {
-      final env = ShellActionEnvelope.fromJson(rawAction);
-      if (env == null) {
-        diags.add('Ignored malformed script action envelope');
-        continue;
-      }
-      unawaited(_dispatchScriptAction(managed, env));
+    _applySideEffects(managed, res);
+    if (res.stateChanged || res.renderNeeded) {
+      _scheduleRender(managed);
     }
-    managed.diagnostics = List<String>.unmodifiable(diags);
+  }
+
+  void _recordPackDiagnostic(String packId, String message) {
+    final managed = _packs[packId];
+    if (managed != null) {
+      managed.diagnostics = appendScriptDiagnostic(managed.diagnostics, message);
+      _publishPackDiagnostic(
+        packId,
+        error: managed.lastError,
+        diagnostics: managed.diagnostics,
+      );
+      _notify();
+    } else {
+      _publishPackDiagnostic(packId, diagnostics: <String>[message]);
+    }
+  }
+
+  /// Queries all loaded packs registering a `launcherSource`.
+  Future<List<ScriptLauncherItem>> searchLauncher(String query) async {
+    if (!hasLauncherSources) return const <ScriptLauncherItem>[];
+    return queryScriptLauncherPacks(
+      packs: _packs.values,
+      query: query,
+      onSideEffects: _applySideEffects,
+      onDiagnostic: _recordPackDiagnostic,
+    );
+  }
+
+  /// Activates a [ScriptLauncherItem] returned by [searchLauncher].
+  Future<bool> activateLauncherItem(ScriptLauncherItem item) async {
+    final pack = _packs[item.packId];
+    if (pack == null || !pack.sandbox.isLoaded) return false;
+    final res = await pack.sandbox.activateLauncher(
+      itemId: item.id,
+      params: item.actionParams,
+    );
+    var handled = false;
+    if (res.ok) {
+      _applySideEffects(pack, res);
+      handled = res.handled;
+      if (res.stateChanged || res.renderNeeded) {
+        await _renderPack(pack);
+      }
+    }
+    if (!handled && item.actionId.isNotEmpty) {
+      final env = ShellActionEnvelope(
+        id: item.actionId,
+        params: item.actionParams,
+      );
+      await _dispatchScriptAction(pack, env);
+      handled = true;
+    }
+    return handled;
   }
 
   Future<void> _dispatchScriptAction(
-    _ManagedPack managed,
+    ManagedScriptPack managed,
     ShellActionEnvelope envelope,
   ) async {
     final res = await _actions.dispatch(
@@ -639,7 +655,9 @@ class ShellScriptManager {
     return ShellActionResult.okResult;
   }
 
-  void _handlePackFault(_ManagedPack managed, String message) {
+  void _handlePackFault(ManagedScriptPack managed, String message) {
+    _hostCaps.disposePack(managed.meta.id);
+    _unregisterPackActions(managed);
     managed.status = 'error';
     managed.lastError = message;
     managed.busSub?.cancel();
@@ -659,7 +677,7 @@ class ShellScriptManager {
     _notify();
   }
 
-  void _fallbackFromBrokenShell(_ManagedPack managed) {
+  void _fallbackFromBrokenShell(ManagedScriptPack managed) {
     if (_activeShellId == managed.meta.id ||
         _registry.activeOverrideId == managed.meta.id) {
       _activeShellId = null;
@@ -695,6 +713,8 @@ class ShellScriptManager {
   Future<void> _disposeManagedPack(String id) async {
     final managed = _packs.remove(id);
     if (managed == null) return;
+    _hostCaps.disposePack(id);
+    _unregisterPackActions(managed);
     managed.busSub?.cancel();
     managed.busSub = null;
     await managed.sandbox.dispose();
@@ -730,38 +750,24 @@ class ShellScriptManager {
     return true;
   }
 
-  Map<String, Object?> statusSummary() => <String, Object?>{
-    'available': _runtimeAvailable,
-    'engine': _runtimeAvailable ? 'quickjs-ng' : 'none',
-    'arch': QjsLibraryLocator.currentArchTag(),
-    'packCount': _packs.length,
-    'activeShellId': _activeShellId,
-    'reloadGeneration': _reloadGeneration,
-    'lastReloadMs': _lastGlobalReloadMs,
-    if (_unavailableReason != null) 'diagnostic': _unavailableReason,
-  };
+  Map<String, Object?> statusSummary() => buildScriptStatusSummary(
+    runtimeAvailable: _runtimeAvailable,
+    packCount: _packs.length,
+    activeShellId: _activeShellId,
+    reloadGeneration: _reloadGeneration,
+    lastGlobalReloadMs: _lastGlobalReloadMs,
+    unavailableReason: _unavailableReason,
+  );
 
-  Map<String, Object?> statusSnapshot() => <String, Object?>{
-    ...statusSummary(),
-    if (_libraryPath != null) 'libraryPath': _libraryPath,
-    'rootDirectory': rootDirectory?.path,
-    'packs': <Map<String, Object?>>[
-      for (final p in _packs.values)
-        <String, Object?>{
-          'id': p.meta.id,
-          'name': p.meta.name,
-          'mode': p.meta.mode.name,
-          'status': p.status,
-          'active': p.meta.id == _activeShellId,
-          'surfaces': p.meta.mode == ScriptPackMode.shell
-              ? (p.lastShellManifest?.surfaces.length ?? 0)
-              : p.lastExtensionSurfaces.length,
-          'subscriptions': p.subscribedTopics.toList()..sort(),
-          'memoryUsageBytes': p.memoryUsageBytes,
-          'lastReloadMs': p.lastReloadMs,
-          if (p.lastError != null) 'error': p.lastError,
-          if (p.diagnostics.isNotEmpty) 'diagnostics': p.diagnostics,
-        },
-    ],
-  };
+  Map<String, Object?> statusSnapshot() => buildScriptStatusSnapshot(
+    runtimeAvailable: _runtimeAvailable,
+    libraryPath: _libraryPath,
+    rootDirectoryPath: rootDirectory?.path,
+    activeShellId: _activeShellId,
+    reloadGeneration: _reloadGeneration,
+    lastGlobalReloadMs: _lastGlobalReloadMs,
+    unavailableReason: _unavailableReason,
+    packs: _packs.values,
+    hostCapabilities: _hostCaps,
+  );
 }
