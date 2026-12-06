@@ -36,5 +36,7 @@ export 'system_telemetry_data.dart';
 export 'tray_address.dart';
 export 'tray_names.dart';
 export 'tray_usage.dart';
+export 'wallpaper_hct.dart';
+export 'wallpaper_sampler.dart';
 export 'wifi_hotspot_probe.dart';
 export 'workspace_names.dart';

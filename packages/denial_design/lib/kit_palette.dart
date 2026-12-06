@@ -702,3 +702,41 @@ class KitPalette {
     dms,
   ];
 }
+
+/// Pure-Dart reactive holder for the live Material 3 HCT palette extracted from
+/// the active wallpaper. Looks with `KitAccentSource.wallpaper` read this slot
+/// at theme-build time and fall back to their static [KitPalette] before the
+/// first wallpaper sample arrives.
+class KitWallpaperPaletteSlot {
+  KitPalette? _current;
+  String? _sourceKey;
+  final List<void Function()> _listeners = <void Function()>[];
+
+  KitPalette? get current => _current;
+  String? get sourceKey => _sourceKey;
+
+  void update(KitPalette? palette, {String? sourceKey}) {
+    if (palette == null && _current == null) return;
+    if (sourceKey != null && sourceKey == _sourceKey && _current != null) {
+      return;
+    }
+    _current = palette;
+    _sourceKey = sourceKey;
+    for (final listener in List<void Function()>.of(_listeners)) {
+      listener();
+    }
+  }
+
+  void clear() => update(null);
+
+  void addListener(void Function() listener) {
+    if (!_listeners.contains(listener)) _listeners.add(listener);
+  }
+
+  void removeListener(void Function() listener) {
+    _listeners.remove(listener);
+  }
+}
+
+/// Process-wide reactive wallpaper HCT palette slot shared by all shell surfaces.
+final KitWallpaperPaletteSlot kitWallpaperPalette = KitWallpaperPaletteSlot();

@@ -6,6 +6,9 @@ import 'dart:ui' as ui;
 import 'package:denial_flutter_sdk/models.dart' show PanelEdge;
 import 'package:denial_flutter_sdk/wallpaper.dart';
 import 'package:denial_design/kit_bar_backdrop.dart';
+import 'package:denial_design/kit_palette.dart';
+import 'package:denial_services/wallpaper_hct.dart';
+import 'package:denial_services/wallpaper_sampler.dart';
 import 'package:flutter/widgets.dart';
 
 /// Asynchronously samples the actual wallpaper strip sitting behind the menu
@@ -22,6 +25,60 @@ class BarWallpaperStripCache {
   static final Map<String, KitBarBackdropSample> _samples =
       <String, KitBarBackdropSample>{};
   static final Set<String> _inFlight = <String>{};
+  static WallpaperHctScheme? _latestHctDark;
+  static WallpaperHctScheme? _latestHctLight;
+  static String? _latestHctKey;
+
+  /// Most recently sampled Material 3 HCT dark scheme for the active wallpaper.
+  static WallpaperHctScheme? get latestHctDark => _latestHctDark;
+
+  /// Most recently sampled Material 3 HCT light scheme for the active wallpaper.
+  static WallpaperHctScheme? get latestHctLight => _latestHctLight;
+
+  /// Seeds the live wallpaper HCT palette from [seedArgb] when no decoded
+  /// image pixels have been published yet (e.g. solid-colour wallpaper or first
+  /// frame before async decode completes).
+  static void seedFallback(int seedArgb) {
+    final seedKey = 'seed:${seedArgb & 0xffffff}';
+    if (_latestHctKey != null && !_latestHctKey!.startsWith('seed:')) return;
+    if (_latestHctKey == seedKey) return;
+    _publishHct(
+      sourceKey: seedKey,
+      dark: WallpaperHctScheme.fromSeed(seedArgb, dark: true),
+      light: WallpaperHctScheme.fromSeed(seedArgb, dark: false),
+    );
+  }
+
+  static KitTones _tonesFromHct(WallpaperHctScheme s) => KitTones(
+    background: s.surface & 0xffffff,
+    surface: s.surfaceContainer & 0xffffff,
+    raised: s.surfaceContainerHigh & 0xffffff,
+    text: s.onSurface & 0xffffff,
+    subtext: s.onSurfaceVariant & 0xffffff,
+    faint: s.outline & 0xffffff,
+    outline: s.outlineVariant & 0xffffff,
+    accent: s.primary & 0xffffff,
+    onAccent: s.onPrimary & 0xffffff,
+  );
+
+  static void _publishHct({
+    required String sourceKey,
+    required WallpaperHctScheme dark,
+    required WallpaperHctScheme light,
+  }) {
+    _latestHctKey = sourceKey;
+    _latestHctDark = dark;
+    _latestHctLight = light;
+    kitWallpaperPalette.update(
+      KitPalette(
+        id: 'wallpaper_hct',
+        label: 'Wallpaper HCT',
+        dark: _tonesFromHct(dark),
+        light: _tonesFromHct(light),
+      ),
+      sourceKey: sourceKey,
+    );
+  }
 
   static void addListener(VoidCallback listener) =>
       _updates.addListener(listener);
@@ -130,6 +187,20 @@ class BarWallpaperStripCache {
           data.offsetInBytes,
           data.lengthInBytes,
         );
+        final hctKey = 'img:${resource.persistenceValue}';
+        if (_latestHctKey != hctKey) {
+          final hctDark = WallpaperSampler.sampleRgba(
+            rgba,
+            dark: true,
+            cacheKey: hctKey,
+          );
+          final hctLight = WallpaperSampler.sampleRgba(
+            rgba,
+            dark: false,
+            cacheKey: hctKey,
+          );
+          _publishHct(sourceKey: hctKey, dark: hctDark, light: hctLight);
+        }
         final sample = _sampleEdge(
           rgba: rgba,
           width: image.width,
