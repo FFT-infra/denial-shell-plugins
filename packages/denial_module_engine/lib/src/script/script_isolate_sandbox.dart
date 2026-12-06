@@ -6,8 +6,10 @@ import 'dart:async';
 import 'dart:isolate';
 
 import 'qjs_ffi_bindings.dart';
+import 'script_module_loader.dart';
 import 'script_pack_spec.dart';
 import 'script_sdk_prelude.dart';
+import 'script_storage.dart';
 
 /// Structured turn output produced by a sandboxed script invocation.
 class ScriptSandboxTurnResult {
@@ -21,6 +23,11 @@ class ScriptSandboxTurnResult {
     this.settingsSchema = const <Object?>[],
     this.publishes = const <({String key, Object? value})>[],
     this.actions = const <Map<String, Object?>>[],
+    this.storageOps = const <ScriptStorageOp>[],
+    this.hostRequests = const <Map<String, Object?>>[],
+    this.registeredActions = const <String>[],
+    this.hasLauncher = false,
+    this.renderNeeded = false,
     this.logs = const <String>[],
     this.handled = false,
     this.stateChanged = false,
@@ -36,6 +43,11 @@ class ScriptSandboxTurnResult {
   final List<Object?> settingsSchema;
   final List<({String key, Object? value})> publishes;
   final List<Map<String, Object?>> actions;
+  final List<ScriptStorageOp> storageOps;
+  final List<Map<String, Object?>> hostRequests;
+  final List<String> registeredActions;
+  final bool hasLauncher;
+  final bool renderNeeded;
   final List<String> logs;
   final bool handled;
   final bool stateChanged;
@@ -95,11 +107,13 @@ class ScriptIsolateSandbox {
   bool get isRunning => _isolate != null && _workerPort != null && !_disposed;
   bool get isLoaded => _loaded;
 
-  /// Spawns the worker Isolate if needed, evaluates the pack source, and
-  /// returns initial subscriptions, settings schema, and side effects.
+  /// Spawns the worker Isolate if needed, evaluates the pack source or bundle,
+  /// and returns initial subscriptions, settings schema, and side effects.
   Future<ScriptSandboxTurnResult> load({
-    required String source,
+    String? source,
+    ScriptModuleBundle? bundle,
     Map<String, Object?> initialSettings = const <String, Object?>{},
+    Map<String, Object?> initialStorage = const <String, Object?>{},
   }) async {
     if (_disposed) {
       return ScriptSandboxTurnResult.failure(
@@ -119,25 +133,32 @@ class ScriptIsolateSandbox {
     final res = await _request(<String, Object?>{
       'op': 'load',
       'source': source,
+      'files': bundle?.files,
+      'entryFile': bundle?.entryRelativePath ?? pack.mainFile,
       'filename': pack.entryFilePath,
       'meta': <String, Object?>{
         'id': pack.id,
         'name': pack.name,
         'mode': pack.mode.name,
         'fallbackManifestId': pack.fallbackManifestId,
+        'entryFile': bundle?.entryRelativePath ?? pack.mainFile,
+        'files': bundle?.files,
         'settings': initialSettings,
+        'storage': initialStorage,
       },
     });
     _loaded = res.ok;
     return res;
   }
 
-  /// Hot-reloads [source] by resetting the QuickJS-ng context inside the
-  /// existing warm Isolate when healthy (sub-10ms reload), or respawning the
-  /// Isolate if it was killed/unstarted.
+  /// Hot-reloads [source] or [bundle] by resetting the QuickJS-ng context
+  /// inside the existing warm Isolate when healthy (sub-10ms reload), or
+  /// respawning the Isolate if it was killed/unstarted.
   Future<ScriptSandboxTurnResult> reload({
-    required String source,
+    String? source,
+    ScriptModuleBundle? bundle,
     Map<String, Object?> initialSettings = const <String, Object?>{},
+    Map<String, Object?> initialStorage = const <String, Object?>{},
   }) async {
     if (_disposed) {
       return ScriptSandboxTurnResult.failure(
@@ -146,18 +167,28 @@ class ScriptIsolateSandbox {
       );
     }
     if (!isRunning) {
-      return load(source: source, initialSettings: initialSettings);
+      return load(
+        source: source,
+        bundle: bundle,
+        initialSettings: initialSettings,
+        initialStorage: initialStorage,
+      );
     }
     final res = await _request(<String, Object?>{
       'op': 'reload',
       'source': source,
+      'files': bundle?.files,
+      'entryFile': bundle?.entryRelativePath ?? pack.mainFile,
       'filename': pack.entryFilePath,
       'meta': <String, Object?>{
         'id': pack.id,
         'name': pack.name,
         'mode': pack.mode.name,
         'fallbackManifestId': pack.fallbackManifestId,
+        'entryFile': bundle?.entryRelativePath ?? pack.mainFile,
+        'files': bundle?.files,
         'settings': initialSettings,
+        'storage': initialStorage,
       },
     });
     _loaded = res.ok;
@@ -197,6 +228,66 @@ class ScriptIsolateSandbox {
     return _request(<String, Object?>{
       'op': 'invoke',
       'handlerId': handlerId,
+      'params': params,
+    });
+  }
+
+  /// Delivers an async host callback or promise resolution into the sandbox.
+  Future<ScriptSandboxTurnResult> deliverHostEvent(
+    Map<String, Object?> event,
+  ) async {
+    if (_disposed || !_loaded || !isRunning) {
+      return ScriptSandboxTurnResult.failure(
+        QjsEvalStatus.runtimeUnavailable,
+        'Script sandbox not loaded',
+      );
+    }
+    return _request(<String, Object?>{'op': 'hostEvent', 'event': event});
+  }
+
+  /// Invokes a custom pack action registered via `actions.register` or `exports.actions`.
+  Future<ScriptSandboxTurnResult> invokeAction({
+    required String actionId,
+    Map<String, Object?> params = const <String, Object?>{},
+  }) async {
+    if (_disposed || !_loaded || !isRunning) {
+      return ScriptSandboxTurnResult.failure(
+        QjsEvalStatus.runtimeUnavailable,
+        'Script sandbox not loaded',
+      );
+    }
+    return _request(<String, Object?>{
+      'op': 'invokeAction',
+      'actionId': actionId,
+      'params': params,
+    });
+  }
+
+  /// Queries a script pack's `launcher.register` source.
+  Future<ScriptSandboxTurnResult> searchLauncher(String query) async {
+    if (_disposed || !_loaded || !isRunning) {
+      return ScriptSandboxTurnResult.failure(
+        QjsEvalStatus.runtimeUnavailable,
+        'Script sandbox not loaded',
+      );
+    }
+    return _request(<String, Object?>{'op': 'searchLauncher', 'query': query});
+  }
+
+  /// Activates a launcher search item returned by `searchLauncher`.
+  Future<ScriptSandboxTurnResult> activateLauncher({
+    required String itemId,
+    Map<String, Object?> params = const <String, Object?>{},
+  }) async {
+    if (_disposed || !_loaded || !isRunning) {
+      return ScriptSandboxTurnResult.failure(
+        QjsEvalStatus.runtimeUnavailable,
+        'Script sandbox not loaded',
+      );
+    }
+    return _request(<String, Object?>{
+      'op': 'activateLauncher',
+      'itemId': itemId,
       'params': params,
     });
   }
@@ -362,6 +453,32 @@ class ScriptIsolateSandbox {
         for (final item in data['logs'] as List)
           if (item is String) item,
     ];
+    final storageOps = <ScriptStorageOp>[];
+    if (data['storageOps'] is List) {
+      for (final item in data['storageOps'] as List) {
+        if (item is Map) {
+          final op = ScriptStorageOp.fromJson(<String, Object?>{
+            for (final e in item.entries)
+              if (e.key is String) e.key as String: e.value,
+          });
+          if (op != null) storageOps.add(op);
+        }
+      }
+    }
+    final hostRequests = <Map<String, Object?>>[
+      if (data['hostRequests'] is List)
+        for (final item in data['hostRequests'] as List)
+          if (item is Map)
+            <String, Object?>{
+              for (final e in item.entries)
+                if (e.key is String) e.key as String: e.value,
+            },
+    ];
+    final regActions = <String>[
+      if (data['registeredActions'] is List)
+        for (final item in data['registeredActions'] as List)
+          if (item is String && item.trim().isNotEmpty) item.trim(),
+    ];
     final schema = data['settingsSchema'] is List
         ? List<Object?>.unmodifiable(data['settingsSchema'] as List)
         : const <Object?>[];
@@ -374,6 +491,11 @@ class ScriptIsolateSandbox {
       settingsSchema: schema,
       publishes: List<({String key, Object? value})>.unmodifiable(pubs),
       actions: List<Map<String, Object?>>.unmodifiable(acts),
+      storageOps: List<ScriptStorageOp>.unmodifiable(storageOps),
+      hostRequests: List<Map<String, Object?>>.unmodifiable(hostRequests),
+      registeredActions: List<String>.unmodifiable(regActions),
+      hasLauncher: data['hasLauncher'] == true,
+      renderNeeded: data['renderNeeded'] == true,
       logs: List<String>.unmodifiable(logs),
       handled: data['handled'] == true,
       stateChanged: data['stateChanged'] == true,
@@ -437,10 +559,7 @@ void _qjsWorkerMain(_WorkerStartup startup) {
       inbox.close();
       return;
     }
-    final preludeRes = engine.evalJson(
-      kDenialScriptSdkPrelude,
-      filename: '<denial_sdk_prelude>',
-    );
+    final preludeRes = _evalBothPreludes(engine);
     if (!preludeRes.isOk) {
       engine.dispose();
       inbox.close();
@@ -493,26 +612,13 @@ void _qjsWorkerMain(_WorkerStartup startup) {
             error: 'Failed recreating QuickJS-ng engine',
           );
         } else {
-          final pre = next.evalJson(
-            kDenialScriptSdkPrelude,
-            filename: '<denial_sdk_prelude>',
-          );
+          final pre = _evalBothPreludes(next);
           if (!pre.isOk) {
             next.dispose();
             evalRes = pre;
           } else {
             engine = next;
-            final metaRes = next.callJson('__denial_init_meta', rawMsg['meta']);
-            if (!metaRes.isOk) {
-              evalRes = metaRes;
-            } else {
-              final code = rawMsg['source']?.toString() ?? '';
-              final filename = rawMsg['filename']?.toString() ?? 'index.js';
-              final scriptRes = next.evalJson(code, filename: filename);
-              evalRes = scriptRes.isOk
-                  ? next.callJson('__denial_finish_load', null)
-                  : scriptRes;
-            }
+            evalRes = _loadBundleOrSource(next, rawMsg);
           }
         }
       } on Object catch (err) {
@@ -522,19 +628,7 @@ void _qjsWorkerMain(_WorkerStartup startup) {
         );
       }
     } else if (op == 'load') {
-      final metaRes = eng.callJson('__denial_init_meta', rawMsg['meta']);
-      if (!metaRes.isOk) {
-        evalRes = metaRes;
-      } else {
-        final code = rawMsg['source']?.toString() ?? '';
-        final filename = rawMsg['filename']?.toString() ?? 'index.js';
-        final scriptRes = eng.evalJson(code, filename: filename);
-        if (!scriptRes.isOk) {
-          evalRes = scriptRes;
-        } else {
-          evalRes = eng.callJson('__denial_finish_load', null);
-        }
-      }
+      evalRes = _loadBundleOrSource(eng, rawMsg);
     } else if (op == 'render') {
       evalRes = eng.callJson('__denial_render', <String, Object?>{
         'bus': rawMsg['bus'],
@@ -543,6 +637,22 @@ void _qjsWorkerMain(_WorkerStartup startup) {
     } else if (op == 'invoke') {
       evalRes = eng.callJson('__denial_invoke', <String, Object?>{
         'handlerId': rawMsg['handlerId'],
+        'params': rawMsg['params'],
+      });
+    } else if (op == 'hostEvent') {
+      evalRes = eng.callJson('__denial_host_event', rawMsg['event']);
+    } else if (op == 'invokeAction') {
+      evalRes = eng.callJson('__denial_invoke_action', <String, Object?>{
+        'actionId': rawMsg['actionId'],
+        'params': rawMsg['params'],
+      });
+    } else if (op == 'searchLauncher') {
+      evalRes = eng.callJson('__denial_search_launcher', <String, Object?>{
+        'query': rawMsg['query'],
+      });
+    } else if (op == 'activateLauncher') {
+      evalRes = eng.callJson('__denial_activate_launcher', <String, Object?>{
+        'itemId': rawMsg['itemId'],
         'params': rawMsg['params'],
       });
     } else {
@@ -561,4 +671,34 @@ void _qjsWorkerMain(_WorkerStartup startup) {
       'memoryUsageBytes': evalRes.memoryUsageBytes,
     });
   });
+}
+
+QjsEvalResult _evalBothPreludes(QjsNativeEngine engine) {
+  final coreRes = engine.evalJson(
+    kDenialScriptSdkPrelude,
+    filename: '<denial_sdk_prelude>',
+  );
+  if (!coreRes.isOk) return coreRes;
+  return engine.evalJson(
+    kDenialScriptUiPrelude,
+    filename: '<denial_sdk_ui_prelude>',
+  );
+}
+
+QjsEvalResult _loadBundleOrSource(
+  QjsNativeEngine engine,
+  Map<Object?, Object?> msg,
+) {
+  final metaRes = engine.callJson('__denial_init_meta', msg['meta']);
+  if (!metaRes.isOk) return metaRes;
+  final files = msg['files'];
+  if (files is Map && files.isNotEmpty) {
+    return engine.callJson('__denial_run_bundle', null);
+  }
+  final code = msg['source']?.toString() ?? '';
+  final filename = msg['filename']?.toString() ?? 'index.js';
+  final scriptRes = engine.evalJson(code, filename: filename);
+  return scriptRes.isOk
+      ? engine.callJson('__denial_run_bundle', null)
+      : scriptRes;
 }

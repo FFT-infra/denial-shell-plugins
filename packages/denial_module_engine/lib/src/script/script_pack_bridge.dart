@@ -1,0 +1,376 @@
+/// Shared state models and side-effect/action/launcher helpers for
+/// `ShellScriptManager`, keeping `shell_script_manager.dart` compact (< 800 LOC).
+library;
+
+import 'dart:async';
+
+import 'package:denial_services/shell_action_envelope.dart';
+import 'package:denial_services/shell_data_bus.dart';
+
+import '../../kit_options.dart';
+import '../../shell_surface_manifest.dart';
+import 'qjs_library_locator.dart';
+import 'script_host_capabilities.dart';
+import 'script_isolate_sandbox.dart';
+import 'script_launcher_models.dart';
+import 'script_output_guard.dart';
+import 'script_pack_spec.dart';
+import 'script_storage.dart';
+
+/// Builds a filtered `ShellDataBus` snapshot matching a pack's subscribed topics.
+Map<String, Object?> buildPackBusSnapshot(
+  ShellDataBus bus,
+  ManagedScriptPack managed,
+) {
+  final full = bus.snapshot();
+  if (managed.subscribedTopics.isEmpty) {
+    return <String, Object?>{
+      if (full['script'] != null) 'script': full['script'],
+    };
+  }
+  final out = <String, Object?>{};
+  for (final topic in managed.subscribedTopics) {
+    final canonical = ShellDataBus.normalizeTopic(topic);
+    if (canonical == 'media.spectrum') {
+      if (full['media'] != null) out['media'] = full['media'];
+    } else if (full.containsKey(canonical)) {
+      out[canonical] = full[canonical];
+    }
+  }
+  if (full.containsKey('script')) {
+    out['script'] = full['script'];
+  }
+  return out;
+}
+
+/// Validates and commits `render()` output onto `ShellManifestRegistry`.
+void commitScriptPackOutput({
+  required ManagedScriptPack managed,
+  required Object? rawOutput,
+  required ShellManifestRegistry registry,
+  required String? activeShellId,
+  required void Function(String packId) onShellActivated,
+  required void Function(ManagedScriptPack pack, String err) onFault,
+  required void Function(
+    String packId, {
+    String? error,
+    List<String> diagnostics,
+    bool clearError,
+  })
+  publishDiagnostic,
+}) {
+  final meta = managed.meta;
+  if (meta.mode == ScriptPackMode.service ||
+      (meta.mode == ScriptPackMode.widget &&
+          meta.contributions.service &&
+          rawOutput == null)) {
+    managed.status = 'running';
+    managed.lastError = null;
+    publishDiagnostic(
+      meta.id,
+      diagnostics: managed.diagnostics,
+      clearError: true,
+    );
+    return;
+  }
+
+  if (meta.mode == ScriptPackMode.widget) {
+    final validated = validateScriptExtensionSurfaces(
+      rawOutput: rawOutput,
+      pack: meta,
+      previous: managed.lastExtensionSurfaces,
+    );
+    if (validated.error != null) {
+      onFault(managed, validated.error!);
+      return;
+    }
+    managed.lastExtensionSurfaces = validated.surfaces;
+    managed.diagnostics = validated.diagnostics;
+    managed.status = 'running';
+    managed.lastError = null;
+    registry.setExtensionSurfaces(
+      meta.id,
+      validated.surfaces,
+      settingsSchema: managed.settingsSchema,
+    );
+    publishDiagnostic(
+      meta.id,
+      diagnostics: validated.diagnostics,
+      clearError: true,
+    );
+    return;
+  }
+
+  final validated = validateScriptShellManifest(
+    rawOutput: rawOutput,
+    pack: meta,
+    settingsSchema: managed.settingsSchema,
+    resolveFallback: registry.resolve,
+    previous: managed.lastShellManifest,
+  );
+  if (validated.error != null || validated.manifest == null) {
+    onFault(managed, validated.error ?? 'Invalid shell manifest');
+    return;
+  }
+  managed.lastShellManifest = validated.manifest;
+  managed.diagnostics = validated.diagnostics;
+  managed.status = 'ready';
+  managed.lastError = null;
+  registry.setOverride(validated.manifest!, persist: false);
+  if (activeShellId == meta.id || meta.active) {
+    onShellActivated(meta.id);
+    managed.status = 'active';
+    registry.setActiveOverride(validated.manifest!, persist: false);
+  }
+  publishDiagnostic(
+    meta.id,
+    diagnostics: validated.diagnostics,
+    clearError: true,
+  );
+}
+
+/// Queries all active launcher-contributing packs.
+Future<List<ScriptLauncherItem>> queryScriptLauncherPacks({
+  required Iterable<ManagedScriptPack> packs,
+  required String query,
+  required void Function(ManagedScriptPack pack, ScriptSandboxTurnResult res)
+  onSideEffects,
+  required void Function(String packId, String err) onDiagnostic,
+}) async {
+  final items = <ScriptLauncherItem>[];
+  for (final pack in packs.toList(growable: false)) {
+    if (!pack.hasLauncher || !pack.sandbox.isLoaded || pack.status == 'error') {
+      continue;
+    }
+    final res = await pack.sandbox.searchLauncher(query);
+    if (!res.ok) {
+      onDiagnostic(pack.meta.id, res.error ?? 'Launcher search failed');
+      continue;
+    }
+    onSideEffects(pack, res);
+    items.addAll(
+      parseScriptLauncherResults(packId: pack.meta.id, rawOutput: res.output),
+    );
+  }
+  return items;
+}
+
+/// Mutable per-pack coordinator record owned by `ShellScriptManager`.
+class ManagedScriptPack {
+  ManagedScriptPack({required this.meta, required this.sandbox});
+
+  ScriptPackMeta meta;
+  ScriptIsolateSandbox sandbox;
+  ShellBusSubscription? busSub;
+  Set<String> subscribedTopics = const <String>{};
+  bool includeSeconds = false;
+  List<KitPartOption> settingsSchema = const <KitPartOption>[];
+  ShellManifest? lastShellManifest;
+  List<ShellSurfaceSpec> lastExtensionSurfaces = const <ShellSurfaceSpec>[];
+  Map<String, ShellActionEnvelopeHandler> registeredActionHandlers =
+      <String, ShellActionEnvelopeHandler>{};
+  bool hasLauncher = false;
+  String status = 'idle';
+  String? lastError;
+  List<String> diagnostics = const <String>[];
+  int memoryUsageBytes = 0;
+  int lastReloadMs = 0;
+  bool renderQueued = false;
+  bool rendering = false;
+  bool renderAgain = false;
+}
+
+/// Applies turn side effects (storage ops, host IO, bus publishes, actions).
+void applyScriptTurnSideEffects({
+  required ManagedScriptPack managed,
+  required ScriptSandboxTurnResult result,
+  required ScriptPackStorage storage,
+  required ScriptHostCapabilities hostCaps,
+  required ShellDataBus bus,
+  required void Function(ManagedScriptPack pack, ShellActionEnvelope env)
+  dispatchAction,
+}) {
+  final packId = managed.meta.id;
+  var diags = managed.diagnostics;
+  if (result.storageOps.isNotEmpty) {
+    try {
+      storage.applyOps(packId, result.storageOps);
+    } on Object catch (err) {
+      diags = appendScriptDiagnostic(diags, 'storage flush failed: $err');
+    }
+  }
+  if (result.hostRequests.isNotEmpty) {
+    hostCaps.dispatchRequests(packId, result.hostRequests);
+  }
+  for (final pub in result.publishes) {
+    final subTopic = normalizeScriptPublishSubTopic(packId, pub.key);
+    if (subTopic == null) {
+      diags = appendScriptDiagnostic(
+        diags,
+        'Blocked out-of-scope bus.publish("${pub.key}")',
+      );
+      continue;
+    }
+    bus.publishScript(packId, subTopic, pub.value);
+  }
+  for (final rawAction in result.actions) {
+    final env = ShellActionEnvelope.fromJson(rawAction);
+    if (env == null) {
+      diags = appendScriptDiagnostic(
+        diags,
+        'Ignored malformed script action envelope',
+      );
+      continue;
+    }
+    dispatchAction(managed, env);
+  }
+  managed.diagnostics = diags;
+}
+
+/// Synchronizes custom `script.<id>.<verb>` handlers onto [actions].
+void syncRegisteredScriptActions({
+  required ManagedScriptPack managed,
+  required List<String> actionIds,
+  required ShellActionDispatcher actions,
+  required ManagedScriptPack? Function(String packId) lookupPack,
+  required void Function(ManagedScriptPack pack, ScriptSandboxTurnResult res)
+  onSideEffects,
+  required Future<void> Function(ManagedScriptPack pack) onRender,
+  required void Function(ManagedScriptPack pack, String err) onFault,
+}) {
+  final desired = actionIds.toSet();
+  for (final oldId in managed.registeredActionHandlers.keys.toList()) {
+    if (!desired.contains(oldId)) {
+      actions.unregisterHandler(
+        oldId,
+        managed.registeredActionHandlers.remove(oldId),
+      );
+    }
+  }
+  final packId = managed.meta.id;
+  for (final actionId in desired) {
+    if (managed.registeredActionHandlers.containsKey(actionId)) continue;
+    Future<ShellActionResult> handler(ShellActionEnvelope env) async {
+      final target = lookupPack(packId);
+      if (target == null || !target.sandbox.isLoaded) {
+        return ShellActionResult.error('script pack not loaded: $packId');
+      }
+      final res = await target.sandbox.invokeAction(
+        actionId: actionId,
+        params: env.params,
+      );
+      if (!res.ok) {
+        onFault(target, res.error ?? 'Script action failed');
+        return ShellActionResult.error(res.error ?? 'Script action failed');
+      }
+      onSideEffects(target, res);
+      if (res.stateChanged || res.renderNeeded) {
+        await onRender(target);
+      }
+      return ShellActionResult.okResult;
+    }
+
+    managed.registeredActionHandlers[actionId] = handler;
+    actions.registerHandler(actionId, handler);
+  }
+}
+
+/// Unregisters all custom action handlers contributed by [managed].
+void unregisterPackActions(
+  ManagedScriptPack managed,
+  ShellActionDispatcher actions,
+) {
+  for (final entry in managed.registeredActionHandlers.entries) {
+    actions.unregisterHandler(entry.key, entry.value);
+  }
+  managed.registeredActionHandlers.clear();
+}
+
+/// Parses raw launcher results returned by `__denial_search_launcher`.
+List<ScriptLauncherItem> parseScriptLauncherResults({
+  required String packId,
+  required Object? rawOutput,
+}) {
+  if (rawOutput is! List) return const <ScriptLauncherItem>[];
+  final out = <ScriptLauncherItem>[];
+  for (final raw in rawOutput) {
+    final item = ScriptLauncherItem.fromJson(packId: packId, raw: raw);
+    if (item != null) out.add(item);
+    if (out.length >= 24) break;
+  }
+  return out;
+}
+
+/// Appends [message] onto a capped 20-entry diagnostic list.
+List<String> appendScriptDiagnostic(List<String> existing, String message) {
+  final next = <String>[...existing, message];
+  return List<String>.unmodifiable(
+    next.length > 20 ? next.sublist(next.length - 20) : next,
+  );
+}
+
+/// Builds concise runtime status summary map for IPC/bus diagnostics.
+Map<String, Object?> buildScriptStatusSummary({
+  required bool runtimeAvailable,
+  required int packCount,
+  required String? activeShellId,
+  required int reloadGeneration,
+  required int lastGlobalReloadMs,
+  required String? unavailableReason,
+}) => <String, Object?>{
+  'available': runtimeAvailable,
+  'engine': runtimeAvailable ? 'quickjs-ng' : 'none',
+  'arch': QjsLibraryLocator.currentArchTag(),
+  'packCount': packCount,
+  'activeShellId': activeShellId,
+  'reloadGeneration': reloadGeneration,
+  'lastReloadMs': lastGlobalReloadMs,
+  if (unavailableReason != null) 'diagnostic': unavailableReason,
+};
+
+/// Builds detailed status snapshot across all loaded script packs.
+Map<String, Object?> buildScriptStatusSnapshot({
+  required bool runtimeAvailable,
+  required String? libraryPath,
+  required String? rootDirectoryPath,
+  required String? activeShellId,
+  required int reloadGeneration,
+  required int lastGlobalReloadMs,
+  required String? unavailableReason,
+  required Iterable<ManagedScriptPack> packs,
+  required ScriptHostCapabilities hostCapabilities,
+}) => <String, Object?>{
+  ...buildScriptStatusSummary(
+    runtimeAvailable: runtimeAvailable,
+    packCount: packs.length,
+    activeShellId: activeShellId,
+    reloadGeneration: reloadGeneration,
+    lastGlobalReloadMs: lastGlobalReloadMs,
+    unavailableReason: unavailableReason,
+  ),
+  if (libraryPath != null) 'libraryPath': libraryPath,
+  'rootDirectory': rootDirectoryPath,
+  'packs': <Map<String, Object?>>[
+    for (final p in packs)
+      <String, Object?>{
+        'id': p.meta.id,
+        'name': p.meta.name,
+        'mode': p.meta.mode.name,
+        'status': p.status,
+        'active': p.meta.id == activeShellId,
+        'surfaces': p.meta.mode == ScriptPackMode.shell
+            ? (p.lastShellManifest?.surfaces.length ?? 0)
+            : p.lastExtensionSurfaces.length,
+        'subscriptions': p.subscribedTopics.toList()..sort(),
+        'actions': p.registeredActionHandlers.keys.toList()..sort(),
+        'launcherSource': p.hasLauncher,
+        'activeTimers': hostCapabilities.activeTimerCount(p.meta.id),
+        'activeProcs': hostCapabilities.activeProcCount(p.meta.id),
+        'activeWatches': hostCapabilities.activeWatchCount(p.meta.id),
+        'memoryUsageBytes': p.memoryUsageBytes,
+        'lastReloadMs': p.lastReloadMs,
+        if (p.lastError != null) 'error': p.lastError,
+        if (p.diagnostics.isNotEmpty) 'diagnostics': p.diagnostics,
+      },
+  ],
+};

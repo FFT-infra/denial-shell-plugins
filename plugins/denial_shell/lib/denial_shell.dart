@@ -6,17 +6,21 @@ import 'dart:async';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_dock_ui/denial_dock_ui.dart';
 import 'package:denial_flutter_sdk/actions.dart';
+import 'package:denial_flutter_sdk/launcher.dart';
 import 'package:denial_flutter_sdk/surfaces.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart'
     show syncKitDeclarativeModules;
 import 'package:denial_module_engine/kit_module_schema.dart'
     show ShellSurfaceLayerSpec, registerCoreShellManifests;
+import 'package:denial_module_engine/shell_script_runtime.dart'
+    show shellScriptManager;
 import 'package:denial_sdk/composition.dart';
 import 'package:denial_services/kit_requests.dart';
 import 'package:denial_services/night_light.dart';
 import 'package:denial_services/screen_tools.dart';
 import 'package:denial_studio_ui/denial_studio_ui.dart';
 import 'package:denial_topbar_ui/denial_topbar_ui.dart';
+import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 bool _studioBootstrapped = false;
@@ -644,4 +648,55 @@ final class ToggleDockAutoHide implements ShellAction {
   @override
   void invoke(ShellActionContext context) =>
       DockHotkeys.toggleAutoHide(monitorId: context.monitorId);
+}
+
+@Provides(ShellLauncherSource)
+final class DenialScriptLauncherSource implements ShellLauncherSource {
+  const DenialScriptLauncherSource();
+
+  @override
+  String get id => 'denial_shell.scripts';
+
+  @override
+  FutureOr<List<LauncherResult>> search(String query) async {
+    if (!shellScriptManager.hasLauncherSources) {
+      return const <LauncherResult>[];
+    }
+    final items = await shellScriptManager.searchLauncher(query);
+    if (items.isEmpty) return const <LauncherResult>[];
+    return <LauncherResult>[
+      for (final item in items)
+        LauncherResult(
+          id: 'script:${item.packId}:${item.id}',
+          name: item.subtitle.isEmpty
+              ? item.name
+              : '${item.name} - ${item.subtitle}',
+          buildIcon: (context) => Icon(
+            _launcherIconFor(item.iconName),
+            size: 22,
+          ),
+          onActivate: () {
+            unawaited(shellScriptManager.activateLauncherItem(item));
+          },
+        ),
+    ];
+  }
+
+  static IconData _launcherIconFor(String name) {
+    switch (name.trim().toLowerCase()) {
+      case 'terminal':
+        return Icons.terminal;
+      case 'bolt':
+        return Icons.bolt;
+      case 'cloud':
+        return Icons.cloud;
+      case 'code':
+        return Icons.code;
+      case 'music':
+      case 'music_note':
+        return Icons.music_note;
+      default:
+        return Icons.extension;
+    }
+  }
 }
