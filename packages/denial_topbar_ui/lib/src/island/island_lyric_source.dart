@@ -1,12 +1,7 @@
-import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
-
-import 'package:dbus/dbus.dart';
 import 'package:denial_flutter_sdk/models.dart' show MprisPlaybackState;
+import 'package:denial_services/lyric_service.dart';
 import 'package:flutter/foundation.dart';
 
-import 'island_lyrics.dart';
 import 'island_subline.dart';
 
 class _ListenerAwareNotifier<T> extends ValueNotifier<T> {
@@ -32,185 +27,65 @@ class _ListenerAwareNotifier<T> extends ValueNotifier<T> {
   }
 }
 
-/// Lyrics for the track playing:
-/// 1. MPRIS `xesam:asText`
-/// 2. Sibling local `.lrc` beside `xesam:url`
-/// 3. Cached online lookup via LRCLIB (short timeout, silent offline fallback)
+/// Dynamic Island [IslandSubline] adapter backed by Layer-2 [LyricService].
 ///
-/// The 250 ms position timer runs strictly while at least one widget is
-/// subscribed to [line] AND playback is active — zero wakeups while collapsed.
+/// Shares the exact same 3-tier waterfall (MPRIS `xesam:asText` -> sibling
+/// `.lrc` -> cached LRCLIB) and zero-idle 250 ms position stepper with
+/// `ShellDataBus` (`lyrics.*`) and desktop lyric widgets.
 class IslandLyricSource implements IslandSubline {
-  IslandLyricSource({this.allowOnline = true});
+  IslandLyricSource({this.allowOnline = true})
+    : _service = LyricService(allowOnline: allowOnline);
 
   final bool allowOnline;
-
-  static const int _largest = 512 * 1024;
-  static const int _maxCacheEntries = 48;
-  static final Map<String, List<LyricLine>> _onlineCache =
-      <String, List<LyricLine>>{};
+  final LyricService _service;
+  bool _subscribed = false;
 
   late final _ListenerAwareNotifier<String?> _line =
-      _ListenerAwareNotifier<String?>(null, _syncTick);
-  DBusClient? _client;
-  Timer? _tick;
-  MprisPlaybackState? _playback;
-  List<LyricLine> _lines = const <LyricLine>[];
-  String _track = '';
-  int _asked = 0;
+      _ListenerAwareNotifier<String?>(null, _syncObservation);
 
   @override
   ValueListenable<String?> get line => _line;
 
-  /// Follows [playback]. Safe to call while building: the line only ever
-  /// changes from a timer or once a read comes back.
+  /// Follows [playback]. Safe to call during build: line updates fire from a
+  /// microtask, loader completion, or the 250 ms timer.
   void follow(MprisPlaybackState? playback) {
-    _playback = playback;
-    final track = playback == null || !playback.available
-        ? ''
-        : '${playback.serviceName}\n${playback.title}\n${playback.album}\n'
-              '${playback.length.inMilliseconds}';
-    if (track != _track) {
-      _track = track;
-      _lines = const <LyricLine>[];
-      final asked = ++_asked;
-      scheduleMicrotask(() {
-        if (asked != _asked) return;
-        _line.value = null;
-        if (track.isNotEmpty) unawaited(_load(playback!, asked));
-      });
+    if (playback == null || !playback.available) {
+      _service.follow(null);
+      return;
     }
-    _syncTick();
+    _service.follow(
+      LyricTrackDescriptor(
+        serviceName: playback.serviceName,
+        title: playback.title,
+        artist: playback.artistLabel,
+        album: playback.album,
+        length: playback.length,
+        playing: playback.playing,
+        positionAt: playback.positionAt,
+      ),
+    );
   }
 
-  void _syncTick() {
-    final runs =
-        _line.observed &&
-        _lines.isNotEmpty &&
-        (_playback?.playing ?? false);
-    if (runs && _tick == null) {
-      // Defer the initial value update to a microtask so calling follow()
-      // inside build() or addListener() inside initState() never notifies
-      // ValueListenableBuilder synchronously mid-build.
-      final asked = _asked;
-      scheduleMicrotask(() {
-        if (asked == _asked && _line.observed) _show();
-      });
-      _tick = Timer.periodic(const Duration(milliseconds: 250), (_) => _show());
-    } else if (!runs) {
-      _tick?.cancel();
-      _tick = null;
+  void _syncObservation() {
+    if (_line.observed && !_subscribed) {
+      _subscribed = true;
+      _service.addListener(_onSnapshot);
+    } else if (!_line.observed && _subscribed) {
+      _subscribed = false;
+      _service.removeListener(_onSnapshot);
     }
   }
 
-  void _show() {
-    final playback = _playback;
-    _line.value = playback == null || _lines.isEmpty
-        ? null
-        : lyricAt(_lines, playback.positionAt(DateTime.now()));
-  }
-
-  Future<void> _load(MprisPlaybackState playback, int asked) async {
-    var lines = const <LyricLine>[];
-    final artist = playback.artistLabel;
-    final title = playback.title;
-    final album = playback.album;
-    try {
-      final client = _client ??= DBusClient.session();
-      final found = await DBusRemoteObject(
-        client,
-        name: playback.serviceName,
-        path: DBusObjectPath('/org/mpris/MediaPlayer2'),
-      )
-          .getProperty('org.mpris.MediaPlayer2.Player', 'Metadata')
-          .timeout(const Duration(seconds: 3));
-      String text(String name) {
-        if (found is! DBusDict) return '';
-        var value = found.children[DBusString(name)];
-        while (value is DBusVariant) {
-          value = value.value;
-        }
-        return value is DBusString ? value.value : '';
-      }
-
-      lines = parseLrc(text('xesam:asText'));
-      final path = lines.isEmpty ? lrcBeside(text('xesam:url')) : null;
-      if (path != null) {
-        final file = File(path);
-        if (await file.exists() && await file.length() <= _largest) {
-          lines = parseLrc(await file.readAsString());
-        }
-      }
-    } on Object {
-      // A player that does not answer, or a file that will not read, falls
-      // through to online lookup below.
-    }
-    if (asked != _asked) return;
-    if (allowOnline && lines.isEmpty && title.trim().isNotEmpty) {
-      lines = await _fetchLrcLib(
-        title: title.trim(),
-        artist: artist.trim(),
-        album: album.trim(),
-        durationSeconds: playback.length.inSeconds,
-      );
-    }
-    if (asked != _asked) return;
-    _lines = lines;
-    _syncTick();
-    if (_line.observed) _show();
-  }
-
-  static Future<List<LyricLine>> _fetchLrcLib({
-    required String title,
-    required String artist,
-    required String album,
-    required int durationSeconds,
-  }) async {
-    final key = '${artist.toLowerCase()}|${title.toLowerCase()}|$durationSeconds';
-    final cached = _onlineCache[key];
-    if (cached != null) return cached;
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
-    try {
-      final params = <String, String>{
-        'track_name': title,
-        if (artist.isNotEmpty) 'artist_name': artist,
-        if (album.isNotEmpty) 'album_name': album,
-        if (durationSeconds > 0) 'duration': '$durationSeconds',
-      };
-      final uri = Uri.https('lrclib.net', '/api/get', params);
-      final req = await client.getUrl(uri).timeout(const Duration(seconds: 3));
-      req.headers.set('User-Agent', 'denial-topbar/0.0.0');
-      final res = await req.close().timeout(const Duration(seconds: 3));
-      if (res.statusCode != 200) {
-        _rememberCache(key, const <LyricLine>[]);
-        return const <LyricLine>[];
-      }
-      final body = await res.transform(utf8.decoder).join();
-      final decoded = jsonDecode(body);
-      if (decoded is! Map) return const <LyricLine>[];
-      final synced = decoded['syncedLyrics'];
-      final parsed = synced is String ? parseLrc(synced) : const <LyricLine>[];
-      _rememberCache(key, parsed);
-      return parsed;
-    } catch (_) {
-      return const <LyricLine>[];
-    } finally {
-      client.close(force: true);
-    }
-  }
-
-  static void _rememberCache(String key, List<LyricLine> lines) {
-    if (_onlineCache.length >= _maxCacheEntries) {
-      _onlineCache.remove(_onlineCache.keys.first);
-    }
-    _onlineCache[key] = lines;
+  void _onSnapshot(LyricSnapshot snapshot) {
+    _line.value = snapshot.currentOrNull;
   }
 
   void dispose() {
-    _asked++;
-    _tick?.cancel();
-    _tick = null;
-    unawaited(_client?.close());
-    _client = null;
+    if (_subscribed) {
+      _subscribed = false;
+      _service.removeListener(_onSnapshot);
+    }
+    _service.dispose();
     _line.dispose();
   }
 }

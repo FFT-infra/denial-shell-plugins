@@ -1,3 +1,6 @@
+export 'package:denial_services/shell_action_envelope.dart';
+export 'package:denial_services/shell_data_bus.dart';
+
 export 'core_shell_manifests.dart';
 export 'mod_blueprints.dart';
 export 'mod_eval.dart';

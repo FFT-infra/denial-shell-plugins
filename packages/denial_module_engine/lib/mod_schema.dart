@@ -8,6 +8,8 @@ library;
 
 import 'dart:convert';
 
+import 'package:denial_services/shell_action_envelope.dart';
+
 import 'kit_tiles.dart' show KitTileSize;
 import 'kit_widgets.dart' show KitWidgetSize;
 
@@ -191,6 +193,10 @@ KitShellOutput parseKitShellOutput(String raw, String format) {
 }
 
 /// Named interaction action attached to a [KitModNode].
+///
+/// Supports both v1 pure-JSON [ShellActionEnvelope] (`{id, params?, target?}`)
+/// and legacy `{kind, target, arg, key, delta}` format for zero-breakage
+/// round-trip compatibility.
 class KitModAction {
   const KitModAction({
     this.kind = KitModActionKind.none,
@@ -198,13 +204,91 @@ class KitModAction {
     this.arg = '',
     this.key = 'active',
     this.delta = 1,
+    this.envelope,
   });
+
+  /// Constructs a v1 envelope-backed declarative action.
+  const KitModAction.fromEnvelope(ShellActionEnvelope this.envelope)
+    : kind = KitModActionKind.shellAction,
+      target = '',
+      arg = '',
+      key = 'active',
+      delta = 1;
 
   final KitModActionKind kind;
   final String target;
   final String arg;
   final String key;
   final num delta;
+  final ShellActionEnvelope? envelope;
+
+  /// Whether this action is configured to do anything when triggered.
+  bool get isActive =>
+      envelope != null ? !envelope!.isEmpty : kind != KitModActionKind.none;
+
+  /// Converts this action into a canonical [ShellActionEnvelope], returning
+  /// `null` for `none` or `openPopover` (which is handled inline by the
+  /// renderer's popover anchor).
+  ShellActionEnvelope? toEnvelope({
+    String? resolvedTarget,
+    String? resolvedArg,
+    Object? newValue,
+  }) {
+    if (envelope != null) {
+      if (envelope!.isEmpty) return null;
+      if (newValue == null || envelope!.params.containsKey('value')) {
+        return envelope;
+      }
+      return envelope!.copyWith(
+        params: Map<String, Object?>.unmodifiable(<String, Object?>{
+          ...envelope!.params,
+          'value': newValue,
+        }),
+      );
+    }
+    final t = (resolvedTarget ?? target).trim();
+    final a = (resolvedArg ?? arg).trim();
+    return switch (kind) {
+      KitModActionKind.none || KitModActionKind.openPopover => null,
+      KitModActionKind.toggleState => ShellActionEnvelope(
+        id: 'state.toggle',
+        params: <String, Object?>{'key': key},
+      ),
+      KitModActionKind.incrementState => ShellActionEnvelope(
+        id: 'state.increment',
+        params: <String, Object?>{'key': key, 'delta': delta},
+      ),
+      KitModActionKind.setStateValue => ShellActionEnvelope(
+        id: 'state.set',
+        params: <String, Object?>{
+          'key': key,
+          'value': newValue ?? (t.isNotEmpty ? t : a),
+        },
+      ),
+      KitModActionKind.shellCommand => t.isEmpty
+          ? null
+          : ShellActionEnvelope(
+              id: 'system.exec',
+              params: <String, Object?>{'command': t},
+            ),
+      KitModActionKind.openUrl => t.isEmpty
+          ? null
+          : ShellActionEnvelope(
+              id: 'system.open_url',
+              params: <String, Object?>{'url': t},
+            ),
+      KitModActionKind.shellAction => () {
+        final actionId = t.isNotEmpty ? t : a;
+        if (actionId.isEmpty) return null;
+        final rawArg = a.isNotEmpty
+            ? a
+            : (newValue != null ? '$newValue' : '');
+        final line = rawArg.isEmpty ? actionId : '$actionId $rawArg';
+        return ShellActionEnvelope.parseIpcCommand(line) ??
+            ShellActionEnvelope(id: actionId);
+      }(),
+    };
+  }
 
   KitModAction copyWith({
     KitModActionKind? kind,
@@ -212,24 +296,39 @@ class KitModAction {
     String? arg,
     String? key,
     num? delta,
+    ShellActionEnvelope? envelope,
+    bool clearEnvelope = false,
   }) => KitModAction(
     kind: kind ?? this.kind,
     target: target ?? this.target,
     arg: arg ?? this.arg,
     key: key ?? this.key,
     delta: delta ?? this.delta,
+    envelope: clearEnvelope ? null : (envelope ?? this.envelope),
   );
 
-  Map<String, Object?> toJson() => <String, Object?>{
-    'kind': kind.name,
-    if (target.isNotEmpty) 'target': target,
-    if (arg.isNotEmpty) 'arg': arg,
-    if (key != 'active') 'key': key,
-    if (delta != 1) 'delta': delta,
-  };
+  Map<String, Object?> toJson() {
+    if (envelope != null && !envelope!.isEmpty) {
+      return envelope!.toJson();
+    }
+    return <String, Object?>{
+      'kind': kind.name,
+      if (target.isNotEmpty) 'target': target,
+      if (arg.isNotEmpty) 'arg': arg,
+      if (key != 'active') 'key': key,
+      if (delta != 1) 'delta': delta,
+    };
+  }
 
   static KitModAction? fromJson(Object? raw) {
     if (raw is! Map) return null;
+    // v1 ShellActionEnvelope format: { "id": "domain.verb", "params": {...}, "target": {...} }
+    if (raw['id'] is String &&
+        (raw['id'] as String).trim().isNotEmpty &&
+        raw['kind'] == null) {
+      final env = ShellActionEnvelope.fromJson(raw);
+      return env == null ? null : KitModAction.fromEnvelope(env);
+    }
     final kind = KitModActionKind.parse(raw['kind']);
     if (kind == KitModActionKind.none) return null;
     final target = raw['target'] is String ? raw['target'] as String : '';
@@ -374,6 +473,9 @@ class KitModNode {
     this.visibleWhen = '',
     this.onTap,
     this.onSecondaryTap,
+    this.onMiddleTap,
+    this.onDoubleTap,
+    this.onLongPress,
     this.onChanged,
     this.onScrollUp,
     this.onScrollDown,
@@ -415,6 +517,9 @@ class KitModNode {
   final String visibleWhen;
   final KitModAction? onTap;
   final KitModAction? onSecondaryTap;
+  final KitModAction? onMiddleTap;
+  final KitModAction? onDoubleTap;
+  final KitModAction? onLongPress;
   final KitModAction? onChanged;
   final KitModAction? onScrollUp;
   final KitModAction? onScrollDown;
@@ -460,6 +565,12 @@ class KitModNode {
     bool clearOnTap = false,
     KitModAction? onSecondaryTap,
     bool clearOnSecondaryTap = false,
+    KitModAction? onMiddleTap,
+    bool clearOnMiddleTap = false,
+    KitModAction? onDoubleTap,
+    bool clearOnDoubleTap = false,
+    KitModAction? onLongPress,
+    bool clearOnLongPress = false,
     KitModAction? onChanged,
     bool clearOnChanged = false,
     KitModAction? onScrollUp,
@@ -505,6 +616,9 @@ class KitModNode {
     onSecondaryTap: clearOnSecondaryTap
         ? null
         : (onSecondaryTap ?? this.onSecondaryTap),
+    onMiddleTap: clearOnMiddleTap ? null : (onMiddleTap ?? this.onMiddleTap),
+    onDoubleTap: clearOnDoubleTap ? null : (onDoubleTap ?? this.onDoubleTap),
+    onLongPress: clearOnLongPress ? null : (onLongPress ?? this.onLongPress),
     onChanged: clearOnChanged ? null : (onChanged ?? this.onChanged),
     onScrollUp: clearOnScrollUp ? null : (onScrollUp ?? this.onScrollUp),
     onScrollDown:
@@ -636,15 +750,20 @@ class KitModNode {
     if (align != 'start') 'align': align,
     if (columns != 2) 'columns': columns,
     if (visibleWhen.isNotEmpty) 'visibleWhen': visibleWhen,
-    if (onTap != null && onTap!.kind != KitModActionKind.none)
-      'onTap': onTap!.toJson(),
-    if (onSecondaryTap != null && onSecondaryTap!.kind != KitModActionKind.none)
+    if (onTap != null && onTap!.isActive) 'onTap': onTap!.toJson(),
+    if (onSecondaryTap != null && onSecondaryTap!.isActive)
       'onSecondaryTap': onSecondaryTap!.toJson(),
-    if (onChanged != null && onChanged!.kind != KitModActionKind.none)
+    if (onMiddleTap != null && onMiddleTap!.isActive)
+      'onMiddleTap': onMiddleTap!.toJson(),
+    if (onDoubleTap != null && onDoubleTap!.isActive)
+      'onDoubleTap': onDoubleTap!.toJson(),
+    if (onLongPress != null && onLongPress!.isActive)
+      'onLongPress': onLongPress!.toJson(),
+    if (onChanged != null && onChanged!.isActive)
       'onChanged': onChanged!.toJson(),
-    if (onScrollUp != null && onScrollUp!.kind != KitModActionKind.none)
+    if (onScrollUp != null && onScrollUp!.isActive)
       'onScrollUp': onScrollUp!.toJson(),
-    if (onScrollDown != null && onScrollDown!.kind != KitModActionKind.none)
+    if (onScrollDown != null && onScrollDown!.isActive)
       'onScrollDown': onScrollDown!.toJson(),
     if (atomId.isNotEmpty) 'atomId': atomId,
     if (atomOptions.isNotEmpty) 'atomOptions': atomOptions,
@@ -726,6 +845,9 @@ class KitModNode {
           raw['visibleWhen'] is String ? raw['visibleWhen'] as String : '',
       onTap: KitModAction.fromJson(raw['onTap']),
       onSecondaryTap: KitModAction.fromJson(raw['onSecondaryTap']),
+      onMiddleTap: KitModAction.fromJson(raw['onMiddleTap']),
+      onDoubleTap: KitModAction.fromJson(raw['onDoubleTap']),
+      onLongPress: KitModAction.fromJson(raw['onLongPress']),
       onChanged: KitModAction.fromJson(raw['onChanged']),
       onScrollUp: KitModAction.fromJson(raw['onScrollUp']),
       onScrollDown: KitModAction.fromJson(raw['onScrollDown']),

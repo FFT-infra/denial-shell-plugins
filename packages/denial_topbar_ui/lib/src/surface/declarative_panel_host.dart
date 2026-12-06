@@ -217,6 +217,7 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
     final subSpec = subId == null ? null : surface.subpages[subId];
     final theme = context.shellTheme;
     final callbacks = KitModPanelCallbacks(
+      surfaceId: surface.id,
       output: widget.output,
       onClose: widget.onClose,
       onOpenPage: (pageId) {

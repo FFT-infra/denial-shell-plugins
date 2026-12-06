@@ -1,5 +1,222 @@
-/// Pure-Dart template, boolean, number, series, and list expression evaluator.
+/// Pure-Dart template, boolean, number, series, list expression evaluator, and
+/// static topic dependency extractor for [ShellDataBus] Zero-Idle subscriptions.
 library;
+
+import 'package:denial_services/shell_data_bus.dart';
+
+import 'mod_schema.dart';
+
+/// Statically extracted [ShellDataBus] topic demands for a [KitModNode] tree.
+class KitModTopicDemand {
+  const KitModTopicDemand({
+    required this.topics,
+    required this.needsSeconds,
+  });
+
+  static const KitModTopicDemand empty = KitModTopicDemand(
+    topics: <String>{},
+    needsSeconds: false,
+  );
+
+  final Set<String> topics;
+  final bool needsSeconds;
+
+  bool get isEmpty => topics.isEmpty && !needsSeconds;
+}
+
+final RegExp _identPathPattern = RegExp(
+  r'\b([a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)+)\b',
+);
+
+const Set<String> _localScopeRoots = <String>{
+  'state',
+  'sharedState',
+  'surface',
+  'source',
+  'sources',
+  'item',
+  'app',
+  'tile',
+  'value',
+};
+
+const Set<String> _hctColorRoles = <String>{
+  'primary',
+  'onPrimary',
+  'primaryContainer',
+  'onPrimaryContainer',
+  'secondary',
+  'onSecondary',
+  'secondaryContainer',
+  'onSecondaryContainer',
+  'tertiary',
+  'onTertiary',
+  'tertiaryContainer',
+  'onTertiaryContainer',
+  'surface',
+  'surfaceDim',
+  'surfaceBright',
+  'surfaceContainerLowest',
+  'surfaceContainerLow',
+  'surfaceContainer',
+  'surfaceContainerHigh',
+  'surfaceContainerHighest',
+  'onSurface',
+  'onSurfaceVariant',
+  'outline',
+  'outlineVariant',
+  'error',
+  'onError',
+};
+
+const Set<String> _legacyColorRoles = <String>{
+  'primary',
+  'secondary',
+  'tertiary',
+  'accent',
+  'onAccent',
+  'green',
+  'orange',
+  'red',
+  'yellow',
+  'purple',
+  'custom',
+  'none',
+  'surface',
+  'glass',
+  'pill',
+  'accentSolid',
+};
+
+/// Statically scans [root] for all `ShellDataBus` topics referenced across
+/// `text`, `valueExpr`, `seriesExpr`, `visibleWhen`, `imageUrl`, `keyExpr`,
+/// HCT color roles, and action parameters.
+///
+/// Guarantees Zero-Idle: a node tree that does not reference `telemetry.*` or
+/// `lyrics.*` never triggers background sampling or 250 ms lyric stepping.
+KitModTopicDemand extractKitModTopics(KitModNode root) {
+  final topics = <String>{};
+  var needsSeconds = false;
+
+  void recordPath(String rawPath) {
+    final clean = rawPath.trim();
+    if (clean.isEmpty) return;
+    final parts = clean.split('.');
+    if (parts.isEmpty) return;
+    final head = parts.first;
+    if (_localScopeRoots.contains(head)) return;
+    if (head == 'outputs' && parts.length >= 3) {
+      topics.add('outputs');
+      final sub = ShellDataBus.normalizeTopic(parts[2]);
+      if (sub.isNotEmpty) topics.add(sub);
+      return;
+    }
+    if (clean == 'media.spectrum' || clean.startsWith('media.spectrum.')) {
+      topics.add('media.spectrum');
+      topics.add('media');
+      return;
+    }
+    if (head == 'time' &&
+        parts.length >= 2 &&
+        (parts[1] == 'second' || parts[1] == 'hhmmss' || parts[1] == 'iso')) {
+      needsSeconds = true;
+    }
+    final canonical = ShellDataBus.normalizeTopic(head);
+    if (canonical.isNotEmpty) topics.add(canonical);
+  }
+
+  void scanTemplate(String text) {
+    if (text.isEmpty || !text.contains('{{')) return;
+    for (final m in _templatePattern.allMatches(text)) {
+      final raw = m.group(1) ?? '';
+      final segs = raw.split('|');
+      if (segs.isNotEmpty) recordPath(segs.first);
+      for (var i = 1; i < segs.length; i++) {
+        final pipe = segs[i].trim();
+        if (pipe.startsWith('default:')) {
+          final fallback = pipe.substring('default:'.length).trim();
+          if (fallback.contains('.')) recordPath(fallback);
+        }
+      }
+    }
+  }
+
+  void scanExpr(String expr) {
+    final trimmed = expr.trim();
+    if (trimmed.isEmpty) return;
+    if (trimmed.contains('{{')) {
+      scanTemplate(trimmed);
+    }
+    for (final m in _identPathPattern.allMatches(trimmed)) {
+      recordPath(m.group(1)!);
+    }
+  }
+
+  void scanAction(KitModAction? action) {
+    if (action == null) return;
+    scanTemplate(action.target);
+    scanTemplate(action.arg);
+    final env = action.envelope;
+    if (env != null && env.params.isNotEmpty) {
+      void walkParam(Object? v) {
+        if (v is String) {
+          scanTemplate(v);
+        } else if (v is List) {
+          for (final item in v) {
+            walkParam(item);
+          }
+        } else if (v is Map) {
+          for (final item in v.values) {
+            walkParam(item);
+          }
+        }
+      }
+
+      walkParam(env.params);
+    }
+  }
+
+  void walk(KitModNode node, int depth) {
+    if (depth > 16) return;
+    scanTemplate(node.text);
+    scanTemplate(node.imageUrl);
+    scanExpr(node.valueExpr);
+    scanExpr(node.seriesExpr);
+    scanExpr(node.visibleWhen);
+    scanExpr(node.keyExpr);
+    if (_hctColorRoles.contains(node.colorRole) &&
+        !_legacyColorRoles.contains(node.colorRole)) {
+      topics.add('palette');
+    }
+    if (_hctColorRoles.contains(node.bgRole) &&
+        !_legacyColorRoles.contains(node.bgRole)) {
+      topics.add('palette');
+    }
+    scanAction(node.onTap);
+    scanAction(node.onSecondaryTap);
+    scanAction(node.onMiddleTap);
+    scanAction(node.onDoubleTap);
+    scanAction(node.onLongPress);
+    scanAction(node.onChanged);
+    scanAction(node.onScrollUp);
+    scanAction(node.onScrollDown);
+    for (final child in node.children) {
+      walk(child, depth + 1);
+    }
+    if (node.popoverContent != null) {
+      walk(node.popoverContent!, depth + 1);
+    }
+    if (node.itemTemplate != null) {
+      walk(node.itemTemplate!, depth + 1);
+    }
+  }
+
+  walk(root, 0);
+  return KitModTopicDemand(
+    topics: Set<String>.unmodifiable(topics),
+    needsSeconds: needsSeconds,
+  );
+}
 
 /// Resolves a dotted binding path (e.g. `battery.percent` or `state.count`)
 /// against [context].
@@ -44,7 +261,17 @@ String evalKitModTemplate(String template, Map<String, Object?> context) {
         val = '${val ?? ''}'.trim();
       } else if (pipe.startsWith('default:')) {
         final textVal = val == null ? '' : '$val'.trim();
-        if (textVal.isEmpty) val = pipe.substring('default:'.length);
+        if (textVal.isEmpty) {
+          final fallback = pipe.substring('default:'.length);
+          if (fallback.contains('.')) {
+            final resolved = lookupKitModPath(fallback.trim(), context);
+            val = resolved != null && '$resolved'.trim().isNotEmpty
+                ? resolved
+                : fallback;
+          } else {
+            val = fallback;
+          }
+        }
       }
     }
     if (val == null) return '';
@@ -71,10 +298,23 @@ double evalKitModNumber(String? expr, Map<String, Object?> context) {
 }
 
 /// Evaluates a simple visibility / toggle boolean condition expression.
-/// Supports negation `!path` and comparisons (`>=`, `<=`, `!=`, `==`, `>`, `<`).
+/// Supports logical `||` / `&&`, negation `!path`, and comparisons
+/// (`>=`, `<=`, `!=`, `==`, `>`, `<`).
 bool evalKitModBool(String? expr, Map<String, Object?> context) {
   if (expr == null || expr.trim().isEmpty) return true;
   final raw = expr.trim();
+  if (raw.contains('||')) {
+    for (final part in raw.split('||')) {
+      if (evalKitModBool(part, context)) return true;
+    }
+    return false;
+  }
+  if (raw.contains('&&')) {
+    for (final part in raw.split('&&')) {
+      if (!evalKitModBool(part, context)) return false;
+    }
+    return true;
+  }
   if (raw == 'true') return true;
   if (raw == 'false') return false;
   if (raw.startsWith('!')) {

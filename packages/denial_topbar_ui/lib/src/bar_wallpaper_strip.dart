@@ -7,6 +7,7 @@ import 'package:denial_flutter_sdk/models.dart' show PanelEdge;
 import 'package:denial_flutter_sdk/wallpaper.dart';
 import 'package:denial_design/kit_bar_backdrop.dart';
 import 'package:denial_design/kit_palette.dart';
+import 'package:denial_services/shell_data_bus.dart';
 import 'package:denial_services/wallpaper_hct.dart';
 import 'package:denial_services/wallpaper_sampler.dart';
 import 'package:flutter/widgets.dart';
@@ -109,6 +110,7 @@ class BarWallpaperStripCache {
     required double zoom,
     required PanelEdge side,
     required double aspectRatio,
+    String outputName = '',
   }) {
     final key = _keyOf(
       resource: resource,
@@ -119,7 +121,23 @@ class BarWallpaperStripCache {
       aspectRatio: aspectRatio,
     );
     final cached = _samples[key];
-    if (cached != null) return cached;
+    if (cached != null) {
+      if (outputName.isNotEmpty && cached.valid) {
+        final luma = KitBarBackdrop.relativeLuminance(
+          cached.red,
+          cached.green,
+          cached.blue,
+        );
+        final darkInk = !KitBarBackdrop.styleForSample(cached).useLightForeground;
+        shellDataBus.publishPaletteStrip(
+          outputName: outputName,
+          edge: side.name,
+          luma: luma,
+          darkInk: darkInk,
+        );
+      }
+      return cached;
+    }
     if (_inFlight.add(key)) {
       unawaited(
         _compute(
@@ -130,6 +148,7 @@ class BarWallpaperStripCache {
           zoom: zoom,
           side: side,
           aspectRatio: aspectRatio,
+          outputName: outputName,
         ),
       );
     }
@@ -144,6 +163,7 @@ class BarWallpaperStripCache {
     required double zoom,
     required PanelEdge side,
     required double aspectRatio,
+    String outputName = '',
   }) async {
     try {
       final safeAr = aspectRatio.isFinite && aspectRatio > 0.2
@@ -216,6 +236,21 @@ class BarWallpaperStripCache {
             _samples.remove(_samples.keys.first);
           }
           _samples[key] = sample;
+          if (outputName.isNotEmpty) {
+            final luma = KitBarBackdrop.relativeLuminance(
+              sample.red,
+              sample.green,
+              sample.blue,
+            );
+            final darkInk =
+                !KitBarBackdrop.styleForSample(sample).useLightForeground;
+            shellDataBus.publishPaletteStrip(
+              outputName: outputName,
+              edge: side.name,
+              luma: luma,
+              darkInk: darkInk,
+            );
+          }
           // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
           _updates.notifyListeners();
         }
