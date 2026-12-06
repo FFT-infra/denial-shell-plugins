@@ -548,6 +548,31 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
         icon: 'magnifyingglass',
         valueExpr: 'query',
       ),
+      KitModNodeKind.dropZone => KitModNode(
+        id: id,
+        kind: kind,
+        padding: 12,
+        children: <KitModNode>[
+          KitModNode(
+            id: '${id}_hint',
+            kind: KitModNodeKind.text,
+            text: 'Drop files here',
+          ),
+        ],
+      ),
+      KitModNodeKind.markdown => KitModNode(
+        id: id,
+        kind: kind,
+        text: '# Heading\n\nBody text',
+      ),
+      KitModNodeKind.select => KitModNode(
+        id: id,
+        kind: kind,
+        options: const <Map<String, Object?>>[
+          <String, Object?>{'value': 'a', 'label': 'Option A'},
+        ],
+        selectedValue: 'a',
+      ),
       KitModNodeKind.atom => KitModNode(
         id: id,
         kind: kind,

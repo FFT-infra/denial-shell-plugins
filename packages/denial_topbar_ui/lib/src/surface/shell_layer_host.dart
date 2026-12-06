@@ -1,7 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:denial_design/kit_style.dart'
-    show KitThemed, kitDockEnabled, kitShellScale, resolveKitScale;
+    show
+        KitThemed,
+        kitDesktopEditMode,
+        kitDockEnabled,
+        kitShellScale,
+        resolveKitScale;
 import 'package:denial_flutter_sdk/input.dart' show ShellInputRegion;
 import 'package:denial_flutter_sdk/models.dart' show DisplayOutput, PanelEdge;
 import 'package:denial_flutter_sdk/services.dart' show ShellServices;
@@ -23,8 +28,10 @@ import '../bar_tokens.dart';
 import '../island/island.dart' show islandReach;
 import 'bar_chrome_shell.dart';
 import 'screen_corners_overlay.dart';
+import 'shell_desktop_edit_wrapper.dart';
 import 'shell_manifest_work_area.dart';
 import 'shell_runtime_controller.dart';
+import 'shell_toast_host.dart';
 import 'shell_try_on_banner.dart';
 
 PanelEdge _panelEdgeFromSurfaceEdge(ShellSurfaceEdge edge) => switch (edge) {
@@ -66,6 +73,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     shellSurfaceRuntime.addListener(_onChanged);
     kitDockEnabled.addListener(_onChanged);
     kitShellScale.addListener(_onChanged);
+    kitDesktopEditMode.addListener(_onChanged);
   }
 
   @override
@@ -75,6 +83,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     shellSurfaceRuntime.removeListener(_onChanged);
     kitDockEnabled.removeListener(_onChanged);
     kitShellScale.removeListener(_onChanged);
+    kitDesktopEditMode.removeListener(_onChanged);
     super.dispose();
   }
 
@@ -167,13 +176,27 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
             height: workArea.height,
           )
         : outShell;
-    final cw = surface.placement.width ?? 280.0;
-    final ch = surface.placement.height ?? 140.0;
-    final rect = surface.placement.resolveRelativeRect(
+    final geo = readDesktopSurfaceGeo(env.output.name, surface.id);
+    final cw = geo?.width ?? surface.placement.width ?? 280.0;
+    final ch = geo?.height ?? surface.placement.height ?? 140.0;
+    final effectivePlacement = geo == null
+        ? surface.placement
+        : ShellSurfacePlacementSpec.relative(
+            xNorm: geo.xNorm ?? surface.placement.xNorm,
+            yNorm: geo.yNorm ?? surface.placement.yNorm,
+            pivotX: surface.placement.pivotX,
+            pivotY: surface.placement.pivotY,
+            width: cw,
+            height: ch,
+            coordSpace: surface.placement.coordSpace,
+            insets: surface.placement.insets,
+          );
+    final rect = effectivePlacement.resolveRelativeRect(
       base: base,
       contentWidth: cw,
       contentHeight: ch,
     );
+    final editing = kitDesktopEditMode.value;
     Widget card = ShellSurfaceHostScope(
       surface: surface,
       environment: env,
@@ -194,11 +217,23 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
             key: ValueKey<String>('${env.output.name}:${surface.id}'),
             spec: surface.toModSpec(manifestDataSources: manifestDataSources),
             host: KitModHost.widget,
-            interactive: !surface.lifecycle.clickThrough,
+            interactive: !surface.lifecycle.clickThrough && !editing,
           ),
         ),
       ),
     );
+    if (editing) {
+      return ShellDesktopEditWrapper(
+        surfaceId: surface.id,
+        outputName: env.output.name,
+        baseRect: Rect.fromLTWH(base.left, base.top, base.width, base.height),
+        initialRect: Rect.fromLTWH(rect.left, rect.top, rect.width, rect.height),
+        pivotX: effectivePlacement.pivotX,
+        pivotY: effectivePlacement.pivotY,
+        onChanged: _onChanged,
+        child: IgnorePointer(child: card),
+      );
+    }
     if (surface.lifecycle.clickThrough) {
       card = IgnorePointer(child: card);
     } else {
@@ -211,7 +246,9 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
       left: rect.left,
       top: rect.top,
       width: rect.width,
-      height: surface.placement.height != null ? rect.height : null,
+      height: (geo?.height ?? surface.placement.height) != null
+          ? rect.height
+          : null,
       child: card,
     );
   }
@@ -596,8 +633,10 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
         ),
       if (widget.layer == ShellSurfaceLayerSpec.aboveWindows &&
           env.isMainOutput &&
-          !env.locked)
+          !env.locked) ...<Widget>[
+        const ShellToastHost(),
         const ShellTryOnBanner(),
+      ],
     ];
 
     if (children.isEmpty) return const SizedBox.shrink();

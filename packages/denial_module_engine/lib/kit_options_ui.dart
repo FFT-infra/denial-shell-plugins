@@ -204,6 +204,9 @@ class KitOptionsEditor extends StatelessWidget {
         );
 
       case KitPartOptionKind.text:
+      case KitPartOptionKind.color:
+      case KitPartOptionKind.icon:
+      case KitPartOptionKind.secret:
         final text = current is String
             ? current
             : (fallback is String ? fallback : '');
@@ -215,6 +218,23 @@ class KitOptionsEditor extends StatelessWidget {
           maxLength: opt.maxLength,
           onReset: reset,
           onChanged: onUpdate,
+        );
+
+      case KitPartOptionKind.stringList:
+        final items = current is List
+            ? <String>[for (final v in current) '$v']
+            : (fallback is List ? <String>[for (final v in fallback) '$v'] : const <String>[]);
+        return _OptionTextRow(
+          label: label,
+          note: desc,
+          value: items.join(', '),
+          placeholder: opt.placeholder.isEmpty ? 'a, b, c' : opt.placeholder,
+          maxLength: null,
+          onReset: reset,
+          onChanged: (raw) => onUpdate(<String>[
+            for (final s in raw.split(','))
+              if (s.trim().isNotEmpty) s.trim(),
+          ]),
         );
     }
   }

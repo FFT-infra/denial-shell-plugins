@@ -323,6 +323,7 @@ class KitModTextInput extends StatefulWidget {
     this.onSubmitted,
     this.autofocus = false,
     this.multiline = false,
+    this.obscureText = false,
   });
 
   final String value;
@@ -335,6 +336,7 @@ class KitModTextInput extends StatefulWidget {
   final ValueChanged<String>? onSubmitted;
   final bool autofocus;
   final bool multiline;
+  final bool obscureText;
 
   @override
   State<KitModTextInput> createState() => KitModTextInputState();
@@ -417,7 +419,8 @@ class KitModTextInputState extends State<KitModTextInput> {
                   controller: _controller,
                   focusNode: _focusNode,
                   autofocus: widget.autofocus,
-                  maxLines: widget.multiline ? 4 : 1,
+                  obscureText: widget.obscureText,
+                  maxLines: widget.obscureText ? 1 : (widget.multiline ? 4 : 1),
                   style: textStyle,
                   cursorColor: accent,
                   backgroundCursorColor: accent.withValues(alpha: 0.25),

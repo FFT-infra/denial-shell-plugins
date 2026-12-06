@@ -481,6 +481,23 @@ class ShellDataBusBridge {
     final levels = ref.read(displayBrightnessProvider).levels;
     final level = levels[_monitorId];
     final dark = kitSystemIsDark(ref.read(shellSettingsProvider));
+    final layoutOutputs =
+        ref.read(displayLayoutProvider)?.outputs ?? const <DisplayOutput>[];
+    final realOutputs = <DisplayOutput>[
+      for (final o in layoutOutputs)
+        if (!o.inputOnly) o,
+    ];
+    final activeOutput = realOutputs.where((o) => o.monitorId == _monitorId).firstOrNull;
+    final outputsList = <Map<String, Object?>>[
+      for (final o in realOutputs)
+        <String, Object?>{
+          'name': o.name,
+          'monitorId': o.monitorId,
+          'width': o.logicalRect.width,
+          'height': o.logicalRect.height,
+          'scale': o.scale,
+        },
+    ];
     _bus.publish(
       'display',
       <String, Object?>{
@@ -488,6 +505,14 @@ class ShellDataBusBridge {
         'brightnessAvailable': level != null,
         'nightLight': NightLight.enabled.value,
         'darkMode': dark,
+        'output': <String, Object?>{
+          'name': activeOutput?.name ?? _outName,
+          'monitorId': _monitorId,
+          if (activeOutput != null) 'width': activeOutput.logicalRect.width,
+          if (activeOutput != null) 'height': activeOutput.logicalRect.height,
+          if (activeOutput != null) 'scale': activeOutput.scale,
+        },
+        if (outputsList.isNotEmpty) 'outputs': outputsList,
       },
       outputName: _outName,
     );

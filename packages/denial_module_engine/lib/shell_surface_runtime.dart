@@ -334,6 +334,8 @@ class ShellManifestRegistry {
       <String, Map<String, Object?>>{};
   final Map<String, List<ShellSurfaceSpec>> _extensionSurfaces =
       <String, List<ShellSurfaceSpec>>{};
+  final Map<String, List<KitModNode>> _extensionDashTabs =
+      <String, List<KitModNode>>{};
   final Map<String, List<KitPartOption>> _extensionSettingsSchemas =
       <String, List<KitPartOption>>{};
   final List<void Function()> _listeners = <void Function()>[];
@@ -369,19 +371,44 @@ class ShellManifestRegistry {
     _notify();
   }
 
+  /// Registers dash tab nodes contributed by extension [extensionId].
+  void setExtensionDashTabs(String extensionId, List<KitModNode> tabs) {
+    final cleanId = extensionId.trim();
+    if (cleanId.isEmpty) return;
+    if (tabs.isEmpty) {
+      _extensionDashTabs.remove(cleanId);
+    } else {
+      _extensionDashTabs[cleanId] = List<KitModNode>.unmodifiable(tabs);
+    }
+    _notify();
+  }
+
+  /// All active extension-contributed dash tab nodes in deterministic order.
+  List<KitModNode> get extensionDashTabs {
+    if (_extensionDashTabs.isEmpty) return const <KitModNode>[];
+    final ids = _extensionDashTabs.keys.toList()..sort();
+    return List<KitModNode>.unmodifiable(<KitModNode>[
+      for (final id in ids) ..._extensionDashTabs[id]!,
+    ]);
+  }
+
   void removeExtensionSurfaces(String extensionId) {
     final cleanId = extensionId.trim();
     final removedSurf = _extensionSurfaces.remove(cleanId) != null;
     final removedSchema = _extensionSettingsSchemas.remove(cleanId) != null;
-    if (removedSurf || removedSchema) _notify();
+    final removedTabs = _extensionDashTabs.remove(cleanId) != null;
+    if (removedSurf || removedSchema || removedTabs) _notify();
   }
 
   void clearAllExtensionSurfaces() {
-    if (_extensionSurfaces.isEmpty && _extensionSettingsSchemas.isEmpty) {
+    if (_extensionSurfaces.isEmpty &&
+        _extensionSettingsSchemas.isEmpty &&
+        _extensionDashTabs.isEmpty) {
       return;
     }
     _extensionSurfaces.clear();
     _extensionSettingsSchemas.clear();
+    _extensionDashTabs.clear();
     _notify();
   }
 
@@ -585,9 +612,21 @@ class ShellManifestRegistry {
       manifestId,
       fallbackId: fallbackArchetype,
     );
-    final surface = manifest?.surfaceForSlot(slot);
+    var surface = manifest?.surfaceForSlot(slot);
+    if (surface == null) {
+      final extIds = _extensionSurfaces.keys.toList()..sort();
+      for (final extId in extIds) {
+        for (final candidate in _extensionSurfaces[extId]!) {
+          if (candidate.enabled && candidate.slot == slot) {
+            surface = candidate;
+            break;
+          }
+        }
+        if (surface != null) break;
+      }
+    }
     if (surface == null) return null;
-    final cid = manifest!.id;
+    final cid = manifest?.id ?? manifestId;
     final userOverride =
         kitModules.byId(userModuleIdForSlot(manifestId, slot)) ??
         (fallbackArchetype != null
