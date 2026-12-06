@@ -13,6 +13,7 @@ import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_services/detached_run.dart';
+import 'package:denial_services/shell_data_bus.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
@@ -22,6 +23,7 @@ import 'mod_eval.dart';
 import 'mod_painters.dart';
 import 'mod_registry.dart';
 import 'mod_schema.dart';
+import 'shell_surface_manifest.dart';
 
 /// Maps a symbolic SF-style or descriptive icon name into a crisp vendored
 /// [KitIcons] glyph shared across all shell surfaces and declarative modules.
@@ -75,19 +77,55 @@ class _KitModRendererState extends State<KitModRenderer> {
   OverlayEntry? _popoverEntry;
   String? _openPopoverNodeId;
   int _generation = 0;
+  ShellBusSubscription? _busSub;
+  String _outputName = '';
+  String _surfaceId = '';
+  int? _monitorId;
+  bool _surfaceRuntimeListening = false;
 
   @override
   void initState() {
     super.initState();
     kitModules.addListener(_onModelChanged);
-    kitModTelemetry.addListener(_onModelChanged);
     kitModAtoms.addListener(_onModelChanged);
+    _syncBusSubscription();
     _startSources();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final cb = KitModPanelScope.of(context);
+    final nextOut = cb.output?.name ?? '';
+    final nextSurfaceId = cb.surfaceId ?? '';
+    final nextMonitorId = cb.output?.monitorId;
+    if (nextOut != _outputName ||
+        nextSurfaceId != _surfaceId ||
+        nextMonitorId != _monitorId) {
+      _outputName = nextOut;
+      _surfaceId = nextSurfaceId;
+      _monitorId = nextMonitorId;
+      _syncBusSubscription();
+    }
+    final wantsSurfaceState = _surfaceId.isNotEmpty;
+    if (wantsSurfaceState && !_surfaceRuntimeListening) {
+      shellSurfaceRuntime.addListener(_onModelChanged);
+      _surfaceRuntimeListening = true;
+    } else if (!wantsSurfaceState && _surfaceRuntimeListening) {
+      shellSurfaceRuntime.removeListener(_onModelChanged);
+      _surfaceRuntimeListening = false;
+    }
   }
 
   @override
   void didUpdateWidget(KitModRenderer old) {
     super.didUpdateWidget(old);
+    if (old.useMockData != widget.useMockData ||
+        old.host != widget.host ||
+        old.spec.id != widget.spec.id ||
+        !identical(old.spec.rootFor(old.host), widget.spec.rootFor(widget.host))) {
+      _syncBusSubscription();
+    }
     if (old.useMockData != widget.useMockData ||
         old.spec.id != widget.spec.id ||
         !_sourcesEqual(old.spec.dataSources, widget.spec.dataSources)) {
@@ -100,10 +138,29 @@ class _KitModRendererState extends State<KitModRenderer> {
   void dispose() {
     _dismissPopover();
     _stopSources();
+    _busSub?.cancel();
+    _busSub = null;
+    if (_surfaceRuntimeListening) {
+      shellSurfaceRuntime.removeListener(_onModelChanged);
+      _surfaceRuntimeListening = false;
+    }
     kitModules.removeListener(_onModelChanged);
-    kitModTelemetry.removeListener(_onModelChanged);
     kitModAtoms.removeListener(_onModelChanged);
     super.dispose();
+  }
+
+  void _syncBusSubscription() {
+    _busSub?.cancel();
+    _busSub = null;
+    if (widget.useMockData) return;
+    final demand = extractKitModTopics(widget.spec.rootFor(widget.host));
+    if (demand.isEmpty) return;
+    _busSub = shellDataBus.subscribe(
+      demand.topics,
+      _onModelChanged,
+      outputName: _outputName.isNotEmpty ? _outputName : null,
+      includeSeconds: demand.needsSeconds,
+    );
   }
 
   void _onModelChanged() {
@@ -296,14 +353,35 @@ class _KitModRendererState extends State<KitModRenderer> {
   Map<String, Object?> _buildEvalContext() {
     final base = widget.useMockData
         ? Map<String, Object?>.of(kitModSampleContext)
-        : kitModTelemetry.snapshot();
+        : kitModTelemetry.snapshot(
+            outputName: _outputName.isNotEmpty ? _outputName : null,
+          );
     if (widget.extraContext case final extra? when extra.isNotEmpty) {
       base.addAll(extra);
     }
-    final stateMap = kitModules.stateFor(widget.spec);
-    base['state'] = widget.useMockData && stateMap.isEmpty
+    final sharedState = kitModules.stateFor(widget.spec);
+    final surfaceLocal = _surfaceId.isNotEmpty
+        ? shellSurfaceRuntime.localState(_outputName, _surfaceId)
+        : const <String, Object?>{};
+    final mergedState = surfaceLocal.isEmpty
+        ? sharedState
+        : <String, Object?>{...sharedState, ...surfaceLocal};
+    base['sharedState'] = sharedState;
+    base['state'] = widget.useMockData && mergedState.isEmpty
         ? kitModSampleContext['state']
-        : stateMap;
+        : mergedState;
+    if (_surfaceId.isNotEmpty) {
+      final activeSub = shellSurfaceRuntime.activeSubpage(
+        _surfaceId,
+        outputName: _outputName,
+      );
+      base['surface'] = <String, Object?>{
+        'id': _surfaceId,
+        'outputName': _outputName,
+        'subpage': activeSub ?? '',
+        'expanded': activeSub != null,
+      };
+    }
 
     // Populate `source` from first external data source, plus `sources.<id>`.
     if (!widget.useMockData) {
@@ -406,10 +484,26 @@ class _KitModRendererState extends State<KitModRenderer> {
     overlay.insert(_popoverEntry!);
   }
 
+  static Color? _hctRoleColor(String role, Map<String, Object?> ctx) {
+    final palette = ctx['palette'];
+    if (palette is! Map) return null;
+    final hct = palette['hct'];
+    if (hct is! Map) return null;
+    final key = role.startsWith('hct.') ? role.substring(4) : role;
+    final raw = hct[key];
+    if (raw is! String) return null;
+    final hex = raw.trim().replaceFirst('#', '');
+    if (hex.length != 6) return null;
+    final rgb = int.tryParse(hex, radix: 16);
+    if (rgb == null) return null;
+    return Color(0xff000000 | rgb);
+  }
+
   Color _resolveColor(
     BuildContext context,
     String role,
     int? customRgb,
+    Map<String, Object?> ctx,
   ) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
@@ -426,16 +520,23 @@ class _KitModRendererState extends State<KitModRenderer> {
       'purple' => const Color(0xffbf5af2),
       'custom' =>
         customRgb != null ? Color(0xff000000 | customRgb) : style.accent(theme),
-      _ => baseInk,
+      'primary' || '' => baseInk,
+      _ => _hctRoleColor(role, ctx) ?? baseInk,
     };
   }
 
-  Color? _resolveBg(BuildContext context, String role, int? customRgb) {
+  Color? _resolveBg(
+    BuildContext context,
+    String role,
+    int? customRgb,
+    Map<String, Object?> ctx,
+  ) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final ink = theme.colors.textPrimary;
     final dark = theme.brightness == Brightness.dark;
     return switch (role) {
+      'none' || '' => null,
       'surface' => theme.colors.panelBackground.withValues(
         alpha: dark ? 0.56 : 0.72,
       ),
@@ -445,7 +546,7 @@ class _KitModRendererState extends State<KitModRenderer> {
       'accentSolid' => style.accent(theme),
       'custom' =>
         customRgb != null ? Color(0xff000000 | customRgb) : null,
-      _ => null,
+      _ => _hctRoleColor(role, ctx),
     };
   }
 
@@ -504,56 +605,77 @@ class _KitModRendererState extends State<KitModRenderer> {
 
     final tapAction = node.onTap;
     final secAction = node.onSecondaryTap;
+    final midAction = node.onMiddleTap;
+    final dblAction = node.onDoubleTap;
+    final longAction = node.onLongPress;
     final scrollUp = node.onScrollUp;
     final scrollDown = node.onScrollDown;
-    final hasTap =
-        widget.interactive &&
-        tapAction != null &&
-        tapAction.kind != KitModActionKind.none;
-    final hasSec =
-        widget.interactive &&
-        secAction != null &&
-        secAction.kind != KitModActionKind.none;
+    final hasTap = widget.interactive && tapAction != null && tapAction.isActive;
+    final hasSec = widget.interactive && secAction != null && secAction.isActive;
+    final hasMid = widget.interactive && midAction != null && midAction.isActive;
+    final hasDbl = widget.interactive && dblAction != null && dblAction.isActive;
+    final hasLong =
+        widget.interactive && longAction != null && longAction.isActive;
     final hasScroll =
         widget.interactive &&
-        ((scrollUp != null && scrollUp.kind != KitModActionKind.none) ||
-            (scrollDown != null && scrollDown.kind != KitModActionKind.none));
-    if (hasScroll) {
+        ((scrollUp != null && scrollUp.isActive) ||
+            (scrollDown != null && scrollDown.isActive));
+
+    void fire(KitModAction? action, {VoidCallback? popover}) {
+      unawaited(
+        runKitModAction(
+          context,
+          widget.spec,
+          action,
+          evalContext: ctx,
+          onOpenPopover: popover,
+          surfaceId: _surfaceId.isNotEmpty ? _surfaceId : null,
+          outputName: _outputName.isNotEmpty ? _outputName : null,
+          monitorId: _monitorId,
+        ),
+      );
+    }
+
+    if (hasScroll || hasMid) {
       out = Listener(
-        onPointerSignal: (event) {
-          if (event is! PointerScrollEvent) return;
-          final dy = event.scrollDelta.dy;
-          if (dy < 0 && scrollUp != null && scrollUp.kind != KitModActionKind.none) {
-            unawaited(runKitModAction(context, widget.spec, scrollUp, evalContext: ctx));
-          } else if (dy > 0 && scrollDown != null && scrollDown.kind != KitModActionKind.none) {
-            unawaited(runKitModAction(context, widget.spec, scrollDown, evalContext: ctx));
-          }
-        },
+        onPointerSignal: hasScroll
+            ? (event) {
+                if (event is! PointerScrollEvent) return;
+                final dy = event.scrollDelta.dy;
+                if (dy < 0 && scrollUp != null && scrollUp.isActive) {
+                  fire(scrollUp);
+                } else if (dy > 0 &&
+                    scrollDown != null &&
+                    scrollDown.isActive) {
+                  fire(scrollDown);
+                }
+              }
+            : null,
+        onPointerDown: hasMid
+            ? (event) {
+                if (event.buttons == kMiddleMouseButton) {
+                  fire(midAction);
+                }
+              }
+            : null,
         child: out,
       );
     }
-    if (!hasTap && !hasSec) return out;
+    if (!hasTap && !hasSec && !hasDbl && !hasLong) return out;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: hasTap
-          ? () => unawaited(
-              runKitModAction(
-                context,
-                widget.spec,
-                tapAction,
-                evalContext: ctx,
-                onOpenPopover: node.popoverContent != null
-                    ? () => _togglePopover(node, ctx)
-                    : null,
-              ),
+          ? () => fire(
+              tapAction,
+              popover: node.popoverContent != null
+                  ? () => _togglePopover(node, ctx)
+                  : null,
             )
           : null,
-      onSecondaryTap: hasSec
-          ? () => unawaited(
-              runKitModAction(context, widget.spec, secAction, evalContext: ctx),
-            )
-          : null,
+      onSecondaryTap: hasSec ? () => fire(secAction) : null,
+      onDoubleTap: hasDbl ? () => fire(dblAction) : null,
+      onLongPress: hasLong ? () => fire(longAction) : null,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         child: out,
@@ -586,8 +708,8 @@ class _KitModRendererState extends State<KitModRenderer> {
 
     final style = KitStyle.of(context);
     final theme = context.shellTheme;
-    final fg = _resolveColor(context, node.colorRole, node.customColorRgb);
-    final bg = _resolveBg(context, node.bgRole, node.customBgRgb);
+    final fg = _resolveColor(context, node.colorRole, node.customColorRgb, ctx);
+    final bg = _resolveBg(context, node.bgRole, node.customBgRgb, ctx);
     final isBar = widget.host == KitModHost.bar || widget.compactPreview;
 
     Widget core;
@@ -1275,8 +1397,7 @@ class _KitModRendererState extends State<KitModRenderer> {
           enabled: widget.interactive && widget.onSelectNode == null,
           onChanged: (next) {
             kitModules.setStateKey(widget.spec.id, fieldKey, next);
-            if (node.onChanged != null &&
-                node.onChanged!.kind != KitModActionKind.none) {
+            if (node.onChanged != null && node.onChanged!.isActive) {
               unawaited(
                 runKitModAction(
                   context,
@@ -1284,6 +1405,9 @@ class _KitModRendererState extends State<KitModRenderer> {
                   node.onChanged,
                   evalContext: ctx,
                   newValue: next,
+                  surfaceId: _surfaceId.isNotEmpty ? _surfaceId : null,
+                  outputName: _outputName.isNotEmpty ? _outputName : null,
+                  monitorId: _monitorId,
                 ),
               );
             }

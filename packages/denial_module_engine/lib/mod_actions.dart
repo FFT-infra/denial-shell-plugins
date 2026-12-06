@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:denial_services/detached_run.dart';
-import 'package:denial_services/kit_action_registry.dart';
+import 'package:denial_services/shell_action_envelope.dart';
 import 'package:flutter/widgets.dart';
 
 import 'kit_part.dart';
@@ -9,12 +9,16 @@ import 'kit_tile_builders.dart';
 import 'kit_tiles.dart';
 import 'kit_widget_builders.dart';
 import 'kit_widgets.dart';
+import 'mod_atoms.dart';
 import 'mod_eval.dart';
 import 'mod_registry.dart';
 import 'mod_renderer.dart';
 import 'mod_schema.dart';
+import 'shell_surface_manifest.dart';
 
-/// Executes a declarative [KitModAction].
+/// Executes a declarative [KitModAction] (either v1 [ShellActionEnvelope] or
+/// legacy [KitModActionKind]) with recursive `{{expr}}` template expansion and
+/// automatic surface/output target propagation.
 Future<void> runKitModAction(
   BuildContext context,
   KitModSpec spec,
@@ -22,44 +26,161 @@ Future<void> runKitModAction(
   Map<String, Object?> evalContext = const <String, Object?>{},
   Object? newValue,
   VoidCallback? onOpenPopover,
+  String? surfaceId,
+  String? outputName,
+  int? monitorId,
 }) async {
-  if (action == null || action.kind == KitModActionKind.none) return;
+  if (action == null || !action.isActive) return;
+  if (action.envelope == null && action.kind == KitModActionKind.openPopover) {
+    onOpenPopover?.call();
+    return;
+  }
+
+  final panelCb = KitModPanelScope.of(context);
+  final resolvedSurfaceId = (surfaceId ?? panelCb.surfaceId ?? '').trim();
+  final resolvedOutput = (outputName ?? panelCb.output?.name ?? '').trim();
+  final resolvedMonitorId = monitorId ?? panelCb.output?.monitorId;
+
   final ctx = <String, Object?>{
     ...evalContext,
     'value': ?newValue,
   };
-  final target = evalKitModTemplate(action.target, ctx).trim();
-  final arg = evalKitModTemplate(action.arg, ctx).trim();
+  final rawEnv = action.toEnvelope(
+    resolvedTarget: action.target.isEmpty
+        ? ''
+        : evalKitModTemplate(action.target, ctx).trim(),
+    resolvedArg: action.arg.isEmpty
+        ? ''
+        : evalKitModTemplate(action.arg, ctx).trim(),
+    newValue: newValue,
+  );
+  if (rawEnv == null) return;
 
-  switch (action.kind) {
-    case KitModActionKind.none:
+  final interpolated = rawEnv
+      .resolveTemplates((tpl) => evalKitModTemplate(tpl, ctx))
+      .withDefaultTarget(
+        ShellActionTarget(
+          surfaceId: resolvedSurfaceId.isNotEmpty ? resolvedSurfaceId : null,
+          outputName: resolvedOutput.isNotEmpty ? resolvedOutput : null,
+          monitorId: resolvedMonitorId,
+        ),
+      );
+  final canonical = interpolated.canonicalId;
+
+  // Engine-local pure state mutations (`state.*`).
+  if (canonical == 'state.toggle' ||
+      canonical == 'state.set' ||
+      canonical == 'state.increment') {
+    final scope = interpolated.stringParam('scope') ?? 'shared';
+    final stateKey = interpolated.stringParam('key') ?? 'active';
+    final useSurfaceScope =
+        scope == 'surface' &&
+        (interpolated.target?.surfaceId?.isNotEmpty ?? false);
+    if (useSurfaceScope) {
+      final sid = interpolated.target!.surfaceId!;
+      final out = interpolated.target?.outputName ?? '';
+      final cur = shellSurfaceRuntime.localState(out, sid)[stateKey];
+      if (canonical == 'state.toggle') {
+        shellSurfaceRuntime.setLocalState(out, sid, stateKey, cur != true);
+      } else if (canonical == 'state.increment') {
+        final delta = interpolated.doubleParam('delta') ?? 1;
+        final base = cur is num ? cur : 0;
+        final next = delta == delta.roundToDouble() && base is int
+            ? base + delta.round()
+            : base + delta;
+        shellSurfaceRuntime.setLocalState(out, sid, stateKey, next);
+      } else {
+        shellSurfaceRuntime.setLocalState(
+          out,
+          sid,
+          stateKey,
+          interpolated.params['value'],
+        );
+      }
       return;
-    case KitModActionKind.toggleState:
-      kitModules.toggleStateKey(spec, action.key);
-    case KitModActionKind.incrementState:
-      kitModules.incrementStateKey(spec, action.key, action.delta);
-    case KitModActionKind.setStateValue:
-      final val = newValue ?? (target.isNotEmpty ? target : arg);
-      kitModules.setStateKey(spec.id, action.key, val);
-    case KitModActionKind.openPopover:
-      onOpenPopover?.call();
-    case KitModActionKind.shellCommand:
-      if (target.isEmpty) return;
-      unawaited(
-        runDetached('sh', <String>['-c', target], timeout: const Duration(seconds: 8)),
+    }
+    if (canonical == 'state.toggle') {
+      kitModules.toggleStateKey(spec, stateKey);
+    } else if (canonical == 'state.increment') {
+      final delta = interpolated.doubleParam('delta') ?? 1;
+      kitModules.incrementStateKey(
+        spec,
+        stateKey,
+        delta == delta.roundToDouble() ? delta.round() : delta,
       );
-    case KitModActionKind.openUrl:
-      if (target.isEmpty) return;
-      unawaited(
-        runDetached('xdg-open', <String>[target], timeout: const Duration(seconds: 5)),
+    } else {
+      kitModules.setStateKey(spec.id, stateKey, interpolated.params['value']);
+    }
+    return;
+  }
+
+  // Engine-local surface subpage / close actions.
+  if (canonical == 'surface.push_subpage') {
+    final subId = interpolated.stringParam('subpageId', fallbackToArg: true);
+    if (subId != null && subId.isNotEmpty) {
+      final targetSid =
+          interpolated.stringParam('surfaceId') ??
+          interpolated.target?.surfaceId ??
+          '';
+      if (targetSid.isNotEmpty) {
+        shellSurfaceRuntime.pushSubpage(
+          targetSid,
+          subId,
+          outputName: interpolated.target?.outputName ?? '',
+        );
+      } else {
+        panelCb.onOpenPage?.call(subId);
+      }
+    }
+    return;
+  }
+  if (canonical == 'surface.pop_subpage') {
+    final targetSid =
+        interpolated.stringParam('surfaceId') ??
+        interpolated.target?.surfaceId ??
+        '';
+    if (targetSid.isNotEmpty) {
+      shellSurfaceRuntime.popSubpage(
+        targetSid,
+        outputName: interpolated.target?.outputName ?? '',
       );
-    case KitModActionKind.shellAction:
-      final actionId = target.isNotEmpty ? target : arg;
-      if (actionId.isEmpty) return;
-      final effectiveArg = arg.isNotEmpty
-          ? arg
-          : (newValue != null ? '$newValue' : null);
-      await kitActions.invoke(actionId, arg: effectiveArg);
+    } else {
+      panelCb.onBack?.call();
+    }
+    return;
+  }
+  if (canonical == 'surface.close' && !shellActions.hasHandler(canonical)) {
+    panelCb.onClose?.call();
+    return;
+  }
+
+  final result = await shellActions.dispatch(interpolated);
+  if (!result.isOk && result.status == ShellActionStatus.unhandled) {
+    // Safe fallback for standalone Module Studio previews when host action
+    // handlers are not mounted.
+    if (canonical == 'system.exec') {
+      final cmd = interpolated.stringParam('command', fallbackToArg: true);
+      if (cmd != null && cmd.isNotEmpty) {
+        unawaited(
+          runDetached(
+            'sh',
+            <String>['-c', cmd],
+            timeout: const Duration(seconds: 8),
+          ),
+        );
+      }
+    } else if (canonical == 'system.open_url') {
+      final url = interpolated.stringParam('url', fallbackToArg: true);
+      if (url != null && url.isNotEmpty) {
+        unawaited(
+          runDetached(
+            'xdg-open',
+            <String>[url],
+            timeout: const Duration(seconds: 5),
+          ),
+        );
+      }
+    }
   }
 }
 

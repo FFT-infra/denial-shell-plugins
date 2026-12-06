@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'kit_requests.dart';
+import 'shell_action_envelope.dart';
 
 /// Broad functional grouping for unified shell actions shared across Bar,
 /// Dock, Island, hotcorners, and IPC commands.
@@ -620,9 +621,9 @@ class KitActionRegistry {
 
   bool hasHandler(String id) => _handlers.containsKey(normalizeId(id));
 
-  /// Executes [id] using any registered local handler first, falling back to
-  /// broadcasting its mapped [KitRequests] request when present.
-  Future<bool> invoke(String id, {String? arg, int? monitorId}) async {
+  /// Executes [id] using only handlers/requests local to this registry
+  /// (without delegating back to [shellActions], preventing recursive loops).
+  Future<bool> invokeDirect(String id, {String? arg, int? monitorId}) async {
     final canonical = normalizeId(id);
     if (canonical.isEmpty) return false;
     final handler = _handlers[canonical];
@@ -638,10 +639,52 @@ class KitActionRegistry {
     return false;
   }
 
+  /// Executes [id] using any registered local handler first, then checking the
+  /// unified [shellActions] dispatcher (for the global [kitActions] singleton),
+  /// and finally falling back to broadcasting its mapped [KitRequests] request.
+  Future<bool> invoke(String id, {String? arg, int? monitorId}) async {
+    final canonical = normalizeId(id);
+    if (canonical.isEmpty) return false;
+    final handler = _handlers[canonical];
+    if (handler != null) {
+      return await handler(arg, monitorId: monitorId);
+    }
+    if (identical(this, kitActions)) {
+      final rawLine = arg == null || arg.trim().isEmpty
+          ? canonical
+          : '$canonical $arg';
+      final env =
+          ShellActionEnvelope.parseIpcCommand(rawLine) ??
+          ShellActionEnvelope(id: canonical);
+      final targetEnv = monitorId != null
+          ? env.withDefaultTarget(ShellActionTarget(monitorId: monitorId))
+          : env;
+      if (shellActions.hasHandler(targetEnv.id)) {
+        final res = await shellActions.dispatch(
+          targetEnv,
+          allowLegacyFallback: false,
+        );
+        return res.isOk;
+      }
+    }
+    final spec = _specs[canonical];
+    final requestName = spec?.requestName;
+    if (requestName != null && requestName.isNotEmpty) {
+      KitRequests.send(requestName, monitorId: monitorId);
+      return true;
+    }
+    return false;
+  }
+
   Future<bool> invokeBinding(KitActionBinding binding, {int? monitorId}) =>
       binding.isNone
           ? Future<bool>.value(false)
           : invoke(binding.actionId, arg: binding.arg, monitorId: monitorId);
+
+  /// Parses an IPC command line into a [ShellActionEnvelope], supporting both
+  /// plain arguments and JSON parameter objects (`action <id> {"k":v}`).
+  ShellActionEnvelope? parseEnvelopeCommand(String raw) =>
+      ShellActionEnvelope.parseIpcCommand(raw);
 
   /// Parses an IPC command line such as `action panel.control_center` or
   /// `custom.command notify-send hi` into a [KitActionBinding].

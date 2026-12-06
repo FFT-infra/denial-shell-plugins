@@ -10,11 +10,9 @@ import 'package:denial_flutter_sdk/settings.dart';
 import 'package:denial_flutter_sdk/shell.dart' show ShellOverlayHost;
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/surfaces.dart';
-import 'package:denial_flutter_sdk/system_services.dart'
-    show PowerProfile, WifiNetwork;
+import 'package:denial_flutter_sdk/system_services.dart' show WifiNetwork;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_flutter_sdk/wallpaper.dart';
-import 'package:denial_services/detached_run.dart';
 import 'package:denial_services/kit_action_registry.dart';
 import 'package:denial_module_engine/kit_dock_link.dart';
 import 'package:denial_services/kit_event_hooks.dart';
@@ -93,7 +91,6 @@ import 'package:denial_services/caffeine.dart';
 import 'package:denial_services/clock_label.dart';
 import 'shell_atoms.dart';
 import 'shell_popover_atoms.dart';
-import 'package:denial_services/night_light.dart';
 import 'package:denial_services/tray_names.dart';
 import 'island/island.dart';
 import 'island/island_motion.dart';
@@ -111,11 +108,11 @@ import 'package:denial_design/tile_grid.dart';
 import 'panels/tray_search_panel.dart';
 import 'panels/widget_gallery.dart';
 import 'panels/wifi_join_dialog.dart';
-import 'package:denial_services/screen_tools.dart';
 import 'system_menu.dart';
 import 'surface/declarative_panel_host.dart';
+import 'surface/shell_action_handlers.dart';
+import 'surface/shell_data_bus_bridge.dart';
 import 'system_menu_icon.dart';
-import 'package:denial_services/system_telemetry.dart';
 import 'tray_fold_bar.dart' show canonicalTrayItemKey;
 import 'tray_motion_spec.dart';
 import 'workspace_overview.dart';
@@ -220,10 +217,35 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     registerBarSettingsPages(widget.services);
     registerShellAtoms(_services);
     syncKitDeclarativeModules();
-    _registerShellActionHandlers();
-    kitModTelemetry.addSubscriberListener(_syncModTelemetry);
-    _syncModTelemetry();
+    _dataBusBridge = ShellDataBusBridge(
+      ref: ref,
+      services: _services,
+      output: widget.environment.output,
+      isMainOutput: widget.environment.isMainOutput,
+      isMounted: () => mounted,
+    )..start();
     if (widget.environment.isMainOutput) {
+      _actionHandlers = ShellActionHandlersHost(
+        ref: ref,
+        services: _services,
+        output: widget.environment.output,
+        isMounted: () => mounted,
+        hooks: ShellActionUiHooks(
+          stepWorkspace: _stepWorkspace,
+          openSettings: ({String? pageId}) => _openBarSettings(pageId: pageId),
+          applyPreset: (preset) => applyShellPreset(ref, preset),
+          openAbout: _openAbout,
+          openWidgetGallery: () => KitRequests.send(
+            KitRequests.widgetGallery,
+            monitorId: widget.monitorId,
+          ),
+          openForceQuit: _openForceQuit,
+          openConfirmPower: _confirmPower,
+          openJoinWifi: _openWifiJoin,
+          openDeclarativeSurface: _openDeclarativeSurfaceById,
+          exportPalette: _onPaletteExportChanged,
+        ),
+      )..registerAll();
       kitEventHooks.addListener(_syncEventHooks);
       kitPaletteExportEnabled.addListener(_onPaletteExportChanged);
       kitPaletteExportHook.addListener(_onPaletteExportChanged);
@@ -337,234 +359,43 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
   bool _overSensor = false;
   Timer? _hideTimer;
   Timer? _revealTimer;
-  Timer? _modTelemetryTimer;
-  ProviderSubscription<SystemTelemetryState>? _modTelemetrySub;
+  ShellDataBusBridge? _dataBusBridge;
+  ShellActionHandlersHost? _actionHandlers;
   final KitEventHookEngine _eventHookEngine = KitEventHookEngine();
   bool _eventHookEvalQueued = false;
   final List<ProviderSubscription<Object?>> _eventHookSubs =
       <ProviderSubscription<Object?>>[];
-  double _actionPreMuteVol = 0.5;
   int? _lastForegroundWindowId;
 
-  void _registerShellActionHandlers() {
-    kitActions.registerHandler('custom.command', (arg, {monitorId}) async {
-      final cmd = arg?.trim() ?? '';
-      if (cmd.isEmpty) return false;
-      final res = await runDetached('sh', <String>['-c', cmd]);
-      return res.exitCode == 0;
-    });
-    Future<bool> setPower(String profile) async {
-      if (!mounted) return false;
-      final power = ref.read(desktopPowerModesProvider);
-      if (!power.systemAvailable) return false;
-      final target = switch (profile.trim().toLowerCase()) {
-        'performance' || 'high' => PowerProfile.performance,
-        'power-saver' || 'powersave' || 'low' || 'saver' =>
-          PowerProfile.powerSave,
-        'balanced' => PowerProfile.balanced,
-        _ => PowerProfile.next(power.systemProfile),
-      };
-      await ref
-          .read(desktopPowerModesProvider.notifier)
-          .selectSystemProfile(target);
-      return true;
-    }
-
-    kitActions.registerHandler(
-      'system.power_profile',
-      (arg, {monitorId}) => setPower(arg ?? 'next'),
+  bool _openDeclarativeSurfaceById(String surfaceId) {
+    if (!mounted) return false;
+    registerCoreShellManifests();
+    registerShellAtoms(_services);
+    final manifest = shellManifestRegistry.resolve(kitPreset.value);
+    final surface = manifest?.surfaceById(surfaceId);
+    if (surface == null) return false;
+    showDeclarativePanelSurface(
+      ref: ref,
+      surface: surface,
+      services: _services,
+      output: widget.environment.output,
+      barSide: _side,
+      barExtent: _bodyHeight,
+      onSettings: () {
+        closeKitPanel();
+        _openSettingsPage(null);
+      },
+      onSettingsPage: (page) {
+        closeKitPanel();
+        _openSettingsPage(page);
+      },
+      onConfirmPower: _confirmPower,
+      onJoinNetwork: (network) {
+        closeKitPanel();
+        _openWifiJoin(network);
+      },
     );
-    kitActions.registerHandler(
-      'system.power_performance',
-      (_, {monitorId}) => setPower('performance'),
-    );
-    kitActions.registerHandler(
-      'system.power_balanced',
-      (_, {monitorId}) => setPower('balanced'),
-    );
-    kitActions.registerHandler(
-      'system.power_saver',
-      (_, {monitorId}) => setPower('power-saver'),
-    );
-    kitActions.registerHandler('system.dark_mode', (arg, {monitorId}) {
-      if (!mounted) return false;
-      final cur = kitSystemIsDark(ref.read(shellSettingsProvider));
-      final next = switch (arg?.trim().toLowerCase()) {
-        'on' || 'dark' || 'true' => true,
-        'off' || 'light' || 'false' => false,
-        _ => !cur,
-      };
-      setKitSystemDarkMode(ref, next);
-      return true;
-    });
-    kitActions.registerHandler('system.night_light', (_, {monitorId}) async {
-      if (!mounted) return false;
-      await NightLight.toggle();
-      return true;
-    });
-    kitActions.registerHandler('system.lock', (_, {monitorId}) async {
-      if (!mounted) return false;
-      await ref
-          .read(sessionPowerProvider.notifier)
-          .request(SessionPowerAction.lock);
-      return true;
-    });
-    kitActions.registerHandler('system.volume_up', (_, {monitorId}) {
-      if (!mounted || !ref.read(_services.volumeAvailable)) return false;
-      final s = ref.read(barSettingsProvider).value ?? BarSettings.defaults;
-      final next = (ref.read(_services.volume) + s.statusScrollVolumeStep)
-          .clamp(0.0, 1.0)
-          .toDouble();
-      _services.beginVolumeInteraction();
-      _services.setVolume(next);
-      _services.commitVolume(next);
-      return true;
-    });
-    kitActions.registerHandler('system.volume_down', (_, {monitorId}) {
-      if (!mounted || !ref.read(_services.volumeAvailable)) return false;
-      final s = ref.read(barSettingsProvider).value ?? BarSettings.defaults;
-      final next = (ref.read(_services.volume) - s.statusScrollVolumeStep)
-          .clamp(0.0, 1.0)
-          .toDouble();
-      _services.beginVolumeInteraction();
-      _services.setVolume(next);
-      _services.commitVolume(next);
-      return true;
-    });
-    kitActions.registerHandler('system.volume_mute', (_, {monitorId}) {
-      if (!mounted || !ref.read(_services.volumeAvailable)) return false;
-      final cur = ref.read(_services.volume);
-      _services.beginVolumeInteraction();
-      if (cur > 0.001) {
-        _actionPreMuteVol = cur;
-        _services.setVolume(0);
-        _services.commitVolume(0);
-      } else {
-        final next = _actionPreMuteVol > 0.05 ? _actionPreMuteVol : 0.5;
-        _services.setVolume(next);
-        _services.commitVolume(next);
-      }
-      return true;
-    });
-    kitActions.registerHandler('media.play_pause', (_, {monitorId}) {
-      if (!mounted) return false;
-      ref.read(_services.mediaCommands).playPause();
-      return true;
-    });
-    kitActions.registerHandler('media.next', (_, {monitorId}) {
-      if (!mounted) return false;
-      ref.read(_services.mediaCommands).next();
-      return true;
-    });
-    kitActions.registerHandler('media.prev', (_, {monitorId}) {
-      if (!mounted) return false;
-      ref.read(_services.mediaCommands).previous();
-      return true;
-    });
-    kitActions.registerHandler('system.wifi_toggle', (_, {monitorId}) {
-      if (!mounted) return false;
-      final on = ref.read(networkConnectivityProvider).snapshot.wirelessEnabled;
-      unawaited(
-        ref.read(networkConnectivityProvider.notifier).setWirelessEnabled(!on),
-      );
-      return true;
-    });
-    kitActions.registerHandler('system.bluetooth_toggle', (_, {monitorId}) {
-      if (!mounted) return false;
-      ref.read(bluetoothProvider.notifier).togglePower();
-      return true;
-    });
-    kitActions.registerHandler('system.volume_adjust', (arg, {monitorId}) {
-      if (!mounted || !ref.read(_services.volumeAvailable)) return false;
-      final deltaPct = double.tryParse((arg ?? '').trim()) ?? 5;
-      final next = (ref.read(_services.volume) + deltaPct / 100.0)
-          .clamp(0.0, 1.0)
-          .toDouble();
-      _services.beginVolumeInteraction();
-      _services.setVolume(next);
-      _services.commitVolume(next);
-      return true;
-    });
-    kitActions.registerHandler('system.volume_set', (arg, {monitorId}) {
-      if (!mounted || !ref.read(_services.volumeAvailable)) return false;
-      final pct = double.tryParse((arg ?? '').trim()) ?? 50;
-      final next = (pct > 1.0 ? pct / 100.0 : pct).clamp(0.0, 1.0).toDouble();
-      _services.beginVolumeInteraction();
-      _services.setVolume(next);
-      _services.commitVolume(next);
-      return true;
-    });
-    kitActions.registerHandler('system.brightness_adjust', (arg, {monitorId}) {
-      if (!mounted) return false;
-      final output =
-          ref.read(displayLayoutProvider)?.mainOutput ?? _environment.output;
-      final current =
-          ref.read(displayBrightnessProvider).levels[output.monitorId] ?? 1.0;
-      final deltaPct = double.tryParse((arg ?? '').trim()) ?? 5;
-      final next = (current + deltaPct / 100.0).clamp(0.05, 1.0).toDouble();
-      final ctrl = ref.read(displayBrightnessProvider.notifier);
-      ctrl.setLevel(output, next);
-      ctrl.commitLevel(output, next);
-      return true;
-    });
-    kitActions.registerHandler('system.brightness_set', (arg, {monitorId}) {
-      if (!mounted) return false;
-      final output =
-          ref.read(displayLayoutProvider)?.mainOutput ?? _environment.output;
-      final pct = double.tryParse((arg ?? '').trim()) ?? 70;
-      final next = (pct > 1.0 ? pct / 100.0 : pct).clamp(0.05, 1.0).toDouble();
-      final ctrl = ref.read(displayBrightnessProvider.notifier);
-      ctrl.setLevel(output, next);
-      ctrl.commitLevel(output, next);
-      return true;
-    });
-    kitActions.registerHandler('workspace.switch', (arg, {monitorId}) {
-      if (!mounted) return false;
-      final trimmed = (arg ?? '').trim().toLowerCase();
-      if (trimmed == 'prev' || trimmed == '-1') {
-        _stepWorkspace(-1);
-      } else {
-        final targetId = int.tryParse(trimmed);
-        if (targetId != null && targetId > 0) {
-          _services.switchWorkspace(
-            monitorId: monitorId ?? widget.monitorId,
-            workspaceId: targetId,
-          );
-        } else {
-          _stepWorkspace(1);
-        }
-      }
-      return true;
-    });
-    kitActions.registerHandler('capture.region', (_, {monitorId}) async {
-      await ScreenTools.captureRegion();
-      return true;
-    });
-    kitActions.registerHandler('capture.full', (_, {monitorId}) async {
-      await ScreenTools.captureFull();
-      return true;
-    });
-    kitActions.registerHandler('capture.color_picker', (_, {monitorId}) async {
-      await ScreenTools.pickColor();
-      return true;
-    });
-    kitActions.registerHandler('panel.settings', (arg, {monitorId}) {
-      if (!mounted) return false;
-      final page = (arg ?? '').trim();
-      _openBarSettings(pageId: page.isNotEmpty ? page : null);
-      return true;
-    });
-    kitActions.registerHandler('shell.preset', (arg, {monitorId}) {
-      if (!mounted) return false;
-      final id = (arg ?? '').trim();
-      if (id.isEmpty) return false;
-      final preset = ShellPreset.everything
-          .where((p) => p.id == id)
-          .firstOrNull;
-      if (preset == null) return false;
-      applyShellPreset(ref, preset);
-      return true;
-    });
+    return true;
   }
 
   void _closeEventHookSubs() {
@@ -649,11 +480,38 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     if (!mounted) return 'err: unmounted';
     switch (cmd.verb) {
       case 'help':
-        return 'commands: action <id> [arg] | preset <id> | editmode [on|off|toggle|bar|dock] | panel <cc|nc|wifi|bt|volume|battery|clipboard|settings|about|tray|close> | theme <dark|light|toggle> | dock <on|off|toggle> | glassfrost <0..1> | glasssurface ... | hook <trigger> | list-actions | status';
+        return 'commands: action <id> [arg|json] | bus [topic|demands] | preset <id> | editmode [on|off|toggle|bar|dock] | panel <cc|nc|wifi|bt|volume|battery|clipboard|settings|about|tray|close> | theme <dark|light|toggle> | dock <on|off|toggle> | glassfrost <0..1> | glasssurface ... | hook <trigger> | list-actions | status';
       case 'list-actions':
         return <String>[
-          for (final s in kitActions.specs) '${s.id}\t${s.labelEn}',
+          for (final id in <String>{
+            ...kitActions.specs.map((s) => s.id),
+            ...shellActions.registeredIds,
+          }.toList()..sort())
+            id,
         ].join('\n');
+      case 'bus':
+        if (cmd.args.isEmpty) {
+          return jsonEncode(<String, Object?>{
+            'defaultOutput': shellDataBus.defaultOutputName,
+            'activeTopics': shellDataBus.activeTopics.toList()..sort(),
+            'needsSecondTick': shellDataBus.needsSecondTick,
+          });
+        }
+        final arg = cmd.args.first.trim();
+        if (arg == 'demands') {
+          return jsonEncode(<String, Object?>{
+            'hasAny': shellDataBus.hasAnySubscribers,
+            'activeTopics': shellDataBus.activeTopics.toList()..sort(),
+            'needsSecondTick': shellDataBus.needsSecondTick,
+          });
+        }
+        _dataBusBridge?.publishTopicSnapshotOnce(arg);
+        return jsonEncode(
+          shellDataBus.readTopic(
+            arg,
+            outputName: widget.environment.output.name,
+          ),
+        );
       case 'status':
         return jsonEncode(<String, Object?>{
           'preset': kitPreset.value,
@@ -662,15 +520,23 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
           'editMode': kitDesktopEditMode.value,
           'glassFrost': kitGlassFrost.value,
           'activeHooks': kitEventHooks.value.where((r) => r.enabled).length,
+          'busActiveTopics': shellDataBus.activeTopics.toList()..sort(),
         });
       case 'action':
-        final binding = kitActions.parseCommand(cmd.rawLine);
-        if (binding == null) return 'err: invalid action';
-        final ok = await kitActions.invokeBinding(
-          binding,
-          monitorId: widget.monitorId,
+        final env = ShellActionEnvelope.parseIpcCommand(cmd.rawLine);
+        if (env == null) return 'err: invalid action';
+        final res = await shellActions.dispatch(
+          env.withDefaultTarget(
+            ShellActionTarget(
+              outputName: widget.environment.output.name,
+              monitorId: widget.monitorId,
+            ),
+          ),
+          caller: ShellActionCaller.ipc,
         );
-        return ok ? 'ok' : 'err: unknown or unhandled action ${binding.actionId}';
+        return res.isOk
+            ? 'ok'
+            : 'err: ${res.message.isNotEmpty ? res.message : 'unknown or unhandled action ${env.id}'}';
       case 'hook':
         if (cmd.args.isEmpty) return 'err: missing trigger';
         final trigger = KitEventTrigger.tryParse(cmd.args.first);
@@ -691,96 +557,6 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
   final Map<String, List<DateTime>> _trayAttentionEvents =
       <String, List<DateTime>>{};
   Set<String> _lastTrayIds = const <String>{};
-
-  void _syncModTelemetry([bool? hasSubscribers]) {
-    final active = hasSubscribers ?? kitModTelemetry.hasSubscribers;
-    if (!mounted || !active) {
-      _modTelemetryTimer?.cancel();
-      _modTelemetryTimer = null;
-      _modTelemetrySub?.close();
-      _modTelemetrySub = null;
-      return;
-    }
-    _modTelemetrySub ??= ref.listenManual<SystemTelemetryState>(
-      systemTelemetryProvider,
-      (_, _) => _pushModTelemetry(),
-    );
-    if (_modTelemetryTimer == null) {
-      scheduleMicrotask(_pushModTelemetry);
-      _modTelemetryTimer = Timer.periodic(
-        const Duration(seconds: 2),
-        (_) => _pushModTelemetry(),
-      );
-    }
-  }
-
-  void _pushModTelemetry() {
-    if (!mounted || !kitModTelemetry.hasSubscribers) return;
-    final battery = ref.read(_services.battery);
-    final sys = ref.read(systemTelemetryProvider);
-    final volume = ref.read(_services.volume);
-    final bright = ref.read(displayBrightnessProvider).levels[widget.monitorId];
-    final wifi = ref.read(_services.connectedWifi);
-    final bt = ref.read(bluetoothProvider);
-    final notif = ref.read(desktopNotificationsProvider);
-    final ws = ref.read(_services.workspace(widget.monitorId));
-    final media = ref.read(_services.media).value;
-
-    final btConnected = <String>[
-      for (final d in bt.devices)
-        if (d.connected) d.name,
-    ];
-    final mediaLen = media?.length.inMilliseconds ?? 0;
-    final mediaPos = media?.positionAt(DateTime.now()).inMilliseconds ?? 0;
-    final mediaPct = mediaLen > 0
-        ? ((mediaPos / mediaLen) * 100).round().clamp(0, 100)
-        : 0;
-    final rxKib = sys.totalRxBytesPerSec / 1024;
-    final netRxLabel = rxKib >= 1024
-        ? '${(rxKib / 1024).toStringAsFixed(1)} MB/s'
-        : '${rxKib.round()} KB/s';
-
-    kitModTelemetry.updateAll(<String, Map<String, Object?>>{
-      'battery': <String, Object?>{
-        'percent': battery.capacity ?? 100,
-        'status': battery.charging ? 'Charging' : 'On Battery',
-      },
-      'system': <String, Object?>{
-        'cpu': ((sys.cpuUsage ?? 0) * 100).round().clamp(0, 100),
-        'ram': (sys.memory.ramUsageRatio * 100).round().clamp(0, 100),
-        'temp': (sys.temperatureC ?? 0).round(),
-        'netRx': netRxLabel,
-        'cpuHistory': <double>[
-          for (final sample in sys.cpuHistory) (sample * 100).clamp(0.0, 100.0),
-        ],
-      },
-      'audio': <String, Object?>{
-        'volume': (volume * 100).round().clamp(0, 100),
-      },
-      'display': <String, Object?>{
-        'brightness': ((bright ?? 1.0) * 100).round().clamp(0, 100),
-      },
-      'wifi': <String, Object?>{'ssid': wifi?.ssid ?? 'Offline'},
-      'bluetooth': <String, Object?>{
-        'summary': !bt.available
-            ? 'Unavailable'
-            : !bt.powered
-            ? 'Off'
-            : (btConnected.isEmpty ? 'On' : btConnected.join(', ')),
-      },
-      'notifications': <String, Object?>{
-        'unread': notif.unreadCount,
-        'dnd': notif.doNotDisturb,
-      },
-      'workspaces': <String, Object?>{'active': ws.active},
-      'media': <String, Object?>{
-        'title': media?.title ?? '',
-        'artist': media?.artistLabel ?? '',
-        'progress': mediaPct,
-        'playing': media?.playing ?? false,
-      },
-    });
-  }
 
   void _handleRequest(KitRequest request) {
     switch (request.name) {
@@ -1110,7 +886,10 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
 
   @override
   void dispose() {
-    kitModTelemetry.removeSubscriberListener(_syncModTelemetry);
+    _dataBusBridge?.dispose();
+    _dataBusBridge = null;
+    _actionHandlers?.dispose();
+    _actionHandlers = null;
     if (widget.environment.isMainOutput) {
       kitEventHooks.removeListener(_syncEventHooks);
       kitPaletteExportEnabled.removeListener(_onPaletteExportChanged);
@@ -1121,9 +900,6 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     }
     _hideTimer?.cancel();
     _revealTimer?.cancel();
-    _modTelemetryTimer?.cancel();
-    _modTelemetrySub?.close();
-    _modTelemetrySub = null;
     _requests?.cancel();
     kitOpenPanel.removeListener(_panelChanged);
     TrayFoldBus.searchSignal.removeListener(_onTraySearchSignal);
@@ -1655,6 +1431,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
       zoom: wallAssignment.zoomForOutput(outputName),
       side: _side,
       aspectRatio: aspectRatio,
+      outputName: outputName,
     );
     final style = KitStyle.of(context);
     _syncPaletteExport(theme, style);

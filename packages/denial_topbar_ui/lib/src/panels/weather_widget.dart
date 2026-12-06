@@ -1,17 +1,27 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_design/kit_store.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_module_engine/kit_widgets.dart';
+import 'package:denial_services/weather_service.dart';
 import 'package:flutter/widgets.dart';
 
 import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_typography.dart';
 import '../l10n.dart';
 import 'package:denial_design/mac_kit.dart';
+
+bool _weatherCityWired = false;
+
+void _ensureWeatherCityWired() {
+  if (_weatherCityWired) return;
+  _weatherCityWired = true;
+  final stored = _readStoredCity();
+  shellWeatherService.seedCity(stored);
+  shellWeatherService.onPersistCity = (city) =>
+      kitStore.put('widgetWeatherCity', city);
+}
 
 /// Persisted city name for the Weather widget.
 final ValueNotifier<String> widgetWeatherCity = ValueNotifier<String>(
@@ -27,31 +37,9 @@ String _readStoredCity() {
 void setWidgetWeatherCity(String city) {
   final clean = city.trim();
   if (clean.isEmpty) return;
+  _ensureWeatherCityWired();
   widgetWeatherCity.value = clean;
-  kitStore.put('widgetWeatherCity', clean);
-  _WeatherCache.invalidate();
-}
-
-class _WeatherData {
-  const _WeatherData({
-    required this.city,
-    required this.tempC,
-    required this.highC,
-    required this.lowC,
-    required this.code,
-    required this.humidity,
-    required this.windKmh,
-    required this.fetchedAt,
-  });
-
-  final String city;
-  final double tempC;
-  final double highC;
-  final double lowC;
-  final int code;
-  final int humidity;
-  final double windKmh;
-  final DateTime fetchedAt;
+  shellWeatherService.setCity(clean, persist: true);
 }
 
 /// Public read-only snapshot of cached weather for desktop dashboards
@@ -70,16 +58,16 @@ class WeatherSummary {
     required this.fetchedAt,
   });
 
-  factory WeatherSummary._fromData(_WeatherData d) {
-    final (icon, condition) = _describeWmo(d.code);
+  factory WeatherSummary._fromSnapshot(WeatherSnapshot d) {
+    final (icon, condition) = _describeWmo(d.wmoCode);
     return WeatherSummary(
       city: d.city,
-      tempC: d.tempC.round(),
-      highC: d.highC.round(),
-      lowC: d.lowC.round(),
+      tempC: d.tempCRounded,
+      highC: d.highCRounded,
+      lowC: d.lowCRounded,
       humidity: d.humidity,
-      windKmh: d.windKmh.round(),
-      code: d.code,
+      windKmh: d.windKmhRounded,
+      code: d.wmoCode,
       condition: condition,
       icon: icon,
       fetchedAt: d.fetchedAt,
@@ -99,134 +87,20 @@ class WeatherSummary {
 }
 
 /// Current cached weather summary, or null if not fetched yet.
-WeatherSummary? get cachedWeatherSummary => _WeatherCache.last == null
-    ? null
-    : WeatherSummary._fromData(_WeatherCache.last!);
+WeatherSummary? get cachedWeatherSummary {
+  _ensureWeatherCityWired();
+  final snap = shellWeatherService.cached;
+  return snap == null ? null : WeatherSummary._fromSnapshot(snap);
+}
 
 /// Fetches or returns the 30-minute cached weather summary for the active city.
 Future<WeatherSummary?> fetchWeatherSummary({bool force = false}) async {
-  final data = await _WeatherCache.fetch(
-    widgetWeatherCity.value,
+  _ensureWeatherCityWired();
+  final data = await shellWeatherService.fetch(
+    city: widgetWeatherCity.value,
     force: force,
   );
-  return data == null ? null : WeatherSummary._fromData(data);
-}
-
-abstract final class _WeatherCache {
-  static _WeatherData? last;
-  static String? lastError;
-  static Future<_WeatherData?>? _inFlight;
-  static String? _inFlightCity;
-
-  static void invalidate() {
-    last = null;
-    lastError = null;
-    _inFlight = null;
-    _inFlightCity = null;
-  }
-
-  static Future<_WeatherData?> fetch(
-    String city, {
-    bool force = false,
-    Duration maxAge = const Duration(minutes: 30),
-  }) async {
-    final now = DateTime.now();
-    final key = city.trim().toLowerCase();
-    if (!force &&
-        last != null &&
-        last!.city.toLowerCase() == key &&
-        now.difference(last!.fetchedAt) < maxAge) {
-      return last;
-    }
-    if (!force && _inFlight != null && _inFlightCity == key) return _inFlight;
-    final job = _doFetch(city);
-    _inFlight = job;
-    _inFlightCity = key;
-    try {
-      return await job;
-    } finally {
-      if (identical(_inFlight, job)) {
-        _inFlight = null;
-        _inFlightCity = null;
-      }
-    }
-  }
-
-  static Future<_WeatherData?> _doFetch(String city) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
-    try {
-      final geoUri = Uri.https('geocoding-api.open-meteo.com', '/v1/search', {
-        'name': city,
-        'count': '1',
-        'language': 'en',
-        'format': 'json',
-      });
-      final geoReq = await client.getUrl(geoUri).timeout(const Duration(seconds: 4));
-      final geoRes = await geoReq.close().timeout(const Duration(seconds: 4));
-      if (geoRes.statusCode != 200) {
-        lastError = 'Offline';
-        return last;
-      }
-      final geoBody = await geoRes.transform(utf8.decoder).join();
-      final geoJson = jsonDecode(geoBody);
-      final results = geoJson is Map ? geoJson['results'] : null;
-      if (results is! List || results.isEmpty || results.first is! Map) {
-        lastError = 'City not found';
-        return null;
-      }
-      final first = results.first as Map;
-      final lat = (first['latitude'] as num).toDouble();
-      final lon = (first['longitude'] as num).toDouble();
-      final resolvedName = (first['name'] as String?) ?? city;
-
-      final wxUri = Uri.https('api.open-meteo.com', '/v1/forecast', {
-        'latitude': lat.toStringAsFixed(4),
-        'longitude': lon.toStringAsFixed(4),
-        'current':
-            'temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m',
-        'daily': 'temperature_2m_max,temperature_2m_min',
-        'timezone': 'auto',
-        'forecast_days': '1',
-      });
-      final wxReq = await client.getUrl(wxUri).timeout(const Duration(seconds: 4));
-      final wxRes = await wxReq.close().timeout(const Duration(seconds: 4));
-      if (wxRes.statusCode != 200) {
-        lastError = 'Offline';
-        return last;
-      }
-      final wxBody = await wxRes.transform(utf8.decoder).join();
-      final wxJson = jsonDecode(wxBody);
-      if (wxJson is! Map) return last;
-      final cur = wxJson['current'] as Map?;
-      final daily = wxJson['daily'] as Map?;
-      if (cur == null) return last;
-      final highs = daily?['temperature_2m_max'] as List?;
-      final lows = daily?['temperature_2m_min'] as List?;
-      final temp = (cur['temperature_2m'] as num?)?.toDouble() ?? 0;
-      final data = _WeatherData(
-        city: resolvedName,
-        tempC: temp,
-        highC: (highs != null && highs.isNotEmpty && highs.first is num)
-            ? (highs.first as num).toDouble()
-            : temp,
-        lowC: (lows != null && lows.isNotEmpty && lows.first is num)
-            ? (lows.first as num).toDouble()
-            : temp,
-        code: (cur['weather_code'] as num?)?.toInt() ?? 0,
-        humidity: (cur['relative_humidity_2m'] as num?)?.toInt() ?? 0,
-        windKmh: (cur['wind_speed_10m'] as num?)?.toDouble() ?? 0,
-        fetchedAt: DateTime.now(),
-      );
-      last = data;
-      lastError = null;
-      return data;
-    } catch (_) {
-      lastError = 'Offline';
-      return last;
-    } finally {
-      client.close(force: true);
-    }
-  }
+  return data == null ? null : WeatherSummary._fromSnapshot(data);
 }
 
 (IconData, String) _describeWmo(int code) {
@@ -262,7 +136,7 @@ class WeatherWidget extends StatefulWidget {
 }
 
 class _WeatherWidgetState extends State<WeatherWidget> {
-  _WeatherData? _data = _WeatherCache.last;
+  WeatherSnapshot? _data = shellWeatherService.cached;
   bool _loading = false;
   bool _editingCity = false;
   final TextEditingController _cityCtrl = TextEditingController();
@@ -340,9 +214,10 @@ class _WeatherWidgetState extends State<WeatherWidget> {
   }
 
   Future<void> _load({bool force = false}) async {
+    _ensureWeatherCityWired();
     if (mounted) setState(() => _loading = true);
-    final res = await _WeatherCache.fetch(
-      _activeCity,
+    final res = await shellWeatherService.fetch(
+      city: _activeCity,
       force: force,
       maxAge: _refreshInterval,
     );
@@ -375,7 +250,7 @@ class _WeatherWidgetState extends State<WeatherWidget> {
         : const Color(0xccffffff);
     final accent = style.accent(theme);
     final data = _data;
-    final (icon, condKey) = _describeWmo(data?.code ?? 0);
+    final (icon, condKey) = _describeWmo(data?.wmoCode ?? 0);
     final cityLabel = data?.city ?? _activeCity;
 
     if (_editingCity) {
@@ -453,7 +328,9 @@ class _WeatherWidgetState extends State<WeatherWidget> {
         ? '--°'
         : '${_displayTemp(data.tempC)}°$unitSuffix';
     final condText = data == null
-        ? context.tr(_loading ? 'Updating…' : (_WeatherCache.lastError ?? 'Offline'))
+        ? context.tr(
+            _loading ? 'Updating…' : (shellWeatherService.lastError ?? 'Offline'),
+          )
         : context.tr(condKey);
 
     if (widget.size == KitWidgetSize.small) {

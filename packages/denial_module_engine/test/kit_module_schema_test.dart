@@ -287,4 +287,97 @@ void main() {
         !roundtripped.children.first.children.first.kind.isContainer,
     'expandable, tabs, and input node kinds serialize and parse cleanly',
   );
+
+  // 9. Static ShellDataBus topic extraction (Zero-Idle), v1 ShellActionEnvelope
+  //    actions, extra gestures, and logical boolean/default-path expressions.
+  const pureAtomTree = KitModNode(
+    id: 'atom_only',
+    kind: KitModNodeKind.atom,
+    atomId: 'weather.summary',
+  );
+  _expect(
+    extractKitModTopics(pureAtomTree).isEmpty,
+    'pure atom node without expressions produces empty bus topic demand',
+  );
+
+  final v1Tree = KitModNode.fromJson(<String, Object?>{
+    'id': 'desk_root',
+    'kind': 'column',
+    'bgRole': 'surfaceContainerHigh',
+    'visibleWhen': 'audio.muted || audio.volume != 100',
+    'onTap': <String, Object?>{
+      'id': 'surface.push_subpage',
+      'params': <String, Object?>{'surfaceId': 'panel.dash', 'subpageId': 'wifi'},
+    },
+    'onMiddleTap': <String, Object?>{'id': 'media.play_pause'},
+    'onDoubleTap': <String, Object?>{'id': 'audio.toggle_mute'},
+    'onLongPress': <String, Object?>{
+      'id': 'dialog.open',
+      'params': <String, Object?>{'kind': 'settings'},
+    },
+    'children': <Object?>[
+      <String, Object?>{
+        'id': 't_sys',
+        'kind': 'text',
+        'text': '{{system.cpu}}% {{wifi.ssid}} {{lyrics.current | default:media.artist}}',
+      },
+      <String, Object?>{
+        'id': 't_ws',
+        'kind': 'text',
+        'text': '{{outputs.DP-1.workspaces.active}} {{time.hhmmss}}',
+      },
+      <String, Object?>{
+        'id': 't_spec',
+        'kind': 'chart',
+        'seriesExpr': 'media.spectrum',
+      },
+    ],
+  });
+  final demand = extractKitModTopics(v1Tree);
+  _expect(
+    demand.needsSeconds &&
+        demand.topics.containsAll(<String>{
+          'audio',
+          'telemetry',
+          'network',
+          'lyrics',
+          'media',
+          'media.spectrum',
+          'outputs',
+          'workspaces',
+          'time',
+          'palette',
+        }),
+    'extractKitModTopics discovers all normalized topics, HCT palette, spectrum & seconds: ${demand.topics}',
+  );
+
+  final v1Roundtrip = KitModNode.fromJson(v1Tree.toJson());
+  _expect(
+    v1Roundtrip.onTap?.envelope?.id == 'surface.push_subpage' &&
+        v1Roundtrip.onTap?.envelope?.stringParam('subpageId') == 'wifi' &&
+        v1Roundtrip.onMiddleTap?.envelope?.id == 'media.play_pause' &&
+        v1Roundtrip.onDoubleTap?.envelope?.id == 'audio.toggle_mute' &&
+        v1Roundtrip.onLongPress?.envelope?.stringParam('kind') == 'settings',
+    'v1 ShellActionEnvelope actions and middle/double/long gestures round-trip',
+  );
+
+  // Dotted default fallback & logical operators.
+  final fallbackCtx = <String, Object?>{
+    'lyrics': <String, Object?>{'current': ''},
+    'media': <String, Object?>{'artist': 'M83'},
+    'audio': <String, Object?>{'muted': false, 'volume': 64},
+  };
+  _expect(
+    evalKitModTemplate(
+          '{{lyrics.current | default:media.artist}}',
+          fallbackCtx,
+        ) ==
+        'M83',
+    'default:<dotted.path> resolves fallback path from context',
+  );
+  _expect(
+    evalKitModBool('audio.muted || audio.volume != 100', fallbackCtx) &&
+        !evalKitModBool('audio.muted && audio.volume != 100', fallbackCtx),
+    'evalKitModBool supports || and && operators',
+  );
 }

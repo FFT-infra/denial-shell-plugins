@@ -1,6 +1,7 @@
 import 'package:denial_flutter_sdk/models.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/system_services.dart' show WifiNetwork;
+import 'package:denial_services/shell_data_bus.dart';
 import 'package:flutter/widgets.dart';
 
 import 'mod_eval.dart';
@@ -15,6 +16,7 @@ export 'mod_schema.dart'
 /// without coupling to concrete panel widget classes.
 class KitModPanelCallbacks {
   const KitModPanelCallbacks({
+    this.surfaceId,
     this.onOpenPage,
     this.onBack,
     this.onSettings,
@@ -30,6 +32,7 @@ class KitModPanelCallbacks {
     this.nativeNcWidgetsBuilder,
   });
 
+  final String? surfaceId;
   final ValueChanged<String>? onOpenPage;
   final VoidCallback? onBack;
   final VoidCallback? onSettings;
@@ -142,31 +145,6 @@ class KitModTelemetryStore extends ChangeNotifier {
             ),
       };
 
-  static const List<String> _weekdays = <String>[
-    'Monday',
-    'Tuesday',
-    'Wednesday',
-    'Thursday',
-    'Friday',
-    'Saturday',
-    'Sunday',
-  ];
-
-  static const List<String> _months = <String>[
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-
   void updateGroup(
     String group,
     Map<String, Object?> values, {
@@ -175,6 +153,7 @@ class KitModTelemetryStore extends ChangeNotifier {
     final prev = _groups[group];
     if (prev != null && _shallowMapEqual(prev, values)) return;
     _groups[group] = Map<String, Object?>.unmodifiable(values);
+    shellDataBus.publish(group, values, notify: true);
     if (notify) notifyListeners();
   }
 
@@ -187,6 +166,7 @@ class KitModTelemetryStore extends ChangeNotifier {
         changed = true;
       }
     }
+    shellDataBus.publishAll(data);
     if (changed) notifyListeners();
   }
 
@@ -227,18 +207,11 @@ class KitModTelemetryStore extends ChangeNotifier {
     }
   }
 
-  Map<String, Object?> snapshot() {
-    final now = DateTime.now();
-    final hh = now.hour.toString().padLeft(2, '0');
-    final mm = now.minute.toString().padLeft(2, '0');
+  Map<String, Object?> snapshot({String? outputName}) {
+    final busSnap = shellDataBus.snapshot(outputName: outputName);
     return <String, Object?>{
       ..._groups,
-      'time': <String, Object?>{
-        'hhmm': '$hh:$mm',
-        'weekday': _weekdays[(now.weekday - 1).clamp(0, 6)],
-        'day': '${now.day}',
-        'monthYear': '${_months[(now.month - 1).clamp(0, 11)]} ${now.year}',
-      },
+      ...busSnap,
     };
   }
 
