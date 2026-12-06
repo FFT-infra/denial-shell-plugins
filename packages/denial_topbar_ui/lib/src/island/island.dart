@@ -2736,9 +2736,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
           return Padding(
             padding: const EdgeInsets.all(10),
             child: KitModPanelScope(
-              callbacks: KitModPanelCallbacks(
-                onClose: () => _setOpen(false),
-              ),
+              callbacks: const KitModPanelCallbacks(surfaceId: 'island.home'),
               child: KitModRenderer(
                 spec: customSpec,
                 host: customSpec.hosts.contains(KitModHost.island)

@@ -10,7 +10,6 @@ import 'package:denial_flutter_sdk/settings.dart';
 import 'package:denial_flutter_sdk/shell.dart' show ShellOverlayHost;
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/surfaces.dart';
-import 'package:denial_flutter_sdk/system_services.dart' show WifiNetwork;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_flutter_sdk/wallpaper.dart';
 import 'package:denial_services/kit_action_registry.dart';
@@ -27,9 +26,7 @@ import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_springs.dart' show Sprung;
 import 'package:denial_design/kit_style.dart'
     show
-        KitCcPlacement,
         KitMonitorScope,
-        KitPanelStyle,
         KitScaleScope,
         KitShellArchetype,
         KitStyle,
@@ -99,15 +96,12 @@ import 'island/island_skin.dart';
 import 'l10n.dart';
 import 'panels/about_dialog.dart';
 import 'panels/bar_settings_panel.dart';
-import 'panels/control_center.dart';
 import 'panels/desktop_edit_overlay.dart';
 import 'panels/dialogs.dart';
-import 'panels/notification_center.dart';
 import 'panels/popovers.dart';
 import 'package:denial_design/tile_grid.dart';
 import 'panels/tray_search_panel.dart';
 import 'panels/widget_gallery.dart';
-import 'panels/wifi_join_dialog.dart';
 import 'system_menu.dart';
 import 'surface/declarative_panel_host.dart';
 import 'surface/shell_action_handlers.dart';
@@ -242,6 +236,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
           stepWorkspace: _stepWorkspace,
           openSettings: dialogRouter.openSettings,
           applyPreset: (preset) => applyShellPreset(ref, preset),
+          openSystemSettings: dialogRouter.openSystemSettingsPage,
           openAbout: dialogRouter.openAbout,
           openWidgetGallery: dialogRouter.openWidgetGallery,
           openControlGallery: dialogRouter.openControlGallery,
@@ -379,7 +374,22 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     registerCoreShellManifests();
     registerShellAtoms(_services);
     final manifest = shellManifestRegistry.resolve(kitPreset.value);
-    final surface = manifest?.surfaceById(surfaceId);
+    var surface = manifest?.surfaceById(surfaceId);
+    if (surface != null && surface.slot.isNotEmpty) {
+      surface =
+          shellManifestRegistry.resolveSurfaceForSlot(
+            kitPreset.value,
+            surface.slot,
+            fallbackArchetype: kitStyle.value.archetype.name,
+          ) ??
+          surface;
+    } else if (surface == null) {
+      surface = shellManifestRegistry.resolveSurfaceForSlot(
+        kitPreset.value,
+        surfaceId,
+        fallbackArchetype: kitStyle.value.archetype.name,
+      );
+    }
     if (surface == null) return false;
     showDeclarativePanelSurface(
       ref: ref,
@@ -388,19 +398,6 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
       output: widget.environment.output,
       barSide: _side,
       barExtent: _bodyHeight,
-      onSettings: () {
-        closeKitPanel();
-        _openSettingsPage(null);
-      },
-      onSettingsPage: (page) {
-        closeKitPanel();
-        _openSettingsPage(page);
-      },
-      onConfirmPower: _confirmPower,
-      onJoinNetwork: (network) {
-        closeKitPanel();
-        _openWifiJoin(network);
-      },
     );
     return true;
   }

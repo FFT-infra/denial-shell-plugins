@@ -29,8 +29,7 @@ bool _popoverAtomsRegistered = false;
 /// `shortcuts.list`, `vitals.monitor`, `window.preview`, `notifications.stack`)
 /// into [kitModAtoms].
 ///
-/// Supports C5 de-closured navigation: when a host omits Dart callbacks on
-/// [KitModPanelCallbacks], interactions automatically dispatch pure-JSON
+/// 100% de-closured (C5): every interaction dispatches pure-JSON
 /// [ShellActionEnvelope] actions through [shellActions].
 void registerShellPopoverAtoms(ShellServices services) {
   if (_popoverAtomsRegistered) return;
@@ -38,43 +37,37 @@ void registerShellPopoverAtoms(ShellServices services) {
 
   registerShellMediaAndSurfaceAtoms(services);
 
-  void openSettings(KitModPanelCallbacks cb, String? page) {
-    if (cb.onSettingsPage != null) {
-      cb.onSettingsPage!(page);
-    } else if (cb.onSettings != null) {
-      cb.onSettings!();
-    } else {
-      unawaited(
-        shellActions.dispatch(
-          ShellActionEnvelope(
-            id: 'dialog.open',
-            params: <String, Object?>{
-              'kind': 'settings',
-              if (page != null && page.isNotEmpty) 'page': page,
-            },
-          ),
+  void openSystemSettings(String? page) {
+    unawaited(
+      shellActions.dispatch(
+        ShellActionEnvelope(
+          id: 'dialog.open',
+          params: <String, Object?>{
+            'kind': page != null && page.isNotEmpty
+                ? 'systemSettings'
+                : 'settings',
+            if (page != null && page.isNotEmpty) 'page': page,
+          },
         ),
-      );
-    }
+      ),
+    );
   }
 
-  void joinNetwork(KitModPanelCallbacks cb, WifiNetwork network) {
-    if (cb.onJoinNetwork != null) {
-      cb.onJoinNetwork!(network);
-    } else {
-      unawaited(
-        shellActions.dispatch(
-          ShellActionEnvelope(
-            id: 'network.open_join_dialog',
-            params: <String, Object?>{'ssid': network.ssid},
-          ),
+  void joinNetwork(WifiNetwork network) {
+    unawaited(
+      shellActions.dispatch(const ShellActionEnvelope(id: 'surface.close')),
+    );
+    unawaited(
+      shellActions.dispatch(
+        ShellActionEnvelope(
+          id: 'network.open_join_dialog',
+          params: <String, Object?>{'ssid': network.ssid},
         ),
-      );
-    }
+      ),
+    );
   }
 
   VoidCallback? resolveBack(KitModPanelCallbacks cb) {
-    if (cb.onBack != null) return cb.onBack;
     final sid = cb.surfaceId ?? '';
     if (sid.isEmpty) return null;
     final out = cb.output?.name ?? '';
@@ -94,11 +87,9 @@ void registerShellPopoverAtoms(ShellServices services) {
     );
   }
 
-  VoidCallback resolveClose(KitModPanelCallbacks cb) =>
-      cb.onClose ??
-      () => unawaited(
-        shellActions.dispatch(const ShellActionEnvelope(id: 'surface.close')),
-      );
+  void closeSurface() => unawaited(
+    shellActions.dispatch(const ShellActionEnvelope(id: 'surface.close')),
+  );
 
   kitModAtoms.registerAll(<KitModAtomSpec>[
     // ── Wi-Fi ───────────────────────────────────────────────────────────────
@@ -111,8 +102,8 @@ void registerShellPopoverAtoms(ShellServices services) {
       builder: (context, {required host, required options, required compact}) {
         final cb = KitModPanelScope.of(context);
         return WifiPopover(
-          onJoin: (net) => joinNetwork(cb, net),
-          onSettings: () => openSettings(cb, KitSystemSettingsPages.wifi),
+          onJoin: joinNetwork,
+          onSettings: () => openSystemSettings(KitSystemSettingsPages.wifi),
           onBack: resolveBack(cb),
           showHeader: true,
           showNetworks: false,
@@ -127,17 +118,15 @@ void registerShellPopoverAtoms(ShellServices services) {
       zhLabel: 'Wi-Fi 网络列表',
       icon: 'wifi',
       description: 'Personal hotspot, known networks, and live scanned SSIDs',
-      builder: (context, {required host, required options, required compact}) {
-        final cb = KitModPanelScope.of(context);
-        return WifiPopover(
-          onJoin: (net) => joinNetwork(cb, net),
-          onSettings: () => openSettings(cb, KitSystemSettingsPages.wifi),
-          showHeader: false,
-          showNetworks: true,
-          showFooter: false,
-          embedded: true,
-        );
-      },
+      builder: (context, {required host, required options, required compact}) =>
+          WifiPopover(
+            onJoin: joinNetwork,
+            onSettings: () => openSystemSettings(KitSystemSettingsPages.wifi),
+            showHeader: false,
+            showNetworks: true,
+            showFooter: false,
+            embedded: true,
+          ),
     ),
     KitModAtomSpec(
       id: 'wifi.footer',
@@ -145,17 +134,15 @@ void registerShellPopoverAtoms(ShellServices services) {
       zhLabel: 'Wi-Fi 设置入口',
       icon: 'gearshape',
       description: 'Shortcut row opening system Wi-Fi settings',
-      builder: (context, {required host, required options, required compact}) {
-        final cb = KitModPanelScope.of(context);
-        return WifiPopover(
-          onJoin: (net) => joinNetwork(cb, net),
-          onSettings: () => openSettings(cb, KitSystemSettingsPages.wifi),
-          showHeader: false,
-          showNetworks: false,
-          showFooter: true,
-          embedded: true,
-        );
-      },
+      builder: (context, {required host, required options, required compact}) =>
+          WifiPopover(
+            onJoin: joinNetwork,
+            onSettings: () => openSystemSettings(KitSystemSettingsPages.wifi),
+            showHeader: false,
+            showNetworks: false,
+            showFooter: true,
+            embedded: true,
+          ),
     ),
 
     // ── Bluetooth ───────────────────────────────────────────────────────────
@@ -168,7 +155,8 @@ void registerShellPopoverAtoms(ShellServices services) {
       builder: (context, {required host, required options, required compact}) {
         final cb = KitModPanelScope.of(context);
         return BluetoothPopover(
-          onSettings: () => openSettings(cb, KitSystemSettingsPages.bluetooth),
+          onSettings: () =>
+              openSystemSettings(KitSystemSettingsPages.bluetooth),
           onBack: resolveBack(cb),
           showHeader: true,
           showDevices: false,
@@ -184,16 +172,15 @@ void registerShellPopoverAtoms(ShellServices services) {
       icon: 'bluetooth',
       description:
           'Paired devices, nearby scan discovery, and inline PIN pairing',
-      builder: (context, {required host, required options, required compact}) {
-        final cb = KitModPanelScope.of(context);
-        return BluetoothPopover(
-          onSettings: () => openSettings(cb, KitSystemSettingsPages.bluetooth),
-          showHeader: false,
-          showDevices: true,
-          showFooter: false,
-          embedded: true,
-        );
-      },
+      builder: (context, {required host, required options, required compact}) =>
+          BluetoothPopover(
+            onSettings: () =>
+                openSystemSettings(KitSystemSettingsPages.bluetooth),
+            showHeader: false,
+            showDevices: true,
+            showFooter: false,
+            embedded: true,
+          ),
     ),
     KitModAtomSpec(
       id: 'bluetooth.footer',
@@ -201,16 +188,15 @@ void registerShellPopoverAtoms(ShellServices services) {
       zhLabel: '蓝牙设置入口',
       icon: 'gearshape',
       description: 'Shortcut row opening system Bluetooth settings',
-      builder: (context, {required host, required options, required compact}) {
-        final cb = KitModPanelScope.of(context);
-        return BluetoothPopover(
-          onSettings: () => openSettings(cb, KitSystemSettingsPages.bluetooth),
-          showHeader: false,
-          showDevices: false,
-          showFooter: true,
-          embedded: true,
-        );
-      },
+      builder: (context, {required host, required options, required compact}) =>
+          BluetoothPopover(
+            onSettings: () =>
+                openSystemSettings(KitSystemSettingsPages.bluetooth),
+            showHeader: false,
+            showDevices: false,
+            showFooter: true,
+            embedded: true,
+          ),
     ),
 
     // ── Audio ───────────────────────────────────────────────────────────────
@@ -225,7 +211,7 @@ void registerShellPopoverAtoms(ShellServices services) {
         final cb = KitModPanelScope.of(context);
         return SoundPopover(
           services: services,
-          onSettings: () => openSettings(cb, KitSystemSettingsPages.sound),
+          onSettings: () => openSystemSettings(KitSystemSettingsPages.sound),
           onBack: resolveBack(cb),
           showMaster: true,
           showOutputs: false,
@@ -241,18 +227,16 @@ void registerShellPopoverAtoms(ShellServices services) {
       zhLabel: '音频输出设备',
       icon: 'headphones',
       description: 'Output sink selector powered by PipeWire/PulseAudio',
-      builder: (context, {required host, required options, required compact}) {
-        final cb = KitModPanelScope.of(context);
-        return SoundPopover(
-          services: services,
-          onSettings: () => openSettings(cb, KitSystemSettingsPages.sound),
-          showMaster: false,
-          showOutputs: true,
-          showStreams: false,
-          showFooter: false,
-          embedded: true,
-        );
-      },
+      builder: (context, {required host, required options, required compact}) =>
+          SoundPopover(
+            services: services,
+            onSettings: () => openSystemSettings(KitSystemSettingsPages.sound),
+            showMaster: false,
+            showOutputs: true,
+            showStreams: false,
+            showFooter: false,
+            embedded: true,
+          ),
     ),
     KitModAtomSpec(
       id: 'audio.streams',
@@ -260,18 +244,16 @@ void registerShellPopoverAtoms(ShellServices services) {
       zhLabel: '应用音量混音器',
       icon: 'slider.horizontal.3',
       description: 'Per-application playback volume sliders and mute toggles',
-      builder: (context, {required host, required options, required compact}) {
-        final cb = KitModPanelScope.of(context);
-        return SoundPopover(
-          services: services,
-          onSettings: () => openSettings(cb, KitSystemSettingsPages.sound),
-          showMaster: false,
-          showOutputs: false,
-          showStreams: true,
-          showFooter: false,
-          embedded: true,
-        );
-      },
+      builder: (context, {required host, required options, required compact}) =>
+          SoundPopover(
+            services: services,
+            onSettings: () => openSystemSettings(KitSystemSettingsPages.sound),
+            showMaster: false,
+            showOutputs: false,
+            showStreams: true,
+            showFooter: false,
+            embedded: true,
+          ),
     ),
     KitModAtomSpec(
       id: 'audio.footer',
@@ -279,18 +261,16 @@ void registerShellPopoverAtoms(ShellServices services) {
       zhLabel: '声音设置入口',
       icon: 'gearshape',
       description: 'Shortcut row opening system sound settings',
-      builder: (context, {required host, required options, required compact}) {
-        final cb = KitModPanelScope.of(context);
-        return SoundPopover(
-          services: services,
-          onSettings: () => openSettings(cb, KitSystemSettingsPages.sound),
-          showMaster: false,
-          showOutputs: false,
-          showStreams: false,
-          showFooter: true,
-          embedded: true,
-        );
-      },
+      builder: (context, {required host, required options, required compact}) =>
+          SoundPopover(
+            services: services,
+            onSettings: () => openSystemSettings(KitSystemSettingsPages.sound),
+            showMaster: false,
+            showOutputs: false,
+            showStreams: false,
+            showFooter: true,
+            embedded: true,
+          ),
     ),
 
     // ── Display ─────────────────────────────────────────────────────────────
@@ -310,7 +290,7 @@ void registerShellPopoverAtoms(ShellServices services) {
             return DisplayPopover(
               output: output,
               onSettings: () =>
-                  openSettings(cb, KitSystemSettingsPages.displays),
+                  openSystemSettings(KitSystemSettingsPages.displays),
               onBack: resolveBack(cb),
               showBrightness: true,
               showControls: false,
@@ -338,7 +318,7 @@ void registerShellPopoverAtoms(ShellServices services) {
             return DisplayPopover(
               output: output,
               onSettings: () =>
-                  openSettings(cb, KitSystemSettingsPages.displays),
+                  openSystemSettings(KitSystemSettingsPages.displays),
               showBrightness: false,
               showControls: true,
               showFooter: false,
@@ -364,7 +344,7 @@ void registerShellPopoverAtoms(ShellServices services) {
             return DisplayPopover(
               output: output,
               onSettings: () =>
-                  openSettings(cb, KitSystemSettingsPages.displays),
+                  openSystemSettings(KitSystemSettingsPages.displays),
               showBrightness: false,
               showControls: false,
               showFooter: true,
@@ -387,7 +367,7 @@ void registerShellPopoverAtoms(ShellServices services) {
         final cb = KitModPanelScope.of(context);
         return BatteryPopover(
           services: services,
-          onSettings: () => openSettings(cb, KitSystemSettingsPages.battery),
+          onSettings: () => openSystemSettings(KitSystemSettingsPages.battery),
           onBack: resolveBack(cb),
           showSummary: true,
           showProfiles: false,
@@ -403,18 +383,17 @@ void registerShellPopoverAtoms(ShellServices services) {
       zhLabel: '电源能耗模式',
       icon: 'bolt.fill',
       description: 'Low Power, Automatic, and High Power profile selector',
-      builder: (context, {required host, required options, required compact}) {
-        final cb = KitModPanelScope.of(context);
-        return BatteryPopover(
-          services: services,
-          onSettings: () => openSettings(cb, KitSystemSettingsPages.battery),
-          showSummary: false,
-          showProfiles: true,
-          showHealth: false,
-          showFooter: false,
-          embedded: true,
-        );
-      },
+      builder: (context, {required host, required options, required compact}) =>
+          BatteryPopover(
+            services: services,
+            onSettings: () =>
+                openSystemSettings(KitSystemSettingsPages.battery),
+            showSummary: false,
+            showProfiles: true,
+            showHealth: false,
+            showFooter: false,
+            embedded: true,
+          ),
     ),
     KitModAtomSpec(
       id: 'battery.health',
@@ -423,18 +402,17 @@ void registerShellPopoverAtoms(ShellServices services) {
       icon: 'heart.fill',
       description:
           'Live watt draw, cycle count, capacity health, and time estimate',
-      builder: (context, {required host, required options, required compact}) {
-        final cb = KitModPanelScope.of(context);
-        return BatteryPopover(
-          services: services,
-          onSettings: () => openSettings(cb, KitSystemSettingsPages.battery),
-          showSummary: false,
-          showProfiles: false,
-          showHealth: true,
-          showFooter: false,
-          embedded: true,
-        );
-      },
+      builder: (context, {required host, required options, required compact}) =>
+          BatteryPopover(
+            services: services,
+            onSettings: () =>
+                openSystemSettings(KitSystemSettingsPages.battery),
+            showSummary: false,
+            showProfiles: false,
+            showHealth: true,
+            showFooter: false,
+            embedded: true,
+          ),
     ),
     KitModAtomSpec(
       id: 'battery.footer',
@@ -442,18 +420,17 @@ void registerShellPopoverAtoms(ShellServices services) {
       zhLabel: '电池设置入口',
       icon: 'gearshape',
       description: 'Shortcut row opening system battery settings',
-      builder: (context, {required host, required options, required compact}) {
-        final cb = KitModPanelScope.of(context);
-        return BatteryPopover(
-          services: services,
-          onSettings: () => openSettings(cb, KitSystemSettingsPages.battery),
-          showSummary: false,
-          showProfiles: false,
-          showHealth: false,
-          showFooter: true,
-          embedded: true,
-        );
-      },
+      builder: (context, {required host, required options, required compact}) =>
+          BatteryPopover(
+            services: services,
+            onSettings: () =>
+                openSystemSettings(KitSystemSettingsPages.battery),
+            showSummary: false,
+            showProfiles: false,
+            showHealth: false,
+            showFooter: true,
+            embedded: true,
+          ),
     ),
 
     // ── Power & Utility Subpages ────────────────────────────────────────────
@@ -490,7 +467,7 @@ void registerShellPopoverAtoms(ShellServices services) {
         final cb = KitModPanelScope.of(context);
         return CaffeinePopover(
           onBack: resolveBack(cb),
-          onClose: resolveClose(cb),
+          onClose: closeSurface,
           embedded: true,
         );
       },
@@ -522,7 +499,7 @@ void registerShellPopoverAtoms(ShellServices services) {
         return ClipboardRichPopover(
           maxItems: maxItems,
           onBack: resolveBack(cb),
-          onClose: resolveClose(cb),
+          onClose: closeSurface,
           embedded: true,
         );
       },
@@ -565,7 +542,7 @@ void registerShellPopoverAtoms(ShellServices services) {
         return SystemVitalsPopover(
           services: services,
           onBack: resolveBack(cb),
-          onOpenSettings: () => openSettings(cb, null),
+          onOpenSettings: () => openSystemSettings(null),
           embedded: true,
         );
       },
@@ -574,28 +551,16 @@ void registerShellPopoverAtoms(ShellServices services) {
 }
 
 /// Renders any of the 13 detail popovers through [PresetPopoverPacks] +
-/// [KitModRenderer].
+/// [KitModRenderer] with zero Dart callback closures.
 class DeclarativeDetailPopover extends StatefulWidget {
   const DeclarativeDetailPopover({
     required this.kind,
-    this.onBack,
-    this.onSettings,
-    this.onSettingsPage,
-    this.onJoinNetwork,
-    this.onConfirmPower,
-    this.onClose,
     this.output,
     this.maxClipboardItems,
     super.key,
   });
 
   final KitPopoverKind kind;
-  final VoidCallback? onBack;
-  final VoidCallback? onSettings;
-  final ValueChanged<String?>? onSettingsPage;
-  final ValueChanged<WifiNetwork>? onJoinNetwork;
-  final ValueChanged<SessionPowerAction>? onConfirmPower;
-  final VoidCallback? onClose;
   final DisplayOutput? output;
   final int? maxClipboardItems;
 
@@ -632,15 +597,10 @@ class _DeclarativeDetailPopoverState extends State<DeclarativeDetailPopover> {
         child: KitModPanelScope(
           callbacks: KitModPanelCallbacks(
             surfaceId: outerCb.surfaceId,
-            onBack: widget.onBack ?? outerCb.onBack,
-            onSettings: widget.onSettings ?? outerCb.onSettings,
-            onSettingsPage: widget.onSettingsPage ?? outerCb.onSettingsPage,
-            onJoinNetwork: widget.onJoinNetwork ?? outerCb.onJoinNetwork,
-            onConfirmPower: widget.onConfirmPower ?? outerCb.onConfirmPower,
-            onClose: widget.onClose ?? outerCb.onClose,
             output: widget.output ?? outerCb.output,
             maxClipboardItems:
                 widget.maxClipboardItems ?? outerCb.maxClipboardItems,
+            floatingGlass: outerCb.floatingGlass,
           ),
           child: KitModRenderer(
             spec: pack.spec,

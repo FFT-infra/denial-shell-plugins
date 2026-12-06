@@ -36,7 +36,20 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
 
   bool get _horizontal => _side.isHorizontal;
 
-  String? get _openPanelId => kitOpenPanel.value;
+  String? get _openPanelId {
+    final raw = kitOpenPanel.value;
+    if (raw == null) return null;
+    final manifest = shellManifestRegistry.resolve(kitPreset.value);
+    if (manifest != null) {
+      if (manifest.surfaceBySlot('primaryPanel')?.id == raw) {
+        return 'controlcenter';
+      }
+      if (manifest.surfaceBySlot('notificationPanel')?.id == raw) {
+        return 'clock';
+      }
+    }
+    return raw;
+  }
 
   void _openPanel(
     String id,
@@ -81,21 +94,6 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       closeDuration: closeDuration,
       settleDrop: settleDrop,
       builder: builder,
-    );
-  }
-
-  /// Shows the "Join “SSID”" dialog for a secured network with no saved
-  /// profile.
-  ///
-  /// The reference closes the Wi-Fi list before opening it, because the dialog
-  /// is a system modal that has to own the keyboard; the list would otherwise
-  /// keep focus. `showKitDialog` puts the card on its own surface for the same
-  /// reason.
-  void _openWifiJoin(WifiNetwork network) {
-    showKitDialog(
-      ref: ref,
-      width: WifiJoinDialog.width,
-      builder: (_, close) => WifiJoinDialog(network: network, onClose: close),
     );
   }
 
@@ -215,18 +213,30 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     );
   }
 
-  Widget _controlCenterBody(VoidCallback close) {
-    return ControlCenterPanel(
-      onClose: close,
+  void _openDeclarativeSlot(String slot, {GlobalKey? anchorKey}) {
+    registerCoreShellManifests();
+    registerShellAtoms(_services);
+    final manifestSurface = shellManifestRegistry.resolveSurfaceForSlot(
+      kitPreset.value,
+      slot,
+      fallbackArchetype: kitStyle.value.archetype.name,
+    );
+    if (manifestSurface == null) return;
+    if (kitOpenPanel.value == manifestSurface.id) {
+      closeKitPanel();
+      return;
+    }
+    final dockTaskbarFallback =
+        kitBarModeInForce == KitBarMode.hidden &&
+        (anchorKey == null || kitSceneRect(anchorKey) == null);
+    showDeclarativePanelSurface(
+      ref: ref,
+      surface: manifestSurface,
       services: _services,
       output: _environment.output,
-      onSettings: () => _openSettingsApp(close),
-      onSettingsPage: (page) => _openSettingsApp(close, page),
-      onJoinNetwork: (network) {
-        close();
-        _openWifiJoin(network);
-      },
-      onConfirmPower: _confirmPower,
+      barSide: dockTaskbarFallback ? PanelEdge.bottom : _side,
+      barExtent: dockTaskbarFallback ? 56.0 : _bodyHeight,
+      anchorKey: anchorKey,
     );
   }
 
@@ -237,36 +247,7 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   }) {
     final anchorKey =
         anchorOverride ?? (id == 'notifications' ? _notificationsKey : _clockKey);
-    final dockTaskbarFallback =
-        kitBarModeInForce == KitBarMode.hidden &&
-        kitSceneRect(anchorKey) == null;
-    showNotificationCenter(
-      ref: ref,
-      services: _services,
-      side: dockTaskbarFallback ? PanelEdge.bottom : _side,
-      barHeight: dockTaskbarFallback ? 56.0 : _bodyHeight,
-      panelId: id,
-      // A look that hangs the centre under its item hangs it from this one,
-      // away from the edge the host is on.
-      anchor: anchorKey,
-      notifications: merged || id == 'notifications',
-      widgets: id == 'clock',
-    );
-  }
-
-  void _openSettingsApp(VoidCallback close, [String? page]) {
-    close();
-    _openSettingsPage(page);
-  }
-
-  /// Whether [key]'s item sits in the half of the bar nearer the screen's
-  /// trailing side, where a sheet may keep to the screen's edge.
-  bool _nearTrailingSide(GlobalKey key) {
-    if (!_horizontal) return true;
-    final rect = kitSceneRect(key);
-    final bar = context.findRenderObject();
-    if (rect == null || bar is! RenderBox || !bar.hasSize) return true;
-    return rect.center.dx >= kitScreenRect(bar).center.dx;
+    _openDeclarativeSlot('notificationPanel', anchorKey: anchorKey);
   }
 
   /// Derives effective [BarSettings] for [BarWorkspaces] from per-part options.
@@ -512,17 +493,7 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     _openPanel(
       'wifi',
       anchor ?? _trayAnchorFor(_wifiKey),
-      (_, close) => DeclarativeDetailPopover(
-        kind: KitPopoverKind.wifi,
-        onSettings: () => _openSettingsApp(close, KitSystemSettingsPages.wifi),
-        onSettingsPage: (page) =>
-            _openSettingsApp(close, page ?? KitSystemSettingsPages.wifi),
-        onJoinNetwork: (network) {
-          close();
-          _openWifiJoin(network);
-        },
-        onClose: close,
-      ),
+      (_, _) => const DeclarativeDetailPopover(kind: KitPopoverKind.wifi),
       width: pack.width,
       placement: BarPanelAnchor.centred,
     );
@@ -536,14 +507,7 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     _openPanel(
       'bluetooth',
       anchor ?? _trayAnchorFor(_bluetoothKey),
-      (_, close) => DeclarativeDetailPopover(
-        kind: KitPopoverKind.bluetooth,
-        onSettings: () =>
-            _openSettingsApp(close, KitSystemSettingsPages.bluetooth),
-        onSettingsPage: (page) =>
-            _openSettingsApp(close, page ?? KitSystemSettingsPages.bluetooth),
-        onClose: close,
-      ),
+      (_, _) => const DeclarativeDetailPopover(kind: KitPopoverKind.bluetooth),
       width: pack.width,
       placement: BarPanelAnchor.centred,
     );
@@ -558,13 +522,7 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       'volume',
       anchor ??
           _trayAnchorFor(_volumeKey, morphFallback: _controlCenterKey),
-      (_, close) => DeclarativeDetailPopover(
-        kind: KitPopoverKind.audio,
-        onSettings: () => _openSettingsApp(close, KitSystemSettingsPages.sound),
-        onSettingsPage: (page) =>
-            _openSettingsApp(close, page ?? KitSystemSettingsPages.sound),
-        onClose: close,
-      ),
+      (_, _) => const DeclarativeDetailPopover(kind: KitPopoverKind.audio),
       width: pack.width,
       placement: BarPanelAnchor.centred,
     );
@@ -578,14 +536,7 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     _openPanel(
       'battery',
       anchor ?? _trayAnchorFor(_batteryKey),
-      (_, close) => DeclarativeDetailPopover(
-        kind: KitPopoverKind.battery,
-        onSettings: () =>
-            _openSettingsApp(close, KitSystemSettingsPages.battery),
-        onSettingsPage: (page) =>
-            _openSettingsApp(close, page ?? KitSystemSettingsPages.battery),
-        onClose: close,
-      ),
+      (_, _) => const DeclarativeDetailPopover(kind: KitPopoverKind.battery),
       width: pack.width,
       placement: BarPanelAnchor.centred,
     );
@@ -824,132 +775,8 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       onClipboard: () => _openClipboard(_clipboardKey),
       onNotifications: () =>
           _openNotificationCenter('notifications', merged: false),
-      onControlCenter: () {
-        registerCoreShellManifests();
-        registerShellAtoms(_services);
-        final manifestSurface = shellManifestRegistry.resolveSurfaceForSlot(
-          kitPreset.value,
-          'primaryPanel',
-        );
-        if (manifestSurface != null) {
-          if (kitOpenPanel.value == manifestSurface.id) {
-            closeKitPanel();
-            return;
-          }
-          showDeclarativePanelSurface(
-            ref: ref,
-            surface: manifestSurface,
-            services: _services,
-            output: _environment.output,
-            barSide: _side,
-            barExtent: _bodyHeight,
-            anchorKey: _controlCenterKey,
-            onSettings: () {
-              closeKitPanel();
-              _openSettingsPage(null);
-            },
-            onSettingsPage: (page) {
-              closeKitPanel();
-              _openSettingsPage(page);
-            },
-            onConfirmPower: _confirmPower,
-            onJoinNetwork: (network) {
-              closeKitPanel();
-              _openWifiJoin(network);
-            },
-          );
-          return;
-        }
-        final style = kitStyle.value;
-        final archetype = style.archetype;
-        final panelStyle = style.panelStyle;
-        final isTaskbarDenial =
-            kitBarModeInForce == KitBarMode.hidden &&
-            archetype == KitShellArchetype.denial;
-        final floating =
-            !isTaskbarDenial && archetype.usesFloatingControlCenter(panelStyle);
-        final attached = panelStyle == KitPanelStyle.attached;
-        final (
-          bool fadeOnly,
-          Size? beadOverride,
-          bool? cornerOriginOverride,
-          Duration openDuration,
-          Duration closeDuration,
-          double settleDrop,
-        ) = switch (settings.ccOpenMotion) {
-          BarCcOpenMotion.dissolve => (
-            true,
-            null,
-            null,
-            const Duration(milliseconds: 160),
-            const Duration(milliseconds: 120),
-            5.0,
-          ),
-          BarCcOpenMotion.softBloom => (
-            false,
-            const Size.square(0.975),
-            false,
-            const Duration(milliseconds: 175),
-            const Duration(milliseconds: 125),
-            3.0,
-          ),
-          BarCcOpenMotion.cascade => (
-            true,
-            null,
-            null,
-            const Duration(milliseconds: 165),
-            const Duration(milliseconds: 115),
-            0.0,
-          ),
-          BarCcOpenMotion.spring => (
-            false,
-            const Size.square(0.92),
-            true,
-            const Duration(milliseconds: 165),
-            const Duration(milliseconds: 125),
-            6.0,
-          ),
-          BarCcOpenMotion.instant => (
-            true,
-            null,
-            null,
-            Duration.zero,
-            Duration.zero,
-            0.0,
-          ),
-        };
-        final ccPlacement = style.ccPlacement;
-        final isCenteredCc = ccPlacement == KitCcPlacement.centered;
-        _openPanel(
-          'controlcenter',
-          _controlCenterKey,
-          (_, close) => _controlCenterBody(close),
-          width: style.controlCenterWidth,
-          frameless: floating,
-          fadeOnly: fadeOnly,
-          beadOverride: beadOverride,
-          cornerOriginOverride: cornerOriginOverride,
-          openDuration: openDuration,
-          closeDuration: closeDuration,
-          settleDrop: settleDrop,
-          gap: isCenteredCc
-              ? -2
-              : attached
-              ? 0
-              : null,
-          // The sheet keeps its place at the screen's trailing side while its
-          // item is on that side, and hangs under the item anywhere else.
-          placement: isCenteredCc
-              ? BarPanelAnchor.sceneCenter
-              : isTaskbarDenial
-              ? BarPanelAnchor.trailing
-              : ccPlacement == KitCcPlacement.trigger
-              ? BarPanelAnchor.centred
-              : _nearTrailingSide(_controlCenterKey)
-              ? BarPanelAnchor.trailing
-              : BarPanelAnchor.centred,
-        );
-      },
+      onControlCenter: () =>
+          _openDeclarativeSlot('primaryPanel', anchorKey: _controlCenterKey),
       onSettings: _openBarSettings,
     );
   }

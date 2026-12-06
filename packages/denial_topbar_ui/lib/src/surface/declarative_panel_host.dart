@@ -2,17 +2,13 @@ import 'dart:math' as math;
 
 import 'package:denial_design/glass_card.dart';
 import 'package:denial_design/kit_concave_corners.dart';
-import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_convex_glass.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_layer.dart';
 import 'package:denial_design/kit_material.dart';
-import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_style.dart';
-import 'package:denial_design/kit_typography.dart';
 import 'package:denial_flutter_sdk/models.dart';
 import 'package:denial_flutter_sdk/services.dart';
-import 'package:denial_flutter_sdk/state.dart' show SessionPowerAction;
-import 'package:denial_flutter_sdk/system_services.dart' show WifiNetwork;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
@@ -20,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../panels/nc_parts.dart' show NcLook;
 import 'declarative_panel_motion.dart';
 
 const Set<String> _selfHeadedSubpageAtoms = <String>{
@@ -55,12 +52,12 @@ bool _isSelfHeadedSubpage(ShellPanelSubpageSpec sub) {
 }
 
 /// Opens any [ShellSurfaceSpec] generically using [showKitLayer], completely
-/// detached from `ControlCenterPanel` and `PresetPanelPacks`.
+/// detached from legacy dual-track panels and Dart callback closures.
 ///
 /// Placement, directional border radii, concave corner joiners, backdrop
-/// material, edge-slide / tileMorph transitions, keyboard traversal, and
-/// stepped Escape are derived solely from pure-data [ShellSurfaceSpec] and
-/// [KitStyle], with zero preset-specific branches.
+/// material, high-contrast dark glass, edge gradient scrim, edge-slide /
+/// tileMorph transitions, keyboard traversal, and stepped Escape are derived
+/// solely from pure-data [ShellSurfaceSpec] and [KitStyle].
 void showDeclarativePanelSurface({
   required WidgetRef ref,
   required ShellSurfaceSpec surface,
@@ -69,15 +66,13 @@ void showDeclarativePanelSurface({
   required PanelEdge barSide,
   required double barExtent,
   GlobalKey? anchorKey,
-  VoidCallback? onSettings,
-  ValueChanged<String?>? onSettingsPage,
-  ValueChanged<SessionPowerAction>? onConfirmPower,
-  ValueChanged<WifiNetwork>? onJoinNetwork,
 }) {
   final resolved = surface.resolvedForOutput(output.name);
   final anchorRect = anchorKey != null ? kitSceneRect(anchorKey) : null;
   final usesEdgeSlide = resolved.chrome.motion == 'edgeSlide';
+  final usesEdgeScrim = resolved.config['edgeScrim'] == true;
   shellSurfaceRuntime.clearSubpages(resolved.id, outputName: output.name);
+  shellSurfaceRuntime.clearSubpageAnchor(output.name, resolved.id);
   shellSurfaceRuntime.setEditing(output.name, resolved.id, false);
   showKitLayer(
     ref: ref,
@@ -87,7 +82,7 @@ void showDeclarativePanelSurface({
     near: anchorRect?.center,
     dismissOnOutsideTap: resolved.dismissOnOutsideTap,
     contentEndsClose: usesEdgeSlide,
-    scrim: resolved.scrimOpacity > 0
+    scrim: !usesEdgeScrim && resolved.scrimOpacity > 0
         ? Colors.black.withValues(alpha: resolved.scrimOpacity)
         : null,
     builder: (context, close) => _DeclarativePanelHost(
@@ -97,10 +92,6 @@ void showDeclarativePanelSurface({
       barSide: barSide,
       barExtent: barExtent,
       onClose: close,
-      onSettings: onSettings,
-      onSettingsPage: onSettingsPage,
-      onConfirmPower: onConfirmPower,
-      onJoinNetwork: onJoinNetwork,
     ),
   );
 }
@@ -113,10 +104,6 @@ class _DeclarativePanelHost extends StatefulWidget {
     required this.barSide,
     required this.barExtent,
     required this.onClose,
-    this.onSettings,
-    this.onSettingsPage,
-    this.onConfirmPower,
-    this.onJoinNetwork,
   });
 
   final ShellSurfaceSpec surface;
@@ -125,10 +112,6 @@ class _DeclarativePanelHost extends StatefulWidget {
   final PanelEdge barSide;
   final double barExtent;
   final VoidCallback onClose;
-  final VoidCallback? onSettings;
-  final ValueChanged<String?>? onSettingsPage;
-  final ValueChanged<SessionPowerAction>? onConfirmPower;
-  final ValueChanged<WifiNetwork>? onJoinNetwork;
 
   @override
   State<_DeclarativePanelHost> createState() => _DeclarativePanelHostState();
@@ -137,8 +120,6 @@ class _DeclarativePanelHost extends StatefulWidget {
 class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
   final FocusNode _hostFocus = FocusNode(debugLabel: 'DeclarativePanelHost');
   FocusNode? _subpageOpenerFocus;
-  Rect? _anchorGlobalRect;
-  double? _anchorRadius;
   String? _lastSubpageId;
 
   @override
@@ -160,7 +141,15 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
       widget.surface.id,
       outputName: widget.output.name,
     );
-    shellSurfaceRuntime.setEditing(widget.output.name, widget.surface.id, false);
+    shellSurfaceRuntime.clearSubpageAnchor(
+      widget.output.name,
+      widget.surface.id,
+    );
+    shellSurfaceRuntime.setEditing(
+      widget.output.name,
+      widget.surface.id,
+      false,
+    );
     _hostFocus.dispose();
     super.dispose();
   }
@@ -279,7 +268,20 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
     return mat == ShellSurfaceMaterial.blur ||
         mat == ShellSurfaceMaterial.liquidGlass ||
         mat == ShellSurfaceMaterial.wallpaperAdaptive ||
+        mat == ShellSurfaceMaterial.frameless ||
         mat == ShellSurfaceMaterial.inherit;
+  }
+
+  bool _useHighContrastDarkGlass(BuildContext context) {
+    if (widget.surface.config['highContrastDarkGlass'] != true) return false;
+    final style = KitStyle.of(context);
+    if (style.custom ||
+        kitGlassTint.value ||
+        style.usesSystemGlass ||
+        style.surfaceMode == KitSurfaceMode.solid) {
+      return false;
+    }
+    return true;
   }
 
   Widget _buildMaterialShell({
@@ -301,8 +303,9 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
     Widget shell;
     switch (mat) {
       case ShellSurfaceMaterial.frameless:
-        shell = ClipRRect(borderRadius: br, child: child);
-        concaveColor = theme.colors.panelBackground.withValues(alpha: 0.0);
+        // Frameless floating-tile surfaces must not clip tile drop shadows or
+        // spring press growth.
+        return child;
       case ShellSurfaceMaterial.solid:
       case ShellSurfaceMaterial.translucent:
         final alpha = mat == ShellSurfaceMaterial.solid ? 1.0 : 0.90;
@@ -346,9 +349,7 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
 
     final concaveR = widget.surface.concaveRadius;
     final edge = _concaveEdge();
-    if (concaveR > 0 &&
-        edge != KitConcaveEdge.none &&
-        mat != ShellSurfaceMaterial.frameless) {
+    if (concaveR > 0 && edge != KitConcaveEdge.none) {
       shell = KitConcaveCornerJoiner(
         edge: edge,
         concaveRadius: concaveR,
@@ -369,11 +370,12 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
     final surface = widget.surface;
     final outName = widget.output.name;
     final theme = context.shellTheme;
+    final style = KitStyle.of(context);
     final hostKind = surface.role == ShellSurfaceRole.drawer
         ? KitModHost.drawer
         : KitModHost.controlCenter;
 
-    final renderer = SingleChildScrollView(
+    Widget face = SingleChildScrollView(
       child: KitModRenderer(
         key: ValueKey<String>('${surface.id}:${subSpec?.id ?? 'root'}'),
         spec: surface.toModSpec(subpageId: subSpec?.id),
@@ -382,23 +384,38 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
       ),
     );
 
-    if (subSpec == null || !_shouldShowSubpageHeader(subSpec)) {
-      return renderer;
+    if (subSpec != null && _shouldShowSubpageHeader(subSpec)) {
+      face = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          DeclarativeSubpageBackHeader(
+            title: kitIsChinese(context) ? subSpec.zhTitle : subSpec.title,
+            onBack: () =>
+                shellSurfaceRuntime.popSubpage(surface.id, outputName: outName),
+          ),
+          Divider(height: 16, thickness: 0.7, color: theme.colors.hairlineSoft),
+          Flexible(fit: FlexFit.loose, child: face),
+        ],
+      );
     }
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        _SubpageBackHeader(
-          title: kitIsChinese(context) ? subSpec.zhTitle : subSpec.title,
-          onBack: () =>
-              shellSurfaceRuntime.popSubpage(surface.id, outputName: outName),
-        ),
-        Divider(height: 16, thickness: 0.7, color: theme.colors.hairlineSoft),
-        Flexible(fit: FlexFit.loose, child: renderer),
-      ],
-    );
+    final wrapConvex =
+        subSpec != null &&
+        (surface.config['subpageMaterial'] == 'convexGlass' ||
+            surface.material == ShellSurfaceMaterial.frameless);
+    if (wrapConvex) {
+      final highContrast = _useHighContrastDarkGlass(context);
+      face = KitConvexGlassShell(
+        radius: style.corner(surface.cornerRadius),
+        tier: KitTier.popover,
+        interactive: false,
+        highContrastDarkGlass: highContrast,
+        child: Padding(padding: const EdgeInsets.all(10), child: face),
+      );
+    }
+
+    return face;
   }
 
   Widget _buildContent(BuildContext context, double maxScrollHeight) {
@@ -409,37 +426,25 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
       outputName: outName,
     );
     final subSpec = subId == null ? null : surface.subpages[subId];
+    final anchor = shellSurfaceRuntime.subpageAnchor(outName, surface.id);
+    final anchorRect = anchor == null
+        ? null
+        : Rect.fromLTWH(anchor.left, anchor.top, anchor.width, anchor.height);
+
     final callbacks = KitModPanelCallbacks(
       surfaceId: surface.id,
       output: widget.output,
-      onClose: widget.onClose,
-      onSubpageAnchor: (globalRect, radius) {
-        _anchorGlobalRect = globalRect;
-        _anchorRadius = radius;
-      },
-      onOpenPage: (pageId) {
-        if (surface.subpages.containsKey(pageId)) {
-          shellSurfaceRuntime.pushSubpage(
-            surface.id,
-            pageId,
-            outputName: outName,
-          );
-        }
-      },
-      onBack: () =>
-          shellSurfaceRuntime.popSubpage(surface.id, outputName: outName),
-      onSettings: widget.onSettings,
-      onSettingsPage: widget.onSettingsPage,
-      onConfirmPower: widget.onConfirmPower,
-      onJoinNetwork: widget.onJoinNetwork,
+      floatingGlass: surface.material == ShellSurfaceMaterial.frameless,
     );
 
     final transitionKind =
         surface.config['subpageTransition'] as String? ?? 'slide';
     final rootFace = _buildFace(context);
-    final subFace = subSpec == null ? null : _buildFace(context, subSpec: subSpec);
+    final subFace = subSpec == null
+        ? null
+        : _buildFace(context, subSpec: subSpec);
 
-    final body = FocusTraversalGroup(
+    Widget body = FocusTraversalGroup(
       policy: OrderedTraversalPolicy(),
       child: Focus(
         focusNode: _hostFocus,
@@ -456,13 +461,22 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
               subpageChild: subFace,
               panelRadius: surface.cornerRadius,
               fadeChildren: surface.material != ShellSurfaceMaterial.frameless,
-              anchorGlobalRect: _anchorGlobalRect,
-              anchorRadius: _anchorRadius,
+              anchorGlobalRect: anchorRect,
+              anchorRadius: anchor?.radius,
             ),
           ),
         ),
       ),
     );
+
+    if (_useHighContrastDarkGlass(context)) {
+      body = ShellTheme(
+        data: context.shellTheme.copyWith(
+          colors: kitHighContrastDarkGlassColors,
+        ),
+        child: body,
+      );
+    }
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxScrollHeight),
@@ -500,6 +514,7 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
     final resolvedMaxH = math.min(availH, surface.maxHeight ?? availH);
 
     final panel = _buildContent(context, resolvedMaxH);
+    final anim = KitLayer.of(context).animation;
     final Widget animatedPanel;
     if (surface.chrome.motion == 'edgeSlide') {
       animatedPanel = DeclarativeEdgeSlideShell(
@@ -511,7 +526,6 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
         child: panel,
       );
     } else {
-      final anim = KitLayer.of(context).animation;
       final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
       animatedPanel = _wrapMotion(
         context,
@@ -520,6 +534,37 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
         fadeOpacity: !_usesBackdropGlass(context),
       );
     }
+
+    final usesEdgeScrim = surface.config['edgeScrim'] == true;
+    final edgeFromLeft =
+        surface.edgeAttachment == ShellEdgeAttachment.leftEdge ||
+        surface.anchor == ShellSurfaceAnchor.leftFullHeight ||
+        surface.anchor == ShellSurfaceAnchor.leftCenter;
+    final edgeScrimLayer = usesEdgeScrim
+        ? Positioned(
+            left: edgeFromLeft ? 0 : null,
+            right: edgeFromLeft ? null : 0,
+            top: 0,
+            bottom: 0,
+            width: math.min(
+              scene.width,
+              resolvedW +
+                  (edgeFromLeft ? leftPad : rightPad) +
+                  NcLook.layout.dimReach,
+            ),
+            child: IgnorePointer(
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: DeclarativeEdgeDimPainter(
+                    shown: anim,
+                    fromLeft: edgeFromLeft,
+                    strength: NcLook.layout.dim,
+                  ),
+                ),
+              ),
+            ),
+          )
+        : null;
 
     if (surface.placement.mode == ShellPlacementMode.relative) {
       final base = surface.placement.coordSpace == ShellCoordSpace.workArea
@@ -546,6 +591,7 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
       return Stack(
         fit: StackFit.expand,
         children: <Widget>[
+          if (edgeScrimLayer != null) edgeScrimLayer,
           Positioned(
             left: relRect.left,
             top: relRect.top,
@@ -560,6 +606,7 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
+        if (edgeScrimLayer != null) edgeScrimLayer,
         _positionSurface(
           child: animatedPanel,
           width: resolvedW,
@@ -693,61 +740,5 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
         child: sized,
       ),
     };
-  }
-}
-
-class _SubpageBackHeader extends StatelessWidget {
-  const _SubpageBackHeader({required this.title, required this.onBack});
-
-  final String title;
-  final VoidCallback onBack;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final style = KitStyle.of(context);
-    return Row(
-      children: <Widget>[
-        Pressable(
-          onTap: onBack,
-          scale: Pressable.small,
-          shape: BorderRadius.circular(style.corner(8)),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Icon(
-                  KitIcons.chevronLeft,
-                  size: 14,
-                  color: style.accent(theme),
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  kitTr(context, 'Back'),
-                  style: KitTypography.caption.copyWith(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: style.accent(theme),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: KitTypography.title.copyWith(
-              fontSize: 14,
-              color: theme.colors.textPrimary,
-            ),
-          ),
-        ),
-      ],
-    );
   }
 }

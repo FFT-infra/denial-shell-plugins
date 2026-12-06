@@ -6,7 +6,8 @@ import 'package:denial_design/kit_controls.dart';
 import 'package:denial_module_engine/kit_dock_link.dart';
 import 'package:denial_design/kit_edit_mode.dart';
 import 'package:denial_module_engine/kit_host.dart';
-import 'package:denial_module_engine/preset_panel_packs.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show registerCoreShellManifests, shellManifestRegistry;
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_pressable.dart';
@@ -384,8 +385,10 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                               label: zh ? '定制控制中心' : 'Edit CC',
                               icon: Icons.tune_rounded,
                               onTap: () {
-                                PresetPanelPacks.cloneControlCenterToUser(
-                                  style.archetype,
+                                registerCoreShellManifests();
+                                shellManifestRegistry.cloneSurfaceToUser(
+                                  style.archetype.name,
+                                  'primaryPanel',
                                 );
                                 widget.onClose();
                                 showKitSettings(ref: ref, page: 'shell.modules');
@@ -395,8 +398,10 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                               label: zh ? '定制通知中心' : 'Edit NC',
                               icon: Icons.notifications_outlined,
                               onTap: () {
-                                PresetPanelPacks.cloneNotificationCenterToUser(
-                                  style.archetype,
+                                registerCoreShellManifests();
+                                shellManifestRegistry.cloneSurfaceToUser(
+                                  style.archetype.name,
+                                  'notificationPanel',
                                 );
                                 widget.onClose();
                                 showKitSettings(ref: ref, page: 'shell.modules');
@@ -738,8 +743,10 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                                 KitSettingsButton(
                                   label: zh ? '控制中心布局' : 'Control Centre',
                                   onTap: () {
-                                    PresetPanelPacks.cloneControlCenterToUser(
-                                      style.archetype,
+                                    registerCoreShellManifests();
+                                    shellManifestRegistry.cloneSurfaceToUser(
+                                      style.archetype.name,
+                                      'primaryPanel',
                                     );
                                     widget.onClose();
                                     showKitSettings(
@@ -751,8 +758,10 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                                 KitSettingsButton(
                                   label: zh ? '通知与侧栏' : 'Notifications / Drawer',
                                   onTap: () {
-                                    PresetPanelPacks.cloneNotificationCenterToUser(
-                                      style.archetype,
+                                    registerCoreShellManifests();
+                                    shellManifestRegistry.cloneSurfaceToUser(
+                                      style.archetype.name,
+                                      'notificationPanel',
                                     );
                                     widget.onClose();
                                     showKitSettings(

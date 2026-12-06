@@ -361,7 +361,10 @@ class _ShellNotificationsStackAtomState
                 child: Text(
                   kitTr(context, 'No Notifications'),
                   style: KitTypography.caption.copyWith(
-                    color: theme.colors.textSecondary,
+                    color: framed
+                        ? theme.colors.textSecondary
+                        : NcLook.onWallpaperDim,
+                    shadows: framed ? null : NcLook.onWallpaperShadow,
                   ),
                 ),
               ),

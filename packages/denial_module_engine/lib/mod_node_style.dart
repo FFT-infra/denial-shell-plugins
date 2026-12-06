@@ -15,6 +15,7 @@ import 'mod_actions.dart';
 import 'mod_atoms.dart';
 import 'mod_eval.dart';
 import 'mod_schema.dart';
+import 'shell_surface_manifest.dart';
 
 /// Parses a `#RRGGBB` / `RRGGBB` color literal, or resolves a named HCT token
 /// from `ctx['palette']['hct']`.
@@ -285,13 +286,22 @@ void _captureSubpageAnchorIfNeeded(
 ) {
   final env = action?.toEnvelope();
   if (env == null || env.canonicalId != 'surface.push_subpage') return;
-  final onAnchor = KitModPanelScope.of(nodeCtx).onSubpageAnchor;
-  if (onAnchor == null) return;
+  final cb = KitModPanelScope.of(nodeCtx);
+  final sid = env.stringParam('surfaceId') ?? cb.surfaceId ?? '';
+  if (sid.isEmpty) return;
   final box = nodeCtx.findRenderObject() as RenderBox?;
   if (box == null || !box.hasSize) return;
   final topLeft = box.localToGlobal(Offset.zero);
   final rad = KitStyle.of(nodeCtx).corner(node.radius ?? 14);
-  onAnchor(topLeft & box.size, rad);
+  shellSurfaceRuntime.setSubpageAnchor(
+    cb.output?.name ?? '',
+    sid,
+    left: topLeft.dx,
+    top: topLeft.dy,
+    width: box.size.width,
+    height: box.size.height,
+    radius: rad,
+  );
 }
 
 /// Wraps [child] with either Studio selection highlighting or live pointer,

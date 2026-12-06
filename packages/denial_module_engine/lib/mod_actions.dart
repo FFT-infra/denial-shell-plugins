@@ -114,7 +114,7 @@ Future<void> runKitModAction(
     return;
   }
 
-  // Engine-local surface subpage / close actions.
+  // Engine-local surface subpage / editing actions.
   if (canonical == 'surface.push_subpage') {
     final subId = interpolated.stringParam('subpageId', fallbackToArg: true);
     if (subId != null && subId.isNotEmpty) {
@@ -128,8 +128,6 @@ Future<void> runKitModAction(
           subId,
           outputName: interpolated.target?.outputName ?? '',
         );
-      } else {
-        panelCb.onOpenPage?.call(subId);
       }
     }
     return;
@@ -144,8 +142,6 @@ Future<void> runKitModAction(
         targetSid,
         outputName: interpolated.target?.outputName ?? '',
       );
-    } else {
-      panelCb.onBack?.call();
     }
     return;
   }
@@ -162,10 +158,6 @@ Future<void> runKitModAction(
       shellSurfaceRuntime.setEditing(out, targetSid, next);
       return;
     }
-  }
-  if (canonical == 'surface.close' && !shellActions.hasHandler(canonical)) {
-    panelCb.onClose?.call();
-    return;
   }
 
   final result = await shellActions.dispatch(interpolated);

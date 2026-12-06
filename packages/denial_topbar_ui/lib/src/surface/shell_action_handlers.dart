@@ -26,6 +26,7 @@ class ShellActionUiHooks {
     required this.stepWorkspace,
     required this.openSettings,
     required this.applyPreset,
+    this.openSystemSettings,
     this.openAbout,
     this.openWidgetGallery,
     this.openControlGallery,
@@ -40,6 +41,7 @@ class ShellActionUiHooks {
   final void Function(int delta) stepWorkspace;
   final void Function({String? pageId}) openSettings;
   final void Function(ShellPreset preset) applyPreset;
+  final void Function([String? page])? openSystemSettings;
   final void Function()? openAbout;
   final void Function()? openWidgetGallery;
   final void Function()? openControlGallery;
@@ -358,6 +360,9 @@ class ShellActionHandlersHost {
       switch (kind) {
         case 'settings':
           hooks.openSettings(pageId: env.stringParam('page'));
+        case 'systemsettings':
+          closeKitPanel();
+          hooks.openSystemSettings?.call(env.stringParam('page'));
         case 'about':
           hooks.openAbout?.call();
         case 'widgetgallery':
