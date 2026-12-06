@@ -10,16 +10,82 @@ import 'package:denial_flutter_sdk/state.dart'
     show ShellEdgeReservation, displayLayoutProvider;
 import 'package:denial_flutter_sdk/surfaces.dart'
     show ShellLayoutSettings, ShellWorkAreaReservation;
-import 'package:denial_module_engine/denial_module_engine.dart' show kitDock;
-import 'package:denial_module_engine/kit_host.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_preferences.dart' show barSettingsProvider;
-import '../bar_reserve.dart'
-    show BarSideEdge, currentBarScaleRatio, effectiveTopBarSide, rememberBarReserveContext;
 import '../bar_settings.dart' show BarSide;
+
+extension BarSideEdge on BarSide {
+  PanelEdge? get explicitEdge => switch (this) {
+    BarSide.top => PanelEdge.top,
+    BarSide.bottom => PanelEdge.bottom,
+    BarSide.left => PanelEdge.left,
+    BarSide.right => PanelEdge.right,
+    BarSide.auto => null,
+  };
+
+  PanelEdge resolve(PanelEdge? hostSide) =>
+      explicitEdge ??
+      ((hostSide == null || hostSide == PanelEdge.hidden)
+          ? PanelEdge.top
+          : hostSide);
+}
+
+double _reserveLastHostScale = 1.0;
+PanelEdge _hostDefaultBarSide = PanelEdge.top;
+PanelEdge? _lastBarSideOverride;
+bool _returningToHostDefault = false;
+
+/// Records live host scale, bar height, and bar edge override so synchronous
+/// `ShellWorkArea` edge queries agree with async manifest reservation updates.
+void rememberBarReserveContext({
+  double? hostScale,
+  double? barHeight,
+  BarSide? barSide,
+  PanelEdge? layoutSystemBarSide,
+}) {
+  if (hostScale != null && hostScale.isFinite && hostScale > 0) {
+    _reserveLastHostScale = hostScale;
+  }
+  if (barSide != null) {
+    final nextOverride = barSide.explicitEdge;
+    if (_lastBarSideOverride != null && nextOverride == null) {
+      _returningToHostDefault = true;
+    } else if (nextOverride != null) {
+      _returningToHostDefault = false;
+    }
+    _lastBarSideOverride = nextOverride;
+  }
+  if (layoutSystemBarSide != null && layoutSystemBarSide != PanelEdge.hidden) {
+    if (_lastBarSideOverride == null) {
+      if (_returningToHostDefault) {
+        if (layoutSystemBarSide == _hostDefaultBarSide) {
+          _returningToHostDefault = false;
+        }
+      } else {
+        _hostDefaultBarSide = layoutSystemBarSide;
+      }
+    }
+  }
+}
+
+/// Resolves the screen edge the primary bar occupies.
+PanelEdge effectiveTopBarSide(ShellLayoutSettings layout) {
+  if (_lastBarSideOverride != null) return _lastBarSideOverride!;
+  if (_returningToHostDefault) return _hostDefaultBarSide;
+  return layout.systemBarSide ?? _hostDefaultBarSide;
+}
+
+/// Computes the current relative scale ratio `(effectiveScale / hostScale)`.
+double currentBarScaleRatio({double? hostScale}) {
+  final base = (hostScale != null && hostScale.isFinite && hostScale > 0)
+      ? hostScale
+      : _reserveLastHostScale;
+  final effective = resolveKitScale(base, kitShellScale.value);
+  return effective / base;
+}
 
 PanelEdge _toPanelEdge(ShellSurfaceEdge edge) => switch (edge) {
   ShellSurfaceEdge.top => PanelEdge.top,
@@ -108,14 +174,15 @@ class ShellManifestWorkAreaCoordinator {
   }) {
     final ratio = scaleRatio ?? currentBarScaleRatio(hostScale: _lastHostScale);
     final safeRatio = ratio.isFinite && ratio > 0 ? ratio : 1.0;
-    final barMode = barModeInForce(
-      kitBarMode.value,
-      dock: kitDockEnabled.value && (kitDock.attached || kitDockAwaited.value),
+    final barMode = shellSurfaceRuntime.effectiveBarMode(
+      dockEnabled: kitDockEnabled.value,
     );
     final side = _lastBarSide?.resolve(effectiveTopBarSide(settings)) ??
         effectiveTopBarSide(settings);
     final barThickness = _lastBarHeight ?? settings.systemBarThickness;
-    final primaryDock = kitDockEnabled.value ? kitHosts[KitHosts.dock] : null;
+    final primaryDock = kitDockEnabled.value
+        ? shellSurfaceRuntime.dockRuntime().hostState
+        : null;
 
     final adjustedSurfaces = <ShellSurfaceSpec>[];
     for (final s in manifest.surfaces) {
@@ -219,7 +286,7 @@ class ShellManifestWorkAreaCoordinator {
     ShellLayoutSettings settings, {
     List<DisplayOutput>? outputs,
   }) {
-    final manifest = shellManifestRegistry.resolveOrFallback(kitPreset.value);
+    final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
     if (manifest == null) return null;
     final descriptors = outputs == null || outputs.isEmpty
         ? <ShellOutputDescriptor>[
@@ -270,7 +337,7 @@ class ShellManifestWorkAreaCoordinator {
       barSide: bar?.barSide,
       layoutSide: settings.systemBarSide,
     );
-    final manifest = shellManifestRegistry.resolveOrFallback(kitPreset.value);
+    final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
     if (manifest == null) return;
     final layoutOutputs = current?.outputs ?? const <DisplayOutput>[];
     final descriptors = layoutOutputs.isEmpty
@@ -310,19 +377,8 @@ class ShellManifestWorkAreaCoordinator {
           thickness: e.thickness,
         ),
     ];
-    final allReservations = <KitReservation>[
-      for (final s in snapshots)
-        KitReservation(
-          ownerId: s.ownerId,
-          edge: s.edge,
-          thickness: s.thickness,
-        ),
-    ];
     scheduleMicrotask(() {
       shellSurfaceRuntime.setActiveReservations(snapshots);
-      kitReservations.value = allReservations;
-      kitReservation.value =
-          allReservations.isEmpty ? null : allReservations.first;
     });
 
     final primary = res.primary;

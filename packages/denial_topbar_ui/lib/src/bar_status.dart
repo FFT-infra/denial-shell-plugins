@@ -32,9 +32,11 @@ import 'panels/popovers.dart';
 import 'package:denial_services/signal.dart';
 import 'package:denial_services/system_telemetry.dart';
 import 'tray_fold_bar.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show shellSurfaceRuntime;
 import 'package:denial_services/tray_names.dart';
 
-export 'tray_fold_bar.dart' show TrayFoldBus, buildTrayIcons;
+export 'tray_fold_bar.dart' show buildTrayIcons;
 
 /// One status item.
 ///
@@ -1574,19 +1576,21 @@ final _trayUsageProvider = Provider.autoDispose<Map<String, int>>((ref) {
 });
 
 final _trayArrangeModeProvider = Provider.autoDispose<bool>((ref) {
+  final state = shellSurfaceRuntime.trayState();
   void changed() => ref.invalidateSelf();
-  TrayFoldBus.arrangeMode.addListener(changed);
-  ref.onDispose(() => TrayFoldBus.arrangeMode.removeListener(changed));
-  return TrayFoldBus.arrangeMode.value;
+  state.addListener(changed);
+  ref.onDispose(() => state.removeListener(changed));
+  return state.arrangeMode;
 });
 
 final _trayTempShownProvider = Provider.autoDispose<Map<String, DateTime>>((
   ref,
 ) {
+  final state = shellSurfaceRuntime.trayState();
   void changed() => ref.invalidateSelf();
-  TrayFoldBus.tempShown.addListener(changed);
-  ref.onDispose(() => TrayFoldBus.tempShown.removeListener(changed));
-  return TrayFoldBus.tempShown.value;
+  state.addListener(changed);
+  ref.onDispose(() => state.removeListener(changed));
+  return state.tempShown;
 });
 
 /// Wraps an optional numeric/text readout beside a bar widget's icon: when

@@ -1,0 +1,360 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:denial_design/kit_layer.dart' show dispatchKitPanelKey;
+import 'package:denial_design/kit_material.dart' show KitTier;
+import 'package:denial_design/kit_style.dart';
+import 'package:denial_flutter_sdk/settings.dart' show shellSettingsProvider;
+import 'package:denial_module_engine/kit_module_schema.dart';
+import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
+import 'package:denial_module_engine/shell_preset.dart';
+import 'package:denial_services/kit_action_registry.dart';
+import 'package:denial_services/kit_event_hooks.dart';
+import 'package:denial_services/kit_event_hooks_store.dart';
+import 'package:denial_services/kit_ipc.dart';
+import 'package:denial_services/kit_requests.dart';
+import 'package:flutter/widgets.dart' show VoidCallback;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../bar_hud.dart';
+import '../bar_preferences.dart';
+import '../bar_settings.dart';
+import 'bar_runtime_bridge.dart';
+import 'shell_data_bus_bridge.dart';
+
+/// Handles `KitIpcServer` commands (`action`, `bus`, `manifest`, `preset`,
+/// `panel`, `theme`, `dock`, `glassfrost`, `glasssurface`, `hook`, etc.) and
+/// legacy `debugWords` commands for a [ShellRuntimeController].
+class BarIpcCommandDispatcher {
+  BarIpcCommandDispatcher({
+    required this.ref,
+    required this.monitorId,
+    required this.outputName,
+    required this.isMounted,
+    required this.dataBusBridge,
+    required this.fallbackOpenDeclarativeSlot,
+    required this.fallbackOpenAbout,
+    required this.fallbackOpenSettings,
+    required this.fallbackCloseAll,
+  });
+
+  final WidgetRef ref;
+  final int monitorId;
+  final String outputName;
+  final bool Function() isMounted;
+  final ShellDataBusBridge? Function() dataBusBridge;
+  final void Function(String slot) fallbackOpenDeclarativeSlot;
+  final VoidCallback fallbackOpenAbout;
+  final void Function({int page, String? pageId}) fallbackOpenSettings;
+  final VoidCallback fallbackCloseAll;
+
+  String? _preOverridePreset;
+
+  Future<String> handleIpcCommand(KitIpcCommand cmd) async {
+    if (!isMounted()) return 'err: unmounted';
+    switch (cmd.verb) {
+      case 'help':
+        return 'commands: action <id> [arg|json] | bus [topic|demands] | manifest <set <json>|reset> | preset <id> | editmode [on|off|toggle|bar|dock] | panel <cc|nc|wifi|bt|volume|battery|clipboard|settings|about|tray|close> | theme <dark|light|toggle> | dock <on|off|toggle> | glassfrost <0..1> | glasssurface ... | hook <trigger> | list-actions | status';
+      case 'list-actions':
+        return <String>[
+          for (final id in <String>{
+            ...kitActions.specs.map((s) => s.id),
+            ...shellActions.registeredIds,
+          }.toList()
+            ..sort())
+            id,
+        ].join('\n');
+      case 'bus':
+        return _handleBus(cmd);
+      case 'manifest':
+        return _handleManifest(cmd);
+      case 'status':
+        return jsonEncode(<String, Object?>{
+          'preset': kitPreset.value,
+          'manifest': shellManifestRegistry.activeOverrideId ?? kitPreset.value,
+          'dark': kitSystemIsDark(ref.read(shellSettingsProvider)),
+          'dock': kitDockEnabled.value,
+          'editMode': kitDesktopEditMode.value,
+          'glassFrost': kitGlassFrost.value,
+          'activeHooks': kitEventHooks.value.where((r) => r.enabled).length,
+          'busActiveTopics': shellDataBus.activeTopics.toList()..sort(),
+        });
+      case 'action':
+        final env = ShellActionEnvelope.parseIpcCommand(cmd.rawLine);
+        if (env == null) return 'err: invalid action';
+        final res = await shellActions.dispatch(
+          env.withDefaultTarget(
+            ShellActionTarget(outputName: outputName, monitorId: monitorId),
+          ),
+          caller: ShellActionCaller.ipc,
+        );
+        return res.isOk
+            ? 'ok'
+            : 'err: ${res.message.isNotEmpty ? res.message : 'unknown or unhandled action ${env.id}'}';
+      case 'panelkey':
+        if (cmd.args.isEmpty) return 'err: missing key';
+        final handled = dispatchKitPanelKey(cmd.args.first.trim());
+        return handled ? 'ok' : 'err: no active panel or unhandled key';
+      case 'hook':
+        if (cmd.args.isEmpty) return 'err: missing trigger';
+        final trigger = KitEventTrigger.tryParse(cmd.args.first);
+        if (trigger == null) return 'err: unknown trigger ${cmd.args.first}';
+        final matching = KitEventHookEngine.rulesForTrigger(
+          trigger,
+          kitEventHooks.value,
+        );
+        for (final r in matching) {
+          await kitActions.invokeBinding(r.binding, monitorId: monitorId);
+        }
+        return 'ok: fired ${matching.length}';
+      default:
+        runCommandWords(cmd.words);
+        return 'ok';
+    }
+  }
+
+  String _handleBus(KitIpcCommand cmd) {
+    if (cmd.args.isEmpty) {
+      return jsonEncode(<String, Object?>{
+        'defaultOutput': shellDataBus.defaultOutputName,
+        'activeTopics': shellDataBus.activeTopics.toList()..sort(),
+        'needsSecondTick': shellDataBus.needsSecondTick,
+      });
+    }
+    final arg = cmd.args.first.trim();
+    if (arg == 'demands') {
+      return jsonEncode(<String, Object?>{
+        'hasAny': shellDataBus.hasAnySubscribers,
+        'activeTopics': shellDataBus.activeTopics.toList()..sort(),
+        'needsSecondTick': shellDataBus.needsSecondTick,
+      });
+    }
+    dataBusBridge()?.publishTopicSnapshotOnce(arg);
+    return jsonEncode(shellDataBus.readTopic(arg, outputName: outputName));
+  }
+
+  String _handleManifest(KitIpcCommand cmd) {
+    final trimmed = cmd.rawLine.trim();
+    final lower = trimmed.toLowerCase();
+    if (lower == 'manifest reset' ||
+        (cmd.args.isNotEmpty && cmd.args.first == 'reset')) {
+      shellManifestRegistry.clearAllOverrides();
+      final restoreId = _preOverridePreset;
+      _preOverridePreset = null;
+      final targetPreset = restoreId != null && restoreId.isNotEmpty
+          ? restoreId
+          : 'mac';
+      if (restoreId != null && restoreId.isNotEmpty) {
+        applyShellPreset(ref, ShellPreset.byId(targetPreset));
+      }
+      return 'ok: reset to $targetPreset';
+    }
+    if (lower.startsWith('manifest set ')) {
+      final rawJson = trimmed.substring('manifest set '.length).trim();
+      if (rawJson.isEmpty) return 'err: missing manifest json';
+      final parsed = ShellManifestGuard.parseJsonString(
+        rawJson,
+        resolveFallback: shellManifestRegistry.resolve,
+      );
+      if (parsed.manifest == null || parsed.usedFallback) {
+        final detail = parsed.diagnostics.isEmpty
+            ? 'invalid manifest'
+            : parsed.diagnostics.join('; ');
+        return 'err: $detail';
+      }
+      final manifest = parsed.manifest!;
+      _preOverridePreset ??= kitPreset.value;
+      shellManifestRegistry.setActiveOverride(manifest);
+      return 'ok: ${manifest.id} (${manifest.surfaces.length} surfaces)';
+    }
+    return 'err: usage: manifest set <json> | manifest reset';
+  }
+
+  void runCommandWords(List<String> words) {
+    if (words.isEmpty || !isMounted()) return;
+    final number = words.length > 1 ? int.tryParse(words[1]) ?? 0 : 0;
+    final hooks = BarRuntimeBridge.forMonitor(monitorId);
+    switch (words.first) {
+      case 'close':
+        fallbackCloseAll();
+      case 'editmode':
+        final arg = words.length > 1 ? words[1] : 'toggle';
+        if (arg == 'off') {
+          kitDesktopEditMode.value = false;
+        } else if (arg == 'dock') {
+          kitDesktopEditSelected.value = 'dock';
+          kitDesktopEditMode.value = true;
+        } else if (arg == 'bar' || arg == 'on') {
+          kitDesktopEditSelected.value = 'bar';
+          kitDesktopEditMode.value = true;
+        } else {
+          kitDesktopEditMode.value = !kitDesktopEditMode.value;
+        }
+      case 'barhud':
+        final kind = words.length > 1 ? words[1] : 'volume';
+        final pct = words.length > 2 ? (int.tryParse(words[2]) ?? 55) : 55;
+        final forceHover = words.length > 3 && words[3] == 'hover';
+        if (hooks != null) {
+          hooks.onShowHud(kind, pct, forceHover);
+        } else if (kind == 'close') {
+          BarHudHost.dismiss(ref);
+        }
+      case 'dark':
+        setKitSystemDarkMode(ref, true);
+      case 'light':
+        setKitSystemDarkMode(ref, false);
+      case 'theme':
+        final mode = words.length > 1 ? words[1].toLowerCase() : 'toggle';
+        if (mode == 'dark') {
+          setKitSystemDarkMode(ref, true);
+        } else if (mode == 'light') {
+          setKitSystemDarkMode(ref, false);
+        } else {
+          final cur = kitSystemIsDark(ref.read(shellSettingsProvider));
+          setKitSystemDarkMode(ref, !cur);
+        }
+      case 'panel':
+        if (words.length > 1) {
+          final target = words[1].toLowerCase();
+          runCommandWords(<String>[
+            switch (target) {
+              'nc' || 'notifications' => 'clock',
+              'bt' => 'bluetooth',
+              'vol' => 'volume',
+              'bat' => 'battery',
+              'clip' => 'clipboard',
+              _ => target,
+            },
+            if (words.length > 2) ...words.sublist(2),
+          ]);
+        }
+      case 'panelkey':
+        if (words.length > 1) {
+          dispatchKitPanelKey(words[1].trim());
+        }
+      case 'hook':
+        if (words.length > 1) {
+          final trigger = KitEventTrigger.tryParse(words[1]);
+          if (trigger != null) {
+            for (final rule in KitEventHookEngine.rulesForTrigger(
+              trigger,
+              kitEventHooks.value,
+            )) {
+              unawaited(
+                kitActions.invokeBinding(rule.binding, monitorId: monitorId),
+              );
+            }
+          }
+        }
+      case 'ask':
+        if (words.length > 1) {
+          KitRequests.send(words[1], monitorId: monitorId);
+        }
+      case 'action':
+        final binding = kitActions.parseCommand(words.join(' '));
+        if (binding != null) {
+          unawaited(kitActions.invokeBinding(binding, monitorId: monitorId));
+        }
+      case 'preset':
+        if (words.length > 1) {
+          shellManifestRegistry.clearAllOverrides();
+          _preOverridePreset = null;
+          applyShellPreset(ref, ShellPreset.byId(words[1]));
+        }
+      case 'dock':
+        if (words.length > 1 && words[1] == 'toggle') {
+          kitDockEnabled.value = !kitDockEnabled.value;
+        } else {
+          kitDockEnabled.value = words.length < 2 || words[1] != 'off';
+        }
+      case 'glassfrost':
+        final parsed = words.length > 1 ? double.tryParse(words[1]) : null;
+        if (parsed != null && parsed.isFinite) {
+          kitGlassFollowSystem.value = false;
+          kitGlassFrost.value = parsed.clamp(0.0, 1.0).toDouble();
+        }
+      case 'glasssurface':
+        if (words.length > 1 && words[1] == 'reset') {
+          kitGlassSurfaces.clearAll();
+        } else if (words.length > 2) {
+          final tier = switch (words[1]) {
+            'dock' => KitTier.dock,
+            'menu' => KitTier.menu,
+            'popover' => KitTier.popover,
+            'card' => KitTier.card,
+            _ => null,
+          };
+          if (tier != null) {
+            if (words[2] == 'reset') {
+              kitGlassSurfaces.clearTier(tier);
+            } else if (words.length > 3) {
+              final val = words[3] == 'null' ? null : double.tryParse(words[3]);
+              kitGlassSurfaces.updateTier(
+                tier,
+                (cur) => switch (words[2]) {
+                  'frost' => cur.copyWith(frost: () => val),
+                  'refraction' => cur.copyWith(refraction: () => val),
+                  'rim' => cur.copyWith(rim: () => val),
+                  'blur' => cur.copyWith(blur: () => val),
+                  _ => cur,
+                },
+              );
+            }
+          }
+        }
+      case 'cc':
+        if (hooks != null) {
+          hooks.onOpenControlCenter();
+        } else {
+          fallbackOpenDeclarativeSlot('primaryPanel');
+        }
+      case 'clock':
+        if (hooks != null) {
+          hooks.onOpenNotifications();
+        } else {
+          fallbackOpenDeclarativeSlot('notificationPanel');
+        }
+      case 'wifi':
+        hooks?.onOpenWifi();
+      case 'bluetooth':
+        hooks?.onOpenBluetooth();
+      case 'volume':
+        hooks?.onOpenVolume();
+      case 'battery':
+        hooks?.onOpenBattery();
+      case 'clipboard':
+        hooks?.onOpenClipboard();
+      case 'system':
+        hooks?.onOpenSystemMenu();
+      case 'about':
+        if (hooks != null) {
+          hooks.onOpenAbout();
+        } else {
+          fallbackOpenAbout();
+        }
+      case 'settings':
+        if (words.length > 1 && int.tryParse(words[1]) == null) {
+          if (hooks != null) {
+            hooks.onOpenSettings(pageId: words[1]);
+          } else {
+            fallbackOpenSettings(pageId: words[1]);
+          }
+        } else {
+          if (hooks != null) {
+            hooks.onOpenSettings(page: number);
+          } else {
+            fallbackOpenSettings(page: number);
+          }
+        }
+      case 'tray':
+        hooks?.onOpenTray()?.call();
+      case 'trayfold':
+        final fold = words.length > 1
+            ? BarTrayFold.parse(words[1])
+            : BarTrayFold.floatingBar;
+        ref
+            .read(barSettingsProvider.notifier)
+            .save((s) => s.copyWith(collapseItems: true, trayFold: fold));
+    }
+  }
+}

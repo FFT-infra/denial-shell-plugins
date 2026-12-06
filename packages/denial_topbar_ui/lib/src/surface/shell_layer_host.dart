@@ -19,12 +19,12 @@ import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../bar_reserve.dart' show effectiveTopBarSide;
 import '../bar_tokens.dart';
 import '../island/island.dart' show islandReach;
 import 'bar_chrome_shell.dart';
 import 'screen_corners_overlay.dart';
 import 'shell_manifest_work_area.dart';
+import 'shell_runtime_controller.dart';
 
 PanelEdge _panelEdgeFromSurfaceEdge(ShellSurfaceEdge edge) => switch (edge) {
   ShellSurfaceEdge.top => PanelEdge.top,
@@ -367,7 +367,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
   @override
   Widget build(BuildContext context) {
     final env = widget.environment;
-    final manifest = shellManifestRegistry.resolveOrFallback(kitPreset.value);
+    final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
     if (manifest == null) return const SizedBox.shrink();
     final layoutOutputs =
         ref.watch(displayLayoutProvider)?.outputs ?? const <DisplayOutput>[];
@@ -424,6 +424,18 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     }
 
     final children = <Widget>[
+      if (widget.layer == ShellSurfaceLayerSpec.aboveWindows)
+        Positioned(
+          left: 0,
+          top: 0,
+          width: 0,
+          height: 0,
+          child: ShellRuntimeController(
+            key: ValueKey<int>(env.output.monitorId),
+            environment: env,
+            services: widget.services,
+          ),
+        ),
       if (widget.layer == ShellSurfaceLayerSpec.aboveWindows)
         for (final s in matching)
           _buildAboveWindowsSurface(

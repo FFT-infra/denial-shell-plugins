@@ -5,9 +5,9 @@ library;
 import 'island_engine.dart';
 import 'mod_registry.dart';
 import 'mod_schema.dart';
-import 'kit_reserve.dart' show KitBarMode;
 import 'shell_surface_manifest.dart';
 
+export 'kit_reserve.dart';
 export 'shell_surface_runtime_buckets.dart';
 
 /// External pure-Dart runtime state store keyed by `(outputName, surfaceId)`,
@@ -71,6 +71,14 @@ class ShellSurfaceRuntimeStore {
 
   Iterable<ShellDockSurfaceRuntime> get allDockRuntimes =>
       _dockRuntimes.values;
+
+  ShellBarModeState get barModeState => _barState;
+
+  void notifyTrayFocusChanged() {
+    for (final state in _trayStates.values.toList(growable: false)) {
+      state.notifyFocusChanged();
+    }
+  }
 
   KitBarMode get barMode => _barState.mode;
 
@@ -312,6 +320,9 @@ class ShellManifestRegistry {
   final Map<String, ShellManifest> _overrides = <String, ShellManifest>{};
   final Map<String, String> _aliases = <String, String>{};
   final List<void Function()> _listeners = <void Function()>[];
+  String? _activeOverrideId;
+
+  String? get activeOverrideId => _activeOverrideId;
 
   void registerBuiltin(ShellManifest manifest) {
     _builtins[manifest.id] = manifest;
@@ -327,8 +338,30 @@ class ShellManifestRegistry {
     _notify();
   }
 
+  void setActiveOverride(ShellManifest manifest) {
+    _overrides[manifest.id] = manifest;
+    _activeOverrideId = manifest.id;
+    _notify();
+  }
+
+  void clearActiveOverride() {
+    if (_activeOverrideId == null) return;
+    _activeOverrideId = null;
+    _notify();
+  }
+
   void clearOverride(String id) {
-    if (_overrides.remove(id) != null) _notify();
+    final removed = _overrides.remove(id) != null;
+    final clearedActive = _activeOverrideId == id;
+    if (clearedActive) _activeOverrideId = null;
+    if (removed || clearedActive) _notify();
+  }
+
+  void clearAllOverrides() {
+    if (_overrides.isEmpty && _activeOverrideId == null) return;
+    _overrides.clear();
+    _activeOverrideId = null;
+    _notify();
   }
 
   String canonicalId(String id) => _aliases[id] ?? id;
@@ -349,6 +382,17 @@ class ShellManifestRegistry {
       resolve(id) ??
       (fallbackId != null ? resolve(fallbackId) : null) ??
       resolve('mac');
+
+  /// Resolves the active runtime manifest: an IPC-installed active override
+  /// takes precedence over persisted [presetId] without polluting user config.
+  ShellManifest? resolveActive(String presetId, {String? fallbackId}) {
+    final activeId = _activeOverrideId;
+    if (activeId != null) {
+      final active = _overrides[activeId];
+      if (active != null) return active;
+    }
+    return resolveOrFallback(presetId, fallbackId: fallbackId);
+  }
 
   static String userModuleIdForSlot(String manifestId, String slot) {
     final prefix = slot == 'notificationPanel' ? 'panel.nc' : 'panel.cc';

@@ -9,9 +9,7 @@ import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_services/detached_run.dart';
 import 'package:denial_services/kit_action_registry.dart' show KitPartGestures;
 import 'package:denial_design/kit_controls.dart';
-import 'package:denial_module_engine/kit_dock_link.dart';
 import 'package:denial_design/kit_glass.dart';
-import 'package:denial_module_engine/kit_host.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_material.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
@@ -32,11 +30,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:denial_design/kit_icons.dart';
 import '../bar_preferences.dart';
-import '../bar_reserve.dart';
 import '../bar_segments.dart';
 import '../bar_settings.dart';
+import '../surface/shell_manifest_work_area.dart';
 import '../tray_fold_bar.dart'
-    show TrayFoldBus, canonicalTrayItemKey, showTrayItemTierMenu, trayFoldModeLabel;
+    show canonicalTrayItemKey, showTrayItemTierMenu, trayFoldModeLabel;
 import '../bar_tokens.dart';
 import '../island/island.dart'
     show
@@ -424,7 +422,9 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
     kitSpeed.addListener(_changed);
     kitPanelStyle.addListener(_changed);
     kitWidgetStyle.addListener(_changed);
-    kitBarMode.addListener(_changed);
+    shellSurfaceRuntime.barModeState.addListener(_changed);
+    shellSurfaceRuntime.dockRuntime().addListener(_changed);
+    shellSurfaceRuntime.trayState().addListener(_changed);
     kitDockEnabled.addListener(_changed);
   }
 
@@ -450,7 +450,9 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
     kitSpeed.removeListener(_changed);
     kitPanelStyle.removeListener(_changed);
     kitWidgetStyle.removeListener(_changed);
-    kitBarMode.removeListener(_changed);
+    shellSurfaceRuntime.barModeState.removeListener(_changed);
+    shellSurfaceRuntime.dockRuntime().removeListener(_changed);
+    shellSurfaceRuntime.trayState().removeListener(_changed);
     kitDockEnabled.removeListener(_changed);
     super.dispose();
   }
@@ -486,8 +488,6 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
           kitPreset,
           kitPresets,
           kitStyle,
-          kitDock,
-          kitBarMode,
         ]),
         builder: (context, _) => _PresetShelf(settings: s),
       ),
@@ -1022,7 +1022,7 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
         children: <Widget>[
           KitSettingsSegmentedRow<KitBarMode>(
             label: context.tr('Top bar'),
-            value: kitBarMode.value,
+            value: shellSurfaceRuntime.barMode,
             options: <KitSegmentOption<KitBarMode>>[
               KitSegmentOption<KitBarMode>(
                 value: KitBarMode.shown,
@@ -1037,7 +1037,7 @@ class _BarSettingsPanelState extends ConsumerState<BarSettingsPanel> {
                 label: context.tr('Hidden'),
               ),
             ],
-            onChanged: (mode) => kitBarMode.value = mode,
+            onChanged: shellSurfaceRuntime.setBarMode,
           ),
           KitSettingsToggle(
             label: context.tr('Show the Dock'),

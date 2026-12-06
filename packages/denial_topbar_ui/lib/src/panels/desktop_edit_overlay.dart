@@ -3,11 +3,8 @@ import 'package:denial_flutter_sdk/models.dart' show PanelEdge;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_design/glass_card.dart';
 import 'package:denial_design/kit_controls.dart';
-import 'package:denial_module_engine/kit_dock_link.dart';
 import 'package:denial_design/kit_edit_mode.dart';
-import 'package:denial_module_engine/kit_host.dart';
-import 'package:denial_module_engine/kit_module_schema.dart'
-    show registerCoreShellManifests, shellManifestRegistry;
+import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_pressable.dart';
@@ -20,8 +17,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_preferences.dart';
-import '../bar_reserve.dart';
 import '../bar_settings.dart';
+import '../surface/shell_manifest_work_area.dart' show BarSideEdge;
 
 /// KDE Plasma 6-inspired live Desktop Edit Mode overlay across Top Bar & Dock.
 ///
@@ -61,16 +58,16 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     super.initState();
     _history = KitDesktopEditHistory(_captureSnapshot(widget.settings));
     kitDesktopEditSelected.addListener(_onExternalChange);
-    kitDock.addListener(_onExternalChange);
-    kitBarMode.addListener(_onExternalChange);
+    shellSurfaceRuntime.dockRuntime().addListener(_onExternalChange);
+    shellSurfaceRuntime.barModeState.addListener(_onExternalChange);
     kitDockEnabled.addListener(_onExternalChange);
   }
 
   @override
   void dispose() {
     kitDesktopEditSelected.removeListener(_onExternalChange);
-    kitDock.removeListener(_onExternalChange);
-    kitBarMode.removeListener(_onExternalChange);
+    shellSurfaceRuntime.dockRuntime().removeListener(_onExternalChange);
+    shellSurfaceRuntime.barModeState.removeListener(_onExternalChange);
     kitDockEnabled.removeListener(_onExternalChange);
     super.dispose();
   }
@@ -79,27 +76,29 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     if (mounted) setState(() {});
   }
 
-  KitDesktopEditSnapshot _captureSnapshot(BarSettings settings) =>
-      KitDesktopEditSnapshot(
-        barModeKey: kitBarMode.value.key,
-        dockEnabled: kitDockEnabled.value,
-        barLayout: settings.layoutJson(),
-        dockLayout: <String, Object?>{
-          ...?kitDock.layout,
-          ...kitDock.extras,
-        },
-      );
+  KitDesktopEditSnapshot _captureSnapshot(BarSettings settings) {
+    final dock = shellSurfaceRuntime.dockRuntime();
+    return KitDesktopEditSnapshot(
+      barModeKey: shellSurfaceRuntime.barMode.key,
+      dockEnabled: kitDockEnabled.value,
+      barLayout: settings.layoutJson(),
+      dockLayout: <String, Object?>{
+        ...?dock.layout,
+        ...dock.extras,
+      },
+    );
+  }
 
   void _applySnapshot(KitDesktopEditSnapshot snap) {
     _applyingSnapshot = true;
     try {
-      kitBarMode.value = KitBarMode.parse(snap.barModeKey);
+      shellSurfaceRuntime.setBarMode(KitBarMode.parse(snap.barModeKey));
       kitDockEnabled.value = snap.dockEnabled;
       ref
           .read(barSettingsProvider.notifier)
           .save((cur) => cur.withLayout(snap.barLayout));
       if (snap.dockLayout.isNotEmpty) {
-        kitDock.apply(snap.dockLayout);
+        shellSurfaceRuntime.dockRuntime().apply(snap.dockLayout);
       }
     } finally {
       _applyingSnapshot = false;
@@ -115,11 +114,12 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
   }) {
     if (_applyingSnapshot) return;
     final bar = nextBar ?? widget.settings;
-    final barMode = nextBarMode ?? kitBarMode.value;
+    final barMode = nextBarMode ?? shellSurfaceRuntime.barMode;
     final dockOn = nextDockEnabled ?? kitDockEnabled.value;
+    final dock = shellSurfaceRuntime.dockRuntime();
     final dockState = <String, Object?>{
-      ...?kitDock.layout,
-      ...kitDock.extras,
+      ...?dock.layout,
+      ...dock.extras,
       ...?dockPatch,
     };
     _history.record(
@@ -140,7 +140,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
   }
 
   void _applyDock(Map<String, Object?> patch) {
-    kitDock.apply(patch);
+    shellSurfaceRuntime.dockRuntime().apply(patch);
     _recordMutation(dockPatch: patch);
   }
 
@@ -177,8 +177,9 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     final selected = kitDesktopEditSelected.value;
     final isDock = selected == 'dock';
     final size = MediaQuery.sizeOf(context);
-    final dockLayout = kitDock.layout ?? const <String, Object?>{};
-    final dockExtras = kitDock.extras;
+    final dock = shellSurfaceRuntime.dockRuntime();
+    final dockLayout = dock.layout ?? const <String, Object?>{};
+    final dockExtras = dock.extras;
     final dockPosName = (dockExtras['position'] as String?) ?? 'bottom';
     final dockIconSize = (dockExtras['iconSize'] as num?)?.toDouble() ?? 42.0;
     final dockMag = (dockLayout['magnification'] as bool?) ?? true;
@@ -535,7 +536,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                               KitSettingsSegmentedRow<KitBarMode>(
                                 label: zh ? '顶栏模式' : 'Mode',
                                 expanded: true,
-                                value: kitBarMode.value,
+                                value: shellSurfaceRuntime.barMode,
                                 options: <KitSegmentOption<KitBarMode>>[
                                   KitSegmentOption(
                                     value: KitBarMode.shown,
@@ -551,7 +552,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                                   ),
                                 ],
                                 onChanged: (mode) {
-                                  kitBarMode.value = mode;
+                                  shellSurfaceRuntime.setBarMode(mode);
                                   _recordMutation(nextBarMode: mode);
                                 },
                               ),

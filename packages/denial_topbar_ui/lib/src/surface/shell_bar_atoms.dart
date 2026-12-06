@@ -19,13 +19,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../bar_button.dart';
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
-import '../bar_surface.dart';
 import '../bar_tokens.dart';
 import '../island/morphing_blob_container.dart';
 import '../system_menu.dart';
 import '../system_menu_icon.dart';
 import '../tray_fold_bar.dart';
 import 'bar_chrome_shell.dart';
+import 'bar_strip_surface.dart';
 import 'bar_zone_layout.dart';
 import 'shell_osd_host.dart';
 
@@ -56,7 +56,7 @@ void registerShellBarAtoms(ShellServices services) {
 
   void openControlSubpage(String subpageId) {
     final ccId = shellManifestRegistry
-            .resolve(kitPreset.value)
+            .resolveActive(kitPreset.value)
             ?.surfaceBySlot('controlPanel')
             ?.id ??
         'mac.control_center';
@@ -84,10 +84,12 @@ void registerShellBarAtoms(ShellServices services) {
       builder: (context, {required host, required options, required compact}) {
         final scope = ShellSurfaceHostScope.maybeOf(context);
         if (scope == null) return const SizedBox.shrink();
-        return TopBarSurface(
+        return BarStripSurface(
           monitorId: scope.output.monitorId,
           environment: scope.environment,
           services: scope.services,
+          surfaceId: scope.surface.id,
+          surface: scope.surface,
         );
       },
     ),
@@ -361,7 +363,7 @@ void registerShellBarAtoms(ShellServices services) {
                 ink: ink,
                 onTap: () {
                   final ncId = shellManifestRegistry
-                          .resolve(kitPreset.value)
+                          .resolveActive(kitPreset.value)
                           ?.surfaceBySlot('notificationPanel')
                           ?.id ??
                       'mac.notification_center';

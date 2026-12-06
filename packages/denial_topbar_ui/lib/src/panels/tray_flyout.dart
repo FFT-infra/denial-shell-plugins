@@ -20,6 +20,8 @@ import '../bar_settings.dart';
 import 'package:denial_design/kit_typography.dart';
 import '../island/island_parts.dart' show BatteryGlyph;
 import '../l10n.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show shellSurfaceRuntime;
 import 'package:denial_services/signal.dart';
 import '../tray_fold_bar.dart';
 import 'package:denial_services/tray_names.dart';
@@ -99,17 +101,37 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
   // tier pill inside the drawer does not abruptly yank the card out from under
   // the user's pointer.
   List<String>? _frozenKeys;
+  int _lastAlwaysHiddenRev = 0;
+  int _lastFocusRev = 0;
+  bool _lastArrangeMode = false;
+
+  void _onTrayStateChanged() {
+    final tray = shellSurfaceRuntime.trayState();
+    if (_lastAlwaysHiddenRev != tray.alwaysHiddenRev) {
+      _lastAlwaysHiddenRev = tray.alwaysHiddenRev;
+      _onAlwaysHiddenSignal();
+    }
+    if (_lastFocusRev != tray.focusRev) {
+      _lastFocusRev = tray.focusRev;
+      _onFocusChanged();
+    }
+    if (_lastArrangeMode != tray.arrangeMode) {
+      _lastArrangeMode = tray.arrangeMode;
+      _onArrangeChanged();
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    final tray = shellSurfaceRuntime.trayState();
     _showAlwaysHidden =
-        TrayFoldBus.popupAlwaysHidden.value &&
-        widget.settings.trayEnableAlwaysHidden;
+        tray.popupAlwaysHidden && widget.settings.trayEnableAlwaysHidden;
+    _lastAlwaysHiddenRev = tray.alwaysHiddenRev;
+    _lastFocusRev = tray.focusRev;
+    _lastArrangeMode = tray.arrangeMode;
     HardwareKeyboard.instance.addHandler(_onHardwareKey);
-    TrayFoldBus.arrangeMode.addListener(_onArrangeChanged);
-    TrayFoldBus.alwaysHiddenSignal.addListener(_onAlwaysHiddenSignal);
-    TrayFoldBus.focusChangedSignal.addListener(_onFocusChanged);
+    tray.addListener(_onTrayStateChanged);
     _syncModifierFlags();
     _arm();
   }
@@ -133,10 +155,9 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
   void dispose() {
     _autoClose?.cancel();
     HardwareKeyboard.instance.removeHandler(_onHardwareKey);
-    TrayFoldBus.arrangeMode.removeListener(_onArrangeChanged);
-    TrayFoldBus.alwaysHiddenSignal.removeListener(_onAlwaysHiddenSignal);
-    TrayFoldBus.focusChangedSignal.removeListener(_onFocusChanged);
-    TrayFoldBus.popupAlwaysHidden.value = false;
+    final tray = shellSurfaceRuntime.trayState();
+    tray.removeListener(_onTrayStateChanged);
+    tray.setPopupAlwaysHidden(false);
     super.dispose();
   }
 
@@ -150,7 +171,7 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
     if (!settings.trayEnableAlwaysHidden) return;
     setState(() {
       _showAlwaysHidden = !_showAlwaysHidden;
-      TrayFoldBus.popupAlwaysHidden.value = _showAlwaysHidden;
+      shellSurfaceRuntime.trayState().setPopupAlwaysHidden(_showAlwaysHidden);
     });
     _arm();
   }
@@ -384,7 +405,9 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
   // ---- Drag-reorder inside flyout ----
 
   void _startDrag(_FlyoutEntry entry, List<_FlyoutEntry> list, Offset pos) {
-    if (!_dragModifierDown && !TrayFoldBus.arrangeMode.value) return;
+    if (!_dragModifierDown && !shellSurfaceRuntime.trayState().arrangeMode) {
+      return;
+    }
     _autoClose?.cancel();
     setState(() {
       _draggingKey = entry.key;
@@ -521,9 +544,12 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
   }) {
     final key = _keyFor(entry.instanceId);
     final isDragging = _draggingKey == entry.key;
-    final canDrag = _dragModifierDown || TrayFoldBus.arrangeMode.value;
+    final canDrag =
+        _dragModifierDown || shellSurfaceRuntime.trayState().arrangeMode;
     final absorbChild =
-        _dragModifierDown || _shiftDown || TrayFoldBus.arrangeMode.value;
+        _dragModifierDown ||
+        _shiftDown ||
+        shellSurfaceRuntime.trayState().arrangeMode;
 
     Widget wrapped = KeyedSubtree(
       key: key,
@@ -561,7 +587,10 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
             !absorbChild &&
             settings.trayTempShowSeconds > 0) {
           trayUsage.record(entry.key);
-          TrayFoldBus.tempShow(entry.key, settings.trayTempShowSeconds);
+          shellSurfaceRuntime.trayState().tempShow(
+            canonicalTrayItemKey(entry.key),
+            settings.trayTempShowSeconds,
+          );
         }
       },
       child: wrapped,
@@ -720,7 +749,9 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
                 compact: true,
                 onTap: () => setState(() {
                   _showAlwaysHidden = !_showAlwaysHidden;
-                  TrayFoldBus.popupAlwaysHidden.value = _showAlwaysHidden;
+                  shellSurfaceRuntime.trayState().setPopupAlwaysHidden(
+                    _showAlwaysHidden,
+                  );
                 }),
               ),
             ],
@@ -730,7 +761,7 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
               tooltip: context.tr('Search Menu Bar Icons…'),
               onTap: () {
                 widget.onClose();
-                TrayFoldBus.openSearch();
+                shellSurfaceRuntime.trayState().openSearch();
               },
             ),
             SizedBox(width: 4 * density),
@@ -760,7 +791,7 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
     final style = KitStyle.of(context);
     final ink = theme.colors.textPrimary;
     final accent = style.accent(theme);
-    final arranging = TrayFoldBus.arrangeMode.value;
+    final arranging = shellSurfaceRuntime.trayState().arrangeMode;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -901,8 +932,9 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
                         compact: false,
                         onTap: () => setState(() {
                           _showAlwaysHidden = !_showAlwaysHidden;
-                          TrayFoldBus.popupAlwaysHidden.value =
-                              _showAlwaysHidden;
+                          shellSurfaceRuntime
+                              .trayState()
+                              .setPopupAlwaysHidden(_showAlwaysHidden);
                         }),
                       ),
                     const Spacer(),
@@ -911,7 +943,7 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
                       tooltip: context.tr('Search Menu Bar Icons…'),
                       onTap: () {
                         widget.onClose();
-                        TrayFoldBus.openSearch();
+                        shellSurfaceRuntime.trayState().openSearch();
                       },
                     ),
                     const SizedBox(width: 4),
@@ -919,7 +951,7 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
                       icon: BarIcons.sliderHorizontal3,
                       tooltip: context.tr('Arrange Icons'),
                       active: arranging,
-                      onTap: TrayFoldBus.toggleArrangeMode,
+                      onTap: shellSurfaceRuntime.trayState().toggleArrangeMode,
                     ),
                     const SizedBox(width: 4),
                     _SmallIconAction(
@@ -951,7 +983,7 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
     final style = KitStyle.of(context);
     final ink = theme.colors.textPrimary;
     final accent = style.accent(theme);
-    final arranging = TrayFoldBus.arrangeMode.value;
+    final arranging = shellSurfaceRuntime.trayState().arrangeMode;
 
     Widget buildCardList(
       List<_FlyoutEntry> items,
@@ -1040,14 +1072,14 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
                   tooltip: context.tr('Search Menu Bar Icons…'),
                   onTap: () {
                     widget.onClose();
-                    TrayFoldBus.openSearch();
+                    shellSurfaceRuntime.trayState().openSearch();
                   },
                 ),
                 const SizedBox(width: 6),
                 _SmallPillButton(
                   label: context.tr(arranging ? 'Done' : 'Arrange Icons'),
                   active: arranging,
-                  onTap: TrayFoldBus.toggleArrangeMode,
+                  onTap: shellSurfaceRuntime.trayState().toggleArrangeMode,
                 ),
                 const SizedBox(width: 6),
                 _SmallIconAction(

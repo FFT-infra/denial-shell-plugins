@@ -293,11 +293,43 @@ void main() {
     popoverAtomsSrc.contains('hideSubpageBackButton: outerCb.hideSubpageBackButton'),
     'DeclarativeDetailPopover must forward outerCb.hideSubpageBackButton',
   );
-  final barSurfaceSrc = File('lib/src/bar_surface.dart').readAsStringSync();
+  final runtimeCtrlSrc = File(
+    'lib/src/surface/shell_runtime_controller.dart',
+  ).readAsStringSync();
   _expect(
-    barSurfaceSrc.contains('..[widgetSizeKey(id)] = TileSize(size.w, size.h)'),
+    runtimeCtrlSrc.contains('..[widgetSizeKey(id)] = TileSize(size.w, size.h)'),
     'Widget gallery onAdd must persist widget size under widgetSizeKey(id)',
   );
+
+  // Guard #10 (Stage 3C retirement): deleted monoliths & global singletons
+  // must stay retired from the workspace.
+  for (final retiredPath in const <String>[
+    'lib/src/bar_surface.dart',
+    'lib/src/bar_actions.dart',
+    'lib/src/bar_reserve.dart',
+    '../denial_module_engine/lib/kit_host.dart',
+    '../denial_module_engine/lib/kit_dock_link.dart',
+  ]) {
+    _expect(
+      !File(retiredPath).existsSync(),
+      'Retired Stage 3C file must remain deleted: $retiredPath',
+    );
+  }
+  for (final scanDir in <Directory>[
+    Directory('lib'),
+    Directory('../denial_module_engine/lib'),
+    Directory('../denial_dock_ui/lib'),
+  ]) {
+    for (final entity in scanDir.listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      final src = entity.readAsStringSync();
+      if (entity.path.endsWith('shell_surface_runtime_buckets.dart')) continue;
+      _expect(
+        !src.contains('TrayFoldBus') && !src.contains('enum KitReserver'),
+        'Retired singleton symbol referenced in ${entity.path}',
+      );
+    }
+  }
   final ncStackSrc = File(
     'lib/src/surface/shell_notifications_stack_atom.dart',
   ).readAsStringSync();

@@ -6,8 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_hud.dart';
 import '../bar_preferences.dart';
-import '../bar_reserve.dart';
 import '../bar_settings.dart';
+import 'shell_manifest_work_area.dart';
 
 /// Declarative `role: osd` surface watcher (`A6` primitive) driving the
 /// non-focus-stealing passthrough OSD overlay from live audio/display/battery/
