@@ -700,15 +700,17 @@ class _SkinToggleTile extends StatelessWidget {
               scale: 0.98,
               shape: BorderRadius.circular(rad),
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 9,
+                padding: EdgeInsets.only(
+                  left: 8,
+                  right: onDetail != null ? 2 : 8,
+                  top: 8,
+                  bottom: 8,
                 ),
                 child: Row(
                   children: <Widget>[
                     Container(
-                      width: 26,
-                      height: 26,
+                      width: 24,
+                      height: 24,
                       decoration: BoxDecoration(
                         shape: isOmarchy ? BoxShape.rectangle : BoxShape.circle,
                         color: on && !isPill
@@ -718,11 +720,11 @@ class _SkinToggleTile extends StatelessWidget {
                       alignment: Alignment.center,
                       child: Icon(
                         icon,
-                        size: 13.5,
+                        size: 13,
                         color: on && !isPill && !isOmarchy ? onAccent : fg,
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -761,11 +763,13 @@ class _SkinToggleTile extends StatelessWidget {
               scale: 0.94,
               shape: BorderRadius.circular(rad),
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 10,
+                padding: const EdgeInsets.only(
+                  left: 2,
+                  right: 7,
+                  top: 9,
+                  bottom: 9,
                 ),
-                child: Icon(KitIcons.chevronRight, size: 12.5, color: subFg),
+                child: Icon(KitIcons.chevronRight, size: 11.5, color: subFg),
               ),
             ),
         ],

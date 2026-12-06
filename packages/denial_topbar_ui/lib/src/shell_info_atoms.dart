@@ -187,7 +187,7 @@ class ShellVitalsStripAtom extends ConsumerWidget {
 
     if (compact) {
       return Text(
-        'CPU $cpu% · RAM $ram%',
+        'CPU $cpu% / RAM $ram%',
         style: KitTypography.caption.copyWith(
           fontSize: 11.5,
           color: theme.colors.textPrimary,
@@ -340,7 +340,7 @@ class ShellWeatherSummaryAtom extends StatefulWidget {
 }
 
 class ShellWeatherSummaryAtomState extends State<ShellWeatherSummaryAtom> {
-  WeatherSummary? _summary;
+  WeatherSummary? _summary = cachedWeatherSummary;
 
   @override
   void initState() {
@@ -358,7 +358,11 @@ class ShellWeatherSummaryAtomState extends State<ShellWeatherSummaryAtom> {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final s = _summary;
-    if (s == null) return const SizedBox.shrink();
+    final zh = kitIsChinese(context);
+    final icon = s?.icon ?? KitIcons.sunMaxFill;
+    final city = s?.city ?? (zh ? '本地天气' : 'Weather');
+    final condition = s?.condition ?? (zh ? '更新中…' : 'Updating…');
+    final tempLabel = s != null ? '${s.tempC}°' : '--°';
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
@@ -367,7 +371,7 @@ class ShellWeatherSummaryAtomState extends State<ShellWeatherSummaryAtom> {
       ),
       child: Row(
         children: <Widget>[
-          Icon(s.icon, size: 18, color: style.accent(theme)),
+          Icon(icon, size: 18, color: style.accent(theme)),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
@@ -375,7 +379,7 @@ class ShellWeatherSummaryAtomState extends State<ShellWeatherSummaryAtom> {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 Text(
-                  s.city,
+                  city,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: KitTypography.title.copyWith(
@@ -384,7 +388,7 @@ class ShellWeatherSummaryAtomState extends State<ShellWeatherSummaryAtom> {
                   ),
                 ),
                 Text(
-                  s.condition,
+                  condition,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: KitTypography.caption.copyWith(
@@ -396,7 +400,7 @@ class ShellWeatherSummaryAtomState extends State<ShellWeatherSummaryAtom> {
             ),
           ),
           Text(
-            '${s.tempC}°',
+            tempLabel,
             style: KitTypography.title.copyWith(
               fontSize: 16,
               color: theme.colors.textPrimary,
@@ -604,7 +608,7 @@ class ShellCalendarAtom extends ConsumerWidget {
         ),
       );
     }
-    if (host == KitModHost.controlCenter) {
+    if (host == KitModHost.controlCenter || host == KitModHost.drawer) {
       return const CompactMonthCalendar();
     }
     final sizeName = options['size']?.toString();

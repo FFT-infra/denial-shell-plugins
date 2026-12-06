@@ -825,6 +825,41 @@ mixin _BarActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       onNotifications: () =>
           _openNotificationCenter('notifications', merged: false),
       onControlCenter: () {
+        registerCoreShellManifests();
+        registerShellAtoms(_services);
+        final manifestSurface = shellManifestRegistry.resolveSurfaceForSlot(
+          kitPreset.value,
+          'primaryPanel',
+        );
+        if (manifestSurface != null) {
+          if (kitOpenPanel.value == manifestSurface.id) {
+            closeKitPanel();
+            return;
+          }
+          showDeclarativePanelSurface(
+            ref: ref,
+            surface: manifestSurface,
+            services: _services,
+            output: _environment.output,
+            barSide: _side,
+            barExtent: _bodyHeight,
+            anchorKey: _controlCenterKey,
+            onSettings: () {
+              closeKitPanel();
+              _openSettingsPage(null);
+            },
+            onSettingsPage: (page) {
+              closeKitPanel();
+              _openSettingsPage(page);
+            },
+            onConfirmPower: _confirmPower,
+            onJoinNetwork: (network) {
+              closeKitPanel();
+              _openWifiJoin(network);
+            },
+          );
+          return;
+        }
         final style = kitStyle.value;
         final archetype = style.archetype;
         final panelStyle = style.panelStyle;

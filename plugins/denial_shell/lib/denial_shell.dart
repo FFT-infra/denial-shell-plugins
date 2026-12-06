@@ -12,6 +12,8 @@ import 'package:denial_flutter_sdk/surfaces.dart';
 import 'package:denial_module_engine/kit_host.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart'
     show syncKitDeclarativeModules;
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show registerCoreShellManifests;
 import 'package:denial_sdk/composition.dart';
 import 'package:denial_services/kit_requests.dart';
 import 'package:denial_services/night_light.dart';
@@ -25,6 +27,7 @@ bool _studioBootstrapped = false;
 void _ensureShellStudioReady() {
   if (!_studioBootstrapped) {
     _studioBootstrapped = true;
+    registerCoreShellManifests();
     registerDockAppMenuAtoms();
     registerDockMenuAtoms();
     registerShellStudioPages();
@@ -132,6 +135,36 @@ final class DenialDockSurface implements ShellSurface {
             )
           : const SizedBox.shrink(),
     );
+  }
+}
+
+/// Passive ScreenCorners inner-rounded bezel overlay driven generically by the
+/// active [ShellManifest.screenCorners]. Strictly click-through (zero
+/// `ShellInputRegion`) so windows and bars remain unobstructed.
+@Provides(ShellSurface)
+final class DenialScreenCornersSurface implements ShellSurface {
+  const DenialScreenCornersSurface();
+
+  @override
+  String get id => 'denial_shell.screen_corners';
+
+  @override
+  ShellSurfaceLayer get layer => ShellSurfaceLayer.aboveWindows;
+
+  @override
+  ShellSurfacePlacement? place(ShellSurfaceEnvironment environment) {
+    if (environment.output.inputOnly) return null;
+    return ShellSurfacePlacement(
+      bounds: environment.output.logicalRect,
+      occupiesDesktop: false,
+      visible: !environment.locked && !environment.fullscreen,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, {required ShellSurfaceContext surface}) {
+    _ensureShellStudioReady();
+    return const ScreenCornersOverlay();
   }
 }
 
