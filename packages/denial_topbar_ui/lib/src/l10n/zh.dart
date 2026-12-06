@@ -1406,4 +1406,6 @@ const Map<String, String> zh = <String, String>{
   'Restored “{}”.': '已还原“{}”。',
   'Nothing to restore.': '没有可还原的快照。',
   'Input': '输入',
+  'Capsule': '胶囊',
+  'Shell Packs & Extensions': '壳包与扩展',
 };

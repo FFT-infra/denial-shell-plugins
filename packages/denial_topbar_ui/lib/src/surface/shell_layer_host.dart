@@ -25,6 +25,7 @@ import 'bar_chrome_shell.dart';
 import 'screen_corners_overlay.dart';
 import 'shell_manifest_work_area.dart';
 import 'shell_runtime_controller.dart';
+import 'shell_try_on_banner.dart';
 
 PanelEdge _panelEdgeFromSurfaceEdge(ShellSurfaceEdge edge) => switch (edge) {
   ShellSurfaceEdge.top => PanelEdge.top,
@@ -471,6 +472,10 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
             isActive: env.isMainOutput,
           ),
         ),
+      if (widget.layer == ShellSurfaceLayerSpec.aboveWindows &&
+          env.isMainOutput &&
+          !env.locked)
+        const ShellTryOnBanner(),
     ];
 
     if (children.isEmpty) return const SizedBox.shrink();

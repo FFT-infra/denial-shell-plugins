@@ -216,6 +216,21 @@ class ScriptHostCapabilities {
         }
         return resolved;
       }
+      var ancestor = candidate.parent;
+      while (!ancestor.existsSync()) {
+        final parent = ancestor.parent;
+        if (parent.path == ancestor.path) break;
+        ancestor = parent;
+      }
+      if (ancestor.existsSync()) {
+        final resolvedAncestor = ancestor.resolveSymbolicLinksSync();
+        if (resolvedAncestor != canonicalDataRoot &&
+            !resolvedAncestor.startsWith('$canonicalDataRoot/')) {
+          throw const FileSystemException(
+            'Symlink ancestor escapes pack data directory',
+          );
+        }
+      }
       return candidate.path;
     }
 

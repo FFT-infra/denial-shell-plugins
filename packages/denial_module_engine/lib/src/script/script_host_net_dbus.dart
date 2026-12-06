@@ -158,6 +158,63 @@ Future<void> executeScriptHttpFetch({
   }
 }
 
+/// Validates DBus call fields and builds safe `busctl` arguments with `--`
+/// separating flags from positional arguments.
+({List<String>? args, String? error}) buildScriptDbusCallArgs(
+  Map<String, Object?> req,
+) {
+  final dest = req['destination']?.toString().trim() ?? '';
+  final path = req['path']?.toString().trim() ?? '';
+  final iface = req['interface']?.toString().trim() ?? '';
+  final method = req['method']?.toString().trim() ?? '';
+  final signature = req['signature']?.toString().trim() ?? '';
+  final busFlag = req['bus']?.toString().trim().toLowerCase() == 'system'
+      ? '--system'
+      : '--user';
+  if (dest.isEmpty || path.isEmpty || iface.isEmpty || method.isEmpty) {
+    return (
+      args: null,
+      error: 'dbus.call requires destination, path, interface, and method',
+    );
+  }
+  for (final token in <String>[dest, path, iface, method, signature]) {
+    if (token.isEmpty) continue;
+    if (token.startsWith('-') ||
+        token.contains('\x00') ||
+        RegExp(r'\s').hasMatch(token)) {
+      return (
+        args: null,
+        error: 'Invalid or flag-like dbus.call token: "$token"',
+      );
+    }
+  }
+  final rawArgs = req['args'] is List ? req['args'] as List : const <Object?>[];
+  final extraArgs = <String>[];
+  for (final item in rawArgs) {
+    if (item == null) continue;
+    final s = item.toString();
+    if (s.contains('\x00')) {
+      return (args: null, error: 'NUL byte not allowed in dbus.call args');
+    }
+    extraArgs.add(s);
+  }
+  return (
+    args: <String>[
+      busFlag,
+      '--json=short',
+      'call',
+      '--',
+      dest,
+      path,
+      iface,
+      method,
+      if (signature.isNotEmpty) signature,
+      ...extraArgs,
+    ],
+    error: null,
+  );
+}
+
 /// Executes a `busctl call` invocation when `system.dbus` permission is held.
 Future<void> executeScriptDbusCall({
   required String packId,
@@ -174,38 +231,14 @@ Future<void> executeScriptDbusCall({
     await _rejectPromise(packId, promiseId, msg, isDisposed, onHostEvent);
     return;
   }
-  final dest = req['destination']?.toString().trim() ?? '';
-  final path = req['path']?.toString().trim() ?? '';
-  final iface = req['interface']?.toString().trim() ?? '';
-  final method = req['method']?.toString().trim() ?? '';
-  final signature = req['signature']?.toString().trim() ?? '';
-  final busFlag = req['bus']?.toString().trim().toLowerCase() == 'system'
-      ? '--system'
-      : '--user';
-  if (dest.isEmpty || path.isEmpty || iface.isEmpty || method.isEmpty) {
-    await _rejectPromise(
-      packId,
-      promiseId,
-      'dbus.call requires destination, path, interface, and method',
-      isDisposed,
-      onHostEvent,
-    );
+  final built = buildScriptDbusCallArgs(req);
+  if (built.error != null || built.args == null) {
+    final msg = built.error ?? 'Invalid dbus.call arguments';
+    onDiagnostic(packId, msg);
+    await _rejectPromise(packId, promiseId, msg, isDisposed, onHostEvent);
     return;
   }
-
-  final rawArgs = req['args'] is List ? req['args'] as List : const <Object?>[];
-  final args = <String>[
-    busFlag,
-    '--json=short',
-    'call',
-    dest,
-    path,
-    iface,
-    method,
-    if (signature.isNotEmpty) signature,
-    for (final item in rawArgs)
-      if (item != null && !item.toString().contains('\x00')) item.toString(),
-  ];
+  final args = built.args!;
   final rawTimeout = req['timeoutMs'] is num
       ? (req['timeoutMs'] as num).round()
       : 4000;

@@ -11,6 +11,7 @@ import 'package:denial_design/kit_store.dart' show kitStore;
 import 'package:denial_services/shell_action_envelope.dart';
 import 'package:denial_services/shell_data_bus.dart';
 
+import '../../kit_options.dart';
 import '../../shell_surface_manifest.dart';
 import 'qjs_library_locator.dart';
 import 'script_directory_watcher.dart';
@@ -21,7 +22,9 @@ import 'script_module_loader.dart';
 import 'script_output_guard.dart';
 import 'script_pack_bridge.dart';
 import 'script_pack_spec.dart';
+import 'script_preset_cloner.dart';
 import 'script_storage.dart';
+import 'script_try_on_controller.dart';
 
 /// Manages lifecycle, hot reload, bus bindings, and fault isolation for
 /// external QuickJS-ng script packs.
@@ -87,9 +90,9 @@ class ShellScriptManager {
   String? _activeShellId;
   int _reloadGeneration = 0;
   int _lastGlobalReloadMs = 0;
-  Map<String, Object?> _lastTrackedSettings = const <String, Object?>{};
   bool _handlerBound = false;
   ShellActionEnvelopeHandler? _invokeHandler;
+  final ScriptTryOnController tryOn = ScriptTryOnController();
 
   bool get isStarted => _started;
   bool get isRuntimeAvailable => _runtimeAvailable;
@@ -102,6 +105,57 @@ class ShellScriptManager {
   Directory? get rootDirectory => _explicitRootDir ?? kitStore.file?.parent;
   ScriptPackStorage get storage => _storage;
   ScriptHostCapabilities get hostCapabilities => _hostCaps;
+
+  /// Returns all packs currently on disk (both enabled and disabled).
+  List<ScriptPackMeta> discoveredPacks() {
+    final root = rootDirectory;
+    if (root == null || !root.existsSync()) return const <ScriptPackMeta>[];
+    return discoverScriptPacks(root).packs;
+  }
+
+  /// Returns the parsed `settings.define(schema)` entries for [packId].
+  List<KitPartOption> settingsSchemaForPack(String packId) =>
+      _packs[packId]?.settingsSchema ?? const <KitPartOption>[];
+
+  /// Enables or disables a script pack on disk and reloads immediately.
+  Future<bool> setPackEnabled(String packId, bool enabled) async {
+    final root = rootDirectory;
+    if (root == null) return false;
+    final ok = setScriptPackEnabled(
+      rootDirectory: root,
+      packId: packId,
+      enabled: enabled,
+    );
+    if (ok) await reloadAll();
+    return ok;
+  }
+
+  /// Activates a `mode: "shell"` pack inside a non-destructive Try-On window.
+  Future<bool> activateShellWithTryOn(
+    String id, {
+    String previousPresetId = 'mac',
+    Duration? duration,
+  }) async {
+    final prevShell = _activeShellId;
+    final ok = await activateShell(id);
+    if (!ok) return false;
+    final pack = _packs[id];
+    tryOn.start(
+      packId: id,
+      packName: pack?.meta.name ?? id,
+      previousScriptShellId: prevShell != id ? prevShell : null,
+      previousPresetId: previousPresetId,
+      duration: duration,
+      onRollback: () async {
+        if (prevShell != null && prevShell != id && hasShellPack(prevShell)) {
+          await activateShell(prevShell);
+        } else {
+          deactivateShell();
+        }
+      },
+    );
+    return true;
+  }
 
   bool get hasLauncherSources => _packs.values.any(
     (p) => p.hasLauncher && p.sandbox.isLoaded && p.status != 'error',
@@ -167,6 +221,7 @@ class ShellScriptManager {
       _started = false;
       await _watcher.stop();
       await _hostCaps.disposeAll();
+      tryOn.dispose();
       _registry.removeListener(_onRegistryChanged);
       if (_handlerBound) {
         _actions.unregisterHandler('script.invoke', _invokeHandler);
@@ -325,7 +380,7 @@ class ShellScriptManager {
       return false;
     }
     _registry.setActiveOverride(manifest, persist: false);
-    _lastTrackedSettings = _registry.settingsFor(id);
+    pack.lastSettings = _registry.settingsFor(id);
     _publishRuntimeStatus();
     _notify();
     return true;
@@ -335,8 +390,14 @@ class ShellScriptManager {
   void deactivateShell() {
     final prev = _activeShellId;
     _activeShellId = null;
-    if (prev != null && _registry.activeOverrideId == prev) {
-      _registry.clearActiveOverride(persist: false);
+    if (prev != null) {
+      final pack = _packs[prev];
+      if (pack != null && pack.status == 'active') {
+        pack.status = 'ready';
+      }
+      if (_registry.activeOverrideId == prev) {
+        _registry.clearActiveOverride(persist: false);
+      }
     }
     _publishRuntimeStatus();
     _notify();
@@ -579,31 +640,14 @@ class ShellScriptManager {
   }
 
   /// Activates a [ScriptLauncherItem] returned by [searchLauncher].
-  Future<bool> activateLauncherItem(ScriptLauncherItem item) async {
-    final pack = _packs[item.packId];
-    if (pack == null || !pack.sandbox.isLoaded) return false;
-    final res = await pack.sandbox.activateLauncher(
-      itemId: item.id,
-      params: item.actionParams,
-    );
-    var handled = false;
-    if (res.ok) {
-      _applySideEffects(pack, res);
-      handled = res.handled;
-      if (res.stateChanged || res.renderNeeded) {
-        await _renderPack(pack);
-      }
-    }
-    if (!handled && item.actionId.isNotEmpty) {
-      final env = ShellActionEnvelope(
-        id: item.actionId,
-        params: item.actionParams,
+  Future<bool> activateLauncherItem(ScriptLauncherItem item) =>
+      activateScriptLauncherItem(
+        pack: _packs[item.packId],
+        item: item,
+        onSideEffects: _applySideEffects,
+        onRender: _renderPack,
+        onDispatchAction: _dispatchScriptAction,
       );
-      await _dispatchScriptAction(pack, env);
-      handled = true;
-    }
-    return handled;
-  }
 
   Future<void> _dispatchScriptAction(
     ManagedScriptPack managed,
@@ -615,16 +659,7 @@ class ShellScriptManager {
       grantedPermissions: managed.meta.permissions,
     );
     if (res.status == ShellActionStatus.denied) {
-      final next = <String>[...managed.diagnostics, res.message];
-      managed.diagnostics = List<String>.unmodifiable(
-        next.length > 20 ? next.sublist(next.length - 20) : next,
-      );
-      _publishPackDiagnostic(
-        managed.meta.id,
-        error: managed.lastError,
-        diagnostics: managed.diagnostics,
-      );
-      _notify();
+      _recordPackDiagnostic(managed.meta.id, res.message);
     }
   }
 
@@ -729,25 +764,13 @@ class ShellScriptManager {
   }
 
   void _onRegistryChanged() {
-    final targetId = _activeShellId ?? _registry.activeOverrideId ?? 'mac';
-    final nextSettings = _registry.settingsFor(targetId);
-    if (_mapsShallowEqual(nextSettings, _lastTrackedSettings)) return;
-    _lastTrackedSettings = nextSettings;
-    for (final pack in _packs.values) {
-      if (pack.meta.mode == ScriptPackMode.widget ||
-          (pack.meta.mode == ScriptPackMode.shell &&
-              pack.meta.id == _activeShellId)) {
-        _scheduleRender(pack);
-      }
+    for (final pack in findPacksWithChangedSettings(
+      packs: _packs.values,
+      registry: _registry,
+      activeShellId: _activeShellId,
+    )) {
+      _scheduleRender(pack);
     }
-  }
-
-  static bool _mapsShallowEqual(Map<String, Object?> a, Map<String, Object?> b) {
-    if (a.length != b.length) return false;
-    for (final e in a.entries) {
-      if (!b.containsKey(e.key) || b[e.key] != e.value) return false;
-    }
-    return true;
   }
 
   Map<String, Object?> statusSummary() => buildScriptStatusSummary(

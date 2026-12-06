@@ -13,12 +13,21 @@ import 'package:flutter/widgets.dart';
 
 import '../l10n.dart';
 
-/// Auto-rendered declarative configuration section built from the active
-/// `ShellManifest.settingsSchema`, allowing third-party / Route 2 manifests and
-/// scripts to expose user-editable toggles, sliders, choices, and text options
-/// inside Settings -> Appearance without custom Flutter UI.
+/// Auto-rendered declarative configuration section built from a
+/// `ShellManifest.settingsSchema` or script pack `settings.define(schema)`,
+/// exposing user-editable toggles, sliders, choices, and text options without
+/// custom Flutter UI.
 class ManifestSettingsForm extends StatefulWidget {
-  const ManifestSettingsForm({super.key});
+  const ManifestSettingsForm({
+    super.key,
+    this.manifestId,
+    this.schema,
+    this.titleOverride,
+  });
+
+  final String? manifestId;
+  final List<KitPartOption>? schema;
+  final String? titleOverride;
 
   @override
   State<ManifestSettingsForm> createState() => _ManifestSettingsFormState();
@@ -60,18 +69,21 @@ class _ManifestSettingsFormState extends State<ManifestSettingsForm> {
 
   @override
   Widget build(BuildContext context) {
-    final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
-    if (manifest == null || manifest.settingsSchema.isEmpty) {
+    final active = shellManifestRegistry.resolveActive(kitPreset.value);
+    final targetId = widget.manifestId ?? active?.id;
+    final effectiveSchema =
+        widget.schema ?? active?.settingsSchema ?? const <KitPartOption>[];
+    if (targetId == null || targetId.isEmpty || effectiveSchema.isEmpty) {
       return const SizedBox.shrink();
     }
-    final values = shellManifestRegistry.settingsFor(manifest.id);
-    final label = context.tr(manifest.name ?? manifest.id);
+    final values = shellManifestRegistry.settingsFor(targetId);
+    final label = widget.titleOverride ?? context.tr(active?.name ?? targetId);
 
     return KitSettingsSection(
       title: '$label ${context.tr('Options')}',
       children: <Widget>[
-        for (final opt in manifest.settingsSchema)
-          _buildOptionRow(context, manifest.id, opt, values[opt.key]),
+        for (final opt in effectiveSchema)
+          _buildOptionRow(context, targetId, opt, values[opt.key]),
       ],
     );
   }
