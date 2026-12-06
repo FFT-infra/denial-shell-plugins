@@ -1,0 +1,16 @@
+/// Pure-Dart QuickJS-ng FFI script runtime and Isolate sandbox for Denial Shell.
+library;
+
+import 'src/script/shell_script_manager.dart';
+
+export 'src/script/qjs_ffi_bindings.dart';
+export 'src/script/qjs_library_locator.dart';
+export 'src/script/script_directory_watcher.dart';
+export 'src/script/script_isolate_sandbox.dart';
+export 'src/script/script_output_guard.dart';
+export 'src/script/script_pack_spec.dart';
+export 'src/script/shell_script_manager.dart';
+
+/// Process-wide QuickJS-ng script pack manager shared by `ShellRuntimeController`,
+/// `ShellActionHandlersHost`, and `BarIpcCommandDispatcher`.
+final ShellScriptManager shellScriptManager = ShellScriptManager();

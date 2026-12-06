@@ -323,11 +323,58 @@ class ShellManifestRegistry {
   final Map<String, String> _aliases = <String, String>{};
   final Map<String, Map<String, Object?>> _manifestSettings =
       <String, Map<String, Object?>>{};
+  final Map<String, List<ShellSurfaceSpec>> _extensionSurfaces =
+      <String, List<ShellSurfaceSpec>>{};
+  final Map<String, List<KitPartOption>> _extensionSettingsSchemas =
+      <String, List<KitPartOption>>{};
   final List<void Function()> _listeners = <void Function()>[];
   String? _activeOverrideId;
   bool _persistedLoaded = false;
 
   String? get activeOverrideId => _activeOverrideId;
+
+  Map<String, List<ShellSurfaceSpec>> get extensionSurfaces =>
+      Map<String, List<ShellSurfaceSpec>>.unmodifiable(_extensionSurfaces);
+
+  void setExtensionSurfaces(
+    String extensionId,
+    List<ShellSurfaceSpec> surfaces, {
+    List<KitPartOption> settingsSchema = const <KitPartOption>[],
+  }) {
+    final cleanId = extensionId.trim();
+    if (cleanId.isEmpty) return;
+    if (surfaces.isEmpty) {
+      _extensionSurfaces.remove(cleanId);
+    } else {
+      _extensionSurfaces[cleanId] = List<ShellSurfaceSpec>.unmodifiable(
+        surfaces,
+      );
+    }
+    if (settingsSchema.isEmpty) {
+      _extensionSettingsSchemas.remove(cleanId);
+    } else {
+      _extensionSettingsSchemas[cleanId] = List<KitPartOption>.unmodifiable(
+        settingsSchema,
+      );
+    }
+    _notify();
+  }
+
+  void removeExtensionSurfaces(String extensionId) {
+    final cleanId = extensionId.trim();
+    final removedSurf = _extensionSurfaces.remove(cleanId) != null;
+    final removedSchema = _extensionSettingsSchemas.remove(cleanId) != null;
+    if (removedSurf || removedSchema) _notify();
+  }
+
+  void clearAllExtensionSurfaces() {
+    if (_extensionSurfaces.isEmpty && _extensionSettingsSchemas.isEmpty) {
+      return;
+    }
+    _extensionSurfaces.clear();
+    _extensionSettingsSchemas.clear();
+    _notify();
+  }
 
   void registerBuiltin(ShellManifest manifest) {
     _builtins[manifest.id] = manifest;
@@ -398,13 +445,30 @@ class ShellManifestRegistry {
     _notify();
   }
 
+  List<KitPartOption> _effectiveSettingsSchema(ShellManifest? manifest) {
+    final baseSchema = manifest?.settingsSchema ?? const <KitPartOption>[];
+    if (_extensionSettingsSchemas.isEmpty) return baseSchema;
+    final merged = <KitPartOption>[];
+    final seenKeys = <String>{};
+    for (final opt in baseSchema) {
+      if (seenKeys.add(opt.key)) merged.add(opt);
+    }
+    final extIds = _extensionSettingsSchemas.keys.toList()..sort();
+    for (final extId in extIds) {
+      for (final opt in _extensionSettingsSchemas[extId]!) {
+        if (seenKeys.add(opt.key)) merged.add(opt);
+      }
+    }
+    return List<KitPartOption>.unmodifiable(merged);
+  }
+
   /// Resolves sanitized per-manifest user settings combining `settingsSchema`
   /// defaults with persisted `kitStore` values.
   Map<String, Object?> settingsFor(String manifestId) {
     final manifest = resolve(manifestId);
     final cached = _manifestSettings[manifestId] ??=
         readPersistedManifestSettings(manifestId);
-    final schema = manifest?.settingsSchema ?? const <KitPartOption>[];
+    final schema = _effectiveSettingsSchema(manifest);
     return resolveKitOptions(schema, const <String, Object?>{}, cached);
   }
 
@@ -415,7 +479,7 @@ class ShellManifestRegistry {
     bool persist = true,
   }) {
     final manifest = resolve(manifestId);
-    final schema = manifest?.settingsSchema ?? const <KitPartOption>[];
+    final schema = _effectiveSettingsSchema(manifest);
     final current = Map<String, Object?>.of(
       _manifestSettings[manifestId] ?? readPersistedManifestSettings(manifestId),
     );
@@ -450,14 +514,33 @@ class ShellManifestRegistry {
       resolve('mac');
 
   /// Resolves the active runtime manifest: an IPC-installed active override
-  /// takes precedence over persisted [presetId] without polluting user config.
+  /// takes precedence over persisted [presetId] without polluting user config,
+  /// and active extension overlays are merged non-destructively on top.
   ShellManifest? resolveActive(String presetId, {String? fallbackId}) {
     final activeId = _activeOverrideId;
+    ShellManifest? base;
     if (activeId != null) {
-      final active = _overrides[activeId];
-      if (active != null) return active;
+      base = _overrides[activeId];
     }
-    return resolveOrFallback(presetId, fallbackId: fallbackId);
+    base ??= resolveOrFallback(presetId, fallbackId: fallbackId);
+    if (base == null) return null;
+    if (_extensionSurfaces.isEmpty && _extensionSettingsSchemas.isEmpty) {
+      return base;
+    }
+    final seenSurfaceIds = <String>{for (final s in base.surfaces) s.id};
+    final mergedSurfaces = List<ShellSurfaceSpec>.of(base.surfaces);
+    final extSurfaceIds = _extensionSurfaces.keys.toList()..sort();
+    for (final extId in extSurfaceIds) {
+      for (final surface in _extensionSurfaces[extId]!) {
+        if (seenSurfaceIds.add(surface.id)) {
+          mergedSurfaces.add(surface);
+        }
+      }
+    }
+    return base.copyWith(
+      surfaces: List<ShellSurfaceSpec>.unmodifiable(mergedSurfaces),
+      settingsSchema: _effectiveSettingsSchema(base),
+    );
   }
 
   static String userModuleIdForSlot(String manifestId, String slot) {
