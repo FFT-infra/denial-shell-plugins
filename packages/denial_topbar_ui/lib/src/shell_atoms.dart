@@ -10,7 +10,9 @@ import 'bar_audio_spectrum.dart';
 import 'panels/device_users_tile.dart';
 import 'shell_control_atoms.dart';
 import 'shell_info_atoms.dart';
+import 'shell_media_spectrum_atoms.dart';
 import 'shell_popover_atoms.dart';
+import 'shell_wallpaper_gallery_atom.dart';
 import 'surface/shell_bar_atoms.dart';
 import 'surface/shell_cc_tile_atom.dart';
 import 'surface/shell_tile_grid_bindings.dart';
@@ -480,6 +482,42 @@ void registerShellAtoms(ShellServices services) {
       description: 'Full interactive multi-player Now Playing accordion card',
       builder: (context, {required host, required options, required compact}) =>
           const DeclarativeDetailPopover(kind: KitPopoverKind.media),
+    ),
+    KitModAtomSpec(
+      id: 'wallpaper.gallery',
+      label: 'Wallpaper Gallery',
+      zhLabel: '壁纸画廊',
+      icon: 'photo.on.rectangle',
+      description:
+          'Interactive local wallpaper thumbnail grid with live HCT recoloring',
+      builder: (context, {required host, required options, required compact}) =>
+          ShellWallpaperGalleryAtom(options: options, compact: compact),
+    ),
+    KitModAtomSpec(
+      id: 'media.spectrum_bars',
+      label: 'Audio Spectrum Bars',
+      zhLabel: '音频柱状频谱',
+      icon: 'waveform',
+      description: '120fps zero-idle PipeWire vertical bar spectrum visualizer',
+      builder: (context, {required host, required options, required compact}) =>
+          ShellMediaSpectrumAtom(
+            radial: false,
+            options: options,
+            compact: compact,
+          ),
+    ),
+    KitModAtomSpec(
+      id: 'media.radial_spectrum',
+      label: 'Radial Audio Spectrum',
+      zhLabel: '环形音频频谱',
+      icon: 'waveform.circle',
+      description: '120fps zero-idle PipeWire radial audio spectrum ring',
+      builder: (context, {required host, required options, required compact}) =>
+          ShellMediaSpectrumAtom(
+            radial: true,
+            options: options,
+            compact: compact,
+          ),
     ),
   ]);
 }

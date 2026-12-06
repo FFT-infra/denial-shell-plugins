@@ -616,17 +616,21 @@ Widget buildKitModInput(
   final fieldKey = node.valueExpr.trim().isNotEmpty
       ? node.valueExpr.trim().replaceFirst(RegExp(r'^state\.'), '')
       : '${node.id}_text';
-  final current = kitModules.stateFor(spec)[fieldKey]?.toString() ?? '';
+  final current = node.value.isNotEmpty
+      ? node.value
+      : (kitModules.stateFor(spec)[fieldKey]?.toString() ?? '');
+  final placeholderText = node.placeholder.isNotEmpty
+      ? node.placeholder
+      : (node.text.isEmpty ? 'Type here...' : node.text);
   return KitModTextInput(
     value: current,
-    placeholder: evalKitModTemplate(
-      node.text.isEmpty ? 'Type here...' : node.text,
-      ctx,
-    ),
+    placeholder: evalKitModTemplate(placeholderText, ctx),
     icon: node.icon,
     fg: fg,
     radius: style.corner(node.radius ?? 9),
-    enabled: interactive && onSelectNode == null,
+    enabled: interactive && !node.readOnly && onSelectNode == null,
+    autofocus: node.autofocus,
+    multiline: node.multiline,
     onChanged: (next) {
       kitModules.setStateKey(spec.id, fieldKey, next);
       if (node.onChanged != null && node.onChanged!.isActive) {
@@ -644,5 +648,21 @@ Widget buildKitModInput(
         );
       }
     },
+    onSubmitted: node.onSubmit != null && node.onSubmit!.isActive
+        ? (val) {
+            unawaited(
+              runKitModAction(
+                context,
+                spec,
+                node.onSubmit,
+                evalContext: ctx,
+                newValue: val,
+                surfaceId: surfaceId.isNotEmpty ? surfaceId : null,
+                outputName: outputName.isNotEmpty ? outputName : null,
+                monitorId: monitorId,
+              ),
+            );
+          }
+        : null,
   );
 }

@@ -320,6 +320,9 @@ class KitModTextInput extends StatefulWidget {
     required this.radius,
     required this.enabled,
     required this.onChanged,
+    this.onSubmitted,
+    this.autofocus = false,
+    this.multiline = false,
   });
 
   final String value;
@@ -329,6 +332,9 @@ class KitModTextInput extends StatefulWidget {
   final double radius;
   final bool enabled;
   final ValueChanged<String> onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final bool autofocus;
+  final bool multiline;
 
   @override
   State<KitModTextInput> createState() => KitModTextInputState();
@@ -410,6 +416,8 @@ class KitModTextInputState extends State<KitModTextInput> {
                 EditableText(
                   controller: _controller,
                   focusNode: _focusNode,
+                  autofocus: widget.autofocus,
+                  maxLines: widget.multiline ? 4 : 1,
                   style: textStyle,
                   cursorColor: accent,
                   backgroundCursorColor: accent.withValues(alpha: 0.25),
@@ -418,6 +426,7 @@ class KitModTextInputState extends State<KitModTextInput> {
                     setState(() {});
                     widget.onChanged(next);
                   },
+                  onSubmitted: widget.onSubmitted,
                 ),
               ],
             ),

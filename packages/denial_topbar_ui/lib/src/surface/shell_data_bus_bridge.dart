@@ -79,6 +79,8 @@ class ShellDataBusBridge {
   bool _paletteListening = false;
   Timer? _timeTimer;
   Timer? _weatherTimer;
+  final Map<int, List<int>> _workspaceWindowIds = <int, List<int>>{};
+  final Map<int, List<String>> _workspaceAppIds = <int, List<String>>{};
 
   String get _outName => output.name;
   int get _monitorId => output.monitorId;
@@ -307,28 +309,50 @@ class ShellDataBusBridge {
     final occupied = ws.occupied.toList()..sort();
 
     final activeAppIds = <String>[];
+    final activeWinIds = <int>[];
     final seenApps = <String>{};
     var activeUrgent = false;
     for (final w in activeWins) {
       if (w.wantsAttention) activeUrgent = true;
+      activeWinIds.add(w.id);
       final id = w.appId.trim();
       if (id.isNotEmpty && seenApps.add(id)) activeAppIds.add(id);
+    }
+    _workspaceWindowIds[ws.active] = List<int>.unmodifiable(activeWinIds);
+    _workspaceAppIds[ws.active] = List<String>.unmodifiable(activeAppIds);
+    for (final cachedWs in _workspaceWindowIds.keys.toList()) {
+      if (cachedWs != ws.active && !ws.occupied.contains(cachedWs)) {
+        _workspaceWindowIds.remove(cachedWs);
+        _workspaceAppIds.remove(cachedWs);
+      }
     }
 
     final items = <Map<String, Object?>>[
       for (var id = 1; id <= ws.count; id++)
-        <String, Object?>{
-          'id': id,
-          'name': names[id] ?? '$id',
-          'active': ws.active == id,
-          'occupied': ws.occupied.contains(id) ||
-              (ws.active == id && activeWins.isNotEmpty),
-          'windowCount': ws.active == id
+        () {
+          final winIds = ws.active == id
+              ? activeWinIds
+              : (_workspaceWindowIds[id] ?? const <int>[]);
+          final appList = ws.active == id
+              ? activeAppIds
+              : (_workspaceAppIds[id] ?? const <String>[]);
+          final count = ws.active == id
               ? activeWins.length
-              : (ws.occupied.contains(id) ? 1 : 0),
-          'appIds': ws.active == id ? activeAppIds : const <String>[],
-          'urgent': ws.active == id && activeUrgent,
-        },
+              : (winIds.isNotEmpty
+                    ? winIds.length
+                    : (ws.occupied.contains(id) ? 1 : 0));
+          return <String, Object?>{
+            'id': id,
+            'name': names[id] ?? '$id',
+            'active': ws.active == id,
+            'occupied': ws.occupied.contains(id) ||
+                (ws.active == id && activeWins.isNotEmpty),
+            'windowCount': count,
+            'windowIds': winIds,
+            'appIds': appList,
+            'urgent': ws.active == id && activeUrgent,
+          };
+        }(),
     ];
     _bus.publish(
       'workspaces',
@@ -359,6 +383,7 @@ class ShellDataBusBridge {
   void _publishWindows() {
     if (_disposed || !isMounted()) return;
     final wins = ref.read(services.windows(_monitorId));
+    final ws = ref.read(services.workspace(_monitorId));
     final apps = ref.read(services.applications);
     final desktopVisible = ref.read(services.desktopVisible);
 
@@ -397,6 +422,7 @@ class ShellDataBusBridge {
                 'appId': '',
                 'appName': '',
                 'title': '',
+                'workspaceId': ws.active,
                 'minimized': false,
                 'tiled': false,
               }
@@ -405,6 +431,7 @@ class ShellDataBusBridge {
                 'appId': focused.appId,
                 'appName': resolveAppName(focused),
                 'title': focused.title,
+                'workspaceId': ws.active,
                 'minimized': focused.minimized,
                 'tiled': focused.tiled,
               },
@@ -415,6 +442,7 @@ class ShellDataBusBridge {
               'appId': w.appId,
               'appName': resolveAppName(w),
               'title': w.title,
+              'workspaceId': ws.active,
               'active': w.active,
               'minimized': w.minimized,
               'tiled': w.tiled,
