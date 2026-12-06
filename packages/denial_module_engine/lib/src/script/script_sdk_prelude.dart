@@ -419,6 +419,7 @@ const String kDenialScriptSdkPrelude = r'''
         command: String(cmd || ''),
         args: Array.isArray(args) ? args.map(String) : [],
         onLineCallbackId: _registerCallback(o.onLine),
+        onStderrCallbackId: _registerCallback(o.onStderr),
         onExitCallbackId: _registerCallback(o.onExit)
       });
       return {
@@ -749,6 +750,7 @@ const String kDenialScriptSdkPrelude = r'''
 
   global.__denial_search_launcher = function (payload) {
     _stateDirty = false;
+    _launcherItemCallbacks = Object.create(null);
     var query = payload && typeof payload.query === 'string' ? payload.query : '';
     var items = [];
     if (typeof _launcherSearch === 'function') {

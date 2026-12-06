@@ -444,11 +444,21 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
     final hostKind = surface.role == ShellSurfaceRole.drawer
         ? KitModHost.drawer
         : KitModHost.controlCenter;
+    final merged = shellSurfaceRuntime.notificationCenterMerged ?? true;
+    final effectiveSurface = subSpec == null
+        ? adaptNcSurfaceForLayout(
+            surface: surface,
+            layout: layout,
+            merged: merged,
+          )
+        : surface;
 
     Widget face = SingleChildScrollView(
       child: KitModRenderer(
-        key: ValueKey<String>('${surface.id}:${subSpec?.id ?? 'root'}'),
-        spec: surface.toModSpec(
+        key: ValueKey<String>(
+          '${effectiveSurface.id}:${subSpec?.id ?? 'root'}:${layout.ncLayout.name}:${shellSurfaceRuntime.notificationCenterMerged ?? true}',
+        ),
+        spec: effectiveSurface.toModSpec(
           subpageId: subSpec?.id,
           manifestDataSources:
               _liveManifest?.dataSources ?? const <KitModDataSource>[],
@@ -644,6 +654,8 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
             anchor: layout.anchor,
             openMotion: settings.ccOpenMotion,
             fadeOpacity: !_usesBackdropGlass(layout),
+            panelEntry: style.entry,
+            panelBead: style.panelBead,
           );
 
     final usesEdgeScrim = surface.config['edgeScrim'] == true;

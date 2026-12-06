@@ -353,7 +353,11 @@ Widget wrapKitModSelectionAndAction(
   final longAction = node.onLongPress;
   final scrollUp = node.onScrollUp;
   final scrollDown = node.onScrollDown;
-  final hasTap = interactive && tapAction != null && tapAction.isActive;
+  final hasTap =
+      interactive &&
+      node.kind != KitModNodeKind.button &&
+      tapAction != null &&
+      tapAction.isActive;
   final hasSec = interactive && secAction != null && secAction.isActive;
   final hasMid = interactive && midAction != null && midAction.isActive;
   final hasDbl = interactive && dblAction != null && dblAction.isActive;

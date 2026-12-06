@@ -193,6 +193,7 @@ class KitModContextMenuItem {
     this.icon = '',
     this.divider = false,
     this.danger = false,
+    this.enabled = true,
     this.action,
   });
 
@@ -201,6 +202,7 @@ class KitModContextMenuItem {
   final String icon;
   final bool divider;
   final bool danger;
+  final bool enabled;
   final KitModAction? action;
 
   String displayLabel(bool zh) => zh && zhLabel.isNotEmpty ? zhLabel : label;
@@ -218,6 +220,7 @@ class KitModContextMenuItem {
       zhLabel: raw['zhLabel'] is String ? raw['zhLabel'] as String : '',
       icon: raw['icon'] is String ? raw['icon'] as String : '',
       danger: raw['danger'] == true,
+      enabled: raw['enabled'] != false,
       action: action,
     );
   }
@@ -229,6 +232,7 @@ class KitModContextMenuItem {
           if (zhLabel.isNotEmpty) 'zhLabel': zhLabel,
           if (icon.isNotEmpty) 'icon': icon,
           if (danger) 'danger': true,
+          if (!enabled) 'enabled': false,
           if (action != null && action!.isActive) 'action': action!.toJson(),
         };
 }

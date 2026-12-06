@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:denial_flutter_sdk/models.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
@@ -6,6 +8,7 @@ import 'package:denial_services/caffeine.dart';
 import 'package:denial_services/shell_data_bus.dart';
 import 'package:denial_services/system_telemetry.dart';
 import 'package:denial_services/tray_names.dart';
+import 'package:denial_services/wifi_hotspot_probe.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Domain publisher handling `network`, `bluetooth`, `battery`, `power`,
@@ -31,6 +34,7 @@ class ShellDataBusSystemPublisher {
   ) setTopicSubs;
 
   bool _disposed = false;
+  bool _hotspotListening = false;
 
   bool _demands(String topic) =>
       bus.hasSubscribers(topic) || bus.hasSubscribers('*');
@@ -47,20 +51,32 @@ class ShellDataBusSystemPublisher {
 
   void dispose() {
     _disposed = true;
+    if (_hotspotListening) {
+      wifiHotspotStore.removeListener(publishNetwork);
+      _hotspotListening = false;
+    }
   }
 
   // ---------------------------------------------------------------------------
   // Network & Bluetooth
   // ---------------------------------------------------------------------------
   void reconcileNetwork() {
+    final active = _demands('network');
     setTopicSubs(
       'network',
-      _demands('network'),
+      active,
       () => <ProviderSubscription<Object?>>[
         ref.listenManual(networkConnectivityProvider, (_, _) => publishNetwork()),
       ],
       publishNetwork,
     );
+    if (active && !_hotspotListening) {
+      wifiHotspotStore.addListener(publishNetwork);
+      _hotspotListening = true;
+    } else if (!active && _hotspotListening) {
+      wifiHotspotStore.removeListener(publishNetwork);
+      _hotspotListening = false;
+    }
   }
 
   void publishNetwork() {
@@ -68,6 +84,9 @@ class ShellDataBusSystemPublisher {
     final state = ref.read(networkConnectivityProvider);
     final snap = state.snapshot;
     final connected = snap.connectedNetwork;
+    if (snap.wirelessEnabled) {
+      unawaited(wifiHotspotStore.refresh(connectedSsid: connected?.ssid));
+    }
     bus.publish('network', <String, Object?>{
       'wifi': <String, Object?>{
         'available': snap.wifiDeviceAvailable,
@@ -76,7 +95,7 @@ class ShellDataBusSystemPublisher {
         'connected': connected != null,
         'ssid': connected?.ssid ?? 'Offline',
         'strength': connected?.strength ?? 0,
-        'isHotspot': false,
+        'isHotspot': connected != null && wifiHotspotStore.isHotspot(connected.ssid),
         'networks': <Map<String, Object?>>[
           for (final n in snap.networks)
             <String, Object?>{
@@ -85,7 +104,7 @@ class ShellDataBusSystemPublisher {
               'secured': n.security != WifiSecurity.open,
               'connected': n.connected,
               'saved': n.saved,
-              'hotspot': false,
+              'hotspot': wifiHotspotStore.isHotspot(n.ssid),
               'busy': state.busyNetworks.contains(n.identity),
             },
         ],
@@ -104,6 +123,7 @@ class ShellDataBusSystemPublisher {
       _demands('bluetooth'),
       () => <ProviderSubscription<Object?>>[
         ref.listenManual(bluetoothProvider, (_, _) => publishBluetooth()),
+        ref.listenManual(upowerProvider, (_, _) => publishBluetooth()),
       ],
       publishBluetooth,
     );
@@ -112,6 +132,25 @@ class ShellDataBusSystemPublisher {
   void publishBluetooth() {
     if (_disposed || !isMounted()) return;
     final bt = ref.read(bluetoothProvider);
+    final upowerBatteries =
+        ref.read(upowerProvider).snapshot?.batteries ?? const <UPowerBattery>[];
+    int? peripheralBattery(String deviceName, String address) {
+      final needle = deviceName.trim().toLowerCase();
+      final addr = address.trim().toLowerCase();
+      for (final b in upowerBatteries) {
+        if (b.percentage == null) continue;
+        final hay = b.displayName.toLowerCase();
+        final serial = b.serial.toLowerCase();
+        if ((addr.isNotEmpty && serial == addr) ||
+            (needle.isNotEmpty &&
+                hay.isNotEmpty &&
+                (hay.contains(needle) || needle.contains(hay)))) {
+          return b.percentage!.round().clamp(0, 100);
+        }
+      }
+      return null;
+    }
+
     final connectedNames = <String>[
       for (final d in bt.devices)
         if (d.connected) d.name,
@@ -135,7 +174,8 @@ class ShellDataBusSystemPublisher {
             'icon': d.icon,
             'connected': d.connected,
             'paired': d.paired,
-            'batteryPercent': null,
+            'batteryPercent':
+                d.connected ? peripheralBattery(d.name, d.address) : null,
             'busy': bt.busyDevices.contains(d.objectPath),
           },
       ],

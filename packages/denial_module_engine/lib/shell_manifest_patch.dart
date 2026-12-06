@@ -3,6 +3,7 @@
 /// individual properties or node subtrees without rewriting full manifests.
 library;
 
+import 'kit_options.dart';
 import 'mod_schema.dart';
 import 'shell_surface_manifest.dart';
 
@@ -167,11 +168,46 @@ KitModNode patchModNodeTree(
       }),
     );
   }
+  if (patch['name'] is String) {
+    next = next.copyWith(name: patch['name'] as String);
+  }
+  if (patch['zhName'] is String) {
+    next = next.copyWith(zhName: patch['zhName'] as String);
+  }
+  if (patch['look'] is String) {
+    next = next.copyWith(look: patch['look'] as String);
+  }
+  if (patch['appearance'] is Map) {
+    next = next.copyWith(
+      appearance: Map<String, Object?>.unmodifiable(<String, Object?>{
+        ...next.appearance,
+        ..._asStringMap(patch['appearance']),
+      }),
+    );
+  }
   if (patch['defaults'] is Map) {
     next = next.copyWith(
       defaults: Map<String, Object?>.unmodifiable(<String, Object?>{
         ...next.defaults,
         ..._asStringMap(patch['defaults']),
+      }),
+    );
+  }
+  if (patch['settingsSchema'] is List) {
+    final schema = <KitPartOption>[];
+    for (final item in patch['settingsSchema'] as List) {
+      final parsed = KitPartOption.fromJson(item);
+      if (parsed != null) schema.add(parsed);
+    }
+    next = next.copyWith(
+      settingsSchema: List<KitPartOption>.unmodifiable(schema),
+    );
+  }
+  if (patch['extensions'] is Map) {
+    next = next.copyWith(
+      extensions: Map<String, Object?>.unmodifiable(<String, Object?>{
+        ...next.extensions,
+        ..._asStringMap(patch['extensions']),
       }),
     );
   }

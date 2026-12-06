@@ -253,14 +253,22 @@ Future<bool> spawnDetachedFireAndForget(
 /// The compositor starts its children with SIGTERM blocked, so the wrapper
 /// uses SIGKILL. Started detached so dart:io never spawns a `wait()` reaper
 /// thread that could steal exit statuses from the host's lock-screen helper.
-Future<Process> startTethered(List<String> command) =>
-    Process.start('sh', <String>[
-      '-c',
-      r'exec 3<&0; "$@" & pid=$!; '
-          r'{ cat <&3 >/dev/null; kill -KILL $pid 2>/dev/null; } & wait $pid',
-      'sh',
-      ...command,
-    ], mode: ProcessStartMode.detachedWithStdio);
+Future<Process> startTethered(
+  List<String> command, {
+  String? exitCodePath,
+}) => Process.start('sh', <String>[
+  '-c',
+  exitCodePath != null
+      ? r'exec 3<&0; exit_file="$1"; shift; "$@" & pid=$!; '
+            r'{ cat <&3 >/dev/null 2>&1; kill -KILL $pid 2>/dev/null; } >/dev/null 2>&1 & '
+            r'wait $pid; rc=$?; printf "%s" "$rc" > "$exit_file" 2>/dev/null; exit "$rc"'
+      : r'exec 3<&0; "$@" & pid=$!; '
+            r'{ cat <&3 >/dev/null 2>&1; kill -KILL $pid 2>/dev/null; } >/dev/null 2>&1 & '
+            r'wait $pid',
+  'sh',
+  if (exitCodePath != null) exitCodePath,
+  ...command,
+], mode: ProcessStartMode.detachedWithStdio);
 
 /// Stops a process started by [startTethered].
 void stopTethered(Process process) {

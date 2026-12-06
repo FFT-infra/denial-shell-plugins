@@ -6,6 +6,7 @@ library;
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/theme.dart';
@@ -213,7 +214,7 @@ Widget wrapKitModVisualAndEvents(
   }
 
   if (interactive && node.shortcuts.isNotEmpty) {
-    final bindings = <ShortcutActivator, VoidCallback>{};
+    final bindings = <SingleActivator, VoidCallback>{};
     for (final cut in node.shortcuts) {
       final activator = _parseShortcutActivator(cut.keys);
       if (activator != null) {
@@ -221,10 +222,7 @@ Widget wrapKitModVisualAndEvents(
       }
     }
     if (bindings.isNotEmpty) {
-      out = CallbackShortcuts(
-        bindings: bindings,
-        child: Focus(child: out),
-      );
+      out = _PanelScopedShortcuts(bindings: bindings, child: out);
     }
   }
 
@@ -245,6 +243,16 @@ void _showContextMenu(
       final theme = overlayCtx.shellTheme;
       final style = KitStyle.of(overlayCtx);
       final zh = kitIsChinese(overlayCtx);
+      final screen = MediaQuery.sizeOf(overlayCtx);
+      const menuW = 210.0;
+      final estH = 12.0 +
+          items.fold<double>(0.0, (acc, it) => acc + (it.divider ? 9.0 : 32.0));
+      final left = globalPos.dx
+          .clamp(8.0, math.max(8.0, screen.width - menuW - 8.0))
+          .toDouble();
+      final top = globalPos.dy
+          .clamp(8.0, math.max(8.0, screen.height - estH - 8.0))
+          .toDouble();
       return Stack(
         children: <Widget>[
           Positioned.fill(
@@ -256,8 +264,8 @@ void _showContextMenu(
             ),
           ),
           Positioned(
-            left: math.max(8, globalPos.dx),
-            top: math.max(8, globalPos.dy),
+            left: left,
+            top: top,
             child: Container(
               constraints: const BoxConstraints(minWidth: 168, maxWidth: 260),
               padding: const EdgeInsets.symmetric(vertical: 6),
@@ -282,24 +290,49 @@ void _showContextMenu(
                     else
                       GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          entry.remove();
-                          onAction(item.action);
-                        },
+                        onTap: item.enabled
+                            ? () {
+                                entry.remove();
+                                onAction(item.action);
+                              }
+                            : null,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
                             vertical: 7,
                           ),
-                          child: Text(
-                            item.displayLabel(zh),
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: item.danger
-                                  ? const Color(0xffff453a)
-                                  : theme.colors.textPrimary,
-                              decoration: TextDecoration.none,
-                            ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              if (item.icon.isNotEmpty) ...<Widget>[
+                                Icon(
+                                  kitIconForName(item.icon),
+                                  size: 14,
+                                  color: !item.enabled
+                                      ? theme.colors.textSecondary.withValues(alpha: 0.45)
+                                      : (item.danger
+                                            ? const Color(0xffff453a)
+                                            : theme.colors.textPrimary),
+                                ),
+                                const SizedBox(width: 8),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  item.displayLabel(zh),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: !item.enabled
+                                        ? theme.colors.textSecondary.withValues(alpha: 0.45)
+                                        : (item.danger
+                                              ? const Color(0xffff453a)
+                                              : theme.colors.textPrimary),
+                                    decoration: TextDecoration.none,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -312,6 +345,82 @@ void _showContextMenu(
     },
   );
   overlay.insert(entry);
+}
+
+class _PanelScopedShortcuts extends StatefulWidget {
+  const _PanelScopedShortcuts({required this.bindings, required this.child});
+
+  final Map<SingleActivator, VoidCallback> bindings;
+  final Widget child;
+
+  @override
+  State<_PanelScopedShortcuts> createState() => _PanelScopedShortcutsState();
+}
+
+class _PanelScopedShortcutsState extends State<_PanelScopedShortcuts> {
+  bool _hasFocus = false;
+  Duration? _lastEventStamp;
+
+  @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onGlobalKey);
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onGlobalKey);
+    super.dispose();
+  }
+
+  bool _matches(SingleActivator a, KeyEvent event) {
+    if (event.logicalKey != a.trigger) return false;
+    final hw = HardwareKeyboard.instance;
+    return a.control == hw.isControlPressed &&
+        a.alt == hw.isAltPressed &&
+        a.shift == hw.isShiftPressed &&
+        a.meta == hw.isMetaPressed;
+  }
+
+  bool _onGlobalKey(KeyEvent event) {
+    if (!mounted || (event is! KeyDownEvent && event is! KeyRepeatEvent)) {
+      return false;
+    }
+    if (_hasFocus || _lastEventStamp == event.timeStamp) return false;
+    final primary = FocusManager.instance.primaryFocus;
+    final inEditable = primary?.context?.widget is EditableText;
+    for (final entry in widget.bindings.entries) {
+      final a = entry.key;
+      final hasMod = a.control || a.alt || a.meta;
+      if (inEditable && !hasMod) continue;
+      if (_matches(a, event)) {
+        _lastEventStamp = event.timeStamp;
+        entry.value();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    onFocusChange: (focused) => _hasFocus = focused,
+    onKeyEvent: (_, event) {
+      if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+        return KeyEventResult.ignored;
+      }
+      if (_lastEventStamp == event.timeStamp) return KeyEventResult.handled;
+      for (final entry in widget.bindings.entries) {
+        if (_matches(entry.key, event)) {
+          _lastEventStamp = event.timeStamp;
+          entry.value();
+          return KeyEventResult.handled;
+        }
+      }
+      return KeyEventResult.ignored;
+    },
+    child: widget.child,
+  );
 }
 
 SingleActivator? _parseShortcutActivator(String raw) {
@@ -359,10 +468,35 @@ LogicalKeyboardKey? _logicalKeyFor(String name) {
     'esc' || 'escape' => LogicalKeyboardKey.escape,
     'space' => LogicalKeyboardKey.space,
     'tab' => LogicalKeyboardKey.tab,
+    'backspace' => LogicalKeyboardKey.backspace,
+    'delete' || 'del' => LogicalKeyboardKey.delete,
+    'home' => LogicalKeyboardKey.home,
+    'end' => LogicalKeyboardKey.end,
+    'pageup' => LogicalKeyboardKey.pageUp,
+    'pagedown' => LogicalKeyboardKey.pageDown,
     'up' => LogicalKeyboardKey.arrowUp,
     'down' => LogicalKeyboardKey.arrowDown,
     'left' => LogicalKeyboardKey.arrowLeft,
     'right' => LogicalKeyboardKey.arrowRight,
+    'plus' || 'equal' || '=' => LogicalKeyboardKey.equal,
+    'minus' || '-' => LogicalKeyboardKey.minus,
+    'comma' || ',' => LogicalKeyboardKey.comma,
+    'period' || '.' => LogicalKeyboardKey.period,
+    'slash' || '/' => LogicalKeyboardKey.slash,
+    'bracketleft' || '[' => LogicalKeyboardKey.bracketLeft,
+    'bracketright' || ']' => LogicalKeyboardKey.bracketRight,
+    'f1' => LogicalKeyboardKey.f1,
+    'f2' => LogicalKeyboardKey.f2,
+    'f3' => LogicalKeyboardKey.f3,
+    'f4' => LogicalKeyboardKey.f4,
+    'f5' => LogicalKeyboardKey.f5,
+    'f6' => LogicalKeyboardKey.f6,
+    'f7' => LogicalKeyboardKey.f7,
+    'f8' => LogicalKeyboardKey.f8,
+    'f9' => LogicalKeyboardKey.f9,
+    'f10' => LogicalKeyboardKey.f10,
+    'f11' => LogicalKeyboardKey.f11,
+    'f12' => LogicalKeyboardKey.f12,
     _ => null,
   };
 }
@@ -402,9 +536,40 @@ class _KitModShapeClipper extends CustomClipper<Path> {
           ..lineTo(0, size.height - d)
           ..close();
       case 'scallop':
-        final r = math.min(radius * 0.85, size.shortestSide / 3);
-        return Path()
-          ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(r)));
+        final amp = math.min(math.max(4.0, radius * 0.45), size.shortestSide / 6);
+        final w = size.width;
+        final h = size.height;
+        if (w < amp * 4 || h < amp * 4) {
+          return Path()..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(amp)));
+        }
+        final cols = math.max(3, (w / (amp * 2.8)).round());
+        final rows = math.max(3, (h / (amp * 2.8)).round());
+        final p = Path()..moveTo(0, amp);
+        final topStep = w / cols;
+        for (var i = 0; i < cols; i++) {
+          final x0 = i * topStep;
+          final x1 = (i + 1) * topStep;
+          p.quadraticBezierTo((x0 + x1) / 2, i.isEven ? 0 : amp * 1.4, x1, amp);
+        }
+        final rightStep = (h - 2 * amp) / rows;
+        for (var i = 0; i < rows; i++) {
+          final y0 = amp + i * rightStep;
+          final y1 = amp + (i + 1) * rightStep;
+          p.quadraticBezierTo(i.isEven ? w : w - amp * 1.4, (y0 + y1) / 2, w - amp, y1);
+        }
+        final botStep = w / cols;
+        for (var i = 0; i < cols; i++) {
+          final x0 = w - i * botStep;
+          final x1 = w - (i + 1) * botStep;
+          p.quadraticBezierTo((x0 + x1) / 2, i.isEven ? h : h - amp * 1.4, x1, h - amp);
+        }
+        final leftStep = (h - 2 * amp) / rows;
+        for (var i = 0; i < rows; i++) {
+          final y0 = h - amp - i * leftStep;
+          final y1 = h - amp - (i + 1) * leftStep;
+          p.quadraticBezierTo(i.isEven ? 0 : amp * 1.4, (y0 + y1) / 2, amp, y1);
+        }
+        return p..close();
       default:
         return Path()..addRect(rect);
     }

@@ -66,6 +66,11 @@ void commitScriptPackOutput({
           rawOutput == null)) {
     managed.status = 'running';
     managed.lastError = null;
+    registry.setExtensionSurfaces(
+      meta.id,
+      const <ShellSurfaceSpec>[],
+      settingsSchema: managed.settingsSchema,
+    );
     publishDiagnostic(
       meta.id,
       diagnostics: managed.diagnostics,
@@ -142,7 +147,13 @@ Future<List<ScriptLauncherItem>> queryScriptLauncherPacks({
     if (!pack.hasLauncher || !pack.sandbox.isLoaded || pack.status == 'error') {
       continue;
     }
-    final res = await pack.sandbox.searchLauncher(query);
+    final prefix = pack.meta.contributions.launcherPrefix.trim();
+    var effectiveQuery = query;
+    if (prefix.isNotEmpty) {
+      if (!query.startsWith(prefix)) continue;
+      effectiveQuery = query.substring(prefix.length).trimLeft();
+    }
+    final res = await pack.sandbox.searchLauncher(effectiveQuery);
     if (!res.ok) {
       onDiagnostic(pack.meta.id, res.error ?? 'Launcher search failed');
       continue;

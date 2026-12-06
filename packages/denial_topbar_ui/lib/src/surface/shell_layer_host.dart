@@ -225,18 +225,65 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
   }) {
     final edgeOffset = reservations.edgeOffsetFor(env.output.name, surface.id);
     if (surface.role == ShellSurfaceRole.dock) {
-      return Positioned.fill(
-        child: ShellSurfaceHostScope(
-          surface: surface,
-          environment: env,
-          services: widget.services,
-          edgeOffset: edgeOffset,
-          workArea: workArea,
-          child: KitModRenderer(
-            key: ValueKey<String>('${env.output.name}:${surface.id}'),
-            spec: surface.toModSpec(manifestDataSources: manifestDataSources),
-            host: KitModHost.dock,
-            interactive: true,
+      final isNativeDock =
+          surface.root.kind == KitModNodeKind.atom &&
+          surface.root.atomId == 'dock.surface';
+      if (isNativeDock) {
+        return Positioned.fill(
+          child: ShellSurfaceHostScope(
+            surface: surface,
+            environment: env,
+            services: widget.services,
+            edgeOffset: edgeOffset,
+            workArea: workArea,
+            child: KitModRenderer(
+              key: ValueKey<String>('${env.output.name}:${surface.id}'),
+              spec: surface.toModSpec(manifestDataSources: manifestDataSources),
+              host: KitModHost.dock,
+              interactive: true,
+            ),
+          ),
+        );
+      }
+      final dockThickness = math.max(
+        36.0,
+        surface.placement.thickness +
+            surface.placement.insets.top +
+            surface.placement.insets.bottom,
+      );
+      return _positionedEdgeBox(
+        outputRect: env.output.logicalRect,
+        edge: surface.placement.edge,
+        thickness: dockThickness,
+        edgeOffset: edgeOffset,
+        child: ShellInputRegion(
+          debugLabel: 'denial_shell.dock.${surface.id}',
+          child: ShellSurfaceHostScope(
+            surface: surface,
+            environment: env,
+            services: widget.services,
+            edgeOffset: edgeOffset,
+            workArea: workArea,
+            child: KitModPanelScope(
+              callbacks: KitModPanelCallbacks(
+                surfaceId: surface.id,
+                output: env.output,
+              ),
+              child: BarChromeShell(
+                surface: surface,
+                outputName: env.output.name,
+                edge: _panelEdgeFromSurfaceEdge(surface.placement.edge),
+                thickness: dockThickness,
+                child: KitModRenderer(
+                  key: ValueKey<String>('${env.output.name}:${surface.id}'),
+                  spec: surface.toModSpec(
+                    manifestDataSources: manifestDataSources,
+                  ),
+                  host: KitModHost.dock,
+                  interactive: true,
+                ),
+              ),
+            ),
           ),
         ),
       );
@@ -343,30 +390,101 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
         contentWidth: cw,
         contentHeight: ch,
       );
+      Widget content = KitModRenderer(
+        key: ValueKey<String>('${env.output.name}:${surface.id}'),
+        spec: surface.toModSpec(manifestDataSources: manifestDataSources),
+        host: KitModHost.island,
+        interactive: true,
+      );
+      if (surface.material != ShellSurfaceMaterial.frameless) {
+        content = BarChromeShell(
+          surface: surface,
+          outputName: env.output.name,
+          edge: _panelEdgeFromSurfaceEdge(surface.placement.edge),
+          thickness: ch,
+          child: content,
+        );
+      }
       return Positioned(
         left: rect.left,
         top: rect.top,
         width: rect.width,
         height: rect.height,
-        child: ShellSurfaceHostScope(
-          surface: surface,
-          environment: env,
-          services: widget.services,
-          edgeOffset: 0,
-          workArea: workArea,
-          child: KitModPanelScope(
-            callbacks: KitModPanelCallbacks(
-              surfaceId: surface.id,
-              output: env.output,
-            ),
-            child: KitModRenderer(
-              key: ValueKey<String>('${env.output.name}:${surface.id}'),
-              spec: surface.toModSpec(manifestDataSources: manifestDataSources),
-              host: KitModHost.bar,
-              interactive: true,
+        child: ShellInputRegion(
+          debugLabel: 'denial_shell.island.${surface.id}',
+          child: ShellSurfaceHostScope(
+            surface: surface,
+            environment: env,
+            services: widget.services,
+            edgeOffset: 0,
+            workArea: workArea,
+            child: KitModPanelScope(
+              callbacks: KitModPanelCallbacks(
+                surfaceId: surface.id,
+                output: env.output,
+              ),
+              child: content,
             ),
           ),
         ),
+      );
+    }
+
+    if (surface.role == ShellSurfaceRole.osd &&
+        !(surface.root.kind == KitModNodeKind.atom &&
+            surface.root.atomId == 'osd.host')) {
+      final base = ShellRect(
+        left: 0,
+        top: 0,
+        width: math.max(1.0, env.output.logicalRect.width),
+        height: math.max(1.0, env.output.logicalRect.height),
+      );
+      final cw = surface.placement.width ?? 280.0;
+      final ch = surface.placement.height ?? 88.0;
+      final rect = surface.placement.resolveRelativeRect(
+        base: base,
+        contentWidth: cw,
+        contentHeight: ch,
+      );
+      Widget osdCard = ShellSurfaceHostScope(
+        surface: surface,
+        environment: env,
+        services: widget.services,
+        edgeOffset: 0,
+        workArea: workArea,
+        child: KitModPanelScope(
+          callbacks: KitModPanelCallbacks(
+            surfaceId: surface.id,
+            output: env.output,
+          ),
+          child: BarChromeShell(
+            surface: surface,
+            outputName: env.output.name,
+            edge: _panelEdgeFromSurfaceEdge(surface.placement.edge),
+            thickness: ch,
+            child: KitModRenderer(
+              key: ValueKey<String>('${env.output.name}:${surface.id}'),
+              spec: surface.toModSpec(manifestDataSources: manifestDataSources),
+              host: KitModHost.widget,
+              interactive: !surface.lifecycle.clickThrough,
+            ),
+          ),
+        ),
+      );
+      if (surface.lifecycle.clickThrough) {
+        osdCard = IgnorePointer(child: osdCard);
+      } else {
+        osdCard = ShellInputRegion(
+          debugLabel: 'denial_shell.osd.${surface.id}',
+          child: osdCard,
+        );
+      }
+      return Positioned(
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: surface.placement.height != null ? rect.height : null,
+        child: osdCard,
       );
     }
 
@@ -422,9 +540,13 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     for (final raw in manifest.surfaces) {
       final resolved = raw.resolvedForOutput(env.output.name);
       if (resolved.layer != widget.layer) continue;
+      final isNativeOsd =
+          resolved.role == ShellSurfaceRole.osd &&
+          resolved.root.kind == KitModNodeKind.atom &&
+          resolved.root.atomId == 'osd.host';
       if (resolved.role == ShellSurfaceRole.panel ||
           resolved.role == ShellSurfaceRole.drawer ||
-          resolved.role == ShellSurfaceRole.osd ||
+          isNativeOsd ||
           resolved.role == ShellSurfaceRole.screenCorners) {
         continue;
       }

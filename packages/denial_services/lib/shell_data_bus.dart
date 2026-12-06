@@ -5,6 +5,8 @@
 /// directly under standalone `dart`.
 library;
 
+import 'shell_data_bus_helpers.dart';
+
 /// Disposable token returned by [ShellDataBus.subscribe].
 class ShellBusSubscription {
   ShellBusSubscription._(this._onCancel);
@@ -79,37 +81,13 @@ class ShellDataBus {
     'wifi': 'network',
   };
 
-  static const List<String> _weekdays = <String>[
-    'Monday',
-    'Tuesday',
-    'Wednesday',
-    'Thursday',
-    'Friday',
-    'Saturday',
-    'Sunday',
-  ];
-
-  static const List<String> _months = <String>[
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-
   final Map<String, Map<String, Object?>> _global =
       <String, Map<String, Object?>>{};
   final Map<String, Map<String, Map<String, Object?>>> _perOutput =
       <String, Map<String, Map<String, Object?>>>{};
   final Map<String, Map<String, Map<String, Object?>>> _paletteStrips =
       <String, Map<String, Map<String, Object?>>>{};
+  Object? _mediaSpectrum;
 
   String _defaultOutputName = '';
 
@@ -199,7 +177,6 @@ class ShellDataBus {
       }
       if (t == 'media.spectrum') {
         normalized.add('media.spectrum');
-        normalized.add('media');
         continue;
       }
       final canonical = normalizeTopic(t);
@@ -300,8 +277,18 @@ class ShellDataBus {
   }) {
     final trimmed = topic.trim();
     if (trimmed.isEmpty) return false;
-    final cleanPayload = _freezeMap(payload);
+    final cleanPayload = freezeShellBusMap(payload);
     final out = (outputName ?? '').trim();
+
+    if (trimmed == 'media.spectrum') {
+      final sanitized = sanitizeShellBusValue(
+        cleanPayload['bands'] ?? cleanPayload['spectrum'] ?? cleanPayload,
+      );
+      if (shellBusDeepEquals(_mediaSpectrum, sanitized)) return false;
+      _mediaSpectrum = sanitized;
+      if (notify) _notifySubscribers('media.spectrum');
+      return true;
+    }
 
     if (trimmed == 'palette.strip') {
       final targetOut = out.isNotEmpty ? out : _defaultOutputName;
@@ -313,11 +300,11 @@ class ShellDataBus {
         for (final e in outStrips.entries) e.key: e.value,
         for (final e in cleanPayload.entries)
           if (e.value is Map)
-            e.key: _freezeMap(
+            e.key: freezeShellBusMap(
               (e.value as Map).cast<String, Object?>(),
             ),
       };
-      if (_deepEquals(outStrips, merged)) return false;
+      if (shellBusDeepEquals(outStrips, merged)) return false;
       outStrips
         ..clear()
         ..addAll(merged);
@@ -338,14 +325,14 @@ class ShellDataBus {
         () => <String, Map<String, Object?>>{},
       );
       final prev = bucket[canonical];
-      if (prev != null && _deepEquals(prev, cleanPayload)) return false;
+      if (prev != null && shellBusDeepEquals(prev, cleanPayload)) return false;
       bucket[canonical] = cleanPayload;
       if (notify) _notifySubscribers(canonical, outputName: targetOut);
       return true;
     }
 
     final prev = _global[canonical];
-    if (prev != null && _deepEquals(prev, cleanPayload)) return false;
+    if (prev != null && shellBusDeepEquals(prev, cleanPayload)) return false;
     _global[canonical] = cleanPayload;
     if (notify) _notifySubscribers(canonical);
     return true;
@@ -393,7 +380,7 @@ class ShellDataBus {
       () => <String, Map<String, Object?>>{},
     );
     final prev = strips[edgeKey];
-    if (prev != null && _deepEquals(prev, sample)) return false;
+    if (prev != null && shellBusDeepEquals(prev, sample)) return false;
     strips[edgeKey] = sample;
     if (notify) _notifySubscribers('palette', outputName: targetOut);
     return true;
@@ -407,8 +394,15 @@ class ShellDataBus {
     String? outputName,
     bool notify = true,
   }) {
-    final parts = dottedPath
-        .trim()
+    final trimmed = dottedPath.trim();
+    if (trimmed == 'media.spectrum') {
+      final cleanSpectrum = sanitizeShellBusValue(value);
+      if (shellBusDeepEquals(_mediaSpectrum, cleanSpectrum)) return false;
+      _mediaSpectrum = cleanSpectrum;
+      if (notify) _notifySubscribers('media.spectrum');
+      return true;
+    }
+    final parts = trimmed
         .split('.')
         .where((p) => p.isNotEmpty)
         .toList();
@@ -420,9 +414,9 @@ class ShellDataBus {
     Map<String, Object?> existing;
     if (monitorScopedTopics.contains(top)) {
       final targetOut = out.isNotEmpty ? out : _defaultOutputName;
-      existing = _mutableCloneMap(_perOutput[targetOut]?[top]);
+      existing = mutableCloneShellBusMap(_perOutput[targetOut]?[top]);
     } else {
-      existing = _mutableCloneMap(_global[top]);
+      existing = mutableCloneShellBusMap(_global[top]);
     }
 
     if (parts.length == 1) {
@@ -446,7 +440,7 @@ class ShellDataBus {
       final seg = parts[i];
       final next = cursor[seg];
       if (next is Map) {
-        final cloned = _mutableCloneMap(next);
+        final cloned = mutableCloneShellBusMap(next);
         cursor[seg] = cloned;
         cursor = cloned;
       } else {
@@ -455,7 +449,7 @@ class ShellDataBus {
         cursor = fresh;
       }
     }
-    cursor[parts.last] = _sanitizeValue(value);
+    cursor[parts.last] = sanitizeShellBusValue(value);
     return publish(top, existing, outputName: outputName, notify: notify);
   }
 
@@ -498,7 +492,7 @@ class ShellDataBus {
     if (cleanPlugin.isEmpty || cur == null || !cur.containsKey(cleanPlugin)) {
       return;
     }
-    final next = _mutableCloneMap(cur)..remove(cleanPlugin);
+    final next = mutableCloneShellBusMap(cur)..remove(cleanPlugin);
     if (next.isEmpty) {
       _global.remove('script');
     } else {
@@ -531,13 +525,22 @@ class ShellDataBus {
     _global.clear();
     _perOutput.clear();
     _paletteStrips.clear();
+    _mediaSpectrum = null;
     _defaultOutputName = '';
   }
 
   /// Reads a single topic payload (global or monitor-scoped).
   Map<String, Object?> readTopic(String topic, {String? outputName}) {
     final canonical = normalizeTopic(topic);
-    if (canonical == 'time') return _buildTimeMap(DateTime.now());
+    if (canonical == 'time') return buildShellBusTimeMap(DateTime.now());
+    if (canonical == 'media.spectrum') {
+      return <String, Object?>{
+        if (_mediaSpectrum != null) 'spectrum': _mediaSpectrum,
+      };
+    }
+    if (canonical == 'media') {
+      return _buildMediaMap();
+    }
     if (monitorScopedTopics.contains(canonical)) {
       final out = _resolveOutputName(outputName);
       return _perOutput[out]?[canonical] ?? const <String, Object?>{};
@@ -546,6 +549,17 @@ class ShellDataBus {
       return _buildPaletteForOutput(_resolveOutputName(outputName));
     }
     return _global[canonical] ?? const <String, Object?>{};
+  }
+
+  Map<String, Object?> _buildMediaMap() {
+    final base = _global['media'];
+    if (_mediaSpectrum == null) {
+      return base ?? const <String, Object?>{};
+    }
+    return Map<String, Object?>.unmodifiable(<String, Object?>{
+      ...?base,
+      'spectrum': _mediaSpectrum,
+    });
   }
 
   /// Builds a complete evaluation snapshot for [outputName], injecting
@@ -593,8 +607,13 @@ class ShellDataBus {
       result['outputs'] = Map<String, Object?>.unmodifiable(outputsView);
     }
 
+    // Inject live spectrum into media map if active.
+    if (_mediaSpectrum != null) {
+      result['media'] = _buildMediaMap();
+    }
+
     // Inject fresh time.* fields.
-    result['time'] = _buildTimeMap(now ?? DateTime.now());
+    result['time'] = buildShellBusTimeMap(now ?? DateTime.now());
 
     // Inject backward-compatible `system.*` and `wifi.*` aliases.
     _injectLegacyAliases(result);
@@ -619,26 +638,6 @@ class ShellDataBus {
     return Map<String, Object?>.unmodifiable(<String, Object?>{
       ...?base,
       'strip': Map<String, Object?>.unmodifiable(strips),
-    });
-  }
-
-  static Map<String, Object?> _buildTimeMap(DateTime dt) {
-    final hh = dt.hour.toString().padLeft(2, '0');
-    final mm = dt.minute.toString().padLeft(2, '0');
-    final ss = dt.second.toString().padLeft(2, '0');
-    final monthStr = _months[(dt.month - 1).clamp(0, 11)];
-    return Map<String, Object?>.unmodifiable(<String, Object?>{
-      'hhmm': '$hh:$mm',
-      'hhmmss': '$hh:$mm:$ss',
-      'hour': dt.hour,
-      'minute': dt.minute,
-      'second': dt.second,
-      'weekday': _weekdays[(dt.weekday - 1).clamp(0, 6)],
-      'day': '${dt.day}',
-      'month': dt.month,
-      'year': dt.year,
-      'monthYear': '$monthStr ${dt.year}',
-      'iso': dt.toIso8601String(),
     });
   }
 
@@ -710,62 +709,6 @@ class ShellDataBus {
       return false;
     }
     return true;
-  }
-
-  static Map<String, Object?> _freezeMap(Map<String, Object?> source) {
-    return Map<String, Object?>.unmodifiable(<String, Object?>{
-      for (final entry in source.entries)
-        entry.key: _sanitizeValue(entry.value),
-    });
-  }
-
-  static Object? _sanitizeValue(Object? value) {
-    if (value == null || value is bool || value is int || value is String) {
-      return value;
-    }
-    if (value is double) {
-      return value.isFinite ? value : 0.0;
-    }
-    if (value is List) {
-      return List<Object?>.unmodifiable(<Object?>[
-        for (final item in value) _sanitizeValue(item),
-      ]);
-    }
-    if (value is Map) {
-      return Map<String, Object?>.unmodifiable(<String, Object?>{
-        for (final e in value.entries)
-          if (e.key is String) e.key as String: _sanitizeValue(e.value),
-      });
-    }
-    return value.toString();
-  }
-
-  static Map<String, Object?> _mutableCloneMap(Map<dynamic, dynamic>? raw) {
-    if (raw == null) return <String, Object?>{};
-    return <String, Object?>{
-      for (final e in raw.entries)
-        if (e.key is String) e.key as String: e.value,
-    };
-  }
-
-  static bool _deepEquals(Object? a, Object? b) {
-    if (identical(a, b)) return true;
-    if (a is Map && b is Map) {
-      if (a.length != b.length) return false;
-      for (final entry in a.entries) {
-        if (!b.containsKey(entry.key)) return false;
-        if (!_deepEquals(entry.value, b[entry.key])) return false;
-      }
-      return true;
-    }
-    if (a is List && b is List) {
-      if (a.length != b.length) return false;
-      for (var i = 0; i < a.length; i++) {
-        if (!_deepEquals(a[i], b[i])) return false;
-      }
-      return true;
-    }
-    return a == b;
   }
 }
 

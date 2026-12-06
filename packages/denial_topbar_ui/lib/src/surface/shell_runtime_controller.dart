@@ -53,6 +53,7 @@ import 'declarative_panel_host.dart';
 import 'shell_action_handlers.dart';
 import 'shell_data_bus_bridge.dart';
 import 'shell_dialog_router.dart';
+import 'shell_manifest_appearance_sync.dart';
 import 'shell_manifest_work_area.dart';
 import 'shell_osd_host.dart';
 
@@ -91,6 +92,9 @@ class _ShellRuntimeControllerState
   KitPaletteTokens? _lastExportedPalette;
   BarAutoHideMode _lastAutoHideMode = BarAutoHideMode.always;
   int _lastSearchRev = 0;
+  final ShellManifestAppearanceSync _appearanceSync =
+      ShellManifestAppearanceSync();
+  bool _appearanceSyncQueued = false;
 
   int get _monitorId => widget.environment.output.monitorId;
 
@@ -517,6 +521,23 @@ class _ShellRuntimeControllerState
     closeKitSettings();
   }
 
+  void _scheduleAppearanceSync() {
+    if (_appearanceSyncQueued || !mounted) return;
+    _appearanceSyncQueued = true;
+    scheduleMicrotask(() {
+      _appearanceSyncQueued = false;
+      if (!mounted) return;
+      final activeOverrideId = shellManifestRegistry.activeOverrideId;
+      final manifest = activeOverrideId != null
+          ? shellManifestRegistry.resolveActive(kitPreset.value)
+          : null;
+      _appearanceSync.syncForManifest(
+        manifest,
+        isOverrideActive: activeOverrideId != null,
+      );
+    });
+  }
+
   void _onDebug() => _ipcDispatcher?.runCommandWords(debugWords());
 
   @override
@@ -582,6 +603,8 @@ class _ShellRuntimeControllerState
         KitIpcServer.instance.start(_ipcDispatcher!.handleIpcCommand, owner: this),
       );
       registerCoreShellManifests();
+      shellManifestRegistry.addListener(_scheduleAppearanceSync);
+      _scheduleAppearanceSync();
       unawaited(shellScriptManager.start(owner: this));
       startDebugRemote();
       debugCommand.addListener(_onDebug);
@@ -613,6 +636,8 @@ class _ShellRuntimeControllerState
     _dockAwaitTimer?.cancel();
     _dockAwaitTimer = null;
     if (widget.environment.isMainOutput) {
+      shellManifestRegistry.removeListener(_scheduleAppearanceSync);
+      _appearanceSync.restore();
       kitEventHooks.removeListener(_syncEventHooks);
       kitPaletteExportEnabled.removeListener(_onPaletteExportChanged);
       kitPaletteExportHook.removeListener(_onPaletteExportChanged);
@@ -653,7 +678,12 @@ class _ShellRuntimeControllerState
     final hooks = BarRuntimeBridge.forMonitor(_monitorId);
     final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
     final osdSpec = manifest?.surfaceBySlot('primaryOsd');
-    if (osdSpec != null && !osdSpec.enabled) {
+    final usesNativeOsd =
+        osdSpec == null ||
+        (osdSpec.enabled &&
+            osdSpec.root.kind == KitModNodeKind.atom &&
+            osdSpec.root.atomId == 'osd.host');
+    if (!usesNativeOsd) {
       return const SizedBox.shrink();
     }
     return ShellOsdHost(

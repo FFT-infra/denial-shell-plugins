@@ -17,6 +17,7 @@ import 'package:denial_services/weather_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../panels/weather_widget.dart' show setWidgetWeatherCity;
+import 'shell_action_extra_handlers.dart';
 import 'shell_action_media_audio_handlers.dart';
 
 /// Host UI callbacks needed by modal/dialog/navigation actions registered in
@@ -333,6 +334,11 @@ class ShellActionHandlersHost {
       isMounted: isMounted,
       openConfirmPower: hooks.openConfirmPower,
       openJoinWifi: hooks.openJoinWifi,
+    );
+    registerShellExtraActionHandlers(
+      bind: _bind,
+      ref: ref,
+      isMounted: isMounted,
     );
 
     // -------------------------------------------------------------------------

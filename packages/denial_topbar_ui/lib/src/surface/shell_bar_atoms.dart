@@ -57,20 +57,29 @@ void registerShellBarAtoms(ShellServices services) {
   void openControlSubpage(String subpageId) {
     final ccId = shellManifestRegistry
             .resolveActive(kitPreset.value)
-            ?.surfaceBySlot('controlPanel')
+            ?.surfaceBySlot('primaryPanel')
             ?.id ??
         'mac.control_center';
-    dispatch(
-      ShellActionEnvelope(
-        id: 'surface.push_subpage',
-        params: <String, Object?>{'surfaceId': ccId, 'subpageId': subpageId},
-      ),
-    );
-    dispatch(
-      ShellActionEnvelope(
-        id: 'surface.open',
-        params: <String, Object?>{'surfaceId': ccId},
-      ),
+    unawaited(
+      shellActions
+          .dispatch(
+            ShellActionEnvelope(
+              id: 'surface.open',
+              params: <String, Object?>{'surfaceId': ccId},
+            ),
+          )
+          .then((res) {
+            if (!res.isOk) return;
+            dispatch(
+              ShellActionEnvelope(
+                id: 'surface.push_subpage',
+                params: <String, Object?>{
+                  'surfaceId': ccId,
+                  'subpageId': subpageId,
+                },
+              ),
+            );
+          }),
     );
   }
 

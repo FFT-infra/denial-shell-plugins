@@ -364,6 +364,7 @@ class ScriptHostCapabilities {
   Future<void> _handleProcSpawn(String packId, Map<String, Object?> req) async {
     final handleId = req['id']?.toString() ?? '';
     final onLineCb = req['onLineCallbackId']?.toString() ?? '';
+    final onStderrCb = req['onStderrCallbackId']?.toString() ?? '';
     final onExitCb = req['onExitCallbackId']?.toString() ?? '';
     if (handleId.isEmpty) return;
 
@@ -391,17 +392,54 @@ class ScriptHostCapabilities {
       return;
     }
 
+    final exitFilePath =
+        '${Directory.systemTemp.path}/denial_proc_rc_${pid}_${DateTime.now().microsecondsSinceEpoch}.txt';
     try {
-      final proc = await startTethered(<String>[command, ..._stringList(req['args'])]);
+      final proc = await startTethered(
+        <String>[command, ..._stringList(req['args'])],
+        exitCodePath: exitFilePath,
+      );
       if (_disposed || _procs[packId] == null) {
         stopTethered(proc);
         return;
       }
       var closed = false;
-      final handle = _TetheredProc(proc);
+      var stdoutDone = false;
+      var stderrDone = false;
+      final handle = _TetheredProc(proc, exitCodePath: exitFilePath);
       packProcs[handleId] = handle;
-      var windowStartMs = DateTime.now().millisecondsSinceEpoch;
-      var linesInWindow = 0;
+      var outWindowStartMs = DateTime.now().millisecondsSinceEpoch;
+      var outLinesInWindow = 0;
+      var errWindowStartMs = DateTime.now().millisecondsSinceEpoch;
+      var errLinesInWindow = 0;
+
+      Future<void> maybeComplete() async {
+        if (closed || !stdoutDone || !stderrDone) return;
+        closed = true;
+        var exitCode = 0;
+        final rcFile = File(exitFilePath);
+        for (var attempt = 0; attempt < 20; attempt++) {
+          if (rcFile.existsSync()) {
+            final parsed = int.tryParse(rcFile.readAsStringSync().trim());
+            if (parsed != null) {
+              exitCode = parsed;
+              break;
+            }
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        _procs[packId]?.remove(handleId)?.dispose();
+        if (!_disposed && onExitCb.isNotEmpty) {
+          _emitEvent(packId, <String, Object?>{
+            'kind': 'callback',
+            'callbackId': onExitCb,
+            'releaseCallback': true,
+            'args': <Object?>[
+              <String, Object?>{'exitCode': exitCode},
+            ],
+          });
+        }
+      }
 
       handle.stdoutSub = proc.stdout
           .transform(utf8.decoder)
@@ -410,12 +448,12 @@ class ScriptHostCapabilities {
             (line) {
               if (_disposed || closed) return;
               final now = DateTime.now().millisecondsSinceEpoch;
-              if (now - windowStartMs >= 1000) {
-                windowStartMs = now;
-                linesInWindow = 0;
+              if (now - outWindowStartMs >= 1000) {
+                outWindowStartMs = now;
+                outLinesInWindow = 0;
               }
-              if (linesInWindow >= 64) return;
-              linesInWindow++;
+              if (outLinesInWindow >= 64) return;
+              outLinesInWindow++;
               final capped = line.length > kMaxStreamLineChars
                   ? line.substring(0, kMaxStreamLineChars)
                   : line;
@@ -428,19 +466,47 @@ class ScriptHostCapabilities {
               }
             },
             onDone: () {
-              if (closed) return;
-              closed = true;
-              _procs[packId]?.remove(handleId)?.dispose();
-              if (!_disposed && onExitCb.isNotEmpty) {
+              stdoutDone = true;
+              unawaited(maybeComplete());
+            },
+            onError: (_) {
+              stdoutDone = true;
+              unawaited(maybeComplete());
+            },
+          );
+
+      handle.stderrSub = proc.stderr
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .listen(
+            (line) {
+              if (_disposed || closed) return;
+              final now = DateTime.now().millisecondsSinceEpoch;
+              if (now - errWindowStartMs >= 1000) {
+                errWindowStartMs = now;
+                errLinesInWindow = 0;
+              }
+              if (errLinesInWindow >= 64) return;
+              errLinesInWindow++;
+              final capped = line.length > kMaxStreamLineChars
+                  ? line.substring(0, kMaxStreamLineChars)
+                  : line;
+              if (onStderrCb.isNotEmpty) {
                 _emitEvent(packId, <String, Object?>{
                   'kind': 'callback',
-                  'callbackId': onExitCb,
-                  'releaseCallback': true,
-                  'args': <Object?>[<String, Object?>{'exitCode': 0}],
+                  'callbackId': onStderrCb,
+                  'args': <Object?>[capped],
                 });
               }
             },
-            onError: (_) {},
+            onDone: () {
+              stderrDone = true;
+              unawaited(maybeComplete());
+            },
+            onError: (_) {
+              stderrDone = true;
+              unawaited(maybeComplete());
+            },
           );
     } on Object catch (err) {
       _diag(packId, 'proc.spawn failed: $err');
@@ -500,11 +566,18 @@ class ScriptHostCapabilities {
       if (!watchDir.existsSync()) return;
       map[watchId] = watchDir.watch(recursive: false).listen((event) {
         if (_disposed || (!isDir && event.path != resolved)) return;
+        final evType = switch (event.type) {
+          FileSystemEvent.create => 'create',
+          FileSystemEvent.modify => 'modify',
+          FileSystemEvent.delete => 'delete',
+          FileSystemEvent.move => 'move',
+          _ => 'change',
+        };
         _emitEvent(packId, <String, Object?>{
           'kind': 'callback',
           'callbackId': callbackId,
           'args': <Object?>[
-            <String, Object?>{'path': event.path, 'type': event.type.toString()},
+            <String, Object?>{'path': event.path, 'type': evType},
           ],
         });
       }, onError: (_) {});
@@ -540,15 +613,27 @@ class ScriptHostCapabilities {
 }
 
 class _TetheredProc {
-  _TetheredProc(this.process);
+  _TetheredProc(this.process, {this.exitCodePath});
 
   final Process process;
+  final String? exitCodePath;
   StreamSubscription<String>? stdoutSub;
+  StreamSubscription<String>? stderrSub;
 
   void dispose() {
     unawaited(stdoutSub?.cancel());
     stdoutSub = null;
+    unawaited(stderrSub?.cancel());
+    stderrSub = null;
     stopTethered(process);
+    if (exitCodePath != null) {
+      try {
+        final f = File(exitCodePath!);
+        if (f.existsSync()) f.deleteSync();
+      } on FileSystemException {
+        // Ignore cleanup races.
+      }
+    }
   }
 }
 
