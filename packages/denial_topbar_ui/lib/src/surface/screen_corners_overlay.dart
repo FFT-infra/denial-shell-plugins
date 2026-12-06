@@ -7,9 +7,20 @@ import 'package:flutter/widgets.dart';
 /// active [ShellManifest.screenCorners] specification, with full pointer
 /// pass-through and zero preset-name conditionals.
 class ScreenCornersOverlay extends StatefulWidget {
-  const ScreenCornersOverlay({super.key, this.overrideSpec});
+  const ScreenCornersOverlay({
+    super.key,
+    this.overrideSpec,
+    this.outputName,
+    this.isPrimary = true,
+    this.isActive = true,
+    this.totalOutputCount = 1,
+  });
 
   final ShellScreenCornersSpec? overrideSpec;
+  final String? outputName;
+  final bool isPrimary;
+  final bool isActive;
+  final int totalOutputCount;
 
   @override
   State<ScreenCornersOverlay> createState() => _ScreenCornersOverlayState();
@@ -43,6 +54,16 @@ class _ScreenCornersOverlayState extends State<ScreenCornersOverlay> {
         !spec.enabled ||
         spec.radius <= 0 ||
         spec.opacity <= 0) {
+      return const SizedBox.shrink();
+    }
+    final out = widget.outputName;
+    if (out != null &&
+        !spec.outputs.matches(
+          outputName: out,
+          isPrimary: widget.isPrimary,
+          isActive: widget.isActive,
+          totalOutputCount: widget.totalOutputCount,
+        )) {
       return const SizedBox.shrink();
     }
     return IgnorePointer(

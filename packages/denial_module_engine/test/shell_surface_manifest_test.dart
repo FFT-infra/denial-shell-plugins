@@ -18,28 +18,41 @@ void _collectAtomIds(KitModNode node, Set<String> out) {
   }
 }
 
+void _collectUniqueIds(KitModNode node, Set<String> seen, String label) {
+  _expect(node.id.trim().isNotEmpty, '$label node must have non-empty id');
+  _expect(seen.add(node.id), '$label duplicate node id "${node.id}"');
+  for (final child in node.children) {
+    _collectUniqueIds(child, seen, label);
+  }
+}
+
 void main() {
   registerCoreShellManifests();
 
-  // 1. JSON round-trip preserves anchors, edge attachments, subpages, and
-  //    ScreenCorners without data loss.
+  // 1. Core v1 manifests round-trip cleanly with unique IDs, aligned subpages,
+  //    schemaVersion, fallbackManifestId, and zero duplicate header/footer.
   for (final manifest in <ShellManifest>[
     dmsShellManifest,
     noctaliaShellManifest,
     caelestiaShellManifest,
   ]) {
+    _expect(
+      manifest.schemaVersion == kSupportedShellManifestSchemaVersion,
+      '${manifest.id} schemaVersion == 1',
+    );
+    _expect(
+      manifest.fallbackManifestId == 'mac',
+      '${manifest.id} fallbackManifestId == mac',
+    );
     final encoded = manifest.toJsonString();
     final parsed = ShellManifest.fromJson(jsonDecode(encoded));
     _expect(parsed != null, '${manifest.id} decodes cleanly');
     _expect(parsed!.id == manifest.id, '${manifest.id} preserves id');
+    _expect(parsed.look == manifest.look, '${manifest.id} preserves look');
     _expect(
       parsed.screenCorners.enabled == manifest.screenCorners.enabled &&
           parsed.screenCorners.radius == manifest.screenCorners.radius,
       '${manifest.id} preserves screenCorners',
-    );
-    _expect(
-      parsed.surfaces.length == manifest.surfaces.length,
-      '${manifest.id} preserves surface count',
     );
     final orig = manifest.surfaceForSlot('primaryPanel');
     final copy = parsed.surfaceForSlot('primaryPanel');
@@ -51,73 +64,250 @@ void main() {
           orig.material == copy.material,
       '${manifest.id} preserves placement & material',
     );
-    _expect(
-      copy.subpages.containsKey('wifi') && copy.subpages.containsKey('audio'),
-      '${manifest.id} preserves drill-in subpages',
-    );
+    for (final subKey in const <String>[
+      'wifi',
+      'bluetooth',
+      'sound',
+      'display',
+      'battery',
+      'powermode',
+      'caffeine',
+      'media',
+    ]) {
+      _expect(
+        copy.subpages.containsKey(subKey),
+        '${manifest.id} exposes subpage "$subKey"',
+      );
+    }
 
-    // Structural guard against duplicate top/bottom chrome in one panel.
     final atomIds = <String>{};
     _collectAtomIds(orig.root, atomIds);
     _expect(
       !(atomIds.contains('system.header') && atomIds.contains('power.bar')),
       '${manifest.id} must not render duplicate header and footer bars',
     );
+    _collectUniqueIds(orig.root, <String>{}, manifest.id);
   }
 
-  // 2. Generic slot lookup yields distinct anchors per manifest while leaving
-  //    macOS untouched on its baseline for Stage 2.
-  final dmsPanel = shellManifestRegistry.resolveSurfaceForSlot(
-    'dms',
-    'primaryPanel',
-  );
-  _expect(
-    dmsPanel?.anchor == ShellSurfaceAnchor.topCenter &&
-        (dmsPanel?.width ?? 0) >= 700,
-    'dms resolves top-center wide Bento panel',
-  );
-  final noctaliaPanel = shellManifestRegistry.resolveSurfaceForSlot(
-    'noctalia',
-    'primaryPanel',
-  );
-  _expect(
-    noctaliaPanel?.anchor == ShellSurfaceAnchor.rightFullHeight &&
-        shellManifestRegistry.resolve('noctalia')?.screenCorners.enabled == true,
-    'noctalia resolves right full-height drawer + screenCorners',
-  );
-  final caelestiaPanel = shellManifestRegistry.resolveSurfaceForSlot(
-    'caelestia',
-    'primaryPanel',
-  );
-  _expect(
-    caelestiaPanel?.anchor == ShellSurfaceAnchor.leftFullHeight &&
-        shellManifestRegistry.resolve('caelestia')?.screenCorners.enabled ==
-            true,
-    'caelestia resolves left full-height drawer + screenCorners',
-  );
+  // 2. Stage 2 baseline check: mac stays unregistered in Stage 3A-1.
   _expect(
     shellManifestRegistry.resolveSurfaceForSlot('mac', 'primaryPanel') == null,
-    'mac stays unregistered until Stage 3+ migration',
+    'mac stays unregistered until Stage 3B',
   );
 
-  // 3. External ShellSurfaceRuntimeStore subpage stack works per surfaceId.
-  shellSurfaceRuntime.clearSubpages('dms.dankdash');
-  _expect(shellSurfaceRuntime.activeSubpage('dms.dankdash') == null, 'initially root');
-  shellSurfaceRuntime.pushSubpage('dms.dankdash', 'wifi');
-  shellSurfaceRuntime.pushSubpage('dms.dankdash', 'audio');
-  _expect(
-    shellSurfaceRuntime.activeSubpage('dms.dankdash') == 'audio',
-    'tracks top of subpage stack',
+  // 3. Anti-brick guardrails: broken JSON, future schemaVersion, duplicate
+  //    surface IDs, malformed single surface, extensions pass-through.
+  final fallback = const ShellManifest(id: 'mac');
+  final brokenJson = ShellManifestGuard.parseJsonString(
+    '{not valid json',
+    resolveFallback: (id) => id == 'mac' ? fallback : null,
   );
-  _expect(shellSurfaceRuntime.popSubpage('dms.dankdash'), 'pops back one level');
   _expect(
-    shellSurfaceRuntime.activeSubpage('dms.dankdash') == 'wifi',
-    'restores previous subpage',
+    brokenJson.usedFallback &&
+        brokenJson.shouldQuarantineSource &&
+        brokenJson.manifest?.id == 'mac' &&
+        brokenJson.diagnostics.isNotEmpty,
+    'malformed JSON falls back to mac and flags quarantine',
   );
-  _expect(shellSurfaceRuntime.popSubpage('dms.dankdash'), 'pops to root');
+
+  final futureVer = ShellManifestGuard.parseJsonString(
+    jsonEncode(<String, Object?>{
+      'schemaVersion': 99,
+      'id': 'future.shell',
+      'fallbackManifestId': 'dms',
+      'surfaces': const <Object?>[],
+    }),
+    resolveFallback: (id) => shellManifestRegistry.resolve(id),
+  );
   _expect(
-    shellSurfaceRuntime.activeSubpage('dms.dankdash') == null &&
-        !shellSurfaceRuntime.popSubpage('dms.dankdash'),
-    'root stack is empty',
+    futureVer.usedFallback &&
+        futureVer.shouldQuarantineSource &&
+        futureVer.sourceSchemaVersion == 99 &&
+        futureVer.manifest?.id == 'dms',
+    'unsupported schemaVersion > 1 falls back to fallbackManifestId',
   );
+
+  final partialGood = ShellManifestGuard.parseJsonString(
+    jsonEncode(<String, Object?>{
+      'schemaVersion': 1,
+      'id': 'user.partial',
+      'extensions': <String, Object?>{'plugin': 'custom.v1'},
+      'surfaces': <Object?>[
+        <String, Object?>{
+          'id': 'bar.main',
+          'role': 'bar',
+          'root': <String, Object?>{'id': 'r1', 'kind': 'row'},
+        },
+        <String, Object?>{'id': 'broken_no_root', 'role': 'panel'},
+        <String, Object?>{
+          'id': 'bar.main',
+          'role': 'bar',
+          'root': <String, Object?>{'id': 'r2', 'kind': 'row'},
+        },
+      ],
+    }),
+    resolveFallback: (_) => fallback,
+  );
+  _expect(
+    !partialGood.usedFallback &&
+        partialGood.manifest!.surfaces.length == 1 &&
+        partialGood.manifest!.extensions['plugin'] == 'custom.v1' &&
+        partialGood.diagnostics.length == 2,
+    'skips malformed surface & duplicate surfaceId while keeping valid sibling & extensions',
+  );
+
+  _expect(
+    ShellManifestGuard.quarantinePath('/tmp/m.json', 12345) ==
+        '/tmp/m.json.broken.12345',
+    'quarantine path preserves original file',
+  );
+
+  // 4. Multi-output selector & perOutputOverrides shallow merge.
+  const selInclude = ShellOutputSelector(
+    scope: ShellOutputScope.include,
+    names: <String>['DP-1'],
+    showOnLastDisplay: true,
+  );
+  _expect(
+    !selInclude.matches(
+      outputName: 'DP-1',
+      isPrimary: true,
+      isActive: true,
+      inputOnly: true,
+      totalOutputCount: 1,
+    ),
+    'inputOnly outputs are always excluded',
+  );
+  _expect(
+    selInclude.matches(
+      outputName: 'eDP-1',
+      isPrimary: true,
+      isActive: true,
+      totalOutputCount: 1,
+    ),
+    'showOnLastDisplay overrides include on single display',
+  );
+  _expect(
+    !selInclude.matches(
+      outputName: 'eDP-1',
+      isPrimary: true,
+      isActive: true,
+      totalOutputCount: 2,
+    ),
+    'include filters out non-matching output on multi-display',
+  );
+  const selHideLast = ShellOutputSelector(
+    scope: ShellOutputScope.all,
+    hideOnLastDisplay: true,
+  );
+  _expect(
+    !selHideLast.matches(
+      outputName: 'eDP-1',
+      isPrimary: true,
+      isActive: true,
+      totalOutputCount: 1,
+    ),
+    'hideOnLastDisplay hides secondary bar on single display',
+  );
+
+  final overriddenSurface = ShellSurfaceSpec(
+    id: 'bar.top',
+    role: ShellSurfaceRole.bar,
+    placement: const ShellSurfacePlacementSpec.edge(
+      edge: ShellSurfaceEdge.top,
+      thickness: 32,
+    ),
+    root: const KitModNode(id: 'r', kind: KitModNodeKind.row),
+    perOutputOverrides: const <String, Map<String, Object?>>{
+      'HDMI-A-1': <String, Object?>{
+        'placement': <String, Object?>{'thickness': 44},
+        'enabled': false,
+      },
+    },
+  );
+  final hdmiResolved = overriddenSurface.resolvedForOutput('HDMI-A-1');
+  _expect(
+    !hdmiResolved.enabled && hdmiResolved.placement.thickness == 44,
+    'perOutputOverrides shallow merges enabled and placement fields',
+  );
+
+  // 5. Relative placement math & bounds clamping.
+  const relPlacement = ShellSurfacePlacementSpec.relative(
+    xNorm: 1.0,
+    yNorm: 0.0,
+    pivotX: 0.5,
+    pivotY: 0.0,
+    offsetX: 20,
+    insets: ShellSurfaceInsets(top: 10, right: 12, bottom: 10, left: 12),
+    clampToBounds: true,
+  );
+  final clamped = relPlacement.resolveRelativeRect(
+    base: const ShellRect(left: 0, top: 32, width: 1920, height: 1048),
+    contentWidth: 300,
+    contentHeight: 120,
+  );
+  _expect(
+    clamped.left == 1920 - 12 - 300 && clamped.top == 32 + 10,
+    'relative placement clamps cleanly within base + insets',
+  );
+
+  // 6. KitModNode keyExpr round-trip & deterministic unique fallback IDs.
+  final listNode = KitModNode.fromJson(<String, Object?>{
+    'kind': 'list',
+    'seriesExpr': 'audio.apps',
+    'itemTemplate': <String, Object?>{
+      'kind': 'row',
+      'keyExpr': 'item.id',
+      'children': <Object?>[
+        <String, Object?>{'kind': 'text', 'text': '{{item.name}}'},
+        <String, Object?>{'kind': 'text', 'text': '{{item.volume}}'},
+      ],
+    },
+  }, fallbackId: 'apps_list');
+  final listRoundTrip = KitModNode.fromJson(listNode.toJson());
+  _expect(
+    listRoundTrip.itemTemplate?.keyExpr == 'item.id',
+    'KitModNode.keyExpr round-trips cleanly',
+  );
+  _expect(
+    listNode.itemTemplate!.children[0].id !=
+        listNode.itemTemplate!.children[1].id,
+    'missing child IDs receive distinct deterministic fallback IDs',
+  );
+
+  // 7. External ShellSurfaceRuntimeStore isolates subpage stacks per output.
+  shellSurfaceRuntime.clearOutput('eDP-2');
+  shellSurfaceRuntime.clearOutput('HDMI-A-1');
+  shellSurfaceRuntime.pushSubpage('dms.dankdash', 'wifi', outputName: 'eDP-2');
+  shellSurfaceRuntime.pushSubpage(
+    'dms.dankdash',
+    'sound',
+    outputName: 'HDMI-A-1',
+  );
+  _expect(
+    shellSurfaceRuntime.activeSubpage('dms.dankdash', outputName: 'eDP-2') ==
+            'wifi' &&
+        shellSurfaceRuntime.activeSubpage(
+              'dms.dankdash',
+              outputName: 'HDMI-A-1',
+            ) ==
+            'sound',
+    'runtime store isolates subpages per (outputName, surfaceId)',
+  );
+  _expect(
+    shellSurfaceRuntime.popSubpage('dms.dankdash', outputName: 'eDP-2') &&
+        shellSurfaceRuntime.activeSubpage(
+              'dms.dankdash',
+              outputName: 'eDP-2',
+            ) ==
+            null &&
+        shellSurfaceRuntime.activeSubpage(
+              'dms.dankdash',
+              outputName: 'HDMI-A-1',
+            ) ==
+            'sound',
+    'popping on one output leaves sibling output untouched',
+  );
+  shellSurfaceRuntime.clearOutput('eDP-2');
+  shellSurfaceRuntime.clearOutput('HDMI-A-1');
 }

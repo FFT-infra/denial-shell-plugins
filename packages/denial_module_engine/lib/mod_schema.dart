@@ -349,6 +349,7 @@ class KitModNode {
   const KitModNode({
     required this.id,
     required this.kind,
+    this.keyExpr = '',
     this.text = '',
     this.icon = '',
     this.imageUrl = '',
@@ -385,6 +386,7 @@ class KitModNode {
 
   final String id;
   final KitModNodeKind kind;
+  final String keyExpr;
   final String text;
   final String icon;
   final String imageUrl;
@@ -425,6 +427,7 @@ class KitModNode {
   KitModNode copyWith({
     String? id,
     KitModNodeKind? kind,
+    String? keyExpr,
     String? text,
     String? icon,
     String? imageUrl,
@@ -473,6 +476,7 @@ class KitModNode {
   }) => KitModNode(
     id: id ?? this.id,
     kind: kind ?? this.kind,
+    keyExpr: keyExpr ?? this.keyExpr,
     text: text ?? this.text,
     icon: icon ?? this.icon,
     imageUrl: imageUrl ?? this.imageUrl,
@@ -609,6 +613,7 @@ class KitModNode {
   Map<String, Object?> toJson() => <String, Object?>{
     'id': id,
     'kind': kind.name,
+    if (keyExpr.isNotEmpty) 'keyExpr': keyExpr,
     if (text.isNotEmpty) 'text': text,
     if (icon.isNotEmpty) 'icon': icon,
     if (imageUrl.isNotEmpty) 'imageUrl': imageUrl,
@@ -651,24 +656,41 @@ class KitModNode {
     if (itemTemplate != null) 'itemTemplate': itemTemplate!.toJson(),
   };
 
-  static KitModNode fromJson(Object? raw, {int depth = 0}) {
+  static KitModNode fromJson(
+    Object? raw, {
+    int depth = 0,
+    String fallbackId = 'node',
+  }) {
     if (raw is! Map || depth > 16) {
-      return const KitModNode(id: 'root', kind: KitModNodeKind.column);
+      return KitModNode(id: fallbackId, kind: KitModNodeKind.column);
     }
     double? numOpt(Object? v) =>
         v is num && v.isFinite ? v.toDouble() : null;
     int? rgbOpt(Object? v) =>
         v is num && v.isFinite ? v.toInt() & 0x00ffffff : null;
-    final rawChildren = raw['children'];
-    final children = <KitModNode>[
-      if (rawChildren is List)
-        for (final entry in rawChildren.take(48))
-          fromJson(entry, depth: depth + 1),
-    ];
     final rawId = raw['id'];
+    final resolvedId = rawId is String && rawId.trim().isNotEmpty
+        ? rawId.trim()
+        : fallbackId;
+    final rawChildren = raw['children'];
+    final children = <KitModNode>[];
+    if (rawChildren is List) {
+      var idx = 0;
+      for (final entry in rawChildren.take(48)) {
+        children.add(
+          fromJson(
+            entry,
+            depth: depth + 1,
+            fallbackId: '${resolvedId}_$idx',
+          ),
+        );
+        idx++;
+      }
+    }
     return KitModNode(
-      id: rawId is String && rawId.trim().isNotEmpty ? rawId.trim() : 'node',
+      id: resolvedId,
       kind: KitModNodeKind.parse(raw['kind']),
+      keyExpr: raw['keyExpr'] is String ? raw['keyExpr'] as String : '',
       text: raw['text'] is String ? raw['text'] as String : '',
       icon: raw['icon'] is String ? raw['icon'] as String : '',
       imageUrl: raw['imageUrl'] is String ? raw['imageUrl'] as String : '',
@@ -716,10 +738,18 @@ class KitModNode {
           : const <String, Object?>{},
       children: List<KitModNode>.unmodifiable(children),
       popoverContent: raw['popoverContent'] is Map
-          ? fromJson(raw['popoverContent'], depth: depth + 1)
+          ? fromJson(
+              raw['popoverContent'],
+              depth: depth + 1,
+              fallbackId: '${resolvedId}_popover',
+            )
           : null,
       itemTemplate: raw['itemTemplate'] is Map
-          ? fromJson(raw['itemTemplate'], depth: depth + 1)
+          ? fromJson(
+              raw['itemTemplate'],
+              depth: depth + 1,
+              fallbackId: '${resolvedId}_item',
+            )
           : null,
     );
   }

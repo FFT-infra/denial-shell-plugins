@@ -892,10 +892,22 @@ class _KitModRendererState extends State<KitModRenderer> {
             children: <Widget>[
               for (var i = 0; i < items.length && i < 16; i++) ...<Widget>[
                 if (i > 0 && node.gap > 0) SizedBox(height: node.gap),
-                _buildNode(context, tpl, <String, Object?>{
-                  ...ctx,
-                  'item': items[i],
-                }),
+                () {
+                  final itemCtx = <String, Object?>{
+                    ...ctx,
+                    'item': items[i],
+                  };
+                  final built = _buildNode(context, tpl, itemCtx);
+                  if (tpl.keyExpr.isEmpty) return built;
+                  final rawKey = lookupKitModPath(tpl.keyExpr, itemCtx);
+                  final itemKey = rawKey != null
+                      ? '$rawKey'
+                      : evalKitModTemplate(tpl.keyExpr, itemCtx);
+                  return KeyedSubtree(
+                    key: ValueKey<String>('${tpl.id}:$itemKey'),
+                    child: built,
+                  );
+                }(),
               ],
             ],
           );

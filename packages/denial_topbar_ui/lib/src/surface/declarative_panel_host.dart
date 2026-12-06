@@ -37,20 +37,21 @@ void showDeclarativePanelSurface({
   ValueChanged<SessionPowerAction>? onConfirmPower,
   ValueChanged<WifiNetwork>? onJoinNetwork,
 }) {
+  final resolved = surface.resolvedForOutput(output.name);
   final anchorRect = anchorKey != null ? kitSceneRect(anchorKey) : null;
-  shellSurfaceRuntime.clearSubpages(surface.id);
+  shellSurfaceRuntime.clearSubpages(resolved.id, outputName: output.name);
   showKitLayer(
     ref: ref,
     keyName: kitPanelKey,
-    panelId: surface.id,
-    debugLabel: 'Manifest ${surface.id}',
+    panelId: resolved.id,
+    debugLabel: 'Manifest ${resolved.id}',
     near: anchorRect?.center,
-    dismissOnOutsideTap: surface.dismissOnOutsideTap,
-    scrim: surface.scrimOpacity > 0
-        ? Colors.black.withValues(alpha: surface.scrimOpacity)
+    dismissOnOutsideTap: resolved.dismissOnOutsideTap,
+    scrim: resolved.scrimOpacity > 0
+        ? Colors.black.withValues(alpha: resolved.scrimOpacity)
         : null,
     builder: (context, close) => _DeclarativePanelHost(
-      surface: surface,
+      surface: resolved,
       services: services,
       output: output,
       barSide: barSide,
@@ -103,15 +104,21 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    KitLayer.of(
-      context,
-    ).interceptBack?.call(() => shellSurfaceRuntime.popSubpage(widget.surface.id));
+    KitLayer.of(context).interceptBack?.call(
+      () => shellSurfaceRuntime.popSubpage(
+        widget.surface.id,
+        outputName: widget.output.name,
+      ),
+    );
   }
 
   @override
   void dispose() {
     shellSurfaceRuntime.removeListener(_onRuntimeChanged);
-    shellSurfaceRuntime.clearSubpages(widget.surface.id);
+    shellSurfaceRuntime.clearSubpages(
+      widget.surface.id,
+      outputName: widget.output.name,
+    );
     super.dispose();
   }
 
@@ -182,6 +189,7 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
         );
       case ShellSurfaceMaterial.blur:
       case ShellSurfaceMaterial.liquidGlass:
+      case ShellSurfaceMaterial.wallpaperAdaptive:
       case ShellSurfaceMaterial.inherit:
         final mode = mat == ShellSurfaceMaterial.blur
             ? KitSurfaceMode.blur
@@ -201,7 +209,11 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
 
   Widget _buildContent(BuildContext context, double maxScrollHeight) {
     final surface = widget.surface;
-    final subId = shellSurfaceRuntime.activeSubpage(surface.id);
+    final outName = widget.output.name;
+    final subId = shellSurfaceRuntime.activeSubpage(
+      surface.id,
+      outputName: outName,
+    );
     final subSpec = subId == null ? null : surface.subpages[subId];
     final theme = context.shellTheme;
     final callbacks = KitModPanelCallbacks(
@@ -209,10 +221,15 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
       onClose: widget.onClose,
       onOpenPage: (pageId) {
         if (surface.subpages.containsKey(pageId)) {
-          shellSurfaceRuntime.pushSubpage(surface.id, pageId);
+          shellSurfaceRuntime.pushSubpage(
+            surface.id,
+            pageId,
+            outputName: outName,
+          );
         }
       },
-      onBack: () => shellSurfaceRuntime.popSubpage(surface.id),
+      onBack: () =>
+          shellSurfaceRuntime.popSubpage(surface.id, outputName: outName),
       onSettings: widget.onSettings,
       onSettingsPage: widget.onSettingsPage,
       onConfirmPower: widget.onConfirmPower,
@@ -230,7 +247,10 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
             if (subSpec != null) ...<Widget>[
               _SubpageBackHeader(
                 title: kitIsChinese(context) ? subSpec.zhTitle : subSpec.title,
-                onBack: () => shellSurfaceRuntime.popSubpage(surface.id),
+                onBack: () => shellSurfaceRuntime.popSubpage(
+                  surface.id,
+                  outputName: outName,
+                ),
               ),
               Divider(
                 height: 16,
@@ -298,6 +318,42 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
     final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
     final panel = _buildContent(context, resolvedMaxH);
     final animatedPanel = _wrapMotion(panel, curved);
+
+    if (surface.placement.mode == ShellPlacementMode.relative) {
+      final base = surface.placement.coordSpace == ShellCoordSpace.workArea
+          ? ShellRect(
+              left: barLeft,
+              top: barTop,
+              width: math.max(1.0, scene.width - barLeft - barRight),
+              height: math.max(1.0, scene.height - barTop - barBottom),
+            )
+          : ShellRect(
+              left: 0,
+              top: 0,
+              width: scene.width,
+              height: scene.height,
+            );
+      final targetH = surface.height != null
+          ? math.min(availH, surface.height!)
+          : resolvedMaxH;
+      final relRect = surface.placement.resolveRelativeRect(
+        base: base,
+        contentWidth: resolvedW,
+        contentHeight: targetH,
+      );
+      return Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          Positioned(
+            left: relRect.left,
+            top: relRect.top,
+            width: relRect.width,
+            height: surface.height != null ? relRect.height : null,
+            child: animatedPanel,
+          ),
+        ],
+      );
+    }
 
     return Stack(
       fit: StackFit.expand,

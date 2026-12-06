@@ -164,7 +164,12 @@ final class DenialScreenCornersSurface implements ShellSurface {
   @override
   Widget build(BuildContext context, {required ShellSurfaceContext surface}) {
     _ensureShellStudioReady();
-    return const ScreenCornersOverlay();
+    final env = surface.environment;
+    return ScreenCornersOverlay(
+      outputName: env.output.name,
+      isPrimary: env.isMainOutput,
+      isActive: env.isMainOutput,
+    );
   }
 }
 
