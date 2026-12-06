@@ -593,8 +593,9 @@ class _KitModRendererState extends State<KitModRenderer> {
     Widget core;
     switch (node.kind) {
       case KitModNodeKind.row:
+        final hasFlex = node.children.any((c) => c.flex > 0);
         core = Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: hasFlex ? MainAxisSize.max : MainAxisSize.min,
           crossAxisAlignment: isBar
               ? CrossAxisAlignment.center
               : _crossAlign(node.align),

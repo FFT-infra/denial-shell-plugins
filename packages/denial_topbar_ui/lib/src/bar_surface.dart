@@ -24,6 +24,7 @@ import 'package:denial_services/kit_palette_export.dart';
 import 'package:denial_design/kit_look_motion.dart';
 import 'package:denial_design/kit_material.dart' show KitTier;
 import 'package:denial_module_engine/kit_module_runtime.dart';
+import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_springs.dart' show Sprung;
 import 'package:denial_design/kit_style.dart'
@@ -112,6 +113,7 @@ import 'panels/widget_gallery.dart';
 import 'panels/wifi_join_dialog.dart';
 import 'package:denial_services/screen_tools.dart';
 import 'system_menu.dart';
+import 'surface/declarative_panel_host.dart';
 import 'system_menu_icon.dart';
 import 'package:denial_services/system_telemetry.dart';
 import 'tray_fold_bar.dart' show canonicalTrayItemKey;
