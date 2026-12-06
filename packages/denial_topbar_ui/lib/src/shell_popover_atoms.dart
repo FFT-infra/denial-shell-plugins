@@ -71,6 +71,7 @@ void registerShellPopoverAtoms(ShellServices services) {
   }
 
   VoidCallback? resolveBack(KitModPanelCallbacks cb) {
+    if (cb.hideSubpageBackButton) return null;
     final sid = cb.surfaceId ?? '';
     if (sid.isEmpty) return null;
     final out = cb.output?.name ?? '';
@@ -604,6 +605,7 @@ class _DeclarativeDetailPopoverState extends State<DeclarativeDetailPopover> {
             maxClipboardItems:
                 widget.maxClipboardItems ?? outerCb.maxClipboardItems,
             floatingGlass: outerCb.floatingGlass,
+            hideSubpageBackButton: outerCb.hideSubpageBackButton,
           ),
           child: KitModRenderer(
             spec: pack.spec,

@@ -366,18 +366,20 @@ abstract final class PresetPopoverPacks {
   }
 
   static KitModNode _mediaTree(KitShellArchetype arch) {
-    return const KitModNode(
+    final includeHeader = arch != KitShellArchetype.macos;
+    return KitModNode(
       id: 'media_root',
       kind: KitModNodeKind.column,
       gap: 2,
       align: 'stretch',
       children: <KitModNode>[
-        KitModNode(
-          id: 'media_header',
-          kind: KitModNodeKind.atom,
-          atomId: 'media.header',
-        ),
-        KitModNode(
+        if (includeHeader)
+          const KitModNode(
+            id: 'media_header',
+            kind: KitModNodeKind.atom,
+            atomId: 'media.header',
+          ),
+        const KitModNode(
           id: 'media_players',
           kind: KitModNodeKind.atom,
           atomId: 'media.players',

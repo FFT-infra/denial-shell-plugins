@@ -19,6 +19,7 @@ class KitModPanelCallbacks {
     this.output,
     this.maxClipboardItems,
     this.floatingGlass = false,
+    this.hideSubpageBackButton = false,
   });
 
   final String? surfaceId;
@@ -28,6 +29,10 @@ class KitModPanelCallbacks {
   /// True when the hosting surface is frameless floating glass (so individual
   /// tiles render their own convex liquid glass shell instead of flat ink).
   final bool floatingGlass;
+
+  /// True when drill-in subpages suppress the inner `<` back button (using
+  /// stepped outside-tap / Escape / blank-area tap instead).
+  final bool hideSubpageBackButton;
 }
 
 /// Inherited scope supplying [KitModPanelCallbacks] to atoms inside a panel.

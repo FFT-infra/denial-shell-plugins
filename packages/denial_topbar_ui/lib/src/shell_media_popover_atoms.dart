@@ -14,6 +14,7 @@ import 'surface/shell_window_preview_atom.dart';
 bool _mediaAndSurfaceAtomsRegistered = false;
 
 VoidCallback? _resolveBackAction(KitModPanelCallbacks cb) {
+  if (cb.hideSubpageBackButton) return null;
   final sid = cb.surfaceId ?? '';
   if (sid.isEmpty) return null;
   final out = cb.output?.name ?? '';
