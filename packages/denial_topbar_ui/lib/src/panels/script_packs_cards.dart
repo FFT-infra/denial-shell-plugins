@@ -9,9 +9,9 @@ import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 /// Card widget displaying one discovered script pack (`shells/` or
-/// `extensions/`), declared permission pills, runtime telemetry, errors, and
-/// live lifecycle actions (enable toggle, reload, 15s Try-On, deactivate).
-class ScriptPackCard extends StatelessWidget {
+/// `extensions/`), interactive permission toggle pills, live console log
+/// drawer, runtime telemetry, errors, and lifecycle controls.
+class ScriptPackCard extends StatefulWidget {
   const ScriptPackCard({
     super.key,
     required this.meta,
@@ -23,6 +23,8 @@ class ScriptPackCard extends StatelessWidget {
     required this.onReload,
     required this.onTryOn,
     required this.onDeactivate,
+    this.onTogglePermission,
+    this.onClearLogs,
   });
 
   final ScriptPackMeta meta;
@@ -34,6 +36,15 @@ class ScriptPackCard extends StatelessWidget {
   final VoidCallback onReload;
   final VoidCallback? onTryOn;
   final VoidCallback? onDeactivate;
+  final void Function(String permission, bool granted)? onTogglePermission;
+  final VoidCallback? onClearLogs;
+
+  @override
+  State<ScriptPackCard> createState() => _ScriptPackCardState();
+}
+
+class _ScriptPackCardState extends State<ScriptPackCard> {
+  bool _logsExpanded = false;
 
   @override
   Widget build(BuildContext context) {
@@ -41,33 +52,38 @@ class ScriptPackCard extends StatelessWidget {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final accent = style.accent(theme);
+    final meta = widget.meta;
+    final info = widget.runtimeInfo;
     final status = !meta.enabled
         ? 'disabled'
-        : (runtimeInfo?['status']?.toString() ?? 'idle');
-    final isActive = runtimeInfo?['active'] == true;
-    final reloadMs = runtimeInfo?['lastReloadMs'] is num
-        ? (runtimeInfo!['lastReloadMs'] as num).round()
+        : (info?['status']?.toString() ?? 'idle');
+    final isActive = info?['active'] == true;
+    final reloadMs = info?['lastReloadMs'] is num
+        ? (info!['lastReloadMs'] as num).round()
         : 0;
-    final memBytes = runtimeInfo?['memoryUsageBytes'] is num
-        ? (runtimeInfo!['memoryUsageBytes'] as num).toInt()
+    final memBytes = info?['memoryUsageBytes'] is num
+        ? (info!['memoryUsageBytes'] as num).toInt()
         : 0;
-    final surfaces = runtimeInfo?['surfaces'] is num
-        ? (runtimeInfo!['surfaces'] as num).toInt()
+    final surfaces = info?['surfaces'] is num
+        ? (info!['surfaces'] as num).toInt()
         : 0;
-    final error = runtimeInfo?['error']?.toString();
-    final diags = runtimeInfo?['diagnostics'] is List
-        ? (runtimeInfo!['diagnostics'] as List).map((e) => '$e').toList()
+    final error = info?['error']?.toString();
+    final diags = info?['diagnostics'] is List
+        ? (info!['diagnostics'] as List).map((e) => '$e').toList()
         : const <String>[];
+    final logs = info?['logs'] is List
+        ? (info!['logs'] as List).map((e) => '$e').toList()
+        : const <String>[];
+    final granted = info?['grantedPermissions'] is List
+        ? <String>{for (final p in info!['grantedPermissions'] as List) '$p'}
+        : meta.permissions;
 
     final (statusLabel, statusColor) = switch (status) {
       'active' => (zh ? '已激活' : 'Active', const Color(0xff30d158)),
       'running' => (zh ? '运行中' : 'Running', const Color(0xff30d158)),
       'ready' || 'loaded' => (zh ? '就绪' : 'Ready', accent),
       'error' => (zh ? '异常' : 'Error', const Color(0xffff453a)),
-      'disabled' => (
-        zh ? '已禁用' : 'Disabled',
-        theme.colors.textSecondary,
-      ),
+      'disabled' => (zh ? '已禁用' : 'Disabled', theme.colors.textSecondary),
       _ => (zh ? '空闲' : 'Idle', theme.colors.textSecondary),
     };
 
@@ -82,22 +98,22 @@ class ScriptPackCard extends StatelessWidget {
     };
 
     return Pressable(
-      onTap: onSelect,
+      onTap: widget.onSelect,
       scale: 0.995,
       shape: BorderRadius.circular(style.corner(12)),
       child: Container(
         margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: selected
+          color: widget.selected
               ? accent.withValues(alpha: 0.08)
               : theme.colors.textPrimary.withValues(alpha: 0.03),
           borderRadius: BorderRadius.circular(style.corner(12)),
           border: Border.all(
-            color: selected
+            color: widget.selected
                 ? accent.withValues(alpha: 0.55)
                 : theme.colors.textPrimary.withValues(alpha: 0.10),
-            width: selected ? 1.4 : 0.9,
+            width: widget.selected ? 1.4 : 0.9,
           ),
         ),
         child: Column(
@@ -116,9 +132,9 @@ class ScriptPackCard extends StatelessWidget {
                               displayName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: KitSettingsType.rowLabel(context).copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
+                              style: KitSettingsType.rowLabel(
+                                context,
+                              ).copyWith(fontWeight: FontWeight.w600),
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -128,16 +144,13 @@ class ScriptPackCard extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 3),
-                      Text(
-                        meta.id,
-                        style: KitSettingsType.note(context),
-                      ),
+                      Text(meta.id, style: KitSettingsType.note(context)),
                     ],
                   ),
                 ),
                 KitSwitch(
                   value: meta.enabled,
-                  onChanged: onToggleEnabled,
+                  onChanged: widget.onToggleEnabled,
                 ),
               ],
             ),
@@ -153,23 +166,26 @@ class ScriptPackCard extends StatelessWidget {
                   )
                 else
                   for (final perm in meta.permissions.toList()..sort())
-                    _PillTag(
-                      label: perm,
-                      color: const Color(0xffff9f0a),
+                    _PermissionTogglePill(
+                      permission: perm,
+                      granted: granted.contains(perm),
+                      onTap: widget.onTogglePermission == null
+                          ? null
+                          : () => widget.onTogglePermission!(
+                              perm,
+                              !granted.contains(perm),
+                            ),
                     ),
                 if (meta.contributions.launcherSource)
                   _PillTag(
                     label: zh ? '启动器搜索源' : 'Launcher Source',
                     color: const Color(0xffbf5af2),
                   ),
-                if (hasSchema)
-                  _PillTag(
-                    label: zh ? '含配置项' : 'Configurable',
-                    color: accent,
-                  ),
+                if (widget.hasSchema)
+                  _PillTag(label: zh ? '含配置项' : 'Configurable', color: accent),
               ],
             ),
-            if (meta.enabled && runtimeInfo != null) ...<Widget>[
+            if (meta.enabled && info != null) ...<Widget>[
               const SizedBox(height: 8),
               Text(
                 zh
@@ -190,9 +206,9 @@ class ScriptPackCard extends StatelessWidget {
                   error,
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 11.5,
-                    color: const Color(0xffff453a),
+                    color: Color(0xffff453a),
                     decoration: TextDecoration.none,
                   ),
                 ),
@@ -203,9 +219,9 @@ class ScriptPackCard extends StatelessWidget {
                 diags.last,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: KitSettingsType.note(context).copyWith(
-                  color: const Color(0xffff9f0a),
-                ),
+                style: KitSettingsType.note(
+                  context,
+                ).copyWith(color: const Color(0xffff9f0a)),
               ),
             ],
             const SizedBox(height: 10),
@@ -216,31 +232,123 @@ class ScriptPackCard extends StatelessWidget {
                 KitSettingsButton(
                   label: zh ? '重载' : 'Reload',
                   icon: Icons.refresh,
-                  onTap: onReload,
+                  onTap: widget.onReload,
                 ),
                 if (meta.mode == ScriptPackMode.shell && meta.enabled)
                   isActive
                       ? KitSettingsButton(
                           label: zh ? '停用并回退' : 'Deactivate',
                           danger: true,
-                          onTap: onDeactivate,
+                          onTap: widget.onDeactivate,
                         )
                       : KitSettingsButton(
                           label: zh ? '试穿 15 秒' : 'Try On (15s)',
                           icon: Icons.play_arrow_rounded,
-                          onTap: onTryOn,
+                          onTap: widget.onTryOn,
                         ),
-                if (hasSchema)
+                if (widget.hasSchema)
                   KitSettingsButton(
-                    label: selected
+                    label: widget.selected
                         ? (zh ? '已展开配置' : 'Selected')
                         : (zh ? '编辑配置' : 'Configure'),
-                    onTap: onSelect,
+                    onTap: widget.onSelect,
+                  ),
+                if (logs.isNotEmpty)
+                  KitSettingsButton(
+                    label: zh
+                        ? '日志 (${logs.length})'
+                        : 'Logs (${logs.length})',
+                    onTap: () => setState(() => _logsExpanded = !_logsExpanded),
                   ),
               ],
             ),
+            if (_logsExpanded && logs.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: theme.colors.textPrimary.withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(style.corner(8)),
+                  border: Border.all(
+                    color: theme.colors.textPrimary.withValues(alpha: 0.09),
+                    width: 0.8,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Text(
+                          zh ? '控制台输出' : 'Console Output',
+                          style: KitSettingsType.note(context).copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: theme.colors.textPrimary,
+                          ),
+                        ),
+                        const Spacer(),
+                        if (widget.onClearLogs != null)
+                          Pressable(
+                            onTap: widget.onClearLogs,
+                            child: Text(
+                              zh ? '清空' : 'Clear',
+                              style: KitSettingsType.note(
+                                context,
+                              ).copyWith(color: accent),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    for (final entry in logs.reversed.take(12))
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 1.5),
+                        child: Text(
+                          entry,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            color: entry.startsWith('error:')
+                                ? const Color(0xffff453a)
+                                : (entry.startsWith('warn:')
+                                      ? const Color(0xffff9f0a)
+                                      : theme.colors.textSecondary),
+                            decoration: TextDecoration.none,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _PermissionTogglePill extends StatelessWidget {
+  const _PermissionTogglePill({
+    required this.permission,
+    required this.granted,
+    required this.onTap,
+  });
+
+  final String permission;
+  final bool granted;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = granted ? const Color(0xff30d158) : const Color(0xffff453a);
+    return Pressable(
+      onTap: onTap,
+      shape: BorderRadius.circular(999),
+      child: _PillTag(
+        label: granted ? '$permission (✓)' : '$permission (✕)',
+        color: color,
       ),
     );
   }

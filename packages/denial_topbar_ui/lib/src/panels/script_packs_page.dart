@@ -378,6 +378,10 @@ class _ScriptPacksPageState extends State<ScriptPacksPage> {
                             }
                           }
                         : null,
+                    onTogglePermission: (perm, next) => shellScriptManager
+                        .setPermissionGranted(meta.id, perm, next),
+                    onClearLogs: () =>
+                        shellScriptManager.clearPackLogs(meta.id),
                   ),
               ],
             ),

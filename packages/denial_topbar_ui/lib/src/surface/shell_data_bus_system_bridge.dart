@@ -407,8 +407,10 @@ class ShellDataBusSystemPublisher {
     final gpus = ref.read(services.gpus);
     final rootDisk = sys.rootDisk;
     final primaryNet = sys.primaryNetwork?.interfaceName ?? '';
+    final existingTop = bus.readTopic('telemetry')['topProcesses'];
 
     bus.publish('telemetry', <String, Object?>{
+      if (existingTop != null) 'topProcesses': existingTop,
       'cpu': <String, Object?>{
         'percent': ((sys.cpuUsage ?? 0) * 100).round().clamp(0, 100),
         'history': <double>[

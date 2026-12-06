@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
@@ -41,6 +44,8 @@ class ShellDataBusMediaPublisher {
   Timer? _privacyTimer;
   final Map<int, String> _clipThumbPaths = <int, String>{};
   final Set<int> _clipThumbInFlight = <int>{};
+  final Map<String, String> _artAccentCache = <String, String>{};
+  final Set<String> _artAccentInFlight = <String>{};
 
   bool _demands(String topic) =>
       bus.hasSubscribers(topic) || bus.hasSubscribers('*');
@@ -150,6 +155,15 @@ class ShellDataBusMediaPublisher {
       };
     }
 
+    final artUrl = media?.artUrl ?? '';
+    final cachedAccent = artUrl.isNotEmpty ? _artAccentCache[artUrl] : null;
+    if (artUrl.isNotEmpty &&
+        cachedAccent == null &&
+        !_artAccentInFlight.contains(artUrl)) {
+      _artAccentInFlight.add(artUrl);
+      unawaited(_computeArtAccent(artUrl));
+    }
+
     bus.publish('media', <String, Object?>{
       'available': media?.available ?? false,
       'playing': media?.playing ?? false,
@@ -160,7 +174,8 @@ class ShellDataBusMediaPublisher {
       'title': media?.title ?? '',
       'artist': media?.artistLabel ?? '',
       'album': media?.album ?? '',
-      'artUrl': media?.artUrl ?? '',
+      'artUrl': artUrl,
+      if (cachedAccent != null) 'artAccentHex': cachedAccent,
       'positionMs': posMs,
       'lengthMs': lenMs,
       'progress': progress,
@@ -172,6 +187,85 @@ class ShellDataBusMediaPublisher {
       'canRaise': media?.canRaise ?? false,
       'players': <Map<String, Object?>>[for (final p in players) encodePlayer(p)],
     });
+  }
+
+  Future<void> _computeArtAccent(String artUrl) async {
+    try {
+      Uint8List? bytes;
+      if (artUrl.startsWith('/') || artUrl.startsWith('file://')) {
+        final path = artUrl.startsWith('file://') ? artUrl.substring(7) : artUrl;
+        final file = File(path);
+        if (await file.exists()) {
+          bytes = await file.readAsBytes();
+        }
+      } else if (artUrl.startsWith('http://') || artUrl.startsWith('https://')) {
+        final uri = Uri.tryParse(artUrl);
+        if (uri != null) {
+          final client = HttpClient()
+            ..connectionTimeout = const Duration(seconds: 4);
+          try {
+            final req = await client.getUrl(uri);
+            final resp = await req.close();
+            if (resp.statusCode >= 200 && resp.statusCode < 300) {
+              final builder = BytesBuilder(copy: false);
+              await for (final chunk in resp) {
+                builder.add(chunk);
+                if (builder.length > 4 * 1024 * 1024) break;
+              }
+              bytes = builder.takeBytes();
+            }
+          } finally {
+            client.close(force: true);
+          }
+        }
+      }
+      if (bytes == null || bytes.isEmpty) return;
+      final codec = await ui.instantiateImageCodec(
+        bytes,
+        targetWidth: 24,
+        targetHeight: 24,
+      );
+      final frame = await codec.getNextFrame();
+      codec.dispose();
+      final bd = await frame.image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      frame.image.dispose();
+      if (bd == null || bd.lengthInBytes < 4) return;
+      final raw = bd.buffer.asUint8List();
+      var bestScore = -1.0;
+      var bestR = 77;
+      var bestG = 163;
+      var bestB = 255;
+      for (var i = 0; i + 3 < raw.length; i += 4) {
+        final a = raw[i + 3];
+        if (a < 128) continue;
+        final r = raw[i];
+        final g = raw[i + 1];
+        final b = raw[i + 2];
+        final maxC = math.max(r, math.max(g, b));
+        final minC = math.min(r, math.min(g, b));
+        final chroma = (maxC - minC).toDouble();
+        final lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        final midBoost = 1.0 - ((lum - 128.0).abs() / 160.0).clamp(0.0, 0.7);
+        final score = chroma * midBoost;
+        if (score > bestScore) {
+          bestScore = score;
+          bestR = r;
+          bestG = g;
+          bestB = b;
+        }
+      }
+      String hx(int v) => v.toRadixString(16).padLeft(2, '0').toUpperCase();
+      final hex = '#${hx(bestR)}${hx(bestG)}${hx(bestB)}';
+      if (_artAccentCache.length > 24) _artAccentCache.clear();
+      _artAccentCache[artUrl] = hex;
+      if (!_disposed && isMounted()) {
+        bus.publishPath('media.artAccentHex', hex);
+      }
+    } catch (_) {
+      // Malformed or transient artwork bytes fail silently.
+    } finally {
+      _artAccentInFlight.remove(artUrl);
+    }
   }
 
   void reconcileSpectrum() {

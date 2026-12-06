@@ -22,6 +22,7 @@ import 'script_module_loader.dart';
 import 'script_output_guard.dart';
 import 'script_pack_bridge.dart';
 import 'script_pack_spec.dart';
+import 'script_permissions_store.dart';
 import 'script_preset_cloner.dart';
 import 'script_storage.dart';
 import 'script_try_on_controller.dart';
@@ -54,13 +55,15 @@ class ShellScriptManager {
   final String _defaultFallbackManifestId;
 
   final Map<String, ManagedScriptPack> _packs = <String, ManagedScriptPack>{};
+  late final ScriptPermissionsStore permissionsStore = ScriptPermissionsStore(
+    rootDirectory: () => rootDirectory,
+  );
   late final ScriptPackStorage _storage = ScriptPackStorage(
     rootDirectory: () => rootDirectory,
   );
   late final ScriptHostCapabilities _hostCaps = ScriptHostCapabilities(
     rootDirectory: () => rootDirectory ?? Directory.systemTemp,
-    permissionsForPack: (packId) =>
-        _packs[packId]?.meta.permissions ?? const <String>{},
+    permissionsForPack: effectivePermissionsForPack,
     onHostEvent: _handleHostEvent,
     environment: _environment,
     onDiagnostic: _recordPackDiagnostic,
@@ -135,27 +138,17 @@ class ShellScriptManager {
     String id, {
     String previousPresetId = 'mac',
     Duration? duration,
-  }) async {
-    final prevShell = _activeShellId;
-    final ok = await activateShell(id);
-    if (!ok) return false;
-    final pack = _packs[id];
-    tryOn.start(
-      packId: id,
-      packName: pack?.meta.name ?? id,
-      previousScriptShellId: prevShell != id ? prevShell : null,
-      previousPresetId: previousPresetId,
-      duration: duration,
-      onRollback: () async {
-        if (prevShell != null && prevShell != id && hasShellPack(prevShell)) {
-          await activateShell(prevShell);
-        } else {
-          deactivateShell();
-        }
-      },
-    );
-    return true;
-  }
+  }) => activatePackWithTryOn(
+    id: id,
+    prevShell: _activeShellId,
+    packMeta: _packs[id]?.meta,
+    activateShell: activateShell,
+    hasShellPack: hasShellPack,
+    deactivateShell: deactivateShell,
+    tryOn: tryOn,
+    previousPresetId: previousPresetId,
+    duration: duration,
+  );
 
   bool get hasLauncherSources => _packs.values.any(
     (p) => p.hasLauncher && p.sandbox.isLoaded && p.status != 'error',
@@ -259,23 +252,13 @@ class ShellScriptManager {
     _registry.addListener(_onRegistryChanged);
   }
 
-  void _publishRuntimeStatus() {
-    _bus.publish(
-      'script',
-      <String, Object?>{
-        ..._bus.readTopic('script'),
-        '_runtime': <String, Object?>{
-          'available': _runtimeAvailable,
-          'engine': _runtimeAvailable ? 'quickjs-ng' : 'none',
-          'arch': QjsLibraryLocator.currentArchTag(),
-          if (_libraryPath != null) 'libraryPath': _libraryPath,
-          if (_unavailableReason != null) 'diagnostic': _unavailableReason,
-          if (_activeShellId != null) 'activeShellId': _activeShellId,
-        },
-      },
-      notify: true,
-    );
-  }
+  void _publishRuntimeStatus() => publishScriptRuntimeStatus(
+    _bus,
+    runtimeAvailable: _runtimeAvailable,
+    libraryPath: _libraryPath,
+    unavailableReason: _unavailableReason,
+    activeShellId: _activeShellId,
+  );
 
   /// Rescans `<root>/extensions/` and `<root>/shells/`, reconciling added,
   /// changed, or removed packs.
@@ -668,11 +651,45 @@ class ShellScriptManager {
     managed: managed,
     envelope: envelope,
     actions: _actions,
-    grantedPermissions: managed.meta.permissions,
+    grantedPermissions: effectivePermissionsForPack(managed.meta.id),
     onDiagnostic: _recordPackDiagnostic,
     onHostEvent: _handleHostEvent,
     actionPromiseId: actionPromiseId,
   );
+
+  /// Effective runtime permissions after applying user revoke/grant toggles.
+  Set<String> effectivePermissionsForPack(String packId) {
+    final declared = _packs[packId]?.meta.permissions ?? const <String>{};
+    return permissionsStore.effectivePermissions(packId, declared);
+  }
+
+  /// Whether [permission] is currently enabled for [packId].
+  bool isPermissionGranted(String packId, String permission) {
+    final declared = _packs[packId]?.meta.permissions ?? const <String>{};
+    return permissionsStore.isGranted(
+      packId,
+      permission,
+      declaredPermissions: declared,
+    );
+  }
+
+  /// Grants or revokes [permission] at runtime and notifies listeners.
+  void setPermissionGranted(String packId, String permission, bool granted) {
+    permissionsStore.setGranted(packId, permission, granted);
+    _publishRuntimeStatus();
+    _notify();
+  }
+
+  List<String> packLogs(String packId) =>
+      _packs[packId]?.logs ?? const <String>[];
+
+  void clearPackLogs(String packId) {
+    final pack = _packs[packId];
+    if (pack == null || pack.logs.isEmpty) return;
+    pack.logs = const <String>[];
+    _publishRuntimeStatus();
+    _notify();
+  }
 
   Future<ShellActionResult> _handleInvokeAction(
     ShellActionEnvelope envelope,
@@ -723,16 +740,13 @@ class ShellScriptManager {
     String? error,
     List<String> diagnostics = const <String>[],
     bool clearError = false,
-  }) {
-    if (clearError) {
-      _bus.publishScript(packId, '_error', null);
-    } else if (error != null && error.isNotEmpty) {
-      _bus.publishScript(packId, '_error', error);
-    }
-    if (diagnostics.isNotEmpty) {
-      _bus.publishScript(packId, '_diagnostics', diagnostics);
-    }
-  }
+  }) => publishScriptPackDiagnostic(
+    _bus,
+    packId,
+    error: error,
+    diagnostics: diagnostics,
+    clearError: clearError,
+  );
 
   Future<void> _disposeManagedPack(String id) async {
     final managed = _packs.remove(id);
@@ -745,12 +759,8 @@ class ShellScriptManager {
     await managed.sandbox.unloadLifecycle();
     await managed.sandbox.dispose();
     _registry.removeExtensionSurfaces(id);
-    if (_activeShellId == id) {
-      _activeShellId = null;
-      _registry.clearOverride(id, persist: false);
-    } else {
-      _registry.clearOverride(id, persist: false);
-    }
+    if (_activeShellId == id) _activeShellId = null;
+    _registry.clearOverride(id, persist: false);
     _bus.clearScriptPlugin(id);
   }
 
@@ -783,5 +793,6 @@ class ShellScriptManager {
     unavailableReason: _unavailableReason,
     packs: _packs.values,
     hostCapabilities: _hostCaps,
+    permissionsStore: permissionsStore,
   );
 }

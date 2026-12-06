@@ -18,6 +18,7 @@ import '../bar_preferences.dart';
 import '../bar_settings.dart';
 import '../bar_wallpaper_strip.dart';
 import 'shell_data_bus_activity_bridge.dart';
+import 'shell_data_bus_extra_bridge.dart';
 import 'shell_data_bus_media_bridge.dart';
 import 'shell_data_bus_system_bridge.dart';
 
@@ -57,6 +58,12 @@ class ShellDataBusBridge {
       bus: _bus,
       setTopicSubs: _setTopicSubs,
     );
+    _extra = ShellDataBusExtraPublisher(
+      ref: ref,
+      isMounted: isMounted,
+      bus: _bus,
+      setTopicSubs: _setTopicSubs,
+    );
   }
 
   final WidgetRef ref;
@@ -69,6 +76,7 @@ class ShellDataBusBridge {
   late final ShellDataBusMediaPublisher _media;
   late final ShellDataBusSystemPublisher _system;
   late final ShellDataBusActivityPublisher _activity;
+  late final ShellDataBusExtraPublisher _extra;
 
   final Map<String, List<ProviderSubscription<Object?>>> _topicSubs =
       <String, List<ProviderSubscription<Object?>>>{};
@@ -141,6 +149,12 @@ class ShellDataBusBridge {
         if (isMainOutput) _activity.publishProgress();
       case 'recording':
         if (isMainOutput) _activity.publishRecording();
+      case 'keyboard':
+        if (isMainOutput) _extra.publishKeyboard();
+      case 'vpn':
+        if (isMainOutput) _extra.publishVpn();
+      case 'updates':
+        if (isMainOutput) _extra.publishUpdates();
     }
   }
 
@@ -151,6 +165,7 @@ class ShellDataBusBridge {
     _media.dispose();
     _system.dispose();
     _activity.dispose();
+    _extra.dispose();
     for (final subs in _topicSubs.values) {
       for (final sub in subs) {
         sub.close();
@@ -208,6 +223,7 @@ class ShellDataBusBridge {
     _media.reconcileAll();
     _system.reconcileAll();
     _activity.reconcileAll();
+    _extra.reconcileAll();
     _reconcileWeather();
     _reconcilePalette();
     _reconcileTime();
@@ -244,7 +260,16 @@ class ShellDataBusBridge {
       case 'notifications':
         if (isMainOutput) _system.reconcileNotifications();
       case 'telemetry':
-        if (isMainOutput) _system.reconcileTelemetry();
+        if (isMainOutput) {
+          _system.reconcileTelemetry();
+          _extra.reconcileTopProcesses();
+        }
+      case 'keyboard':
+        if (isMainOutput) _extra.reconcileKeyboard();
+      case 'vpn':
+        if (isMainOutput) _extra.reconcileVpn();
+      case 'updates':
+        if (isMainOutput) _extra.reconcileUpdates();
       case 'weather':
         if (isMainOutput) _reconcileWeather();
       case 'palette':

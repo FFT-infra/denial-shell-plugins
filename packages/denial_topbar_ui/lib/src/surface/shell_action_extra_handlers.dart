@@ -5,6 +5,9 @@ import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/system_services.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_services/detached_run.dart';
+import 'package:denial_services/keyboard_ime_probe.dart';
+import 'package:denial_services/night_light.dart';
+import 'package:denial_services/vpn_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'shell_toast_host.dart';
@@ -169,5 +172,90 @@ void registerShellExtraActionHandlers({
       });
     }
     return ShellActionResult.okResult;
+  });
+
+  bind('keyboard.next_layout', (_) async {
+    if (!isMounted()) return ShellActionResult.error('unmounted');
+    ref.read(denialBridgeProvider).nextKeyboardLayout();
+    return ShellActionResult.okResult;
+  });
+
+  bind('keyboard.toggle_im', (env) async {
+    if (!isMounted()) return ShellActionResult.error('unmounted');
+    final active = env.boolParam('active');
+    final ok = await toggleFcitx5Im(active: active);
+    return ok
+        ? ShellActionResult.okResult
+        : ShellActionResult.error('fcitx5-remote unavailable or failed');
+  });
+
+  bind('night_light.set', (env) async {
+    if (!isMounted()) return ShellActionResult.error('unmounted');
+    final ok = await NightLight.setConfig(
+      nextKelvin: env.doubleParam('kelvin'),
+      nextGamma: env.doubleParam('gamma'),
+      nextContrast: env.doubleParam('contrast'),
+      isEnabled: env.boolParam('enabled'),
+    );
+    return ok
+        ? ShellActionResult.ok(<String, Object?>{
+            'enabled': NightLight.enabled.value,
+            'kelvin': NightLight.kelvin.value,
+            'gamma': NightLight.gamma.value,
+            'contrast': NightLight.contrast.value,
+          })
+        : ShellActionResult.error('night_light.set failed');
+  });
+
+  bind('vpn.connect', (env) async {
+    if (!isMounted()) return ShellActionResult.error('unmounted');
+    final name = env.stringParam('name', fallbackToArg: true) ?? '';
+    final kind = env.stringParam('kind') ?? '';
+    final ok = await connectVpnProfile(name: name, kind: kind);
+    return ok
+        ? ShellActionResult.okResult
+        : ShellActionResult.error('vpn.connect failed');
+  });
+
+  bind('vpn.disconnect', (env) async {
+    if (!isMounted()) return ShellActionResult.error('unmounted');
+    final name = env.stringParam('name', fallbackToArg: true) ?? '';
+    final kind = env.stringParam('kind') ?? '';
+    final ok = await disconnectVpnProfile(name: name, kind: kind);
+    return ok
+        ? ShellActionResult.okResult
+        : ShellActionResult.error('vpn.disconnect failed');
+  });
+
+  bind('vpn.toggle', (env) async {
+    if (!isMounted()) return ShellActionResult.error('unmounted');
+    final targetName = env.stringParam('name', fallbackToArg: true) ?? '';
+    final targetKind = env.stringParam('kind') ?? '';
+    final snap = await probeVpnStatus();
+    if (snap.connections.isEmpty && targetName.isEmpty) {
+      return ShellActionResult.error('no VPN profiles configured');
+    }
+    final activeMatch = snap.connections
+        .where((c) => c.active && (targetName.isEmpty || c.name == targetName))
+        .firstOrNull;
+    if (activeMatch != null) {
+      final ok = await disconnectVpnProfile(
+        name: activeMatch.name,
+        kind: activeMatch.kind,
+      );
+      return ok
+          ? ShellActionResult.ok(<String, Object?>{'connected': false})
+          : ShellActionResult.error('vpn.disconnect failed');
+    }
+    final nextProfile = targetName.isNotEmpty
+        ? snap.connections.where((c) => c.name == targetName).firstOrNull
+        : snap.connections.firstOrNull;
+    final ok = await connectVpnProfile(
+      name: nextProfile?.name ?? targetName,
+      kind: nextProfile?.kind ?? targetKind,
+    );
+    return ok
+        ? ShellActionResult.ok(<String, Object?>{'connected': true})
+        : ShellActionResult.error('vpn.connect failed');
   });
 }

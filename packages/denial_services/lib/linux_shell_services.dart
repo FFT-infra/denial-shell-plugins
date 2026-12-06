@@ -19,6 +19,7 @@ class SystemUpdatesState {
     this.lastChecked,
     this.dnfAvailable = true,
     this.flatpakAvailable = true,
+    this.archAvailable = false,
     this.error,
   });
 
@@ -27,6 +28,7 @@ class SystemUpdatesState {
   final DateTime? lastChecked;
   final bool dnfAvailable;
   final bool flatpakAvailable;
+  final bool archAvailable;
   final String? error;
 
   List<PackageUpdateEntry> get dnfEntries => entries
@@ -37,8 +39,18 @@ class SystemUpdatesState {
       .where((e) => e.source == 'flatpak')
       .toList(growable: false);
 
+  List<PackageUpdateEntry> get pacmanEntries => entries
+      .where((e) => e.source == 'pacman')
+      .toList(growable: false);
+
+  List<PackageUpdateEntry> get aurEntries => entries
+      .where((e) => e.source == 'aur')
+      .toList(growable: false);
+
   int get dnfCount => entries.where((e) => e.source == 'dnf').length;
   int get flatpakCount => entries.where((e) => e.source == 'flatpak').length;
+  int get pacmanCount => entries.where((e) => e.source == 'pacman').length;
+  int get aurCount => entries.where((e) => e.source == 'aur').length;
   int get totalCount => entries.length;
 
   SystemUpdatesState copyWith({
@@ -47,6 +59,7 @@ class SystemUpdatesState {
     DateTime? lastChecked,
     bool? dnfAvailable,
     bool? flatpakAvailable,
+    bool? archAvailable,
     String? error,
     bool clearError = false,
   }) {
@@ -56,6 +69,7 @@ class SystemUpdatesState {
       lastChecked: lastChecked ?? this.lastChecked,
       dnfAvailable: dnfAvailable ?? this.dnfAvailable,
       flatpakAvailable: flatpakAvailable ?? this.flatpakAvailable,
+      archAvailable: archAvailable ?? this.archAvailable,
       error: clearError ? null : (error ?? this.error),
     );
   }
@@ -118,11 +132,46 @@ class SystemUpdatesController extends Notifier<SystemUpdatesState> {
             )
           : Future<DetachedResult>.value(const (exitCode: 0, stdout: ''));
 
-      final (dnfRes, flatpakRes) = await (dnfFuture, flatpakFuture).wait;
+      final (dnfRes, flatpakRes, checkRes, yayRes, paruRes) = await (
+        dnfFuture,
+        flatpakFuture,
+        runDetached(
+          'checkupdates',
+          const <String>[],
+          timeout: const Duration(seconds: 20),
+          maxOutputBytes: 512 * 1024,
+        ),
+        runDetached(
+          'yay',
+          const <String>['-Qua'],
+          timeout: const Duration(seconds: 15),
+          maxOutputBytes: 256 * 1024,
+        ),
+        runDetached(
+          'paru',
+          const <String>['-Qua'],
+          timeout: const Duration(seconds: 15),
+          maxOutputBytes: 256 * 1024,
+        ),
+      ).wait;
       if (!ref.mounted || generation != _generation) return;
 
       final dnfAvailable = dnfRes.exitCode != 127;
       final flatpakAvailable = includeFlatpak ? flatpakRes.exitCode != 127 : true;
+      var effectiveCheck = checkRes;
+      if (effectiveCheck.exitCode == 127) {
+        effectiveCheck = await runDetached(
+          'pacman',
+          const <String>['-Qu'],
+          timeout: const Duration(seconds: 10),
+          maxOutputBytes: 256 * 1024,
+        );
+        if (!ref.mounted || generation != _generation) return;
+      }
+      final archAvailable =
+          effectiveCheck.exitCode != 127 ||
+          yayRes.exitCode != 127 ||
+          paruRes.exitCode != 127;
 
       // `dnf check-update` exits 100 when updates are available, 0 when none.
       final dnfEntries = (dnfRes.exitCode == 0 || dnfRes.exitCode == 100)
@@ -131,16 +180,26 @@ class SystemUpdatesController extends Notifier<SystemUpdatesState> {
       final flatpakEntries = (includeFlatpak && flatpakRes.exitCode == 0)
           ? parseFlatpakUpdates(flatpakRes.stdout)
           : const <PackageUpdateEntry>[];
+      final pacmanEntries = effectiveCheck.exitCode == 0
+          ? parsePacmanUpdates(effectiveCheck.stdout, source: 'pacman')
+          : const <PackageUpdateEntry>[];
+      final aurRaw = yayRes.exitCode == 0 ? yayRes.stdout : (paruRes.exitCode == 0 ? paruRes.stdout : '');
+      final aurEntries = aurRaw.isNotEmpty
+          ? parsePacmanUpdates(aurRaw, source: 'aur')
+          : const <PackageUpdateEntry>[];
 
       final next = SystemUpdatesState(
         entries: List<PackageUpdateEntry>.unmodifiable(<PackageUpdateEntry>[
           ...dnfEntries,
+          ...pacmanEntries,
+          ...aurEntries,
           ...flatpakEntries,
         ]),
         loading: false,
         lastChecked: DateTime.now(),
         dnfAvailable: dnfAvailable,
         flatpakAvailable: flatpakAvailable,
+        archAvailable: archAvailable,
       );
       _cached = next;
       state = next;

@@ -284,7 +284,68 @@ Future<void> executeScriptDbusCall({
   }
 }
 
-/// Starts a tethered `dbus-monitor` signal listener for [packId].
+/// Parses one line emitted by `busctl --json=short monitor` into structured
+/// signal frame fields (`{type, sender, destination, path, interface, member, payload}`),
+/// or falls back cleanly if [rawLine] is plain text or non-matching.
+Map<String, Object?>? parseBusctlMonitorLine(String rawLine) {
+  final line = rawLine.trim();
+  if (line.isEmpty) return null;
+  if (!line.startsWith('{')) {
+    return <String, Object?>{'raw': line};
+  }
+  try {
+    final decoded = jsonDecode(line);
+    if (decoded is! Map) return <String, Object?>{'raw': line};
+    final out = <String, Object?>{
+      if (decoded['type'] != null) 'type': decoded['type'].toString(),
+      if (decoded['sender'] != null) 'sender': decoded['sender'].toString(),
+      if (decoded['destination'] != null)
+        'destination': decoded['destination'].toString(),
+      if (decoded['path'] != null) 'path': decoded['path'].toString(),
+      if (decoded['interface'] != null)
+        'interface': decoded['interface'].toString(),
+      if (decoded['member'] != null) 'member': decoded['member'].toString(),
+      if (decoded.containsKey('payload')) 'payload': decoded['payload'],
+    };
+    return out;
+  } on FormatException {
+    return <String, Object?>{'raw': line};
+  }
+}
+
+/// Validates and builds `busctl --json=short monitor` arguments from [req].
+({List<String>? args, String? error}) buildDbusMonitorArgs(
+  Map<String, Object?> req,
+) {
+  final busFlag = req['bus']?.toString().trim().toLowerCase() == 'system'
+      ? '--system'
+      : '--user';
+  final matchParts = <String>["type='signal'"];
+  const fields = <String>['sender', 'path', 'interface', 'member'];
+  for (final key in fields) {
+    final v = req[key]?.toString().trim() ?? '';
+    if (v.isEmpty) continue;
+    if (v.startsWith('-') ||
+        v.contains("'") ||
+        v.contains(',') ||
+        v.contains('\x00') ||
+        RegExp(r'\s').hasMatch(v)) {
+      return (args: null, error: 'Invalid dbus.watchSignal $key filter: "$v"');
+    }
+    matchParts.add("$key='$v'");
+  }
+  return (
+    args: <String>[
+      busFlag,
+      '--json=short',
+      'monitor',
+      '--match=${matchParts.join(',')}',
+    ],
+    error: null,
+  );
+}
+
+/// Starts a tethered `busctl --json=short monitor` signal listener for [packId].
 Future<void> startScriptDbusWatch({
   required String packId,
   required Map<String, Object?> req,
@@ -302,6 +363,12 @@ Future<void> startScriptDbusWatch({
     return;
   }
 
+  final built = buildDbusMonitorArgs(req);
+  if (built.error != null || built.args == null) {
+    onDiagnostic(packId, built.error ?? 'Invalid dbus.watchSignal filter');
+    return;
+  }
+
   final map = registry.putIfAbsent(packId, () => <String, TetheredDbusWatch>{});
   map.remove(watchId)?.dispose();
   if (map.length >= kMaxDbusWatchersPerPack) {
@@ -312,29 +379,8 @@ Future<void> startScriptDbusWatch({
     return;
   }
 
-  final busFlag = req['bus']?.toString().trim().toLowerCase() == 'system'
-      ? '--system'
-      : '--session';
-  final matchParts = <String>["type='signal'"];
-  void addFilter(String key, Object? raw) {
-    final v = raw?.toString().trim() ?? '';
-    if (v.isNotEmpty && !v.contains("'") && !v.contains(',')) {
-      matchParts.add("$key='$v'");
-    }
-  }
-
-  addFilter('sender', req['sender']);
-  addFilter('path', req['path']);
-  addFilter('interface', req['interface']);
-  addFilter('member', req['member']);
-
   try {
-    final proc = await startTethered(<String>[
-      'dbus-monitor',
-      busFlag,
-      '--profile',
-      matchParts.join(','),
-    ]);
+    final proc = await startTethered(<String>['busctl', ...built.args!]);
     if (isDisposed() || registry[packId] == null) {
       stopTethered(proc);
       return;
@@ -344,7 +390,15 @@ Future<void> startScriptDbusWatch({
     handle.stderrSub = proc.stderr
         .transform(utf8.decoder)
         .transform(const LineSplitter())
-        .listen((_) {}, onError: (_) {});
+        .listen(
+          (errLine) {
+            final clean = errLine.trim();
+            if (clean.isNotEmpty) {
+              onDiagnostic(packId, 'dbus.watchSignal stderr: $clean');
+            }
+          },
+          onError: (_) {},
+        );
     handle.stdoutSub = proc.stdout
         .transform(utf8.decoder)
         .transform(const LineSplitter())
@@ -353,12 +407,14 @@ Future<void> startScriptDbusWatch({
           final capped = line.length > kMaxDbusLineChars
               ? line.substring(0, kMaxDbusLineChars)
               : line;
+          final parsed = parseBusctlMonitorLine(capped);
+          if (parsed == null) return;
           unawaited(
             Future<void>.value(
               onHostEvent(packId, <String, Object?>{
                 'kind': 'callback',
                 'callbackId': callbackId,
-                'args': <Object?>[capped],
+                'args': <Object?>[parsed],
               }),
             ),
           );
