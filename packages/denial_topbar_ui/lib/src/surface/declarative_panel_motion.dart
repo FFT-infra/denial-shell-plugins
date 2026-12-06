@@ -1,11 +1,16 @@
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
+import 'package:denial_design/kit_convex_glass.dart';
+import 'package:denial_design/kit_glass.dart';
 import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_layer.dart';
+import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_morph.dart';
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_pressable.dart';
+import 'package:denial_design/kit_springs.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_flutter_sdk/theme.dart';
@@ -232,20 +237,123 @@ class DeclarativeSubpageTransition extends StatefulWidget {
       _DeclarativeSubpageTransitionState();
 }
 
+class _MorphFadeValue extends Animation<double>
+    with AnimationLocalListenersMixin, AnimationLocalStatusListenersMixin {
+  _MorphFadeValue(this._value);
+
+  double _value;
+
+  @override
+  double get value => _value;
+
+  @override
+  AnimationStatus get status =>
+      _value <= 0 ? AnimationStatus.dismissed : AnimationStatus.completed;
+
+  void setValue(double next) {
+    final clamped = next.clamp(0.0, 1.0).toDouble();
+    if ((clamped - _value).abs() <= 1e-4) return;
+    _value = clamped;
+    notifyListeners();
+  }
+
+  @override
+  void didRegisterListener() {}
+
+  @override
+  void didUnregisterListener() {}
+}
+
 class _DeclarativeSubpageTransitionState
     extends State<DeclarativeSubpageTransition>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _morph = AnimationController.unbounded(
-    vsync: this,
-    value: widget.subpageId != null ? 1.0 : 0.0,
+  static const KitSpringTuning _liquidGrow = KitSpringTuning(380, 0.88);
+  static const KitSpringTuning _plainGrow = KitSpringTuning(322, 1);
+
+  static KitSpringTuning _growTuning(KitStyle style) => style.liquid
+      ? _liquidGrow
+      : style.pace > 1
+      ? style.panelGrow
+      : _plainGrow;
+
+  late final KitSpring _grow = KitSpring(
+    widget.subpageId != null ? 1.0 : 0.0,
+    _liquidGrow,
   );
+  late final KitSprings _springs = KitSprings(this, <KitSpring>[_grow])
+    ..onRest = _rested;
+  late final _MorphFadeValue _homeFade = _MorphFadeValue(
+    widget.subpageId != null ? 0.0 : 1.0,
+  );
+  late final _MorphFadeValue _detailShellFade = _MorphFadeValue(
+    widget.subpageId != null ? 1.0 : 0.0,
+  );
+  late final _MorphFadeValue _detailFade = _MorphFadeValue(
+    widget.subpageId != null ? 1.0 : 0.0,
+  );
+
+  Animation<double>? _layerAnim;
+  String? _shownId;
   Widget? _lastDetail;
   Rect? _localFrom;
 
   @override
   void initState() {
     super.initState();
+    _shownId = widget.subpageId;
     _lastDetail = widget.subpageChild;
+    _springs.addListener(_syncFade);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final layer = context.dependOnInheritedWidgetOfExactType<KitLayer>()?.animation;
+    if (layer != _layerAnim) {
+      _layerAnim?.removeListener(_syncFade);
+      _layerAnim = layer;
+      _layerAnim?.addListener(_syncFade);
+    }
+    _syncFade();
+  }
+
+  void _syncFade() {
+    final layer = _layerAnim;
+    final layerAlpha = layer == null
+        ? 1.0
+        : (layer.status == AnimationStatus.reverse
+                  ? Curves.easeOut
+                  : Curves.easeOutCubic)
+              .transform(layer.value.clamp(0.0, 1.0));
+    final hasShown = _shownId != null;
+    final homeFactor = !hasShown
+        ? 1.0
+        : KitMorph.floatingHomeOpacity(_grow.value);
+    final detailShellFactor = !hasShown
+        ? 0.0
+        : KitMorph.floatingDetailShellOpacity(_grow.value);
+    final detailFactor = !hasShown
+        ? 0.0
+        : KitMorph.floatingDetailOpacity(_grow.value);
+    final rawHome = layerAlpha * homeFactor;
+    final rawShell = layerAlpha * detailShellFactor;
+    // Keep floating BackdropFilter subtrees pre-warmed (alpha = 0.004, zero
+    // visible pixels) while a detail page is mounted so neither opening nor
+    // returning stalls mid-spring.
+    final prewarm = hasShown && layerAlpha > 0.008;
+    _homeFade.setValue(prewarm && rawHome < 0.004 ? 0.004 : rawHome);
+    _detailShellFade.setValue(prewarm && rawShell < 0.004 ? 0.004 : rawShell);
+    _detailFade.setValue(layerAlpha * detailFactor);
+  }
+
+  void _rested() {
+    if (_grow.target == 0 && _shownId != null && mounted) {
+      setState(() {
+        _shownId = null;
+        _lastDetail = null;
+      });
+      _syncFade();
+    }
   }
 
   @override
@@ -255,20 +363,25 @@ class _DeclarativeSubpageTransitionState
       _lastDetail = widget.subpageChild;
     }
     if (old.subpageId != widget.subpageId) {
-      _resolveLocalAnchor();
+      if (widget.subpageId != null) {
+        _shownId = widget.subpageId;
+        _resolveLocalAnchor();
+      } else if (old.subpageId != null && _shownId == null) {
+        _shownId = old.subpageId;
+      }
       if (widget.transitionKind == 'tileMorph') {
         final target = widget.subpageId != null ? 1.0 : 0.0;
-        if (KitMotion.reduced(context)) {
-          _morph.value = target;
-        } else {
-          final sim = SpringSimulation(
-            const SpringDescription(mass: 1, stiffness: 360, damping: 32),
-            _morph.value,
-            target,
-            _morph.velocity,
-          );
-          _morph.animateWith(sim);
+        _grow
+          ..tune(_growTuning(KitStyle.of(context)))
+          ..target = target;
+        _springs.kick(reduceMotion: KitMotion.reduced(context));
+        if (target == 0 && KitMotion.reduced(context)) {
+          _shownId = null;
+          _lastDetail = null;
         }
+        _syncFade();
+      } else {
+        _shownId = widget.subpageId;
       }
     }
   }
@@ -290,7 +403,9 @@ class _DeclarativeSubpageTransitionState
 
   @override
   void dispose() {
-    _morph.dispose();
+    _layerAnim?.removeListener(_syncFade);
+    _springs.removeListener(_syncFade);
+    _springs.dispose();
     super.dispose();
   }
 
@@ -306,23 +421,69 @@ class _DeclarativeSubpageTransitionState
     if (widget.transitionKind == 'tileMorph') {
       final theme = context.shellTheme;
       final style = KitStyle.of(context);
+      final floating = !widget.fadeChildren;
+      final toRadius = style.corner(widget.panelRadius);
+      final fromRadius = widget.anchorRadius ?? style.corner(14);
+      final Widget home = ExcludeFocus(
+        excluding: widget.subpageId != null,
+        child: floating
+            ? KitMorphGlassScope(fade: _homeFade, child: widget.rootChild)
+            : widget.rootChild,
+      );
       return AnimatedBuilder(
-        animation: _morph,
+        animation: _springs,
         builder: (context, _) {
-          final p = _morph.value;
-          final settled = !_morph.isAnimating;
-          final detail = widget.subpageChild ?? (p > 0.005 ? _lastDetail : null);
+          final p = _grow.value;
+          final settled = !_springs.moving;
+          final rawDetail =
+              widget.subpageChild ?? (_shownId != null ? _lastDetail : null);
+          final Widget? detail = rawDetail == null
+              ? null
+              : (floating
+                    ? FadeTransition(
+                        opacity: _detailFade,
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: rawDetail,
+                        ),
+                      )
+                    : rawDetail);
+          final double shellRadius = lerpDouble(
+            fromRadius,
+            toRadius,
+            p.clamp(0.0, 1.0),
+          )!;
           return KitMorph(
             progress: p,
             from: _localFrom,
-            fromRadius: widget.anchorRadius ?? style.corner(14),
-            toRadius: style.corner(widget.panelRadius),
-            plate: theme.colors.panelBackground.withValues(alpha: 0.14),
-            rim: theme.colors.hairlineSoft,
+            fromRadius: fromRadius,
+            toRadius: toRadius,
+            plate: floating
+                ? const Color(0x00000000)
+                : theme.colors.panelBackground.withValues(alpha: 0.14),
+            rim: floating
+                ? const Color(0x00000000)
+                : theme.colors.hairlineSoft,
             settled: settled,
             fadeChildren: widget.fadeChildren,
-            home: widget.rootChild,
+            anchorDetailToTile: floating,
+            home: home,
             detail: detail,
+            detailShell: floating && detail != null
+                ? KitGlass(
+                    material: kitConvexGlassMaterial(
+                      context,
+                      tier: KitTier.popover,
+                    ),
+                    tier: KitTier.popover,
+                    radius: shellRadius,
+                    convexityOverride: kitEffectiveControlCenterConvexity(),
+                    blurScale: KitMorph.floatingDetailShellBlurScale(p),
+                    grouped: false,
+                    blur: true,
+                    fade: _detailShellFade,
+                  )
+                : null,
           );
         },
       );

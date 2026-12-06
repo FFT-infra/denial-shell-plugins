@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:denial_design/glass_card.dart';
 import 'package:denial_design/kit_concave_corners.dart';
+import 'package:denial_design/kit_control_math.dart';
 import 'package:denial_design/kit_convex_glass.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_layer.dart';
@@ -124,6 +125,8 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
   final FocusNode _hostFocus = FocusNode(debugLabel: 'DeclarativePanelHost');
   FocusNode? _subpageOpenerFocus;
   String? _lastSubpageId;
+  ValueChanged<bool Function()?>? _intercept;
+  ValueChanged<bool Function()?>? _outsideIntercept;
   late final String _sessionKey = '${widget.output.name}::${widget.surface.id}';
   late final int _sessionToken = ++_nextSessionToken;
 
@@ -137,13 +140,30 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final layer = KitLayer.of(context);
-    layer.interceptBack?.call(_handleSteppedBack);
-    layer.interceptOutsideTap?.call(_handleOutsideTap);
+    final layer = context.dependOnInheritedWidgetOfExactType<KitLayer>();
+    final hook = layer?.interceptBack;
+    if (hook != _intercept) {
+      _intercept?.call(null);
+      _intercept = hook;
+    }
+    hook?.call(_back);
+
+    final outsideHook = layer?.interceptOutsideTap;
+    if (outsideHook != _outsideIntercept) {
+      _outsideIntercept?.call(null);
+      _outsideIntercept = outsideHook;
+    }
+    outsideHook?.call(
+      widget.surface.config['popSubpageOnOutsideTap'] == false
+          ? () => false
+          : null,
+    );
   }
 
   @override
   void dispose() {
+    _intercept?.call(null);
+    _outsideIntercept?.call(null);
     shellSurfaceRuntime.removeListener(_onRuntimeChanged);
     if (_activeSessionTokens[_sessionKey] == _sessionToken) {
       _activeSessionTokens.remove(_sessionKey);
@@ -186,31 +206,26 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
     setState(() {});
   }
 
-  /// Stepped back/Escape handler (C6):
-  /// 1. Pop active subpage (if any)
-  /// 2. Exit edit mode (if editing)
-  /// 3. Return false so the layer closes itself.
-  bool _handleSteppedBack() {
+  /// Stepped back/Escape and outside-tap handler reusing [panelBackStep]:
+  /// 1. Pop active subpage back to root panel first
+  /// 2. Exit edit mode next
+  /// 3. Return false so the layer closes itself only when at rest.
+  bool _back() {
     final out = widget.output.name;
     final sid = widget.surface.id;
-    if (shellSurfaceRuntime.popSubpage(sid, outputName: out)) {
-      return true;
+    final step = panelBackStep(
+      detail: shellSurfaceRuntime.activeSubpage(sid, outputName: out) != null,
+      editing: shellSurfaceRuntime.isEditing(out, sid),
+    );
+    switch (step) {
+      case PanelBackStep.leaveDetail:
+        shellSurfaceRuntime.popSubpage(sid, outputName: out);
+      case PanelBackStep.endEditing:
+        shellSurfaceRuntime.setEditing(out, sid, false);
+      case PanelBackStep.close:
+        return false;
     }
-    if (shellSurfaceRuntime.isEditing(out, sid)) {
-      shellSurfaceRuntime.setEditing(out, sid, false);
-      return true;
-    }
-    return false;
-  }
-
-  /// Outside-tap step-down handler honoring `config['popSubpageOnOutsideTap']`
-  /// (defaults to true): pops active subpage back to the root panel first,
-  /// exits edit mode next, and closes the panel only when already at root.
-  bool _handleOutsideTap() {
-    if (widget.surface.config['popSubpageOnOutsideTap'] == false) {
-      return false;
-    }
-    return _handleSteppedBack();
+    return true;
   }
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
@@ -219,9 +234,8 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
     }
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape) {
-      if (_handleSteppedBack()) return KeyEventResult.handled;
-      widget.onClose();
-      return KeyEventResult.handled;
+      // Let Escape travel up to KitLayer._onPanelKey -> _back().
+      return KeyEventResult.ignored;
     }
 
     final primary = FocusManager.instance.primaryFocus;
@@ -382,6 +396,7 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
   }
 
   bool _shouldShowSubpageHeader(ShellPanelSubpageSpec sub) {
+    if (widget.surface.config['hideSubpageBackButton'] == true) return false;
     final explicit = widget.surface.config['showSubpageHeader'];
     if (explicit is bool) return explicit;
     return !_isSelfHeadedSubpage(sub);
@@ -421,8 +436,19 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
       );
     }
 
+    if (subSpec != null && surface.config['hideSubpageBackButton'] == true) {
+      face = GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () =>
+            shellSurfaceRuntime.popSubpage(surface.id, outputName: outName),
+        child: face,
+      );
+    }
+
     final wrapConvex =
         subSpec != null &&
+        !(surface.config['subpageTransition'] == 'tileMorph' &&
+            surface.material == ShellSurfaceMaterial.frameless) &&
         (surface.config['subpageMaterial'] == 'convexGlass' ||
             surface.material == ShellSurfaceMaterial.frameless);
     if (wrapConvex) {
@@ -456,6 +482,7 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
       surfaceId: surface.id,
       output: widget.output,
       floatingGlass: surface.material == ShellSurfaceMaterial.frameless,
+      hideSubpageBackButton: surface.config['hideSubpageBackButton'] == true,
     );
 
     final transitionKind =

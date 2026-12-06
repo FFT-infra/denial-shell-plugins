@@ -96,6 +96,27 @@ KitMaterial kitConvexGlassMaterial(
   );
 }
 
+/// Supplies a morph fade [Animation] to descendant [KitConvexGlassShell] tiles
+/// so floating home grids fade via [KitGlass.fade] without intermediate opacity
+/// layers clipping desktop backdrop blur.
+class KitMorphGlassScope extends InheritedWidget {
+  const KitMorphGlassScope({
+    required this.fade,
+    required super.child,
+    super.key,
+  });
+
+  final Animation<double>? fade;
+
+  static Animation<double>? maybeFadeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<KitMorphGlassScope>()
+      ?.fade;
+
+  @override
+  bool updateShouldNotify(KitMorphGlassScope oldWidget) =>
+      fade != oldWidget.fade;
+}
+
 /// Generic 3D convex interactive Liquid Glass shell (C1 primitive) combining:
 /// - Pointer-tracking specular highlight (`hoverOrigin`)
 /// - Spring-driven hover lift & press growth (`Pressable.glassPressTuning`)
@@ -376,7 +397,7 @@ class _KitConvexGlassShellState extends State<KitConvexGlassShell>
               radius: widget.radius,
               convexityOverride: convexity,
               grouped: widget.grouped,
-              fade: widget.fade,
+              fade: widget.fade ?? KitMorphGlassScope.maybeFadeOf(context),
               hover: h,
               hoverOrigin: _hoverOrigin,
               hoverDarken: widget.hoverDarken,

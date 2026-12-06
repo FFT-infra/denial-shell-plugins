@@ -92,8 +92,8 @@ void main() {
       'shellManifestRegistry missing notificationPanel for ${arch.name}',
     );
 
-    // Media detail popover must always keep media.header so subpage `<` back
-    // button renders on every archetype including macOS.
+    // Media detail popover matches pre-3B behavior: macos keeps compact body
+    // without the redundant header bar, while all other archetypes include media.header.
     final mediaAtoms = <String>{};
     _walkModNodes(
       PresetPopoverPacks.builtin(KitPopoverKind.media, arch).spec.root,
@@ -103,9 +103,10 @@ void main() {
         }
       },
     );
+    final expectHeader = arch != KitShellArchetype.macos;
     _expect(
-      mediaAtoms.contains('media.header'),
-      'PresetPopoverPacks media popover for ${arch.name} must include media.header',
+      mediaAtoms.contains('media.header') == expectHeader,
+      'PresetPopoverPacks media popover for ${arch.name} header expectation mismatch ($expectHeader)',
     );
   }
 
@@ -253,14 +254,42 @@ void main() {
     'Reveal must stop clipping once settled open so focus rings are not chopped off',
   );
 
-  // Guard host outside-tap step-down, widget gallery size key, and NC lifecycle.
+  // Guard host panelBackStep + interceptBack unbind, tileMorph spring/prewarm
+  // alignment, hideSubpageBackButton propagation, widget gallery size key, and NC lifecycle.
   final hostSrc = File(
     'lib/src/surface/declarative_panel_host.dart',
   ).readAsStringSync();
   _expect(
-    hostSrc.contains('interceptOutsideTap?.call(_handleOutsideTap)') &&
-        hostSrc.contains("config['popSubpageOnOutsideTap']"),
-    'DeclarativePanelHost must wire interceptOutsideTap honoring popSubpageOnOutsideTap',
+    hostSrc.contains('panelBackStep(') &&
+        hostSrc.contains('_intercept?.call(null)') &&
+        hostSrc.contains("config['popSubpageOnOutsideTap']") &&
+        hostSrc.contains("config['hideSubpageBackButton']"),
+    'DeclarativePanelHost must use panelBackStep, unbind _intercept on dispose, and honor popSubpageOnOutsideTap + hideSubpageBackButton',
+  );
+  final motionSrc = File(
+    'lib/src/surface/declarative_panel_motion.dart',
+  ).readAsStringSync();
+  _expect(
+    motionSrc.contains('KitSpringTuning(380, 0.88)') &&
+        motionSrc.contains('KitMorph.floatingHomeOpacity') &&
+        motionSrc.contains('KitMorph.floatingDetailShellOpacity') &&
+        motionSrc.contains('0.004'),
+    'DeclarativeSubpageTransition must match pre-3B tileMorph spring (380, 0.88) and 0.004 BackdropFilter pre-warm curves',
+  );
+  for (final atomFile in const <String>[
+    'lib/src/shell_popover_atoms.dart',
+    'lib/src/shell_media_popover_atoms.dart',
+  ]) {
+    final atomSrc = File(atomFile).readAsStringSync();
+    _expect(
+      atomSrc.contains('cb.hideSubpageBackButton'),
+      '$atomFile must honor cb.hideSubpageBackButton',
+    );
+  }
+  final popoverAtomsSrc = File('lib/src/shell_popover_atoms.dart').readAsStringSync();
+  _expect(
+    popoverAtomsSrc.contains('hideSubpageBackButton: outerCb.hideSubpageBackButton'),
+    'DeclarativeDetailPopover must forward outerCb.hideSubpageBackButton',
   );
   final barSurfaceSrc = File('lib/src/bar_surface.dart').readAsStringSync();
   _expect(

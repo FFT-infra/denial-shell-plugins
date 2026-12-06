@@ -112,8 +112,9 @@ void main() {
     'mac.control_center must enable highContrastDarkGlass',
   );
   _expect(
-    macCc.config['popSubpageOnOutsideTap'] == true,
-    'mac.control_center must enable popSubpageOnOutsideTap',
+    macCc.config['popSubpageOnOutsideTap'] == true &&
+        macCc.config['hideSubpageBackButton'] == true,
+    'mac.control_center must enable popSubpageOnOutsideTap and hideSubpageBackButton',
   );
   _expect(
     macCc.root.children.any(
@@ -245,9 +246,10 @@ void main() {
         'PresetPopoverPacks(${kind.name}, ${arch.name}) produced zero atoms',
       );
       if (kind == KitPopoverKind.media) {
+        final expectHeader = arch != KitShellArchetype.macos;
         _expect(
-          ids.contains('media.header'),
-          'PresetPopoverPacks(media, ${arch.name}) must keep media.header',
+          ids.contains('media.header') == expectHeader,
+          'PresetPopoverPacks(media, ${arch.name}) header mismatch ($expectHeader)',
         );
       }
     }
