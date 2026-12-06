@@ -4,6 +4,7 @@
 /// cleanly across JSON, scripts, and pure-Dart tests.
 library;
 
+import 'mod_canvas_schema.dart';
 import 'mod_types.dart';
 
 /// Composable UI node primitive inside a declarative module tree.
@@ -13,6 +14,7 @@ enum KitModNodeKind {
   stack('Stack', '层叠'),
   grid('Grid', '网格'),
   tileGrid('Tile Grid', '磁贴网格'),
+  scroll('Scroll', '滚动容器'),
   card('Card', '卡片'),
   spacer('Spacer', '留白'),
   divider('Divider', '分割线'),
@@ -22,6 +24,7 @@ enum KitModNodeKind {
   ring('Ring Gauge', '环形进度'),
   bar('Progress Bar', '进度条'),
   chart('Sparkline', '迷你图表'),
+  canvas('Canvas', '矢量画布'),
   list('List', '动态列表'),
   button('Button', '按钮'),
   toggle('Toggle', '开关'),
@@ -42,6 +45,7 @@ enum KitModNodeKind {
     KitModNodeKind.stack ||
     KitModNodeKind.grid ||
     KitModNodeKind.tileGrid ||
+    KitModNodeKind.scroll ||
     KitModNodeKind.card ||
     KitModNodeKind.popover ||
     KitModNodeKind.expandable ||
@@ -103,6 +107,24 @@ class KitModNode {
     this.onChanged,
     this.onScrollUp,
     this.onScrollDown,
+    this.onSubmit,
+    this.onHoverEnter,
+    this.onHoverExit,
+    this.commands = const <KitModCanvasCommand>[],
+    this.contextMenu = const <KitModContextMenuItem>[],
+    this.shortcuts = const <KitModShortcutSpec>[],
+    this.placeholder = '',
+    this.value = '',
+    this.direction = 'vertical',
+    this.maxHeight,
+    this.opacity,
+    this.shape = 'rect',
+    this.tabularFigures = false,
+    this.letterSpacing,
+    this.maxLines,
+    this.multiline = false,
+    this.readOnly = false,
+    this.autofocus = false,
     this.atomId = '',
     this.atomOptions = const <String, Object?>{},
     this.children = const <KitModNode>[],
@@ -173,6 +195,24 @@ class KitModNode {
   final KitModAction? onChanged;
   final KitModAction? onScrollUp;
   final KitModAction? onScrollDown;
+  final KitModAction? onSubmit;
+  final KitModAction? onHoverEnter;
+  final KitModAction? onHoverExit;
+  final List<KitModCanvasCommand> commands;
+  final List<KitModContextMenuItem> contextMenu;
+  final List<KitModShortcutSpec> shortcuts;
+  final String placeholder;
+  final String value;
+  final String direction;
+  final double? maxHeight;
+  final double? opacity;
+  final String shape;
+  final bool tabularFigures;
+  final double? letterSpacing;
+  final int? maxLines;
+  final bool multiline;
+  final bool readOnly;
+  final bool autofocus;
   final String atomId;
   final Map<String, Object?> atomOptions;
   final List<KitModNode> children;
@@ -236,6 +276,27 @@ class KitModNode {
     bool clearOnScrollUp = false,
     KitModAction? onScrollDown,
     bool clearOnScrollDown = false,
+    KitModAction? onSubmit,
+    bool clearOnSubmit = false,
+    KitModAction? onHoverEnter,
+    bool clearOnHoverEnter = false,
+    KitModAction? onHoverExit,
+    bool clearOnHoverExit = false,
+    List<KitModCanvasCommand>? commands,
+    List<KitModContextMenuItem>? contextMenu,
+    List<KitModShortcutSpec>? shortcuts,
+    String? placeholder,
+    String? value,
+    String? direction,
+    double? maxHeight,
+    double? opacity,
+    String? shape,
+    bool? tabularFigures,
+    double? letterSpacing,
+    int? maxLines,
+    bool? multiline,
+    bool? readOnly,
+    bool? autofocus,
     String? atomId,
     Map<String, Object?>? atomOptions,
     List<KitModNode>? children,
@@ -290,6 +351,25 @@ class KitModNode {
     onScrollUp: clearOnScrollUp ? null : (onScrollUp ?? this.onScrollUp),
     onScrollDown:
         clearOnScrollDown ? null : (onScrollDown ?? this.onScrollDown),
+    onSubmit: clearOnSubmit ? null : (onSubmit ?? this.onSubmit),
+    onHoverEnter:
+        clearOnHoverEnter ? null : (onHoverEnter ?? this.onHoverEnter),
+    onHoverExit: clearOnHoverExit ? null : (onHoverExit ?? this.onHoverExit),
+    commands: commands ?? this.commands,
+    contextMenu: contextMenu ?? this.contextMenu,
+    shortcuts: shortcuts ?? this.shortcuts,
+    placeholder: placeholder ?? this.placeholder,
+    value: value ?? this.value,
+    direction: direction ?? this.direction,
+    maxHeight: maxHeight ?? this.maxHeight,
+    opacity: opacity ?? this.opacity,
+    shape: shape ?? this.shape,
+    tabularFigures: tabularFigures ?? this.tabularFigures,
+    letterSpacing: letterSpacing ?? this.letterSpacing,
+    maxLines: maxLines ?? this.maxLines,
+    multiline: multiline ?? this.multiline,
+    readOnly: readOnly ?? this.readOnly,
+    autofocus: autofocus ?? this.autofocus,
     atomId: atomId ?? this.atomId,
     atomOptions: atomOptions ?? this.atomOptions,
     children: children ?? this.children,
@@ -440,6 +520,33 @@ class KitModNode {
       'onScrollUp': onScrollUp!.toJson(),
     if (onScrollDown != null && onScrollDown!.isActive)
       'onScrollDown': onScrollDown!.toJson(),
+    if (onSubmit != null && onSubmit!.isActive) 'onSubmit': onSubmit!.toJson(),
+    if (onHoverEnter != null && onHoverEnter!.isActive)
+      'onHoverEnter': onHoverEnter!.toJson(),
+    if (onHoverExit != null && onHoverExit!.isActive)
+      'onHoverExit': onHoverExit!.toJson(),
+    if (commands.isNotEmpty)
+      'commands': <Map<String, Object?>>[for (final c in commands) c.toJson()],
+    if (contextMenu.isNotEmpty)
+      'contextMenu': <Map<String, Object?>>[
+        for (final m in contextMenu) m.toJson(),
+      ],
+    if (shortcuts.isNotEmpty)
+      'shortcuts': <Map<String, Object?>>[
+        for (final s in shortcuts) s.toJson(),
+      ],
+    if (placeholder.isNotEmpty) 'placeholder': placeholder,
+    if (value.isNotEmpty) 'value': value,
+    if (direction != 'vertical') 'direction': direction,
+    if (maxHeight != null) 'maxHeight': maxHeight,
+    if (opacity != null) 'opacity': opacity,
+    if (shape != 'rect') 'shape': shape,
+    if (tabularFigures) 'tabularFigures': true,
+    if (letterSpacing != null) 'letterSpacing': letterSpacing,
+    if (maxLines != null) 'maxLines': maxLines,
+    if (multiline) 'multiline': true,
+    if (readOnly) 'readOnly': true,
+    if (autofocus) 'autofocus': true,
     if (atomId.isNotEmpty) 'atomId': atomId,
     if (atomOptions.isNotEmpty) 'atomOptions': atomOptions,
     if (children.isNotEmpty)
@@ -551,6 +658,30 @@ class KitModNode {
       onChanged: KitModAction.fromJson(raw['onChanged']),
       onScrollUp: KitModAction.fromJson(raw['onScrollUp']),
       onScrollDown: KitModAction.fromJson(raw['onScrollDown']),
+      onSubmit: KitModAction.fromJson(raw['onSubmit']),
+      onHoverEnter: KitModAction.fromJson(raw['onHoverEnter']),
+      onHoverExit: KitModAction.fromJson(raw['onHoverExit']),
+      commands: parseCanvasCommands(raw['commands']),
+      contextMenu: parseContextMenuItems(raw['contextMenu']),
+      shortcuts: parseShortcutSpecs(raw['shortcuts']),
+      placeholder: raw['placeholder'] is String
+          ? raw['placeholder'] as String
+          : '',
+      value: raw['value'] is String ? raw['value'] as String : '',
+      direction: raw['direction'] == 'horizontal' ? 'horizontal' : 'vertical',
+      maxHeight: numOpt(raw['maxHeight']),
+      opacity: numOpt(raw['opacity'])?.clamp(0.0, 1.0),
+      shape: raw['shape'] is String && (raw['shape'] as String).isNotEmpty
+          ? (raw['shape'] as String)
+          : 'rect',
+      tabularFigures: raw['tabularFigures'] == true,
+      letterSpacing: numOpt(raw['letterSpacing']),
+      maxLines: raw['maxLines'] is num && (raw['maxLines'] as num).isFinite
+          ? (raw['maxLines'] as num).round().clamp(1, 100)
+          : null,
+      multiline: raw['multiline'] == true,
+      readOnly: raw['readOnly'] == true,
+      autofocus: raw['autofocus'] == true,
       atomId: raw['atomId'] is String ? raw['atomId'] as String : '',
       atomOptions: raw['atomOptions'] is Map
           ? Map<String, Object?>.unmodifiable(<String, Object?>{

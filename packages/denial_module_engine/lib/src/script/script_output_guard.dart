@@ -83,6 +83,49 @@ KitModNode sanitizeScriptModNode(
   final nextOnChanged = check(node.onChanged, 'onChanged');
   final nextOnUp = check(node.onScrollUp, 'onScrollUp');
   final nextOnDown = check(node.onScrollDown, 'onScrollDown');
+  final nextOnSubmit = check(node.onSubmit, 'onSubmit');
+  final nextHoverEnter = check(node.onHoverEnter, 'onHoverEnter');
+  final nextHoverExit = check(node.onHoverExit, 'onHoverExit');
+
+  final cleanCommands = node.commands.isEmpty
+      ? node.commands
+      : sanitizeCanvasCommands(node.commands, diagnostics, nodeId: node.id);
+  final commandsChanged = !identical(cleanCommands, node.commands);
+
+  var menuChanged = false;
+  final cleanMenu = <KitModContextMenuItem>[];
+  for (final item in node.contextMenu) {
+    if (item.action == null || !item.action!.isActive) {
+      cleanMenu.add(item);
+      continue;
+    }
+    final cleanedAct = check(item.action, 'contextMenu');
+    if (!identical(cleanedAct, item.action)) menuChanged = true;
+    cleanMenu.add(
+      KitModContextMenuItem(
+        label: item.label,
+        zhLabel: item.zhLabel,
+        icon: item.icon,
+        divider: item.divider,
+        danger: item.danger,
+        action: cleanedAct,
+      ),
+    );
+  }
+
+  var shortcutsChanged = false;
+  final cleanShortcuts = <KitModShortcutSpec>[];
+  for (final cut in node.shortcuts) {
+    final cleanedAct = check(cut.action, 'shortcuts');
+    if (cleanedAct != null && cleanedAct.isActive) {
+      cleanShortcuts.add(
+        KitModShortcutSpec(keys: cut.keys, action: cleanedAct),
+      );
+      if (!identical(cleanedAct, cut.action)) shortcutsChanged = true;
+    } else {
+      shortcutsChanged = true;
+    }
+  }
 
   var childChanged = false;
   final nextChildren = <KitModNode>[];
@@ -114,10 +157,16 @@ KitModNode sanitizeScriptModNode(
       !identical(nextOnLong, node.onLongPress) ||
       !identical(nextOnChanged, node.onChanged) ||
       !identical(nextOnUp, node.onScrollUp) ||
-      !identical(nextOnDown, node.onScrollDown);
+      !identical(nextOnDown, node.onScrollDown) ||
+      !identical(nextOnSubmit, node.onSubmit) ||
+      !identical(nextHoverEnter, node.onHoverEnter) ||
+      !identical(nextHoverExit, node.onHoverExit);
 
   if (!actionChanged &&
       !childChanged &&
+      !commandsChanged &&
+      !menuChanged &&
+      !shortcutsChanged &&
       identical(nextPop, node.popoverContent) &&
       identical(nextTpl, node.itemTemplate)) {
     return node;
@@ -140,6 +189,19 @@ KitModNode sanitizeScriptModNode(
     clearOnScrollUp: nextOnUp == null && node.onScrollUp != null,
     onScrollDown: nextOnDown,
     clearOnScrollDown: nextOnDown == null && node.onScrollDown != null,
+    onSubmit: nextOnSubmit,
+    clearOnSubmit: nextOnSubmit == null && node.onSubmit != null,
+    onHoverEnter: nextHoverEnter,
+    clearOnHoverEnter: nextHoverEnter == null && node.onHoverEnter != null,
+    onHoverExit: nextHoverExit,
+    clearOnHoverExit: nextHoverExit == null && node.onHoverExit != null,
+    commands: commandsChanged ? cleanCommands : null,
+    contextMenu: menuChanged
+        ? List<KitModContextMenuItem>.unmodifiable(cleanMenu)
+        : null,
+    shortcuts: shortcutsChanged
+        ? List<KitModShortcutSpec>.unmodifiable(cleanShortcuts)
+        : null,
     children: childChanged
         ? List<KitModNode>.unmodifiable(nextChildren)
         : null,

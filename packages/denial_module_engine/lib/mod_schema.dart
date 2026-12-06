@@ -12,6 +12,7 @@ import 'kit_widgets.dart' show KitWidgetSize;
 import 'mod_node.dart';
 import 'mod_types.dart';
 
+export 'mod_canvas_schema.dart';
 export 'mod_node.dart';
 export 'mod_types.dart';
 

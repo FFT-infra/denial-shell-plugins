@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:denial_design/glass_card.dart';
 import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_l10n.dart';
@@ -10,9 +8,11 @@ import 'package:denial_services/shell_data_bus.dart';
 import 'package:flutter/widgets.dart';
 
 import 'mod_atoms.dart';
+import 'mod_canvas_painter.dart';
 import 'mod_data_runner.dart';
 import 'mod_eval.dart';
 import 'mod_node_controls.dart';
+import 'mod_node_interactive.dart';
 import 'mod_registry.dart';
 import 'mod_schema.dart';
 import 'mod_tile_grid_node.dart';
@@ -342,7 +342,6 @@ class _KitModRendererState extends State<KitModRenderer> {
     }
 
     final style = KitStyle.of(context);
-    final theme = context.shellTheme;
     final fg = resolveKitModColor(
       context,
       node.colorRole,
@@ -409,32 +408,20 @@ class _KitModRendererState extends State<KitModRenderer> {
         );
 
       case KitModNodeKind.grid:
-        final cols = node.columns.clamp(1, 6);
-        final rows = <List<KitModNode>>[];
-        for (var i = 0; i < node.children.length; i += cols) {
-          rows.add(
-            node.children.sublist(i, math.min(i + cols, node.children.length)),
-          );
-        }
-        core = Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            for (var r = 0; r < rows.length; r++) ...<Widget>[
-              if (r > 0 && node.gap > 0) SizedBox(height: node.gap),
-              Row(
-                children: <Widget>[
-                  for (var c = 0; c < cols; c++) ...<Widget>[
-                    if (c > 0 && node.gap > 0) SizedBox(width: node.gap),
-                    Expanded(
-                      child: c < rows[r].length
-                          ? _buildNode(context, rows[r][c], ctx)
-                          : const SizedBox.shrink(),
-                    ),
-                  ],
-                ],
-              ),
-            ],
-          ],
+        core = buildKitModGrid(
+          context,
+          node: node,
+          ctx: ctx,
+          buildNode: _buildNode,
+        );
+
+      case KitModNodeKind.scroll:
+        core = buildKitModScroll(
+          context,
+          node: node,
+          ctx: ctx,
+          buildNode: _buildNode,
+          crossAlign: _crossAlign(node.align),
         );
 
       case KitModNodeKind.tileGrid:
@@ -471,8 +458,8 @@ class _KitModRendererState extends State<KitModRenderer> {
         final fSize = (node.fontSize ?? (isBar ? 12.0 : 13.0)) * style.fontScale;
         core = Text(
           rendered,
-          maxLines: isBar ? 1 : 3,
-          softWrap: !isBar,
+          maxLines: node.maxLines ?? (isBar ? 1 : 3),
+          softWrap: !isBar && (node.maxLines == null || node.maxLines! > 1),
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontFamily: style.fontFamily,
@@ -483,6 +470,10 @@ class _KitModRendererState extends State<KitModRenderer> {
             ],
             fontSize: fSize,
             fontWeight: resolveKitModWeight(node.fontWeight, style),
+            letterSpacing: node.letterSpacing,
+            fontFeatures: node.tabularFigures
+                ? const <FontFeature>[FontFeature.tabularFigures()]
+                : null,
             color: fg,
             decoration: TextDecoration.none,
             height: 1.2,
@@ -518,44 +509,22 @@ class _KitModRendererState extends State<KitModRenderer> {
           inkOverride: widget.ink,
         );
 
+      case KitModNodeKind.canvas:
+        core = KitModCanvasView(
+          commands: node.commands,
+          fg: fg,
+          width: node.width,
+          height: node.height,
+        );
+
       case KitModNodeKind.list:
-        final items = evalKitModList(node.seriesExpr, ctx);
-        final tpl = node.itemTemplate;
-        if (tpl == null) {
-          core = Text(
-            kitTr(context, 'Empty list template'),
-            style: TextStyle(
-              fontSize: 11,
-              color: theme.colors.textSecondary,
-              decoration: TextDecoration.none,
-            ),
-          );
-        } else if (items.isEmpty) {
-          core = const SizedBox.shrink();
-        } else {
-          core = Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: _crossAlign(node.align),
-            children: <Widget>[
-              for (var i = 0; i < items.length && i < 16; i++) ...<Widget>[
-                if (i > 0 && node.gap > 0) SizedBox(height: node.gap),
-                () {
-                  final itemCtx = <String, Object?>{...ctx, 'item': items[i]};
-                  final built = _buildNode(context, tpl, itemCtx);
-                  if (tpl.keyExpr.isEmpty) return built;
-                  final rawKey = lookupKitModPath(tpl.keyExpr, itemCtx);
-                  final itemKey = rawKey != null
-                      ? '$rawKey'
-                      : evalKitModTemplate(tpl.keyExpr, itemCtx);
-                  return KeyedSubtree(
-                    key: ValueKey<String>('${tpl.id}:$itemKey'),
-                    child: built,
-                  );
-                }(),
-              ],
-            ],
-          );
-        }
+        core = buildKitModList(
+          context,
+          node: node,
+          ctx: ctx,
+          buildNode: _buildNode,
+          crossAlign: _crossAlign(node.align),
+        );
 
       case KitModNodeKind.button:
         core = buildKitModButton(
@@ -728,6 +697,7 @@ class _KitModRendererState extends State<KitModRenderer> {
         node.kind == KitModNodeKind.image ||
         node.kind == KitModNodeKind.bar ||
         node.kind == KitModNodeKind.chart ||
+        node.kind == KitModNodeKind.canvas ||
         node.kind == KitModNodeKind.slider ||
         node.kind == KitModNodeKind.spacer ||
         node.kind == KitModNodeKind.divider;
@@ -757,6 +727,17 @@ class _KitModRendererState extends State<KitModRenderer> {
     if (node.quarterTurns != 0) {
       core = RotatedBox(quarterTurns: node.quarterTurns, child: core);
     }
+    core = wrapKitModVisualAndEvents(
+      context,
+      spec: widget.spec,
+      node: node,
+      ctx: ctx,
+      child: core,
+      interactive: widget.interactive && widget.onSelectNode == null,
+      surfaceId: _surfaceId,
+      outputName: _outputName,
+      monitorId: _monitorId,
+    );
     return _wrapSelectionAndAction(context, node, ctx, core);
   }
 
