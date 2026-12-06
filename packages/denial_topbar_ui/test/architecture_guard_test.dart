@@ -2,9 +2,17 @@ import 'dart:io';
 
 import 'package:denial_design/kit_panel_style.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
+import 'package:denial_module_engine/preset_popover_packs.dart';
 
 void _expect(bool condition, String message) {
   if (!condition) throw StateError('Architecture guard failed: $message');
+}
+
+void _walkModNodes(KitModNode node, void Function(KitModNode n) visit) {
+  visit(node);
+  for (final child in node.children) {
+    _walkModNodes(child, visit);
+  }
 }
 
 /// Enforces `denial_topbar_ui` runtime, single-core, & widget invariants
@@ -15,8 +23,14 @@ void _expect(bool condition, String message) {
 ///    subpages) & `notificationPanel` surfaces in [shellManifestRegistry].
 /// 3. Legacy dual-track panel files stay deleted and [KitModPanelCallbacks]
 ///    carries zero Dart closures.
-/// 4. Canonical `MacRow`, `Reveal`, and `CcCapsuleTile` focus/clip invariants
-///    remain intact.
+/// 4. Canonical `MacRow`, `Reveal`, `MacHeader`, and `CcCapsuleTile` invariants
+///    remain intact (including universal `<` back button visibility).
+/// 5. Every `atomId` referenced by all 15 built-in manifests (root + subpages)
+///    is registered in `shell_atoms` / `shell_popover_atoms` /
+///    `shell_media_popover_atoms`.
+/// 6. Every statically dispatched [ShellActionEnvelope] ID and `CcPowerRow`
+///    immediate power action has a bound handler, and every subpage drill-in
+///    target exists in `standardShellSubpages`.
 void main() {
   final libDir = Directory('lib');
   if (!libDir.existsSync()) {
@@ -77,6 +91,109 @@ void main() {
       nc != null && nc.root.children.isNotEmpty,
       'shellManifestRegistry missing notificationPanel for ${arch.name}',
     );
+
+    // Media detail popover must always keep media.header so subpage `<` back
+    // button renders on every archetype including macOS.
+    final mediaAtoms = <String>{};
+    _walkModNodes(
+      PresetPopoverPacks.builtin(KitPopoverKind.media, arch).spec.root,
+      (n) {
+        if (n.kind == KitModNodeKind.atom && n.atomId.isNotEmpty) {
+          mediaAtoms.add(n.atomId);
+        }
+      },
+    );
+    _expect(
+      mediaAtoms.contains('media.header'),
+      'PresetPopoverPacks media popover for ${arch.name} must include media.header',
+    );
+  }
+
+  // Guard #5: Every atomId referenced across all built-in manifests must exist
+  // in the registered topbar atom catalogs.
+  final registeredAtoms = <String>{};
+  final atomSpecRe = RegExp(r"KitModAtomSpec\(\s*id:\s*'([^']+)'");
+  for (final atomFile in const <String>[
+    'lib/src/shell_atoms.dart',
+    'lib/src/shell_popover_atoms.dart',
+    'lib/src/shell_media_popover_atoms.dart',
+  ]) {
+    final src = File(atomFile).readAsStringSync();
+    for (final m in atomSpecRe.allMatches(src)) {
+      registeredAtoms.add(m.group(1)!);
+    }
+  }
+  _expect(registeredAtoms.length >= 45, 'Expected >= 45 registered atoms');
+
+  for (final mid in shellManifestRegistry.registeredIds) {
+    final manifest = shellManifestRegistry.resolve(mid)!;
+    for (final surface in manifest.surfaces) {
+      void checkTree(KitModNode root, String scope) {
+        _walkModNodes(root, (n) {
+          if (n.kind == KitModNodeKind.atom && n.atomId.isNotEmpty) {
+            _expect(
+              registeredAtoms.contains(n.atomId),
+              'Manifest "${manifest.id}" ($scope) references unregistered atomId "${n.atomId}"',
+            );
+          }
+        });
+      }
+
+      checkTree(surface.root, surface.id);
+      for (final entry in surface.subpages.entries) {
+        checkTree(entry.value.root, '${surface.id}#${entry.key}');
+      }
+    }
+  }
+
+  // Guard #6: Every statically dispatched ShellActionEnvelope ID and CcPowerRow
+  // immediate action must be bound in shell_action_handlers*.dart.
+  final boundActions = <String>{};
+  final bindRe = RegExp(r"_?bind\(\s*'([^']+)'");
+  for (final handlerFile in const <String>[
+    'lib/src/surface/shell_action_handlers.dart',
+    'lib/src/surface/shell_action_media_audio_handlers.dart',
+  ]) {
+    final src = File(handlerFile).readAsStringSync();
+    for (final m in bindRe.allMatches(src)) {
+      boundActions.add(m.group(1)!);
+    }
+  }
+  final envRe = RegExp(r"ShellActionEnvelope\(\s*id:\s*'([^']+)'");
+  final subTargetRe = RegExp(r"pushShellSubpageFromTile\([^,]+,\s*'([^']+)'");
+  final canonicalSubpages = standardShellSubpages('guard').keys.toSet();
+  for (final entity in libDir.listSync(recursive: true)) {
+    if (entity is! File || !entity.path.endsWith('.dart')) continue;
+    final src = entity.readAsStringSync();
+    for (final m in envRe.allMatches(src)) {
+      final actionId = m.group(1)!;
+      if (actionId.contains(r'$')) continue;
+      _expect(
+        boundActions.contains(actionId),
+        '${entity.path} dispatches unregistered ShellActionEnvelope "$actionId"',
+      );
+    }
+    for (final m in subTargetRe.allMatches(src)) {
+      final target = m.group(1)!;
+      _expect(
+        canonicalSubpages.contains(target),
+        '${entity.path} drills into unknown subpage "$target"',
+      );
+    }
+  }
+  for (final powerAction in const <String>[
+    'power.lock',
+    'power.suspend',
+    'power.reboot',
+    'power.poweroff',
+    'power.shutdown',
+    'power.logout',
+    'power.confirm_action',
+  ]) {
+    _expect(
+      boundActions.contains(powerAction),
+      'Missing handler for CcPowerRow action "$powerAction"',
+    );
   }
 
   const deletedLegacyPaths = <String>[
@@ -117,6 +234,16 @@ void main() {
   }
 
   final macKit = File('../denial_design/lib/mac_kit.dart').readAsStringSync();
+  final macHeaderMatch = RegExp(
+    r'class MacHeader\b[\s\S]*?\n\}\n',
+  ).firstMatch(macKit);
+  _expect(macHeaderMatch != null, 'MacHeader class not found');
+  final macHeaderSrc = macHeaderMatch!.group(0)!;
+  _expect(
+    macHeaderSrc.contains('final showBack = onBack != null;') &&
+        !macHeaderSrc.contains('KitShellArchetype.macos'),
+    'MacHeader must always render `<` back button when onBack != null without archetype hiding',
+  );
   _expect(
     macKit.contains('shape: rowRadius') && macKit.contains('ringInside: true'),
     'MacRow must pass shape: rowRadius and ringInside: true to Pressable so focus rings never clip in Reveal/_Scroll',
@@ -124,6 +251,29 @@ void main() {
   _expect(
     macKit.contains('clipBehavior: _settledOpen ? Clip.none : Clip.hardEdge'),
     'Reveal must stop clipping once settled open so focus rings are not chopped off',
+  );
+
+  // Guard host outside-tap step-down, widget gallery size key, and NC lifecycle.
+  final hostSrc = File(
+    'lib/src/surface/declarative_panel_host.dart',
+  ).readAsStringSync();
+  _expect(
+    hostSrc.contains('interceptOutsideTap?.call(_handleOutsideTap)') &&
+        hostSrc.contains("config['popSubpageOnOutsideTap']"),
+    'DeclarativePanelHost must wire interceptOutsideTap honoring popSubpageOnOutsideTap',
+  );
+  final barSurfaceSrc = File('lib/src/bar_surface.dart').readAsStringSync();
+  _expect(
+    barSurfaceSrc.contains('..[widgetSizeKey(id)] = TileSize(size.w, size.h)'),
+    'Widget gallery onAdd must persist widget size under widgetSizeKey(id)',
+  );
+  final ncStackSrc = File(
+    'lib/src/surface/shell_notifications_stack_atom.dart',
+  ).readAsStringSync();
+  _expect(
+    ncStackSrc.contains("'notifications.mark_all_read'") &&
+        ncStackSrc.contains("'notifications.open_default'"),
+    'ShellNotificationsStackAtom must markAllRead on open and dispatch notifications.open_default on tap',
   );
 
   final ccTiles = File(

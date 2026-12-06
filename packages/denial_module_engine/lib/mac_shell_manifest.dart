@@ -54,6 +54,7 @@ ShellSurfaceSpec _buildFloatingControlCenter({
     'subpageTransition': 'tileMorph',
     'subpageMaterial': 'convexGlass',
     'highContrastDarkGlass': true,
+    'popSubpageOnOutsideTap': true,
   },
   subpages: standardShellSubpages(prefix),
   root: KitModNode(

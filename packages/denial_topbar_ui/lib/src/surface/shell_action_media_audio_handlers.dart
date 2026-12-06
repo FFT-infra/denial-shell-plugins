@@ -311,14 +311,19 @@ void registerShellMediaAudioActionHandlers({
   });
   bind('network.open_join_dialog', (env) {
     if (!isMounted()) return ShellActionResult.error('unmounted');
+    final identity = env.stringParam('identity');
     final ssid = env.stringParam('ssid', fallbackToArg: true);
-    if (ssid == null) return ShellActionResult.error('missing ssid');
-    final net = ref
-        .read(networkConnectivityProvider)
-        .snapshot
-        .networks
-        .where((n) => n.ssid == ssid)
-        .firstOrNull;
+    if ((identity == null || identity.isEmpty) && ssid == null) {
+      return ShellActionResult.error('missing ssid');
+    }
+    final networks = ref.read(networkConnectivityProvider).snapshot.networks;
+    final net =
+        (identity != null && identity.isNotEmpty
+            ? networks.where((n) => n.identity == identity).firstOrNull
+            : null) ??
+        (ssid != null
+            ? networks.where((n) => n.ssid == ssid).firstOrNull
+            : null);
     if (net == null) return ShellActionResult.error('network not found');
     openJoinWifi?.call(net);
     return ShellActionResult.okResult;
@@ -440,13 +445,35 @@ void registerShellMediaAudioActionHandlers({
     }
     return ShellActionResult.okResult;
   });
-  bind('power.lock', (_) async {
+  Future<ShellActionResult> runImmediatePower(
+    SessionPowerAction action, {
+    bool confirm = false,
+  }) async {
     if (!isMounted()) return ShellActionResult.error('unmounted');
-    await ref
-        .read(sessionPowerProvider.notifier)
-        .request(SessionPowerAction.lock);
+    final power = ref.read(sessionPowerProvider.notifier);
+    await power.request(action);
+    if (confirm) await power.confirm();
     return ShellActionResult.okResult;
-  });
+  }
+
+  bind('power.lock', (_) => runImmediatePower(SessionPowerAction.lock));
+  bind('power.suspend', (_) => runImmediatePower(SessionPowerAction.suspend));
+  bind(
+    'power.reboot',
+    (_) => runImmediatePower(SessionPowerAction.reboot, confirm: true),
+  );
+  bind(
+    'power.poweroff',
+    (_) => runImmediatePower(SessionPowerAction.powerOff, confirm: true),
+  );
+  bind(
+    'power.shutdown',
+    (_) => runImmediatePower(SessionPowerAction.powerOff, confirm: true),
+  );
+  bind(
+    'power.logout',
+    (_) => runImmediatePower(SessionPowerAction.logout, confirm: true),
+  );
   bind('power.confirm_action', (env) {
     if (!isMounted()) return ShellActionResult.error('unmounted');
     final raw = (env.stringParam('action', fallbackToArg: true) ?? '')

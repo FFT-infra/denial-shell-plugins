@@ -1,4 +1,4 @@
-import 'package:denial_design/kit_layer.dart' show showKitDialog;
+import 'package:denial_design/kit_layer.dart' show closeKitPanel, showKitDialog;
 import 'package:denial_design/kit_settings.dart'
     show openKitSettingsPage, showKitSettings;
 import 'package:denial_design/tile_pack.dart'
@@ -39,6 +39,7 @@ class ShellDialogRouter {
   final void Function({String? pageId})? openBarSettings;
 
   void openSettings({String? pageId}) {
+    closeKitPanel();
     if (openBarSettings != null) {
       openBarSettings!(pageId: pageId);
     } else {
@@ -47,6 +48,7 @@ class ShellDialogRouter {
   }
 
   void openSystemSettingsPage([String? page]) {
+    closeKitPanel();
     ref
         .read(denialBridgeProvider)
         .launchApplication(kitSystemSettingsCommand(page: page));

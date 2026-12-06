@@ -102,6 +102,7 @@ import 'panels/popovers.dart';
 import 'package:denial_design/tile_grid.dart';
 import 'panels/tray_search_panel.dart';
 import 'panels/widget_gallery.dart';
+import 'panels/widgets.dart' show widgetSizeKey;
 import 'system_menu.dart';
 import 'surface/declarative_panel_host.dart';
 import 'surface/shell_action_handlers.dart';
@@ -541,6 +542,10 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
         return res.isOk
             ? 'ok'
             : 'err: ${res.message.isNotEmpty ? res.message : 'unknown or unhandled action ${env.id}'}';
+      case 'panelkey':
+        if (cmd.args.isEmpty) return 'err: missing key';
+        final handled = dispatchKitPanelKey(cmd.args.first.trim());
+        return handled ? 'ok' : 'err: no active panel or unhandled key';
       case 'hook':
         if (cmd.args.isEmpty) return 'err: missing trigger';
         final trigger = KitEventTrigger.tryParse(cmd.args.first);
@@ -713,7 +718,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
               unawaited(
                 ref.read(barSettingsProvider.notifier).save((cur) {
                   final sizes = parseTileSizes(cur.tileSizes)
-                    ..[id] = TileSize(size.w, size.h);
+                    ..[widgetSizeKey(id)] = TileSize(size.w, size.h);
                   final nextWidgets = cur.widgets.contains(id)
                       ? cur.widgets
                       : <String>[...cur.widgets, id];
@@ -1080,6 +1085,10 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
             },
             if (words.length > 2) ...words.sublist(2),
           ]);
+        }
+      case 'panelkey':
+        if (words.length > 1) {
+          dispatchKitPanelKey(words[1].trim());
         }
       case 'hook':
         if (words.length > 1) {

@@ -220,6 +220,7 @@ class KitLayer extends InheritedWidget {
     required this.dismiss,
     required super.child,
     this.interceptBack,
+    this.interceptOutsideTap,
     this.finish,
     super.key,
   });
@@ -227,10 +228,15 @@ class KitLayer extends InheritedWidget {
   final Animation<double> animation;
   final VoidCallback dismiss;
 
-  /// Hands the layer a question it asks before Escape or a press outside
-  /// closes it: answering true means the content stepped back a level itself
-  /// (left a detail page, ended an edit) and the layer stays. Null clears it.
+  /// Hands the layer a question it asks before Escape closes it: answering true
+  /// means the content stepped back a level itself (left a detail page, ended
+  /// an edit) and the layer stays. Null clears it.
   final ValueChanged<bool Function()?>? interceptBack;
+
+  /// Optional outside-tap step-down handler. When registered, outside taps
+  /// consult this instead of [interceptBack] so manifests can independently
+  /// configure `popSubpageOnOutsideTap`.
+  final ValueChanged<bool Function()?>? interceptOutsideTap;
 
   /// Set only on a layer shown with `contentEndsClose`: the content calls it
   /// once its own exit has come to rest, and the layer goes away then.
@@ -492,12 +498,19 @@ class _KitLayerState extends State<_KitLayerHost>
   );
   bool _closing = false;
   bool Function()? _back;
+  bool Function()? _outsideTap;
   bool _closed = false;
   Timer? _closeGuard;
   StreamSubscription<Object?>? _outsideSub;
   final FocusScopeNode _panelScope = FocusScopeNode(debugLabel: 'kit panel');
 
   bool _steppedBack() => !_closing && (_back?.call() ?? false);
+
+  bool _steppedOutsideTap() {
+    if (_closing) return false;
+    final handler = _outsideTap ?? _back;
+    return handler?.call() ?? false;
+  }
 
   static bool _isEditingText(FocusNode? node) {
     final at = node?.context;
@@ -605,6 +618,9 @@ class _KitLayerState extends State<_KitLayerHost>
       case 'esc':
         if (!_steppedBack()) dismiss();
         return true;
+      case 'outside-tap':
+        if (!_steppedOutsideTap()) dismiss();
+        return true;
     }
     return false;
   }
@@ -691,7 +707,7 @@ class _KitLayerState extends State<_KitLayerHost>
         if (target != null) break;
       }
     }
-    if (target == null && _steppedBack()) return;
+    if (target == null && _steppedOutsideTap()) return;
     dismiss();
     target?.call();
   }
@@ -738,6 +754,7 @@ class _KitLayerState extends State<_KitLayerHost>
               animation: _controller,
               dismiss: dismiss,
               interceptBack: (handler) => _back = handler,
+              interceptOutsideTap: (handler) => _outsideTap = handler,
               finish: widget.contentEndsClose ? _finish : null,
               child: _KitLayerOutput(
                 near: widget.near,

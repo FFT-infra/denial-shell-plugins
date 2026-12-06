@@ -6,21 +6,28 @@ import 'mod_schema.dart';
 import 'shell_manifest_subpages.dart';
 import 'shell_surface_manifest.dart';
 
-KitModNode _quickGrid(String prefix, List<String> atomIds, {int columns = 2}) =>
-    KitModNode(
-      id: '${prefix}_grid',
-      kind: KitModNodeKind.grid,
-      columns: columns,
-      gap: 8,
-      children: <KitModNode>[
-        for (var i = 0; i < atomIds.length; i++)
-          KitModNode(
-            id: '${prefix}_q_$i',
-            kind: KitModNodeKind.atom,
-            atomId: atomIds[i],
-          ),
-      ],
-    );
+KitModNode _quickGrid(
+  String prefix,
+  List<String> atomIds, {
+  int columns = 2,
+  String? tileStyle,
+}) => KitModNode(
+  id: '${prefix}_grid',
+  kind: KitModNodeKind.grid,
+  columns: columns,
+  gap: 8,
+  children: <KitModNode>[
+    for (var i = 0; i < atomIds.length; i++)
+      KitModNode(
+        id: '${prefix}_q_$i',
+        kind: KitModNodeKind.atom,
+        atomId: atomIds[i],
+        atomOptions: tileStyle == null
+            ? const <String, Object?>{}
+            : <String, Object?>{'style': tileStyle},
+      ),
+  ],
+);
 
 /// Windows 11 Fluent Quick Settings + Notification/Calendar flyout.
 final ShellManifest windowsShellManifest = ShellManifest(
@@ -63,12 +70,13 @@ final ShellManifest windowsShellManifest = ShellManifest(
             const <String>[
               'wifi.toggle',
               'bluetooth.toggle',
-              'dnd.toggle',
+              'focus.toggle',
               'nightlight.toggle',
-              'power.mode',
+              'powermode.toggle',
               'caffeine.toggle',
             ],
             columns: 3,
+            tileStyle: 'tile',
           ),
           const KitModNode(
             id: 'win_bright',
@@ -153,9 +161,9 @@ final ShellManifest gnomeShellManifest = ShellManifest(
           _quickGrid('gnome', const <String>[
             'wifi.toggle',
             'bluetooth.toggle',
-            'power.mode',
+            'powermode.toggle',
             'nightlight.toggle',
-            'dnd.toggle',
+            'focus.toggle',
             'caffeine.toggle',
           ]),
         ],
@@ -219,9 +227,9 @@ final ShellManifest plasmaShellManifest = ShellManifest(
           _quickGrid('plasma', const <String>[
             'wifi.toggle',
             'bluetooth.toggle',
-            'dnd.toggle',
+            'focus.toggle',
             'nightlight.toggle',
-            'power.mode',
+            'powermode.toggle',
             'caffeine.toggle',
           ]),
           const KitModNode(
@@ -297,9 +305,9 @@ final ShellManifest cosmicShellManifest = ShellManifest(
           _quickGrid('cosmic', const <String>[
             'wifi.toggle',
             'bluetooth.toggle',
-            'dnd.toggle',
+            'focus.toggle',
             'nightlight.toggle',
-            'power.mode',
+            'powermode.toggle',
             'caffeine.toggle',
           ]),
           const KitModNode(
@@ -375,9 +383,9 @@ final ShellManifest cutefishShellManifest = ShellManifest(
           _quickGrid('cute', const <String>[
             'wifi.toggle',
             'bluetooth.toggle',
-            'dnd.toggle',
+            'focus.toggle',
             'nightlight.toggle',
-            'power.mode',
+            'powermode.toggle',
             'caffeine.toggle',
           ]),
           const KitModNode(

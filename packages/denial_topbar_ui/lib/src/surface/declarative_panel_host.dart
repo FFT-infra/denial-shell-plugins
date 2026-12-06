@@ -118,38 +118,49 @@ class _DeclarativePanelHost extends StatefulWidget {
 }
 
 class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
+  static int _nextSessionToken = 0;
+  static final Map<String, int> _activeSessionTokens = <String, int>{};
+
   final FocusNode _hostFocus = FocusNode(debugLabel: 'DeclarativePanelHost');
   FocusNode? _subpageOpenerFocus;
   String? _lastSubpageId;
+  late final String _sessionKey = '${widget.output.name}::${widget.surface.id}';
+  late final int _sessionToken = ++_nextSessionToken;
 
   @override
   void initState() {
     super.initState();
+    _activeSessionTokens[_sessionKey] = _sessionToken;
     shellSurfaceRuntime.addListener(_onRuntimeChanged);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    KitLayer.of(context).interceptBack?.call(_handleSteppedBack);
+    final layer = KitLayer.of(context);
+    layer.interceptBack?.call(_handleSteppedBack);
+    layer.interceptOutsideTap?.call(_handleOutsideTap);
   }
 
   @override
   void dispose() {
     shellSurfaceRuntime.removeListener(_onRuntimeChanged);
-    shellSurfaceRuntime.clearSubpages(
-      widget.surface.id,
-      outputName: widget.output.name,
-    );
-    shellSurfaceRuntime.clearSubpageAnchor(
-      widget.output.name,
-      widget.surface.id,
-    );
-    shellSurfaceRuntime.setEditing(
-      widget.output.name,
-      widget.surface.id,
-      false,
-    );
+    if (_activeSessionTokens[_sessionKey] == _sessionToken) {
+      _activeSessionTokens.remove(_sessionKey);
+      shellSurfaceRuntime.clearSubpages(
+        widget.surface.id,
+        outputName: widget.output.name,
+      );
+      shellSurfaceRuntime.clearSubpageAnchor(
+        widget.output.name,
+        widget.surface.id,
+      );
+      shellSurfaceRuntime.setEditing(
+        widget.output.name,
+        widget.surface.id,
+        false,
+      );
+    }
     _hostFocus.dispose();
     super.dispose();
   }
@@ -190,6 +201,16 @@ class _DeclarativePanelHostState extends State<_DeclarativePanelHost> {
       return true;
     }
     return false;
+  }
+
+  /// Outside-tap step-down handler honoring `config['popSubpageOnOutsideTap']`
+  /// (defaults to true): pops active subpage back to the root panel first,
+  /// exits edit mode next, and closes the panel only when already at root.
+  bool _handleOutsideTap() {
+    if (widget.surface.config['popSubpageOnOutsideTap'] == false) {
+      return false;
+    }
+    return _handleSteppedBack();
   }
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
