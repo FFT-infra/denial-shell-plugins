@@ -18,7 +18,9 @@ import 'script_isolate_sandbox.dart';
 import 'script_launcher_models.dart';
 import 'script_output_guard.dart';
 import 'script_pack_spec.dart';
+import 'script_permissions_store.dart';
 import 'script_storage.dart';
+import 'script_try_on_controller.dart';
 
 /// Builds a filtered `ShellDataBus` snapshot matching a pack's subscribed topics.
 Map<String, Object?> buildPackBusSnapshot(
@@ -188,6 +190,7 @@ class ManagedScriptPack {
   String status = 'idle';
   String? lastError;
   List<String> diagnostics = const <String>[];
+  List<String> logs = const <String>[];
   int memoryUsageBytes = 0;
   int lastReloadMs = 0;
   Map<String, Object?> lastSettings = const <String, Object?>{};
@@ -212,6 +215,9 @@ void applyScriptTurnSideEffects({
 }) {
   final packId = managed.meta.id;
   var diags = managed.diagnostics;
+  if (result.logs.isNotEmpty) {
+    managed.logs = appendScriptConsoleLogs(managed.logs, result.logs);
+  }
   if (result.storageOps.isNotEmpty) {
     try {
       storage.applyOps(packId, result.storageOps);
@@ -488,6 +494,18 @@ List<String> appendScriptDiagnostic(List<String> existing, String message) {
   );
 }
 
+/// Appends new `console.*` entries onto a 100-entry per-pack ring buffer.
+List<String> appendScriptConsoleLogs(
+  List<String> existing,
+  List<String> incoming,
+) {
+  if (incoming.isEmpty) return existing;
+  final next = <String>[...existing, ...incoming];
+  return List<String>.unmodifiable(
+    next.length > 100 ? next.sublist(next.length - 100) : next,
+  );
+}
+
 /// Builds concise runtime status summary map for IPC/bus diagnostics.
 Map<String, Object?> buildScriptStatusSummary({
   required bool runtimeAvailable,
@@ -518,6 +536,7 @@ Map<String, Object?> buildScriptStatusSnapshot({
   required String? unavailableReason,
   required Iterable<ManagedScriptPack> packs,
   required ScriptHostCapabilities hostCapabilities,
+  ScriptPermissionsStore? permissionsStore,
 }) => <String, Object?>{
   ...buildScriptStatusSummary(
     runtimeAvailable: runtimeAvailable,
@@ -548,8 +567,17 @@ Map<String, Object?> buildScriptStatusSnapshot({
         'activeWatches': hostCapabilities.activeWatchCount(p.meta.id),
         'memoryUsageBytes': p.memoryUsageBytes,
         'lastReloadMs': p.lastReloadMs,
+        'grantedPermissions': (permissionsStore == null
+                ? p.meta.permissions
+                : permissionsStore.effectivePermissions(
+                    p.meta.id,
+                    p.meta.permissions,
+                  ))
+            .toList()
+          ..sort(),
         if (p.lastError != null) 'error': p.lastError,
         if (p.diagnostics.isNotEmpty) 'diagnostics': p.diagnostics,
+        if (p.logs.isNotEmpty) 'logs': p.logs,
       },
   ],
 };
@@ -643,4 +671,79 @@ bool fallbackBrokenScriptShell({
       registry.resolve(fallbackId) ??
       registry.resolve(defaultFallbackManifestId);
   return fallback != null;
+}
+
+/// Publishes overall script engine status onto `script._runtime`.
+void publishScriptRuntimeStatus(
+  ShellDataBus bus, {
+  required bool runtimeAvailable,
+  required String? libraryPath,
+  required String? unavailableReason,
+  required String? activeShellId,
+}) {
+  bus.publish(
+    'script',
+    <String, Object?>{
+      ...bus.readTopic('script'),
+      '_runtime': <String, Object?>{
+        'available': runtimeAvailable,
+        'engine': runtimeAvailable ? 'quickjs-ng' : 'none',
+        'arch': QjsLibraryLocator.currentArchTag(),
+        if (libraryPath != null) 'libraryPath': libraryPath,
+        if (unavailableReason != null) 'diagnostic': unavailableReason,
+        if (activeShellId != null) 'activeShellId': activeShellId,
+      },
+    },
+    notify: true,
+  );
+}
+
+/// Publishes per-pack error & diagnostic lines onto `script.<packId>.*`.
+void publishScriptPackDiagnostic(
+  ShellDataBus bus,
+  String packId, {
+  String? error,
+  List<String> diagnostics = const <String>[],
+  bool clearError = false,
+}) {
+  if (clearError) {
+    bus.publishScript(packId, '_error', null);
+  } else if (error != null && error.isNotEmpty) {
+    bus.publishScript(packId, '_error', error);
+  }
+  if (diagnostics.isNotEmpty) {
+    bus.publishScript(packId, '_diagnostics', diagnostics);
+  }
+}
+
+/// Coordinates a non-destructive 15-second Try-On activation + rollback for a
+/// `mode: "shell"` script pack.
+Future<bool> activatePackWithTryOn({
+  required String id,
+  required String? prevShell,
+  required ScriptPackMeta? packMeta,
+  required Future<bool> Function(String id) activateShell,
+  required bool Function(String id) hasShellPack,
+  required void Function() deactivateShell,
+  required ScriptTryOnController tryOn,
+  required String previousPresetId,
+  Duration? duration,
+}) async {
+  final ok = await activateShell(id);
+  if (!ok) return false;
+  tryOn.start(
+    packId: id,
+    packName: packMeta?.name ?? id,
+    previousScriptShellId: prevShell != id ? prevShell : null,
+    previousPresetId: previousPresetId,
+    duration: duration,
+    onRollback: () async {
+      if (prevShell != null && prevShell != id && hasShellPack(prevShell)) {
+        await activateShell(prevShell);
+      } else {
+        deactivateShell();
+      }
+    },
+  );
+  return true;
 }

@@ -1,19 +1,23 @@
 import 'dart:io';
 
-import 'detached_run.dart';
 import 'package:flutter/foundation.dart';
+
+import 'detached_run.dart';
+import 'night_light_lut.dart';
+
+export 'night_light_lut.dart';
 
 /// Night light, done with the compositor's desktop LUT. A LUT the user had
 /// loaded is remembered when the tint goes on and put back when it goes off.
 abstract final class NightLight {
   static final ValueNotifier<bool> enabled = ValueNotifier<bool>(false);
+  static final ValueNotifier<double> kelvin = ValueNotifier<double>(4200.0);
+  static final ValueNotifier<double> gamma = ValueNotifier<double>(1.0);
+  static final ValueNotifier<double> contrast = ValueNotifier<double>(1.0);
   static bool _synced = false;
 
   /// The compositor reports a loaded LUT by its title, not its file.
   static const String _title = 'Top Bar Night Light';
-
-  static const double _green = 0.86;
-  static const double _blue = 0.66;
 
   static String get _dir {
     final env = Platform.environment;
@@ -68,6 +72,33 @@ abstract final class NightLight {
     }
   }
 
+  /// Updates color temperature ([kelvin] 1500..6500K), [gamma] (0.5..2.0),
+  /// [contrast] (0.5..1.5), and optional [isEnabled], regenerating and reloading
+  /// the compositor `.cube` LUT when active.
+  static Future<bool> setConfig({
+    double? nextKelvin,
+    double? nextGamma,
+    double? nextContrast,
+    bool? isEnabled,
+  }) async {
+    if (nextKelvin != null && nextKelvin.isFinite) {
+      kelvin.value = nextKelvin.clamp(1500.0, 6500.0);
+    }
+    if (nextGamma != null && nextGamma.isFinite) {
+      gamma.value = nextGamma.clamp(0.5, 2.0);
+    }
+    if (nextContrast != null && nextContrast.isFinite) {
+      contrast.value = nextContrast.clamp(0.5, 1.5);
+    }
+    final targetEnabled = isEnabled ?? enabled.value;
+    enabled.value = targetEnabled;
+    try {
+      return targetEnabled ? await _enable() : await _disable();
+    } on Object {
+      return false;
+    }
+  }
+
   static Future<bool> _enable() async {
     final current = await _currentLut();
     await _cube.parent.create(recursive: true);
@@ -89,15 +120,11 @@ abstract final class NightLight {
         : _run(const <String>['color', 'lut', 'clear']);
   }
 
-  static String _table() {
-    final out = StringBuffer('TITLE "$_title"\nLUT_3D_SIZE 2\n');
-    for (var b = 0; b < 2; b++) {
-      for (var g = 0; g < 2; g++) {
-        for (var r = 0; r < 2; r++) {
-          out.writeln('$r.0 ${g * _green} ${b * _blue}');
-        }
-      }
-    }
-    return out.toString();
-  }
+  static String _table() => generateCubeLut(
+    size: 17,
+    kelvin: kelvin.value,
+    gamma: gamma.value,
+    contrast: contrast.value,
+    title: _title,
+  );
 }

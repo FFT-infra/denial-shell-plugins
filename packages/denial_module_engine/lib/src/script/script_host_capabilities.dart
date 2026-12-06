@@ -9,6 +9,7 @@ import 'dart:io';
 
 import 'package:denial_services/detached_run.dart';
 
+import 'script_host_http_stream.dart';
 import 'script_host_net_dbus.dart';
 
 const int kMinTimerIntervalMs = 100;
@@ -50,13 +51,17 @@ class ScriptHostCapabilities {
       <String, Map<String, StreamSubscription<FileSystemEvent>>>{};
   final Map<String, Map<String, TetheredDbusWatch>> _dbusWatches =
       <String, Map<String, TetheredDbusWatch>>{};
+  final Map<String, Map<String, ScriptHttpStreamHandle>> _httpStreams =
+      <String, Map<String, ScriptHttpStreamHandle>>{};
 
   bool _disposed = false;
 
   int activeTimerCount(String packId) => _timers[packId]?.length ?? 0;
   int activeProcCount(String packId) => _procs[packId]?.length ?? 0;
   int activeWatchCount(String packId) =>
-      (_fsWatches[packId]?.length ?? 0) + (_dbusWatches[packId]?.length ?? 0);
+      (_fsWatches[packId]?.length ?? 0) +
+      (_dbusWatches[packId]?.length ?? 0) +
+      (_httpStreams[packId]?.length ?? 0);
 
   /// Processes a batch of `_hostRequests` emitted during a QuickJS turn.
   void dispatchRequests(String packId, List<Map<String, Object?>> requests) {
@@ -86,8 +91,28 @@ class ScriptHostCapabilities {
               onDiagnostic: _diag,
             ),
           );
+        case 'http.stream':
+          unawaited(
+            startScriptHttpStream(
+              packId: packId,
+              req: req,
+              permissions: permissionsForPack(packId),
+              registry: _httpStreams,
+              isDisposed: () => _disposed,
+              onHostEvent: onHostEvent,
+              onDiagnostic: _diag,
+            ),
+          );
+        case 'http.unstream':
+          final sid = req['id']?.toString() ?? '';
+          _httpStreams[packId]?.remove(sid)?.dispose();
         case 'fs.readText':
         case 'fs.writeText':
+        case 'fs.exists':
+        case 'fs.stat':
+        case 'fs.listDir':
+        case 'fs.mkdir':
+        case 'fs.remove':
           unawaited(_handleFsAsync(packId, req));
         case 'fs.watch':
           _handleFsWatch(packId, req);
@@ -128,13 +153,62 @@ class ScriptHostCapabilities {
     final op = req['op']?.toString() ?? '';
     final rawPath = req['path']?.toString() ?? '';
     final perms = permissionsForPack(packId);
+    final isWriteOp =
+        op == 'fs.writeText' || op == 'fs.mkdir' || op == 'fs.remove';
+    final allowRoot = op == 'fs.exists' || op == 'fs.stat' || op == 'fs.listDir';
     try {
       final target = resolvePackFsPath(
         packId: packId,
         rawPath: rawPath,
-        write: op == 'fs.writeText',
+        write: isWriteOp,
         permissions: perms,
+        allowRoot: allowRoot,
       );
+      if (op == 'fs.exists') {
+        final type = FileSystemEntity.typeSync(target, followLinks: false);
+        return <String, Object?>{
+          'ok': true,
+          'exists': type != FileSystemEntityType.notFound,
+        };
+      }
+      if (op == 'fs.stat') {
+        final type = FileSystemEntity.typeSync(target, followLinks: false);
+        if (type == FileSystemEntityType.notFound) {
+          return <String, Object?>{'ok': true, 'exists': false, 'type': 'missing'};
+        }
+        final st = FileStat.statSync(target);
+        return <String, Object?>{
+          'ok': true,
+          'exists': true,
+          'type': type == FileSystemEntityType.directory ? 'dir' : 'file',
+          'size': st.size,
+          'modifiedMs': st.modified.millisecondsSinceEpoch,
+        };
+      }
+      if (op == 'fs.listDir') {
+        final dir = Directory(target);
+        if (!dir.existsSync()) {
+          return <String, Object?>{'ok': false, 'error': 'Directory not found: $rawPath'};
+        }
+        final names = <String>[
+          for (final e in dir.listSync(followLinks: false))
+            e.uri.pathSegments.where((s) => s.isNotEmpty).lastOrNull ?? '',
+        ]..removeWhere((s) => s.isEmpty)..sort();
+        return <String, Object?>{'ok': true, 'entries': names};
+      }
+      if (op == 'fs.mkdir') {
+        Directory(target).createSync(recursive: true);
+        return <String, Object?>{'ok': true};
+      }
+      if (op == 'fs.remove') {
+        final type = FileSystemEntity.typeSync(target, followLinks: false);
+        if (type == FileSystemEntityType.directory) {
+          Directory(target).deleteSync(recursive: true);
+        } else if (type != FileSystemEntityType.notFound) {
+          File(target).deleteSync();
+        }
+        return <String, Object?>{'ok': true};
+      }
       if (op == 'fs.readText') {
         final file = File(target);
         if (!file.existsSync()) {
@@ -180,6 +254,7 @@ class ScriptHostCapabilities {
     required String rawPath,
     required bool write,
     required Set<String> permissions,
+    bool allowRoot = false,
   }) {
     final trimmed = rawPath.trim();
     if (trimmed.isEmpty || trimmed.contains('\x00')) {
@@ -206,17 +281,22 @@ class ScriptHostCapabilities {
         stack.add(seg);
       }
       if (stack.isEmpty) {
+        if (allowRoot) return canonicalDataRoot;
         throw const FormatException('Relative fs path resolves to directory');
       }
-      final candidate = File('$canonicalDataRoot/${stack.join('/')}');
-      if (candidate.existsSync()) {
-        final resolved = candidate.resolveSymbolicLinksSync();
-        if (!resolved.startsWith('$canonicalDataRoot/')) {
+      final candidatePath = '$canonicalDataRoot/${stack.join('/')}';
+      final entityType = FileSystemEntity.typeSync(candidatePath, followLinks: true);
+      if (entityType != FileSystemEntityType.notFound) {
+        final resolved = entityType == FileSystemEntityType.directory
+            ? Directory(candidatePath).resolveSymbolicLinksSync()
+            : File(candidatePath).resolveSymbolicLinksSync();
+        if (resolved != canonicalDataRoot &&
+            !resolved.startsWith('$canonicalDataRoot/')) {
           throw const FileSystemException('Symlink escapes pack data directory');
         }
         return resolved;
       }
-      var ancestor = candidate.parent;
+      var ancestor = File(candidatePath).parent;
       while (!ancestor.existsSync()) {
         final parent = ancestor.parent;
         if (parent.path == ancestor.path) break;
@@ -231,7 +311,7 @@ class ScriptHostCapabilities {
           );
         }
       }
-      return candidate.path;
+      return candidatePath;
     }
 
     final requiredPerm = write ? 'fs.write' : 'fs.read';
@@ -256,6 +336,7 @@ class ScriptHostCapabilities {
     _procs.remove(packId)?.values.forEach((p) => p.dispose());
     _fsWatches.remove(packId)?.values.forEach((s) => unawaited(s.cancel()));
     _dbusWatches.remove(packId)?.values.forEach((d) => d.dispose());
+    _httpStreams.remove(packId)?.values.forEach((h) => h.dispose());
   }
 
   Future<void> disposeAll() async {
@@ -265,6 +346,7 @@ class ScriptHostCapabilities {
       ..._procs.keys,
       ..._fsWatches.keys,
       ..._dbusWatches.keys,
+      ..._httpStreams.keys,
     }) {
       disposePack(packId);
     }
@@ -528,7 +610,11 @@ class ScriptHostCapabilities {
         'kind': 'promise',
         'promiseId': promiseId,
         'ok': true,
-        'value': op == 'fs.readText' ? res['text'] : res,
+        'value': op == 'fs.readText'
+            ? res['text']
+            : (op == 'fs.exists'
+                  ? res['exists']
+                  : (op == 'fs.listDir' ? res['entries'] : res)),
       });
     } else {
       await _rejectOrEmit(

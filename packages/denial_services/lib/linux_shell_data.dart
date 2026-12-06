@@ -202,6 +202,32 @@ List<PackageUpdateEntry> parseFlatpakUpdates(String stdout) {
   return List<PackageUpdateEntry>.unmodifiable(entries);
 }
 
+/// Parses `checkupdates`, `pacman -Qu`, `yay -Qua`, or `paru -Qua` output
+/// (`<pkg> <old> -> <new>` or `<pkg> <ver>`).
+List<PackageUpdateEntry> parsePacmanUpdates(
+  String stdout, {
+  String source = 'pacman',
+}) {
+  final entries = <PackageUpdateEntry>[];
+  final ws = RegExp(r'\s+');
+  for (final rawLine in stdout.split('\n')) {
+    final line = rawLine.trim();
+    if (line.isEmpty || line.startsWith('::')) continue;
+    final cols = line.split(ws);
+    if (cols.length < 2) continue;
+    final name = cols[0].trim();
+    if (name.isEmpty) continue;
+    final arrowIdx = cols.indexOf('->');
+    final version = arrowIdx >= 0 && arrowIdx + 1 < cols.length
+        ? cols[arrowIdx + 1].trim()
+        : cols[1].trim();
+    entries.add(
+      PackageUpdateEntry(name: name, version: version, source: source),
+    );
+  }
+  return List<PackageUpdateEntry>.unmodifiable(entries);
+}
+
 /// Formats an ARGB integer into `#RRGGBB` (or `#AARRGGBB` when [includeAlpha]).
 String colorToHex(int argb, {bool includeAlpha = false}) {
   final a = (argb >> 24) & 0xff;
