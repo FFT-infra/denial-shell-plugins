@@ -118,6 +118,8 @@ void main() {
     'lib/src/shell_atoms.dart',
     'lib/src/shell_popover_atoms.dart',
     'lib/src/shell_media_popover_atoms.dart',
+    'lib/src/surface/shell_bar_atoms.dart',
+    '../denial_dock_ui/lib/src/dock_surface_atom.dart',
   ]) {
     final src = File(atomFile).readAsStringSync();
     for (final m in atomSpecRe.allMatches(src)) {

@@ -11,6 +11,7 @@ import 'panels/device_users_tile.dart';
 import 'shell_control_atoms.dart';
 import 'shell_info_atoms.dart';
 import 'shell_popover_atoms.dart';
+import 'surface/shell_bar_atoms.dart';
 import 'surface/shell_cc_tile_atom.dart';
 import 'surface/shell_tile_grid_bindings.dart';
 
@@ -26,6 +27,7 @@ void registerShellAtoms(ShellServices services) {
   if (_shellAtomsRegistered) return;
   _shellAtomsRegistered = true;
   registerShellPopoverAtoms(services);
+  registerShellBarAtoms(services);
   registerShellTileGridBindings(services);
   kitModAtoms.registerAll(<KitModAtomSpec>[
     KitModAtomSpec(

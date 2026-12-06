@@ -109,7 +109,7 @@ KitReservation? kitDockReservation() {
     return null;
   }
   return KitReservation(
-    owner: KitReserver.dock,
+    ownerId: KitReservationOwner.dock,
     edge: dock.edge,
     thickness: dock.thickness,
   );

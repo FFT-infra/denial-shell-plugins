@@ -1,0 +1,460 @@
+import 'dart:math' as math;
+
+import 'package:denial_design/kit_style.dart'
+    show KitThemed, kitDockEnabled, kitShellScale, resolveKitScale;
+import 'package:denial_flutter_sdk/input.dart' show ShellInputRegion;
+import 'package:denial_flutter_sdk/models.dart' show DisplayOutput, PanelEdge;
+import 'package:denial_flutter_sdk/services.dart' show ShellServices;
+import 'package:denial_flutter_sdk/state.dart' show displayLayoutProvider;
+import 'package:denial_flutter_sdk/surfaces.dart'
+    show ShellSurfaceEnvironment, ShellSurfacePlacement;
+import 'package:denial_module_engine/kit_module_runtime.dart'
+    show
+        KitModPanelCallbacks,
+        KitModPanelScope,
+        KitModRenderer,
+        ShellSurfaceHostScope;
+import 'package:denial_module_engine/kit_module_schema.dart';
+import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../bar_reserve.dart' show effectiveTopBarSide;
+import '../bar_tokens.dart';
+import '../island/island.dart' show islandReach;
+import 'bar_chrome_shell.dart';
+import 'screen_corners_overlay.dart';
+import 'shell_manifest_work_area.dart';
+
+PanelEdge _panelEdgeFromSurfaceEdge(ShellSurfaceEdge edge) => switch (edge) {
+  ShellSurfaceEdge.top => PanelEdge.top,
+  ShellSurfaceEdge.bottom => PanelEdge.bottom,
+  ShellSurfaceEdge.left => PanelEdge.left,
+  ShellSurfaceEdge.right => PanelEdge.right,
+};
+
+/// Generic multi-instance Scene Layer Host mounting all enabled surfaces of
+/// the active [ShellManifest] belonging to [layer] (`desktop`,
+/// `desktopControls`, or `aboveWindows`) with zero preset-specific branches.
+class ShellLayerHost extends ConsumerStatefulWidget {
+  const ShellLayerHost({
+    required this.layer,
+    required this.environment,
+    required this.services,
+    super.key,
+  });
+
+  final ShellSurfaceLayerSpec layer;
+  final ShellSurfaceEnvironment environment;
+  final ShellServices services;
+
+  @override
+  ConsumerState<ShellLayerHost> createState() => _ShellLayerHostState();
+}
+
+class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
+  void _onChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    kitPreset.addListener(_onChanged);
+    shellManifestRegistry.addListener(_onChanged);
+    shellSurfaceRuntime.addListener(_onChanged);
+    kitDockEnabled.addListener(_onChanged);
+    kitShellScale.addListener(_onChanged);
+  }
+
+  @override
+  void dispose() {
+    kitPreset.removeListener(_onChanged);
+    shellManifestRegistry.removeListener(_onChanged);
+    shellSurfaceRuntime.removeListener(_onChanged);
+    kitDockEnabled.removeListener(_onChanged);
+    kitShellScale.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  bool _surfaceVisible(
+    ShellSurfaceSpec surface,
+    ShellSurfaceEnvironment env,
+    int totalOutputCount,
+  ) {
+    if (!surface.enabled) return false;
+    if (shellSurfaceRuntime.isHidden(env.output.name, surface.id)) return false;
+    if (env.locked || env.wallpaperSelectorVisible) return false;
+    if (surface.lifecycle.hideOnFullscreen &&
+        env.fullscreen &&
+        !env.overview &&
+        !env.desktopVisible) {
+      return false;
+    }
+    if (!surface.lifecycle.showInOverview && env.overview) return false;
+    if (!surface.lifecycle.showOnDesktop && env.desktopVisible) return false;
+    return surface.outputs.matches(
+      outputName: env.output.name,
+      isPrimary: env.isMainOutput,
+      isActive: env.isMainOutput,
+      inputOnly: env.output.inputOnly,
+      totalOutputCount: totalOutputCount,
+    );
+  }
+
+  Widget _positionedEdgeBox({
+    required Rect outputRect,
+    required ShellSurfaceEdge edge,
+    required double thickness,
+    required double edgeOffset,
+    required Widget child,
+  }) {
+    final local = Offset.zero & outputRect.size;
+    final box = switch (edge) {
+      ShellSurfaceEdge.top => Rect.fromLTWH(
+        local.left,
+        local.top + edgeOffset,
+        local.width,
+        thickness,
+      ),
+      ShellSurfaceEdge.bottom => Rect.fromLTWH(
+        local.left,
+        local.bottom - edgeOffset - thickness,
+        local.width,
+        thickness,
+      ),
+      ShellSurfaceEdge.left => Rect.fromLTWH(
+        local.left + edgeOffset,
+        local.top,
+        thickness,
+        local.height,
+      ),
+      ShellSurfaceEdge.right => Rect.fromLTWH(
+        local.right - edgeOffset - thickness,
+        local.top,
+        thickness,
+        local.height,
+      ),
+    };
+    return Positioned(
+      left: box.left,
+      top: box.top,
+      width: box.width,
+      height: box.height,
+      child: child,
+    );
+  }
+
+  Widget _buildDesktopSurface({
+    required ShellSurfaceSpec surface,
+    required ShellSurfaceEnvironment env,
+    required ShellRect workArea,
+  }) {
+    final outRect = env.output.logicalRect;
+    final outShell = ShellRect(
+      left: 0,
+      top: 0,
+      width: math.max(1.0, outRect.width),
+      height: math.max(1.0, outRect.height),
+    );
+    final base = surface.placement.coordSpace == ShellCoordSpace.workArea
+        ? ShellRect(
+            left: workArea.left - outRect.left,
+            top: workArea.top - outRect.top,
+            width: workArea.width,
+            height: workArea.height,
+          )
+        : outShell;
+    final cw = surface.placement.width ?? 280.0;
+    final ch = surface.placement.height ?? 140.0;
+    final rect = surface.placement.resolveRelativeRect(
+      base: base,
+      contentWidth: cw,
+      contentHeight: ch,
+    );
+    Widget card = ShellSurfaceHostScope(
+      surface: surface,
+      environment: env,
+      services: widget.services,
+      edgeOffset: 0,
+      workArea: workArea,
+      child: KitModPanelScope(
+        callbacks: KitModPanelCallbacks(
+          surfaceId: surface.id,
+          output: env.output,
+        ),
+        child: BarChromeShell(
+          surface: surface,
+          outputName: env.output.name,
+          edge: _panelEdgeFromSurfaceEdge(surface.placement.edge),
+          thickness: ch,
+          child: KitModRenderer(
+            key: ValueKey<String>('${env.output.name}:${surface.id}'),
+            spec: surface.toModSpec(),
+            host: KitModHost.widget,
+            interactive: !surface.lifecycle.clickThrough,
+          ),
+        ),
+      ),
+    );
+    if (surface.lifecycle.clickThrough) {
+      card = IgnorePointer(child: card);
+    } else {
+      card = ShellInputRegion(
+        debugLabel: 'denial_shell.desktop.${surface.id}',
+        child: card,
+      );
+    }
+    return Positioned(
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: surface.placement.height != null ? rect.height : null,
+      child: card,
+    );
+  }
+
+  Widget _buildAboveWindowsSurface({
+    required ShellSurfaceSpec surface,
+    required ShellSurfaceEnvironment env,
+    required ShellManifestReservationResult reservations,
+    required ShellRect workArea,
+  }) {
+    final edgeOffset = reservations.edgeOffsetFor(env.output.name, surface.id);
+    if (surface.role == ShellSurfaceRole.dock) {
+      return Positioned.fill(
+        child: ShellSurfaceHostScope(
+          surface: surface,
+          environment: env,
+          services: widget.services,
+          edgeOffset: edgeOffset,
+          workArea: workArea,
+          child: KitModRenderer(
+            key: ValueKey<String>('${env.output.name}:${surface.id}'),
+            spec: surface.toModSpec(),
+            host: KitModHost.dock,
+            interactive: true,
+          ),
+        ),
+      );
+    }
+
+    if (surface.role == ShellSurfaceRole.bar) {
+      if (surface.slot == 'primaryBar') {
+        final layout = env.settings.layout;
+        final side = effectiveTopBarSide(layout);
+        if (side == PanelEdge.hidden ||
+            !env.outputSelected(layout.systemBarOutputNames)) {
+          return const SizedBox.shrink();
+        }
+        final rel =
+            resolveKitScale(env.shellScale, kitShellScale.value) /
+            (env.shellScale > 0 ? env.shellScale : 1.0);
+        final scalePad = rel > 1.0 ? rel : 1.0;
+        final bounds = ShellSurfacePlacement.edgeBounds(
+          Offset.zero & env.output.logicalRect.size,
+          side,
+          (math.max(layout.systemBarThickness, 48.0) +
+                  BarTokens.shadowExtent +
+                  (side == PanelEdge.top ? islandReach : 0)) *
+              scalePad,
+        );
+        return Positioned.fromRect(
+          rect: bounds,
+          child: ShellSurfaceHostScope(
+            surface: surface,
+            environment: env,
+            services: widget.services,
+            edgeOffset: edgeOffset,
+            workArea: workArea,
+            child: KitModRenderer(
+              key: ValueKey<String>('${env.output.name}:${surface.id}'),
+              spec: surface.toModSpec(),
+              host: KitModHost.bar,
+              interactive: true,
+            ),
+          ),
+        );
+      }
+
+      final thickness = math.max(
+        24.0,
+        surface.placement.thickness +
+            surface.placement.insets.top +
+            surface.placement.insets.bottom,
+      );
+      return _positionedEdgeBox(
+        outputRect: env.output.logicalRect,
+        edge: surface.placement.edge,
+        thickness: thickness,
+        edgeOffset: edgeOffset,
+        child: ShellInputRegion(
+          debugLabel: 'denial_shell.bar.${surface.id}',
+          child: ShellSurfaceHostScope(
+            surface: surface,
+            environment: env,
+            services: widget.services,
+            edgeOffset: edgeOffset,
+            workArea: workArea,
+            child: KitModPanelScope(
+              callbacks: KitModPanelCallbacks(
+                surfaceId: surface.id,
+                output: env.output,
+              ),
+              child: BarChromeShell(
+                surface: surface,
+                outputName: env.output.name,
+                edge: _panelEdgeFromSurfaceEdge(surface.placement.edge),
+                thickness: thickness,
+                child: KitModRenderer(
+                  key: ValueKey<String>('${env.output.name}:${surface.id}'),
+                  spec: surface.toModSpec(),
+                  host: KitModHost.bar,
+                  interactive: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (surface.role == ShellSurfaceRole.island &&
+        surface.config['placement'] != 'barEmbedded') {
+      final base = ShellRect(
+        left: 0,
+        top: 0,
+        width: math.max(1.0, env.output.logicalRect.width),
+        height: math.max(1.0, env.output.logicalRect.height),
+      );
+      final cw = surface.placement.width ?? 420.0;
+      final ch = surface.placement.height ?? 240.0;
+      final rect = surface.placement.resolveRelativeRect(
+        base: base,
+        contentWidth: cw,
+        contentHeight: ch,
+      );
+      return Positioned(
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+        child: ShellSurfaceHostScope(
+          surface: surface,
+          environment: env,
+          services: widget.services,
+          edgeOffset: 0,
+          workArea: workArea,
+          child: KitModPanelScope(
+            callbacks: KitModPanelCallbacks(
+              surfaceId: surface.id,
+              output: env.output,
+            ),
+            child: KitModRenderer(
+              key: ValueKey<String>('${env.output.name}:${surface.id}'),
+              spec: surface.toModSpec(),
+              host: KitModHost.bar,
+              interactive: true,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return const SizedBox.shrink();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final env = widget.environment;
+    final manifest = shellManifestRegistry.resolveOrFallback(kitPreset.value);
+    if (manifest == null) return const SizedBox.shrink();
+    final layoutOutputs =
+        ref.watch(displayLayoutProvider)?.outputs ?? const <DisplayOutput>[];
+    final realOutputs = layoutOutputs.where((o) => !o.inputOnly).toList();
+    final totalOutputs = realOutputs.isEmpty ? 1 : realOutputs.length;
+    final descriptors = realOutputs.isEmpty
+        ? <ShellOutputDescriptor>[
+            ShellOutputDescriptor(
+              name: env.output.name,
+              isPrimary: env.isMainOutput,
+              isActive: env.isMainOutput,
+              logicalWidth: env.output.logicalRect.width,
+              logicalHeight: env.output.logicalRect.height,
+            ),
+          ]
+        : <ShellOutputDescriptor>[
+            for (var i = 0; i < realOutputs.length; i++)
+              ShellOutputDescriptor(
+                name: realOutputs[i].name,
+                isPrimary: realOutputs[i].monitorId == env.output.monitorId
+                    ? env.isMainOutput
+                    : i == 0,
+                isActive: realOutputs[i].monitorId == env.output.monitorId
+                    ? env.isMainOutput
+                    : i == 0,
+                logicalWidth: realOutputs[i].logicalRect.width,
+                logicalHeight: realOutputs[i].logicalRect.height,
+              ),
+          ];
+    final res = shellManifestWorkArea.computeForManifest(
+      manifest: manifest,
+      settings: env.settings.layout,
+      outputs: descriptors,
+    );
+    final workArea = ShellRect(
+      left: env.workArea.left,
+      top: env.workArea.top,
+      width: math.max(1.0, env.workArea.width),
+      height: math.max(1.0, env.workArea.height),
+    );
+
+    final matching = <ShellSurfaceSpec>[];
+    for (final raw in manifest.surfaces) {
+      final resolved = raw.resolvedForOutput(env.output.name);
+      if (resolved.layer != widget.layer) continue;
+      if (resolved.role == ShellSurfaceRole.panel ||
+          resolved.role == ShellSurfaceRole.drawer ||
+          resolved.role == ShellSurfaceRole.osd ||
+          resolved.role == ShellSurfaceRole.screenCorners) {
+        continue;
+      }
+      if (!_surfaceVisible(resolved, env, totalOutputs)) continue;
+      matching.add(resolved);
+    }
+
+    final children = <Widget>[
+      if (widget.layer == ShellSurfaceLayerSpec.aboveWindows)
+        for (final s in matching)
+          _buildAboveWindowsSurface(
+            surface: s,
+            env: env,
+            reservations: res,
+            workArea: workArea,
+          )
+      else
+        for (final s in matching)
+          _buildDesktopSurface(
+            surface: s,
+            env: env,
+            workArea: workArea,
+          ),
+      if (widget.layer == ShellSurfaceLayerSpec.aboveWindows &&
+          !env.locked &&
+          !env.fullscreen)
+        Positioned.fill(
+          child: ScreenCornersOverlay(
+            outputName: env.output.name,
+            isPrimary: env.isMainOutput,
+            isActive: env.isMainOutput,
+          ),
+        ),
+    ];
+
+    if (children.isEmpty) return const SizedBox.shrink();
+    return KitThemed(
+      key: ValueKey<String>('${env.output.monitorId}:${widget.layer.name}'),
+      child: Stack(fit: StackFit.expand, children: children),
+    );
+  }
+}

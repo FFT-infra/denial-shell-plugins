@@ -8,6 +8,7 @@
 library;
 
 import 'mod_schema.dart';
+import 'shell_manifest_chrome.dart';
 import 'shell_manifest_subpages.dart';
 import 'shell_surface_manifest.dart';
 
@@ -242,6 +243,13 @@ final ShellManifest macShellManifest = ShellManifest(
   look: 'mac',
   fallbackManifestId: 'mac',
   surfaces: <ShellSurfaceSpec>[
+    ...standardChromeSurfaces(
+      'mac',
+      barEdge: ShellSurfaceEdge.top,
+      barThickness: 28,
+      barMaterial: ShellSurfaceMaterial.wallpaperAdaptive,
+      includeIsland: true,
+    ),
     _buildFloatingControlCenter(id: 'mac.control_center', prefix: 'mac'),
     _buildFloatingNotificationCenter(
       id: 'mac.notification_center',
@@ -261,6 +269,13 @@ final ShellManifest denialShellManifest = ShellManifest(
   look: 'denial',
   fallbackManifestId: 'mac',
   surfaces: <ShellSurfaceSpec>[
+    ...standardChromeSurfaces(
+      'denial',
+      barEdge: ShellSurfaceEdge.top,
+      barThickness: 28,
+      barMaterial: ShellSurfaceMaterial.wallpaperAdaptive,
+      includeIsland: true,
+    ),
     _buildFloatingControlCenter(id: 'denial.control_center', prefix: 'denial'),
     _buildFloatingNotificationCenter(
       id: 'denial.notification_center',

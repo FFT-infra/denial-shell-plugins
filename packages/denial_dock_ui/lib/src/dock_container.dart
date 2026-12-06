@@ -1590,8 +1590,8 @@ class _DockContainerState extends ConsumerState<DockContainer>
     if (settings.avoidReservedEdge) {
       final allHeld = kitReservations.value;
       final barHeld =
-          allHeld.where((r) => r.owner == KitReserver.bar).firstOrNull ??
-          (kitReservation.value?.owner == KitReserver.bar
+          allHeld.where((r) => r.ownerId == KitReservationOwner.bar).firstOrNull ??
+          (kitReservation.value?.ownerId == KitReservationOwner.bar
               ? kitReservation.value
               : null);
       if (barHeld != null) {

@@ -2,14 +2,20 @@
 /// declarative manifest registry ([ShellManifestRegistry]).
 library;
 
+import 'island_engine.dart';
 import 'mod_registry.dart';
 import 'mod_schema.dart';
+import 'kit_reserve.dart' show KitBarMode;
 import 'shell_surface_manifest.dart';
+
+export 'shell_surface_runtime_buckets.dart';
 
 /// External pure-Dart runtime state store keyed by `(outputName, surfaceId)`,
 /// keeping subpage stacks, visibility/hide state, editing state, `edgeSlide`
-/// spring continuity, `tileMorph` anchors, and instance-scoped state strictly
-/// outside Flutter widget trees.
+/// spring continuity, `tileMorph` anchors, per-surface [IslandEngine],
+/// per-surface [ShellTrayFoldState], per-surface [ShellDockSurfaceRuntime],
+/// bar display mode, and active edge reservations strictly outside Flutter
+/// widget trees.
 class ShellSurfaceRuntimeStore {
   final Map<String, List<String>> _subpageStacks = <String, List<String>>{};
   final Map<String, Map<String, Object?>> _localState =
@@ -27,10 +33,95 @@ class ShellSurfaceRuntimeStore {
         String,
         ({double left, double top, double width, double height, double radius})
       >{};
+  final Map<String, IslandEngine> _islandEngines = <String, IslandEngine>{};
+  final Map<String, ShellTrayFoldState> _trayStates =
+      <String, ShellTrayFoldState>{};
+  final Map<String, ShellDockSurfaceRuntime> _dockRuntimes =
+      <String, ShellDockSurfaceRuntime>{};
+  ShellBarModeState? _barModeState;
+  List<ShellSurfaceReservationSnapshot> _activeReservations =
+      const <ShellSurfaceReservationSnapshot>[];
   final List<void Function()> _listeners = <void Function()>[];
 
   static String _bucketKey(String outputName, String surfaceId) =>
       '$outputName::$surfaceId';
+
+  ShellBarModeState get _barState => _barModeState ??= ShellBarModeState();
+
+  /// Per-instance [IslandEngine] isolated by `(outputName, surfaceId)`.
+  IslandEngine islandEngine(String surfaceId, {String outputName = ''}) =>
+      _islandEngines.putIfAbsent(
+        _bucketKey(outputName, surfaceId),
+        IslandEngine.new,
+      );
+
+  /// Per-instance tray collapse & arrangement state isolated by [surfaceId].
+  ShellTrayFoldState trayState([String surfaceId = 'primary']) =>
+      _trayStates.putIfAbsent(
+        surfaceId,
+        () => ShellTrayFoldState(surfaceId),
+      );
+
+  /// Per-instance dock layout & host runtime bucket isolated by [surfaceId].
+  ShellDockSurfaceRuntime dockRuntime([String surfaceId = 'primary']) =>
+      _dockRuntimes.putIfAbsent(
+        surfaceId,
+        () => ShellDockSurfaceRuntime(surfaceId),
+      );
+
+  Iterable<ShellDockSurfaceRuntime> get allDockRuntimes =>
+      _dockRuntimes.values;
+
+  KitBarMode get barMode => _barState.mode;
+
+  bool get dockAwaited => _barState.dockAwaited;
+
+  void setBarMode(KitBarMode next) {
+    if (_barState.setMode(next)) _notify();
+  }
+
+  void setDockAwaited(bool next) {
+    if (_barState.setDockAwaited(next)) _notify();
+  }
+
+  KitBarMode effectiveBarMode({
+    required bool dockEnabled,
+    String dockSurfaceId = 'primary',
+  }) => _barState.effective(
+    dockEnabled: dockEnabled,
+    dockAttached: dockRuntime(dockSurfaceId).attached,
+  );
+
+  List<ShellSurfaceReservationSnapshot> get activeReservations =>
+      _activeReservations;
+
+  void setActiveReservations(List<ShellSurfaceReservationSnapshot> next) {
+    if (next.length == _activeReservations.length) {
+      var same = true;
+      for (var i = 0; i < next.length; i++) {
+        final a = next[i];
+        final b = _activeReservations[i];
+        if (a.ownerId != b.ownerId ||
+            a.edge != b.edge ||
+            (a.thickness - b.thickness).abs() > 1e-4) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return;
+    }
+    _activeReservations = List<ShellSurfaceReservationSnapshot>.unmodifiable(
+      next,
+    );
+    _notify();
+  }
+
+  ShellSurfaceReservationSnapshot? reservationForOwner(String ownerId) {
+    for (final r in _activeReservations) {
+      if (r.ownerId == ownerId) return r;
+    }
+    return null;
+  }
 
   List<String> subpageStack(String surfaceId, {String outputName = ''}) =>
       List<String>.unmodifiable(
@@ -191,6 +282,10 @@ class ShellSurfaceRuntimeStore {
     for (final k
         in _subpageAnchors.keys.where((k) => k.startsWith(prefix)).toList()) {
       _subpageAnchors.remove(k);
+    }
+    for (final k
+        in _islandEngines.keys.where((k) => k.startsWith(prefix)).toList()) {
+      _islandEngines.remove(k);
     }
     if (changed) _notify();
   }

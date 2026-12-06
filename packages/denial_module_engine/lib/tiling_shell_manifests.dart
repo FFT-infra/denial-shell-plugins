@@ -3,6 +3,7 @@
 library;
 
 import 'mod_schema.dart';
+import 'shell_manifest_chrome.dart';
 import 'shell_manifest_subpages.dart';
 import 'shell_surface_manifest.dart';
 
@@ -32,6 +33,7 @@ final ShellManifest hyprpanelShellManifest = ShellManifest(
   look: 'hyprpanel',
   fallbackManifestId: 'mac',
   surfaces: <ShellSurfaceSpec>[
+    ...standardChromeSurfaces('hyprpanel', barMaterial: ShellSurfaceMaterial.solid),
     ShellSurfaceSpec(
       id: 'hyprpanel.dashboard',
       slot: 'primaryPanel',
@@ -115,6 +117,7 @@ final ShellManifest omarchyShellManifest = ShellManifest(
   look: 'omarchy',
   fallbackManifestId: 'mac',
   surfaces: <ShellSurfaceSpec>[
+    ...standardChromeSurfaces('omarchy', barMaterial: ShellSurfaceMaterial.solid),
     ShellSurfaceSpec(
       id: 'omarchy.control_center',
       slot: 'primaryPanel',
@@ -193,6 +196,11 @@ final ShellManifest axshellShellManifest = ShellManifest(
   look: 'axshell',
   fallbackManifestId: 'mac',
   surfaces: <ShellSurfaceSpec>[
+    ...standardChromeSurfaces(
+      'axshell',
+      barMaterial: ShellSurfaceMaterial.solid,
+      includeIsland: true,
+    ),
     ShellSurfaceSpec(
       id: 'axshell.dashboard',
       slot: 'primaryPanel',
@@ -271,6 +279,10 @@ final ShellManifest clavisShellManifest = ShellManifest(
   look: 'clavis',
   fallbackManifestId: 'mac',
   surfaces: <ShellSurfaceSpec>[
+    ...standardChromeSurfaces(
+      'clavis',
+      barMaterial: ShellSurfaceMaterial.wallpaperAdaptive,
+    ),
     ShellSurfaceSpec(
       id: 'clavis.control_center',
       slot: 'primaryPanel',
@@ -351,6 +363,7 @@ final ShellManifest materialShellManifest = ShellManifest(
   fallbackManifestId: 'mac',
   defaults: const <String, Object?>{'paletteSource': 'wallpaperHct'},
   surfaces: <ShellSurfaceSpec>[
+    ...standardChromeSurfaces('material', barMaterial: ShellSurfaceMaterial.solid),
     ShellSurfaceSpec(
       id: 'material.control_center',
       slot: 'primaryPanel',

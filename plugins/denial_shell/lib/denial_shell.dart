@@ -2,18 +2,15 @@
 library;
 
 import 'dart:async';
-import 'dart:math' as math;
 
-import 'package:denial_design/kit_panel_place.dart' show KitEdge;
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_dock_ui/denial_dock_ui.dart';
 import 'package:denial_flutter_sdk/actions.dart';
 import 'package:denial_flutter_sdk/surfaces.dart';
-import 'package:denial_module_engine/kit_host.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart'
     show syncKitDeclarativeModules;
 import 'package:denial_module_engine/kit_module_schema.dart'
-    show registerCoreShellManifests;
+    show ShellSurfaceLayerSpec, registerCoreShellManifests;
 import 'package:denial_sdk/composition.dart';
 import 'package:denial_services/kit_requests.dart';
 import 'package:denial_services/night_light.dart';
@@ -24,84 +21,24 @@ import 'package:flutter/widgets.dart';
 
 bool _studioBootstrapped = false;
 
-void _ensureShellStudioReady() {
+void _ensureShellStudioReady(ShellServices services) {
   if (!_studioBootstrapped) {
     _studioBootstrapped = true;
     registerCoreShellManifests();
     registerDockAppMenuAtoms();
     registerDockMenuAtoms();
+    registerDockSurfaceAtom();
+    registerShellAtoms(services);
     registerShellStudioPages();
     registerDockSettingsPages();
   }
   syncKitDeclarativeModules();
 }
 
-/// Top menu bar, Dynamic Island, Control Centre, Notification Centre, Widgets,
-/// and Workspace Overview surface.
-@Provides(ShellSurface)
-final class DenialTopBarSurface implements ShellSurface {
-  const DenialTopBarSurface();
+abstract base class _DeclarativeLayerSurface implements ShellSurface {
+  const _DeclarativeLayerSurface(this.manifestLayer);
 
-  @override
-  String get id => 'denial_shell.topbar';
-
-  @override
-  ShellSurfaceLayer get layer => ShellSurfaceLayer.aboveWindows;
-
-  @override
-  ShellSurfacePlacement? place(ShellSurfaceEnvironment environment) {
-    final layout = environment.settings.layout;
-    final side = effectiveTopBarSide(layout);
-    if (side == PanelEdge.hidden ||
-        !environment.outputSelected(layout.systemBarOutputNames)) {
-      return null;
-    }
-    final rel =
-        resolveKitScale(environment.shellScale, kitShellScale.value) /
-        (environment.shellScale > 0 ? environment.shellScale : 1.0);
-    final scalePad = rel > 1.0 ? rel : 1.0;
-    return ShellSurfacePlacement(
-      bounds: ShellSurfacePlacement.edgeBounds(
-        environment.output.logicalRect,
-        side,
-        (math.max(layout.systemBarThickness, 48.0) +
-                barShadowExtent +
-                (side == PanelEdge.top ? islandReach : 0)) *
-            scalePad,
-      ),
-      visible:
-          !environment.locked &&
-          !environment.wallpaperSelectorVisible &&
-          (!environment.fullscreen ||
-              environment.overview ||
-              environment.desktopVisible),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context, {required ShellSurfaceContext surface}) {
-    _ensureShellStudioReady();
-    return KitThemed(
-      key: ValueKey(surface.environment.output.monitorId),
-      child: TopBarSurface(
-        monitorId: surface.environment.output.monitorId,
-        environment: surface.environment,
-        services: surface.services,
-      ),
-    );
-  }
-}
-
-/// Floating wave Dock / taskbar surface.
-@Provides(ShellSurface)
-final class DenialDockSurface implements ShellSurface {
-  const DenialDockSurface();
-
-  @override
-  String get id => 'denial_shell.dock';
-
-  @override
-  ShellSurfaceLayer get layer => ShellSurfaceLayer.aboveWindows;
+  final ShellSurfaceLayerSpec manifestLayer;
 
   @override
   ShellSurfacePlacement? place(ShellSurfaceEnvironment environment) {
@@ -111,98 +48,99 @@ final class DenialDockSurface implements ShellSurface {
       fade: ShellSurfaceFade.custom,
       occupiesDesktop: false,
       visible:
-          !environment.locked &&
-          !environment.wallpaperSelectorVisible &&
-          (!environment.fullscreen ||
-              environment.overview ||
-              environment.desktopVisible),
+          !environment.locked && !environment.wallpaperSelectorVisible,
     );
   }
 
   @override
   Widget build(BuildContext context, {required ShellSurfaceContext surface}) {
-    _ensureShellStudioReady();
-    return ValueListenableBuilder<bool>(
-      key: ValueKey(surface.environment.output.monitorId),
-      valueListenable: kitDockEnabled,
-      builder: (context, shown, _) => shown
-          ? KitThemed(
-              child: DockContainer(
-                monitorId: surface.environment.output.monitorId,
-                services: surface.services,
-                environment: surface.environment,
-              ),
-            )
-          : const SizedBox.shrink(),
+    _ensureShellStudioReady(surface.services);
+    return ShellLayerHost(
+      layer: manifestLayer,
+      environment: surface.environment,
+      services: surface.services,
     );
   }
 }
 
-/// Passive ScreenCorners inner-rounded bezel overlay driven generically by the
-/// active [ShellManifest.screenCorners]. Strictly click-through (zero
-/// `ShellInputRegion`) so windows and bars remain unobstructed.
+/// Unified desktop-layer canvas beneath all windows (`desktop` layer).
 @Provides(ShellSurface)
-final class DenialScreenCornersSurface implements ShellSurface {
-  const DenialScreenCornersSurface();
+final class DenialDesktopLayerSurface extends _DeclarativeLayerSurface {
+  const DenialDesktopLayerSurface() : super(ShellSurfaceLayerSpec.desktop);
 
   @override
-  String get id => 'denial_shell.screen_corners';
+  String get id => 'denial_shell.desktop_layer';
+
+  @override
+  ShellSurfaceLayer get layer => ShellSurfaceLayer.desktop;
+}
+
+/// Interactive desktop-layer widgets above wallpaper overview barrier and below
+/// application windows (`desktopControls` layer).
+@Provides(ShellSurface)
+final class DenialDesktopControlsLayerSurface extends _DeclarativeLayerSurface {
+  const DenialDesktopControlsLayerSurface()
+      : super(ShellSurfaceLayerSpec.desktopControls);
+
+  @override
+  String get id => 'denial_shell.desktop_controls_layer';
+
+  @override
+  ShellSurfaceLayer get layer => ShellSurfaceLayer.desktopControls;
+}
+
+/// Unified above-windows surface host rendering multi-instance Bars, Docks,
+/// free/notch Dynamic Islands, and click-through ScreenCorners.
+@Provides(ShellSurface)
+final class DenialAboveWindowsLayerSurface extends _DeclarativeLayerSurface {
+  const DenialAboveWindowsLayerSurface()
+      : super(ShellSurfaceLayerSpec.aboveWindows);
+
+  @override
+  String get id => 'denial_shell.above_windows_layer';
 
   @override
   ShellSurfaceLayer get layer => ShellSurfaceLayer.aboveWindows;
-
-  @override
-  ShellSurfacePlacement? place(ShellSurfaceEnvironment environment) {
-    if (environment.output.inputOnly) return null;
-    return ShellSurfacePlacement(
-      bounds: environment.output.logicalRect,
-      occupiesDesktop: false,
-      visible: !environment.locked && !environment.fullscreen,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context, {required ShellSurfaceContext surface}) {
-    _ensureShellStudioReady();
-    final env = surface.environment;
-    return ScreenCornersOverlay(
-      outputName: env.output.name,
-      isPrimary: env.isMainOutput,
-      isActive: env.isMainOutput,
-    );
-  }
 }
 
-/// Top Bar exclusive work-area reservation.
+/// Top edge work-area delegate reading unified `resolveManifestReservations`.
 @Provides(ShellWorkArea)
-final class DenialTopBarWorkArea implements ShellWorkArea {
-  const DenialTopBarWorkArea();
+final class DenialWorkAreaTop implements ShellWorkArea {
+  const DenialWorkAreaTop();
 
   @override
   ShellWorkAreaReservation? reserve(ShellLayoutSettings settings) =>
-      barReservation(settings);
+      shellManifestWorkArea.reserveEdge(PanelEdge.top, settings);
 }
 
-/// Dock independent work-area reservation for multi-edge Denial 0.6.11+ hosts.
+/// Bottom edge work-area delegate reading unified `resolveManifestReservations`.
 @Provides(ShellWorkArea)
-final class DenialDockWorkArea implements ShellWorkArea {
-  const DenialDockWorkArea();
+final class DenialWorkAreaBottom implements ShellWorkArea {
+  const DenialWorkAreaBottom();
 
   @override
-  ShellWorkAreaReservation? reserve(ShellLayoutSettings settings) {
-    final dock = kitDockReservation();
-    if (dock == null) return null;
-    return ShellWorkAreaReservation(
-      edge: switch (dock.edge) {
-        KitEdge.top => PanelEdge.top,
-        KitEdge.bottom => PanelEdge.bottom,
-        KitEdge.left => PanelEdge.left,
-        KitEdge.right => PanelEdge.right,
-      },
-      thickness: dock.thickness,
-      outputNames: settings.systemBarOutputNames,
-    );
-  }
+  ShellWorkAreaReservation? reserve(ShellLayoutSettings settings) =>
+      shellManifestWorkArea.reserveEdge(PanelEdge.bottom, settings);
+}
+
+/// Left edge work-area delegate reading unified `resolveManifestReservations`.
+@Provides(ShellWorkArea)
+final class DenialWorkAreaLeft implements ShellWorkArea {
+  const DenialWorkAreaLeft();
+
+  @override
+  ShellWorkAreaReservation? reserve(ShellLayoutSettings settings) =>
+      shellManifestWorkArea.reserveEdge(PanelEdge.left, settings);
+}
+
+/// Right edge work-area delegate reading unified `resolveManifestReservations`.
+@Provides(ShellWorkArea)
+final class DenialWorkAreaRight implements ShellWorkArea {
+  const DenialWorkAreaRight();
+
+  @override
+  ShellWorkAreaReservation? reserve(ShellLayoutSettings settings) =>
+      shellManifestWorkArea.reserveEdge(PanelEdge.right, settings);
 }
 
 // ── Top Bar & Shell Actions ─────────────────────────────────────────────────

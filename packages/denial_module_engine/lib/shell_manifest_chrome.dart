@@ -1,0 +1,161 @@
+/// Shared pure-Dart builder for standard chrome surfaces (`bar`, `island`,
+/// `dock`, `osd`) included across all 15 built-in [ShellManifest] records.
+library;
+
+import 'mod_schema.dart';
+import 'shell_surface_manifest.dart';
+
+/// Builds the canonical `bar` (`slot: 'primaryBar'`), optional `island`
+/// (`role: island`, `placement: 'barEmbedded'`), `dock` (`slot: 'primaryDock'`),
+/// and `osd` (`role: osd`) surfaces for a built-in shell manifest.
+List<ShellSurfaceSpec> standardChromeSurfaces(
+  String prefix, {
+  ShellSurfaceEdge barEdge = ShellSurfaceEdge.top,
+  double barThickness = 32,
+  ShellSurfaceMaterial barMaterial = ShellSurfaceMaterial.blur,
+  double barRadius = 0,
+  bool includeIsland = false,
+  bool dockEnabled = true,
+  ShellSurfaceEdge dockEdge = ShellSurfaceEdge.bottom,
+  double dockThickness = 68,
+}) {
+  final barId = '$prefix.topbar';
+  final edgeAttach = switch (barEdge) {
+    ShellSurfaceEdge.top => ShellEdgeAttachment.topEdge,
+    ShellSurfaceEdge.bottom => ShellEdgeAttachment.bottomEdge,
+    ShellSurfaceEdge.left => ShellEdgeAttachment.leftEdge,
+    ShellSurfaceEdge.right => ShellEdgeAttachment.rightEdge,
+  };
+  return <ShellSurfaceSpec>[
+    ShellSurfaceSpec(
+      id: barId,
+      slot: 'primaryBar',
+      role: ShellSurfaceRole.bar,
+      layer: ShellSurfaceLayerSpec.aboveWindows,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.all),
+      placement: ShellSurfacePlacementSpec.edge(
+        edge: barEdge,
+        order: 0,
+        thickness: barThickness,
+      ),
+      lifecycle: const ShellSurfaceLifecycleSpec(
+        reserveWorkArea: true,
+        autoHide: ShellAutoHideMode.never,
+        hideOnFullscreen: true,
+        showInOverview: true,
+        showOnDesktop: true,
+      ),
+      chrome: ShellSurfaceChromeSpec(
+        material: barMaterial,
+        cornerRadius: barRadius,
+        padding: 0,
+        edgeAttachment: edgeAttach,
+        motion: 'subtle',
+      ),
+      root: KitModNode(
+        id: '${prefix}_bar_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'bar.strip',
+      ),
+    ),
+    if (includeIsland)
+      ShellSurfaceSpec(
+        id: '$prefix.island',
+        slot: 'primaryIsland',
+        role: ShellSurfaceRole.island,
+        layer: ShellSurfaceLayerSpec.aboveWindows,
+        outputs: const ShellOutputSelector(scope: ShellOutputScope.all),
+        placement: const ShellSurfacePlacementSpec.relative(
+          xNorm: 0.5,
+          yNorm: 0.0,
+          pivotX: 0.5,
+          pivotY: 0.0,
+          coordSpace: ShellCoordSpace.output,
+        ),
+        lifecycle: const ShellSurfaceLifecycleSpec(
+          reserveWorkArea: false,
+          hideOnFullscreen: true,
+          showInOverview: true,
+          showOnDesktop: true,
+        ),
+        chrome: const ShellSurfaceChromeSpec(
+          material: ShellSurfaceMaterial.frameless,
+          cornerRadius: 20,
+          padding: 0,
+          motion: 'springPop',
+        ),
+        config: <String, Object?>{
+          'placement': 'barEmbedded',
+          'hostBarId': barId,
+          'skin': 'auto',
+          'maxBubbles': 2,
+        },
+        root: KitModNode(
+          id: '${prefix}_island_root',
+          kind: KitModNodeKind.atom,
+          atomId: 'island.host',
+        ),
+      ),
+    ShellSurfaceSpec(
+      id: '$prefix.dock',
+      slot: 'primaryDock',
+      role: ShellSurfaceRole.dock,
+      enabled: dockEnabled,
+      layer: ShellSurfaceLayerSpec.aboveWindows,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.all),
+      placement: ShellSurfacePlacementSpec.edge(
+        edge: dockEdge,
+        order: 0,
+        thickness: dockThickness,
+        lengthMode: ShellSurfaceLengthMode.content,
+      ),
+      lifecycle: const ShellSurfaceLifecycleSpec(
+        reserveWorkArea: false,
+        autoHide: ShellAutoHideMode.smart,
+        hideOnFullscreen: true,
+        showInOverview: true,
+        showOnDesktop: true,
+      ),
+      chrome: const ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.liquidGlass,
+        cornerRadius: 22,
+        padding: 4,
+        motion: 'springPop',
+      ),
+      root: KitModNode(
+        id: '${prefix}_dock_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'dock.surface',
+      ),
+    ),
+    ShellSurfaceSpec(
+      id: '$prefix.osd',
+      slot: 'primaryOsd',
+      role: ShellSurfaceRole.osd,
+      layer: ShellSurfaceLayerSpec.overlay,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
+      placement: const ShellSurfacePlacementSpec.anchor(
+        anchor: ShellSurfaceAnchor.topTrailing,
+        width: 240,
+        maxHeight: 80,
+        insets: ShellSurfaceInsets(top: 10, right: 12, bottom: 10, left: 12),
+      ),
+      lifecycle: const ShellSurfaceLifecycleSpec(
+        clickThrough: false,
+        dismissOnOutsideTap: false,
+        hideOnFullscreen: false,
+      ),
+      chrome: const ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.liquidGlass,
+        cornerRadius: 20,
+        padding: 6,
+        motion: 'springPop',
+      ),
+      root: KitModNode(
+        id: '${prefix}_osd_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'osd.watcher',
+      ),
+    ),
+  ];
+}

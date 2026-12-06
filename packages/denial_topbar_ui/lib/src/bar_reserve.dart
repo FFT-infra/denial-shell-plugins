@@ -113,7 +113,8 @@ ShellWorkAreaReservation? barReservation(
     barEdge: side == PanelEdge.hidden ? null : side.kitEdge,
     barThickness: effectiveBarHeight ?? settings.systemBarThickness,
   );
-  final barEntry = all.where((r) => r.owner == KitReserver.bar).firstOrNull;
+  final barEntry =
+      all.where((r) => r.ownerId == KitReservationOwner.bar).firstOrNull;
   final primary = all.isEmpty ? null : all.first;
   // Whoever asked may be in the middle of a build; the dock rebuilds when
   // this changes.

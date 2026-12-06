@@ -1,0 +1,290 @@
+/// Per-instance pure-Dart runtime buckets stored inside [ShellSurfaceRuntimeStore]
+/// to isolate tray collapse state, dock runtime links, bar mode, and edge
+/// reservations per `surfaceId` with zero global UI singletons.
+library;
+
+import 'dart:async';
+
+import 'package:denial_design/kit_panel_place.dart' show KitEdge;
+import 'package:denial_design/kit_store.dart' show kitStore;
+
+import 'kit_reserve.dart' show KitBarMode, KitHostState, barModeInForce;
+
+/// Instance-isolated tray fold state replacing global `TrayFoldBus`.
+class ShellTrayFoldState {
+  ShellTrayFoldState(this.surfaceId);
+
+  final String surfaceId;
+  final List<void Function()> _listeners = <void Function()>[];
+
+  int _toggleRev = 0;
+  int _alwaysHiddenRev = 0;
+  int _searchRev = 0;
+  int _focusRev = 0;
+  bool _arrangeMode = false;
+  bool _inlineExpanded = false;
+  bool _draggingActive = false;
+  bool _popupAlwaysHidden = false;
+  ({double dx, double dy})? _lastPointerGlobal;
+  Map<String, DateTime> _tempShown = const <String, DateTime>{};
+  Timer? _pruneTimer;
+
+  int get toggleRev => _toggleRev;
+  int get alwaysHiddenRev => _alwaysHiddenRev;
+  int get searchRev => _searchRev;
+  int get focusRev => _focusRev;
+  bool get arrangeMode => _arrangeMode;
+  bool get inlineExpanded => _inlineExpanded;
+  bool get draggingActive => _draggingActive;
+  bool get popupAlwaysHidden => _popupAlwaysHidden;
+  ({double dx, double dy})? get lastPointerGlobal => _lastPointerGlobal;
+  Map<String, DateTime> get tempShown => _tempShown;
+
+  void addListener(void Function() listener) {
+    if (!_listeners.contains(listener)) _listeners.add(listener);
+  }
+
+  void removeListener(void Function() listener) => _listeners.remove(listener);
+
+  void _notify() {
+    for (final listener in List<void Function()>.of(_listeners)) {
+      listener();
+    }
+  }
+
+  void toggle() {
+    _toggleRev++;
+    _notify();
+  }
+
+  void toggleAlwaysHidden() {
+    _alwaysHiddenRev++;
+    _notify();
+  }
+
+  void openSearch() {
+    _searchRev++;
+    _notify();
+  }
+
+  void notifyFocusChanged() {
+    _focusRev++;
+    _notify();
+  }
+
+  void toggleArrangeMode() {
+    _arrangeMode = !_arrangeMode;
+    _notify();
+  }
+
+  void setArrangeMode(bool next) {
+    if (_arrangeMode == next) return;
+    _arrangeMode = next;
+    _notify();
+  }
+
+  void setInlineExpanded(bool next) {
+    if (_inlineExpanded == next) return;
+    _inlineExpanded = next;
+    _notify();
+  }
+
+  void setDraggingActive(bool next) {
+    if (_draggingActive == next) return;
+    _draggingActive = next;
+    _notify();
+  }
+
+  void setPopupAlwaysHidden(bool next) {
+    if (_popupAlwaysHidden == next) return;
+    _popupAlwaysHidden = next;
+    _notify();
+  }
+
+  void setLastPointerGlobal(double? dx, double? dy) {
+    _lastPointerGlobal = dx != null && dy != null ? (dx: dx, dy: dy) : null;
+  }
+
+  /// Temporarily promotes [canonicalKey] to the visible bar strip for [seconds].
+  void tempShow(String canonicalKey, int seconds) {
+    if (canonicalKey.isEmpty || seconds <= 0) return;
+    final now = DateTime.now();
+    final next = <String, DateTime>{
+      for (final e in _tempShown.entries)
+        if (e.value.isAfter(now)) e.key: e.value,
+    };
+    next[canonicalKey] = now.add(Duration(seconds: seconds));
+    _tempShown = Map<String, DateTime>.unmodifiable(next);
+    _schedulePrune();
+    _notify();
+  }
+
+  bool isTempShown(String canonicalKey) {
+    final until = _tempShown[canonicalKey];
+    return until != null && until.isAfter(DateTime.now());
+  }
+
+  void _schedulePrune() {
+    _pruneTimer?.cancel();
+    if (_tempShown.isEmpty) return;
+    final now = DateTime.now();
+    DateTime? soonest;
+    for (final until in _tempShown.values) {
+      if (until.isAfter(now) && (soonest == null || until.isBefore(soonest))) {
+        soonest = until;
+      }
+    }
+    if (soonest == null) {
+      _tempShown = const <String, DateTime>{};
+      return;
+    }
+    final wait = soonest.difference(now) + const Duration(milliseconds: 50);
+    _pruneTimer = Timer(wait, () {
+      final t = DateTime.now();
+      final kept = <String, DateTime>{
+        for (final e in _tempShown.entries)
+          if (e.value.isAfter(t)) e.key: e.value,
+      };
+      _tempShown = Map<String, DateTime>.unmodifiable(kept);
+      _schedulePrune();
+      _notify();
+    });
+  }
+
+  void dispose() {
+    _pruneTimer?.cancel();
+    _listeners.clear();
+  }
+}
+
+/// Instance-scoped Dock runtime state & cross-plugin mutation channel
+/// replacing global `kitDock` / `kitHosts` singletons.
+class ShellDockSurfaceRuntime {
+  ShellDockSurfaceRuntime(this.surfaceId);
+
+  final String surfaceId;
+  final List<void Function()> _listeners = <void Function()>[];
+
+  Map<String, Object?>? _layout;
+  Map<String, Object?> _extras = const <String, Object?>{};
+  void Function(Map<String, Object?> changes)? _apply;
+  Map<String, Object?>? _pending;
+  KitHostState? _hostState;
+
+  Map<String, Object?>? get layout => _layout;
+  Map<String, Object?> get extras => _extras;
+  KitHostState? get hostState => _hostState;
+  bool get attached => _apply != null;
+
+  void addListener(void Function() listener) {
+    if (!_listeners.contains(listener)) _listeners.add(listener);
+  }
+
+  void removeListener(void Function() listener) => _listeners.remove(listener);
+
+  void _notify() {
+    for (final listener in List<void Function()>.of(_listeners)) {
+      listener();
+    }
+  }
+
+  void publish(Map<String, Object?> layout, {Map<String, Object?>? extras}) {
+    final nextExtras = extras == null
+        ? _extras
+        : Map<String, Object?>.unmodifiable(extras);
+    if (_same(_layout, layout) && _same(_extras, nextExtras)) return;
+    _layout = Map<String, Object?>.unmodifiable(layout);
+    _extras = nextExtras;
+    _notify();
+  }
+
+  void reportHostState(KitHostState? state) {
+    if (_hostState == state) return;
+    _hostState = state;
+    _notify();
+  }
+
+  void attach(void Function(Map<String, Object?> changes) apply) {
+    _apply = apply;
+    final pending = _pending;
+    _pending = null;
+    if (pending != null) apply(pending);
+  }
+
+  void detach(void Function(Map<String, Object?> changes) apply) {
+    if (_apply != apply) return;
+    _apply = null;
+    _layout = null;
+    _notify();
+  }
+
+  void apply(Map<String, Object?> changes) {
+    final fn = _apply;
+    if (fn == null) {
+      _pending = <String, Object?>{...?_pending, ...changes};
+      return;
+    }
+    fn(changes);
+  }
+
+  static bool _same(Object? a, Object? b) {
+    if (a is Map && b is Map) {
+      if (a.length != b.length) return false;
+      for (final key in a.keys) {
+        if (!b.containsKey(key) || !_same(a[key], b[key])) return false;
+      }
+      return true;
+    }
+    if (a is List && b is List) {
+      if (a.length != b.length) return false;
+      for (var index = 0; index < a.length; index++) {
+        if (!_same(a[index], b[index])) return false;
+      }
+      return true;
+    }
+    return a == b;
+  }
+}
+
+/// Persisted primary bar display mode (`shown | islandOnly | hidden`) + startup
+/// dock-await grace state, replacing global `kitBarMode` / `kitDockAwaited`.
+class ShellBarModeState {
+  ShellBarModeState() : _mode = KitBarMode.parse(kitStore.read()['bar']);
+
+  KitBarMode _mode;
+  bool _dockAwaited = true;
+
+  KitBarMode get mode => _mode;
+  bool get dockAwaited => _dockAwaited;
+
+  bool setMode(KitBarMode next) {
+    if (next == _mode) return false;
+    _mode = next;
+    kitStore.put('bar', next.key);
+    return true;
+  }
+
+  bool setDockAwaited(bool next) {
+    if (next == _dockAwaited) return false;
+    _dockAwaited = next;
+    return true;
+  }
+
+  KitBarMode effective({required bool dockEnabled, required bool dockAttached}) =>
+      barModeInForce(_mode, dock: dockEnabled && (dockAttached || _dockAwaited));
+}
+
+/// Immutable per-edge reservation snapshot identified by generic [ownerId]
+/// (`'bar'`, `'dock'`, or any declarative `surfaceId`), replacing legacy
+/// `KitReserver { bar, dock }`.
+class ShellSurfaceReservationSnapshot {
+  const ShellSurfaceReservationSnapshot({
+    required this.ownerId,
+    required this.edge,
+    required this.thickness,
+  });
+
+  final String ownerId;
+  final KitEdge edge;
+  final double thickness;
+}

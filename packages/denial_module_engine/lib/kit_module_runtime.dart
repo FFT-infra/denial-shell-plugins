@@ -7,3 +7,4 @@ export 'mod_tile_grid_node.dart'
         KitModTileGridBinding,
         KitModTileGridBoundState,
         kitModTileGridBindings;
+export 'shell_surface_host_scope.dart';
