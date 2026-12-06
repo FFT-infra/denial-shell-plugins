@@ -188,6 +188,9 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
       KitPaletteExport.exportIfEnabled(
         enabled: true,
         tokens: tokens,
+        hct: dark
+            ? BarWallpaperStripCache.latestHctDark
+            : BarWallpaperStripCache.latestHctLight,
         hookCommand: hookParts,
       ),
     );
@@ -1633,6 +1636,7 @@ class _TopBarSurfaceState extends ConsumerState<TopBarSurface>
     final margin = _marginOf(settings);
     final bodyHeight = math.max(BarTokens.height, thickness - margin * 2);
     final wallpaper = ref.watch(wallpaperAccentProvider).color;
+    BarWallpaperStripCache.seedFallback(wallpaper.toARGB32());
     final outputName = widget.environment.output.name;
     final wallAssignment = ref.watch(
       wallpaperControllerProvider.select((s) => s.assignment),

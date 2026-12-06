@@ -253,15 +253,24 @@ class KitStyle {
     KitAppearance.light => false,
   };
 
+  KitTones? _effectiveTones({required bool dark}) {
+    if (look.accentSource == KitAccentSource.wallpaper) {
+      final live = kitWallpaperPalette.current?.of(dark: dark);
+      if (live != null) return live;
+    }
+    return look.palette?.of(dark: dark);
+  }
+
   /// The tones of the look's palette under [theme]'s appearance; null for a
   /// look that takes the shell's colours.
   KitTones? tones(ShellThemeData theme) =>
-      look.palette?.of(dark: dark(theme));
+      _effectiveTones(dark: dark(theme));
 
   static ShellThemeData? _themedFrom;
   static KitLook? _themedLook;
   static KitSurfaceMode? _themedMode;
   static Brightness? _themedBrightness;
+  static KitPalette? _themedWallpaperPalette;
   static ShellThemeData? _themed;
 
   /// [theme] as this look colours it: the palette's tones in place of the
@@ -279,7 +288,11 @@ class KitStyle {
       KitAppearance.dark => true,
       KitAppearance.light => false,
     };
-    if (look.palette == null &&
+    final wpPalette = look.accentSource == KitAccentSource.wallpaper
+        ? kitWallpaperPalette.current
+        : null;
+    if (wpPalette == null &&
+        look.palette == null &&
         look.appearance == KitAppearance.system &&
         dark == (theme.brightness == Brightness.dark)) {
       return theme;
@@ -288,6 +301,7 @@ class KitStyle {
     final desiredBrightness = dark ? Brightness.dark : Brightness.light;
     if (identical(theme, _themedFrom) &&
         identical(look, _themedLook) &&
+        identical(wpPalette, _themedWallpaperPalette) &&
         activeMode == _themedMode &&
         desiredBrightness == _themedBrightness) {
       return _themed!;
@@ -297,7 +311,7 @@ class KitStyle {
         : dark
         ? ShellColorScheme.dark
         : ShellColorScheme.light;
-    final tones = look.palette?.of(dark: dark);
+    final tones = _effectiveTones(dark: dark);
     final own = tones == null ? null : _ownFor(dark: dark);
     final glass = theme.transparencyMode == ShellTransparencyMode.glass;
     final solidSurface = activeMode == KitSurfaceMode.solid;
@@ -324,6 +338,7 @@ class KitStyle {
     );
     _themedFrom = theme;
     _themedLook = look;
+    _themedWallpaperPalette = wpPalette;
     _themedMode = activeMode;
     _themedBrightness = desiredBrightness;
     return _themed = next;
@@ -396,7 +411,8 @@ class KitStyle {
         final tones = look.palette?.of(dark: dark);
         return tones == null ? null : Color(0xff000000 | tones.accent);
       case KitAccentSource.wallpaper:
-        return null;
+        final tones = kitWallpaperPalette.current?.of(dark: dark);
+        return tones == null ? null : Color(0xff000000 | tones.accent);
     }
   }
 
@@ -411,9 +427,9 @@ class KitStyle {
             ? const Color(0xffffffff)
             : const Color(0xff141414);
       case KitAccentSource.palette:
+      case KitAccentSource.wallpaper:
         final tones = this.tones(theme);
         if (tones != null) return Color(0xff000000 | tones.onAccent);
-      case KitAccentSource.wallpaper:
     }
     return theme.accentPalette.onPrimary;
   }
@@ -633,7 +649,13 @@ void _rebuildEverything() {
 
 class KitStyleNotifier extends ValueNotifier<KitStyle> {
   KitStyleNotifier._()
-    : super(KitStyle.byId(KitStore.textOf(kitStore.read(), 'style')));
+    : super(KitStyle.byId(KitStore.textOf(kitStore.read(), 'style'))) {
+    kitWallpaperPalette.addListener(() {
+      if (value.look.accentSource == KitAccentSource.wallpaper) {
+        _rebuildEverything();
+      }
+    });
+  }
 
   /// The id of the look the user chose, which a look being tried out in the
   /// editor stands in front of.
