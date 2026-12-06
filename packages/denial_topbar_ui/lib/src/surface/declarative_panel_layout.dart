@@ -114,6 +114,43 @@ EffectivePanelLayout resolveEffectivePanelLayout({
   double? nearCenterDx;
 
   if (isCc) {
+    if (kitPanelStyle.value != null || look.panelStyle != null) {
+      switch (style.panelStyle) {
+        case KitPanelStyle.floating:
+          material = ShellSurfaceMaterial.frameless;
+          edgeAttachment = ShellEdgeAttachment.none;
+        case KitPanelStyle.framed:
+          if (material == ShellSurfaceMaterial.frameless) {
+            material = resolveEffectiveSurfaceMaterial(
+              ShellSurfaceMaterial.inherit,
+              style,
+            );
+          }
+          edgeAttachment = ShellEdgeAttachment.none;
+        case KitPanelStyle.anchored:
+          if (material == ShellSurfaceMaterial.frameless) {
+            material = resolveEffectiveSurfaceMaterial(
+              ShellSurfaceMaterial.inherit,
+              style,
+            );
+          }
+          if (anchorRect != null) nearCenterDx = anchorRect.center.dx;
+        case KitPanelStyle.attached:
+          if (material == ShellSurfaceMaterial.frameless) {
+            material = resolveEffectiveSurfaceMaterial(
+              ShellSurfaceMaterial.inherit,
+              style,
+            );
+          }
+          edgeAttachment = switch (barSide) {
+            PanelEdge.top => ShellEdgeAttachment.topEdge,
+            PanelEdge.bottom => ShellEdgeAttachment.bottomEdge,
+            PanelEdge.left => ShellEdgeAttachment.leftEdge,
+            PanelEdge.right => ShellEdgeAttachment.rightEdge,
+            PanelEdge.hidden => ShellEdgeAttachment.none,
+          };
+      }
+    }
     if (look.ccWidth != null) {
       width = look.ccWidth;
     }

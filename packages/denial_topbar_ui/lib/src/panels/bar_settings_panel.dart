@@ -50,6 +50,7 @@ import 'package:denial_services/tray_names.dart';
 import 'look_page.dart';
 import 'package:denial_design/mac_kit.dart' show macBlue, macOrange, macPurple;
 import 'part_drop.dart';
+import 'script_packs_page.dart';
 
 part 'bar_layout_page.dart';
 part 'bar_island_workspaces_page.dart';
@@ -343,6 +344,33 @@ void registerBarSettingsPages(ShellServices services) {
         builder: (context) =>
             BarSettingsPanel(services: services, pageIndex: index),
       ),
+    KitSettingsPage(
+      id: 'shell.scripts',
+      title: (context) => kitIsChinese(context) ? '壳包与扩展' : 'Shell Packs & Extensions',
+      group: (context) => context.tr('General'),
+      subtitle: (context) => kitIsChinese(context)
+          ? '管理 QuickJS-ng 壳包、后台服务、权限与配置表单，一键克隆预设并支持 15 秒试穿回滚。'
+          : 'Manage QuickJS-ng shell packs, extensions, permissions, schemas, cloning, and 15s Try-On.',
+      keywords: const <String>[
+        'script',
+        'scripts',
+        'shell',
+        'extension',
+        'quickjs',
+        'clone',
+        'tryon',
+        '脚本',
+        '壳包',
+        '扩展',
+        '插件',
+        '克隆',
+        '试穿',
+      ],
+      icon: Icons.extension_outlined,
+      colour: macPurple,
+      order: 106,
+      builder: (_) => const ScriptPacksPage(),
+    ),
   ];
   kitSettingsPages.register(pages);
   registerLookPage();

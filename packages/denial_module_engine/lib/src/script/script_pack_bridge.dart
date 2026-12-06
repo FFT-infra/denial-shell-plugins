@@ -175,6 +175,7 @@ class ManagedScriptPack {
   List<String> diagnostics = const <String>[];
   int memoryUsageBytes = 0;
   int lastReloadMs = 0;
+  Map<String, Object?> lastSettings = const <String, Object?>{};
   bool renderQueued = false;
   bool rendering = false;
   bool renderAgain = false;
@@ -299,6 +300,72 @@ List<ScriptLauncherItem> parseScriptLauncherResults({
     if (out.length >= 24) break;
   }
   return out;
+}
+
+/// Shallow equality helper for per-pack settings maps.
+bool mapsShallowEqual(Map<String, Object?> a, Map<String, Object?> b) {
+  if (a.length != b.length) return false;
+  for (final e in a.entries) {
+    if (!b.containsKey(e.key) || b[e.key] != e.value) return false;
+  }
+  return true;
+}
+
+/// Returns packs whose own settings (or active shell settings) changed since last render.
+List<ManagedScriptPack> findPacksWithChangedSettings({
+  required Iterable<ManagedScriptPack> packs,
+  required ShellManifestRegistry registry,
+  required String? activeShellId,
+}) {
+  final changed = <ManagedScriptPack>[];
+  for (final pack in packs) {
+    final next = registry.settingsFor(pack.meta.id);
+    if (!mapsShallowEqual(next, pack.lastSettings)) {
+      pack.lastSettings = next;
+      if (pack.meta.mode != ScriptPackMode.shell ||
+          pack.meta.id == activeShellId) {
+        changed.add(pack);
+      }
+    }
+  }
+  return changed;
+}
+
+/// Activates a [ScriptLauncherItem] returned by [searchLauncher].
+Future<bool> activateScriptLauncherItem({
+  required ManagedScriptPack? pack,
+  required ScriptLauncherItem item,
+  required void Function(ManagedScriptPack pack, ScriptSandboxTurnResult res)
+  onSideEffects,
+  required Future<void> Function(ManagedScriptPack pack) onRender,
+  required Future<void> Function(
+    ManagedScriptPack pack,
+    ShellActionEnvelope env,
+  )
+  onDispatchAction,
+}) async {
+  if (pack == null || !pack.sandbox.isLoaded) return false;
+  final res = await pack.sandbox.activateLauncher(
+    itemId: item.id,
+    params: item.actionParams,
+  );
+  var handled = false;
+  if (res.ok) {
+    onSideEffects(pack, res);
+    handled = res.handled;
+    if (res.stateChanged || res.renderNeeded) {
+      await onRender(pack);
+    }
+  }
+  if (!handled && item.actionId.isNotEmpty) {
+    final env = ShellActionEnvelope(
+      id: item.actionId,
+      params: item.actionParams,
+    );
+    await onDispatchAction(pack, env);
+    handled = true;
+  }
+  return handled;
 }
 
 /// Appends [message] onto a capped 20-entry diagnostic list.

@@ -188,6 +188,20 @@ class BarIpcCommandDispatcher {
         if (id.isEmpty) return 'err: missing script shell id';
         final ok = await shellScriptManager.activateShell(id);
         return ok ? 'ok: $id' : 'err: failed activating script shell $id';
+      case 'tryon':
+        final id = cmd.args.length > 1 ? cmd.args[1].trim() : '';
+        if (id.isEmpty) return 'err: missing script shell id';
+        final ok = await shellScriptManager.activateShellWithTryOn(
+          id,
+          previousPresetId: kitPreset.value,
+        );
+        return ok ? 'ok: tryon $id' : 'err: failed try-on $id';
+      case 'keep':
+        shellScriptManager.tryOn.confirmKeep();
+        return 'ok';
+      case 'revert':
+        await shellScriptManager.tryOn.revertNow();
+        return 'ok';
       case 'reload':
         final id = cmd.args.length > 1 ? cmd.args[1].trim() : '';
         if (id.isEmpty) {
@@ -203,7 +217,7 @@ class BarIpcCommandDispatcher {
           for (final item in items) item.toJson(),
         ]);
       default:
-        return 'err: usage: script <status|list|activate <id>|deactivate|reload [id]|launcher [q]>';
+        return 'err: usage: script <status|list|activate <id>|tryon <id>|keep|revert|deactivate|reload [id]|launcher [q]>';
     }
   }
 
