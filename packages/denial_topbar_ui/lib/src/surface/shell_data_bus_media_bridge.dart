@@ -387,7 +387,9 @@ class ShellDataBusMediaPublisher {
             'appId': s.appId,
             'volume': (s.level * 100).round().clamp(0, 100),
             'muted': s.muted,
+            'deviceId': s.deviceId,
             'outputName': byId[s.deviceId] ?? '',
+            'sinkName': byId[s.deviceId] ?? '',
           },
       ],
       'mic': <String, Object?>{

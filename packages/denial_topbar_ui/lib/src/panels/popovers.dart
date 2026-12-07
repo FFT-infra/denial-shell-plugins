@@ -8,7 +8,6 @@ import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/system_services.dart'
     show
         AudioLevelState,
-        AudioOutputDevice,
         BluetoothDeviceInfo,
         BluetoothPairingRequest,
         WifiNetwork,
@@ -33,12 +32,14 @@ import 'caffeine_popover.dart';
 import 'dialogs.dart';
 import 'extra_popovers.dart';
 import 'night_light_popover_section.dart';
+import 'sound_app_mixer_section.dart';
 import 'sound_input_section.dart';
 import 'package:denial_design/mac_kit.dart';
 import 'utility_widgets.dart';
 import 'vitals_widgets.dart';
 import 'vpn_popover_section.dart';
 
+export 'sound_app_mixer_section.dart' show outputDeviceIcon, outputDeviceLabel;
 export 'tray_flyout.dart' show TrayPopover, TrayStatusItemBuilder;
 
 const double popoverWidth = 300;
@@ -854,43 +855,6 @@ final audioLevelStateProvider = StreamProvider<AudioLevelState>(
   (ref) => ref.watch(audioServiceProvider).states,
 );
 
-final RegExp _profile = RegExp(
-  r'\s+(Analog|Digital|Pro|Stereo|Mono|HDMI|DisplayPort|S/PDIF|Surround)\b.*$',
-);
-
-/// Human-friendly display label for [device], preferring its cleaned
-/// PipeWire/PulseAudio description and avoiding raw `alsa_output.*` node IDs.
-String outputDeviceLabel(AudioOutputDevice device) {
-  final desc = device.description.trim();
-  if (desc.isNotEmpty) {
-    final cleaned = desc.replaceFirst(_profile, '').trim();
-    if (cleaned.isNotEmpty) return cleaned;
-    return desc;
-  }
-  final raw = device.name.trim();
-  if (raw.isEmpty ||
-      raw.startsWith('alsa_output.') ||
-      raw.startsWith('alsa_input.') ||
-      raw.startsWith('bluez_output.')) {
-    return '';
-  }
-  return raw;
-}
-
-IconData outputDeviceIcon(AudioOutputDevice device) {
-  final text = '${device.name} ${device.description}'.toLowerCase();
-  if (text.contains('bluez') ||
-      text.contains('head') ||
-      text.contains('buds') ||
-      text.contains('pods')) {
-    return BarIcons.headphones;
-  }
-  if (text.contains('hdmi') || text.contains('displayport')) {
-    return BarIcons.tv;
-  }
-  return BarIcons.speaker3Fill;
-}
-
 /// Sound: the output level, output devices, and per-app mute/volume sliders.
 class SoundPopover extends ConsumerWidget {
   const SoundPopover({
@@ -914,99 +878,24 @@ class SoundPopover extends ConsumerWidget {
   final bool showFooter;
   final bool embedded;
 
-  /// Remembers each application stream's volume before muting to 0% so tapping
-  /// its speaker icon again restores the prior level.
-  static final Map<int, double> _preMuteLevel = <int, double>{};
-  static double _preMuteMaster = 0.5;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = context.shellTheme;
-    final volume = ref.watch(services.volume);
-    final audible = ref.watch(services.volumeAvailable);
     final devices = ref
         .watch(audioDevicesProvider)
         .devices
         .where((device) => device.available || device.active)
         .toList();
     final streams = ref.watch(appAudioProvider).streams;
-    final liveIds = <int>{for (final s in streams) s.id};
-    _preMuteLevel.removeWhere((id, _) => !liveIds.contains(id));
-    final apps = ref.read(appAudioProvider.notifier);
-    final masterMuted = volume <= 0.001;
     final children = <Widget>[
       if (showMaster) ...<Widget>[
         MacHeader(
           title: context.tr('Sound'),
           onBack: onBack,
-          trailing: audible
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Pressable(
-                      onTap: () {
-                        services.beginVolumeInteraction();
-                        if (masterMuted) {
-                          final next = _preMuteMaster.clamp(0.15, 1.0);
-                          services.setVolume(next);
-                          services.commitVolume(next);
-                        } else {
-                          _preMuteMaster = volume;
-                          services.setVolume(0);
-                          services.commitVolume(0);
-                        }
-                      },
-                      scale: Pressable.small,
-                      wash: true,
-                      shape: KitStyle.of(context).disc(24),
-                      child: SizedBox(
-                        width: 24,
-                        height: 24,
-                        child: Center(
-                          child: BarGlyph(
-                            masterMuted
-                                ? BarIcons.speakerSlashFill
-                                : BarIcons.speaker3Fill,
-                            size: 13,
-                            color: masterMuted
-                                ? theme.colors.textTertiary
-                                : KitStyle.of(context).accent(theme),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: Text(
-                        '${(volume * 100).round()}%',
-                        style: BarType.caption.copyWith(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: theme.colors.textSecondary,
-                          fontFeatures: const <FontFeature>[
-                            FontFeature.tabularFigures(),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                )
-              : null,
+          trailing: SoundMasterHeaderTrailing(services: services),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 2),
-          child: MacSlider(
-            value: volume,
-            enabled: audible,
-            leading: volume <= 0.001
-                ? BarIcons.speakerSlashFill
-                : BarIcons.speaker1Fill,
-            trailing: BarIcons.speaker3Fill,
-            onChangeStart: services.beginVolumeInteraction,
-            onChanged: services.setVolume,
-            onChangeEnd: services.commitVolume,
-          ),
+          child: SoundMasterSlider(services: services),
         ),
       ],
       if (showOutputs) ...<Widget>[
@@ -1024,9 +913,11 @@ class SoundPopover extends ConsumerWidget {
                     icon: outputDeviceIcon(device),
                     on: device.active,
                   ),
-                  title: device.description.isEmpty
-                      ? device.name
-                      : device.description.replaceFirst(_profile, ''),
+                  title: outputDeviceLabel(device).isEmpty
+                      ? (device.description.isEmpty
+                            ? device.name
+                            : device.description)
+                      : outputDeviceLabel(device),
                   onTap: device.active
                       ? null
                       : () => ref
@@ -1040,86 +931,11 @@ class SoundPopover extends ConsumerWidget {
       if (showStreams && streams.isNotEmpty) ...<Widget>[
         const MacDivider(),
         MacSection(context.tr('Applications')),
-        _Scroll(
-          maxHeight: 165,
-          children: <Widget>[
-            for (final stream in streams)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(6, 2, 4, 4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Pressable(
-                          onTap: () {
-                            final muted = stream.muted || stream.level <= 0.001;
-                            if (muted) {
-                              final restore =
-                                  _preMuteLevel.remove(stream.id) ?? 0.5;
-                              apps.commitVolume(stream.id, restore);
-                            } else {
-                              _preMuteLevel[stream.id] = stream.level;
-                              apps.commitVolume(stream.id, 0);
-                            }
-                          },
-                          scale: Pressable.small,
-                          wash: true,
-                          shape: KitStyle.of(context).disc(22),
-                          child: SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: Center(
-                              child: BarGlyph(
-                                stream.muted || stream.level <= 0.001
-                                    ? BarIcons.speakerSlashFill
-                                    : BarIcons.speaker1Fill,
-                                size: 12,
-                                color: stream.muted || stream.level <= 0.001
-                                    ? theme.colors.textTertiary
-                                    : theme.colors.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            stream.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: BarType.caption.copyWith(
-                              color: theme.colors.textPrimary,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          '${(stream.level * 100).round()}%',
-                          style: BarType.caption.copyWith(
-                            fontSize: 11,
-                            color: theme.colors.textSecondary,
-                            fontFeatures: const <FontFeature>[
-                              FontFeature.tabularFigures(),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    MacSlider(
-                      height: 14,
-                      inList: true,
-                      value: stream.level,
-                      onChanged: (value) {
-                        if (value > 0.001) _preMuteLevel.remove(stream.id);
-                        apps.setVolume(stream.id, value);
-                      },
-                      onChangeEnd: (value) =>
-                          apps.commitVolume(stream.id, value),
-                    ),
-                  ],
-                ),
-              ),
-          ],
+        SoundAppMixerSection(
+          services: services,
+          devices: devices,
+          streams: streams,
+          maxHeight: 190,
         ),
       ],
       if (showFooter) ...<Widget>[

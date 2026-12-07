@@ -368,10 +368,11 @@ class TaskbarQuickPillAtom extends ConsumerWidget {
       networkConnectivityProvider.select((s) => s.snapshot.wirelessEnabled),
     );
     final volume = ref.watch(services.volume);
+    final volMuted = ref.watch(services.muted);
     final battery = ref.watch(services.battery);
     final pct = battery.capacity;
 
-    final volIcon = volume <= 0.01
+    final volIcon = (volMuted || volume <= 0.01)
         ? KitIcons.volumeMute
         : volume < 0.45
         ? KitIcons.volumeDown

@@ -33,7 +33,8 @@ class SoundInputSection extends ConsumerWidget {
     final style = KitStyle.of(context);
     final controller = ref.read(microphonesProvider.notifier);
     final level = (mic?.level ?? 0.0).clamp(0.0, 1.0).toDouble();
-    final muted = (mic?.muted ?? false) || level <= 0.001;
+    final micMuted = mic?.muted ?? false;
+    final silent = micMuted || level <= 0.001;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -46,7 +47,7 @@ class SoundInputSection extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Pressable(
-                onTap: () => controller.setMuted(!(mic?.muted ?? false)),
+                onTap: () => controller.setMuted(!micMuted),
                 scale: Pressable.small,
                 wash: true,
                 shape: style.disc(22),
@@ -55,9 +56,9 @@ class SoundInputSection extends ConsumerWidget {
                   height: 22,
                   child: Center(
                     child: Icon(
-                      muted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                      silent ? Icons.mic_off_rounded : Icons.mic_rounded,
                       size: 13,
-                      color: muted
+                      color: silent
                           ? theme.colors.textTertiary
                           : style.accent(theme),
                     ),
@@ -72,7 +73,9 @@ class SoundInputSection extends ConsumerWidget {
                   style: BarType.caption.copyWith(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: theme.colors.textSecondary,
+                    color: micMuted
+                        ? theme.colors.textTertiary
+                        : theme.colors.textSecondary,
                     fontFeatures: const <FontFeature>[
                       FontFeature.tabularFigures(),
                     ],
@@ -84,13 +87,22 @@ class SoundInputSection extends ConsumerWidget {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 2),
-          child: MacSlider(
-            value: muted ? 0.0 : level,
-            enabled: mic != null,
-            leading: muted ? Icons.mic_off_rounded : Icons.mic_rounded,
-            trailing: BarIcons.speaker1Fill,
-            onChanged: controller.setLevel,
-            onChangeEnd: controller.setLevel,
+          child: Opacity(
+            opacity: micMuted ? 0.48 : 1.0,
+            child: MacSlider(
+              value: level,
+              enabled: mic != null,
+              leading: silent ? Icons.mic_off_rounded : Icons.mic_rounded,
+              trailing: BarIcons.speaker1Fill,
+              onChanged: (value) {
+                if (micMuted && value > 0.001) controller.setMuted(false);
+                controller.setLevel(value);
+              },
+              onChangeEnd: (value) {
+                if (micMuted && value > 0.001) controller.setMuted(false);
+                controller.setLevel(value);
+              },
+            ),
           ),
         ),
         if (devices.isNotEmpty) ...<Widget>[
