@@ -89,12 +89,14 @@ extension BarSettingsCopy on BarSettings {
     bool? trayDoubleClickAlwaysHidden,
     int? trayHoverDelayMs,
     BarTrayDividerStyle? trayDividerStyle,
+    Object? trayChevronStyle = _keep,
     BarTrayRehideStrategy? trayRehideStrategy,
     int? trayTempShowSeconds,
     BarTrayFloatingLocation? trayFloatingLocation,
     double? trayItemSpacingOffset,
     bool? trayHideAppMenusWhenCrowded,
     bool? traySurfaceAttentionItems,
+    bool? trayPopoutOnAttention,
     bool? showBluetooth,
     bool? showKeyboard,
     bool? keyboardAlwaysShow,
@@ -378,6 +380,9 @@ extension BarSettingsCopy on BarSettings {
         1000,
       ),
       trayDividerStyle: trayDividerStyle ?? this.trayDividerStyle,
+      trayChevronStyle: trayChevronStyle == _keep
+          ? this.trayChevronStyle
+          : trayChevronStyle as BarTrayChevronStyle?,
       trayRehideStrategy: trayRehideStrategy ?? this.trayRehideStrategy,
       trayTempShowSeconds: (trayTempShowSeconds ?? this.trayTempShowSeconds)
           .clamp(0, 30),
@@ -390,6 +395,8 @@ extension BarSettingsCopy on BarSettings {
           trayHideAppMenusWhenCrowded ?? this.trayHideAppMenusWhenCrowded,
       traySurfaceAttentionItems:
           traySurfaceAttentionItems ?? this.traySurfaceAttentionItems,
+      trayPopoutOnAttention:
+          trayPopoutOnAttention ?? this.trayPopoutOnAttention,
       showBluetooth: showBluetooth ?? this.showBluetooth,
       showKeyboard: showKeyboard ?? this.showKeyboard,
       keyboardAlwaysShow: keyboardAlwaysShow ?? this.keyboardAlwaysShow,

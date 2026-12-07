@@ -543,6 +543,12 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       settingsKey: barSettingsKey,
       trayKey: barTrayKey,
       awayIsNegative: barSide == PanelEdge.bottom || barSide == PanelEdge.right,
+      trayEdge: switch (barSide) {
+        PanelEdge.bottom => TrayHostEdge.bottom,
+        PanelEdge.left => TrayHostEdge.left,
+        PanelEdge.right => TrayHostEdge.right,
+        _ => TrayHostEdge.top,
+      },
       onTraySettings: () => openBarSettings(pageId: 'bar.items'),
       onTray: () {
         final trayIds = ref.read(barServices.trayItemIds);
@@ -565,8 +571,11 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         final capsule = fold == BarTrayFold.floatingBar;
         final drawer = fold == BarTrayFold.labeledDrawer;
         final density = KitStyle.of(context).density.clamp(0.75, 1.35);
-        final tileSize = 34.0 * density.clamp(0.85, 1.2);
-        final cols = count.clamp(1, 4);
+        final gridMetrics = TrayOverflowGridMetrics.compute(
+          itemCount: part.hidden.length,
+          density: density,
+          hasFooterControls: part.alwaysHidden.isNotEmpty,
+        );
         final alwaysWidthBoost =
             (part.alwaysHidden.isNotEmpty ? 46.0 : 0.0) * density;
         final width = drawer
@@ -584,15 +593,7 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                             alwaysWidthBoost,
                       ),
                     ))
-            : count == 0
-            ? 196.0
-            : math.max(
-                156.0,
-                cols * tileSize +
-                    math.max(0, cols - 1) * 6.0 * density +
-                    16.0 * density +
-                    4.0,
-              );
+            : gridMetrics.popupWidth;
         var shelfOffset = 0.0;
         if (capsule && barHorizontal) {
           final anchorRect = kitSceneRect(barTrayKey);

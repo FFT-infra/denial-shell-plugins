@@ -202,6 +202,8 @@ extension BarSettingsOps on BarSettings {
       'workspacePlacement': workspacesShownIn?.key,
       'collapseItems': collapseItems,
       'trayFold': trayFold.key,
+      'trayChevronStyle': trayChevronStyle?.key ?? 'followPreset',
+      'trayPopoutOnAttention': trayPopoutOnAttention,
       'trayShowDivider': trayShowDivider,
       'trayHighlightHidden': trayHighlightHidden,
       'trayCollapseBuiltinStatus': trayCollapseBuiltinStatus,

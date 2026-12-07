@@ -109,6 +109,8 @@ class ShellPreset {
     bar: shellPresetBarWith(const <String, Object?>{
       'collapseItems': true,
       'trayFold': 'popover',
+      'trayChevronStyle': 'autoEdge',
+      'trayPopoutOnAttention': true,
     }),
     dock: const <String, Object?>{
       'leading': <String>[
@@ -218,6 +220,8 @@ class ShellPreset {
     bar: shellPresetBarWith(const <String, Object?>{
       'collapseItems': true,
       'trayFold': 'popover',
+      'trayChevronStyle': 'autoEdge',
+      'trayPopoutOnAttention': true,
     }),
     barMode: 'hidden',
     dockVisible: true,
@@ -383,9 +387,17 @@ class ShellPreset {
       'inline',
       'floatingBar',
       'popover',
+      'gridPopover',
       'labeledDrawer',
       'hover',
       'controlCenter',
+    ],
+    'trayChevronStyle': <String>[
+      'followPreset',
+      'autoEdge',
+      'doubleChevron',
+      'dots',
+      'autoHide',
     ],
   };
 

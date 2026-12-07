@@ -25,7 +25,9 @@ import 'bar_tokens.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
     show ShellTrayFoldState, shellSurfaceRuntime;
+import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'l10n.dart';
+import 'panels/tray_overflow_grid_popover.dart';
 import 'package:denial_services/tray_names.dart';
 
 /// Whether [modifier] is currently held on [HardwareKeyboard.instance].
@@ -506,6 +508,7 @@ class TrayFoldBar extends ConsumerStatefulWidget {
     required this.alwaysHiddenEntries,
     required this.shownEntries,
     this.horizontal = true,
+    this.hostEdge = TrayHostEdge.top,
     this.crossExtent = BarTokens.height,
     this.spacing = BarTokens.statusSpacing,
     this.hoverDrawer = false,
@@ -525,6 +528,7 @@ class TrayFoldBar extends ConsumerStatefulWidget {
   final List<TrayFoldEntry> alwaysHiddenEntries;
   final List<TrayFoldEntry> shownEntries;
   final bool horizontal;
+  final TrayHostEdge hostEdge;
   final double crossExtent;
   final double spacing;
   final bool hoverDrawer;
@@ -589,6 +593,10 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
 
   bool get _arrangeMode => _trayState.arrangeMode;
 
+  void _onActiveOverflowDragChanged() {
+    if (mounted) setState(() {});
+  }
+
   void _onTrayStateChanged() {
     final s = _trayState;
     if (_lastToggleRev != s.toggleRev) {
@@ -647,6 +655,7 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
     _lastFocusRev = s.focusRev;
     _lastArrangeMode = s.arrangeMode;
     s.addListener(_onTrayStateChanged);
+    activeTrayOverflowDrag.addListener(_onActiveOverflowDragChanged);
     HardwareKeyboard.instance.addHandler(_onHardwareKey);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onGlobalPointer);
     _outsideSub = ref
@@ -687,6 +696,7 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
     _hoverTimer?.cancel();
     _outsideSub?.cancel();
     _trayState.removeListener(_onTrayStateChanged);
+    activeTrayOverflowDrag.removeListener(_onActiveOverflowDragChanged);
     HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_onGlobalPointer);
     if (_trayState.inlineExpanded) {
@@ -1470,6 +1480,30 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
           ),
         ),
       );
+    } else if (widget.popupMode &&
+        zoneTier == TrayItemTier.shown &&
+        !isTrayNonCollapsibleKey(entry.key)) {
+      final dragPayload = TrayOverflowDragItem(
+        key: entry.key,
+        title: entry.title,
+        fromOverflow: false,
+        sniId: entry.sniId,
+      );
+      child = Draggable<TrayOverflowDragItem>(
+        data: dragPayload,
+        maxSimultaneousDrags: 1,
+        onDragStarted: () => activeTrayOverflowDrag.value = dragPayload,
+        onDragEnd: (_) {
+          if (activeTrayOverflowDrag.value?.key == dragPayload.key) {
+            activeTrayOverflowDrag.value = null;
+          }
+        },
+        feedback: IgnorePointer(
+          child: Opacity(opacity: 0.9, child: entry.builder(context)),
+        ),
+        childWhenDragging: Opacity(opacity: 0.3, child: child),
+        child: child,
+      );
     }
 
     final showCaretBefore =
@@ -1640,8 +1674,19 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
     final accent = style.accent(theme);
     final divStyle = widget.settings.trayDividerStyle;
     final activeOpen = isPopupButton ? widget.popupOpen : _open;
+    final chevronStyle = resolveEffectiveTrayChevronStyle(
+      presetId: kitPreset.value,
+      popupMode: isPopupButton,
+      userOverride: widget.settings.trayChevronStyle,
+      legacyDividerStyleKey: divStyle.key,
+    );
+    final resolved = resolveTrayChevronGlyph(
+      edge: widget.hostEdge,
+      chevronStyle: chevronStyle,
+      expanded: activeOpen,
+    );
     final showNoneHidden =
-        divStyle == BarTrayDividerStyle.none &&
+        resolved.autoHideWhenIdle &&
         !activeOpen &&
         !_hovered &&
         !_arrangeMode &&
@@ -1651,40 +1696,54 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
         ? accent
         : widget.ink.withValues(alpha: 0.86);
 
+    IconData iconFor(TrayChevronGlyphKind kind) => switch (kind) {
+      TrayChevronGlyphKind.chevronUp => BarIcons.chevronUp,
+      TrayChevronGlyphKind.chevronDown => BarIcons.chevronDown,
+      TrayChevronGlyphKind.chevronLeft => BarIcons.chevronLeft,
+      TrayChevronGlyphKind.chevronRight => BarIcons.chevronRight,
+      TrayChevronGlyphKind.doubleChevronLeft => BarIcons.chevronLeft2,
+      TrayChevronGlyphKind.doubleChevronRight => BarIcons.chevronRight2,
+      TrayChevronGlyphKind.dots => BarIcons.ellipsis,
+    };
+
     Widget glyph;
-    if (isPopupButton) {
+    if (resolved.baseGlyph == TrayChevronGlyphKind.dots) {
+      glyph = isPopupButton
+          ? BarGlyph(BarIcons.ellipsis, size: 12, color: iconColor)
+          : AnimatedScale(
+              duration: KitMotion.duration(context, KitMotion.tap),
+              scale: activeOpen ? 1.25 : 1.0,
+              child: Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: iconColor,
+                  borderRadius: style.disc(6),
+                ),
+              ),
+            );
+    } else if (chevronStyle == BarTrayChevronStyle.doubleChevron) {
+      final chevron = Icon(
+        iconFor(resolved.effectiveGlyph),
+        size: 12,
+        color: iconColor,
+      );
+      glyph = resolved.quarterTurns == 0
+          ? chevron
+          : RotatedBox(quarterTurns: resolved.quarterTurns, child: chevron);
+    } else {
       glyph = AnimatedRotation(
         duration: KitMotion.duration(
           context,
           const Duration(milliseconds: 200),
         ),
         curve: KitMotion.outCubic,
-        turns: (horizontal ? 0 : -0.25) + (widget.popupOpen ? 0.5 : 0),
-        child: BarGlyph(BarIcons.chevronDown, size: 12, color: iconColor),
+        turns: activeOpen ? resolved.openTurns : 0.0,
+        child: BarGlyph(iconFor(resolved.baseGlyph), size: 12, color: iconColor),
       );
-    } else if (divStyle == BarTrayDividerStyle.dot) {
-      glyph = AnimatedScale(
-        duration: KitMotion.duration(context, KitMotion.tap),
-        scale: activeOpen ? 1.25 : 1.0,
-        child: Container(
-          width: 6,
-          height: 6,
-          decoration: BoxDecoration(
-            color: iconColor,
-            borderRadius: style.disc(6),
-          ),
-        ),
-      );
-    } else {
-      final chevron = Icon(
-        activeOpen ? BarIcons.chevronRight2 : BarIcons.chevronLeft2,
-        size: 12,
-        color: iconColor,
-      );
-      glyph = horizontal ? chevron : RotatedBox(quarterTurns: 1, child: chevron);
     }
 
-    if (divStyle == BarTrayDividerStyle.none) {
+    if (resolved.autoHideWhenIdle) {
       glyph = AnimatedOpacity(
         duration: KitMotion.duration(context, KitMotion.tap),
         curve: KitMotion.outCubic,
@@ -1700,7 +1759,7 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
               ? '${context.tr(activeOpen ? 'Collapse' : 'Expand')} (${context.tr('Shift+Click for Always Hidden')})'
               : context.tr(activeOpen ? 'Collapse' : 'Expand'));
 
-    return KeyedSubtree(
+    Widget handle = KeyedSubtree(
       key: isPopupButton ? null : _dividerKey,
       child: Listener(
         behavior: HitTestBehavior.translucent,
@@ -1718,7 +1777,7 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
                 onTap: _onHandleTap,
                 open: isPopupButton ? widget.popupOpen : false,
                 ink: widget.ink,
-                width: horizontal ? (isPopupButton ? 24 : 22) : widget.crossExtent,
+                width: horizontal ? (isPopupButton ? 26 : 22) : widget.crossExtent,
                 tooltip: tooltip,
                 padding: EdgeInsets.zero,
                 child: glyph,
@@ -1741,6 +1800,28 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
         ),
       ),
     );
+    if (isPopupButton) {
+      handle = DragTarget<TrayOverflowDragItem>(
+        onWillAcceptWithDetails: (details) =>
+            !details.data.fromOverflow &&
+            !isTrayNonCollapsibleKey(details.data.key),
+        onAcceptWithDetails: (details) =>
+            persistFoldTrayItemToOverflow(ref, details.data.key),
+        builder: (context, candidates, _) {
+          final active = candidates.isNotEmpty;
+          if (!active) return handle;
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.22),
+              borderRadius: BorderRadius.circular(style.corner(6)),
+              border: Border.all(color: accent.withValues(alpha: 0.78), width: 1),
+            ),
+            child: handle,
+          );
+        },
+      );
+    }
+    return handle;
   }
 
   Widget _buildRealTierItems(
@@ -1936,11 +2017,14 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
         (widget.showCollapseControls || _isDragRevealing || _arrangeMode) &&
         inlineExpandable &&
         (hasFolded || _arrangeMode || _isDragRevealing || widget.settings.collapseItems);
+    final draggingVisibleForOverflow =
+        activeTrayOverflowDrag.value != null &&
+        !activeTrayOverflowDrag.value!.fromOverflow;
     final showPopupButton =
         widget.popupMode &&
         !_isDragRevealing &&
         !_arrangeMode &&
-        hasFolded;
+        (hasFolded || draggingVisibleForOverflow);
 
     final openNow =
         inlineExpandable && (_open || _arrangeMode || _isDragRevealing);
@@ -2011,13 +2095,37 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
         ],
         KeyedSubtree(
           key: _shownZoneKey,
-          child: widget.shownEntries.isNotEmpty
-              ? _buildRealTierItems(
-                  context,
-                  widget.shownEntries,
-                  TrayItemTier.shown,
-                )
-              : _buildDropEndCaret(TrayItemTier.shown, 0),
+          child: DragTarget<TrayOverflowDragItem>(
+            onWillAcceptWithDetails: (details) =>
+                widget.popupMode && details.data.fromOverflow,
+            onAcceptWithDetails: (details) =>
+                persistPromoteTrayItemToBar(ref, details.data.key),
+            builder: (context, candidates, _) {
+              final promoting = candidates.isNotEmpty;
+              final content = widget.shownEntries.isNotEmpty
+                  ? _buildRealTierItems(
+                      context,
+                      widget.shownEntries,
+                      TrayItemTier.shown,
+                    )
+                  : _buildDropEndCaret(TrayItemTier.shown, 0);
+              if (!promoting) return content;
+              return DecoratedBox(
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(style.corner(6)),
+                  border: Border.all(
+                    color: accent.withValues(alpha: 0.72),
+                    width: 1,
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: content,
+                ),
+              );
+            },
+          ),
         ),
       ],
     );
