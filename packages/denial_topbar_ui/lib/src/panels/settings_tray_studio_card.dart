@@ -3,6 +3,7 @@ import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_services/tray_names.dart';
 import 'package:flutter/material.dart' show Icons;
@@ -21,10 +22,12 @@ class SettingsTrayStudioCard extends StatelessWidget {
     required this.settings,
     required this.trayIds,
     required this.onSave,
+    this.services,
     super.key,
   });
 
   final BarSettings settings;
+  final ShellServices? services;
   final List<String> trayIds;
   final void Function(BarSettings Function(BarSettings) change) onSave;
 
@@ -50,23 +53,29 @@ class SettingsTrayStudioCard extends StatelessWidget {
     );
   }
 
-  List<({String key, String label, bool live})> _resolvedTrayItems(bool zh) {
+  List<({String key, String label, String? liveId})> _resolvedTrayItems(
+    bool zh,
+  ) {
     final seen = <String>{};
-    final out = <({String key, String label, bool live})>[];
+    final out = <({String key, String label, String? liveId})>[];
+    var unnamedIndex = 0;
 
-    void addItem(String key, String label, {required bool live}) {
+    void addItem(String key, String label, {String? liveId}) {
       if (key.isEmpty || !seen.add(key)) return;
-      out.add((key: key, label: label, live: live));
+      out.add((key: key, label: label, liveId: liveId));
     }
 
     // 1. Live tray icons resolved through TrayNames (exact key + friendly title).
     for (final id in trayIds) {
       final info = trayNames.of(id);
       final k = canonicalTrayItemKey(info.key.isNotEmpty ? info.key : id);
-      final title = info.title.trim().isNotEmpty
-          ? info.title.trim()
-          : _friendlyFallbackLabel(k, zh);
-      addItem(k, title, live: true);
+      final rawTitle = info.title.trim();
+      final label = !_looksGenericTrayLabel(rawTitle)
+          ? rawTitle
+          : !_looksEphemeralDbusKey(k) && !_looksGenericTrayLabel(k)
+          ? _friendlyFallbackLabel(k, zh)
+          : (zh ? '托盘应用 #${++unnamedIndex}' : 'Tray App #${++unnamedIndex}');
+      addItem(k, label, liveId: id);
     }
 
     // 2. Built-in collapsible status items & persisted non-ephemeral user rules.
@@ -79,9 +88,18 @@ class SettingsTrayStudioCard extends StatelessWidget {
     for (final raw in persisted) {
       final k = canonicalTrayItemKey(raw);
       if (k.isEmpty || _looksEphemeralDbusKey(k)) continue;
-      addItem(k, _friendlyFallbackLabel(k, zh), live: false);
+      addItem(k, _friendlyFallbackLabel(k, zh));
     }
     return out;
+  }
+
+  static bool _looksGenericTrayLabel(String s) {
+    final lower = s.trim().toLowerCase();
+    return lower.isEmpty ||
+        lower == 'statusnotifieritem' ||
+        lower == 'sni' ||
+        lower.startsWith('tray_icon_') ||
+        lower.startsWith(':1.');
   }
 
   static bool _looksEphemeralDbusKey(String key) =>
@@ -139,6 +157,28 @@ class SettingsTrayStudioCard extends StatelessWidget {
     final labelByKey = <String, String>{
       for (final item in allItems) item.key: item.label,
     };
+    final liveIdByKey = <String, String>{
+      for (final item in allItems)
+        if (item.liveId != null) item.key: item.liveId!,
+    };
+    Widget? iconOf(String key) {
+      final liveId = liveIdByKey[key];
+      final svc = services;
+      if (liveId == null || svc == null) return null;
+      return IgnorePointer(
+        child: SizedBox(
+          width: 15,
+          height: 15,
+          child: Center(
+            child: svc.buildSystemTray(
+              context,
+              horizontal: true,
+              itemIds: <String>[liveId],
+            ),
+          ),
+        ),
+      );
+    }
     final shownKeys = <String>[];
     final foldedKeys = <String>[];
     final neverKeys = <String>[];
@@ -331,10 +371,9 @@ class SettingsTrayStudioCard extends StatelessWidget {
                   child: _TrayLaneBox(
                     title: zh ? '常显区' : 'Always Shown',
                     accent: const Color(0xff30a46c),
-                    targetTier: TrayItemTier.shown,
                     keys: shownKeys,
-                    labelOf: (k) =>
-                        labelByKey[k] ?? _friendlyFallbackLabel(k, zh),
+                    labelOf: (k) => labelByKey[k] ?? _friendlyFallbackLabel(k, zh),
+                    iconOf: iconOf,
                     emptyText: zh ? '拖入此处常驻显示' : 'Drop here to pin',
                     onDropKey: (k) => _assignTier(k, TrayItemTier.shown),
                     onQuickCycle: (k) => _assignTier(k, TrayItemTier.hidden),
@@ -345,10 +384,9 @@ class SettingsTrayStudioCard extends StatelessWidget {
                   child: _TrayLaneBox(
                     title: zh ? '折叠区' : 'Folded',
                     accent: accent,
-                    targetTier: TrayItemTier.hidden,
                     keys: foldedKeys,
-                    labelOf: (k) =>
-                        labelByKey[k] ?? _friendlyFallbackLabel(k, zh),
+                    labelOf: (k) => labelByKey[k] ?? _friendlyFallbackLabel(k, zh),
+                    iconOf: iconOf,
                     emptyText: zh ? '拖入此处收进浮窗' : 'Drop here to fold',
                     onDropKey: (k) => _assignTier(k, TrayItemTier.hidden),
                     onQuickCycle: (k) => _assignTier(k, TrayItemTier.never),
@@ -359,10 +397,9 @@ class SettingsTrayStudioCard extends StatelessWidget {
                   child: _TrayLaneBox(
                     title: zh ? '隐藏区' : 'Hidden',
                     accent: theme.colors.textTertiary,
-                    targetTier: TrayItemTier.never,
                     keys: neverKeys,
-                    labelOf: (k) =>
-                        labelByKey[k] ?? _friendlyFallbackLabel(k, zh),
+                    labelOf: (k) => labelByKey[k] ?? _friendlyFallbackLabel(k, zh),
+                    iconOf: iconOf,
                     emptyText: zh ? '拖入此处彻底隐藏' : 'Drop here to hide',
                     onDropKey: (k) => _assignTier(k, TrayItemTier.never),
                     onQuickCycle: (k) => _assignTier(k, TrayItemTier.shown),
@@ -406,6 +443,20 @@ class _FoldModeCard extends StatelessWidget {
       final plate = selected
           ? accent.withValues(alpha: 0.20)
           : ink.withValues(alpha: 0.09);
+      Widget gridRow(double alpha) => Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: <Widget>[
+          for (var i = 0; i < 3; i++)
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: dot.withValues(alpha: alpha),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+        ],
+      );
       return Container(
         width: 48,
         height: 34,
@@ -423,34 +474,8 @@ class _FoldModeCard extends StatelessWidget {
           BarTrayFold.popover => Column(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: <Widget>[
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: <Widget>[
-                  for (var i = 0; i < 3; i++)
-                    Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: dot,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                ],
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: <Widget>[
-                  for (var i = 0; i < 3; i++)
-                    Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: dot.withValues(alpha: 0.65),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                ],
-              ),
+              gridRow(1.0),
+              gridRow(0.65),
               Text(
                 '^',
                 style: TextStyle(
@@ -581,9 +606,9 @@ class _TrayLaneBox extends StatelessWidget {
   const _TrayLaneBox({
     required this.title,
     required this.accent,
-    required this.targetTier,
     required this.keys,
     required this.labelOf,
+    required this.iconOf,
     required this.emptyText,
     required this.onDropKey,
     required this.onQuickCycle,
@@ -591,9 +616,9 @@ class _TrayLaneBox extends StatelessWidget {
 
   final String title;
   final Color accent;
-  final TrayItemTier targetTier;
   final List<String> keys;
   final String Function(String key) labelOf;
+  final Widget? Function(String key) iconOf;
   final String emptyText;
   final ValueChanged<String> onDropKey;
   final ValueChanged<String> onQuickCycle;
@@ -675,19 +700,15 @@ class _TrayLaneBox extends StatelessWidget {
                     for (final key in keys)
                       Draggable<String>(
                         data: key,
-                        feedback: _TrayChip(
-                          label: labelOf(key),
-                          accent: accent,
-                          dragging: true,
-                        ),
+                        feedback: _TrayChip(label: labelOf(key), accent: accent, dragging: true),
                         childWhenDragging: Opacity(
                           opacity: 0.35,
-                          child: _TrayChip(label: labelOf(key), accent: accent),
+                          child: _TrayChip(label: labelOf(key), accent: accent, leading: iconOf(key)),
                         ),
                         child: Pressable(
                           onTap: () => onQuickCycle(key),
                           scale: 0.96,
-                          child: _TrayChip(label: labelOf(key), accent: accent),
+                          child: _TrayChip(label: labelOf(key), accent: accent, leading: iconOf(key)),
                         ),
                       ),
                   ],
@@ -704,11 +725,13 @@ class _TrayChip extends StatelessWidget {
   const _TrayChip({
     required this.label,
     required this.accent,
+    this.leading,
     this.dragging = false,
   });
 
   final String label;
   final Color accent;
+  final Widget? leading;
   final bool dragging;
 
   @override
@@ -731,14 +754,15 @@ class _TrayChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Icon(
-            Icons.drag_indicator_rounded,
-            size: 11,
-            color: dragging
-                ? const Color(0xffffffff)
-                : theme.colors.textTertiary,
-          ),
-          const SizedBox(width: 3),
+          leading ??
+              Icon(
+                Icons.drag_indicator_rounded,
+                size: 11,
+                color: dragging
+                    ? const Color(0xffffffff)
+                    : theme.colors.textTertiary,
+              ),
+          const SizedBox(width: 4),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 96),
             child: Text(

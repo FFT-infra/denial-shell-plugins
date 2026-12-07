@@ -53,13 +53,30 @@ class TrayNames extends ValueNotifier<Map<String, TrayIdentity>> {
       }
 
       final key = text('Id');
-      final title = text('Title');
-      if (key.isEmpty && title.isEmpty) return;
+      final rawTitle = text('Title');
+      final iconName = text('IconName');
+      String tooltipTitle = '';
+      final tip = all['ToolTip'];
+      if (tip is DBusStruct && tip.children.length >= 3) {
+        final third = tip.children[2];
+        if (third is DBusString) tooltipTitle = third.value.trim();
+      }
+      final title = rawTitle.trim().isNotEmpty
+          ? rawTitle.trim()
+          : tooltipTitle.isNotEmpty
+          ? tooltipTitle
+          : iconName.trim();
+      final resolvedKey = key.trim().isNotEmpty
+          ? key.trim()
+          : iconName.trim().isNotEmpty
+          ? iconName.trim()
+          : title;
+      if (resolvedKey.isEmpty && title.isEmpty) return;
       value = <String, TrayIdentity>{
         ...value,
         id: TrayIdentity(
-          key.isEmpty ? title : key,
-          title.isEmpty ? key : title,
+          resolvedKey,
+          title.isEmpty ? resolvedKey : title,
         ),
       };
     } on Object {

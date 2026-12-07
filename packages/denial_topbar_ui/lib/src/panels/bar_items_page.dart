@@ -101,6 +101,7 @@ extension _BarItemsSettingsPage on _BarSettingsPanelState {
         anchorId: 'bar.tray_studio',
         child: SettingsTrayStudioCard(
           settings: s,
+          services: services,
           trayIds: trayIds,
           onSave: save,
         ),
