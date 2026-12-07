@@ -20,6 +20,7 @@ import 'package:denial_design/kit_typography.dart';
 import '../island/island_timer.dart';
 import '../l10n.dart';
 import 'package:denial_design/mac_kit.dart';
+import 'sound_app_mixer_section.dart';
 
 /// Inline editable scratchpad/quick notes widget card persisted into
 /// [options]`['text']` via [onOptionsChanged].
@@ -521,13 +522,14 @@ class AudioMixerWidgetCard extends ConsumerWidget {
     final accent = style.accent(theme);
     final volume = ref.watch(services.volume);
     final audible = ref.watch(services.volumeAvailable);
+    final masterMuted = ref.watch(services.muted);
+    final silent = masterMuted || volume <= 0.001;
     final streams = ref.watch(appAudioProvider).streams;
     final devicesState = ref.watch(audioDevicesProvider);
     final devices = devicesState.devices
         .where((d) => d.available || d.active)
         .toList(growable: false);
     final activeDevice = devicesState.activeDevice;
-    final apps = ref.read(appAudioProvider.notifier);
 
     if (size == KitWidgetSize.small) {
       return Padding(
@@ -537,18 +539,30 @@ class AudioMixerWidgetCard extends ConsumerWidget {
           children: <Widget>[
             Row(
               children: <Widget>[
-                BarGlyph(
-                  volume <= 0.001
-                      ? BarIcons.speakerSlashFill
-                      : BarIcons.speaker3Fill,
-                  size: 15,
-                  color: accent,
+                Pressable(
+                  onTap: audible ? () => services.setMuted(!masterMuted) : null,
+                  scale: Pressable.small,
+                  wash: true,
+                  shape: style.disc(22),
+                  child: SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: Center(
+                      child: BarGlyph(
+                        silent
+                            ? BarIcons.speakerSlashFill
+                            : BarIcons.speaker3Fill,
+                        size: 15,
+                        color: silent ? theme.colors.textTertiary : accent,
+                      ),
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    activeDevice?.description.isNotEmpty == true
-                        ? activeDevice!.description
+                    activeDevice != null && outputDeviceLabel(activeDevice).isNotEmpty
+                        ? outputDeviceLabel(activeDevice)
                         : context.tr('Sound'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -567,7 +581,9 @@ class AudioMixerWidgetCard extends ConsumerWidget {
               style: BarType.display.copyWith(
                 fontSize: 28,
                 fontWeight: FontWeight.w600,
-                color: theme.colors.textPrimary,
+                color: masterMuted
+                    ? theme.colors.textTertiary
+                    : theme.colors.textPrimary,
                 fontFeatures: const <FontFeature>[
                   FontFeature.tabularFigures(),
                 ],
@@ -592,7 +608,25 @@ class AudioMixerWidgetCard extends ConsumerWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              BarGlyph(BarIcons.speaker3Fill, size: 15, color: accent),
+              Pressable(
+                onTap: audible ? () => services.setMuted(!masterMuted) : null,
+                scale: Pressable.small,
+                wash: true,
+                shape: style.disc(22),
+                child: SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: Center(
+                    child: BarGlyph(
+                      silent
+                          ? BarIcons.speakerSlashFill
+                          : BarIcons.speaker3Fill,
+                      size: 15,
+                      color: silent ? theme.colors.textTertiary : accent,
+                    ),
+                  ),
+                ),
+              ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -611,23 +645,15 @@ class AudioMixerWidgetCard extends ConsumerWidget {
                 style: BarType.caption.copyWith(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
-                  color: theme.colors.textSecondary,
+                  color: masterMuted
+                      ? theme.colors.textTertiary
+                      : theme.colors.textSecondary,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 6),
-          MacSlider(
-            value: volume,
-            enabled: audible,
-            leading: volume <= 0.001
-                ? BarIcons.speakerSlashFill
-                : BarIcons.speaker1Fill,
-            trailing: BarIcons.speaker3Fill,
-            onChangeStart: services.beginVolumeInteraction,
-            onChanged: services.setVolume,
-            onChangeEnd: services.commitVolume,
-          ),
+          SoundMasterSlider(services: services),
           if (size == KitWidgetSize.large && devices.isNotEmpty) ...<Widget>[
             const SizedBox(height: 8),
             SingleChildScrollView(
@@ -636,9 +662,11 @@ class AudioMixerWidgetCard extends ConsumerWidget {
                 children: <Widget>[
                   for (final device in devices) ...<Widget>[
                     _PillActionButton(
-                      label: device.description.isNotEmpty
-                          ? device.description
-                          : device.name,
+                      label: outputDeviceLabel(device).isNotEmpty
+                          ? outputDeviceLabel(device)
+                          : (device.description.isNotEmpty
+                                ? device.description
+                                : device.name),
                       active: device.active,
                       color: accent,
                       onTap: device.active
@@ -667,69 +695,12 @@ class AudioMixerWidgetCard extends ConsumerWidget {
             )
           else
             Expanded(
-              child: ListView(
-                padding: EdgeInsets.zero,
-                children: <Widget>[
-                  for (final stream in streams)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Row(
-                            children: <Widget>[
-                              _MiniIconButton(
-                                icon: stream.muted || stream.level <= 0.001
-                                    ? BarIcons.speakerSlashFill
-                                    : BarIcons.speaker1Fill,
-                                color: stream.muted || stream.level <= 0.001
-                                    ? theme.colors.textTertiary
-                                    : theme.colors.textSecondary,
-                                onTap: () {
-                                  final muted =
-                                      stream.muted || stream.level <= 0.001;
-                                  apps.commitVolume(
-                                    stream.id,
-                                    muted ? 0.5 : 0.0,
-                                  );
-                                },
-                              ),
-                              const SizedBox(width: 4),
-                              Expanded(
-                                child: Text(
-                                  stream.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: BarType.caption.copyWith(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: theme.colors.textPrimary,
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                '${(stream.level * 100).round()}%',
-                                style: BarType.caption.copyWith(
-                                  fontSize: 10.5,
-                                  color: theme.colors.textSecondary,
-                                  fontFeatures: const <FontFeature>[
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 2),
-                          MacSlider(
-                            value: stream.level,
-                            height: 14,
-                            onChanged: (v) => apps.setVolume(stream.id, v),
-                            onChangeEnd: (v) => apps.commitVolume(stream.id, v),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
+              child: SoundAppMixerSection(
+                services: services,
+                devices: devices,
+                streams: streams,
+                maxHeight: null,
+                compact: true,
               ),
             ),
         ],

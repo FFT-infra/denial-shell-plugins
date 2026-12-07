@@ -373,7 +373,8 @@ class FluentQuickSettingsSlidersAtom extends ConsumerWidget {
 
     final volume = ref.watch(services.volume).clamp(0.0, 1.0);
     final volAvail = ref.watch(services.volumeAvailable);
-    final volIcon = volume <= 0.01
+    final volMuted = ref.watch(services.muted);
+    final volIcon = (volMuted || volume <= 0.01)
         ? KitIcons.volumeMute
         : volume < 0.45
         ? KitIcons.volumeDown
@@ -420,9 +421,7 @@ class FluentQuickSettingsSlidersAtom extends ConsumerWidget {
           Row(
             children: <Widget>[
               Pressable(
-                onTap: volAvail
-                    ? () => services.setVolume(volume <= 0.01 ? 0.5 : 0.0)
-                    : null,
+                onTap: volAvail ? () => services.setMuted(!volMuted) : null,
                 scale: Pressable.small,
                 wash: true,
                 shape: BorderRadius.circular(5),
@@ -433,19 +432,37 @@ class FluentQuickSettingsSlidersAtom extends ConsumerWidget {
                     child: Icon(
                       volIcon,
                       size: 16.5,
-                      color: theme.colors.textPrimary,
+                      color: volMuted
+                          ? theme.colors.textTertiary
+                          : theme.colors.textPrimary,
                     ),
                   ),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: _FluentTrackSlider(
-                  value: volume,
-                  enabled: volAvail,
-                  onChangeStart: services.beginVolumeInteraction,
-                  onChanged: services.setVolume,
-                  onChangeEnd: services.commitVolume,
+                child: Opacity(
+                  opacity: volMuted ? 0.48 : 1.0,
+                  child: _FluentTrackSlider(
+                    value: volume,
+                    enabled: volAvail,
+                    onChangeStart: () {
+                      services.beginVolumeInteraction();
+                      if (volMuted) services.setMuted(false);
+                    },
+                    onChanged: (v) {
+                      if (ref.read(services.muted) && v > 0.001) {
+                        services.setMuted(false);
+                      }
+                      services.setVolume(v);
+                    },
+                    onChangeEnd: (v) {
+                      if (ref.read(services.muted) && v > 0.001) {
+                        services.setMuted(false);
+                      }
+                      services.commitVolume(v);
+                    },
+                  ),
                 ),
               ),
               const SizedBox(width: 6),
