@@ -130,6 +130,7 @@ void commitScriptPackOutput({
     rawOutput: rawOutput,
     pack: meta,
     settingsSchema: managed.settingsSchema,
+    settingsBlueprint: managed.settingsBlueprint,
     resolveFallback: registry.resolve,
     grantedPermissions: grantedPermissions,
     previous: managed.lastShellManifest,
@@ -200,6 +201,7 @@ class ManagedScriptPack {
   Set<String> subscribedTopics = const <String>{};
   bool includeSeconds = false;
   List<KitPartOption> settingsSchema = const <KitPartOption>[];
+  Map<String, Object?>? settingsBlueprint;
   ShellManifest? lastShellManifest;
   List<ShellSurfaceSpec> lastExtensionSurfaces = const <ShellSurfaceSpec>[];
   List<KitModNode> lastDashTabs = const <KitModNode>[];

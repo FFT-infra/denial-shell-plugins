@@ -5,6 +5,7 @@ library;
 import 'mod_schema.dart';
 import 'shell_manifest_chrome.dart';
 import 'shell_manifest_subpages.dart';
+import 'shell_settings_blueprint.dart';
 import 'shell_surface_manifest.dart';
 
 KitModNode _quickGrid(
@@ -40,6 +41,7 @@ final ShellManifest windowsShellManifest = ShellManifest(
   zhName: 'Windows 11',
   look: 'windows',
   fallbackManifestId: 'mac',
+  settingsBlueprint: kWindowsSettingsBlueprint,
   surfaces: <ShellSurfaceSpec>[
     ...standardChromeSurfaces(
       'windows',

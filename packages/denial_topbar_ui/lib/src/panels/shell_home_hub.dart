@@ -22,6 +22,7 @@ import '../bar_settings.dart';
 import '../island/island.dart' show setIslandHomeActions;
 import '../l10n.dart';
 import 'bar_settings_panel.dart' show ShellPresetShelfView;
+import 'shell_home_style_status_card.dart';
 
 /// Canonical Hub 1 (`shell.home` — "Shells & Presets" / "壳包与预设"):
 /// - Tab 1 (`gallery`): Built-in presets + JS `shells/` packs, L1 provenance
@@ -171,11 +172,12 @@ class _ShellHomeHubPageState extends ConsumerState<ShellHomeHubPage> {
         ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
     final activePreset = ShellPreset.byId(kitPreset.value);
     final activeJsShell = shellScriptManager.activeShellId;
-    final provenanceDetail = activeJsShell != null
-        ? 'JS shells/$activeJsShell'
-        : (activePreset.group == ShellPresetGroup.user
-              ? activePreset.label
-              : context.tr(activePreset.label));
+    final presetName = activePreset.group == ShellPresetGroup.user
+        ? activePreset.label
+        : context.tr(activePreset.label);
+    final statusPillLabel = activeJsShell != null
+        ? (zh ? '风格包：$activeJsShell' : 'Pack: $activeJsShell')
+        : (zh ? '当前：$presetName' : 'Active: $presetName');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -183,20 +185,16 @@ class _ShellHomeHubPageState extends ConsumerState<ShellHomeHubPage> {
         KitSettingsSubTabs<String>(
           active: _tab,
           onChanged: (next) => setState(() => _tab = next),
-          trailing: KitSettingsLayerBadge(
-            layer: KitSettingsLayer.preset,
-            label: zh ? '当前壳包' : 'Active Shell',
-            detail: provenanceDetail,
-          ),
+          trailing: KitSettingsStatusPill(label: statusPillLabel),
           tabs: <KitSettingsSubTab<String>>[
             KitSettingsSubTab<String>(
               id: 'gallery',
-              label: zh ? '桌面壳包画廊' : 'Shell Gallery',
+              label: zh ? '桌面风格画廊' : 'Style Gallery',
               icon: Icons.auto_awesome_mosaic_outlined,
             ),
             KitSettingsSubTab<String>(
               id: 'snapshots',
-              label: zh ? '导入导出与快照' : 'Snapshots & Backup',
+              label: zh ? '快照与备份' : 'Snapshots & Backup',
               icon: Icons.backup_outlined,
             ),
           ],
@@ -247,8 +245,8 @@ class _ShellHomeHubPageState extends ConsumerState<ShellHomeHubPage> {
           children: <Widget>[
             KitSettingsRow(
               label: zh
-                  ? '正在试穿 shells/${tryOn.state.packId}（剩余 ${tryOn.state.remainingSeconds} 秒）'
-                  : 'Trying shells/${tryOn.state.packId} (${tryOn.state.remainingSeconds}s remaining)',
+                  ? '正在试穿风格包 ${tryOn.state.packId}（剩余 ${tryOn.state.remainingSeconds} 秒）'
+                  : 'Trying style pack ${tryOn.state.packId} (${tryOn.state.remainingSeconds}s remaining)',
               note: zh
                   ? '超时后将自动回退到原桌面，点击「保留」即可持久启用。'
                   : 'Automatically reverts when timer expires; click Keep to persist.',
@@ -256,7 +254,7 @@ class _ShellHomeHubPageState extends ConsumerState<ShellHomeHubPage> {
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   KitSettingsButton(
-                    label: zh ? '保留此壳包' : 'Keep',
+                    label: zh ? '保留此风格' : 'Keep',
                     primary: true,
                     onTap: () => tryOn.confirmKeep(),
                   ),
@@ -271,12 +269,25 @@ class _ShellHomeHubPageState extends ConsumerState<ShellHomeHubPage> {
             ),
           ],
         ),
+      ShellHomeStyleStatusCard(
+        activePreset: activePreset,
+        settings: settings,
+      ),
       ShellPresetShelfView(settings: settings, showTools: false),
+      const ShellBlueprintCustomSections(hubId: 'shell.home', tabId: 'gallery'),
+      KitSettingsAdvancedSection(
+        title: zh ? '高级与开发者（JS 风格包与克隆）' : 'Advanced & Developer (JS Style Packs)',
+        subtitle: zh
+            ? '管理自定义 JS 风格包或将当前预设克隆为可编程代码包'
+            : 'Manage custom JS style packs or clone the active preset into code',
+        icon: Icons.code_rounded,
+        initiallyExpanded: shellPacks.isNotEmpty || _cloneMessage != null,
+        children: <Widget>[
       KitSettingsSection(
-        title: zh ? '一键克隆当前预设为 JS 壳包' : 'Clone Active Preset to JS Pack',
+        title: zh ? '一键克隆当前预设为 JS 风格包' : 'Clone Active Preset to JS Pack',
         note: zh
-            ? '将当前桌面 ($activePresetName) 的布局、圆角与选项导出到 shells/<id>/，生成可热编辑的 CommonJS 骨架。'
-            : 'Export $activePresetName into shells/<id>/ as hot-editable CommonJS files (index.js, surfaces.js, settings.js).',
+            ? '将当前桌面 ($activePresetName) 的布局、圆角与选项导出到 shells/<id>/，生成可热编辑的代码骨架。'
+            : 'Export $activePresetName into shells/<id>/ as hot-editable JS files (index.js, surfaces.js, settings.js).',
         children: <Widget>[
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
@@ -311,7 +322,7 @@ class _ShellHomeHubPageState extends ConsumerState<ShellHomeHubPage> {
                               border: InputBorder.none,
                               isDense: true,
                               hintText: zh
-                                  ? '自定义壳包 ID (留空则用 custom_${activePreset.id})'
+                                  ? '自定义风格包 ID (留空则用 custom_${activePreset.id})'
                                   : 'Custom pack ID (default: custom_${activePreset.id})',
                               hintStyle: KitSettingsType.note(context),
                             ),
@@ -321,7 +332,7 @@ class _ShellHomeHubPageState extends ConsumerState<ShellHomeHubPage> {
                     ),
                     const SizedBox(width: 10),
                     KitSettingsButton(
-                      label: zh ? '克隆为 JS 壳包' : 'Clone to JS',
+                      label: zh ? '克隆为 JS 风格包' : 'Clone to JS',
                       icon: Icons.copy_all_rounded,
                       onTap: _busy ? null : () => _cloneActivePreset(context),
                     ),
@@ -358,15 +369,15 @@ class _ShellHomeHubPageState extends ConsumerState<ShellHomeHubPage> {
         ],
       ),
       KitSettingsSection(
-        title: zh ? 'JS 完整壳包 (shells/)' : 'JS Full Shell Packs (shells/)',
+        title: zh ? '已安装的 JS 风格包 (shells/)' : 'Installed JS Style Packs (shells/)',
         note: zh
-            ? '完整壳包可声明式替换整套顶栏、程序坞与面板，激活时默认进入 15 秒试穿保护。'
-            : 'Full shell packs take over ShellManifest surfaces with automatic 15s Try-On rollback protection.',
+            ? '风格包可声明式替换整套状态栏、程序坞与面板，激活时默认进入 15 秒试穿保护。'
+            : 'Style packs replace desktop surfaces declaratively with automatic 15s Try-On rollback protection.',
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             KitSettingsButton(
-              label: zh ? '打开脚本目录' : 'Open Packs Folder',
+              label: zh ? '打开目录' : 'Open Folder',
               icon: Icons.folder_open_rounded,
               onTap: () {
                 final root = shellScriptManager.rootDirectory;
@@ -393,7 +404,7 @@ class _ShellHomeHubPageState extends ConsumerState<ShellHomeHubPage> {
               padding: const EdgeInsets.all(14),
               child: Text(
                 zh
-                    ? '暂未在 shells/ 目录发现脚本壳包，可点击上方按钮从任意内置预设一键克隆。'
+                    ? '暂未在 shells/ 目录发现风格包，可点击上方按钮从任意内置预设一键克隆。'
                     : 'No packs in shells/ yet. Clone any built-in preset above to get started.',
                 style: KitSettingsType.note(context),
               ),
@@ -466,6 +477,9 @@ class _ShellHomeHubPageState extends ConsumerState<ShellHomeHubPage> {
             ),
         ],
       ),
+        ],
+      ),
+      const KitSettingsShowAllUnderlyingBar(),
     ];
   }
 

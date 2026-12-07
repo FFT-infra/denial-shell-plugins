@@ -12,6 +12,7 @@ import '../../kit_options.dart';
 import '../../mod_schema.dart';
 import '../../shell_manifest_guard.dart';
 import '../../shell_manifest_patch.dart';
+import '../../shell_settings_blueprint.dart';
 import '../../shell_surface_manifest.dart';
 import 'script_http_ssrf_guard.dart';
 import 'script_pack_spec.dart';

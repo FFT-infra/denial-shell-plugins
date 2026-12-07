@@ -4,6 +4,8 @@ library;
 
 import 'dart:convert';
 
+import 'package:denial_design/kit_settings_blueprint.dart';
+
 import 'kit_options.dart';
 import 'mod_schema.dart';
 import 'shell_surface_placement.dart';
@@ -479,6 +481,7 @@ class ShellManifest {
     this.defaults = const <String, Object?>{},
     this.dataSources = const <KitModDataSource>[],
     this.settingsSchema = const <KitPartOption>[],
+    this.settingsBlueprint,
     this.surfaces = const <ShellSurfaceSpec>[],
     this.extensions = const <String, Object?>{},
   });
@@ -501,6 +504,10 @@ class ShellManifest {
 
   /// Declarative settings form schema auto-rendered in Settings -> Appearance.
   final List<KitPartOption> settingsSchema;
+
+  /// Optional declarative settings layout blueprint adapting sidebar hub titles,
+  /// hidden tabs/sections, and custom settings pages for this shell.
+  final ShellSettingsBlueprint? settingsBlueprint;
   final List<ShellSurfaceSpec> surfaces;
   final Map<String, Object?> extensions;
 
@@ -538,6 +545,7 @@ class ShellManifest {
     Map<String, Object?>? defaults,
     List<KitModDataSource>? dataSources,
     List<KitPartOption>? settingsSchema,
+    ShellSettingsBlueprint? settingsBlueprint,
     List<ShellSurfaceSpec>? surfaces,
     Map<String, Object?>? extensions,
   }) => ShellManifest(
@@ -554,6 +562,7 @@ class ShellManifest {
     defaults: defaults ?? this.defaults,
     dataSources: dataSources ?? this.dataSources,
     settingsSchema: settingsSchema ?? this.settingsSchema,
+    settingsBlueprint: settingsBlueprint ?? this.settingsBlueprint,
     surfaces: surfaces ?? this.surfaces,
     extensions: extensions ?? this.extensions,
   );
@@ -575,6 +584,8 @@ class ShellManifest {
       'dataSources': <Object?>[for (final d in dataSources) d.toJson()],
     if (settingsSchema.isNotEmpty)
       'settingsSchema': <Object?>[for (final o in settingsSchema) o.toJson()],
+    if (settingsBlueprint != null && !settingsBlueprint!.isEmpty)
+      'settingsBlueprint': settingsBlueprint!.toJson(),
     'surfaces': <Object?>[for (final s in surfaces) s.toJson()],
     if (extensions.isNotEmpty) 'extensions': extensions,
   };
@@ -635,6 +646,9 @@ class ShellManifest {
       defaults: _shallowCopyMap(raw['defaults']),
       dataSources: List<KitModDataSource>.unmodifiable(sources),
       settingsSchema: List<KitPartOption>.unmodifiable(schema),
+      settingsBlueprint: ShellSettingsBlueprint.fromJson(
+        raw['settingsBlueprint'],
+      ),
       surfaces: List<ShellSurfaceSpec>.unmodifiable(list),
       extensions: _shallowCopyMap(raw['extensions']),
     );

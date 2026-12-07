@@ -1,5 +1,7 @@
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_presets.dart';
+import 'package:denial_module_engine/manifest_settings_form.dart'
+    show syncShellSettingsBlueprint;
 import 'package:denial_design/kit_store.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_module_engine/shell_preset.dart';
@@ -108,6 +110,7 @@ void applyShellPreset(WidgetRef ref, ShellPreset preset, {bool fresh = false}) {
   shellManifestRegistry.clearActiveOverride(persist: true);
   kitStyle.choose(KitStyle.byId(next.look));
   kitPreset.value = preset.id;
+  syncShellSettingsBlueprint();
   var nextMode = KitBarMode.parse(next.barMode);
   if (next.dockVisible != null) {
     kitDockEnabled.value = next.dockVisible!;

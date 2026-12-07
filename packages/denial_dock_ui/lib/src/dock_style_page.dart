@@ -344,6 +344,10 @@ extension _DockStylePage on _DockSettingsPanelState {
             onChanged: (v) =>
                 _controller.setLook(DockMetrics.highlightKey, v),
           ),
+          if (kitSettingsBlueprint.isSectionVisible(
+            'shell.dock',
+            'waveMagnification',
+          )) ...<Widget>[
           KitSettingsPair(
             first: KitSettingsSlider(
               label: _t('Magnification amount', '放大程度'),
@@ -429,6 +433,7 @@ extension _DockStylePage on _DockSettingsPanelState {
               onChanged: (v) => _controller.setLiftRatio(v),
             ),
           ),
+          ],
           KitSettingsSegmentedRow<DockAppearance>(
             label: _t('Icon frame style', '图标外框风格'),
             note: _t(

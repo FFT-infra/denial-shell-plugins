@@ -18,6 +18,7 @@ const String kDenialScriptUiPrelude = r'''
   var _normalizeAction = sdk.normalizeAction;
   var _getMeta = sdk.getMeta;
   var _getSettingsSchema = sdk.getSettingsSchema;
+  var _getSettingsBlueprint = sdk.getSettingsBlueprint;
 
   function _normalizeContextMenu(raw) {
     if (!Array.isArray(raw)) return undefined;
@@ -387,6 +388,10 @@ const String kDenialScriptUiPrelude = r'''
       p.fallbackManifestId = p.fallbackManifestId || meta.fallbackManifestId;
       if (Array.isArray(schema) && schema.length > 0 && !Array.isArray(p.settingsSchema)) {
         p.settingsSchema = _cloneJson(schema);
+      }
+      var bp = typeof _getSettingsBlueprint === 'function' ? _getSettingsBlueprint() : null;
+      if (_isPlainObject(bp) && !_isPlainObject(p.settingsBlueprint)) {
+        p.settingsBlueprint = _cloneJson(bp);
       }
       return p;
     }

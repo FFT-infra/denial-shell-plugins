@@ -12,6 +12,8 @@ import 'package:denial_module_engine/kit_module_runtime.dart'
     show syncKitDeclarativeModules;
 import 'package:denial_module_engine/kit_module_schema.dart'
     show ShellSurfaceLayerSpec, registerCoreShellManifests;
+import 'package:denial_module_engine/manifest_settings_form.dart'
+    show bindShellSettingsBlueprintSync;
 import 'package:denial_module_engine/shell_script_runtime.dart'
     show shellScriptManager;
 import 'package:denial_sdk/composition.dart';
@@ -29,6 +31,7 @@ void _ensureShellStudioReady(ShellServices services) {
   if (!_studioBootstrapped) {
     _studioBootstrapped = true;
     registerCoreShellManifests();
+    bindShellSettingsBlueprintSync();
     registerDockAppMenuAtoms();
     registerDockMenuAtoms();
     registerDockSurfaceAtom();

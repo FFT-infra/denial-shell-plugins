@@ -20,8 +20,8 @@ import 'module_studio.dart';
 
 bool _extensionsHubRegistered = false;
 
-/// Registers canonical Hub 5 (`shell.extensions` — "Extensions & Studio" /
-/// "扩展与工坊") under the `system` sidebar group.
+/// Registers canonical Hub 5 (`shell.extensions` - "Extensions & Custom" /
+/// "插件与定制") under the `system` sidebar group.
 void registerShellExtensionsPage() {
   if (_extensionsHubRegistered) return;
   _extensionsHubRegistered = true;
@@ -32,11 +32,11 @@ void registerShellExtensionsPage() {
       order: 200,
       icon: Icons.extension_rounded,
       colour: const Color(0xff5e5ce6),
-      title: (context) => kitTr(context, 'Extensions & Studio'),
+      title: (context) => kitTr(context, 'Extensions & Custom'),
       group: (context) => kitTr(context, 'Extensions & System'),
       subtitle: (context) => kitIsChinese(context)
-          ? '管理脚本扩展与服务、可视化模块工坊，以及控制中心与弹层定制。'
-          : 'Manage JS extensions & services, WYSIWYG Module Studio, and panel customization.',
+          ? '管理扩展插件、可视化自定义小组件，以及控制中心与弹层布局定制。'
+          : 'Manage extensions, visual custom widgets, and Control Center & panel customization.',
       keywords: const <String>[
         'extension',
         'extensions',
@@ -190,17 +190,17 @@ class _ShellExtensionsHubPageState extends State<ShellExtensionsHubPage> {
           tabs: <KitSettingsSubTab<String>>[
             KitSettingsSubTab<String>(
               id: 'packs',
-              label: zh ? '扩展与服务' : 'Extensions & Services',
+              label: zh ? '扩展插件' : 'Extensions',
               icon: Icons.extension_outlined,
             ),
             KitSettingsSubTab<String>(
               id: 'studio',
-              label: zh ? '模块工坊' : 'Module Studio',
+              label: zh ? '自定义小组件' : 'Custom Widgets',
               icon: Icons.widgets_outlined,
             ),
             KitSettingsSubTab<String>(
               id: 'panels',
-              label: zh ? '面板与弹层定制' : 'Panels & Popovers',
+              label: zh ? '控制中心与面板' : 'Control Center & Panels',
               icon: Icons.tune_rounded,
             ),
           ],
@@ -400,144 +400,41 @@ class _ExtensionsPacksTabState extends State<_ExtensionsPacksTab> {
     return KitSettingsScrollView(
       children: <Widget>[
         KitSettingsSection(
-          title: zh ? 'QuickJS-ng 沙箱运行时' : 'QuickJS-ng Sandbox Runtime',
-          note: available
-              ? (zh
-                    ? '脚本在独立 Isolate 沙箱中执行，点按每个包上的权限胶囊可实时授权或撤权（含 network.localhost）。'
-                    : 'Scripts run in isolated background Dart Isolates. Click permission pills on any pack to grant or revoke live (including network.localhost).')
-              : (zh
-                    ? '未检测到 libdenial_qjs.so，当前使用原生内置清单运行。'
-                    : 'libdenial_qjs.so unavailable; running with built-in native manifests.'),
-          children: <Widget>[
-            KitSettingsRow(
-              label: zh ? '引擎状态' : 'Runtime Engine',
-              note: available
-                  ? 'quickjs-ng ($arch) | $libPath\n$rootPath'
-                  : (diag ?? (zh ? '缺失原生库' : 'Native library missing')),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  KitSettingsButton(
-                    label: zh ? '打开脚本目录' : 'Open Packs Folder',
-                    icon: Icons.folder_open_rounded,
-                    onTap: () {
-                      final root = shellScriptManager.rootDirectory;
-                      if (root != null) {
-                        unawaited(
-                          openScriptPackFolder(root.path, createIfMissing: true),
-                        );
-                      }
-                    },
-                  ),
-                  const SizedBox(width: 8),
-                  KitSettingsButton(
-                    label: zh ? '全部重载' : 'Reload All',
-                    icon: Icons.refresh,
-                    onTap: _busy ? null : _reloadAll,
-                  ),
-                ],
-              ),
-            ),
-            KitSettingsRow(
-              label: zh ? '运行遥测' : 'Telemetry',
-              note: zh
-                  ? '已发现 ${discovered.length} 个脚本包（扩展与服务 ${extPacks.length}，完整壳包 ${shellPacks.length}）| 最近重载 $reloadMs ms'
-                  : 'Discovered ${discovered.length} packs (${extPacks.length} extensions, ${shellPacks.length} shells) | Last reload $reloadMs ms',
-              trailing: Text(
-                '${discovered.length}',
-                style: KitSettingsType.value(context),
-              ),
-            ),
-          ],
-        ),
-        KitSettingsSection(
-          title: zh ? '从本地目录安装脚本包' : 'Install Local Pack or Example',
+          title: zh ? '已安装的扩展插件' : 'Installed Extensions',
           note: zh
-              ? '输入包含 package.json 的本地目录路径，系统会安全校验并复制到 plugins/shells/ 或 plugins/extensions/，随后自动热重载。'
-              : 'Enter a local directory containing package.json to validate, copy into plugins/shells/ or plugins/extensions/, and hot reload.',
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: Container(
-                          height: 34,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          alignment: Alignment.centerLeft,
-                          decoration: BoxDecoration(
-                            color: context.shellTheme.colors.textPrimary
-                                .withValues(alpha: 0.06),
-                            borderRadius: BorderRadius.circular(
-                              KitStyle.of(context).corner(8),
-                            ),
-                            border: Border.all(
-                              color: context.shellTheme.colors.textPrimary
-                                  .withValues(alpha: 0.14),
-                              width: 0.8,
-                            ),
-                          ),
-                          child: Material(
-                            type: MaterialType.transparency,
-                            child: TextField(
-                              controller: _installPathCtrl,
-                              style: KitSettingsType.rowLabel(context),
-                              onSubmitted: (_) => _installFromPath(context),
-                              decoration: InputDecoration(
-                                border: InputBorder.none,
-                                isDense: true,
-                                hintText: zh
-                                    ? '例如 ~/denial-packs/dms_pro 或 examples/extensions/pomodoro_dashtab'
-                                    : 'e.g. ~/denial-packs/dms_pro or examples/extensions/pomodoro_dashtab',
-                                hintStyle: KitSettingsType.note(context),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      KitSettingsButton(
-                        label: zh ? '安装并重载' : 'Install & Reload',
-                        icon: Icons.download_rounded,
-                        primary: true,
-                        onTap: _busy ? null : () => _installFromPath(context),
-                      ),
-                    ],
-                  ),
-                  if (_installStatus != null) ...<Widget>[
-                    const SizedBox(height: 8),
-                    Text(
-                      _installStatus!,
-                      style: KitSettingsType.note(context).copyWith(
-                        color: _installError
-                            ? const Color(0xffff453a)
-                            : KitStyle.of(context).accent(context.shellTheme),
-                      ),
-                    ),
-                  ],
-                ],
+              ? '点击「编辑配置」直接在卡片内展开参数；点击权限胶囊可随时开关权限。'
+              : 'Click Edit Config to tune options inline; toggle permission pills anytime.',
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              KitSettingsButton(
+                label: zh ? '打开插件目录' : 'Open Folder',
+                icon: Icons.folder_open_rounded,
+                onTap: () {
+                  final root = shellScriptManager.rootDirectory;
+                  if (root != null) {
+                    unawaited(
+                      openScriptPackFolder(root.path, createIfMissing: true),
+                    );
+                  }
+                },
               ),
-            ),
-          ],
-        ),
-        KitSettingsSection(
-          title: zh
-              ? '叠加扩展与后台服务 (extensions/)'
-              : 'Extensions & Background Services (extensions/)',
-          note: zh
-              ? '点击「编辑配置」直接在对应扩展卡片内联展开设置表单，无需翻找页面底部。'
-              : 'Click Edit Config to open the pack configuration inline right inside the card.',
+              const SizedBox(width: 8),
+              KitSettingsButton(
+                label: zh ? '刷新' : 'Reload',
+                icon: Icons.refresh,
+                onTap: _busy ? null : _reloadAll,
+              ),
+            ],
+          ),
           children: <Widget>[
             if (extPacks.isEmpty)
               Padding(
                 padding: const EdgeInsets.all(14),
                 child: Text(
                   zh
-                      ? '暂未在 extensions/ 目录发现扩展或后台服务包。'
-                      : 'No extensions or services found in extensions/.',
+                      ? '暂未安装扩展插件，可在下方「高级与开发者」中从本地目录导入。'
+                      : 'No extensions installed yet. Import a local pack under Advanced & Developer below.',
                   style: KitSettingsType.note(context),
                 ),
               )
@@ -552,11 +449,9 @@ class _ExtensionsPacksTabState extends State<_ExtensionsPacksTab> {
         ),
         if (shellPacks.isNotEmpty)
           KitSettingsSection(
-            title: zh
-                ? '已安装的完整壳包权限与诊断 (shells/)'
-                : 'Installed Full Shell Packs: Permissions & Logs (shells/)',
+            title: zh ? '自定义风格包权限与日志' : 'Custom Style Packs: Permissions & Logs',
             trailing: KitSettingsButton(
-              label: zh ? '前往壳包画廊' : 'Open Shell Gallery',
+              label: zh ? '前往桌面风格' : 'Desktop Style',
               onTap: () => openKitSettingsPage('shell.home', tab: 'gallery'),
             ),
             children: <Widget>[
@@ -570,6 +465,111 @@ class _ExtensionsPacksTabState extends State<_ExtensionsPacksTab> {
               ),
             ],
           ),
+        KitSettingsAdvancedSection(
+          title: zh ? '高级与开发者' : 'Advanced & Developer',
+          subtitle: zh
+              ? '脚本引擎状态、重载耗时与从本地目录安装插件包'
+              : 'Script runtime telemetry and local pack installer',
+          icon: Icons.terminal_rounded,
+          initiallyExpanded: _installStatus != null,
+          children: <Widget>[
+            KitSettingsSection(
+              title: zh ? '从本地目录安装插件包' : 'Install Local Pack',
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Container(
+                              height: 34,
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              alignment: Alignment.centerLeft,
+                              decoration: BoxDecoration(
+                                color: context.shellTheme.colors.textPrimary
+                                    .withValues(alpha: 0.06),
+                                borderRadius: BorderRadius.circular(
+                                  KitStyle.of(context).corner(8),
+                                ),
+                                border: Border.all(
+                                  color: context.shellTheme.colors.textPrimary
+                                      .withValues(alpha: 0.14),
+                                  width: 0.8,
+                                ),
+                              ),
+                              child: Material(
+                                type: MaterialType.transparency,
+                                child: TextField(
+                                  controller: _installPathCtrl,
+                                  style: KitSettingsType.rowLabel(context),
+                                  onSubmitted: (_) => _installFromPath(context),
+                                  decoration: InputDecoration(
+                                    border: InputBorder.none,
+                                    isDense: true,
+                                    hintText: zh
+                                        ? '输入含 package.json 的目录路径'
+                                        : 'Folder path containing package.json',
+                                    hintStyle: KitSettingsType.note(context),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          KitSettingsButton(
+                            label: zh ? '安装并重载' : 'Install & Reload',
+                            icon: Icons.download_rounded,
+                            primary: true,
+                            onTap: _busy ? null : () => _installFromPath(context),
+                          ),
+                        ],
+                      ),
+                      if (_installStatus != null) ...<Widget>[
+                        const SizedBox(height: 8),
+                        Text(
+                          _installStatus!,
+                          style: KitSettingsType.note(context).copyWith(
+                            color: _installError
+                                ? const Color(0xffff453a)
+                                : KitStyle.of(context).accent(context.shellTheme),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            KitSettingsSection(
+              title: zh ? '脚本引擎与诊断' : 'Script Engine & Telemetry',
+              children: <Widget>[
+                KitSettingsRow(
+                  label: zh ? '引擎状态' : 'Runtime Engine',
+                  note: available
+                      ? 'quickjs-ng ($arch) | $libPath\n$rootPath'
+                      : (diag ?? (zh ? '缺失原生库' : 'Native library missing')),
+                  trailing: Text(
+                    available ? (zh ? '正常' : 'OK') : (zh ? '未就绪' : 'Off'),
+                    style: KitSettingsType.value(context),
+                  ),
+                ),
+                KitSettingsRow(
+                  label: zh ? '加载耗时与统计' : 'Telemetry',
+                  note: zh
+                      ? '已发现 ${discovered.length} 个包（扩展 ${extPacks.length}，风格包 ${shellPacks.length}）| 最近重载 $reloadMs ms'
+                      : '${discovered.length} packs (${extPacks.length} extensions, ${shellPacks.length} style packs) | Reload $reloadMs ms',
+                  trailing: Text(
+                    '$reloadMs ms',
+                    style: KitSettingsType.value(context),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ],
     );
   }

@@ -23,6 +23,7 @@ const String kDenialScriptSdkPrelude = r'''
   var _busSnapshot = {};
   var _settingsValues = {};
   var _settingsSchema = [];
+  var _settingsBlueprint = null;
   var _localState = {};
   var _outputInfo = null;
   var _outputsInfo = {};
@@ -345,6 +346,13 @@ const String kDenialScriptSdkPrelude = r'''
       }
       _settingsSchema = cleaned;
     },
+    defineLayout: function (blueprint) {
+      if (!_isPlainObject(blueprint)) {
+        _settingsBlueprint = null;
+        return;
+      }
+      _settingsBlueprint = _cloneJson(blueprint);
+    },
     get: function (key, fallback) {
       if (_settingsValues && Object.prototype.hasOwnProperty.call(_settingsValues, key)) {
         return _settingsValues[key];
@@ -439,7 +447,8 @@ const String kDenialScriptSdkPrelude = r'''
       }
     },
     getMeta: function () { return _packMetaPayload(); },
-    getSettingsSchema: function () { return _settingsSchema; }
+    getSettingsSchema: function () { return _settingsSchema; },
+    getSettingsBlueprint: function () { return _settingsBlueprint; }
   };
 
   var moduleObj = { exports: {} };
@@ -475,6 +484,7 @@ const String kDenialScriptSdkPrelude = r'''
       subscriptions: Object.keys(_subscriptions),
       includeSeconds: _includeSeconds,
       settingsSchema: _cloneJson(_settingsSchema),
+      settingsBlueprint: _settingsBlueprint ? _cloneJson(_settingsBlueprint) : null,
       publishes: pubs,
       actions: acts,
       storageOps: stops,

@@ -268,6 +268,7 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
   void initState() {
     super.initState();
     kitSettingsRoute.addListener(_onRouteChanged);
+    kitSettingsBlueprint.addListener(_shellChanged);
     kitStyle.addListener(_shellChanged);
     kitDockEnabled.addListener(_shellChanged);
     kitParts.addListener(_shellChanged);
@@ -277,6 +278,7 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
   @override
   void dispose() {
     kitSettingsRoute.removeListener(_onRouteChanged);
+    kitSettingsBlueprint.removeListener(_shellChanged);
     _shortcutLabelController.dispose();
     _shortcutCommandController.dispose();
     _groupNameController.dispose();
@@ -313,6 +315,26 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
     }
 
     final dockDisabled = !kitDockEnabled.value;
+    final visibleTabs = <KitSettingsSubTab<String>>[
+      for (final info in dockSettingsPageInfo)
+        if (kitSettingsBlueprint.isTabVisible('shell.dock', info.tab))
+          KitSettingsSubTab<String>(
+            id: info.tab,
+            label: _zh ? info.zh : info.en,
+            icon: info.icon,
+          ),
+    ];
+    final tabs = visibleTabs.isEmpty
+        ? <KitSettingsSubTab<String>>[
+            for (final info in dockSettingsPageInfo)
+              KitSettingsSubTab<String>(
+                id: info.tab,
+                label: _zh ? info.zh : info.en,
+                icon: info.icon,
+              ),
+          ]
+        : visibleTabs;
+    final effectiveTab = tabs.any((t) => t.id == _tab) ? _tab : tabs.first.id;
     final sections = <Widget>[
       if (dockDisabled)
         KitSettingsBanner(
@@ -324,27 +346,21 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
           actionLabel: _t('Enable Dock', '开启程序坞'),
           onAction: () => kitDockEnabled.value = true,
         ),
-      ...switch (_tab) {
+      ...switch (effectiveTab) {
         'behavior' => _behaviorPage(context, settings),
         'style' => _stylePage(context, settings),
         _ => _contentPage(context, settings),
       },
+      const KitSettingsShowAllUnderlyingBar(hubId: 'shell.dock'),
     ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         KitSettingsSubTabs<String>(
-          active: _tab,
+          active: effectiveTab,
           onChanged: (next) => setState(() => _tab = next),
-          tabs: <KitSettingsSubTab<String>>[
-            for (final info in dockSettingsPageInfo)
-              KitSettingsSubTab<String>(
-                id: info.tab,
-                label: _zh ? info.zh : info.en,
-                icon: info.icon,
-              ),
-          ],
+          tabs: tabs,
         ),
         Expanded(child: KitSettingsScrollView(children: sections)),
       ],
