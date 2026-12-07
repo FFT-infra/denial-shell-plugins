@@ -2741,6 +2741,7 @@ class _WindowBlock extends StatelessWidget {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final ink = theme.colors.textPrimary;
+    final urgent = window.wantsAttention;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: Color.alphaBlend(
@@ -2748,7 +2749,12 @@ class _WindowBlock extends StatelessWidget {
           theme.colors.surfaceContainer,
         ),
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: ink.withValues(alpha: 0.18), width: 0.6),
+        border: Border.all(
+          color: urgent
+              ? const Color(0xFFFF8C00)
+              : ink.withValues(alpha: 0.18),
+          width: urgent ? 1.5 : 0.6,
+        ),
         boxShadow: lifted && style.shadow > 0
             ? <BoxShadow>[
                 BoxShadow(
@@ -2800,6 +2806,21 @@ class _WindowBlock extends StatelessWidget {
                     ],
                   ),
                 ?child,
+                if (urgent)
+                  Positioned(
+                    top: 4,
+                    right: 4,
+                    child: IgnorePointer(
+                      child: Container(
+                        width: 7,
+                        height: 7,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFFF8C00),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             );
           },

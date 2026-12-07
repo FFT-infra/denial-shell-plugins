@@ -131,6 +131,7 @@ extension _DockContainerSurface on _DockContainerState {
     required List<_DockEntry> entries,
     required Map<String, int> badges,
     required Map<String, LauncherEntry> launcherEntries,
+    required Set<String> attentionAppIds,
     required String audio,
     required bool dragging,
     required String launcherLabel,
@@ -284,48 +285,51 @@ extension _DockContainerSurface on _DockContainerState {
           cross: _look.padding,
           mainExtent: extent,
           crossExtent: extent,
-          child: cell(DockFolderItem(
-            folder: folder,
-            size: extent,
-            lift: lift,
-            position: _position,
+          child: DockPinDropTarget(
             zh: chinese,
-            onRemove: () => unawaited(
-              ref.read(dockSettingsProvider.notifier).removeFolder(folder.path),
-            ),
-            onOverlayChanged: _setOverlayHold,
-            monitorBounds: _overlayOutput,
-            workArea: _overlayWorkArea,
-            appearance: _settings.appearance,
-            onOpenSettings: _openSettings,
-            onSetView: (view) => unawaited(
-              ref
-                  .read(dockSettingsProvider.notifier)
-                  .setFolderView(folder.path, view),
-            ),
-            onSetSort: (sort) => unawaited(
-              ref
-                  .read(dockSettingsProvider.notifier)
-                  .setFolderSort(folder.path, sort),
-            ),
-            onSetStacked: (stacked) => unawaited(
-              ref
-                  .read(dockSettingsProvider.notifier)
-                  .setFolderStacked(folder.path, stacked),
-            ),
-            onReorder: (order) => unawaited(
-              ref
-                  .read(dockSettingsProvider.notifier)
-                  .setFolderOrder(folder.path, order),
-            ),
-            trashRect: _trashRect,
-            touchLongPressMs: settings.touchLongPressMs,
-            touchHitSlop: settings.touchHitSlop,
-            touchEdgeSwipeThreshold: settings.touchEdgeSwipeThreshold,
-            showHiddenFiles: settings.folderShowHiddenFiles,
-            maxFanItems: settings.folderMaxFanItems,
-            maxGridColumns: settings.folderGridColumns,
-          )),
+            child: cell(DockFolderItem(
+              folder: folder,
+              size: extent,
+              lift: lift,
+              position: _position,
+              zh: chinese,
+              onRemove: () => unawaited(
+                ref.read(dockSettingsProvider.notifier).removeFolder(folder.path),
+              ),
+              onOverlayChanged: _setOverlayHold,
+              monitorBounds: _overlayOutput,
+              workArea: _overlayWorkArea,
+              appearance: _settings.appearance,
+              onOpenSettings: _openSettings,
+              onSetView: (view) => unawaited(
+                ref
+                    .read(dockSettingsProvider.notifier)
+                    .setFolderView(folder.path, view),
+              ),
+              onSetSort: (sort) => unawaited(
+                ref
+                    .read(dockSettingsProvider.notifier)
+                    .setFolderSort(folder.path, sort),
+              ),
+              onSetStacked: (stacked) => unawaited(
+                ref
+                    .read(dockSettingsProvider.notifier)
+                    .setFolderStacked(folder.path, stacked),
+              ),
+              onReorder: (order) => unawaited(
+                ref
+                    .read(dockSettingsProvider.notifier)
+                    .setFolderOrder(folder.path, order),
+              ),
+              trashRect: _trashRect,
+              touchLongPressMs: settings.touchLongPressMs,
+              touchHitSlop: settings.touchHitSlop,
+              touchEdgeSwipeThreshold: settings.touchEdgeSwipeThreshold,
+              showHiddenFiles: settings.folderShowHiddenFiles,
+              maxFanItems: settings.folderMaxFanItems,
+              maxGridColumns: settings.folderGridColumns,
+            )),
+          ),
         );
       case _SlotKind.file:
         final file = spec.file;
@@ -352,14 +356,17 @@ extension _DockContainerSurface on _DockContainerState {
           cross: _look.padding,
           mainExtent: extent,
           crossExtent: extent,
-          child: cell(
-            LongPressDraggable<String>(
-              data: file.path,
-              delay: Duration(
-                milliseconds: settings.touchLongPressMs.clamp(220, 600),
+          child: DockPinDropTarget(
+            zh: chinese,
+            child: cell(
+              LongPressDraggable<String>(
+                data: file.path,
+                delay: Duration(
+                  milliseconds: settings.touchLongPressMs.clamp(220, 600),
+                ),
+                feedback: buildDockFileDragFeedback(context, file.label),
+                child: fileTile,
               ),
-              feedback: buildDockFileDragFeedback(context, file.label),
-              child: fileTile,
             ),
           ),
         );
@@ -555,35 +562,43 @@ extension _DockContainerSurface on _DockContainerState {
           cross: _look.padding,
           mainExtent: extent,
           crossExtent: taskCross,
-          child: DragTarget<String>(
-            onWillAcceptWithDetails: (details) => DockMimeDrop.canAcceptDropSync(
-              entry.launchId ?? entry.appId,
-              details.data,
-            ),
-            onAcceptWithDetails: (details) => unawaited(
-              _openDroppedFile(entry.launchId ?? entry.appId, details.data),
-            ),
-            builder: (context, candidates, _) {
-              final dropHover = candidates.isNotEmpty;
-              return DecoratedBox(
-                decoration: dropHover
-                    ? BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: KitStyle.of(
-                            context,
-                          ).accent(context.shellTheme),
-                          width: 2,
-                        ),
-                      )
-                    : const BoxDecoration(),
-                child: Opacity(
-                  opacity: isSource ? 0 : 1,
-                  child: cell(
-                    active:
-                        entry.windows.any((window) => window.active) &&
-                        settings.distinctFocusedIndicator,
-                    DockItemWidget(
+          child: DockAppDropTarget(
+            appId: entry.appId,
+            launchId: entry.launchId,
+            appName: entry.name,
+            windows: entry.windows,
+            services: widget.services,
+            onActivateWindow: _activateWindowCrossWorkspace,
+            zh: chinese,
+            child: DragTarget<String>(
+              onWillAcceptWithDetails: (details) => DockMimeDrop.canAcceptDropSync(
+                entry.launchId ?? entry.appId,
+                details.data,
+              ),
+              onAcceptWithDetails: (details) => unawaited(
+                _openDroppedFile(entry.launchId ?? entry.appId, details.data),
+              ),
+              builder: (context, candidates, _) {
+                final dropHover = candidates.isNotEmpty;
+                return DecoratedBox(
+                  decoration: dropHover
+                      ? BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: KitStyle.of(
+                              context,
+                            ).accent(context.shellTheme),
+                            width: 2,
+                          ),
+                        )
+                      : const BoxDecoration(),
+                  child: Opacity(
+                    opacity: isSource ? 0 : 1,
+                    child: cell(
+                      active:
+                          entry.windows.any((window) => window.active) &&
+                          settings.distinctFocusedIndicator,
+                      DockItemWidget(
               appId: entry.appId,
               launchId: entry.launchId,
               name: entry.name,
@@ -626,7 +641,20 @@ extension _DockContainerSurface on _DockContainerState {
                   ? publishedCount
                   : badges[identity] ?? 0,
               progress: settings.showProgress ? published?.shownProgress : null,
-              attention: settings.showAttention && (published?.urgent ?? false),
+              attention:
+                  settings.showAttention &&
+                  DockAttentionBridge.appWantsAttention(
+                    appId: entry.appId,
+                    launchId: entry.launchId,
+                    entryWindows: entry.windows.map(
+                      (w) => (
+                        wantsAttention: w.wantsAttention,
+                        active: w.active,
+                      ),
+                    ),
+                    launcherEntry: published,
+                    globalAttentionAppIds: attentionAppIds,
+                  ),
               audioMuted: muted,
               middleClickAction: settings.middleClickAction,
               showDesktopActions: settings.showDesktopActions,
@@ -675,8 +703,9 @@ extension _DockContainerSurface on _DockContainerState {
               onDragCancel: settings.lockItems ? null : _cancelDrag,
             )),
           ),
-              );
-            },
+                );
+              },
+            ),
           ),
         );
     }

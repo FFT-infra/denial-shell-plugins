@@ -410,6 +410,27 @@ class _BarWorkspacesState extends ConsumerState<BarWorkspaces>
     if (!ref.watch(services.workspacesEnabled)) return const SizedBox.shrink();
     final status = ref.watch(services.workspace(widget.monitorId));
     if (status.count <= 0) return const SizedBox.shrink();
+    final urgentKey = ref.watch(
+      shellControllerProvider.select((shell) {
+        final fgId = shell.foregroundWindow?.objectId;
+        final ids = <int>{};
+        for (final w in shell.openAppWindows) {
+          if (!w.isUserApp || w.monitorId != widget.monitorId) continue;
+          if (w.wantsAttention && (w.objectId != fgId || w.minimized)) {
+            ids.add(w.workspaceId);
+          }
+        }
+        if (ids.isEmpty) return '';
+        final sorted = ids.toList()..sort();
+        return sorted.join(',');
+      }),
+    );
+    final urgentWorkspaces = urgentKey.isEmpty
+        ? const <int>{}
+        : <int>{
+            for (final token in urgentKey.split(','))
+              if (int.tryParse(token) case final id?) id,
+          };
 
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
@@ -437,6 +458,7 @@ class _BarWorkspacesState extends ConsumerState<BarWorkspaces>
         visible: visible,
         active: status.active,
         occupied: status.occupied,
+        urgent: urgentWorkspaces,
         hoveredWorkspace: _hoveredWorkspace,
         showWindowDots: widget.settings.workspaceShowWindowDots,
         names: widget.settings.workspaceNames,
@@ -468,6 +490,7 @@ class _BarWorkspacesState extends ConsumerState<BarWorkspaces>
           active: status.active,
           hoveredWorkspace: _hoveredWorkspace,
           occupied: status.occupied,
+          urgent: urgentWorkspaces,
           showWindowDots: widget.settings.workspaceShowWindowDots,
           indicatorStyle: indicatorStyle,
           ink: widget.ink,
@@ -563,6 +586,7 @@ class _PillsStrip extends StatelessWidget {
     required this.visible,
     required this.active,
     required this.occupied,
+    required this.urgent,
     required this.hoveredWorkspace,
     required this.showWindowDots,
     required this.names,
@@ -577,6 +601,7 @@ class _PillsStrip extends StatelessWidget {
   final List<int> visible;
   final int active;
   final Set<int> occupied;
+  final Set<int> urgent;
   final int? hoveredWorkspace;
   final bool showWindowDots;
   final Map<int, String> names;
@@ -606,10 +631,13 @@ class _PillsStrip extends StatelessWidget {
     );
   }
 
+  static const Color _urgentAmber = Color(0xFFF59E0B);
+
   Widget _pill(BuildContext context, int ws) {
     final isActive = ws == active;
     final isHovered = ws == hoveredWorkspace && !isActive;
     final isOccupied = occupied.contains(ws);
+    final isUrgent = urgent.contains(ws);
     final label = WorkspaceNames.formatLabel(
       ws,
       style: WorkspaceLabelStyle.pills,
@@ -641,9 +669,16 @@ class _PillsStrip extends StatelessWidget {
         vertical: 2.5,
       ),
       decoration: BoxDecoration(
-        color: fill,
+        color: isUrgent && !isActive
+            ? _urgentAmber.withValues(alpha: 0.16)
+            : fill,
         borderRadius: BorderRadius.circular(corner),
-        border: isActive && !useAccentInk
+        border: isUrgent && !isActive
+            ? Border.all(
+                color: _urgentAmber.withValues(alpha: 0.55),
+                width: 0.8,
+              )
+            : isActive && !useAccentInk
             ? Border.all(color: ink.withValues(alpha: 0.24), width: 0.8)
             : null,
       ),
@@ -664,7 +699,17 @@ class _PillsStrip extends StatelessWidget {
               ),
             ),
           ),
-          if (showWindowDots && isOccupied && !isActive) ...<Widget>[
+          if (isUrgent) ...<Widget>[
+            const SizedBox(width: 3),
+            Container(
+              width: 4.5,
+              height: 4.5,
+              decoration: const BoxDecoration(
+                color: _urgentAmber,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ] else if (showWindowDots && isOccupied && !isActive) ...<Widget>[
             const SizedBox(width: 3),
             Container(
               width: 3.5,
@@ -691,6 +736,7 @@ class _IndicatorPainter extends CustomPainter {
     required this.active,
     required this.hoveredWorkspace,
     required this.occupied,
+    required this.urgent,
     required this.showWindowDots,
     required this.indicatorStyle,
     required this.ink,
@@ -713,6 +759,7 @@ class _IndicatorPainter extends CustomPainter {
   final int active;
   final int? hoveredWorkspace;
   final Set<int> occupied;
+  final Set<int> urgent;
   final bool showWindowDots;
   final WorkspaceLabelStyle indicatorStyle;
   final Color ink;
@@ -916,8 +963,15 @@ class _IndicatorPainter extends CustomPainter {
           centre - Offset(painter.width / 2, painter.height / 2),
         );
         painter.dispose();
-        // A workspace with windows carries a pip beside its label.
-        if (showWindowDots && full && near < 0.5) {
+        // A workspace with windows carries a pip beside its label; an urgent
+        // workspace upgrades the pip to a crisp amber attention dot.
+        if (urgent.contains(ws)) {
+          canvas.drawCircle(
+            _point(cx, top + thick + 2.5),
+            2.1,
+            Paint()..color = const Color(0xFFF59E0B),
+          );
+        } else if (showWindowDots && full && near < 0.5) {
           canvas.drawCircle(
             _point(cx, top + thick + 2.5),
             1.2,
@@ -1004,6 +1058,13 @@ class _IndicatorPainter extends CustomPainter {
             ..color = ink.withValues(alpha: hovered ? 0.80 : 0.45),
         );
       }
+      if (urgent.contains(ws)) {
+        canvas.drawCircle(
+          _point(cx + thick * 0.42, top - 1.2),
+          2.2,
+          Paint()..color = const Color(0xFFF59E0B),
+        );
+      }
     }
     canvas.drawRRect(body, Paint()..color = activePill ?? ink);
   }
@@ -1017,6 +1078,8 @@ class _IndicatorPainter extends CustomPainter {
       old.hoveredWorkspace != hoveredWorkspace ||
       old.occupied.length != occupied.length ||
       !old.occupied.containsAll(occupied) ||
+      old.urgent.length != urgent.length ||
+      !old.urgent.containsAll(urgent) ||
       old.showWindowDots != showWindowDots ||
       old.indicatorStyle != indicatorStyle ||
       old.ink != ink ||
