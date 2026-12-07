@@ -78,7 +78,9 @@ class BarClock extends StatelessWidget {
     this.vertical = false,
     this.crossExtent = BarTokens.height,
     this.onTap,
+    this.onSecondaryTapAt,
     this.open = false,
+    this.secondaryOpen = false,
     super.key,
   });
 
@@ -89,7 +91,9 @@ class BarClock extends StatelessWidget {
   final bool showDate;
   final Color ink;
   final VoidCallback? onTap;
+  final ValueChanged<Offset>? onSecondaryTapAt;
   final bool open;
+  final bool secondaryOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -98,7 +102,9 @@ class BarClock extends StatelessWidget {
       final parts = RegExp(r'(\d{1,2})\D(\d{2})').firstMatch(time);
       return BarButton(
         onTap: onTap,
+        onSecondaryTapAt: onSecondaryTapAt,
         open: open,
+        secondaryOpen: secondaryOpen,
         ink: ink,
         width: crossExtent,
         height: 42,
@@ -113,7 +119,9 @@ class BarClock extends StatelessWidget {
     }
     return BarButton(
       onTap: onTap,
+      onSecondaryTapAt: onSecondaryTapAt,
       open: open,
+      secondaryOpen: secondaryOpen,
       ink: ink,
       padding: const EdgeInsets.symmetric(horizontal: BarTokens.clockPadding),
       child: Text(

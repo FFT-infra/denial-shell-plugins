@@ -15,10 +15,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../bar_menu.dart' show BarMenuEntry, BarMenuItem;
 import '../bar_preferences.dart';
 import '../panels/nc_card.dart';
 import '../panels/nc_motion.dart';
 import '../panels/nc_parts.dart';
+import 'panel_context_menu.dart';
 
 /// Standalone native notification stack atom (`notifications.stack`, D2
 /// primitive) wrapping [NcCard] + [NcScope] + [NcMotion] with zero coupling to
@@ -105,8 +107,20 @@ class _ShellNotificationsStackAtomState
   @override
   void showMenu(Rect anchor, List<NcMenuItem> items) {
     _dismissMenu();
+    if (items.isEmpty) return;
+    final menuHost = PanelContextMenuScope.maybeOf(context);
+    if (menuHost != null) {
+      menuHost.show(
+        globalPosition: anchor.topLeft,
+        entries: <BarMenuEntry>[
+          for (final item in items)
+            BarMenuItem(label: item.label, onSelected: item.onTap),
+        ],
+      );
+      return;
+    }
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
-    if (overlay == null || items.isEmpty) return;
+    if (overlay == null) return;
     _menuEntry = OverlayEntry(
       builder: (_) => Stack(
         fit: StackFit.expand,

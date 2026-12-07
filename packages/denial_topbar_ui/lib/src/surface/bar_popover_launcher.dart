@@ -70,7 +70,7 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       resolveActiveBarApp(ref, barServices, barMonitorId, watch: watch);
 
   String? get barOpenPanelId {
-    final raw = kitOpenPanel.value;
+    final raw = kitOpenPanelForMonitor(barMonitorId);
     if (raw == null) return null;
     final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
     if (manifest != null) {
@@ -252,7 +252,11 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     );
   }
 
-  void openDeclarativeSlot(String slot, {GlobalKey? anchorKey}) {
+  void openDeclarativeSlot(
+    String slot, {
+    GlobalKey? anchorKey,
+    bool initialEditing = false,
+  }) {
     registerCoreShellManifests();
     registerShellAtoms(barServices);
     final activeManifestId =
@@ -263,8 +267,9 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       fallbackArchetype: kitStyle.value.archetype.name,
     );
     if (manifestSurface == null) return;
-    if (kitOpenPanel.value == manifestSurface.id) {
-      closeKitPanel();
+    if (!initialEditing &&
+        kitOpenPanelForMonitor(barMonitorId) == manifestSurface.id) {
+      closeKitPanel(manifestSurface.id, barMonitorId);
       return;
     }
     final dockTaskbarFallback =
@@ -278,6 +283,7 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       barSide: dockTaskbarFallback ? PanelEdge.bottom : barSide,
       barExtent: dockTaskbarFallback ? 56.0 : barBodyHeight,
       anchorKey: anchorKey,
+      initialEditing: initialEditing,
     );
   }
 
@@ -628,6 +634,11 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           openNotificationCenter('notifications', merged: false),
       onControlCenter: () =>
           openDeclarativeSlot('primaryPanel', anchorKey: barControlCenterKey),
+      onEditControls: () => openDeclarativeSlot(
+        'primaryPanel',
+        anchorKey: barControlCenterKey,
+        initialEditing: true,
+      ),
       onSettings: openBarSettings,
     );
   }

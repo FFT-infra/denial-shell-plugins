@@ -15,9 +15,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../active_window.dart';
 import '../bar_button.dart' show BarButton;
 import '../bar_ground.dart';
+import '../bar_menu.dart' show showBarMenu;
 import '../bar_panel.dart';
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
+import '../bar_status_menus.dart';
 import '../bar_tokens.dart';
 import '../bar_wallpaper_strip.dart';
 import '../island/island.dart';
@@ -61,6 +63,7 @@ class BarStripSurface extends ConsumerStatefulWidget {
 
 class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
     with BarPopoverLauncher<BarStripSurface> {
+  final GlobalKey _barStripKey = GlobalKey();
   final ValueNotifier<double> _islandReserved = ValueNotifier<double>(58);
   final ValueNotifier<int> _islandToggleSignal = ValueNotifier<int>(0);
   final Map<String, List<DateTime>> _trayAttentionEvents =
@@ -299,6 +302,28 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
 
   VoidCallback? _surfacePressTarget(Offset position) => null;
 
+  VoidCallback? _surfaceSecondaryPressTarget(Offset position) {
+    if (!mounted || _hidden) return null;
+    final mode = shellSurfaceRuntime.effectiveBarMode(
+      dockEnabled: kitDockEnabled.value,
+    );
+    if (mode != KitBarMode.shown) return null;
+    final stripRect = kitSceneRect(_barStripKey);
+    if (stripRect == null || !stripRect.contains(position)) return null;
+    if (BarButton.secondaryTargetAt(position) != null) return null;
+    if (kitOpenPanelForMonitor(widget.monitorId) == 'context') return null;
+    return () => showBarMenu(
+      ref: ref,
+      panelId: 'context',
+      at: position,
+      entries: (ctx) => buildBarStripContextMenu(
+        ctx,
+        monitorId: widget.monitorId,
+        onOpenBarSettings: openBarSettings,
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -313,6 +338,11 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
     kitBarMonitorOverrides.addListener(_shellChanged);
     BarWallpaperStripCache.addListener(_wallpaperStripChanged);
     registerKitPressTarget('bar_strip:${widget.surfaceId}', _surfacePressTarget);
+    registerKitPressTarget(
+      'bar_strip:${widget.surfaceId}',
+      _surfaceSecondaryPressTarget,
+      secondary: true,
+    );
     _registerRuntimeHooks();
     _syncReservation();
   }
@@ -322,7 +352,16 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.surfaceId != widget.surfaceId) {
       unregisterKitPressTarget('bar_strip:${oldWidget.surfaceId}');
+      unregisterKitPressTarget(
+        'bar_strip:${oldWidget.surfaceId}',
+        secondary: true,
+      );
       registerKitPressTarget('bar_strip:${widget.surfaceId}', _surfacePressTarget);
+      registerKitPressTarget(
+        'bar_strip:${widget.surfaceId}',
+        _surfaceSecondaryPressTarget,
+        secondary: true,
+      );
     }
     if (oldWidget.environment.settings.layout !=
             widget.environment.settings.layout ||
@@ -343,6 +382,10 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
       _runtimeHooks = null;
     }
     unregisterKitPressTarget('bar_strip:${widget.surfaceId}');
+    unregisterKitPressTarget(
+      'bar_strip:${widget.surfaceId}',
+      secondary: true,
+    );
     _hideTimer?.cancel();
     _revealTimer?.cancel();
     kitOpenPanel.removeListener(_panelChanged);
@@ -401,63 +444,14 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
     }
   }
 
-  void _watchAutoHideWindows(BarSettings settings) {
-    if (settings.barAutoHideMode == BarAutoHideMode.never ||
-        settings.barAutoHideMode == BarAutoHideMode.always) {
-      return;
-    }
-    final activeSpace =
-        ref.watch(widget.services.workspace(widget.monitorId).select((s) => s.active));
-    final barRect = toBarAutoHideRect(_barStripRect(settings));
-    if (settings.barAutoHideMode == BarAutoHideMode.dodgeActive) {
-      final desktopVisible = ref.watch(widget.services.desktopVisible);
-      final activeWinId = ref.watch(
-        widget.services.windows(widget.monitorId).select(
-          (windows) => resolveActiveBarWindow(
-            monitorWindows: <ActiveWindowCandidate>[
-              for (final w in windows)
-                ActiveWindowCandidate(
-                  id: w.id,
-                  appId: w.appId,
-                  title: w.title,
-                  active: w.active,
-                  minimized: w.minimized,
-                ),
-            ],
-            desktopVisible: desktopVisible,
-          )?.id,
-        ),
+  void _watchAutoHideWindows(BarSettings settings) =>
+      watchBarStripAutoHideWindows(
+        ref: ref,
+        services: widget.services,
+        monitorId: widget.monitorId,
+        settings: settings,
+        barStripRect: _barStripRect(settings),
       );
-      ref.watch(
-        shellControllerProvider.select((s) {
-          if (activeWinId == null) return false;
-          final fg = s.windowByObjectId(activeWinId);
-          if (fg == null) return false;
-          return evaluateBarAutoHide(
-            mode: BarAutoHideMode.dodgeActive,
-            windows: <BarAutoHideWindow>[toBarAutoHideWindow(fg)],
-            activeWindowId: activeWinId,
-            monitorId: widget.monitorId,
-            activeWorkspace: activeSpace,
-            barRect: barRect,
-          );
-        }),
-      );
-    } else {
-      ref.watch(
-        shellControllerProvider.select(
-          (s) => evaluateBarAutoHide(
-            mode: settings.barAutoHideMode,
-            windows: s.openAppWindows.map(toBarAutoHideWindow),
-            activeWindowId: null,
-            monitorId: widget.monitorId,
-            activeWorkspace: activeSpace,
-            barRect: barRect,
-          ),
-        ),
-      );
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -587,7 +581,15 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
       vertical: !barHorizontal,
       crossExtent: bodyHeight,
       open: barOpenPanelId == 'clock',
+      secondaryOpen: barOpenPanelId == 'status-item-menu:clock',
       onTap: clockTap,
+      onSecondaryTapAt: (pos) => showClockContextMenu(
+        ref: ref,
+        at: pos,
+        vertical: !barHorizontal,
+        onOpenClockSettings: () => openBarSettings(pageId: 'bar.clock'),
+        onOpenBarSettings: openBarSettings,
+      ),
       resolveParts: (ctx, now) => clockPartsFor(
         ctx,
         settings: settings,
@@ -771,6 +773,7 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
       },
       onSensorTap: (touch) => _reveal(touch: touch),
       shadowExtent: barShadowExtent,
+      stripKey: _barStripKey,
     );
   }
 }

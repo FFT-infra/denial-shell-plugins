@@ -7,6 +7,7 @@ import 'package:denial_design/kit_convex_glass.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_layer.dart';
 import 'package:denial_design/kit_material.dart';
+import 'package:denial_design/kit_settings.dart' show showKitSettings;
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/models.dart';
 import 'package:denial_flutter_sdk/services.dart';
@@ -18,43 +19,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../bar_menu.dart' show BarMenuEntry;
 import '../bar_preferences.dart' show barSettingsProvider;
 import '../bar_settings.dart' show BarCcDetailLayout, BarSettings;
+import '../panel_context_menu_math.dart';
 import '../panels/nc_parts.dart' show NcLook;
 import 'declarative_panel_layout.dart';
 import 'declarative_panel_motion.dart';
-
-const Set<String> _selfHeadedSubpageAtoms = <String>{
-  'caffeine.panel',
-  'timer.panel',
-  'clipboard.feed',
-  'input.touchpad',
-  'shortcuts.list',
-  'vitals.monitor',
-  'wifi.header',
-  'bluetooth.header',
-  'audio.master',
-  'display.brightness',
-  'battery.summary',
-  'power.profiles',
-  'media.header',
-};
-
-/// Returns true when [sub] renders its own integrated title + back button
-/// (preventing duplicate outer/inner back bars on native detail subpages).
-bool _isSelfHeadedSubpage(ShellPanelSubpageSpec sub) {
-  bool checkNode(KitModNode node, int depth) {
-    if (depth > 3) return false;
-    if (node.kind == KitModNodeKind.atom) {
-      final id = node.atomId;
-      return id.endsWith('.subpage') || _selfHeadedSubpageAtoms.contains(id);
-    }
-    if (node.children.isEmpty) return false;
-    return checkNode(node.children.first, depth + 1);
-  }
-
-  return checkNode(sub.root, 0);
-}
+import 'panel_context_menu.dart';
 
 /// Opens any [ShellSurfaceSpec] generically using [showKitLayer], completely
 /// detached from legacy dual-track panels and Dart callback closures.
@@ -71,6 +43,7 @@ void showDeclarativePanelSurface({
   required PanelEdge barSide,
   required double barExtent,
   GlobalKey? anchorKey,
+  bool initialEditing = false,
 }) {
   final resolved = surface.resolvedForOutput(output.name);
   final anchorRect = anchorKey != null ? kitSceneRect(anchorKey) : null;
@@ -78,11 +51,12 @@ void showDeclarativePanelSurface({
   final usesEdgeScrim = resolved.config['edgeScrim'] == true;
   shellSurfaceRuntime.clearSubpages(resolved.id, outputName: output.name);
   shellSurfaceRuntime.clearSubpageAnchor(output.name, resolved.id);
-  shellSurfaceRuntime.setEditing(output.name, resolved.id, false);
+  shellSurfaceRuntime.setEditing(output.name, resolved.id, initialEditing);
   showKitLayer(
     ref: ref,
     keyName: kitPanelKey,
     panelId: resolved.id,
+    monitorId: output.monitorId,
     debugLabel: 'Manifest ${resolved.id}',
     near: anchorRect?.center,
     dismissOnOutsideTap: resolved.dismissOnOutsideTap,
@@ -131,6 +105,13 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
   static final Map<String, int> _activeSessionTokens = <String, int>{};
 
   final FocusNode _hostFocus = FocusNode(debugLabel: 'DeclarativePanelHost');
+  final GlobalKey _stackKey = GlobalKey();
+  final PanelContextMenuLifecycle<PanelContextMenuRequest> _menuLifecycle =
+      PanelContextMenuLifecycle<PanelContextMenuRequest>();
+  late final PanelContextMenuHandle _menuHandle = PanelContextMenuHandle(
+    show: _showContextMenu,
+    dismiss: _dismissContextMenu,
+  );
   FocusNode? _subpageOpenerFocus;
   String? _lastSubpageId;
   ValueChanged<bool Function()?>? _intercept;
@@ -179,6 +160,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
 
   @override
   void dispose() {
+    _menuLifecycle.onHostClosed();
     _intercept?.call(null);
     _outsideIntercept?.call(null);
     shellSurfaceRuntime.removeListener(_onRuntimeChanged);
@@ -207,12 +189,37 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
     super.dispose();
   }
 
+  void _showContextMenu({
+    required Offset globalPosition,
+    required List<BarMenuEntry> entries,
+    double minWidth = 196,
+  }) {
+    if (!mounted || entries.isEmpty) return;
+    final box = _stackKey.currentContext?.findRenderObject() as RenderBox?;
+    final local = box != null && box.hasSize
+        ? box.globalToLocal(globalPosition)
+        : globalPosition;
+    _menuLifecycle.open(
+      PanelContextMenuRequest(
+        localAnchor: local,
+        entries: entries,
+        minWidth: minWidth,
+      ),
+    );
+    setState(() {});
+  }
+
+  void _dismissContextMenu() {
+    if (_menuLifecycle.dismiss() && mounted) setState(() {});
+  }
+
   void _onRuntimeChanged() {
     if (!mounted) return;
     final nextSub = shellSurfaceRuntime.activeSubpage(
       widget.surface.id,
       outputName: widget.output.name,
     );
+    if (_lastSubpageId != nextSub) _menuLifecycle.dismiss();
     if (_lastSubpageId == null && nextSub != null) {
       _subpageOpenerFocus = FocusManager.instance.primaryFocus;
     } else if (_lastSubpageId != null && nextSub == null) {
@@ -233,6 +240,10 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
   /// 2. Exit edit mode next
   /// 3. Return false so the layer closes itself only when at rest.
   bool _back() {
+    if (_menuLifecycle.handleBack()) {
+      if (mounted) setState(() {});
+      return true;
+    }
     final out = widget.output.name;
     final sid = widget.surface.id;
     final step = panelBackStep(
@@ -429,7 +440,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
     if (surface.config['hideSubpageBackButton'] == true) return false;
     final explicit = surface.config['showSubpageHeader'];
     if (explicit is bool) return explicit;
-    return !_isSelfHeadedSubpage(sub);
+    return !isSelfHeadedShellSubpage(sub);
   }
 
   Widget _buildFace(
@@ -484,11 +495,28 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
       );
     }
 
-    if (subSpec != null && surface.config['hideSubpageBackButton'] == true) {
+    if (subSpec != null) {
+      face = Listener(behavior: HitTestBehavior.opaque, child: face);
+    } else if (layout.material == ShellSurfaceMaterial.frameless &&
+        surface.role != ShellSurfaceRole.drawer) {
       face = GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: () =>
-            shellSurfaceRuntime.popSubpage(surface.id, outputName: outName),
+        behavior: HitTestBehavior.opaque,
+        onSecondaryTapUp: (details) => _showContextMenu(
+          globalPosition: details.globalPosition,
+          entries: buildEmptyControlCenterMenuEntries(
+            context,
+            editing: shellSurfaceRuntime.isEditing(outName, surface.id),
+            onToggleEditing: () => shellSurfaceRuntime.setEditing(
+              outName,
+              surface.id,
+              !shellSurfaceRuntime.isEditing(outName, surface.id),
+            ),
+            onOpenSettings: () {
+              widget.onClose();
+              showKitSettings(ref: ref, page: 'shell.bar');
+            },
+          ),
+        ),
         child: face,
       );
     }
@@ -633,12 +661,15 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
     );
     final resolvedMaxH = math.min(availH, layout.maxHeight ?? availH);
 
-    final panel = _buildContent(
-      context,
-      surface: surface,
-      layout: layout,
-      settings: settings,
-      maxScrollHeight: resolvedMaxH,
+    final panel = PanelContextMenuScope(
+      handle: _menuHandle,
+      child: _buildContent(
+        context,
+        surface: surface,
+        layout: layout,
+        settings: settings,
+        maxScrollHeight: resolvedMaxH,
+      ),
     );
     final anim = KitLayer.of(context).animation;
     final Widget animatedPanel = layout.useEdgeSlide
@@ -714,6 +745,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
         contentHeight: targetH,
       );
       return Stack(
+        key: _stackKey,
         fit: StackFit.expand,
         children: <Widget>[
           if (edgeScrimLayer != null) edgeScrimLayer,
@@ -724,11 +756,19 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
             height: layout.height != null ? relRect.height : null,
             child: animatedPanel,
           ),
+          if (_menuLifecycle.active case final req?)
+            Positioned.fill(
+              child: PanelGlassContextMenuOverlay(
+                request: req,
+                onDismiss: _dismissContextMenu,
+              ),
+            ),
         ],
       );
     }
 
     return Stack(
+      key: _stackKey,
       fit: StackFit.expand,
       children: <Widget>[
         if (edgeScrimLayer != null) edgeScrimLayer,
@@ -746,6 +786,13 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
           sceneWidth: scene.width,
           nearCenterDx: layout.nearCenterDx,
         ),
+        if (_menuLifecycle.active case final req?)
+          Positioned.fill(
+            child: PanelGlassContextMenuOverlay(
+              request: req,
+              onDismiss: _dismissContextMenu,
+            ),
+          ),
       ],
     );
   }

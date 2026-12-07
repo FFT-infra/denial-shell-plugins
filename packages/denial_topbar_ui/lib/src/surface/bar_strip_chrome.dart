@@ -63,6 +63,7 @@ Widget buildBarStripScene({
   required void Function(bool over) onSensorHover,
   required void Function(bool touch) onSensorTap,
   required double shadowExtent,
+  GlobalKey? stripKey,
 }) {
   final horizontal = side.isHorizontal;
   final zones = settings.zones;
@@ -381,8 +382,8 @@ Widget buildBarStripScene({
   final strip = Align(
     alignment: stripAlignment,
     child: horizontal
-        ? SizedBox(height: thickness, child: hostedBar)
-        : SizedBox(width: thickness, child: hostedBar),
+        ? SizedBox(key: stripKey, height: thickness, child: hostedBar)
+        : SizedBox(key: stripKey, width: thickness, child: hostedBar),
   );
 
   final body = Stack(

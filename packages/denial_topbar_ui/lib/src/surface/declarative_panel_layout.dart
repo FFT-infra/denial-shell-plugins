@@ -560,3 +560,37 @@ Widget positionDeclarativeSurface({
     ),
   };
 }
+
+const Set<String> _selfHeadedShellSubpageAtoms = <String>{
+  'caffeine.panel',
+  'timer.panel',
+  'clipboard.feed',
+  'input.touchpad',
+  'shortcuts.list',
+  'vitals.monitor',
+  'wifi.header',
+  'bluetooth.header',
+  'audio.master',
+  'display.brightness',
+  'battery.summary',
+  'power.profiles',
+  'media.header',
+  'focus.panel',
+};
+
+/// Returns true when [sub] renders its own integrated title + back button
+/// (preventing duplicate outer/inner back bars on native detail subpages).
+bool isSelfHeadedShellSubpage(ShellPanelSubpageSpec sub) {
+  bool checkNode(KitModNode node, int depth) {
+    if (depth > 3) return false;
+    if (node.kind == KitModNodeKind.atom) {
+      final id = node.atomId;
+      return id.endsWith('.subpage') ||
+          _selfHeadedShellSubpageAtoms.contains(id);
+    }
+    if (node.children.isEmpty) return false;
+    return checkNode(node.children.first, depth + 1);
+  }
+
+  return checkNode(sub.root, 0);
+}

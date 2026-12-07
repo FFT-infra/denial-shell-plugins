@@ -24,6 +24,7 @@ import '../bar_status.dart'
         BarPrivacyPill,
         BarVitalsPill,
         HyprSplitBadge;
+import '../bar_status_menus.dart';
 import '../bar_tokens.dart';
 import '../panels/popovers.dart';
 import '../system_menu.dart' show BarSystemMenu;
@@ -45,6 +46,8 @@ class BarClockPart extends ConsumerStatefulWidget {
     required this.open,
     required this.onTap,
     required this.resolveParts,
+    this.onSecondaryTapAt,
+    this.secondaryOpen = false,
     this.tile = false,
     this.tileHeight = 44,
     super.key,
@@ -59,6 +62,8 @@ class BarClockPart extends ConsumerStatefulWidget {
   final double crossExtent;
   final bool open;
   final VoidCallback onTap;
+  final ValueChanged<Offset>? onSecondaryTapAt;
+  final bool secondaryOpen;
   final bool tile;
   final double tileHeight;
   final ({String time, String date, bool showDate, bool needsSeconds}) Function(
@@ -102,6 +107,9 @@ class _BarClockPartState extends ConsumerState<BarClockPart> {
     final resolved = probe.needsSeconds
         ? widget.resolveParts(context, now)
         : probe;
+    void handlePrimaryTap() =>
+        handleBarClockPrimaryTap(ref, onOpenNotifications: widget.onTap);
+
     if (widget.tile) {
       return TileClock(
         key: widget.clockKey,
@@ -110,7 +118,9 @@ class _BarClockPartState extends ConsumerState<BarClockPart> {
         ink: widget.ink,
         height: widget.tileHeight,
         open: widget.open,
-        onTap: widget.onTap,
+        secondaryOpen: widget.secondaryOpen,
+        onTap: handlePrimaryTap,
+        onSecondaryTapAt: widget.onSecondaryTapAt,
       );
     }
     if (widget.settings.partPill == BarPartPill.split && !widget.vertical) {
@@ -125,7 +135,8 @@ class _BarClockPartState extends ConsumerState<BarClockPart> {
         label: label,
         tooltip: label,
         open: widget.open,
-        onTap: widget.onTap,
+        onTap: handlePrimaryTap,
+        onSecondaryTapAt: widget.onSecondaryTapAt,
         maxLabelWidth: 168,
         icon: BarGlyph(
           BarIcons.calendar,
@@ -143,7 +154,9 @@ class _BarClockPartState extends ConsumerState<BarClockPart> {
       crossExtent: widget.crossExtent,
       ink: widget.ink,
       open: widget.open,
-      onTap: widget.onTap,
+      secondaryOpen: widget.secondaryOpen,
+      onTap: handlePrimaryTap,
+      onSecondaryTapAt: widget.onSecondaryTapAt,
     );
   }
 }
@@ -157,6 +170,8 @@ class TileClock extends StatelessWidget {
     required this.height,
     required this.open,
     required this.onTap,
+    this.onSecondaryTapAt,
+    this.secondaryOpen = false,
     super.key,
   });
 
@@ -165,14 +180,18 @@ class TileClock extends StatelessWidget {
   final Color ink;
   final double height;
   final bool open;
+  final bool secondaryOpen;
   final VoidCallback onTap;
+  final ValueChanged<Offset>? onSecondaryTapAt;
 
   @override
   Widget build(BuildContext context) {
     final style = BarType.clock.copyWith(color: ink, height: 1.15);
     return BarButton(
       onTap: onTap,
+      onSecondaryTapAt: onSecondaryTapAt,
       open: open,
+      secondaryOpen: secondaryOpen,
       ink: ink,
       height: height,
       padding: const EdgeInsets.symmetric(horizontal: BarTokens.clockPadding),
@@ -317,7 +336,15 @@ class _HostedBarPartState extends ConsumerState<HostedBarPart>
         tile: tile && barHorizontal && part.crossExtent >= 34,
         tileHeight: math.min(part.crossExtent, 44),
         open: barOpenPanelId == 'clock',
+        secondaryOpen: barOpenPanelId == 'status-item-menu:clock',
         onTap: () => openClockPanel(settings),
+        onSecondaryTapAt: (pos) => showClockContextMenu(
+          ref: ref,
+          at: pos,
+          vertical: !barHorizontal,
+          onOpenClockSettings: () => openBarSettings(pageId: 'bar.clock'),
+          onOpenBarSettings: openBarSettings,
+        ),
         resolveParts: (ctx, now) => clockPartsFor(
           ctx,
           settings: settings,
