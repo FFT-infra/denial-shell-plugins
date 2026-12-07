@@ -26,6 +26,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:denial_design/kit_glyphs.dart';
 import 'package:denial_design/kit_icons.dart';
+import 'package:denial_services/keyboard_ime_probe.dart';
 import 'bar_settings.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'island/island_engine.dart' show IslandLevelGate;
@@ -101,13 +102,21 @@ class BarHudHost {
       ValueNotifier<BarHudKind?>(null);
 
   static final ValueNotifier<
-    ({PanelEdge side, double barHeight, Rect? anchorRect})
+    ({PanelEdge side, double barHeight, Rect? anchorRect, int? targetMonitorId})
   >
   placement =
-      ValueNotifier<({PanelEdge side, double barHeight, Rect? anchorRect})>((
+      ValueNotifier<
+        ({
+          PanelEdge side,
+          double barHeight,
+          Rect? anchorRect,
+          int? targetMonitorId,
+        })
+      >((
         side: PanelEdge.top,
         barHeight: 28,
         anchorRect: null,
+        targetMonitorId: null,
       ));
 
   static Timer? _holdTimer;
@@ -128,6 +137,7 @@ class BarHudHost {
     required double barHeight,
     required Duration hold,
     Rect? anchorRect,
+    int? targetMonitorId,
   }) {
     _activeRef = ref;
     _lastHold = hold;
@@ -139,6 +149,7 @@ class BarHudHost {
       side: side,
       barHeight: barHeight,
       anchorRect: anchorRect,
+      targetMonitorId: targetMonitorId,
     );
     activeKind.value = next.kind;
     morphKind.value = next.kind;
@@ -320,6 +331,9 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
   bool? _wasPlugged;
   String? _lastWifiSsid;
   Set<String>? _lastBtConnected;
+  String? _lastKeyboardLayoutKey;
+  bool? _lastCapsLock;
+  bool? _lastNumLock;
   bool _initialisedStatus = false;
 
   DateTime get _now => DateTime.now();
@@ -423,6 +437,7 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
       barHeight: widget.barHeight,
       hold: _hudHold,
       anchorRect: _anchorFor(BarHudKind.volume),
+      targetMonitorId: widget.monitorId,
     );
   }
 
@@ -485,6 +500,7 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
       barHeight: widget.barHeight,
       hold: _hudHold,
       anchorRect: _anchorFor(BarHudKind.brightness),
+      targetMonitorId: widget.monitorId,
     );
   }
 
@@ -510,6 +526,7 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
       barHeight: widget.barHeight,
       hold: _statusHold,
       anchorRect: _anchorFor(BarHudKind.charging),
+      targetMonitorId: widget.monitorId,
     );
   }
 
@@ -538,6 +555,7 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
       barHeight: widget.barHeight,
       hold: _statusHold,
       anchorRect: _anchorFor(BarHudKind.status),
+      targetMonitorId: widget.monitorId,
     );
   }
 
@@ -654,6 +672,50 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
       },
     );
 
+    ref.listen<({String key, String label})?>(
+      keyboardConfigurationProvider.select((state) {
+        final cfg = state.configuration;
+        if (cfg == null || cfg.layouts.isEmpty) return null;
+        final idx = cfg.activeLayout.clamp(0, cfg.layouts.length - 1);
+        final cur = cfg.layouts[idx];
+        return (key: '${cur.layout}:${cur.variant}:$idx', label: cur.label);
+      }),
+      (_, nextLayout) {
+        final leds = readKeyboardLedStates();
+        final prevCaps = _lastCapsLock;
+        final prevNum = _lastNumLock;
+        _lastCapsLock = leds.capsLock;
+        _lastNumLock = leds.numLock;
+        if (_pastStartup && prevCaps != null && prevCaps != leds.capsLock) {
+          _showStatusHud(
+            title: _trSafe('Caps Lock'),
+            subtitle: _trSafe(leds.capsLock ? 'On' : 'Off'),
+            icon: BarIcons.capslock,
+          );
+        } else if (_pastStartup && prevNum != null && prevNum != leds.numLock) {
+          _showStatusHud(
+            title: _trSafe('Num Lock'),
+            subtitle: _trSafe(leds.numLock ? 'On' : 'Off'),
+            icon: BarIcons.keyboard,
+          );
+        }
+
+        final nextKey = nextLayout?.key;
+        final prevKey = _lastKeyboardLayoutKey;
+        _lastKeyboardLayoutKey = nextKey;
+        if (_pastStartup &&
+            prevKey != null &&
+            nextKey != null &&
+            prevKey != nextKey) {
+          _showStatusHud(
+            title: _trSafe('Keyboard Layout'),
+            subtitle: nextLayout!.label,
+            icon: BarIcons.keyboard,
+          );
+        }
+      },
+    );
+
     return const SizedBox.shrink();
   }
 }
@@ -670,6 +732,11 @@ String _trLookup(BuildContext context, String key) {
     'Charging' => '正在充电',
     'On Battery' => '使用电池',
     'Bluetooth' => '蓝牙',
+    'Keyboard Layout' => '键盘布局',
+    'Caps Lock' => '大写锁定',
+    'Num Lock' => '数字锁定',
+    'On' => '已开启',
+    'Off' => '已关闭',
     _ => key,
   };
 }
@@ -836,13 +903,28 @@ class _BarHudLayerState extends ConsumerState<_BarHudLayer>
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<
-      ({PanelEdge side, double barHeight, Rect? anchorRect})
+      ({
+        PanelEdge side,
+        double barHeight,
+        Rect? anchorRect,
+        int? targetMonitorId,
+      })
     >(
       valueListenable: BarHudHost.placement,
       builder: (context, place, _) {
+        final layout = ref.watch(displayLayoutProvider);
+        Offset? near = place.anchorRect?.center;
+        if (near == null && place.targetMonitorId != null && layout != null) {
+          for (final o in layout.outputs) {
+            if (o.monitorId == place.targetMonitorId) {
+              near = o.logicalRect.center;
+              break;
+            }
+          }
+        }
         final (:rect, :scale) = kitOutputAt(
-          ref.watch(displayLayoutProvider),
-          place.anchorRect?.center,
+          layout,
+          near,
           Offset.zero & MediaQuery.sizeOf(context),
         );
         return ValueListenableBuilder<double?>(

@@ -10,16 +10,19 @@ import 'system_telemetry_data.dart';
 
 export 'linux_shell_data.dart';
 
-/// State for [systemUpdatesProvider] (DNF + Flatpak pending updates).
+/// State for [systemUpdatesProvider] (Pacman/AUR, DNF, APT, and Flatpak updates).
 @immutable
 class SystemUpdatesState {
   const SystemUpdatesState({
     this.entries = const <PackageUpdateEntry>[],
     this.loading = false,
     this.lastChecked,
-    this.dnfAvailable = true,
-    this.flatpakAvailable = true,
+    this.dnfAvailable = false,
+    this.flatpakAvailable = false,
     this.archAvailable = false,
+    this.yayAvailable = false,
+    this.paruAvailable = false,
+    this.aptAvailable = false,
     this.error,
   });
 
@@ -29,6 +32,9 @@ class SystemUpdatesState {
   final bool dnfAvailable;
   final bool flatpakAvailable;
   final bool archAvailable;
+  final bool yayAvailable;
+  final bool paruAvailable;
+  final bool aptAvailable;
   final String? error;
 
   List<PackageUpdateEntry> get dnfEntries => entries
@@ -47,11 +53,35 @@ class SystemUpdatesState {
       .where((e) => e.source == 'aur')
       .toList(growable: false);
 
+  List<PackageUpdateEntry> get aptEntries => entries
+      .where((e) => e.source == 'apt')
+      .toList(growable: false);
+
+  /// Primary system package entries (all non-Flatpak updates for the host distro).
+  List<PackageUpdateEntry> get systemEntries => entries
+      .where((e) => e.source != 'flatpak')
+      .toList(growable: false);
+
   int get dnfCount => entries.where((e) => e.source == 'dnf').length;
   int get flatpakCount => entries.where((e) => e.source == 'flatpak').length;
   int get pacmanCount => entries.where((e) => e.source == 'pacman').length;
   int get aurCount => entries.where((e) => e.source == 'aur').length;
+  int get aptCount => entries.where((e) => e.source == 'apt').length;
   int get totalCount => entries.length;
+
+  PackageManagerResolution get resolvedManager => resolveSystemPackageManager(
+    dnfAvailable: dnfAvailable,
+    archAvailable: archAvailable,
+    yayAvailable: yayAvailable,
+    paruAvailable: paruAvailable,
+    aptAvailable: aptAvailable,
+    flatpakAvailable: flatpakAvailable,
+    dnfCount: dnfCount,
+    pacmanCount: pacmanCount,
+    aurCount: aurCount,
+    aptCount: aptCount,
+    flatpakCount: flatpakCount,
+  );
 
   SystemUpdatesState copyWith({
     List<PackageUpdateEntry>? entries,
@@ -60,6 +90,9 @@ class SystemUpdatesState {
     bool? dnfAvailable,
     bool? flatpakAvailable,
     bool? archAvailable,
+    bool? yayAvailable,
+    bool? paruAvailable,
+    bool? aptAvailable,
     String? error,
     bool clearError = false,
   }) {
@@ -70,6 +103,9 @@ class SystemUpdatesState {
       dnfAvailable: dnfAvailable ?? this.dnfAvailable,
       flatpakAvailable: flatpakAvailable ?? this.flatpakAvailable,
       archAvailable: archAvailable ?? this.archAvailable,
+      yayAvailable: yayAvailable ?? this.yayAvailable,
+      paruAvailable: paruAvailable ?? this.paruAvailable,
+      aptAvailable: aptAvailable ?? this.aptAvailable,
       error: clearError ? null : (error ?? this.error),
     );
   }
@@ -132,7 +168,7 @@ class SystemUpdatesController extends Notifier<SystemUpdatesState> {
             )
           : Future<DetachedResult>.value(const (exitCode: 0, stdout: ''));
 
-      final (dnfRes, flatpakRes, checkRes, yayRes, paruRes) = await (
+      final (dnfRes, flatpakRes, checkRes, yayRes, paruRes, aptRes) = await (
         dnfFuture,
         flatpakFuture,
         runDetached(
@@ -153,11 +189,20 @@ class SystemUpdatesController extends Notifier<SystemUpdatesState> {
           timeout: const Duration(seconds: 15),
           maxOutputBytes: 256 * 1024,
         ),
+        runDetached(
+          'apt',
+          const <String>['list', '--upgradable'],
+          timeout: const Duration(seconds: 15),
+          maxOutputBytes: 512 * 1024,
+        ),
       ).wait;
       if (!ref.mounted || generation != _generation) return;
 
       final dnfAvailable = dnfRes.exitCode != 127;
-      final flatpakAvailable = includeFlatpak ? flatpakRes.exitCode != 127 : true;
+      final flatpakAvailable = includeFlatpak ? flatpakRes.exitCode != 127 : false;
+      final yayAvailable = yayRes.exitCode != 127;
+      final paruAvailable = paruRes.exitCode != 127;
+      final aptAvailable = aptRes.exitCode != 127;
       var effectiveCheck = checkRes;
       if (effectiveCheck.exitCode == 127) {
         effectiveCheck = await runDetached(
@@ -169,9 +214,7 @@ class SystemUpdatesController extends Notifier<SystemUpdatesState> {
         if (!ref.mounted || generation != _generation) return;
       }
       final archAvailable =
-          effectiveCheck.exitCode != 127 ||
-          yayRes.exitCode != 127 ||
-          paruRes.exitCode != 127;
+          effectiveCheck.exitCode != 127 || yayAvailable || paruAvailable;
 
       // `dnf check-update` exits 100 when updates are available, 0 when none.
       final dnfEntries = (dnfRes.exitCode == 0 || dnfRes.exitCode == 100)
@@ -183,9 +226,14 @@ class SystemUpdatesController extends Notifier<SystemUpdatesState> {
       final pacmanEntries = effectiveCheck.exitCode == 0
           ? parsePacmanUpdates(effectiveCheck.stdout, source: 'pacman')
           : const <PackageUpdateEntry>[];
-      final aurRaw = yayRes.exitCode == 0 ? yayRes.stdout : (paruRes.exitCode == 0 ? paruRes.stdout : '');
+      final aurRaw = yayRes.exitCode == 0
+          ? yayRes.stdout
+          : (paruRes.exitCode == 0 ? paruRes.stdout : '');
       final aurEntries = aurRaw.isNotEmpty
           ? parsePacmanUpdates(aurRaw, source: 'aur')
+          : const <PackageUpdateEntry>[];
+      final aptEntries = aptRes.exitCode == 0
+          ? parseAptUpdates(aptRes.stdout)
           : const <PackageUpdateEntry>[];
 
       final next = SystemUpdatesState(
@@ -193,6 +241,7 @@ class SystemUpdatesController extends Notifier<SystemUpdatesState> {
           ...dnfEntries,
           ...pacmanEntries,
           ...aurEntries,
+          ...aptEntries,
           ...flatpakEntries,
         ]),
         loading: false,
@@ -200,6 +249,9 @@ class SystemUpdatesController extends Notifier<SystemUpdatesState> {
         dnfAvailable: dnfAvailable,
         flatpakAvailable: flatpakAvailable,
         archAvailable: archAvailable,
+        yayAvailable: yayAvailable,
+        paruAvailable: paruAvailable,
+        aptAvailable: aptAvailable,
       );
       _cached = next;
       state = next;

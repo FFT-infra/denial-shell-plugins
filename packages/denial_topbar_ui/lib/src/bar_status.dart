@@ -33,8 +33,10 @@ import 'package:denial_services/signal.dart';
 import 'package:denial_services/system_telemetry.dart';
 import 'tray_fold_bar.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
-    show shellSurfaceRuntime;
+    show ShellActionEnvelope, shellActions, shellSurfaceRuntime;
 import 'package:denial_services/tray_names.dart';
+import 'surface/shell_data_bus_extra_bridge.dart'
+    show notifyShellKeyboardImeChanged;
 
 export 'tray_fold_bar.dart' show buildTrayIcons;
 
@@ -637,7 +639,25 @@ class BarStatusCluster extends ConsumerWidget {
         'keyboard': BarStatusCell(
           ink: ink,
           width: span(36),
-          onTap: () => ref.read(denialBridgeProvider).nextKeyboardLayout(),
+          onTap: () {
+            if (textInput?.active == true) {
+              unawaited(
+                shellActions
+                    .dispatch(
+                      const ShellActionEnvelope(id: 'keyboard.toggle_im'),
+                    )
+                    .then((res) {
+                      if (!res.isOk) {
+                        ref.read(denialBridgeProvider).nextKeyboardLayout();
+                        notifyShellKeyboardImeChanged();
+                      }
+                    }),
+              );
+            } else {
+              ref.read(denialBridgeProvider).nextKeyboardLayout();
+              notifyShellKeyboardImeChanged();
+            }
+          },
           onSecondaryTapAt: visibilityMenu(
             'keyboard',
             current: settings.keyboardVisibility,

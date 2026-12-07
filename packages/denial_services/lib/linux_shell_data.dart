@@ -228,6 +228,115 @@ List<PackageUpdateEntry> parsePacmanUpdates(
   return List<PackageUpdateEntry>.unmodifiable(entries);
 }
 
+/// Parses `apt list --upgradable` output (`<pkg>/<suite> <new_ver> <arch> [...]`).
+List<PackageUpdateEntry> parseAptUpdates(String stdout) {
+  final entries = <PackageUpdateEntry>[];
+  final ws = RegExp(r'\s+');
+  for (final rawLine in stdout.split('\n')) {
+    final line = rawLine.trim();
+    if (line.isEmpty ||
+        line.startsWith('Listing') ||
+        line.startsWith('WARNING:')) {
+      continue;
+    }
+    final cols = line.split(ws);
+    if (cols.length < 2) continue;
+    final slash = cols[0].indexOf('/');
+    final name = (slash > 0 ? cols[0].substring(0, slash) : cols[0]).trim();
+    final version = cols[1].trim();
+    if (name.isEmpty || version.isEmpty) continue;
+    entries.add(PackageUpdateEntry(name: name, version: version, source: 'apt'));
+  }
+  return List<PackageUpdateEntry>.unmodifiable(entries);
+}
+
+/// Resolved package-manager display metadata & upgrade command for the active
+/// Linux distribution.
+class PackageManagerResolution {
+  const PackageManagerResolution({
+    required this.primaryId,
+    required this.primaryLabel,
+    required this.upgradeCommand,
+    required this.summaryBadges,
+  });
+
+  final String primaryId;
+  final String primaryLabel;
+  final String upgradeCommand;
+  final List<({String label, int count})> summaryBadges;
+}
+
+/// Resolves the detected Linux package manager label, summary badges, and safe
+/// interactive terminal upgrade command dynamically from probe availability.
+PackageManagerResolution resolveSystemPackageManager({
+  required bool dnfAvailable,
+  required bool archAvailable,
+  required bool yayAvailable,
+  required bool paruAvailable,
+  required bool aptAvailable,
+  required bool flatpakAvailable,
+  required int dnfCount,
+  required int pacmanCount,
+  required int aurCount,
+  required int aptCount,
+  required int flatpakCount,
+}) {
+  final badges = <({String label, int count})>[];
+  String primaryId;
+  String primaryLabel;
+  String baseCmd;
+
+  if (archAvailable) {
+    primaryId = paruAvailable
+        ? 'paru'
+        : (yayAvailable ? 'yay' : 'pacman');
+    primaryLabel = paruAvailable
+        ? 'Paru'
+        : (yayAvailable ? 'Yay' : 'Pacman');
+    baseCmd = paruAvailable
+        ? 'paru -Syu'
+        : (yayAvailable ? 'yay -Syu' : 'sudo pacman -Syu');
+    badges.add((label: 'Pacman', count: pacmanCount));
+    if (aurCount > 0 || yayAvailable || paruAvailable) {
+      badges.add((label: 'AUR', count: aurCount));
+    }
+  } else if (dnfAvailable) {
+    primaryId = 'dnf';
+    primaryLabel = 'DNF';
+    baseCmd = 'sudo dnf upgrade -y';
+    badges.add((label: 'DNF', count: dnfCount));
+  } else if (aptAvailable) {
+    primaryId = 'apt';
+    primaryLabel = 'APT';
+    baseCmd = 'sudo apt update && sudo apt upgrade -y';
+    badges.add((label: 'APT', count: aptCount));
+  } else if (flatpakAvailable) {
+    primaryId = 'flatpak';
+    primaryLabel = 'Flatpak';
+    baseCmd = 'flatpak update -y';
+  } else {
+    primaryId = 'system';
+    primaryLabel = 'System';
+    baseCmd = '';
+  }
+
+  if (flatpakAvailable) {
+    badges.add((label: 'Flatpak', count: flatpakCount));
+  }
+
+  final upgradeCmd =
+      (flatpakCount > 0 && primaryId != 'flatpak' && baseCmd.isNotEmpty)
+      ? '$baseCmd && flatpak update -y'
+      : baseCmd;
+
+  return PackageManagerResolution(
+    primaryId: primaryId,
+    primaryLabel: primaryLabel,
+    upgradeCommand: upgradeCmd,
+    summaryBadges: List<({String label, int count})>.unmodifiable(badges),
+  );
+}
+
 /// Formats an ARGB integer into `#RRGGBB` (or `#AARRGGBB` when [includeAlpha]).
 String colorToHex(int argb, {bool includeAlpha = false}) {
   final a = (argb >> 24) & 0xff;

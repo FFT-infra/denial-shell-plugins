@@ -6,10 +6,12 @@ import 'package:denial_flutter_sdk/system_services.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_services/detached_run.dart';
 import 'package:denial_services/keyboard_ime_probe.dart';
+import 'package:denial_services/kit_palette_export.dart';
 import 'package:denial_services/night_light.dart';
 import 'package:denial_services/vpn_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'shell_data_bus_extra_bridge.dart';
 import 'shell_toast_host.dart';
 
 typedef BindExtraActionFn =
@@ -177,16 +179,41 @@ void registerShellExtraActionHandlers({
   bind('keyboard.next_layout', (_) async {
     if (!isMounted()) return ShellActionResult.error('unmounted');
     ref.read(denialBridgeProvider).nextKeyboardLayout();
+    notifyShellKeyboardImeChanged();
     return ShellActionResult.okResult;
   });
 
   bind('keyboard.toggle_im', (env) async {
     if (!isMounted()) return ShellActionResult.error('unmounted');
     final active = env.boolParam('active');
-    final ok = await toggleFcitx5Im(active: active);
+    final ok = await toggleInputMethod(active: active);
+    if (ok) {
+      notifyShellKeyboardImeChanged();
+      final ime = await probeKeyboardIme();
+      final label = ime.imActive
+          ? (ime.imName.isNotEmpty ? ime.imName : 'IME Active')
+          : 'Direct Input';
+      osdHideTimer?.cancel();
+      shellDataBus.publish('osd', <String, Object?>{
+        'visible': true,
+        'label': label,
+        'icon': 'keyboard',
+        'subtitle': ime.imeBackend != 'none' ? ime.imeBackend.toUpperCase() : '',
+        'timestampMs': DateTime.now().millisecondsSinceEpoch,
+      });
+      osdHideTimer = Timer(const Duration(milliseconds: 1400), () {
+        shellDataBus.publish('osd', const <String, Object?>{'visible': false});
+      });
+    }
     return ok
         ? ShellActionResult.okResult
-        : ShellActionResult.error('fcitx5-remote unavailable or failed');
+        : ShellActionResult.error('fcitx5/ibus unavailable or failed');
+  });
+
+  bind('palette.restore_backup', (_) async {
+    if (!isMounted()) return ShellActionResult.error('unmounted');
+    final restored = await KitPaletteExport.restoreLastBackup();
+    return ShellActionResult.ok(<String, Object?>{'restored': restored});
   });
 
   bind('night_light.set', (env) async {

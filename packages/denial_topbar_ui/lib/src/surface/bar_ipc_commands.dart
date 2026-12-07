@@ -1,10 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:denial_design/kit_desktop_widgets.dart'
+    show KitDesktopWidgetKind;
 import 'package:denial_design/kit_layer.dart' show dispatchKitPanelKey;
 import 'package:denial_design/kit_material.dart' show KitTier;
+import 'package:denial_design/kit_output_target.dart'
+    show resolveTargetOutputMonitorId;
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/settings.dart' show shellSettingsProvider;
+import 'package:denial_flutter_sdk/state.dart'
+    show displayLayoutProvider, shellControllerProvider;
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:denial_module_engine/shell_preset.dart';
@@ -21,6 +27,7 @@ import '../bar_preferences.dart';
 import '../bar_settings.dart';
 import 'bar_runtime_bridge.dart';
 import 'shell_data_bus_bridge.dart';
+import 'shell_desktop_widgets_store.dart';
 
 /// Handles `KitIpcServer` commands (`action`, `bus`, `manifest`, `preset`,
 /// `panel`, `theme`, `dock`, `glassfrost`, `glasssurface`, `hook`, etc.) and
@@ -49,6 +56,38 @@ class BarIpcCommandDispatcher {
   final VoidCallback fallbackCloseAll;
 
   String? _preOverridePreset;
+
+  ({int monitorId, String outputName, BarRuntimeHooks? hooks})
+  _resolveTargetOutput() {
+    final layout = ref.read(displayLayoutProvider);
+    final realOutputs = <int>[
+      if (layout != null)
+        for (final o in layout.outputs)
+          if (!o.inputOnly) o.monitorId,
+    ];
+    final focusedMonitorId =
+        ref.read(shellControllerProvider).foregroundWindow?.monitorId;
+    final targetId =
+        resolveTargetOutputMonitorId(
+          focusedMonitorId: focusedMonitorId,
+          mainMonitorId: monitorId,
+          availableMonitorIds: realOutputs,
+        ) ??
+        monitorId;
+    var targetName = outputName;
+    if (layout != null) {
+      for (final o in layout.outputs) {
+        if (o.monitorId == targetId) {
+          targetName = o.name;
+          break;
+        }
+      }
+    }
+    final hooks =
+        BarRuntimeBridge.forMonitor(targetId) ??
+        BarRuntimeBridge.forMonitor(monitorId);
+    return (monitorId: targetId, outputName: targetName, hooks: hooks);
+  }
 
   Future<String> handleIpcCommand(KitIpcCommand cmd) async {
     if (!isMounted()) return 'err: unmounted';
@@ -85,9 +124,13 @@ class BarIpcCommandDispatcher {
       case 'action':
         final env = ShellActionEnvelope.parseIpcCommand(cmd.rawLine);
         if (env == null) return 'err: invalid action';
+        final target = _resolveTargetOutput();
         final res = await shellActions.dispatch(
           env.withDefaultTarget(
-            ShellActionTarget(outputName: outputName, monitorId: monitorId),
+            ShellActionTarget(
+              outputName: target.outputName,
+              monitorId: target.monitorId,
+            ),
           ),
           caller: ShellActionCaller.ipc,
         );
@@ -224,8 +267,23 @@ class BarIpcCommandDispatcher {
   void runCommandWords(List<String> words) {
     if (words.isEmpty || !isMounted()) return;
     final number = words.length > 1 ? int.tryParse(words[1]) ?? 0 : 0;
-    final hooks = BarRuntimeBridge.forMonitor(monitorId);
+    final target = _resolveTargetOutput();
+    final hooks = target.hooks;
     switch (words.first) {
+      case 'desktopwidget':
+        final sub = words.length > 1 ? words[1].toLowerCase() : '';
+        if (sub == 'clear') {
+          clearAllUserDesktopWidgets();
+        } else if (sub == 'remove' && words.length > 2) {
+          removeUserDesktopWidget(words[2]);
+        } else if (sub == 'add') {
+          final kind =
+              KitDesktopWidgetKind.tryParse(
+                words.length > 2 ? words[2] : 'weather',
+              ) ??
+              KitDesktopWidgetKind.weather;
+          addUserDesktopWidget(kind);
+        }
       case 'close':
         fallbackCloseAll();
       case 'editmode':
@@ -234,6 +292,9 @@ class BarIpcCommandDispatcher {
           kitDesktopEditMode.value = false;
         } else if (arg == 'dock') {
           kitDesktopEditSelected.value = 'dock';
+          kitDesktopEditMode.value = true;
+        } else if (arg == 'widgets') {
+          kitDesktopEditSelected.value = 'widgets';
           kitDesktopEditMode.value = true;
         } else if (arg == 'bar' || arg == 'on') {
           kitDesktopEditSelected.value = 'bar';

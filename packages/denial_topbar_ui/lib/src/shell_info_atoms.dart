@@ -21,6 +21,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'panels/calendar_widget.dart';
 import 'panels/nc_card.dart';
 import 'panels/nc_parts.dart';
+import 'panels/weather_forecast_views.dart';
 import 'panels/weather_widget.dart';
 
 class ShellMediaPlayerAtom extends ConsumerWidget {
@@ -346,6 +347,7 @@ class ShellWeatherSummaryAtom extends StatefulWidget {
 
 class ShellWeatherSummaryAtomState extends State<ShellWeatherSummaryAtom> {
   WeatherSummary? _summary = cachedWeatherSummary;
+  bool _expanded = false;
 
   @override
   void initState() {
@@ -362,56 +364,106 @@ class ShellWeatherSummaryAtomState extends State<ShellWeatherSummaryAtom> {
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
+    final accent = style.accent(theme);
     final s = _summary;
     final zh = kitIsChinese(context);
     final icon = s?.icon ?? KitIcons.sunMaxFill;
     final city = s?.city ?? (zh ? '本地天气' : 'Weather');
-    final condition = s?.condition ?? (zh ? '更新中…' : 'Updating…');
+    final condition = s != null
+        ? '${s.condition}  H:${s.highC}° L:${s.lowC}°'
+        : (zh ? '更新中…' : 'Updating…');
     final tempLabel = s != null ? '${s.tempC}°' : '--°';
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: theme.colors.textPrimary.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(style.corner(11)),
-      ),
-      child: Row(
-        children: <Widget>[
-          Icon(icon, size: 18, color: style.accent(theme)),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
+    final hasForecast =
+        s != null && (s.hourly.isNotEmpty || s.daily.isNotEmpty);
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: hasForecast ? () => setState(() => _expanded = !_expanded) : null,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: theme.colors.textPrimary.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(style.corner(11)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
               children: <Widget>[
+                Icon(icon, size: 18, color: accent),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        city,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: KitTypography.title.copyWith(
+                          fontSize: 12,
+                          color: theme.colors.textPrimary,
+                        ),
+                      ),
+                      Text(
+                        condition,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: KitTypography.caption.copyWith(
+                          fontSize: 10.5,
+                          color: theme.colors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
                 Text(
-                  city,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  tempLabel,
                   style: KitTypography.title.copyWith(
-                    fontSize: 12,
+                    fontSize: 16,
                     color: theme.colors.textPrimary,
                   ),
                 ),
-                Text(
-                  condition,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: KitTypography.caption.copyWith(
-                    fontSize: 10.8,
+                if (hasForecast) ...<Widget>[
+                  const SizedBox(width: 4),
+                  Icon(
+                    _expanded ? KitIcons.chevronUp : KitIcons.chevronDown,
+                    size: 11,
                     color: theme.colors.textSecondary,
                   ),
-                ),
+                ],
               ],
             ),
-          ),
-          Text(
-            tempLabel,
-            style: KitTypography.title.copyWith(
-              fontSize: 16,
-              color: theme.colors.textPrimary,
-            ),
-          ),
-        ],
+            if (!widget.compact && s != null && s.hourly.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 6),
+              WeatherHourlyForecastStrip(
+                hourly: s.hourly,
+                ink: theme.colors.textPrimary,
+                sub: theme.colors.textSecondary,
+                accent: accent,
+                maxItems: _expanded ? 24 : 6,
+                compact: !_expanded,
+              ),
+            ],
+            if (_expanded && s != null && s.daily.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 6),
+              Container(
+                height: 1,
+                color: theme.colors.textPrimary.withValues(alpha: 0.08),
+              ),
+              const SizedBox(height: 6),
+              WeatherDailyForecastList(
+                daily: s.daily,
+                ink: theme.colors.textPrimary,
+                sub: theme.colors.textSecondary,
+                accent: accent,
+                zh: zh,
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

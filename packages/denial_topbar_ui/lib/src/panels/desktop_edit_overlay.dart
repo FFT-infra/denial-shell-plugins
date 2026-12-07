@@ -18,7 +18,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
+import '../surface/shell_desktop_widgets_store.dart';
 import '../surface/shell_manifest_work_area.dart' show BarSideEdge;
+import 'desktop_widget_picker_bar.dart';
 
 /// KDE Plasma 6-inspired live Desktop Edit Mode overlay across Top Bar & Dock.
 ///
@@ -61,6 +63,8 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     shellSurfaceRuntime.dockRuntime().addListener(_onExternalChange);
     shellSurfaceRuntime.barModeState.addListener(_onExternalChange);
     kitDockEnabled.addListener(_onExternalChange);
+    userDesktopWidgets.addListener(_onDesktopLayerMutation);
+    desktopSurfaceGeoVersion.addListener(_onDesktopLayerMutation);
   }
 
   @override
@@ -69,11 +73,21 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     shellSurfaceRuntime.dockRuntime().removeListener(_onExternalChange);
     shellSurfaceRuntime.barModeState.removeListener(_onExternalChange);
     kitDockEnabled.removeListener(_onExternalChange);
+    userDesktopWidgets.removeListener(_onDesktopLayerMutation);
+    desktopSurfaceGeoVersion.removeListener(_onDesktopLayerMutation);
     super.dispose();
   }
 
   void _onExternalChange() {
     if (mounted) setState(() {});
+  }
+
+  void _onDesktopLayerMutation() {
+    if (!_applyingSnapshot) {
+      _recordMutation();
+    } else if (mounted) {
+      setState(() {});
+    }
   }
 
   KitDesktopEditSnapshot _captureSnapshot(BarSettings settings) {
@@ -86,6 +100,8 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
         ...?dock.layout,
         ...dock.extras,
       },
+      desktopWidgets: snapshotUserDesktopWidgetsJson(),
+      desktopGeo: snapshotAllDesktopSurfaceGeo(),
     );
   }
 
@@ -100,6 +116,8 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
       if (snap.dockLayout.isNotEmpty) {
         shellSurfaceRuntime.dockRuntime().apply(snap.dockLayout);
       }
+      restoreUserDesktopWidgetsJson(snap.desktopWidgets);
+      restoreAllDesktopSurfaceGeo(snap.desktopGeo);
     } finally {
       _applyingSnapshot = false;
       if (mounted) setState(() {});
@@ -128,6 +146,8 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
         dockEnabled: dockOn,
         barLayout: bar.layoutJson(),
         dockLayout: dockState,
+        desktopWidgets: snapshotUserDesktopWidgetsJson(),
+        desktopGeo: snapshotAllDesktopSurfaceGeo(),
       ),
     );
     if (mounted) setState(() {});
@@ -176,6 +196,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     final accent = style.accent(theme);
     final selected = kitDesktopEditSelected.value;
     final isDock = selected == 'dock';
+    final isWidgets = selected == 'widgets';
     final size = MediaQuery.sizeOf(context);
     final dock = shellSurfaceRuntime.dockRuntime();
     final dockLayout = dock.layout ?? const <String, Object?>{};
@@ -202,7 +223,11 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
       'right' => zh ? '右侧' : 'Right',
       _ => zh ? '底部' : 'Bottom',
     };
-    final activeDimensionText = isDock
+    final activeDimensionText = isWidgets
+        ? (zh
+              ? '桌面小组件 (${userDesktopWidgets.value.length})'
+              : 'Desktop Widgets (${userDesktopWidgets.value.length})')
+        : isDock
         ? '${zh ? '程序坞' : 'Dock'}: $dockEdgeLabel, ${dockIconSize.round()} px'
         : '${zh ? '菜单栏' : 'Menu Bar'}: $barEdgeLabel, ${liveBarHeight.round()} px';
 
@@ -302,7 +327,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                             ),
                             KitSettingsChip(
                               label: zh ? '菜单栏' : 'Menu Bar',
-                              selected: !isDock,
+                              selected: !isDock && !isWidgets,
                               onTap: () =>
                                   kitDesktopEditSelected.value = 'bar',
                             ),
@@ -311,6 +336,12 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                               selected: isDock,
                               onTap: () =>
                                   kitDesktopEditSelected.value = 'dock',
+                            ),
+                            KitSettingsChip(
+                              label: zh ? '添加桌面小组件' : 'Add Desktop Widget',
+                              selected: isWidgets,
+                              onTap: () =>
+                                  kitDesktopEditSelected.value = 'widgets',
                             ),
                             // Drag handle to snap active surface to any of the 4 screen edges.
                             GestureDetector(
@@ -507,7 +538,12 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                               ],
                             ),
                             const SizedBox(height: 10),
-                            if (!isDock) ...<Widget>[
+                            if (isWidgets)
+                              DesktopWidgetPickerSection(
+                                onAdded: (kind) => addUserDesktopWidget(kind),
+                                onRemoved: (id) => removeUserDesktopWidget(id),
+                              )
+                            else if (!isDock) ...<Widget>[
                               KitSettingsSegmentedRow<BarSide>(
                                 label: zh ? '停靠边' : 'Edge',
                                 expanded: true,
@@ -617,118 +653,21 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                                   style: KitSettingsType.note(context),
                                 ),
                               ),
-                            ] else ...<Widget>[
-                              KitSettingsToggle(
-                                label: zh ? '显示程序坞' : 'Show Dock',
-                                value: kitDockEnabled.value,
-                                onChanged: (v) {
+                            ] else
+                              DesktopEditDockControls(
+                                dockPosName: dockPosName,
+                                dockVis: dockVis,
+                                dockShape: dockShape,
+                                dockIconSize: dockIconSize,
+                                dockMag: dockMag,
+                                dockMagAmt: dockMagAmt,
+                                dockShowMin: dockShowMin,
+                                onToggleDock: (v) {
                                   kitDockEnabled.value = v;
                                   _recordMutation(nextDockEnabled: v);
                                 },
+                                onApplyDock: _applyDock,
                               ),
-                              KitSettingsSegmentedRow<String>(
-                                label: zh ? '停靠边' : 'Edge',
-                                expanded: true,
-                                value: dockPosName,
-                                options: <KitSegmentOption<String>>[
-                                  KitSegmentOption(
-                                    value: 'left',
-                                    label: zh ? '左' : 'Left',
-                                  ),
-                                  KitSegmentOption(
-                                    value: 'bottom',
-                                    label: zh ? '底' : 'Bot',
-                                  ),
-                                  KitSegmentOption(
-                                    value: 'top',
-                                    label: zh ? '顶' : 'Top',
-                                  ),
-                                  KitSegmentOption(
-                                    value: 'right',
-                                    label: zh ? '右' : 'Right',
-                                  ),
-                                ],
-                                onChanged: (pos) =>
-                                    _applyDock(<String, Object?>{'position': pos}),
-                              ),
-                              KitSettingsSegmentedRow<String>(
-                                label: zh ? '显示方式' : 'Visibility',
-                                expanded: true,
-                                value: dockVis,
-                                options: <KitSegmentOption<String>>[
-                                  KitSegmentOption(
-                                    value: 'always',
-                                    label: zh ? '常驻' : 'Always',
-                                  ),
-                                  KitSegmentOption(
-                                    value: 'smart',
-                                    label: zh ? '智能' : 'Smart',
-                                  ),
-                                  KitSegmentOption(
-                                    value: 'persistent',
-                                    label: zh ? '自动隐藏' : 'Auto',
-                                  ),
-                                ],
-                                onChanged: (vis) => _applyDock(
-                                  <String, Object?>{'visibility': vis},
-                                ),
-                              ),
-                              KitSettingsSegmentedRow<String>(
-                                label: zh ? '底板形状' : 'Shape',
-                                expanded: true,
-                                value: dockShape,
-                                options: <KitSegmentOption<String>>[
-                                  KitSegmentOption(
-                                    value: 'floating',
-                                    label: zh ? '悬浮胶囊' : 'Floating',
-                                  ),
-                                  KitSegmentOption(
-                                    value: 'bar',
-                                    label: zh ? '任务栏' : 'Bar',
-                                  ),
-                                ],
-                                onChanged: (shape) =>
-                                    _applyDock(<String, Object?>{'shape': shape}),
-                              ),
-                              KitSettingsSlider(
-                                label: zh ? '图标大小' : 'Icon size',
-                                value: dockIconSize.clamp(28.0, 72.0).toDouble(),
-                                min: 28.0,
-                                max: 72.0,
-                                step: 2.0,
-                                commitOnRelease: false,
-                                text: (v) => '${v.round()} px',
-                                onChanged: (v) =>
-                                    _applyDock(<String, Object?>{'iconSize': v}),
-                              ),
-                              KitSettingsToggle(
-                                label: zh ? '悬停放大' : 'Hover magnification',
-                                value: dockMag,
-                                onChanged: (v) => _applyDock(
-                                  <String, Object?>{'magnification': v},
-                                ),
-                              ),
-                              if (dockMag)
-                                KitSettingsSlider(
-                                  label: zh ? '放大强度' : 'Magnification',
-                                  value: dockMagAmt.clamp(0.0, 1.0).toDouble(),
-                                  min: 0.0,
-                                  max: 1.0,
-                                  step: 0.1,
-                                  commitOnRelease: false,
-                                  text: (v) => '${(v * 100).round()}%',
-                                  onChanged: (v) => _applyDock(
-                                    <String, Object?>{'magnificationAmount': v},
-                                  ),
-                                ),
-                              KitSettingsToggle(
-                                label: zh ? '最小化窗口缩略图' : 'Minimized thumbnails',
-                                value: dockShowMin,
-                                onChanged: (v) => _applyDock(
-                                  <String, Object?>{'showMinimizedWindows': v},
-                                ),
-                              ),
-                            ],
                             const SizedBox(height: 10),
                             Text(
                               zh

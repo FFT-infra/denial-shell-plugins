@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:denial_flutter_sdk/models.dart' show UPowerBatteryState;
@@ -19,7 +18,7 @@ import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_typography.dart';
 import '../l10n.dart';
 import 'package:denial_services/productivity_widgets_data.dart';
-import 'package:denial_services/system_telemetry_data.dart';
+import 'package:denial_services/vpn_service.dart' as vpn_svc;
 import 'package:denial_design/mac_kit.dart';
 
 enum _TodoFilter { all, active, done }
@@ -618,9 +617,9 @@ class VpnStatusWidgetCard extends StatefulWidget {
 }
 
 class _VpnStatusWidgetCardState extends State<VpnStatusWidgetCard> {
-  List<VpnTunnelInfo> _tunnels = const <VpnTunnelInfo>[];
-  VpnTunnelInfo? _tailscale;
+  vpn_svc.VpnSnapshot _snap = const vpn_svc.VpnSnapshot();
   bool _loading = false;
+  final Set<String> _busyKeys = <String>{};
   Timer? _timer;
 
   @override
@@ -642,33 +641,39 @@ class _VpnStatusWidgetCardState extends State<VpnStatusWidgetCard> {
     if (_loading) return;
     _loading = true;
     try {
-      final raw = await File('/proc/net/dev').readAsString();
-      final counters = SystemTelemetryParsers.parseProcNetDev(raw);
-      final tunnels = classifyVpnInterfaces(
-        counters.map((c) => c.interfaceName),
-      );
-      VpnTunnelInfo? ts;
-      try {
-        final res = await runDetached(
-          'tailscale',
-          const <String>['status', '--json'],
-          timeout: const Duration(seconds: 3),
-        );
-        if (res.exitCode == 0 && res.stdout.isNotEmpty) {
-          ts = parseTailscaleStatusJson(res.stdout);
-        }
-      } on Object {
-        ts = null;
-      }
+      final snap = await vpn_svc.probeVpnStatus();
       if (!mounted) return;
-      setState(() {
-        _tunnels = tunnels;
-        _tailscale = ts;
-      });
+      setState(() => _snap = snap);
     } on Object {
-      // /proc/net/dev unavailable outside Linux
+      // Ignore probe errors outside Linux.
     } finally {
       _loading = false;
+    }
+  }
+
+  Future<void> _toggleTunnel(vpn_svc.VpnConnectionInfo conn) async {
+    final key = '${conn.kind}:${conn.name}';
+    if (_busyKeys.contains(key)) return;
+    setState(() => _busyKeys.add(key));
+    try {
+      if (conn.active) {
+        await vpn_svc.disconnectVpnProfile(
+          name: conn.name,
+          kind: conn.kind,
+          managedByNm: conn.managedByNm,
+        );
+      } else {
+        await vpn_svc.connectVpnProfile(
+          name: conn.name,
+          kind: conn.kind,
+          managedByNm: conn.managedByNm,
+        );
+      }
+      final next = await vpn_svc.probeVpnStatus();
+      if (!mounted) return;
+      setState(() => _snap = next);
+    } finally {
+      if (mounted) setState(() => _busyKeys.remove(key));
     }
   }
 
@@ -677,11 +682,7 @@ class _VpnStatusWidgetCardState extends State<VpnStatusWidgetCard> {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final accent = style.accent(theme);
-    final all = <VpnTunnelInfo>[
-      ?_tailscale,
-      for (final t in _tunnels)
-        if (_tailscale == null || t.kind != VpnKind.tailscale) t,
-    ];
+    final all = _snap.connections;
     final activeCount = all.where((t) => t.active).length;
     final connectCmd = widget.options['connectCommand'] is String
         ? (widget.options['connectCommand'] as String).trim()
@@ -698,7 +699,7 @@ class _VpnStatusWidgetCardState extends State<VpnStatusWidgetCard> {
           Row(
             children: <Widget>[
               BarGlyph(
-                BarIcons.globe,
+                BarIcons.lockShieldFill,
                 size: 14,
                 color: activeCount > 0 ? macGreen : theme.colors.textSecondary,
               ),
@@ -741,11 +742,14 @@ class _VpnStatusWidgetCardState extends State<VpnStatusWidgetCard> {
                 separatorBuilder: (_, _) => const SizedBox(height: 4),
                 itemBuilder: (context, index) {
                   final t = all[index];
+                  final key = '${t.kind}:${t.name}';
+                  final busy = _busyKeys.contains(key);
                   return Pressable(
-                    onTap: t.ip == null
+                    onTap: busy ? null : () => unawaited(_toggleTunnel(t)),
+                    onSecondaryTap: t.detail.isEmpty
                         ? null
                         : () => unawaited(
-                            Clipboard.setData(ClipboardData(text: t.ip!)),
+                            Clipboard.setData(ClipboardData(text: t.detail)),
                           ),
                     scale: Pressable.small,
                     child: Row(
@@ -771,11 +775,16 @@ class _VpnStatusWidgetCardState extends State<VpnStatusWidgetCard> {
                             ),
                           ),
                         ),
-                        if (t.ip != null)
+                        if (busy)
                           Text(
-                            t.ip!,
+                            '…',
+                            style: BarType.caption.copyWith(color: accent),
+                          )
+                        else if (t.detail.isNotEmpty)
+                          Text(
+                            t.detail,
                             style: BarType.caption.copyWith(
-                              color: accent,
+                              color: t.active ? macGreen : accent,
                               fontFeatures: const <FontFeature>[
                                 FontFeature.tabularFigures(),
                               ],

@@ -1,10 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'detached_run.dart';
+import 'kit_palette_deploy.dart';
 import 'kit_palette_templates.dart';
 import 'wallpaper_hct.dart';
 
+export 'kit_palette_deploy.dart';
 export 'kit_palette_templates.dart';
 
 /// Semantic color snapshot derived from the active Denial Shell theme and
@@ -228,7 +229,13 @@ abstract final class KitPaletteExport {
     WallpaperHctScheme? hct,
     Directory? cacheDir,
     Directory? customTemplatesDir,
+    Directory? configDir,
+    Set<String> deployApps = const <String>{},
+    bool useSymlink = false,
+    bool syncGsettings = false,
     List<String>? hookCommand,
+    String? hookCommandString,
+    PaletteCommandRunner? commandRunner,
   }) async {
     if (!enabled) return false;
     final dir = cacheDir ?? defaultDirectory();
@@ -243,11 +250,11 @@ abstract final class KitPaletteExport {
         formatColorsJson(tokens, hct: scheme),
       );
       await _writeWithBackup(File('${dir.path}/palette.css'), formatCss(tokens));
+      final renderedByAppId = <String, String>{};
       for (final tpl in kBuiltinPaletteTemplates) {
-        await _writeWithBackup(
-          File('${dir.path}/${tpl.fileName}'),
-          renderPaletteTemplate(tpl.template, colors),
-        );
+        final rendered = renderPaletteTemplate(tpl.template, colors);
+        renderedByAppId[tpl.appId] = rendered;
+        await _writeWithBackup(File('${dir.path}/${tpl.fileName}'), rendered);
       }
       final tplDir = customTemplatesDir ?? defaultTemplatesDirectory();
       if (tplDir != null && await tplDir.exists()) {
@@ -273,15 +280,26 @@ abstract final class KitPaletteExport {
           );
         }
       }
-      if (hookCommand != null && hookCommand.isNotEmpty) {
-        final cmd = hookCommand.first.trim();
-        if (cmd.isNotEmpty) {
-          await runDetached(
-            cmd,
-            hookCommand.skip(1).toList(growable: false),
-            timeout: const Duration(seconds: 4),
-          );
-        }
+      if (deployApps.isNotEmpty) {
+        await deployPaletteApps(
+          deployApps: deployApps,
+          cacheDir: dir,
+          renderedByAppId: renderedByAppId,
+          configDir: configDir,
+          useSymlink: useSymlink,
+        );
+      }
+      if (syncGsettings) {
+        await syncGnomeColorScheme(tokens.dark, runner: commandRunner);
+      }
+      if (hookCommandString != null && hookCommandString.trim().isNotEmpty) {
+        final chains = parsePaletteHookCommands(hookCommandString);
+        await runPaletteHookCommands(chains, runner: commandRunner);
+      } else if (hookCommand != null && hookCommand.isNotEmpty) {
+        await runPaletteHookCommands(
+          <List<String>>[hookCommand],
+          runner: commandRunner,
+        );
       }
       return true;
     } on FileSystemException {
@@ -289,8 +307,9 @@ abstract final class KitPaletteExport {
     }
   }
 
-  /// Restores `.bak` backup copies created prior to the most recent export
-  /// inside [cacheDir], returning how many files were restored.
+  /// Restores `.bak` cache copies and the latest timestamped deployed app
+  /// backup batch created prior to the most recent export inside [cacheDir],
+  /// returning how many files were restored.
   static Future<int> restoreLastBackup({Directory? cacheDir}) async {
     final dir = cacheDir ?? defaultDirectory();
     if (dir == null || !await dir.exists()) return 0;
@@ -304,6 +323,7 @@ abstract final class KitPaletteExport {
       await entity.delete();
       restored++;
     }
+    restored += await restoreLastDeployedBackup(cacheDir: dir);
     return restored;
   }
 

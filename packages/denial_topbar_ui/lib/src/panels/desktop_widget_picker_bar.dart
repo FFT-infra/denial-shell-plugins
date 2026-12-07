@@ -1,0 +1,232 @@
+import 'package:denial_design/kit_controls.dart' show KitSegmentOption;
+import 'package:denial_design/kit_desktop_widgets.dart';
+import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_l10n.dart';
+import 'package:denial_design/kit_pressable.dart';
+import 'package:denial_design/kit_settings_ui.dart';
+import 'package:denial_design/kit_style.dart';
+import 'package:denial_flutter_sdk/theme.dart';
+import 'package:flutter/widgets.dart';
+
+import '../surface/shell_desktop_widgets_store.dart';
+
+/// Contextual drawer panel inside [DesktopEditOverlay] letting users add,
+/// inspect, and remove live auto-height widgets on the desktop layer.
+class DesktopWidgetPickerSection extends StatelessWidget {
+  const DesktopWidgetPickerSection({
+    required this.onAdded,
+    required this.onRemoved,
+    super.key,
+  });
+
+  final ValueChanged<KitDesktopWidgetKind> onAdded;
+  final ValueChanged<String> onRemoved;
+
+  @override
+  Widget build(BuildContext context) {
+    final zh = kitIsChinese(context);
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final accent = style.accent(theme);
+
+    return ValueListenableBuilder<List<KitDesktopWidgetItem>>(
+      valueListenable: userDesktopWidgets,
+      builder: (context, items, _) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text(
+              zh ? '添加桌面小组件' : 'Add Desktop Widget',
+              style: KitSettingsType.sectionTitle(context),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              zh
+                  ? '点击立即添加到桌面层，可直接拖动定位或从右下角调整尺寸。'
+                  : 'Tap to place a live widget on the desktop layer. Drag to move or pull the bottom-right handle to resize.',
+              style: KitSettingsType.note(context),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: <Widget>[
+                for (final kind in KitDesktopWidgetKind.values)
+                  KitSettingsButton(
+                    label: zh ? kind.zhLabel : kind.label,
+                    icon: kitIconForName(kind.iconName),
+                    onTap: () => onAdded(kind),
+                  ),
+              ],
+            ),
+            if (items.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 12),
+              Text(
+                zh
+                    ? '当前桌面小组件 (${items.length})'
+                    : 'Active Desktop Widgets (${items.length})',
+                style: KitSettingsType.sectionTitle(context),
+              ),
+              const SizedBox(height: 6),
+              for (final item in items)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 5),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color: theme.colors.textPrimary.withValues(alpha: 0.06),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        Icon(
+                          kitIconForName(item.kind.iconName),
+                          size: 14,
+                          color: accent,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            zh ? item.kind.zhLabel : item.kind.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: KitSettingsType.rowLabel(context),
+                          ),
+                        ),
+                        Pressable(
+                          onTap: () => onRemoved(item.id),
+                          wash: true,
+                          shape: BorderRadius.circular(6),
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: Icon(
+                              KitIcons.trash,
+                              size: 13,
+                              color: theme.colors.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Dock contextual controls extracted from [DesktopEditOverlay] to keep both
+/// files well below the 800 LOC ceiling.
+class DesktopEditDockControls extends StatelessWidget {
+  const DesktopEditDockControls({
+    required this.dockPosName,
+    required this.dockVis,
+    required this.dockShape,
+    required this.dockIconSize,
+    required this.dockMag,
+    required this.dockMagAmt,
+    required this.dockShowMin,
+    required this.onToggleDock,
+    required this.onApplyDock,
+    super.key,
+  });
+
+  final String dockPosName;
+  final String dockVis;
+  final String dockShape;
+  final double dockIconSize;
+  final bool dockMag;
+  final double dockMagAmt;
+  final bool dockShowMin;
+  final ValueChanged<bool> onToggleDock;
+  final ValueChanged<Map<String, Object?>> onApplyDock;
+
+  @override
+  Widget build(BuildContext context) {
+    final zh = kitIsChinese(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        KitSettingsToggle(
+          label: zh ? '显示程序坞' : 'Show Dock',
+          value: kitDockEnabled.value,
+          onChanged: onToggleDock,
+        ),
+        KitSettingsSegmentedRow<String>(
+          label: zh ? '停靠边' : 'Edge',
+          expanded: true,
+          value: dockPosName,
+          options: <KitSegmentOption<String>>[
+            KitSegmentOption(value: 'left', label: zh ? '左' : 'Left'),
+            KitSegmentOption(value: 'bottom', label: zh ? '底' : 'Bot'),
+            KitSegmentOption(value: 'top', label: zh ? '顶' : 'Top'),
+            KitSegmentOption(value: 'right', label: zh ? '右' : 'Right'),
+          ],
+          onChanged: (pos) => onApplyDock(<String, Object?>{'position': pos}),
+        ),
+        KitSettingsSegmentedRow<String>(
+          label: zh ? '显示方式' : 'Visibility',
+          expanded: true,
+          value: dockVis,
+          options: <KitSegmentOption<String>>[
+            KitSegmentOption(value: 'always', label: zh ? '常驻' : 'Always'),
+            KitSegmentOption(value: 'smart', label: zh ? '智能' : 'Smart'),
+            KitSegmentOption(value: 'persistent', label: zh ? '自动隐藏' : 'Auto'),
+          ],
+          onChanged: (vis) => onApplyDock(<String, Object?>{'visibility': vis}),
+        ),
+        KitSettingsSegmentedRow<String>(
+          label: zh ? '底板形状' : 'Shape',
+          expanded: true,
+          value: dockShape,
+          options: <KitSegmentOption<String>>[
+            KitSegmentOption(value: 'floating', label: zh ? '悬浮胶囊' : 'Floating'),
+            KitSegmentOption(value: 'bar', label: zh ? '任务栏' : 'Bar'),
+          ],
+          onChanged: (shape) => onApplyDock(<String, Object?>{'shape': shape}),
+        ),
+        KitSettingsSlider(
+          label: zh ? '图标大小' : 'Icon size',
+          value: dockIconSize.clamp(28.0, 72.0).toDouble(),
+          min: 28.0,
+          max: 72.0,
+          step: 2.0,
+          commitOnRelease: false,
+          text: (v) => '${v.round()} px',
+          onChanged: (v) => onApplyDock(<String, Object?>{'iconSize': v}),
+        ),
+        KitSettingsToggle(
+          label: zh ? '悬停放大' : 'Hover magnification',
+          value: dockMag,
+          onChanged: (v) => onApplyDock(<String, Object?>{'magnification': v}),
+        ),
+        if (dockMag)
+          KitSettingsSlider(
+            label: zh ? '放大强度' : 'Magnification',
+            value: dockMagAmt.clamp(0.0, 1.0).toDouble(),
+            min: 0.0,
+            max: 1.0,
+            step: 0.1,
+            commitOnRelease: false,
+            text: (v) => '${(v * 100).round()}%',
+            onChanged: (v) =>
+                onApplyDock(<String, Object?>{'magnificationAmount': v}),
+          ),
+        KitSettingsToggle(
+          label: zh ? '最小化窗口缩略图' : 'Minimized thumbnails',
+          value: dockShowMin,
+          onChanged: (v) =>
+              onApplyDock(<String, Object?>{'showMinimizedWindows': v}),
+        ),
+      ],
+    );
+  }
+}
