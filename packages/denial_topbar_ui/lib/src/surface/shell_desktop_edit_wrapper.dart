@@ -210,6 +210,7 @@ class _ShellDesktopEditWrapperState extends State<ShellDesktopEditWrapper> {
     final heightBadge = _height != null ? '${_height!.round()}' : 'auto';
     final framedContent = Container(
       key: _contentKey,
+      width: _width,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(style.corner(14)),
         border: Border.all(
