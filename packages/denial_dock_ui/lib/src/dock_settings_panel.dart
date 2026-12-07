@@ -28,8 +28,10 @@ import 'dock_preferences.dart';
 import 'dock_stack_view.dart' show stackFileColor, stackFileIcon;
 
 part 'dock_behavior_page.dart';
+part 'dock_behavior_sections.dart';
 part 'dock_style_page.dart';
 part 'dock_content_page.dart';
+part 'dock_content_extras.dart';
 
 /// The Dock's 3 sub-tabs inside the unified `shell.dock` hub (legacy page ids
 /// `dock.behavior`, `dock.style`, `dock.content`, `dock.visibility`, etc.

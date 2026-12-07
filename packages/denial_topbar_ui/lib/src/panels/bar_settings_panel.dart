@@ -52,9 +52,16 @@ import 'shell_bar_hub.dart';
 import 'shell_home_hub.dart';
 
 part 'bar_layout_page.dart';
+part 'bar_layout_sections.dart';
+part 'bar_layout_sketch.dart';
 part 'bar_island_workspaces_page.dart';
+part 'bar_workspaces_page.dart';
 part 'bar_items_page.dart';
+part 'bar_items_tray_tiers.dart';
+part 'bar_items_tray_collapse.dart';
+part 'bar_items_extras_section.dart';
 part 'bar_settings_parts.dart';
+part 'bar_settings_preview_card.dart';
 
 /// Canonical Desktop hubs registered by `denial_topbar_ui` inside Shell
 /// Settings (all legacy `bar.*`, `bar.look`, `shell.presets`, and `shell.scripts`
