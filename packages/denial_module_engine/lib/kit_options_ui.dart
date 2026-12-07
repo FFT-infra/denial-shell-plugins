@@ -1,20 +1,18 @@
+import 'package:denial_design/kit_controls.dart';
+import 'package:denial_design/kit_l10n.dart';
+import 'package:denial_design/kit_pressable.dart';
+import 'package:denial_design/kit_settings_ui.dart';
+import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_services/kit_action_registry.dart';
 import 'package:flutter/material.dart'
     show Icons, InputBorder, InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/widgets.dart';
 
-import 'package:denial_services/kit_action_registry.dart';
-import 'package:denial_design/kit_controls.dart';
-import 'package:denial_services/kit_event_hooks.dart';
-import 'package:denial_services/kit_ipc.dart';
-import 'package:denial_design/kit_l10n.dart';
 import 'kit_options.dart';
-import 'shell_preset.dart';
-import 'package:denial_design/kit_pressable.dart';
-import 'package:denial_design/kit_settings_ui.dart';
-import 'package:denial_design/kit_style.dart';
-import 'package:denial_services/kit_context_menu_actions.dart';
-import 'package:denial_services/kit_event_hooks_store.dart';
+
+export 'src/kit_options_automation_ui.dart';
+export 'src/kit_options_monitor_ui.dart';
 
 /// Dynamically renders any declarative [KitPartOption] schema using canonical
 /// shell kit controls (`KitSwitch`, `KitSlider`, `KitSegmentedControl`,
@@ -159,7 +157,7 @@ class KitOptionsEditor extends StatelessWidget {
             onChanged: onUpdate,
           );
         }
-        return _OptionChipGroupRow(
+        return KitOptionChipGroupRow(
           label: label,
           note: desc,
           onReset: reset,
@@ -177,7 +175,7 @@ class KitOptionsEditor extends StatelessWidget {
         final selected = current is List<String>
             ? current
             : (fallback is List<String> ? fallback : const <String>[]);
-        return _OptionChipGroupRow(
+        return KitOptionChipGroupRow(
           label: label,
           note: desc,
           onReset: reset,
@@ -210,7 +208,7 @@ class KitOptionsEditor extends StatelessWidget {
         final text = current is String
             ? current
             : (fallback is String ? fallback : '');
-        return _OptionTextRow(
+        return KitOptionTextRow(
           label: label,
           note: desc,
           value: text,
@@ -223,8 +221,10 @@ class KitOptionsEditor extends StatelessWidget {
       case KitPartOptionKind.stringList:
         final items = current is List
             ? <String>[for (final v in current) '$v']
-            : (fallback is List ? <String>[for (final v in fallback) '$v'] : const <String>[]);
-        return _OptionTextRow(
+            : (fallback is List
+                  ? <String>[for (final v in fallback) '$v']
+                  : const <String>[]);
+        return KitOptionTextRow(
           label: label,
           note: desc,
           value: items.join(', '),
@@ -251,12 +251,15 @@ bool _optionValuesEqual(Object? a, Object? b) {
   return a == b;
 }
 
-class _OptionChipGroupRow extends StatelessWidget {
-  const _OptionChipGroupRow({
+/// Stacked label + wrap chip-group row shared across option, gesture, and
+/// automation editors.
+class KitOptionChipGroupRow extends StatelessWidget {
+  const KitOptionChipGroupRow({
     required this.label,
     required this.children,
     this.note,
     this.onReset,
+    super.key,
   });
 
   final String label;
@@ -305,8 +308,10 @@ class _OptionChipGroupRow extends StatelessWidget {
   }
 }
 
-class _OptionTextRow extends StatefulWidget {
-  const _OptionTextRow({
+/// Stacked label + single-line text input row shared across option and
+/// automation editors.
+class KitOptionTextRow extends StatefulWidget {
+  const KitOptionTextRow({
     required this.label,
     required this.value,
     required this.placeholder,
@@ -314,6 +319,7 @@ class _OptionTextRow extends StatefulWidget {
     this.note,
     this.maxLength,
     this.onReset,
+    super.key,
   });
 
   final String label;
@@ -325,10 +331,10 @@ class _OptionTextRow extends StatefulWidget {
   final ValueChanged<String> onChanged;
 
   @override
-  State<_OptionTextRow> createState() => _OptionTextRowState();
+  State<KitOptionTextRow> createState() => _KitOptionTextRowState();
 }
 
-class _OptionTextRowState extends State<_OptionTextRow> {
+class _KitOptionTextRowState extends State<KitOptionTextRow> {
   late final TextEditingController _controller = TextEditingController(
     text: widget.value,
   );
@@ -341,7 +347,7 @@ class _OptionTextRowState extends State<_OptionTextRow> {
   }
 
   @override
-  void didUpdateWidget(covariant _OptionTextRow oldWidget) {
+  void didUpdateWidget(covariant KitOptionTextRow oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.value != _controller.text) {
       _controller.value = TextEditingValue(
@@ -448,8 +454,8 @@ class _OptionTextRowState extends State<_OptionTextRow> {
   }
 }
 
-/// Compact collapsible editor for Noctalia-style per-widget mouse & scroll
-/// gesture actions bound to [KitActionRegistry].
+/// Compact collapsible editor for per-widget mouse & scroll gesture actions
+/// bound to [KitActionRegistry].
 class KitPartGesturesEditor extends StatefulWidget {
   const KitPartGesturesEditor({
     required this.partLabel,
@@ -468,7 +474,7 @@ class KitPartGesturesEditor extends StatefulWidget {
 
 class _KitPartGesturesEditorState extends State<KitPartGesturesEditor> {
   bool _expanded = false;
-  int _slot = 0; // 0=middle, 1=right, 2=scrollUp, 3=scrollDown, 4=tap
+  int _slot = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -530,7 +536,7 @@ class _KitPartGesturesEditorState extends State<KitPartGesturesEditor> {
             ],
             onChanged: (next) => setState(() => _slot = next),
           ),
-          _OptionChipGroupRow(
+          KitOptionChipGroupRow(
             label: zh ? '执行动作' : 'Action',
             onReset: !current.isNone
                 ? () => setFor(_slot, KitActionBinding.none)
@@ -552,734 +558,5 @@ class _KitPartGesturesEditorState extends State<KitPartGesturesEditor> {
         ],
       ],
     );
-  }
-}
-
-/// Shared editor for modular customizable right-click context menu items
-/// (`'bar'`, `'dock'`, or `'dock_app'`) backed by [kitContextMenuActions] &
-/// [kitActions].
-class KitContextMenuActionsEditor extends StatefulWidget {
-  const KitContextMenuActionsEditor({
-    required this.surface,
-    this.title,
-    this.note,
-    this.customCommandHint,
-    super.key,
-  });
-
-  final String surface;
-  final String? title;
-  final String? note;
-  final String? customCommandHint;
-
-  @override
-  State<KitContextMenuActionsEditor> createState() =>
-      _KitContextMenuActionsEditorState();
-}
-
-class _KitContextMenuActionsEditorState
-    extends State<KitContextMenuActionsEditor> {
-  bool _expanded = false;
-  String _draftCommand = '';
-
-  void _onChanged() {
-    if (mounted) setState(() {});
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    kitContextMenuActions.addListener(_onChanged);
-  }
-
-  @override
-  void dispose() {
-    kitContextMenuActions.removeListener(_onChanged);
-    super.dispose();
-  }
-
-  void _addCustomCommand() {
-    final trimmed = _draftCommand.trim();
-    if (trimmed.isEmpty) return;
-    kitContextMenuActions.addAction(
-      widget.surface,
-      KitActionBinding(actionId: 'custom.command', arg: trimmed),
-    );
-    setState(() => _draftCommand = '');
-  }
-
-  String _bindingLabel(KitActionBinding binding, {required bool zh}) {
-    if (binding.actionId == 'custom.command' &&
-        binding.arg != null &&
-        binding.arg!.trim().isNotEmpty) {
-      final parsed = parseKitContextMenuCommand(binding.arg!);
-      return parsed.label;
-    }
-    return kitActions.byId(binding.actionId)?.label(chinese: zh) ??
-        binding.actionId;
-  }
-
-  String? _bindingSubtitle(KitActionBinding binding) {
-    if (binding.actionId == 'custom.command' &&
-        binding.arg != null &&
-        binding.arg!.trim().isNotEmpty) {
-      final parsed = parseKitContextMenuCommand(binding.arg!);
-      if (parsed.command != parsed.label) return parsed.command;
-    }
-    return null;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final zh = kitIsChinese(context);
-    final items = kitContextMenuActions.forSurface(widget.surface);
-    final activeIds = <String>{for (final b in items) b.actionId};
-    final specs = <KitActionSpec>[
-      for (final s in kitActions.specs)
-        if (!s.requiresArg && s.id != 'system.edit_mode') s,
-    ];
-    final cmdPlaceholder = widget.customCommandHint ??
-        (widget.surface == 'dock_app'
-            ? (zh
-                  ? '名称::命令，例如 复制ID::wl-copy "{appId}"'
-                  : 'Label::command, e.g. Copy ID::wl-copy "{appId}"')
-            : (zh
-                  ? '名称::命令，例如 打开终端::foot'
-                  : 'Label::command, e.g. Terminal::foot'));
-    return KitSettingsSection(
-      title: widget.title ??
-          (zh ? '右键菜单快捷动作' : 'Context Menu Quick Actions'),
-      note: widget.note ??
-          (zh
-              ? '按需向右键菜单追加全局快捷动作（控制中心、工作区概览、防休眠、勿扰等）。'
-              : 'Append modular shell actions to the right-click context menu.'),
-      onReset: items.isNotEmpty
-          ? () => kitContextMenuActions.clearSurface(widget.surface)
-          : null,
-      children: <Widget>[
-        KitSettingsActionRow(
-          icon: Icons.menu_open_rounded,
-          label: zh ? '配置右键菜单项' : 'Configure menu items',
-          trailingText: items.isEmpty
-              ? (zh ? '默认' : 'Default')
-              : (zh ? '已添加 ${items.length} 项' : '${items.length} added'),
-          onTap: () => setState(() => _expanded = !_expanded),
-        ),
-        if (_expanded) ...<Widget>[
-          for (var i = 0; i < items.length; i++)
-            KitSettingsRow(
-              label: _bindingLabel(items[i], zh: zh),
-              note: _bindingSubtitle(items[i]),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  if (i > 0)
-                    KitSettingsButton(
-                      label: '↑',
-                      onTap: () =>
-                          kitContextMenuActions.move(widget.surface, i, i - 1),
-                    ),
-                  if (i + 1 < items.length) ...<Widget>[
-                    const SizedBox(width: 4),
-                    KitSettingsButton(
-                      label: '↓',
-                      onTap: () =>
-                          kitContextMenuActions.move(widget.surface, i, i + 1),
-                    ),
-                  ],
-                  const SizedBox(width: 6),
-                  KitSettingsButton(
-                    label: zh ? '移除' : 'Remove',
-                    onTap: () =>
-                        kitContextMenuActions.removeAt(widget.surface, i),
-                  ),
-                ],
-              ),
-            ),
-          _OptionChipGroupRow(
-            label: zh ? '点击添加快捷动作' : 'Tap to add action',
-            children: <Widget>[
-              for (final spec in specs)
-                KitSettingsChip(
-                  label: spec.label(chinese: zh),
-                  selected: activeIds.contains(spec.id),
-                  onTap: () {
-                    final idx = items.indexWhere((b) => b.actionId == spec.id);
-                    if (idx >= 0) {
-                      kitContextMenuActions.removeAt(widget.surface, idx);
-                    } else {
-                      kitContextMenuActions.addAction(
-                        widget.surface,
-                        KitActionBinding(actionId: spec.id),
-                      );
-                    }
-                  },
-                ),
-            ],
-          ),
-          _OptionTextRow(
-            label: zh ? '追加自定义 Shell 命令' : 'Add Custom Shell Command',
-            note: widget.surface == 'dock_app'
-                ? (zh
-                      ? '支持占位符 {appId}、{appName}、{launchId}，格式「显示名::命令」。'
-                      : 'Supports {appId}, {appName}, {launchId} placeholders. Format: "Label::command".')
-                : (zh
-                      ? '格式「显示名::命令」，输入后点击右侧添加。'
-                      : 'Format: "Label::command", then tap Add.'),
-            value: _draftCommand,
-            placeholder: cmdPlaceholder,
-            maxLength: 240,
-            onChanged: (next) => setState(() => _draftCommand = next),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: KitSettingsButton(
-                label: zh ? '添加自定义命令' : 'Add Command',
-                icon: Icons.add_rounded,
-                primary: _draftCommand.trim().isNotEmpty,
-                onTap: _addCustomCommand,
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-/// Compact collapsible editor for Event Automation Hooks (power, battery,
-/// theme, Wi-Fi, and Bluetooth triggers bound to [KitActionRegistry]) plus a
-/// quick reference for the local IPC command socket.
-class KitEventHooksEditor extends StatefulWidget {
-  const KitEventHooksEditor({super.key});
-
-  @override
-  State<KitEventHooksEditor> createState() => _KitEventHooksEditorState();
-}
-
-class _KitEventHooksEditorState extends State<KitEventHooksEditor> {
-  bool _expanded = false;
-  KitEventTrigger _draftTrigger = KitEventTrigger.acPlugged;
-  String _draftActionId = 'system.power_performance';
-  int _draftThreshold = KitEventHookRule.defaultLowBatteryThreshold;
-  String _draftFilter = '';
-  String _draftCommand = '';
-  String _draftPresetId = ShellPreset.mac.id;
-
-  @override
-  void initState() {
-    super.initState();
-    kitEventHooks.addListener(_changed);
-  }
-
-  @override
-  void dispose() {
-    kitEventHooks.removeListener(_changed);
-    super.dispose();
-  }
-
-  void _changed() {
-    if (mounted) setState(() {});
-  }
-
-  void _addDraft() {
-    final isCmd = _draftActionId == 'custom.command';
-    final isPreset = _draftActionId == 'shell.preset';
-    final cmd = _draftCommand.trim();
-    if (isCmd && cmd.isEmpty) return;
-    if (isPreset && _draftPresetId.trim().isEmpty) return;
-    final id = 'hook_${DateTime.now().microsecondsSinceEpoch}';
-    kitEventHooks.addRule(
-      KitEventHookRule(
-        id: id,
-        trigger: _draftTrigger,
-        binding: KitActionBinding(
-          actionId: _draftActionId,
-          arg: isCmd
-              ? cmd
-              : isPreset
-              ? _draftPresetId
-              : null,
-        ),
-        threshold: _draftTrigger.supportsThreshold ? _draftThreshold : null,
-        deviceFilter: _draftTrigger.supportsDeviceFilter && _draftFilter.trim().isNotEmpty
-            ? _draftFilter.trim()
-            : null,
-      ),
-    );
-    if (isCmd) setState(() => _draftCommand = '');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final zh = kitIsChinese(context);
-    final rules = kitEventHooks.value;
-    final specs = <KitActionSpec>[
-      for (final s in kitActions.specs)
-        if (!s.requiresArg ||
-            s.id == 'custom.command' ||
-            s.id == 'shell.preset')
-          s,
-    ];
-    final activeCount = rules.where((r) => r.enabled).length;
-
-    return KitSettingsSection(
-      title: zh ? '事件自动化与本地 IPC' : 'Event Automation & Local IPC',
-      note: zh
-          ? '系统状态变化时自动执行动作（默认零后台监听）；同时提供本地 Unix 套接字供快捷键或脚本调用：${kitIpcSocketPath()}'
-          : 'Run shell actions on power, theme, Wi-Fi, or Bluetooth events (zero listeners when empty). Local IPC socket: ${kitIpcSocketPath()}',
-      onReset: rules.isNotEmpty ? kitEventHooks.clearAll : null,
-      children: <Widget>[
-        KitSettingsActionRow(
-          icon: Icons.bolt_rounded,
-          label: zh ? '事件自动化钩子' : 'Event Automation Hooks',
-          trailingText: rules.isEmpty
-              ? (zh ? '未配置' : 'None')
-              : (zh
-                  ? '$activeCount/${rules.length} 启用'
-                  : '$activeCount/${rules.length} active'),
-          onTap: () => setState(() => _expanded = !_expanded),
-        ),
-        if (_expanded) ...<Widget>[
-          _OptionChipGroupRow(
-            label: zh ? '一键常用规则' : 'Quick Templates',
-            children: <Widget>[
-              KitSettingsChip(
-                label: zh ? '接电 → 高性能' : 'AC → High Power',
-                selected: rules.any(
-                  (r) =>
-                      r.trigger == KitEventTrigger.acPlugged &&
-                      r.binding.actionId == 'system.power_performance',
-                ),
-                onTap: () => kitEventHooks.addRule(
-                  const KitEventHookRule(
-                    id: 'tpl_ac_perf',
-                    trigger: KitEventTrigger.acPlugged,
-                    binding: KitActionBinding(
-                      actionId: 'system.power_performance',
-                    ),
-                  ),
-                ),
-              ),
-              KitSettingsChip(
-                label: zh ? '低电 ≤25% → 省电' : 'Low Battery ≤25% → Power Saver',
-                selected: rules.any(
-                  (r) =>
-                      r.trigger == KitEventTrigger.lowBattery &&
-                      r.binding.actionId == 'system.power_saver',
-                ),
-                onTap: () => kitEventHooks.addRule(
-                  const KitEventHookRule(
-                    id: 'tpl_low_bat_saver',
-                    trigger: KitEventTrigger.lowBattery,
-                    threshold: 25,
-                    binding: KitActionBinding(actionId: 'system.power_saver'),
-                  ),
-                ),
-              ),
-              KitSettingsChip(
-                label: zh ? '拔电 → 平衡模式' : 'Unplug → Balanced',
-                selected: rules.any(
-                  (r) =>
-                      r.trigger == KitEventTrigger.acUnplugged &&
-                      r.binding.actionId == 'system.power_balanced',
-                ),
-                onTap: () => kitEventHooks.addRule(
-                  const KitEventHookRule(
-                    id: 'tpl_unplug_balanced',
-                    trigger: KitEventTrigger.acUnplugged,
-                    binding: KitActionBinding(actionId: 'system.power_balanced'),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          for (final rule in rules)
-            KitSettingsRow(
-              label:
-                  '${rule.trigger.label(chinese: zh)}'
-                  '${rule.trigger.supportsThreshold ? ' (≤${rule.effectiveThreshold}%)' : ''}'
-                  '${rule.normalizedFilter != null ? ' [${rule.normalizedFilter}]' : ''}',
-              note:
-                  '→ ${kitActions.byId(rule.binding.actionId)?.label(chinese: zh) ?? rule.binding.actionId}'
-                  '${rule.binding.arg != null ? ': ${rule.binding.arg}' : ''}',
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  KitSettingsButton(
-                    label: zh ? '测试' : 'Test',
-                    onTap: () => kitActions.invokeBinding(rule.binding),
-                  ),
-                  const SizedBox(width: 6),
-                  KitSwitch(
-                    value: rule.enabled,
-                    onChanged: (v) => kitEventHooks.setEnabled(rule.id, v),
-                  ),
-                  const SizedBox(width: 6),
-                  KitSettingsButton(
-                    label: zh ? '删除' : 'Delete',
-                    onTap: () => kitEventHooks.removeById(rule.id),
-                  ),
-                ],
-              ),
-            ),
-          _OptionChipGroupRow(
-            label: zh ? '新建规则：触发条件' : 'New Rule: Trigger',
-            children: <Widget>[
-              for (final t in KitEventTrigger.values)
-                KitSettingsChip(
-                  label: t.label(chinese: zh),
-                  selected: _draftTrigger == t,
-                  onTap: () => setState(() => _draftTrigger = t),
-                ),
-            ],
-          ),
-          if (_draftTrigger.supportsThreshold)
-            KitSettingsSlider(
-              label: zh ? '低电触发阈值' : 'Low battery threshold',
-              value: _draftThreshold.toDouble(),
-              min: 5,
-              max: 80,
-              step: 5,
-              text: (v) => '${v.round()}%',
-              onChanged: (v) => setState(() => _draftThreshold = v.round()),
-            ),
-          if (_draftTrigger.supportsDeviceFilter)
-            _OptionTextRow(
-              label: zh ? '设备/网络名称过滤（可选）' : 'Device / SSID filter (optional)',
-              placeholder: zh ? '留空匹配全部，如 AirPods' : 'Empty matches all, e.g. AirPods',
-              value: _draftFilter,
-              maxLength: 48,
-              onChanged: (v) => setState(() => _draftFilter = v),
-            ),
-          _OptionChipGroupRow(
-            label: zh ? '执行动作' : 'Action',
-            children: <Widget>[
-              for (final spec in specs)
-                KitSettingsChip(
-                  label: spec.label(chinese: zh),
-                  selected: _draftActionId == spec.id,
-                  onTap: () => setState(() => _draftActionId = spec.id),
-                ),
-            ],
-          ),
-          if (_draftActionId == 'custom.command')
-            _OptionTextRow(
-              label: zh ? 'Shell 命令' : 'Shell command',
-              placeholder: zh ? '例：notify-send "已连接耳机"' : 'e.g. notify-send "Connected"',
-              value: _draftCommand,
-              maxLength: 160,
-              onChanged: (v) => setState(() => _draftCommand = v),
-            ),
-          if (_draftActionId == 'shell.preset')
-            _OptionChipGroupRow(
-              label: zh ? '目标预设' : 'Target preset',
-              children: <Widget>[
-                for (final preset in ShellPreset.everything)
-                  KitSettingsChip(
-                    label: preset.label,
-                    selected: _draftPresetId == preset.id,
-                    onTap: () => setState(() => _draftPresetId = preset.id),
-                  ),
-              ],
-            ),
-          KitSettingsRow(
-            label: zh ? '添加到自动化列表' : 'Add rule to automation list',
-            trailing: KitSettingsButton(
-              label: zh ? '添加规则' : 'Add Rule',
-              onTap: _addDraft,
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-/// Shared collapsible multi-monitor scope and per-display override editor for
-/// Top Bar (`surface: 'bar'`) and Dock (`surface: 'dock'`).
-class KitMonitorOverridesEditor extends StatefulWidget {
-  const KitMonitorOverridesEditor({
-    required this.surface,
-    required this.outputs,
-    super.key,
-  });
-
-  final String surface;
-  final List<({String name, bool isMain})> outputs;
-
-  @override
-  State<KitMonitorOverridesEditor> createState() =>
-      _KitMonitorOverridesEditorState();
-}
-
-class _KitMonitorOverridesEditorState extends State<KitMonitorOverridesEditor> {
-  bool _expanded = false;
-  String? _selectedOutput;
-
-  bool get _isBar => widget.surface == 'bar';
-
-  @override
-  void initState() {
-    super.initState();
-    kitBarMonitorScope.addListener(_changed);
-    kitBarMonitorOverrides.addListener(_changed);
-    kitDockMonitorOverrides.addListener(_changed);
-  }
-
-  @override
-  void dispose() {
-    kitBarMonitorScope.removeListener(_changed);
-    kitBarMonitorOverrides.removeListener(_changed);
-    kitDockMonitorOverrides.removeListener(_changed);
-    super.dispose();
-  }
-
-  void _changed() {
-    if (mounted) setState(() {});
-  }
-
-  List<String> _allOutputNames() {
-    final names = <String>{
-      for (final o in widget.outputs)
-        if (o.name.trim().isNotEmpty) o.name.trim(),
-      ...(_isBar
-          ? kitBarMonitorOverrides.value.keys
-          : kitDockMonitorOverrides.value.keys),
-    };
-    return names.toList();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final zh = kitIsChinese(context);
-    final names = _allOutputNames();
-    final selected =
-        (_selectedOutput != null && names.contains(_selectedOutput))
-            ? _selectedOutput!
-            : (names.isNotEmpty ? names.first : null);
-    final overrideCount = _isBar
-        ? kitBarMonitorOverrides.value.length
-        : kitDockMonitorOverrides.value.length;
-
-    return KitSettingsSection(
-      title: _isBar
-          ? (zh ? '多显示器与单屏独立配置' : 'Multi-Display & Per-Monitor Overrides')
-          : (zh ? '程序坞单屏独立配置' : 'Per-Monitor Dock Overrides'),
-      note: _isBar
-          ? (zh
-              ? '控制顶栏在多屏下的可见范围，并可为每个显示器单独覆盖高度、字号、停靠边或隐藏状态。'
-              : 'Choose which displays show the bar and optionally override height, text scale, edge, or visibility per display.')
-          : (zh
-              ? '为特定显示器单独覆盖程序坞的可见性、图标尺寸或停靠位置。'
-              : 'Override Dock visibility, icon size, or edge independently per display.'),
-      onReset: (_isBar && kitBarMonitorScope.value != KitMonitorScope.all) ||
-              overrideCount > 0
-          ? () {
-              if (_isBar) {
-                kitBarMonitorScope.value = KitMonitorScope.all;
-                kitBarMonitorOverrides.clearAll();
-              } else {
-                kitDockMonitorOverrides.clearAll();
-              }
-            }
-          : null,
-      children: <Widget>[
-        if (_isBar)
-          KitSettingsSegmentedRow<KitMonitorScope>(
-            label: zh ? '显示范围' : 'Display Scope',
-            expanded: true,
-            value: kitBarMonitorScope.value,
-            options: <KitSegmentOption<KitMonitorScope>>[
-              for (final scope in KitMonitorScope.values)
-                KitSegmentOption<KitMonitorScope>(
-                  value: scope,
-                  label: scope.label(chinese: zh),
-                ),
-            ],
-            onChanged: (next) => kitBarMonitorScope.value = next,
-          ),
-        KitSettingsActionRow(
-          icon: Icons.monitor_outlined,
-          label: zh ? '按显示器独立覆盖' : 'Per-display overrides',
-          trailingText: overrideCount == 0
-              ? (zh ? '跟随全局' : 'Global')
-              : (zh ? '已定制 $overrideCount 块屏' : '$overrideCount customized'),
-          onTap: () => setState(() => _expanded = !_expanded),
-        ),
-        if (_expanded && selected != null) ...<Widget>[
-          _OptionChipGroupRow(
-            label: zh ? '选择显示器' : 'Select Display',
-            children: <Widget>[
-              for (final name in names)
-                KitSettingsChip(
-                  label: widget.outputs.any((o) => o.name == name && o.isMain)
-                      ? '$name (${zh ? '主屏' : 'Primary'})'
-                      : name,
-                  selected: selected == name,
-                  onTap: () => setState(() => _selectedOutput = name),
-                ),
-            ],
-          ),
-          if (_isBar)
-            ..._buildBarMonitorControls(context, selected, zh)
-          else
-            ..._buildDockMonitorControls(context, selected, zh),
-        ],
-      ],
-    );
-  }
-
-  List<Widget> _buildBarMonitorControls(
-    BuildContext context,
-    String output,
-    bool zh,
-  ) {
-    final ov = kitBarMonitorOverrides.of(output);
-    return <Widget>[
-      KitSettingsToggle(
-        label: zh ? '在此显示器隐藏顶栏' : 'Hide menu bar on this display',
-        value: ov.hidden,
-        onChanged: (v) => kitBarMonitorOverrides.updateOutput(
-          output,
-          (c) => c.copyWith(hidden: v),
-        ),
-      ),
-      if (!ov.hidden) ...<Widget>[
-        KitSettingsSlider(
-          label: zh ? '独立栏高' : 'Custom bar height',
-          value: ov.barHeight ?? 30.0,
-          min: 22,
-          max: 56,
-          step: 1,
-          text: (v) => ov.barHeight == null
-              ? (zh ? '全局' : 'Global')
-              : '${v.round()} px',
-          onReset: ov.barHeight != null
-              ? () => kitBarMonitorOverrides.updateOutput(
-                  output,
-                  (c) => c.copyWith(barHeight: () => null),
-                )
-              : null,
-          onChanged: (v) => kitBarMonitorOverrides.updateOutput(
-            output,
-            (c) => c.copyWith(barHeight: () => v.roundToDouble()),
-          ),
-        ),
-        KitSettingsSlider(
-          label: zh ? '独立文字缩放' : 'Custom text scale',
-          value: ov.textScale ?? 1.0,
-          min: 0.75,
-          max: 1.50,
-          step: 0.05,
-          text: (v) => ov.textScale == null
-              ? (zh ? '全局' : 'Global')
-              : '${(v * 100).round()}%',
-          onReset: ov.textScale != null
-              ? () => kitBarMonitorOverrides.updateOutput(
-                  output,
-                  (c) => c.copyWith(textScale: () => null),
-                )
-              : null,
-          onChanged: (v) => kitBarMonitorOverrides.updateOutput(
-            output,
-            (c) => c.copyWith(textScale: () => v),
-          ),
-        ),
-        KitSettingsToggle(
-          label: zh ? '在此显示器隐藏灵动岛' : 'Hide Dynamic Island on this display',
-          value: ov.hideIsland,
-          onChanged: (v) => kitBarMonitorOverrides.updateOutput(
-            output,
-            (c) => c.copyWith(hideIsland: v),
-          ),
-        ),
-      ],
-      if (ov.hasOverrides)
-        KitSettingsRow(
-          label: zh ? '恢复 $output 跟随全局设置' : 'Reset $output to global',
-          trailing: KitSettingsButton(
-            label: zh ? '重置此屏' : 'Reset Display',
-            onTap: () => kitBarMonitorOverrides.clearOutput(output),
-          ),
-        ),
-    ];
-  }
-
-  List<Widget> _buildDockMonitorControls(
-    BuildContext context,
-    String output,
-    bool zh,
-  ) {
-    final ov = kitDockMonitorOverrides.of(output);
-    return <Widget>[
-      KitSettingsToggle(
-        label: zh ? '在此显示器隐藏程序坞' : 'Hide Dock on this display',
-        value: ov.hidden,
-        onChanged: (v) => kitDockMonitorOverrides.updateOutput(
-          output,
-          (c) => c.copyWith(hidden: v),
-        ),
-      ),
-      if (!ov.hidden) ...<Widget>[
-        KitSettingsSlider(
-          label: zh ? '独立图标尺寸' : 'Custom icon size',
-          value: ov.iconSize ?? 42.0,
-          min: 24,
-          max: 88,
-          step: 2,
-          text: (v) => ov.iconSize == null
-              ? (zh ? '全局' : 'Global')
-              : '${v.round()} px',
-          onReset: ov.iconSize != null
-              ? () => kitDockMonitorOverrides.updateOutput(
-                  output,
-                  (c) => c.copyWith(iconSize: () => null),
-                )
-              : null,
-          onChanged: (v) => kitDockMonitorOverrides.updateOutput(
-            output,
-            (c) => c.copyWith(iconSize: () => v.roundToDouble()),
-          ),
-        ),
-        KitSettingsSegmentedRow<String>(
-          label: zh ? '独立停靠边' : 'Custom edge',
-          expanded: true,
-          value: ov.position ?? 'global',
-          options: <KitSegmentOption<String>>[
-            KitSegmentOption<String>(
-              value: 'global',
-              label: zh ? '全局' : 'Global',
-            ),
-            KitSegmentOption<String>(
-              value: 'bottom',
-              label: zh ? '底边' : 'Bottom',
-            ),
-            KitSegmentOption<String>(
-              value: 'left',
-              label: zh ? '左侧' : 'Left',
-            ),
-            KitSegmentOption<String>(
-              value: 'right',
-              label: zh ? '右侧' : 'Right',
-            ),
-          ],
-          onChanged: (next) => kitDockMonitorOverrides.updateOutput(
-            output,
-            (c) => c.copyWith(position: () => next == 'global' ? null : next),
-          ),
-        ),
-      ],
-      if (ov.hasOverrides)
-        KitSettingsRow(
-          label: zh ? '恢复 $output 跟随全局设置' : 'Reset $output to global',
-          trailing: KitSettingsButton(
-            label: zh ? '重置此屏' : 'Reset Display',
-            onTap: () => kitDockMonitorOverrides.clearOutput(output),
-          ),
-        ),
-    ];
   }
 }

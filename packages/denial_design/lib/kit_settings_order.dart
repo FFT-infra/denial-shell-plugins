@@ -1,5 +1,6 @@
-/// The order of the pages and extensible groups in the shell's settings
-/// window, kept free of Flutter so it runs as an ordinary Dart test.
+/// The order, aliases, declarative search index, and extensible groups of the
+/// shell's settings window, kept free of Flutter so it runs as an ordinary
+/// pure-Dart test.
 ///
 /// Pages are sorted by [orderOf], lowest first. Pages with the same order
 /// stay as they were given, which is the order their plugins registered
@@ -20,19 +21,185 @@ List<T> kitOrderPages<T>(
   return <T>[for (final (_, page) in indexed) page];
 }
 
-/// Legacy page id aliases kept for debug remotes, shortcuts, and deep links
-/// after consolidating fragmented settings pages.
+/// The 6 canonical top-level hubs in Shell Settings under 2 groups (`desktop`
+/// and `system`), designed so the entire sidebar fits comfortably even at the
+/// 480px minimum window height without clipping.
+const List<String> kitCanonicalSettingsHubIds = <String>[
+  'shell.home',
+  'shell.appearance',
+  'shell.bar',
+  'shell.dock',
+  'shell.extensions',
+  'shell.system',
+];
+
+/// Legacy page id aliases kept for IPC commands, shortcuts, and deep links
+/// after consolidating fragmented settings pages into 6 canonical hubs.
 const Map<String, String> kitSettingsPageAliases = <String, String>{
-  'bar.clock': 'bar.items',
-  'dock.visibility': 'dock.behavior',
-  'dock.clicks': 'dock.behavior',
-  'dock.windows': 'dock.behavior',
-  'dock.appearance': 'dock.style',
-  'dock.backplate': 'dock.style',
-  'dock.markers': 'dock.style',
-  'dock.layout': 'dock.content',
-  'dock.folders': 'dock.content',
+  'shell.presets': 'shell.home',
+  'shell.snapshots': 'shell.home',
+  'bar.appearance': 'shell.appearance',
+  'bar.look': 'shell.appearance',
+  'shell.wallpaper': 'shell.appearance',
+  'shell.motion': 'shell.appearance',
+  'shell.templates': 'shell.appearance',
+  'bar.surfaces': 'shell.bar',
+  'bar.layout': 'shell.bar',
+  'bar.items': 'shell.bar',
+  'bar.clock': 'shell.bar',
+  'bar.island': 'shell.bar',
+  'bar.workspaces': 'shell.bar',
+  'dock.behavior': 'shell.dock',
+  'dock.visibility': 'shell.dock',
+  'dock.clicks': 'shell.dock',
+  'dock.windows': 'shell.dock',
+  'dock.style': 'shell.dock',
+  'dock.appearance': 'shell.dock',
+  'dock.backplate': 'shell.dock',
+  'dock.markers': 'shell.dock',
+  'dock.content': 'shell.dock',
+  'dock.layout': 'shell.dock',
+  'dock.folders': 'shell.dock',
+  'shell.scripts': 'shell.extensions',
+  'shell.modules': 'shell.extensions',
+  'shell.panels': 'shell.extensions',
+  'shell.automation': 'shell.system',
+  'shell.display': 'shell.system',
+  'shell.network': 'shell.system',
 };
+
+/// Default sub-tab ids resolved automatically when opening a legacy page alias
+/// (e.g. `bar.look` opens `shell.appearance` directly on the `material` tab).
+const Map<String, String> kitSettingsPageTabAliases = <String, String>{
+  'shell.presets': 'gallery',
+  'shell.snapshots': 'snapshots',
+  'bar.appearance': 'material',
+  'bar.look': 'material',
+  'shell.wallpaper': 'wallpaper',
+  'shell.motion': 'motion',
+  'shell.templates': 'templates',
+  'bar.surfaces': 'surfaces',
+  'bar.layout': 'layout',
+  'bar.items': 'items',
+  'bar.clock': 'items',
+  'bar.island': 'island',
+  'bar.workspaces': 'island',
+  'dock.behavior': 'behavior',
+  'dock.visibility': 'behavior',
+  'dock.clicks': 'behavior',
+  'dock.windows': 'behavior',
+  'dock.style': 'style',
+  'dock.appearance': 'style',
+  'dock.backplate': 'style',
+  'dock.markers': 'style',
+  'dock.content': 'content',
+  'dock.layout': 'content',
+  'dock.folders': 'content',
+  'shell.scripts': 'packs',
+  'shell.modules': 'studio',
+  'shell.panels': 'panels',
+  'shell.automation': 'automation',
+  'shell.display': 'display',
+  'shell.network': 'network',
+};
+
+/// Pure-Dart declarative search metadata item registered on a settings page.
+///
+/// Replaces offstage widget-tree scraping so every hub (including Look/Material
+/// and Module Studio) is 100% searchable with zero first-keystroke lag and can
+/// jump directly to a specific sub-tab and optional focus target.
+class KitSettingsSearchItem {
+  const KitSettingsSearchItem({
+    required this.label,
+    required this.zhLabel,
+    this.section = '',
+    this.zhSection = '',
+    this.tabId,
+    this.focusId,
+    this.keywords = const <String>[],
+  });
+
+  final String label;
+  final String zhLabel;
+  final String section;
+  final String zhSection;
+  final String? tabId;
+  final String? focusId;
+  final List<String> keywords;
+
+  String displayLabel({required bool chinese}) =>
+      chinese && zhLabel.isNotEmpty ? zhLabel : label;
+
+  String displaySection({required bool chinese}) =>
+      chinese && zhSection.isNotEmpty ? zhSection : section;
+}
+
+/// Ranked declarative search match pointing to a target hub, sub-tab, and item.
+class KitSettingsSearchMatch {
+  const KitSettingsSearchMatch({
+    required this.pageId,
+    required this.item,
+    required this.score,
+  });
+
+  final String pageId;
+  final KitSettingsSearchItem item;
+  final int score;
+}
+
+/// Resolved settings deep-link navigation request (canonical page, tab, focus).
+class KitSettingsTarget {
+  const KitSettingsTarget({
+    required this.pageId,
+    this.tabId,
+    this.focusId,
+    this.nonce = 0,
+  });
+
+  final String pageId;
+  final String? tabId;
+  final String? focusId;
+  final int nonce;
+}
+
+/// Resolves a raw page request (supporting `page#tab` syntax, legacy aliases,
+/// and explicit [tab] / [focusId] overrides) into a canonical target.
+KitSettingsTarget? kitResolveSettingsTarget(
+  String? rawPage, {
+  String? tab,
+  String? focusId,
+  int nonce = 0,
+  Map<String, String> aliases = kitSettingsPageAliases,
+  Map<String, String> tabAliases = kitSettingsPageTabAliases,
+}) {
+  if (rawPage == null) return null;
+  final trimmed = rawPage.trim();
+  if (trimmed.isEmpty) return null;
+
+  String baseId = trimmed;
+  String? hashTab;
+  final hashIdx = trimmed.indexOf('#');
+  if (hashIdx > 0) {
+    baseId = trimmed.substring(0, hashIdx).trim();
+    final after = trimmed.substring(hashIdx + 1).trim();
+    if (after.isNotEmpty) hashTab = after;
+  }
+
+  final mappedPage = aliases[baseId] ?? baseId;
+  final resolvedTab = (tab != null && tab.trim().isNotEmpty)
+      ? tab.trim()
+      : (hashTab ?? tabAliases[baseId]);
+  final resolvedFocus = (focusId != null && focusId.trim().isNotEmpty)
+      ? focusId.trim()
+      : null;
+
+  return KitSettingsTarget(
+    pageId: mappedPage,
+    tabId: resolvedTab,
+    focusId: resolvedFocus,
+    nonce: nonce,
+  );
+}
 
 /// Metadata for an extensible settings sidebar group.
 class KitSettingsGroup {
@@ -57,8 +224,10 @@ class KitSettingsGroupRegistry {
   }
 
   static const List<KitSettingsGroup> defaults = <KitSettingsGroup>[
+    KitSettingsGroup(id: 'desktop', label: 'Desktop', order: 40),
     KitSettingsGroup(id: 'shell', label: 'General', order: 50),
     KitSettingsGroup(id: 'bar', label: 'Menu Bar', order: 100),
+    KitSettingsGroup(id: 'system', label: 'Extensions & System', order: 160),
     KitSettingsGroup(id: 'dock', label: 'Dock', order: 200),
   ];
 
@@ -126,19 +295,26 @@ int kitPageIndex(
   String? Function(String id)? groupOf,
 }) {
   if (wanted == null || ids.isEmpty) return 0;
-  final exact = ids.indexOf(wanted);
+  final hashIdx = wanted.indexOf('#');
+  final clean = (hashIdx > 0 ? wanted.substring(0, hashIdx) : wanted).trim();
+  if (clean.isEmpty) return 0;
+
+  final exact = ids.indexOf(clean);
   if (exact >= 0) return exact;
-  final mapped = aliases[wanted];
+  final mapped = aliases[clean];
   if (mapped != null) {
     final aliasIndex = ids.indexOf(mapped);
     if (aliasIndex >= 0) return aliasIndex;
   }
   final group = ids.indexWhere(
     (id) =>
-        id.startsWith('$wanted.') ||
-        (groupOf != null && groupOf(id) == wanted),
+        id.startsWith('$clean.') ||
+        (groupOf != null && groupOf(id) == clean),
   );
-  return group >= 0 ? group : 0;
+  if (group >= 0) return group;
+  // Plugin-level fallback when canonical hubs are active (e.g. 'dock' -> 'shell.dock').
+  final hubShort = ids.indexOf('shell.$clean');
+  return hubShort >= 0 ? hubShort : 0;
 }
 
 /// Adds [added] to [pages], each replacing the page that has its id and
@@ -162,21 +338,25 @@ bool kitMergePages<T>(
   return changed;
 }
 
+List<String> _queryTerms(String query) => query
+    .trim()
+    .toLowerCase()
+    .split(RegExp(r'\s+'))
+    .where((term) => term.isNotEmpty)
+    .toList(growable: false);
+
 /// Keeps only the pages in [pages] matching every word in [query] against
-/// their title, group, or search keywords. Empty queries keep everything.
+/// their title, group, keywords, or declarative [searchItemsOf]. Empty queries
+/// keep everything.
 List<T> kitFilterPages<T>(
   Iterable<T> pages,
   String query, {
   required String Function(T page) titleOf,
   String Function(T page)? groupOf,
   Iterable<String> Function(T page)? keywordsOf,
+  Iterable<KitSettingsSearchItem> Function(T page)? searchItemsOf,
 }) {
-  final terms = query
-      .trim()
-      .toLowerCase()
-      .split(RegExp(r'\s+'))
-      .where((term) => term.isNotEmpty)
-      .toList();
+  final terms = _queryTerms(query);
   if (terms.isEmpty) return List<T>.of(pages);
   return <T>[
     for (final page in pages)
@@ -185,9 +365,110 @@ List<T> kitFilterPages<T>(
         title: titleOf(page),
         group: groupOf?.call(page) ?? '',
         keywords: keywordsOf?.call(page) ?? const <String>[],
+        items: searchItemsOf?.call(page) ?? const <KitSettingsSearchItem>[],
       ))
         page,
   ];
+}
+
+/// Scores and returns matching declarative [KitSettingsSearchItem]s across
+/// [pages] for instant search jump-to-tab navigation.
+List<KitSettingsSearchMatch> kitSearchSettingsItems<T>(
+  Iterable<T> pages,
+  String query, {
+  required String Function(T page) idOf,
+  required String Function(T page) titleOf,
+  String Function(T page)? groupOf,
+  required Iterable<KitSettingsSearchItem> Function(T page) searchItemsOf,
+  int limit = 24,
+}) {
+  final terms = _queryTerms(query);
+  if (terms.isEmpty) return const <KitSettingsSearchMatch>[];
+  final matches = <KitSettingsSearchMatch>[];
+  for (final page in pages) {
+    final pageId = idOf(page);
+    final pageTitle = titleOf(page).toLowerCase();
+    final pageGroup = (groupOf?.call(page) ?? '').toLowerCase();
+    for (final item in searchItemsOf(page)) {
+      final score = _scoreSearchItem(
+        terms,
+        item: item,
+        pageTitle: pageTitle,
+        pageGroup: pageGroup,
+      );
+      if (score > 0) {
+        matches.add(
+          KitSettingsSearchMatch(pageId: pageId, item: item, score: score),
+        );
+      }
+    }
+  }
+  matches.sort((a, b) => b.score.compareTo(a.score));
+  if (limit > 0 && matches.length > limit) {
+    return matches.sublist(0, limit);
+  }
+  return matches;
+}
+
+/// Finds the highest-scoring declarative search item within a single page for
+/// sidebar subtitle preview and direct sub-tab jump on click.
+KitSettingsSearchItem? kitBestSearchMatchForPage(
+  Iterable<KitSettingsSearchItem> items,
+  String query, {
+  String pageTitle = '',
+  String pageGroup = '',
+}) {
+  final terms = _queryTerms(query);
+  if (terms.isEmpty) return null;
+  final titleLower = pageTitle.toLowerCase();
+  final groupLower = pageGroup.toLowerCase();
+  KitSettingsSearchItem? best;
+  var bestScore = 0;
+  for (final item in items) {
+    final score = _scoreSearchItem(
+      terms,
+      item: item,
+      pageTitle: titleLower,
+      pageGroup: groupLower,
+    );
+    if (score > bestScore) {
+      bestScore = score;
+      best = item;
+    }
+  }
+  return best;
+}
+
+int _scoreSearchItem(
+  List<String> terms, {
+  required KitSettingsSearchItem item,
+  required String pageTitle,
+  required String pageGroup,
+}) {
+  final labelEn = item.label.toLowerCase();
+  final labelZh = item.zhLabel.toLowerCase();
+  final secEn = item.section.toLowerCase();
+  final secZh = item.zhSection.toLowerCase();
+  final kw = item.keywords.join(' ').toLowerCase();
+  final combined = '$labelEn $labelZh $secEn $secZh $kw $pageTitle $pageGroup';
+  var score = 0;
+  for (final term in terms) {
+    if (!combined.contains(term)) return 0;
+    if (labelEn == term || labelZh == term) {
+      score += 40;
+    } else if (labelEn.startsWith(term) || labelZh.startsWith(term)) {
+      score += 24;
+    } else if (labelEn.contains(term) || labelZh.contains(term)) {
+      score += 16;
+    } else if (secEn.contains(term) || secZh.contains(term)) {
+      score += 10;
+    } else if (kw.contains(term)) {
+      score += 8;
+    } else {
+      score += 3;
+    }
+  }
+  return score;
 }
 
 bool _matchesPage(
@@ -195,8 +476,23 @@ bool _matchesPage(
   required String title,
   required String group,
   required Iterable<String> keywords,
+  required Iterable<KitSettingsSearchItem> items,
 }) {
-  final haystack = <String>[title, group, ...keywords].join(' ').toLowerCase();
+  final itemTokens = <String>[
+    for (final item in items) ...<String>[
+      item.label,
+      item.zhLabel,
+      item.section,
+      item.zhSection,
+      ...item.keywords,
+    ],
+  ];
+  final haystack = <String>[
+    title,
+    group,
+    ...keywords,
+    ...itemTokens,
+  ].join(' ').toLowerCase();
   for (final term in terms) {
     if (!haystack.contains(term)) return false;
   }
