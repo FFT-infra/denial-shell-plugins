@@ -493,7 +493,8 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
 
     if (surface.role == ShellSurfaceRole.osd &&
         !(surface.root.kind == KitModNodeKind.atom &&
-            surface.root.atomId == 'osd.host')) {
+            (surface.root.atomId == 'osd.host' ||
+                surface.root.atomId == 'osd.watcher'))) {
       final base = ShellRect(
         left: 0,
         top: 0,
@@ -604,7 +605,8 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
       final isNativeOsd =
           resolved.role == ShellSurfaceRole.osd &&
           resolved.root.kind == KitModNodeKind.atom &&
-          resolved.root.atomId == 'osd.host';
+          (resolved.root.atomId == 'osd.host' ||
+              resolved.root.atomId == 'osd.watcher');
       if (resolved.role == ShellSurfaceRole.panel ||
           resolved.role == ShellSurfaceRole.drawer ||
           isNativeOsd ||

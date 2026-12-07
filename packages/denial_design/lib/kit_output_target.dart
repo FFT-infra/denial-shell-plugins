@@ -43,13 +43,10 @@ bool isTargetOutputActive({
 }) {
   final available = availableMonitorIds.toList(growable: false);
   if (available.length <= 1) return isMainOutput;
-  final target = resolveTargetOutputMonitorId(
-    focusedMonitorId: focusedMonitorId,
-    mainMonitorId: isMainOutput ? outputMonitorId : null,
-    availableMonitorIds: available,
-  );
-  if (target == null) return isMainOutput;
-  return target == outputMonitorId;
+  if (focusedMonitorId == null || !available.contains(focusedMonitorId)) {
+    return isMainOutput;
+  }
+  return focusedMonitorId == outputMonitorId;
 }
 
 /// Tracks open panel IDs per monitor while exposing a backward-compatible global

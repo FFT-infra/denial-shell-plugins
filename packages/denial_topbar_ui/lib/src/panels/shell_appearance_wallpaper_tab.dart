@@ -141,23 +141,30 @@ class _ShellAppearanceWallpaperTabState
             ),
             KitSettingsSegmentedRow<KitAccentSource>(
               label: zh ? '强调色来源' : 'Accent Source',
-              value: currentLook.accentSource,
+              value:
+                  currentLook.palette == null &&
+                      currentLook.accentSource == KitAccentSource.palette
+                  ? KitAccentSource.wallpaper
+                  : currentLook.accentSource,
               options: <KitSegmentOption<KitAccentSource>>[
                 KitSegmentOption<KitAccentSource>(
                   value: KitAccentSource.wallpaper,
                   label: zh ? '壁纸 HCT' : 'Wallpaper HCT',
                 ),
-                KitSegmentOption<KitAccentSource>(
-                  value: KitAccentSource.palette,
-                  label: zh ? '主题色板' : 'Palette',
-                ),
+                if (currentLook.palette != null)
+                  KitSegmentOption<KitAccentSource>(
+                    value: KitAccentSource.palette,
+                    label: zh ? '主题色板' : 'Palette',
+                  ),
                 KitSegmentOption<KitAccentSource>(
                   value: KitAccentSource.fixed,
                   label: zh ? '固定色' : 'Fixed',
                 ),
               ],
               onChanged: (src) => _saveLookChange(<String, Object?>{
-                'accentSource': src.name,
+                'accent': src == KitAccentSource.fixed
+                    ? kitRgbText(currentLook.accentRgb)
+                    : src.name,
               }),
             ),
             Padding(
@@ -182,7 +189,6 @@ class _ShellAppearanceWallpaperTabState
                                   KitAccentSource.fixed &&
                               currentLook.accentRgb == rgb,
                           onTap: () => _saveLookChange(<String, Object?>{
-                            'accentSource': KitAccentSource.fixed.name,
                             'accent': kitRgbText(rgb),
                           }),
                         ),
@@ -208,7 +214,14 @@ class _ShellAppearanceWallpaperTabState
                 ),
               ],
               onChanged: (family) => _saveLookChange(<String, Object?>{
-                'font': family.isEmpty ? null : family,
+                'font': <String, Object?>{
+                  'family': family.isEmpty ? null : family,
+                  'package': switch (family) {
+                    'Inter' => 'denial_design',
+                    'JetBrainsMono' => 'denial_flutter_sdk',
+                    _ => null,
+                  },
+                },
               }),
             ),
           ],

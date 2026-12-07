@@ -57,7 +57,9 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
   @override
   void initState() {
     super.initState();
-    _history = KitDesktopEditHistory(_captureSnapshot(widget.settings));
+    _history = KitDesktopEditHistory(
+      _captureSnapshot(ref.read(barSettingsProvider).value ?? widget.settings),
+    );
     kitDesktopEditSelected.addListener(_onExternalChange);
     shellSurfaceRuntime.dockRuntime().addListener(_onExternalChange);
     shellSurfaceRuntime.barModeState.addListener(_onExternalChange);
@@ -127,7 +129,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     Map<String, Object?>? dockPatch,
   }) {
     if (_applyingSnapshot) return;
-    final bar = nextBar ?? widget.settings;
+    final bar = nextBar ?? ref.read(barSettingsProvider).value ?? widget.settings;
     final barMode = nextBarMode ?? shellSurfaceRuntime.barMode;
     final dockOn = nextDockEnabled ?? kitDockEnabled.value;
     final dock = shellSurfaceRuntime.dockRuntime();
@@ -150,7 +152,8 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
   }
 
   void _saveBar(BarSettings Function(BarSettings) change) {
-    final next = change(widget.settings);
+    final current = ref.read(barSettingsProvider).value ?? widget.settings;
+    final next = change(current);
     ref.read(barSettingsProvider.notifier).save(change);
     _recordMutation(nextBar: next);
   }

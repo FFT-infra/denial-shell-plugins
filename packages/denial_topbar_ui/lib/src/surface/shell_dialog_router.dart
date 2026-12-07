@@ -1,6 +1,6 @@
-import 'package:denial_design/kit_layer.dart' show closeKitPanel, showKitDialog;
-import 'package:denial_design/kit_settings.dart'
-    show openKitSettingsPage, showKitSettings;
+import 'package:denial_design/kit_layer.dart'
+    show closeKitDialog, closeKitPanel, showKitDialog;
+import 'package:denial_design/kit_settings.dart' show showKitSettings;
 import 'package:denial_design/tile_pack.dart'
     show TileSize, parseTileSizes, writeTileSizes;
 import 'package:denial_flutter_sdk/services.dart';
@@ -38,9 +38,11 @@ class ShellDialogRouter {
   final int monitorId;
   final void Function({String? pageId})? openBarSettings;
 
-  void openSettings({String? pageId}) {
+  void openSettings({String? pageId, String? tab, String? focusId}) {
     closeKitPanel();
-    if (openBarSettings != null) {
+    if (tab != null || focusId != null) {
+      showKitSettings(ref: ref, page: pageId, tab: tab, focusId: focusId);
+    } else if (openBarSettings != null) {
       openBarSettings!(pageId: pageId);
     } else {
       showKitSettings(ref: ref, page: pageId);
@@ -111,10 +113,21 @@ class ShellDialogRouter {
           ),
         );
       },
-      onCreateCustom: () =>
-          openKitSettingsPage('shell.extensions', tab: 'studio'),
-      onEditCustom: (id) =>
-          openKitSettingsPage('shell.extensions', tab: 'studio', focusId: id),
+      onCreateCustom: () {
+        closeKitDialog(controlGalleryDialogKey);
+        closeKitPanel();
+        showKitSettings(ref: ref, page: 'shell.extensions', tab: 'studio');
+      },
+      onEditCustom: (id) {
+        closeKitDialog(controlGalleryDialogKey);
+        closeKitPanel();
+        showKitSettings(
+          ref: ref,
+          page: 'shell.extensions',
+          tab: 'studio',
+          focusId: id,
+        );
+      },
       onDeleteCustom: (id) {
         kitModules.remove(id);
         final cur =

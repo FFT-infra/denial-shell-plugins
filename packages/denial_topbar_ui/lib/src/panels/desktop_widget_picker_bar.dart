@@ -192,7 +192,7 @@ class DesktopEditDockControls extends StatelessWidget {
           value: dockShape,
           options: <KitSegmentOption<String>>[
             KitSegmentOption(value: 'floating', label: zh ? '悬浮胶囊' : 'Floating'),
-            KitSegmentOption(value: 'bar', label: zh ? '任务栏' : 'Bar'),
+            KitSegmentOption(value: 'bar', label: zh ? '贴边通栏' : 'Bar'),
           ],
           onChanged: (shape) => onApplyDock(<String, Object?>{'shape': shape}),
         ),
@@ -202,7 +202,6 @@ class DesktopEditDockControls extends StatelessWidget {
           min: 28.0,
           max: 72.0,
           step: 2.0,
-          commitOnRelease: false,
           text: (v) => '${v.round()} px',
           onChanged: (v) => onApplyDock(<String, Object?>{'iconSize': v}),
         ),
@@ -218,7 +217,6 @@ class DesktopEditDockControls extends StatelessWidget {
             min: 0.0,
             max: 1.0,
             step: 0.1,
-            commitOnRelease: false,
             text: (v) => '${(v * 100).round()}%',
             onChanged: (v) =>
                 onApplyDock(<String, Object?>{'magnificationAmount': v}),

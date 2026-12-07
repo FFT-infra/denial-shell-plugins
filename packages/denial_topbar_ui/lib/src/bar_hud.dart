@@ -26,7 +26,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:denial_design/kit_glyphs.dart';
 import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_store.dart' show kitStore;
 import 'package:denial_services/keyboard_ime_probe.dart';
+import 'package:denial_services/shell_data_bus.dart'
+    show ShellBusSubscription, shellDataBus;
 import 'bar_settings.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'island/island_engine.dart' show IslandLevelGate;
@@ -334,7 +337,80 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
   String? _lastKeyboardLayoutKey;
   bool? _lastCapsLock;
   bool? _lastNumLock;
+  bool? _lastImActive;
+  String? _lastImName;
+  ShellBusSubscription? _keyboardBusSub;
   bool _initialisedStatus = false;
+
+  bool get _keyboardLedOsdEnabled => kitStore.read()['keyboardLedOsd'] != false;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncKeyboardSubscription();
+  }
+
+  @override
+  void dispose() {
+    _keyboardBusSub?.cancel();
+    _keyboardBusSub = null;
+    super.dispose();
+  }
+
+  void _syncKeyboardSubscription() {
+    if (widget.enabled && _keyboardBusSub == null) {
+      _keyboardBusSub = shellDataBus.subscribe(
+        const <String>['keyboard'],
+        _onKeyboardBusUpdate,
+      );
+    } else if (!widget.enabled && _keyboardBusSub != null) {
+      _keyboardBusSub?.cancel();
+      _keyboardBusSub = null;
+    }
+  }
+
+  void _onKeyboardBusUpdate() {
+    if (!mounted || !widget.enabled) return;
+    final kb = shellDataBus.readTopic('keyboard');
+    if (kb.isEmpty) return;
+    final caps = kb['capsLock'] == true;
+    final numLock = kb['numLock'] == true;
+    final imActive = kb['imActive'] == true;
+    final imName = (kb['imName']?.toString() ?? '').trim();
+
+    final prevCaps = _lastCapsLock;
+    final prevNum = _lastNumLock;
+    final prevImActive = _lastImActive;
+    final prevImName = _lastImName;
+    _lastCapsLock = caps;
+    _lastNumLock = numLock;
+    _lastImActive = imActive;
+    _lastImName = imName;
+
+    if (!_pastStartup || !_keyboardLedOsdEnabled) return;
+    if (prevCaps != null && prevCaps != caps) {
+      _showStatusHud(
+        title: _trSafe('Caps Lock'),
+        subtitle: _trSafe(caps ? 'On' : 'Off'),
+        icon: BarIcons.capslock,
+      );
+    } else if (prevNum != null && prevNum != numLock) {
+      _showStatusHud(
+        title: _trSafe('Num Lock'),
+        subtitle: _trSafe(numLock ? 'On' : 'Off'),
+        icon: BarIcons.keyboard,
+      );
+    } else if (prevImActive != null &&
+        (prevImActive != imActive || (imActive && prevImName != imName))) {
+      _showStatusHud(
+        title: _trSafe('Input Method'),
+        subtitle: imActive
+            ? (imName.isNotEmpty ? imName : _trSafe('Active'))
+            : _trSafe('Direct Input'),
+        icon: BarIcons.keyboard,
+      );
+    }
+  }
 
   DateTime get _now => DateTime.now();
 
@@ -365,6 +441,9 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
   @override
   void didUpdateWidget(BarHudWatcher old) {
     super.didUpdateWidget(old);
+    if (widget.enabled != old.enabled) {
+      _syncKeyboardSubscription();
+    }
     if (widget.settings.showsIsland && !old.settings.showsIsland) {
       BarHudHost.dismiss(ref);
     }
@@ -686,18 +765,20 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
         final prevNum = _lastNumLock;
         _lastCapsLock = leds.capsLock;
         _lastNumLock = leds.numLock;
-        if (_pastStartup && prevCaps != null && prevCaps != leds.capsLock) {
-          _showStatusHud(
-            title: _trSafe('Caps Lock'),
-            subtitle: _trSafe(leds.capsLock ? 'On' : 'Off'),
-            icon: BarIcons.capslock,
-          );
-        } else if (_pastStartup && prevNum != null && prevNum != leds.numLock) {
-          _showStatusHud(
-            title: _trSafe('Num Lock'),
-            subtitle: _trSafe(leds.numLock ? 'On' : 'Off'),
-            icon: BarIcons.keyboard,
-          );
+        if (_pastStartup && _keyboardLedOsdEnabled) {
+          if (prevCaps != null && prevCaps != leds.capsLock) {
+            _showStatusHud(
+              title: _trSafe('Caps Lock'),
+              subtitle: _trSafe(leds.capsLock ? 'On' : 'Off'),
+              icon: BarIcons.capslock,
+            );
+          } else if (prevNum != null && prevNum != leds.numLock) {
+            _showStatusHud(
+              title: _trSafe('Num Lock'),
+              subtitle: _trSafe(leds.numLock ? 'On' : 'Off'),
+              icon: BarIcons.keyboard,
+            );
+          }
         }
 
         final nextKey = nextLayout?.key;
@@ -735,6 +816,9 @@ String _trLookup(BuildContext context, String key) {
     'Keyboard Layout' => '键盘布局',
     'Caps Lock' => '大写锁定',
     'Num Lock' => '数字锁定',
+    'Input Method' => '输入法',
+    'Active' => '已启用',
+    'Direct Input' => '直接输入',
     'On' => '已开启',
     'Off' => '已关闭',
     _ => key,

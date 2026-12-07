@@ -334,7 +334,7 @@ extension _LookPageSections on _LookPageState {
                         'Control Center style override is active in Appearance; clear it to see per-look layout edits live.',
                       )
                     : context.tr(
-                        'Pick how Control Centre and Notification Centre are structured and framed for this look.',
+                        'Pick how Control Center and Notification Center are structured and framed for this look.',
                       ),
                 children: <Widget>[
                   segments<KitPanelStyle>(
@@ -414,7 +414,7 @@ extension _LookPageSections on _LookPageState {
                   ),
                   if (_geometryExpanded) ...<Widget>[
                     KitSettingsSlider(
-                      label: context.tr('Control Centre width'),
+                      label: context.tr('Control Center width'),
                       value: draft.ccWidth ?? draft.archetype.controlCenterWidth,
                       min: 280,
                       max: 520,
@@ -430,7 +430,7 @@ extension _LookPageSections on _LookPageState {
                       onChanged: (v) => _set(<String, Object?>{'ccWidth': v}),
                     ),
                     segments<KitCcPlacement?>(
-                      'Control Centre placement',
+                      'Control Center placement',
                       draft.ccPlacement,
                       const <(KitCcPlacement?, String)>[
                         (null, 'Auto'),
@@ -525,7 +525,7 @@ extension _LookPageSections on _LookPageState {
                       }),
                     ),
                     KitSettingsToggle(
-                      label: context.tr('Show power actions in Control Centre'),
+                      label: context.tr('Show power actions in Control Center'),
                       value: draft.ccShowPowerRow,
                       onChanged: (v) => _set(<String, Object?>{
                         'ccShowPowerRow': v,

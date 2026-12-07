@@ -239,7 +239,7 @@ class _ShellAppearanceHubPageState
           resetLabel: zh ? '打开高级外观编辑器…' : 'Advanced Look Editor…',
           onReset: () => setState(() => _lookEditorExpanded = true),
           note: context.tr(
-            'A look changes colours, glass, corners, type and motion and leaves the layout where it is. The preset above chose “{}”.',
+            'A look changes colors, glass, corners, typography, and motion while keeping your layout intact. Current preset uses “{}”.',
             kitTr(context, KitStyle.byId(currentPreset.look).label),
           ),
           children: <Widget>[

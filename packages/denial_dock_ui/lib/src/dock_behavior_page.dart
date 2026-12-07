@@ -248,7 +248,7 @@ extension _DockBehaviorPage on _DockSettingsPanelState {
         title: _t('Clicks, Modifiers & Wheel', '点击、修饰键与滚轮'),
         note: _t(
           'System shortcuts list "Activate Dock application 1–9"; configure what they do below.',
-          '系统快捷键提供「激活 Dock 第 1–9 个应用」，可在下方自定义触发行为。',
+          '系统快捷键提供「激活程序坞第 1–9 个应用」，可在下方自定义触发行为。',
         ),
         children: <Widget>[
           KitSettingsSegmentedRow<DockClickAction>(

@@ -128,6 +128,8 @@ class ShellDesktopEditWrapper extends StatefulWidget {
 
 class _ShellDesktopEditWrapperState extends State<ShellDesktopEditWrapper> {
   static const double _grid = 16.0;
+  static const double _badgeBarHeight = 26.0;
+  static const double _handlePad = 4.0;
   final GlobalKey _contentKey = GlobalKey();
   late double _left = widget.initialRect.left;
   late double _top = widget.initialRect.top;
@@ -211,6 +213,7 @@ class _ShellDesktopEditWrapperState extends State<ShellDesktopEditWrapper> {
     final framedContent = Container(
       key: _contentKey,
       width: _width,
+      height: _height,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(style.corner(14)),
         border: Border.all(
@@ -221,14 +224,131 @@ class _ShellDesktopEditWrapperState extends State<ShellDesktopEditWrapper> {
       child: widget.child,
     );
 
+    final badgeChip = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: theme.colors.panelBackground.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: accent.withValues(alpha: 0.6), width: 0.8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Text(
+            '${_snap(_left).round()}, ${_snap(_top).round()} | ${_width.round()} x $heightBadge',
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              color: theme.colors.textPrimary,
+              decoration: TextDecoration.none,
+            ),
+          ),
+          const SizedBox(width: 4),
+          Pressable(
+            onTap: () {
+              clearDesktopSurfaceGeo(widget.outputName, widget.surfaceId);
+              setState(() {
+                _height = widget.autoHeight ? null : widget.initialRect.height;
+                _resizedByUser = false;
+              });
+              widget.onChanged();
+            },
+            child: Padding(
+              padding: const EdgeInsets.all(2),
+              child: Icon(
+                KitIcons.arrowClockwise,
+                size: 10.5,
+                color: theme.colors.textSecondary,
+              ),
+            ),
+          ),
+          if (widget.onRemove != null) ...<Widget>[
+            const SizedBox(width: 2),
+            Pressable(
+              onTap: widget.onRemove,
+              child: const Padding(
+                padding: EdgeInsets.all(2),
+                child: Icon(
+                  KitIcons.xmark,
+                  size: 10.5,
+                  color: Color(0xffff453a),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    final resizeHandle = GestureDetector(
+      onPanStart: (_) {
+        final measured = _measuredContentHeight();
+        setState(() {
+          _resizedByUser = true;
+          _height ??= (measured ?? widget.initialRect.height)
+              .clamp(64.0, math.max(64.0, widget.baseRect.bottom - _top))
+              .toDouble();
+        });
+      },
+      onPanUpdate: (d) {
+        setState(() {
+          _resizedByUser = true;
+          final curH =
+              _height ?? _measuredContentHeight() ?? widget.initialRect.height;
+          _width = (_width + d.delta.dx).clamp(
+            120.0,
+            math.max(120.0, widget.baseRect.right - _left),
+          );
+          _height = (curH + d.delta.dy).clamp(
+            64.0,
+            math.max(64.0, widget.baseRect.bottom - _top),
+          );
+        });
+      },
+      onPanEnd: (_) => _commit(),
+      child: Container(
+        width: 18,
+        height: 18,
+        decoration: BoxDecoration(
+          color: accent,
+          borderRadius: BorderRadius.circular(5),
+          border: Border.all(
+            color: theme.colors.panelBackground,
+            width: 1.5,
+          ),
+        ),
+      ),
+    );
+
+    final badgeAbove = _top >= _badgeBarHeight;
+    final outerTop = badgeAbove ? _top - _badgeBarHeight : _top;
+    final outerHeight = _height != null
+        ? _height! + (badgeAbove ? _badgeBarHeight : 0.0) + _handlePad
+        : null;
+
+    final Widget contentArea = Stack(
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.only(
+            right: _handlePad,
+            bottom: _handlePad,
+          ),
+          child: framedContent,
+        ),
+        if (!badgeAbove) Positioned(left: 6, top: 6, child: badgeChip),
+        Positioned(right: 0, bottom: 0, child: resizeHandle),
+      ],
+    );
+
     return Positioned(
       left: _left,
-      top: _top,
-      width: _width,
-      height: _height,
+      top: outerTop,
+      width: _width + _handlePad,
+      height: outerHeight,
       child: ShellInputRegion(
         debugLabel: 'denial_shell.desktop.edit.${widget.surfaceId}',
         child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
           onPanUpdate: (d) {
             final clampH = _clampingHeight();
             setState(() {
@@ -243,122 +363,29 @@ class _ShellDesktopEditWrapperState extends State<ShellDesktopEditWrapper> {
             });
           },
           onPanEnd: (_) => _commit(),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: <Widget>[
-              if (_height != null)
-                Positioned.fill(child: framedContent)
-              else
-                framedContent,
-              Positioned(
-                left: 6,
-                top: -24,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: theme.colors.panelBackground.withValues(alpha: 0.94),
-                    borderRadius: BorderRadius.circular(7),
-                    border: Border.all(
-                      color: accent.withValues(alpha: 0.6),
-                      width: 0.8,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(
-                        '${_snap(_left).round()}, ${_snap(_top).round()} | ${_width.round()} x $heightBadge',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w600,
-                          color: theme.colors.textPrimary,
-                          decoration: TextDecoration.none,
+          child: badgeAbove
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    SizedBox(
+                      height: _badgeBarHeight,
+                      width: _width,
+                      child: Align(
+                        alignment: Alignment.bottomLeft,
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 4, bottom: 3),
+                          child: badgeChip,
                         ),
-                      ),
-                      const SizedBox(width: 6),
-                      Pressable(
-                        onTap: () {
-                          clearDesktopSurfaceGeo(
-                            widget.outputName,
-                            widget.surfaceId,
-                          );
-                          setState(() {
-                            _height = widget.autoHeight
-                                ? null
-                                : widget.initialRect.height;
-                            _resizedByUser = false;
-                          });
-                          widget.onChanged();
-                        },
-                        child: Icon(
-                          KitIcons.arrowClockwise,
-                          size: 10,
-                          color: theme.colors.textSecondary,
-                        ),
-                      ),
-                      if (widget.onRemove != null) ...<Widget>[
-                        const SizedBox(width: 6),
-                        Pressable(
-                          onTap: widget.onRemove,
-                          child: const Icon(
-                            KitIcons.xmark,
-                            size: 10,
-                            color: Color(0xffff453a),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              Positioned(
-                right: -4,
-                bottom: -4,
-                child: GestureDetector(
-                  onPanStart: (_) {
-                    final measured = _measuredContentHeight();
-                    setState(() {
-                      _resizedByUser = true;
-                      _height ??= (measured ?? widget.initialRect.height)
-                          .clamp(64.0, math.max(64.0, widget.baseRect.bottom - _top))
-                          .toDouble();
-                    });
-                  },
-                  onPanUpdate: (d) {
-                    setState(() {
-                      _resizedByUser = true;
-                      final curH =
-                          _height ?? _measuredContentHeight() ?? widget.initialRect.height;
-                      _width = (_width + d.delta.dx).clamp(
-                        120.0,
-                        math.max(120.0, widget.baseRect.right - _left),
-                      );
-                      _height = (curH + d.delta.dy).clamp(
-                        64.0,
-                        math.max(64.0, widget.baseRect.bottom - _top),
-                      );
-                    });
-                  },
-                  onPanEnd: (_) => _commit(),
-                  child: Container(
-                    width: 18,
-                    height: 18,
-                    decoration: BoxDecoration(
-                      color: accent,
-                      borderRadius: BorderRadius.circular(5),
-                      border: Border.all(
-                        color: theme.colors.panelBackground,
-                        width: 1.5,
                       ),
                     ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+                    if (_height != null)
+                      Expanded(child: contentArea)
+                    else
+                      contentArea,
+                  ],
+                )
+              : contentArea,
         ),
       ),
     );

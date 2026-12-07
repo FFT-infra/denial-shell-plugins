@@ -177,6 +177,14 @@ void registerDockSettingsPages() {
         tabId: 'content',
         keywords: <String>['folder', 'stack', 'fan', 'grid', 'recent', 'downloads', 'shortcut', 'group', '文件夹', '最近'],
       ),
+      KitSettingsSearchItem(
+        label: 'Custom Shortcuts & Lock the Dock',
+        zhLabel: '自定义快捷方式与锁定程序坞',
+        section: 'Content & Zones',
+        zhSection: '内容与分区',
+        tabId: 'content',
+        keywords: <String>['custom shortcuts', 'lock the dock', 'lock', 'pin', 'shortcut', '自定义快捷方式', '锁定程序坞', '锁定'],
+      ),
     ],
     builder: (context) => const DockSettingsPanel(),
   );

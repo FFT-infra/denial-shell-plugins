@@ -236,7 +236,7 @@ extension _KitModStudioGallery on _KitModStudioPageState {
           title: zh ? '开始创作' : 'CREATE',
           note: zh
               ? '创建一次即可投放到顶栏、程序坞、控制中心或通知中心桌面小组件。'
-              : 'Author once and deploy to Menu Bar, Dock, Control Centre, or Widgets.',
+              : 'Author once and deploy to Top Bar, Dock, Control Center, or Widgets.',
           children: <Widget>[
             KitSettingsRow(
               label: zh ? '新建自定义模块' : 'New Module',
@@ -508,7 +508,7 @@ extension _KitModStudioGallery on _KitModStudioPageState {
                           );
                       return zh
                           ? '${_cloneArchetype.label} 控制中心${custom ? '（已自定）' : ''}'
-                          : '${_cloneArchetype.label} Control Centre${custom ? ' (Custom)' : ''}';
+                          : '${_cloneArchetype.label} Control Center${custom ? ' (Custom)' : ''}';
                     }(),
                     icon: kitModIconForName('slider.horizontal.3'),
                     primary: shellManifestRegistry.hasUserSurfaceOverride(
@@ -552,7 +552,7 @@ extension _KitModStudioGallery on _KitModStudioPageState {
                   ),
                   KitSettingsButton(
                     label: zh
-                        ? '${_cloneArchetype.label} Dock 应用菜单${PresetDockMenuPacks.hasUserOverride(_cloneArchetype) ? '（已自定）' : ''}'
+                        ? '${_cloneArchetype.label} 程序坞应用菜单${PresetDockMenuPacks.hasUserOverride(_cloneArchetype) ? '（已自定）' : ''}'
                         : '${_cloneArchetype.label} Dock App Menu${PresetDockMenuPacks.hasUserOverride(_cloneArchetype) ? ' (Custom)' : ''}',
                     icon: kitModIconForName('square.stack.3d.up'),
                     primary: PresetDockMenuPacks.hasUserOverride(
@@ -567,7 +567,7 @@ extension _KitModStudioGallery on _KitModStudioPageState {
                   ),
                   KitSettingsButton(
                     label: zh
-                        ? '${_cloneArchetype.label} Dock 分隔线菜单${PresetDockSystemMenuPacks.hasUserOverride(_cloneArchetype) ? '（已自定）' : ''}'
+                        ? '${_cloneArchetype.label} 程序坞分隔线菜单${PresetDockSystemMenuPacks.hasUserOverride(_cloneArchetype) ? '（已自定）' : ''}'
                         : '${_cloneArchetype.label} Dock Menu${PresetDockSystemMenuPacks.hasUserOverride(_cloneArchetype) ? ' (Custom)' : ''}',
                     icon: kitModIconForName('dock.rectangle'),
                     primary: PresetDockSystemMenuPacks.hasUserOverride(

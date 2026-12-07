@@ -471,7 +471,26 @@ class _WidgetsGridBinding extends KitModTileGridBinding {
                 const ShellActionEnvelope(id: 'surface.close'),
               ),
             );
-            openKitSettingsPage('shell.modules');
+            if (shellActions.hasHandler('panel.settings')) {
+              unawaited(
+                shellActions.dispatch(
+                  ShellActionEnvelope(
+                    id: 'panel.settings',
+                    params: <String, Object?>{
+                      'page': 'shell.extensions',
+                      'tab': 'studio',
+                      'focusId': id,
+                    },
+                  ),
+                ),
+              );
+            } else {
+              openKitSettingsPage(
+                'shell.extensions',
+                tab: 'studio',
+                focusId: id,
+              );
+            }
           },
         ),
         NcMenuItem(

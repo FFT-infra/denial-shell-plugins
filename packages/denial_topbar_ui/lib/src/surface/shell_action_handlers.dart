@@ -41,7 +41,8 @@ class ShellActionUiHooks {
   });
 
   final void Function(int delta) stepWorkspace;
-  final void Function({String? pageId}) openSettings;
+  final void Function({String? pageId, String? tab, String? focusId})
+  openSettings;
   final void Function(ShellPreset preset) applyPreset;
   final void Function([String? page])? openSystemSettings;
   final void Function()? openAbout;
@@ -366,7 +367,11 @@ class ShellActionHandlersHost {
           .toLowerCase();
       switch (kind) {
         case 'settings':
-          hooks.openSettings(pageId: env.stringParam('page'));
+          hooks.openSettings(
+            pageId: env.stringParam('page'),
+            tab: env.stringParam('tab'),
+            focusId: env.stringParam('focusId'),
+          );
         case 'systemsettings':
           closeKitPanel();
           hooks.openSystemSettings?.call(env.stringParam('page'));
@@ -387,7 +392,11 @@ class ShellActionHandlersHost {
     });
     _bind('panel.settings', (env) {
       if (!isMounted()) return ShellActionResult.error('unmounted');
-      hooks.openSettings(pageId: env.stringParam('page', fallbackToArg: true));
+      hooks.openSettings(
+        pageId: env.stringParam('page', fallbackToArg: true),
+        tab: env.stringParam('tab'),
+        focusId: env.stringParam('focusId'),
+      );
       return ShellActionResult.okResult;
     });
     _bind('capture.region', (_) async {
@@ -429,6 +438,11 @@ class ShellActionHandlersHost {
       return ShellActionResult.okResult;
     });
     _bind('manifest.load', (env) {
+      if (env.verifiedCaller == ShellActionCaller.script) {
+        return ShellActionResult.denied(
+          'Scripts cannot invoke manifest.load directly',
+        );
+      }
       final rawJson = env.stringParam('json', fallbackToArg: true);
       final rawObj = env.params['manifest'];
       final String? payload =
@@ -460,6 +474,11 @@ class ShellActionHandlersHost {
       });
     });
     _bind('manifest.patch', (env) {
+      if (env.verifiedCaller == ShellActionCaller.script) {
+        return ShellActionResult.denied(
+          'Scripts cannot invoke manifest.patch directly',
+        );
+      }
       final targetId =
           env.stringParam('manifestId') ??
           shellManifestRegistry.activeOverrideId ??
@@ -487,6 +506,11 @@ class ShellActionHandlersHost {
       });
     });
     _bind('surface.patch', (env) {
+      if (env.verifiedCaller == ShellActionCaller.script) {
+        return ShellActionResult.denied(
+          'Scripts cannot invoke surface.patch directly',
+        );
+      }
       final sid = env.stringParam('surfaceId') ?? env.target?.surfaceId ?? '';
       final targetManifestId =
           env.stringParam('manifestId') ??
@@ -534,6 +558,14 @@ class ShellActionHandlersHost {
     });
     _bind('script.publish', (env) {
       final pluginId = env.stringParam('pluginId') ?? '';
+      if (env.verifiedCaller == ShellActionCaller.script) {
+        final owner = env.verifiedCallerPackId?.trim() ?? '';
+        if (owner.isEmpty || pluginId != owner) {
+          return ShellActionResult.denied(
+            'Script "$owner" cannot publish into script.$pluginId',
+          );
+        }
+      }
       final topic = env.stringParam('topic') ?? env.stringParam('subTopic') ?? '';
       if (!shellDataBus.publishScript(pluginId, topic, env.params['value'])) {
         return ShellActionResult.error(
@@ -545,6 +577,14 @@ class ShellActionHandlersHost {
     _bind('script.clear', (env) {
       final pluginId = env.stringParam('pluginId', fallbackToArg: true) ?? '';
       if (pluginId.isEmpty) return ShellActionResult.error('missing pluginId');
+      if (env.verifiedCaller == ShellActionCaller.script) {
+        final owner = env.verifiedCallerPackId?.trim() ?? '';
+        if (owner.isEmpty || pluginId != owner) {
+          return ShellActionResult.denied(
+            'Script "$owner" cannot clear script.$pluginId',
+          );
+        }
+      }
       shellDataBus.clearScriptPlugin(pluginId);
       return ShellActionResult.okResult;
     });
