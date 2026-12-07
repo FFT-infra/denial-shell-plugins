@@ -204,16 +204,29 @@ class _PressableState extends State<Pressable>
     }
   }
 
+  void _touchChanged() {
+    if (touchInput.value && _hovered && mounted) {
+      _set(hovered: false);
+    }
+  }
+
+  static bool _isTouchPointer(PointerDeviceKind kind) =>
+      kind == PointerDeviceKind.touch ||
+      kind == PointerDeviceKind.stylus ||
+      kind == PointerDeviceKind.invertedStylus;
+
   @override
   void initState() {
     super.initState();
     watchKitInput();
     keyboardInput.addListener(_inputChanged);
+    touchInput.addListener(_touchChanged);
   }
 
   @override
   void dispose() {
     keyboardInput.removeListener(_inputChanged);
+    touchInput.removeListener(_touchChanged);
     _release?.cancel();
     _stretchSprings.dispose();
     super.dispose();
@@ -420,61 +433,76 @@ class _PressableState extends State<Pressable>
               },
             ),
         },
-        onShowHoverHighlight: (value) => _set(hovered: value),
         onFocusChange: (value) {
           if (value != _focused) setState(() => _focused = value);
           _notifyRing();
           if (value && keyboardInput.value) kitEnsureFocusedVisible(context);
         },
-        child: Listener(
-          onPointerDown: enabled && widget.liquidStretch
-              ? (e) {
-                  _downPos = e.localPosition;
-                  _trackStretch(e.localPosition);
-                }
-              : null,
-          onPointerMove: enabled && widget.liquidStretch
-              ? (e) => _trackStretch(e.localPosition)
-              : null,
-          onPointerUp: widget.liquidStretch ? (_) => _resetStretch() : null,
-          onPointerCancel: widget.liquidStretch ? (_) => _resetStretch() : null,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: enabled ? (_) => _press() : null,
-            onTapUp: (_) => _lift(),
-            onTapCancel: () {
-              _release?.cancel();
-              _set(pressed: false);
-            },
-            onTap: enabled ? widget.onTap : null,
-            onLongPress: enabled ? widget.onLongPress : null,
-            onSecondaryTap: enabled ? widget.onSecondaryTap : null,
-            child: widget.liquidStretch
-                ? AnimatedBuilder(
-                    animation: _stretchSprings,
-                    builder: (context, child) => Transform.translate(
-                      offset: Offset(_tx.value, _ty.value),
-                      child: Transform(
-                        alignment: Alignment.center,
-                        transform: Matrix4.diagonal3Values(
-                          _sx.value,
-                          _sy.value,
-                          1,
+        child: MouseRegion(
+          opaque: false,
+          onEnter: (event) {
+            if (enabled && !_isTouchPointer(event.kind)) {
+              _set(hovered: true);
+            }
+          },
+          onHover: (event) {
+            if (enabled && !_hovered && !_isTouchPointer(event.kind)) {
+              _set(hovered: true);
+            }
+          },
+          onExit: (_) => _set(hovered: false),
+          child: Listener(
+            onPointerDown: enabled && widget.liquidStretch
+                ? (e) {
+                    _downPos = e.localPosition;
+                    _trackStretch(e.localPosition);
+                  }
+                : null,
+            onPointerMove: enabled && widget.liquidStretch
+                ? (e) => _trackStretch(e.localPosition)
+                : null,
+            onPointerUp: widget.liquidStretch ? (_) => _resetStretch() : null,
+            onPointerCancel: widget.liquidStretch
+                ? (_) => _resetStretch()
+                : null,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: enabled ? (_) => _press() : null,
+              onTapUp: (_) => _lift(),
+              onTapCancel: () {
+                _release?.cancel();
+                _set(pressed: false);
+              },
+              onTap: enabled ? widget.onTap : null,
+              onLongPress: enabled ? widget.onLongPress : null,
+              onSecondaryTap: enabled ? widget.onSecondaryTap : null,
+              child: widget.liquidStretch
+                  ? AnimatedBuilder(
+                      animation: _stretchSprings,
+                      builder: (context, child) => Transform.translate(
+                        offset: Offset(_tx.value, _ty.value),
+                        child: Transform(
+                          alignment: Alignment.center,
+                          transform: Matrix4.diagonal3Values(
+                            _sx.value,
+                            _sy.value,
+                            1,
+                          ),
+                          child: child,
                         ),
-                        child: child,
                       ),
+                      child: shown,
+                    )
+                  : widget.scale == 1
+                  ? shown
+                  : Sprung(
+                      target: _pressed && enabled ? widget.scale : 1,
+                      tuning: widget.tuning ?? style.pressTuning,
+                      builder: (context, value, child) =>
+                          Transform.scale(scale: value, child: child),
+                      child: shown,
                     ),
-                    child: shown,
-                  )
-                : widget.scale == 1
-                ? shown
-                : Sprung(
-                    target: _pressed && enabled ? widget.scale : 1,
-                    tuning: widget.tuning ?? style.pressTuning,
-                    builder: (context, value, child) =>
-                        Transform.scale(scale: value, child: child),
-                    child: shown,
-                  ),
+            ),
           ),
         ),
       ),
