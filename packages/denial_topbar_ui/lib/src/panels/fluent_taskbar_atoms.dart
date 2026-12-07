@@ -35,13 +35,17 @@ String? _resolvedSurfaceIdForSlot(String slot) {
   return shellManifestRegistry.resolveSurfaceForSlot(activeId, slot)?.id;
 }
 
-void _toggleSlotOrFallback(String slot, {String? fallbackActionId}) {
+void _toggleSlotOrFallback(
+  String slot, {
+  String? fallbackActionId,
+  Map<String, Object?> extraParams = const <String, Object?>{},
+}) {
   final sid = _resolvedSurfaceIdForSlot(slot);
   if (sid != null && sid.isNotEmpty) {
     _dispatch(
       ShellActionEnvelope(
         id: 'surface.toggle',
-        params: <String, Object?>{'surfaceId': sid},
+        params: <String, Object?>{'surfaceId': sid, ...extraParams},
       ),
     );
     return;
@@ -198,6 +202,7 @@ class TaskbarSearchPillAtom extends StatelessWidget {
       onTap: () => _toggleSlotOrFallback(
         'launcherPanel',
         fallbackActionId: 'window.toggle_launcher',
+        extraParams: const <String, Object?>{'autoFocusSearch': true},
       ),
       scale: 0.97,
       wash: true,

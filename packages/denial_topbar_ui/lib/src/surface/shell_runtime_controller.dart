@@ -458,17 +458,37 @@ class _ShellRuntimeControllerState
         }
       case BarRequests.toggleTrayFold:
         if (KitRequests.take(request)) {
-          final fold = hooks?.effectiveTrayFoldName();
+          final hostedTray = BarRuntimeBridge.hostedTrayForMonitor(_monitorId);
+          final barHidden =
+              shellSurfaceRuntime.effectiveBarMode(
+                dockEnabled: kitDockEnabled.value,
+              ) ==
+              KitBarMode.hidden;
+          final fold = barHidden
+              ? (hostedTray?.effectiveTrayFoldName() ??
+                    hooks?.effectiveTrayFoldName())
+              : (hooks?.effectiveTrayFoldName() ??
+                    hostedTray?.effectiveTrayFoldName());
           if (fold == BarTrayFold.floatingBar.key ||
               fold == BarTrayFold.popover.key ||
               fold == BarTrayFold.labeledDrawer.key) {
-            if (hooks?.isTrayPanelOpen() == true) {
+            final trayOpen = barHidden
+                ? (hostedTray?.isTrayPanelOpen() ??
+                      hooks?.isTrayPanelOpen() ??
+                      false)
+                : (hooks?.isTrayPanelOpen() ??
+                      hostedTray?.isTrayPanelOpen() ??
+                      false);
+            if (trayOpen) {
               closeKitPanel();
             } else {
-              hooks?.onOpenTray()?.call();
+              (barHidden
+                      ? (hostedTray?.onOpenTray() ?? hooks?.onOpenTray())
+                      : (hooks?.onOpenTray() ?? hostedTray?.onOpenTray()))
+                  ?.call();
             }
           } else if (fold == BarTrayFold.controlCenter.key) {
-            if (hooks != null) {
+            if (hooks != null && !barHidden) {
               hooks.onOpenControlCenter();
             } else {
               _openDeclarativeSlotFallback('primaryPanel');

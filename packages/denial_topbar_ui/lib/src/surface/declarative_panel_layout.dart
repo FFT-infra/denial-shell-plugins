@@ -296,6 +296,10 @@ EffectivePanelLayout resolveEffectivePanelLayout({
     }
   }
 
+  if (surface.config['anchorToTrigger'] == true && anchorRect != null) {
+    nearCenterDx = anchorRect.center.dx;
+  }
+
   return EffectivePanelLayout(
     anchor: anchor,
     edgeAttachment: edgeAttachment,

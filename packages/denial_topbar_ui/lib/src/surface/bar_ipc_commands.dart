@@ -372,7 +372,9 @@ class BarIpcCommandDispatcher {
           shellScriptManager.deactivateShell();
           shellManifestRegistry.clearAllOverrides(persist: true);
           _preOverridePreset = null;
-          applyShellPreset(ref, ShellPreset.byId(words[1]));
+          final fresh =
+              words.length > 2 && words[2].toLowerCase() == 'fresh';
+          applyShellPreset(ref, ShellPreset.byId(words[1]), fresh: fresh);
         }
       case 'dock':
         if (words.length > 1 && words[1] == 'toggle') {
@@ -463,7 +465,18 @@ class BarIpcCommandDispatcher {
           }
         }
       case 'tray':
-        hooks?.onOpenTray()?.call();
+        final hosted =
+            BarRuntimeBridge.hostedTrayForMonitor(target.monitorId) ??
+            BarRuntimeBridge.hostedTrayForMonitor(monitorId);
+        final barHidden =
+            shellSurfaceRuntime.effectiveBarMode(
+              dockEnabled: kitDockEnabled.value,
+            ) ==
+            KitBarMode.hidden;
+        final openTray = barHidden
+            ? (hosted?.onOpenTray() ?? hooks?.onOpenTray())
+            : (hooks?.onOpenTray() ?? hosted?.onOpenTray());
+        openTray?.call();
       case 'trayfold':
         final fold = words.length > 1
             ? BarTrayFold.parse(words[1])

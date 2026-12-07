@@ -82,6 +82,35 @@ final ShellManifest windowsShellManifest = ShellManifest(
       ),
     ),
     ShellSurfaceSpec(
+      id: 'windows.winx_menu',
+      slot: 'launcherContextMenu',
+      role: ShellSurfaceRole.panel,
+      layer: ShellSurfaceLayerSpec.overlay,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
+      placement: const ShellSurfacePlacementSpec.anchor(
+        anchor: ShellSurfaceAnchor.bottomCenter,
+        width: 242,
+        maxHeight: 540,
+        insets: ShellSurfaceInsets(top: 12, right: 12, bottom: 10, left: 12),
+      ),
+      lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
+      chrome: const ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.blur,
+        cornerRadius: 8,
+        padding: 0,
+        motion: 'springPop',
+      ),
+      config: const <String, Object?>{
+        'fixedAnchor': true,
+        'anchorToTrigger': true,
+      },
+      root: const KitModNode(
+        id: 'win_winx_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'start.winx_menu',
+      ),
+    ),
+    ShellSurfaceSpec(
       id: 'windows.widgets_board',
       slot: 'widgetsPanel',
       role: ShellSurfaceRole.panel,

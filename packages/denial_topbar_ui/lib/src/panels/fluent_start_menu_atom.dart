@@ -16,6 +16,8 @@ import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_module_engine/kit_module_runtime.dart'
+    show KitModPanelScope;
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_services/recent_items.dart';
 import 'package:flutter/material.dart'
@@ -76,15 +78,56 @@ class _FluentStartMenuAtomState extends ConsumerState<FluentStartMenuAtom> {
   bool get _showRecommended => widget.options['showRecommended'] != false;
   bool get _showPowerFooter => widget.options['showPowerFooter'] != false;
 
+  bool _consumedInitialIntent = false;
+
+  void _consumeLaunchIntent() {
+    final panel = KitModPanelScope.of(context);
+    final sid = panel.surfaceId;
+    if (sid == null || sid.isEmpty) return;
+    final out = panel.output?.name ?? '';
+    final state = shellSurfaceRuntime.localState(out, sid);
+    final wantsFocus = state['autoFocusSearch'] == true;
+    final wantsAllApps = state['initialAllApps'] == true;
+    if (!wantsFocus && !wantsAllApps) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (wantsFocus) {
+        shellSurfaceRuntime.setLocalState(out, sid, 'autoFocusSearch', false);
+        if (_showSearch) _searchFocus.requestFocus();
+      }
+      if (wantsAllApps) {
+        shellSurfaceRuntime.setLocalState(out, sid, 'initialAllApps', false);
+        if (!_showAllApps) {
+          setState(() => _showAllApps = true);
+        }
+      }
+    });
+  }
+
   @override
   void initState() {
     super.initState();
     _searchCtrl.addListener(_onSearchChanged);
+    shellSurfaceRuntime.addListener(_onRuntimeIntentChanged);
     unawaited(_loadPinnedAndRecents());
+  }
+
+  void _onRuntimeIntentChanged() {
+    if (mounted) _consumeLaunchIntent();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_consumedInitialIntent) {
+      _consumedInitialIntent = true;
+      _consumeLaunchIntent();
+    }
   }
 
   @override
   void dispose() {
+    shellSurfaceRuntime.removeListener(_onRuntimeIntentChanged);
     _searchCtrl.removeListener(_onSearchChanged);
     _searchCtrl.dispose();
     _searchFocus.dispose();

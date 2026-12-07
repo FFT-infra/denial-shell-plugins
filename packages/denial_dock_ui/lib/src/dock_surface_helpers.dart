@@ -44,6 +44,30 @@ void toggleDockLauncherOrSurface(ShellServices services) {
   services.toggleLauncher();
 }
 
+/// Toggles the active manifest's `launcherContextMenu` surface (e.g. Windows 11
+/// Start button right-click Win+X Power User menu) when declared, returning
+/// `true` if handled or `false` so callers fall back to the regular Dock menu.
+bool toggleDockLauncherContextMenu({double? anchorX}) {
+  final activeId = shellManifestRegistry.activeOverrideId ?? kitPreset.value;
+  final surface = shellManifestRegistry.resolveSurfaceForSlot(
+    activeId,
+    'launcherContextMenu',
+  );
+  if (surface == null) return false;
+  unawaited(
+    shellActions.dispatch(
+      ShellActionEnvelope(
+        id: 'surface.toggle',
+        params: <String, Object?>{
+          'surfaceId': surface.id,
+          if (anchorX != null) 'anchorX': anchorX,
+        },
+      ),
+    ),
+  );
+  return true;
+}
+
 /// Computes which trailing app slot indices must fold into an overflow button
 /// when the row exceeds [available] pixels.
 ({List<int> dropPositions, List<int> foldedEntries, int insertPos})?

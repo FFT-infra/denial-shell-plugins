@@ -31,6 +31,7 @@ import '../system_menu.dart' show BarSystemMenu;
 import '../system_menu_icon.dart';
 import '../workspaces.dart';
 import 'bar_popover_launcher.dart';
+import 'bar_runtime_bridge.dart';
 
 /// Watches [services.clock] in isolation so minute/second ticks only rebuild
 /// the clock widget instead of the entire bar.
@@ -271,18 +272,39 @@ class _HostedBarPartState extends ConsumerState<HostedBarPart>
   @override
   double get barBodyHeight => widget.part.hostExtent ?? widget.part.crossExtent;
 
+  VoidCallback? _latestOpenTray;
+  String _latestTrayFoldKey = BarTrayFold.inline.key;
+  BarHostedTrayHooks? _hostedTrayHooks;
+
   void _panelChanged() {
     if (mounted) setState(() {});
   }
+
+  bool get _hostsTray =>
+      widget.id == BarPart.status || widget.id == BarPart.statusItem('tray');
 
   @override
   void initState() {
     super.initState();
     kitOpenPanel.addListener(_panelChanged);
+    if (_hostsTray) {
+      final hooks = BarHostedTrayHooks(
+        onOpenTray: () => _latestOpenTray,
+        effectiveTrayFoldName: () => _latestTrayFoldKey,
+        isTrayPanelOpen: () => barOpenPanelId == 'tray',
+      );
+      _hostedTrayHooks = hooks;
+      BarRuntimeBridge.registerHostedTray(barMonitorId, hooks);
+    }
   }
 
   @override
   void dispose() {
+    final hooks = _hostedTrayHooks;
+    if (hooks != null) {
+      BarRuntimeBridge.unregisterHostedTray(barMonitorId, hooks);
+      _hostedTrayHooks = null;
+    }
     kitOpenPanel.removeListener(_panelChanged);
     super.dispose();
   }
@@ -458,6 +480,10 @@ class _HostedBarPartState extends ConsumerState<HostedBarPart>
       crossExtent: cross,
       spacing: statusSpacing,
     );
+    if (_hostsTray) {
+      _latestOpenTray = status.onTray;
+      _latestTrayFoldKey = statusSettings.trayFoldInForce.key;
+    }
     if (id == BarPart.status) {
       return status.view(
         ink: ink,

@@ -1000,7 +1000,9 @@ Widget _buildActionsAtom(
         : null,
     reserveLeadingGutter: gutter,
     label: windowsJumpList
-        ? data.name
+        ? (data.windows.isNotEmpty
+              ? (chinese ? '打开新窗口' : 'Open new window')
+              : data.name)
         : data.windows.isEmpty
         ? (chinese ? '打开' : 'Open')
         : (chinese ? '新建窗口' : 'New Window'),
@@ -1407,7 +1409,7 @@ Widget _buildQuitAtom(
 
   final closeLabel = arch == KitShellArchetype.windows || isTaskbarBar
       ? (data.windows.length > 1
-            ? (chinese ? '关闭全部窗口' : 'Close all windows')
+            ? (chinese ? '关闭所有窗口' : 'Close all windows')
             : (chinese ? '关闭窗口' : 'Close window'))
       : arch == KitShellArchetype.plasma
       ? (data.windows.length > 1

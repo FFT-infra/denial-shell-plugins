@@ -10,6 +10,7 @@ import 'fluent_calendar_focus_atom.dart';
 import 'fluent_quick_settings_atoms.dart';
 import 'fluent_start_menu_atom.dart';
 import 'fluent_taskbar_atoms.dart';
+import 'fluent_winx_menu.dart';
 
 bool _fluentAtomsRegistered = false;
 
@@ -28,6 +29,16 @@ void registerFluentShellAtoms(ShellServices services) {
           'Searchable Pinned, All Apps, Recommended, and User/Power Start Menu',
       builder: (context, {required host, required options, required compact}) =>
           FluentStartMenuAtom(services: services, options: options),
+    ),
+    KitModAtomSpec(
+      id: 'start.winx_menu',
+      label: 'Start Win+X Menu',
+      zhLabel: '开始按钮 Win+X 菜单',
+      icon: 'terminal',
+      description:
+          'Grouped Fluent power user context menu for the Start button',
+      builder: (context, {required host, required options, required compact}) =>
+          FluentWinXMenuAtom(services: services, options: options),
     ),
     KitModAtomSpec(
       id: 'qs.fluent_grid',

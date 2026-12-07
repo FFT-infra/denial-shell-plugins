@@ -50,12 +50,32 @@ class BarRuntimeHooks {
   final bool Function() isTrayPanelOpen;
 }
 
+/// Live tray hooks registered by an external [HostedBarPart] hosting
+/// `status.tray` (for example inside the Windows 11 bottom taskbar when the
+/// primary top bar is hidden).
+class BarHostedTrayHooks {
+  BarHostedTrayHooks({
+    required this.onOpenTray,
+    required this.effectiveTrayFoldName,
+    required this.isTrayPanelOpen,
+  });
+
+  final VoidCallback? Function() onOpenTray;
+  final String Function() effectiveTrayFoldName;
+  final bool Function() isTrayPanelOpen;
+}
+
 /// Process-wide per-monitor registry associating active [BarStripSurface] UI
 /// instances with their headless [ShellRuntimeController] host.
 abstract final class BarRuntimeBridge {
   static final Map<int, BarRuntimeHooks> _byMonitor = <int, BarRuntimeHooks>{};
+  static final Map<int, BarHostedTrayHooks> _hostedTrayByMonitor =
+      <int, BarHostedTrayHooks>{};
 
   static BarRuntimeHooks? forMonitor(int monitorId) => _byMonitor[monitorId];
+
+  static BarHostedTrayHooks? hostedTrayForMonitor(int monitorId) =>
+      _hostedTrayByMonitor[monitorId];
 
   static void register(int monitorId, BarRuntimeHooks hooks) {
     _byMonitor[monitorId] = hooks;
@@ -64,6 +84,16 @@ abstract final class BarRuntimeBridge {
   static void unregister(int monitorId, BarRuntimeHooks hooks) {
     if (identical(_byMonitor[monitorId], hooks)) {
       _byMonitor.remove(monitorId);
+    }
+  }
+
+  static void registerHostedTray(int monitorId, BarHostedTrayHooks hooks) {
+    _hostedTrayByMonitor[monitorId] = hooks;
+  }
+
+  static void unregisterHostedTray(int monitorId, BarHostedTrayHooks hooks) {
+    if (identical(_hostedTrayByMonitor[monitorId], hooks)) {
+      _hostedTrayByMonitor.remove(monitorId);
     }
   }
 
