@@ -1,11 +1,14 @@
+import 'package:denial_design/glass_card.dart';
 import 'package:denial_design/kit_controls.dart' show KitSegmentOption;
 import 'package:denial_design/kit_desktop_widgets.dart';
 import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_l10n.dart';
+import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 import '../surface/shell_desktop_widgets_store.dart';
@@ -227,6 +230,133 @@ class DesktopEditDockControls extends StatelessWidget {
               onApplyDock(<String, Object?>{'showMinimizedWindows': v}),
         ),
       ],
+    );
+  }
+}
+
+/// Compact "Customize Panel" dropdown rendered under the streamlined
+/// [DesktopEditOverlay] toolbar.
+class DesktopEditCustomizeMenu extends StatelessWidget {
+  const DesktopEditCustomizeMenu({
+    required this.isBarActive,
+    required this.isDockActive,
+    required this.onSelectBar,
+    required this.onSelectDock,
+    required this.onCustomizeCc,
+    required this.onCustomizeNc,
+    required this.onOpenAppearance,
+    required this.onOpenPanelsStudio,
+    super.key,
+  });
+
+  final bool isBarActive;
+  final bool isDockActive;
+  final VoidCallback onSelectBar;
+  final VoidCallback onSelectDock;
+  final VoidCallback onCustomizeCc;
+  final VoidCallback onCustomizeNc;
+  final VoidCallback onOpenAppearance;
+  final VoidCallback onOpenPanelsStudio;
+
+  @override
+  Widget build(BuildContext context) {
+    final zh = kitIsChinese(context);
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final accent = style.accent(theme);
+
+    Widget item({
+      required IconData icon,
+      required String label,
+      required VoidCallback onTap,
+      bool active = false,
+    }) => Pressable(
+      onTap: onTap,
+      scale: 0.98,
+      shape: BorderRadius.circular(style.corner(8)),
+      builder: (context, hovered, _) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: active
+              ? accent.withValues(alpha: 0.16)
+              : hovered
+              ? theme.colors.textPrimary.withValues(alpha: 0.08)
+              : const Color(0x00000000),
+          borderRadius: BorderRadius.circular(style.corner(8)),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              icon,
+              size: 14,
+              color: active ? accent : theme.colors.textSecondary,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: KitSettingsType.rowLabel(
+                  context,
+                  color: active ? accent : theme.colors.textPrimary,
+                ).copyWith(fontSize: 12.5),
+              ),
+            ),
+          ],
+        ),
+      ),
+      child: const SizedBox.shrink(),
+    );
+
+    return SizedBox(
+      width: 248,
+      child: GlassCard(
+        radius: 14,
+        tier: KitTier.menu,
+        minOpacity: theme.brightness == Brightness.dark ? 0.72 : 0.84,
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              item(
+                icon: Icons.view_stream_outlined,
+                label: zh ? '调整顶栏属性' : 'Edit Top Bar',
+                active: isBarActive,
+                onTap: onSelectBar,
+              ),
+              item(
+                icon: Icons.dock_rounded,
+                label: zh ? '调整程序坞属性' : 'Edit Dock',
+                active: isDockActive,
+                onTap: onSelectDock,
+              ),
+              item(
+                icon: Icons.tune_rounded,
+                label: zh ? '定制控制中心' : 'Customize Control Center',
+                onTap: onCustomizeCc,
+              ),
+              item(
+                icon: Icons.notifications_outlined,
+                label: zh ? '定制通知中心' : 'Customize Notification Center',
+                onTap: onCustomizeNc,
+              ),
+              item(
+                icon: Icons.palette_outlined,
+                label: zh ? '外观与主题' : 'Appearance & Theme',
+                onTap: onOpenAppearance,
+              ),
+              item(
+                icon: Icons.widgets_rounded,
+                label: zh ? '全部面板与弹层工坊' : 'Panels & Studio',
+                onTap: onOpenPanelsStudio,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

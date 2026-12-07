@@ -37,7 +37,7 @@ extension _DockStylePage on _DockSettingsPanelState {
         step: step,
         text: text,
         enabled: enabled,
-        commitOnRelease: false,
+        commitOnRelease: true,
         resetLabel: followLabel,
         onReset: overridden ? () => _controller.setLook(keyName, null) : null,
         onChanged: (next) => _controller.setLook(keyName, next),
@@ -58,7 +58,10 @@ extension _DockStylePage on _DockSettingsPanelState {
             trailingText: activeStyle.custom
                 ? activeStyle.label
                 : kitTr(context, activeStyle.label),
-            onTap: () => openKitSettingsPage('bar.appearance'),
+            onTap: () => openKitSettingsPage(
+              'shell.appearance',
+              tab: 'material',
+            ),
           ),
         ],
       ),
@@ -180,7 +183,7 @@ extension _DockStylePage on _DockSettingsPanelState {
               step: DockLook.radiusStep,
               text: px,
               enabled: radiusLive,
-              commitOnRelease: false,
+              commitOnRelease: true,
               resetLabel: followLabel,
               onReset: settings.cornerRadiusOverride != null
                   ? () => _controller.setCornerRadiusOverride(null)
@@ -212,41 +215,6 @@ extension _DockStylePage on _DockSettingsPanelState {
               step: DockLook.borderWidthStep,
               text: (v) => '${v.toStringAsFixed(1)} px',
             ),
-          if (activeStyle.surfaceMode == KitSurfaceMode.liquidGlass &&
-              !activeStyle.usesSystemGlass)
-            Builder(
-              builder: (context) {
-                final dockOverride =
-                    kitGlassSurfaces.of(KitTier.dock).refraction ??
-                    kitDockGlassRefraction.value;
-                return KitSettingsSlider(
-                  label: _t('Dock edge refraction', '程序坞边缘折射'),
-                  note: _t(
-                    'Lower values keep Dock edges flat and distortion-free over bright windows.',
-                    '数值越低，程序坞压在浅色窗口上时边缘越平展、无暗角畸变；重设则跟随外观全局设置。',
-                  ),
-                  value: dockOverride ?? kitGlassRefraction.value,
-                  min: 0.0,
-                  max: 1.5,
-                  step: 0.1,
-                  commitOnRelease: false,
-                  text: (v) => dockOverride == null
-                      ? _t('Follow global', '跟随全局')
-                      : percent(v),
-                  resetLabel: _t('Follow global', '跟随全局'),
-                  onReset: dockOverride != null
-                      ? () => kitGlassSurfaces.updateTier(
-                          KitTier.dock,
-                          (cur) => cur.copyWith(refraction: () => null),
-                        )
-                      : null,
-                  onChanged: (v) => kitGlassSurfaces.updateTier(
-                    KitTier.dock,
-                    (cur) => cur.copyWith(refraction: () => v),
-                  ),
-                );
-              },
-            ),
           KitSettingsPair(
             first: lookSlider(
               label: _t('Padding', '底板内边距'),
@@ -268,42 +236,49 @@ extension _DockStylePage on _DockSettingsPanelState {
             ),
           ),
           KitSettingsSlider(
-            label: _t('Distance from the edge', '离屏幕边缘距离'),
+            label: _t('Distance from screen edge', '离屏幕边缘距离'),
             note: radiusLive
-                ? null
+                ? _t(
+                    'Sets floating distance from the screen edge; reset to follow the active Look.',
+                    '调整程序坞离屏幕边缘的距离，还原即跟随当前外壳外观。',
+                  )
                 : _t(
-                    'Floating shape or snap-flush only.',
-                    '仅悬浮胶囊或触窗贴边变形时生效。',
+                    'Baseline inset used when Dock is flush against the screen edge.',
+                    '贴边通栏模式下的边缘基准留距。',
                   ),
-            value: settings.floatingMarginOverride ?? look.edgeMargin,
-            min: DockSettings.minOverrideMargin,
-            max: DockSettings.maxOverrideMargin,
-            step: DockLook.edgeMarginStep,
+            value: radiusLive
+                ? (settings.floatingMarginOverride ?? look.edgeMargin)
+                : settings.baseInset,
+            min: radiusLive
+                ? DockSettings.minOverrideMargin
+                : DockSettings.minBaseInset,
+            max: radiusLive
+                ? DockSettings.maxOverrideMargin
+                : DockSettings.maxBaseInset,
+            step: radiusLive
+                ? DockLook.edgeMarginStep
+                : DockSettings.baseInsetStep,
             text: px,
-            enabled: radiusLive,
-            commitOnRelease: false,
+            commitOnRelease: true,
             resetLabel: followLabel,
-            onReset: settings.floatingMarginOverride != null
-                ? () => _controller.setFloatingMarginOverride(null)
+            onReset: (radiusLive && settings.floatingMarginOverride != null) ||
+                    (!radiusLive &&
+                        settings.baseInset != DockSettings.defaultBaseInset)
+                ? () {
+                    if (radiusLive) {
+                      _controller.setFloatingMarginOverride(null);
+                    } else {
+                      _controller.setBaseInset(DockSettings.defaultBaseInset);
+                    }
+                  }
                 : null,
-            onChanged: (v) => _controller.setFloatingMarginOverride(v),
-          ),
-          KitSettingsSlider(
-            label: _t('Base edge inset', '默认边缘留距'),
-            note: _t(
-              'Baseline screen-edge inset when no look-specific margin override is active.',
-              '未设置上方覆盖边距时的默认边缘基准距离。',
-            ),
-            value: settings.baseInset,
-            min: DockSettings.minBaseInset,
-            max: DockSettings.maxBaseInset,
-            step: DockSettings.baseInsetStep,
-            text: px,
-            commitOnRelease: false,
-            onReset: settings.baseInset != DockSettings.defaultBaseInset
-                ? () => _controller.setBaseInset(DockSettings.defaultBaseInset)
-                : null,
-            onChanged: (v) => _controller.setBaseInset(v),
+            onChanged: (v) {
+              if (radiusLive) {
+                _controller.setFloatingMarginOverride(v);
+              } else {
+                _controller.setBaseInset(v);
+              }
+            },
           ),
         ],
       ),
@@ -323,7 +298,7 @@ extension _DockStylePage on _DockSettingsPanelState {
             min: DockSettings.minIconSize,
             max: DockSettings.maxIconSize,
             step: DockSettings.iconSizeStep,
-            commitOnRelease: false,
+            commitOnRelease: true,
             text: px,
             resetLabel: followLabel,
             onReset: settings.chosen.contains(DockMetrics.iconSizeKey)
@@ -381,7 +356,7 @@ extension _DockStylePage on _DockSettingsPanelState {
               min: DockSettings.minMagnificationAmount,
               max: DockSettings.maxMagnificationAmount,
               step: DockSettings.magnificationAmountStep,
-              commitOnRelease: false,
+              commitOnRelease: true,
               text: (v) => v == 0 ? _t('Off', '关闭') : percent(v),
               enabled: settings.hoverAnimationStyle ==
                       DockHoverAnimationStyle.magnify &&
@@ -405,7 +380,7 @@ extension _DockStylePage on _DockSettingsPanelState {
               min: DockSettings.minMagnificationRadius,
               max: DockSettings.maxMagnificationRadius,
               step: DockSettings.magnificationRadiusStep,
-              commitOnRelease: false,
+              commitOnRelease: true,
               text: px,
               enabled: settings.hoverAnimationStyle ==
                       DockHoverAnimationStyle.magnify &&
@@ -426,7 +401,7 @@ extension _DockStylePage on _DockSettingsPanelState {
               min: DockSettings.minMaxScale,
               max: DockSettings.maxMaxScale,
               step: DockSettings.maxScaleStep,
-              commitOnRelease: false,
+              commitOnRelease: true,
               text: (v) => '${v.toStringAsFixed(1)}×',
               enabled: settings.hoverAnimationStyle ==
                       DockHoverAnimationStyle.magnify &&
@@ -442,7 +417,7 @@ extension _DockStylePage on _DockSettingsPanelState {
               min: DockSettings.minLiftRatio,
               max: DockSettings.maxLiftRatio,
               step: DockSettings.liftRatioStep,
-              commitOnRelease: false,
+              commitOnRelease: true,
               text: percent,
               enabled: settings.hoverAnimationStyle ==
                       DockHoverAnimationStyle.magnify &&
@@ -455,7 +430,11 @@ extension _DockStylePage on _DockSettingsPanelState {
             ),
           ),
           KitSettingsSegmentedRow<DockAppearance>(
-            label: _t('Icon style', '图标样式'),
+            label: _t('Icon frame style', '图标外框风格'),
+            note: _t(
+              'Choose macOS squircle framing or Denial native silhouette framing for app icons.',
+              '切换 macOS 圆角方框或 Denial 原生图标轮廓风格。',
+            ),
             value: settings.appearance,
             options: const <KitSegmentOption<DockAppearance>>[
               KitSegmentOption<DockAppearance>(
@@ -508,7 +487,7 @@ extension _DockStylePage on _DockSettingsPanelState {
               min: DockSettings.minIconOpacity,
               max: 1.0,
               step: DockSettings.iconOpacityStep,
-              commitOnRelease: false,
+              commitOnRelease: true,
               text: percent,
               onChanged: (v) => _controller.setIconOpacity(v),
             ),
@@ -648,7 +627,7 @@ extension _DockStylePage on _DockSettingsPanelState {
             min: DockSettings.minIndicatorSize,
             max: DockSettings.maxIndicatorSize,
             step: DockSettings.indicatorSizeStep,
-            commitOnRelease: false,
+            commitOnRelease: true,
             text: percent,
             onReset: settings.indicatorSize != DockSettings.defaultIndicatorSize
                 ? () => _controller.setIndicatorSize(

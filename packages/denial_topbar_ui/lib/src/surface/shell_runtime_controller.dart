@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Directory;
 import 'dart:math' as math;
 
 import 'package:denial_design/kit_layer.dart'
@@ -186,6 +187,7 @@ class _ShellRuntimeControllerState
     if (_lastExportedPalette == tokens) return;
     _lastExportedPalette = tokens;
     final rawHook = kitPaletteExportHook.value.trim();
+    final rawCustomDir = kitPaletteCustomTemplatesDir.value.trim();
     unawaited(
       KitPaletteExport.exportIfEnabled(
         enabled: true,
@@ -193,6 +195,8 @@ class _ShellRuntimeControllerState
         hct: dark
             ? BarWallpaperStripCache.latestHctDark
             : BarWallpaperStripCache.latestHctLight,
+        customTemplatesDir:
+            rawCustomDir.isEmpty ? null : Directory(rawCustomDir),
         deployApps: kitPaletteDeployApps.value,
         useSymlink: kitPaletteDeployUseSymlink.value,
         syncGsettings: kitPaletteSyncGsettings.value,
@@ -608,6 +612,7 @@ class _ShellRuntimeControllerState
       kitEventHooks.addListener(_syncEventHooks);
       kitPaletteExportEnabled.addListener(_onPaletteExportChanged);
       kitPaletteExportHook.addListener(_onPaletteExportChanged);
+      kitPaletteCustomTemplatesDir.addListener(_onPaletteExportChanged);
       kitPaletteDeployApps.addListener(_onPaletteExportChanged);
       kitPaletteDeployUseSymlink.addListener(_onPaletteExportChanged);
       kitPaletteSyncGsettings.addListener(_onPaletteExportChanged);
@@ -654,6 +659,7 @@ class _ShellRuntimeControllerState
       kitEventHooks.removeListener(_syncEventHooks);
       kitPaletteExportEnabled.removeListener(_onPaletteExportChanged);
       kitPaletteExportHook.removeListener(_onPaletteExportChanged);
+      kitPaletteCustomTemplatesDir.removeListener(_onPaletteExportChanged);
       kitPaletteDeployApps.removeListener(_onPaletteExportChanged);
       kitPaletteDeployUseSymlink.removeListener(_onPaletteExportChanged);
       kitPaletteSyncGsettings.removeListener(_onPaletteExportChanged);

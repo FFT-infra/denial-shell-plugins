@@ -447,10 +447,13 @@ class BarIpcCommandDispatcher {
         }
       case 'settings':
         if (words.length > 1 && int.tryParse(words[1]) == null) {
+          final targetPage = words.length > 2
+              ? '${words[1]}#${words[2]}'
+              : words[1];
           if (hooks != null) {
-            hooks.onOpenSettings(pageId: words[1]);
+            hooks.onOpenSettings(pageId: targetPage);
           } else {
-            fallbackOpenSettings(pageId: words[1]);
+            fallbackOpenSettings(pageId: targetPage);
           }
         } else {
           if (hooks != null) {

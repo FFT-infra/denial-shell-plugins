@@ -1104,7 +1104,7 @@ extension _BarItemsSettingsPage on _BarSettingsPanelState {
       KitSettingsSection(
         title: context.tr('Clock & Notifications'),
         note: context.tr(
-          'Widgets are arranged from the Edit Widgets button at the bottom of the column; Control Centre has its own Edit Controls button.',
+          'Widgets are arranged from the Edit Widgets button at the bottom of the column; Control Center has its own Edit Controls button.',
         ),
         children: <Widget>[
           KitSettingsToggle(
@@ -1199,7 +1199,7 @@ extension _BarItemsSettingsPage on _BarSettingsPanelState {
             onChanged: (v) => save((s) => s.copyWith(ncShowFilterBar: v)),
           ),
           KitSettingsSegmentedRow<bool?>(
-            label: context.tr('Control Centre power strip'),
+            label: context.tr('Control Center power strip'),
             value: s.ccShowPowerRow,
             onReset: s.ccShowPowerRow != null
                 ? () => save((s) => s.copyWith(ccShowPowerRow: null))
@@ -1251,7 +1251,7 @@ extension _BarItemsSettingsPage on _BarSettingsPanelState {
             onChanged: (v) => save((s) => s.copyWith(ccSliderReading: v)),
           ),
           KitSettingsSegmentedRow<BarCcDetailLayout>(
-            label: context.tr('Control Centre detail style'),
+            label: context.tr('Control Center detail style'),
             value: s.ccDetailLayout,
             onReset: s.ccDetailLayout != BarCcDetailLayout.followLook
                 ? () => save(
@@ -1304,18 +1304,6 @@ extension _BarItemsSettingsPage on _BarSettingsPanelState {
               BarPopoverMotion.instant => context.tr('Instant'),
             },
             onSelected: (motion) => save((s) => s.copyWith(popoverMotion: motion)),
-          ),
-        ],
-      ),
-      KitSettingsSection(
-        title: kitTr(context, 'Custom Modules'),
-        children: <Widget>[
-          KitSettingsRow(
-            label: kitTr(context, 'Custom Modules'),
-            trailing: KitSettingsButton(
-              label: context.tr('Edit'),
-              onTap: () => openKitSettingsPage('shell.modules'),
-            ),
           ),
         ],
       ),
@@ -1377,6 +1365,21 @@ extension _BarItemsSettingsPage on _BarSettingsPanelState {
                 : null,
             onChanged: (v) => save((s) => s.copyWith(collapseItems: v)),
           ),
+          KitSettingsActionRow(
+            icon: Icons.tune_rounded,
+            label: kitIsChinese(context)
+                ? '展开托盘收纳策略与 3 档图标排列板'
+                : 'Tray Folding Rules & 3-Tier Icon Board',
+            note: kitIsChinese(context)
+                ? '折叠样式、悬停/滚轮触发、频率收纳及逐图标拖动排列。'
+                : 'Collapse style, hover/scroll rules, usage folding, and per-icon tier board.',
+            trailingText: _trayFoldExpanded
+                ? (kitIsChinese(context) ? '收起' : 'Hide')
+                : trayFoldModeLabel(context, s.trayFold),
+            onTap: () =>
+                _refreshState(() => _trayFoldExpanded = !_trayFoldExpanded),
+          ),
+          if (_trayFoldExpanded) ...<Widget>[
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
             child: Column(
@@ -1422,7 +1425,7 @@ extension _BarItemsSettingsPage on _BarSettingsPanelState {
                     padding: const EdgeInsets.only(top: 2),
                     child: Text(
                       context.tr(
-                        'Control Centre is off in the menu bar, so the icons open in a grid instead.',
+                        'Control Center is off in the menu bar, so the icons open in a grid instead.',
                       ),
                       style: KitSettingsType.caption(context),
                     ),
@@ -1739,7 +1742,7 @@ extension _BarItemsSettingsPage on _BarSettingsPanelState {
                   )
                 : s.trayFold == BarTrayFold.controlCenter
                 ? context.tr(
-                    'Not used while icons sit inside Control Centre.',
+                    'Not used while icons sit inside Control Center.',
                   )
                 : null,
             value: s.collapseAutoSeconds.toDouble().clamp(0, 120),
@@ -1783,15 +1786,17 @@ extension _BarItemsSettingsPage on _BarSettingsPanelState {
               ],
             ),
           ),
+          ],
         ],
       ),
-      _buildTrayTierOrderSection(
-        context,
-        s: s,
-        save: save,
-        services: services,
-        trayIds: trayIds,
-      ),
+      if (_trayFoldExpanded)
+        _buildTrayTierOrderSection(
+          context,
+          s: s,
+          save: save,
+          services: services,
+          trayIds: trayIds,
+        ),
       KitSettingsSection(
         title: context.tr('Indicators & Menus'),
         children: <Widget>[

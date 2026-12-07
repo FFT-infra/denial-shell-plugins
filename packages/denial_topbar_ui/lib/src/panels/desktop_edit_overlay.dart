@@ -1,16 +1,16 @@
-import 'package:denial_flutter_sdk/input.dart';
-import 'package:denial_flutter_sdk/models.dart' show PanelEdge;
-import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_design/glass_card.dart';
 import 'package:denial_design/kit_controls.dart';
 import 'package:denial_design/kit_edit_mode.dart';
-import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_settings.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_flutter_sdk/input.dart';
+import 'package:denial_flutter_sdk/models.dart' show PanelEdge;
+import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -22,15 +22,13 @@ import '../surface/shell_desktop_widgets_store.dart';
 import '../surface/shell_manifest_work_area.dart' show BarSideEdge;
 import 'desktop_widget_picker_bar.dart';
 
-/// KDE Plasma 6-inspired live Desktop Edit Mode overlay across Top Bar & Dock.
+/// Compact live Desktop Edit Mode overlay across Top Bar, Dock, and Desktop
+/// Layer Widgets.
 ///
-/// Renders only while [kitDesktopEditMode] is true (zero runtime overhead when
-/// inactive). Provides:
-/// - Floating Liquid Glass edit toolbar (`Menu Bar` / `Dock` selector, quick
-///   jumps to Module Studio & Appearance, Undo / Redo / Revert / Done);
-/// - Interactive 4-edge drag-to-snap canvas zones & live dimension badge;
-/// - Right-hand contextual drawer editing Top Bar (`barSettingsProvider`) and
-///   Dock (`kitDock`) directly through their canonical controllers.
+/// Renders only while [kitDesktopEditMode] is true (zero overhead when off).
+/// Provides a streamlined floating toolbar (`Desktop Edit Mode` badge +
+/// `Add Desktop Widget` + `Customize Panel` dropdown for Bar/Dock/CC/NC/
+/// Appearance/Studio + Undo/Redo + Done) plus a contextual right-hand drawer.
 class DesktopEditOverlay extends ConsumerStatefulWidget {
   const DesktopEditOverlay({
     required this.settings,
@@ -52,6 +50,7 @@ class DesktopEditOverlay extends ConsumerStatefulWidget {
 class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
   late final KitDesktopEditHistory _history;
   bool _draggingSurface = false;
+  bool _customizeMenuOpen = false;
   KitEditSnapEdge? _hoverSnapEdge;
   bool _applyingSnapshot = false;
 
@@ -96,10 +95,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
       barModeKey: shellSurfaceRuntime.barMode.key,
       dockEnabled: kitDockEnabled.value,
       barLayout: settings.layoutJson(),
-      dockLayout: <String, Object?>{
-        ...?dock.layout,
-        ...dock.extras,
-      },
+      dockLayout: <String, Object?>{...?dock.layout, ...dock.extras},
       desktopWidgets: snapshotUserDesktopWidgetsJson(),
       desktopGeo: snapshotAllDesktopSurfaceGeo(),
     );
@@ -178,6 +174,22 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     }
   }
 
+  void _openPanelStudio(KitStyle style, String slot) {
+    registerCoreShellManifests();
+    final cloned = shellManifestRegistry.cloneSurfaceToUser(
+      style.archetype.name,
+      slot,
+    );
+    setState(() => _customizeMenuOpen = false);
+    widget.onClose();
+    showKitSettings(
+      ref: ref,
+      page: 'shell.extensions',
+      tab: cloned != null ? 'studio' : 'panels',
+      focusId: cloned?.id,
+    );
+  }
+
   String _edgeLabel(KitEditSnapEdge edge, bool zh) => switch (edge) {
     KitEditSnapEdge.top => zh ? '顶部' : 'Top',
     KitEditSnapEdge.bottom => zh ? '底部' : 'Bottom',
@@ -229,7 +241,8 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
               : 'Desktop Widgets (${userDesktopWidgets.value.length})')
         : isDock
         ? '${zh ? '程序坞' : 'Dock'}: $dockEdgeLabel, ${dockIconSize.round()} px'
-        : '${zh ? '菜单栏' : 'Menu Bar'}: $barEdgeLabel, ${liveBarHeight.round()} px';
+        : '${zh ? '顶栏' : 'Top Bar'}: $barEdgeLabel, ${liveBarHeight.round()} px';
+    final topOffset = liveSide == PanelEdge.top ? liveBarHeight + 14 : 18.0;
 
     Widget snapZone(KitEditSnapEdge edge) {
       final active = _hoverSnapEdge == edge;
@@ -271,13 +284,18 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     return SizedBox.expand(
       child: CallbackShortcuts(
         bindings: <ShortcutActivator, VoidCallback>{
-          const SingleActivator(LogicalKeyboardKey.escape): widget.onClose,
+          const SingleActivator(LogicalKeyboardKey.escape): () {
+            if (_customizeMenuOpen) {
+              setState(() => _customizeMenuOpen = false);
+            } else {
+              widget.onClose();
+            }
+          },
         },
         child: Focus(
           autofocus: true,
           child: Stack(
             children: <Widget>[
-              // Soft edge-snap drop targets while dragging the active handle.
               if (_draggingSurface) ...<Widget>[
                 snapZone(KitEditSnapEdge.top),
                 snapZone(KitEditSnapEdge.bottom),
@@ -285,9 +303,9 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                 snapZone(KitEditSnapEdge.right),
               ],
 
-              // Top floating KDE-style Liquid Glass Edit Mode toolbar.
+              // Streamlined contextual floating bar (fits effortlessly on 720p/1080p).
               Positioned(
-                top: liveSide == PanelEdge.top ? liveBarHeight + 14 : 18,
+                top: topOffset,
                 left: 16,
                 right: 16,
                 child: Center(
@@ -301,152 +319,125 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
-                          vertical: 8,
+                          vertical: 7,
                         ),
                         child: Wrap(
-                          spacing: 8,
+                          spacing: 7,
                           runSpacing: 6,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: <Widget>[
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                Icon(
-                                  Icons.dashboard_customize_rounded,
-                                  size: 16,
-                                  color: accent,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  zh ? '桌面编辑模式' : 'Desktop Edit Mode',
-                                  style: KitSettingsType.rowLabel(
-                                    context,
-                                  ).copyWith(fontWeight: FontWeight.w600),
-                                ),
-                              ],
-                            ),
-                            KitSettingsChip(
-                              label: zh ? '菜单栏' : 'Menu Bar',
-                              selected: !isDock && !isWidgets,
-                              onTap: () =>
-                                  kitDesktopEditSelected.value = 'bar',
-                            ),
-                            KitSettingsChip(
-                              label: zh ? '程序坞' : 'Dock',
-                              selected: isDock,
-                              onTap: () =>
-                                  kitDesktopEditSelected.value = 'dock',
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: accent.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Icon(
+                                    Icons.dashboard_customize_rounded,
+                                    size: 14,
+                                    color: accent,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    zh ? '桌面编辑模式' : 'Desktop Edit Mode',
+                                    style: KitSettingsType.caption(
+                                      context,
+                                      color: accent,
+                                    ).copyWith(fontWeight: FontWeight.w600),
+                                  ),
+                                ],
+                              ),
                             ),
                             KitSettingsChip(
                               label: zh ? '添加桌面小组件' : 'Add Desktop Widget',
+                              icon: Icons.add_box_outlined,
                               selected: isWidgets,
-                              onTap: () =>
-                                  kitDesktopEditSelected.value = 'widgets',
-                            ),
-                            // Drag handle to snap active surface to any of the 4 screen edges.
-                            GestureDetector(
-                              onPanStart: (_) => setState(() {
-                                _draggingSurface = true;
-                                _hoverSnapEdge = null;
-                              }),
-                              onPanUpdate: (details) {
-                                final edge = kitSnapEdgeFromPoint(
-                                  x: details.globalPosition.dx,
-                                  y: details.globalPosition.dy,
-                                  width: size.width,
-                                  height: size.height,
-                                );
-                                if (edge != _hoverSnapEdge) {
-                                  setState(() => _hoverSnapEdge = edge);
-                                }
+                              onTap: () {
+                                setState(() => _customizeMenuOpen = false);
+                                kitDesktopEditSelected.value = isWidgets
+                                    ? 'bar'
+                                    : 'widgets';
                               },
-                              onPanEnd: (_) {
-                                final target = _hoverSnapEdge;
-                                setState(() {
+                            ),
+                            KitSettingsButton(
+                              label: zh ? '定制面板 ▾' : 'Customize Panel ▾',
+                              icon: Icons.tune_rounded,
+                              primary: _customizeMenuOpen,
+                              onTap: () => setState(
+                                () => _customizeMenuOpen = !_customizeMenuOpen,
+                              ),
+                            ),
+                            if (!isWidgets)
+                              GestureDetector(
+                                onPanStart: (_) => setState(() {
+                                  _customizeMenuOpen = false;
+                                  _draggingSurface = true;
+                                  _hoverSnapEdge = null;
+                                }),
+                                onPanUpdate: (details) {
+                                  final edge = kitSnapEdgeFromPoint(
+                                    x: details.globalPosition.dx,
+                                    y: details.globalPosition.dy,
+                                    width: size.width,
+                                    height: size.height,
+                                  );
+                                  if (edge != _hoverSnapEdge) {
+                                    setState(() => _hoverSnapEdge = edge);
+                                  }
+                                },
+                                onPanEnd: (_) {
+                                  final target = _hoverSnapEdge;
+                                  setState(() {
+                                    _draggingSurface = false;
+                                    _hoverSnapEdge = null;
+                                  });
+                                  if (target != null) _snapSelectedTo(target);
+                                },
+                                onPanCancel: () => setState(() {
                                   _draggingSurface = false;
                                   _hoverSnapEdge = null;
-                                });
-                                if (target != null) _snapSelectedTo(target);
-                              },
-                              onPanCancel: () => setState(() {
-                                _draggingSurface = false;
-                                _hoverSnapEdge = null;
-                              }),
-                              child: MouseRegion(
-                                cursor: SystemMouseCursors.grab,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: accent.withValues(alpha: 0.14),
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: accent.withValues(alpha: 0.45),
+                                }),
+                                child: MouseRegion(
+                                  cursor: SystemMouseCursors.grab,
+                                  child: Container(
+                                    height: 30,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 9,
                                     ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: <Widget>[
-                                      Icon(
-                                        Icons.open_with_rounded,
-                                        size: 14,
-                                        color: accent,
+                                    decoration: BoxDecoration(
+                                      color: theme.colors.textPrimary
+                                          .withValues(alpha: 0.08),
+                                      borderRadius: BorderRadius.circular(
+                                        style.corner(8),
                                       ),
-                                      const SizedBox(width: 5),
-                                      Text(
-                                        zh ? '拖到屏幕边停靠' : 'Drag to edge',
-                                        style: KitSettingsType.caption(
-                                          context,
-                                          color: accent,
-                                        ).copyWith(fontWeight: FontWeight.w600),
-                                      ),
-                                    ],
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: <Widget>[
+                                        Icon(
+                                          Icons.open_with_rounded,
+                                          size: 13.5,
+                                          color: theme.colors.textSecondary,
+                                        ),
+                                        const SizedBox(width: 5),
+                                        Text(
+                                          zh ? '拖边停靠' : 'Snap Edge',
+                                          style: KitSettingsType.caption(
+                                            context,
+                                            color: theme.colors.textPrimary,
+                                          ).copyWith(fontWeight: FontWeight.w500),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                            KitSettingsButton(
-                              label: zh ? '模块工坊' : 'Modules',
-                              icon: Icons.widgets_rounded,
-                              onTap: () =>
-                                  showKitSettings(ref: ref, page: 'shell.modules'),
-                            ),
-                            KitSettingsButton(
-                              label: zh ? '定制控制中心' : 'Edit CC',
-                              icon: Icons.tune_rounded,
-                              onTap: () {
-                                registerCoreShellManifests();
-                                shellManifestRegistry.cloneSurfaceToUser(
-                                  style.archetype.name,
-                                  'primaryPanel',
-                                );
-                                widget.onClose();
-                                showKitSettings(ref: ref, page: 'shell.modules');
-                              },
-                            ),
-                            KitSettingsButton(
-                              label: zh ? '定制通知中心' : 'Edit NC',
-                              icon: Icons.notifications_outlined,
-                              onTap: () {
-                                registerCoreShellManifests();
-                                shellManifestRegistry.cloneSurfaceToUser(
-                                  style.archetype.name,
-                                  'notificationPanel',
-                                );
-                                widget.onClose();
-                                showKitSettings(ref: ref, page: 'shell.modules');
-                              },
-                            ),
-                            KitSettingsButton(
-                              label: zh ? '外观' : 'Appearance',
-                              icon: Icons.palette_outlined,
-                              onTap: () => showKitSettings(
-                                ref: ref,
-                                page: 'bar.appearance',
-                              ),
-                            ),
                             KitSettingsButton(
                               label: zh ? '撤销' : 'Undo',
                               icon: Icons.undo_rounded,
@@ -488,6 +479,53 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                 ),
               ),
 
+              // Dropdown menu for "Customize Panel" (Bar / Dock / CC / NC / Appearance / Studio).
+              if (_customizeMenuOpen)
+                Positioned(
+                  top: topOffset + 52,
+                  left: 16,
+                  right: 16,
+                  child: Center(
+                    child: ShellInputRegion(
+                      debugLabel: 'Desktop Edit Customize Menu',
+                      child: DesktopEditCustomizeMenu(
+                        isBarActive: !isDock && !isWidgets,
+                        isDockActive: isDock,
+                        onSelectBar: () {
+                          setState(() => _customizeMenuOpen = false);
+                          kitDesktopEditSelected.value = 'bar';
+                        },
+                        onSelectDock: () {
+                          setState(() => _customizeMenuOpen = false);
+                          kitDesktopEditSelected.value = 'dock';
+                        },
+                        onCustomizeCc: () =>
+                            _openPanelStudio(style, 'primaryPanel'),
+                        onCustomizeNc: () =>
+                            _openPanelStudio(style, 'notificationPanel'),
+                        onOpenAppearance: () {
+                          setState(() => _customizeMenuOpen = false);
+                          widget.onClose();
+                          showKitSettings(
+                            ref: ref,
+                            page: 'shell.appearance',
+                            tab: 'material',
+                          );
+                        },
+                        onOpenPanelsStudio: () {
+                          setState(() => _customizeMenuOpen = false);
+                          widget.onClose();
+                          showKitSettings(
+                            ref: ref,
+                            page: 'shell.extensions',
+                            tab: 'panels',
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+
               // Right-hand floating contextual drawer editing the selected surface.
               Positioned(
                 top: liveSide == PanelEdge.top ? liveBarHeight + 76 : 80,
@@ -520,12 +558,18 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                                   ),
                                 ),
                                 Pressable(
-                                  onTap: () => showKitSettings(
-                                    ref: ref,
-                                    page: isDock
-                                        ? 'dock.behavior'
-                                        : 'bar.layout',
-                                  ),
+                                  onTap: () {
+                                    widget.onClose();
+                                    showKitSettings(
+                                      ref: ref,
+                                      page: isDock
+                                          ? 'shell.dock'
+                                          : 'shell.bar',
+                                      tab: isWidgets
+                                          ? 'surfaces'
+                                          : (isDock ? 'behavior' : 'layout'),
+                                    );
+                                  },
                                   scale: 0.96,
                                   child: Text(
                                     zh ? '全部设置…' : 'All Settings…',
@@ -615,15 +659,15 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                               ),
                               KitSettingsSlider(
                                 label: zh ? '顶栏高度' : 'Bar thickness',
-                                value: liveBarHeight.clamp(22.0, 44.0).toDouble(),
+                                value: liveBarHeight
+                                    .clamp(22.0, 44.0)
+                                    .toDouble(),
                                 min: 22.0,
                                 max: 44.0,
                                 step: 1.0,
-                                commitOnRelease: false,
                                 text: (v) => '${v.round()} px',
-                                onChanged: (v) => _saveBar(
-                                  (s) => s.copyWith(barHeight: v),
-                                ),
+                                onChanged: (v) =>
+                                    _saveBar((s) => s.copyWith(barHeight: v)),
                               ),
                               KitSettingsSlider(
                                 label: zh ? '底板透明度' : 'Ground opacity',
@@ -631,7 +675,6 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                                 min: 0.0,
                                 max: 1.0,
                                 step: 0.05,
-                                commitOnRelease: false,
                                 text: (v) => '${(v * 100).round()}%',
                                 onChanged: (v) => _saveBar(
                                   (s) => s.copyWith(groundOpacity: v),
@@ -668,50 +711,6 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                                 },
                                 onApplyDock: _applyDock,
                               ),
-                            const SizedBox(height: 10),
-                            Text(
-                              zh
-                                  ? '面板与弹窗直达工坊'
-                                  : 'Panel & Popover Studio',
-                              style: KitSettingsType.sectionTitle(context),
-                            ),
-                            const SizedBox(height: 6),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: <Widget>[
-                                KitSettingsButton(
-                                  label: zh ? '控制中心布局' : 'Control Centre',
-                                  onTap: () {
-                                    registerCoreShellManifests();
-                                    shellManifestRegistry.cloneSurfaceToUser(
-                                      style.archetype.name,
-                                      'primaryPanel',
-                                    );
-                                    widget.onClose();
-                                    showKitSettings(
-                                      ref: ref,
-                                      page: 'shell.modules',
-                                    );
-                                  },
-                                ),
-                                KitSettingsButton(
-                                  label: zh ? '通知与侧栏' : 'Notifications / Drawer',
-                                  onTap: () {
-                                    registerCoreShellManifests();
-                                    shellManifestRegistry.cloneSurfaceToUser(
-                                      style.archetype.name,
-                                      'notificationPanel',
-                                    );
-                                    widget.onClose();
-                                    showKitSettings(
-                                      ref: ref,
-                                      page: 'shell.modules',
-                                    );
-                                  },
-                                ),
-                              ],
-                            ),
                           ],
                         ),
                       ),

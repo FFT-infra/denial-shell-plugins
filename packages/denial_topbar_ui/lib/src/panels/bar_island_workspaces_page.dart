@@ -343,7 +343,7 @@ extension _BarIslandWorkspacesPage on _BarSettingsPanelState {
       KitSettingsSection(
         title: context.tr('Several Activities'),
         note: context.tr(
-          'Downloads and file copies come from applications that report progress to docks. Timers start from the Timer control in Control Centre or from the home card.',
+          'Downloads and file copies come from applications that report progress to docks. Timers start from the Timer control in Control Center or from the home card.',
         ),
         children: <Widget>[
           toggle(IslandOption.split, 'Show other activities beside the island'),
@@ -465,12 +465,6 @@ extension _BarIslandWorkspacesPage on _BarSettingsPanelState {
                             enabled: options.inForce(IslandOption.home),
                             onTap: () => setIslandHomeModuleId(mod.id),
                           ),
-                        KitSettingsChip(
-                          label: kitTr(context, 'Custom Modules'),
-                          selected: false,
-                          icon: Icons.widgets_rounded,
-                          onTap: () => openKitSettingsPage('shell.modules'),
-                        ),
                       ],
                     );
                   },
