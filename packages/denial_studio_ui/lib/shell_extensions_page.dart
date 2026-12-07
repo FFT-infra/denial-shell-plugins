@@ -12,7 +12,8 @@ import 'package:denial_module_engine/manifest_settings_form.dart';
 import 'package:denial_module_engine/preset_dock_menu_packs.dart';
 import 'package:denial_module_engine/preset_popover_packs.dart';
 import 'package:denial_module_engine/script_packs_cards.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:flutter/material.dart'
+    show Icons, InputBorder, InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/widgets.dart';
 
 import 'module_studio.dart';
@@ -227,7 +228,10 @@ class _ExtensionsPacksTab extends StatefulWidget {
 }
 
 class _ExtensionsPacksTabState extends State<_ExtensionsPacksTab> {
+  final TextEditingController _installPathCtrl = TextEditingController();
   String? _expandedConfigPackId;
+  String? _installStatus;
+  bool _installError = false;
   bool _busy = false;
 
   @override
@@ -243,6 +247,7 @@ class _ExtensionsPacksTabState extends State<_ExtensionsPacksTab> {
     shellScriptManager.removeListener(_changed);
     shellScriptManager.tryOn.removeListener(_changed);
     shellManifestRegistry.removeListener(_changed);
+    _installPathCtrl.dispose();
     super.dispose();
   }
 
@@ -255,6 +260,57 @@ class _ExtensionsPacksTabState extends State<_ExtensionsPacksTab> {
     setState(() => _busy = true);
     try {
       await shellScriptManager.reloadAll();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _installFromPath(BuildContext context) async {
+    if (_busy) return;
+    final zh = kitIsChinese(context);
+    final root = shellScriptManager.rootDirectory;
+    final sourcePath = _installPathCtrl.text.trim();
+    if (root == null) {
+      setState(() {
+        _installError = true;
+        _installStatus = zh ? '未找到脚本根目录' : 'Script root directory unavailable';
+      });
+      return;
+    }
+    if (sourcePath.isEmpty) {
+      setState(() {
+        _installError = true;
+        _installStatus = zh
+            ? '请输入包含 package.json 的本地脚本包目录路径'
+            : 'Enter a local pack folder path containing package.json';
+      });
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _installStatus = null;
+      _installError = false;
+    });
+    try {
+      final res = installLocalScriptPack(
+        rootDirectory: root,
+        sourcePath: sourcePath,
+      );
+      await shellScriptManager.reloadAll();
+      if (!mounted) return;
+      setState(() {
+        _installPathCtrl.clear();
+        _installError = false;
+        _installStatus = zh
+            ? '已安装 ${res.groupFolder}/${res.packId} (共 ${res.fileCount} 个文件) 并完成重载'
+            : 'Installed ${res.groupFolder}/${res.packId} (${res.fileCount} files) and reloaded';
+      });
+    } on Object catch (err) {
+      if (!mounted) return;
+      setState(() {
+        _installError = true;
+        _installStatus = zh ? '安装失败: $err' : 'Install failed: $err';
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -328,6 +384,7 @@ class _ExtensionsPacksTabState extends State<_ExtensionsPacksTab> {
         onTogglePermission: (perm, next) =>
             shellScriptManager.setPermissionGranted(meta.id, perm, next),
         onClearLogs: () => shellScriptManager.clearPackLogs(meta.id),
+        onOpenFolder: () => unawaited(openScriptPackFolder(meta.directoryPath)),
         inlineConfig: expanded
             ? ManifestSettingsForm(
                 key: ValueKey<String>('inline_cfg_${meta.id}'),
@@ -357,10 +414,28 @@ class _ExtensionsPacksTabState extends State<_ExtensionsPacksTab> {
               note: available
                   ? 'quickjs-ng ($arch) | $libPath\n$rootPath'
                   : (diag ?? (zh ? '缺失原生库' : 'Native library missing')),
-              trailing: KitSettingsButton(
-                label: zh ? '全部重载' : 'Reload All',
-                icon: Icons.refresh,
-                onTap: _busy ? null : _reloadAll,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  KitSettingsButton(
+                    label: zh ? '打开脚本目录' : 'Open Packs Folder',
+                    icon: Icons.folder_open_rounded,
+                    onTap: () {
+                      final root = shellScriptManager.rootDirectory;
+                      if (root != null) {
+                        unawaited(
+                          openScriptPackFolder(root.path, createIfMissing: true),
+                        );
+                      }
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  KitSettingsButton(
+                    label: zh ? '全部重载' : 'Reload All',
+                    icon: Icons.refresh,
+                    onTap: _busy ? null : _reloadAll,
+                  ),
+                ],
               ),
             ),
             KitSettingsRow(
@@ -371,6 +446,79 @@ class _ExtensionsPacksTabState extends State<_ExtensionsPacksTab> {
               trailing: Text(
                 '${discovered.length}',
                 style: KitSettingsType.value(context),
+              ),
+            ),
+          ],
+        ),
+        KitSettingsSection(
+          title: zh ? '从本地目录安装脚本包' : 'Install Local Pack or Example',
+          note: zh
+              ? '输入包含 package.json 的本地目录路径，系统会安全校验并复制到 plugins/shells/ 或 plugins/extensions/，随后自动热重载。'
+              : 'Enter a local directory containing package.json to validate, copy into plugins/shells/ or plugins/extensions/, and hot reload.',
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Container(
+                          height: 34,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          alignment: Alignment.centerLeft,
+                          decoration: BoxDecoration(
+                            color: context.shellTheme.colors.textPrimary
+                                .withValues(alpha: 0.06),
+                            borderRadius: BorderRadius.circular(
+                              KitStyle.of(context).corner(8),
+                            ),
+                            border: Border.all(
+                              color: context.shellTheme.colors.textPrimary
+                                  .withValues(alpha: 0.14),
+                              width: 0.8,
+                            ),
+                          ),
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: TextField(
+                              controller: _installPathCtrl,
+                              style: KitSettingsType.rowLabel(context),
+                              onSubmitted: (_) => _installFromPath(context),
+                              decoration: InputDecoration(
+                                border: InputBorder.none,
+                                isDense: true,
+                                hintText: zh
+                                    ? '例如 ~/denial-packs/dms_pro 或 examples/extensions/pomodoro_dashtab'
+                                    : 'e.g. ~/denial-packs/dms_pro or examples/extensions/pomodoro_dashtab',
+                                hintStyle: KitSettingsType.note(context),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      KitSettingsButton(
+                        label: zh ? '安装并重载' : 'Install & Reload',
+                        icon: Icons.download_rounded,
+                        primary: true,
+                        onTap: _busy ? null : () => _installFromPath(context),
+                      ),
+                    ],
+                  ),
+                  if (_installStatus != null) ...<Widget>[
+                    const SizedBox(height: 8),
+                    Text(
+                      _installStatus!,
+                      style: KitSettingsType.note(context).copyWith(
+                        color: _installError
+                            ? const Color(0xffff453a)
+                            : KitStyle.of(context).accent(context.shellTheme),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
           ],
