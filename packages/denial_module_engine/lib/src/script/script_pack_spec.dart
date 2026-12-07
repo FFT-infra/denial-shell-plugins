@@ -163,7 +163,7 @@ class ScriptPackContributions {
     }
 
     final actions = <ScriptActionContribution>[];
-    void parseActions(Object? raw, {bool fromShortcuts = false}) {
+    void parseActions(Object? raw) {
       if (raw is! List) return;
       for (final item in raw) {
         if (item is String && item.trim().isNotEmpty) {
@@ -173,20 +173,25 @@ class ScriptPackContributions {
         if (item is Map) {
           final verbOrId = (item['id'] ?? item['action'] ?? '').toString().trim();
           if (verbOrId.isEmpty) continue;
-          final fullId = verbOrId.contains('.')
-              ? verbOrId
-              : 'script.$packId.$verbOrId';
-          final title = (item['title'] ?? '').toString().trim();
-          final shortcut = (item['shortcut'] ?? item['keys'] ?? '')
+          final String fullId;
+          if (!verbOrId.contains('.')) {
+            fullId = 'script.$packId.$verbOrId';
+          } else if (verbOrId.startsWith('panel.') &&
+              panelSlots.contains(verbOrId.substring('panel.'.length).trim())) {
+            fullId =
+                'script.$packId.panel.${verbOrId.substring('panel.'.length).trim()}';
+          } else {
+            fullId = verbOrId;
+          }
+          final title = (item['title'] ?? item['label'] ?? '').toString().trim();
+          final shortcut = (item['shortcut'] ?? item['keys'] ?? item['key'] ?? '')
               .toString()
               .trim();
           actions.add(
             ScriptActionContribution(
               id: fullId,
               title: title,
-              shortcut: fromShortcuts && shortcut.isEmpty
-                  ? (item['key'] ?? '').toString().trim()
-                  : shortcut,
+              shortcut: shortcut,
             ),
           );
         }
@@ -194,7 +199,7 @@ class ScriptPackContributions {
     }
 
     parseActions(contributes['actions'] ?? pkg['actions']);
-    parseActions(contributes['shortcuts'] ?? pkg['shortcuts'], fromShortcuts: true);
+    parseActions(contributes['shortcuts'] ?? pkg['shortcuts']);
 
     return ScriptPackContributions(
       modes: Set<String>.unmodifiable(modes),

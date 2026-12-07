@@ -15,6 +15,20 @@ class ScriptPermissionsStore {
   /// loopback targets (`localhost`, `127.0.0.0/8`, `::1`).
   static const String permNetworkLocalhost = 'network.localhost';
 
+  /// High-impact host permissions denied by default until explicitly approved
+  /// by the user.
+  static const Set<String> sensitivePermissions = <String>{
+    'system.exec',
+    'system.dbus',
+    'fs.read',
+    'fs.write',
+    permNetworkLocalhost,
+  };
+
+  /// Returns `true` when [perm] requires explicit user approval (deny-by-default).
+  static bool isSensitivePermission(String perm) =>
+      sensitivePermissions.contains(perm) || perm == '*';
+
   /// Canonical catalog of host capability permissions recognized by the script
   /// sandbox and settings UI.
   static const Set<String> knownPermissions = <String>{
@@ -80,8 +94,11 @@ class ScriptPermissionsStore {
     _cache.clear();
   }
 
-  /// Returns `false` if user explicitly revoked [perm] for [packId], otherwise
-  /// returns whether [declaredPermissions] contains [perm].
+  /// Returns whether [perm] is currently granted for [packId].
+  ///
+  /// Undeclared permissions always return `false`. Sensitive permissions (and
+  /// `*`) default to `false` until explicitly approved, whereas non-sensitive
+  /// declared permissions default to `true` unless explicitly revoked.
   bool isGranted(
     String packId,
     String perm, {
@@ -89,36 +106,105 @@ class ScriptPermissionsStore {
   }) {
     _ensureLoaded();
     if (!declaredPermissions.contains(perm)) return false;
-    return _cache[packId]?[perm] ?? true;
+    final explicit = _cache[packId]?[perm];
+    if (explicit != null) return explicit;
+    return !isSensitivePermission(perm);
   }
 
-  /// Computes effective active permissions for [packId] by intersecting
-  /// [declaredPermissions] with persisted runtime overrides.
+  /// Computes effective active permissions for [packId] by filtering
+  /// [declaredPermissions] through [isGranted].
   Set<String> effectivePermissions(
     String packId,
     Set<String> declaredPermissions,
   ) {
     _ensureLoaded();
     if (declaredPermissions.isEmpty) return const <String>{};
-    final overrides = _cache[packId];
-    if (overrides == null || overrides.isEmpty) return declaredPermissions;
     return Set<String>.unmodifiable(<String>{
       for (final p in declaredPermissions)
-        if (overrides[p] ?? true) p,
+        if (isGranted(packId, p, declaredPermissions: declaredPermissions)) p,
     });
+  }
+
+  /// Declared sensitive permissions for [packId] that are not currently granted
+  /// (either unreviewed or explicitly denied).
+  Set<String> unapprovedSensitivePermissions(
+    String packId,
+    Set<String> declaredPermissions,
+  ) {
+    _ensureLoaded();
+    if (declaredPermissions.isEmpty) return const <String>{};
+    return Set<String>.unmodifiable(<String>{
+      for (final p in declaredPermissions)
+        if (isSensitivePermission(p) &&
+            !isGranted(packId, p, declaredPermissions: declaredPermissions))
+          p,
+    });
+  }
+
+  /// Declared sensitive permissions for [packId] that have no persisted review
+  /// decision yet (`true` or `false`).
+  Set<String> unreviewedSensitivePermissions(
+    String packId,
+    Set<String> declaredPermissions,
+  ) {
+    _ensureLoaded();
+    if (declaredPermissions.isEmpty) return const <String>{};
+    final bucket = _cache[packId];
+    return Set<String>.unmodifiable(<String>{
+      for (final p in declaredPermissions)
+        if (isSensitivePermission(p) && bucket?.containsKey(p) != true) p,
+    });
+  }
+
+  void _setDecisionInCache(String packId, String perm, bool granted) {
+    if (isSensitivePermission(perm)) {
+      final bucket = _cache.putIfAbsent(packId, () => <String, bool>{});
+      bucket[perm] = granted;
+      return;
+    }
+    if (granted) {
+      final bucket = _cache[packId];
+      if (bucket != null) {
+        bucket.remove(perm);
+        if (bucket.isEmpty) _cache.remove(packId);
+      }
+    } else {
+      final bucket = _cache.putIfAbsent(packId, () => <String, bool>{});
+      bucket[perm] = false;
+    }
   }
 
   /// Persists an explicit runtime grant/revoke decision for `[packId]/[perm]`.
   void setGranted(String packId, String perm, bool granted) {
     _ensureLoaded();
-    final bucket = _cache.putIfAbsent(packId, () => <String, bool>{});
-    if (granted) {
-      bucket.remove(perm);
-      if (bucket.isEmpty) _cache.remove(packId);
-    } else {
-      bucket[perm] = false;
-    }
+    _setDecisionInCache(packId, perm, granted);
     _save();
+  }
+
+  /// Approves all [permissions] for [packId] in a single atomic save.
+  void approvePermissions(String packId, Iterable<String> permissions) {
+    _ensureLoaded();
+    var touched = false;
+    for (final perm in permissions) {
+      final clean = perm.trim();
+      if (clean.isEmpty) continue;
+      _setDecisionInCache(packId, clean, true);
+      touched = true;
+    }
+    if (touched) _save();
+  }
+
+  /// Explicitly denies all [permissions] for [packId] in a single atomic save.
+  void denyPermissions(String packId, Iterable<String> permissions) {
+    _ensureLoaded();
+    var touched = false;
+    for (final perm in permissions) {
+      final clean = perm.trim();
+      if (clean.isEmpty) continue;
+      _setDecisionInCache(packId, clean, false);
+      touched = true;
+    }
+    if (touched) _save();
   }
 
   void _save() {

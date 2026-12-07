@@ -87,19 +87,105 @@ void _testPermissionsStoreAndLogRingBuffer() {
   final tmp = Directory.systemTemp.createTempSync('denial_perms_test_');
   try {
     final store = ScriptPermissionsStore(rootDirectory: () => tmp);
-    final declared = const <String>{'system.exec', 'network.http'};
-    _expect(store.isGranted('demo', 'system.exec', declaredPermissions: declared), 'Default granted');
-    store.setGranted('demo', 'system.exec', false);
+    const sensitive = <String>[
+      'system.exec',
+      'system.dbus',
+      'fs.read',
+      'fs.write',
+      'network.localhost',
+    ];
+    final declared = <String>{
+      ...sensitive,
+      '*',
+      'network.http',
+      'system.notify',
+      'clipboard.read',
+    };
 
+    // 1. Sensitive permissions + '*' are deny-by-default; non-sensitive are default-true.
+    for (final perm in sensitive) {
+      _expect(
+        !store.isGranted('demo', perm, declaredPermissions: declared),
+        'Sensitive permission $perm denied by default',
+      );
+    }
+    _expect(
+      !store.isGranted('demo', '*', declaredPermissions: declared),
+      'Wildcard * denied by default',
+    );
+    _expect(
+      store.isGranted('demo', 'network.http', declaredPermissions: declared) &&
+          store.isGranted('demo', 'system.notify', declaredPermissions: declared) &&
+          store.isGranted('demo', 'clipboard.read', declaredPermissions: declared),
+      'Non-sensitive declared permissions remain default-granted',
+    );
+    _expect(
+      !store.isGranted('demo', 'clipboard.write', declaredPermissions: declared),
+      'Undeclared permission always false',
+    );
+
+    final unreviewed0 = store.unreviewedSensitivePermissions('demo', declared);
+    final unapproved0 = store.unapprovedSensitivePermissions('demo', declared);
+    _expect(
+      unreviewed0.length == sensitive.length + 1 &&
+          unapproved0.length == sensitive.length + 1,
+      'All sensitive + * initially unreviewed and unapproved',
+    );
+
+    // 2. Explicit denial marks reviewed while remaining denied across reload.
+    store.denyPermissions('demo', const <String>['system.exec']);
+    final storeDenyReloaded = ScriptPermissionsStore(rootDirectory: () => tmp);
+    _expect(
+      !storeDenyReloaded.isGranted('demo', 'system.exec', declaredPermissions: declared),
+      'Explicitly denied sensitive perm remains false across instances',
+    );
+    _expect(
+      !storeDenyReloaded
+              .unreviewedSensitivePermissions('demo', declared)
+              .contains('system.exec') &&
+          storeDenyReloaded
+              .unapprovedSensitivePermissions('demo', declared)
+              .contains('system.exec'),
+      'Explicitly denied sensitive perm is no longer unreviewed, stays unapproved',
+    );
+
+    // 3. Explicit approval persists across reload and enables capability.
+    storeDenyReloaded.approvePermissions('demo', const <String>[
+      'system.exec',
+      'fs.read',
+    ]);
+    final storeApproveReloaded = ScriptPermissionsStore(rootDirectory: () => tmp);
+    _expect(
+      storeApproveReloaded.isGranted('demo', 'system.exec', declaredPermissions: declared) &&
+          storeApproveReloaded.isGranted('demo', 'fs.read', declaredPermissions: declared),
+      'Explicitly approved sensitive perms persist across instances',
+    );
+    _expect(
+      !storeApproveReloaded
+          .unapprovedSensitivePermissions('demo', declared)
+          .contains('system.exec'),
+      'Approved perm leaves unapprovedSensitivePermissions',
+    );
+
+    // 4. Revoking an approved sensitive perm and revoking a non-sensitive perm.
+    storeApproveReloaded.setGranted('demo', 'system.exec', false);
+    storeApproveReloaded.setGranted('demo', 'network.http', false);
     final store2 = ScriptPermissionsStore(rootDirectory: () => tmp);
     _expect(
       !store2.isGranted('demo', 'system.exec', declaredPermissions: declared),
-      'Revocation persists across instances',
+      'Revocation of sensitive perm persists across instances',
     );
     _expect(
-      store2.effectivePermissions('demo', declared).length == 1 &&
-          store2.effectivePermissions('demo', declared).contains('network.http'),
-      'Effective permissions exclude revoked entry',
+      !store2.isGranted('demo', 'network.http', declaredPermissions: declared),
+      'Revocation of non-sensitive perm persists across instances',
+    );
+    final eff = store2.effectivePermissions('demo', declared);
+    _expect(
+      eff.length == 3 &&
+          eff.contains('fs.read') &&
+          eff.contains('system.notify') &&
+          eff.contains('clipboard.read'),
+      'Effective permissions reflect approved sensitive + non-revoked safe perms (got $eff)',
     );
 
     var buf = const <String>[];

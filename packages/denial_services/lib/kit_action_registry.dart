@@ -17,6 +17,7 @@ class KitActionSpec {
     this.requestName,
     this.iconName,
     this.requiresArg = false,
+    this.defaultShortcut,
   });
 
   /// Canonical dot-separated identifier (e.g. `panel.control_center`).
@@ -34,6 +35,10 @@ class KitActionSpec {
 
   /// Whether this action expects an argument string (e.g. a shell command).
   final bool requiresArg;
+
+  /// Optional default shortcut string (e.g. `Super+M`) contributed by a pack
+  /// or built-in action specification.
+  final String? defaultShortcut;
 
   /// Localized display label for UI surfaces and action pickers.
   String label({required bool chinese}) => chinese ? labelZh : labelEn;
@@ -593,8 +598,28 @@ class KitActionRegistry {
 
   final Map<String, KitActionSpec> _specs = <String, KitActionSpec>{};
   final Map<String, KitActionHandler> _handlers = <String, KitActionHandler>{};
+  final List<void Function()> _listeners = <void Function()>[];
 
   List<KitActionSpec> get specs => List<KitActionSpec>.unmodifiable(_specs.values);
+
+  /// Registered action specs declaring a non-empty [KitActionSpec.defaultShortcut].
+  List<KitActionSpec> get shortcutSpecs => List<KitActionSpec>.unmodifiable(
+    _specs.values.where((spec) => (spec.defaultShortcut ?? '').trim().isNotEmpty),
+  );
+
+  void addListener(void Function() listener) {
+    if (!_listeners.contains(listener)) _listeners.add(listener);
+  }
+
+  void removeListener(void Function() listener) {
+    _listeners.remove(listener);
+  }
+
+  void _notify() {
+    for (final listener in List<void Function()>.of(_listeners)) {
+      listener();
+    }
+  }
 
   KitActionSpec? byId(String id) => _specs[normalizeId(id)];
 
@@ -603,10 +628,13 @@ class KitActionRegistry {
 
   void registerSpec(KitActionSpec spec) {
     _specs[spec.id] = spec;
+    _notify();
   }
 
   void unregisterSpec(String id) {
-    _specs.remove(normalizeId(id));
+    if (_specs.remove(normalizeId(id)) != null) {
+      _notify();
+    }
   }
 
   void registerHandler(String id, KitActionHandler handler) {

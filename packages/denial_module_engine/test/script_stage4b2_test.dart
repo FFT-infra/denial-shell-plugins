@@ -53,6 +53,193 @@ void _testSymlinkAncestorWriteEscape(Directory root) {
   );
 }
 
+void _expectFileSystemBlocked(void Function() fn, String label) {
+  var blocked = false;
+  try {
+    fn();
+  } on FileSystemException {
+    blocked = true;
+  }
+  _expect(blocked, label);
+}
+
+void _testExternalPathTraversalAndBlocklist(Directory root) {
+  final fakeHome = Directory('${root.path}/fake_home')
+    ..createSync(recursive: true);
+  final outsideDir = Directory('${root.path}/outside_dir')
+    ..createSync(recursive: true);
+  File('${outsideDir.path}/secret.txt').writeAsStringSync('outside');
+  Link('${fakeHome.path}/escape_link').createSync(outsideDir.path);
+  Link('${fakeHome.path}/dangling_escape').createSync(
+    '${outsideDir.path}/future.txt',
+  );
+  Directory('${fakeHome.path}/.ssh').createSync(recursive: true);
+  File('${fakeHome.path}/.ssh/id_rsa').writeAsStringSync('private-key');
+  Link('${outsideDir.path}/to_shadow').createSync('/etc/shadow');
+  Link('${outsideDir.path}/to_ssh').createSync('${fakeHome.path}/.ssh/id_rsa');
+  File('${fakeHome.path}/notes.txt').writeAsStringSync('home-ok');
+  File('${outsideDir.path}/ok.txt').writeAsStringSync('tmp-ok');
+
+  final caps = ScriptHostCapabilities(
+    rootDirectory: () => root,
+    permissionsForPack: (_) => const <String>{'fs.read', 'fs.write'},
+    environment: <String, String>{'HOME': fakeHome.path},
+    onHostEvent: (_, __) {},
+  );
+  const rwPerms = <String>{'fs.read', 'fs.write'};
+
+  // 1. Null byte rejected with FileSystemException (both relative and external).
+  _expectFileSystemBlocked(
+    () => caps.resolvePackFsPath(
+      packId: 'p1',
+      rawPath: 'notes\x00.txt',
+      write: false,
+      permissions: rwPerms,
+    ),
+    'blocks null byte in relative path',
+  );
+  _expectFileSystemBlocked(
+    () => caps.resolvePackFsPath(
+      packId: 'p1',
+      rawPath: '${outsideDir.path}/ok\x00.txt',
+      write: true,
+      permissions: rwPerms,
+    ),
+    'blocks null byte in external path',
+  );
+
+  // 2. ~/ traversal and symlink escape outside $HOME blocked even with fs.read/fs.write.
+  _expectFileSystemBlocked(
+    () => caps.resolvePackFsPath(
+      packId: 'p1',
+      rawPath: '~/../../etc/passwd',
+      write: false,
+      permissions: rwPerms,
+    ),
+    'blocks ~/../../etc/passwd lexical home escape',
+  );
+  _expectFileSystemBlocked(
+    () => caps.resolvePackFsPath(
+      packId: 'p1',
+      rawPath: '~/escape_link/secret.txt',
+      write: false,
+      permissions: rwPerms,
+    ),
+    'blocks symlink inside HOME pointing outside HOME',
+  );
+  _expectFileSystemBlocked(
+    () => caps.resolvePackFsPath(
+      packId: 'p1',
+      rawPath: '~/dangling_escape',
+      write: true,
+      permissions: rwPerms,
+    ),
+    'blocks dangling symlink inside HOME pointing outside HOME',
+  );
+
+  // 3. Normalized /.. and symlink to sensitive system/credential targets blocked.
+  _expectFileSystemBlocked(
+    () => caps.resolvePackFsPath(
+      packId: 'p1',
+      rawPath: '/tmp/safe/../../etc/shadow',
+      write: false,
+      permissions: rwPerms,
+    ),
+    'blocks /tmp/safe/../../etc/shadow traversal',
+  );
+  _expectFileSystemBlocked(
+    () => caps.resolvePackFsPath(
+      packId: 'p1',
+      rawPath: '${outsideDir.path}/sub/../../../../etc/shadow',
+      write: false,
+      permissions: rwPerms,
+    ),
+    'blocks relative-to-temp multi-parent traversal into /etc/shadow',
+  );
+  _expectFileSystemBlocked(
+    () => caps.resolvePackFsPath(
+      packId: 'p1',
+      rawPath: '${outsideDir.path}/to_shadow',
+      write: false,
+      permissions: rwPerms,
+    ),
+    'blocks symlink pointing to /etc/shadow',
+  );
+  _expectFileSystemBlocked(
+    () => caps.resolvePackFsPath(
+      packId: 'p1',
+      rawPath: '${outsideDir.path}/to_ssh',
+      write: false,
+      permissions: rwPerms,
+    ),
+    'blocks symlink pointing to ~/.ssh/id_rsa',
+  );
+  _expectFileSystemBlocked(
+    () => caps.resolvePackFsPath(
+      packId: 'p1',
+      rawPath: '~/.ssh/id_rsa',
+      write: false,
+      permissions: rwPerms,
+    ),
+    'blocks direct read of ~/.ssh/id_rsa',
+  );
+  _expectFileSystemBlocked(
+    () => caps.resolvePackFsPath(
+      packId: 'p1',
+      rawPath: '~/.aws/credentials',
+      write: false,
+      permissions: rwPerms,
+    ),
+    'blocks read of ~/.aws/credentials',
+  );
+  _expectFileSystemBlocked(
+    () => caps.resolvePackFsPath(
+      packId: 'p1',
+      rawPath: '/proc/self/environ',
+      write: false,
+      permissions: rwPerms,
+    ),
+    'blocks read of /proc/self/environ',
+  );
+
+  // 4. Write-only blocklist: script_permissions.json and system roots.
+  _expectFileSystemBlocked(
+    () => caps.resolvePackFsPath(
+      packId: 'p1',
+      rawPath: '${root.path}/script_permissions.json',
+      write: true,
+      permissions: rwPerms,
+    ),
+    'blocks fs.write to script_permissions.json',
+  );
+  _expectFileSystemBlocked(
+    () => caps.resolvePackFsPath(
+      packId: 'p1',
+      rawPath: '/etc/evil.conf',
+      write: true,
+      permissions: rwPerms,
+    ),
+    'blocks fs.write to /etc',
+  );
+
+  // 5. Legitimate home and temp external paths succeed when granted.
+  final homeOk = caps.resolvePackFsPath(
+    packId: 'p1',
+    rawPath: '~/notes.txt',
+    write: false,
+    permissions: rwPerms,
+  );
+  _expect(homeOk.endsWith('/notes.txt'), 'allows legitimate ~/notes.txt');
+
+  final extOk = caps.resolvePackFsPath(
+    packId: 'p1',
+    rawPath: '${outsideDir.path}/ok.txt',
+    write: true,
+    permissions: rwPerms,
+  );
+  _expect(extOk.endsWith('/ok.txt'), 'allows legitimate external write path');
+}
+
 void _testDbusArgInjectionGuards() {
   final good = buildScriptDbusCallArgs(const <String, Object?>{
     'destination': 'org.freedesktop.Notifications',
@@ -238,6 +425,7 @@ Future<void> main() async {
   final tmp = Directory.systemTemp.createTempSync('denial_4b2_');
   try {
     _testSymlinkAncestorWriteEscape(tmp);
+    _testExternalPathTraversalAndBlocklist(tmp);
     _testDbusArgInjectionGuards();
     await _testTryOnControllerStateMachine();
     await _testPresetCloneAndLiveRoundTrip(tmp);

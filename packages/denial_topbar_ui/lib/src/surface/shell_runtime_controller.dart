@@ -216,7 +216,9 @@ class _ShellRuntimeControllerState
         shellManifestRegistry.activeOverrideId ?? kitPreset.value;
     final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
     var surface = manifest?.surfaceById(surfaceId);
-    if (surface != null && surface.slot.isNotEmpty) {
+    if (surface != null &&
+        surface.slot.isNotEmpty &&
+        !surface.id.startsWith('script.')) {
       surface =
           shellManifestRegistry.resolveSurfaceForSlot(
             activeManifestId,

@@ -8,6 +8,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:denial_design/kit_store.dart' show kitStore;
+import 'package:denial_services/kit_action_registry.dart';
 import 'package:denial_services/shell_action_envelope.dart';
 import 'package:denial_services/shell_data_bus.dart';
 
@@ -36,6 +37,7 @@ class ShellScriptManager {
     Directory? rootDirectory,
     ShellDataBus? bus,
     ShellActionDispatcher? actions,
+    KitActionRegistry? actionRegistry,
     ShellManifestRegistry? registry,
     Map<String, String>? environment,
     Duration hotReloadDebounce = const Duration(milliseconds: 25),
@@ -43,6 +45,7 @@ class ShellScriptManager {
   }) : _explicitRootDir = rootDirectory,
        _bus = bus ?? shellDataBus,
        _actions = actions ?? shellActions,
+       _actionRegistry = actionRegistry ?? kitActions,
        _registry = registry ?? shellManifestRegistry,
        _environment = environment,
        _hotReloadDebounce = hotReloadDebounce,
@@ -51,6 +54,7 @@ class ShellScriptManager {
   final Directory? _explicitRootDir;
   final ShellDataBus _bus;
   final ShellActionDispatcher _actions;
+  final KitActionRegistry _actionRegistry;
   final ShellManifestRegistry _registry;
   final Map<String, String>? _environment;
   final Duration _hotReloadDebounce;
@@ -108,6 +112,7 @@ class ShellScriptManager {
   int get lastGlobalReloadMs => _lastGlobalReloadMs;
 
   Directory? get rootDirectory => _explicitRootDir ?? kitStore.file?.parent;
+  KitActionRegistry get actionRegistry => _actionRegistry;
   ScriptPackStorage get storage => _storage;
   ScriptHostCapabilities get hostCapabilities => _hostCaps;
 
@@ -230,6 +235,7 @@ class ShellScriptManager {
       _packs.clear();
       _activeShellId = null;
       _registry.clearAllExtensionSurfaces();
+      _publishRuntimeStatus();
       _notify();
     });
   }
@@ -261,6 +267,8 @@ class ShellScriptManager {
     libraryPath: _libraryPath,
     unavailableReason: _unavailableReason,
     activeShellId: _activeShellId,
+    packs: _packs.values,
+    permissionsStore: permissionsStore,
   );
 
   /// Rescans `<root>/extensions/` and `<root>/shells/`, reconciling added,
@@ -432,6 +440,12 @@ class ShellScriptManager {
     if (managed == null || configChanged) {
       if (managed != null) {
         _unregisterPackActions(managed);
+        unregisterPackContributions(
+          managed.meta,
+          actionRegistry: _actionRegistry,
+          actions: _actions,
+          managed: managed,
+        );
         await managed.sandbox.dispose();
         managed.busSub?.cancel();
       }
@@ -441,6 +455,12 @@ class ShellScriptManager {
       );
       _packs[meta.id] = managed;
     } else {
+      unregisterPackContributions(
+        managed.meta,
+        actionRegistry: _actionRegistry,
+        actions: _actions,
+        managed: managed,
+      );
       managed.meta = meta;
     }
 
@@ -463,7 +483,12 @@ class ShellScriptManager {
         managed.sandbox.isRunning && managed.sandbox.isLoaded
         ? await managed.sandbox.captureStateBeforeReload()
         : const <String, Object?>{};
-    registerPackContributions(meta);
+    registerPackContributions(
+      meta,
+      actionRegistry: _actionRegistry,
+      actions: _actions,
+      managed: managed,
+    );
     final loadRes = managed.sandbox.isRunning
         ? await managed.sandbox.reload(
             bundle: bundle,
@@ -575,20 +600,60 @@ class ShellScriptManager {
             _dispatchScriptAction(pack, env, actionPromiseId: promiseId),
       );
 
-  /// Effective runtime permissions after applying user revoke/grant toggles.
-  Set<String> effectivePermissionsForPack(String packId) {
-    final declared = _packs[packId]?.meta.permissions ?? const <String>{};
-    return permissionsStore.effectivePermissions(packId, declared);
+  Set<String> _declaredPermissionsForPack(String packId) {
+    final loaded = _packs[packId]?.meta.permissions;
+    if (loaded != null) return loaded;
+    for (final p in discoveredPacks()) {
+      if (p.id == packId) return p.permissions;
+    }
+    return const <String>{};
   }
 
+  /// Effective runtime permissions after applying user revoke/grant toggles.
+  Set<String> effectivePermissionsForPack(String packId) =>
+      permissionsStore.effectivePermissions(
+        packId,
+        _declaredPermissionsForPack(packId),
+      );
+
   /// Whether [permission] is currently enabled for [packId].
-  bool isPermissionGranted(String packId, String permission) {
-    final declared = _packs[packId]?.meta.permissions ?? const <String>{};
-    return permissionsStore.isGranted(
-      packId,
-      permission,
-      declaredPermissions: declared,
-    );
+  bool isPermissionGranted(String packId, String permission) =>
+      permissionsStore.isGranted(
+        packId,
+        permission,
+        declaredPermissions: _declaredPermissionsForPack(packId),
+      );
+
+  /// Declared sensitive permissions for [packId] that are not currently approved.
+  Set<String> unapprovedSensitivePermissionsForPack(String packId) =>
+      permissionsStore.unapprovedSensitivePermissions(
+        packId,
+        _declaredPermissionsForPack(packId),
+      );
+
+  /// Declared sensitive permissions for [packId] that have never been reviewed.
+  Set<String> unreviewedSensitivePermissionsForPack(String packId) =>
+      permissionsStore.unreviewedSensitivePermissions(
+        packId,
+        _declaredPermissionsForPack(packId),
+      );
+
+  /// Approves all [permissions] for [packId], re-sanitizes live output, and
+  /// schedules a re-render.
+  void approvePermissionsForPack(String packId, Iterable<String> permissions) {
+    permissionsStore.approvePermissions(packId, permissions);
+    _refreshAfterPermissionChange(packId);
+  }
+
+  /// Denies all [permissions] for [packId], immediately revokes matching active
+  /// host capabilities, re-sanitizes live output, and schedules a re-render.
+  void denyPermissionsForPack(String packId, Iterable<String> permissions) {
+    final denied = permissions.toList(growable: false);
+    permissionsStore.denyPermissions(packId, denied);
+    for (final perm in denied) {
+      _hostCaps.revokePermission(packId, perm);
+    }
+    _refreshAfterPermissionChange(packId);
   }
 
   /// Grants or revokes [permission] at runtime, immediately killing dependent
@@ -596,6 +661,10 @@ class ShellScriptManager {
   void setPermissionGranted(String packId, String permission, bool granted) {
     permissionsStore.setGranted(packId, permission, granted);
     if (!granted) _hostCaps.revokePermission(packId, permission);
+    _refreshAfterPermissionChange(packId);
+  }
+
+  void _refreshAfterPermissionChange(String packId) {
     final pack = _packs[packId];
     if (pack != null) {
       resanitizePackLiveOutput(

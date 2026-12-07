@@ -76,6 +76,22 @@ void _createCleanFixture(Directory root) {
   );
   _write(
     root,
+    'packages/denial_topbar_ui/lib/clean_widget.dart',
+    "class CleanWidget {\n"
+        "  // {{{ brace in line comment\n"
+        "  /* {{{ nested /* { */ brace in block comment */\n"
+        "  final String a = '{{{ } }}';\n"
+        '  final String b = r"{{{";\n'
+        "  final String c = '''{{{''';\n"
+        '  final String d = """{{{""";\n'
+        "  String build(Object context, {bool flag = false}) {\n"
+        "    final s = '\${flag ? '{' : '}'}';\n"
+        "    return s;\n"
+        "  }\n"
+        "}\n",
+  );
+  _write(
+    root,
     'packages/denial_dock_ui/pubspec.yaml',
     'name: denial_dock_ui\nversion: 0.0.0\n',
   );
@@ -87,10 +103,14 @@ void _createCleanFixture(Directory root) {
   _write(root, 'plugins/denial_shell/lib/shell.dart', 'void s() {}\n');
 }
 
-ProcessResult _runGuard(Directory fixtureRoot, File guardScript) =>
-    Process.runSync(Platform.resolvedExecutable, <String>[
-      guardScript.absolute.path,
-    ], workingDirectory: fixtureRoot.path);
+ProcessResult _runGuard(
+  Directory fixtureRoot,
+  File guardScript, {
+  bool strict = false,
+}) => Process.runSync(Platform.resolvedExecutable, <String>[
+  guardScript.absolute.path,
+  if (strict) '--strict',
+], workingDirectory: fixtureRoot.path);
 
 void _assertFailsWith(
   File guardScript,
@@ -123,14 +143,14 @@ void main() {
     throw StateError('Run from repo root: dart tools/check_arch_test.dart');
   }
 
-  // 1. Clean synthetic repo must pass with exit 0.
+  // 1. Clean synthetic repo must pass with exit 0 (including --strict).
   final clean = Directory.systemTemp.createTempSync('check_arch_clean_');
   try {
     _createCleanFixture(clean);
-    final res = _runGuard(clean, guardScript);
+    final res = _runGuard(clean, guardScript, strict: true);
     _expect(
       res.exitCode == 0,
-      'Clean synthetic repo should pass check_arch.dart, got:\n${res.stdout}\n${res.stderr}',
+      'Clean synthetic repo should pass check_arch.dart --strict, got:\n${res.stdout}\n${res.stderr}',
     );
   } finally {
     clean.deleteSync(recursive: true);
@@ -362,7 +382,90 @@ void main() {
     },
   );
 
+  void assertWarnsAndStrictFails(
+    String name,
+    String expectedSubstring,
+    void Function(Directory root) mutate,
+  ) {
+    final tmp = Directory.systemTemp.createTempSync('check_arch_strict_');
+    try {
+      _createCleanFixture(tmp);
+      mutate(tmp);
+      final normalRes = _runGuard(tmp, guardScript);
+      _expect(
+        normalRes.exitCode == 0,
+        '[$name] normal mode must report warning cleanly without failing (exitCode=${normalRes.exitCode})',
+      );
+      final normalOut = '${normalRes.stdout}\n${normalRes.stderr}';
+      _expect(
+        normalOut.contains(expectedSubstring),
+        '[$name] expected "$expectedSubstring" in normal output, got:\n$normalOut',
+      );
+      final strictRes = _runGuard(tmp, guardScript, strict: true);
+      _expect(
+        strictRes.exitCode != 0,
+        '[$name] --strict mode must fail on warning',
+      );
+      final strictOut = '${strictRes.stdout}\n${strictRes.stderr}';
+      _expect(
+        strictOut.contains(expectedSubstring),
+        '[$name] expected "$expectedSubstring" in --strict output, got:\n$strictOut',
+      );
+    } finally {
+      tmp.deleteSync(recursive: true);
+    }
+  }
+
+  assertWarnsAndStrictFails(
+    'Oversized class (> 1000 LOC)',
+    'Oversized class',
+    (r) {
+      final buf = StringBuffer('class GiantClass {\n');
+      for (var i = 0; i < 1005; i++) {
+        buf.writeln('  int get v$i => $i;');
+      }
+      buf.writeln('}');
+      _write(r, 'packages/denial_topbar_ui/lib/giant_class.dart', '$buf');
+    },
+  );
+
+  assertWarnsAndStrictFails(
+    'Oversized build() (> 300 LOC)',
+    'Oversized build()',
+    (r) {
+      final buf = StringBuffer(
+        'class GiantBuildWidget {\n'
+        '  Widget build(BuildContext context) {\n'
+        '    var acc = 0;\n',
+      );
+      for (var i = 0; i < 305; i++) {
+        buf.writeln('    acc += $i;');
+      }
+      buf.writeln('    return acc;\n  }\n}');
+      _write(r, 'packages/denial_topbar_ui/lib/giant_build.dart', '$buf');
+    },
+  );
+
+  // Exempt constant/token file exceeding 2000 LOC must still pass --strict.
+  final exempt = Directory.systemTemp.createTempSync('check_arch_exempt_');
+  try {
+    _createCleanFixture(exempt);
+    final buf = StringBuffer('class KitStyleTokens {\n');
+    for (var i = 0; i < 2050; i++) {
+      buf.writeln('  static const int k$i = $i;');
+    }
+    buf.writeln('}');
+    _write(exempt, 'packages/denial_design/lib/kit_style.dart', '$buf');
+    final res = _runGuard(exempt, guardScript, strict: true);
+    _expect(
+      res.exitCode == 0,
+      'Exempt file should pass check_arch.dart --strict, got:\n${res.stdout}\n${res.stderr}',
+    );
+  } finally {
+    exempt.deleteSync(recursive: true);
+  }
+
   stdout.writeln(
-    'PASS: all 21 negative + 1 clean guard tests verified non-vacuous.',
+    'PASS: all 23 negative + 2 clean/exempt guard tests verified non-vacuous.',
   );
 }

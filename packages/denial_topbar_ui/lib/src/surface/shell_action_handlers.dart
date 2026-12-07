@@ -111,12 +111,27 @@ class ShellActionHandlersHost {
       }
     }
 
+    String canonicalSurfaceId(String sid) {
+      final activeManifestId =
+          shellManifestRegistry.activeOverrideId ?? kitPreset.value;
+      final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
+      final byId = manifest?.surfaceById(sid);
+      if (byId != null) return byId.id;
+      final resolved = shellManifestRegistry.resolveSurfaceForSlot(
+        activeManifestId,
+        sid,
+        fallbackArchetype: kitStyle.value.archetype.name,
+      );
+      return resolved?.id ?? sid;
+    }
+
     _bind('surface.open', (env) {
       if (!isMounted()) return ShellActionResult.error('unmounted');
       final sid = env.stringParam('surfaceId', fallbackToArg: true);
       if (sid == null) return ShellActionResult.error('missing surfaceId');
-      applySurfaceLaunchParams(sid, env);
-      final opened = hooks.openDeclarativeSurface?.call(sid) ?? false;
+      final canonicalSid = canonicalSurfaceId(sid);
+      applySurfaceLaunchParams(canonicalSid, env);
+      final opened = hooks.openDeclarativeSurface?.call(canonicalSid) ?? false;
       return opened
           ? ShellActionResult.okResult
           : ShellActionResult.error('surface not found: $sid');
@@ -125,12 +140,13 @@ class ShellActionHandlersHost {
       if (!isMounted()) return ShellActionResult.error('unmounted');
       final sid = env.stringParam('surfaceId', fallbackToArg: true);
       if (sid == null) return ShellActionResult.error('missing surfaceId');
-      if (kitOpenPanel.value == sid) {
+      final canonicalSid = canonicalSurfaceId(sid);
+      if (kitOpenPanel.value == canonicalSid || kitOpenPanel.value == sid) {
         closeKitPanel();
         return ShellActionResult.okResult;
       }
-      applySurfaceLaunchParams(sid, env);
-      final opened = hooks.openDeclarativeSurface?.call(sid) ?? false;
+      applySurfaceLaunchParams(canonicalSid, env);
+      final opened = hooks.openDeclarativeSurface?.call(canonicalSid) ?? false;
       return opened
           ? ShellActionResult.okResult
           : ShellActionResult.error('surface not found: $sid');

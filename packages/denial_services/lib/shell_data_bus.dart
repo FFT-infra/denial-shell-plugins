@@ -74,6 +74,7 @@ class ShellDataBus {
     'time',
     'shell',
     'script',
+    'scripts',
   };
 
   /// Maps legacy or sub-topic aliases to their canonical demand topic.
