@@ -20,8 +20,12 @@ import 'package:denial_module_engine/kit_module_schema.dart'
     show
         ShellActionEnvelope,
         ShellActionTarget,
+        ShellDragPayload,
+        ShellDragPayloadKind,
+        ShellDragPoint,
         kitModules,
         shellActions,
+        shellCrossSurfaceDragBus,
         shellSurfaceRuntime;
 import 'package:denial_module_engine/kit_tiles.dart';
 import 'package:denial_module_engine/kit_widgets.dart';
@@ -392,6 +396,23 @@ class _ControlsGridBinding extends KitModTileGridBinding {
     Offset globalPosition,
   ) {
     ccBarDragBridge.updateDrag(id, globalPosition);
+    final point = ShellDragPoint(globalPosition.dx, globalPosition.dy);
+    final active = shellCrossSurfaceDragBus.activePayload;
+    if (active == null ||
+        active.kind != ShellDragPayloadKind.ccTile ||
+        active.id != id) {
+      shellCrossSurfaceDragBus.beginDrag(
+        ShellDragPayload(
+          kind: ShellDragPayloadKind.ccTile,
+          id: id,
+          sourceSurfaceId: 'controlCenter',
+          label: id,
+        ),
+        point,
+      );
+    } else {
+      shellCrossSurfaceDragBus.updatePointer(point);
+    }
   }
 
   @override
@@ -399,11 +420,22 @@ class _ControlsGridBinding extends KitModTileGridBinding {
     BuildContext context,
     String id,
     Offset globalPosition,
-  ) => ccBarDragBridge.completeDrop(id, globalPosition);
+  ) {
+    if (ccBarDragBridge.completeDrop(id, globalPosition)) {
+      shellCrossSurfaceDragBus.cancelDrag();
+      return true;
+    }
+    return shellCrossSurfaceDragBus.isDragging &&
+        shellCrossSurfaceDragBus.endDrag(commit: true);
+  }
 
   @override
   void onTileDragCancel(BuildContext context) {
     ccBarDragBridge.cancelDrag();
+    if (shellCrossSurfaceDragBus.activePayload?.kind ==
+        ShellDragPayloadKind.ccTile) {
+      shellCrossSurfaceDragBus.cancelDrag();
+    }
   }
 }
 

@@ -48,6 +48,7 @@ class BarRow extends StatelessWidget {
     required this.bodyHeight,
     this.ink = const Color(0xffffffff),
     this.onOpenOverflow,
+    this.wrapZone,
     super.key,
   });
 
@@ -59,38 +60,52 @@ class BarRow extends StatelessWidget {
   final Color ink;
   final void Function(String id, GlobalKey anchor, List<Widget> items)?
   onOpenOverflow;
+  final Widget Function(int zoneIndex, Widget zoneWidget)? wrapZone;
+
+  Widget _wrappedZone(int zoneIndex, Widget child) =>
+      wrapZone != null ? wrapZone!(zoneIndex, child) : child;
 
   Widget _side(
     List<Widget> children,
     Alignment alignment, {
+    required int zoneIndex,
     required String overflowId,
     required bool keepTrailing,
   }) {
-    if (children.any((child) => child is Spacer)) {
+    if (children.any((child) => child is Spacer || child is Expanded)) {
       return Expanded(
-        child: ClipRect(child: Row(children: children)),
+        child: _wrappedZone(
+          zoneIndex,
+          ClipRect(child: Row(children: children)),
+        ),
       );
     }
     if (children.length > 1 && onOpenOverflow != null) {
       return Expanded(
-        child: BarOverflowSide(
-          panelId: overflowId,
-          alignment: alignment,
-          keepTrailing: keepTrailing,
-          bodyHeight: bodyHeight,
-          ink: ink,
-          onOpenOverflow: onOpenOverflow!,
-          children: children,
+        child: _wrappedZone(
+          zoneIndex,
+          BarOverflowSide(
+            panelId: overflowId,
+            alignment: alignment,
+            keepTrailing: keepTrailing,
+            bodyHeight: bodyHeight,
+            ink: ink,
+            onOpenOverflow: onOpenOverflow!,
+            children: children,
+          ),
         ),
       );
     }
     return Expanded(
-      child: ClipRect(
-        child: OverflowBox(
-          alignment: alignment,
-          minWidth: 0,
-          maxWidth: double.infinity,
-          child: Row(mainAxisSize: MainAxisSize.min, children: children),
+      child: _wrappedZone(
+        zoneIndex,
+        ClipRect(
+          child: OverflowBox(
+            alignment: alignment,
+            minWidth: 0,
+            maxWidth: double.infinity,
+            child: Row(mainAxisSize: MainAxisSize.min, children: children),
+          ),
         ),
       ),
     );
@@ -98,32 +113,41 @@ class BarRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final wrappedCentre = centre != null
+        ? _wrappedZone(1, centre!)
+        : (wrapZone != null ? _wrappedZone(1, const SizedBox.shrink()) : null);
     if (!horizontal) {
       return Column(
         children: <Widget>[
           Expanded(
-            child: ClipRect(
-              child: OverflowBox(
-                alignment: Alignment.topCenter,
-                minHeight: 0,
-                maxHeight: double.infinity,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: leading,
+            child: _wrappedZone(
+              0,
+              ClipRect(
+                child: OverflowBox(
+                  alignment: Alignment.topCenter,
+                  minHeight: 0,
+                  maxHeight: double.infinity,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: leading,
+                  ),
                 ),
               ),
             ),
           ),
-          ?centre,
+          ?wrappedCentre,
           Expanded(
-            child: ClipRect(
-              child: OverflowBox(
-                alignment: Alignment.bottomCenter,
-                minHeight: 0,
-                maxHeight: double.infinity,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: trailing,
+            child: _wrappedZone(
+              2,
+              ClipRect(
+                child: OverflowBox(
+                  alignment: Alignment.bottomCenter,
+                  minHeight: 0,
+                  maxHeight: double.infinity,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: trailing,
+                  ),
                 ),
               ),
             ),
@@ -138,13 +162,15 @@ class BarRow extends StatelessWidget {
           _side(
             leading,
             Alignment.centerLeft,
+            zoneIndex: 0,
             overflowId: 'bar-overflow-leading',
             keepTrailing: false,
           ),
-          ?centre,
+          ?wrappedCentre,
           _side(
             trailing,
             Alignment.centerRight,
+            zoneIndex: 2,
             overflowId: 'bar-overflow-trailing',
             keepTrailing: true,
           ),

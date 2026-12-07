@@ -7,6 +7,8 @@ import 'package:denial_flutter_sdk/input.dart';
 import 'package:denial_flutter_sdk/shell.dart' show ShellOverlayHost;
 import 'package:denial_flutter_sdk/surfaces.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show BarCapsuleGroupSpec;
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, PointerScrollEvent, kMiddleMouseButton;
 import 'package:flutter/widgets.dart';
@@ -18,6 +20,7 @@ import '../bar_parts.dart';
 import '../bar_segments.dart';
 import '../bar_settings.dart';
 import '../bar_tokens.dart';
+import 'bar_live_edit_slot.dart';
 import 'bar_row_overflow.dart';
 import 'bar_strip_builders.dart';
 import 'bar_strip_instance_resolver.dart';
@@ -68,7 +71,9 @@ Widget buildBarStripScene({
   BorderRadius? customBorderRadius,
   double? lengthPercent,
   String? align,
+  List<BarCapsuleGroupSpec> capsuleGroups = const <BarCapsuleGroupSpec>[],
   GlobalKey? stripKey,
+  GlobalKey Function(int zoneIndex, int itemIndex, String partId)? slotKeyFor,
 }) {
   final horizontal = side.isHorizontal;
   final zones = settings.zones;
@@ -90,10 +95,18 @@ Widget buildBarStripScene({
       ? EdgeInsets.only(left: before, right: after)
       : EdgeInsets.only(top: before, bottom: after);
 
+  final zoneSlotRefs = <int, List<BarSlotSpanRef>>{
+    0: <BarSlotSpanRef>[],
+    1: <BarSlotSpanRef>[],
+    2: <BarSlotSpanRef>[],
+  };
+
   List<Widget> buildRow(
     List<String> ids,
     Color rowInk, {
     required bool flexible,
+    required int zoneIndex,
+    int zoneIndexOffset = 0,
   }) => buildBarZoneChildren(
     ids: ids,
     ink: rowInk,
@@ -111,7 +124,28 @@ Widget buildBarStripScene({
     islandAvailable: islandAvailable,
     workspaceInIsland: workspaceInIsland,
     dockTileClock: false,
+    surfaceId: surfaceId,
+    zoneIndex: zoneIndex,
+    zoneIndexOffset: zoneIndexOffset,
+    capsuleGroups: capsuleGroups,
+    outSlotRefs: zoneSlotRefs[zoneIndex],
+    slotKeyFor: slotKeyFor,
+    barStripKey: stripKey,
   );
+
+  Widget wrapZoneDropTarget(int zoneIndex, List<String> ids, Widget zoneChild) =>
+      BarZoneDropTarget(
+        surfaceId: surfaceId,
+        monitorId: monitorId,
+        outputName: environment.output.name,
+        zoneIndex: zoneIndex,
+        horizontal: horizontal,
+        bodyHeight: bodyHeight,
+        rawZoneLength: ids.length,
+        slotRefs: zoneSlotRefs[zoneIndex]!,
+        ink: ink,
+        child: zoneChild,
+      );
 
   Widget interactive(int plate, String label, Widget child) {
     final bodyChild = Stack(
@@ -219,51 +253,66 @@ Widget buildBarStripScene({
     final alternate = BarGroundLayer.alternateFor(base, theme);
     final plain = settings.ground == BarGround.none;
     Widget? zonePlate(int zone, List<String> ids) {
-      if (ids.isEmpty) return null;
+      if (ids.isEmpty) {
+        if (!kitDesktopEditMode.value) return null;
+        return interactive(
+          zone,
+          'denial_topbar.zone.$surfaceId.$zone',
+          wrapZoneDropTarget(zone, ids, const SizedBox.shrink()),
+        );
+      }
       final Widget plate;
       if (arrow) {
         final runs = BarZones.segments(ids);
         if (runs.isEmpty) return null;
         final edges = barZoneEdges(zone, runs.length);
         final depth = barArrowDepth(bodyHeight);
+        var segOffset = 0;
         plate = Flex(
           direction: axis,
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             for (var index = 0; index < runs.length; index++)
-              BarGroundLayer(
-                settings: settings,
-                borderRadius: BorderRadius.zero,
-                backdrop: wallpaper,
-                edges: edges[index],
-                side: side,
-                fill: index.isOdd ? alternate : null,
-                opacityOverride: backgroundOpacity,
-                child: Padding(
-                  padding: along(
-                    pad + barEdgeInset(edges[index].left, depth),
-                    pad + barEdgeInset(edges[index].right, depth),
-                  ),
-                  child: Flex(
-                    direction: axis,
-                    mainAxisSize: MainAxisSize.min,
-                    children: buildRow(
-                      runs[index],
-                      index.isOdd && !plain
-                          ? BarGroundLayer.inkOn(alternate)
-                          : ink,
-                      flexible: false,
+              () {
+                final curOffset = segOffset;
+                segOffset += runs[index].length + 1;
+                return BarGroundLayer(
+                  settings: settings,
+                  borderRadius: BorderRadius.zero,
+                  backdrop: wallpaper,
+                  edges: edges[index],
+                  side: side,
+                  fill: index.isOdd ? alternate : null,
+                  opacityOverride: backgroundOpacity,
+                  child: Padding(
+                    padding: along(
+                      pad + barEdgeInset(edges[index].left, depth),
+                      pad + barEdgeInset(edges[index].right, depth),
+                    ),
+                    child: Flex(
+                      direction: axis,
+                      mainAxisSize: MainAxisSize.min,
+                      children: buildRow(
+                        runs[index],
+                        index.isOdd && !plain
+                            ? BarGroundLayer.inkOn(alternate)
+                            : ink,
+                        flexible: false,
+                        zoneIndex: zone,
+                        zoneIndexOffset: curOffset,
+                      ),
                     ),
                   ),
-                ),
-              ),
+                );
+              }(),
           ],
         );
       } else {
         final runs = BarZones.segments(ids);
         if (runs.length > 1) {
           final sepGap = math.max(gap, 6.0);
+          var segOffset = 0;
           plate = Flex(
             direction: axis,
             mainAxisSize: MainAxisSize.min,
@@ -271,21 +320,31 @@ Widget buildBarStripScene({
             children: <Widget>[
               for (var index = 0; index < runs.length; index++) ...<Widget>[
                 if (index > 0) SizedBox.square(dimension: sepGap),
-                BarGroundLayer(
-                  settings: settings,
-                  borderRadius: radius,
-                  backdrop: wallpaper,
-                  side: side,
-                  opacityOverride: backgroundOpacity,
-                  child: Padding(
-                    padding: along(pad, pad),
-                    child: Flex(
-                      direction: axis,
-                      mainAxisSize: MainAxisSize.min,
-                      children: buildRow(runs[index], ink, flexible: false),
+                () {
+                  final curOffset = segOffset;
+                  segOffset += runs[index].length + 1;
+                  return BarGroundLayer(
+                    settings: settings,
+                    borderRadius: radius,
+                    backdrop: wallpaper,
+                    side: side,
+                    opacityOverride: backgroundOpacity,
+                    child: Padding(
+                      padding: along(pad, pad),
+                      child: Flex(
+                        direction: axis,
+                        mainAxisSize: MainAxisSize.min,
+                        children: buildRow(
+                          runs[index],
+                          ink,
+                          flexible: false,
+                          zoneIndex: zone,
+                          zoneIndexOffset: curOffset,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
+                  );
+                }(),
               ],
             ],
           );
@@ -301,13 +360,22 @@ Widget buildBarStripScene({
               child: Flex(
                 direction: axis,
                 mainAxisSize: MainAxisSize.min,
-                children: buildRow(ids, ink, flexible: false),
+                children: buildRow(
+                  ids,
+                  ink,
+                  flexible: false,
+                  zoneIndex: zone,
+                ),
               ),
             ),
           );
         }
       }
-      return interactive(zone, 'denial_topbar.zone.$surfaceId.$zone', plate);
+      return interactive(
+        zone,
+        'denial_topbar.zone.$surfaceId.$zone',
+        wrapZoneDropTarget(zone, ids, plate),
+      );
     }
 
     bar = BarRow(
@@ -324,18 +392,23 @@ Widget buildBarStripScene({
   } else {
     final Widget content = BarRow(
       horizontal: horizontal,
-      leading: buildRow(zones.start, ink, flexible: true),
+      leading: buildRow(zones.start, ink, flexible: true, zoneIndex: 0),
       centre: centerIds.isEmpty
           ? null
           : Flex(
               direction: axis,
               mainAxisSize: MainAxisSize.min,
-              children: buildRow(centerIds, ink, flexible: false),
+              children: buildRow(centerIds, ink, flexible: false, zoneIndex: 1),
             ),
-      trailing: buildRow(zones.end, ink, flexible: true),
+      trailing: buildRow(zones.end, ink, flexible: true, zoneIndex: 2),
       bodyHeight: bodyHeight,
       ink: ink,
       onOpenOverflow: onOpenOverflow,
+      wrapZone: (zoneIdx, zoneWidget) => wrapZoneDropTarget(
+        zoneIdx,
+        zoneIdx == 1 ? centerIds : zones.zone(zoneIdx),
+        zoneWidget,
+      ),
     );
     final hosted = BarHost(builders: builders, child: content);
     final padding = attached
@@ -393,14 +466,70 @@ Widget buildBarStripScene({
   final sizedBar = horizontal
       ? SizedBox(key: stripKey, height: thickness, child: hostedBar)
       : SizedBox(key: stripKey, width: thickness, child: hostedBar);
-  final strip = Align(
-    alignment: stripAlignment,
-    child: wrapBarStripLengthAlign(
-      child: sizedBar,
-      horizontal: horizontal,
-      lengthPercent: lengthPercent,
-      align: align,
-    ),
+  final showLengthHandles =
+      kitDesktopEditMode.value &&
+      (settings.shape != BarShape.strip ||
+          (lengthPercent != null && lengthPercent < 99.9));
+  final strip = LayoutBuilder(
+    builder: (context, constraints) {
+      final maxMain = horizontal
+          ? (constraints.maxWidth.isFinite
+                ? constraints.maxWidth
+                : MediaQuery.sizeOf(context).width)
+          : (constraints.maxHeight.isFinite
+                ? constraints.maxHeight
+                : MediaQuery.sizeOf(context).height);
+      final effPct = (lengthPercent ?? 100.0).clamp(20.0, 100.0).toDouble();
+      final barWithHandles = !showLengthHandles
+          ? sizedBar
+          : Stack(
+              clipBehavior: Clip.none,
+              children: <Widget>[
+                sizedBar,
+                Positioned(
+                  left: horizontal ? 2 : 0,
+                  top: horizontal ? 0 : 2,
+                  bottom: horizontal ? 0 : null,
+                  right: horizontal ? null : 0,
+                  child: Center(
+                    child: BarLengthDragHandle(
+                      surfaceId: surfaceId,
+                      isLeading: true,
+                      horizontal: horizontal,
+                      maxMainExtent: maxMain,
+                      currentLengthPercent: effPct,
+                      align: align,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: horizontal ? 2 : 0,
+                  bottom: horizontal ? 0 : 2,
+                  top: horizontal ? 0 : null,
+                  left: horizontal ? null : 0,
+                  child: Center(
+                    child: BarLengthDragHandle(
+                      surfaceId: surfaceId,
+                      isLeading: false,
+                      horizontal: horizontal,
+                      maxMainExtent: maxMain,
+                      currentLengthPercent: effPct,
+                      align: align,
+                    ),
+                  ),
+                ),
+              ],
+            );
+      return Align(
+        alignment: stripAlignment,
+        child: wrapBarStripLengthAlign(
+          child: barWithHandles,
+          horizontal: horizontal,
+          lengthPercent: lengthPercent,
+          align: align,
+        ),
+      );
+    },
   );
 
   final body = Stack(

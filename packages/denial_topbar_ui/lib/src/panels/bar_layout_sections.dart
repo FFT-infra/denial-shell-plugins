@@ -381,6 +381,7 @@ extension _LayoutPageSections on _LayoutPageState {
           ),
         if (pickedId != null &&
             pickedId != BarPart.spacer &&
+            pickedId != BarPart.fixedSpacer &&
             pickedId != BarPart.gap &&
             pickedId != BarPart.separator)
           KitPartGesturesEditor(

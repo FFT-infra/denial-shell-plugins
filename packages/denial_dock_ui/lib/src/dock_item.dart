@@ -134,6 +134,7 @@ class DockItemWidget extends StatefulWidget {
     this.onDragUpdate,
     this.onDragEnd,
     this.onDragCancel,
+    this.onEditModeTap,
     super.key,
   });
 
@@ -305,6 +306,10 @@ class DockItemWidget extends StatefulWidget {
   /// Puts a picked-up icon back without dropping it anywhere: a finger that
   /// held the icon and let go where it was, or a touch the system took away.
   final VoidCallback? onDragCancel;
+
+  /// When set (in Edit Mode), tapping or secondary-tapping opens the Dock
+  /// slot config popover instead of launching/minimizing the application.
+  final VoidCallback? onEditModeTap;
 
   @override
   State<DockItemWidget> createState() => _DockItemWidgetState();
@@ -1698,6 +1703,10 @@ class _DockItemWidgetState extends State<DockItemWidget>
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () {
+                    if (widget.onEditModeTap != null) {
+                      widget.onEditModeTap!();
+                      return;
+                    }
                     if (_longPressFired) {
                       _longPressFired = false;
                       return;
@@ -1705,6 +1714,10 @@ class _DockItemWidgetState extends State<DockItemWidget>
                     _handlePrimaryTap();
                   },
                   onSecondaryTapDown: (_) {
+                    if (widget.onEditModeTap != null) {
+                      widget.onEditModeTap!();
+                      return;
+                    }
                     if (!_menuOpen) _openMenu();
                   },
                   // By default the middle button asks for another window of an

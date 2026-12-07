@@ -70,6 +70,7 @@ import 'dock_hotkeys.dart';
 import 'dock_ink.dart';
 import 'dock_instance_override_helper.dart';
 import 'dock_item.dart';
+import 'dock_live_edit_helper.dart';
 
 import 'package:denial_services/launcher_entry.dart';
 import 'package:denial_services/launcher_entry_bus.dart';
@@ -87,7 +88,6 @@ import 'dock_stack_style.dart' show DockCalloutPath, DockStackPalette;
 import 'dock_metrics.dart';
 import 'dock_touch_math.dart';
 import 'dock_motion.dart';
-import 'dock_part_cell.dart';
 import 'dock_parts.dart';
 import 'dock_preferences.dart';
 import 'dock_scroll.dart';
@@ -433,6 +433,18 @@ class _DockContainerState extends ConsumerState<DockContainer>
 
   /// Where a new pin appended after the last pinned icon would land.
   double _appendCenter = 0;
+  List<({String id, double center, double half, bool isGroup})>
+      _mergeDwellTargets = const [];
+  final Map<String, GlobalKey> _editSlotKeys = <String, GlobalKey>{};
+  late final DockAppMergeDwellController _mergeDwell =
+      DockAppMergeDwellController(onChanged: _onMergeDwellChanged);
+
+  void _onMergeDwellChanged() {
+    if (mounted) setState(() {});
+  }
+
+  GlobalKey _editSlotKey(String id) =>
+      _editSlotKeys.putIfAbsent(id, GlobalKey.new);
 
   /// After release the icon keeps following the pointer while it glides into
   /// its new slot during the settling phase, then the row takes over.
@@ -505,6 +517,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
       _menuOpen ||
       _edgeTapHold ||
       _dragKey != null ||
+      kitDesktopEditMode.value ||
       // A part of the dock opened a panel: the dock it hangs from stays.
       (_hasParts && kitOpenPanel.value != null);
 
@@ -637,6 +650,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
     kitDockMonitorOverrides.addListener(_onShellState);
     kitMonitorSyncEnabled.addListener(_onShellState);
     shellSurfaceInstances.addListener(_onShellState);
+    kitDesktopEditMode.addListener(_onShellState);
     watchKitInput();
     touchInput.addListener(_onShellState);
     _cursorOnThisOutput = widget.environment.isMainOutput;
@@ -834,6 +848,9 @@ class _DockContainerState extends ConsumerState<DockContainer>
     kitDockMonitorOverrides.removeListener(_onShellState);
     kitMonitorSyncEnabled.removeListener(_onShellState);
     shellSurfaceInstances.removeListener(_onShellState);
+    kitDesktopEditMode.removeListener(_onShellState);
+    _mergeDwell.dispose();
+    _editSlotKeys.clear();
     touchInput.removeListener(_onShellState);
     final outName = widget.environment.output.name;
     // Listeners rebuild, which they may not do while the tree is torn down.
@@ -1880,6 +1897,26 @@ class _DockContainerState extends ConsumerState<DockContainer>
                         baseFrame.capsuleStart + _look.endPadding + _halfIcon;
               _pinCenters = pinCenters;
               _appendCenter = appendCenter;
+              _mergeDwellTargets = [
+                for (var i = 0; i < specs.length; i++)
+                  if (specs[i].kind == _SlotKind.app &&
+                      entries[specs[i].entry!].pinned &&
+                      appIdentity(entries[specs[i].entry!].appId) != _dragKey)
+                    (
+                      id: appIdentity(entries[specs[i].entry!].appId),
+                      center: frame.slots[i].center,
+                      half: frame.slots[i].half,
+                      isGroup: false,
+                    )
+                  else if (specs[i].kind == _SlotKind.appGroup &&
+                      specs[i].appGroup != null)
+                    (
+                      id: specs[i].appGroup!.id,
+                      center: frame.slots[i].center,
+                      half: frame.slots[i].half,
+                      isGroup: true,
+                    ),
+              ];
               _refreshDragTarget();
             }
 
@@ -2086,9 +2123,16 @@ class _DockContainerState extends ConsumerState<DockContainer>
                               mode: dockIconModeNow(settings),
                               opacity: settings.iconOpacity,
                               accent: tintColor,
-                              child: Stack(
-                              clipBehavior: Clip.none,
-                              children: [
+                              child: DockCrossSurfaceDropHost(
+                                surfaceId: widget.surfaceId,
+                                monitorId: widget.monitorId,
+                                outputName: environment.output.name,
+                                borderRadius: BorderRadius.circular(
+                                  _effectiveCorner,
+                                ),
+                                child: Stack(
+                                  clipBehavior: Clip.none,
+                                  children: [
                                 Positioned.fill(
                                   child: DockPinDropTarget(
                                     zh: chinese,
@@ -2143,6 +2187,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
                                 ],
                               ),
                             ),
+                          ),
                           ),
                         ),
                       ),

@@ -62,6 +62,8 @@ class BarStripSurface extends ConsumerStatefulWidget {
 class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
     with BarPopoverLauncher<BarStripSurface> {
   final GlobalKey _barStripKey = GlobalKey();
+  final Map<(int, int, String), GlobalKey> _slotKeyPool =
+      <(int, int, String), GlobalKey>{};
   final ValueNotifier<double> _islandReserved = ValueNotifier<double>(58);
   final ValueNotifier<int> _islandToggleSignal = ValueNotifier<int>(0);
   final Map<String, List<DateTime>> _trayAttentionEvents =
@@ -411,6 +413,7 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
     BarWallpaperStripCache.removeListener(_wallpaperStripChanged);
     _islandReserved.dispose();
     _islandToggleSignal.dispose();
+    _slotKeyPool.clear();
     super.dispose();
   }
 
@@ -729,7 +732,10 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
       customBorderRadius: resolved.customBorderRadius,
       lengthPercent: resolved.lengthPercent,
       align: resolved.align,
+      capsuleGroups: resolved.capsuleGroups,
       stripKey: _barStripKey,
+      slotKeyFor: (z, i, id) =>
+          _slotKeyPool.putIfAbsent((z, i, id), GlobalKey.new),
     );
   }
 }

@@ -40,6 +40,9 @@ abstract final class BarPart {
   /// Takes the room left over, pushing its neighbours apart.
   static const String spacer = 'spacer';
 
+  /// Fixed width empty space between adjacent parts.
+  static const String fixedSpacer = 'spacer.fixed';
+
   /// A divider; between arrow segments it is where one ends.
   static const String separator = 'separator';
 
@@ -85,6 +88,7 @@ abstract final class BarPart {
     status,
     for (final item in barStatusItems) statusItem(item),
     spacer,
+    fixedSpacer,
     separator,
     gap,
   ]);
@@ -137,6 +141,7 @@ abstract final class BarPart {
   /// Whether a zone may hold it more than once.
   static bool repeats(String id) =>
       id == spacer ||
+      id == fixedSpacer ||
       id == separator ||
       id == gap ||
       _repeatableRegistered.contains(id);

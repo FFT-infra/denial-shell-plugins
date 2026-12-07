@@ -473,6 +473,12 @@ class DockSettingsController extends AsyncNotifier<DockSettings> {
   Future<void> clearExplicitZones() =>
       _update((current) => current.copyWith(clearZones: true));
 
+  /// Applies an atomic [DockSettings] mutation (such as drag-to-group merge or
+  /// dissolving an App Folder back into pinned apps).
+  Future<void> replaceSettings(
+    DockSettings Function(DockSettings current) update,
+  ) => _update(update);
+
   /// Saves a dragged order and switches the folder to it, since a custom order
   /// only means anything under the `manual` sort.
   Future<void> setFolderOrder(String path, List<String> order) => _update(

@@ -242,6 +242,7 @@ class _BarSketch extends CustomPainter {
     BarPart.spectrum => 9,
     BarPart.island => 14,
     BarPart.spacer => 5,
+    BarPart.fixedSpacer => 3,
     BarPart.separator || BarPart.gap => 1,
     _ => 4,
   };
@@ -358,7 +359,9 @@ class _BarSketch extends CustomPainter {
     void marks(List<String> ids, double x) {
       for (final id in ids) {
         final width = _mark(id);
-        if (id != BarPart.spacer && id != BarPart.gap) {
+        if (id != BarPart.spacer &&
+            id != BarPart.fixedSpacer &&
+            id != BarPart.gap) {
           final island = id == BarPart.island;
           final height = island ? 6.0 : (id == BarPart.separator ? 6.0 : 3.0);
           canvas.drawRRect(

@@ -528,14 +528,17 @@ class ShellSurfaceInstanceConfig {
       coordSpace: ShellCoordSpace.workArea,
       height: height,
     ),
-    'cornerHud' => ShellSurfacePlacementSpec.relative(
-      xNorm: xNorm ?? 0.98,
-      yNorm: yNorm ?? 0.03,
-      pivotX: 1.0,
-      pivotY: 0.0,
-      coordSpace: ShellCoordSpace.workArea,
-      height: height,
-    ),
+    'cornerHud' => () {
+      final pivot = resolveCornerHudPivot(xNorm, yNorm);
+      return ShellSurfacePlacementSpec.relative(
+        xNorm: xNorm ?? 0.98,
+        yNorm: yNorm ?? 0.03,
+        pivotX: pivot.pivotX,
+        pivotY: pivot.pivotY,
+        coordSpace: ShellCoordSpace.workArea,
+        height: height,
+      );
+    }(),
     'topFloating' => ShellSurfacePlacementSpec.relative(
       xNorm: xNorm ?? 0.5,
       yNorm: yNorm ?? 0.02,
