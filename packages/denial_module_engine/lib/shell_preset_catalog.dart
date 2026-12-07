@@ -38,6 +38,8 @@ const Map<String, Object?> kShellPresetDefaultBar = <String, Object?>{
   'workspacePlacement': 'island',
   'collapseItems': false,
   'trayFold': 'inline',
+  'trayChevronStyle': 'followPreset',
+  'trayPopoutOnAttention': false,
   'trayShowDivider': false,
   'trayHighlightHidden': false,
   'trayCollapseBuiltinStatus': false,

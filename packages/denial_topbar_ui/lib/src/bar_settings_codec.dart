@@ -299,6 +299,9 @@ BarSettings _barSettingsFromJson(Map<String, dynamic> json) {
       trayDoubleClickAlwaysHidden: flag('trayDoubleClickAlwaysHidden', true),
       trayHoverDelayMs: whole('trayHoverDelayMs', 0, 1000, 150),
       trayDividerStyle: BarTrayDividerStyle.parse(json['trayDividerStyle']),
+      trayChevronStyle: BarTrayChevronStyle.parseNullable(
+        json['trayChevronStyle'],
+      ),
       trayRehideStrategy: BarTrayRehideStrategy.parse(
         json['trayRehideStrategy'],
       ),
@@ -314,6 +317,7 @@ BarSettings _barSettingsFromJson(Map<String, dynamic> json) {
           : 0.0,
       trayHideAppMenusWhenCrowded: flag('trayHideAppMenusWhenCrowded', false),
       traySurfaceAttentionItems: flag('traySurfaceAttentionItems', false),
+      trayPopoutOnAttention: flag('trayPopoutOnAttention', false),
       showBluetooth: flag('showBluetooth', true),
       showKeyboard: flag('showKeyboard', true),
       keyboardAlwaysShow: flag('keyboardAlwaysShow', false),

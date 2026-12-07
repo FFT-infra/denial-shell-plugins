@@ -107,12 +107,22 @@ extension BarSettingsWriter on BarSettings {
     json['trayDoubleClickAlwaysHidden'] = trayDoubleClickAlwaysHidden;
     json['trayHoverDelayMs'] = trayHoverDelayMs;
     json['trayDividerStyle'] = trayDividerStyle.key;
+    if (trayChevronStyle == null) {
+      json.remove('trayChevronStyle');
+    } else {
+      json['trayChevronStyle'] = trayChevronStyle!.key;
+    }
     json['trayRehideStrategy'] = trayRehideStrategy.key;
     json['trayTempShowSeconds'] = trayTempShowSeconds;
     json['trayFloatingLocation'] = trayFloatingLocation.key;
     json['trayItemSpacingOffset'] = trayItemSpacingOffset;
     json['trayHideAppMenusWhenCrowded'] = trayHideAppMenusWhenCrowded;
     json['traySurfaceAttentionItems'] = traySurfaceAttentionItems;
+    if (!trayPopoutOnAttention) {
+      json.remove('trayPopoutOnAttention');
+    } else {
+      json['trayPopoutOnAttention'] = true;
+    }
     json['showBluetooth'] = showBluetooth;
     json['showKeyboard'] = showKeyboard;
     json['keyboardAlwaysShow'] = keyboardAlwaysShow;

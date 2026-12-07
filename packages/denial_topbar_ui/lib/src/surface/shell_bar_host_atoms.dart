@@ -108,6 +108,29 @@ class _LiveTrayFoldBarAtomState extends ConsumerState<LiveTrayFoldBarAtom> {
     final horizontal =
         (widget.options['direction']?.toString().toLowerCase() ?? 'horizontal') !=
         'vertical';
+    final scopeEdge =
+        ShellSurfaceHostScope.maybeOf(context)?.surface.placement.edge;
+    final hostEdge = switch (scopeEdge) {
+      ShellSurfaceEdge.bottom => TrayHostEdge.bottom,
+      ShellSurfaceEdge.left => TrayHostEdge.left,
+      ShellSurfaceEdge.right => TrayHostEdge.right,
+      ShellSurfaceEdge.top => TrayHostEdge.top,
+      null => horizontal ? TrayHostEdge.top : TrayHostEdge.left,
+    };
+    final chevronRes = resolveTrayChevronGlyph(
+      edge: hostEdge,
+      chevronStyle: settings.trayChevronStyle ?? BarTrayChevronStyle.autoEdge,
+      expanded: _expanded,
+    );
+    final chevronIcon = switch (chevronRes.effectiveGlyph) {
+      TrayChevronGlyphKind.chevronUp => KitIcons.chevronUp,
+      TrayChevronGlyphKind.chevronDown => KitIcons.chevronDown,
+      TrayChevronGlyphKind.chevronLeft => KitIcons.chevronLeft,
+      TrayChevronGlyphKind.chevronRight => KitIcons.chevronRight,
+      TrayChevronGlyphKind.doubleChevronLeft => KitIcons.chevronLeft2,
+      TrayChevronGlyphKind.doubleChevronRight => KitIcons.chevronRight2,
+      TrayChevronGlyphKind.dots => KitIcons.ellipsis,
+    };
     final ink = _hostAtomInk(context);
     final trayState = _trayState!;
 
@@ -137,11 +160,7 @@ class _LiveTrayFoldBarAtomState extends ConsumerState<LiveTrayFoldBarAtom> {
             padding: EdgeInsets.zero,
             open: _expanded,
             onTap: trayState.toggle,
-            child: Icon(
-              _expanded ? KitIcons.chevronRight : KitIcons.chevronLeft,
-              size: 12,
-              color: ink,
-            ),
+            child: Icon(chevronIcon, size: 12, color: ink),
           ),
         ],
         for (final id in part.visible) buildIconCell(id),

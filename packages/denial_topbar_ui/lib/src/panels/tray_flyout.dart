@@ -28,6 +28,7 @@ import 'package:denial_services/tray_names.dart';
 import 'package:denial_design/mac_kit.dart' show macRed;
 import 'popovers.dart' show showClipboardPopover;
 import 'tray_motion_widgets.dart';
+import 'tray_overflow_grid_popover.dart';
 
 /// Optional builder supplied by the bar host to render a collapsible built-in
 /// `'status.<id>'` item inside [TrayPopover].
@@ -787,185 +788,36 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
     required List<String> allOrder,
     required double density,
   }) {
-    final theme = context.shellTheme;
-    final style = KitStyle.of(context);
-    final ink = theme.colors.textPrimary;
-    final accent = style.accent(theme);
-    final arranging = shellSurfaceRuntime.trayState().arrangeMode;
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final narrow = constraints.maxWidth.isFinite &&
-            constraints.maxWidth < 130;
-        final tileSize = 34.0 * density.clamp(0.85, 1.2);
-
-        Widget buildGridTile(
-          _FlyoutEntry entry,
-          int globalIndex, {
-          required bool stagger,
-        }) {
-          final tile = _wrapDragAndMenu(
-            context,
-            entry: entry,
-            list: combinedItems,
-            allOrder: allOrder,
-            settings: settings,
-            child: Tooltip(
-              message:
-                  '${entry.title}\n${context.tr('Shift+Right-click to pin or move')}',
-              child: TrayInteractiveSlot(
-                width: tileSize,
-                height: tileSize,
-                alignment: Alignment.center,
-                radius: style.corner(8),
-                baseColor: ink.withValues(alpha: 0.06),
-                hoverColor: ink.withValues(alpha: 0.13),
-                pressColor: ink.withValues(alpha: 0.19),
-                borderColor: arranging ? accent.withValues(alpha: 0.45) : null,
-                highlightBorderColor: accent,
-                highlighted: _draggingKey != null && _dropIndex == globalIndex,
-                hoverScale: 1.04,
-                pressScale: 0.92,
-                child: _buildIconContent(
-                  context,
-                  entry,
-                  settings,
-                  ink,
-                  maxExtent: 24,
-                ),
-              ),
-            ),
-          );
-          if (!stagger) return tile;
-          return TrayStaggerReveal(
-            axis: Axis.vertical,
-            index: globalIndex,
-            stepMs: 12,
-            maxDelayMs: 72,
-            slideOffset: 4.0,
-            child: tile,
-          );
-        }
-
-        return Padding(
-          padding: EdgeInsets.all(8 * density),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              if (hiddenItems.isEmpty && alwaysHiddenItems.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 6,
-                  ),
-                  child: Text(
-                    context.tr('No folded tray icons.'),
-                    style: BarType.menuRow.copyWith(
-                      color: theme.colors.textTertiary,
-                    ),
-                  ),
-                )
-              else ...<Widget>[
-                if (hiddenItems.isNotEmpty)
-                  Wrap(
-                    spacing: 6 * density,
-                    runSpacing: 6 * density,
-                    alignment: WrapAlignment.start,
-                    children: <Widget>[
-                      for (var i = 0; i < hiddenItems.length; i++)
-                        buildGridTile(hiddenItems[i], i, stagger: true),
-                    ],
-                  ),
-                if (alwaysHiddenItems.isNotEmpty)
-                  TraySpringReveal(
-                    expanded: _showAlwaysHidden,
-                    axis: Axis.vertical,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        if (hiddenItems.isNotEmpty) ...<Widget>[
-                          SizedBox(height: 8 * density),
-                          Container(
-                            height: 1,
-                            color: ink.withValues(alpha: 0.10),
-                          ),
-                          SizedBox(height: 6 * density),
-                        ],
-                        Text(
-                          context.tr('Always Hidden'),
-                          style: BarType.caption.copyWith(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            color: theme.colors.textTertiary,
-                          ),
-                        ),
-                        SizedBox(height: 5 * density),
-                        Wrap(
-                          spacing: 6 * density,
-                          runSpacing: 6 * density,
-                          alignment: WrapAlignment.start,
-                          children: <Widget>[
-                            for (var j = 0; j < alwaysHiddenItems.length; j++)
-                              buildGridTile(
-                                alwaysHiddenItems[j],
-                                hiddenItems.length + j,
-                                stagger: false,
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-              if (!narrow &&
-                  (alwaysHiddenItems.isNotEmpty ||
-                      hiddenItems.isNotEmpty)) ...<Widget>[
-                SizedBox(height: 8 * density),
-                Row(
-                  children: <Widget>[
-                    if (alwaysHiddenItems.isNotEmpty)
-                      _AlwaysHiddenToggleChip(
-                        active: _showAlwaysHidden,
-                        count: alwaysHiddenItems.length,
-                        compact: false,
-                        onTap: () => setState(() {
-                          _showAlwaysHidden = !_showAlwaysHidden;
-                          shellSurfaceRuntime
-                              .trayState()
-                              .setPopupAlwaysHidden(_showAlwaysHidden);
-                        }),
-                      ),
-                    const Spacer(),
-                    _SmallIconAction(
-                      icon: BarIcons.search,
-                      tooltip: context.tr('Search Menu Bar Icons…'),
-                      onTap: () {
-                        widget.onClose();
-                        shellSurfaceRuntime.trayState().openSearch();
-                      },
-                    ),
-                    const SizedBox(width: 4),
-                    _SmallIconAction(
-                      icon: BarIcons.sliderHorizontal3,
-                      tooltip: context.tr('Arrange Icons'),
-                      active: arranging,
-                      onTap: shellSurfaceRuntime.trayState().toggleArrangeMode,
-                    ),
-                    const SizedBox(width: 4),
-                    _SmallIconAction(
-                      icon: BarIcons.gear,
-                      tooltip: context.tr('Tray Settings…'),
-                      onTap: _openSettings,
-                    ),
-                  ],
-                ),
-              ],
-            ],
-          ),
-        );
-      },
+    final ink = context.shellTheme.colors.textPrimary;
+    TrayOverflowTileEntry toTile(_FlyoutEntry entry) => TrayOverflowTileEntry(
+      key: entry.key,
+      instanceId: entry.instanceId,
+      title: entry.title,
+      tier: entry.tier,
+      sniId: entry.sniId,
+      isStatusItem: entry.isStatusItem,
+      iconBuilder: (ctx, maxExtent) =>
+          _buildIconContent(ctx, entry, settings, ink, maxExtent: maxExtent),
+    );
+    return TrayOverflowGridPopover(
+      services: widget.services,
+      settings: settings,
+      hiddenEntries: <TrayOverflowTileEntry>[
+        for (final entry in hiddenItems) toTile(entry),
+      ],
+      alwaysHiddenEntries: <TrayOverflowTileEntry>[
+        for (final entry in alwaysHiddenItems) toTile(entry),
+      ],
+      allOrder: allOrder,
+      showAlwaysHidden: _showAlwaysHidden,
+      onToggleAlwaysHidden: () => setState(() {
+        _showAlwaysHidden = !_showAlwaysHidden;
+        shellSurfaceRuntime.trayState().setPopupAlwaysHidden(_showAlwaysHidden);
+      }),
+      onPauseAutoClose: () => _autoClose?.cancel(),
+      onResumeAutoClose: _arm,
+      onClose: widget.onClose,
+      onOpenSettings: _openSettings,
     );
   }
 
@@ -1430,38 +1282,33 @@ class _SmallIconAction extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     required this.onTap,
-    this.active = false,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
-  final bool active;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
-    final accent = style.accent(theme);
     final ink = theme.colors.textPrimary;
 
     return TrayActionChip(
       tooltip: tooltip,
       onTap: onTap,
-      active: active,
       width: 24,
       height: 24,
       radius: style.corner(7),
       fillColor: ink.withValues(alpha: 0.05),
       hoverFillColor: ink.withValues(alpha: 0.12),
       pressFillColor: ink.withValues(alpha: 0.18),
-      activeFillColor: accent.withValues(alpha: 0.18),
       pressScale: 0.90,
       hoverScale: 1.04,
       child: Icon(
         icon,
         size: 13,
-        color: active ? accent : theme.colors.textSecondary,
+        color: theme.colors.textSecondary,
       ),
     );
   }

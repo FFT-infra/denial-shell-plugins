@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:denial_flutter_sdk/models.dart' show SystemTrayStatus;
 import 'package:denial_flutter_sdk/platform.dart' show DenialTextInputState;
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
@@ -129,6 +130,7 @@ class BarStatusCluster extends ConsumerWidget {
     this.settingsKey,
     this.horizontal = true,
     this.awayIsNegative = false,
+    this.trayEdge = TrayHostEdge.top,
     this.crossExtent = BarTokens.height,
     this.only,
     this.omit = const <String>{},
@@ -177,6 +179,7 @@ class BarStatusCluster extends ConsumerWidget {
     settingsKey: settingsKey,
     horizontal: horizontal,
     awayIsNegative: awayIsNegative,
+    trayEdge: trayEdge,
     crossExtent: crossExtent,
     only: only,
     omit: omit,
@@ -197,6 +200,7 @@ class BarStatusCluster extends ConsumerWidget {
   final BarSettings settings;
   final bool horizontal;
   final bool awayIsNegative;
+  final TrayHostEdge trayEdge;
 
   /// The bar's thickness; on a vertical bar every cell is this wide.
   final double crossExtent;
@@ -289,9 +293,35 @@ class BarStatusCluster extends ConsumerWidget {
     final arrangeMode = ref.watch(_trayArrangeModeProvider);
     final tempShownMap = ref.watch(_trayTempShownProvider);
     final now = DateTime.now();
+    final popoutAttention =
+        settings.trayPopoutOnAttention || settings.traySurfaceAttentionItems;
+    final attentionKeys = popoutAttention && settings.showTray
+        ? () {
+            trayNames.resolve(trayIds);
+            final urgentIds = ref.watch(
+              systemTrayProvider.select(
+                (items) => <String>{
+                  for (final item in items)
+                    if (item.status == SystemTrayStatus.needsAttention) item.id,
+                },
+              ),
+            );
+            return <String>{
+              for (final id in urgentIds)
+                canonicalTrayItemKey(trayNames.of(id).key),
+            };
+          }()
+        : const <String>{};
     final activeTempShown = <String>{
       for (final entry in tempShownMap.entries)
         if (entry.value.isAfter(now)) entry.key,
+      ...resolveAttentionPopoutKeys(
+        foldedKeys: <String>[
+          for (final id in trayIds) canonicalTrayItemKey(trayNames.of(id).key),
+        ],
+        attentionKeys: attentionKeys,
+        popoutEnabled: popoutAttention,
+      ),
     };
     final effectiveTraySettings = activeTempShown.isEmpty
         ? settings
@@ -1137,6 +1167,7 @@ class BarStatusCluster extends ConsumerWidget {
         alwaysHiddenEntries: alwaysHiddenEntries,
         shownEntries: shownEntries,
         horizontal: horizontal,
+        hostEdge: trayEdge,
         crossExtent: crossExtent,
         spacing: cellGap,
         hoverDrawer: foldMode == BarTrayFold.hover,
@@ -1165,6 +1196,7 @@ class BarStatusCluster extends ConsumerWidget {
         alwaysHiddenEntries: const <TrayFoldEntry>[],
         shownEntries: shownEntries,
         horizontal: horizontal,
+        hostEdge: trayEdge,
         crossExtent: crossExtent,
         spacing: cellGap,
         showCollapseControls: false,

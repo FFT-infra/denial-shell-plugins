@@ -29,7 +29,7 @@ enum BarTrayFold {
     BarTrayFold fallback = BarTrayFold.inline,
   }) => switch (value) {
     'hover' || 'hoverPill' => BarTrayFold.hover,
-    'popover' || 'gridFlyout' => BarTrayFold.popover,
+    'popover' || 'gridPopover' || 'gridFlyout' => BarTrayFold.popover,
     'floatingBar' || 'shelf' => BarTrayFold.floatingBar,
     'labeledDrawer' => BarTrayFold.labeledDrawer,
     'controlCenter' => BarTrayFold.controlCenter,

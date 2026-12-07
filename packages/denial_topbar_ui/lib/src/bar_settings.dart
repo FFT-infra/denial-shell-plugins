@@ -6,11 +6,13 @@ import 'package:denial_design/kit_store.dart';
 import 'bar_zones.dart';
 import 'system_menu_icon_data.dart';
 import 'tray_collapse.dart';
+import 'tray_fold_policy.dart';
 import 'package:denial_services/workspace_names.dart';
 
 export 'bar_zones.dart';
 export 'system_menu_icon_data.dart';
 export 'tray_collapse.dart';
+export 'tray_fold_policy.dart';
 export 'package:denial_services/workspace_names.dart' show WorkspaceLabelStyle, WorkspaceNames;
 
 part 'bar_settings_enums.dart';
@@ -133,12 +135,14 @@ class BarSettings {
     this.trayDoubleClickAlwaysHidden = true,
     this.trayHoverDelayMs = 150,
     this.trayDividerStyle = BarTrayDividerStyle.chevron,
+    this.trayChevronStyle,
     this.trayRehideStrategy = BarTrayRehideStrategy.smart,
     this.trayTempShowSeconds = 8,
     this.trayFloatingLocation = BarTrayFloatingLocation.dynamic,
     this.trayItemSpacingOffset = 0,
     this.trayHideAppMenusWhenCrowded = false,
     this.traySurfaceAttentionItems = false,
+    this.trayPopoutOnAttention = false,
     this.showBluetooth = true,
     this.showKeyboard = true,
     this.keyboardAlwaysShow = false,
@@ -547,12 +551,18 @@ class BarSettings {
   final bool trayDoubleClickAlwaysHidden;
   final int trayHoverDelayMs;
   final BarTrayDividerStyle trayDividerStyle;
+  /// Optional trigger chevron style override (`null` follows the active preset
+  /// and fold mode defaults).
+  final BarTrayChevronStyle? trayChevronStyle;
   final BarTrayRehideStrategy trayRehideStrategy;
   final int trayTempShowSeconds;
   final BarTrayFloatingLocation trayFloatingLocation;
   final double trayItemSpacingOffset;
   final bool trayHideAppMenusWhenCrowded;
   final bool traySurfaceAttentionItems;
+  /// When enabled, folded tray icons reporting `SystemTrayStatus.needsAttention`
+  /// temporarily surface onto the visible bar until attention clears.
+  final bool trayPopoutOnAttention;
   final List<String> trayHidden;
   final List<String> trayNever;
 
