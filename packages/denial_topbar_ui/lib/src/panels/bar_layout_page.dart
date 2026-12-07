@@ -82,6 +82,8 @@ IconData _iconForPartName(String? name) => switch (name?.toLowerCase()) {
       return ('Status items', BarIcons.rectangle3);
     case BarPart.spacer:
       return ('Flexible space', BarIcons.resize);
+    case BarPart.fixedSpacer:
+      return ('Fixed space', BarIcons.resize);
     case BarPart.separator:
       return ('Separator', BarIcons.minus);
     case BarPart.gap:

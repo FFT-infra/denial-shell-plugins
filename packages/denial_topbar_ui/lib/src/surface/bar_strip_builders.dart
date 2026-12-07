@@ -7,6 +7,8 @@ import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/models.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/surfaces.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show BarCapsuleGroupSpec, groupBarZoneRuns, isBarPartGroupable;
 import 'package:denial_module_engine/kit_part.dart';
 import 'package:denial_services/caffeine.dart';
 import 'package:denial_services/kit_action_registry.dart';
@@ -30,6 +32,8 @@ import '../panels/popovers.dart';
 import '../system_menu.dart';
 import '../system_menu_icon.dart';
 import '../workspaces.dart';
+import 'bar_capsule_group_widget.dart';
+import 'bar_live_edit_slot.dart';
 import 'bar_part_widgets.dart';
 import 'bar_row_overflow.dart';
 
@@ -509,6 +513,122 @@ Map<String, BarPartBuilder> buildBarPartBuilderMap({
   };
 }
 
+Widget _buildSingleBarPartCell({
+  required String id,
+  required Color ink,
+  required bool flexible,
+  required bool horizontal,
+  required double gap,
+  required double bodyHeight,
+  required PanelEdge side,
+  required BarSettings settings,
+  required Map<String, BarPartBuilder> builders,
+  required List<String> allSiblings,
+  required int monitorId,
+  required ShellServices services,
+  required ShellSurfaceEnvironment environment,
+  required bool dockTileClock,
+  required String surfaceId,
+  required int zoneIndex,
+  required int itemIndex,
+  required GlobalKey slotKey,
+  BarCapsuleGroupSpec? capsuleGroup,
+  GlobalKey? barStripKey,
+}) {
+  final editing = kitDesktopEditMode.value;
+  final reg = kitParts[id];
+  final overrides = settings.partOptionsFor(id);
+  final baseDefaults = effectiveBarPartDefaults(
+    id,
+    settings,
+    reg?.defaultOptions ?? const <String, Object?>{},
+  );
+  final resolvedOptions = reg != null
+      ? resolveKitOptions(reg.optionsSchema, baseDefaults, overrides)
+      : resolveKitOptions(
+          const <KitPartOption>[],
+          baseDefaults,
+          overrides,
+        );
+  final options = <String, Object?>{
+    ...resolvedOptions,
+    'tile': dockTileClock,
+  };
+  final part = KitPartContext(
+    edge: barKitEdgeFromPanelEdge(side),
+    axis: horizontal ? Axis.horizontal : Axis.vertical,
+    crossExtent: bodyHeight,
+    ink: ink,
+    options: options,
+    host: KitHostKind.bar,
+    hostExtent: bodyHeight,
+    siblings: allSiblings,
+    monitorId: monitorId,
+    services: services,
+    environment: environment,
+  );
+  final gestures = KitPartGestures.fromJson(part.options['gestures']);
+  final double fixedExtent =
+      ((part.options['width'] as num?)?.toDouble() ?? 16.0).clamp(4.0, 120.0);
+
+  if (id == BarPart.spacer && !editing) {
+    return flexible
+        ? const Spacer()
+        : SizedBox.square(dimension: (gap > 6 ? gap : 6.0) * 2);
+  }
+
+  Widget cell = switch (id) {
+    BarPart.spacer => const SizedBox.shrink(),
+    BarPart.fixedSpacer => SizedBox(
+      width: horizontal ? fixedExtent : null,
+      height: horizontal ? null : fixedExtent,
+    ),
+    BarPart.gap => SizedBox.square(dimension: gap),
+    BarPart.separator => BarSeparator(ink: ink, horizontal: horizontal),
+    BarPart.island => KitPartView(id: id, part: part),
+    BarPart.status => KitPartView(id: id, part: part),
+    BarPart.clock ||
+    BarPart.app ||
+    BarPart.windowTitle ||
+    BarPart.taskbar => builders[id]?.call(part) ?? const SizedBox.shrink(),
+    _ when BarPart.statusItemOf(id) != null =>
+      builders[id]?.call(part) ?? const SizedBox.shrink(),
+    _ => KitPartView(id: id, part: part),
+  };
+  if (gestures.hasAny &&
+      id != BarPart.spacer &&
+      id != BarPart.fixedSpacer &&
+      id != BarPart.gap &&
+      id != BarPart.separator) {
+    cell = BarPartGestureWrapper(
+      gestures: gestures,
+      monitorId: monitorId,
+      child: cell,
+    );
+  }
+
+  final wrapped = BarLiveEditSlot(
+    partId: id,
+    surfaceId: surfaceId,
+    monitorId: monitorId,
+    side: side,
+    bodyHeight: bodyHeight,
+    horizontal: horizontal,
+    ink: ink,
+    zoneIndex: zoneIndex,
+    itemIndex: itemIndex,
+    slotKey: slotKey,
+    capsuleGroup: capsuleGroup,
+    barStripKey: barStripKey,
+    child: cell,
+  );
+
+  if (id == BarPart.spacer && flexible && horizontal) {
+    return Expanded(child: wrapped);
+  }
+  return wrapped;
+}
+
 List<Widget> buildBarZoneChildren({
   required List<String> ids,
   required Color ink,
@@ -526,76 +646,139 @@ List<Widget> buildBarZoneChildren({
   required bool islandAvailable,
   required bool workspaceInIsland,
   required bool dockTileClock,
+  String surfaceId = 'primary',
+  int zoneIndex = 0,
+  int zoneIndexOffset = 0,
+  List<BarCapsuleGroupSpec> capsuleGroups = const <BarCapsuleGroupSpec>[],
+  List<BarSlotSpanRef>? outSlotRefs,
+  GlobalKey Function(int zoneIndex, int itemIndex, String partId)? slotKeyFor,
+  GlobalKey? barStripKey,
 }) {
   final items = <Widget>[];
-  for (var index = 0; index < ids.length; index++) {
-    final id = ids[index];
+  final runs = groupBarZoneRuns(ids, capsuleGroups);
+  String? prevRenderedId;
+  var cursor = 0;
+
+  GlobalKey keyFor(int itemIdx, String id) =>
+      slotKeyFor?.call(zoneIndex, itemIdx, id) ?? GlobalKey();
+
+  void recordSpan(String id, int itemIdx, GlobalKey key) {
+    outSlotRefs?.add(
+      BarSlotSpanRef(
+        partId: id,
+        zoneItemIndex: itemIdx,
+        key: key,
+        groupable: isBarPartGroupable(id),
+      ),
+    );
+  }
+
+  for (final run in runs) {
+    if (run.isGroup) {
+      final group = run.group!;
+      final visibleMembers = <(String id, int itemIdx, GlobalKey key)>[];
+      for (final id in run.members) {
+        final itemIdx = zoneIndexOffset + cursor;
+        cursor++;
+        if (workspaceInIsland && islandAvailable && id == BarPart.workspaces) {
+          continue;
+        }
+        visibleMembers.add((id, itemIdx, keyFor(itemIdx, id)));
+      }
+      if (visibleMembers.isEmpty) continue;
+      if (prevRenderedId != null &&
+          BarPart.gapBetween(prevRenderedId, visibleMembers.first.$1)) {
+        items.add(SizedBox.square(dimension: gap));
+      }
+      final memberWidgets = <Widget>[];
+      final memberIds = <String>[];
+      for (final (memberId, itemIdx, slotKey) in visibleMembers) {
+        recordSpan(memberId, itemIdx, slotKey);
+        memberIds.add(memberId);
+        memberWidgets.add(
+          _buildSingleBarPartCell(
+            id: memberId,
+            ink: ink,
+            flexible: flexible,
+            horizontal: horizontal,
+            gap: gap,
+            bodyHeight: bodyHeight,
+            side: side,
+            settings: settings,
+            builders: builders,
+            allSiblings: allSiblings,
+            monitorId: monitorId,
+            services: services,
+            environment: environment,
+            dockTileClock: dockTileClock,
+            surfaceId: surfaceId,
+            zoneIndex: zoneIndex,
+            itemIndex: itemIdx,
+            slotKey: slotKey,
+            capsuleGroup: group,
+            barStripKey: barStripKey,
+          ),
+        );
+      }
+      if (memberWidgets.length >= 2) {
+        items.add(
+          BarCapsuleGroupWidget(
+            spec: group,
+            surfaceId: surfaceId,
+            monitorId: monitorId,
+            side: side,
+            bodyHeight: bodyHeight,
+            horizontal: horizontal,
+            ink: ink,
+            gap: gap,
+            memberIds: memberIds,
+            memberWidgets: memberWidgets,
+          ),
+        );
+      } else {
+        items.add(memberWidgets.first);
+      }
+      prevRenderedId = memberIds.last;
+      continue;
+    }
+
+    final id = run.partId!;
+    final itemIdx = zoneIndexOffset + cursor;
+    cursor++;
     if (workspaceInIsland && islandAvailable && id == BarPart.workspaces) {
       continue;
     }
-    if (index > 0 && BarPart.gapBetween(ids[index - 1], id)) {
+    if (prevRenderedId != null && BarPart.gapBetween(prevRenderedId, id)) {
       items.add(SizedBox.square(dimension: gap));
     }
-    final reg = kitParts[id];
-    final overrides = settings.partOptionsFor(id);
-    final baseDefaults = effectiveBarPartDefaults(
-      id,
-      settings,
-      reg?.defaultOptions ?? const <String, Object?>{},
-    );
-    final resolvedOptions = reg != null
-        ? resolveKitOptions(reg.optionsSchema, baseDefaults, overrides)
-        : resolveKitOptions(
-            const <KitPartOption>[],
-            baseDefaults,
-            overrides,
-          );
-    final options = <String, Object?>{
-      ...resolvedOptions,
-      'tile': dockTileClock,
-    };
-    final part = KitPartContext(
-      edge: barKitEdgeFromPanelEdge(side),
-      axis: horizontal ? Axis.horizontal : Axis.vertical,
-      crossExtent: bodyHeight,
-      ink: ink,
-      options: options,
-      host: KitHostKind.bar,
-      hostExtent: bodyHeight,
-      siblings: allSiblings,
-      monitorId: monitorId,
-      services: services,
-      environment: environment,
-    );
-    final gestures = KitPartGestures.fromJson(part.options['gestures']);
-    Widget cell = switch (id) {
-      BarPart.spacer =>
-        flexible
-            ? const Spacer()
-            : SizedBox.square(dimension: (gap > 6 ? gap : 6.0) * 2),
-      BarPart.gap => SizedBox.square(dimension: gap),
-      BarPart.separator => BarSeparator(ink: ink, horizontal: horizontal),
-      BarPart.island => KitPartView(id: id, part: part),
-      BarPart.status => KitPartView(id: id, part: part),
-      BarPart.clock ||
-      BarPart.app ||
-      BarPart.windowTitle ||
-      BarPart.taskbar => builders[id]?.call(part) ?? const SizedBox.shrink(),
-      _ when BarPart.statusItemOf(id) != null =>
-        builders[id]?.call(part) ?? const SizedBox.shrink(),
-      _ => KitPartView(id: id, part: part),
-    };
-    if (gestures.hasAny &&
-        id != BarPart.spacer &&
-        id != BarPart.gap &&
-        id != BarPart.separator) {
-      cell = BarPartGestureWrapper(
-        gestures: gestures,
-        monitorId: monitorId,
-        child: cell,
-      );
+    final slotKey = keyFor(itemIdx, id);
+    if (!(id == BarPart.spacer && flexible && !kitDesktopEditMode.value)) {
+      recordSpan(id, itemIdx, slotKey);
     }
-    items.add(cell);
+    items.add(
+      _buildSingleBarPartCell(
+        id: id,
+        ink: ink,
+        flexible: flexible,
+        horizontal: horizontal,
+        gap: gap,
+        bodyHeight: bodyHeight,
+        side: side,
+        settings: settings,
+        builders: builders,
+        allSiblings: allSiblings,
+        monitorId: monitorId,
+        services: services,
+        environment: environment,
+        dockTileClock: dockTileClock,
+        surfaceId: surfaceId,
+        zoneIndex: zoneIndex,
+        itemIndex: itemIdx,
+        slotKey: slotKey,
+        barStripKey: barStripKey,
+      ),
+    );
+    prevRenderedId = id;
   }
   return items;
 }

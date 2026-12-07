@@ -640,6 +640,24 @@ _PartMeta _metaForBarPart(String id) {
       description: 'Expands to push neighbouring parts apart',
       category: KitPartCategory.layout,
     ),
+    BarPart.fixedSpacer => const _PartMeta(
+      label: 'Fixed space',
+      iconName: 'arrow.left.to.line',
+      description: 'Fixed width empty space between adjacent parts',
+      category: KitPartCategory.layout,
+      defaultOptions: <String, Object?>{'width': 16},
+      optionsSchema: <KitPartOption>[
+        KitPartOption.intRange(
+          key: 'width',
+          label: 'Width',
+          defaultValue: 16,
+          min: 4,
+          max: 120,
+          step: 4,
+          unit: 'px',
+        ),
+      ],
+    ),
     BarPart.separator => const _PartMeta(
       label: 'Separator',
       iconName: 'minus',

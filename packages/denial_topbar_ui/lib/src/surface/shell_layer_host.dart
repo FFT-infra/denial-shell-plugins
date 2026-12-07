@@ -38,6 +38,7 @@ import '../bar_settings.dart' show BarSettings, BarSide;
 import '../bar_tokens.dart';
 import '../island/island.dart' show islandReach;
 import 'bar_chrome_shell.dart';
+import 'bar_floating_edit_drawer.dart';
 import 'screen_corners_overlay.dart';
 import 'shell_desktop_edit_wrapper.dart';
 import 'shell_desktop_widgets_store.dart';
@@ -516,15 +517,18 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
           width: surface.placement.width,
           height: surface.placement.height,
         ),
-        'cornerHud' => ShellSurfacePlacementSpec.relative(
-          xNorm: inst?.xNorm ?? 0.98,
-          yNorm: inst?.yNorm ?? 0.03,
-          pivotX: 1.0,
-          pivotY: 0.0,
-          coordSpace: ShellCoordSpace.workArea,
-          width: surface.placement.width,
-          height: surface.placement.height,
-        ),
+        'cornerHud' => () {
+          final pivot = resolveCornerHudPivot(inst?.xNorm, inst?.yNorm);
+          return ShellSurfacePlacementSpec.relative(
+            xNorm: inst?.xNorm ?? 0.98,
+            yNorm: inst?.yNorm ?? 0.03,
+            pivotX: pivot.pivotX,
+            pivotY: pivot.pivotY,
+            coordSpace: ShellCoordSpace.workArea,
+            width: surface.placement.width,
+            height: surface.placement.height,
+          );
+        }(),
         'topFloating' => ShellSurfacePlacementSpec.relative(
           xNorm: inst?.xNorm ?? 0.5,
           yNorm: inst?.yNorm ?? 0.02,
@@ -659,6 +663,52 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     return const SizedBox.shrink();
   }
 
+  Widget _buildFloatingBarDrawerOverlay(
+    ShellSurfaceEnvironment env,
+    List<ShellSurfaceSpec> matching,
+  ) {
+    ShellSurfaceSpec? targetBar;
+    for (final s in matching) {
+      if (s.role == ShellSurfaceRole.bar) {
+        if (s.slot == 'primaryBar') {
+          targetBar = s;
+          break;
+        }
+        targetBar ??= s;
+      }
+    }
+    if (targetBar == null) return const SizedBox.shrink();
+    final barSettings =
+        ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
+    final inst = shellSurfaceInstances.byId(targetBar.id);
+    final isPrimary = targetBar.slot == 'primaryBar';
+    final configuredSide = inst != null
+        ? BarSide.parse(inst.edge.name)
+        : (isPrimary ? barSettings.barSide : BarSide.parse(targetBar.placement.edge.name));
+    final side = resolveBarStripPanelEdge(
+      surface: targetBar,
+      configuredSide: configuredSide,
+      layout: env.settings.layout,
+      isOverrideActive: shellManifestRegistry.activeOverrideId != null || !isPrimary,
+    );
+    if (side == PanelEdge.hidden) return const SizedBox.shrink();
+    final thickness = inst?.thickness ??
+        (isPrimary
+            ? (barSettings.barHeight ?? env.settings.layout.systemBarThickness)
+            : targetBar.placement.thickness);
+    final pos = barFloatingDrawerOffsets(barSide: side, barThickness: thickness);
+    return Positioned(
+      left: pos.left,
+      top: pos.top,
+      bottom: pos.bottom,
+      child: BarFloatingEditDrawer(
+        activeSurfaceId: targetBar.id,
+        barSide: side,
+        barThickness: thickness,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final env = widget.environment;
@@ -783,7 +833,13 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
           !env.locked) ...<Widget>[
         const ShellToastHost(),
         const ShellTryOnBanner(),
+        if (kitDesktopEditMode.value)
+          _buildFloatingBarDrawerOverlay(env, matching),
       ],
+      if (widget.layer == ShellSurfaceLayerSpec.aboveWindows && !env.locked)
+        const Positioned.fill(
+          child: ShellCrossSurfaceDragGhostOverlay(),
+        ),
     ];
 
     if (children.isEmpty) return const SizedBox.shrink();

@@ -191,6 +191,21 @@ extension _DockContainerSurface on _DockContainerState {
       child: child,
     );
 
+    Widget editWrap(DockEditSlotKind kind, String id, Widget w, {bool merge = false}) =>
+        wrapDockSlotForEditAndMerge(
+          context: context,
+          ref: ref,
+          slotKey: _editSlotKey('${kind.name}:$id'),
+          surfaceId: widget.surfaceId,
+          dockPosition: _position,
+          hostExtent: _edgeInset + _capsuleHeight,
+          monitorId: widget.monitorId,
+          kind: kind,
+          itemId: id,
+          mergeActive: merge,
+          child: w,
+        );
+
     switch (spec.kind) {
       case _SlotKind.divider:
         // The line's length is a share of the plate, and it sits in the
@@ -242,10 +257,13 @@ extension _DockContainerSurface on _DockContainerState {
           cross: partInset,
           mainExtent: extent,
           crossExtent: partCross,
-          child: DockPartCell(
-            id: id,
+          child: DockEmbeddedWidgetChip(
+            surfaceId: widget.surfaceId,
+            widgetId: id,
             vertical: _vertical,
             crossExtent: partCross,
+            dockPosition: _position,
+            monitorId: widget.monitorId,
             onExtent: (value) => _measuredPart(id, value),
             part: KitPartContext(
               edge: _kitEdge,
@@ -268,20 +286,24 @@ extension _DockContainerSurface on _DockContainerState {
           cross: _look.padding,
           mainExtent: extent,
           crossExtent: extent,
-          child: cell(_LauncherItem(
+          child: editWrap(
+            DockEditSlotKind.launcher,
+            'launcher',
+            cell(_LauncherItem(
             size: extent,
             lift: lift,
             position: _position,
             appearance: _settings.appearance,
             label: launcherLabel,
             onTap: () => toggleDockLauncherOrSurface(widget.services),
-            onOpenMenu: () {
-              final anchorX = _vertical ? null : slot.center;
-              if (!toggleDockLauncherContextMenu(anchorX: anchorX)) {
-                _openDockMenu(slot.center, launcher: true);
-              }
-            },
-          )),
+              onOpenMenu: () {
+                final anchorX = _vertical ? null : slot.center;
+                if (!toggleDockLauncherContextMenu(anchorX: anchorX)) {
+                  _openDockMenu(slot.center, launcher: true);
+                }
+              },
+            )),
+          ),
         );
       case _SlotKind.folder:
         final folder = spec.folder;
@@ -291,7 +313,10 @@ extension _DockContainerSurface on _DockContainerState {
           cross: _look.padding,
           mainExtent: extent,
           crossExtent: extent,
-          child: DockPinDropTarget(
+          child: editWrap(
+            DockEditSlotKind.folder,
+            folder.path,
+            DockPinDropTarget(
             zh: chinese,
             child: cell(DockFolderItem(
               folder: folder,
@@ -335,6 +360,7 @@ extension _DockContainerSurface on _DockContainerState {
               maxFanItems: settings.folderMaxFanItems,
               maxGridColumns: settings.folderGridColumns,
             )),
+            ),
           ),
         );
       case _SlotKind.file:
@@ -362,7 +388,10 @@ extension _DockContainerSurface on _DockContainerState {
           cross: _look.padding,
           mainExtent: extent,
           crossExtent: extent,
-          child: DockPinDropTarget(
+          child: editWrap(
+            DockEditSlotKind.file,
+            file.path,
+            DockPinDropTarget(
             zh: chinese,
             child: cell(
               LongPressDraggable<String>(
@@ -373,6 +402,7 @@ extension _DockContainerSurface on _DockContainerState {
                 feedback: buildDockFileDragFeedback(context, file.label),
                 child: fileTile,
               ),
+            ),
             ),
           ),
         );
@@ -387,7 +417,11 @@ extension _DockContainerSurface on _DockContainerState {
           cross: _look.padding,
           mainExtent: extent,
           crossExtent: extent,
-          child: cell(
+          child: editWrap(
+            DockEditSlotKind.appGroup,
+            group.id,
+            merge: _mergeDwell.activeMergeTargetId == group.id,
+            cell(
             DockAppGroupItem(
               group: group,
               catalog: catalogById,
@@ -410,6 +444,7 @@ extension _DockContainerSurface on _DockContainerState {
               onOverlayChanged: _setOverlayHold,
             ),
           ),
+          ),
         );
       case _SlotKind.shortcut:
         final shortcut = spec.shortcut;
@@ -419,7 +454,10 @@ extension _DockContainerSurface on _DockContainerState {
           cross: _look.padding,
           mainExtent: extent,
           crossExtent: extent,
-          child: cell(DockCustomShortcutItem(
+          child: editWrap(
+            DockEditSlotKind.shortcut,
+            shortcut.id,
+            cell(DockCustomShortcutItem(
             shortcut: shortcut,
             size: extent,
             lift: lift,
@@ -442,6 +480,7 @@ extension _DockContainerSurface on _DockContainerState {
             onOpenSettings: _openSettings,
             onOverlayChanged: _setOverlayHold,
           )),
+          ),
         );
       case _SlotKind.trash:
         return slotAt(
@@ -449,7 +488,10 @@ extension _DockContainerSurface on _DockContainerState {
           cross: _look.padding,
           mainExtent: extent,
           crossExtent: extent,
-          child: cell(DockTrashItem(
+          child: editWrap(
+            DockEditSlotKind.trash,
+            'trash',
+            cell(DockTrashItem(
             size: extent,
             lift: lift,
             position: _position,
@@ -466,6 +508,7 @@ extension _DockContainerSurface on _DockContainerState {
             appearance: _settings.appearance,
             touchLongPressMs: settings.touchLongPressMs,
           )),
+          ),
         );
       case _SlotKind.minimized:
         final win = spec.minimizedWindow;
@@ -568,7 +611,11 @@ extension _DockContainerSurface on _DockContainerState {
           cross: _look.padding,
           mainExtent: extent,
           crossExtent: taskCross,
-          child: DockAppDropTarget(
+          child: editWrap(
+            DockEditSlotKind.app,
+            entry.appId,
+            merge: _mergeDwell.activeMergeTargetId == identity,
+            DockAppDropTarget(
             appId: entry.appId,
             launchId: entry.launchId,
             appName: entry.name,
@@ -707,12 +754,25 @@ extension _DockContainerSurface on _DockContainerState {
               onDragUpdate: settings.lockItems ? null : _updateDrag,
               onDragEnd: settings.lockItems ? null : _endDrag,
               onDragCancel: settings.lockItems ? null : _cancelDrag,
+              onEditModeTap: kitDesktopEditMode.value
+                  ? () => showDockSlotEditPopover(
+                      ref: ref,
+                      anchorKey: _editSlotKey('${DockEditSlotKind.app.name}:${entry.appId}'),
+                      surfaceId: widget.surfaceId,
+                      dockPosition: _position,
+                      hostExtent: _edgeInset + _capsuleHeight,
+                      monitorId: widget.monitorId,
+                      kind: DockEditSlotKind.app,
+                      itemId: entry.appId,
+                    )
+                  : null,
             )),
           ),
                 );
               },
             ),
           ),
+        ),
         );
     }
   }

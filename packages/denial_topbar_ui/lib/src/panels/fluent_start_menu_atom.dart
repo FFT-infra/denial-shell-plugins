@@ -575,34 +575,52 @@ class _FluentStartMenuAtomState extends ConsumerState<FluentStartMenuAtom> {
   }
 
   Widget _buildPinnedTile(ShellThemeData theme, LaunchableApplication app) {
-    return Pressable(
-      onTap: () => _launchApp(app),
-      scale: 0.96,
-      wash: true,
-      shape: BorderRadius.circular(6),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            SizedBox(
-              width: 34,
-              height: 34,
-              child: widget.services.buildApplicationIcon(context, app.appId),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              app.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: KitTypography.caption.copyWith(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w500,
-                color: theme.colors.textPrimary,
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onPanStart: (d) => shellCrossSurfaceDragBus.beginDrag(
+        ShellDragPayload(
+          kind: ShellDragPayloadKind.launcherApp,
+          id: app.id,
+          sourceSurfaceId: 'launcher',
+          label: app.name,
+          extra: <String, Object?>{'appId': app.appId},
+        ),
+        ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
+      ),
+      onPanUpdate: (d) => shellCrossSurfaceDragBus.updatePointer(
+        ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
+      ),
+      onPanEnd: (_) => shellCrossSurfaceDragBus.endDrag(commit: true),
+      onPanCancel: () => shellCrossSurfaceDragBus.cancelDrag(),
+      child: Pressable(
+        onTap: () => _launchApp(app),
+        scale: 0.96,
+        wash: true,
+        shape: BorderRadius.circular(6),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              SizedBox(
+                width: 34,
+                height: 34,
+                child: widget.services.buildApplicationIcon(context, app.appId),
               ),
-            ),
-          ],
+              const SizedBox(height: 6),
+              Text(
+                app.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: KitTypography.caption.copyWith(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                  color: theme.colors.textPrimary,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

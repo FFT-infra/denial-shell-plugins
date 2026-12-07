@@ -81,6 +81,20 @@ extension _DockContainerDragActions on _DockContainerState {
 
   void _refreshDragTarget() {
     if (_dragKey == null || _pinCenters.isEmpty) return;
+    final hit = (!_dragOutside && _dragInPinRegion)
+        ? DockAppMergeDwellController.hitTestCenterZone(
+            pointerMain: _dragLocalMain,
+            targets: _mergeDwellTargets,
+            excludeId: _dragKey,
+          )
+        : null;
+    _mergeDwell.updateHoverTarget(
+      targetId: hit?.id,
+      isGroup: hit?.isGroup ?? false,
+    );
+    if (hit != null) {
+      return;
+    }
     final travel = _vertical ? _dragDy : _dragDx;
     if (travel.abs() < _reorderSlop) {
       _dragTo = _dragFrom;
@@ -131,6 +145,26 @@ extension _DockContainerDragActions on _DockContainerState {
     final notifier = ref.read(dockSettingsProvider.notifier);
 
     final newPin = _dragNewPin;
+    _mergeDwell.evaluateAtCurrentClock();
+    if (!outside && _mergeDwell.isMergeActive) {
+      final mergeTargetId = _mergeDwell.activeMergeTargetId!;
+      final mergeIsGroup = _mergeDwell.activeTargetIsGroup;
+      final draggedPin = pin ?? newPin;
+      if (draggedPin != null) {
+        unawaited(
+          notifier.replaceSettings(
+            (cur) => applyDockAppMergeToSettings(
+              cur,
+              dragged: draggedPin,
+              targetId: mergeTargetId,
+              targetIsGroup: mergeIsGroup,
+            ),
+          ),
+        );
+        _finishDrag();
+        return;
+      }
+    }
     if (outside) {
       _DockEntry? entry;
       for (final candidate in _builtEntries) {
@@ -204,6 +238,7 @@ extension _DockContainerDragActions on _DockContainerState {
 
   void _finishDrag() {
     if (_dragKey == null) return;
+    _mergeDwell.reset();
     _settling = false;
     _settleT = 0;
     _dragKey = null;

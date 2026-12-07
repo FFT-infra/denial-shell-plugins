@@ -155,3 +155,37 @@ class BarCapsuleGroupSpec {
     quantizeOpt(padding),
   );
 }
+
+/// Resolves dynamic `cornerHud` `(pivotX, pivotY)` alignment from normalized
+/// corner coordinates `(xNorm, yNorm)` across all four screen quadrants.
+({double pivotX, double pivotY}) resolveCornerHudPivot(
+  double? xNorm,
+  double? yNorm,
+) => (
+  pivotX: (xNorm ?? 0.98) < 0.5 ? 0.0 : 1.0,
+  pivotY: (yNorm ?? 0.03) > 0.5 ? 1.0 : 0.0,
+);
+
+/// Snaps normalized island drop coordinates `(rawXNorm, rawYNorm)` in `[0..1]`
+/// to the nearest standalone Dynamic Island placement mode (`edgeNotch`,
+/// `topFloating`, `bottomFloating`, or `cornerHud`).
+({String mode, double xNorm, double yNorm}) snapIslandPlacementFromNorm(
+  double rawXNorm,
+  double rawYNorm,
+) {
+  final nx = rawXNorm.isFinite ? rawXNorm.clamp(0.0, 1.0).toDouble() : 0.5;
+  final ny = rawYNorm.isFinite ? rawYNorm.clamp(0.0, 1.0).toDouble() : 0.02;
+
+  if (ny <= 0.10 && (nx - 0.5).abs() <= 0.16) {
+    return (mode: 'edgeNotch', xNorm: 0.5, yNorm: 0.0);
+  }
+  if (ny <= 0.24 && (nx - 0.5).abs() <= 0.24) {
+    return (mode: 'topFloating', xNorm: 0.5, yNorm: 0.02);
+  }
+  if (ny >= 0.78 && (nx - 0.5).abs() <= 0.24) {
+    return (mode: 'bottomFloating', xNorm: 0.5, yNorm: 0.96);
+  }
+  final snappedX = nx < 0.14 ? 0.02 : (nx > 0.86 ? 0.98 : nx);
+  final snappedY = ny < 0.14 ? 0.03 : (ny > 0.86 ? 0.96 : ny);
+  return (mode: 'cornerHud', xNorm: snappedX, yNorm: snappedY);
+}

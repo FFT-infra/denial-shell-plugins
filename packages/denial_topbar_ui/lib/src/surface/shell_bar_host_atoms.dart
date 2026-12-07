@@ -6,6 +6,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_l10n.dart';
+import 'package:denial_design/kit_layer.dart' show KitLayerSpace;
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
@@ -27,6 +29,8 @@ import '../island/island_skin.dart';
 import '../island/morphing_blob_container.dart';
 import '../tray_fold_bar.dart';
 import 'bar_chrome_shell.dart';
+import 'bar_length_drag_handle.dart';
+import 'island_live_edit_popover.dart';
 import 'shell_bar_status_atoms.dart' show ShellBusTopicView;
 
 Color _hostAtomInk(BuildContext context) =>
@@ -193,8 +197,12 @@ class StandaloneIslandHostAtom extends ConsumerStatefulWidget {
 
 class _StandaloneIslandHostAtomState
     extends ConsumerState<StandaloneIslandHostAtom> {
+  final GlobalKey _editKey = GlobalKey();
   final ValueNotifier<double> _reserved = ValueNotifier<double>(58);
   final ValueNotifier<int> _toggleSignal = ValueNotifier<int>(0);
+  Offset? _dragOffset;
+  Offset? _dragStartNorm;
+  String? _previewSnapMode;
 
   void _onRuntimeChanged() {
     if (mounted) setState(() {});
@@ -207,6 +215,7 @@ class _StandaloneIslandHostAtomState
     shellSurfaceInstances.addListener(_onRuntimeChanged);
     kitIslandMonitorOverrides.addListener(_onRuntimeChanged);
     kitMonitorSyncEnabled.addListener(_onRuntimeChanged);
+    kitDesktopEditMode.addListener(_onRuntimeChanged);
   }
 
   @override
@@ -215,6 +224,7 @@ class _StandaloneIslandHostAtomState
     shellSurfaceInstances.removeListener(_onRuntimeChanged);
     kitIslandMonitorOverrides.removeListener(_onRuntimeChanged);
     kitMonitorSyncEnabled.removeListener(_onRuntimeChanged);
+    kitDesktopEditMode.removeListener(_onRuntimeChanged);
     _reserved.dispose();
     _toggleSignal.dispose();
     super.dispose();
@@ -240,11 +250,241 @@ class _StandaloneIslandHostAtomState
     );
   }
 
-  Alignment _alignmentForMode(String mode) => switch (mode) {
-    'bottomFloating' => Alignment.bottomCenter,
-    'cornerHud' => Alignment.topRight,
-    _ => Alignment.topCenter,
-  };
+  Alignment _alignmentForMode(String mode, {double? xNorm, double? yNorm}) =>
+      switch (mode) {
+        'bottomFloating' => Alignment.bottomCenter,
+        'cornerHud' => () {
+          final pivot = resolveCornerHudPivot(xNorm, yNorm);
+          return Alignment(pivot.pivotX * 2.0 - 1.0, pivot.pivotY * 2.0 - 1.0);
+        }(),
+        _ => Alignment.topCenter,
+      };
+
+  Offset _seedNormForMode(String mode, ShellSurfaceInstanceConfig? inst) {
+    if (inst?.xNorm != null && inst?.yNorm != null) {
+      return Offset(inst!.xNorm!, inst.yNorm!);
+    }
+    return switch (mode) {
+      'bottomFloating' => const Offset(0.5, 0.96),
+      'cornerHud' => const Offset(0.98, 0.03),
+      'topFloating' => const Offset(0.5, 0.02),
+      _ => const Offset(0.5, 0.0),
+    };
+  }
+
+  Widget _wrapIslandEditChrome({
+    required BuildContext context,
+    required ShellSurfaceHostScope? scope,
+    required String sid,
+    required int monitorId,
+    required String effectiveMode,
+    required double effectiveHeight,
+    required ShellSurfaceInstanceConfig? inst,
+    required Widget child,
+  }) {
+    if (!kitDesktopEditMode.value) return child;
+    final zh = kitIsChinese(context);
+    final theme = context.shellTheme;
+    final accent = KitStyle.of(context).accent(theme);
+    final modeLabel = islandPlacementModeLabel(
+      _previewSnapMode ?? effectiveMode,
+      chinese: zh,
+    );
+    final handleAlign = effectiveMode == 'cornerHud'
+        ? ((inst?.xNorm ?? 0.98) < 0.5 ? 'start' : 'end')
+        : 'center';
+
+    void openPopover() => showIslandLiveEditPopover(
+      ref: ref,
+      anchorKey: _editKey,
+      surfaceId: sid,
+      monitorId: monitorId,
+      fallbackMode: effectiveMode,
+      fallbackHeight: effectiveHeight,
+    );
+
+    ({double workW, double workH}) sceneExtent() {
+      final scale = KitLayerSpace.maybeOf(context)?.scale ?? 1.0;
+      final size = MediaQuery.sizeOf(context);
+      final rawW = scope?.workArea.width ?? size.width;
+      final rawH = scope?.workArea.height ?? size.height;
+      return (
+        workW: math.max(120.0, rawW / scale),
+        workH: math.max(120.0, rawH / scale),
+      );
+    }
+
+    final borderedIsland = Container(
+      key: _editKey,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: accent.withValues(alpha: _dragOffset != null ? 0.98 : 0.72),
+          width: _dragOffset != null ? 1.8 : 1.3,
+        ),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: accent.withValues(alpha: 0.24),
+            blurRadius: 10,
+          ),
+        ],
+      ),
+      child: IgnorePointer(child: child),
+    );
+
+    final draggableCore = MouseRegion(
+      cursor: SystemMouseCursors.grab,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: openPopover,
+        onSecondaryTapUp: (_) => openPopover(),
+        onPanStart: (d) {
+          _dragStartNorm = _seedNormForMode(effectiveMode, inst);
+          setState(() {
+            _dragOffset = Offset.zero;
+            _previewSnapMode = effectiveMode;
+          });
+          shellCrossSurfaceDragBus.beginDrag(
+            ShellDragPayload(
+              kind: ShellDragPayloadKind.islandHost,
+              id: sid,
+              sourceSurfaceId: sid,
+              label: zh ? '灵动岛' : 'Dynamic Island',
+              extra: <String, Object?>{'snapHint': modeLabel},
+            ),
+            ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
+          );
+        },
+        onPanUpdate: (d) {
+          final ext = sceneExtent();
+          final start = _dragStartNorm ?? _seedNormForMode(effectiveMode, inst);
+          final nextOff = (_dragOffset ?? Offset.zero) + d.delta;
+          final nx = (start.dx + nextOff.dx / ext.workW).clamp(0.0, 1.0);
+          final ny = (start.dy + nextOff.dy / ext.workH).clamp(0.0, 1.0);
+          final snapped = snapIslandPlacementFromNorm(nx, ny);
+          setState(() {
+            _dragOffset = nextOff;
+            _previewSnapMode = snapped.mode;
+          });
+          shellCrossSurfaceDragBus.beginDrag(
+            ShellDragPayload(
+              kind: ShellDragPayloadKind.islandHost,
+              id: sid,
+              sourceSurfaceId: sid,
+              label: zh ? '灵动岛' : 'Dynamic Island',
+              extra: <String, Object?>{
+                'snapHint': islandPlacementModeLabel(snapped.mode, chinese: zh),
+              },
+            ),
+            ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
+          );
+        },
+        onPanEnd: (_) {
+          final ext = sceneExtent();
+          final start = _dragStartNorm ?? _seedNormForMode(effectiveMode, inst);
+          final off = _dragOffset ?? Offset.zero;
+          final nx = (start.dx + off.dx / ext.workW).clamp(0.0, 1.0);
+          final ny = (start.dy + off.dy / ext.workH).clamp(0.0, 1.0);
+          final snapped = snapIslandPlacementFromNorm(nx, ny);
+          setState(() {
+            _dragOffset = null;
+            _dragStartNorm = null;
+            _previewSnapMode = null;
+          });
+          shellCrossSurfaceDragBus.cancelDrag();
+          upsertStandaloneIslandInstance(
+            sid,
+            (cur) => cur.copyWith(
+              islandMode: () => snapped.mode,
+              edge: snapped.mode == 'bottomFloating'
+                  ? ShellSurfaceEdge.bottom
+                  : ShellSurfaceEdge.top,
+              xNorm: () => snapped.xNorm,
+              yNorm: () => snapped.yNorm,
+            ),
+            fallbackMode: effectiveMode,
+            fallbackHeight: effectiveHeight,
+          );
+        },
+        onPanCancel: () {
+          setState(() {
+            _dragOffset = null;
+            _dragStartNorm = null;
+            _previewSnapMode = null;
+          });
+          shellCrossSurfaceDragBus.cancelDrag();
+        },
+        child: borderedIsland,
+      ),
+    );
+
+    final badge = IgnorePointer(
+      child: Container(
+        margin: const EdgeInsets.only(top: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        decoration: BoxDecoration(
+          color: theme.colors.panelBackground.withValues(alpha: 0.92),
+          borderRadius: BorderRadius.circular(7),
+          border: Border.all(color: accent.withValues(alpha: 0.65), width: 0.8),
+        ),
+        child: Text(
+          modeLabel,
+          style: KitTypography.caption.copyWith(
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+            color: theme.colors.textPrimary,
+            decoration: TextDecoration.none,
+          ),
+        ),
+      ),
+    );
+
+    return Transform.translate(
+      offset: _dragOffset ?? Offset.zero,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              BarLengthDragHandle(
+                surfaceId: sid,
+                isLeading: true,
+                horizontal: true,
+                maxMainExtent: 260,
+                currentLengthPercent: inst?.lengthPercent ?? 40.0,
+                align: handleAlign,
+                onLengthChanged: (pct) => upsertStandaloneIslandInstance(
+                  sid,
+                  (c) => c.copyWith(lengthPercent: () => pct),
+                  fallbackMode: effectiveMode,
+                  fallbackHeight: effectiveHeight,
+                ),
+              ),
+              const SizedBox(width: 4),
+              draggableCore,
+              const SizedBox(width: 4),
+              BarLengthDragHandle(
+                surfaceId: sid,
+                isLeading: false,
+                horizontal: true,
+                maxMainExtent: 260,
+                currentLengthPercent: inst?.lengthPercent ?? 40.0,
+                align: handleAlign,
+                onLengthChanged: (pct) => upsertStandaloneIslandInstance(
+                  sid,
+                  (c) => c.copyWith(lengthPercent: () => pct),
+                  fallbackMode: effectiveMode,
+                  fallbackHeight: effectiveHeight,
+                ),
+              ),
+            ],
+          ),
+          badge,
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -282,6 +522,18 @@ class _StandaloneIslandHostAtomState
         (applyMon ? monOv.cardModules : null) ?? inst?.cardModules;
     final showLyrics = inst?.showLyrics;
     final showSpectrum = inst?.showSpectrum ?? true;
+    final mappedWidthPct = inst?.lengthPercent == null
+        ? null
+        : (((inst!.lengthPercent!.clamp(20.0, 100.0) - 20.0) / 80.0) * 160.0 +
+                  60.0)
+              .round()
+              .clamp(60, 220);
+    final align = _alignmentForMode(
+      effectiveMode,
+      xNorm: inst?.xNorm,
+      yNorm: inst?.yNorm,
+    );
+    final monitorId = scope?.output.monitorId ?? 0;
 
     if (scope != null && widget.options['lightweight'] != true) {
       final hasExplicitStandalone =
@@ -294,6 +546,7 @@ class _StandaloneIslandHostAtomState
       final effectiveSettings = watchedSettings.copyWith(
         islandEnabled: true,
         islandNotch: isNotch,
+        islandWidth: mappedWidthPct ?? watchedSettings.islandWidth,
         islandLyricsEnabled: showLyrics ?? watchedSettings.islandLyricsEnabled,
         activityMedia: cardModules != null
             ? cardModules.contains('media')
@@ -311,23 +564,33 @@ class _StandaloneIslandHostAtomState
             ? (cardModules.contains('home') || cardModules.contains('weather'))
             : watchedSettings.islandHome,
       );
+      final Widget islandWidget = Island(
+        services: scope.services,
+        monitorId: scope.output.monitorId,
+        settings: effectiveSettings,
+        height: effectiveHeight,
+        reserved: _reserved,
+        notch: isNotch,
+        backgroundOpacity: effectiveOpacity,
+        customBorderRadius: customCorners,
+        showSpectrum: showSpectrum,
+        toggleSignal: _toggleSignal,
+        dateLabelFor: (_, now) => '${now.month}/${now.day}',
+        onControlCenter: () => KitRequests.send(KitRequests.controlCentre),
+        onNotifications: () =>
+            KitRequests.send(KitRequests.notificationCentre),
+      );
       return Align(
-        alignment: _alignmentForMode(effectiveMode),
-        child: Island(
-          services: scope.services,
-          monitorId: scope.output.monitorId,
-          settings: effectiveSettings,
-          height: effectiveHeight,
-          reserved: _reserved,
-          notch: isNotch,
-          backgroundOpacity: effectiveOpacity,
-          customBorderRadius: customCorners,
-          showSpectrum: showSpectrum,
-          toggleSignal: _toggleSignal,
-          dateLabelFor: (_, now) => '${now.month}/${now.day}',
-          onControlCenter: () => KitRequests.send(KitRequests.controlCentre),
-          onNotifications: () =>
-              KitRequests.send(KitRequests.notificationCentre),
+        alignment: align,
+        child: _wrapIslandEditChrome(
+          context: context,
+          scope: scope,
+          sid: sid,
+          monitorId: monitorId,
+          effectiveMode: effectiveMode,
+          effectiveHeight: effectiveHeight,
+          inst: inst,
+          child: islandWidget,
         ),
       );
     }
@@ -368,7 +631,8 @@ class _StandaloneIslandHostAtomState
 
         engine.setMedia(playing);
         final expanded = engine.expanded;
-        final w = expanded ? 336.0 : (playing || timerActive ? 196.0 : 128.0);
+        final baseRestW = playing || timerActive ? 196.0 : 128.0;
+        final w = expanded ? 336.0 : baseRestW * ((mappedWidthPct ?? 100) / 100.0);
         final h = expanded
             ? 104.0
             : math.max(effectiveHeight, isNotch ? 32.0 : 34.0);
@@ -400,7 +664,7 @@ class _StandaloneIslandHostAtomState
           targetRadius: expanded ? 22.0 : h / 2,
           notch: isNotch,
           skin: skin,
-          alignment: _alignmentForMode(effectiveMode),
+          alignment: align,
           debugLabel: 'denial_shell.island.$sid',
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -445,11 +709,21 @@ class _StandaloneIslandHostAtomState
             ),
           ),
         );
+        final clippedBlob = customCorners == null
+            ? blob
+            : ClipRRect(borderRadius: customCorners, child: blob);
         return Align(
-          alignment: _alignmentForMode(effectiveMode),
-          child: customCorners == null
-              ? blob
-              : ClipRRect(borderRadius: customCorners, child: blob),
+          alignment: align,
+          child: _wrapIslandEditChrome(
+            context: context,
+            scope: scope,
+            sid: sid,
+            monitorId: monitorId,
+            effectiveMode: effectiveMode,
+            effectiveHeight: effectiveHeight,
+            inst: inst,
+            child: clippedBlob,
+          ),
         );
       },
     );

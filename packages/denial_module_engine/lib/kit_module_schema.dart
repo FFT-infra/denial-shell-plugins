@@ -1,12 +1,14 @@
 export 'package:denial_services/shell_action_envelope.dart';
 export 'package:denial_services/shell_data_bus.dart';
 
+export 'bar_capsule_group_ops.dart';
 export 'core_shell_manifests.dart';
 export 'island_engine.dart';
 export 'mod_blueprints.dart';
 export 'mod_eval.dart';
 export 'mod_registry.dart';
 export 'mod_schema.dart';
+export 'shell_cross_surface_drag.dart';
 export 'shell_manifest_guard.dart';
 export 'shell_manifest_patch.dart';
 export 'shell_manifest_reservations.dart';
