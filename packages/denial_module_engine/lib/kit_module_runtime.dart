@@ -7,6 +7,7 @@ export 'mod_node_interactive.dart'
         parseKitShortcutActivator;
 export 'mod_painters.dart';
 export 'mod_renderer.dart';
+export 'shell_surface_instances.dart';
 export 'mod_tile_grid_node.dart'
     show
         KitModTileGridBinding,

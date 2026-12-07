@@ -64,6 +64,9 @@ class Island extends ConsumerStatefulWidget {
     this.subline,
     this.notch = false,
     this.toggleSignal,
+    this.backgroundOpacity,
+    this.customBorderRadius,
+    this.showSpectrum = true,
     super.key,
   });
 
@@ -93,6 +96,15 @@ class Island extends ConsumerStatefulWidget {
 
   /// Fires when an external action/hotkey asks to expand or collapse the island.
   final Listenable? toggleSignal;
+
+  /// Optional explicit fill opacity override for this Island instance.
+  final double? backgroundOpacity;
+
+  /// Optional independent 4-corner border radius clip.
+  final BorderRadius? customBorderRadius;
+
+  /// Whether the compact/track equalizer spectrum animates inside this Island.
+  final bool showSpectrum;
 
   @override
   ConsumerState<Island> createState() => _IslandState();
@@ -322,7 +334,26 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final settings = widget.settings;
-    _skin = IslandSkin.of(context, notch: widget.notch);
+    final baseSkin = IslandSkin.of(context, notch: widget.notch);
+    _skin = widget.backgroundOpacity == null
+        ? baseSkin
+        : IslandSkin(
+            style: baseSkin.style,
+            fill: baseSkin.fill.withValues(
+              alpha: widget.backgroundOpacity!.clamp(0.0, 1.0).toDouble(),
+            ),
+            ink: baseSkin.ink,
+            dim: baseSkin.dim,
+            faint: baseSkin.faint,
+            plate: baseSkin.plate,
+            edge: baseSkin.edge,
+            edgeWidth: baseSkin.edgeWidth,
+            shadow: baseSkin.shadow,
+            accent: baseSkin.accent,
+            onAccent: baseSkin.onAccent,
+            controlLine: baseSkin.controlLine,
+            pours: baseSkin.pours,
+          );
     _hud.skin = _skin;
     _hud.attachListeners(
       context,
@@ -474,6 +505,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
           cardLayer: cardLayer,
           rightBubble: rightBubble,
           leftBubble: leftBubble,
+          customBorderRadius: widget.customBorderRadius,
           onScroll: (signal) => _hud.handleScroll(
             signal,
             ref: ref,
@@ -622,6 +654,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
         battery: battery,
         progress: progress,
         hovered: _gestures.hovered,
+        showSpectrum: widget.showSpectrum,
         hud: _hud,
         hudEdgeRepaint: _rig.feel,
         hudEdgeBumpOf: () => _rig.hudEdge.value,

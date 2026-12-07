@@ -3,11 +3,20 @@ import 'dart:async';
 import 'package:denial_design/kit_layer.dart' show KitEdgeOfPanelEdge;
 import 'package:denial_design/kit_panel_place.dart' show KitEdge;
 import 'package:denial_design/kit_style.dart'
-    show kitDockEnabled, kitShellScale, resolveKitScale;
+    show
+        KitDockMonitorOverride,
+        KitMonitorScope,
+        kitBarMonitorOverrides,
+        kitBarMonitorScope,
+        kitDockEnabled,
+        kitDockMonitorOverrides,
+        kitMonitorSyncEnabled,
+        kitShellScale,
+        resolveKitScale;
 import 'package:denial_flutter_sdk/models.dart' show DisplayOutput, PanelEdge;
 import 'package:denial_flutter_sdk/settings.dart' show shellSettingsProvider;
 import 'package:denial_flutter_sdk/state.dart'
-    show ShellEdgeReservation, displayLayoutProvider;
+    show ShellEdgeReservation, displayLayoutProvider, shellControllerProvider;
 import 'package:denial_flutter_sdk/surfaces.dart'
     show ShellLayoutSettings, ShellWorkAreaReservation;
 import 'package:denial_module_engine/kit_module_schema.dart';
@@ -137,32 +146,6 @@ ShellSurfaceEdge _fromKitEdge(KitEdge edge) => switch (edge) {
   KitEdge.right => ShellSurfaceEdge.right,
 };
 
-ShellSurfaceSpec _cloneWithEdge({
-  required ShellSurfaceSpec s,
-  required bool enabled,
-  required ShellSurfaceEdge edge,
-  required double thickness,
-  ShellOutputSelector? outputs,
-  ShellSurfaceLifecycleSpec? lifecycle,
-}) => s.copyWith(
-  enabled: enabled,
-  outputs: outputs,
-  placement: ShellSurfacePlacementSpec.edge(
-    edge: edge,
-    order: s.placement.order,
-    thickness: thickness,
-    lengthMode: s.placement.lengthMode,
-    lengthPercent: s.placement.lengthPercent,
-    align: s.placement.align,
-    insets: s.placement.insets,
-    width: s.placement.width,
-    height: s.placement.height,
-    maxWidth: s.placement.maxWidth,
-    maxHeight: s.placement.maxHeight,
-  ),
-  lifecycle: lifecycle,
-);
-
 /// Unified multi-edge, multi-instance work-area reservation coordinator
 /// delegating aggregation to pure-Dart [resolveManifestReservations].
 ///
@@ -175,6 +158,15 @@ class ShellManifestWorkAreaCoordinator {
   double? _lastBarHeight;
   BarSide? _lastBarSide;
   double _lastHostScale = 1.0;
+  List<DisplayOutput>? _lastOutputs;
+  int? _lastActiveMonitorId;
+
+  void rememberOutputs(List<DisplayOutput> outputs, {int? activeMonitorId}) {
+    if (outputs.isNotEmpty) {
+      _lastOutputs = List<DisplayOutput>.unmodifiable(outputs);
+    }
+    _lastActiveMonitorId = activeMonitorId;
+  }
 
   void rememberBar({
     double? hostScale,
@@ -207,69 +199,166 @@ class ShellManifestWorkAreaCoordinator {
       dockEnabled: kitDockEnabled.value,
     );
     final barThickness = _lastBarHeight ?? settings.systemBarThickness;
-    final primaryDock = kitDockEnabled.value
-        ? shellSurfaceRuntime.dockRuntime().hostState
-        : null;
-
     final isOverrideActive = shellManifestRegistry.activeOverrideId != null;
+    final realOutputs = <ShellOutputDescriptor>[
+      for (final o in outputs)
+        if (!o.inputOnly) o,
+    ];
+
     final adjustedSurfaces = <ShellSurfaceSpec>[];
     for (final s in manifest.surfaces) {
       if (s.slot == 'primaryBar') {
-        final effectivePanelSide = resolveBarStripPanelEdge(
-          surface: s,
-          configuredSide: _lastBarSide ?? BarSide.auto,
-          layout: settings,
-          isOverrideActive: isOverrideActive,
+        final inst = shellSurfaceInstances.byId(s.id);
+        final baseBarHeight =
+            inst?.thickness ??
+            (isOverrideActive && s.placement.thickness > 0
+                ? s.placement.thickness
+                : barThickness);
+        final baseSide = inst != null
+            ? BarSide.parse(inst.edge.name)
+            : (_lastBarSide ?? BarSide.auto);
+        final baseOutputs =
+            (inst != null &&
+                (inst.outputs.scope != ShellOutputScope.all ||
+                    inst.outputs.names.isNotEmpty))
+            ? inst.outputs
+            : (settings.systemBarOutputNames.isEmpty
+                  ? s.outputs
+                  : ShellOutputSelector(
+                      scope: ShellOutputScope.include,
+                      names: settings.systemBarOutputNames,
+                    ));
+        final perOutput = Map<String, Map<String, Object?>>.of(
+          s.perOutputOverrides,
         );
-        final effectiveThickness =
-            isOverrideActive && s.placement.thickness > 0
-            ? s.placement.thickness
-            : barThickness;
-        final barVisible =
-            barMode == KitBarMode.shown &&
-            effectivePanelSide != PanelEdge.hidden &&
-            effectiveThickness.isFinite &&
-            effectiveThickness > 0;
-        final barEdge = effectivePanelSide == PanelEdge.hidden
-            ? s.placement.edge
-            : _fromKitEdge(effectivePanelSide.kitEdge);
+        for (final o in realOutputs) {
+          final monOv = kitBarMonitorOverrides.of(o.name);
+          final applyMon = !kitMonitorSyncEnabled.value || monOv.hasOverrides;
+          final scopeHidden =
+              (kitBarMonitorScope.value == KitMonitorScope.primaryOnly &&
+                  !o.isPrimary) ||
+              (kitBarMonitorScope.value == KitMonitorScope.activeMonitorOnly &&
+                  !o.isActive);
+          final effSide = (applyMon && monOv.barSide != null)
+              ? BarSide.parse(monOv.barSide)
+              : baseSide;
+          final effPanelSide = resolveBarStripPanelEdge(
+            surface: s,
+            configuredSide: effSide,
+            layout: settings,
+            isOverrideActive: isOverrideActive,
+          );
+          final effThick = (applyMon && monOv.barHeight != null)
+              ? monOv.barHeight!
+              : baseBarHeight;
+          final effAutoHide = (applyMon && monOv.autoHide != null)
+              ? (monOv.autoHide!
+                    ? ShellAutoHideMode.dodge
+                    : ShellAutoHideMode.never)
+              : (inst != null ? inst.autoHide : s.lifecycle.autoHide);
+          final visible =
+              s.enabled &&
+              (inst?.enabled ?? true) &&
+              !scopeHidden &&
+              !(applyMon && monOv.hidden) &&
+              barMode == KitBarMode.shown &&
+              effPanelSide != PanelEdge.hidden &&
+              effThick.isFinite &&
+              effThick > 0;
+          final effEdge = effPanelSide == PanelEdge.hidden
+              ? s.placement.edge
+              : _fromKitEdge(effPanelSide.kitEdge);
+          final effReserve = visible &&
+              (applyMon && monOv.autoHide != null
+                  ? !monOv.autoHide!
+                  : (inst != null
+                        ? inst.reserveWorkArea &&
+                              effAutoHide == ShellAutoHideMode.never
+                        : s.lifecycle.reserveWorkArea));
+          perOutput[o.name] = <String, Object?>{
+            ...?perOutput[o.name],
+            'enabled': visible,
+            'placement': <String, Object?>{
+              'edge': effEdge.name,
+              'thickness': visible ? effThick : 0.0,
+            },
+            'lifecycle': <String, Object?>{
+              'reserveWorkArea': effReserve,
+              'autoHide': effAutoHide.name,
+            },
+          };
+        }
         adjustedSurfaces.add(
-          _cloneWithEdge(
-            s: s,
-            enabled: s.enabled && barVisible,
-            edge: barEdge,
-            thickness: barVisible ? effectiveThickness : 0,
-            outputs: settings.systemBarOutputNames.isEmpty
-                ? s.outputs
-                : ShellOutputSelector(
-                    scope: ShellOutputScope.include,
-                    names: settings.systemBarOutputNames,
-                  ),
+          s.copyWith(
+            outputs: baseOutputs,
+            perOutputOverrides: Map<String, Map<String, Object?>>.unmodifiable(
+              perOutput,
+            ),
           ),
         );
-      } else if (s.slot == 'primaryDock') {
-        final pinned = primaryDock != null && primaryDock.pinned;
+      } else if (s.slot == 'primaryDock' || s.role == ShellSurfaceRole.dock) {
+        final isPrimaryDock = s.slot == 'primaryDock';
+        final runtimeId = isPrimaryDock ? 'primary' : s.id;
+        final dockRt = shellSurfaceRuntime.dockRuntime(runtimeId);
+        final inst =
+            shellSurfaceInstances.byId(s.id) ??
+            (isPrimaryDock ? shellSurfaceInstances.byId('primary') : null);
+        final globalEnabled = isPrimaryDock
+            ? (s.enabled && kitDockEnabled.value && (inst?.enabled ?? true))
+            : (s.enabled && (inst?.enabled ?? true));
+        final perOutput = Map<String, Map<String, Object?>>.of(
+          s.perOutputOverrides,
+        );
+        for (final o in realOutputs) {
+          final hostState = dockRt.hostStateForOutput(o.name);
+          final monOv = isPrimaryDock
+              ? kitDockMonitorOverrides.of(o.name)
+              : KitDockMonitorOverride.empty;
+          final applyMon =
+              isPrimaryDock &&
+              (!kitMonitorSyncEnabled.value || monOv.hasOverrides);
+          final hidden = !globalEnabled || (applyMon && monOv.hidden);
+          final edge = (applyMon && monOv.position != null)
+              ? ShellSurfaceEdge.parse(monOv.position)
+              : (hostState != null
+                    ? _fromKitEdge(hostState.edge)
+                    : s.placement.edge);
+          final pinned = (applyMon && monOv.autoHide != null)
+              ? !monOv.autoHide!
+              : (hostState != null
+                    ? hostState.pinned
+                    : (inst != null
+                          ? inst.reserveWorkArea &&
+                                inst.autoHide == ShellAutoHideMode.never
+                          : s.lifecycle.reserveWorkArea &&
+                                s.lifecycle.autoHide ==
+                                    ShellAutoHideMode.never));
+          final thickness = hostState != null
+              ? hostState.thickness
+              : (applyMon && monOv.iconSize != null
+                    ? monOv.iconSize! + 16.0
+                    : s.placement.thickness);
+          perOutput[o.name] = <String, Object?>{
+            ...?perOutput[o.name],
+            'enabled': !hidden,
+            'placement': <String, Object?>{
+              'edge': edge.name,
+              'thickness': thickness,
+            },
+            'lifecycle': <String, Object?>{
+              'reserveWorkArea': pinned,
+              'autoHide': (pinned
+                      ? ShellAutoHideMode.never
+                      : ShellAutoHideMode.smart)
+                  .name,
+            },
+          };
+        }
         adjustedSurfaces.add(
-          _cloneWithEdge(
-            s: s,
-            enabled: s.enabled && kitDockEnabled.value,
-            edge: primaryDock == null
-                ? s.placement.edge
-                : _fromKitEdge(primaryDock.edge),
-            thickness:
-                primaryDock == null ? s.placement.thickness : primaryDock.thickness,
-            lifecycle: ShellSurfaceLifecycleSpec(
-              reserveWorkArea: pinned,
-              workAreaStackMode: s.lifecycle.workAreaStackMode,
-              autoHide: pinned
-                  ? ShellAutoHideMode.never
-                  : ShellAutoHideMode.smart,
-              hideOnFullscreen: s.lifecycle.hideOnFullscreen,
-              showInOverview: s.lifecycle.showInOverview,
-              showOnDesktop: s.lifecycle.showOnDesktop,
-              occupiesDesktop: s.lifecycle.occupiesDesktop,
-              clickThrough: s.lifecycle.clickThrough,
-              dismissOnOutsideTap: s.lifecycle.dismissOnOutsideTap,
+          s.copyWith(
+            enabled: globalEnabled,
+            perOutputOverrides: Map<String, Map<String, Object?>>.unmodifiable(
+              perOutput,
             ),
           ),
         );
@@ -326,7 +415,9 @@ class ShellManifestWorkAreaCoordinator {
   }) {
     final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
     if (manifest == null) return null;
-    final descriptors = outputs == null || outputs.isEmpty
+    final sourceOutputs =
+        (outputs != null && outputs.isNotEmpty) ? outputs : _lastOutputs;
+    final descriptors = sourceOutputs == null || sourceOutputs.isEmpty
         ? <ShellOutputDescriptor>[
             const ShellOutputDescriptor(
               name: '__default__',
@@ -335,14 +426,16 @@ class ShellManifestWorkAreaCoordinator {
             ),
           ]
         : <ShellOutputDescriptor>[
-            for (var i = 0; i < outputs.length; i++)
+            for (var i = 0; i < sourceOutputs.length; i++)
               ShellOutputDescriptor(
-                name: outputs[i].name,
+                name: sourceOutputs[i].name,
                 isPrimary: i == 0,
-                isActive: i == 0,
-                inputOnly: outputs[i].inputOnly,
-                logicalWidth: outputs[i].logicalRect.width,
-                logicalHeight: outputs[i].logicalRect.height,
+                isActive: _lastActiveMonitorId != null
+                    ? sourceOutputs[i].monitorId == _lastActiveMonitorId
+                    : i == 0,
+                inputOnly: sourceOutputs[i].inputOnly,
+                logicalWidth: sourceOutputs[i].logicalRect.width,
+                logicalHeight: sourceOutputs[i].logicalRect.height,
               ),
           ];
     final res = computeForManifest(
@@ -361,6 +454,40 @@ class ShellManifestWorkAreaCoordinator {
     );
   }
 
+  List<int> _expectedMonitorIds(
+    List<DisplayOutput> layoutOutputs,
+    int? mainMonitorId,
+    List<String> outputNames,
+    List<int> currentIds,
+  ) {
+    final hosts = layoutOutputs.where((o) => !o.inputOnly).toList();
+    if (hosts.isEmpty) return const <int>[];
+    final availableIds = <int>{for (final o in hosts) o.monitorId};
+    final selected = outputNames.isEmpty
+        ? <int>[
+            for (final id in currentIds)
+              if (availableIds.contains(id)) id,
+          ]
+        : <int>[
+            for (final o in hosts)
+              if (outputNames.contains(o.name)) o.monitorId,
+          ];
+    if (selected.isNotEmpty) return selected;
+    return <int>[
+      hosts.any((o) => o.monitorId == mainMonitorId)
+          ? mainMonitorId!
+          : hosts.first.monitorId,
+    ];
+  }
+
+  static bool _intListEq(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
   /// Synchronizes active reservations from [manifest] and live shell state to
   /// Denial's compositor (`applyShellConfiguration`) and records active
   /// reservations in [shellSurfaceRuntime].
@@ -368,6 +495,8 @@ class ShellManifestWorkAreaCoordinator {
     final current = ref.read(displayLayoutProvider);
     final mainId = current?.mainOutput?.monitorId;
     final hostScale = mainId == null ? 1.0 : current!.shellScaleOf(mainId);
+    final activeMonitorId =
+        ref.read(shellControllerProvider).foregroundWindow?.monitorId ?? mainId;
     final bar = ref.read(barSettingsProvider).value;
     rememberBar(
       hostScale: hostScale,
@@ -378,16 +507,21 @@ class ShellManifestWorkAreaCoordinator {
     final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
     if (manifest == null) return;
     final layoutOutputs = current?.outputs ?? const <DisplayOutput>[];
+    rememberOutputs(layoutOutputs, activeMonitorId: activeMonitorId);
     final descriptors = layoutOutputs.isEmpty
         ? const <ShellOutputDescriptor>[
-            ShellOutputDescriptor(name: '__default__', isPrimary: true),
+            ShellOutputDescriptor(
+              name: '__default__',
+              isPrimary: true,
+              isActive: true,
+            ),
           ]
         : <ShellOutputDescriptor>[
             for (final o in layoutOutputs)
               ShellOutputDescriptor(
                 name: o.name,
-                isPrimary: current?.mainOutput?.monitorId == o.monitorId,
-                isActive: current?.mainOutput?.monitorId == o.monitorId,
+                isPrimary: mainId == o.monitorId,
+                isActive: (activeMonitorId ?? mainId) == o.monitorId,
                 inputOnly: o.inputOnly,
                 logicalWidth: o.logicalRect.width,
                 logicalHeight: o.logicalRect.height,
@@ -412,6 +546,7 @@ class ShellManifestWorkAreaCoordinator {
           ownerId: KitReservationOwner.bar,
           edge: _toKitEdge(res.primary!.edge),
           thickness: res.primary!.thickness,
+          outputNames: res.primary!.outputNames,
         )
       else ...<ShellSurfaceReservationSnapshot>[
         const ShellSurfaceReservationSnapshot(
@@ -424,6 +559,7 @@ class ShellManifestWorkAreaCoordinator {
             ownerId: KitReservationOwner.dock,
             edge: _toKitEdge(res.primary!.edge),
             thickness: res.primary!.thickness,
+            outputNames: res.primary!.outputNames,
           ),
       ],
       for (final e in res.extra)
@@ -431,43 +567,75 @@ class ShellManifestWorkAreaCoordinator {
           ownerId: e.edge.name,
           edge: _toKitEdge(e.edge),
           thickness: e.thickness,
+          outputNames: e.outputNames,
         ),
     ];
     scheduleMicrotask(() {
       shellSurfaceRuntime.setActiveReservations(snapshots);
     });
 
+    final allHostNames = List<String>.unmodifiable(<String>[
+      for (final o in layoutOutputs)
+        if (!o.inputOnly) o.name,
+    ]);
+    List<String> namesForPlan(ShellEdgeReservationPlan plan) {
+      if (plan.outputNames.isNotEmpty) return plan.outputNames;
+      if (settings.systemBarOutputNames.isNotEmpty) {
+        return settings.systemBarOutputNames;
+      }
+      return allHostNames.length > 1 ? allHostNames : const <String>[];
+    }
+
     final primary = res.primary;
     final side = primary != null ? _toPanelEdge(primary.edge) : PanelEdge.hidden;
     final thickness = primary?.thickness ?? 0.0;
+    final primaryOutputNames = primary != null
+        ? namesForPlan(primary)
+        : settings.systemBarOutputNames;
     final extraReservations = <ShellEdgeReservation>[
       for (final e in res.extra)
         (
           side: _toPanelEdge(e.edge),
           thickness: e.thickness,
-          outputNames: List<String>.unmodifiable(
-            e.outputNames.isNotEmpty
-                ? e.outputNames
-                : settings.systemBarOutputNames,
-          ),
+          outputNames: List<String>.unmodifiable(namesForPlan(e)),
         ),
     ];
+    final expectedPrimaryIds = side == PanelEdge.hidden
+        ? const <int>[]
+        : _expectedMonitorIds(
+            layoutOutputs,
+            mainId,
+            primaryOutputNames,
+            current?.effectiveSystemBarMonitorIds ?? const <int>[],
+          );
+    final samePrimary =
+        current != null &&
+        current.systemBarSide == side &&
+        (side == PanelEdge.hidden ||
+            ((current.systemBarThickness - thickness).abs() < 0.5 &&
+                _intListEq(
+                  current.effectiveSystemBarMonitorIds,
+                  expectedPrimaryIds,
+                )));
     final sameExtra =
         current != null &&
         current.edgeReservations.length == extraReservations.length &&
-        Iterable<int>.generate(extraReservations.length).every(
-          (i) =>
-              current.edgeReservations[i].side == extraReservations[i].side &&
-              (current.edgeReservations[i].thickness -
-                      extraReservations[i].thickness)
-                  .abs() <
-                  0.5,
-        );
-    if (current != null &&
-        current.systemBarSide == side &&
-        (side == PanelEdge.hidden ||
-            (current.systemBarThickness - thickness).abs() < 0.5) &&
-        sameExtra) {
+        Iterable<int>.generate(extraReservations.length).every((i) {
+          final cur = current.edgeReservations[i];
+          final next = extraReservations[i];
+          if (cur.side != next.side ||
+              (cur.thickness - next.thickness).abs() >= 0.5) {
+            return false;
+          }
+          final expIds = _expectedMonitorIds(
+            layoutOutputs,
+            mainId,
+            next.outputNames,
+            cur.monitorIds,
+          );
+          return _intListEq(cur.monitorIds, expIds);
+        });
+    if (samePrimary && sameExtra) {
       return;
     }
     final scales = ref.read(shellSettingsProvider).appearance.shellScales;
@@ -475,9 +643,7 @@ class ShellManifestWorkAreaCoordinator {
         .read(displayLayoutProvider.notifier)
         .applyShellConfiguration(
           side: side,
-          outputNames: primary?.outputNames.isNotEmpty == true
-              ? primary!.outputNames
-              : settings.systemBarOutputNames,
+          outputNames: primaryOutputNames,
           systemBarThickness: thickness,
           maximizePadding: current?.maximizePadding ?? settings.maximizePadding,
           shellScales: scales,

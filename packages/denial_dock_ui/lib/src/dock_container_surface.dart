@@ -59,7 +59,7 @@ extension _DockContainerSurface on _DockContainerState {
         context: context,
         theme: theme,
         look: _look,
-        chosen: _settings.look,
+        chosen: _chosenLook,
         backdrop: _backdrop,
         lightInk: DockInk.lightInk,
       );
@@ -69,8 +69,9 @@ extension _DockContainerSurface on _DockContainerState {
         context: context,
         theme: theme,
         look: _look,
-        chosen: _settings.look,
+        chosen: _chosenLook,
         effectiveCorner: _effectiveCorner,
+        customCorners: _customCorners,
         shadowPainter: (corner) => _CapsuleShadowPainter(
           radius: corner,
           color: theme.colors.shadow,

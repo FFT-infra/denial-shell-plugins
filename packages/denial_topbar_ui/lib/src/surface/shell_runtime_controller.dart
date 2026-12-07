@@ -100,6 +100,7 @@ class _ShellRuntimeControllerState
   final ShellManifestAppearanceSync _appearanceSync =
       ShellManifestAppearanceSync();
   bool _appearanceSyncQueued = false;
+  bool _workAreaSyncQueued = false;
 
   int get _monitorId => widget.environment.output.monitorId;
 
@@ -120,6 +121,18 @@ class _ShellRuntimeControllerState
         settings.barHeight ?? widget.environment.settings.layout.systemBarThickness;
     final margin = settings.shape == BarShape.strip ? 0.0 : settings.edgeMargin;
     return margin + math.max(BarTokens.height, thickness - margin * 2);
+  }
+
+  void _scheduleWorkAreaSync() {
+    if (_workAreaSyncQueued || !mounted || !widget.environment.isMainOutput) {
+      return;
+    }
+    _workAreaSyncQueued = true;
+    scheduleMicrotask(() {
+      _workAreaSyncQueued = false;
+      if (!mounted) return;
+      shellManifestWorkArea.sync(ref, ref.read(shellSettingsProvider).layout);
+    });
   }
 
   void _onChanged() {
@@ -679,7 +692,17 @@ class _ShellRuntimeControllerState
       );
       registerCoreShellManifests();
       shellManifestRegistry.addListener(_scheduleAppearanceSync);
+      shellManifestRegistry.addListener(_scheduleWorkAreaSync);
+      shellSurfaceInstances.addListener(_scheduleWorkAreaSync);
+      kitBarMonitorScope.addListener(_scheduleWorkAreaSync);
+      kitBarMonitorOverrides.addListener(_scheduleWorkAreaSync);
+      kitDockMonitorOverrides.addListener(_scheduleWorkAreaSync);
+      kitIslandMonitorOverrides.addListener(_scheduleWorkAreaSync);
+      kitMonitorSyncEnabled.addListener(_scheduleWorkAreaSync);
+      kitDockEnabled.addListener(_scheduleWorkAreaSync);
+      shellSurfaceRuntime.addHostStateListener(_scheduleWorkAreaSync);
       _scheduleAppearanceSync();
+      _scheduleWorkAreaSync();
       unawaited(shellScriptManager.start(owner: this));
       startDebugRemote();
       debugCommand.addListener(_onDebug);
@@ -719,6 +742,15 @@ class _ShellRuntimeControllerState
     _dockAwaitTimer = null;
     if (widget.environment.isMainOutput) {
       shellManifestRegistry.removeListener(_scheduleAppearanceSync);
+      shellManifestRegistry.removeListener(_scheduleWorkAreaSync);
+      shellSurfaceInstances.removeListener(_scheduleWorkAreaSync);
+      kitBarMonitorScope.removeListener(_scheduleWorkAreaSync);
+      kitBarMonitorOverrides.removeListener(_scheduleWorkAreaSync);
+      kitDockMonitorOverrides.removeListener(_scheduleWorkAreaSync);
+      kitIslandMonitorOverrides.removeListener(_scheduleWorkAreaSync);
+      kitMonitorSyncEnabled.removeListener(_scheduleWorkAreaSync);
+      kitDockEnabled.removeListener(_scheduleWorkAreaSync);
+      shellSurfaceRuntime.removeHostStateListener(_scheduleWorkAreaSync);
       _appearanceSync.restore();
       kitEventHooks.removeListener(_syncEventHooks);
       kitPaletteExportEnabled.removeListener(_onPaletteExportChanged);

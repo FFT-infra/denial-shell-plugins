@@ -68,6 +68,7 @@ class IslandCapsuleShell extends StatelessWidget {
     required this.onPinPreview,
     required this.onCollapseTap,
     required this.onHorizontalDragEnd,
+    this.customBorderRadius,
     super.key,
   });
 
@@ -98,6 +99,7 @@ class IslandCapsuleShell extends StatelessWidget {
   final VoidCallback onPinPreview;
   final VoidCallback onCollapseTap;
   final GestureDragEndCallback? onHorizontalDragEnd;
+  final BorderRadius? customBorderRadius;
 
   @override
   Widget build(BuildContext context) {
@@ -204,7 +206,7 @@ class IslandCapsuleShell extends StatelessWidget {
     ];
     final bodyRect = Rect.fromLTWH(reach, 0, width, height);
     final bubbleR = skin.pill(h);
-    final island = SizedBox(
+    final Widget rawIsland = SizedBox(
       width: width + reach * 2,
       height: height,
       child: Stack(
@@ -253,6 +255,9 @@ class IslandCapsuleShell extends StatelessWidget {
         ],
       ),
     );
+    final island = customBorderRadius == null
+        ? rawIsland
+        : ClipRRect(borderRadius: customBorderRadius!, child: rawIsland);
 
     final lean = Offset(pullXValue, pullYValue) * (1 - tc);
     final hudBump = hudEdgeValue * (1 - tc);

@@ -3,9 +3,14 @@ import 'dart:math' as math;
 import 'package:denial_design/kit_output_target.dart' show isTargetOutputActive;
 import 'package:denial_design/kit_style.dart'
     show
+        KitBarMonitorOverride,
         KitThemed,
+        kitBarMonitorOverrides,
         kitDesktopEditMode,
         kitDockEnabled,
+        kitDockMonitorOverrides,
+        kitIslandMonitorOverrides,
+        kitMonitorSyncEnabled,
         kitShellScale,
         resolveKitScale;
 import 'package:denial_flutter_sdk/input.dart' show ShellInputRegion;
@@ -29,7 +34,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_preferences.dart' show barSettingsProvider;
-import '../bar_settings.dart' show BarSettings;
+import '../bar_settings.dart' show BarSettings, BarSide;
 import '../bar_tokens.dart';
 import '../island/island.dart' show islandReach;
 import 'bar_chrome_shell.dart';
@@ -78,6 +83,11 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     kitPreset.addListener(_onChanged);
     shellManifestRegistry.addListener(_onChanged);
     shellSurfaceRuntime.addListener(_onChanged);
+    shellSurfaceInstances.addListener(_onChanged);
+    kitBarMonitorOverrides.addListener(_onChanged);
+    kitDockMonitorOverrides.addListener(_onChanged);
+    kitIslandMonitorOverrides.addListener(_onChanged);
+    kitMonitorSyncEnabled.addListener(_onChanged);
     kitDockEnabled.addListener(_onChanged);
     kitShellScale.addListener(_onChanged);
     kitDesktopEditMode.addListener(_onChanged);
@@ -91,6 +101,11 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     kitPreset.removeListener(_onChanged);
     shellManifestRegistry.removeListener(_onChanged);
     shellSurfaceRuntime.removeListener(_onChanged);
+    shellSurfaceInstances.removeListener(_onChanged);
+    kitBarMonitorOverrides.removeListener(_onChanged);
+    kitDockMonitorOverrides.removeListener(_onChanged);
+    kitIslandMonitorOverrides.removeListener(_onChanged);
+    kitMonitorSyncEnabled.removeListener(_onChanged);
     kitDockEnabled.removeListener(_onChanged);
     kitShellScale.removeListener(_onChanged);
     kitDesktopEditMode.removeListener(_onChanged);
@@ -345,21 +360,38 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
 
     if (surface.role == ShellSurfaceRole.bar) {
       final isNativeBarStrip =
-          surface.slot == 'primaryBar' &&
           surface.root.kind == KitModNodeKind.atom &&
           surface.root.atomId == 'bar.strip';
       if (isNativeBarStrip) {
+        final isPrimaryBar = surface.slot == 'primaryBar';
         final layout = env.settings.layout;
         final barSettings =
             ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
+        final inst = shellSurfaceInstances.byId(surface.id);
+        final monOv = isPrimaryBar
+            ? kitBarMonitorOverrides.of(env.output.name)
+            : KitBarMonitorOverride.empty;
+        final applyMon =
+            isPrimaryBar && (!kitMonitorSyncEnabled.value || monOv.hasOverrides);
+        if ((inst != null && !inst.enabled) || (applyMon && monOv.hidden)) {
+          return const SizedBox.shrink();
+        }
         final isOverride = shellManifestRegistry.activeOverrideId != null;
+        final configuredSide = applyMon && monOv.barSide != null
+            ? BarSide.parse(monOv.barSide)
+            : (inst != null
+                  ? BarSide.parse(inst.edge.name)
+                  : barSettings.barSide);
         final side = resolveBarStripPanelEdge(
           surface: surface,
-          configuredSide: barSettings.barSide,
+          configuredSide: configuredSide,
           layout: layout,
-          isOverrideActive: isOverride,
+          isOverrideActive: isOverride || !isPrimaryBar,
         );
-        if (side == PanelEdge.hidden ||
+        if (side == PanelEdge.hidden) return const SizedBox.shrink();
+        if (isPrimaryBar &&
+            layout.systemBarOutputNames.isNotEmpty &&
+            inst?.outputs.names.isEmpty != false &&
             !env.outputSelected(layout.systemBarOutputNames)) {
           return const SizedBox.shrink();
         }
@@ -367,17 +399,36 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
             resolveKitScale(env.shellScale, kitShellScale.value) /
             (env.shellScale > 0 ? env.shellScale : 1.0);
         final scalePad = rel > 1.0 ? rel : 1.0;
-        final baseThickness = isOverride && surface.placement.thickness > 0
-            ? surface.placement.thickness
-            : (barSettings.barHeight ?? layout.systemBarThickness);
-        final bounds = ShellSurfacePlacement.edgeBounds(
+        final baseThickness =
+            (applyMon && monOv.barHeight != null)
+            ? monOv.barHeight!
+            : (inst?.thickness ??
+                  ((isOverride || !isPrimaryBar) &&
+                          surface.placement.thickness > 0
+                      ? surface.placement.thickness
+                      : (barSettings.barHeight ?? layout.systemBarThickness)));
+        final allowIslandReach = side == PanelEdge.top &&
+            !(applyMon && monOv.hideIsland) &&
+            (isPrimaryBar
+                ? barSettings.islandEnabled
+                : (inst?.centerItems?.contains('island') ?? false));
+        final rawBounds = ShellSurfacePlacement.edgeBounds(
           Offset.zero & env.output.logicalRect.size,
           side,
           (math.max(baseThickness, 48.0) +
                   BarTokens.shadowExtent +
-                  (side == PanelEdge.top ? islandReach : 0)) *
+                  (allowIslandReach ? islandReach : 0)) *
               scalePad,
         );
+        final bounds = edgeOffset <= 0
+            ? rawBounds
+            : switch (side) {
+                PanelEdge.top => rawBounds.translate(0, edgeOffset),
+                PanelEdge.bottom => rawBounds.translate(0, -edgeOffset),
+                PanelEdge.left => rawBounds.translate(edgeOffset, 0),
+                PanelEdge.right => rawBounds.translate(-edgeOffset, 0),
+                PanelEdge.hidden => rawBounds,
+              };
         return Positioned.fromRect(
           rect: bounds,
           child: ShellSurfaceHostScope(
@@ -440,17 +491,68 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
       );
     }
 
-    if (surface.role == ShellSurfaceRole.island &&
-        surface.config['placement'] != 'barEmbedded') {
-      final base = ShellRect(
+    if (surface.role == ShellSurfaceRole.island) {
+      final inst = shellSurfaceInstances.byId(surface.id);
+      final monOv = kitIslandMonitorOverrides.of(env.output.name);
+      final applyMon = !kitMonitorSyncEnabled.value || monOv.hasOverrides;
+      if ((inst != null && !inst.enabled) || (applyMon && monOv.hidden)) {
+        return const SizedBox.shrink();
+      }
+      final rawMode =
+          (applyMon ? monOv.placement : null) ??
+          inst?.islandMode ??
+          surface.config['islandMode']?.toString() ??
+          surface.config['placement']?.toString();
+      if (rawMode == 'bar' || rawMode == 'barEmbedded') {
+        return const SizedBox.shrink();
+      }
+      final effectivePlacement = switch (rawMode) {
+        'bottomFloating' => ShellSurfacePlacementSpec.relative(
+          xNorm: inst?.xNorm ?? 0.5,
+          yNorm: inst?.yNorm ?? 0.96,
+          pivotX: 0.5,
+          pivotY: 1.0,
+          coordSpace: ShellCoordSpace.workArea,
+          width: surface.placement.width,
+          height: surface.placement.height,
+        ),
+        'cornerHud' => ShellSurfacePlacementSpec.relative(
+          xNorm: inst?.xNorm ?? 0.98,
+          yNorm: inst?.yNorm ?? 0.03,
+          pivotX: 1.0,
+          pivotY: 0.0,
+          coordSpace: ShellCoordSpace.workArea,
+          width: surface.placement.width,
+          height: surface.placement.height,
+        ),
+        'topFloating' => ShellSurfacePlacementSpec.relative(
+          xNorm: inst?.xNorm ?? 0.5,
+          yNorm: inst?.yNorm ?? 0.02,
+          pivotX: 0.5,
+          pivotY: 0.0,
+          coordSpace: ShellCoordSpace.workArea,
+          width: surface.placement.width,
+          height: surface.placement.height,
+        ),
+        _ => surface.placement,
+      };
+      final outShell = ShellRect(
         left: 0,
         top: 0,
         width: math.max(1.0, env.output.logicalRect.width),
         height: math.max(1.0, env.output.logicalRect.height),
       );
-      final cw = surface.placement.width ?? 420.0;
-      final ch = surface.placement.height ?? 240.0;
-      final rect = surface.placement.resolveRelativeRect(
+      final base = effectivePlacement.coordSpace == ShellCoordSpace.workArea
+          ? ShellRect(
+              left: workArea.left - env.output.logicalRect.left,
+              top: workArea.top - env.output.logicalRect.top,
+              width: workArea.width,
+              height: workArea.height,
+            )
+          : outShell;
+      final cw = effectivePlacement.width ?? 420.0;
+      final ch = effectivePlacement.height ?? 240.0;
+      final rect = effectivePlacement.resolveRelativeRect(
         base: base,
         contentWidth: cw,
         contentHeight: ch,
