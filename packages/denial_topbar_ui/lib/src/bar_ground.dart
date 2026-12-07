@@ -33,6 +33,7 @@ class BarGroundLayer extends StatelessWidget {
     this.stripSample,
     this.edges,
     this.fill,
+    this.opacityOverride,
     this.concaveEdge = false,
     this.side = PanelEdge.top,
     super.key,
@@ -52,6 +53,9 @@ class BarGroundLayer extends StatelessWidget {
 
   /// The plate's colour when it is not the bar's own, without its opacity.
   final Color? fill;
+
+  /// Optional explicit background opacity override bypassing surface-mode presets.
+  final double? opacityOverride;
   final bool concaveEdge;
   final PanelEdge side;
   final Widget child;
@@ -230,7 +234,10 @@ class BarGroundLayer extends StatelessWidget {
     final base =
         fill ?? baseFor(backdrop, settings, theme, archetype: style.archetype);
     final double effectiveOpacity;
-    if (ground == BarGround.glass && style.surfaceMode == KitSurfaceMode.solid) {
+    if (opacityOverride != null) {
+      effectiveOpacity = opacityOverride!.clamp(0.0, 1.0).toDouble();
+    } else if (ground == BarGround.glass &&
+        style.surfaceMode == KitSurfaceMode.solid) {
       effectiveOpacity = 1.0;
     } else if (ground == BarGround.glass &&
         style.surfaceMode == KitSurfaceMode.liquidGlass &&

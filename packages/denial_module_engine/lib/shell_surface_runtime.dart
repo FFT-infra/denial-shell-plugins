@@ -2,11 +2,14 @@
 /// declarative manifest registry ([ShellManifestRegistry]).
 library;
 
+import 'package:denial_design/kit_panel_place.dart' show KitEdge;
+
 import 'island_engine.dart';
 import 'kit_options.dart';
 import 'mod_registry.dart';
 import 'mod_schema.dart';
 import 'shell_manifest_store.dart';
+import 'shell_surface_instances.dart';
 import 'shell_surface_manifest.dart';
 
 export 'kit_reserve.dart';
@@ -45,6 +48,7 @@ class ShellSurfaceRuntimeStore {
   List<ShellSurfaceReservationSnapshot> _activeReservations =
       const <ShellSurfaceReservationSnapshot>[];
   final List<void Function()> _listeners = <void Function()>[];
+  final List<void Function()> _hostStateListeners = <void Function()>[];
 
   static String _bucketKey(String outputName, String surfaceId) =>
       '$outputName::$surfaceId';
@@ -69,8 +73,26 @@ class ShellSurfaceRuntimeStore {
   ShellDockSurfaceRuntime dockRuntime([String surfaceId = 'primary']) =>
       _dockRuntimes.putIfAbsent(
         surfaceId,
-        () => ShellDockSurfaceRuntime(surfaceId),
+        () => ShellDockSurfaceRuntime(
+          surfaceId,
+          onHostStateChanged: _notifyHostStateListeners,
+        ),
       );
+
+  void addHostStateListener(void Function() listener) {
+    if (!_hostStateListeners.contains(listener)) {
+      _hostStateListeners.add(listener);
+    }
+  }
+
+  void removeHostStateListener(void Function() listener) =>
+      _hostStateListeners.remove(listener);
+
+  void _notifyHostStateListeners() {
+    for (final listener in List<void Function()>.of(_hostStateListeners)) {
+      listener();
+    }
+  }
 
   Iterable<ShellDockSurfaceRuntime> get allDockRuntimes =>
       _dockRuntimes.values;
@@ -122,7 +144,11 @@ class ShellSurfaceRuntimeStore {
         final b = _activeReservations[i];
         if (a.ownerId != b.ownerId ||
             a.edge != b.edge ||
-            (a.thickness - b.thickness).abs() > 1e-4) {
+            (a.thickness - b.thickness).abs() > 1e-4 ||
+            a.outputNames.length != b.outputNames.length ||
+            !Iterable<int>.generate(
+              a.outputNames.length,
+            ).every((j) => a.outputNames[j] == b.outputNames[j])) {
           same = false;
           break;
         }
@@ -135,11 +161,36 @@ class ShellSurfaceRuntimeStore {
     _notify();
   }
 
-  ShellSurfaceReservationSnapshot? reservationForOwner(String ownerId) {
+  ShellSurfaceReservationSnapshot? reservationForOwner(
+    String ownerId, {
+    String? outputName,
+  }) {
+    final out = outputName?.trim() ?? '';
     for (final r in _activeReservations) {
-      if (r.ownerId == ownerId) return r;
+      if (r.ownerId != ownerId) continue;
+      if (out.isEmpty ||
+          r.outputNames.isEmpty ||
+          r.outputNames.contains(out)) {
+        return r;
+      }
     }
     return null;
+  }
+
+  /// Effective bar reservation thickness on [edge] for [outputName].
+  double barThicknessForEdge(KitEdge edge, {String? outputName}) {
+    final out = outputName?.trim() ?? '';
+    var maxThickness = 0.0;
+    for (final r in _activeReservations) {
+      if (r.ownerId == KitReservationOwner.dock || r.edge != edge) continue;
+      final applies = out.isEmpty ||
+          r.outputNames.isEmpty ||
+          r.outputNames.contains(out);
+      if (applies && r.thickness > maxThickness) {
+        maxThickness = r.thickness;
+      }
+    }
+    return maxThickness;
   }
 
   List<String> subpageStack(String surfaceId, {String outputName = ''}) =>
@@ -341,6 +392,7 @@ class ShellManifestRegistry {
   final List<void Function()> _listeners = <void Function()>[];
   String? _activeOverrideId;
   bool _persistedLoaded = false;
+  bool _hookedInstances = false;
 
   String? get activeOverrideId => _activeOverrideId;
 
@@ -541,7 +593,8 @@ class ShellManifestRegistry {
 
   /// Resolves the active runtime manifest: an IPC-installed active override
   /// takes precedence over persisted [presetId] without polluting user config,
-  /// and active extension overlays are merged non-destructively on top.
+  /// active extension overlays are merged non-destructively, and per-instance
+  /// [shellSurfaceInstances] overrides and user-created surfaces are applied.
   ShellManifest? resolveActive(String presetId, {String? fallbackId}) {
     final activeId = _activeOverrideId;
     ShellManifest? base;
@@ -550,17 +603,34 @@ class ShellManifestRegistry {
     }
     base ??= resolveOrFallback(presetId, fallbackId: fallbackId);
     if (base == null) return null;
-    if (_extensionSurfaces.isEmpty) {
+    final userInstances = shellSurfaceInstances.instances;
+    if (_extensionSurfaces.isEmpty && userInstances.isEmpty) {
       return base;
     }
-    final seenSurfaceIds = <String>{for (final s in base.surfaces) s.id};
-    final mergedSurfaces = List<ShellSurfaceSpec>.of(base.surfaces);
+    final seenSurfaceIds = <String>{};
+    final mergedSurfaces = <ShellSurfaceSpec>[];
+    for (final s in base.surfaces) {
+      final inst = shellSurfaceInstances.byId(s.id);
+      final resolved = inst != null ? inst.applyToManifestSurface(s) : s;
+      if (seenSurfaceIds.add(resolved.id)) {
+        mergedSurfaces.add(resolved);
+      }
+    }
     final extSurfaceIds = _extensionSurfaces.keys.toList()..sort();
     for (final extId in extSurfaceIds) {
       for (final surface in _extensionSurfaces[extId]!) {
         if (seenSurfaceIds.add(surface.id)) {
-          mergedSurfaces.add(surface);
+          final inst = shellSurfaceInstances.byId(surface.id);
+          mergedSurfaces.add(
+            inst != null ? inst.applyToManifestSurface(surface) : surface,
+          );
         }
+      }
+    }
+    for (final inst in userInstances) {
+      if (!inst.userCreated || !inst.enabled) continue;
+      if (seenSurfaceIds.add(inst.surfaceId)) {
+        mergedSurfaces.add(inst.toShellSurfaceSpec());
       }
     }
     return base.copyWith(
@@ -654,6 +724,10 @@ class ShellManifestRegistry {
   }.toList(growable: false);
 
   void addListener(void Function() listener) {
+    if (!_hookedInstances) {
+      _hookedInstances = true;
+      shellSurfaceInstances.addListener(_notify);
+    }
     if (!_listeners.contains(listener)) _listeners.add(listener);
   }
 

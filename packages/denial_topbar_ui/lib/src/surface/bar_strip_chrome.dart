@@ -20,6 +20,7 @@ import '../bar_settings.dart';
 import '../bar_tokens.dart';
 import 'bar_row_overflow.dart';
 import 'bar_strip_builders.dart';
+import 'bar_strip_instance_resolver.dart';
 
 /// Builds the full menu bar chrome body (interactive zone plates / continuous
 /// strip, [BarFeather] contrast gradient, embedded [Island] slot, auto-hide
@@ -63,6 +64,10 @@ Widget buildBarStripScene({
   required void Function(bool over) onSensorHover,
   required void Function(bool touch) onSensorTap,
   required double shadowExtent,
+  double? backgroundOpacity,
+  BorderRadius? customBorderRadius,
+  double? lengthPercent,
+  String? align,
   GlobalKey? stripKey,
 }) {
   final horizontal = side.isHorizontal;
@@ -72,9 +77,11 @@ Widget buildBarStripScene({
       : zones.center.contains(BarPart.island)
       ? zones.center
       : const <String>[BarPart.island];
-  final radius = attached || settings.cap == BarCap.square
-      ? BorderRadius.zero
-      : BorderRadius.circular(settings.cornerRadius);
+  final radius =
+      customBorderRadius ??
+      (attached || settings.cap == BarCap.square
+          ? BorderRadius.zero
+          : BorderRadius.circular(settings.cornerRadius));
   final compact = settings.barCompactMode;
   final density = style.density.clamp(0.75, 1.35);
   final pad = settings.contentPadding * density * (compact ? 0.65 : 1.0);
@@ -232,6 +239,7 @@ Widget buildBarStripScene({
                 edges: edges[index],
                 side: side,
                 fill: index.isOdd ? alternate : null,
+                opacityOverride: backgroundOpacity,
                 child: Padding(
                   padding: along(
                     pad + barEdgeInset(edges[index].left, depth),
@@ -268,6 +276,7 @@ Widget buildBarStripScene({
                   borderRadius: radius,
                   backdrop: wallpaper,
                   side: side,
+                  opacityOverride: backgroundOpacity,
                   child: Padding(
                     padding: along(pad, pad),
                     child: Flex(
@@ -286,6 +295,7 @@ Widget buildBarStripScene({
             borderRadius: radius,
             backdrop: wallpaper,
             side: side,
+            opacityOverride: backgroundOpacity,
             child: Padding(
               padding: along(pad, pad),
               child: Flex(
@@ -351,6 +361,7 @@ Widget buildBarStripScene({
           backdrop: wallpaper,
           stripSample: stripSample,
           edges: ends,
+          opacityOverride: backgroundOpacity,
           concaveEdge: settings.concaveEdge && attached,
           side: side,
           child: pad + clear == 0
@@ -379,11 +390,17 @@ Widget buildBarStripScene({
     PanelEdge.right => Alignment.centerRight,
     _ => Alignment.topCenter,
   };
+  final sizedBar = horizontal
+      ? SizedBox(key: stripKey, height: thickness, child: hostedBar)
+      : SizedBox(key: stripKey, width: thickness, child: hostedBar);
   final strip = Align(
     alignment: stripAlignment,
-    child: horizontal
-        ? SizedBox(key: stripKey, height: thickness, child: hostedBar)
-        : SizedBox(key: stripKey, width: thickness, child: hostedBar),
+    child: wrapBarStripLengthAlign(
+      child: sizedBar,
+      horizontal: horizontal,
+      lengthPercent: lengthPercent,
+      align: align,
+    ),
   );
 
   final body = Stack(

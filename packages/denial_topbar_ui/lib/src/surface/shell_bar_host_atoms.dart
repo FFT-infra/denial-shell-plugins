@@ -23,6 +23,7 @@ import '../bar_preferences.dart';
 import '../bar_settings.dart';
 import '../bar_tokens.dart';
 import '../island/island.dart';
+import '../island/island_skin.dart';
 import '../island/morphing_blob_container.dart';
 import '../tray_fold_bar.dart';
 import 'bar_chrome_shell.dart';
@@ -203,40 +204,131 @@ class _StandaloneIslandHostAtomState
   void initState() {
     super.initState();
     shellSurfaceRuntime.addListener(_onRuntimeChanged);
+    shellSurfaceInstances.addListener(_onRuntimeChanged);
+    kitIslandMonitorOverrides.addListener(_onRuntimeChanged);
+    kitMonitorSyncEnabled.addListener(_onRuntimeChanged);
   }
 
   @override
   void dispose() {
     shellSurfaceRuntime.removeListener(_onRuntimeChanged);
+    shellSurfaceInstances.removeListener(_onRuntimeChanged);
+    kitIslandMonitorOverrides.removeListener(_onRuntimeChanged);
+    kitMonitorSyncEnabled.removeListener(_onRuntimeChanged);
     _reserved.dispose();
     _toggleSignal.dispose();
     super.dispose();
   }
+
+  BorderRadius? _resolveCorners(
+    ShellSurfaceInstanceConfig? inst,
+    KitIslandMonitorOverride monOv,
+    bool applyMon,
+  ) {
+    final tl = (applyMon ? monOv.radiusTopLeft : null) ?? inst?.radiusTopLeft;
+    final tr = (applyMon ? monOv.radiusTopRight : null) ?? inst?.radiusTopRight;
+    final bl =
+        (applyMon ? monOv.radiusBottomLeft : null) ?? inst?.radiusBottomLeft;
+    final br =
+        (applyMon ? monOv.radiusBottomRight : null) ?? inst?.radiusBottomRight;
+    if (tl == null && tr == null && bl == null && br == null) return null;
+    return BorderRadius.only(
+      topLeft: Radius.circular(tl ?? 20.0),
+      topRight: Radius.circular(tr ?? 20.0),
+      bottomLeft: Radius.circular(bl ?? 20.0),
+      bottomRight: Radius.circular(br ?? 20.0),
+    );
+  }
+
+  Alignment _alignmentForMode(String mode) => switch (mode) {
+    'bottomFloating' => Alignment.bottomCenter,
+    'cornerHud' => Alignment.topRight,
+    _ => Alignment.topCenter,
+  };
 
   @override
   Widget build(BuildContext context) {
     final scope = ShellSurfaceHostScope.maybeOf(context);
     final sid = _hostAtomSurfaceId(context, 'island');
     final outName = scope?.output.name ?? '';
-    final isNotch = scope?.surface.config['placement'] == 'edgeNotch';
+    final inst = shellSurfaceInstances.byId(sid);
+    final monOv = kitIslandMonitorOverrides.of(outName);
+    final applyMon = !kitMonitorSyncEnabled.value || monOv.hasOverrides;
+
+    if ((scope != null && !scope.surface.enabled) ||
+        (inst != null && !inst.enabled) ||
+        (applyMon && monOv.hidden)) {
+      return const SizedBox.shrink();
+    }
+
+    final effectiveMode =
+        (applyMon ? monOv.placement : null) ??
+        inst?.islandMode ??
+        scope?.surface.config['islandMode']?.toString() ??
+        scope?.surface.config['placement']?.toString() ??
+        'edgeNotch';
+    final isNotch = effectiveMode == 'edgeNotch';
+    final effectiveHeight =
+        ((applyMon ? monOv.height : null) ??
+                inst?.thickness ??
+                (widget.options['height'] as num?)?.toDouble() ??
+                (isNotch ? 32.0 : 30.0))
+            .clamp(24.0, 56.0)
+            .toDouble();
+    final effectiveOpacity =
+        (applyMon ? monOv.backgroundOpacity : null) ?? inst?.backgroundOpacity;
+    final customCorners = _resolveCorners(inst, monOv, applyMon);
+    final cardModules =
+        (applyMon ? monOv.cardModules : null) ?? inst?.cardModules;
+    final showLyrics = inst?.showLyrics;
+    final showSpectrum = inst?.showSpectrum ?? true;
 
     if (scope != null && widget.options['lightweight'] != true) {
-      final settings =
-          ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
-      final height =
-          (widget.options['height'] as num?)?.toDouble().clamp(24.0, 52.0) ??
-          (isNotch ? 32.0 : 30.0);
-      return Island(
-        services: scope.services,
-        monitorId: scope.output.monitorId,
-        settings: settings.copyWith(islandEnabled: true),
-        height: height,
-        reserved: _reserved,
-        notch: isNotch,
-        toggleSignal: _toggleSignal,
-        dateLabelFor: (_, now) => '${now.month}/${now.day}',
-        onControlCenter: () => KitRequests.send(KitRequests.controlCentre),
-        onNotifications: () => KitRequests.send(KitRequests.notificationCentre),
+      final hasExplicitStandalone =
+          inst != null ||
+          (applyMon && monOv.hasOverrides) ||
+          scope.surface.slot != 'primaryIsland';
+      final watchedSettings = hasExplicitStandalone
+          ? (ref.read(barSettingsProvider).value ?? BarSettings.defaults)
+          : (ref.watch(barSettingsProvider).value ?? BarSettings.defaults);
+      final effectiveSettings = watchedSettings.copyWith(
+        islandEnabled: true,
+        islandNotch: isNotch,
+        islandLyricsEnabled: showLyrics ?? watchedSettings.islandLyricsEnabled,
+        activityMedia: cardModules != null
+            ? cardModules.contains('media')
+            : watchedSettings.activityMedia,
+        activityTimer: cardModules != null
+            ? cardModules.contains('timer')
+            : watchedSettings.activityTimer,
+        activityNotifications: cardModules != null
+            ? cardModules.contains('notifications')
+            : watchedSettings.activityNotifications,
+        activityCharging: cardModules != null
+            ? cardModules.contains('charging')
+            : watchedSettings.activityCharging,
+        islandHome: cardModules != null
+            ? (cardModules.contains('home') || cardModules.contains('weather'))
+            : watchedSettings.islandHome,
+      );
+      return Align(
+        alignment: _alignmentForMode(effectiveMode),
+        child: Island(
+          services: scope.services,
+          monitorId: scope.output.monitorId,
+          settings: effectiveSettings,
+          height: effectiveHeight,
+          reserved: _reserved,
+          notch: isNotch,
+          backgroundOpacity: effectiveOpacity,
+          customBorderRadius: customCorners,
+          showSpectrum: showSpectrum,
+          toggleSignal: _toggleSignal,
+          dateLabelFor: (_, now) => '${now.month}/${now.day}',
+          onControlCenter: () => KitRequests.send(KitRequests.controlCentre),
+          onNotifications: () =>
+              KitRequests.send(KitRequests.notificationCentre),
+        ),
       );
     }
 
@@ -254,30 +346,61 @@ class _StandaloneIslandHostAtomState
         final timer = snap['timer'] is Map
             ? snap['timer'] as Map
             : const <Object?, Object?>{};
-        final playing = media['playing'] == true;
-        final title = (media['title']?.toString() ?? '').trim();
-        final artist = (media['artist']?.toString() ?? '').trim();
-        final lyricLine = (lyrics['line']?.toString() ?? '').trim();
-        final rawBars = media['spectrum'] is List
+        final allowMedia = cardModules == null || cardModules.contains('media');
+        final allowTimer = cardModules == null || cardModules.contains('timer');
+        final playing = allowMedia && media['playing'] == true;
+        final title = allowMedia ? (media['title']?.toString() ?? '').trim() : '';
+        final artist =
+            allowMedia ? (media['artist']?.toString() ?? '').trim() : '';
+        final lyricLine = (showLyrics ?? true)
+            ? (lyrics['line']?.toString() ?? '').trim()
+            : '';
+        final rawBars = showSpectrum && media['spectrum'] is List
             ? <double>[
                 for (final v in (media['spectrum'] as List).take(12))
                   v is num ? v.toDouble().clamp(0.08, 1.0) : 0.15,
               ]
             : const <double>[];
-        final timerActive = timer['running'] == true || timer['active'] == true;
-        final timerLabel = (timer['formatted']?.toString() ?? '').trim();
+        final timerActive = allowTimer &&
+            (timer['running'] == true || timer['active'] == true);
+        final timerLabel =
+            allowTimer ? (timer['formatted']?.toString() ?? '').trim() : '';
 
         engine.setMedia(playing);
         final expanded = engine.expanded;
         final w = expanded ? 336.0 : (playing || timerActive ? 196.0 : 128.0);
-        final h = expanded ? 104.0 : (isNotch ? 32.0 : 34.0);
-        final accent = KitStyle.of(ctx).accent(ctx.shellTheme);
+        final h = expanded
+            ? 104.0
+            : math.max(effectiveHeight, isNotch ? 32.0 : 34.0);
+        final baseSkin = IslandSkin.of(ctx, notch: isNotch);
+        final skin = effectiveOpacity == null
+            ? baseSkin
+            : IslandSkin(
+                style: baseSkin.style,
+                fill: baseSkin.fill.withValues(
+                  alpha: effectiveOpacity.clamp(0.0, 1.0).toDouble(),
+                ),
+                ink: baseSkin.ink,
+                dim: baseSkin.dim,
+                faint: baseSkin.faint,
+                plate: baseSkin.plate,
+                edge: baseSkin.edge,
+                edgeWidth: baseSkin.edgeWidth,
+                shadow: baseSkin.shadow,
+                accent: baseSkin.accent,
+                onAccent: baseSkin.onAccent,
+                controlLine: baseSkin.controlLine,
+                pours: baseSkin.pours,
+              );
+        final accent = skin.accent;
 
-        return MorphingBlobContainer(
+        final Widget blob = MorphingBlobContainer(
           targetWidth: w,
           targetHeight: h,
           targetRadius: expanded ? 22.0 : h / 2,
           notch: isNotch,
+          skin: skin,
+          alignment: _alignmentForMode(effectiveMode),
           debugLabel: 'denial_shell.island.$sid',
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -321,6 +444,12 @@ class _StandaloneIslandHostAtomState
                     ),
             ),
           ),
+        );
+        return Align(
+          alignment: _alignmentForMode(effectiveMode),
+          child: customCorners == null
+              ? blob
+              : ClipRRect(borderRadius: customCorners, child: blob),
         );
       },
     );

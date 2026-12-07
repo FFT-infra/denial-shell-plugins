@@ -7,7 +7,6 @@ import 'package:denial_flutter_sdk/surfaces.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_flutter_sdk/wallpaper.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
-import 'package:denial_module_engine/kit_part.dart';
 import 'package:denial_services/tray_names.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,8 +21,6 @@ import '../bar_settings.dart';
 import '../bar_status_menus.dart';
 import '../bar_tokens.dart';
 import '../bar_wallpaper_strip.dart';
-import '../island/island.dart';
-import '../island/island_options.dart';
 import '../island/island_skin.dart';
 import '../tray_fold_bar.dart' show canonicalTrayItemKey;
 import '../workspaces.dart';
@@ -33,6 +30,7 @@ import 'bar_runtime_bridge.dart';
 import 'bar_strip_builders.dart';
 import 'bar_strip_chrome.dart';
 import 'bar_strip_hooks.dart';
+import 'bar_strip_instance_resolver.dart';
 import 'shell_manifest_work_area.dart';
 
 /// Clearance outside the bar body reserved for its drop shadow.
@@ -92,36 +90,49 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
   @override
   String get traySurfaceId => widget.surfaceId;
 
-  @override
-  PanelEdge get barSide {
-    final settings =
-        ref.read(barSettingsProvider).value ?? BarSettings.defaults;
-    return resolveBarStripPanelEdge(
+  BarStripResolvedInstance _resolveCurrentInstance(BarSettings baseSettings) {
+    final activeMonitorId = ref.watch(
+      shellControllerProvider.select((s) => s.foregroundWindow?.monitorId),
+    );
+    return resolveBarStripInstance(
+      surfaceId: widget.surfaceId,
       surface: widget.surface,
-      configuredSide: settings.barSide,
+      outputName: widget.environment.output.name,
+      isMainOutput: widget.environment.isMainOutput,
+      monitorId: widget.monitorId,
+      activeMonitorId: activeMonitorId,
+      baseSettings: baseSettings,
       layout: widget.environment.settings.layout,
       isOverrideActive: shellManifestRegistry.activeOverrideId != null,
     );
   }
 
-  double _effectiveThickness(BarSettings settings) {
-    final overrideActive = shellManifestRegistry.activeOverrideId != null;
-    if (overrideActive &&
-        widget.surface != null &&
-        widget.surface!.placement.thickness > 0) {
-      return widget.surface!.placement.thickness;
-    }
-    return settings.barHeight ??
-        widget.environment.settings.layout.systemBarThickness;
+  BarStripResolvedInstance _readCurrentInstance() {
+    final baseSettings =
+        ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+    final activeMonitorId = ref.read(shellControllerProvider).foregroundWindow?.monitorId;
+    return resolveBarStripInstance(
+      surfaceId: widget.surfaceId,
+      surface: widget.surface,
+      outputName: widget.environment.output.name,
+      isMainOutput: widget.environment.isMainOutput,
+      monitorId: widget.monitorId,
+      activeMonitorId: activeMonitorId,
+      baseSettings: baseSettings,
+      layout: widget.environment.settings.layout,
+      isOverrideActive: shellManifestRegistry.activeOverrideId != null,
+    );
   }
 
   @override
+  PanelEdge get barSide => _readCurrentInstance().side;
+
+  @override
   double get barBodyHeight {
-    final settings =
-        ref.read(barSettingsProvider).value ?? BarSettings.defaults;
-    final thickness = _effectiveThickness(settings);
-    final margin = settings.shape == BarShape.strip ? 0.0 : settings.edgeMargin;
-    return margin + math.max(BarTokens.height, thickness - margin * 2);
+    final inst = _readCurrentInstance();
+    final margin =
+        inst.settings.shape == BarShape.strip ? 0.0 : inst.settings.edgeMargin;
+    return margin + math.max(BarTokens.height, inst.thickness - margin * 2);
   }
 
   void _shellChanged() {
@@ -152,28 +163,25 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
     });
   }
 
-  Rect _barStripRect(BarSettings settings) {
+  Rect _barStripRect(BarStripResolvedInstance resolved) {
     final bounds =
         ref.read(widget.services.monitorBounds(widget.monitorId)) ??
         widget.environment.output.logicalRect;
-    final thickness = _effectiveThickness(settings);
-    final side = resolveBarStripPanelEdge(
-      surface: widget.surface,
-      configuredSide: settings.barSide,
-      layout: widget.environment.settings.layout,
-      isOverrideActive: shellManifestRegistry.activeOverrideId != null,
+    return ShellSurfacePlacement.edgeBounds(
+      bounds,
+      resolved.side,
+      resolved.thickness,
     );
-    return ShellSurfacePlacement.edgeBounds(bounds, side, thickness);
   }
 
-  bool _autoHideActiveFor(BarSettings settings) {
-    final mode = settings.barAutoHideMode;
+  bool _autoHideActiveFor(BarStripResolvedInstance resolved) {
+    final mode = resolved.settings.barAutoHideMode;
     if (mode == BarAutoHideMode.never) return false;
     if (mode == BarAutoHideMode.always) return true;
     final shell = ref.read(shellControllerProvider);
     final activeSpace =
         ref.read(widget.services.workspace(widget.monitorId)).active;
-    final barRect = toBarAutoHideRect(_barStripRect(settings));
+    final barRect = toBarAutoHideRect(_barStripRect(resolved));
     final activeWindowId = mode == BarAutoHideMode.dodgeActive
         ? activeBarApp(watch: false)?.id
         : null;
@@ -187,16 +195,14 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
     );
   }
 
-  bool get _autoHide => _autoHideActiveFor(
-    ref.read(barSettingsProvider).value ?? BarSettings.defaults,
-  );
+  bool get _autoHide => _autoHideActiveFor(_readCurrentInstance());
 
   void _armHide([Duration? after, bool touch = false]) {
     _hideTimer?.cancel();
     _hideTimer = null;
-    final settings =
-        ref.read(barSettingsProvider).value ?? BarSettings.defaults;
-    if (!_autoHideActiveFor(settings) || _hidden) return;
+    final resolved = _readCurrentInstance();
+    if (!_autoHideActiveFor(resolved) || _hidden) return;
+    final settings = resolved.settings;
     final delay = after ??
         (touch
             ? Duration(milliseconds: math.max(4000, settings.barHideDelayMs))
@@ -215,8 +221,7 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
     _revealTimer?.cancel();
     _revealTimer = null;
     if (!_hidden) return;
-    final settings =
-        ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+    final settings = _readCurrentInstance().settings;
     void show() {
       if (!mounted) return;
       setState(() => _hidden = false);
@@ -336,6 +341,9 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
     kitDesktopEditMode.addListener(_shellChanged);
     kitBarMonitorScope.addListener(_shellChanged);
     kitBarMonitorOverrides.addListener(_shellChanged);
+    kitIslandMonitorOverrides.addListener(_shellChanged);
+    kitMonitorSyncEnabled.addListener(_shellChanged);
+    shellSurfaceInstances.addListener(_shellChanged);
     BarWallpaperStripCache.addListener(_wallpaperStripChanged);
     registerKitPressTarget('bar_strip:${widget.surfaceId}', _surfacePressTarget);
     registerKitPressTarget(
@@ -397,6 +405,9 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
     kitDesktopEditMode.removeListener(_shellChanged);
     kitBarMonitorScope.removeListener(_shellChanged);
     kitBarMonitorOverrides.removeListener(_shellChanged);
+    kitIslandMonitorOverrides.removeListener(_shellChanged);
+    kitMonitorSyncEnabled.removeListener(_shellChanged);
+    shellSurfaceInstances.removeListener(_shellChanged);
     BarWallpaperStripCache.removeListener(_wallpaperStripChanged);
     _islandReserved.dispose();
     _islandToggleSignal.dispose();
@@ -444,48 +455,28 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
     }
   }
 
-  void _watchAutoHideWindows(BarSettings settings) =>
+  void _watchAutoHideWindows(BarStripResolvedInstance resolved) =>
       watchBarStripAutoHideWindows(
         ref: ref,
         services: widget.services,
         monitorId: widget.monitorId,
-        settings: settings,
-        barStripRect: _barStripRect(settings),
+        settings: resolved.settings,
+        barStripRect: _barStripRect(resolved),
       );
 
   @override
   Widget build(BuildContext context) {
     final baseSettings =
         ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
-    final monScope = kitBarMonitorScope.value;
-    if (monScope == KitMonitorScope.primaryOnly &&
-        !widget.environment.isMainOutput) {
-      return const SizedBox.shrink();
-    }
-    if (monScope == KitMonitorScope.activeMonitorOnly) {
-      final activeMonitorId = ref.watch(
-        shellControllerProvider.select((s) => s.foregroundWindow?.monitorId),
-      );
-      final isActiveMonitor = activeMonitorId != null
-          ? activeMonitorId == widget.monitorId
-          : widget.environment.isMainOutput;
-      if (!isActiveMonitor) return const SizedBox.shrink();
-    }
-    final monOv = kitBarMonitorOverrides.of(widget.environment.output.name);
-    if (monOv.hidden) return const SizedBox.shrink();
-    final settings = monOv.hasOverrides
-        ? baseSettings.copyWith(
-            barHeight: monOv.barHeight ?? baseSettings.barHeight,
-            textScale: monOv.textScale ?? baseSettings.textScale,
-            barSide: monOv.barSide != null
-                ? BarSide.parse(monOv.barSide)
-                : baseSettings.barSide,
-            shape: monOv.shape != null
-                ? (BarShape.parse(monOv.shape) ?? baseSettings.shape)
-                : baseSettings.shape,
-            islandEnabled: monOv.hideIsland ? false : baseSettings.islandEnabled,
-          )
-        : baseSettings;
+    final resolved = _resolveCurrentInstance(baseSettings);
+    if (resolved.hidden) return const SizedBox.shrink();
+    final settings = resolved.settings;
+    final side = resolved.side;
+    final horizontal = side.isHorizontal;
+    final thickness = resolved.thickness;
+    final attached = settings.shape == BarShape.strip;
+    final margin = attached ? 0.0 : settings.edgeMargin;
+    final bodyHeight = math.max(BarTokens.height, thickness - margin * 2);
 
     final fgId = ref.watch(
       shellControllerProvider.select((s) => s.foregroundWindow?.objectId),
@@ -495,31 +486,25 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
     }
     _lastForegroundWindowId = fgId;
     _syncTrayAttention(settings);
-    _watchAutoHideWindows(settings);
+    _watchAutoHideWindows(resolved);
 
-    final thickness = _effectiveThickness(settings);
     final theme = context.shellTheme;
-    final attached = settings.shape == BarShape.strip;
-    final margin = attached ? 0.0 : settings.edgeMargin;
-    final bodyHeight = math.max(BarTokens.height, thickness - margin * 2);
     final wallpaper = ref.watch(wallpaperAccentProvider).color;
     BarWallpaperStripCache.seedFallback(wallpaper.toARGB32());
     final wallAssign = ref.watch(
       wallpaperControllerProvider.select((s) => s.assignment),
     );
-    final wallResource = wallAssign.forOutput(widget.environment.output.name);
+    final outName = widget.environment.output.name;
     final sceneSize = MediaQuery.sizeOf(context);
-    final aspectRatio =
-        sceneSize.height > 0 ? sceneSize.width / sceneSize.height : 1.5;
     final stripSample = BarWallpaperStripCache.sampleFor(
-      resource: wallResource,
-      alignment: wallAssign.alignmentForOutput(widget.environment.output.name),
-      darkness: wallAssign.outputDarknessOverrides[widget.environment.output.name] ??
+      resource: wallAssign.forOutput(outName),
+      alignment: wallAssign.alignmentForOutput(outName),
+      darkness: wallAssign.outputDarknessOverrides[outName] ??
           wallAssign.allDarkness,
-      zoom: wallAssign.zoomForOutput(widget.environment.output.name),
-      side: barSide,
-      aspectRatio: aspectRatio,
-      outputName: widget.environment.output.name,
+      zoom: wallAssign.zoomForOutput(outName),
+      side: side,
+      aspectRatio: sceneSize.height > 0 ? sceneSize.width / sceneSize.height : 1.5,
+      outputName: outName,
     );
     final style = KitStyle.of(context);
     final ink = BarGroundLayer.inkFor(
@@ -531,123 +516,68 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
       style: style,
     );
     final zones = settings.zones;
-    final mode = shellSurfaceRuntime.effectiveBarMode(
-      dockEnabled: kitDockEnabled.value,
-    );
-
-    final islandPartOpts = settings.partOptionsFor(BarPart.island);
-    final effectiveIslandSettings = islandPartOpts.isEmpty
-        ? settings
-        : settings.copyWith(
-            islandHoverPeek: islandPartOpts['hoverPeek'] is bool
-                ? islandPartOpts['hoverPeek'] as bool
-                : null,
-            islandHoverFade: islandPartOpts['hoverFade'] is bool
-                ? islandPartOpts['hoverFade'] as bool
-                : null,
-            islandSplit: islandPartOpts['split'] is bool
-                ? islandPartOpts['split'] as bool
-                : null,
-            islandWidth: (islandPartOpts['widthPercent'] as num?)?.round(),
-          );
-    final islandOptions = IslandOptions(
-      effectiveIslandSettings,
-      mode: mode,
-      top: barSide == PanelEdge.top,
-    );
-    final islandAvailable = islandOptions.present;
+    final mode = _isPrimaryBar
+        ? shellSurfaceRuntime.effectiveBarMode(dockEnabled: kitDockEnabled.value)
+        : KitBarMode.shown;
     final density = style.density.clamp(0.75, 1.35);
-    final compact = settings.barCompactMode;
+    final gap = settings.partGap * density * (settings.barCompactMode ? 0.55 : 1.0);
     final workspaceInIsland = settings.workspacesInIsland;
-    final gap = settings.partGap * density * (compact ? 0.55 : 1.0);
     final workspaceStatus = ref.watch(widget.services.workspace(widget.monitorId));
     final workspaceEnabled = ref.watch(widget.services.workspacesEnabled);
     final islandWorkspaceWidth = workspaceEnabled && workspaceStatus.count > 0
         ? workspacesExtent(
                 workspaceStatus.count,
                 settings.workspaceStyle,
-                gnome: style.usesWideActiveWorkspaceDot && barHorizontal,
+                gnome: style.usesWideActiveWorkspaceDot && horizontal,
               ) +
               4.0
         : 0.0;
 
     void clockTap() => openClockPanel(settings);
-    Widget clockIn(KitPartContext part) => BarClockPart(
-      clockKey: barClockKey,
-      services: widget.services,
-      settings: settings,
-      options: part.options,
-      ink: part.ink,
-      vertical: !barHorizontal,
-      crossExtent: bodyHeight,
-      open: barOpenPanelId == 'clock',
-      secondaryOpen: barOpenPanelId == 'status-item-menu:clock',
-      onTap: clockTap,
-      onSecondaryTapAt: (pos) => showClockContextMenu(
-        ref: ref,
-        at: pos,
-        vertical: !barHorizontal,
-        onOpenClockSettings: () => openBarSettings(pageId: 'bar.clock'),
-        onOpenBarSettings: openBarSettings,
-      ),
-      resolveParts: (ctx, now) => clockPartsFor(
-        ctx,
-        settings: settings,
-        now: now,
-        options: part.options,
-      ),
-    );
-
-    BarButton.tips = settings.barTooltipEnabled && barHorizontal;
-    BarButton.tipDelayMs = settings.barTooltipDelayMs;
     final statusPartOpts = settings.partOptionsFor(BarPart.status);
     final statusSpacing = statusPartOpts['compact'] == true
         ? 2.0
         : ((statusPartOpts['spacing'] as num?)?.toDouble().clamp(0.0, 16.0) ??
-              (compact ? math.min(gap, 3.0) : gap));
+              (settings.barCompactMode ? math.min(gap, 3.0) : gap));
     final status = buildStatusCluster(
       settings: statusSettingsFor(settings, statusPartOpts),
       ink: ink,
       crossExtent: bodyHeight,
       spacing: statusSpacing,
     );
-    final islandHeight = settings.islandNotch && barSide == PanelEdge.top
-        ? math.max(BarTokens.islandMinHeight, bodyHeight)
-        : math.max(
-            BarTokens.islandMinHeight,
-            math.min(BarTokens.islandHeight, bodyHeight - 5),
-          );
-    final island = islandAvailable
-        ? Island(
-            services: widget.services,
-            monitorId: widget.monitorId,
-            settings: islandOptions.effective,
-            height: islandHeight,
-            reserved: _islandReserved,
-            dateLabelFor: (ctx, now) => dateLabelFor(ctx, settings, now),
-            onControlCenter: status.onControlCenter,
-            onNotifications: clockTap,
-            notch: settings.islandNotch && barSide == PanelEdge.top,
-            toggleSignal: _islandToggleSignal,
-            workspace: workspaceInIsland
-                ? BarWorkspaces(
-                    services: widget.services,
-                    monitorId: widget.monitorId,
-                    ink: IslandSkin.of(
-                      context,
-                      notch: settings.islandNotch && barSide == PanelEdge.top,
-                    ).ink,
-                    settings: workspaceSettingsFor(
-                      settings,
-                      settings.partOptionsFor(BarPart.workspaces),
-                    ),
-                    side: barSide,
-                    barHeight: bodyHeight,
-                  )
-                : null,
-            workspaceWidth: workspaceInIsland ? islandWorkspaceWidth : 0.0,
-          )
-        : null;
+    final builtIsland = buildBarStripEmbeddedIsland(
+      context: context,
+      settings: settings,
+      side: side,
+      bodyHeight: bodyHeight,
+      islandHeightOverride: resolved.islandHeightOverride,
+      mode: mode,
+      services: widget.services,
+      monitorId: widget.monitorId,
+      islandReserved: _islandReserved,
+      toggleSignal: _islandToggleSignal,
+      workspaceInIsland: workspaceInIsland,
+      islandWorkspaceWidth: islandWorkspaceWidth,
+      onControlCenter: status.onControlCenter,
+      onClockTap: clockTap,
+      dateLabelFor: (ctx, now) => dateLabelFor(ctx, settings, now),
+      buildWorkspaces: () => BarWorkspaces(
+        services: widget.services,
+        monitorId: widget.monitorId,
+        ink: IslandSkin.of(
+          context,
+          notch: settings.islandNotch && side == PanelEdge.top,
+        ).ink,
+        settings: workspaceSettingsFor(
+          settings,
+          settings.partOptionsFor(BarPart.workspaces),
+        ),
+        side: side,
+        barHeight: bodyHeight,
+      ),
+    );
+    final island = builtIsland.island;
+    final islandHeight = builtIsland.islandHeight;
 
     if (mode != KitBarMode.shown) {
       _hideTimer?.cancel();
@@ -662,7 +592,7 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
           Positioned(
             left: 0,
             right: 0,
-            top: settings.islandNotch && barSide == PanelEdge.top
+            top: settings.islandNotch && side == PanelEdge.top
                 ? 0
                 : margin + (bodyHeight - islandHeight) / 2,
             child: Align(alignment: Alignment.topCenter, child: island),
@@ -671,7 +601,7 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
       );
     }
 
-    final autoHideActive = _autoHideActiveFor(settings);
+    final autoHideActive = _autoHideActiveFor(resolved);
     if (!autoHideActive) {
       _hideTimer?.cancel();
       _hideTimer = null;
@@ -687,21 +617,43 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
       _armHide();
     }
 
-    final loneStatus = zones.loneStatusItems;
-    final allSiblings = zones.parts.toList(growable: false);
     final builders = buildBarPartBuilderMap(
       ref: ref,
       services: widget.services,
       settings: settings,
       style: style,
       monitorId: widget.monitorId,
-      side: barSide,
+      side: side,
       bodyHeight: bodyHeight,
       surfaceId: widget.surfaceId,
       openPanelId: barOpenPanelId,
       status: status,
-      loneStatus: loneStatus,
-      clockIn: clockIn,
+      loneStatus: zones.loneStatusItems,
+      clockIn: (part) => BarClockPart(
+        clockKey: barClockKey,
+        services: widget.services,
+        settings: settings,
+        options: part.options,
+        ink: part.ink,
+        vertical: !horizontal,
+        crossExtent: bodyHeight,
+        open: barOpenPanelId == 'clock',
+        secondaryOpen: barOpenPanelId == 'status-item-menu:clock',
+        onTap: clockTap,
+        onSecondaryTapAt: (pos) => showClockContextMenu(
+          ref: ref,
+          at: pos,
+          vertical: !horizontal,
+          onOpenClockSettings: () => openBarSettings(pageId: 'bar.clock'),
+          onOpenBarSettings: openBarSettings,
+        ),
+        resolveParts: (ctx, now) => clockPartsFor(
+          ctx,
+          settings: settings,
+          now: now,
+          options: part.options,
+        ),
+      ),
       islandReserved: _islandReserved,
       systemKey: barSystemKey,
       workspacesKey: barWorkspacesKey,
@@ -723,7 +675,7 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
       services: widget.services,
       environment: widget.environment,
       settings: settings,
-      side: barSide,
+      side: side,
       thickness: thickness,
       margin: margin,
       bodyHeight: bodyHeight,
@@ -735,8 +687,8 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
       style: style,
       theme: theme,
       builders: builders,
-      allSiblings: allSiblings,
-      islandAvailable: islandAvailable,
+      allSiblings: zones.parts.toList(growable: false),
+      islandAvailable: builtIsland.options.present,
       workspaceInIsland: workspaceInIsland,
       island: island,
       hidden: autoHideActive && _hidden,
@@ -773,6 +725,10 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
       },
       onSensorTap: (touch) => _reveal(touch: touch),
       shadowExtent: barShadowExtent,
+      backgroundOpacity: resolved.backgroundOpacity,
+      customBorderRadius: resolved.customBorderRadius,
+      lengthPercent: resolved.lengthPercent,
+      align: resolved.align,
       stripKey: _barStripKey,
     );
   }

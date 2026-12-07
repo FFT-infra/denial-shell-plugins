@@ -233,6 +233,7 @@ class IslandCompactFace extends StatelessWidget {
     required this.onUpdateHudScrub,
     required this.onEndHudScrub,
     required this.onDismissNotice,
+    this.showSpectrum = true,
     super.key,
   });
 
@@ -256,6 +257,7 @@ class IslandCompactFace extends StatelessWidget {
   final void Function(double dx, double width) onUpdateHudScrub;
   final VoidCallback onEndHudScrub;
   final VoidCallback? onDismissNotice;
+  final bool showSpectrum;
 
   @override
   Widget build(BuildContext context) {
@@ -327,15 +329,17 @@ class IslandCompactFace extends StatelessWidget {
             )
           else
             const Spacer(),
-          MediaArtAccentBuilder(
-            url: playback?.artUrl ?? '',
-            fallback: skin.tone(skin.ink),
-            builder: (_, accent, hasArt) => IslandEqualizer(
-              playing: playback?.playing ?? false,
-              colour: hasArt ? accent : skin.tone(skin.ink),
+          if (showSpectrum) ...<Widget>[
+            MediaArtAccentBuilder(
+              url: playback?.artUrl ?? '',
+              fallback: skin.tone(skin.ink),
+              builder: (_, accent, hasArt) => IslandEqualizer(
+                playing: playback?.playing ?? false,
+                colour: hasArt ? accent : skin.tone(skin.ink),
+              ),
             ),
-          ),
-          const SizedBox(width: 3),
+            const SizedBox(width: 3),
+          ],
         ],
       ),
     );
@@ -356,16 +360,18 @@ class IslandCompactFace extends StatelessWidget {
               style: BarType.islandLabel.copyWith(color: skin.ink),
             ),
           ),
-          const SizedBox(width: 8),
-          MediaArtAccentBuilder(
-            url: playback?.artUrl ?? '',
-            fallback: skin.tone(skin.ink),
-            builder: (_, accent, hasArt) => IslandEqualizer(
-              playing: playback?.playing ?? false,
-              colour: hasArt ? accent : skin.tone(skin.ink),
+          if (showSpectrum) ...<Widget>[
+            const SizedBox(width: 8),
+            MediaArtAccentBuilder(
+              url: playback?.artUrl ?? '',
+              fallback: skin.tone(skin.ink),
+              builder: (_, accent, hasArt) => IslandEqualizer(
+                playing: playback?.playing ?? false,
+                colour: hasArt ? accent : skin.tone(skin.ink),
+              ),
             ),
-          ),
-          const SizedBox(width: 3),
+            const SizedBox(width: 3),
+          ],
         ],
       ),
     );

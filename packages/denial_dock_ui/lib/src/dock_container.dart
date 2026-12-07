@@ -68,6 +68,7 @@ import 'dock_mac_icons.dart';
 import 'dock_debug.dart';
 import 'dock_hotkeys.dart';
 import 'dock_ink.dart';
+import 'dock_instance_override_helper.dart';
 import 'dock_item.dart';
 
 import 'package:denial_services/launcher_entry.dart';
@@ -255,6 +256,7 @@ class DockContainer extends ConsumerStatefulWidget {
     required this.services,
     required this.environment,
     this.surfaceId = 'primary',
+    this.surface,
     super.key,
   });
 
@@ -262,6 +264,7 @@ class DockContainer extends ConsumerStatefulWidget {
   final ShellServices services;
   final ShellSurfaceEnvironment environment;
   final String surfaceId;
+  final ShellSurfaceSpec? surface;
 
   @override
   ConsumerState<DockContainer> createState() => _DockContainerState();
@@ -356,6 +359,8 @@ class _DockContainerState extends ConsumerState<DockContainer>
 
   /// [_look] as the settings give it, before its spacing follows the icons.
   DockLook _baseLook = DockLook.denial;
+  Map<String, Object?> _chosenLook = const <String, Object?>{};
+  BorderRadius? _customCorners;
 
   /// The wallpaper's colour, which a translucent plate mostly shows.
   Color _backdrop = const Color(0xFF000000);
@@ -519,9 +524,9 @@ class _DockContainerState extends ConsumerState<DockContainer>
     DockPosition.right => KitEdge.right,
   };
 
-  /// The dock that last told the shell about itself. One dock speaks for
-  /// the plugin, the one on the main output, and only it takes it back.
-  static _DockContainerState? _speaker;
+  /// The dock that last told the shell about each surface.
+  static final Map<String, _DockContainerState> _speakers =
+      <String, _DockContainerState>{};
   final _DockTickNotifier _animTick = _DockTickNotifier();
   (String, String, KitEdge, double, bool)? _lastShellReport;
 
@@ -539,8 +544,13 @@ class _DockContainerState extends ConsumerState<DockContainer>
   /// Tells the rest of the shell what this dock draws and how much of its
   /// edge it holds. Run after the frame: listeners rebuild.
   void _reportToShell(DockSettings settings) {
-    if (!mounted || !widget.environment.isMainOutput) return;
-    _speaker = this;
+    if (!mounted) return;
+    final currentSpeaker = _speakers[widget.surfaceId];
+    final primarySpeak =
+        widget.environment.isMainOutput || currentSpeaker == null;
+    if (widget.environment.isMainOutput || currentSpeaker == null) {
+      _speakers[widget.surfaceId] = this;
+    }
     final layout = settings.layoutJson(kitStyle.value.id);
     final margin = _look.shape == DockShape.bar && !_look.defloatOnTouch
         ? 0.0
@@ -552,17 +562,28 @@ class _DockContainerState extends ConsumerState<DockContainer>
       'iconSize': settings.iconSize,
       'magnificationAmount': settings.magnificationAmount,
     };
-    final report = (jsonEncode(layout), jsonEncode(extras), _kitEdge, thickness, pinned);
+    final outName = widget.environment.output.name;
+    final report = (
+      primarySpeak ? jsonEncode(layout) : outName,
+      jsonEncode(extras),
+      _kitEdge,
+      thickness,
+      pinned,
+    );
     if (_lastShellReport == report) return;
     _lastShellReport = report;
     final dockRuntime = shellSurfaceRuntime.dockRuntime(widget.surfaceId);
-    dockRuntime.publish(layout, extras: extras);
+    if (primarySpeak) {
+      dockRuntime.publish(layout, extras: extras);
+    }
     dockRuntime.reportHostState(
       KitHostState(
         edge: _kitEdge,
         thickness: thickness,
         pinned: pinned,
       ),
+      outputName: outName,
+      updateDefault: primarySpeak,
     );
   }
 
@@ -614,12 +635,12 @@ class _DockContainerState extends ConsumerState<DockContainer>
     shellSurfaceRuntime.addListener(_onShellState);
     kitShellScale.addListener(_onShellState);
     kitDockMonitorOverrides.addListener(_onShellState);
+    kitMonitorSyncEnabled.addListener(_onShellState);
+    shellSurfaceInstances.addListener(_onShellState);
     watchKitInput();
     touchInput.addListener(_onShellState);
     _cursorOnThisOutput = widget.environment.isMainOutput;
-    if (widget.environment.isMainOutput) {
-      shellSurfaceRuntime.dockRuntime(widget.surfaceId).attach(_applyLayout);
-    }
+    shellSurfaceRuntime.dockRuntime(widget.surfaceId).attach(_applyLayout);
     registerDockSettingsPages();
     registerDockParts();
   }
@@ -811,15 +832,21 @@ class _DockContainerState extends ConsumerState<DockContainer>
     shellSurfaceRuntime.removeListener(_onShellState);
     kitShellScale.removeListener(_onShellState);
     kitDockMonitorOverrides.removeListener(_onShellState);
+    kitMonitorSyncEnabled.removeListener(_onShellState);
+    shellSurfaceInstances.removeListener(_onShellState);
     touchInput.removeListener(_onShellState);
+    final outName = widget.environment.output.name;
     // Listeners rebuild, which they may not do while the tree is torn down.
     scheduleMicrotask(() {
       final dockRuntime = shellSurfaceRuntime.dockRuntime(widget.surfaceId);
       dockRuntime.detach(_applyLayout);
-      if (identical(_speaker, this)) {
-        _speaker = null;
-        dockRuntime.reportHostState(null);
-      }
+      final isSpeaker = identical(_speakers[widget.surfaceId], this);
+      if (isSpeaker) _speakers.remove(widget.surfaceId);
+      dockRuntime.reportHostState(
+        null,
+        outputName: outName,
+        updateDefault: isSpeaker,
+      );
     });
     _hideTimer?.cancel();
     _revealTimer?.cancel();
@@ -1502,18 +1529,34 @@ class _DockContainerState extends ConsumerState<DockContainer>
   Widget build(BuildContext context) {
     final storedSettings = ref.watch(dockSettingsProvider);
     final baseSettings = storedSettings.value ?? DockSettings.defaults;
-    final monOv = kitDockMonitorOverrides.of(widget.environment.output.name);
-    if (monOv.hidden) {
+    final catalog = ref.watch(widget.services.applications);
+    final resolved = resolveDockInstanceConfig(
+      baseSettings: baseSettings,
+      surfaceId: widget.surfaceId,
+      surface: widget.surface,
+      outputName: widget.environment.output.name,
+      catalog: catalog,
+    );
+    if (resolved.hidden) {
+      if (_lastShellReport != null) {
+        _lastShellReport = null;
+        final outName = widget.environment.output.name;
+        final sid = widget.surfaceId;
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          final isSpeaker = identical(_speakers[sid], this);
+          if (isSpeaker) _speakers.remove(sid);
+          shellSurfaceRuntime.dockRuntime(sid).reportHostState(
+            null,
+            outputName: outName,
+            updateDefault: isSpeaker,
+          );
+        });
+      }
       return const SizedBox.shrink();
     }
-    final settings = monOv.hasOverrides
-        ? baseSettings.copyWith(
-            iconSize: monOv.iconSize ?? baseSettings.iconSize,
-            position: monOv.position != null
-                ? DockPosition.parse(monOv.position)
-                : baseSettings.position,
-          )
-        : baseSettings;
+    final settings = resolved.settings;
+    _customCorners = resolved.customCorners;
+    _chosenLook = effectiveDockChosen(settings.look, resolved);
     final displayLayout = ref.watch(displayLayoutProvider);
     _outputRects = <({int monitorId, Rect logicalRect})>[
       for (final out in displayLayout?.outputs ?? const [])
@@ -1531,13 +1574,12 @@ class _DockContainerState extends ConsumerState<DockContainer>
     }
     _settings = settings;
     _baseLook = dockLookNow(settings);
-    _look = _baseLook;
+    _look = resolveEffectiveDockLook(_baseLook, resolved);
     _fit = dockMetricsNow(settings, _look.shape);
     if (_dragIconSize != null &&
         (_dragIconSize! - _fit.iconSize).abs() < 0.5) {
       _dragIconSize = null;
     }
-    final catalog = ref.watch(widget.services.applications);
     final outputs = <({int monitorId, String name})>[
       for (final out in displayLayout?.outputs ?? const [])
         if (!out.inputOnly) (monitorId: out.monitorId, name: out.name),
@@ -1592,12 +1634,12 @@ class _DockContainerState extends ConsumerState<DockContainer>
     // bar occupying that same edge (never maximized-window work-area padding).
     _reserved = 0;
     if (settings.avoidReservedEdge) {
-      final barHeld =
-          shellSurfaceRuntime.reservationForOwner(KitReservationOwner.bar);
-      if (barHeld != null) {
-        if (barHeld.edge == _kitEdge) {
-          _reserved = barHeld.thickness;
-        }
+      final barEdgeThickness = shellSurfaceRuntime.barThicknessForEdge(
+        _kitEdge,
+        outputName: widget.environment.output.name,
+      );
+      if (barEdgeThickness > 0) {
+        _reserved = barEdgeThickness;
       } else {
         final dockEdge = switch (settings.position) {
           DockPosition.bottom => PanelEdge.bottom,

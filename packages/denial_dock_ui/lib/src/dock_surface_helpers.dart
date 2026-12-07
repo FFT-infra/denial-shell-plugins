@@ -368,9 +368,16 @@ Widget buildDockCapsuleSurface({
   required Map<String, Object?> chosen,
   required double effectiveCorner,
   required CustomPainter Function(double corner) shadowPainter,
+  BorderRadius? customCorners,
 }) {
-  final corner = KitStyle.of(context).outer(theme, effectiveCorner);
   final style = KitStyle.of(context);
+  final corner = customCorners != null
+      ? (customCorners.topLeft.x +
+                customCorners.topRight.x +
+                customCorners.bottomLeft.x +
+                customCorners.bottomRight.x) /
+            4.0
+      : style.outer(theme, effectiveCorner);
   final base = kitMaterialOf(context, KitTier.dock);
   final isBar = look.shape == DockShape.bar && !look.defloatOnTouch;
   final useBarBlur = isBar && style.look.surfaceMode == KitSurfaceMode.blur;
@@ -425,24 +432,27 @@ Widget buildDockCapsuleSurface({
           ),
   );
   final fade = ShellSurfacePresentation.opacityOf(context);
+  final Widget glassPlate = KitGlass(
+    material: material,
+    radius: corner,
+    fill: fill.withValues(alpha: alpha),
+    blurScale: macDockLiquid
+        ? (chosen.containsKey(DockLook.blurKey)
+              ? (look.blur / DockLook.mac.blur).clamp(0.0, 2.0)
+              : 1.0)
+        : (look.blurSigma == null ? look.blur : 1),
+    overrideLiquidAlpha:
+        macDockLiquid && chosen.containsKey(DockLook.opacityKey),
+    surfaceMode: useBarBlur ? KitSurfaceMode.blur : null,
+    convexityOverride: useBarBlur ? 0.0 : null,
+    separate: true,
+    fade: fade,
+    tier: KitTier.dock,
+  );
   final plate = RepaintBoundary(
-    child: KitGlass(
-      material: material,
-      radius: corner,
-      fill: fill.withValues(alpha: alpha),
-      blurScale: macDockLiquid
-          ? (chosen.containsKey(DockLook.blurKey)
-                ? (look.blur / DockLook.mac.blur).clamp(0.0, 2.0)
-                : 1.0)
-          : (look.blurSigma == null ? look.blur : 1),
-      overrideLiquidAlpha:
-          macDockLiquid && chosen.containsKey(DockLook.opacityKey),
-      surfaceMode: useBarBlur ? KitSurfaceMode.blur : null,
-      convexityOverride: useBarBlur ? 0.0 : null,
-      separate: true,
-      fade: fade,
-      tier: KitTier.dock,
-    ),
+    child: customCorners == null
+        ? glassPlate
+        : ClipRRect(borderRadius: customCorners, child: glassPlate),
   );
   if (look.shadow <= 0) return plate;
   return Stack(

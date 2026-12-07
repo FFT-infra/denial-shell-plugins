@@ -12,7 +12,8 @@ import 'package:denial_module_engine/kit_module_schema.dart'
     show
         ShellScreenCornersSpec,
         ShellSurfaceRole,
-        shellManifestRegistry;
+        shellManifestRegistry,
+        shellSurfaceInstances;
 import 'package:denial_module_engine/kit_options_ui.dart'
     show KitMonitorOverridesEditor;
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
@@ -27,6 +28,7 @@ import '../l10n.dart';
 import '../surface/shell_desktop_widgets_store.dart';
 import 'bar_settings_panel.dart';
 import 'settings_mini_desktop_canvas.dart';
+import 'surface_instances_manager_card.dart';
 
 /// Canonical Hub 3 (`shell.bar` — "Bar & Desktop" / "顶栏与桌面"):
 /// - Tab 1 (`surfaces`): Top bar mode / Dock toggle / Screen Corners /
@@ -55,7 +57,6 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
 
   late String _tab = _initialTab();
   int _lastNonce = kitSettingsRoute.value?.nonce ?? -1;
-  String? _selectedBarSurfaceId;
 
   static String _initialTab() {
     final active = kitSettingsActiveTab('shell.bar');
@@ -88,7 +89,11 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
     kitDockEnabled.addListener(_changed);
     userDesktopWidgets.addListener(_changed);
     shellManifestRegistry.addListener(_changed);
+    shellSurfaceInstances.addListener(_changed);
+    kitMonitorSyncEnabled.addListener(_changed);
     kitBarMonitorOverrides.addListener(_changed);
+    kitDockMonitorOverrides.addListener(_changed);
+    kitIslandMonitorOverrides.addListener(_changed);
   }
 
   @override
@@ -99,14 +104,21 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
     kitDockEnabled.removeListener(_changed);
     userDesktopWidgets.removeListener(_changed);
     shellManifestRegistry.removeListener(_changed);
+    shellSurfaceInstances.removeListener(_changed);
+    kitMonitorSyncEnabled.removeListener(_changed);
     kitBarMonitorOverrides.removeListener(_changed);
+    kitDockMonitorOverrides.removeListener(_changed);
+    kitIslandMonitorOverrides.removeListener(_changed);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final zh = kitIsChinese(context);
-    final overrideCount = kitBarMonitorOverrides.value.length;
+    final overrideCount = kitBarMonitorOverrides.value.length +
+        kitDockMonitorOverrides.value.length +
+        kitIslandMonitorOverrides.value.length;
+    final instanceCount = shellSurfaceInstances.instances.length;
     final modeLabel = switch (shellSurfaceRuntime.barMode) {
       KitBarMode.shown => zh ? '显示' : 'Shown',
       KitBarMode.islandOnly => zh ? '仅灵动岛' : 'Island only',
@@ -114,6 +126,8 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
     };
     final pillLabel = overrideCount > 0
         ? (zh ? '已独立配置 $overrideCount 块屏' : '$overrideCount display overrides')
+        : instanceCount > 0
+        ? (zh ? '多实例 $instanceCount 项' : '$instanceCount custom instances')
         : (zh ? '状态栏：$modeLabel' : 'Bar: $modeLabel');
 
     final allTabs = <KitSettingsSubTab<String>>[
@@ -354,138 +368,10 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
   }
 
   Widget _buildLayoutTab(BuildContext context) {
-    final zh = kitIsChinese(context);
-    final theme = context.shellTheme;
-    final style = KitStyle.of(context);
-    final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
-    final barSurfaces =
-        manifest?.surfaces
-            .where((s) => s.role == ShellSurfaceRole.bar)
-            .toList(growable: false) ??
-        const [];
-    final activeId =
-        (_selectedBarSurfaceId != null &&
-                barSurfaces.any((s) => s.id == _selectedBarSurfaceId))
-            ? _selectedBarSurfaceId!
-            : (barSurfaces.isNotEmpty ? barSurfaces.first.id : 'bar.primary');
-    final selectedSurface = barSurfaces.isEmpty
-        ? null
-        : barSurfaces.firstWhere(
-            (s) => s.id == activeId,
-            orElse: () => barSurfaces.first,
-          );
-    final layoutOutputs = ref.watch(
-      displayLayoutProvider.select(
-        (l) => <String>[
-          for (final o in l?.outputs ?? const [])
-            if (!o.inputOnly && o.name.isNotEmpty) o.name,
-        ],
-      ),
-    );
-    final inspectOutputs = layoutOutputs.isEmpty
-        ? const <String>['']
-        : layoutOutputs;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        if (barSurfaces.length > 1 && selectedSurface != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(22, 8, 22, 6),
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-              decoration: BoxDecoration(
-                color: theme.colors.textPrimary.withValues(alpha: 0.04),
-                borderRadius: BorderRadius.circular(style.corner(12)),
-                border: Border.all(
-                  color: theme.colors.textPrimary.withValues(alpha: 0.09),
-                  width: 0.8,
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: <Widget>[
-                      Text(
-                        zh ? '当前状态栏布局:' : 'Active Bar Layouts:',
-                        style: KitSettingsType.caption(context),
-                      ),
-                      for (final surface in barSurfaces)
-                        KitSettingsChip(
-                          label: surface.id,
-                          selected: surface.id == activeId,
-                          onTap: () => setState(
-                            () => _selectedBarSurfaceId = surface.id,
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Builder(
-                    builder: (_) {
-                      final hidden = inspectOutputs.every(
-                        (out) => shellSurfaceRuntime.isHidden(
-                          out,
-                          selectedSurface.id,
-                        ),
-                      );
-                      final outputDesc = selectedSurface.outputs.names.isNotEmpty
-                          ? selectedSurface.outputs.names.join(', ')
-                          : selectedSurface.outputs.scope.name;
-                      final metaLine = zh
-                          ? '边缘: ${selectedSurface.placement.edge.name} | 厚度: ${selectedSurface.placement.thickness.round()} px | 输出: $outputDesc | 清单启用: ${selectedSurface.enabled ? "是" : "否"}'
-                          : 'Edge: ${selectedSurface.placement.edge.name} | Thickness: ${selectedSurface.placement.thickness.round()} px | Outputs: $outputDesc | Enabled: ${selectedSurface.enabled ? "Yes" : "No"}';
-                      return Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(
-                                  metaLine,
-                                  style: KitSettingsType.note(
-                                    context,
-                                    color: theme.colors.textPrimary,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  zh
-                                      ? '下方布局选项控制共享主栏配置；此处可查看或临时显隐单个栏实例。'
-                                      : 'Layout controls below edit shared primary bar settings; toggle individual surface visibility here.',
-                                  style: KitSettingsType.note(context),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          KitSettingsButton(
-                            label: hidden
-                                ? (zh ? '显示实例' : 'Show')
-                                : (zh ? '隐藏实例' : 'Hide'),
-                            onTap: () {
-                              for (final out in inspectOutputs) {
-                                shellSurfaceRuntime.setHidden(
-                                  out,
-                                  selectedSurface.id,
-                                  !hidden,
-                                );
-                              }
-                              setState(() {});
-                            },
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ),
+        const SurfaceInstancesManagerCard(compactInLayout: true),
         Expanded(
           child: BarSettingsPanel(
             services: widget.services,

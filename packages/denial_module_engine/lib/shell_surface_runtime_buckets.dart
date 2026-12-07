@@ -160,21 +160,34 @@ class ShellTrayFoldState {
 /// Instance-scoped Dock runtime state & cross-plugin mutation channel
 /// replacing global `kitDock` / `kitHosts` singletons.
 class ShellDockSurfaceRuntime {
-  ShellDockSurfaceRuntime(this.surfaceId);
+  ShellDockSurfaceRuntime(this.surfaceId, {void Function()? onHostStateChanged})
+    : _onHostStateChanged = onHostStateChanged;
 
   final String surfaceId;
+  final void Function()? _onHostStateChanged;
   final List<void Function()> _listeners = <void Function()>[];
 
   Map<String, Object?>? _layout;
   Map<String, Object?> _extras = const <String, Object?>{};
-  void Function(Map<String, Object?> changes)? _apply;
+  final List<void Function(Map<String, Object?> changes)> _attachments =
+      <void Function(Map<String, Object?> changes)>[];
   Map<String, Object?>? _pending;
   KitHostState? _hostState;
+  final Map<String, KitHostState> _hostStatesByOutput =
+      <String, KitHostState>{};
 
   Map<String, Object?>? get layout => _layout;
   Map<String, Object?> get extras => _extras;
   KitHostState? get hostState => _hostState;
-  bool get attached => _apply != null;
+  Map<String, KitHostState> get hostStatesByOutput =>
+      Map<String, KitHostState>.unmodifiable(_hostStatesByOutput);
+
+  /// Returns per-output dock host state when recorded, falling back to the
+  /// default [hostState].
+  KitHostState? hostStateForOutput(String outputName) =>
+      _hostStatesByOutput[outputName] ?? _hostState;
+
+  bool get attached => _attachments.isNotEmpty;
 
   void addListener(void Function() listener) {
     if (!_listeners.contains(listener)) _listeners.add(listener);
@@ -198,33 +211,57 @@ class ShellDockSurfaceRuntime {
     _notify();
   }
 
-  void reportHostState(KitHostState? state) {
-    if (_hostState == state) return;
-    _hostState = state;
-    _notify();
+  void reportHostState(
+    KitHostState? state, {
+    String? outputName,
+    bool updateDefault = false,
+  }) {
+    final cleanOutput = outputName?.trim();
+    var changed = false;
+    if (cleanOutput != null && cleanOutput.isNotEmpty) {
+      if (state == null) {
+        changed = _hostStatesByOutput.remove(cleanOutput) != null;
+      } else if (_hostStatesByOutput[cleanOutput] != state) {
+        _hostStatesByOutput[cleanOutput] = state;
+        changed = true;
+      }
+      if (updateDefault && _hostState != state) {
+        _hostState = state;
+        changed = true;
+      }
+    } else if (_hostState != state) {
+      _hostState = state;
+      changed = true;
+    }
+    if (changed) {
+      _notify();
+      _onHostStateChanged?.call();
+    }
   }
 
   void attach(void Function(Map<String, Object?> changes) apply) {
-    _apply = apply;
+    if (!_attachments.contains(apply)) {
+      _attachments.add(apply);
+    }
     final pending = _pending;
     _pending = null;
     if (pending != null) apply(pending);
   }
 
   void detach(void Function(Map<String, Object?> changes) apply) {
-    if (_apply != apply) return;
-    _apply = null;
-    _layout = null;
-    _notify();
+    if (!_attachments.remove(apply)) return;
+    if (_attachments.isEmpty) {
+      _layout = null;
+      _notify();
+    }
   }
 
   void apply(Map<String, Object?> changes) {
-    final fn = _apply;
-    if (fn == null) {
+    if (_attachments.isEmpty) {
       _pending = <String, Object?>{...?_pending, ...changes};
       return;
     }
-    fn(changes);
+    _attachments.first(changes);
   }
 
   static bool _same(Object? a, Object? b) {
@@ -297,9 +334,11 @@ class ShellSurfaceReservationSnapshot {
     required this.ownerId,
     required this.edge,
     required this.thickness,
+    this.outputNames = const <String>[],
   });
 
   final String ownerId;
   final KitEdge edge;
   final double thickness;
+  final List<String> outputNames;
 }
