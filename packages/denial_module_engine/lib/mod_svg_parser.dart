@@ -84,12 +84,26 @@ class ParsedSvgTree {
     final transformStack = <SvgMatrix2D>[SvgMatrix2D.identity];
     final styleStack = <_SvgStyleState>[rootStyle];
 
+    final cleanXml = xml.replaceAll(RegExp(r'<!--[\s\S]*?-->'), '');
+    const ignoredContainers = <String>{'defs', 'clippath', 'mask', 'symbol'};
+    var skipDepth = 0;
+
     final tagRe = RegExp(r'<\s*(/?)([a-zA-Z0-9:_-]+)([^>]*?)(/?)\s*>');
-    for (final m in tagRe.allMatches(xml)) {
+    for (final m in tagRe.allMatches(cleanXml)) {
       final isClosing = m.group(1) == '/';
       final tag = (m.group(2) ?? '').toLowerCase();
       final attrsRaw = m.group(3) ?? '';
       final selfClosing = m.group(4) == '/';
+
+      if (ignoredContainers.contains(tag)) {
+        if (isClosing) {
+          if (skipDepth > 0) skipDepth--;
+        } else if (!selfClosing) {
+          skipDepth++;
+        }
+        continue;
+      }
+      if (skipDepth > 0) continue;
 
       if (tag == 'svg') continue;
       if (tag == 'g') {

@@ -125,11 +125,21 @@ class ShellActionEnvelope {
     required this.id,
     this.params = const <String, Object?>{},
     this.target,
+    this.verifiedCaller,
+    this.verifiedCallerPackId,
   });
 
   final String id;
   final Map<String, Object?> params;
   final ShellActionTarget? target;
+
+  /// Host-stamped dispatch caller set exclusively by [ShellActionDispatcher.dispatch].
+  /// Never populated from JSON and ignored by value equality.
+  final ShellActionCaller? verifiedCaller;
+
+  /// Host-stamped owning script pack ID when [verifiedCaller] is
+  /// [ShellActionCaller.script]. Never populated from JSON.
+  final String? verifiedCallerPackId;
 
   bool get isEmpty => id.trim().isEmpty;
 
@@ -140,10 +150,14 @@ class ShellActionEnvelope {
     Map<String, Object?>? params,
     ShellActionTarget? target,
     bool clearTarget = false,
+    ShellActionCaller? verifiedCaller,
+    String? verifiedCallerPackId,
   }) => ShellActionEnvelope(
     id: id ?? this.id,
     params: params ?? this.params,
     target: clearTarget ? null : (target ?? this.target),
+    verifiedCaller: verifiedCaller ?? this.verifiedCaller,
+    verifiedCallerPackId: verifiedCallerPackId ?? this.verifiedCallerPackId,
   );
 
   /// Returns a new envelope with [defaultTarget] filling any omitted target
@@ -454,20 +468,35 @@ class ShellActionDispatcher {
   /// Script-safe read-only / non-destructive UI action prefixes granted by
   /// default to QuickJS/Luau scripts (§4.3).
   static const Set<String> _defaultScriptSafePrefixes = <String>{
-    'surface.',
     'state.',
     'media.',
     'workspace.',
-    'script.',
   };
 
-  /// Additional individual actions granted by default to scripts.
+  /// Additional individual UI/read actions granted by default to scripts.
   static const Set<String> _defaultScriptSafeActions = <String>{
+    'surface.open',
+    'surface.close',
+    'surface.toggle',
+    'surface.push_subpage',
+    'surface.pop_subpage',
+    'surface.set_editing',
+    'surface.hide',
+    'surface.show',
     'notifications.dismiss',
     'notifications.dismiss_group',
     'notifications.mark_all_read',
     'lyrics.refresh',
     'weather.refresh',
+  };
+
+  /// Structural shell/manifest mutation actions explicitly denied to untrusted
+  /// scripts (even under domain wildcards like `surface.*` or `manifest.*`).
+  static const Set<String> _scriptDeniedActions = <String>{
+    'surface.patch',
+    'manifest.patch',
+    'manifest.load',
+    'manifest.reset',
   };
 
   /// Canonicalizes [id] into its v1 `<domain>.<verb>` form.
@@ -477,16 +506,66 @@ class ShellActionDispatcher {
     return canonicalAliases[trimmed] ?? trimmed;
   }
 
+  static String _readPackParam(
+    Map<String, Object?> params,
+    String key, {
+    bool fallbackToArg = false,
+  }) {
+    final direct = params[key];
+    if (direct is String && direct.trim().isNotEmpty) return direct.trim();
+    if (direct != null && direct is! Map && direct is! List) {
+      final s = '$direct'.trim();
+      if (s.isNotEmpty) return s;
+    }
+    if (fallbackToArg) {
+      final arg = params['arg'];
+      if (arg is String && arg.trim().isNotEmpty) return arg.trim();
+      if (arg != null && arg is! Map && arg is! List) {
+        final s = '$arg'.trim();
+        if (s.isNotEmpty) return s;
+      }
+    }
+    return '';
+  }
+
   /// Checks whether a script with [grantedPermissions] is allowed to invoke
   /// canonical action [canonicalId].
   ///
   /// Scripts may grant either the exact canonical action ID (e.g. `system.exec`),
   /// its domain wildcard (`network.*`, `power.*`), or the domain name (`network`,
-  /// `power`, `exec`, `system`).
+  /// `power`, `exec`, `system`). Structural mutation actions (`surface.patch`,
+  /// `manifest.patch`, `manifest.load`, `manifest.reset`) are always denied
+  /// unless wildcard `*` is granted, and `script.*` actions enforce pack
+  /// namespace ownership against [callerPackId].
   static bool isAllowedForScript(
     String canonicalId,
-    Set<String> grantedPermissions,
-  ) {
+    Set<String> grantedPermissions, {
+    String? callerPackId,
+    Map<String, Object?> params = const <String, Object?>{},
+  }) {
+    if (_scriptDeniedActions.contains(canonicalId)) {
+      return grantedPermissions.contains('*');
+    }
+    if (canonicalId.startsWith('script.')) {
+      if (grantedPermissions.contains('*')) return true;
+      final owner = callerPackId?.trim() ?? '';
+      if (canonicalId == 'script.publish') {
+        final target = _readPackParam(params, 'pluginId');
+        return owner.isNotEmpty && target == owner;
+      }
+      if (canonicalId == 'script.clear') {
+        final target = _readPackParam(params, 'pluginId', fallbackToArg: true);
+        return owner.isNotEmpty && target == owner;
+      }
+      if (canonicalId == 'script.invoke') {
+        final target = _readPackParam(params, 'scriptId');
+        return owner.isNotEmpty && target == owner;
+      }
+      if (owner.isNotEmpty && canonicalId.startsWith('script.$owner.')) {
+        return true;
+      }
+      return grantedPermissions.contains(canonicalId);
+    }
     if (_defaultScriptSafeActions.contains(canonicalId)) return true;
     for (final prefix in _defaultScriptSafePrefixes) {
       if (canonicalId.startsWith(prefix)) return true;
@@ -530,11 +609,13 @@ class ShellActionDispatcher {
       List<String>.unmodifiable(_handlers.keys.toList()..sort());
 
   /// Dispatches [envelope] through canonical handler lookup, enforcing script
-  /// permissions when [caller] is [ShellActionCaller.script].
+  /// permissions and pack namespace ownership when [caller] is
+  /// [ShellActionCaller.script].
   Future<ShellActionResult> dispatch(
     ShellActionEnvelope envelope, {
     ShellActionCaller caller = ShellActionCaller.ui,
     Set<String> grantedPermissions = const <String>{},
+    String? callerPackId,
     bool allowLegacyFallback = true,
   }) async {
     final canonical = envelope.canonicalId;
@@ -543,15 +624,26 @@ class ShellActionDispatcher {
     }
 
     if (caller == ShellActionCaller.script &&
-        !isAllowedForScript(canonical, grantedPermissions)) {
+        !isAllowedForScript(
+          canonical,
+          grantedPermissions,
+          callerPackId: callerPackId,
+          params: envelope.params,
+        )) {
       return ShellActionResult.denied(
         'Script lacks permission for action "$canonical"',
       );
     }
 
-    final normalized = canonical == envelope.id
-        ? envelope
-        : envelope.copyWith(id: canonical);
+    final normalized = ShellActionEnvelope(
+      id: canonical,
+      params: envelope.params,
+      target: envelope.target,
+      verifiedCaller: caller,
+      verifiedCallerPackId: caller == ShellActionCaller.script
+          ? callerPackId?.trim()
+          : null,
+    );
 
     final handler = _handlers[canonical];
     if (handler != null) {

@@ -105,6 +105,7 @@ void commitScriptPackOutput({
       rawOutput: rawOutput,
       grantedPermissions: grantedPermissions,
       diagnostics: diags,
+      ownerPackId: meta.id,
     );
     managed.lastExtensionSurfaces = validated.surfaces;
     managed.lastDashTabs = dashTabs;
@@ -276,7 +277,8 @@ void applyScriptTurnSideEffects({
   managed.diagnostics = diags;
 }
 
-/// Synchronizes custom `script.<id>.<verb>` handlers onto [actions].
+/// Synchronizes custom `script.<id>.<verb>` handlers onto [actions], strictly
+/// rejecting any action ID outside the pack's own `script.<packId>.*` namespace.
 void syncRegisteredScriptActions({
   required ManagedScriptPack managed,
   required List<String> actionIds,
@@ -286,8 +288,24 @@ void syncRegisteredScriptActions({
   onSideEffects,
   required Future<void> Function(ManagedScriptPack pack) onRender,
   required void Function(ManagedScriptPack pack, String err) onFault,
+  void Function(String packId, String message)? onDiagnostic,
 }) {
-  final desired = actionIds.toSet();
+  final packId = managed.meta.id;
+  final expectedPrefix = 'script.$packId.';
+  final desired = <String>{};
+  for (final rawId in actionIds) {
+    final id = rawId.trim();
+    if (!id.startsWith(expectedPrefix) ||
+        id.length <= expectedPrefix.length ||
+        !RegExp(r'^script\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_.-]+$').hasMatch(id)) {
+      final msg =
+          'Rejected out-of-namespace registered action "$rawId" (must start with "$expectedPrefix")';
+      managed.diagnostics = appendScriptDiagnostic(managed.diagnostics, msg);
+      onDiagnostic?.call(packId, msg);
+      continue;
+    }
+    desired.add(id);
+  }
   for (final oldId in managed.registeredActionHandlers.keys.toList()) {
     if (!desired.contains(oldId)) {
       actions.unregisterHandler(
@@ -296,7 +314,6 @@ void syncRegisteredScriptActions({
       );
     }
   }
-  final packId = managed.meta.id;
   for (final actionId in desired) {
     if (managed.registeredActionHandlers.containsKey(actionId)) continue;
     Future<ShellActionResult> handler(ShellActionEnvelope env) async {
@@ -378,10 +395,12 @@ void registerPackContributions(ScriptPackMeta meta) {
   if (meta.directoryPath.isNotEmpty) {
     KitModAssetResolver.registerPackRoot(meta.id, meta.directoryPath);
   }
+  final expectedPrefix = 'script.${meta.id}.';
   for (final act in meta.contributions.actions) {
     final fullId = act.id.contains('.')
-        ? act.id
-        : 'script.${meta.id}.${act.id}';
+        ? act.id.trim()
+        : 'script.${meta.id}.${act.id.trim()}';
+    if (!fullId.startsWith(expectedPrefix)) continue;
     final label = act.title.isNotEmpty ? act.title : fullId;
     kitActions.registerSpec(
       KitActionSpec(
@@ -397,10 +416,12 @@ void registerPackContributions(ScriptPackMeta meta) {
 /// Unregisters pack asset roots and static contributed action specs on unload.
 void unregisterPackContributions(ScriptPackMeta meta) {
   KitModAssetResolver.unregisterPackRoot(meta.id);
+  final expectedPrefix = 'script.${meta.id}.';
   for (final act in meta.contributions.actions) {
     final fullId = act.id.contains('.')
-        ? act.id
-        : 'script.${meta.id}.${act.id}';
+        ? act.id.trim()
+        : 'script.${meta.id}.${act.id.trim()}';
+    if (!fullId.startsWith(expectedPrefix)) continue;
     kitActions.unregisterSpec(fullId);
   }
 }
@@ -436,31 +457,54 @@ void resanitizePackLiveOutput({
     return;
   }
   final diags = <String>[];
+  final packId = managed.meta.id;
   if (managed.meta.mode == ScriptPackMode.shell &&
       managed.lastShellManifest != null) {
     final prev = managed.lastShellManifest!;
+    final nextSources = sanitizeScriptDataSources(
+      prev.dataSources,
+      grantedPermissions,
+      diags,
+      ownerId: packId,
+    );
     final nextSurfaces = <ShellSurfaceSpec>[
       for (final s in prev.surfaces)
-        sanitizeScriptSurfaceActions(s, grantedPermissions, diags),
+        sanitizeScriptSurfaceActions(
+          s,
+          grantedPermissions,
+          diags,
+          ownerPackId: packId,
+        ),
     ];
     final nextManifest = prev.copyWith(
+      dataSources: nextSources,
       surfaces: List<ShellSurfaceSpec>.unmodifiable(nextSurfaces),
     );
     managed.lastShellManifest = nextManifest;
     managed.diagnostics = List<String>.unmodifiable(diags);
     registry.setOverride(nextManifest, persist: false);
-    if (activeShellId == managed.meta.id) {
+    if (activeShellId == packId) {
       registry.setActiveOverride(nextManifest, persist: false);
     }
-    publishDiagnostic(managed.meta.id, diagnostics: diags, clearError: true);
+    publishDiagnostic(packId, diagnostics: diags, clearError: true);
   } else if (managed.meta.mode == ScriptPackMode.widget) {
     final nextSurfaces = <ShellSurfaceSpec>[
       for (final s in managed.lastExtensionSurfaces)
-        sanitizeScriptSurfaceActions(s, grantedPermissions, diags),
+        sanitizeScriptSurfaceActions(
+          s,
+          grantedPermissions,
+          diags,
+          ownerPackId: packId,
+        ),
     ];
     final nextTabs = <KitModNode>[
       for (final t in managed.lastDashTabs)
-        sanitizeScriptModNode(t, grantedPermissions, diags),
+        sanitizeScriptModNode(
+          t,
+          grantedPermissions,
+          diags,
+          ownerPackId: packId,
+        ),
     ];
     managed.lastExtensionSurfaces = List<ShellSurfaceSpec>.unmodifiable(
       nextSurfaces,

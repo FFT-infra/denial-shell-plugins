@@ -133,7 +133,12 @@ void _testCanvasCapAndPermissionSanitizer() {
     ],
   });
 
-  final cleaned = sanitizeScriptModNode(tree, const <String>{}, diags);
+  final cleaned = sanitizeScriptModNode(
+    tree,
+    const <String>{},
+    diags,
+    ownerPackId: 'demo',
+  );
   _expect(cleaned.onHoverEnter != null, 'keeps safe onHoverEnter');
   _expect(cleaned.onHoverExit == null, 'strips unpermitted onHoverExit');
   _expect(cleaned.shortcuts.length == 1, 'strips unpermitted shortcut action');

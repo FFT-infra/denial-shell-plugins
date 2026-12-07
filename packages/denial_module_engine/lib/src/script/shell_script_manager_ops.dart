@@ -66,6 +66,7 @@ extension _ShellScriptManagerOps on ShellScriptManager {
       onSideEffects: _applySideEffects,
       onRender: _renderPack,
       onFault: _handlePackFault,
+      onDiagnostic: _recordPackDiagnostic,
     );
   }
 

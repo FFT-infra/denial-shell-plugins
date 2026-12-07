@@ -150,6 +150,7 @@ Future<void> dispatchPackAction({
     envelope,
     caller: ShellActionCaller.script,
     grantedPermissions: grantedPermissions,
+    callerPackId: managed.meta.id,
   );
   if (res.status == ShellActionStatus.denied) {
     onDiagnostic(managed.meta.id, res.message);
@@ -183,6 +184,14 @@ Future<ShellActionResult> invokePackHandlerAction({
   final handlerId = envelope.stringParam('handlerId') ?? '';
   if (scriptId.isEmpty || handlerId.isEmpty) {
     return ShellActionResult.error('missing scriptId or handlerId');
+  }
+  if (envelope.verifiedCaller == ShellActionCaller.script) {
+    final owner = envelope.verifiedCallerPackId?.trim() ?? '';
+    if (owner.isEmpty || scriptId != owner) {
+      return ShellActionResult.denied(
+        'Script "$owner" cannot invoke handler on "$scriptId"',
+      );
+    }
   }
   final managed = lookupPack(scriptId);
   if (managed == null || !managed.sandbox.isLoaded) {
