@@ -52,6 +52,55 @@ extension DockSettingsOps on DockSettings {
     final pos = changes['position'];
     final iconSizeRaw = changes['iconSize'];
     final magAmtRaw = changes['magnificationAmount'];
+    final rawPins = changes['pins'];
+    if (rawPins is List) {
+      final parsedPins = <DockPin>[];
+      final seenPins = <String>{};
+      for (final entry in rawPins) {
+        if (entry is! Map) continue;
+        final id = entry['id']?.toString() ?? '';
+        final appId = entry['appId']?.toString() ?? '';
+        final name = entry['name']?.toString() ?? '';
+        if (id.isEmpty ||
+            appId.isEmpty ||
+            !seenPins.add(normalizeAppId(appId))) {
+          continue;
+        }
+        parsedPins.add(
+          DockPin(id: id, appId: appId, name: name.isEmpty ? appId : name),
+        );
+      }
+      next = next.copyWith(pinned: List<DockPin>.unmodifiable(parsedPins));
+    }
+    final rawFolders = changes['folders'];
+    if (rawFolders is List) {
+      final parsedFolders = <DockFolder>[];
+      final seenFolders = <String>{};
+      for (final entry in rawFolders) {
+        final folder = DockFolder.fromJson(entry);
+        if (folder != null &&
+            seenFolders.add(normalizeFolderPath(folder.path))) {
+          parsedFolders.add(folder);
+        }
+      }
+      next = next.copyWith(
+        folders: List<DockFolder>.unmodifiable(parsedFolders),
+      );
+    }
+    final rawGroups = changes['appGroups'];
+    if (rawGroups is List) {
+      final parsedGroups = <DockAppGroup>[];
+      final seenGroups = <String>{};
+      for (final entry in rawGroups) {
+        final group = DockAppGroup.fromJson(entry);
+        if (group != null && seenGroups.add(group.id)) {
+          parsedGroups.add(group);
+        }
+      }
+      next = next.copyWith(
+        appGroups: List<DockAppGroup>.unmodifiable(parsedGroups),
+      );
+    }
     return next.copyWith(
       align: changes.containsKey('align')
           ? DockAlign.parse(changes['align'])

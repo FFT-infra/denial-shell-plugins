@@ -277,40 +277,97 @@ class ShellVitalsStripAtom extends ConsumerWidget {
   }
 }
 
-class ShellDigitalClockAtom extends ConsumerWidget {
-  const ShellDigitalClockAtom({required this.compact, super.key});
+class ShellDigitalClockAtom extends ConsumerStatefulWidget {
+  const ShellDigitalClockAtom({
+    required this.compact,
+    this.options = const <String, Object?>{},
+    super.key,
+  });
 
   final bool compact;
+  final Map<String, Object?> options;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final now = ref.watch(clockProvider).value ?? DateTime.now();
+  ConsumerState<ShellDigitalClockAtom> createState() =>
+      _ShellDigitalClockAtomState();
+}
+
+class _ShellDigitalClockAtomState extends ConsumerState<ShellDigitalClockAtom> {
+  Timer? _secTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncTimer();
+  }
+
+  @override
+  void didUpdateWidget(ShellDigitalClockAtom oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.options['clockShowSeconds'] !=
+        widget.options['clockShowSeconds']) {
+      _syncTimer();
+    }
+  }
+
+  void _syncTimer() {
+    final wantSec = widget.options['clockShowSeconds'] == true;
+    if (wantSec && _secTimer == null) {
+      _secTimer = Timer.periodic(
+        const Duration(seconds: 1),
+        (_) => mounted ? setState(() {}) : null,
+      );
+    } else if (!wantSec && _secTimer != null) {
+      _secTimer?.cancel();
+      _secTimer = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _secTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final baseNow = ref.watch(clockProvider).value ?? DateTime.now();
+    final showSeconds = widget.options['clockShowSeconds'] == true;
+    final now = showSeconds ? DateTime.now() : baseNow;
+    final format24h = widget.options['clock24h'] != false;
+    final showDate = widget.options['clockShowDate'] != false;
     final theme = context.shellTheme;
-    final hh = now.hour.toString().padLeft(2, '0');
+    final hourVal = format24h ? now.hour : (((now.hour + 11) % 12) + 1);
+    final hh = format24h ? hourVal.toString().padLeft(2, '0') : '$hourVal';
     final mm = now.minute.toString().padLeft(2, '0');
+    final ss = showSeconds ? ':${now.second.toString().padLeft(2, '0')}' : '';
+    final amPm = format24h ? '' : (now.hour >= 12 ? ' PM' : ' AM');
+    final timeLabel = '$hh:$mm$ss$amPm';
     final dateStr = calendarDayLabel(context, now);
-    if (compact) {
+    if (widget.compact) {
       return Row(
         children: <Widget>[
           Text(
-            '$hh:$mm',
+            timeLabel,
             style: KitTypography.clock.copyWith(
               fontSize: 18,
               color: theme.colors.textPrimary,
             ),
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              dateStr,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: KitTypography.caption.copyWith(
-                fontSize: 12,
-                color: theme.colors.textSecondary,
+          if (showDate) ...<Widget>[
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                dateStr,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: KitTypography.caption.copyWith(
+                  fontSize: 12,
+                  color: theme.colors.textSecondary,
+                ),
               ),
             ),
-          ),
+          ],
         ],
       );
     }
@@ -319,29 +376,36 @@ class ShellDigitalClockAtom extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         Text(
-          '$hh:$mm',
+          timeLabel,
           style: KitTypography.display.copyWith(
-            fontSize: 28,
+            fontSize: showSeconds ? 24 : 28,
             color: theme.colors.textPrimary,
           ),
         ),
-        const SizedBox(height: 2),
-        Text(
-          dateStr,
-          style: KitTypography.menuRow.copyWith(
-            fontSize: 12.5,
-            color: theme.colors.textSecondary,
+        if (showDate) ...<Widget>[
+          const SizedBox(height: 2),
+          Text(
+            dateStr,
+            style: KitTypography.menuRow.copyWith(
+              fontSize: 12.5,
+              color: theme.colors.textSecondary,
+            ),
           ),
-        ),
+        ],
       ],
     );
   }
 }
 
 class ShellWeatherSummaryAtom extends StatefulWidget {
-  const ShellWeatherSummaryAtom({required this.compact, super.key});
+  const ShellWeatherSummaryAtom({
+    required this.compact,
+    this.options = const <String, Object?>{},
+    super.key,
+  });
 
   final bool compact;
+  final Map<String, Object?> options;
 
   @override
   State<ShellWeatherSummaryAtom> createState() => ShellWeatherSummaryAtomState();
@@ -354,13 +418,34 @@ class ShellWeatherSummaryAtomState extends State<ShellWeatherSummaryAtom> {
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
+    _syncCityAndLoad();
   }
 
-  Future<void> _load() async {
-    final data = await fetchWeatherSummary();
+  @override
+  void didUpdateWidget(ShellWeatherSummaryAtom oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.options['weatherCity'] != widget.options['weatherCity']) {
+      _syncCityAndLoad(force: true);
+    }
+  }
+
+  void _syncCityAndLoad({bool force = false}) {
+    final city = widget.options['weatherCity']?.toString().trim() ?? '';
+    if (city.isNotEmpty && city != widgetWeatherCity.value) {
+      setWidgetWeatherCity(city);
+      unawaited(_load(force: true));
+      return;
+    }
+    unawaited(_load(force: force));
+  }
+
+  Future<void> _load({bool force = false}) async {
+    final data = await fetchWeatherSummary(force: force);
     if (mounted && data != null) setState(() => _summary = data);
   }
+
+  int _dispTemp(int c, bool fahrenheit) =>
+      fahrenheit ? ((c * 9 / 5) + 32).round() : c;
 
   @override
   Widget build(BuildContext context) {
@@ -369,12 +454,21 @@ class ShellWeatherSummaryAtomState extends State<ShellWeatherSummaryAtom> {
     final accent = style.accent(theme);
     final s = _summary;
     final zh = kitIsChinese(context);
+    final fahrenheit =
+        (widget.options['weatherUnit'] ?? widget.options['unit']) == 'f';
+    final unitSuffix = fahrenheit ? '°F' : '°';
     final icon = s?.icon ?? KitIcons.sunMaxFill;
-    final city = s?.city ?? (zh ? '本地天气' : 'Weather');
+    final customCity = widget.options['weatherCity']?.toString().trim() ?? '';
+    final city = s?.city ??
+        (customCity.isNotEmpty
+            ? customCity
+            : (zh ? '本地天气' : 'Weather'));
     final condition = s != null
-        ? '${s.condition}  H:${s.highC}° L:${s.lowC}°'
+        ? '${s.condition}  H:${_dispTemp(s.highC, fahrenheit)}$unitSuffix L:${_dispTemp(s.lowC, fahrenheit)}$unitSuffix'
         : (zh ? '更新中…' : 'Updating…');
-    final tempLabel = s != null ? '${s.tempC}°' : '--°';
+    final tempLabel = s != null
+        ? '${_dispTemp(s.tempC, fahrenheit)}$unitSuffix'
+        : '--$unitSuffix';
     final hasForecast =
         s != null && (s.hourly.isNotEmpty || s.daily.isNotEmpty);
 

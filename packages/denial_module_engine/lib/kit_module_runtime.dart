@@ -9,6 +9,7 @@ export 'mod_node_interactive.dart'
 export 'mod_painters.dart';
 export 'mod_renderer.dart';
 export 'shell_cross_surface_drag.dart';
+export 'shell_layout_profiles.dart';
 export 'shell_surface_instances.dart';
 export 'src/cross_surface_drag_flutter.dart';
 export 'mod_tile_grid_node.dart'

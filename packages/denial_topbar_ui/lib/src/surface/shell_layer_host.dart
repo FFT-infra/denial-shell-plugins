@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:denial_design/desktop_snap_engine.dart' show DesktopRect;
 import 'package:denial_design/kit_output_target.dart' show isTargetOutputActive;
 import 'package:denial_design/kit_style.dart'
     show
@@ -9,7 +10,9 @@ import 'package:denial_design/kit_style.dart'
         kitDesktopEditMode,
         kitDockEnabled,
         kitDockMonitorOverrides,
+        kitGlassBatterySaver,
         kitIslandMonitorOverrides,
+        kitLowBatteryActive,
         kitMonitorSyncEnabled,
         kitShellScale,
         resolveKitScale;
@@ -39,8 +42,10 @@ import '../bar_tokens.dart';
 import '../island/island.dart' show islandReach;
 import 'bar_chrome_shell.dart';
 import 'bar_floating_edit_drawer.dart';
+import 'desktop_canvas_guides_overlay.dart';
+import 'desktop_visibility_gate.dart';
 import 'screen_corners_overlay.dart';
-import 'shell_desktop_edit_wrapper.dart';
+import 'shell_desktop_layer_helper.dart';
 import 'shell_desktop_widgets_store.dart';
 import 'shell_manifest_work_area.dart';
 import 'shell_runtime_controller.dart';
@@ -94,6 +99,10 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     kitDesktopEditMode.addListener(_onChanged);
     userDesktopWidgets.addListener(_onChanged);
     desktopSurfaceGeoVersion.addListener(_onChanged);
+    selectedDesktopWidgetIds.addListener(_onChanged);
+    desktopEditGridEnabled.addListener(_onChanged);
+    kitLowBatteryActive.addListener(_onChanged);
+    kitGlassBatterySaver.addListener(_onChanged);
     kitActions.addListener(_onChanged);
   }
 
@@ -112,6 +121,10 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     kitDesktopEditMode.removeListener(_onChanged);
     userDesktopWidgets.removeListener(_onChanged);
     desktopSurfaceGeoVersion.removeListener(_onChanged);
+    selectedDesktopWidgetIds.removeListener(_onChanged);
+    desktopEditGridEnabled.removeListener(_onChanged);
+    kitLowBatteryActive.removeListener(_onChanged);
+    kitGlassBatterySaver.removeListener(_onChanged);
     kitActions.removeListener(_onChanged);
     super.dispose();
   }
@@ -184,106 +197,34 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     );
   }
 
-  Widget _buildDesktopSurface({
-    required ShellSurfaceSpec surface,
-    required ShellSurfaceEnvironment env,
-    required ShellRect workArea,
-    List<KitModDataSource> manifestDataSources = const <KitModDataSource>[],
-  }) {
-    final outRect = env.output.logicalRect;
-    final outShell = ShellRect(
-      left: 0,
-      top: 0,
-      width: math.max(1.0, outRect.width),
-      height: math.max(1.0, outRect.height),
+  List<ShellSurfaceSpec> _collectDesktopMatching(
+    List<ShellSurfaceSpec> manifestMatch,
+    ShellSurfaceEnvironment env,
+  ) {
+    if (widget.layer != ShellSurfaceLayerSpec.desktop) return manifestMatch;
+    setDesktopOutputSize(
+      env.output.name,
+      env.output.logicalRect.width,
+      env.output.logicalRect.height,
     );
-    final base = surface.placement.coordSpace == ShellCoordSpace.workArea
-        ? ShellRect(
-            left: workArea.left - outRect.left,
-            top: workArea.top - outRect.top,
-            width: workArea.width,
-            height: workArea.height,
-          )
-        : outShell;
-    final geo = readDesktopSurfaceGeo(env.output.name, surface.id);
-    final cw = geo?.width ?? surface.placement.width ?? 280.0;
-    final explicitHeight = geo?.height ?? surface.placement.height;
-    final estimateHeight = explicitHeight ?? 140.0;
-    final effectivePlacement = geo == null
-        ? surface.placement
-        : ShellSurfacePlacementSpec.relative(
-            xNorm: geo.xNorm ?? surface.placement.xNorm,
-            yNorm: geo.yNorm ?? surface.placement.yNorm,
-            pivotX: surface.placement.pivotX,
-            pivotY: surface.placement.pivotY,
-            width: cw,
-            height: explicitHeight,
-            coordSpace: surface.placement.coordSpace,
-            insets: surface.placement.insets,
-          );
-    final rect = effectivePlacement.resolveRelativeRect(
-      base: base,
-      contentWidth: cw,
-      contentHeight: estimateHeight,
-    );
-    final editing = kitDesktopEditMode.value;
-    final isUserDesktopWidget = surface.id.startsWith('user.desktop.');
-    Widget card = ShellSurfaceHostScope(
-      surface: surface,
-      environment: env,
-      services: widget.services,
-      edgeOffset: 0,
-      workArea: workArea,
-      child: KitModPanelScope(
-        callbacks: KitModPanelCallbacks(
-          surfaceId: surface.id,
-          output: env.output,
-        ),
-        child: BarChromeShell(
-          surface: surface,
-          outputName: env.output.name,
-          edge: _panelEdgeFromSurfaceEdge(surface.placement.edge),
-          thickness: estimateHeight,
-          child: KitModRenderer(
-            key: ValueKey<String>('${env.output.name}:${surface.id}'),
-            spec: surface.toModSpec(manifestDataSources: manifestDataSources),
-            host: KitModHost.widget,
-            interactive: !surface.lifecycle.clickThrough && !editing,
-          ),
+    final combined = <ShellSurfaceSpec>[
+      ...manifestMatch,
+      ...buildUserDesktopWidgetSurfaces(
+        desktopWidgetsForOutput(
+          env.output.name,
+          isMainOutput: env.isMainOutput,
         ),
       ),
-    );
-    if (editing) {
-      return ShellDesktopEditWrapper(
-        surfaceId: surface.id,
-        outputName: env.output.name,
-        baseRect: Rect.fromLTWH(base.left, base.top, base.width, base.height),
-        initialRect: Rect.fromLTWH(rect.left, rect.top, rect.width, rect.height),
-        pivotX: effectivePlacement.pivotX,
-        pivotY: effectivePlacement.pivotY,
-        autoHeight: explicitHeight == null,
-        onRemove: isUserDesktopWidget
-            ? () => removeUserDesktopWidget(surface.id)
-            : null,
-        onChanged: _onChanged,
-        child: IgnorePointer(child: card),
-      );
-    }
-    if (surface.lifecycle.clickThrough) {
-      card = IgnorePointer(child: card);
-    } else {
-      card = ShellInputRegion(
-        debugLabel: 'denial_shell.desktop.${surface.id}',
-        child: card,
-      );
-    }
-    return Positioned(
-      left: rect.left,
-      top: rect.top,
-      width: rect.width,
-      height: explicitHeight != null ? rect.height : null,
-      child: card,
-    );
+    ];
+    final indexed = <({int idx, int z, ShellSurfaceSpec spec})>[
+      for (var i = 0; i < combined.length; i++)
+        (
+          idx: i,
+          z: (combined[i].config['zOrder'] as num?)?.toInt() ?? 0,
+          spec: combined[i],
+        ),
+    ]..sort((a, b) => a.z != b.z ? a.z.compareTo(b.z) : a.idx.compareTo(b.idx));
+    return <ShellSurfaceSpec>[for (final entry in indexed) entry.spec];
   }
 
   Widget _buildAboveWindowsSurface({
@@ -754,10 +695,14 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
       height: math.max(1.0, env.workArea.height),
     );
 
-    final matching = <ShellSurfaceSpec>[];
-    for (final raw in manifest.surfaces) {
-      final resolved = raw.resolvedForOutput(env.output.name);
-      if (resolved.layer != widget.layer) continue;
+    final matching = _collectDesktopMatching(<ShellSurfaceSpec>[
+      for (final raw in manifest.surfaces)
+        () {
+          final resolved = raw.resolvedForOutput(env.output.name);
+          return resolved;
+        }(),
+    ].where((resolved) {
+      if (resolved.layer != widget.layer) return false;
       final isNativeOsd =
           resolved.role == ShellSurfaceRole.osd &&
           resolved.root.kind == KitModNodeKind.atom &&
@@ -767,14 +712,40 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
           resolved.role == ShellSurfaceRole.drawer ||
           isNativeOsd ||
           resolved.role == ShellSurfaceRole.screenCorners) {
-        continue;
+        return false;
       }
-      if (!_surfaceVisible(resolved, env, totalOutputs)) continue;
-      matching.add(resolved);
-    }
-    if (widget.layer == ShellSurfaceLayerSpec.desktop && env.isMainOutput) {
-      matching.addAll(buildUserDesktopWidgetSurfaces());
-    }
+      return _surfaceVisible(resolved, env, totalOutputs);
+    }).toList(growable: false), env);
+
+    final editing = kitDesktopEditMode.value;
+    final isDesktopSurfaceLayer =
+        widget.layer == ShellSurfaceLayerSpec.desktop ||
+        widget.layer == ShellSurfaceLayerSpec.desktopControls;
+    final hasMaximized = isDesktopSurfaceLayer
+        ? ref.watch(
+            shellControllerProvider.select(
+              (s) => s.openAppWindows.any(
+                (w) =>
+                    w.monitorId == env.output.monitorId &&
+                    !w.minimized &&
+                    (w.maximized || w.fullscreen),
+              ),
+            ),
+          )
+        : false;
+    final desktopOccluded = resolveDesktopOccluded(
+      env: env,
+      hasMaximizedWindowOnOutput: hasMaximized,
+      editing: editing,
+    );
+    final lowBatteryDowngrade =
+        kitGlassBatterySaver.value && kitLowBatteryActive.value;
+    final outputWidgetBounds = isDesktopSurfaceLayer
+        ? desktopWidgetCanvasBoundsForOutput(env.output.name)
+        : const <String, DesktopRect>{};
+    final allOutputs = <({String name, Rect logicalRect})>[
+      for (final o in realOutputs) (name: o.name, logicalRect: o.logicalRect),
+    ];
 
     final focusedMonitorId = widget.layer == ShellSurfaceLayerSpec.aboveWindows
         ? ref.watch(
@@ -801,6 +772,21 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
             services: widget.services,
           ),
         ),
+      if (widget.layer == ShellSurfaceLayerSpec.desktop &&
+          editing &&
+          !env.locked &&
+          !env.wallpaperSelectorVisible) ...<Widget>[
+        Positioned.fill(
+          child: ShellDesktopDropZone(
+            outputName: env.output.name,
+            monitorId: env.output.monitorId,
+            outputRect: env.output.logicalRect,
+          ),
+        ),
+        Positioned.fill(
+          child: DesktopCanvasLassoBackdrop(outputName: env.output.name),
+        ),
+      ],
       if (widget.layer == ShellSurfaceLayerSpec.aboveWindows)
         for (final s in matching)
           _buildAboveWindowsSurface(
@@ -812,12 +798,28 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
           )
       else
         for (final s in matching)
-          _buildDesktopSurface(
+          buildDesktopLayerSurface(
             surface: s,
             env: env,
+            services: widget.services,
             workArea: workArea,
+            occluded: desktopOccluded,
+            lowBatteryDowngrade: lowBatteryDowngrade,
+            outputWidgetBounds: outputWidgetBounds,
+            allOutputs: allOutputs,
+            onEditChanged: _onChanged,
             manifestDataSources: manifest.dataSources,
           ),
+      if (widget.layer == ShellSurfaceLayerSpec.desktopControls &&
+          editing &&
+          !env.locked &&
+          !env.wallpaperSelectorVisible)
+        Positioned.fill(
+          child: DesktopCanvasGuidesOverlay(
+            outputName: env.output.name,
+            outputSize: env.output.logicalRect.size,
+          ),
+        ),
       if (widget.layer == ShellSurfaceLayerSpec.aboveWindows &&
           !env.locked &&
           !env.fullscreen)
@@ -833,8 +835,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
           !env.locked) ...<Widget>[
         const ShellToastHost(),
         const ShellTryOnBanner(),
-        if (kitDesktopEditMode.value)
-          _buildFloatingBarDrawerOverlay(env, matching),
+        if (editing) _buildFloatingBarDrawerOverlay(env, matching),
       ],
       if (widget.layer == ShellSurfaceLayerSpec.aboveWindows && !env.locked)
         const Positioned.fill(

@@ -574,6 +574,15 @@ class _DockContainerState extends ConsumerState<DockContainer>
       'position': settings.position.key,
       'iconSize': settings.iconSize,
       'magnificationAmount': settings.magnificationAmount,
+      'pins': <Map<String, Object?>>[
+        for (final p in settings.pinned) p.toJson(),
+      ],
+      'folders': <Map<String, Object?>>[
+        for (final f in settings.folders) f.toJson(),
+      ],
+      'appGroups': <Map<String, Object?>>[
+        for (final g in settings.appGroups) g.toJson(),
+      ],
     };
     final outName = widget.environment.output.name;
     final report = (

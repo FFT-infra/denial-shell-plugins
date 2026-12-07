@@ -6,6 +6,8 @@ import 'package:denial_services/audio_spectrum_feed.dart';
 import 'package:denial_services/shell_data_bus.dart';
 import 'package:flutter/widgets.dart';
 
+import 'surface/desktop_visibility_gate.dart';
+
 /// Real-time 120fps audio spectrum atom backed by [ShellDataBus] `media.spectrum`
 /// (preserving Zero-Idle PipeWire capture and 2500ms linger buffer).
 class ShellMediaSpectrumAtom extends StatefulWidget {
@@ -27,15 +29,42 @@ class ShellMediaSpectrumAtom extends StatefulWidget {
 class _ShellMediaSpectrumAtomState extends State<ShellMediaSpectrumAtom> {
   ShellBusSubscription? _sub;
   List<double> _bands = const <double>[];
+  bool _occluded = false;
+  bool _lowBattery = false;
+  int _frameTick = 0;
 
   @override
   void initState() {
     super.initState();
-    _sub = shellDataBus.subscribe(
-      const <String>['media.spectrum'],
-      _onSpectrumChanged,
-    );
-    _readCurrentBands();
+    _syncSubscription();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scope = DesktopVisibilityScope.maybeOf(context);
+    final nextOccluded = scope?.occluded ?? false;
+    final nextLow = scope?.lowBatteryDowngrade ?? false;
+    if (nextOccluded != _occluded || nextLow != _lowBattery) {
+      _occluded = nextOccluded;
+      _lowBattery = nextLow;
+      _syncSubscription();
+    }
+  }
+
+  void _syncSubscription() {
+    if (_occluded) {
+      _sub?.cancel();
+      _sub = null;
+      return;
+    }
+    if (_sub == null) {
+      _sub = shellDataBus.subscribe(
+        const <String>['media.spectrum'],
+        _onSpectrumChanged,
+      );
+      _readCurrentBands();
+    }
   }
 
   @override
@@ -46,7 +75,8 @@ class _ShellMediaSpectrumAtomState extends State<ShellMediaSpectrumAtom> {
   }
 
   void _onSpectrumChanged() {
-    if (!mounted) return;
+    if (!mounted || _occluded) return;
+    if (_lowBattery && (++_frameTick % 4 != 0)) return;
     _readCurrentBands();
     setState(() {});
   }

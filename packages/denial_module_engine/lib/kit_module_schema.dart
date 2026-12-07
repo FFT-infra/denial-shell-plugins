@@ -9,6 +9,7 @@ export 'mod_eval.dart';
 export 'mod_registry.dart';
 export 'mod_schema.dart';
 export 'shell_cross_surface_drag.dart';
+export 'shell_layout_profiles.dart';
 export 'shell_manifest_guard.dart';
 export 'shell_manifest_patch.dart';
 export 'shell_manifest_reservations.dart';
