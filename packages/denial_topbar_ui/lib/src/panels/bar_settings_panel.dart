@@ -49,6 +49,7 @@ import '../system_menu_icon.dart';
 import '../tray_fold_bar.dart'
     show canonicalTrayItemKey, showTrayItemTierMenu, trayFoldModeLabel;
 import 'part_drop.dart';
+import 'settings_tray_studio_card.dart';
 import 'shell_appearance_hub.dart';
 import 'shell_bar_hub.dart';
 import 'shell_home_hub.dart';

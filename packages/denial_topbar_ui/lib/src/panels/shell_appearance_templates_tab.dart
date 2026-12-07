@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:denial_design/kit_controls.dart';
-import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
@@ -14,6 +13,7 @@ import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 import '../bar_wallpaper_strip.dart';
+import 'settings_hero_cards.dart';
 
 /// Tab 4 (`templates`) of canonical Hub 2 (`shell.appearance`):
 /// Full 13-app Material HCT & 16-ANSI theme template exporter with Copy vs
@@ -182,48 +182,31 @@ class _ShellAppearanceTemplatesTabState
         ? '$cacheDir/ (13 apps, colors.json, palette.css)'
         : '~/.cache/denial/ (13 apps, colors.json, palette.css)';
     final selectedApps = kitPaletteDeployApps.value;
-    final allSelected = selectedApps.length == kBuiltinPaletteTemplates.length;
 
     return KitSettingsScrollView(
       children: <Widget>[
+        AppThemingHeroCard(
+          selectedApps: selectedApps,
+          useSymlink: kitPaletteDeployUseSymlink.value,
+          exporting: _exporting,
+          restoring: _restoring,
+          feedback: _feedback,
+          onToggleApp: _toggleDeployApp,
+          onSelectAll: _selectAllApps,
+          onExportNow: () => unawaited(_exportNow(context)),
+          onRestoreBackup: () => unawaited(_restoreBackup(zh)),
+        ),
         KitSettingsSection(
-          title: zh ? '13 应用动态主题模板引擎' : '13-App Dynamic Theme Templates',
+          title: zh ? '自动同步与部署方式' : 'Auto-Sync & Deploy Mode',
           note: zh
-              ? '壁纸取色或明暗切换时自动生成 Kitty、Alacritty、Ghostty、Foot、WezTerm、GTK3/4、Qt6ct、btop、Fuzzel、Rofi、Hyprland 与 Niri 主题文件，覆写前自动生成时间戳备份。'
-              : 'Generates Material HCT and 16-ANSI themes for Kitty, Alacritty, Ghostty, Foot, WezTerm, GTK 3/4, Qt6ct, btop, Fuzzel, Rofi, Hyprland, and Niri with automatic timestamped backups.',
+              ? '壁纸取色或明暗切换时自动生成 13 款应用主题文件，覆写前自动保留时间戳备份。'
+              : 'Generates Material HCT and 16-ANSI themes on wallpaper or dark/light switch with automatic timestamped backups.',
           children: <Widget>[
             KitSettingsToggle(
               label: zh ? '壁纸或明暗切换时自动导出' : 'Auto-export on theme / wallpaper change',
               note: pathLabel,
               value: kitPaletteExportEnabled.value,
               onChanged: (v) => kitPaletteExportEnabled.value = v,
-            ),
-            KitSettingsRow(
-              label: zh ? '目标应用 (~/.config 部署开关)' : 'Target Apps (~/.config Deploy)',
-              note: zh
-                  ? '仅选中的应用会写入各自真实配置目录（已选 ${selectedApps.length} / ${kBuiltinPaletteTemplates.length}）。'
-                  : 'Only selected apps deploy into ~/.config (${selectedApps.length} / ${kBuiltinPaletteTemplates.length} selected).',
-              trailing: KitSettingsButton(
-                label: allSelected
-                    ? (zh ? '全不选' : 'Clear All')
-                    : (zh ? '全选 13 应用' : 'Select All 13'),
-                onTap: () => _selectAllApps(!allSelected),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: <Widget>[
-                  for (final tpl in kBuiltinPaletteTemplates)
-                    KitSettingsChip(
-                      label: tpl.label,
-                      selected: selectedApps.contains(tpl.appId),
-                      onTap: () => _toggleDeployApp(tpl.appId),
-                    ),
-                ],
-              ),
             ),
             KitSettingsSegmentedRow<bool>(
               label: zh ? '文件部署方式' : 'Deploy Mode',
@@ -253,94 +236,75 @@ class _ShellAppearanceTemplatesTabState
             ),
           ],
         ),
-        KitSettingsSection(
-          title: zh ? '自定义模板与刷新钩子' : 'Custom Templates & Reload Hook',
+        KitSettingsAdvancedSection(
+          title: zh ? '高级与开发者（自定义模板与刷新命令）' : 'Advanced & Developer (Custom Templates & Hook)',
+          subtitle: zh
+              ? '配置额外 *.tpl 模板目录与导出后的重载命令'
+              : 'Configure custom *.tpl templates folder and post-export reload command',
+          icon: Icons.terminal_rounded,
           children: <Widget>[
-            KitSettingsRow(
-              label: zh ? '自定义模板目录（可选）' : 'Custom templates directory (optional)',
-              note: zh
-                  ? '留空默认扫描 ${defaultTplDir ?? '~/.config/denial/templates'} 下的 *.tpl / *.tmpl 文件。'
-                  : 'Leave empty to scan *.tpl / *.tmpl inside ${defaultTplDir ?? '~/.config/denial/templates'}.',
-              stacked: true,
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  SizedBox(
-                    width: 320,
-                    child: KitSettingsTextField(
-                      controller: _customDirCtrl,
-                      autofocus: false,
-                      maxLength: 240,
-                      hint: defaultTplDir ?? '~/.config/denial/templates',
-                      onSubmitted: () => kitPaletteCustomTemplatesDir.value =
-                          _customDirCtrl.text.trim(),
-                    ),
+            KitSettingsSection(
+              title: zh ? '自定义模板与刷新命令' : 'Custom Templates & Reload Command',
+              children: <Widget>[
+                KitSettingsRow(
+                  label: zh ? '自定义模板目录（可选）' : 'Custom templates directory (optional)',
+                  note: zh
+                      ? '留空默认扫描 ${defaultTplDir ?? '~/.config/denial/templates'} 下的 *.tpl / *.tmpl 文件。'
+                      : 'Leave empty to scan *.tpl / *.tmpl inside ${defaultTplDir ?? '~/.config/denial/templates'}.',
+                  stacked: true,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      SizedBox(
+                        width: 320,
+                        child: KitSettingsTextField(
+                          controller: _customDirCtrl,
+                          autofocus: false,
+                          maxLength: 240,
+                          hint: defaultTplDir ?? '~/.config/denial/templates',
+                          onSubmitted: () => kitPaletteCustomTemplatesDir.value =
+                              _customDirCtrl.text.trim(),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      KitSettingsButton(
+                        label: zh ? '保存' : 'Save',
+                        onTap: () => kitPaletteCustomTemplatesDir.value =
+                            _customDirCtrl.text.trim(),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  KitSettingsButton(
-                    label: zh ? '保存' : 'Save',
-                    onTap: () => kitPaletteCustomTemplatesDir.value =
-                        _customDirCtrl.text.trim(),
+                ),
+                KitSettingsRow(
+                  label: zh ? '导出后重载命令（可选）' : 'Post-export reload hook (optional)',
+                  note: zh
+                      ? '支持引号参数与 && 串联命令，安全无 shell 注入。'
+                      : 'Supports quoted arguments and && chains safely without sh -c.',
+                  stacked: true,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      SizedBox(
+                        width: 320,
+                        child: KitSettingsTextField(
+                          controller: _hookCtrl,
+                          autofocus: false,
+                          maxLength: 240,
+                          hint: 'e.g. killall -USR1 kitty && pkill -USR2 btop',
+                          onSubmitted: () =>
+                              kitPaletteExportHook.value = _hookCtrl.text.trim(),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      KitSettingsButton(
+                        label: zh ? '保存' : 'Save',
+                        onTap: () =>
+                            kitPaletteExportHook.value = _hookCtrl.text.trim(),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
-            KitSettingsRow(
-              label: zh ? '导出后重载命令（可选）' : 'Post-export reload hook (optional)',
-              note: zh
-                  ? '支持引号参数与 && 串联命令，安全无 shell 注入。'
-                  : 'Supports quoted arguments and && chains safely without sh -c.',
-              stacked: true,
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  SizedBox(
-                    width: 320,
-                    child: KitSettingsTextField(
-                      controller: _hookCtrl,
-                      autofocus: false,
-                      maxLength: 240,
-                      hint: 'e.g. killall -USR1 kitty && pkill -USR2 btop',
-                      onSubmitted: () =>
-                          kitPaletteExportHook.value = _hookCtrl.text.trim(),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  KitSettingsButton(
-                    label: zh ? '保存' : 'Save',
-                    onTap: () =>
-                        kitPaletteExportHook.value = _hookCtrl.text.trim(),
-                  ),
-                ],
-              ),
-            ),
-            KitSettingsRow(
-              label: zh ? '立即执行与备份回滚' : 'Export & Backup Rollback',
-              note: _feedback ??
-                  (zh
-                      ? '立即按当前主题导出所有模板，或一键回滚上次导出前自动备份的配置文件。'
-                      : 'Export all templates immediately using the active theme, or roll back the latest timestamped backup.'),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  KitSettingsButton(
-                    label: _exporting
-                        ? (zh ? '导出中…' : 'Exporting…')
-                        : (zh ? '立即导出' : 'Export Now'),
-                    icon: Icons.bolt_rounded,
-                    primary: true,
-                    onTap: _exporting ? null : () => unawaited(_exportNow(context)),
-                  ),
-                  const SizedBox(width: 8),
-                  KitSettingsButton(
-                    label: _restoring
-                        ? (zh ? '恢复中…' : 'Restoring…')
-                        : (zh ? '恢复上次备份' : 'Restore Last Backup'),
-                    icon: KitIcons.arrowClockwise,
-                    onTap: _restoring ? null : () => unawaited(_restoreBackup(zh)),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ],
         ),
