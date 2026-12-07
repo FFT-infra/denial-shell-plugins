@@ -1,13 +1,12 @@
 import 'package:denial_design/kit_controls.dart';
 import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart';
-
-import '../l10n.dart';
 
 const List<String> _kPresetColors = <String>[
   '#4DA3FF',
@@ -408,7 +407,7 @@ class _ManifestStringListOptionRowState
               Expanded(
                 child: KitTextField(
                   controller: _ctrl,
-                  hintText: widget.placeholder ?? context.tr('Add item'),
+                  hintText: widget.placeholder ?? kitTr(context, 'Add item'),
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => _addCurrent(),
                 ),
@@ -427,7 +426,7 @@ class _ManifestStringListOptionRowState
                     borderRadius: BorderRadius.circular(style.corner(8)),
                   ),
                   child: Text(
-                    context.tr('Add'),
+                    kitTr(context, 'Add'),
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,

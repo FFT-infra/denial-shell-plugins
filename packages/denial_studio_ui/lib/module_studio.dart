@@ -11,7 +11,8 @@ import 'package:flutter/services.dart';
 import 'package:denial_module_engine/preset_dock_menu_packs.dart';
 import 'package:denial_module_engine/preset_popover_packs.dart';
 import 'package:flutter/widgets.dart';
-import 'shell_automation_page.dart';
+import 'shell_extensions_page.dart';
+import 'shell_system_page.dart';
 
 import 'package:denial_design/glass_card.dart';
 import 'package:denial_services/kit_action_registry.dart';
@@ -20,7 +21,6 @@ import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_design/kit_pressable.dart';
-import 'package:denial_design/kit_settings.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_module_engine/kit_tiles.dart' show KitTileSize;
@@ -29,56 +29,25 @@ import 'package:denial_module_engine/kit_widgets.dart' show KitWidgetSize;
 part 'module_studio_inspector.dart';
 part 'module_studio_widgets.dart';
 
-bool _studioRegistered = false;
-
-/// Registers all Shell Studio pages (`shell.modules` and `shell.automation`).
+/// Registers canonical Shell Studio hubs (`shell.extensions` and `shell.system`).
 void registerShellStudioPages() {
-  registerKitModuleStudioPage();
-  registerShellAutomationPage();
+  registerShellExtensionsPage();
+  registerShellSystemPage();
 }
 
-/// Registers the Shell Settings page `shell.modules` ("Custom Modules" / "自定义模块").
-void registerKitModuleStudioPage() {
-  if (_studioRegistered) return;
-  _studioRegistered = true;
-  kitSettingsPages.register(<KitSettingsPage>[
-    KitSettingsPage(
-      id: 'shell.modules',
-      groupId: 'shell',
-      readable: false,
-      title: (context) => kitTr(context, 'Custom Modules'),
-      group: (context) => kitTr(context, 'General'),
-      subtitle: (context) => kitIsChinese(context)
-          ? '可视化工坊：所见即所得组装顶栏、程序坞、控制中心与桌面小组件'
-          : 'Visual WYSIWYG composer for Bar, Dock, Control Centre & Widgets',
-      keywords: const <String>[
-        'custom',
-        'module',
-        'studio',
-        'blueprint',
-        'widget',
-        'tile',
-        'bar',
-        'json',
-        '自定义',
-        '模块',
-        '工坊',
-        '组件',
-        '模板',
-        '蓝图',
-        '编辑',
-      ],
-      icon: Icons.widgets_rounded,
-      colour: const Color(0xff5e5ce6),
-      order: 107,
-      builder: (_) => const KitModStudioPage(),
-    ),
-  ]);
-}
-
-/// Progressive WYSIWYG Module Studio embedded inside Shell Settings (`shell.modules`).
+/// Progressive WYSIWYG Module Studio embedded inside `shell.extensions#studio`.
 class KitModStudioPage extends StatefulWidget {
-  const KitModStudioPage({super.key});
+  const KitModStudioPage({
+    this.editModuleId,
+    this.showBuiltInPanelCloner = true,
+    super.key,
+  });
+
+  /// Optional module id to open directly inside the visual editor.
+  final String? editModuleId;
+
+  /// Whether to render the built-in panel/popover cloner below the gallery.
+  final bool showBuiltInPanelCloner;
 
   @override
   State<KitModStudioPage> createState() => _KitModStudioPageState();
@@ -116,11 +85,39 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
   String? _jsonError;
   int _nodeSeq = 1;
 
+  String? _lastAppliedEditId;
+
   @override
   void initState() {
     super.initState();
     kitModules.addListener(_onRegistryChanged);
     syncKitDeclarativeModules();
+    _tryOpenRequestedModule(widget.editModuleId, notifySetState: false);
+  }
+
+  @override
+  void didUpdateWidget(covariant KitModStudioPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.editModuleId != oldWidget.editModuleId) {
+      _tryOpenRequestedModule(widget.editModuleId, notifySetState: true);
+    }
+  }
+
+  void _tryOpenRequestedModule(String? id, {required bool notifySetState}) {
+    if (id == null || id.isEmpty || id == _lastAppliedEditId) return;
+    final found = kitModules.byId(id);
+    if (found == null) return;
+    _lastAppliedEditId = id;
+    if (notifySetState) {
+      _openEditor(found);
+    } else {
+      _draft = found;
+      _previewHost = found.hosts.isNotEmpty
+          ? found.hosts.first
+          : KitModHost.widget;
+      _selectedNodeId = _activeRoot(found).id;
+      _syncControllersFromDraft();
+    }
   }
 
   @override
@@ -841,14 +838,15 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
             ],
           ),
         ],
+        if (widget.showBuiltInPanelCloner) ...<Widget>[
         const SizedBox(height: 18),
         KitSettingsSection(
           title: zh
               ? '克隆并改造预设面板与弹层'
               : 'CUSTOMIZE PRESET PANELS & POPOVERS',
           note: zh
-              ? '先选目标预设（默认当前预设），即可一键克隆其控制中心、通知中心、Dock 应用右键菜单或 6 个系统弹层并可视化编辑。'
-              : 'Pick a preset (defaults to active) to clone and edit its Control Centre, Notification Centre, Dock App Menu, or any of the 6 detail popovers.',
+              ? '先选目标预设（默认当前预设），即可一键克隆其控制中心、通知中心、程序坞应用右键菜单或 6 个系统弹层并可视化编辑。'
+              : 'Pick a preset (defaults to active) to clone and edit its Control Center, Notification Center, Dock App Menu, or any of the 6 detail popovers.',
           children: <Widget>[
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
@@ -985,6 +983,7 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
             ),
           ],
         ),
+        ],
       ],
     );
   }
@@ -1013,13 +1012,13 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
             KitSettingsButton(
               label: zh ? '撤销' : 'Undo',
               icon: Icons.undo_rounded,
-              onTap: _undo.isNotEmpty ? _doUndo : () {},
+              onTap: _undo.isNotEmpty ? _doUndo : null,
             ),
             const SizedBox(width: 6),
             KitSettingsButton(
               label: zh ? '重做' : 'Redo',
               icon: Icons.redo_rounded,
-              onTap: _redo.isNotEmpty ? _doRedo : () {},
+              onTap: _redo.isNotEmpty ? _doRedo : null,
             ),
             const Spacer(),
             KitSettingsChip(

@@ -480,7 +480,6 @@ extension _DockBehaviorPage on _DockSettingsPanelState {
           ),
         ],
       ),
-      const KitContextMenuActionsEditor(surface: 'dock'),
       KitPartGesturesEditor(
         partLabel: _t('Dock Divider (dock.divider)', '分隔线 (dock.divider)'),
         gestures: settings.effectiveDividerGestures(),

@@ -44,6 +44,36 @@ extension _DockContentPage on _DockSettingsPanelState {
     _controller.setZones(DockZones(leading: lists[0], trailing: lists[1]));
   }
 
+  void _dropDockPart(
+    DockZones zones, {
+    required int fromZone,
+    required int fromIndex,
+    required int toZone,
+    required int toIndex,
+  }) {
+    final lists = <List<String>>[
+      List<String>.of(zones.leading),
+      List<String>.of(zones.trailing),
+    ];
+    if (fromZone < 0 ||
+        fromZone > 1 ||
+        fromIndex < 0 ||
+        fromIndex >= lists[fromZone].length ||
+        toZone < 0 ||
+        toZone > 1) {
+      return;
+    }
+    final item = lists[fromZone].removeAt(fromIndex);
+    var insertAt = toIndex;
+    if (fromZone == toZone && fromIndex < insertAt) {
+      insertAt -= 1;
+    }
+    insertAt = insertAt.clamp(0, lists[toZone].length);
+    lists[toZone].insert(insertAt, item);
+    _rebuild(() => _pickedPart = (toZone, insertAt));
+    _controller.setZones(DockZones(leading: lists[0], trailing: lists[1]));
+  }
+
   void _addDockPart(DockZones zones, String id) {
     final lists = <List<String>>[
       List<String>.of(zones.leading),
@@ -96,10 +126,10 @@ extension _DockContentPage on _DockSettingsPanelState {
 
     return <Widget>[
       KitSettingsSection(
-        title: _t('Dock Parts & Zones', '部件与区域布局'),
+        title: _t('Dock Parts & Zones (Drag to Reorder)', '部件与分区布局（支持拖拽排序）'),
         note: _t(
-          'Choose sides or arrange parts, dividers and spacers before and after your apps. A locked Dock ignores drags on the bar itself.',
-          '可快速切换两侧，或在「前置 / 后置」区域中自由排序、添加分隔线、留白及插件部件；锁定后将禁止直接拖拽程序坞。',
+          'Drag any part chip directly within or across Before / After zones to reorder, or use the quick side switches below. A locked Dock ignores drags on the bar itself.',
+          '可直接按住并拖动任意部件胶囊在「前置 / 后置」区域内或跨区排序，也可使用下方快捷位置开关；锁定后将禁止直接拖拽程序坞。',
         ),
         children: <Widget>[
           KitSettingsSegmentedRow<DockSide>(
@@ -146,54 +176,133 @@ extension _DockContentPage on _DockSettingsPanelState {
             onChanged: (v) => _controller.setShowTrash(show: v),
           ),
           for (var z = 0; z < 2; z++)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  SizedBox(
-                    width: 68,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
-                        z == 0 ? _t('Before', '前置区域') : _t('After', '后置区域'),
-                        style: KitSettingsType.caption(context),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: zoneLists[z].isEmpty
-                        ? Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text(
-                              _t('Empty', '空'),
-                              style: KitSettingsType.note(context),
-                            ),
-                          )
-                        : Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: <Widget>[
-                              for (var at = 0; at < zoneLists[z].length; at++)
-                                () {
-                                  final (label, icon) =
-                                      _dockPartLabel(zoneLists[z][at]);
-                                  return KitSettingsChip(
-                                    label: label,
-                                    icon: icon,
-                                    selected: picked == (z, at),
-                                    onTap: () => _rebuild(
-                                      () => _pickedPart = picked == (z, at)
-                                          ? null
-                                          : (z, at),
-                                    ),
-                                  );
-                                }(),
-                            ],
-                          ),
-                  ),
-                ],
+            DragTarget<({int zone, int index, String id})>(
+              onWillAcceptWithDetails: (_) => true,
+              onAcceptWithDetails: (details) => _dropDockPart(
+                zones,
+                fromZone: details.data.zone,
+                fromIndex: details.data.index,
+                toZone: z,
+                toIndex: zoneLists[z].length,
               ),
+              builder: (context, candidateData, _) {
+                final hoveringZone = candidateData.isNotEmpty;
+                final accent = KitStyle.of(context).accent(theme);
+                return AnimatedContainer(
+                  duration: const Duration(milliseconds: 120),
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                  color: hoveringZone
+                      ? accent.withValues(alpha: 0.08)
+                      : const Color(0x00000000),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      SizedBox(
+                        width: 68,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            z == 0 ? _t('Before', '前置区域') : _t('After', '后置区域'),
+                            style: KitSettingsType.caption(context),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: zoneLists[z].isEmpty
+                            ? Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text(
+                                  hoveringZone
+                                      ? _t('Drop here', '松手放置到此区')
+                                      : _t('Empty (drag parts here)', '空（可拖入部件）'),
+                                  style: KitSettingsType.note(
+                                    context,
+                                    color: hoveringZone ? accent : null,
+                                  ),
+                                ),
+                              )
+                            : Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: <Widget>[
+                                  for (var at = 0; at < zoneLists[z].length; at++)
+                                    () {
+                                      final partId = zoneLists[z][at];
+                                      final (label, icon) = _dockPartLabel(partId);
+                                      final payload = (
+                                        zone: z,
+                                        index: at,
+                                        id: partId,
+                                      );
+                                      final chip = KitSettingsChip(
+                                        label: label,
+                                        icon: icon,
+                                        selected: picked == (z, at),
+                                        onTap: () => _rebuild(
+                                          () => _pickedPart = picked == (z, at)
+                                              ? null
+                                              : (z, at),
+                                        ),
+                                      );
+                                      return DragTarget<
+                                        ({int zone, int index, String id})
+                                      >(
+                                        onWillAcceptWithDetails: (d) =>
+                                            d.data.zone != z || d.data.index != at,
+                                        onAcceptWithDetails: (d) => _dropDockPart(
+                                          zones,
+                                          fromZone: d.data.zone,
+                                          fromIndex: d.data.index,
+                                          toZone: z,
+                                          toIndex: at,
+                                        ),
+                                        builder: (context, chipCandidates, _) {
+                                          final highlight =
+                                              chipCandidates.isNotEmpty;
+                                          return Draggable<
+                                            ({int zone, int index, String id})
+                                          >(
+                                            data: payload,
+                                            feedback: Opacity(
+                                              opacity: 0.92,
+                                              child: KitSettingsChip(
+                                                label: label,
+                                                icon: icon,
+                                                selected: true,
+                                                onTap: null,
+                                              ),
+                                            ),
+                                            childWhenDragging: Opacity(
+                                              opacity: 0.32,
+                                              child: chip,
+                                            ),
+                                            child: Container(
+                                              padding: highlight
+                                                  ? const EdgeInsets.only(left: 3)
+                                                  : EdgeInsets.zero,
+                                              decoration: highlight
+                                                  ? BoxDecoration(
+                                                      border: Border(
+                                                        left: BorderSide(
+                                                          color: accent,
+                                                          width: 2.5,
+                                                        ),
+                                                      ),
+                                                    )
+                                                  : null,
+                                              child: chip,
+                                            ),
+                                          );
+                                        },
+                                      );
+                                    }(),
+                                ],
+                              ),
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
           KitSettingsRow(
             label: pickedId == null

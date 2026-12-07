@@ -8,7 +8,6 @@ import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_look.dart' show KitMaterialJson;
 import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_palette.dart';
-import 'package:denial_design/kit_settings.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:flutter/material.dart' show Icons;
@@ -17,71 +16,13 @@ import 'package:flutter/widgets.dart';
 
 import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_typography.dart';
+import 'package:denial_module_engine/manifest_settings_form.dart';
 import '../l10n.dart';
 import 'dialogs.dart';
-import 'manifest_settings_form.dart';
-
-const KitSettingsPage _lookPage = KitSettingsPage(
-  id: 'bar.look',
-  // Building the editor previews its draft, so the search does not read it.
-  readable: false,
-  title: _lookTitle,
-  group: _lookGroup,
-  subtitle: _lookSubtitle,
-  keywords: <String>[
-    'look',
-    'theme',
-    'style',
-    'accent',
-    'palette',
-    'appearance',
-    'dark',
-    'light',
-    'blur',
-    'glass',
-    'material',
-    'font',
-    'corner',
-    'border',
-    'motion',
-    'spring',
-    'shadow',
-    '外观',
-    '主题',
-    '风格',
-    '配色',
-    '强调色',
-    '模糊',
-    '材质',
-    '玻璃',
-    '字体',
-    '圆角',
-    '边框',
-    '动效',
-    '阴影',
-  ],
-  icon: BarIcons.circleHalf,
-  colour: Color(0xffbf5af2),
-  order: 105,
-  builder: _buildLookPage,
-);
-
-String _lookTitle(BuildContext context) => context.tr('Look Editor');
-
-String _lookGroup(BuildContext context) => kitTr(context, 'General');
-
-String _lookSubtitle(BuildContext context) => context.tr(
-  'Tune colours, glass materials, fonts, corners and motion, then save as your own look.',
-);
-
-Widget _buildLookPage(BuildContext context) => const LookPage();
-
-/// Offers the look editor to the shell's settings window. Safe to call again.
-void registerLookPage() =>
-    kitSettingsPages.register(const <KitSettingsPage>[_lookPage]);
 
 /// The look studio: pick a look to start from, customize it live with an
-/// interactive desktop preview, and save as a custom look.
+/// interactive desktop preview, and save as a custom look. Embedded directly
+/// inside `shell.appearance#material`.
 class LookPage extends StatefulWidget {
   const LookPage({super.key});
 
@@ -128,9 +69,9 @@ class _LookPageState extends State<LookPage> {
     _hex.dispose();
     _family.dispose();
     _fill.dispose();
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => kitStyle.preview(null),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (kitStyle.activePreview != null) kitStyle.preview(null);
+    });
     super.dispose();
   }
 

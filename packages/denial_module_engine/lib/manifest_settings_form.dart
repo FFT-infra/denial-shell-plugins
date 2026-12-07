@@ -1,18 +1,18 @@
 import 'dart:async';
 
 import 'package:denial_design/kit_controls.dart';
+import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/theme.dart';
-import 'package:denial_module_engine/kit_module_schema.dart';
-import 'package:denial_module_engine/kit_options.dart';
-import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart';
 
-import '../l10n.dart';
-import 'manifest_settings_rows.dart';
+import 'kit_module_schema.dart';
+import 'kit_options.dart';
+import 'kit_presets.dart' show kitPreset;
+import 'src/manifest_settings_rows.dart';
 
 /// Auto-rendered declarative configuration section built from a
 /// `ShellManifest.settingsSchema` or script pack `settings.define(schema)`,
@@ -24,11 +24,16 @@ class ManifestSettingsForm extends StatefulWidget {
     this.manifestId,
     this.schema,
     this.titleOverride,
+    this.embedded = false,
   });
 
   final String? manifestId;
   final List<KitPartOption>? schema;
   final String? titleOverride;
+
+  /// When true, renders directly inside an inline pack card drawer without
+  /// outer section chrome or extra bottom margin.
+  final bool embedded;
 
   @override
   State<ManifestSettingsForm> createState() => _ManifestSettingsFormState();
@@ -45,7 +50,8 @@ class ExtensionSettingsFormsList extends StatefulWidget {
       _ExtensionSettingsFormsListState();
 }
 
-class _ExtensionSettingsFormsListState extends State<ExtensionSettingsFormsList> {
+class _ExtensionSettingsFormsListState
+    extends State<ExtensionSettingsFormsList> {
   void _onChanged() {
     if (mounted) setState(() {});
   }
@@ -70,7 +76,7 @@ class _ExtensionSettingsFormsListState extends State<ExtensionSettingsFormsList>
     final discovered = <String, ScriptPackMeta>{
       for (final p in shellScriptManager.discoveredPacks()) p.id: p,
     };
-    final zh = Localizations.localeOf(context).languageCode.startsWith('zh');
+    final zh = kitIsChinese(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -146,14 +152,24 @@ class _ManifestSettingsFormState extends State<ManifestSettingsForm> {
         if (opt.isVisibleWith(resolvedValues)) opt,
     ];
     if (visibleSchema.isEmpty) return const SizedBox.shrink();
-    final label = widget.titleOverride ?? context.tr(active?.name ?? targetId);
+    final label = widget.titleOverride ?? kitTr(context, active?.name ?? targetId);
+
+    final rows = <Widget>[
+      for (final opt in visibleSchema)
+        _buildOptionRow(context, targetId, opt, values[opt.key]),
+    ];
+
+    if (widget.embedded) {
+      return KitSettingsSection(
+        title: '$label ${kitTr(context, 'Options')}',
+        bottomGap: 0,
+        children: rows,
+      );
+    }
 
     return KitSettingsSection(
-      title: '$label ${context.tr('Options')}',
-      children: <Widget>[
-        for (final opt in visibleSchema)
-          _buildOptionRow(context, targetId, opt, values[opt.key]),
-      ],
+      title: '$label ${kitTr(context, 'Options')}',
+      children: rows,
     );
   }
 
@@ -171,8 +187,8 @@ class _ManifestSettingsFormState extends State<ManifestSettingsForm> {
             ? currentValue
             : (opt.defaultValue is bool ? opt.defaultValue as bool : false);
         return KitSettingsToggle(
-          label: context.tr(opt.label),
-          note: opt.description.isEmpty ? null : context.tr(opt.description),
+          label: kitTr(context, opt.label),
+          note: opt.description.isEmpty ? null : kitTr(context, opt.description),
           value: val,
           onChanged: (next) => _update(manifestId, opt.key, next),
         );
@@ -189,7 +205,7 @@ class _ManifestSettingsFormState extends State<ManifestSettingsForm> {
                   : minVal);
         final suffix = opt.unit.isEmpty ? '' : ' ${opt.unit}';
         return KitSettingsSlider(
-          label: context.tr(opt.label),
+          label: kitTr(context, opt.label),
           value: cur.clamp(minVal, maxVal).toDouble(),
           min: minVal,
           max: maxVal,
@@ -206,11 +222,14 @@ class _ManifestSettingsFormState extends State<ManifestSettingsForm> {
             opt.defaultValue?.toString() ??
             opt.choices.first.value;
         return KitSettingsSegmentedRow<String>(
-          label: context.tr(opt.label),
+          label: kitTr(context, opt.label),
           value: cur,
           options: <KitSegmentOption<String>>[
             for (final c in opt.choices)
-              KitSegmentOption<String>(value: c.value, label: context.tr(c.label)),
+              KitSegmentOption<String>(
+                value: c.value,
+                label: kitTr(context, c.label),
+              ),
           ],
           onChanged: (next) => _update(manifestId, opt.key, next),
         );
@@ -246,7 +265,7 @@ class _ManifestSettingsFormState extends State<ManifestSettingsForm> {
                       borderRadius: BorderRadius.circular(style.corner(8)),
                     ),
                     child: Text(
-                      context.tr(c.label),
+                      kitTr(context, c.label),
                       style: TextStyle(
                         fontSize: 12,
                         color: active.contains(c.value)
@@ -264,32 +283,34 @@ class _ManifestSettingsFormState extends State<ManifestSettingsForm> {
         final cur = currentValue?.toString() ?? opt.defaultValue?.toString() ?? '';
         return _ManifestTextOptionRow(
           key: ValueKey<String>('$manifestId:${opt.key}'),
-          label: context.tr(opt.label),
-          note: opt.description.isEmpty ? null : context.tr(opt.description),
+          label: kitTr(context, opt.label),
+          note: opt.description.isEmpty ? null : kitTr(context, opt.description),
           placeholder: opt.placeholder.isNotEmpty
-              ? context.tr(opt.placeholder)
-              : context.tr(opt.label),
+              ? kitTr(context, opt.placeholder)
+              : kitTr(context, opt.label),
           value: cur,
           maxLength: opt.maxLength,
           onCommit: (next) => _update(manifestId, opt.key, next),
         );
 
       case KitPartOptionKind.color:
-        final cur = currentValue?.toString() ?? opt.defaultValue?.toString() ?? '#4DA3FF';
+        final cur =
+            currentValue?.toString() ?? opt.defaultValue?.toString() ?? '#4DA3FF';
         return ManifestColorOptionRow(
           key: ValueKey<String>('$manifestId:${opt.key}'),
-          label: context.tr(opt.label),
-          note: opt.description.isEmpty ? null : context.tr(opt.description),
+          label: kitTr(context, opt.label),
+          note: opt.description.isEmpty ? null : kitTr(context, opt.description),
           value: cur,
           onCommit: (next) => _update(manifestId, opt.key, next),
         );
 
       case KitPartOptionKind.icon:
-        final cur = currentValue?.toString() ?? opt.defaultValue?.toString() ?? 'sparkles';
+        final cur =
+            currentValue?.toString() ?? opt.defaultValue?.toString() ?? 'sparkles';
         return ManifestIconOptionRow(
           key: ValueKey<String>('$manifestId:${opt.key}'),
-          label: context.tr(opt.label),
-          note: opt.description.isEmpty ? null : context.tr(opt.description),
+          label: kitTr(context, opt.label),
+          note: opt.description.isEmpty ? null : kitTr(context, opt.description),
           value: cur,
           onCommit: (next) => _update(manifestId, opt.key, next),
         );
@@ -302,9 +323,11 @@ class _ManifestSettingsFormState extends State<ManifestSettingsForm> {
                   : const <String>[]);
         return ManifestStringListOptionRow(
           key: ValueKey<String>('$manifestId:${opt.key}'),
-          label: context.tr(opt.label),
-          note: opt.description.isEmpty ? null : context.tr(opt.description),
-          placeholder: opt.placeholder.isEmpty ? null : context.tr(opt.placeholder),
+          label: kitTr(context, opt.label),
+          note: opt.description.isEmpty ? null : kitTr(context, opt.description),
+          placeholder: opt.placeholder.isEmpty
+              ? null
+              : kitTr(context, opt.placeholder),
           values: cur,
           onCommit: (next) => _update(manifestId, opt.key, next),
         );
@@ -313,11 +336,11 @@ class _ManifestSettingsFormState extends State<ManifestSettingsForm> {
         final cur = currentValue?.toString() ?? opt.defaultValue?.toString() ?? '';
         return ManifestSecretOptionRow(
           key: ValueKey<String>('$manifestId:${opt.key}'),
-          label: context.tr(opt.label),
-          note: opt.description.isEmpty ? null : context.tr(opt.description),
+          label: kitTr(context, opt.label),
+          note: opt.description.isEmpty ? null : kitTr(context, opt.description),
           placeholder: opt.placeholder.isNotEmpty
-              ? context.tr(opt.placeholder)
-              : context.tr(opt.label),
+              ? kitTr(context, opt.placeholder)
+              : kitTr(context, opt.label),
           value: cur,
           maxLength: opt.maxLength,
           onCommit: (next) => _update(manifestId, opt.key, next),

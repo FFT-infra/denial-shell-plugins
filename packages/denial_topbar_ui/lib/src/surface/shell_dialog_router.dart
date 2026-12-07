@@ -111,8 +111,10 @@ class ShellDialogRouter {
           ),
         );
       },
-      onCreateCustom: () => openKitSettingsPage('shell.modules'),
-      onEditCustom: (_) => openKitSettingsPage('shell.modules'),
+      onCreateCustom: () =>
+          openKitSettingsPage('shell.extensions', tab: 'studio'),
+      onEditCustom: (id) =>
+          openKitSettingsPage('shell.extensions', tab: 'studio', focusId: id),
       onDeleteCustom: (id) {
         kitModules.remove(id);
         final cur =

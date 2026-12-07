@@ -98,11 +98,10 @@ IconData _iconForPartName(String? name) => switch (name?.toLowerCase()) {
 }
 
 const List<String> _zoneNames = <String>['Start', 'Centre', 'End'];
-const List<String> _dockZoneNames = <String>['Before', 'After'];
 const List<String> _dockZoneKeys = <String>['leading', 'trailing'];
 
 /// The layout & style page: bar position & auto-hide, zone part drag board,
-/// shape, measures, and cross-plugin shared Dock parts.
+/// shape, and measures (Dock zones now live cleanly inside `shell.dock#content`).
 class _LayoutPage extends ConsumerStatefulWidget {
   const _LayoutPage({required this.settings, required this.save});
 
@@ -132,9 +131,6 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
   Offset _dragBy = Offset.zero;
   (int, int)? _drop;
   Rect? _caret;
-
-  (int, int)? _dockPicked;
-  int _dockTarget = 1;
 
   BarSettings get _s => widget.settings;
 
@@ -178,8 +174,6 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
     setState(() {
       if (group == 0) {
         _picked = (zone, at);
-      } else {
-        _dockPicked = (zone, at);
       }
       _dragGroup = group;
       _dragged = (zone, at);
@@ -287,12 +281,8 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
       }
     }
     setState(() {
-      if (landed != null) {
-        if (group == 0) {
-          _picked = landed;
-        } else {
-          _dockPicked = landed;
-        }
+      if (landed != null && group == 0) {
+        _picked = landed;
       }
       _dragged = null;
       _drop = null;
@@ -411,57 +401,6 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
     );
   }
 
-  void _dockMove(int by) {
-    final picked = _dockPicked;
-    final zones = _dockZones;
-    if (picked == null || zones == null) return;
-    final (zone, at) = picked;
-    if (at >= zones[zone].length) return;
-    final to = at + by;
-    if (to >= 0 && to < zones[zone].length) {
-      zones[zone].insert(to, zones[zone].removeAt(at));
-      setState(() => _dockPicked = (zone, to));
-    } else {
-      final target = zone + by;
-      if (target < 0 || target > 1) return;
-      final id = zones[zone].removeAt(at);
-      final place = by > 0 ? 0 : zones[target].length;
-      zones[target].insert(place, id);
-      setState(() => _dockPicked = (target, place));
-    }
-    _setDockZones(zones);
-  }
-
-  void _dockRemove() {
-    final picked = _dockPicked;
-    final zones = _dockZones;
-    if (picked == null || zones == null) return;
-    if (picked.$2 >= zones[picked.$1].length) return;
-    zones[picked.$1].removeAt(picked.$2);
-    setState(() => _dockPicked = null);
-    _setDockZones(zones);
-  }
-
-  void _dockAdd(String id) {
-    final zones = _dockZones;
-    if (zones == null) return;
-    if (kitParts[id]?.single ?? true) {
-      for (final zone in zones) {
-        zone.remove(id);
-      }
-    }
-    zones[_dockTarget].add(id);
-    setState(() => _dockPicked = (_dockTarget, zones[_dockTarget].length - 1));
-    _setDockZones(zones);
-    if (shellSurfaceRuntime.effectiveBarMode(dockEnabled: kitDockEnabled.value) ==
-            KitBarMode.shown &&
-        !BarPart.repeats(id) &&
-        _s.zones.contains(id)) {
-      setState(() => _picked = null);
-      _setZones(_s.zones.without(id));
-    }
-  }
-
   void _setZones(BarZones zones, {bool island = false}) {
     _pruneChipKeys(barZones: zones);
     final hasIsland = zones.contains(BarPart.island);
@@ -512,7 +451,6 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
       for (final zone in dock) {
         zone.remove(id);
       }
-      setState(() => _dockPicked = null);
       _setDockZones(dock);
     }
   }
@@ -557,25 +495,6 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
     }
     final pickedId = picked == null ? null : zones.zone(picked.$1)[picked.$2];
     final pickedPart = pickedId == null ? null : kitParts[pickedId];
-
-    final dockLayout = shellSurfaceRuntime.dockRuntime().layout;
-    final dockZones = _dockZones;
-    var dockPicked = _dockPicked;
-    if (dockPicked != null &&
-        (dockZones == null ||
-            dockPicked.$2 >= dockZones[dockPicked.$1].length)) {
-      dockPicked = null;
-    }
-    final dockPickedId = dockPicked == null || dockZones == null
-        ? null
-        : dockZones[dockPicked.$1][dockPicked.$2];
-    final dockPalette = <String>[
-      if (dockZones != null)
-        for (final id in kitParts.idsFor(KitHostKind.dock))
-          if (!(kitParts[id]?.single ?? true) ||
-              !dockZones.any((zone) => zone.contains(id)))
-            id,
-    ];
 
     final candidateIds = <String>[
       ...BarPart.all,
@@ -961,21 +880,6 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
               return cur.withPartOptions(pickedId, nextMap);
             }),
           ),
-        KitMonitorOverridesEditor(
-          surface: 'bar',
-          outputs: <({String name, bool isMain})>[
-            for (final out
-                in ref.watch(displayLayoutProvider)?.outputs ?? const [])
-              if (!out.inputOnly)
-                (
-                  name: out.name,
-                  isMain:
-                      ref.read(displayLayoutProvider)?.mainOutput?.monitorId ==
-                      out.monitorId,
-                ),
-          ],
-        ),
-        const KitContextMenuActionsEditor(surface: 'bar'),
         KitSettingsSection(
           title: context.tr('Shape'),
           onReset: shapeModified
@@ -1212,162 +1116,6 @@ class _LayoutPageState extends ConsumerState<_LayoutPage> {
             ),
           ],
         ),
-        KitSettingsSection(
-          title: context.tr('Custom Bar Modules'),
-          children: <Widget>[
-            KitSettingsRow(
-              label: kitTr(context, 'Custom Modules'),
-              trailing: KitSettingsButton(
-                label: context.tr('Edit'),
-                onTap: () => openKitSettingsPage('shell.modules'),
-              ),
-            ),
-          ],
-        ),
-        if (dockZones != null && dockLayout != null)
-          Stack(
-            key: _groupKeys[1],
-            clipBehavior: Clip.none,
-            children: <Widget>[
-              KitSettingsSection(
-                title: context.tr('Dock parts'),
-                note: context.tr(
-                  'What sits before and after the applications. Parts of the bar placed here open their panels from the Dock. A part sits in one place: added here it leaves the bar, and added to the bar it leaves the Dock.',
-                ),
-                children: <Widget>[
-                  for (var zone = 0; zone < 2; zone++)
-                    Padding(
-                      key: _rowKeys[1][zone],
-                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          SizedBox(
-                            width: 56,
-                            child: Padding(
-                              padding: const EdgeInsets.only(top: 5),
-                              child: Text(
-                                context.tr(_dockZoneNames[zone]),
-                                style: KitSettingsType.caption(context),
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: dockZones[zone].isEmpty
-                                ? Padding(
-                                    padding: const EdgeInsets.only(top: 5),
-                                    child: Text(
-                                      context.tr('Empty'),
-                                      style: KitSettingsType.note(context),
-                                    ),
-                                  )
-                                : Wrap(
-                                    spacing: 6,
-                                    runSpacing: 6,
-                                    children: <Widget>[
-                                      for (
-                                        var at = 0;
-                                        at < dockZones[zone].length;
-                                        at++
-                                      )
-                                        _carried(
-                                          1,
-                                          zone,
-                                          at,
-                                          _PartChip(
-                                            id: dockZones[zone][at],
-                                            selected: dockPicked == (zone, at),
-                                            dimmed:
-                                                kitParts[dockZones[zone][at]] ==
-                                                null,
-                                            onTap: () => setState(
-                                              () => _dockPicked =
-                                                  dockPicked == (zone, at)
-                                                  ? null
-                                                  : (zone, at),
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  KitSettingsRow(
-                    label: dockPickedId == null
-                        ? context.tr('No part picked')
-                        : context.tr(_partInfo(dockPickedId).$1),
-                    enabled: dockPickedId != null,
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        _SmallIconButton(
-                          icon: Icons.chevron_left_rounded,
-                          onTap: () => _dockMove(-1),
-                        ),
-                        const SizedBox(width: 6),
-                        _SmallIconButton(
-                          icon: Icons.chevron_right_rounded,
-                          onTap: () => _dockMove(1),
-                        ),
-                        const SizedBox(width: 6),
-                        KitSettingsButton(
-                          label: context.tr('Remove'),
-                          danger: true,
-                          onTap: _dockRemove,
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        Row(
-                          children: <Widget>[
-                            Expanded(
-                              child: Text(
-                                context.tr('Add to'),
-                                style: KitSettingsType.rowLabel(context),
-                              ),
-                            ),
-                            KitSegmentedControl<int>(
-                              value: _dockTarget,
-                              options: <KitSegmentOption<int>>[
-                                for (var zone = 0; zone < 2; zone++)
-                                  KitSegmentOption<int>(
-                                    value: zone,
-                                    label: context.tr(_dockZoneNames[zone]),
-                                  ),
-                              ],
-                              onChanged: (zone) =>
-                                  setState(() => _dockTarget = zone),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: <Widget>[
-                            for (final id in dockPalette)
-                              _PartChip(
-                                id: id,
-                                add: true,
-                                onTap: () => _dockAdd(id),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              ..._dragLayer(1, theme),
-            ],
-          ),
       ],
     );
   }
@@ -1981,9 +1729,10 @@ class _BarSketch extends CustomPainter {
 }
 
 class _PresetShelf extends ConsumerWidget {
-  const _PresetShelf({required this.settings});
+  const _PresetShelf({required this.settings, this.showTools = true});
 
   final BarSettings settings;
+  final bool showTools;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2065,7 +1814,8 @@ class _PresetShelf extends ConsumerWidget {
             },
           ),
         ),
-        PresetTools(current: current, modified: modified, settings: s),
+        if (showTools)
+          PresetTools(current: current, modified: modified, settings: s),
       ],
     );
   }

@@ -1,22 +1,19 @@
 import 'dart:io';
 
-import 'package:denial_flutter_sdk/state.dart' show displayLayoutProvider;
-import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_design/kit_controls.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_material.dart' show KitTier;
-import 'package:denial_module_engine/kit_options_ui.dart'
-    show
-        KitContextMenuActionsEditor,
-        KitMonitorOverridesEditor,
-        KitPartGesturesEditor;
 import 'package:denial_design/kit_palette.dart';
-import 'package:denial_module_engine/kit_part.dart';
-import 'package:denial_services/kit_action_registry.dart';
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_settings.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_flutter_sdk/state.dart' show displayLayoutProvider;
+import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_module_engine/kit_options_ui.dart'
+    show KitMonitorOverridesEditor, KitPartGesturesEditor;
+import 'package:denial_module_engine/kit_part.dart';
+import 'package:denial_services/kit_action_registry.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -34,217 +31,183 @@ part 'dock_behavior_page.dart';
 part 'dock_style_page.dart';
 part 'dock_content_page.dart';
 
-/// The Dock's 3 cohesive pages inside Shell Settings (consolidated from 8
-/// fragmented pages; legacy page ids resolve transparently via
-/// `kitSettingsPageAliases`).
-const List<
-  ({
-    String id,
-    String en,
-    String zh,
-    String subEn,
-    String subZh,
-    IconData icon,
-    Color colour,
-    List<String> keywords,
-  })
->
+/// The Dock's 3 sub-tabs inside the unified `shell.dock` hub (legacy page ids
+/// `dock.behavior`, `dock.style`, `dock.content`, `dock.visibility`, etc.
+/// resolve directly to the matching sub-tab via `kitSettingsPageAliases`).
+const List<({String id, String tab, String en, String zh, IconData icon})>
 dockSettingsPageInfo = [
   (
     id: 'dock.behavior',
-    en: 'Position & Behavior',
+    tab: 'behavior',
+    en: 'Position & Interaction',
     zh: '位置与交互',
-    subEn:
-        'Choose screen edge, auto-hide delays, click actions, wheel scrolling and window previews.',
-    subZh: '设置程序坞屏幕位置、自动隐藏延迟、点击与滚轮手势以及窗口预览。',
     icon: Icons.visibility_outlined,
-    colour: Color(0xff0a84ff),
-    keywords: [
-      'autohide',
-      'touch',
-      'swipe',
-      '触控',
-      '滑动',
-      '长按',
-      'volume',
-      'shortcut',
-      'command',
-      'url',
-      'indicator',
-      'attention',
-      '音量',
-      '快捷方式',
-      '命令',
-      'show',
-      'delay',
-      'hide',
-      'edge',
-      'bottom',
-      'left',
-      'right',
-      'top',
-      'click',
-      'scroll',
-      'wheel',
-      'minimize',
-      'preview',
-      'menu',
-      'shift',
-      'ctrl',
-      'empty',
-      'double click',
-      'follow cursor',
-      'hotkey',
-      'shortcut',
-      'dwell',
-      'tooltip',
-      'columns',
-      'monitor',
-      '自动隐藏',
-      '延迟',
-      '位置',
-      '底部',
-      '点击',
-      '双击',
-      '滚轮',
-      '预览',
-      '最小化',
-      '快捷键',
-      '显示器',
-      '跟随光标',
-      '列数',
-    ],
   ),
   (
     id: 'dock.style',
-    en: 'Style, Icons & Markers',
-    zh: '样式、图标与标记',
-    subEn:
-        'Tune capsule backplate, glass blur, icon size, magnification, tinting and running markers.',
-    subZh: '调整程序坞底板形状、玻璃材质、图标大小与放大效果以及运行状态标记。',
+    tab: 'style',
+    en: 'Style & Markers',
+    zh: '样式与标记',
     icon: Icons.palette_outlined,
-    colour: Color(0xffbf5af2),
-    keywords: [
-      'size',
-      'icon',
-      'magnification',
-      'scale',
-      'lift',
-      'hover',
-      'hop',
-      'pulse',
-      'spacing',
-      'blur',
-      'glass',
-      'border',
-      'radius',
-      'margin',
-      'shadow',
-      'opacity',
-      'defloat',
-      'badge',
-      'dot',
-      'running',
-      'indicator',
-      'focused',
-      'progress',
-      '图标',
-      '放大',
-      '底板',
-      '模糊',
-      '圆角',
-      '阴影',
-      '角标',
-      '运行标记',
-      '悬停动画',
-    ],
   ),
   (
     id: 'dock.content',
-    en: 'Parts, Recents & Folders',
-    zh: '部件、最近与文件夹',
-    subEn:
-        'Arrange launcher, dividers, spacers, trash, recent apps and pinned folder stacks on the Dock.',
-    subZh: '管理启动台、分隔线、留白、废纸篓、最近使用应用以及固定在程序坞上的文件夹堆栈。',
+    tab: 'content',
+    en: 'Content & Zones',
+    zh: '内容与分区',
     icon: Icons.folder_outlined,
-    colour: Color(0xff30a46c),
-    keywords: [
-      'launcher',
-      'folder',
-      'stack',
-      'fan',
-      'grid',
-      'list',
-      'sort',
-      'stacked',
-      'hidden',
-      'fan',
-      'grid',
-      'columns',
-      'presets',
-      'downloads',
-      'documents',
-      'trash',
-      'recent',
-      'unpinned',
-      'alignment',
-      'lock',
-      'parts',
-      'zones',
-      'divider',
-      'spacer',
-      '启动台',
-      '文件夹',
-      '堆栈',
-      '排序',
-      '废纸篓',
-      '最近',
-      '布局',
-      '锁定',
-      '分隔线',
-      '留白',
-    ],
   ),
 ];
 
-List<KitSettingsPage>? _dockPages;
+KitSettingsPage? _dockHubPage;
 
-/// Registers the Dock's pages in the shared Shell Settings window.
+/// Registers the canonical `shell.dock` hub in Shell Settings.
 /// Safe to call repeatedly (idempotent).
 void registerDockSettingsPages() {
-  final pages = _dockPages ??= [
-    for (final (index, info) in dockSettingsPageInfo.indexed)
-      KitSettingsPage(
-        id: info.id,
-        title: (context) => kitIsChinese(context) ? info.zh : info.en,
-        group: (context) => kitTr(context, 'Dock'),
-        subtitle: (context) => kitIsChinese(context) ? info.subZh : info.subEn,
-        keywords: info.keywords,
-        icon: info.icon,
-        colour: info.colour,
-        order: 300 + index * 10,
-        builder: (context) => DockSettingsPanel(pageIndex: index),
+  final hub = _dockHubPage ??= KitSettingsPage(
+    id: 'shell.dock',
+    groupId: 'desktop',
+    order: 130,
+    icon: Icons.dock_rounded,
+    colour: const Color(0xff0a84ff),
+    title: (context) => kitTr(context, 'Dock'),
+    group: (context) => kitTr(context, 'Desktop'),
+    subtitle: (context) => kitIsChinese(context)
+        ? '调整程序坞位置与自动隐藏、波浪放大与底板样式，以及拖拽分区、最近项与文件夹堆栈。'
+        : 'Configure Dock edge & auto-hide, wave magnification & backplate style, drag-and-drop zones, recents, and folder stacks.',
+    keywords: const <String>[
+      'dock',
+      'autohide',
+      'edge',
+      'click',
+      'scroll',
+      'preview',
+      'magnification',
+      'wave',
+      'blur',
+      'glass',
+      'marker',
+      'badge',
+      'zones',
+      'launcher',
+      'trash',
+      'folder',
+      'stack',
+      'recent',
+      'divider',
+      'spacer',
+      '程序坞',
+      '自动隐藏',
+      '悬停放大',
+      '波浪',
+      '底板',
+      '运行标记',
+      '角标',
+      '分区',
+      '启动台',
+      '废纸篓',
+      '文件夹',
+      '堆栈',
+      '最近',
+    ],
+    searchItems: const <KitSettingsSearchItem>[
+      KitSettingsSearchItem(
+        label: 'Position, Edge & Auto-Hide',
+        zhLabel: '停靠位置与自动隐藏延迟',
+        section: 'Position & Interaction',
+        zhSection: '位置与交互',
+        tabId: 'behavior',
+        keywords: <String>['bottom', 'left', 'right', 'autohide', 'delay', 'edge', '自动隐藏', '位置'],
       ),
-  ];
-  kitSettingsPages.register(pages);
+      KitSettingsSearchItem(
+        label: 'Click Actions, Wheel & Window Previews',
+        zhLabel: '点击手势、滚轮与窗口预览',
+        section: 'Position & Interaction',
+        zhSection: '位置与交互',
+        tabId: 'behavior',
+        keywords: <String>['click', 'scroll', 'preview', 'minimize', 'touch', '预览', '点击', '触控'],
+      ),
+      KitSettingsSearchItem(
+        label: 'Per-Monitor Dock Overrides',
+        zhLabel: '程序坞单屏独立配置',
+        section: 'Position & Interaction',
+        zhSection: '位置与交互',
+        tabId: 'behavior',
+        keywords: <String>['monitor', 'display', 'multi-display', '显示器', '单屏'],
+      ),
+      KitSettingsSearchItem(
+        label: 'Backplate Shape, Blur & Edge Margin',
+        zhLabel: '底板形状、模糊与离屏边距',
+        section: 'Style & Markers',
+        zhSection: '样式与标记',
+        tabId: 'style',
+        keywords: <String>['floating', 'edge bar', 'blur', 'opacity', 'radius', 'margin', '底板', '圆角'],
+      ),
+      KitSettingsSearchItem(
+        label: 'Wave Magnification & Icon Frame Style',
+        zhLabel: '波浪放大与图标外框风格',
+        section: 'Style & Markers',
+        zhSection: '样式与标记',
+        tabId: 'style',
+        keywords: <String>['magnification', 'icon size', 'hover', 'frame', 'tint', '放大', '图标'],
+      ),
+      KitSettingsSearchItem(
+        label: 'Running Markers, Badges & Audio Indicator',
+        zhLabel: '运行标记、通知角标与发声提示',
+        section: 'Style & Markers',
+        zhSection: '样式与标记',
+        tabId: 'style',
+        keywords: <String>['dot', 'line', 'pill', 'badge', 'progress', 'audio', '标记', '角标'],
+      ),
+      KitSettingsSearchItem(
+        label: 'Drag-and-Drop Dock Zones & Parts',
+        zhLabel: '拖拽排序程序坞分区与部件',
+        section: 'Content & Zones',
+        zhSection: '内容与分区',
+        tabId: 'content',
+        keywords: <String>['zones', 'parts', 'reorder', 'drag', 'launcher', 'trash', 'divider', 'spacer', '分区', '拖拽', '废纸篓'],
+      ),
+      KitSettingsSearchItem(
+        label: 'Recent Apps, Folder Stacks & App Groups',
+        zhLabel: '最近应用、文件夹堆栈与应用分组',
+        section: 'Content & Zones',
+        zhSection: '内容与分区',
+        tabId: 'content',
+        keywords: <String>['folder', 'stack', 'fan', 'grid', 'recent', 'downloads', 'shortcut', 'group', '文件夹', '最近'],
+      ),
+    ],
+    builder: (context) => const DockSettingsPanel(),
+  );
+  kitSettingsPages.register(<KitSettingsPage>[hub]);
 }
 
-/// Embedded Dock settings page rendered inside [showKitSettings].
+/// Embedded unified Dock settings hub (`shell.dock`) with 3 sub-tabs:
+/// `behavior`, `style`, and `content`.
 class DockSettingsPanel extends ConsumerStatefulWidget {
-  const DockSettingsPanel({required this.pageIndex, super.key});
+  const DockSettingsPanel({this.initialTab, super.key});
 
-  final int pageIndex;
+  final String? initialTab;
 
   @override
   ConsumerState<DockSettingsPanel> createState() => _DockSettingsPanelState();
 }
 
 class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
+  static const List<String> _validTabs = <String>[
+    'behavior',
+    'style',
+    'content',
+  ];
+
+  late String _tab = _resolveInitialTab();
+  int _lastNonce = kitSettingsRoute.value?.nonce ?? -1;
+
   String? _browsePath;
   bool _showHidden = false;
   (int zone, int index)? _pickedPart;
   int _addZoneTarget = 1;
-  final TextEditingController _shortcutLabelController = TextEditingController();
+  final TextEditingController _shortcutLabelController =
+      TextEditingController();
   final TextEditingController _shortcutCommandController =
       TextEditingController();
   String _shortcutIcon = 'terminal';
@@ -255,6 +218,14 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
   String? _editingGroupId;
   bool _groupComposerOpen = false;
   final Set<String> _groupDraftApps = <String>{};
+
+  String _resolveInitialTab() {
+    final explicit = widget.initialTab;
+    if (explicit != null && _validTabs.contains(explicit)) return explicit;
+    final fromRoute = kitSettingsActiveTab('shell.dock');
+    if (fromRoute != null && _validTabs.contains(fromRoute)) return fromRoute;
+    return 'behavior';
+  }
 
   bool get _zh => kitIsChinese(context);
 
@@ -267,27 +238,41 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
     if (mounted) setState(() {});
   }
 
+  void _onRouteChanged() {
+    final route = kitSettingsRoute.value;
+    if (route == null ||
+        route.pageId != 'shell.dock' ||
+        route.nonce == _lastNonce) {
+      return;
+    }
+    _lastNonce = route.nonce;
+    if (route.tabId != null && _validTabs.contains(route.tabId) && mounted) {
+      setState(() {
+        _browsePath = null;
+        _tab = route.tabId!;
+      });
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    kitSettingsRoute.addListener(_onRouteChanged);
     kitStyle.addListener(_shellChanged);
     kitDockEnabled.addListener(_shellChanged);
     kitParts.addListener(_shellChanged);
-    kitGlassRefraction.addListener(_shellChanged);
-    kitDockGlassRefraction.addListener(_shellChanged);
     kitGlassSurfaces.addListener(_shellChanged);
   }
 
   @override
   void dispose() {
+    kitSettingsRoute.removeListener(_onRouteChanged);
     _shortcutLabelController.dispose();
     _shortcutCommandController.dispose();
     _groupNameController.dispose();
     kitStyle.removeListener(_shellChanged);
     kitDockEnabled.removeListener(_shellChanged);
     kitParts.removeListener(_shellChanged);
-    kitGlassRefraction.removeListener(_shellChanged);
-    kitDockGlassRefraction.removeListener(_shellChanged);
     kitGlassSurfaces.removeListener(_shellChanged);
     super.dispose();
   }
@@ -329,14 +314,31 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
           actionLabel: _t('Enable Dock', '开启程序坞'),
           onAction: () => kitDockEnabled.value = true,
         ),
-      ...switch (widget.pageIndex) {
-        0 => _behaviorPage(context, settings),
-        1 => _stylePage(context, settings),
+      ...switch (_tab) {
+        'behavior' => _behaviorPage(context, settings),
+        'style' => _stylePage(context, settings),
         _ => _contentPage(context, settings),
       },
     ];
 
-    return KitSettingsScrollView(children: sections);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        KitSettingsSubTabs<String>(
+          active: _tab,
+          onChanged: (next) => setState(() => _tab = next),
+          tabs: <KitSettingsSubTab<String>>[
+            for (final info in dockSettingsPageInfo)
+              KitSettingsSubTab<String>(
+                id: info.tab,
+                label: _zh ? info.zh : info.en,
+                icon: info.icon,
+              ),
+          ],
+        ),
+        Expanded(child: KitSettingsScrollView(children: sections)),
+      ],
+    );
   }
 
   void _rebuild(VoidCallback fn) {
