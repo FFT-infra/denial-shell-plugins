@@ -8,8 +8,10 @@ import 'package:denial_design/kit_typography.dart';
 import 'package:denial_design/mac_kit.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart'
-    show KitModPanelScope;
+    show CcTileVisualSkin, KitModPanelScope;
 import 'package:flutter/widgets.dart';
+
+import '../surface/cc_tile_skin.dart';
 
 export 'cc_tile_extras.dart' show CcPowerRow, CcTrayShelf;
 
@@ -42,6 +44,17 @@ class CcTileSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final skin = resolveActiveCcTileSkin(context);
+    if (skin != CcTileVisualSkin.liquidGlass) {
+      return buildSkinnedCcSurface(
+        context: context,
+        skin: skin,
+        defaultRadius: radius,
+        hovered: hovered,
+        pressed: pressed,
+        child: child,
+      );
+    }
     final floating = KitModPanelScope.of(context).floatingGlass;
     if (floating) {
       return KitConvexGlassShell(

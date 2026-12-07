@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:denial_design/continuous_corners.dart';
 import 'package:denial_design/kit_glass.dart';
+import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_settings.dart' show openKitSettingsPage;
 import 'package:denial_design/kit_style.dart';
@@ -12,6 +13,7 @@ import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart'
     show
+        CcTilePagePartition,
         KitModPanelScope,
         KitModTileGridBinding,
         KitModTileGridBoundState,
@@ -45,15 +47,16 @@ import '../panels/nc_parts.dart' show NcLook;
 import '../panels/widgets.dart';
 import '../panels/world_clock_card.dart'
     show parseWorldClockCities, worldClockCities, worldClockCitiesToJson;
+import 'cc_layout_store.dart';
+import 'cc_tile_options_popover.dart';
 import 'panel_context_menu.dart';
 import 'shell_cc_tile_atom.dart';
 
 bool _tileGridBindingsRegistered = false;
 _ControlsGridBinding? _activeControlsBinding;
 
-/// Opens the panel-scoped Liquid Glass context menu for Control Centre tile
-/// [tileId] via the exact same [KitModTileGridBinding.onSecondaryTap] path
-/// used by pointer right-clicks (returns false if that tile is not mounted).
+/// Opens the panel-scoped Liquid Glass context menu or tile config for Control
+/// Centre tile [tileId] via [KitModTileGridBinding.onSecondaryTap].
 bool openControlCenterTileContextMenu(String tileId) =>
     _activeControlsBinding?.openTileMenuById(tileId) ?? false;
 
@@ -70,6 +73,18 @@ void registerShellTileGridBindings(ShellServices services) {
     ..register('widgets', _WidgetsGridBinding(services));
 }
 
+class _BindingRefScope extends InheritedWidget {
+  const _BindingRefScope({required this.ref, required super.child});
+
+  final WidgetRef ref;
+
+  static WidgetRef? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_BindingRefScope>()?.ref;
+
+  @override
+  bool updateShouldNotify(_BindingRefScope oldWidget) => ref != oldWidget.ref;
+}
+
 TileSize _naturalCcSize(String id) => switch (id) {
   'media' => const TileSize(2, 2),
   'display' || 'sound' || 'session' || 'tray' => const TileSize(4, 1),
@@ -80,32 +95,15 @@ TileSize _naturalCcSize(String id) => switch (id) {
   'battery' ||
   'timer' ||
   'caffeine' ||
-  'powermode' => const TileSize(2, 1),
-  'dark' ||
-  'night' ||
-  'screenshot' ||
-  'power' ||
-  'lock' ||
-  'desktop' ||
-  'search' ||
-  'settings' ||
-  'colorpicker' ||
-  'clipboard' ||
-  'wallpaper' ||
-  'rotateLock' ||
-  'shortcuts' => const TileSize(1, 1),
+  'powermode' ||
+  'weather' ||
+  'vitals' => const TileSize(2, 1),
   _ => () {
     final spec = kitTileRegistry.byId(id);
     return spec != null
         ? TileSize(spec.defaultSize.w, spec.defaultSize.h)
-        : const TileSize(2, 1);
+        : const TileSize(1, 1);
   }(),
-};
-
-List<TileSize>? _supportedCcSizes(String id) => switch (id) {
-  'media' || 'display' || 'sound' || 'session' || 'tray' => null,
-  'desktop' => const <TileSize>[TileSize(1, 1), TileSize(2, 1), TileSize(2, 2)],
-  _ => const <TileSize>[TileSize(1, 1), TileSize(2, 1)],
 };
 
 List<String> _foldedTrayForControlCenter(
@@ -142,11 +140,11 @@ class _ControlsGridBinding extends KitModTileGridBinding {
     if (ctx == null || !ctx.mounted) return false;
     final box = ctx.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return false;
-    final center = box.localToGlobal(box.size.center(Offset.zero));
+    final topLeft = box.localToGlobal(Offset.zero);
     onSecondaryTap(
       ctx,
       tileId,
-      Rect.fromLTWH(center.dx, center.dy, box.size.width, box.size.height),
+      Rect.fromLTWH(topLeft.dx, topLeft.dy, box.size.width, box.size.height),
     );
     return true;
   }
@@ -156,94 +154,163 @@ class _ControlsGridBinding extends KitModTileGridBinding {
     required BuildContext context,
     required Widget Function(BuildContext ctx, KitModTileGridBoundState state)
     builder,
-  }) => Consumer(
-    builder: (ctx, ref, _) {
-      final settings =
-          ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
-      final rawSizes = parseTileSizes(settings.tileSizes);
-      final hasBattery = ref.watch(
-        services.battery.select((b) => b.capacity != null),
-      );
-      final showPower =
-          settings.ccShowPowerRow ?? KitStyle.of(ctx).ccShowPowerRow;
-      final foldedTray = _foldedTrayForControlCenter(ref, services, settings);
+  }) => ValueListenableBuilder<int>(
+    valueListenable: ccResetUndoRevision,
+    builder: (revCtx, _, _) => Consumer(
+      builder: (ctx, ref, _) {
+        final cfg = resolveActiveCcLayoutConfig(ctx);
+        final settings =
+            ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
+        final rawOrder = readCcControls(settings, cfg);
+        final rawSizes = readCcTileSizes(settings, cfg);
+        final hasBattery = ref.watch(
+          services.battery.select((b) => b.capacity != null),
+        );
+        final showPower =
+            settings.ccShowPowerRow ?? KitStyle.of(ctx).ccShowPowerRow;
+        final foldedTray = _foldedTrayForControlCenter(ref, services, settings);
 
-      final order = <String>[];
-      final sizes = <String, TileSize>{};
-      final supported = <String, List<TileSize>>{};
-      for (final id in settings.controls) {
-        if (id == 'battery' && !hasBattery) continue;
-        if (id == 'session' && !showPower) continue;
-        if (id == 'tray') continue;
-        order.add(id);
-        final nat = _naturalCcSize(id);
-        final sup = _supportedCcSizes(id);
-        final stored = rawSizes['cc.$id'] ?? nat;
-        final clamped =
-            sup == null || sup.any((s) => s.w == stored.w && s.h == stored.h)
-            ? stored
-            : nat;
-        sizes[id] = clamped;
-        if (sup != null) supported[id] = sup;
-      }
-      if (foldedTray.isNotEmpty) {
-        order.add('tray');
-        sizes['tray'] = const TileSize(4, 1);
-      }
+        final order = <String>[];
+        final sizes = <String, TileSize>{};
+        final supported = <String, List<TileSize>>{};
+        for (final id in rawOrder) {
+          if (CcTilePagePartition.isPageBreakMarker(id)) {
+            order.add(id);
+            continue;
+          }
+          if (id == 'battery' && !hasBattery) continue;
+          if (id == 'session' && !showPower) continue;
+          if (id == 'tray') continue;
+          order.add(id);
+          final nat = _naturalCcSize(id);
+          final sup = supportedSizesForTilePopover(id);
+          final stored = rawSizes['cc.$id'] ?? nat;
+          final clamped = sup.any((s) => s.w == stored.w && s.h == stored.h)
+              ? stored
+              : nat;
+          sizes[id] = clamped;
+          if (sup.length > 1) supported[id] = sup;
+        }
+        if (foldedTray.isNotEmpty) {
+          order.add('tray');
+          sizes['tray'] = const TileSize(4, 1);
+        }
 
-      return builder(
-        ctx,
-        KitModTileGridBoundState(
-          order: order,
-          sizes: sizes,
-          supportedSizesById: supported,
-        ),
-      );
-    },
+        return _BindingRefScope(
+          ref: ref,
+          child: Builder(
+            builder: (scopedCtx) => builder(
+              scopedCtx,
+              KitModTileGridBoundState(
+                order: order,
+                sizes: sizes,
+                supportedSizesById: supported,
+                canUndoReset: canUndoCcReset(cfg.storageKey),
+              ),
+            ),
+          ),
+        );
+      },
+    ),
   );
+
+  void _save(BuildContext context, BarSettings Function(BarSettings s) fn) {
+    final container = ProviderScope.containerOf(context, listen: false);
+    container.read(barSettingsProvider.notifier).save(fn);
+  }
 
   @override
   void onReorder(BuildContext context, List<String> nextOrder) {
+    final cfg = resolveActiveCcLayoutConfig(context);
     final persisted = <String>[
       for (final id in nextOrder)
         if (id != 'tray') id,
     ];
-    final container = ProviderScope.containerOf(context, listen: false);
-    container
-        .read(barSettingsProvider.notifier)
-        .save((s) => s.copyWith(controls: persisted));
+    _save(context, (s) => writeCcControls(s, cfg, persisted));
   }
 
   @override
   void onResize(BuildContext context, String id, TileSize nextSize) {
     if (id == 'tray') return;
-    final container = ProviderScope.containerOf(context, listen: false);
-    container
-        .read(barSettingsProvider.notifier)
-        .save(
-          (s) => s.copyWith(
-            tileSizes: writeTileSizes(<String, TileSize>{
-              ...parseTileSizes(s.tileSizes),
-              'cc.$id': nextSize,
-            }),
-          ),
-        );
+    final cfg = resolveActiveCcLayoutConfig(context);
+    _save(context, (s) => writeCcTileSize(s, cfg, id, nextSize));
   }
 
   @override
   void onRemove(BuildContext context, String id) {
     if (id == 'tray') return;
-    final container = ProviderScope.containerOf(context, listen: false);
-    container
-        .read(barSettingsProvider.notifier)
-        .save(
-          (s) => s.copyWith(
-            controls: <String>[
-              for (final other in s.controls)
-                if (other != id) other,
-            ],
-          ),
-        );
+    final cfg = resolveActiveCcLayoutConfig(context);
+    _save(context, (s) => removeCcTile(s, cfg, id));
+  }
+
+  @override
+  void onAddTile(BuildContext context) {
+    unawaited(
+      shellActions.dispatch(
+        const ShellActionEnvelope(
+          id: 'dialog.open',
+          params: <String, Object?>{'kind': 'controlGallery'},
+        ),
+      ),
+    );
+  }
+
+  @override
+  void onResetDefault(BuildContext context) {
+    final cfg = resolveActiveCcLayoutConfig(context);
+    _save(context, (s) => resetActiveCcLayout(s, cfg));
+  }
+
+  @override
+  void onUndoReset(BuildContext context) {
+    final cfg = resolveActiveCcLayoutConfig(context);
+    _save(context, (s) => undoActiveCcReset(s, cfg));
+  }
+
+  @override
+  bool canUndoReset(BuildContext context) =>
+      canUndoCcReset(resolveActiveCcLayoutConfig(context).storageKey);
+
+  @override
+  void onAddPage(BuildContext context) {
+    final cfg = resolveActiveCcLayoutConfig(context);
+    _save(context, (s) {
+      final cur = readCcControls(s, cfg);
+      final next = CcTilePagePartition.insertPageBreak(
+        cur,
+        maxItemsPerPage: cfg.pageCapacity,
+      );
+      return writeCcControls(s, cfg, next);
+    });
+  }
+
+  @override
+  void onRemovePage(BuildContext context, int pageIndex) {
+    final cfg = resolveActiveCcLayoutConfig(context);
+    _save(context, (s) {
+      final cur = readCcControls(s, cfg);
+      final next = CcTilePagePartition.removePage(
+        cur,
+        pageIndex,
+        maxItemsPerPage: cfg.pageCapacity,
+      );
+      return writeCcControls(s, cfg, next);
+    });
+  }
+
+  @override
+  void onMoveTileToPage(BuildContext context, String id, int targetPage) {
+    final cfg = resolveActiveCcLayoutConfig(context);
+    _save(context, (s) {
+      final cur = readCcControls(s, cfg);
+      final next = CcTilePagePartition.moveTileToPage(
+        cur,
+        id,
+        targetPage,
+        maxItemsPerPage: cfg.pageCapacity,
+      );
+      return writeCcControls(s, cfg, next);
+    });
   }
 
   @override
@@ -254,6 +321,7 @@ class _ControlsGridBinding extends KitModTileGridBinding {
     required double cellWidth,
     required bool editing,
   }) {
+    if (CcTilePagePartition.isPageBreakMarker(id)) return null;
     if (id == 'tray') {
       return Consumer(
         builder: (_, ref, _) {
@@ -277,20 +345,45 @@ class _ControlsGridBinding extends KitModTileGridBinding {
 
   @override
   void onSecondaryTap(BuildContext context, String id, Rect anchor) {
-    if (id == 'tray') return;
-    final menuHost = PanelContextMenuScope.maybeOf(context);
-    if (menuHost == null) return;
+    if (id == 'tray' || CcTilePagePartition.isPageBreakMarker(id)) return;
     final container = ProviderScope.containerOf(context, listen: false);
     final settings =
         container.read(barSettingsProvider).value ?? BarSettings.defaults;
-    final rawSizes = parseTileSizes(settings.tileSizes);
+    final cfg = resolveActiveCcLayoutConfig(context);
+    final rawSizes = readCcTileSizes(settings, cfg);
     final nat = _naturalCcSize(id);
-    final sup = _supportedCcSizes(id);
+    final sup = supportedSizesForTilePopover(id);
     final cur = rawSizes['cc.$id'] ?? nat;
     final cb = KitModPanelScope.of(context);
     final sid = cb.surfaceId ?? '';
     final out = cb.output?.name ?? '';
     final editing = sid.isNotEmpty && shellSurfaceRuntime.isEditing(out, sid);
+    final ref = _BindingRefScope.maybeOf(context);
+    final zh = kitIsChinese(context);
+
+    void openOptions() {
+      if (ref == null) return;
+      showCcTileOptionsPopover(
+        ref: ref,
+        context: context,
+        tileId: id,
+        anchor: anchor,
+        layoutConfig: cfg,
+        availableSizes: sup,
+        currentSize: cur,
+      );
+    }
+
+    if (editing && ref != null) {
+      openOptions();
+      return;
+    }
+
+    final menuHost = PanelContextMenuScope.maybeOf(context);
+    if (menuHost == null) {
+      openOptions();
+      return;
+    }
 
     String sizeLabel(TileSize sz) => switch ((sz.w, sz.h)) {
       (1, 1) => context.tr('Small'),
@@ -302,9 +395,28 @@ class _ControlsGridBinding extends KitModTileGridBinding {
     final link = ccMenuBarLinkFor(id);
     final subpageId = ccTileSubpageId(id);
     final isCompact1x1 = cur.w == 1 && cur.h == 1;
+    final curOrder = readCcControls(settings, cfg);
+    final pages = CcTilePagePartition.splitPages(
+      curOrder,
+      maxItemsPerPage: cfg.pageCapacity,
+      keepEmptyExplicitPages: true,
+    );
+    final curPage = CcTilePagePartition.pageOfTile(
+      curOrder,
+      id,
+      maxItemsPerPage: cfg.pageCapacity,
+      keepEmptyExplicitPages: true,
+    );
 
     final entries = <BarMenuEntry>[
-      if (sup != null && sup.length > 1) ...<BarMenuEntry>[
+      if (ref != null) ...<BarMenuEntry>[
+        BarMenuItem(
+          label: zh ? '配置磁贴选项…' : 'Configure Tile Options…',
+          onSelected: openOptions,
+        ),
+        const BarMenuSeparator(),
+      ],
+      if (sup.length > 1) ...<BarMenuEntry>[
         BarMenuHeader(context.tr('Size')),
         for (final sz in sup)
           BarMenuItem(
@@ -312,6 +424,20 @@ class _ControlsGridBinding extends KitModTileGridBinding {
             checked: sz.w == cur.w && sz.h == cur.h,
             onSelected: () => onResize(context, id, sz),
           ),
+        const BarMenuSeparator(),
+      ],
+      if (cfg.paginated || pages.length > 1) ...<BarMenuEntry>[
+        BarMenuHeader(zh ? '移动到分页' : 'Move to Page'),
+        for (var i = 0; i < pages.length; i++)
+          BarMenuItem(
+            label: zh ? '第 ${i + 1} 页' : 'Page ${i + 1}',
+            checked: i == curPage,
+            onSelected: () => onMoveTileToPage(context, id, i),
+          ),
+        BarMenuItem(
+          label: zh ? '+ 移动到新分页' : '+ Move to New Page',
+          onSelected: () => onMoveTileToPage(context, id, pages.length),
+        ),
         const BarMenuSeparator(),
       ],
       if (link != null) ...<BarMenuEntry>[
@@ -322,11 +448,10 @@ class _ControlsGridBinding extends KitModTileGridBinding {
               label: context.tr(
                 shown ? 'Remove from Menu Bar' : 'Add to Menu Bar',
               ),
-              onSelected: () => container
-                  .read(barSettingsProvider.notifier)
-                  .save(
-                    (s) => applyCcTileMenuBarToggle(s, id, visible: !shown),
-                  ),
+              onSelected: () => _save(
+                context,
+                (s) => applyCcTileMenuBarToggle(s, id, visible: !shown),
+              ),
             );
           }()
         else ...<BarMenuEntry>[
@@ -339,9 +464,10 @@ class _ControlsGridBinding extends KitModTileGridBinding {
             BarMenuItem(
               label: context.tr(entry.$2),
               checked: ccTileMenuBarVisibility(settings, id) == entry.$1,
-              onSelected: () => container
-                  .read(barSettingsProvider.notifier)
-                  .save((s) => applyCcTileMenuBarVisibility(s, id, entry.$1)),
+              onSelected: () => _save(
+                context,
+                (s) => applyCcTileMenuBarVisibility(s, id, entry.$1),
+              ),
             ),
         ],
         const BarMenuSeparator(),
@@ -592,7 +718,6 @@ class _WidgetsGridBinding extends KitModTileGridBinding {
             if (!shellActions.hasHandler('dialog.open') &&
                 fromOpts.isEmpty &&
                 worldClockCities.value.isNotEmpty) {
-              // Standalone preview fallback handled by host dialog router.
               final _ = worldClockCitiesToJson(worldClockCities.value);
             }
           },

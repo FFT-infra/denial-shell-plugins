@@ -22,11 +22,15 @@ class CcMediaTile extends ConsumerStatefulWidget {
   const CcMediaTile({
     required this.services,
     required this.onOpen,
+    this.showAlbumArt = true,
+    this.showPlayerSwitch = true,
     super.key,
   });
 
   final ShellServices services;
   final VoidCallback onOpen;
+  final bool showAlbumArt;
+  final bool showPlayerSwitch;
 
   @override
   ConsumerState<CcMediaTile> createState() => _CcMediaTileState();
@@ -192,17 +196,29 @@ class _CcMediaTileState extends ConsumerState<CcMediaTile> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                MediaArtworkBadge(
-                  services: widget.services,
-                  artUrl: artUrl,
-                  mediaUrl: activePlayer?.mediaUrl ?? '',
-                  iconId: iconId,
-                  size: 42,
-                  radius: style.corner(10),
-                  badgeSize: 20,
-                ),
+                if (widget.showAlbumArt)
+                  MediaArtworkBadge(
+                    services: widget.services,
+                    artUrl: artUrl,
+                    mediaUrl: activePlayer?.mediaUrl ?? '',
+                    iconId: iconId,
+                    size: 42,
+                    radius: style.corner(10),
+                    badgeSize: 20,
+                  )
+                else
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: ink.withValues(alpha: 0.09),
+                      borderRadius: BorderRadius.circular(style.corner(10)),
+                    ),
+                    alignment: Alignment.center,
+                    child: BarGlyph(BarIcons.playFill, size: 16, color: ink),
+                  ),
                 const Spacer(),
-                if (_players.length > 1)
+                if (widget.showPlayerSwitch && _players.length > 1)
                   Pressable(
                     onTap: _cyclePlayer,
                     scale: Pressable.small,

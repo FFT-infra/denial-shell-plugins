@@ -1,8 +1,7 @@
 import 'package:denial_design/kit_layer.dart'
     show closeKitDialog, closeKitPanel, showKitDialog;
 import 'package:denial_design/kit_settings.dart' show showKitSettings;
-import 'package:denial_design/tile_pack.dart'
-    show TileSize, parseTileSizes, writeTileSizes;
+import 'package:denial_design/tile_pack.dart' show TileSize;
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/system_services.dart' show WifiNetwork;
@@ -21,6 +20,7 @@ import '../panels/dialogs.dart';
 import '../panels/wifi_join_dialog.dart';
 import '../panels/world_clock_card.dart';
 import '../system_menu_icon.dart';
+import 'cc_layout_store.dart';
 
 /// Unified Layer-4 modal dialog router (D4 primitive) bridging pure-JSON
 /// `dialog.open`, `network.open_join_dialog`, and `power.confirm_action`
@@ -85,32 +85,21 @@ class ShellDialogRouter {
     showControlGalleryDialog(
       ref: ref,
       onAdd: (id) {
-        final cur =
-            ref.read(barSettingsProvider).value?.controls ?? defaultControls;
-        if (!cur.contains(id)) {
-          notifier.save((s) => s.copyWith(controls: <String>[...cur, id]));
-        }
+        final cfg = resolveActiveCcLayoutConfig();
+        notifier.save((s) {
+          final cur = readCcControls(s, cfg);
+          if (cur.contains(id)) return s;
+          return writeCcControls(s, cfg, <String>[...cur, id]);
+        });
       },
       onRemove: (id) {
-        final cur =
-            ref.read(barSettingsProvider).value?.controls ?? defaultControls;
-        notifier.save(
-          (s) => s.copyWith(
-            controls: <String>[
-              for (final other in cur)
-                if (other != id) other,
-            ],
-          ),
-        );
+        final cfg = resolveActiveCcLayoutConfig();
+        notifier.save((s) => removeCcTile(s, cfg, id));
       },
       onResize: (id, size) {
+        final cfg = resolveActiveCcLayoutConfig();
         notifier.save(
-          (s) => s.copyWith(
-            tileSizes: writeTileSizes(<String, TileSize>{
-              ...parseTileSizes(s.tileSizes),
-              'cc.$id': TileSize(size.w, size.h),
-            }),
-          ),
+          (s) => writeCcTileSize(s, cfg, id, TileSize(size.w, size.h)),
         );
       },
       onCreateCustom: () {
@@ -130,16 +119,8 @@ class ShellDialogRouter {
       },
       onDeleteCustom: (id) {
         kitModules.remove(id);
-        final cur =
-            ref.read(barSettingsProvider).value?.controls ?? defaultControls;
-        notifier.save(
-          (s) => s.copyWith(
-            controls: <String>[
-              for (final other in cur)
-                if (other != id) other,
-            ],
-          ),
-        );
+        final cfg = resolveActiveCcLayoutConfig();
+        notifier.save((s) => removeCcTile(s, cfg, id));
       },
     );
   }

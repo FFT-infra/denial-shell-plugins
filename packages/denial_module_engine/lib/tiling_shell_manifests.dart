@@ -3,25 +3,10 @@
 library;
 
 import 'mod_schema.dart';
+import 'preset_settings_blueprints.dart';
 import 'shell_manifest_chrome.dart';
 import 'shell_manifest_subpages.dart';
 import 'shell_surface_manifest.dart';
-
-KitModNode _tilingGrid(String prefix, List<String> atomIds, {int cols = 2}) =>
-    KitModNode(
-      id: '${prefix}_grid',
-      kind: KitModNodeKind.grid,
-      columns: cols,
-      gap: 8,
-      children: <KitModNode>[
-        for (var i = 0; i < atomIds.length; i++)
-          KitModNode(
-            id: '${prefix}_q_$i',
-            kind: KitModNodeKind.atom,
-            atomId: atomIds[i],
-          ),
-      ],
-    );
 
 /// HyprPanel dashboard Control Centre + Notification popover.
 final ShellManifest hyprpanelShellManifest = ShellManifest(
@@ -32,6 +17,7 @@ final ShellManifest hyprpanelShellManifest = ShellManifest(
   zhName: 'HyprPanel',
   look: 'hyprpanel',
   fallbackManifestId: 'mac',
+  settingsBlueprint: kHyprpanelSettingsBlueprint,
   surfaces: <ShellSurfaceSpec>[
     ...standardChromeSurfaces('hyprpanel', barMaterial: ShellSurfaceMaterial.solid),
     ShellSurfaceSpec(
@@ -65,14 +51,34 @@ final ShellManifest hyprpanelShellManifest = ShellManifest(
             kind: KitModNodeKind.atom,
             atomId: 'system.header',
           ),
-          _tilingGrid('hp', const <String>[
-            'wifi.toggle',
-            'bluetooth.toggle',
-            'focus.toggle',
-            'nightlight.toggle',
-            'powermode.toggle',
-            'caffeine.toggle',
-          ]),
+          editableCcTileGridNode(
+            id: 'hp_grid',
+            tileSkin: 'terminal',
+            layoutScope: 'hyprpanel',
+            columns: 4,
+            gap: 8,
+            cellHeight: 60.0,
+            defaultControls: const <String>[
+              'wifi',
+              'bluetooth',
+              'focus',
+              'night',
+              'powermode',
+              'caffeine',
+              'clipboard',
+              'vitals',
+            ],
+            defaultTileSizes: const <String>[
+              'wifi:2x1',
+              'bluetooth:2x1',
+              'focus:2x1',
+              'night:2x1',
+              'powermode:2x1',
+              'caffeine:2x1',
+              'clipboard:2x1',
+              'vitals:2x1',
+            ],
+          ),
           const KitModNode(
             id: 'hp_vol',
             kind: KitModNodeKind.atom,
@@ -116,6 +122,7 @@ final ShellManifest omarchyShellManifest = ShellManifest(
   zhName: 'Omarchy',
   look: 'omarchy',
   fallbackManifestId: 'mac',
+  settingsBlueprint: kOmarchySettingsBlueprint,
   surfaces: <ShellSurfaceSpec>[
     ...standardChromeSurfaces('omarchy', barMaterial: ShellSurfaceMaterial.solid),
     ShellSurfaceSpec(
@@ -149,14 +156,34 @@ final ShellManifest omarchyShellManifest = ShellManifest(
             kind: KitModNodeKind.atom,
             atomId: 'system.header',
           ),
-          _tilingGrid('omarchy', const <String>[
-            'wifi.toggle',
-            'bluetooth.toggle',
-            'focus.toggle',
-            'nightlight.toggle',
-            'powermode.toggle',
-            'caffeine.toggle',
-          ]),
+          editableCcTileGridNode(
+            id: 'omarchy_grid',
+            tileSkin: 'terminal',
+            layoutScope: 'omarchy',
+            columns: 4,
+            gap: 8,
+            cellHeight: 58.0,
+            defaultControls: const <String>[
+              'wifi',
+              'bluetooth',
+              'focus',
+              'night',
+              'powermode',
+              'caffeine',
+              'screenshot',
+              'colorpicker',
+            ],
+            defaultTileSizes: const <String>[
+              'wifi:2x1',
+              'bluetooth:2x1',
+              'focus:2x1',
+              'night:2x1',
+              'powermode:2x1',
+              'caffeine:2x1',
+              'screenshot:2x1',
+              'colorpicker:2x1',
+            ],
+          ),
           const KitModNode(
             id: 'omarchy_vol',
             kind: KitModNodeKind.atom,
@@ -195,6 +222,7 @@ final ShellManifest axshellShellManifest = ShellManifest(
   zhName: 'Ax-Shell',
   look: 'axshell',
   fallbackManifestId: 'mac',
+  settingsBlueprint: kAxshellSettingsBlueprint,
   surfaces: <ShellSurfaceSpec>[
     ...standardChromeSurfaces(
       'axshell',
@@ -232,14 +260,34 @@ final ShellManifest axshellShellManifest = ShellManifest(
             kind: KitModNodeKind.atom,
             atomId: 'system.header',
           ),
-          _tilingGrid('ax', const <String>[
-            'wifi.toggle',
-            'bluetooth.toggle',
-            'focus.toggle',
-            'nightlight.toggle',
-            'powermode.toggle',
-            'caffeine.toggle',
-          ]),
+          editableCcTileGridNode(
+            id: 'ax_grid',
+            tileSkin: 'bento',
+            layoutScope: 'axshell',
+            columns: 4,
+            gap: 8,
+            cellHeight: 58.0,
+            defaultControls: const <String>[
+              'wifi',
+              'bluetooth',
+              'focus',
+              'night',
+              'powermode',
+              'caffeine',
+              'recording',
+              'wallpaper',
+            ],
+            defaultTileSizes: const <String>[
+              'wifi:2x1',
+              'bluetooth:2x1',
+              'focus:2x1',
+              'night:2x1',
+              'powermode:2x1',
+              'caffeine:2x1',
+              'recording:2x1',
+              'wallpaper:2x1',
+            ],
+          ),
           const KitModNode(
             id: 'ax_vol',
             kind: KitModNodeKind.atom,
@@ -278,6 +326,7 @@ final ShellManifest clavisShellManifest = ShellManifest(
   zhName: 'Clavis',
   look: 'clavis',
   fallbackManifestId: 'mac',
+  settingsBlueprint: kClavisSettingsBlueprint,
   surfaces: <ShellSurfaceSpec>[
     ...standardChromeSurfaces(
       'clavis',
@@ -314,14 +363,30 @@ final ShellManifest clavisShellManifest = ShellManifest(
             kind: KitModNodeKind.atom,
             atomId: 'system.header',
           ),
-          _tilingGrid('clavis', const <String>[
-            'wifi.toggle',
-            'bluetooth.toggle',
-            'focus.toggle',
-            'nightlight.toggle',
-            'powermode.toggle',
-            'caffeine.toggle',
-          ]),
+          editableCcTileGridNode(
+            id: 'clavis_grid',
+            tileSkin: 'plasma',
+            layoutScope: 'clavis',
+            columns: 4,
+            gap: 8,
+            cellHeight: 58.0,
+            defaultControls: const <String>[
+              'wifi',
+              'bluetooth',
+              'focus',
+              'night',
+              'powermode',
+              'caffeine',
+            ],
+            defaultTileSizes: const <String>[
+              'wifi:2x1',
+              'bluetooth:2x1',
+              'focus:2x1',
+              'night:2x1',
+              'powermode:2x1',
+              'caffeine:2x1',
+            ],
+          ),
           const KitModNode(
             id: 'clavis_vol',
             kind: KitModNodeKind.atom,
@@ -361,6 +426,7 @@ final ShellManifest materialShellManifest = ShellManifest(
   zhName: 'Material You',
   look: 'material',
   fallbackManifestId: 'mac',
+  settingsBlueprint: kMaterialSettingsBlueprint,
   defaults: const <String, Object?>{'paletteSource': 'wallpaperHct'},
   surfaces: <ShellSurfaceSpec>[
     ...standardChromeSurfaces('material', barMaterial: ShellSurfaceMaterial.solid),
@@ -395,14 +461,36 @@ final ShellManifest materialShellManifest = ShellManifest(
             kind: KitModNodeKind.atom,
             atomId: 'system.header',
           ),
-          _tilingGrid('m3', const <String>[
-            'wifi.toggle',
-            'bluetooth.toggle',
-            'focus.toggle',
-            'nightlight.toggle',
-            'powermode.toggle',
-            'caffeine.toggle',
-          ]),
+          editableCcTileGridNode(
+            id: 'm3_grid',
+            tileSkin: 'material',
+            layoutScope: 'material',
+            columns: 4,
+            gap: 8,
+            cellHeight: 58.0,
+            paginated: true,
+            maxItemsPerPage: 6,
+            defaultControls: const <String>[
+              'wifi',
+              'bluetooth',
+              'focus',
+              'night',
+              'powermode',
+              'caffeine',
+              'dark',
+              'weather',
+            ],
+            defaultTileSizes: const <String>[
+              'wifi:2x1',
+              'bluetooth:2x1',
+              'focus:2x1',
+              'night:2x1',
+              'powermode:2x1',
+              'caffeine:2x1',
+              'dark:2x1',
+              'weather:2x1',
+            ],
+          ),
           const KitModNode(
             id: 'm3_vol',
             kind: KitModNodeKind.atom,

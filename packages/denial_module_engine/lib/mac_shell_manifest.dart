@@ -8,6 +8,7 @@
 library;
 
 import 'mod_schema.dart';
+import 'preset_settings_blueprints.dart';
 import 'shell_manifest_chrome.dart';
 import 'shell_manifest_subpages.dart';
 import 'shell_surface_manifest.dart';
@@ -81,6 +82,8 @@ ShellSurfaceSpec _buildFloatingControlCenter({
           'cellHeight': 64.0,
           'editable': true,
           'showEntrance': true,
+          'tileSkin': 'liquidGlass',
+          'showEditFooter': false,
         },
         children: <KitModNode>[
           _ccTileNode(
@@ -243,6 +246,7 @@ final ShellManifest macShellManifest = ShellManifest(
   zhName: 'macOS 液态玻璃',
   look: 'mac',
   fallbackManifestId: 'mac',
+  settingsBlueprint: kMacSettingsBlueprint,
   surfaces: <ShellSurfaceSpec>[
     ...standardChromeSurfaces(
       'mac',
@@ -269,6 +273,7 @@ final ShellManifest denialShellManifest = ShellManifest(
   zhName: 'Denial 桌面',
   look: 'denial',
   fallbackManifestId: 'mac',
+  settingsBlueprint: kDenialSettingsBlueprint,
   surfaces: <ShellSurfaceSpec>[
     ...standardChromeSurfaces(
       'denial',

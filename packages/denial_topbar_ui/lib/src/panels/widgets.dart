@@ -92,6 +92,8 @@ IconData barIconForName(String? name, {IconData fallback = BarIcons.doc}) {
     'doc.on.clipboard' || 'clipboard' => BarIcons.clipboard,
     'record.circle' => BarIcons.circleFill,
     'lock.rotation' || 'lock.fill' || 'lock' => BarIcons.lockFill,
+    'lock.shield.fill' || 'lock.shield' => BarIcons.lockShieldFill,
+    'cloud.sun.fill' || 'cloud.sun' => BarIcons.cloudSunFill,
     'rectangle.and.hand.point.up.left' ||
     'slider.horizontal.3' => BarIcons.sliderHorizontal3,
     'desktopcomputer' || 'info' || 'info.circle' => BarIcons.desktopcomputer,

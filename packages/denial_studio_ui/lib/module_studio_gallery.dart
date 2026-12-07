@@ -332,6 +332,11 @@ extension _KitModStudioGallery on _KitModStudioPageState {
           ],
         ),
         const SizedBox(height: 16),
+        StudioPackBrowserSection(
+          onOpenPack: (pack) => _openPackSession(pack, openCodeTab: true),
+          onOpenModule: _openEditor,
+        ),
+        const SizedBox(height: 16),
         KitSettingsSection(
           title: zh ? '我的自定义模块 (${saved.length})' : 'MY MODULES (${saved.length})',
           children: <Widget>[

@@ -13,7 +13,8 @@ enum KitTileSize {
   s1x1(1, 1, '1x1', '1×1'),
   s2x1(2, 1, '2x1', '2×1'),
   s2x2(2, 2, '2x2', '2×2'),
-  s4x1(4, 1, '4x1', '4×1');
+  s4x1(4, 1, '4x1', '4×1'),
+  s4x2(4, 2, '4x2', '4×2');
 
   const KitTileSize(this.w, this.h, this.code, this.gridLabel);
 
@@ -27,6 +28,7 @@ enum KitTileSize {
     if (w == 2 && h == 1) return KitTileSize.s2x1;
     if (w == 2 && h == 2) return KitTileSize.s2x2;
     if (w == 4 && h == 1) return KitTileSize.s4x1;
+    if (w == 4 && h == 2) return KitTileSize.s4x2;
     return null;
   }
 
@@ -37,6 +39,7 @@ enum KitTileSize {
       '2x1' || '2×1' || 's2x1' => KitTileSize.s2x1,
       '2x2' || '2×2' || 's2x2' => KitTileSize.s2x2,
       '4x1' || '4×1' || 's4x1' => KitTileSize.s4x1,
+      '4x2' || '4×2' || 's4x2' => KitTileSize.s4x2,
       _ => null,
     };
   }
@@ -360,6 +363,42 @@ class KitTileRegistry {
       category: KitTileCategory.power,
       supportedSizes: <KitTileSize>[KitTileSize.s4x1],
       defaultSize: KitTileSize.s4x1,
+    ),
+    KitTileSpec(
+      id: 'vpn',
+      title: 'VPN',
+      description: 'Connect or disconnect active VPN tunnel',
+      iconName: 'lock.shield.fill',
+      category: KitTileCategory.connectivity,
+      supportedSizes: <KitTileSize>[KitTileSize.s1x1, KitTileSize.s2x1],
+      defaultSize: KitTileSize.s1x1,
+    ),
+    KitTileSpec(
+      id: 'weather',
+      title: 'Weather',
+      description: 'Live weather conditions and temperature badge',
+      iconName: 'cloud.sun.fill',
+      category: KitTileCategory.utilities,
+      supportedSizes: <KitTileSize>[
+        KitTileSize.s1x1,
+        KitTileSize.s2x1,
+        KitTileSize.s2x2,
+      ],
+      defaultSize: KitTileSize.s2x1,
+    ),
+    KitTileSpec(
+      id: 'vitals',
+      title: 'System Vitals',
+      description: 'Live CPU, memory, and thermal monitor tile',
+      iconName: 'cpu',
+      category: KitTileCategory.system,
+      supportedSizes: <KitTileSize>[
+        KitTileSize.s1x1,
+        KitTileSize.s2x1,
+        KitTileSize.s2x2,
+      ],
+      defaultSize: KitTileSize.s2x1,
+      hasDetailPage: true,
     ),
   ];
 

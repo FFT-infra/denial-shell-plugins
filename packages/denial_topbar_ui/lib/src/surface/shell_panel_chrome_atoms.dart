@@ -10,22 +10,25 @@ import 'package:denial_design/mac_kit.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart'
-    show KitModPanelScope;
-import 'package:denial_module_engine/kit_module_schema.dart';
+    show CcTilePagePartition, KitModPanelScope;
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show ShellActionEnvelope, shellActions, shellSurfaceRuntime;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_preferences.dart';
 import '../l10n.dart';
 import '../panels/nc_parts.dart' show NcLook, ncChipBorder, ncFloatFill;
+import 'cc_layout_store.dart';
 
 /// Floating Edit Controls footer pill (`cc.edit_footer`) matching the single-
-/// pill resting state and dual-pill editing state (`Done` + `+ Add Controls`).
-class ShellCcEditFooterAtom extends StatelessWidget {
+/// pill resting state and expanded editing state (`Done`, `+ Add Controls`,
+/// `Restore Default`, and reversible `Undo Restore`).
+class ShellCcEditFooterAtom extends ConsumerWidget {
   const ShellCcEditFooterAtom({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final cb = KitModPanelScope.of(context);
     final sid = cb.surfaceId ?? '';
     final out = cb.output?.name ?? '';
@@ -33,16 +36,18 @@ class ShellCcEditFooterAtom extends StatelessWidget {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final radius = style.pill(28);
+    final zh = kitIsChinese(context);
 
-    Widget pill(String label, VoidCallback onTap) {
+    Widget pill(String label, VoidCallback onTap, {bool accentFill = false}) {
+      final accent = style.accent(theme);
       final body = Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         child: Text(
           label,
           style: BarType.caption.copyWith(
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: theme.colors.textPrimary,
+            color: accentFill ? style.onAccent(theme) : theme.colors.textPrimary,
           ),
         ),
       );
@@ -50,7 +55,15 @@ class ShellCcEditFooterAtom extends StatelessWidget {
         onTap: onTap,
         scale: cb.floatingGlass ? 1.0 : Pressable.small,
         shape: BorderRadius.circular(radius),
-        child: cb.floatingGlass
+        child: accentFill
+            ? Container(
+                decoration: BoxDecoration(
+                  color: accent,
+                  borderRadius: BorderRadius.circular(radius),
+                ),
+                child: body,
+              )
+            : cb.floatingGlass
             ? KitConvexGlassShell(
                 radius: radius,
                 tier: KitTier.popover,
@@ -68,31 +81,76 @@ class ShellCcEditFooterAtom extends StatelessWidget {
       );
     }
 
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: <Widget>[
-        if (editing) ...<Widget>[
+    if (!editing) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
           pill(
-            '+ ${context.tr('Add Controls')}',
-            () => unawaited(
-              shellActions.dispatch(
-                const ShellActionEnvelope(
-                  id: 'dialog.open',
-                  params: <String, Object?>{'kind': 'controlGallery'},
+            context.tr('Edit Controls'),
+            () {
+              if (sid.isEmpty) return;
+              shellSurfaceRuntime.setEditing(out, sid, true);
+            },
+          ),
+        ],
+      );
+    }
+
+    return ValueListenableBuilder<int>(
+      valueListenable: ccResetUndoRevision,
+      builder: (ctx, _, _) {
+        final cfg = resolveActiveCcLayoutConfig();
+        final canUndo = canUndoCcReset(cfg.storageKey);
+        return Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 6,
+          runSpacing: 6,
+          children: <Widget>[
+            pill(
+              '+ ${context.tr('Add Controls')}',
+              () => unawaited(
+                shellActions.dispatch(
+                  const ShellActionEnvelope(
+                    id: 'dialog.open',
+                    params: <String, Object?>{'kind': 'controlGallery'},
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 8),
-        ],
-        pill(
-          editing ? kitTr(context, 'Done') : context.tr('Edit Controls'),
-          () {
-            if (sid.isEmpty) return;
-            shellSurfaceRuntime.setEditing(out, sid, !editing);
-          },
-        ),
-      ],
+            pill(
+              zh ? '还原默认' : 'Restore Default',
+              () => ref
+                  .read(barSettingsProvider.notifier)
+                  .save((s) => resetActiveCcLayout(s, cfg)),
+            ),
+            if (canUndo)
+              pill(
+                zh ? '撤销还原' : 'Undo Restore',
+                () => ref
+                    .read(barSettingsProvider.notifier)
+                    .save((s) => undoActiveCcReset(s, cfg)),
+                accentFill: true,
+              ),
+            pill(
+              kitTr(context, 'Done'),
+              () {
+                if (sid.isEmpty) return;
+                ref.read(barSettingsProvider.notifier).save((s) {
+                  final cur = readCcControls(s, cfg);
+                  final pruned = CcTilePagePartition.removeEmptyPages(
+                    cur,
+                    maxItemsPerPage: cfg.pageCapacity,
+                  );
+                  return pruned.length == cur.length
+                      ? s
+                      : writeCcControls(s, cfg, pruned);
+                });
+                shellSurfaceRuntime.setEditing(out, sid, false);
+              },
+            ),
+          ],
+        );
+      },
     );
   }
 }

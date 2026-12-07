@@ -1,4 +1,5 @@
 export 'bar_capsule_group_ops.dart';
+export 'cc_pager_layout.dart';
 export 'mod_actions.dart';
 export 'mod_atoms.dart';
 export 'mod_node_interactive.dart'
@@ -16,5 +17,7 @@ export 'mod_tile_grid_node.dart'
     show
         KitModTileGridBinding,
         KitModTileGridBoundState,
+        KitModTileGridConfig,
+        KitModTileGridScope,
         kitModTileGridBindings;
 export 'shell_surface_host_scope.dart';

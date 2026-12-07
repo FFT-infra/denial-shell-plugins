@@ -2,6 +2,7 @@ export 'package:denial_services/shell_action_envelope.dart';
 export 'package:denial_services/shell_data_bus.dart';
 
 export 'bar_capsule_group_ops.dart';
+export 'cc_pager_layout.dart';
 export 'core_shell_manifests.dart';
 export 'island_engine.dart';
 export 'mod_blueprints.dart';
@@ -16,5 +17,6 @@ export 'shell_manifest_reservations.dart';
 export 'shell_manifest_store.dart';
 export 'shell_script_runtime.dart';
 export 'shell_settings_blueprint.dart';
+export 'preset_settings_blueprints.dart';
 export 'shell_surface_instances.dart';
 export 'shell_surface_manifest.dart';

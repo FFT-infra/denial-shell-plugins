@@ -13,7 +13,7 @@ import '../bar_settings.dart';
 import 'package:denial_design/kit_typography.dart';
 import '../l10n.dart';
 import 'package:denial_design/mac_kit.dart';
-import 'package:denial_design/tile_pack.dart' show parseTileSizes;
+import '../surface/cc_layout_store.dart';
 import 'widgets.dart' show barIconForName;
 
 const String controlGalleryDialogKey = 'denial_topbar.control_gallery';
@@ -140,34 +140,15 @@ class _ControlGalleryState extends ConsumerState<ControlGallery> {
     _ => fallback,
   };
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final style = KitStyle.of(context);
-    final accent = style.accent(theme);
-    final ink = theme.colors.textPrimary;
-    final settings =
-        ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
-    final activeIds = settings.controls.toSet();
-    final storedSizes = parseTileSizes(settings.tileSizes);
-    final specs = kitTileRegistry.all;
-
-    final filtered = <KitTileSpec>[
-      for (final spec in specs)
-        if ((_category == null || spec.category == _category) &&
-            (_query.isEmpty ||
-                spec.title.toLowerCase().contains(_query) ||
-                context.tr(spec.title).toLowerCase().contains(_query) ||
-                spec.description.toLowerCase().contains(_query) ||
-                context.tr(spec.description).toLowerCase().contains(_query)))
-          spec,
-    ];
-
-    Widget sidebarRow(
-      KitTileCategory? cat,
-      String label, {
-      int? count,
-    }) {
+  Widget _buildSidebar(
+    BuildContext context, {
+    required ShellThemeData theme,
+    required KitStyle style,
+    required Color accent,
+    required Color ink,
+    required List<KitTileSpec> specs,
+  }) {
+    Widget sidebarRow(KitTileCategory? cat, String label, {int? count}) {
       final selected = _category == cat;
       final (badgeColour, icon) = _categoryBadge(cat);
       return Pressable(
@@ -222,46 +203,7 @@ class _ControlGalleryState extends ConsumerState<ControlGallery> {
       );
     }
 
-    Widget pillButton(
-      String label, {
-      required bool primary,
-      required VoidCallback onTap,
-    }) => Pressable(
-      onTap: onTap,
-      scale: Pressable.small,
-      wash: true,
-      shape: BorderRadius.circular(style.pill(26)),
-      child: Container(
-        height: 26,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(style.pill(26)),
-          color: primary ? accent : ink.withValues(alpha: 0.08),
-        ),
-        child: Text(
-          label,
-          style: BarType.caption.copyWith(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w600,
-            color: primary ? style.onAccent(theme) : ink,
-          ),
-        ),
-      ),
-    );
-
-    final searchBox = KitTextField(
-      controller: _searchCtrl,
-      height: 30,
-      leading: BarGlyph(
-        BarIcons.search,
-        size: 12,
-        color: theme.colors.textTertiary,
-      ),
-      hintText: context.tr('Search controls…'),
-    );
-
-    final sidebar = Container(
+    return Container(
       width: 174,
       decoration: BoxDecoration(
         color: ink.withValues(alpha: 0.035),
@@ -271,7 +213,16 @@ class _ControlGalleryState extends ConsumerState<ControlGallery> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          searchBox,
+          KitTextField(
+            controller: _searchCtrl,
+            height: 30,
+            leading: BarGlyph(
+              BarIcons.search,
+              size: 12,
+              color: theme.colors.textTertiary,
+            ),
+            hintText: context.tr('Search controls…'),
+          ),
           const SizedBox(height: 12),
           Expanded(
             child: SingleChildScrollView(
@@ -297,14 +248,75 @@ class _ControlGalleryState extends ConsumerState<ControlGallery> {
             ),
           ),
           const SizedBox(height: 8),
-          pillButton(
-            context.tr('+ Custom Tile'),
+          _galleryPillButton(
+            style: style,
+            theme: theme,
+            accent: accent,
+            ink: ink,
+            label: context.tr('+ Custom Tile'),
             primary: false,
             onTap: widget.onCreateCustom,
           ),
         ],
       ),
     );
+  }
+
+  Widget _galleryPillButton({
+    required KitStyle style,
+    required ShellThemeData theme,
+    required Color accent,
+    required Color ink,
+    required String label,
+    required bool primary,
+    required VoidCallback onTap,
+  }) => Pressable(
+    onTap: onTap,
+    scale: Pressable.small,
+    wash: true,
+    shape: BorderRadius.circular(style.pill(26)),
+    child: Container(
+      height: 26,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(style.pill(26)),
+        color: primary ? accent : ink.withValues(alpha: 0.08),
+      ),
+      child: Text(
+        label,
+        style: BarType.caption.copyWith(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          color: primary ? style.onAccent(theme) : ink,
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final accent = style.accent(theme);
+    final ink = theme.colors.textPrimary;
+    final settings =
+        ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
+    final ccCfg = resolveActiveCcLayoutConfig();
+    final activeIds = readCcControls(settings, ccCfg).toSet();
+    final storedSizes = readCcTileSizes(settings, ccCfg);
+    final specs = kitTileRegistry.all;
+
+    final filtered = <KitTileSpec>[
+      for (final spec in specs)
+        if ((_category == null || spec.category == _category) &&
+            (_query.isEmpty ||
+                spec.title.toLowerCase().contains(_query) ||
+                context.tr(spec.title).toLowerCase().contains(_query) ||
+                spec.description.toLowerCase().contains(_query) ||
+                context.tr(spec.description).toLowerCase().contains(_query)))
+          spec,
+    ];
 
     final headerTitle = _category == null
         ? context.tr('All Controls')
@@ -438,8 +450,12 @@ class _ControlGalleryState extends ConsumerState<ControlGallery> {
                 ),
                 const SizedBox(width: 10),
                 if (widget.onClose != null)
-                  pillButton(
-                    context.tr('Done'),
+                  _galleryPillButton(
+                    style: style,
+                    theme: theme,
+                    accent: accent,
+                    ink: ink,
+                    label: context.tr('Done'),
                     primary: true,
                     onTap: widget.onClose!,
                   ),
@@ -453,7 +469,14 @@ class _ControlGalleryState extends ConsumerState<ControlGallery> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        sidebar,
+        _buildSidebar(
+          context,
+          theme: theme,
+          style: style,
+          accent: accent,
+          ink: ink,
+          specs: specs,
+        ),
         rightPane,
       ],
     );

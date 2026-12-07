@@ -8,6 +8,7 @@ library;
 import 'desktop_shell_manifests.dart';
 import 'mac_shell_manifest.dart';
 import 'mod_schema.dart';
+import 'preset_settings_blueprints.dart';
 import 'shell_manifest_chrome.dart';
 import 'shell_manifest_subpages.dart';
 import 'shell_surface_manifest.dart';
@@ -62,6 +63,7 @@ final ShellManifest dmsShellManifest = ShellManifest(
   zhName: 'DMS 仪表盘',
   look: 'dms',
   fallbackManifestId: 'mac',
+  settingsBlueprint: kDmsSettingsBlueprint,
   defaults: const <String, Object?>{'paletteSource': 'wallpaperHct'},
   screenCorners: const ShellScreenCornersSpec(enabled: false),
   surfaces: <ShellSurfaceSpec>[
@@ -91,13 +93,13 @@ final ShellManifest dmsShellManifest = ShellManifest(
         'subpageTransition': 'slide',
       },
       subpages: standardShellSubpages('dms'),
-      root: const KitModNode(
+      root: KitModNode(
         id: 'dms_root',
         kind: KitModNodeKind.column,
         gap: 10,
         align: 'stretch',
         children: <KitModNode>[
-          KitModNode(
+          const KitModNode(
             id: 'dms_header',
             kind: KitModNodeKind.atom,
             atomId: 'system.header',
@@ -107,7 +109,7 @@ final ShellManifest dmsShellManifest = ShellManifest(
             id: 'dms_tabs',
             kind: KitModNodeKind.tabs,
             valueExpr: 'state.dms_tab',
-            atomOptions: <String, Object?>{'acceptExtensionDashTabs': true},
+            atomOptions: const <String, Object?>{'acceptExtensionDashTabs': true},
             children: <KitModNode>[
               KitModNode(
                 id: 'dms_tab_overview',
@@ -117,7 +119,7 @@ final ShellManifest dmsShellManifest = ShellManifest(
                 gap: 10,
                 align: 'start',
                 children: <KitModNode>[
-                  KitModNode(
+                  const KitModNode(
                     id: 'dms_col_left',
                     kind: KitModNodeKind.column,
                     flex: 3,
@@ -158,39 +160,41 @@ final ShellManifest dmsShellManifest = ShellManifest(
                     gap: 10,
                     align: 'stretch',
                     children: <KitModNode>[
-                      KitModNode(
+                      editableCcTileGridNode(
                         id: 'dms_toggles',
-                        kind: KitModNodeKind.grid,
-                        columns: 2,
+                        tileSkin: 'bento',
+                        layoutScope: 'dms',
+                        columns: 4,
                         gap: 8,
-                        children: <KitModNode>[
-                          KitModNode(
-                            id: 'dms_wifi',
-                            kind: KitModNodeKind.atom,
-                            atomId: 'wifi.toggle',
-                            atomOptions: <String, Object?>{'style': 'pill'},
-                          ),
-                          KitModNode(
-                            id: 'dms_bt',
-                            kind: KitModNodeKind.atom,
-                            atomId: 'bluetooth.toggle',
-                            atomOptions: <String, Object?>{'style': 'pill'},
-                          ),
-                          KitModNode(
-                            id: 'dms_focus',
-                            kind: KitModNodeKind.atom,
-                            atomId: 'focus.toggle',
-                            atomOptions: <String, Object?>{'style': 'pill'},
-                          ),
-                          KitModNode(
-                            id: 'dms_night',
-                            kind: KitModNodeKind.atom,
-                            atomId: 'nightlight.toggle',
-                            atomOptions: <String, Object?>{'style': 'pill'},
-                          ),
+                        cellHeight: 56.0,
+                        paginated: true,
+                        maxItemsPerPage: 6,
+                        defaultControls: const <String>[
+                          'wifi',
+                          'bluetooth',
+                          'focus',
+                          'night',
+                          'powermode',
+                          'caffeine',
+                          'dark',
+                          'screenshot',
+                          'clipboard',
+                          'weather',
+                        ],
+                        defaultTileSizes: const <String>[
+                          'wifi:2x1',
+                          'bluetooth:2x1',
+                          'focus:2x1',
+                          'night:2x1',
+                          'powermode:2x1',
+                          'caffeine:2x1',
+                          'dark:1x1',
+                          'screenshot:1x1',
+                          'clipboard:2x1',
+                          'weather:2x1',
                         ],
                       ),
-                      KitModNode(
+                      const KitModNode(
                         id: 'dms_sliders_card',
                         kind: KitModNodeKind.card,
                         bgRole: 'surface',
@@ -211,7 +215,7 @@ final ShellManifest dmsShellManifest = ShellManifest(
                           ),
                         ],
                       ),
-                      KitModNode(
+                      const KitModNode(
                         id: 'dms_calendar_card',
                         kind: KitModNodeKind.card,
                         bgRole: 'surface',
@@ -228,7 +232,7 @@ final ShellManifest dmsShellManifest = ShellManifest(
                       ),
                     ],
                   ),
-                  KitModNode(
+                  const KitModNode(
                     id: 'dms_col_right',
                     kind: KitModNodeKind.column,
                     flex: 3,
@@ -272,7 +276,7 @@ final ShellManifest dmsShellManifest = ShellManifest(
                   ),
                 ],
               ),
-              KitModNode(
+              const KitModNode(
                 id: 'dms_tab_monitor',
                 kind: KitModNodeKind.column,
                 text: 'Monitor',
@@ -287,7 +291,7 @@ final ShellManifest dmsShellManifest = ShellManifest(
                   ),
                 ],
               ),
-              KitModNode(
+              const KitModNode(
                 id: 'dms_tab_clipboard',
                 kind: KitModNodeKind.column,
                 text: 'Clipboard',
@@ -329,6 +333,7 @@ final ShellManifest noctaliaShellManifest = ShellManifest(
   zhName: 'Noctalia',
   look: 'noctalia',
   fallbackManifestId: 'mac',
+  settingsBlueprint: kNoctaliaSettingsBlueprint,
   defaults: const <String, Object?>{'paletteSource': 'wallpaperHct'},
   screenCorners: const ShellScreenCornersSpec(
     enabled: true,
@@ -363,13 +368,13 @@ final ShellManifest noctaliaShellManifest = ShellManifest(
         'subpageTransition': 'slide',
       },
       subpages: standardShellSubpages('noctalia'),
-      root: const KitModNode(
+      root: KitModNode(
         id: 'noctalia_root',
         kind: KitModNodeKind.column,
         gap: 12,
         align: 'stretch',
         children: <KitModNode>[
-          KitModNode(
+          const KitModNode(
             id: 'noctalia_header',
             kind: KitModNodeKind.atom,
             atomId: 'system.header',
@@ -379,7 +384,7 @@ final ShellManifest noctaliaShellManifest = ShellManifest(
             id: 'noctalia_tabs',
             kind: KitModNodeKind.tabs,
             valueExpr: 'state.noctalia_tab',
-            atomOptions: <String, Object?>{'acceptExtensionDashTabs': true},
+            atomOptions: const <String, Object?>{'acceptExtensionDashTabs': true},
             children: <KitModNode>[
               KitModNode(
                 id: 'noctalia_tab_control',
@@ -389,51 +394,41 @@ final ShellManifest noctaliaShellManifest = ShellManifest(
                 gap: 10,
                 align: 'stretch',
                 children: <KitModNode>[
-                  KitModNode(
+                  editableCcTileGridNode(
                     id: 'noctalia_toggles',
-                    kind: KitModNodeKind.grid,
-                    columns: 2,
+                    tileSkin: 'noctalia',
+                    layoutScope: 'noctalia',
+                    columns: 4,
                     gap: 8,
-                    children: <KitModNode>[
-                      KitModNode(
-                        id: 'noctalia_wifi',
-                        kind: KitModNodeKind.atom,
-                        atomId: 'wifi.toggle',
-                        atomOptions: <String, Object?>{'style': 'pill'},
-                      ),
-                      KitModNode(
-                        id: 'noctalia_bt',
-                        kind: KitModNodeKind.atom,
-                        atomId: 'bluetooth.toggle',
-                        atomOptions: <String, Object?>{'style': 'pill'},
-                      ),
-                      KitModNode(
-                        id: 'noctalia_focus',
-                        kind: KitModNodeKind.atom,
-                        atomId: 'focus.toggle',
-                        atomOptions: <String, Object?>{'style': 'pill'},
-                      ),
-                      KitModNode(
-                        id: 'noctalia_night',
-                        kind: KitModNodeKind.atom,
-                        atomId: 'nightlight.toggle',
-                        atomOptions: <String, Object?>{'style': 'pill'},
-                      ),
-                      KitModNode(
-                        id: 'noctalia_caffeine',
-                        kind: KitModNodeKind.atom,
-                        atomId: 'caffeine.toggle',
-                        atomOptions: <String, Object?>{'style': 'pill'},
-                      ),
-                      KitModNode(
-                        id: 'noctalia_power',
-                        kind: KitModNodeKind.atom,
-                        atomId: 'powermode.toggle',
-                        atomOptions: <String, Object?>{'style': 'pill'},
-                      ),
+                    cellHeight: 58.0,
+                    paginated: true,
+                    maxItemsPerPage: 6,
+                    defaultControls: const <String>[
+                      'wifi',
+                      'bluetooth',
+                      'focus',
+                      'night',
+                      'caffeine',
+                      'powermode',
+                      'dark',
+                      'screenshot',
+                      'clipboard',
+                      'weather',
+                    ],
+                    defaultTileSizes: const <String>[
+                      'wifi:2x1',
+                      'bluetooth:2x1',
+                      'focus:2x1',
+                      'night:2x1',
+                      'caffeine:2x1',
+                      'powermode:2x1',
+                      'dark:1x1',
+                      'screenshot:1x1',
+                      'clipboard:2x1',
+                      'weather:2x1',
                     ],
                   ),
-                  KitModNode(
+                  const KitModNode(
                     id: 'noctalia_sliders',
                     kind: KitModNodeKind.card,
                     bgRole: 'surface',
@@ -454,12 +449,12 @@ final ShellManifest noctaliaShellManifest = ShellManifest(
                       ),
                     ],
                   ),
-                  KitModNode(
+                  const KitModNode(
                     id: 'noctalia_weather',
                     kind: KitModNodeKind.atom,
                     atomId: 'weather.summary',
                   ),
-                  KitModNode(
+                  const KitModNode(
                     id: 'noctalia_calendar_card',
                     kind: KitModNodeKind.card,
                     bgRole: 'surface',
@@ -476,7 +471,7 @@ final ShellManifest noctaliaShellManifest = ShellManifest(
                   ),
                 ],
               ),
-              KitModNode(
+              const KitModNode(
                 id: 'noctalia_tab_media',
                 kind: KitModNodeKind.column,
                 text: 'Media',
@@ -496,7 +491,7 @@ final ShellManifest noctaliaShellManifest = ShellManifest(
                   ),
                 ],
               ),
-              KitModNode(
+              const KitModNode(
                 id: 'noctalia_tab_system',
                 kind: KitModNodeKind.column,
                 text: 'System',
@@ -543,6 +538,7 @@ final ShellManifest caelestiaShellManifest = ShellManifest(
   zhName: 'Caelestia',
   look: 'caelestia',
   fallbackManifestId: 'mac',
+  settingsBlueprint: kCaelestiaSettingsBlueprint,
   defaults: const <String, Object?>{'paletteSource': 'wallpaperHct'},
   screenCorners: const ShellScreenCornersSpec(
     enabled: true,
@@ -582,13 +578,13 @@ final ShellManifest caelestiaShellManifest = ShellManifest(
         'subpageTransition': 'slide',
       },
       subpages: standardShellSubpages('caelestia'),
-      root: const KitModNode(
+      root: KitModNode(
         id: 'caelestia_root',
         kind: KitModNodeKind.column,
         gap: 12,
         align: 'stretch',
         children: <KitModNode>[
-          KitModNode(
+          const KitModNode(
             id: 'caelestia_header',
             kind: KitModNodeKind.atom,
             atomId: 'system.header',
@@ -598,7 +594,7 @@ final ShellManifest caelestiaShellManifest = ShellManifest(
             id: 'caelestia_tabs',
             kind: KitModNodeKind.tabs,
             valueExpr: 'state.caelestia_tab',
-            atomOptions: <String, Object?>{'acceptExtensionDashTabs': true},
+            atomOptions: const <String, Object?>{'acceptExtensionDashTabs': true},
             children: <KitModNode>[
               KitModNode(
                 id: 'caelestia_tab_dash',
@@ -608,51 +604,37 @@ final ShellManifest caelestiaShellManifest = ShellManifest(
                 gap: 10,
                 align: 'stretch',
                 children: <KitModNode>[
-                  KitModNode(
+                  editableCcTileGridNode(
                     id: 'caelestia_toggles',
-                    kind: KitModNodeKind.grid,
-                    columns: 2,
+                    tileSkin: 'material',
+                    layoutScope: 'caelestia',
+                    columns: 4,
                     gap: 8,
-                    children: <KitModNode>[
-                      KitModNode(
-                        id: 'caelestia_wifi',
-                        kind: KitModNodeKind.atom,
-                        atomId: 'wifi.toggle',
-                        atomOptions: <String, Object?>{'style': 'pill'},
-                      ),
-                      KitModNode(
-                        id: 'caelestia_bt',
-                        kind: KitModNodeKind.atom,
-                        atomId: 'bluetooth.toggle',
-                        atomOptions: <String, Object?>{'style': 'pill'},
-                      ),
-                      KitModNode(
-                        id: 'caelestia_focus',
-                        kind: KitModNodeKind.atom,
-                        atomId: 'focus.toggle',
-                        atomOptions: <String, Object?>{'style': 'pill'},
-                      ),
-                      KitModNode(
-                        id: 'caelestia_night',
-                        kind: KitModNodeKind.atom,
-                        atomId: 'nightlight.toggle',
-                        atomOptions: <String, Object?>{'style': 'pill'},
-                      ),
-                      KitModNode(
-                        id: 'caelestia_caffeine',
-                        kind: KitModNodeKind.atom,
-                        atomId: 'caffeine.toggle',
-                        atomOptions: <String, Object?>{'style': 'pill'},
-                      ),
-                      KitModNode(
-                        id: 'caelestia_power',
-                        kind: KitModNodeKind.atom,
-                        atomId: 'powermode.toggle',
-                        atomOptions: <String, Object?>{'style': 'pill'},
-                      ),
+                    cellHeight: 58.0,
+                    paginated: true,
+                    maxItemsPerPage: 6,
+                    defaultControls: const <String>[
+                      'wifi',
+                      'bluetooth',
+                      'focus',
+                      'night',
+                      'caffeine',
+                      'powermode',
+                      'dark',
+                      'recording',
+                    ],
+                    defaultTileSizes: const <String>[
+                      'wifi:2x1',
+                      'bluetooth:2x1',
+                      'focus:2x1',
+                      'night:2x1',
+                      'caffeine:2x1',
+                      'powermode:2x1',
+                      'dark:1x1',
+                      'recording:1x1',
                     ],
                   ),
-                  KitModNode(
+                  const KitModNode(
                     id: 'caelestia_sliders',
                     kind: KitModNodeKind.card,
                     bgRole: 'surface',
@@ -673,12 +655,12 @@ final ShellManifest caelestiaShellManifest = ShellManifest(
                       ),
                     ],
                   ),
-                  KitModNode(
+                  const KitModNode(
                     id: 'caelestia_vitals',
                     kind: KitModNodeKind.atom,
                     atomId: 'vitals.strip',
                   ),
-                  KitModNode(
+                  const KitModNode(
                     id: 'caelestia_calendar_card',
                     kind: KitModNodeKind.card,
                     bgRole: 'surface',
@@ -695,7 +677,7 @@ final ShellManifest caelestiaShellManifest = ShellManifest(
                   ),
                 ],
               ),
-              KitModNode(
+              const KitModNode(
                 id: 'caelestia_tab_media',
                 kind: KitModNodeKind.column,
                 text: 'Media',
@@ -720,7 +702,7 @@ final ShellManifest caelestiaShellManifest = ShellManifest(
                   ),
                 ],
               ),
-              KitModNode(
+              const KitModNode(
                 id: 'caelestia_tab_sys',
                 kind: KitModNodeKind.column,
                 text: 'System',

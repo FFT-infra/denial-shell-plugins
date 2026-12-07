@@ -234,15 +234,19 @@ void main() {
     winWidgets != null && winWidgets.slot == 'widgetsPanel',
     'windows.widgets_board must register widgetsPanel slot',
   );
-  final winAtoms = <KitModNode>[];
-  _walkNodes(winCc.root, (n) {
-    if (n.kind == KitModNodeKind.atom) winAtoms.add(n);
-  });
+  final winNodes = <KitModNode>[];
+  _walkNodes(winCc.root, winNodes.add);
   _expect(
-    winAtoms.any((n) => n.atomId == 'qs.fluent_grid') &&
-        winAtoms.any((n) => n.atomId == 'qs.fluent_sliders') &&
-        winAtoms.any((n) => n.atomId == 'qs.battery_footer'),
-    'windows.quick_settings must use qs.fluent_grid, qs.fluent_sliders, and qs.battery_footer',
+    winNodes.any(
+          (n) =>
+              n.kind == KitModNodeKind.tileGrid &&
+              n.atomOptions['binding'] == 'controls' &&
+              n.atomOptions['tileSkin'] == 'fluent' &&
+              n.columns == 3,
+        ) &&
+        winNodes.any((n) => n.atomId == 'qs.fluent_sliders') &&
+        winNodes.any((n) => n.atomId == 'qs.battery_footer'),
+    'windows.quick_settings must use 3-column fluent tileGrid, qs.fluent_sliders, and qs.battery_footer',
   );
   final winNcAtoms = <KitModNode>[];
   _walkNodes(winNc.root, (n) {

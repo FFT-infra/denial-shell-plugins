@@ -8,29 +8,6 @@ import 'shell_manifest_subpages.dart';
 import 'shell_settings_blueprint.dart';
 import 'shell_surface_manifest.dart';
 
-KitModNode _quickGrid(
-  String prefix,
-  List<String> atomIds, {
-  int columns = 2,
-  String? tileStyle,
-}) => KitModNode(
-  id: '${prefix}_grid',
-  kind: KitModNodeKind.grid,
-  columns: columns,
-  gap: 8,
-  children: <KitModNode>[
-    for (var i = 0; i < atomIds.length; i++)
-      KitModNode(
-        id: '${prefix}_q_$i',
-        kind: KitModNodeKind.atom,
-        atomId: atomIds[i],
-        atomOptions: tileStyle == null
-            ? const <String, Object?>{}
-            : <String, Object?>{'style': tileStyle},
-      ),
-  ],
-);
-
 /// Windows 11 Fluent Start Menu, Widgets Board, Quick Settings, and split
 /// 2-card Notification Center + Calendar/Focus flyout.
 final ShellManifest windowsShellManifest = ShellManifest(
@@ -199,7 +176,7 @@ final ShellManifest windowsShellManifest = ShellManifest(
       ),
       config: const <String, Object?>{'fixedAnchor': true},
       subpages: standardShellSubpages('win'),
-      root: const KitModNode(
+      root: KitModNode(
         id: 'win_cc_root',
         kind: KitModNodeKind.column,
         gap: 0,
@@ -212,29 +189,45 @@ final ShellManifest windowsShellManifest = ShellManifest(
             gap: 18,
             align: 'stretch',
             children: <KitModNode>[
-              KitModNode(
+              const KitModNode(
                 id: 'win_cc_media',
                 kind: KitModNodeKind.atom,
                 atomId: 'media.player',
                 visibleWhen: 'media.playing == true',
               ),
-              KitModNode(
+              editableCcTileGridNode(
                 id: 'win_cc_grid',
-                kind: KitModNodeKind.atom,
-                atomId: 'qs.fluent_grid',
-                atomOptions: <String, Object?>{
-                  'columns': 3,
-                  'items': <String>[
-                    'wifi',
-                    'bluetooth',
-                    'focus',
-                    'nightlight',
-                    'powermode',
-                    'vpn',
-                  ],
-                },
+                tileSkin: 'fluent',
+                layoutScope: 'windows',
+                columns: 3,
+                gap: 10,
+                cellHeight: 68.0,
+                paginated: true,
+                maxItemsPerPage: 6,
+                defaultControls: const <String>[
+                  'wifi',
+                  'bluetooth',
+                  'focus',
+                  'night',
+                  'powermode',
+                  'vpn',
+                  'caffeine',
+                  'screenshot',
+                  'rotateLock',
+                ],
+                defaultTileSizes: const <String>[
+                  'wifi:1x1',
+                  'bluetooth:1x1',
+                  'focus:1x1',
+                  'night:1x1',
+                  'powermode:1x1',
+                  'vpn:1x1',
+                  'caffeine:1x1',
+                  'screenshot:1x1',
+                  'rotateLock:1x1',
+                ],
               ),
-              KitModNode(
+              const KitModNode(
                 id: 'win_cc_sliders',
                 kind: KitModNodeKind.atom,
                 atomId: 'qs.fluent_sliders',
@@ -245,7 +238,7 @@ final ShellManifest windowsShellManifest = ShellManifest(
               ),
             ],
           ),
-          KitModNode(
+          const KitModNode(
             id: 'win_cc_footer',
             kind: KitModNodeKind.atom,
             atomId: 'qs.battery_footer',
@@ -342,6 +335,7 @@ final ShellManifest gnomeShellManifest = ShellManifest(
   zhName: 'GNOME',
   look: 'gnome',
   fallbackManifestId: 'mac',
+  settingsBlueprint: kGnomeSettingsBlueprint,
   surfaces: <ShellSurfaceSpec>[
     ...standardChromeSurfaces('gnome', barMaterial: ShellSurfaceMaterial.solid),
     ShellSurfaceSpec(
@@ -385,14 +379,30 @@ final ShellManifest gnomeShellManifest = ShellManifest(
             kind: KitModNodeKind.atom,
             atomId: 'display.slider',
           ),
-          _quickGrid('gnome', const <String>[
-            'wifi.toggle',
-            'bluetooth.toggle',
-            'powermode.toggle',
-            'nightlight.toggle',
-            'focus.toggle',
-            'caffeine.toggle',
-          ]),
+          editableCcTileGridNode(
+            id: 'gnome_grid',
+            tileSkin: 'gnome',
+            layoutScope: 'gnome',
+            columns: 2,
+            gap: 8,
+            cellHeight: 54.0,
+            defaultControls: const <String>[
+              'wifi',
+              'bluetooth',
+              'powermode',
+              'night',
+              'focus',
+              'caffeine',
+            ],
+            defaultTileSizes: const <String>[
+              'wifi:1x1',
+              'bluetooth:1x1',
+              'powermode:1x1',
+              'night:1x1',
+              'focus:1x1',
+              'caffeine:1x1',
+            ],
+          ),
         ],
       ),
     ),
@@ -419,6 +429,7 @@ final ShellManifest plasmaShellManifest = ShellManifest(
   zhName: 'KDE Plasma',
   look: 'plasma',
   fallbackManifestId: 'mac',
+  settingsBlueprint: kPlasmaSettingsBlueprint,
   surfaces: <ShellSurfaceSpec>[
     ...standardChromeSurfaces(
       'plasma',
@@ -457,14 +468,34 @@ final ShellManifest plasmaShellManifest = ShellManifest(
             kind: KitModNodeKind.atom,
             atomId: 'system.header',
           ),
-          _quickGrid('plasma', const <String>[
-            'wifi.toggle',
-            'bluetooth.toggle',
-            'focus.toggle',
-            'nightlight.toggle',
-            'powermode.toggle',
-            'caffeine.toggle',
-          ]),
+          editableCcTileGridNode(
+            id: 'plasma_grid',
+            tileSkin: 'plasma',
+            layoutScope: 'plasma',
+            columns: 4,
+            gap: 8,
+            cellHeight: 60.0,
+            defaultControls: const <String>[
+              'wifi',
+              'bluetooth',
+              'focus',
+              'night',
+              'powermode',
+              'caffeine',
+              'clipboard',
+              'screenshot',
+            ],
+            defaultTileSizes: const <String>[
+              'wifi:2x1',
+              'bluetooth:2x1',
+              'focus:2x1',
+              'night:2x1',
+              'powermode:2x1',
+              'caffeine:2x1',
+              'clipboard:2x1',
+              'screenshot:2x1',
+            ],
+          ),
           const KitModNode(
             id: 'plasma_vol',
             kind: KitModNodeKind.atom,
@@ -503,6 +534,7 @@ final ShellManifest cosmicShellManifest = ShellManifest(
   zhName: 'COSMIC',
   look: 'cosmic',
   fallbackManifestId: 'mac',
+  settingsBlueprint: kCosmicSettingsBlueprint,
   surfaces: <ShellSurfaceSpec>[
     ...standardChromeSurfaces('cosmic', barMaterial: ShellSurfaceMaterial.solid),
     ShellSurfaceSpec(
@@ -536,14 +568,30 @@ final ShellManifest cosmicShellManifest = ShellManifest(
             kind: KitModNodeKind.atom,
             atomId: 'system.header',
           ),
-          _quickGrid('cosmic', const <String>[
-            'wifi.toggle',
-            'bluetooth.toggle',
-            'focus.toggle',
-            'nightlight.toggle',
-            'powermode.toggle',
-            'caffeine.toggle',
-          ]),
+          editableCcTileGridNode(
+            id: 'cosmic_grid',
+            tileSkin: 'cosmic',
+            layoutScope: 'cosmic',
+            columns: 4,
+            gap: 8,
+            cellHeight: 58.0,
+            defaultControls: const <String>[
+              'wifi',
+              'bluetooth',
+              'focus',
+              'night',
+              'powermode',
+              'caffeine',
+            ],
+            defaultTileSizes: const <String>[
+              'wifi:2x1',
+              'bluetooth:2x1',
+              'focus:2x1',
+              'night:2x1',
+              'powermode:2x1',
+              'caffeine:2x1',
+            ],
+          ),
           const KitModNode(
             id: 'cosmic_vol',
             kind: KitModNodeKind.atom,
@@ -582,6 +630,7 @@ final ShellManifest cutefishShellManifest = ShellManifest(
   zhName: 'Cutefish',
   look: 'cutefish',
   fallbackManifestId: 'mac',
+  settingsBlueprint: kCutefishSettingsBlueprint,
   surfaces: <ShellSurfaceSpec>[
     ...standardChromeSurfaces(
       'cutefish',
@@ -618,14 +667,30 @@ final ShellManifest cutefishShellManifest = ShellManifest(
             kind: KitModNodeKind.atom,
             atomId: 'system.header',
           ),
-          _quickGrid('cute', const <String>[
-            'wifi.toggle',
-            'bluetooth.toggle',
-            'focus.toggle',
-            'nightlight.toggle',
-            'powermode.toggle',
-            'caffeine.toggle',
-          ]),
+          editableCcTileGridNode(
+            id: 'cute_grid',
+            tileSkin: 'flat',
+            layoutScope: 'cutefish',
+            columns: 4,
+            gap: 8,
+            cellHeight: 58.0,
+            defaultControls: const <String>[
+              'wifi',
+              'bluetooth',
+              'focus',
+              'night',
+              'powermode',
+              'caffeine',
+            ],
+            defaultTileSizes: const <String>[
+              'wifi:2x1',
+              'bluetooth:2x1',
+              'focus:2x1',
+              'night:2x1',
+              'powermode:2x1',
+              'caffeine:2x1',
+            ],
+          ),
           const KitModNode(
             id: 'cute_vol',
             kind: KitModNodeKind.atom,
