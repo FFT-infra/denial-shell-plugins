@@ -8,9 +8,11 @@ import 'package:denial_services/weather_service.dart';
 import 'package:flutter/widgets.dart';
 
 import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_typography.dart';
 import '../l10n.dart';
 import 'package:denial_design/mac_kit.dart';
+import 'weather_forecast_views.dart';
 
 bool _weatherCityWired = false;
 
@@ -56,10 +58,12 @@ class WeatherSummary {
     required this.condition,
     required this.icon,
     required this.fetchedAt,
+    this.hourly = const <WeatherHourlyPoint>[],
+    this.daily = const <WeatherDailyPoint>[],
   });
 
   factory WeatherSummary._fromSnapshot(WeatherSnapshot d) {
-    final (icon, condition) = _describeWmo(d.wmoCode);
+    final (icon, condition) = weatherIconAndLabelForWmo(d.wmoCode);
     return WeatherSummary(
       city: d.city,
       tempC: d.tempCRounded,
@@ -71,6 +75,8 @@ class WeatherSummary {
       condition: condition,
       icon: icon,
       fetchedAt: d.fetchedAt,
+      hourly: d.hourly,
+      daily: d.daily,
     );
   }
 
@@ -84,6 +90,8 @@ class WeatherSummary {
   final String condition;
   final IconData icon;
   final DateTime fetchedAt;
+  final List<WeatherHourlyPoint> hourly;
+  final List<WeatherDailyPoint> daily;
 }
 
 /// Current cached weather summary, or null if not fetched yet.
@@ -103,16 +111,7 @@ Future<WeatherSummary?> fetchWeatherSummary({bool force = false}) async {
   return data == null ? null : WeatherSummary._fromSnapshot(data);
 }
 
-(IconData, String) _describeWmo(int code) {
-  if (code == 0) return (BarIcons.sunMaxFill, 'Clear');
-  if (code <= 3) return (BarIcons.sunMax, 'Partly Cloudy');
-  if (code == 45 || code == 48) return (BarIcons.circleHalf, 'Fog');
-  if (code >= 51 && code <= 67) return (BarIcons.boltFill, 'Rain');
-  if (code >= 71 && code <= 77) return (BarIcons.moonFill, 'Snow');
-  if (code >= 80 && code <= 82) return (BarIcons.boltFill, 'Showers');
-  if (code >= 95) return (BarIcons.boltFill, 'Thunderstorm');
-  return (BarIcons.sunMax, 'Cloudy');
-}
+(IconData, String) _describeWmo(int code) => weatherIconAndLabelForWmo(code);
 
 /// Weather widget (Small 1×1, Medium 2×1, Large 2×2) backed by Open-Meteo
 /// with configurable city, °C/°F unit, custom refresh interval, inline city
@@ -429,95 +428,191 @@ class _WeatherWidgetState extends State<WeatherWidget> {
               ),
             ],
           ),
-          const Spacer(),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: <Widget>[
-              Text(
-                tempText,
-                style: BarType.title.copyWith(
-                  fontSize: widget.size == KitWidgetSize.large ? 48 : 38,
-                  fontWeight: FontWeight.w300,
-                  height: 1.0,
-                  color: ink,
-                ),
-              ),
-              const Spacer(),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  BarGlyph(icon, size: 22, color: accent),
-                  const SizedBox(height: 4),
-                  Text(
-                    condText,
-                    style: BarType.caption.copyWith(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: ink,
-                    ),
-                  ),
-                  if (data != null)
-                    Text(
-                      'H:${_displayTemp(data.highC)}°  L:${_displayTemp(data.lowC)}°',
-                      style: BarType.caption.copyWith(fontSize: 11, color: sub),
-                    ),
-                ],
-              ),
-            ],
-          ),
-          if (widget.size == KitWidgetSize.large && data != null) ...<Widget>[
-            const SizedBox(height: 14),
-            Container(height: 1, color: ink.withValues(alpha: 0.1)),
-            const SizedBox(height: 12),
+          if (widget.size == KitWidgetSize.medium) ...<Widget>[
+            const SizedBox(height: 6),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: <Widget>[
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        context.tr('Humidity'),
-                        style: BarType.caption.copyWith(
-                          fontSize: 11,
-                          color: sub,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${data.humidity}%',
-                        style: BarType.title.copyWith(
-                          fontSize: 15,
-                          color: ink,
-                        ),
-                      ),
-                    ],
+                Text(
+                  tempText,
+                  style: BarType.title.copyWith(
+                    fontSize: 32,
+                    fontWeight: FontWeight.w300,
+                    height: 1.0,
+                    color: ink,
                   ),
                 ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
+                const Spacer(),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        BarGlyph(icon, size: 16, color: accent),
+                        const SizedBox(width: 5),
+                        Text(
+                          condText,
+                          style: BarType.caption.copyWith(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: ink,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (data != null)
                       Text(
-                        context.tr('Wind'),
+                        'H:${_displayTemp(data.highC)}°  L:${_displayTemp(data.lowC)}°',
                         style: BarType.caption.copyWith(
-                          fontSize: 11,
+                          fontSize: 10.5,
                           color: sub,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${data.windKmh.round()} km/h',
-                        style: BarType.title.copyWith(
-                          fontSize: 15,
-                          color: ink,
-                        ),
-                      ),
-                    ],
-                  ),
+                  ],
                 ),
               ],
             ),
+            if (data != null && data.hourly.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 6),
+              Container(height: 1, color: ink.withValues(alpha: 0.10)),
+              const SizedBox(height: 4),
+              WeatherHourlyForecastStrip(
+                hourly: data.hourly,
+                ink: ink,
+                sub: sub,
+                accent: accent,
+                useFahrenheit: _useFahrenheit,
+                compact: true,
+              ),
+            ] else
+              const Spacer(),
+          ] else ...<Widget>[
+            const SizedBox(height: 6),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: <Widget>[
+                Text(
+                  tempText,
+                  style: BarType.title.copyWith(
+                    fontSize: 40,
+                    fontWeight: FontWeight.w300,
+                    height: 1.0,
+                    color: ink,
+                  ),
+                ),
+                const Spacer(),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    BarGlyph(icon, size: 20, color: accent),
+                    const SizedBox(height: 3),
+                    Text(
+                      condText,
+                      style: BarType.caption.copyWith(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: ink,
+                      ),
+                    ),
+                    if (data != null)
+                      Text(
+                        'H:${_displayTemp(data.highC)}°  L:${_displayTemp(data.lowC)}°  ${data.humidity}%  ${data.windKmh.round()} km/h',
+                        style: BarType.caption.copyWith(
+                          fontSize: 10.5,
+                          color: sub,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+            if (data != null) ...<Widget>[
+              const SizedBox(height: 8),
+              Container(height: 1, color: ink.withValues(alpha: 0.10)),
+              const SizedBox(height: 6),
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      if (data.hourly.isNotEmpty) ...<Widget>[
+                        WeatherHourlyForecastStrip(
+                          hourly: data.hourly,
+                          ink: ink,
+                          sub: sub,
+                          accent: accent,
+                          useFahrenheit: _useFahrenheit,
+                        ),
+                        const SizedBox(height: 6),
+                        Container(height: 1, color: ink.withValues(alpha: 0.08)),
+                        const SizedBox(height: 6),
+                      ],
+                      if (data.daily.isNotEmpty)
+                        WeatherDailyForecastList(
+                          daily: data.daily,
+                          ink: ink,
+                          sub: sub,
+                          accent: accent,
+                          useFahrenheit: _useFahrenheit,
+                          zh: kitIsChinese(context),
+                        )
+                      else
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    context.tr('Humidity'),
+                                    style: BarType.caption.copyWith(
+                                      fontSize: 11,
+                                      color: sub,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${data.humidity}%',
+                                    style: BarType.title.copyWith(
+                                      fontSize: 15,
+                                      color: ink,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    context.tr('Wind'),
+                                    style: BarType.caption.copyWith(
+                                      fontSize: 11,
+                                      color: sub,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${data.windKmh.round()} km/h',
+                                    style: BarType.title.copyWith(
+                                      fontSize: 15,
+                                      color: ink,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ],
         ],
       ),

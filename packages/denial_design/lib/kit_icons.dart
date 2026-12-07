@@ -490,6 +490,91 @@ abstract final class KitIcons {
     fontFamily: _family,
     fontPackage: _package,
   );
+  static const IconData cloud = IconData(
+    0xf5f4,
+    fontFamily: _family,
+    fontPackage: _package,
+  );
+  static const IconData cloudFill = IconData(
+    0xf5fb,
+    fontFamily: _family,
+    fontPackage: _package,
+  );
+  static const IconData cloudSunFill = IconData(
+    0xf611,
+    fontFamily: _family,
+    fontPackage: _package,
+  );
+  static const IconData cloudDrizzleFill = IconData(
+    0xf5fa,
+    fontFamily: _family,
+    fontPackage: _package,
+  );
+  static const IconData cloudRainFill = IconData(
+    0xf609,
+    fontFamily: _family,
+    fontPackage: _package,
+  );
+  static const IconData cloudHeavyrainFill = IconData(
+    0xf601,
+    fontFamily: _family,
+    fontPackage: _package,
+  );
+  static const IconData cloudSnowFill = IconData(
+    0xf60d,
+    fontFamily: _family,
+    fontPackage: _package,
+  );
+  static const IconData cloudFogFill = IconData(
+    0xf5fd,
+    fontFamily: _family,
+    fontPackage: _package,
+  );
+  static const IconData cloudBoltFill = IconData(
+    0xf5f6,
+    fontFamily: _family,
+    fontPackage: _package,
+  );
+  static const IconData cloudBoltRainFill = IconData(
+    0xf5f8,
+    fontFamily: _family,
+    fontPackage: _package,
+  );
+  static const IconData snowflake = IconData(
+    0xf7e7,
+    fontFamily: _family,
+    fontPackage: _package,
+  );
+  static const IconData dropFill = IconData(
+    0xf8d9,
+    fontFamily: _family,
+    fontPackage: _package,
+  );
+  static const IconData wind = IconData(
+    0xf89e,
+    fontFamily: _family,
+    fontPackage: _package,
+  );
+  static const IconData shield = IconData(
+    0xf7cf,
+    fontFamily: _family,
+    fontPackage: _package,
+  );
+  static const IconData shieldFill = IconData(
+    0xf7d0,
+    fontFamily: _family,
+    fontPackage: _package,
+  );
+  static const IconData lockShieldFill = IconData(
+    0xf6ff,
+    fontFamily: _family,
+    fontPackage: _package,
+  );
+  static const IconData keyboard = IconData(
+    0xf6d1,
+    fontFamily: _family,
+    fontPackage: _package,
+  );
 }
 
 /// Legacy alias retained while callers migrate from `BarIcons` to [KitIcons].
@@ -547,7 +632,26 @@ IconData kitIconForName(
     'bell.slash' => KitIcons.bellSlash,
     'internaldrive' || 'folder' || 'storage' => KitIcons.folder,
     'doc' || 'clipboard' => KitIcons.clipboard,
-    'globe' || 'vpn' => KitIcons.globe,
+    'globe' => KitIcons.globe,
+    'vpn' || 'lock.shield' || 'lock.shield.fill' => KitIcons.lockShieldFill,
+    'shield' => KitIcons.shield,
+    'shield.fill' => KitIcons.shieldFill,
+    'keyboard' => KitIcons.keyboard,
+    'cloud' => KitIcons.cloud,
+    'cloud.fill' => KitIcons.cloudFill,
+    'cloud.sun' || 'cloud.sun.fill' => KitIcons.cloudSunFill,
+    'cloud.drizzle' || 'cloud.drizzle.fill' => KitIcons.cloudDrizzleFill,
+    'cloud.rain' || 'cloud.rain.fill' || 'rain' => KitIcons.cloudRainFill,
+    'cloud.heavyrain' || 'cloud.heavyrain.fill' || 'showers' =>
+      KitIcons.cloudHeavyrainFill,
+    'cloud.snow' || 'cloud.snow.fill' => KitIcons.cloudSnowFill,
+    'snowflake' || 'snow' => KitIcons.snowflake,
+    'cloud.fog' || 'cloud.fog.fill' || 'fog' => KitIcons.cloudFogFill,
+    'cloud.bolt' || 'cloud.bolt.fill' => KitIcons.cloudBoltFill,
+    'cloud.bolt.rain' || 'cloud.bolt.rain.fill' || 'thunderstorm' =>
+      KitIcons.cloudBoltRainFill,
+    'drop' || 'drop.fill' || 'humidity' => KitIcons.dropFill,
+    'wind' => KitIcons.wind,
     'magnifyingglass' || 'search' => KitIcons.search,
     'bolt' || 'bolt.fill' || 'power' => KitIcons.boltFill,
     'power.circle' || 'shutdown' => KitIcons.power,

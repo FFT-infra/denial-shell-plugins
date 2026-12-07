@@ -19,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'glass_card.dart';
 import 'kit_material.dart';
 import 'kit_motion.dart';
+import 'kit_output_target.dart';
 import 'kit_panel_place.dart';
 import 'kit_pressable.dart' show keyboardInput, watchKitInput;
 import 'kit_springs.dart';
@@ -34,6 +35,32 @@ const String kitDialogKey = 'denial_shell_kit.dialog';
 /// Id of the panel that is open, or null. The items that open panels light
 /// up from this.
 final ValueNotifier<String?> kitOpenPanel = ValueNotifier<String?>(null);
+
+/// Monitor ID currently hosting [kitOpenPanel], or null when no panel is open.
+final ValueNotifier<int?> kitOpenPanelMonitorId = ValueNotifier<int?>(null);
+
+/// Output-scoped map of `monitorId -> openPanelId` so multi-monitor bars and
+/// status atoms only highlight on the monitor hosting the active panel.
+final ValueNotifier<Map<int, String>> kitOpenPanelsByMonitor =
+    ValueNotifier<Map<int, String>>(const <int, String>{});
+
+final KitOutputPanelTracker _kitPanelTracker = KitOutputPanelTracker();
+
+/// Returns the active panel ID on [monitorId], or null when none is open there.
+///
+/// Falls back to [kitOpenPanel] when the active panel has no monitor tag.
+String? kitOpenPanelForMonitor(int monitorId) {
+  final tracked = _kitPanelTracker.panelForMonitor(monitorId);
+  if (tracked != null) return tracked;
+  if (_kitPanelTracker.activeMonitorId == null) return kitOpenPanel.value;
+  return null;
+}
+
+void _syncKitOpenPanelNotifiers() {
+  kitOpenPanel.value = _kitPanelTracker.activePanelId;
+  kitOpenPanelMonitorId.value = _kitPanelTracker.activeMonitorId;
+  kitOpenPanelsByMonitor.value = _kitPanelTracker.snapshot();
+}
 
 /// Answers a press outside an open panel: the action of the shell item under
 /// the pointer, or null where there is none. A plugin adds one for the items
@@ -297,6 +324,7 @@ void showKitLayer({
   required String keyName,
   required Widget Function(BuildContext context, VoidCallback close) builder,
   String? panelId,
+  int? monitorId,
   String? debugLabel,
   Duration open = KitMotion.travel,
   Duration close = KitMotion.layerExit,
@@ -307,6 +335,19 @@ void showKitLayer({
   Color? scrim,
   Offset? near,
 }) {
+  final layout = ref.read(displayLayoutProvider);
+  var resolvedMonitorId = monitorId;
+  if (resolvedMonitorId == null && layout != null) {
+    if (near != null) {
+      for (final candidate in layout.outputs) {
+        if (candidate.logicalRect.contains(near)) {
+          resolvedMonitorId = candidate.monitorId;
+          break;
+        }
+      }
+    }
+    resolvedMonitorId ??= layout.mainOutput?.monitorId;
+  }
   final controller = ref.read(shellPopupControllerProvider.notifier);
   // A passthrough layer takes no input of its own; what it shows claims its
   // own region, and a press on any application window dismisses it.
@@ -337,6 +378,7 @@ void showKitLayer({
         trackDialog: trackDialog,
         outside: outside,
         panelId: panelId,
+        monitorId: resolvedMonitorId,
         open: open,
         close: close,
         dismissOnOutsideTap: dismissOnOutsideTap,
@@ -355,6 +397,7 @@ class _KitLayerHost extends StatefulWidget {
     required this.keyName,
     required this.trackDialog,
     required this.panelId,
+    required this.monitorId,
     required this.outside,
     required this.open,
     required this.close,
@@ -370,6 +413,7 @@ class _KitLayerHost extends StatefulWidget {
   final bool trackDialog;
   final Offset? near;
   final String? panelId;
+  final int? monitorId;
   final Stream<Object?>? outside;
   final Duration open;
   final Duration close;
@@ -661,9 +705,14 @@ class _KitLayerState extends State<_KitLayerHost>
     _outsideSub = widget.outside?.listen((_) => dismiss());
     if (widget.panelId != null) {
       _currentPanel = this;
+      final panelId = widget.panelId!;
+      final monitorId = widget.monitorId;
       // The notifier feeds widgets that may be mid-build right now.
       scheduleMicrotask(() {
-        if (_currentPanel == this) kitOpenPanel.value = widget.panelId;
+        if (_currentPanel == this) {
+          _kitPanelTracker.setOpen(panelId, monitorId: monitorId);
+          _syncKitOpenPanelNotifiers();
+        }
       });
     } else if (widget.trackDialog) {
       _openDialogs[widget.keyName] = this;
@@ -692,8 +741,13 @@ class _KitLayerState extends State<_KitLayerHost>
   void _release() {
     if (_currentPanel != this) return;
     _currentPanel = null;
+    final panelId = widget.panelId;
+    final monitorId = widget.monitorId;
     scheduleMicrotask(() {
-      if (_currentPanel == null) kitOpenPanel.value = null;
+      if (_currentPanel == null) {
+        _kitPanelTracker.clear(panelId: panelId, monitorId: monitorId);
+        _syncKitOpenPanelNotifiers();
+      }
     });
   }
 
@@ -830,6 +884,7 @@ void showKitPanel({
   required double radius,
   required double width,
   required Widget Function(BuildContext context, VoidCallback close) builder,
+  int? monitorId,
   KitPanelKind kind = KitPanelKind.popover,
   KitPanelAlign align = KitPanelAlign.anchorCenter,
   double alignOffset = 0,
@@ -844,12 +899,13 @@ void showKitPanel({
   Duration? closeDuration,
   double settleDrop = 6,
 }) {
-  if (closeKitPanel(panelId)) return;
+  if (closeKitPanel(panelId, monitorId)) return;
   final menu = kind == KitPanelKind.menu;
   showKitLayer(
     ref: ref,
     keyName: kitPanelKey,
     panelId: panelId,
+    monitorId: monitorId,
     debugLabel: debugLabel,
     open: openDuration ?? (menu ? KitMotion.tap : KitMotion.enter),
     close: closeDuration ?? (menu ? KitMotion.ease : KitMotion.fill),
@@ -878,10 +934,15 @@ void showKitPanel({
 
 /// Closes the open panel with its exit animation. With [panelId], only when
 /// that is the panel open. Answers whether a panel was closed.
-bool closeKitPanel([String? panelId]) {
+bool closeKitPanel([String? panelId, int? monitorId]) {
   final current = _currentPanel;
   if (current == null) return false;
   if (panelId != null && current.widget.panelId != panelId) return false;
+  if (monitorId != null &&
+      current.widget.monitorId != null &&
+      current.widget.monitorId != monitorId) {
+    return false;
+  }
   current.dismiss();
   return true;
 }

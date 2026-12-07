@@ -113,6 +113,8 @@ class ShellDataBusBridge {
         _publishWindows();
       case 'display':
         _publishDisplay();
+      case 'nightlight':
+        if (isMainOutput) _publishNightLight();
       case 'media':
         if (isMainOutput) _media.publishMedia();
       case 'lyrics':
@@ -174,6 +176,10 @@ class ShellDataBusBridge {
     _topicSubs.clear();
     if (_nightLightListening) {
       NightLight.enabled.removeListener(_onNightLightChanged);
+      NightLight.kelvin.removeListener(_onNightLightChanged);
+      NightLight.gamma.removeListener(_onNightLightChanged);
+      NightLight.contrast.removeListener(_onNightLightChanged);
+      NightLight.schedule.removeListener(_onNightLightChanged);
       _nightLightListening = false;
     }
     if (_paletteListening) {
@@ -237,6 +243,8 @@ class ShellDataBusBridge {
         _reconcileWindows();
       case 'display':
         _reconcileDisplay();
+      case 'nightlight':
+        if (isMainOutput) _reconcileDisplay();
       case 'media':
         if (isMainOutput) _media.reconcileMedia();
       case 'audio':
@@ -481,6 +489,7 @@ class ShellDataBusBridge {
 
   void _reconcileDisplay() {
     final active = _demands('display');
+    final wantsNightLight = active || (isMainOutput && _demands('nightLight'));
     _setTopicSubs(
       'display',
       active,
@@ -490,19 +499,42 @@ class ShellDataBusBridge {
       ],
       _publishDisplay,
     );
-    if (active && !_nightLightListening) {
+    if (wantsNightLight && !_nightLightListening) {
+      NightLight.ensureHydrated();
       NightLight.enabled.addListener(_onNightLightChanged);
+      NightLight.kelvin.addListener(_onNightLightChanged);
+      NightLight.gamma.addListener(_onNightLightChanged);
+      NightLight.contrast.addListener(_onNightLightChanged);
+      NightLight.schedule.addListener(_onNightLightChanged);
       _nightLightListening = true;
-    } else if (!active && _nightLightListening) {
+      if (isMainOutput && _demands('nightLight')) {
+        scheduleMicrotask(() {
+          if (!_disposed && isMounted()) _publishNightLight();
+        });
+      }
+    } else if (!wantsNightLight && _nightLightListening) {
       NightLight.enabled.removeListener(_onNightLightChanged);
+      NightLight.kelvin.removeListener(_onNightLightChanged);
+      NightLight.gamma.removeListener(_onNightLightChanged);
+      NightLight.contrast.removeListener(_onNightLightChanged);
+      NightLight.schedule.removeListener(_onNightLightChanged);
       _nightLightListening = false;
     }
   }
 
-  void _onNightLightChanged() => _publishDisplay();
+  void _onNightLightChanged() {
+    if (_demands('display')) _publishDisplay();
+    if (isMainOutput && _demands('nightLight')) _publishNightLight();
+  }
+
+  void _publishNightLight() {
+    if (_disposed || !isMounted()) return;
+    _bus.publish('nightLight', NightLight.snapshotJson());
+  }
 
   void _publishDisplay() {
     if (_disposed || !isMounted()) return;
+    NightLight.ensureHydrated();
     final levels = ref.read(displayBrightnessProvider).levels;
     final level = levels[_monitorId];
     final dark = kitSystemIsDark(ref.read(shellSettingsProvider));
@@ -529,6 +561,10 @@ class ShellDataBusBridge {
         'brightness': ((level ?? 1.0) * 100).round().clamp(0, 100),
         'brightnessAvailable': level != null,
         'nightLight': NightLight.enabled.value,
+        'nightLightKelvin': NightLight.kelvin.value,
+        'nightLightGamma': NightLight.gamma.value,
+        'nightLightContrast': NightLight.contrast.value,
+        'nightLightSchedule': NightLight.schedule.value.toJson(),
         'darkMode': dark,
         'output': <String, Object?>{
           'name': activeOutput?.name ?? _outName,

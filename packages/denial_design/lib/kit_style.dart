@@ -1614,6 +1614,40 @@ final KitStoredValue<String> kitPaletteExportHook = KitStoredValue<String>(
   rebuildShell: false,
 );
 
+/// Opt-in set of external app IDs (`kitty`, `alacritty`, `ghostty`, `foot`,
+/// `wezterm`, `gtk3`, `gtk4`, `qt`, `btop`, `fuzzel`, `rofi`, `hyprland`,
+/// `niri`) whose rendered palette templates are deployed directly to their real
+/// `~/.config/...` directories with automatic timestamped backup.
+final KitStoredValue<Set<String>> kitPaletteDeployApps =
+    KitStoredValue<Set<String>>(
+      storeKey: 'paletteDeployApps',
+      initial: (() {
+        final raw = kitStore.read()['paletteDeployApps'];
+        if (raw is! List) return <String>{};
+        return <String>{for (final e in raw) e.toString()};
+      })(),
+      encode: (v) => v.toList()..sort(),
+      rebuildShell: false,
+    );
+
+/// Whether opted-in per-app palette deployment creates symlinks to the cache
+/// directory (`true`) instead of atomic file copies (`false`).
+final KitStoredValue<bool> kitPaletteDeployUseSymlink = KitStoredValue<bool>(
+  storeKey: 'paletteDeployUseSymlink',
+  initial: kitStore.read()['paletteDeployUseSymlink'] == true,
+  encode: (v) => v,
+  rebuildShell: false,
+);
+
+/// Opt-in sync of `org.gnome.desktop.interface color-scheme` (`prefer-dark` /
+/// `prefer-light`) via `gsettings` whenever theme brightness changes.
+final KitStoredValue<bool> kitPaletteSyncGsettings = KitStoredValue<bool>(
+  storeKey: 'paletteSyncGsettings',
+  initial: kitStore.read()['paletteSyncGsettings'] == true,
+  encode: (v) => v,
+  rebuildShell: false,
+);
+
 extension KitThemeAccent on ShellThemeData {
   /// The accent of the look in force: the shell's, or the look's own.
   Color get kitAccent => kitStyle.value.accent(this);

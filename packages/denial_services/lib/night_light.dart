@@ -4,17 +4,48 @@ import 'package:flutter/foundation.dart';
 
 import 'detached_run.dart';
 import 'night_light_lut.dart';
+import 'night_light_state.dart';
 
 export 'night_light_lut.dart';
+export 'night_light_state.dart';
 
 /// Night light, done with the compositor's desktop LUT. A LUT the user had
 /// loaded is remembered when the tint goes on and put back when it goes off.
+///
+/// Persists `kelvin`, `gamma`, `contrast`, and `schedule` to `kitStore`, guards
+/// concurrent updates via `_busy`, and rolls back atomically on failure.
 abstract final class NightLight {
   static final ValueNotifier<bool> enabled = ValueNotifier<bool>(false);
   static final ValueNotifier<double> kelvin = ValueNotifier<double>(4200.0);
   static final ValueNotifier<double> gamma = ValueNotifier<double>(1.0);
   static final ValueNotifier<double> contrast = ValueNotifier<double>(1.0);
+  static final ValueNotifier<NightLightSchedule> schedule =
+      ValueNotifier<NightLightSchedule>(const NightLightSchedule());
+
   static bool _synced = false;
+
+  static final NightLightCoordinator _coordinator = NightLightCoordinator(
+    applyBackend: _applyBackend,
+    onStateChanged: _mirrorNotifiers,
+  );
+
+  /// Ensures persisted `kelvin`, `gamma`, `contrast`, and `schedule` are loaded
+  /// from `kitStore` into the public [ValueNotifier]s.
+  static void ensureHydrated() => _coordinator.hydrate();
+
+  static void _mirrorNotifiers(NightLightConfig cfg) {
+    if (enabled.value != cfg.enabled) enabled.value = cfg.enabled;
+    if (kelvin.value != cfg.kelvin) kelvin.value = cfg.kelvin;
+    if (gamma.value != cfg.gamma) gamma.value = cfg.gamma;
+    if (contrast.value != cfg.contrast) contrast.value = cfg.contrast;
+    if (schedule.value != cfg.schedule) schedule.value = cfg.schedule;
+  }
+
+  /// Snapshot suitable for publishing to `ShellDataBus`.
+  static Map<String, Object?> snapshotJson() {
+    ensureHydrated();
+    return _coordinator.state.toJson();
+  }
 
   /// The compositor reports a loaded LUT by its title, not its file.
   static const String _title = 'Top Bar Night Light';
@@ -41,65 +72,51 @@ abstract final class NightLight {
   static Future<bool> _run(List<String> arguments) async =>
       (await runDetached('denialctl', arguments)).exitCode == 0;
 
+  static Future<bool> _applyBackend(NightLightConfig cfg) async {
+    try {
+      return cfg.enabled ? await _enable(cfg) : await _disable();
+    } on ProcessException {
+      return false;
+    } on FileSystemException {
+      return false;
+    }
+  }
+
   static Future<void> sync() async {
+    ensureHydrated();
     if (_synced) return;
     _synced = true;
     try {
-      enabled.value = (await _currentLut())?.startsWith(_title) ?? false;
+      final active = (await _currentLut())?.startsWith(_title) ?? false;
+      _coordinator.syncCompositorEnabled(active);
     } on ProcessException {
       // No denialctl: the switch stays off.
     }
   }
 
-  static bool _busy = false;
-
-  /// The switch moves at once and goes back if the compositor refuses.
+  /// The switch moves at once and rolls back atomically if the compositor refuses.
   static Future<void> toggle() async {
-    if (_busy) return;
-    _busy = true;
-    final next = !enabled.value;
-    enabled.value = next;
-    var done = false;
-    try {
-      done = next ? await _enable() : await _disable();
-    } on ProcessException {
-      // No denialctl.
-    } on FileSystemException {
-      // Cache directory not writable.
-    } finally {
-      if (!done) enabled.value = !next;
-      _busy = false;
-    }
+    await _coordinator.toggle();
   }
 
-  /// Updates color temperature ([kelvin] 1500..6500K), [gamma] (0.5..2.0),
-  /// [contrast] (0.5..1.5), and optional [isEnabled], regenerating and reloading
-  /// the compositor `.cube` LUT when active.
+  /// Updates color temperature ([nextKelvin] 1500..6500K), [nextGamma] (0.5..2.0),
+  /// [nextContrast] (0.5..1.5), [nextSchedule], and optional [isEnabled],
+  /// persisting to `kitStore` and reloading the compositor `.cube` LUT when active.
   static Future<bool> setConfig({
     double? nextKelvin,
     double? nextGamma,
     double? nextContrast,
     bool? isEnabled,
-  }) async {
-    if (nextKelvin != null && nextKelvin.isFinite) {
-      kelvin.value = nextKelvin.clamp(1500.0, 6500.0);
-    }
-    if (nextGamma != null && nextGamma.isFinite) {
-      gamma.value = nextGamma.clamp(0.5, 2.0);
-    }
-    if (nextContrast != null && nextContrast.isFinite) {
-      contrast.value = nextContrast.clamp(0.5, 1.5);
-    }
-    final targetEnabled = isEnabled ?? enabled.value;
-    enabled.value = targetEnabled;
-    try {
-      return targetEnabled ? await _enable() : await _disable();
-    } on Object {
-      return false;
-    }
-  }
+    NightLightSchedule? nextSchedule,
+  }) => _coordinator.setConfig(
+    nextKelvin: nextKelvin,
+    nextGamma: nextGamma,
+    nextContrast: nextContrast,
+    isEnabled: isEnabled,
+    nextSchedule: nextSchedule,
+  );
 
-  static Future<bool> _enable() async {
+  static Future<bool> _enable(NightLightConfig cfg) async {
     final current = await _currentLut();
     await _cube.parent.create(recursive: true);
     if (current != null && !current.startsWith(_title)) {
@@ -107,7 +124,7 @@ abstract final class NightLight {
     } else if (await _previous.exists()) {
       await _previous.delete();
     }
-    await _cube.writeAsString(_table());
+    await _cube.writeAsString(_table(cfg));
     return _run(<String>['color', 'lut', 'load', _cube.path]);
   }
 
@@ -120,11 +137,11 @@ abstract final class NightLight {
         : _run(const <String>['color', 'lut', 'clear']);
   }
 
-  static String _table() => generateCubeLut(
+  static String _table(NightLightConfig cfg) => generateCubeLut(
     size: 17,
-    kelvin: kelvin.value,
-    gamma: gamma.value,
-    contrast: contrast.value,
+    kelvin: cfg.kelvin,
+    gamma: cfg.gamma,
+    contrast: cfg.contrast,
     title: _title,
   );
 }

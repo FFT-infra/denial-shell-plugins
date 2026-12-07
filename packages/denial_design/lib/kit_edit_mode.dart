@@ -43,26 +43,37 @@ KitEditSnapEdge kitSnapEdgeFromPoint({
 }
 
 /// Immutable shell layout snapshot captured during Live Desktop Edit Mode so
-/// Undo, Redo, and Revert restore both Top Bar and Dock atomically.
+/// Undo, Redo, and Revert restore Top Bar, Dock, and Desktop Widgets atomically.
 class KitDesktopEditSnapshot {
   KitDesktopEditSnapshot({
     required this.barModeKey,
     required this.dockEnabled,
     required Map<String, Object?> barLayout,
     required Map<String, Object?> dockLayout,
+    List<Map<String, Object?>> desktopWidgets = const <Map<String, Object?>>[],
+    Map<String, Object?> desktopGeo = const <String, Object?>{},
   }) : barLayout = Map<String, Object?>.unmodifiable(barLayout),
-       dockLayout = Map<String, Object?>.unmodifiable(dockLayout);
+       dockLayout = Map<String, Object?>.unmodifiable(dockLayout),
+       desktopWidgets = List<Map<String, Object?>>.unmodifiable(<Map<String, Object?>>[
+         for (final item in desktopWidgets)
+           Map<String, Object?>.unmodifiable(item),
+       ]),
+       desktopGeo = Map<String, Object?>.unmodifiable(desktopGeo);
 
   final String barModeKey;
   final bool dockEnabled;
   final Map<String, Object?> barLayout;
   final Map<String, Object?> dockLayout;
+  final List<Map<String, Object?>> desktopWidgets;
+  final Map<String, Object?> desktopGeo;
 
   late final String _fingerprint = jsonEncode(<String, Object?>{
     'barModeKey': barModeKey,
     'dockEnabled': dockEnabled,
     'barLayout': barLayout,
     'dockLayout': dockLayout,
+    'desktopWidgets': desktopWidgets,
+    'desktopGeo': desktopGeo,
   });
 
   @override

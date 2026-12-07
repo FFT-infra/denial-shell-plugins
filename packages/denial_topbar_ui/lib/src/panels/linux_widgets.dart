@@ -393,7 +393,8 @@ class UpdatesWidgetCard extends ConsumerWidget {
     final accent = style.accent(theme);
     final includeFlatpak = options['includeFlatpak'] != false;
     final state = ref.watch(systemUpdatesProvider);
-    final entries = includeFlatpak ? state.entries : state.dnfEntries;
+    final entries = includeFlatpak ? state.entries : state.systemEntries;
+    final manager = state.resolvedManager;
 
     if (size == KitWidgetSize.small) {
       return Padding(
@@ -450,9 +451,16 @@ class UpdatesWidgetCard extends ConsumerWidget {
       );
     }
 
-    final updateCmd = includeFlatpak && state.flatpakCount > 0
-        ? 'sudo dnf upgrade -y && flatpak update -y'
-        : 'sudo dnf upgrade -y';
+    final updateCmd = includeFlatpak
+        ? manager.upgradeCommand
+        : manager.upgradeCommand.replaceFirst(' && flatpak update -y', '');
+    final visibleBadges = <String>[
+      for (final b in manager.summaryBadges)
+        if (includeFlatpak || b.label != 'Flatpak') '${b.label} ${b.count}',
+    ];
+    final summaryText = visibleBadges.isNotEmpty
+        ? visibleBadges.join(' / ')
+        : '${manager.primaryLabel} ${entries.length}';
 
     return Padding(
       padding: const EdgeInsets.all(14),
@@ -480,8 +488,7 @@ class UpdatesWidgetCard extends ConsumerWidget {
                 ),
               ),
               Text(
-                'DNF ${state.dnfCount}'
-                '${includeFlatpak ? ' · FP ${state.flatpakCount}' : ''}',
+                summaryText,
                 style: BarType.caption.copyWith(
                   fontSize: 10.5,
                   color: theme.colors.textSecondary,

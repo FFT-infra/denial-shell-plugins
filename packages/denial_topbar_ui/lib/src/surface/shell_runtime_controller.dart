@@ -9,6 +9,7 @@ import 'package:denial_design/kit_layer.dart'
         kitOpenPanel,
         showKitDialog,
         showKitLayer;
+import 'package:denial_design/kit_output_target.dart' show isTargetOutputActive;
 import 'package:denial_design/kit_settings.dart'
     show closeKitSettings, showKitSettings;
 import 'package:denial_design/kit_style.dart';
@@ -185,9 +186,6 @@ class _ShellRuntimeControllerState
     if (_lastExportedPalette == tokens) return;
     _lastExportedPalette = tokens;
     final rawHook = kitPaletteExportHook.value.trim();
-    final hookParts = rawHook.isEmpty
-        ? null
-        : rawHook.split(RegExp(r'\s+')).where((s) => s.isNotEmpty).toList();
     unawaited(
       KitPaletteExport.exportIfEnabled(
         enabled: true,
@@ -195,7 +193,10 @@ class _ShellRuntimeControllerState
         hct: dark
             ? BarWallpaperStripCache.latestHctDark
             : BarWallpaperStripCache.latestHctLight,
-        hookCommand: hookParts,
+        deployApps: kitPaletteDeployApps.value,
+        useSymlink: kitPaletteDeployUseSymlink.value,
+        syncGsettings: kitPaletteSyncGsettings.value,
+        hookCommandString: rawHook.isEmpty ? null : rawHook,
       ),
     );
   }
@@ -607,6 +608,9 @@ class _ShellRuntimeControllerState
       kitEventHooks.addListener(_syncEventHooks);
       kitPaletteExportEnabled.addListener(_onPaletteExportChanged);
       kitPaletteExportHook.addListener(_onPaletteExportChanged);
+      kitPaletteDeployApps.addListener(_onPaletteExportChanged);
+      kitPaletteDeployUseSymlink.addListener(_onPaletteExportChanged);
+      kitPaletteSyncGsettings.addListener(_onPaletteExportChanged);
       _syncEventHooks();
       unawaited(
         KitIpcServer.instance.start(_ipcDispatcher!.handleIpcCommand, owner: this),
@@ -650,6 +654,9 @@ class _ShellRuntimeControllerState
       kitEventHooks.removeListener(_syncEventHooks);
       kitPaletteExportEnabled.removeListener(_onPaletteExportChanged);
       kitPaletteExportHook.removeListener(_onPaletteExportChanged);
+      kitPaletteDeployApps.removeListener(_onPaletteExportChanged);
+      kitPaletteDeployUseSymlink.removeListener(_onPaletteExportChanged);
+      kitPaletteSyncGsettings.removeListener(_onPaletteExportChanged);
       _closeEventHookSubs();
       closeKitDialog(_desktopEditLayerKey);
       unawaited(KitIpcServer.instance.stop(owner: this));
@@ -681,7 +688,23 @@ class _ShellRuntimeControllerState
     }
     _syncPaletteExport(theme, style);
 
-    if (!widget.environment.isMainOutput) {
+    final layoutOutputs = ref.watch(
+      displayLayoutProvider.select((l) => l?.outputs ?? const <DisplayOutput>[]),
+    );
+    final realMonitorIds = <int>[
+      for (final o in layoutOutputs)
+        if (!o.inputOnly) o.monitorId,
+    ];
+    final focusedMonitorId = ref.watch(
+      shellControllerProvider.select((s) => s.foregroundWindow?.monitorId),
+    );
+    final isActiveOsdTarget = isTargetOutputActive(
+      outputMonitorId: _monitorId,
+      isMainOutput: widget.environment.isMainOutput,
+      focusedMonitorId: focusedMonitorId,
+      availableMonitorIds: realMonitorIds,
+    );
+    if (!isActiveOsdTarget) {
       return const SizedBox.shrink();
     }
     final hooks = BarRuntimeBridge.forMonitor(_monitorId);

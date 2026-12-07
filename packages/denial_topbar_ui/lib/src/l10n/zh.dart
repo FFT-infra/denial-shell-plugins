@@ -1410,4 +1410,12 @@ const Map<String, String> zh = <String, String>{
   'Shell Packs & Extensions': '壳包与扩展',
   'Add item': '添加项',
   'Logs': '日志',
+  'Color Temperature': '色温',
+  'Gamma': '伽马',
+  'Contrast': '对比度',
+  'Reset LUT': '重置色调',
+  'Checking…': '正在检测…',
+  'No VPN profiles': '无 VPN 配置',
+  'No NetworkManager, Tailscale, or WireGuard tunnels':
+      '未检测到 NetworkManager、Tailscale 或 WireGuard 隧道',
 };

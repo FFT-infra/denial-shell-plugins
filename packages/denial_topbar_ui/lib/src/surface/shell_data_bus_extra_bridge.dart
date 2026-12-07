@@ -5,10 +5,25 @@ import 'package:denial_services/keyboard_ime_probe.dart';
 import 'package:denial_services/linux_shell_services.dart';
 import 'package:denial_services/shell_data_bus.dart';
 import 'package:denial_services/vpn_service.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Demand-gated Stage 4C publisher for `keyboard`, `vpn`, `updates`, and
+/// Broadcast counter bumped whenever an explicit keyboard layout or IME action
+/// runs so [ShellDataBusExtraPublisher] triggers an immediate probe refresh
+/// without waiting for timers.
+final ValueNotifier<int> shellKeyboardRefreshTick = ValueNotifier<int>(0);
+
+/// Requests an immediate refresh of the `keyboard` topic on [ShellDataBus].
+void notifyShellKeyboardImeChanged() {
+  shellKeyboardRefreshTick.value++;
+}
+
+/// Demand-gated Stage 4C/4D publisher for `keyboard`, `vpn`, `updates`, and
 /// `telemetry.topProcesses` on [ShellDataBus].
+///
+/// Uses an event-driven DBus monitor ([KeyboardImeEventMonitor]) for Fcitx5 and
+/// IBus changes instead of 2-second double-process polling; falls back to a slow
+/// 10-second timer only when DBus monitoring is unavailable.
 class ShellDataBusExtraPublisher {
   ShellDataBusExtraPublisher({
     required this.ref,
@@ -28,7 +43,10 @@ class ShellDataBusExtraPublisher {
   ) setTopicSubs;
 
   bool _disposed = false;
-  Timer? _keyboardTimer;
+  bool _keyboardActive = false;
+  KeyboardImeEventMonitor? _imeMonitor;
+  Timer? _keyboardFallbackTimer;
+  Timer? _keyboardSettleTimer;
   Timer? _vpnTimer;
 
   bool _demands(String topic) =>
@@ -43,10 +61,48 @@ class ShellDataBusExtraPublisher {
 
   void dispose() {
     _disposed = true;
-    _keyboardTimer?.cancel();
-    _keyboardTimer = null;
+    _stopKeyboardWatchers();
     _vpnTimer?.cancel();
     _vpnTimer = null;
+  }
+
+  void _onExternalKeyboardRefresh() {
+    if (_disposed || !isMounted()) return;
+    publishKeyboard();
+    _keyboardSettleTimer?.cancel();
+    _keyboardSettleTimer = Timer(const Duration(milliseconds: 140), () {
+      if (!_disposed && isMounted()) publishKeyboard();
+    });
+  }
+
+  void _stopKeyboardWatchers() {
+    if (_keyboardActive) {
+      shellKeyboardRefreshTick.removeListener(_onExternalKeyboardRefresh);
+      _keyboardActive = false;
+    }
+    _imeMonitor?.dispose();
+    _imeMonitor = null;
+    _keyboardFallbackTimer?.cancel();
+    _keyboardFallbackTimer = null;
+    _keyboardSettleTimer?.cancel();
+    _keyboardSettleTimer = null;
+  }
+
+  void _syncFallbackTimer({required bool monitorActive}) {
+    if (_disposed || !_keyboardActive) {
+      _keyboardFallbackTimer?.cancel();
+      _keyboardFallbackTimer = null;
+      return;
+    }
+    if (monitorActive) {
+      _keyboardFallbackTimer?.cancel();
+      _keyboardFallbackTimer = null;
+      return;
+    }
+    _keyboardFallbackTimer ??= Timer.periodic(
+      const Duration(seconds: 10),
+      (_) => publishKeyboard(),
+    );
   }
 
   void reconcileKeyboard() {
@@ -62,14 +118,22 @@ class ShellDataBusExtraPublisher {
       ],
       publishKeyboard,
     );
-    if (active && _keyboardTimer == null) {
-      _keyboardTimer = Timer.periodic(
-        const Duration(seconds: 2),
-        (_) => publishKeyboard(),
+    if (active && !_keyboardActive) {
+      _keyboardActive = true;
+      shellKeyboardRefreshTick.addListener(_onExternalKeyboardRefresh);
+      final monitor = KeyboardImeEventMonitor(
+        onEvent: publishKeyboard,
+        onAvailabilityChanged: (ok) => _syncFallbackTimer(monitorActive: ok),
       );
-    } else if (!active && _keyboardTimer != null) {
-      _keyboardTimer?.cancel();
-      _keyboardTimer = null;
+      _imeMonitor = monitor;
+      unawaited(
+        monitor.start().then((ok) {
+          if (_disposed || _imeMonitor != monitor) return;
+          _syncFallbackTimer(monitorActive: ok);
+        }),
+      );
+    } else if (!active && _keyboardActive) {
+      _stopKeyboardWatchers();
     }
   }
 
@@ -100,6 +164,9 @@ class ShellDataBusExtraPublisher {
           },
       ],
       'fcitxAvailable': ime.fcitxAvailable,
+      'ibusAvailable': ime.ibusAvailable,
+      'imeAvailable': ime.imeAvailable,
+      'imeBackend': ime.imeBackend,
       'imActive': ime.imActive,
       'imName': ime.imName,
       'capsLock': ime.capsLock,
@@ -146,16 +213,21 @@ class ShellDataBusExtraPublisher {
   void publishUpdates() {
     if (_disposed || !isMounted()) return;
     final st = ref.read(systemUpdatesProvider);
+    final manager = st.resolvedManager;
     bus.publish('updates', <String, Object?>{
       'totalCount': st.totalCount,
       'dnfCount': st.dnfCount,
       'flatpakCount': st.flatpakCount,
       'pacmanCount': st.pacmanCount,
       'aurCount': st.aurCount,
+      'aptCount': st.aptCount,
       'loading': st.loading,
       'dnfAvailable': st.dnfAvailable,
       'flatpakAvailable': st.flatpakAvailable,
       'archAvailable': st.archAvailable,
+      'aptAvailable': st.aptAvailable,
+      'primaryManager': manager.primaryId,
+      'primaryLabel': manager.primaryLabel,
       if (st.error != null) 'error': st.error,
       'entries': <Map<String, Object?>>[
         for (final e in st.entries.take(30))

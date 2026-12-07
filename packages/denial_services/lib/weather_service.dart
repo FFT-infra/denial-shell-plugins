@@ -349,26 +349,29 @@ int _isoMsAt(List? list, int index) {
 }
 
 /// Maps a WMO weather interpretation code to a canonical English condition
-/// phrase and `KitIcons` symbol name.
+/// phrase and SF-style `KitIcons` symbol name.
 ({String condition, String iconName}) describeWmoCode(int code) {
   if (code == 0) return (condition: 'Clear', iconName: 'sun.max.fill');
-  if (code <= 3) return (condition: 'Partly Cloudy', iconName: 'sun.max');
+  if (code <= 3) return (condition: 'Partly Cloudy', iconName: 'cloud.sun.fill');
   if (code == 45 || code == 48) {
-    return (condition: 'Fog', iconName: 'circle.lefthalf.filled');
+    return (condition: 'Fog', iconName: 'cloud.fog.fill');
   }
-  if (code >= 51 && code <= 67) {
-    return (condition: 'Rain', iconName: 'bolt.fill');
+  if (code >= 51 && code <= 57) {
+    return (condition: 'Drizzle', iconName: 'cloud.drizzle.fill');
   }
-  if (code >= 71 && code <= 77) {
-    return (condition: 'Snow', iconName: 'moon.fill');
+  if (code >= 61 && code <= 67) {
+    return (condition: 'Rain', iconName: 'cloud.rain.fill');
+  }
+  if ((code >= 71 && code <= 77) || code == 85 || code == 86) {
+    return (condition: 'Snow', iconName: 'cloud.snow.fill');
   }
   if (code >= 80 && code <= 82) {
-    return (condition: 'Showers', iconName: 'bolt.fill');
+    return (condition: 'Showers', iconName: 'cloud.heavyrain.fill');
   }
   if (code >= 95) {
-    return (condition: 'Thunderstorm', iconName: 'bolt.fill');
+    return (condition: 'Thunderstorm', iconName: 'cloud.bolt.rain.fill');
   }
-  return (condition: 'Cloudy', iconName: 'sun.max');
+  return (condition: 'Cloudy', iconName: 'cloud.fill');
 }
 
 /// Injectable fetcher for pure-Dart unit testing without hitting the network.

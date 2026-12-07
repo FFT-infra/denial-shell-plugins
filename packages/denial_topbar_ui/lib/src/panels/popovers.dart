@@ -27,16 +27,17 @@ import '../bar_settings.dart' show BarMetric;
 import '../bar_tokens.dart';
 import 'package:denial_design/kit_typography.dart';
 import '../l10n.dart';
-import 'package:denial_services/night_light.dart';
 import 'package:denial_services/signal.dart';
 import 'package:denial_services/wifi_hotspot_probe.dart';
 import 'caffeine_popover.dart';
 import 'dialogs.dart';
 import 'extra_popovers.dart';
+import 'night_light_popover_section.dart';
 import 'sound_input_section.dart';
 import 'package:denial_design/mac_kit.dart';
 import 'utility_widgets.dart';
 import 'vitals_widgets.dart';
+import 'vpn_popover_section.dart';
 
 export 'tray_flyout.dart' show TrayPopover, TrayStatusItemBuilder;
 
@@ -372,6 +373,7 @@ class _WifiPopoverState extends ConsumerState<WifiPopover> {
             ),
           ),
         ),
+      if (widget.showNetworks) const VpnQuickSection(),
       if (widget.showFooter) ...<Widget>[
         const MacDivider(),
         MacRow(
@@ -1285,25 +1287,7 @@ class _DisplayPopoverState extends ConsumerState<DisplayPopover> {
             );
           },
         ),
-        ValueListenableBuilder<bool>(
-          valueListenable: NightLight.enabled,
-          builder: (context, night, _) => MacRow(
-            leading: MacDisc(
-              icon: night ? BarIcons.sunMaxFill : BarIcons.sunMax,
-              on: night,
-              colour: macOrange,
-            ),
-            title: context.tr('Night Light'),
-            detail: context.tr(night ? 'On' : 'Off'),
-            trailing: ExcludeFocus(
-              child: MacSwitch(
-                value: night,
-                onChanged: (_) => NightLight.toggle(),
-              ),
-            ),
-            onTap: NightLight.toggle,
-          ),
-        ),
+        const NightLightDisplaySection(),
         const MacDivider(),
         MacRow(
           title: context.tr('Display & Input'),

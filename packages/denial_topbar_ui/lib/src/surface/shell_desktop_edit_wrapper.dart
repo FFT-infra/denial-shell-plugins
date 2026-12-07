@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:denial_design/kit_desktop_widgets.dart';
 import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_store.dart';
@@ -7,6 +8,8 @@ import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/input.dart' show ShellInputRegion;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/widgets.dart';
+
+import 'shell_desktop_widgets_store.dart' show notifyDesktopSurfaceGeoChanged;
 
 typedef DesktopSurfaceGeo = ({
   double? xNorm,
@@ -25,24 +28,27 @@ DesktopSurfaceGeo? readDesktopSurfaceGeo(String outputName, String surfaceId) {
   final outBucket = root[outputName] ?? root['*'];
   if (outBucket is! Map) return null;
   final raw = outBucket[surfaceId];
-  if (raw is! Map) return null;
-  double? d(Object? v) => v is num && v.isFinite ? v.toDouble() : null;
+  final parsed = KitDesktopSurfaceGeo.fromJson(raw);
+  if (parsed == null) return null;
   return (
-    xNorm: d(raw['xNorm']),
-    yNorm: d(raw['yNorm']),
-    width: d(raw['width']),
-    height: d(raw['height']),
+    xNorm: parsed.xNorm,
+    yNorm: parsed.yNorm,
+    width: parsed.width,
+    height: parsed.height,
   );
 }
 
 /// Persists normalized drag/resize coordinates for a `desktopLayer` surface.
+///
+/// When [height] is null, the `'height'` key is omitted so auto-height desktop
+/// widgets continue sizing intrinsically rather than being truncated.
 void saveDesktopSurfaceGeo(
   String outputName,
   String surfaceId, {
   required double xNorm,
   required double yNorm,
   required double width,
-  required double height,
+  double? height,
 }) {
   final curRoot = kitStore.read()[_kDesktopGeoStoreKey];
   final nextRoot = <String, Object?>{
@@ -54,14 +60,15 @@ void saveDesktopSurfaceGeo(
     if (curOut is Map)
       for (final e in curOut.entries) e.key.toString(): e.value,
   };
-  nextOut[surfaceId] = <String, Object?>{
-    'xNorm': xNorm.clamp(0.0, 1.0),
-    'yNorm': yNorm.clamp(0.0, 1.0),
-    'width': width.clamp(120.0, 4096.0),
-    'height': height.clamp(64.0, 4096.0),
-  };
+  nextOut[surfaceId] = KitDesktopSurfaceGeo(
+    xNorm: xNorm,
+    yNorm: yNorm,
+    width: width,
+    height: height,
+  ).toJson();
   nextRoot[outputName] = nextOut;
   kitStore.put(_kDesktopGeoStoreKey, nextRoot);
+  notifyDesktopSurfaceGeoChanged();
 }
 
 /// Clears any persisted drag/resize geometry override for [surfaceId].
@@ -78,10 +85,16 @@ void clearDesktopSurfaceGeo(String outputName, String surfaceId) {
     outputName: nextOut,
   };
   kitStore.put(_kDesktopGeoStoreKey, nextRoot);
+  notifyDesktopSurfaceGeoChanged();
 }
 
 /// Wraps a `desktopLayer` surface during `kitDesktopEditMode` with drag-to-move
-/// (16px grid snap), corner resize, live coordinate badge, and reset button.
+/// (16px grid snap), corner resize, live coordinate badge, reset button, and
+/// optional remove action for user-added desktop widgets.
+///
+/// Preserves `height: null` when dragging auto-height widgets; only switches to
+/// an explicit numeric height when the user actively drags the resize handle,
+/// initializing from the widget's real measured [RenderBox.size].
 class ShellDesktopEditWrapper extends StatefulWidget {
   const ShellDesktopEditWrapper({
     super.key,
@@ -93,6 +106,8 @@ class ShellDesktopEditWrapper extends StatefulWidget {
     required this.pivotY,
     required this.onChanged,
     required this.child,
+    this.autoHeight = false,
+    this.onRemove,
   });
 
   final String surfaceId;
@@ -101,7 +116,9 @@ class ShellDesktopEditWrapper extends StatefulWidget {
   final Rect initialRect;
   final double pivotX;
   final double pivotY;
+  final bool autoHeight;
   final VoidCallback onChanged;
+  final VoidCallback? onRemove;
   final Widget child;
 
   @override
@@ -111,51 +128,76 @@ class ShellDesktopEditWrapper extends StatefulWidget {
 
 class _ShellDesktopEditWrapperState extends State<ShellDesktopEditWrapper> {
   static const double _grid = 16.0;
+  final GlobalKey _contentKey = GlobalKey();
   late double _left = widget.initialRect.left;
   late double _top = widget.initialRect.top;
   late double _width = widget.initialRect.width;
-  late double _height = widget.initialRect.height;
+  late double? _height = widget.autoHeight ? null : widget.initialRect.height;
+  bool _resizedByUser = false;
 
   @override
   void didUpdateWidget(ShellDesktopEditWrapper old) {
     super.didUpdateWidget(old);
     if (old.initialRect != widget.initialRect ||
-        old.surfaceId != widget.surfaceId) {
+        old.surfaceId != widget.surfaceId ||
+        old.autoHeight != widget.autoHeight) {
       _left = widget.initialRect.left;
       _top = widget.initialRect.top;
       _width = widget.initialRect.width;
-      _height = widget.initialRect.height;
+      _height = widget.autoHeight ? null : widget.initialRect.height;
+      _resizedByUser = false;
     }
   }
 
   double _snap(double raw) => (raw / _grid).round() * _grid;
 
+  double? _measuredContentHeight() {
+    final render = _contentKey.currentContext?.findRenderObject();
+    if (render is RenderBox && render.hasSize && render.size.height > 0) {
+      return render.size.height;
+    }
+    return null;
+  }
+
+  double _clampingHeight() =>
+      _height ?? _measuredContentHeight() ?? widget.initialRect.height;
+
   void _commit() {
     final maxW = math.max(120.0, widget.baseRect.width);
     final maxH = math.max(64.0, widget.baseRect.height);
     final w = _width.clamp(120.0, maxW).toDouble();
-    final h = _height.clamp(64.0, maxH).toDouble();
+    final measured = _measuredContentHeight();
+    final committedHeight = resolveCommittedDesktopWidgetHeight(
+      currentExplicitHeight: _height,
+      resizedByUser: _resizedByUser,
+      measuredHeight: measured,
+      maxHeight: maxH,
+    );
+    final layoutH = (committedHeight ?? measured ?? widget.initialRect.height)
+        .clamp(64.0, maxH)
+        .toDouble();
     final l = _snap(_left).clamp(
       widget.baseRect.left,
       math.max(widget.baseRect.left, widget.baseRect.right - w),
     );
     final t = _snap(_top).clamp(
       widget.baseRect.top,
-      math.max(widget.baseRect.top, widget.baseRect.bottom - h),
+      math.max(widget.baseRect.top, widget.baseRect.bottom - layoutH),
     );
     final baseW = math.max(1.0, widget.baseRect.width);
     final baseH = math.max(1.0, widget.baseRect.height);
     final xNorm =
         ((l + w * widget.pivotX - widget.baseRect.left) / baseW).clamp(0.0, 1.0);
     final yNorm =
-        ((t + h * widget.pivotY - widget.baseRect.top) / baseH).clamp(0.0, 1.0);
+        ((t + layoutH * widget.pivotY - widget.baseRect.top) / baseH)
+            .clamp(0.0, 1.0);
     saveDesktopSurfaceGeo(
       widget.outputName,
       widget.surfaceId,
       xNorm: xNorm,
       yNorm: yNorm,
       width: w,
-      height: h,
+      height: committedHeight,
     );
     widget.onChanged();
   }
@@ -165,6 +207,19 @@ class _ShellDesktopEditWrapperState extends State<ShellDesktopEditWrapper> {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final accent = style.accent(theme);
+    final heightBadge = _height != null ? '${_height!.round()}' : 'auto';
+    final framedContent = Container(
+      key: _contentKey,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(style.corner(14)),
+        border: Border.all(
+          color: accent.withValues(alpha: 0.85),
+          width: 1.6,
+        ),
+      ),
+      child: widget.child,
+    );
+
     return Positioned(
       left: _left,
       top: _top,
@@ -173,112 +228,137 @@ class _ShellDesktopEditWrapperState extends State<ShellDesktopEditWrapper> {
       child: ShellInputRegion(
         debugLabel: 'denial_shell.desktop.edit.${widget.surfaceId}',
         child: GestureDetector(
-        onPanUpdate: (d) {
-          setState(() {
-            _left = (_left + d.delta.dx).clamp(
-              widget.baseRect.left,
-              math.max(widget.baseRect.left, widget.baseRect.right - _width),
-            );
-            _top = (_top + d.delta.dy).clamp(
-              widget.baseRect.top,
-              math.max(widget.baseRect.top, widget.baseRect.bottom - _height),
-            );
-          });
-        },
-        onPanEnd: (_) => _commit(),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: <Widget>[
-            Positioned.fill(
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(style.corner(14)),
-                  border: Border.all(
-                    color: accent.withValues(alpha: 0.85),
-                    width: 1.6,
-                  ),
-                ),
-                child: widget.child,
-              ),
-            ),
-            Positioned(
-              left: 6,
-              top: -24,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(
-                  color: theme.colors.panelBackground.withValues(alpha: 0.94),
-                  borderRadius: BorderRadius.circular(7),
-                  border: Border.all(
-                    color: accent.withValues(alpha: 0.6),
-                    width: 0.8,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(
-                      '${_snap(_left).round()}, ${_snap(_top).round()} | ${_width.round()} x ${_height.round()}',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
-                        color: theme.colors.textPrimary,
-                        decoration: TextDecoration.none,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Pressable(
-                      onTap: () {
-                        clearDesktopSurfaceGeo(
-                          widget.outputName,
-                          widget.surfaceId,
-                        );
-                        widget.onChanged();
-                      },
-                      child: Icon(
-                        KitIcons.xmark,
-                        size: 10,
-                        color: theme.colors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Positioned(
-              right: -4,
-              bottom: -4,
-              child: GestureDetector(
-                onPanUpdate: (d) {
-                  setState(() {
-                    _width = (_width + d.delta.dx).clamp(
-                      120.0,
-                      math.max(120.0, widget.baseRect.right - _left),
-                    );
-                    _height = (_height + d.delta.dy).clamp(
-                      64.0,
-                      math.max(64.0, widget.baseRect.bottom - _top),
-                    );
-                  });
-                },
-                onPanEnd: (_) => _commit(),
+          onPanUpdate: (d) {
+            final clampH = _clampingHeight();
+            setState(() {
+              _left = (_left + d.delta.dx).clamp(
+                widget.baseRect.left,
+                math.max(widget.baseRect.left, widget.baseRect.right - _width),
+              );
+              _top = (_top + d.delta.dy).clamp(
+                widget.baseRect.top,
+                math.max(widget.baseRect.top, widget.baseRect.bottom - clampH),
+              );
+            });
+          },
+          onPanEnd: (_) => _commit(),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: <Widget>[
+              if (_height != null)
+                Positioned.fill(child: framedContent)
+              else
+                framedContent,
+              Positioned(
+                left: 6,
+                top: -24,
                 child: Container(
-                  width: 18,
-                  height: 18,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
-                    color: accent,
-                    borderRadius: BorderRadius.circular(5),
+                    color: theme.colors.panelBackground.withValues(alpha: 0.94),
+                    borderRadius: BorderRadius.circular(7),
                     border: Border.all(
-                      color: theme.colors.panelBackground,
-                      width: 1.5,
+                      color: accent.withValues(alpha: 0.6),
+                      width: 0.8,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        '${_snap(_left).round()}, ${_snap(_top).round()} | ${_width.round()} x $heightBadge',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: theme.colors.textPrimary,
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Pressable(
+                        onTap: () {
+                          clearDesktopSurfaceGeo(
+                            widget.outputName,
+                            widget.surfaceId,
+                          );
+                          setState(() {
+                            _height = widget.autoHeight
+                                ? null
+                                : widget.initialRect.height;
+                            _resizedByUser = false;
+                          });
+                          widget.onChanged();
+                        },
+                        child: Icon(
+                          KitIcons.arrowClockwise,
+                          size: 10,
+                          color: theme.colors.textSecondary,
+                        ),
+                      ),
+                      if (widget.onRemove != null) ...<Widget>[
+                        const SizedBox(width: 6),
+                        Pressable(
+                          onTap: widget.onRemove,
+                          child: const Icon(
+                            KitIcons.xmark,
+                            size: 10,
+                            color: Color(0xffff453a),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(
+                right: -4,
+                bottom: -4,
+                child: GestureDetector(
+                  onPanStart: (_) {
+                    final measured = _measuredContentHeight();
+                    setState(() {
+                      _resizedByUser = true;
+                      _height ??= (measured ?? widget.initialRect.height)
+                          .clamp(64.0, math.max(64.0, widget.baseRect.bottom - _top))
+                          .toDouble();
+                    });
+                  },
+                  onPanUpdate: (d) {
+                    setState(() {
+                      _resizedByUser = true;
+                      final curH =
+                          _height ?? _measuredContentHeight() ?? widget.initialRect.height;
+                      _width = (_width + d.delta.dx).clamp(
+                        120.0,
+                        math.max(120.0, widget.baseRect.right - _left),
+                      );
+                      _height = (curH + d.delta.dy).clamp(
+                        64.0,
+                        math.max(64.0, widget.baseRect.bottom - _top),
+                      );
+                    });
+                  },
+                  onPanEnd: (_) => _commit(),
+                  child: Container(
+                    width: 18,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      color: accent,
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(
+                        color: theme.colors.panelBackground,
+                        width: 1.5,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
       ),
     );
   }

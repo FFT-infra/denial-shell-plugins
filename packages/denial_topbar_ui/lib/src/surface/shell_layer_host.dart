@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:denial_design/kit_output_target.dart' show isTargetOutputActive;
 import 'package:denial_design/kit_style.dart'
     show
         KitThemed,
@@ -10,7 +11,8 @@ import 'package:denial_design/kit_style.dart'
 import 'package:denial_flutter_sdk/input.dart' show ShellInputRegion;
 import 'package:denial_flutter_sdk/models.dart' show DisplayOutput, PanelEdge;
 import 'package:denial_flutter_sdk/services.dart' show ShellServices;
-import 'package:denial_flutter_sdk/state.dart' show displayLayoutProvider;
+import 'package:denial_flutter_sdk/state.dart'
+    show displayLayoutProvider, shellControllerProvider;
 import 'package:denial_flutter_sdk/surfaces.dart'
     show ShellSurfaceEnvironment, ShellSurfacePlacement;
 import 'package:denial_module_engine/kit_module_runtime.dart'
@@ -31,6 +33,7 @@ import '../island/island.dart' show islandReach;
 import 'bar_chrome_shell.dart';
 import 'screen_corners_overlay.dart';
 import 'shell_desktop_edit_wrapper.dart';
+import 'shell_desktop_widgets_store.dart';
 import 'shell_manifest_work_area.dart';
 import 'shell_runtime_controller.dart';
 import 'shell_toast_host.dart';
@@ -76,6 +79,8 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     kitDockEnabled.addListener(_onChanged);
     kitShellScale.addListener(_onChanged);
     kitDesktopEditMode.addListener(_onChanged);
+    userDesktopWidgets.addListener(_onChanged);
+    desktopSurfaceGeoVersion.addListener(_onChanged);
   }
 
   @override
@@ -86,6 +91,8 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     kitDockEnabled.removeListener(_onChanged);
     kitShellScale.removeListener(_onChanged);
     kitDesktopEditMode.removeListener(_onChanged);
+    userDesktopWidgets.removeListener(_onChanged);
+    desktopSurfaceGeoVersion.removeListener(_onChanged);
     super.dispose();
   }
 
@@ -180,7 +187,8 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
         : outShell;
     final geo = readDesktopSurfaceGeo(env.output.name, surface.id);
     final cw = geo?.width ?? surface.placement.width ?? 280.0;
-    final ch = geo?.height ?? surface.placement.height ?? 140.0;
+    final explicitHeight = geo?.height ?? surface.placement.height;
+    final estimateHeight = explicitHeight ?? 140.0;
     final effectivePlacement = geo == null
         ? surface.placement
         : ShellSurfacePlacementSpec.relative(
@@ -189,16 +197,17 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
             pivotX: surface.placement.pivotX,
             pivotY: surface.placement.pivotY,
             width: cw,
-            height: ch,
+            height: explicitHeight,
             coordSpace: surface.placement.coordSpace,
             insets: surface.placement.insets,
           );
     final rect = effectivePlacement.resolveRelativeRect(
       base: base,
       contentWidth: cw,
-      contentHeight: ch,
+      contentHeight: estimateHeight,
     );
     final editing = kitDesktopEditMode.value;
+    final isUserDesktopWidget = surface.id.startsWith('user.desktop.');
     Widget card = ShellSurfaceHostScope(
       surface: surface,
       environment: env,
@@ -214,7 +223,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
           surface: surface,
           outputName: env.output.name,
           edge: _panelEdgeFromSurfaceEdge(surface.placement.edge),
-          thickness: ch,
+          thickness: estimateHeight,
           child: KitModRenderer(
             key: ValueKey<String>('${env.output.name}:${surface.id}'),
             spec: surface.toModSpec(manifestDataSources: manifestDataSources),
@@ -232,6 +241,10 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
         initialRect: Rect.fromLTWH(rect.left, rect.top, rect.width, rect.height),
         pivotX: effectivePlacement.pivotX,
         pivotY: effectivePlacement.pivotY,
+        autoHeight: explicitHeight == null,
+        onRemove: isUserDesktopWidget
+            ? () => removeUserDesktopWidget(surface.id)
+            : null,
         onChanged: _onChanged,
         child: IgnorePointer(child: card),
       );
@@ -248,9 +261,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
       left: rect.left,
       top: rect.top,
       width: rect.width,
-      height: (geo?.height ?? surface.placement.height) != null
-          ? rect.height
-          : null,
+      height: explicitHeight != null ? rect.height : null,
       child: card,
     );
   }
@@ -603,6 +614,21 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
       if (!_surfaceVisible(resolved, env, totalOutputs)) continue;
       matching.add(resolved);
     }
+    if (widget.layer == ShellSurfaceLayerSpec.desktop && env.isMainOutput) {
+      matching.addAll(buildUserDesktopWidgetSurfaces());
+    }
+
+    final focusedMonitorId = widget.layer == ShellSurfaceLayerSpec.aboveWindows
+        ? ref.watch(
+            shellControllerProvider.select((s) => s.foregroundWindow?.monitorId),
+          )
+        : null;
+    final isActiveOverlayTarget = isTargetOutputActive(
+      outputMonitorId: env.output.monitorId,
+      isMainOutput: env.isMainOutput,
+      focusedMonitorId: focusedMonitorId,
+      availableMonitorIds: realOutputs.map((o) => o.monitorId),
+    );
 
     final children = <Widget>[
       if (widget.layer == ShellSurfaceLayerSpec.aboveWindows)
@@ -645,7 +671,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
           ),
         ),
       if (widget.layer == ShellSurfaceLayerSpec.aboveWindows &&
-          env.isMainOutput &&
+          isActiveOverlayTarget &&
           !env.locked) ...<Widget>[
         const ShellToastHost(),
         const ShellTryOnBanner(),
