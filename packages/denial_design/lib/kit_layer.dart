@@ -289,10 +289,10 @@ class KitLayer extends InheritedWidget {
   /// an edit) and the layer stays. Null clears it.
   final ValueChanged<bool Function()?>? interceptBack;
 
-  /// Optional outside-tap step-down handler. When registered, outside taps
-  /// consult this instead of [interceptBack] so manifests can independently
-  /// configure `popSubpageOnOutsideTap`.
-  final ValueChanged<bool Function()?>? interceptOutsideTap;
+  /// Optional outside-tap handler receiving the scene pointer position (or null
+  /// for synthetic debug outside-taps). Returning true keeps the layer open
+  /// (e.g. stepping back a subpage or absorbing an outer edge-buffer tap).
+  final ValueChanged<bool Function(Offset? position)?>? interceptOutsideTap;
 
   /// Set only on a layer shown with `contentEndsClose`: the content calls it
   /// once its own exit has come to rest, and the layer goes away then.
@@ -571,7 +571,7 @@ class _KitLayerState extends State<_KitLayerHost>
   );
   bool _closing = false;
   bool Function()? _back;
-  bool Function()? _outsideTap;
+  bool Function(Offset? position)? _outsideTap;
   bool _closed = false;
   Timer? _closeGuard;
   StreamSubscription<Object?>? _outsideSub;
@@ -579,10 +579,11 @@ class _KitLayerState extends State<_KitLayerHost>
 
   bool _steppedBack() => !_closing && (_back?.call() ?? false);
 
-  bool _steppedOutsideTap() {
+  bool _steppedOutsideTap([Offset? position]) {
     if (_closing) return false;
-    final handler = _outsideTap ?? _back;
-    return handler?.call() ?? false;
+    final handler = _outsideTap;
+    if (handler != null) return handler(position);
+    return _back?.call() ?? false;
   }
 
   static bool _isEditingText(FocusNode? node) {
@@ -802,7 +803,7 @@ class _KitLayerState extends State<_KitLayerHost>
         }
       }
     }
-    if (target == null && _steppedOutsideTap()) return;
+    if (target == null && _steppedOutsideTap(event.position)) return;
     dismiss();
     target?.call();
   }
