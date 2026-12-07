@@ -170,7 +170,7 @@ List<ShellSurfaceSpec> buildUserDesktopWidgetSurfaces([
           height: item.kind.defaultHeight,
         ),
         chrome: const ShellSurfaceChromeSpec(
-          material: ShellSurfaceMaterial.liquidGlass,
+          material: ShellSurfaceMaterial.blur,
           cornerRadius: 18,
           padding: 0,
         ),
