@@ -122,7 +122,7 @@ Widget buildKitModDropZone(
           width: hovered ? 1.8 : 1.0,
         ),
       ),
-      child: child,
+      child: effectiveChild,
     ),
   );
 }

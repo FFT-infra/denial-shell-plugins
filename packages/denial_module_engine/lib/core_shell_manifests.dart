@@ -107,6 +107,7 @@ final ShellManifest dmsShellManifest = ShellManifest(
             id: 'dms_tabs',
             kind: KitModNodeKind.tabs,
             valueExpr: 'state.dms_tab',
+            atomOptions: <String, Object?>{'acceptExtensionDashTabs': true},
             children: <KitModNode>[
               KitModNode(
                 id: 'dms_tab_overview',
@@ -378,6 +379,7 @@ final ShellManifest noctaliaShellManifest = ShellManifest(
             id: 'noctalia_tabs',
             kind: KitModNodeKind.tabs,
             valueExpr: 'state.noctalia_tab',
+            atomOptions: <String, Object?>{'acceptExtensionDashTabs': true},
             children: <KitModNode>[
               KitModNode(
                 id: 'noctalia_tab_control',
@@ -596,6 +598,7 @@ final ShellManifest caelestiaShellManifest = ShellManifest(
             id: 'caelestia_tabs',
             kind: KitModNodeKind.tabs,
             valueExpr: 'state.caelestia_tab',
+            atomOptions: <String, Object?>{'acceptExtensionDashTabs': true},
             children: <KitModNode>[
               KitModNode(
                 id: 'caelestia_tab_dash',

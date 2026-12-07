@@ -6,11 +6,16 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'script_host_net_dbus.dart' show ScriptNetDbusEventSink;
+import 'script_host_net_dbus.dart'
+    show
+        ScriptNetDbusEventSink,
+        isLoopbackHttpHost,
+        sanitizeScriptHttpMethod,
+        validateScriptHttpUri;
 
 const int kMaxHttpStreamsPerPack = 4;
 const int kMaxSseEventChars = 32 * 1024;
-const int kMaxSseRedirects = 3;
+const int kMaxSseRedirects = 5;
 
 /// Parsed Server-Sent Event frame emitted by [SseFrameParser].
 class SseEventFrame {
@@ -97,13 +102,17 @@ class SseFrameParser {
   }
 }
 
-/// Active HTTP SSE stream handle cleaned up on `http.unstream` or pack unload.
+/// Active HTTP SSE stream handle cleaned up on `http.unstream`, permission
+/// revocation, or pack unload.
 class ScriptHttpStreamHandle {
-  ScriptHttpStreamHandle(this.client);
+  ScriptHttpStreamHandle(this.client, {required this.uri});
 
   final HttpClient client;
+  Uri uri;
   StreamSubscription<String>? subscription;
   bool closed = false;
+
+  bool get targetsLoopback => isLoopbackHttpHost(uri.host);
 
   void dispose() {
     if (closed) return;
@@ -148,11 +157,15 @@ Future<void> startScriptHttpStream({
     emitErr(msg);
     return;
   }
-  final uri = Uri.tryParse(req['url']?.toString().trim() ?? '');
-  if (uri == null ||
-      (uri.scheme != 'http' && uri.scheme != 'https') ||
-      uri.host.isEmpty) {
-    emitErr('http.stream requires valid http(s) URL');
+  final rawUrl = req['url']?.toString().trim() ?? '';
+  final initialUri = Uri.tryParse(rawUrl);
+  final initialCheck = initialUri == null
+      ? (allowed: false, reason: 'http.stream requires valid http(s) URL')
+      : validateScriptHttpUri(initialUri, permissions: permissions);
+  if (!initialCheck.allowed || initialUri == null) {
+    final msg = initialCheck.reason ?? 'http.stream blocked URL "$rawUrl"';
+    onDiagnostic(packId, msg);
+    emitErr(msg);
     return;
   }
 
@@ -167,29 +180,75 @@ Future<void> startScriptHttpStream({
     return;
   }
 
+  var method = sanitizeScriptHttpMethod(req['method']?.toString());
+  if (method == 'HEAD') method = 'GET';
+  var body = req['body']?.toString();
+  final rawHeaders = req['headers'];
+
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
-  final handle = ScriptHttpStreamHandle(client);
+  final handle = ScriptHttpStreamHandle(client, uri: initialUri);
   map[streamId] = handle;
 
   try {
-    final request = await client.getUrl(uri);
-    request.followRedirects = true;
-    request.maxRedirects = kMaxSseRedirects;
-    request.headers.set(HttpHeaders.acceptHeader, 'text/event-stream');
-    request.headers.set(HttpHeaders.cacheControlHeader, 'no-cache');
-    final rawHeaders = req['headers'];
-    if (rawHeaders is Map) {
-      for (final e in rawHeaders.entries) {
-        final k = e.key?.toString().trim() ?? '';
-        if (k.isNotEmpty && e.value != null) {
-          request.headers.set(k, e.value.toString());
+    var uri = initialUri;
+    late HttpClientResponse resp;
+    for (var hop = 0; hop <= kMaxSseRedirects; hop++) {
+      final request = await client.openUrl(method, uri);
+      request.followRedirects = false;
+      request.headers.set(HttpHeaders.acceptHeader, 'text/event-stream');
+      request.headers.set(HttpHeaders.cacheControlHeader, 'no-cache');
+      if (rawHeaders is Map) {
+        for (final e in rawHeaders.entries) {
+          final k = e.key?.toString().trim() ?? '';
+          if (k.isNotEmpty && e.value != null) {
+            request.headers.set(k, e.value.toString());
+          }
         }
       }
-    }
-    final resp = await request.close();
-    if (handle.closed || isDisposed()) {
-      handle.dispose();
-      return;
+      if (body != null && method != 'GET') {
+        request.write(body);
+      }
+      resp = await request.close();
+      if (handle.closed || isDisposed()) {
+        handle.dispose();
+        return;
+      }
+      if (resp.isRedirect && hop < kMaxSseRedirects) {
+        final loc = resp.headers.value(HttpHeaders.locationHeader);
+        final statusCode = resp.statusCode;
+        await resp.drain<void>();
+        if (loc == null || loc.isEmpty) break;
+        final nextUri = uri.resolve(loc);
+        final hopCheck = validateScriptHttpUri(
+          nextUri,
+          permissions: permissions,
+        );
+        if (!hopCheck.allowed) {
+          final reason =
+              hopCheck.reason ?? 'Unsafe HTTP stream redirect target "$nextUri"';
+          onDiagnostic(packId, reason);
+          emitErr(reason);
+          handle.dispose();
+          map.remove(streamId);
+          return;
+        }
+        if (statusCode == 303 ||
+            ((statusCode == 301 || statusCode == 302) && method == 'POST')) {
+          method = 'GET';
+          body = null;
+        }
+        uri = nextUri;
+        handle.uri = nextUri;
+        continue;
+      }
+      if (resp.isRedirect) {
+        await resp.drain<void>();
+        emitErr('HTTP stream redirect limit ($kMaxSseRedirects) exceeded');
+        handle.dispose();
+        map.remove(streamId);
+        return;
+      }
+      break;
     }
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       emitErr('HTTP stream status ${resp.statusCode}');

@@ -98,8 +98,17 @@ class _ShellRuntimeControllerState
 
   int get _monitorId => widget.environment.output.monitorId;
 
-  PanelEdge _effectiveSide(BarSettings settings) =>
-      settings.barSide.resolve(effectiveTopBarSide(widget.environment.settings.layout));
+  PanelEdge _effectiveSide(BarSettings settings) {
+    final primaryBar = shellManifestRegistry
+        .resolveActive(kitPreset.value)
+        ?.surfaceBySlot('primaryBar');
+    return resolveBarStripPanelEdge(
+      surface: primaryBar,
+      configuredSide: settings.barSide,
+      layout: widget.environment.settings.layout,
+      isOverrideActive: shellManifestRegistry.activeOverrideId != null,
+    );
+  }
 
   double _effectiveBodyHeight(BarSettings settings) {
     final thickness =

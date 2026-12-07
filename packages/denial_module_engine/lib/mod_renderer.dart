@@ -670,14 +670,31 @@ class _KitModRendererState extends State<KitModRenderer> {
         );
 
       case KitModNodeKind.atom:
-        final built = kitModAtoms.build(
-          context,
-          node.atomId,
-          host: widget.host,
-          options: node.atomOptions,
-          compact: isBar,
-        );
-        core = built ?? buildKitModAtomFallback(node, kitModAtoms.byId(node.atomId)?.icon, fg);
+        Widget buildAtom(BuildContext atomCtx) =>
+            kitModAtoms.build(
+              atomCtx,
+              node.atomId,
+              host: widget.host,
+              options: node.atomOptions,
+              compact: isBar,
+            ) ??
+            buildKitModAtomFallback(
+              node,
+              kitModAtoms.byId(node.atomId)?.icon,
+              fg,
+            );
+        if (node.children.isNotEmpty) {
+          final builtChildren = <Widget>[
+            for (final c in node.children) _buildNode(context, c, ctx),
+          ];
+          core = KitModAtomChildrenScope(
+            nodes: node.children,
+            children: List<Widget>.unmodifiable(builtChildren),
+            child: Builder(builder: buildAtom),
+          );
+        } else {
+          core = buildAtom(context);
+        }
     }
 
     final border = resolveKitModBorder(

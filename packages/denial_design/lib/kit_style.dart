@@ -662,31 +662,67 @@ class KitStyleNotifier extends ValueNotifier<KitStyle> {
     });
   }
 
-  /// The id of the look the user chose, which a look being tried out in the
-  /// editor stands in front of.
+  /// The id of the look the user chose, which a manifest override or editor
+  /// preview stands in front of.
   late String _chosen = value.id;
+
+  /// Ephemeral look override installed by an active custom/JS `ShellManifest`,
+  /// isolated from LookPage editor previews so closing the editor never
+  /// clobbers an active script shell's appearance.
+  KitStyle? _manifestOverride;
+
+  /// Ephemeral live draft preview controlled exclusively by the Look editor.
+  KitStyle? _preview;
 
   /// The id of the look that is kept, whatever is being tried out.
   String get chosen => _chosen;
 
-  /// Switches the look and remembers it.
-  void choose(KitStyle style) {
-    final kept = style.id == _chosen;
-    if (kept && identical(style, value)) return;
-    _chosen = style.id;
-    value = style;
-    _rebuildEverything();
-    if (!kept) kitStore.put('style', style.id);
-  }
+  /// Active manifest-supplied look override, if any.
+  KitStyle? get manifestOverride => _manifestOverride;
 
-  /// Draws [style] without keeping it, for an editor to show what it holds;
-  /// null goes back to the look that was chosen.
-  void preview(KitStyle? style) {
-    final next = style ?? KitStyle.byId(_chosen);
+  /// Active Look editor preview, if any.
+  KitStyle? get activePreview => _preview;
+
+  KitStyle _resolveEffective() =>
+      _preview ?? _manifestOverride ?? KitStyle.byId(_chosen);
+
+  void _applyEffective() {
+    final next = _resolveEffective();
     if (identical(next, value)) return;
     final same = next.look == value.look;
     value = next;
     if (!same) _rebuildEverything();
+  }
+
+  /// Switches the look and remembers it.
+  void choose(KitStyle style) {
+    final kept = style.id == _chosen;
+    _chosen = style.id;
+    _preview = null;
+    if (!kept) kitStore.put('style', style.id);
+    if (_manifestOverride == null) {
+      if (kept && identical(style, value)) return;
+      value = style;
+      _rebuildEverything();
+    } else {
+      _applyEffective();
+    }
+  }
+
+  /// Applies or clears an active custom/JS shell manifest look override
+  /// independently of editor previews.
+  void setManifestOverride(KitStyle? style) {
+    if (identical(_manifestOverride, style)) return;
+    _manifestOverride = style;
+    _applyEffective();
+  }
+
+  /// Draws [style] without keeping it, for an editor to show what it holds;
+  /// null returns to any active manifest override or the chosen look.
+  void preview(KitStyle? style) {
+    if (identical(_preview, style)) return;
+    _preview = style;
+    _applyEffective();
   }
 }
 

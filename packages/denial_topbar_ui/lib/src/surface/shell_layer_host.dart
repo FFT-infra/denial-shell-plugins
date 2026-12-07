@@ -24,6 +24,8 @@ import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../bar_preferences.dart' show barSettingsProvider;
+import '../bar_settings.dart' show BarSettings;
 import '../bar_tokens.dart';
 import '../island/island.dart' show islandReach;
 import 'bar_chrome_shell.dart';
@@ -333,7 +335,15 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
           surface.root.atomId == 'bar.strip';
       if (isNativeBarStrip) {
         final layout = env.settings.layout;
-        final side = effectiveTopBarSide(layout);
+        final barSettings =
+            ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
+        final isOverride = shellManifestRegistry.activeOverrideId != null;
+        final side = resolveBarStripPanelEdge(
+          surface: surface,
+          configuredSide: barSettings.barSide,
+          layout: layout,
+          isOverrideActive: isOverride,
+        );
         if (side == PanelEdge.hidden ||
             !env.outputSelected(layout.systemBarOutputNames)) {
           return const SizedBox.shrink();
@@ -342,10 +352,13 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
             resolveKitScale(env.shellScale, kitShellScale.value) /
             (env.shellScale > 0 ? env.shellScale : 1.0);
         final scalePad = rel > 1.0 ? rel : 1.0;
+        final baseThickness = isOverride && surface.placement.thickness > 0
+            ? surface.placement.thickness
+            : (barSettings.barHeight ?? layout.systemBarThickness);
         final bounds = ShellSurfacePlacement.edgeBounds(
           Offset.zero & env.output.logicalRect.size,
           side,
-          (math.max(layout.systemBarThickness, 48.0) +
+          (math.max(baseThickness, 48.0) +
                   BarTokens.shadowExtent +
                   (side == PanelEdge.top ? islandReach : 0)) *
               scalePad,

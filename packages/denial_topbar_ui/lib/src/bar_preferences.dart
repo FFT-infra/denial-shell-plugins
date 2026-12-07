@@ -82,7 +82,7 @@ void applyShellPreset(WidgetRef ref, ShellPreset preset, {bool fresh = false}) {
     memory.remove(preset.id);
     kitSurfaceMode.value = null;
     kitPanelStyle.value = null;
-    kitWidgetStyle.value = KitWidgetStyle.color;
+    kitWidgetStyle.value = null;
     kitGlassPreset.value = KitGlassPreset.system;
     kitGlassFrost.value = KitGlassFrostNotifier.defaultValue;
     kitGlassFollowSystem.value = false;
@@ -101,6 +101,10 @@ void applyShellPreset(WidgetRef ref, ShellPreset preset, {bool fresh = false}) {
   }
   kitStore.put('presets', memory);
   final next = preset.recall(memory[preset.id]);
+  if (shellScriptManager.tryOn.isActive) {
+    shellScriptManager.tryOn.dispose();
+  }
+  shellScriptManager.deactivateShell(persist: true);
   shellManifestRegistry.clearActiveOverride(persist: true);
   kitStyle.choose(KitStyle.byId(next.look));
   kitPreset.value = preset.id;

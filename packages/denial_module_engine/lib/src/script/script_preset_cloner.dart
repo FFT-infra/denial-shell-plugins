@@ -6,7 +6,75 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:denial_services/shell_action_envelope.dart';
+
+import '../../mod_schema.dart';
 import '../../shell_surface_manifest.dart';
+
+/// Walks every surface (`root`, `subpages`, `states`) of [manifest] and
+/// collects all non-default script action permissions required so cloned
+/// shells retain full interactive fidelity without stripping actions.
+List<String> collectRequiredManifestPermissions(ShellManifest manifest) {
+  final perms = <String>{};
+
+  void inspectAction(KitModAction? action) {
+    if (action == null || !action.isActive) return;
+    final env = action.toEnvelope();
+    if (env == null) return;
+    final canonical = env.canonicalId;
+    if (canonical.isEmpty) return;
+    if (!ShellActionDispatcher.isAllowedForScript(
+      canonical,
+      const <String>{},
+    )) {
+      perms.add(canonical);
+    }
+  }
+
+  void walkNode(KitModNode node) {
+    inspectAction(node.onTap);
+    inspectAction(node.onSecondaryTap);
+    inspectAction(node.onMiddleTap);
+    inspectAction(node.onDoubleTap);
+    inspectAction(node.onLongPress);
+    inspectAction(node.onChanged);
+    inspectAction(node.onScrollUp);
+    inspectAction(node.onScrollDown);
+    inspectAction(node.onSubmit);
+    inspectAction(node.onHoverEnter);
+    inspectAction(node.onHoverExit);
+    inspectAction(node.onPointerDown);
+    inspectAction(node.onPointerMove);
+    inspectAction(node.onPointerUp);
+    inspectAction(node.onHover);
+    inspectAction(node.onDrop);
+    if (node.dragSource != null && node.dragSource!.isNotEmpty) {
+      perms.add('clipboard.write');
+    }
+    for (final item in node.contextMenu) {
+      inspectAction(item.action);
+    }
+    for (final cut in node.shortcuts) {
+      inspectAction(cut.action);
+    }
+    for (final child in node.children) {
+      walkNode(child);
+    }
+    if (node.popoverContent != null) walkNode(node.popoverContent!);
+    if (node.itemTemplate != null) walkNode(node.itemTemplate!);
+  }
+
+  for (final surface in manifest.surfaces) {
+    walkNode(surface.root);
+    for (final sub in surface.subpages.values) {
+      walkNode(sub.root);
+    }
+    for (final st in surface.states.values) {
+      walkNode(st);
+    }
+  }
+  return List<String>.unmodifiable(perms.toList()..sort());
+}
 
 /// Result returned after cloning a preset/manifest to disk as a JS shell pack.
 class ScriptCloneResult {
@@ -74,6 +142,7 @@ ScriptCloneResult cloneManifestToScriptPack({
   const encoder = JsonEncoder.withIndent('  ');
   final manifestMap = manifest.toJson();
 
+  final requiredPerms = collectRequiredManifestPermissions(manifest);
   final packageJson = <String, Object?>{
     'id': packId,
     'name': displayName,
@@ -85,7 +154,7 @@ ScriptCloneResult cloneManifestToScriptPack({
     'fallbackManifestId': manifest.fallbackManifestId.isNotEmpty
         ? manifest.fallbackManifestId
         : 'mac',
-    'permissions': const <String>[],
+    'permissions': requiredPerms,
     'contributes': const <String, Object?>{
       'modes': <String>['shell'],
     },
@@ -107,6 +176,7 @@ ScriptCloneResult cloneManifestToScriptPack({
       '// Auto-cloned surfaces & layout tokens from "${manifest.id}".\n'
       '// Edit any surface below and save for instant hot reload.\n'
       'exports.LOOK = ${encoder.convert(manifestMap['look'])};\n'
+      'exports.APPEARANCE = ${encoder.convert(manifestMap['appearance'] ?? const <String, Object?>{})};\n'
       'exports.SCREEN_CORNERS = ${encoder.convert(manifestMap['screenCorners'])};\n'
       'exports.SCREEN_FRAME = ${encoder.convert(manifestMap['screenFrame'])};\n'
       'exports.DEFAULTS = ${encoder.convert(manifestMap['defaults'] ?? const <String, Object?>{})};\n'
@@ -130,6 +200,7 @@ module.exports = function (ctx) {
     name: ${jsonEncode(displayName)},
     zhName: ${jsonEncode(displayZh)},
     look: surfaces.LOOK,
+    appearance: surfaces.APPEARANCE,
     screenCorners: surfaces.SCREEN_CORNERS,
     screenFrame: surfaces.SCREEN_FRAME,
     defaults: surfaces.DEFAULTS,
@@ -197,4 +268,56 @@ bool setScriptPackEnabled({
   tmp.writeAsStringSync('${encoder.convert(pkg)}\n', flush: true);
   tmp.renameSync(pkgFile.path);
   return true;
+}
+
+/// Atomically persists `"active": true` on [activePackId] (and `"active": false`
+/// on every other shell pack under `<rootDirectory>/shells/`) so confirmed
+/// Try-On shells survive restarts and rollbacks clear persistence cleanly.
+bool setActiveScriptShellPack({
+  required Directory rootDirectory,
+  required String? activePackId,
+}) {
+  final shellsDir = Directory('${rootDirectory.path}/shells');
+  if (!shellsDir.existsSync()) return activePackId == null;
+  final target = activePackId?.trim();
+  var foundTarget = target == null || target.isEmpty;
+  const encoder = JsonEncoder.withIndent('  ');
+
+  for (final entity in shellsDir.listSync(followLinks: false)) {
+    if (entity is! Directory) continue;
+    final dirName = entity.uri.pathSegments.where((s) => s.isNotEmpty).last;
+    if (dirName.startsWith('.')) continue;
+    final pkgFile = File('${entity.path}/package.json');
+    Map<String, Object?> pkg = <String, Object?>{'id': dirName};
+    if (pkgFile.existsSync()) {
+      try {
+        final decoded = jsonDecode(pkgFile.readAsStringSync());
+        if (decoded is Map) {
+          pkg = decoded.map<String, Object?>(
+            (k, v) => MapEntry(k.toString(), v),
+          );
+        }
+      } on Object {
+        continue;
+      }
+    }
+    final id = (pkg['id'] is String ? pkg['id'] as String : dirName)
+        .trim()
+        .toLowerCase();
+    final shouldBeActive = target != null && target.isNotEmpty && id == target;
+    if (shouldBeActive) foundTarget = true;
+    final currentlyActive = pkg['active'] == true;
+    if (currentlyActive == shouldBeActive && pkgFile.existsSync()) continue;
+    pkg['active'] = shouldBeActive;
+    try {
+      final tmp = File(
+        '${pkgFile.path}.tmp.$pid.${DateTime.now().microsecondsSinceEpoch}',
+      );
+      tmp.writeAsStringSync('${encoder.convert(pkg)}\n', flush: true);
+      tmp.renameSync(pkgFile.path);
+    } on FileSystemException {
+      return false;
+    }
+  }
+  return foundTarget;
 }
