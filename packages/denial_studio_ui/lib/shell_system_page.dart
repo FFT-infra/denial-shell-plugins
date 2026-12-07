@@ -478,13 +478,14 @@ class _NetworkInputTabState extends State<_NetworkInputTab> {
     if (!mounted) return;
     final next = await probeVpnStatus();
     if (!mounted) return;
+    final zh = kitIsChinese(context);
     setState(() {
       _busyVpnKeys.remove(key);
       _vpn = next;
       if (!ok) {
         _vpnError = conn.active
-            ? 'Failed to disconnect ${conn.name}'
-            : 'Failed to connect ${conn.name}';
+            ? (zh ? '断开 ${conn.name} 失败' : 'Failed to disconnect ${conn.name}')
+            : (zh ? '连接 ${conn.name} 失败' : 'Failed to connect ${conn.name}');
       }
     });
   }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:denial_design/kit_store.dart' show kitStore;
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/system_services.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
@@ -189,21 +190,26 @@ void registerShellExtraActionHandlers({
     final ok = await toggleInputMethod(active: active);
     if (ok) {
       notifyShellKeyboardImeChanged();
-      final ime = await probeKeyboardIme();
-      final label = ime.imActive
-          ? (ime.imName.isNotEmpty ? ime.imName : 'IME Active')
-          : 'Direct Input';
-      osdHideTimer?.cancel();
-      shellDataBus.publish('osd', <String, Object?>{
-        'visible': true,
-        'label': label,
-        'icon': 'keyboard',
-        'subtitle': ime.imeBackend != 'none' ? ime.imeBackend.toUpperCase() : '',
-        'timestampMs': DateTime.now().millisecondsSinceEpoch,
-      });
-      osdHideTimer = Timer(const Duration(milliseconds: 1400), () {
-        shellDataBus.publish('osd', const <String, Object?>{'visible': false});
-      });
+      if (kitStore.read()['keyboardLedOsd'] != false) {
+        final ime = await probeKeyboardIme();
+        final label = ime.imActive
+            ? (ime.imName.isNotEmpty ? ime.imName : 'IME Active')
+            : 'Direct Input';
+        osdHideTimer?.cancel();
+        shellDataBus.publish('osd', <String, Object?>{
+          'visible': true,
+          'label': label,
+          'icon': 'keyboard',
+          'subtitle':
+              ime.imeBackend != 'none' ? ime.imeBackend.toUpperCase() : '',
+          'timestampMs': DateTime.now().millisecondsSinceEpoch,
+        });
+        osdHideTimer = Timer(const Duration(milliseconds: 1400), () {
+          shellDataBus.publish('osd', const <String, Object?>{
+            'visible': false,
+          });
+        });
+      }
     }
     return ok
         ? ShellActionResult.okResult

@@ -90,10 +90,7 @@ KitDesktopWidgetItem addUserDesktopWidget(
     id: id,
     kind: kind,
     title: kind.label,
-    noteText: noteText ??
-        (kind == KitDesktopWidgetKind.note
-            ? 'Desktop Edit Mode ready.\nDrag anywhere or resize from the corner handle.'
-            : ''),
+    noteText: noteText ?? '',
   );
   _persistDesktopWidgets(<KitDesktopWidgetItem>[
     ...userDesktopWidgets.value,
@@ -286,7 +283,10 @@ KitModNode _buildDesktopWidgetRoot(KitDesktopWidgetItem item) {
             kind: KitModNodeKind.text,
             text: item.noteText.isNotEmpty
                 ? item.noteText
-                : 'Desktop note widget (auto-height).',
+                : 'Desktop Edit Mode ready.\nDrag anywhere or resize from the corner handle.',
+            zhText: item.noteText.isNotEmpty
+                ? item.noteText
+                : '桌面编辑模式已就绪。\n可任意拖动位置，或拖拽右下角调整尺寸。',
             fontSize: 12.5,
             colorRole: 'secondary',
             maxLines: 8,

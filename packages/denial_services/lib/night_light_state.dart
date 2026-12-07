@@ -151,19 +151,25 @@ class NightLightCoordinator {
     KitStore? store,
     this.storeKey = 'nightLight',
     this.onStateChanged,
-  }) : _store = store ?? kitStore;
+    DateTime Function()? clock,
+  }) : _store = store ?? kitStore,
+       _clock = clock ?? DateTime.now;
 
   final NightLightApplyBackend applyBackend;
   final KitStore _store;
   final String storeKey;
   final void Function(NightLightConfig config)? onStateChanged;
+  final DateTime Function() _clock;
 
   NightLightConfig _state = const NightLightConfig();
   bool _hydrated = false;
   bool _busy = false;
+  bool? _lastScheduledActive;
+  bool _manualOverride = false;
 
   NightLightConfig get state => _state;
   bool get isBusy => _busy;
+  bool get hasManualOverride => _manualOverride;
 
   /// Loads persisted `kelvin`, `gamma`, `contrast`, and `schedule` from
   /// [KitStore] once.
@@ -208,6 +214,7 @@ class NightLightCoordinator {
     double? nextContrast,
     bool? isEnabled,
     NightLightSchedule? nextSchedule,
+    bool fromSchedule = false,
   }) async {
     hydrate();
     if (_busy) return false;
@@ -239,11 +246,43 @@ class NightLightCoordinator {
         _state = prev;
         onStateChanged?.call(prev);
       } else {
+        if (nextSchedule != null) {
+          _manualOverride = false;
+          _lastScheduledActive = null;
+        } else if (!fromSchedule && isEnabled != null && next.schedule.enabled) {
+          final schedNow = next.schedule.isActiveAt(_clock());
+          _lastScheduledActive = schedNow;
+          _manualOverride = next.enabled != schedNow;
+        }
         _persist(next);
       }
       _busy = false;
     }
     return ok;
+  }
+
+  /// Evaluates the active [NightLightSchedule] at [now] and applies any needed
+  /// enable/disable transition. Respects a manual toggle override until the
+  /// next schedule boundary is crossed.
+  ///
+  /// Returns `true` when Night Light state changed cleanly.
+  Future<bool> evaluateSchedule([DateTime? now]) async {
+    hydrate();
+    final sched = _state.schedule;
+    if (!sched.enabled) {
+      _lastScheduledActive = null;
+      _manualOverride = false;
+      return false;
+    }
+    final at = now ?? _clock();
+    final wantActive = sched.isActiveAt(at);
+    final prevScheduled = _lastScheduledActive;
+    _lastScheduledActive = wantActive;
+    if (prevScheduled != null && prevScheduled != wantActive) {
+      _manualOverride = false;
+    }
+    if (_manualOverride || _state.enabled == wantActive) return false;
+    return setConfig(isEnabled: wantActive, fromSchedule: true);
   }
 
   Future<bool> toggle() => setConfig(isEnabled: !_state.enabled);

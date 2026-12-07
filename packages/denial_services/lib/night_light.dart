@@ -116,6 +116,11 @@ abstract final class NightLight {
     nextSchedule: nextSchedule,
   );
 
+  /// Evaluates the configured schedule at [now] (respecting manual overrides
+  /// until the next schedule boundary).
+  static Future<bool> evaluateSchedule([DateTime? now]) =>
+      _coordinator.evaluateSchedule(now);
+
   static Future<bool> _enable(NightLightConfig cfg) async {
     final current = await _currentLut();
     await _cube.parent.create(recursive: true);

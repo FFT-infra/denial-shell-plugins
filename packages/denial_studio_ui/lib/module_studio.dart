@@ -393,7 +393,10 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
             KitSettingsButton(
               label: zh ? '返回列表' : 'Gallery',
               icon: Icons.arrow_back_rounded,
-              onTap: () => setState(() => _draft = null),
+              onTap: () => setState(() {
+                _draft = null;
+                _lastAppliedEditId = null;
+              }),
             ),
             const SizedBox(width: 8),
             KitSettingsButton(

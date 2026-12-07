@@ -5,7 +5,7 @@ extension _DockContainerMenu on _DockContainerState {
   Future<void> _pickAndPinFolder({required bool chinese}) async {
     final provider = await DockFilePicker.findProvider();
     if (provider == null) {
-      if (mounted) _openSettings(pageId: 'dock.items');
+      if (mounted) _openSettings(pageId: 'dock.content');
       return;
     }
     final picked = await DockFilePicker.pickFolder(chinese: chinese);
@@ -23,7 +23,7 @@ extension _DockContainerMenu on _DockContainerState {
   Future<void> _pickAndPinFile({required bool chinese}) async {
     final provider = await DockFilePicker.findProvider();
     if (provider == null) {
-      if (mounted) _openSettings(pageId: 'dock.items');
+      if (mounted) _openSettings(pageId: 'dock.content');
       return;
     }
     final picked = await DockFilePicker.pickFile(chinese: chinese);

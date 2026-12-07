@@ -339,6 +339,8 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
 
   Widget _buildLayoutTab(BuildContext context) {
     final zh = kitIsChinese(context);
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
     final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
     final barSurfaces =
         manifest?.surfaces
@@ -350,31 +352,122 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
                 barSurfaces.any((s) => s.id == _selectedBarSurfaceId))
             ? _selectedBarSurfaceId!
             : (barSurfaces.isNotEmpty ? barSurfaces.first.id : 'bar.primary');
+    final selectedSurface = barSurfaces.isEmpty
+        ? null
+        : barSurfaces.firstWhere(
+            (s) => s.id == activeId,
+            orElse: () => barSurfaces.first,
+          );
+    final layoutOutputs = ref.watch(
+      displayLayoutProvider.select(
+        (l) => <String>[
+          for (final o in l?.outputs ?? const [])
+            if (!o.inputOnly && o.name.isNotEmpty) o.name,
+        ],
+      ),
+    );
+    final inspectOutputs = layoutOutputs.isEmpty
+        ? const <String>['']
+        : layoutOutputs;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        if (barSurfaces.length > 1)
+        if (barSurfaces.length > 1 && selectedSurface != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(22, 6, 22, 4),
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                Text(
-                  zh ? '多栏实例:' : 'Bar Surfaces:',
-                  style: KitSettingsType.caption(context),
+            padding: const EdgeInsets.fromLTRB(22, 8, 22, 6),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              decoration: BoxDecoration(
+                color: theme.colors.textPrimary.withValues(alpha: 0.04),
+                borderRadius: BorderRadius.circular(style.corner(12)),
+                border: Border.all(
+                  color: theme.colors.textPrimary.withValues(alpha: 0.09),
+                  width: 0.8,
                 ),
-                for (final surface in barSurfaces)
-                  KitSettingsChip(
-                    label: surface.id,
-                    selected: surface.id == activeId,
-                    onTap: () => setState(
-                      () => _selectedBarSurfaceId = surface.id,
-                    ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      Text(
+                        zh ? '已声明顶栏实例:' : 'Declared Bar Surfaces:',
+                        style: KitSettingsType.caption(context),
+                      ),
+                      for (final surface in barSurfaces)
+                        KitSettingsChip(
+                          label: surface.id,
+                          selected: surface.id == activeId,
+                          onTap: () => setState(
+                            () => _selectedBarSurfaceId = surface.id,
+                          ),
+                        ),
+                    ],
                   ),
-              ],
+                  const SizedBox(height: 8),
+                  Builder(
+                    builder: (_) {
+                      final hidden = inspectOutputs.every(
+                        (out) => shellSurfaceRuntime.isHidden(
+                          out,
+                          selectedSurface.id,
+                        ),
+                      );
+                      final outputDesc = selectedSurface.outputs.names.isNotEmpty
+                          ? selectedSurface.outputs.names.join(', ')
+                          : selectedSurface.outputs.scope.name;
+                      final metaLine = zh
+                          ? '边缘: ${selectedSurface.placement.edge.name} | 厚度: ${selectedSurface.placement.thickness.round()} px | 输出: $outputDesc | 清单启用: ${selectedSurface.enabled ? "是" : "否"}'
+                          : 'Edge: ${selectedSurface.placement.edge.name} | Thickness: ${selectedSurface.placement.thickness.round()} px | Outputs: $outputDesc | Enabled: ${selectedSurface.enabled ? "Yes" : "No"}';
+                      return Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  metaLine,
+                                  style: KitSettingsType.note(
+                                    context,
+                                    color: theme.colors.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  zh
+                                      ? '下方布局选项控制共享主栏配置；此处可查看或临时显隐单个栏实例。'
+                                      : 'Layout controls below edit shared primary bar settings; toggle individual surface visibility here.',
+                                  style: KitSettingsType.note(context),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          KitSettingsButton(
+                            label: hidden
+                                ? (zh ? '显示实例' : 'Show')
+                                : (zh ? '隐藏实例' : 'Hide'),
+                            onTap: () {
+                              for (final out in inspectOutputs) {
+                                shellSurfaceRuntime.setHidden(
+                                  out,
+                                  selectedSurface.id,
+                                  !hidden,
+                                );
+                              }
+                              setState(() {});
+                            },
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
         Expanded(

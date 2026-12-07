@@ -134,7 +134,7 @@ const Map<String, String> _zh = <String, String>{
   'Widget Gallery': '小组件库',
   'Quick Settings': '快捷设置',
   'Custom Modules': '自定义模块',
-  'Clipboard (Status)': '剪贴板（状态栏）',
+  'Clipboard (Status)': '剪贴板（顶栏状态）',
   'System menu': '系统菜单',
   'Clock': '时钟',
   'Status items': '状态图标',

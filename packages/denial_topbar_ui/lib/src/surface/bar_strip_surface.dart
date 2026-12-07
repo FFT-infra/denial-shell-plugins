@@ -101,13 +101,22 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
     );
   }
 
+  double _effectiveThickness(BarSettings settings) {
+    final overrideActive = shellManifestRegistry.activeOverrideId != null;
+    if (overrideActive &&
+        widget.surface != null &&
+        widget.surface!.placement.thickness > 0) {
+      return widget.surface!.placement.thickness;
+    }
+    return settings.barHeight ??
+        widget.environment.settings.layout.systemBarThickness;
+  }
+
   @override
   double get barBodyHeight {
     final settings =
         ref.read(barSettingsProvider).value ?? BarSettings.defaults;
-    final thickness =
-        settings.barHeight ??
-        widget.environment.settings.layout.systemBarThickness;
+    final thickness = _effectiveThickness(settings);
     final margin = settings.shape == BarShape.strip ? 0.0 : settings.edgeMargin;
     return margin + math.max(BarTokens.height, thickness - margin * 2);
   }
@@ -144,9 +153,7 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
     final bounds =
         ref.read(widget.services.monitorBounds(widget.monitorId)) ??
         widget.environment.output.logicalRect;
-    final thickness =
-        settings.barHeight ??
-        widget.environment.settings.layout.systemBarThickness;
+    final thickness = _effectiveThickness(settings);
     final side = resolveBarStripPanelEdge(
       surface: widget.surface,
       configuredSide: settings.barSide,
@@ -496,9 +503,7 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
     _syncTrayAttention(settings);
     _watchAutoHideWindows(settings);
 
-    final thickness =
-        settings.barHeight ??
-        widget.environment.settings.layout.systemBarThickness;
+    final thickness = _effectiveThickness(settings);
     final theme = context.shellTheme;
     final attached = settings.shape == BarShape.strip;
     final margin = attached ? 0.0 : settings.edgeMargin;

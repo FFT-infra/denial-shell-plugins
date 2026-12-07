@@ -21,7 +21,7 @@ import 'surface/shell_cc_tile_atom.dart' show pushShellSubpageFromTile;
 void _dispatchAction(ShellActionEnvelope env) =>
     unawaited(shellActions.dispatch(env));
 
-void _openSettingsAction([String? page]) {
+void _openSettingsAction([String? page, String? tab, String? focusId]) {
   _dispatchAction(const ShellActionEnvelope(id: 'surface.close'));
   _dispatchAction(
     ShellActionEnvelope(
@@ -29,6 +29,8 @@ void _openSettingsAction([String? page]) {
       params: <String, Object?>{
         'kind': 'settings',
         if (page != null && page.isNotEmpty) 'page': page,
+        if (tab != null && tab.isNotEmpty) 'tab': tab,
+        if (focusId != null && focusId.isNotEmpty) 'focusId': focusId,
       },
     ),
   );
@@ -37,14 +39,17 @@ void _openSettingsAction([String? page]) {
 void _customizePanelAction(BuildContext context) {
   final cb = KitModPanelScope.of(context);
   final sid = cb.surfaceId ?? '';
+  String? clonedId;
   if (sid.isNotEmpty) {
     final activeManifest = shellManifestRegistry.resolveActive(kitPreset.value);
     final slot = activeManifest?.surfaceById(sid)?.slot;
     if (slot != null && activeManifest != null) {
-      shellManifestRegistry.cloneSurfaceToUser(activeManifest.id, slot);
+      clonedId = shellManifestRegistry
+          .cloneSurfaceToUser(activeManifest.id, slot)
+          ?.id;
     }
   }
-  _openSettingsAction('shell.modules');
+  _openSettingsAction('shell.extensions', 'studio', clonedId);
 }
 
 VoidCallback? _detailOpener(BuildContext context, String subpageId) {

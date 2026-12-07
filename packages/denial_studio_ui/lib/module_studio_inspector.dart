@@ -67,7 +67,7 @@ extension _KitModStudioInspector on _KitModStudioPageState {
           ),
           if (d.hosts.contains(KitModHost.controlCenter))
             KitSettingsSegmentedRow<KitTileSize>(
-              label: zh ? '控制中心默认尺寸' : 'Control Centre Size',
+              label: zh ? '控制中心默认尺寸' : 'Control Center Size',
               value: d.tileSize,
               options: <KitSegmentOption<KitTileSize>>[
                 for (final sz in KitTileSize.values)

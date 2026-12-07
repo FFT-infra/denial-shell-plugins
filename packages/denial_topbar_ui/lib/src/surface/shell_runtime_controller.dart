@@ -32,6 +32,7 @@ import 'package:denial_services/kit_ipc.dart';
 import 'package:denial_services/kit_palette_export.dart';
 import 'package:denial_services/kit_requests.dart';
 import 'package:denial_services/kit_system_settings.dart';
+import 'package:denial_services/night_light.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -87,6 +88,7 @@ class _ShellRuntimeControllerState
   BarIpcCommandDispatcher? _ipcDispatcher;
   StreamSubscription<KitRequest>? _requests;
   Timer? _dockAwaitTimer;
+  Timer? _nightLightScheduleTimer;
   final KitEventHookEngine _eventHookEngine = KitEventHookEngine();
   bool _eventHookEvalQueued = false;
   final List<ProviderSubscription<Object?>> _eventHookSubs =
@@ -554,6 +556,21 @@ class _ShellRuntimeControllerState
 
   void _onDebug() => _ipcDispatcher?.runCommandWords(debugWords());
 
+  void _syncNightLightSchedule() {
+    if (!mounted || !widget.environment.isMainOutput) return;
+    _nightLightScheduleTimer?.cancel();
+    _nightLightScheduleTimer = null;
+    if (!NightLight.schedule.value.enabled) return;
+    unawaited(NightLight.evaluateSchedule());
+    _nightLightScheduleTimer = Timer.periodic(
+      const Duration(seconds: 60),
+      (_) {
+        if (!mounted || !NightLight.schedule.value.enabled) return;
+        unawaited(NightLight.evaluateSchedule());
+      },
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -627,6 +644,13 @@ class _ShellRuntimeControllerState
       startDebugRemote();
       debugCommand.addListener(_onDebug);
       kitDesktopEditMode.addListener(_onDesktopEditModeChanged);
+      NightLight.ensureHydrated();
+      NightLight.schedule.addListener(_syncNightLightSchedule);
+      unawaited(
+        NightLight.sync().then((_) {
+          if (mounted) _syncNightLightSchedule();
+        }),
+      );
     }
 
     _requests = KitRequests.stream.listen((request) {
@@ -669,6 +693,9 @@ class _ShellRuntimeControllerState
       unawaited(shellScriptManager.stop(owner: this));
       debugCommand.removeListener(_onDebug);
       kitDesktopEditMode.removeListener(_onDesktopEditModeChanged);
+      NightLight.schedule.removeListener(_syncNightLightSchedule);
+      _nightLightScheduleTimer?.cancel();
+      _nightLightScheduleTimer = null;
     }
     _requests?.cancel();
     shellSurfaceRuntime.trayState().removeListener(_onTraySearchSignal);
@@ -720,7 +747,8 @@ class _ShellRuntimeControllerState
         osdSpec == null ||
         (osdSpec.enabled &&
             osdSpec.root.kind == KitModNodeKind.atom &&
-            osdSpec.root.atomId == 'osd.host');
+            (osdSpec.root.atomId == 'osd.host' ||
+                osdSpec.root.atomId == 'osd.watcher'));
     if (!usesNativeOsd) {
       return const SizedBox.shrink();
     }
