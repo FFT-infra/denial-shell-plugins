@@ -362,12 +362,30 @@ class _ShellHomeHubPageState extends ConsumerState<ShellHomeHubPage> {
         note: zh
             ? '完整壳包可声明式替换整套顶栏、程序坞与面板，激活时默认进入 15 秒试穿保护。'
             : 'Full shell packs take over ShellManifest surfaces with automatic 15s Try-On rollback protection.',
-        trailing: KitSettingsButton(
-          label: zh ? '重载列表' : 'Reload',
-          icon: Icons.refresh_rounded,
-          onTap: _busy
-              ? null
-              : () => unawaited(shellScriptManager.reloadAll()),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            KitSettingsButton(
+              label: zh ? '打开脚本目录' : 'Open Packs Folder',
+              icon: Icons.folder_open_rounded,
+              onTap: () {
+                final root = shellScriptManager.rootDirectory;
+                if (root != null) {
+                  unawaited(
+                    openScriptPackFolder(root.path, createIfMissing: true),
+                  );
+                }
+              },
+            ),
+            const SizedBox(width: 8),
+            KitSettingsButton(
+              label: zh ? '重载列表' : 'Reload',
+              icon: Icons.refresh_rounded,
+              onTap: _busy
+                  ? null
+                  : () => unawaited(shellScriptManager.reloadAll()),
+            ),
+          ],
         ),
         children: <Widget>[
           if (shellPacks.isEmpty)
@@ -425,6 +443,8 @@ class _ShellHomeHubPageState extends ConsumerState<ShellHomeHubPage> {
                               .setPermissionGranted(meta.id, perm, next),
                           onClearLogs: () =>
                               shellScriptManager.clearPackLogs(meta.id),
+                          onOpenFolder: () =>
+                              unawaited(openScriptPackFolder(meta.directoryPath)),
                           inlineConfig: expanded
                               ? ManifestSettingsForm(
                                   key: ValueKey<String>(

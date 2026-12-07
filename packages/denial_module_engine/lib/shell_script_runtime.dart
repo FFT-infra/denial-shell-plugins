@@ -23,6 +23,7 @@ export 'src/script/script_isolate_sandbox.dart';
 export 'src/script/script_launcher_models.dart';
 export 'src/script/script_module_loader.dart';
 export 'src/script/script_output_guard.dart';
+export 'src/script/script_pack_installer.dart';
 export 'src/script/script_pack_spec.dart';
 export 'src/script/script_permissions_store.dart';
 export 'src/script/script_preset_cloner.dart';

@@ -27,6 +27,7 @@ class ScriptPackCard extends StatefulWidget {
     required this.onDeactivate,
     this.onTogglePermission,
     this.onClearLogs,
+    this.onOpenFolder,
     this.inlineConfig,
   });
 
@@ -41,6 +42,7 @@ class ScriptPackCard extends StatefulWidget {
   final VoidCallback? onDeactivate;
   final void Function(String permission, bool granted)? onTogglePermission;
   final VoidCallback? onClearLogs;
+  final VoidCallback? onOpenFolder;
 
   /// Optional inline configuration panel rendered directly inside this card
   /// when [selected] is true so users never have to hunt off-screen.
@@ -259,6 +261,12 @@ class _ScriptPackCardState extends State<ScriptPackCard> {
                       : Icons.tune_rounded,
                   primary: widget.selected,
                   onTap: widget.onSelect,
+                ),
+              if (widget.onOpenFolder != null)
+                KitSettingsButton(
+                  label: zh ? '打开目录' : 'Open Folder',
+                  icon: Icons.folder_open_rounded,
+                  onTap: widget.onOpenFolder,
                 ),
               if (logs.isNotEmpty)
                 KitSettingsButton(
