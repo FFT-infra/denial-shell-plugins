@@ -440,13 +440,7 @@ class _DeclarativeSubpageTransitionState
           final Widget? detail = rawDetail == null
               ? null
               : (floating
-                    ? FadeTransition(
-                        opacity: _detailFade,
-                        child: Padding(
-                          padding: const EdgeInsets.all(10),
-                          child: rawDetail,
-                        ),
-                      )
+                    ? FadeTransition(opacity: _detailFade, child: rawDetail)
                     : rawDetail);
           final double shellRadius = lerpDouble(
             fromRadius,

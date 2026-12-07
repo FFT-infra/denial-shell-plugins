@@ -267,8 +267,9 @@ void main() {
     hostSrc.contains('panelBackStep(') &&
         hostSrc.contains('_intercept?.call(null)') &&
         hostSrc.contains("config['popSubpageOnOutsideTap']") &&
-        hostSrc.contains("config['hideSubpageBackButton']"),
-    'DeclarativePanelHost must use panelBackStep, unbind _intercept on dispose, and honor popSubpageOnOutsideTap + hideSubpageBackButton',
+        hostSrc.contains("config['hideSubpageBackButton']") &&
+        hostSrc.contains('hideSubpageBackButton\n          ? GestureDetector('),
+    'DeclarativePanelHost must use panelBackStep, unbind _intercept on dispose, honor popSubpageOnOutsideTap + hideSubpageBackButton, and pop back on non-interactive subpage taps when hideSubpageBackButton is true',
   );
   final motionSrc = File(
     'lib/src/surface/declarative_panel_motion.dart',
