@@ -97,6 +97,8 @@ class BarSettings {
     BarStatusVisibility? volumeVisibility,
     bool showVolume = true,
     this.mediaVisibility = BarStatusVisibility.always,
+    this.focusVisibility = BarStatusVisibility.whenActive,
+    this.displayVisibility = BarStatusVisibility.never,
     this.showBattery = true,
     this.showBatteryPercent = false,
     this.showNotifications = true,
@@ -384,6 +386,10 @@ class BarSettings {
   final BarStatusVisibility volumeVisibility;
   bool get showVolume => volumeVisibility != BarStatusVisibility.never;
   final BarStatusVisibility mediaVisibility;
+  final BarStatusVisibility focusVisibility;
+  bool get showFocus => focusVisibility != BarStatusVisibility.never;
+  final BarStatusVisibility displayVisibility;
+  bool get showDisplay => displayVisibility != BarStatusVisibility.never;
   final bool showBattery;
   final bool showBatteryPercent;
   final bool showNotifications;

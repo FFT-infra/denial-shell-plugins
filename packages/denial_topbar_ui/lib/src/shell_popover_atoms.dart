@@ -16,6 +16,7 @@ import 'panels/caffeine_popover.dart' show CaffeinePopover;
 import 'panels/cc_subpages.dart'
     show InputTouchpadPopoverPage, TimerPopoverPage;
 import 'panels/extra_popovers.dart' show ClipboardRichPopover, PowerModePopover;
+import 'panels/focus_subpage.dart' show FocusDetailPage;
 import 'panels/popovers.dart';
 import 'panels/utility_widgets.dart' show ShortcutsPopover;
 import 'panels/vitals_widgets.dart' show SystemVitalsPopover;
@@ -549,6 +550,17 @@ void registerShellPopoverAtoms(ShellServices services) {
           onOpenSettings: () => openSystemSettings(null),
           embedded: true,
         );
+      },
+    ),
+    KitModAtomSpec(
+      id: 'focus.panel',
+      label: 'Focus Mode Detail',
+      zhLabel: '专注模式详情',
+      icon: 'moon.fill',
+      description: 'Do Not Disturb toggle and timed Focus presets',
+      builder: (context, {required host, required options, required compact}) {
+        final cb = KitModPanelScope.of(context);
+        return FocusDetailPage(onBack: resolveBack(cb), embedded: true);
       },
     ),
   ]);

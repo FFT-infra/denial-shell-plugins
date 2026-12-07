@@ -26,6 +26,7 @@ import '../l10n.dart';
 import '../panels/about_dialog.dart';
 import '../panels/bar_settings_panel.dart';
 import '../panels/dialogs.dart';
+import '../panels/focus_subpage.dart';
 import '../panels/popovers.dart';
 import '../panels/tray_search_panel.dart';
 import '../shell_atoms.dart';
@@ -49,6 +50,8 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   final GlobalKey barVitalsKey = GlobalKey();
   final GlobalKey barWifiKey = GlobalKey();
   final GlobalKey barVolumeKey = GlobalKey();
+  final GlobalKey barDisplayKey = GlobalKey();
+  final GlobalKey barFocusKey = GlobalKey();
   final GlobalKey barClipboardKey = GlobalKey();
   final GlobalKey barBluetoothKey = GlobalKey();
   final GlobalKey barBatteryKey = GlobalKey();
@@ -399,6 +402,33 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     );
   }
 
+  void openDisplayPopover([GlobalKey? anchor]) {
+    final pack = PresetPopoverPacks.resolve(
+      KitPopoverKind.display,
+      kitStyle.value.archetype,
+    );
+    openBarPanel(
+      'display',
+      anchor ?? _trayAnchorFor(barDisplayKey),
+      (_, _) => DeclarativeDetailPopover(
+        kind: KitPopoverKind.display,
+        output: barEnvironment.output,
+      ),
+      width: pack.width,
+      placement: BarPanelAnchor.centred,
+    );
+  }
+
+  void openFocusPopover([GlobalKey? anchor]) {
+    openBarPanel(
+      'focus',
+      anchor ?? _trayAnchorFor(barFocusKey),
+      (_, _) => const FocusDetailPage(),
+      width: 284,
+      placement: BarPanelAnchor.centred,
+    );
+  }
+
   void openTraySearchPanel(BarSettings settings) {
     final motion = traySearchMotion(reduced: KitMotion.reduced(context));
     openBarPanel(
@@ -441,6 +471,10 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         openVolumePopover(barTrayKey);
       case 'status.battery':
         openBatteryPopover(barTrayKey);
+      case 'status.display':
+        openDisplayPopover(barTrayKey);
+      case 'status.focus':
+        openFocusPopover(barTrayKey);
       case 'status.clipboard':
         openClipboardPopover(barTrayKey);
       case 'status.notifications':
@@ -500,12 +534,15 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       spacing: spacing,
       wifiKey: barWifiKey,
       volumeKey: barVolumeKey,
+      displayKey: barDisplayKey,
+      focusKey: barFocusKey,
       batteryKey: barBatteryKey,
       bluetoothKey: barBluetoothKey,
       notificationsKey: barNotificationsKey,
       controlCenterKey: barControlCenterKey,
       settingsKey: barSettingsKey,
       trayKey: barTrayKey,
+      awayIsNegative: barSide == PanelEdge.bottom || barSide == PanelEdge.right,
       onTraySettings: () => openBarSettings(pageId: 'bar.items'),
       onTray: () {
         final trayIds = ref.read(barServices.trayItemIds);
@@ -623,6 +660,8 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       onWifi: () => openWifiPopover(barWifiKey),
       onBluetooth: () => openBluetoothPopover(barBluetoothKey),
       onVolume: openVolumePopover,
+      onDisplay: () => openDisplayPopover(barDisplayKey),
+      onFocus: () => openFocusPopover(barFocusKey),
       onBattery: () => openBatteryPopover(barBatteryKey),
       onSearch: () => KitRequests.triggerSearch(
         fallback: barServices.toggleLauncher,

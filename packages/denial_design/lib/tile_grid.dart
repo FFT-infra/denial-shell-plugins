@@ -54,6 +54,9 @@ class TileGrid extends StatefulWidget {
     required this.onReorder,
     required this.onRemove,
     this.onRequestEdit,
+    this.onTileDragUpdate,
+    this.onTileDragDrop,
+    this.onTileDragCancel,
     this.showEntrance = true,
     this.itemWrapper,
     super.key,
@@ -67,6 +70,9 @@ class TileGrid extends StatefulWidget {
   final ValueChanged<List<String>> onReorder;
   final ValueChanged<String> onRemove;
   final VoidCallback? onRequestEdit;
+  final void Function(String id, Offset globalPosition)? onTileDragUpdate;
+  final bool Function(String id, Offset globalPosition)? onTileDragDrop;
+  final VoidCallback? onTileDragCancel;
   final bool showEntrance;
   final Widget Function(BuildContext context, int row, int col, Widget child)?
   itemWrapper;
@@ -84,6 +90,7 @@ class _TileGridState extends State<TileGrid>
 
   String? _dragId;
   Offset _dragAt = Offset.zero;
+  Offset _dragGlobal = Offset.zero;
   List<String>? _order;
   DateTime _swapped = DateTime(0);
 
@@ -180,12 +187,23 @@ class _TileGridState extends State<TileGrid>
     setState(() => _order = order);
   }
 
-  void _dragEnd() {
+  void _dragEnd({bool cancelled = false}) {
+    final draggedId = _dragId;
+    final globalPos = _dragGlobal;
     final order = _order;
     setState(() {
       _dragId = null;
       _order = null;
     });
+    if (cancelled) {
+      widget.onTileDragCancel?.call();
+      return;
+    }
+    if (draggedId != null &&
+        (widget.onTileDragDrop?.call(draggedId, globalPos) ?? false)) {
+      return;
+    }
+    widget.onTileDragCancel?.call();
     if (order != null) widget.onReorder(order);
   }
 
@@ -282,14 +300,19 @@ class _TileGridState extends State<TileGrid>
             _EagerPan: GestureRecognizerFactoryWithHandlers<_EagerPan>(
               _EagerPan.new,
               (recognizer) {
-                recognizer.onStart = (_) => setState(() {
+                recognizer.onStart = (d) => setState(() {
                   _dragId = tile.id;
                   _dragAt = rect.topLeft;
+                  _dragGlobal = d.globalPosition;
                   _order = <String>[for (final t in tiles) t.id];
                 });
-                recognizer.onUpdate = (d) => _dragMove(d.delta, rects);
+                recognizer.onUpdate = (d) {
+                  _dragGlobal = d.globalPosition;
+                  widget.onTileDragUpdate?.call(tile.id, d.globalPosition);
+                  _dragMove(d.delta, rects);
+                };
                 recognizer.onEnd = (_) => _dragEnd();
-                recognizer.onCancel = _dragEnd;
+                recognizer.onCancel = () => _dragEnd(cancelled: true);
               },
             ),
           },

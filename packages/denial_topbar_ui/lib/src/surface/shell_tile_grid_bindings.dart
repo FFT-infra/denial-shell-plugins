@@ -17,7 +17,12 @@ import 'package:denial_module_engine/kit_module_runtime.dart'
         KitModTileGridBoundState,
         kitModTileGridBindings;
 import 'package:denial_module_engine/kit_module_schema.dart'
-    show ShellActionEnvelope, kitModules, shellActions, shellSurfaceRuntime;
+    show
+        ShellActionEnvelope,
+        ShellActionTarget,
+        kitModules,
+        shellActions,
+        shellSurfaceRuntime;
 import 'package:denial_module_engine/kit_tiles.dart';
 import 'package:denial_module_engine/kit_widgets.dart';
 import 'package:denial_services/tray_names.dart' show trayNames, trayUsage;
@@ -28,6 +33,8 @@ import '../bar_menu.dart'
     show BarMenuEntry, BarMenuHeader, BarMenuItem, BarMenuSeparator;
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
+import '../bar_status_drag_link.dart' show ccBarDragBridge;
+import '../cc_menubar_linkage.dart';
 import '../l10n.dart';
 import '../panels/nc_motion.dart';
 import '../panels/nc_parts.dart' show NcLook;
@@ -38,6 +45,13 @@ import 'panel_context_menu.dart';
 import 'shell_cc_tile_atom.dart';
 
 bool _tileGridBindingsRegistered = false;
+_ControlsGridBinding? _activeControlsBinding;
+
+/// Opens the panel-scoped Liquid Glass context menu for Control Centre tile
+/// [tileId] via the exact same [KitModTileGridBinding.onSecondaryTap] path
+/// used by pointer right-clicks (returns false if that tile is not mounted).
+bool openControlCenterTileContextMenu(String tileId) =>
+    _activeControlsBinding?.openTileMenuById(tileId) ?? false;
 
 /// Registers generic Layer-4 persistence bindings (`'controls'` & `'widgets'`)
 /// for declarative [KitModNodeKind.tileGrid] nodes, connecting them cleanly to
@@ -45,8 +59,10 @@ bool _tileGridBindingsRegistered = false;
 void registerShellTileGridBindings(ShellServices services) {
   if (_tileGridBindingsRegistered) return;
   _tileGridBindingsRegistered = true;
+  final controls = _ControlsGridBinding(services);
+  _activeControlsBinding = controls;
   kitModTileGridBindings
-    ..register('controls', _ControlsGridBinding(services))
+    ..register('controls', controls)
     ..register('widgets', _WidgetsGridBinding(services));
 }
 
@@ -108,9 +124,28 @@ List<String> _foldedTrayForControlCenter(
 }
 
 class _ControlsGridBinding extends KitModTileGridBinding {
-  const _ControlsGridBinding(this.services);
+  _ControlsGridBinding(this.services);
 
   final ShellServices services;
+  final Map<String, GlobalKey> _tileKeys = <String, GlobalKey>{};
+
+  GlobalKey _keyForTile(String id) =>
+      _tileKeys.putIfAbsent(id, () => GlobalKey(debugLabel: 'cc_tile:$id'));
+
+  bool openTileMenuById(String tileId) {
+    final key = _tileKeys[tileId];
+    final ctx = key?.currentContext;
+    if (ctx == null || !ctx.mounted) return false;
+    final box = ctx.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return false;
+    final center = box.localToGlobal(box.size.center(Offset.zero));
+    onSecondaryTap(
+      ctx,
+      tileId,
+      Rect.fromLTWH(center.dx, center.dy, box.size.width, box.size.height),
+    );
+    return true;
+  }
 
   @override
   Widget wrapBuilder({
@@ -230,7 +265,10 @@ class _ControlsGridBinding extends KitModTileGridBinding {
         },
       );
     }
-    return ShellCcTileAtom(tileId: id, size: size, services: services);
+    return KeyedSubtree(
+      key: _keyForTile(id),
+      child: ShellCcTileAtom(tileId: id, size: size, services: services),
+    );
   }
 
   @override
@@ -257,6 +295,10 @@ class _ControlsGridBinding extends KitModTileGridBinding {
       _ => '${sz.w}×${sz.h}',
     };
 
+    final link = ccMenuBarLinkFor(id);
+    final subpageId = ccTileSubpageId(id);
+    final isCompact1x1 = cur.w == 1 && cur.h == 1;
+
     final entries = <BarMenuEntry>[
       if (sup != null && sup.length > 1) ...<BarMenuEntry>[
         BarMenuHeader(context.tr('Size')),
@@ -266,6 +308,67 @@ class _ControlsGridBinding extends KitModTileGridBinding {
             checked: sz.w == cur.w && sz.h == cur.h,
             onSelected: () => onResize(context, id, sz),
           ),
+        const BarMenuSeparator(),
+      ],
+      if (link != null) ...<BarMenuEntry>[
+        if (link.kind == CcMenuBarLinkKind.binary)
+          () {
+            final shown = isCcTileShownInMenuBar(settings, id);
+            return BarMenuItem(
+              label: context.tr(
+                shown ? 'Remove from Menu Bar' : 'Add to Menu Bar',
+              ),
+              onSelected: () => container
+                  .read(barSettingsProvider.notifier)
+                  .save(
+                    (s) => applyCcTileMenuBarToggle(s, id, visible: !shown),
+                  ),
+            );
+          }()
+        else ...<BarMenuEntry>[
+          BarMenuHeader(context.tr('Show in Menu Bar')),
+          for (final entry in const <(BarStatusVisibility, String)>[
+            (BarStatusVisibility.always, 'Always Show'),
+            (BarStatusVisibility.whenActive, 'Show When Active'),
+            (BarStatusVisibility.never, "Don't Show"),
+          ])
+            BarMenuItem(
+              label: context.tr(entry.$2),
+              checked: ccTileMenuBarVisibility(settings, id) == entry.$1,
+              onSelected: () => container
+                  .read(barSettingsProvider.notifier)
+                  .save((s) => applyCcTileMenuBarVisibility(s, id, entry.$1)),
+            ),
+        ],
+        const BarMenuSeparator(),
+      ],
+      if (isCompact1x1 && subpageId != null && sid.isNotEmpty) ...<BarMenuEntry>[
+        BarMenuItem(
+          label: context.tr('Open Details'),
+          onSelected: () {
+            shellSurfaceRuntime.setSubpageAnchor(
+              out,
+              sid,
+              left: anchor.left,
+              top: anchor.top,
+              width: math.max(anchor.width, 64),
+              height: math.max(anchor.height, 64),
+              radius: KitStyle.of(context).corner(24),
+            );
+            unawaited(
+              shellActions.dispatch(
+                ShellActionEnvelope(
+                  id: 'surface.push_subpage',
+                  params: <String, Object?>{'subpageId': subpageId},
+                  target: ShellActionTarget(
+                    surfaceId: sid,
+                    outputName: out.isEmpty ? null : out,
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
         const BarMenuSeparator(),
       ],
       if (sid.isNotEmpty)
@@ -280,6 +383,27 @@ class _ControlsGridBinding extends KitModTileGridBinding {
     ];
 
     menuHost.show(globalPosition: anchor.topLeft, entries: entries);
+  }
+
+  @override
+  void onTileDragUpdate(
+    BuildContext context,
+    String id,
+    Offset globalPosition,
+  ) {
+    ccBarDragBridge.updateDrag(id, globalPosition);
+  }
+
+  @override
+  bool onTileDragDrop(
+    BuildContext context,
+    String id,
+    Offset globalPosition,
+  ) => ccBarDragBridge.completeDrop(id, globalPosition);
+
+  @override
+  void onTileDragCancel(BuildContext context) {
+    ccBarDragBridge.cancelDrag();
   }
 }
 
