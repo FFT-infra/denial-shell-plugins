@@ -2,11 +2,13 @@ import 'package:denial_design/kit_layer.dart'
     show closeKitPanel, kitOpenPanel, kitSceneRect;
 import 'package:denial_flutter_sdk/models.dart';
 import 'package:denial_flutter_sdk/services.dart';
+import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_services/kit_requests.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../active_window.dart';
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
 import '../bar_status.dart';
@@ -132,3 +134,70 @@ BarRuntimeHooks createBarStripRuntimeHooks({
   ).key,
   isTrayPanelOpen: () => openPanelIdOf() == 'tray',
 );
+
+/// Watches window overlap state for intelligent bar auto-hide modes without
+/// bloating [BarStripSurface].
+void watchBarStripAutoHideWindows({
+  required WidgetRef ref,
+  required ShellServices services,
+  required int monitorId,
+  required BarSettings settings,
+  required Rect barStripRect,
+}) {
+  if (settings.barAutoHideMode == BarAutoHideMode.never ||
+      settings.barAutoHideMode == BarAutoHideMode.always) {
+    return;
+  }
+  final activeSpace = ref.watch(
+    services.workspace(monitorId).select((s) => s.active),
+  );
+  final barRect = toBarAutoHideRect(barStripRect);
+  if (settings.barAutoHideMode == BarAutoHideMode.dodgeActive) {
+    final desktopVisible = ref.watch(services.desktopVisible);
+    final activeWinId = ref.watch(
+      services.windows(monitorId).select(
+        (windows) => resolveActiveBarWindow(
+          monitorWindows: <ActiveWindowCandidate>[
+            for (final w in windows)
+              ActiveWindowCandidate(
+                id: w.id,
+                appId: w.appId,
+                title: w.title,
+                active: w.active,
+                minimized: w.minimized,
+              ),
+          ],
+          desktopVisible: desktopVisible,
+        )?.id,
+      ),
+    );
+    ref.watch(
+      shellControllerProvider.select((s) {
+        if (activeWinId == null) return false;
+        final fg = s.windowByObjectId(activeWinId);
+        if (fg == null) return false;
+        return evaluateBarAutoHide(
+          mode: BarAutoHideMode.dodgeActive,
+          windows: <BarAutoHideWindow>[toBarAutoHideWindow(fg)],
+          activeWindowId: activeWinId,
+          monitorId: monitorId,
+          activeWorkspace: activeSpace,
+          barRect: barRect,
+        );
+      }),
+    );
+  } else {
+    ref.watch(
+      shellControllerProvider.select(
+        (s) => evaluateBarAutoHide(
+          mode: settings.barAutoHideMode,
+          windows: s.openAppWindows.map(toBarAutoHideWindow),
+          activeWindowId: null,
+          monitorId: monitorId,
+          activeWorkspace: activeSpace,
+          barRect: barRect,
+        ),
+      ),
+    );
+  }
+}

@@ -24,14 +24,17 @@ import 'package:denial_services/tray_names.dart' show trayNames, trayUsage;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../bar_menu.dart'
+    show BarMenuEntry, BarMenuHeader, BarMenuItem, BarMenuSeparator;
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
 import '../l10n.dart';
 import '../panels/nc_motion.dart';
-import '../panels/nc_parts.dart' show NcLook, NcMenu, NcMenuItem;
+import '../panels/nc_parts.dart' show NcLook;
 import '../panels/widgets.dart';
 import '../panels/world_clock_card.dart'
     show parseWorldClockCities, worldClockCities, worldClockCitiesToJson;
+import 'panel_context_menu.dart';
 import 'shell_cc_tile_atom.dart';
 
 bool _tileGridBindingsRegistered = false;
@@ -233,8 +236,8 @@ class _ControlsGridBinding extends KitModTileGridBinding {
   @override
   void onSecondaryTap(BuildContext context, String id, Rect anchor) {
     if (id == 'tray') return;
-    final overlay = Overlay.maybeOf(context, rootOverlay: true);
-    if (overlay == null) return;
+    final menuHost = PanelContextMenuScope.maybeOf(context);
+    if (menuHost == null) return;
     final container = ProviderScope.containerOf(context, listen: false);
     final settings =
         container.read(barSettingsProvider).value ?? BarSettings.defaults;
@@ -247,57 +250,36 @@ class _ControlsGridBinding extends KitModTileGridBinding {
     final out = cb.output?.name ?? '';
     final editing = sid.isNotEmpty && shellSurfaceRuntime.isEditing(out, sid);
 
-    OverlayEntry? entry;
-    void closeMenu() {
-      entry?.remove();
-      entry = null;
-    }
-
     String sizeLabel(TileSize sz) => switch ((sz.w, sz.h)) {
-      (1, 1) => '${context.tr('Small')} (1×1)',
-      (2, 1) => '${context.tr('Medium')} (2×1)',
-      (2, 2) => '${context.tr('Large')} (2×2)',
+      (1, 1) => context.tr('Small'),
+      (2, 1) => context.tr('Medium'),
+      (2, 2) => context.tr('Large'),
       _ => '${sz.w}×${sz.h}',
     };
 
-    final items = <NcMenuItem>[
-      if (sup != null && sup.length > 1)
+    final entries = <BarMenuEntry>[
+      if (sup != null && sup.length > 1) ...<BarMenuEntry>[
+        BarMenuHeader(context.tr('Size')),
         for (final sz in sup)
-          NcMenuItem(
-            label:
-                '${sz.w == cur.w && sz.h == cur.h ? '✓ ' : '   '}${sizeLabel(sz)}',
-            onTap: () => onResize(context, id, sz),
+          BarMenuItem(
+            label: sizeLabel(sz),
+            checked: sz.w == cur.w && sz.h == cur.h,
+            onSelected: () => onResize(context, id, sz),
           ),
+        const BarMenuSeparator(),
+      ],
       if (sid.isNotEmpty)
-        NcMenuItem(
+        BarMenuItem(
           label: context.tr(editing ? 'Done' : 'Edit Controls'),
-          onTap: () => shellSurfaceRuntime.setEditing(out, sid, !editing),
+          onSelected: () => shellSurfaceRuntime.setEditing(out, sid, !editing),
         ),
-      NcMenuItem(
+      BarMenuItem(
         label: context.tr('Remove'),
-        onTap: () => onRemove(context, id),
+        onSelected: () => onRemove(context, id),
       ),
     ];
 
-    entry = OverlayEntry(
-      builder: (_) => Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onTap: closeMenu,
-            child: const SizedBox.expand(),
-          ),
-          NcMenu(
-            anchor: anchor,
-            items: items,
-            onClose: closeMenu,
-            keyboard: false,
-          ),
-        ],
-      ),
-    );
-    overlay.insert(entry!);
+    menuHost.show(globalPosition: anchor.topLeft, entries: entries);
   }
 }
 
@@ -399,8 +381,8 @@ class _WidgetsGridBinding extends KitModTileGridBinding {
 
   @override
   void onSecondaryTap(BuildContext context, String id, Rect anchor) {
-    final overlay = Overlay.maybeOf(context, rootOverlay: true);
-    if (overlay == null) return;
+    final menuHost = PanelContextMenuScope.maybeOf(context);
+    if (menuHost == null) return;
     final container = ProviderScope.containerOf(context, listen: false);
     final settings =
         container.read(barSettingsProvider).value ?? BarSettings.defaults;
@@ -413,26 +395,23 @@ class _WidgetsGridBinding extends KitModTileGridBinding {
     final out = cb.output?.name ?? '';
     final editing = sid.isNotEmpty && shellSurfaceRuntime.isEditing(out, sid);
 
-    OverlayEntry? entry;
-    void closeMenu() {
-      entry?.remove();
-      entry = null;
-    }
-
-    final items = <NcMenuItem>[
-      if (spec.supportedSizes.length > 1)
+    final entries = <BarMenuEntry>[
+      if (spec.supportedSizes.length > 1) ...<BarMenuEntry>[
+        BarMenuHeader(context.tr('Size')),
         for (final sz in spec.supportedSizes)
-          NcMenuItem(
-            label:
-                '${sz == cur ? '✓ ' : '   '}${context.tr(sz.label)} (${sz.gridLabel})',
-            onTap: () => onResize(context, id, TileSize(sz.w, sz.h)),
+          BarMenuItem(
+            label: '${context.tr(sz.label)} (${sz.gridLabel})',
+            checked: sz == cur,
+            onSelected: () => onResize(context, id, TileSize(sz.w, sz.h)),
           ),
+        const BarMenuSeparator(),
+      ],
       if (id == 'clock')
-        NcMenuItem(
+        BarMenuItem(
           label: context.tr(
             widgetClockDigital.value ? 'Analog Clock' : 'Digital Clock',
           ),
-          onTap: () {
+          onSelected: () {
             final next = !widgetClockDigital.value;
             setWidgetClockDigital(next);
             container
@@ -441,9 +420,9 @@ class _WidgetsGridBinding extends KitModTileGridBinding {
           },
         ),
       if (id == 'worldclock')
-        NcMenuItem(
+        BarMenuItem(
           label: context.tr('Configure Cities…'),
-          onTap: () {
+          onSelected: () {
             final opts = settings.widgetOptionsFor('worldclock');
             final fromOpts = parseWorldClockCities(opts['cities']);
             unawaited(
@@ -462,10 +441,10 @@ class _WidgetsGridBinding extends KitModTileGridBinding {
             }
           },
         ),
-      if (spec.isCustom) ...<NcMenuItem>[
-        NcMenuItem(
+      if (spec.isCustom) ...<BarMenuEntry>[
+        BarMenuItem(
           label: context.tr('Edit Widget'),
-          onTap: () {
+          onSelected: () {
             unawaited(
               shellActions.dispatch(
                 const ShellActionEnvelope(id: 'surface.close'),
@@ -493,55 +472,38 @@ class _WidgetsGridBinding extends KitModTileGridBinding {
             }
           },
         ),
-        NcMenuItem(
+        BarMenuItem(
           label: context.tr('Delete Custom Widget'),
-          onTap: () {
+          onSelected: () {
             onRemove(context, id);
             kitModules.remove(id);
           },
         ),
       ],
-      NcMenuItem(
+      BarMenuItem(
         label: context.tr(
           KitStyle.of(context).widgetStyle == KitWidgetStyle.glass
               ? 'Use Color Cards'
               : 'Use Glass Cards',
         ),
-        onTap: () => kitWidgetStyle.value =
+        onSelected: () => kitWidgetStyle.value =
             KitStyle.of(context).widgetStyle == KitWidgetStyle.glass
             ? KitWidgetStyle.color
             : KitWidgetStyle.glass,
       ),
       if (sid.isNotEmpty)
-        NcMenuItem(
+        BarMenuItem(
           label: context.tr(editing ? 'Done' : 'Edit Widgets'),
-          onTap: () => shellSurfaceRuntime.setEditing(out, sid, !editing),
+          onSelected: () => shellSurfaceRuntime.setEditing(out, sid, !editing),
         ),
-      NcMenuItem(
+      const BarMenuSeparator(),
+      BarMenuItem(
         label: context.tr('Remove Widget'),
-        onTap: () => onRemove(context, id),
+        onSelected: () => onRemove(context, id),
       ),
     ];
 
-    entry = OverlayEntry(
-      builder: (_) => Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onTap: closeMenu,
-            child: const SizedBox.expand(),
-          ),
-          NcMenu(
-            anchor: anchor,
-            items: items,
-            onClose: closeMenu,
-            keyboard: false,
-          ),
-        ],
-      ),
-    );
-    overlay.insert(entry!);
+    menuHost.show(globalPosition: anchor.topLeft, entries: entries);
   }
 }
 

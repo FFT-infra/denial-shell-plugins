@@ -19,6 +19,7 @@ import 'package:denial_design/kit_icons.dart';
 import 'bar_menu.dart';
 import 'bar_preferences.dart';
 import 'bar_settings.dart';
+import 'bar_status_menus.dart';
 import 'bar_tokens.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_services/caffeine.dart';
@@ -107,6 +108,7 @@ class BarStatusCluster extends ConsumerWidget {
     required this.onBattery,
     required this.onNotifications,
     required this.onControlCenter,
+    this.onEditControls,
     required this.onSettings,
     this.onTray,
     this.onTraySettings,
@@ -149,6 +151,7 @@ class BarStatusCluster extends ConsumerWidget {
     onBattery: onBattery,
     onNotifications: onNotifications,
     onControlCenter: onControlCenter,
+    onEditControls: onEditControls,
     onSettings: onSettings,
     onTray: onTray,
     onTraySettings: onTraySettings,
@@ -197,6 +200,7 @@ class BarStatusCluster extends ConsumerWidget {
   final VoidCallback onBattery;
   final VoidCallback onNotifications;
   final VoidCallback onControlCenter;
+  final VoidCallback? onEditControls;
   final VoidCallback onSettings;
   final VoidCallback? onTray;
   final VoidCallback? onTraySettings;
@@ -329,7 +333,7 @@ class BarStatusCluster extends ConsumerWidget {
       if (foldOwnsShiftMenu && HardwareKeyboard.instance.isShiftPressed) {
         return;
       }
-      _showStatusVisibilityMenu(
+      showStatusVisibilityContextMenu(
         ref: ref,
         panelId: 'status-item-menu:$id',
         at: globalPos,
@@ -826,11 +830,25 @@ class BarStatusCluster extends ConsumerWidget {
             width: span(BarTokens.controlCentreWidth),
             controlCenterKey: controlCenterKey,
             controlCenterOpen: openPanel == 'controlcenter',
+            controlCenterSecondaryOpen: removeOpen('controlcenter'),
             volumeOpen: openPanel == 'volume',
             volumeSecondaryOpen: removeOpen('volume'),
             morphVolume: volumeMorphInControlCenter,
             morphBrightness: !settings.showsIsland && settings.activityHud,
             onControlCenter: onControlCenter,
+            onControlCenterSecondaryTapAt: (globalPos) {
+              if (foldOwnsShiftMenu && HardwareKeyboard.instance.isShiftPressed) {
+                return;
+              }
+              showControlCenterIconContextMenu(
+                ref: ref,
+                at: globalPos,
+                vertical: !horizontal,
+                settings: settings,
+                onEditControls: onEditControls ?? onControlCenter,
+                onOpenBarSettings: onSettings,
+              );
+            },
             onVolume: onVolume,
             onVolumeSecondaryTapAt: visibilityMenu(
               'volume',
@@ -2025,7 +2043,7 @@ class _BarMediaPillState extends ConsumerState<BarMediaPill> {
     final ink = widget.ink;
 
     void openMediaVisibilityMenu(Offset globalPos) {
-      _showStatusVisibilityMenu(
+      showStatusVisibilityContextMenu(
         ref: ref,
         panelId: 'status-item-menu:media',
         at: globalPos,
@@ -2291,43 +2309,6 @@ class BarPrivacyPill extends ConsumerWidget {
   }
 }
 
-/// Shows the native macOS 3-choice menu bar visibility popover (`Always Show in
-/// Menu Bar`, `Show When Active`, `Don't Show in Menu Bar`) for dynamic
-/// built-in status icons (Sound, Keyboard layout, Now Playing).
-void _showStatusVisibilityMenu({
-  required WidgetRef ref,
-  required String panelId,
-  required Offset at,
-  required bool vertical,
-  required BarStatusVisibility current,
-  required ValueChanged<BarStatusVisibility> onSelect,
-}) {
-  showBarMenu(
-    ref: ref,
-    panelId: panelId,
-    at: at,
-    vertical: vertical,
-    minWidth: 168,
-    entries: (ctx) => <BarMenuEntry>[
-      BarMenuItem(
-        label: ctx.tr('Always Show in Menu Bar'),
-        checked: current == BarStatusVisibility.always,
-        onSelected: () => onSelect(BarStatusVisibility.always),
-      ),
-      BarMenuItem(
-        label: ctx.tr('Show When Active'),
-        checked: current == BarStatusVisibility.whenActive,
-        onSelected: () => onSelect(BarStatusVisibility.whenActive),
-      ),
-      BarMenuItem(
-        label: ctx.tr("Don't Show in Menu Bar"),
-        checked: current == BarStatusVisibility.never,
-        onSelected: () => onSelect(BarStatusVisibility.never),
-      ),
-    ],
-  );
-}
-
 enum _CcMorphMode { none, volume, brightness }
 
 /// Control Centre menu bar slot that smoothly morphs into the live Sound glyph
@@ -2343,11 +2324,13 @@ class _ControlCentreSlot extends ConsumerStatefulWidget {
     required this.width,
     required this.controlCenterKey,
     required this.controlCenterOpen,
+    required this.controlCenterSecondaryOpen,
     required this.volumeOpen,
     required this.volumeSecondaryOpen,
     required this.morphVolume,
     required this.morphBrightness,
     required this.onControlCenter,
+    required this.onControlCenterSecondaryTapAt,
     required this.onVolume,
     required this.onVolumeSecondaryTapAt,
   });
@@ -2359,11 +2342,13 @@ class _ControlCentreSlot extends ConsumerStatefulWidget {
   final double width;
   final GlobalKey? controlCenterKey;
   final bool controlCenterOpen;
+  final bool controlCenterSecondaryOpen;
   final bool volumeOpen;
   final bool volumeSecondaryOpen;
   final bool morphVolume;
   final bool morphBrightness;
   final VoidCallback onControlCenter;
+  final ValueChanged<Offset> onControlCenterSecondaryTapAt;
   final VoidCallback onVolume;
   final ValueChanged<Offset> onVolumeSecondaryTapAt;
 
@@ -2586,10 +2571,13 @@ class _ControlCentreSlotState extends ConsumerState<_ControlCentreSlot> {
               ink: widget.ink,
               width: widget.width,
               onTap: showVolume ? widget.onVolume : widget.onControlCenter,
-              onSecondaryTapAt:
-                  showVolume ? widget.onVolumeSecondaryTapAt : null,
+              onSecondaryTapAt: showVolume
+                  ? widget.onVolumeSecondaryTapAt
+                  : widget.onControlCenterSecondaryTapAt,
               open: lit,
-              secondaryOpen: showVolume ? widget.volumeSecondaryOpen : false,
+              secondaryOpen: showVolume
+                  ? widget.volumeSecondaryOpen
+                  : widget.controlCenterSecondaryOpen,
               tooltip: tooltip,
               child: Center(
                 child: ControlCentreMorphIcon(

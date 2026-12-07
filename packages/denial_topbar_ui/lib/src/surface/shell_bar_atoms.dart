@@ -18,6 +18,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../bar_button.dart';
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
+import '../bar_status_menus.dart';
+import '../bar_tokens.dart';
 import '../system_menu.dart';
 import '../system_menu_icon.dart';
 import 'bar_chrome_shell.dart';
@@ -315,24 +317,34 @@ void registerShellBarAtoms(ShellServices services) {
               final label = datePart.isEmpty ? timePart : '$datePart $timePart';
               return BarButton(
                 ink: ink,
-                onTap: () {
-                  final ncId = shellManifestRegistry
-                          .resolveActive(kitPreset.value)
-                          ?.surfaceBySlot('notificationPanel')
-                          ?.id ??
-                      'mac.notification_center';
-                  dispatch(
-                    ShellActionEnvelope(
-                      id: 'surface.toggle',
-                      params: <String, Object?>{'surfaceId': ncId},
-                    ),
-                  );
-                },
+                onTap: () => handleBarClockPrimaryTap(
+                  ref,
+                  onOpenNotifications: () {
+                    final ncId = shellManifestRegistry
+                            .resolveActive(kitPreset.value)
+                            ?.surfaceBySlot('notificationPanel')
+                            ?.id ??
+                        'mac.notification_center';
+                    dispatch(
+                      ShellActionEnvelope(
+                        id: 'surface.toggle',
+                        params: <String, Object?>{'surfaceId': ncId},
+                      ),
+                    );
+                  },
+                ),
+                onSecondaryTapAt: (pos) => showClockContextMenu(
+                  ref: ref,
+                  at: pos,
+                  onOpenClockSettings: () =>
+                      openBarSettingsFromAtom(ref, pageId: 'bar.clock'),
+                  onOpenBarSettings: () => openBarSettingsFromAtom(ref),
+                ),
                 child: Text(
                   label,
-                  style: BarType.caption.copyWith(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w500,
+                  style: BarType.clock.copyWith(
+                    fontSize: BarTokens.menuFontSize,
+                    fontWeight: FontWeight.w600,
                     color: ink,
                   ),
                 ),
@@ -370,10 +382,17 @@ void registerShellBarAtoms(ShellServices services) {
       icon: 'wifi',
       description: 'Live Wi-Fi indicator opening Wi-Fi subpage',
       builder: (context, {required host, required options, required compact}) =>
-          buildLiveWifiStatusAtom(
-            context,
-            options: options,
-            onTap: () => openControlSubpage('wifi'),
+          Consumer(
+            builder: (ctx, ref, _) => buildLiveWifiStatusAtom(
+              ctx,
+              options: options,
+              onTap: () => openControlSubpage('wifi'),
+              onSecondaryTapAt: (pos) => showStatusRemoveContextMenu(
+                ref: ref,
+                itemId: 'wifi',
+                at: pos,
+              ),
+            ),
           ),
     ),
     KitModAtomSpec(
@@ -383,10 +402,17 @@ void registerShellBarAtoms(ShellServices services) {
       icon: 'bluetooth',
       description: 'Live Bluetooth indicator opening Bluetooth subpage',
       builder: (context, {required host, required options, required compact}) =>
-          buildLiveBluetoothStatusAtom(
-            context,
-            options: options,
-            onTap: () => openControlSubpage('bluetooth'),
+          Consumer(
+            builder: (ctx, ref, _) => buildLiveBluetoothStatusAtom(
+              ctx,
+              options: options,
+              onTap: () => openControlSubpage('bluetooth'),
+              onSecondaryTapAt: (pos) => showStatusRemoveContextMenu(
+                ref: ref,
+                itemId: 'bluetooth',
+                at: pos,
+              ),
+            ),
           ),
     ),
     KitModAtomSpec(
@@ -396,10 +422,17 @@ void registerShellBarAtoms(ShellServices services) {
       icon: 'bluetooth',
       description: 'Live Bluetooth indicator alias opening Bluetooth subpage',
       builder: (context, {required host, required options, required compact}) =>
-          buildLiveBluetoothStatusAtom(
-            context,
-            options: options,
-            onTap: () => openControlSubpage('bluetooth'),
+          Consumer(
+            builder: (ctx, ref, _) => buildLiveBluetoothStatusAtom(
+              ctx,
+              options: options,
+              onTap: () => openControlSubpage('bluetooth'),
+              onSecondaryTapAt: (pos) => showStatusRemoveContextMenu(
+                ref: ref,
+                itemId: 'bluetooth',
+                at: pos,
+              ),
+            ),
           ),
     ),
     KitModAtomSpec(
@@ -409,11 +442,26 @@ void registerShellBarAtoms(ShellServices services) {
       icon: 'speaker.wave.3',
       description: 'Live Volume indicator with wheel adjust opening Audio subpage',
       builder: (context, {required host, required options, required compact}) =>
-          buildLiveVolumeStatusAtom(
-            context,
-            options: options,
-            onTap: () => openControlSubpage('audio'),
-            dispatch: dispatch,
+          Consumer(
+            builder: (ctx, ref, _) => buildLiveVolumeStatusAtom(
+              ctx,
+              options: options,
+              onTap: () => openControlSubpage('sound'),
+              onSecondaryTapAt: (pos) {
+                final settings =
+                    ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+                showStatusVisibilityContextMenu(
+                  ref: ref,
+                  panelId: 'status-item-menu:volume',
+                  at: pos,
+                  current: settings.volumeVisibility,
+                  onSelect: (mode) => ref
+                      .read(barSettingsProvider.notifier)
+                      .save((s) => s.withVolumeVisibility(mode)),
+                );
+              },
+              dispatch: dispatch,
+            ),
           ),
     ),
     KitModAtomSpec(
@@ -431,6 +479,11 @@ void registerShellBarAtoms(ShellServices services) {
               return BarButton(
                 ink: ink,
                 onTap: () => openControlSubpage('battery'),
+                onSecondaryTapAt: (pos) => showStatusRemoveContextMenu(
+                  ref: ref,
+                  itemId: 'battery',
+                  at: pos,
+                ),
                 child: Text(
                   '${bat.capacity}%',
                   style: BarType.caption.copyWith(fontSize: 11.5, color: ink),
@@ -459,12 +512,19 @@ void registerShellBarAtoms(ShellServices services) {
       icon: 'magnifyingglass',
       description: 'Triggers application launcher',
       builder: (context, {required host, required options, required compact}) =>
-          BarButton(
-            ink: _barInk(context),
-            width: 28,
-            padding: EdgeInsets.zero,
-            onTap: services.toggleLauncher,
-            child: Icon(KitIcons.search, size: 14, color: _barInk(context)),
+          Consumer(
+            builder: (ctx, ref, _) => BarButton(
+              ink: _barInk(ctx),
+              width: 28,
+              padding: EdgeInsets.zero,
+              onTap: services.toggleLauncher,
+              onSecondaryTapAt: (pos) => showStatusRemoveContextMenu(
+                ref: ref,
+                itemId: 'search',
+                at: pos,
+              ),
+              child: Icon(KitIcons.search, size: 14, color: _barInk(ctx)),
+            ),
           ),
     ),
     KitModAtomSpec(
@@ -474,12 +534,19 @@ void registerShellBarAtoms(ShellServices services) {
       icon: 'bell',
       description: 'Bell trigger toggling Notification Centre',
       builder: (context, {required host, required options, required compact}) =>
-          BarButton(
-            ink: _barInk(context),
-            width: 28,
-            padding: EdgeInsets.zero,
-            onTap: () => KitRequests.send(KitRequests.notificationCentre),
-            child: Icon(KitIcons.bell, size: 14, color: _barInk(context)),
+          Consumer(
+            builder: (ctx, ref, _) => BarButton(
+              ink: _barInk(ctx),
+              width: 28,
+              padding: EdgeInsets.zero,
+              onTap: () => KitRequests.send(KitRequests.notificationCentre),
+              onSecondaryTapAt: (pos) => showStatusRemoveContextMenu(
+                ref: ref,
+                itemId: 'notifications',
+                at: pos,
+              ),
+              child: Icon(KitIcons.bell, size: 14, color: _barInk(ctx)),
+            ),
           ),
     ),
     KitModAtomSpec(
@@ -489,12 +556,25 @@ void registerShellBarAtoms(ShellServices services) {
       icon: 'switch.2',
       description: 'Control Centre glyph opening primaryPanel',
       builder: (context, {required host, required options, required compact}) =>
-          BarButton(
-            ink: _barInk(context),
-            width: 34,
-            padding: EdgeInsets.zero,
-            onTap: () => KitRequests.send(KitRequests.controlCentre),
-            child: ControlCentreGlyph(size: 15, color: _barInk(context)),
+          Consumer(
+            builder: (ctx, ref, _) => BarButton(
+              ink: _barInk(ctx),
+              width: 34,
+              padding: EdgeInsets.zero,
+              onTap: () => KitRequests.send(KitRequests.controlCentre),
+              onSecondaryTapAt: (pos) {
+                final settings =
+                    ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+                showControlCenterIconContextMenu(
+                  ref: ref,
+                  at: pos,
+                  settings: settings,
+                  onEditControls: openControlCenterEditModeFromAtom,
+                  onOpenBarSettings: () => openBarSettingsFromAtom(ref),
+                );
+              },
+              child: ControlCentreGlyph(size: 15, color: _barInk(ctx)),
+            ),
           ),
     ),
     KitModAtomSpec(

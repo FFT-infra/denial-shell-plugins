@@ -322,6 +322,7 @@ Widget buildLiveWifiStatusAtom(
   BuildContext context, {
   required Map<String, Object?> options,
   required VoidCallback onTap,
+  ValueChanged<Offset>? onSecondaryTapAt,
   ShellDataBus? bus,
 }) => ShellBusTopicView(
   topics: const <String>['network'],
@@ -361,6 +362,7 @@ Widget buildLiveWifiStatusAtom(
           ? '$ssid ($strength%)'
           : (ethConnected ? 'Ethernet' : (enabled ? 'Wi-Fi' : 'Wi-Fi Off')),
       onTap: onTap,
+      onSecondaryTapAt: onSecondaryTapAt,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
@@ -388,6 +390,7 @@ Widget buildLiveBluetoothStatusAtom(
   BuildContext context, {
   required Map<String, Object?> options,
   required VoidCallback onTap,
+  ValueChanged<Offset>? onSecondaryTapAt,
   ShellDataBus? bus,
 }) => ShellBusTopicView(
   topics: const <String>['bluetooth'],
@@ -411,6 +414,7 @@ Widget buildLiveBluetoothStatusAtom(
           : EdgeInsets.zero,
       tooltip: summary.isNotEmpty ? 'Bluetooth: $summary' : 'Bluetooth',
       onTap: onTap,
+      onSecondaryTapAt: onSecondaryTapAt,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
@@ -438,6 +442,7 @@ Widget buildLiveVolumeStatusAtom(
   required Map<String, Object?> options,
   required VoidCallback onTap,
   required void Function(ShellActionEnvelope env) dispatch,
+  ValueChanged<Offset>? onSecondaryTapAt,
   ShellDataBus? bus,
 }) => ShellBusTopicView(
   topics: const <String>['audio'],
@@ -475,6 +480,7 @@ Widget buildLiveVolumeStatusAtom(
             : EdgeInsets.zero,
         tooltip: muted ? 'Muted ($vol%)' : 'Volume $vol%',
         onTap: onTap,
+        onSecondaryTapAt: onSecondaryTapAt,
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
