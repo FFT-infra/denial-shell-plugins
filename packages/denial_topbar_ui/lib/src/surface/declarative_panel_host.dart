@@ -455,6 +455,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
     required ShellSurfaceSpec surface,
     required EffectivePanelLayout layout,
     ShellPanelSubpageSpec? subSpec,
+    bool hideSubpageBackButton = false,
   }) {
     final outName = widget.output.name;
     final theme = context.shellTheme;
@@ -502,9 +503,8 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
       );
     }
 
-    if (subSpec != null) {
-      face = Listener(behavior: HitTestBehavior.opaque, child: face);
-    } else if (layout.material == ShellSurfaceMaterial.frameless &&
+    if (subSpec == null &&
+        layout.material == ShellSurfaceMaterial.frameless &&
         surface.role != ShellSurfaceRole.drawer) {
       face = GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -528,10 +528,12 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
       );
     }
 
+    final isFloatingTileMorph =
+        layout.subpageTransition == 'tileMorph' &&
+        layout.material == ShellSurfaceMaterial.frameless;
     final wrapConvex =
         subSpec != null &&
-        !(layout.subpageTransition == 'tileMorph' &&
-            layout.material == ShellSurfaceMaterial.frameless) &&
+        !isFloatingTileMorph &&
         (surface.config['subpageMaterial'] == 'convexGlass' ||
             layout.material == ShellSurfaceMaterial.frameless);
     if (wrapConvex) {
@@ -543,8 +545,27 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
         highContrastDarkGlass: highContrast,
         child: Padding(padding: const EdgeInsets.all(10), child: face),
       );
+    } else if (subSpec != null && isFloatingTileMorph) {
+      face = Padding(padding: const EdgeInsets.all(10), child: face);
     } else if (subSpec != null && surface.padding == 0) {
       face = Padding(padding: const EdgeInsets.all(14), child: face);
+    }
+
+    if (subSpec != null) {
+      // macOS floating subpages hide the `<` button and step back to the grid
+      // when tapping any non-interactive region inside the card (including its
+      // 10px edge padding). HitTestBehavior.opaque keeps KitLayer._outside from
+      // double-firing on pointerDown while letting inner buttons/scroll win.
+      face = hideSubpageBackButton
+          ? GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => shellSurfaceRuntime.popSubpage(
+                surface.id,
+                outputName: outName,
+              ),
+              child: face,
+            )
+          : Listener(behavior: HitTestBehavior.opaque, child: face);
     }
 
     return face;
@@ -585,6 +606,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
             surface: surface,
             layout: layout,
             subSpec: subSpec,
+            hideSubpageBackButton: callbacks.hideSubpageBackButton,
           );
 
     Widget body = FocusTraversalGroup(
