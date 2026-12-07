@@ -158,6 +158,28 @@ abstract final class DockSections {
     }
 
     final zones = settings.zones;
+    final flexIndex = zones.leading.indexOf(DockPart.flex);
+    if (flexIndex >= 0) {
+      final farLeading = _zone(
+        'leading',
+        zones.leading.sublist(0, flexIndex),
+        settings,
+      );
+      final centerLeading = _zone(
+        'leading.center',
+        zones.leading.sublist(flexIndex + 1),
+        settings,
+      );
+      final trailing = _zone('trailing', zones.trailing, settings);
+      return <DockSectionSlot>[
+        ...farLeading,
+        ...centerLeading,
+        ...pinned,
+        ...running,
+        ...trailing,
+      ];
+    }
+
     final leading = _zone('leading', zones.leading, settings);
     final trailing = _zone('trailing', zones.trailing, settings);
 
@@ -232,6 +254,16 @@ abstract final class DockSections {
     required DockSettings settings,
   }) {
     final zones = settings.zones;
+    final flexIndex = zones.leading.indexOf(DockPart.flex);
+    if (flexIndex >= 0) {
+      final farLeading = _zone(
+        'leading',
+        zones.leading.sublist(0, flexIndex),
+        settings,
+      ).length;
+      final trailing = _zone('trailing', zones.trailing, settings).length;
+      return (leading: farLeading, trailing: trailing);
+    }
     final leading = _zone('leading', zones.leading, settings).length;
     final trailing = _zone('trailing', zones.trailing, settings).length;
     final divided = entryCount > 0 ? 1 : 0;

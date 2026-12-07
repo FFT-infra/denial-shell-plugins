@@ -24,10 +24,9 @@ void registerDockSurfaceAtom([KitModAtomRegistry? registry]) {
         final scope = ShellSurfaceHostScope.maybeOf(context);
         if (scope == null) return const SizedBox.shrink();
         final isPrimary = scope.surface.slot == 'primaryDock';
+        final runtimeId = isPrimary ? 'primary' : scope.surface.id;
         return ValueListenableBuilder<bool>(
-          key: ValueKey<String>(
-            '${scope.output.monitorId}:${scope.surface.id}',
-          ),
+          key: ValueKey<String>('${scope.output.monitorId}:$runtimeId'),
           valueListenable: kitDockEnabled,
           builder: (_, shown, _) {
             if (isPrimary && !shown) return const SizedBox.shrink();
@@ -35,7 +34,7 @@ void registerDockSurfaceAtom([KitModAtomRegistry? registry]) {
               monitorId: scope.output.monitorId,
               services: scope.services,
               environment: scope.environment,
-              surfaceId: scope.surface.id,
+              surfaceId: runtimeId,
             );
           },
         );

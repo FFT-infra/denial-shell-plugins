@@ -401,13 +401,31 @@ class ShellManifestWorkAreaCoordinator {
       outputs: descriptors,
       scaleRatio: safeRatio,
     );
+    final barShown =
+        shellSurfaceRuntime.effectiveBarMode(
+          dockEnabled: kitDockEnabled.value,
+        ) ==
+        KitBarMode.shown;
     final snapshots = <ShellSurfaceReservationSnapshot>[
-      if (res.primary != null)
+      if (barShown && res.primary != null)
         ShellSurfaceReservationSnapshot(
           ownerId: KitReservationOwner.bar,
           edge: _toKitEdge(res.primary!.edge),
           thickness: res.primary!.thickness,
+        )
+      else ...<ShellSurfaceReservationSnapshot>[
+        const ShellSurfaceReservationSnapshot(
+          ownerId: KitReservationOwner.bar,
+          edge: KitEdge.top,
+          thickness: 0,
         ),
+        if (res.primary != null)
+          ShellSurfaceReservationSnapshot(
+            ownerId: KitReservationOwner.dock,
+            edge: _toKitEdge(res.primary!.edge),
+            thickness: res.primary!.thickness,
+          ),
+      ],
       for (final e in res.extra)
         ShellSurfaceReservationSnapshot(
           ownerId: e.edge.name,

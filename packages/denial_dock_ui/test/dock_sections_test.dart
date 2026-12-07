@@ -230,6 +230,39 @@ void main() {
     ]),
     'custom shortcut renders inside stacks $withShortcuts',
   );
+
+  // Generic dock.flex splits far-leading edge items from centered items cleanly
+  // with zero automatic macOS dividers.
+  const flexTaskbar = DockSettings(
+    explicitZones: DockZones(
+      leading: [
+        'taskbar.widgets_button',
+        DockPart.flex,
+        DockPart.launcher,
+        'taskbar.search_pill',
+      ],
+      trailing: ['status.tray', 'taskbar.quick_pill', 'taskbar.clock_stacked'],
+    ),
+  );
+  final flexLayout = layout(flexTaskbar, entries: 2, pinned: {0});
+  _expect(
+    _same(flexLayout, [
+      'part:taskbar.widgets_button',
+      'launcher',
+      'part:taskbar.search_pill',
+      'p0',
+      'r1',
+      'part:status.tray',
+      'part:taskbar.quick_pill',
+      'part:taskbar.clock_stacked',
+    ]),
+    'dock.flex 3-zone layout $flexLayout',
+  );
+  final flexEnds = DockSections.ends(entryCount: 2, settings: flexTaskbar);
+  _expect(
+    flexEnds.leading == 1 && flexEnds.trailing == 3,
+    'dock.flex ends expected (1, 3), got $flexEnds',
+  );
 }
 
 bool _same(List<String> a, List<String> b) {

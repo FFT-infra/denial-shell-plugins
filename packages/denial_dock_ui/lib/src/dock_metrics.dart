@@ -238,7 +238,7 @@ class DockMetrics {
   static DockMetrics preset(String? styleId) => presets[styleId] ?? denial;
 
   // The ranges the settings offer. A value from a file is clamped into them.
-  static const double minIconSize = 32, maxIconSize = 72;
+  static const double minIconSize = 28, maxIconSize = 72;
   static const double minMagnifyAmount = 0, maxMagnifyAmount = 1;
 
   /// The smallest an icon is drawn when the row has to shrink to fit.

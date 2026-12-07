@@ -145,10 +145,14 @@ Widget buildKitModCard(
 }) {
   final style = KitStyle.of(context);
   final theme = context.shellTheme;
-  final rad = style.corner(node.radius ?? 14);
-  final pad = node.padding > 0 ? node.padding : 10.0;
+  final rad = node.atomOptions['exactRadius'] == true && node.radius != null
+      ? node.radius!
+      : style.corner(node.radius ?? 14);
+  final pad = node.atomOptions['bleed'] == true
+      ? 0.0
+      : (node.padding > 0 ? node.padding : 10.0);
   final profile = node.glassProfile;
-  final padded = Padding(padding: EdgeInsets.all(pad), child: content);
+  final padded = pad > 0 ? Padding(padding: EdgeInsets.all(pad), child: content) : content;
 
   if (profile == 'convexInteractive') {
     final highContrast = node.atomOptions['highContrastDarkGlass'] == true;
@@ -167,16 +171,24 @@ Widget buildKitModCard(
 
   final useGlass =
       profile == 'flat' ||
+      profile == 'blur' ||
       profile == 'convex' ||
       profile == 'solid' ||
       node.bgRole == 'glass' ||
       node.bgRole == 'none' ||
       node.bgRole == 'surface';
   if (useGlass) {
-    final cardTier = profile == 'convex' ? KitTier.popover : KitTier.card;
-    final cardSurfaceMode = profile == 'solid' ? KitSurfaceMode.solid : null;
+    final cardTier =
+        profile == 'convex' || node.atomOptions['tier'] == 'popover'
+        ? KitTier.popover
+        : KitTier.card;
+    final cardSurfaceMode = switch (profile) {
+      'solid' => KitSurfaceMode.solid,
+      'blur' => KitSurfaceMode.blur,
+      _ => null,
+    };
     final double? cardConvexity = switch (profile) {
-      'flat' => 0.0,
+      'flat' || 'blur' => 0.0,
       'convex' => 1.2,
       _ => null,
     };

@@ -3,6 +3,8 @@ import 'package:flutter/widgets.dart';
 
 import 'dock_zones.dart';
 
+export 'dock_surface_helpers.dart';
+
 /// The dock's own parts under the names a layout editor shows. The dock
 /// draws them itself, so their builders draw nothing; registering them is
 /// what lets an editor in another plugin list and place them.
@@ -13,6 +15,7 @@ final List<KitPart> _dockParts = <KitPart>[
     (DockPart.trash, 'Trash'),
     (DockPart.divider, 'Separator'),
     (DockPart.spacer, 'Spacer'),
+    (DockPart.flex, 'Flexible space'),
   ])
     KitPart(
       id: id,

@@ -30,7 +30,8 @@ KitModNode _quickGrid(
   ],
 );
 
-/// Windows 11 Fluent Quick Settings + Notification/Calendar flyout.
+/// Windows 11 Fluent Start Menu, Widgets Board, Quick Settings, and split
+/// 2-card Notification Center + Calendar/Focus flyout.
 final ShellManifest windowsShellManifest = ShellManifest(
   schemaVersion: kSupportedShellManifestSchemaVersion,
   minEngineVersion: '0.6.14',
@@ -43,8 +44,108 @@ final ShellManifest windowsShellManifest = ShellManifest(
     ...standardChromeSurfaces(
       'windows',
       barEdge: ShellSurfaceEdge.bottom,
-      barThickness: 44,
-      barMaterial: ShellSurfaceMaterial.translucent,
+      barThickness: 48,
+      barMaterial: ShellSurfaceMaterial.blur,
+    ),
+    ShellSurfaceSpec(
+      id: 'windows.start_menu',
+      slot: 'launcherPanel',
+      role: ShellSurfaceRole.panel,
+      layer: ShellSurfaceLayerSpec.overlay,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
+      placement: const ShellSurfacePlacementSpec.anchor(
+        anchor: ShellSurfaceAnchor.bottomCenter,
+        width: 616,
+        maxHeight: 650,
+        insets: ShellSurfaceInsets(top: 12, right: 12, bottom: 12, left: 12),
+      ),
+      lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
+      chrome: const ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.blur,
+        cornerRadius: 10,
+        padding: 0,
+        motion: 'springPop',
+      ),
+      config: const <String, Object?>{'fixedAnchor': true},
+      root: const KitModNode(
+        id: 'win_start_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'start.menu',
+        atomOptions: <String, Object?>{
+          'columns': 6,
+          'pinnedRows': 3,
+          'recommendedLimit': 6,
+          'showSearch': true,
+          'showRecommended': true,
+          'showPowerFooter': true,
+        },
+      ),
+    ),
+    ShellSurfaceSpec(
+      id: 'windows.widgets_board',
+      slot: 'widgetsPanel',
+      role: ShellSurfaceRole.panel,
+      layer: ShellSurfaceLayerSpec.overlay,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
+      placement: const ShellSurfacePlacementSpec.anchor(
+        anchor: ShellSurfaceAnchor.bottomLeading,
+        width: 420,
+        maxHeight: 680,
+        insets: ShellSurfaceInsets(top: 12, right: 12, bottom: 12, left: 12),
+      ),
+      lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
+      chrome: const ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.blur,
+        cornerRadius: 10,
+        padding: 14,
+        motion: 'springPop',
+      ),
+      config: const <String, Object?>{'fixedAnchor': true},
+      root: const KitModNode(
+        id: 'win_widgets_root',
+        kind: KitModNodeKind.column,
+        gap: 12,
+        align: 'stretch',
+        children: <KitModNode>[
+          KitModNode(
+            id: 'win_widgets_clock',
+            kind: KitModNodeKind.atom,
+            atomId: 'clock.digital',
+            atomOptions: <String, Object?>{'compact': true},
+          ),
+          KitModNode(
+            id: 'win_widgets_weather',
+            kind: KitModNodeKind.atom,
+            atomId: 'weather.summary',
+          ),
+          KitModNode(
+            id: 'win_widgets_agenda_card',
+            kind: KitModNodeKind.card,
+            radius: 8,
+            padding: 12,
+            glassProfile: 'blur',
+            children: <KitModNode>[
+              KitModNode(
+                id: 'win_widgets_agenda',
+                kind: KitModNodeKind.atom,
+                atomId: 'calendar.agenda_list',
+                atomOptions: <String, Object?>{'maxItems': 5},
+              ),
+            ],
+          ),
+          KitModNode(
+            id: 'win_widgets_vitals',
+            kind: KitModNodeKind.atom,
+            atomId: 'vitals.strip',
+            atomOptions: <String, Object?>{'detailed': true},
+          ),
+          KitModNode(
+            id: 'win_widgets_media',
+            kind: KitModNodeKind.atom,
+            atomId: 'media.player',
+          ),
+        ],
+      ),
     ),
     ShellSurfaceSpec(
       id: 'windows.quick_settings',
@@ -56,60 +157,147 @@ final ShellManifest windowsShellManifest = ShellManifest(
         anchor: ShellSurfaceAnchor.bottomTrailing,
         width: 360,
         maxHeight: 620,
-        insets: ShellSurfaceInsets(top: 12, right: 12, bottom: 10, left: 12),
+        insets: ShellSurfaceInsets(top: 12, right: 12, bottom: 12, left: 12),
       ),
       lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
       chrome: const ShellSurfaceChromeSpec(
-        material: ShellSurfaceMaterial.translucent,
-        cornerRadius: 12,
-        padding: 14,
+        material: ShellSurfaceMaterial.blur,
+        cornerRadius: 10,
+        padding: 0,
         motion: 'springPop',
       ),
+      config: const <String, Object?>{'fixedAnchor': true},
       subpages: standardShellSubpages('win'),
-      root: KitModNode(
+      root: const KitModNode(
         id: 'win_cc_root',
         kind: KitModNodeKind.column,
-        gap: 12,
+        gap: 0,
         align: 'stretch',
         children: <KitModNode>[
-          _quickGrid(
-            'win',
-            const <String>[
-              'wifi.toggle',
-              'bluetooth.toggle',
-              'focus.toggle',
-              'nightlight.toggle',
-              'powermode.toggle',
-              'caffeine.toggle',
+          KitModNode(
+            id: 'win_cc_body',
+            kind: KitModNodeKind.column,
+            padding: 16,
+            gap: 18,
+            align: 'stretch',
+            children: <KitModNode>[
+              KitModNode(
+                id: 'win_cc_media',
+                kind: KitModNodeKind.atom,
+                atomId: 'media.player',
+                visibleWhen: 'media.playing == true',
+              ),
+              KitModNode(
+                id: 'win_cc_grid',
+                kind: KitModNodeKind.atom,
+                atomId: 'qs.fluent_grid',
+                atomOptions: <String, Object?>{
+                  'columns': 3,
+                  'items': <String>[
+                    'wifi',
+                    'bluetooth',
+                    'focus',
+                    'nightlight',
+                    'powermode',
+                    'vpn',
+                  ],
+                },
+              ),
+              KitModNode(
+                id: 'win_cc_sliders',
+                kind: KitModNodeKind.atom,
+                atomId: 'qs.fluent_sliders',
+                atomOptions: <String, Object?>{
+                  'showBrightness': true,
+                  'showVolume': true,
+                },
+              ),
             ],
-            columns: 3,
-            tileStyle: 'tile',
           ),
-          const KitModNode(
-            id: 'win_bright',
+          KitModNode(
+            id: 'win_cc_footer',
             kind: KitModNodeKind.atom,
-            atomId: 'display.slider',
-          ),
-          const KitModNode(
-            id: 'win_vol',
-            kind: KitModNodeKind.atom,
-            atomId: 'audio.slider',
-          ),
-          const KitModNode(
-            id: 'win_footer',
-            kind: KitModNodeKind.atom,
-            atomId: 'system.header',
+            atomId: 'qs.battery_footer',
           ),
         ],
       ),
     ),
-    buildFramedNotificationSurface(
+    const ShellSurfaceSpec(
       id: 'windows.notifications',
-      prefix: 'win',
-      anchor: ShellSurfaceAnchor.bottomTrailing,
-      width: 368,
-      cornerRadius: 12,
-      material: ShellSurfaceMaterial.translucent,
+      slot: 'notificationPanel',
+      role: ShellSurfaceRole.panel,
+      layer: ShellSurfaceLayerSpec.overlay,
+      outputs: ShellOutputSelector(scope: ShellOutputScope.active),
+      placement: ShellSurfacePlacementSpec.anchor(
+        anchor: ShellSurfaceAnchor.bottomTrailing,
+        width: 368,
+        maxHeight: 740,
+        insets: ShellSurfaceInsets(top: 12, right: 12, bottom: 12, left: 12),
+      ),
+      lifecycle: ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
+      chrome: ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.frameless,
+        cornerRadius: 10,
+        padding: 0,
+        motion: 'springPop',
+      ),
+      config: <String, Object?>{
+        'preserveFrameless': true,
+        'fixedAnchor': true,
+      },
+      root: KitModNode(
+        id: 'win_nc_root',
+        kind: KitModNodeKind.column,
+        gap: 10,
+        align: 'stretch',
+        children: <KitModNode>[
+          KitModNode(
+            id: 'win_nc_feed_card',
+            kind: KitModNodeKind.card,
+            radius: 10,
+            padding: 14,
+            glassProfile: 'blur',
+            atomOptions: <String, Object?>{
+              'tier': 'popover',
+              'exactRadius': true,
+            },
+            children: <KitModNode>[
+              KitModNode(
+                id: 'win_nc_feed',
+                kind: KitModNodeKind.atom,
+                atomId: 'notifications.feed',
+                atomOptions: <String, Object?>{
+                  'showDnd': true,
+                  'maxHeight': 220,
+                },
+              ),
+            ],
+          ),
+          KitModNode(
+            id: 'win_nc_calendar_card',
+            kind: KitModNodeKind.card,
+            radius: 10,
+            padding: 0,
+            glassProfile: 'blur',
+            atomOptions: <String, Object?>{
+              'tier': 'popover',
+              'exactRadius': true,
+              'bleed': true,
+            },
+            children: <KitModNode>[
+              KitModNode(
+                id: 'win_nc_calendar_focus',
+                kind: KitModNodeKind.atom,
+                atomId: 'calendar.focus_card',
+                atomOptions: <String, Object?>{
+                  'showAgenda': true,
+                  'showFocusBar': true,
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
     ),
   ],
 );

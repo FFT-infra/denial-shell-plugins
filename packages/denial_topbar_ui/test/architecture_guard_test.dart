@@ -116,6 +116,7 @@ void main() {
   final atomSpecRe = RegExp(r"KitModAtomSpec\(\s*id:\s*'([^']+)'");
   for (final atomFile in const <String>[
     'lib/src/shell_atoms.dart',
+    'lib/src/panels/fluent_shell_atoms_registry.dart',
     'lib/src/shell_popover_atoms.dart',
     'lib/src/shell_media_popover_atoms.dart',
     'lib/src/surface/shell_bar_atoms.dart',

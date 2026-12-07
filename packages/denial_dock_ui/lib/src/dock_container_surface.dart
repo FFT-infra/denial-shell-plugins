@@ -2,105 +2,39 @@ part of 'dock_container.dart';
 
 /// Surface placement, capsule chrome, and label helpers for [_DockContainerState].
 extension _DockContainerSurface on _DockContainerState {
-  /// A short bar on the screen edge while the dock is retracted, so a hidden
-  /// dock still shows where it lives.
-  Widget _revealHandle(ShellThemeData theme) => Align(
-    alignment: switch (_position) {
-      DockPosition.bottom => Alignment.bottomCenter,
-      DockPosition.top => Alignment.topCenter,
-      DockPosition.left => Alignment.centerLeft,
-      DockPosition.right => Alignment.centerRight,
-    },
-    child: Padding(
-      padding: const EdgeInsets.all(2),
-      child: SizedBox(
-        width: _vertical ? 4 : _iconSize * 1.6,
-        height: _vertical ? _iconSize * 1.6 : 4,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: theme.colors.textPrimary.withValues(alpha: 0.35),
-            borderRadius: BorderRadius.circular(kitStyle.value.pill(4)),
-          ),
-        ),
-      ),
-    ),
+  Widget _revealHandle(ShellThemeData theme) => buildDockRevealHandle(
+    theme: theme,
+    position: _position,
+    vertical: _vertical,
+    iconSize: _iconSize,
   );
 
-  /// Places a box on the dock's axis: [main] runs along the row, [cross] is
-  /// the distance from the screen edge the dock is attached to.
   Widget _placeInSurface({
     required double main,
     required double cross,
     required double mainExtent,
     required double crossExtent,
     required Widget child,
-  }) => switch (_position) {
-    DockPosition.bottom => Positioned(
-      left: main,
-      bottom: cross,
-      width: mainExtent,
-      height: crossExtent,
-      child: child,
-    ),
-    DockPosition.top => Positioned(
-      left: main,
-      top: cross,
-      width: mainExtent,
-      height: crossExtent,
-      child: child,
-    ),
-    DockPosition.left => Positioned(
-      left: cross,
-      top: main,
-      width: crossExtent,
-      height: mainExtent,
-      child: child,
-    ),
-    DockPosition.right => Positioned(
-      right: cross,
-      top: main,
-      width: crossExtent,
-      height: mainExtent,
-      child: child,
-    ),
-  };
+  }) => placeInDockSurface(
+    position: _position,
+    main: main,
+    cross: cross,
+    mainExtent: mainExtent,
+    crossExtent: crossExtent,
+    child: child,
+  );
 
-
-  /// Where the trash icon sits on screen, for the folder stack's drop target.
-  /// A hidden trash returns null rather than a stale rectangle.
   Rect? _trashSlotRect(List<_SlotSpec> specs, DockLayoutFrame frame) {
     for (var i = 0; i < specs.length; i++) {
       if (specs[i].kind != _SlotKind.trash) continue;
-      final slot = frame.slots[i];
-      final extent = slot.half * 2;
-      // The slot's near edge, measured from the dock's own edge inward.
-      final near = _capsuleCross + _look.padding;
-      return switch (_position) {
-        DockPosition.bottom => Rect.fromLTWH(
-          _output.left + slot.center - slot.half,
-          _output.top + _surfaceHeight - near - extent,
-          extent,
-          extent,
-        ),
-        DockPosition.top => Rect.fromLTWH(
-          _output.left + slot.center - slot.half,
-          _output.top + near,
-          extent,
-          extent,
-        ),
-        DockPosition.left => Rect.fromLTWH(
-          _output.left + near,
-          _output.top + slot.center - slot.half,
-          extent,
-          extent,
-        ),
-        DockPosition.right => Rect.fromLTWH(
-          _output.right - near - extent,
-          _output.top + slot.center - slot.half,
-          extent,
-          extent,
-        ),
-      };
+      return computeDockTrashSlotRect(
+        position: _position,
+        output: _output,
+        surfaceHeight: _surfaceHeight,
+        capsuleCross: _capsuleCross,
+        padding: _look.padding,
+        slot: frame.slots[i],
+      );
     }
     return null;
   }
@@ -120,208 +54,52 @@ extension _DockContainerSurface on _DockContainerState {
     return null;
   }
 
-  /// The ink a part of another plugin is drawn in on the plate. The theme's
-  /// own while it reads there; otherwise the opposite one, since a
-  /// translucent plate over a dark wallpaper is dark in a light appearance
-  /// too. The fill and its opacity are found the way [_capsuleSurface]
-  /// finds them.
-  Color _partInk(BuildContext context, ShellThemeData theme) {
-    final chosen = _settings.look;
-    final style = KitStyle.of(context);
-    final base = kitMaterialOf(context, KitTier.dock);
-    final macDockLiquid =
-        style.surfaceMode == KitSurfaceMode.liquidGlass &&
-        !style.usesSystemGlass;
-    final own = base.fill.fixed
-        ? (macDockLiquid && theme.brightness == Brightness.light
-              ? const Color(0xFF3E4046)
-              : kitToneColor(base.fill, theme, style))
-        : null;
-    final surface = theme.colors.surfaceContainer;
-    final fill = own != null && !chosen.containsKey(DockLook.tintKey)
-        ? own
-        : switch (_look.tint) {
-            DockTint.theme => surface,
-            DockTint.accent => Color.alphaBlend(
-              theme.kitAccent.withValues(alpha: 0.30),
-              surface,
-            ),
-            DockTint.custom => Color.lerp(
-              const Color(0xFF000000),
-              const Color(0xFFFFFFFF),
-              _look.tintShade,
-            )!,
-          };
-    final alpha = own != null && !chosen.containsKey(DockLook.opacityKey)
-        ? own.a
-        : _look.opacity ?? theme.effectivePanelOpacity;
-    final dark = theme.brightness == Brightness.dark;
-    final light = DockInk.lightInk(
-      fill: DockInk.luminance(fill.r, fill.g, fill.b),
-      opacity: alpha,
-      backdrop: DockInk.luminance(_backdrop.r, _backdrop.g, _backdrop.b),
-      themeDark: dark,
-    );
-    if (light == dark) return theme.colors.textPrimary;
-    return light ? const Color(0xF2FFFFFF) : const Color(0xE6000000);
-  }
+  Color _partInk(BuildContext context, ShellThemeData theme) =>
+      computeDockPartInk(
+        context: context,
+        theme: theme,
+        look: _look,
+        chosen: _settings.look,
+        backdrop: _backdrop,
+        lightInk: DockInk.lightInk,
+      );
 
-  /// The capsule's plate: the dock material of the look in force, with what
-  /// [_look] says laid over it. The preset's numbers and the user's own
-  /// settings both arrive through [_look]; the material gives what the
-  /// settings have no word for, such as the saturation and the shape of the
-  /// rim, and a fill of its own until the user picks a tint or an opacity.
-  Widget _capsuleSurface(BuildContext context, ShellThemeData theme) {
-    final look = _look;
-    final chosen = _settings.look;
-    final corner = KitStyle.of(context).outer(theme, _effectiveCorner);
-    final style = KitStyle.of(context);
-    final base = kitMaterialOf(context, KitTier.dock);
-    final macDockLiquid =
-        style.surfaceMode == KitSurfaceMode.liquidGlass &&
-        !style.usesSystemGlass;
-    final own = base.fill.fixed
-        ? (macDockLiquid && theme.brightness == Brightness.light
-              ? const Color(0xFF3E4046)
-              : kitToneColor(base.fill, theme, style))
-        : null;
-    // The theme's fill is mixed from its own surface, not the glass backing:
-    // that backing is a flat white or black chosen by the glass appearance
-    // setting, so on a dark wallpaper it turned the dock into a pale bar
-    // nothing else on screen shared. The surface colour already follows the
-    // light or dark appearance.
-    final surface = theme.colors.surfaceContainer;
-    final fill = own != null && !chosen.containsKey(DockLook.tintKey)
-        ? own
-        : switch (look.tint) {
-            DockTint.theme => surface,
-            DockTint.accent => Color.alphaBlend(
-              theme.kitAccent.withValues(alpha: 0.30),
-              surface,
-            ),
-            DockTint.custom => Color.lerp(
-              const Color(0xFF000000),
-              const Color(0xFFFFFFFF),
-              look.tintShade,
-            )!,
-          };
-    // A look that names no opacity takes the system's panel opacity over its
-    // whole range, so the dock is as clear or as solid as every other panel.
-    final alpha = own != null && !chosen.containsKey(DockLook.opacityKey)
-        ? own.a
-        : look.opacity ?? theme.effectivePanelOpacity;
-    if (alpha <= 0.001 && !look.border && look.shadow <= 0) {
-      return const SizedBox.expand();
-    }
-    final inner = base.inner;
-    final isBar = look.shape == DockShape.bar && !look.defloatOnTouch;
-    final material = base.copyWith(
-      // A preset that counts its blur in pixels has it drawn at that sigma;
-      // any other is a share of the system's own blur.
-      sigma: look.blurSigma,
-      outer: !look.border || isBar ? () => null : null,
-      inner: () => !look.border
-          ? null
-          : look.accentBorder
-          ? KitLine(
-              const KitTone.of(KitRole.border),
-              width: look.borderWidth,
-            )
-          : inner == null
-          ? null
-          : KitLine(
-              inner.tone,
-              width: look.borderWidth,
-              edges: isBar ? KitEdges.all : inner.edges,
-              tail: isBar ? 0 : inner.tail,
-              reach: isBar ? 0 : inner.reach,
-            ),
-    );
-    // A glass surface owns the fade so the backdrop and foreground can fade
-    // independently instead of being isolated in one opacity group.
-    final fade = ShellSurfacePresentation.opacityOf(context);
-    final plate = RepaintBoundary(
-      child: KitGlass(
-        material: material,
-        radius: corner,
-        fill: fill.withValues(alpha: alpha),
-        blurScale: macDockLiquid
-            ? (chosen.containsKey(DockLook.blurKey)
-                  ? (look.blur / DockLook.mac.blur).clamp(0.0, 2.0)
-                  : 1.0)
-            : (look.blurSigma == null ? look.blur : 1),
-        overrideLiquidAlpha:
-            macDockLiquid && chosen.containsKey(DockLook.opacityKey),
-        separate: true,
-        fade: fade,
-        tier: KitTier.dock,
-      ),
-    );
-    if (look.shadow <= 0) return plate;
-    return Stack(
-      fit: StackFit.expand,
-      clipBehavior: Clip.none,
-      children: [
-        IgnorePointer(
-          child: FadeTransition(
-            opacity: fade,
-            child: CustomPaint(
-              painter: _CapsuleShadowPainter(
-                radius: corner,
-                color: theme.colors.shadow,
-                // A retracted dock keeps a strip of itself just past the
-                // edge, and its shadow would reach back onto the screen.
-                strength: look.shadow * _reveal.clamp(0.0, 1.0),
-              ),
-            ),
-          ),
+  Widget _capsuleSurface(BuildContext context, ShellThemeData theme) =>
+      buildDockCapsuleSurface(
+        context: context,
+        theme: theme,
+        look: _look,
+        chosen: _settings.look,
+        effectiveCorner: _effectiveCorner,
+        shadowPainter: (corner) => _CapsuleShadowPainter(
+          radius: corner,
+          color: theme.colors.shadow,
+          strength: _look.shadow * _reveal.clamp(0.0, 1.0),
         ),
-        plate,
-      ],
-    );
-  }
+      );
 
   /// Half width of a divider's hit area. Slots sit 8 px apart, so the handle
   /// never reaches into an icon's own region.
   double get _dividerReach =>
       math.max(6.0, _fit.dividerSpan * _spacing / 2) + _settings.touchHitSlop;
 
-  Widget _dividerHandle(Color color, {required double surfaceMain}) {
-    final vertical = !_position.isVertical;
-    return MouseRegion(
-      cursor: vertical
-          ? SystemMouseCursors.resizeUpDown
-          : SystemMouseCursors.resizeLeftRight,
-      // A raw pointer listener, not a pan recogniser: the handle takes the
-      // drag on the first pixel instead of waiting out the pan slop, while
-      // universal KitPartGestures handle secondary/double/middle/scroll.
-      child: _DockSurfaceGestureWrapper(
+  Widget _dividerHandle(Color color, {required double surfaceMain}) =>
+      buildDockDividerHandle(
+        position: _position,
+        color: color,
         gestures: _settings.effectiveDividerGestures(),
         monitorId: widget.monitorId,
-        onOpenDockMenuAtPosition: (_) => _openDockMenu(surfaceMain),
-        child: Listener(
-          behavior: HitTestBehavior.opaque,
-          onPointerDown: (event) {
-            if (event.buttons != kPrimaryButton || _settings.lockItems) return;
-            _resizing = true;
-            _dragIconSize = _iconSize;
-          },
-          onPointerMove: (event) {
-            if (_resizing) _resizeFromDivider(event.delta);
-          },
-          onPointerUp: (_) => _commitIconSize(),
-          onPointerCancel: (_) => _commitIconSize(),
-          child: Center(
-            child: SizedBox(
-              width: vertical ? 1 : double.infinity,
-              height: vertical ? double.infinity : 1,
-              child: ColoredBox(color: color),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+        locked: _settings.lockItems,
+        onOpenMenu: () => _openDockMenu(surfaceMain),
+        onStartResize: () {
+          _resizing = true;
+          _dragIconSize = _iconSize;
+        },
+        onResizeDelta: (delta) {
+          if (_resizing) _resizeFromDivider(delta);
+        },
+        onCommitResize: _commitIconSize,
+      );
 
   /// A divider drag away from the screen edge grows the icons, the way the
   /// Dock's own separator resizes it.
@@ -379,48 +157,17 @@ extension _DockContainerSurface on _DockContainerState {
       required double crossExtent,
       required Widget child,
       Key? key,
-    }) => switch (_position) {
-      DockPosition.bottom => AnimatedPositioned(
-        key: key,
-        duration: shuffle,
-        curve: shuffleCurve,
-        left: main,
-        bottom: cross,
-        width: mainExtent,
-        height: crossExtent,
-        child: child,
-      ),
-      DockPosition.top => AnimatedPositioned(
-        key: key,
-        duration: shuffle,
-        curve: shuffleCurve,
-        left: main,
-        top: cross,
-        width: mainExtent,
-        height: crossExtent,
-        child: child,
-      ),
-      DockPosition.left => AnimatedPositioned(
-        key: key,
-        duration: shuffle,
-        curve: shuffleCurve,
-        top: main,
-        left: cross,
-        height: mainExtent,
-        width: crossExtent,
-        child: child,
-      ),
-      DockPosition.right => AnimatedPositioned(
-        key: key,
-        duration: shuffle,
-        curve: shuffleCurve,
-        top: main,
-        right: cross,
-        height: mainExtent,
-        width: crossExtent,
-        child: child,
-      ),
-    };
+    }) => buildDockAnimatedSlot(
+      key: key,
+      position: _position,
+      duration: shuffle,
+      curve: shuffleCurve,
+      main: main,
+      cross: cross,
+      mainExtent: mainExtent,
+      crossExtent: crossExtent,
+      child: child,
+    );
 
     // The plate behind an item reaches halfway into the gap along the row,
     // and across it either the whole plate, for a dock that keeps the cell
@@ -460,44 +207,16 @@ extension _DockContainerSurface on _DockContainerState {
                 ),
           surfaceMain: slot.center,
         );
-        return switch (_position) {
-          DockPosition.bottom => AnimatedPositioned(
-            key: ValueKey('dock-divider-${spec.dividerKey ?? 'default'}'),
-            duration: Duration.zero,
-            left: main + slot.half - _dividerReach,
-            bottom: inset,
-            width: _dividerReach * 2,
-            height: line,
-            child: handle,
-          ),
-          DockPosition.top => AnimatedPositioned(
-            key: ValueKey('dock-divider-${spec.dividerKey ?? 'default'}'),
-            duration: Duration.zero,
-            left: main + slot.half - _dividerReach,
-            top: inset,
-            width: _dividerReach * 2,
-            height: line,
-            child: handle,
-          ),
-          DockPosition.left => AnimatedPositioned(
-            key: ValueKey('dock-divider-${spec.dividerKey ?? 'default'}'),
-            duration: Duration.zero,
-            top: main + slot.half - _dividerReach,
-            left: inset,
-            height: _dividerReach * 2,
-            width: line,
-            child: handle,
-          ),
-          DockPosition.right => AnimatedPositioned(
-            key: ValueKey('dock-divider-${spec.dividerKey ?? 'default'}'),
-            duration: Duration.zero,
-            top: main + slot.half - _dividerReach,
-            right: inset,
-            height: _dividerReach * 2,
-            width: line,
-            child: handle,
-          ),
-        };
+        return buildDockDividerSlot(
+          position: _position,
+          key: ValueKey('dock-divider-${spec.dividerKey ?? 'default'}'),
+          main: main,
+          half: slot.half,
+          dividerReach: _dividerReach,
+          inset: inset,
+          line: line,
+          handle: handle,
+        );
       case _SlotKind.spacer:
         return slotAt(
           key: ValueKey('dock-spacer-${spec.dividerKey ?? 'default'}'),
@@ -510,25 +229,29 @@ extension _DockContainerSurface on _DockContainerState {
         final id = spec.partId;
         if (id == null) return null;
         final theme = context.shellTheme;
+        final partCross = _look.shape == DockShape.bar
+            ? math.max(_iconSize, _capsuleHeight - 6)
+            : _iconSize;
+        final partInset = _look.shape == DockShape.bar
+            ? (_capsuleHeight - partCross) / 2
+            : _look.padding;
         return slotAt(
           key: ValueKey('dock-part-$id'),
-          cross: _look.padding,
+          cross: partInset,
           mainExtent: extent,
-          crossExtent: _iconSize,
+          crossExtent: partCross,
           child: DockPartCell(
             id: id,
             vertical: _vertical,
-            crossExtent: _iconSize,
+            crossExtent: partCross,
             onExtent: (value) => _measuredPart(id, value),
             part: KitPartContext(
               edge: _kitEdge,
               axis: _vertical ? Axis.vertical : Axis.horizontal,
-              crossExtent: _iconSize,
+              crossExtent: partCross,
               ink: _partInk(context, theme),
               density: KitDensity.tile,
               host: KitHostKind.dock,
-              // Where the capsule's far side rests, not where it is while
-              // it slides: a panel hangs from the dock at rest.
               hostExtent: _edgeInset + _capsuleHeight,
               siblings: _settings.zones.parts.toList(growable: false),
               monitorId: widget.monitorId,
@@ -538,8 +261,6 @@ extension _DockContainerSurface on _DockContainerState {
           ),
         );
       case _SlotKind.launcher:
-        // A stable key keeps the launcher's menu state when a drag adds or
-        // removes the divider and shifts this slot's index.
         return slotAt(
           key: const ValueKey('dock-launcher'),
           cross: _look.padding,
@@ -551,7 +272,7 @@ extension _DockContainerSurface on _DockContainerState {
             position: _position,
             appearance: _settings.appearance,
             label: launcherLabel,
-            onTap: widget.services.toggleLauncher,
+            onTap: () => toggleDockLauncherOrSurface(widget.services),
             onOpenMenu: () => _openDockMenu(slot.center, launcher: true),
           )),
         );
@@ -637,46 +358,7 @@ extension _DockContainerSurface on _DockContainerState {
               delay: Duration(
                 milliseconds: settings.touchLongPressMs.clamp(220, 600),
               ),
-              feedback: Material(
-                color: Colors.transparent,
-                child: Opacity(
-                  opacity: 0.88,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: context.shellTheme.colors.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: KitStyle.of(context).accent(context.shellTheme),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.insert_drive_file_rounded,
-                          size: 16,
-                          color: KitStyle.of(
-                            context,
-                          ).accent(context.shellTheme),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          file.label,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: context.shellTheme.colors.textPrimary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+              feedback: buildDockFileDragFeedback(context, file.label),
               child: fileTile,
             ),
           ),
@@ -1044,58 +726,50 @@ extension _DockContainerSurface on _DockContainerState {
           center: center,
         );
       }(),
-      _SlotKind.launcher => _LabelTarget(
-        key: 'launcher',
-        name: launcherLabel,
-        center: center,
-      ),
-      _SlotKind.appGroup =>
-        spec.appGroup == null
-            ? null
-            : _LabelTarget(
-                key: 'group-${spec.appGroup!.id}',
-                name: spec.appGroup!.name,
-                center: center,
-              ),
-      _SlotKind.folder =>
-        spec.folder == null
-            ? null
-            : _LabelTarget(
-                key: 'folder-${spec.folder!.path}',
-                name: spec.folder!.label,
-                center: center,
-              ),
-      _SlotKind.file =>
-        spec.file == null
-            ? null
-            : _LabelTarget(
-                key: 'file-${spec.file!.path}',
-                name: spec.file!.label,
-                center: center,
-              ),
-      _SlotKind.shortcut =>
-        spec.shortcut == null
-            ? null
-            : _LabelTarget(
-                key: 'shortcut-${spec.shortcut!.id}',
-                name: spec.shortcut!.label,
-                center: center,
-              ),
+      _SlotKind.launcher =>
+        _LabelTarget(key: 'launcher', name: launcherLabel, center: center),
+      _SlotKind.appGroup => spec.appGroup == null
+          ? null
+          : _LabelTarget(
+              key: 'group-${spec.appGroup!.id}',
+              name: spec.appGroup!.name,
+              center: center,
+            ),
+      _SlotKind.folder => spec.folder == null
+          ? null
+          : _LabelTarget(
+              key: 'folder-${spec.folder!.path}',
+              name: spec.folder!.label,
+              center: center,
+            ),
+      _SlotKind.file => spec.file == null
+          ? null
+          : _LabelTarget(
+              key: 'file-${spec.file!.path}',
+              name: spec.file!.label,
+              center: center,
+            ),
+      _SlotKind.shortcut => spec.shortcut == null
+          ? null
+          : _LabelTarget(
+              key: 'shortcut-${spec.shortcut!.id}',
+              name: spec.shortcut!.label,
+              center: center,
+            ),
       _SlotKind.trash => _LabelTarget(
         key: 'trash',
         name: chinese ? '回收站' : 'Trash',
         center: center,
       ),
-      _SlotKind.minimized =>
-        spec.minimizedWindow == null
-            ? null
-            : _LabelTarget(
-                key: 'min-${spec.minimizedWindow!.id}',
-                name: spec.minimizedWindow!.title.trim().isEmpty
-                    ? spec.minimizedWindow!.appId
-                    : spec.minimizedWindow!.title,
-                center: center,
-              ),
+      _SlotKind.minimized => spec.minimizedWindow == null
+          ? null
+          : _LabelTarget(
+              key: 'min-${spec.minimizedWindow!.id}',
+              name: spec.minimizedWindow!.title.trim().isEmpty
+                  ? spec.minimizedWindow!.appId
+                  : spec.minimizedWindow!.title,
+              center: center,
+            ),
       _SlotKind.overflow => _LabelTarget(
         key: 'overflow',
         name: chinese
@@ -1108,96 +782,16 @@ extension _DockContainerSurface on _DockContainerState {
   }
 }
 
-/// Universal mouse & scroll gesture dispatcher for `dock.divider` & `dock.plate`.
-class _DockSurfaceGestureWrapper extends StatefulWidget {
+class _DockSurfaceGestureWrapper extends DockSurfaceGestureWrapper {
   const _DockSurfaceGestureWrapper({
-    required this.gestures,
-    required this.monitorId,
-    required this.child,
-    this.onOpenDockMenuAtPosition,
-    this.fallbackTap,
-    this.fallbackDoubleTap,
-  });
-
-  final KitPartGestures gestures;
-  final int monitorId;
-  final void Function(Offset localPosition)? onOpenDockMenuAtPosition;
-  final VoidCallback? fallbackTap;
-  final VoidCallback? fallbackDoubleTap;
-  final Widget child;
+    required super.gestures,
+    required super.monitorId,
+    required super.child,
+    super.onOpenDockMenuAtPosition,
+    super.fallbackTap,
+    super.fallbackDoubleTap,
+  }) : super(middleButtonMask: kMiddleMouseButton);
 
   @override
-  State<_DockSurfaceGestureWrapper> createState() =>
-      _DockSurfaceGestureWrapperState();
-}
-
-class _DockSurfaceGestureWrapperState extends State<_DockSurfaceGestureWrapper> {
-  DateTime? _lastScroll;
-
-  void _fire(KitActionBinding binding, {Offset? localPosition}) {
-    if (binding.isNone) return;
-    if (binding.actionId == 'dock.open_menu' &&
-        widget.onOpenDockMenuAtPosition != null) {
-      widget.onOpenDockMenuAtPosition!(localPosition ?? Offset.zero);
-      return;
-    }
-    unawaited(kitActions.invokeBinding(binding, monitorId: widget.monitorId));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final g = widget.gestures;
-    Widget out = widget.child;
-    if (!g.onMiddleClick.isNone ||
-        !g.onScrollUp.isNone ||
-        !g.onScrollDown.isNone) {
-      out = Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerDown: g.onMiddleClick.isNone
-            ? null
-            : (event) {
-                if (event.buttons & kMiddleMouseButton != 0) {
-                  _fire(g.onMiddleClick, localPosition: event.localPosition);
-                }
-              },
-        onPointerSignal: g.onScrollUp.isNone && g.onScrollDown.isNone
-            ? null
-            : (event) {
-                if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) {
-                  return;
-                }
-                final now = DateTime.now();
-                if (_lastScroll != null &&
-                    now.difference(_lastScroll!) <
-                        const Duration(milliseconds: 120)) {
-                  return;
-                }
-                _lastScroll = now;
-                _fire(
-                  event.scrollDelta.dy < 0 ? g.onScrollUp : g.onScrollDown,
-                  localPosition: event.localPosition,
-                );
-              },
-        child: out,
-      );
-    }
-    final tap = !g.onTap.isNone ? () => _fire(g.onTap) : widget.fallbackTap;
-    final doubleTap = !g.onDoubleClick.isNone
-        ? () => _fire(g.onDoubleClick)
-        : widget.fallbackDoubleTap;
-    final rightTap = !g.onRightClick.isNone
-        ? (TapDownDetails d) =>
-              _fire(g.onRightClick, localPosition: d.localPosition)
-        : null;
-    if (tap != null || doubleTap != null || rightTap != null) {
-      out = GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: tap,
-        onDoubleTap: doubleTap,
-        onSecondaryTapDown: rightTap,
-        child: out,
-      );
-    }
-    return out;
-  }
+  KitActionRegistry? get actions => kitActions;
 }

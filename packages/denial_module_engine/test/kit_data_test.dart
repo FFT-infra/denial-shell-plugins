@@ -36,8 +36,11 @@ bool _part(String id) =>
       'dock.stacks',
       'dock.trash',
       'dock.divider',
+      'dock.spacer',
+      'dock.flex',
     }.contains(id) ||
-    RegExp(r'^status\.[a-z]+$').hasMatch(id);
+    RegExp(r'^status\.[a-z]+$').hasMatch(id) ||
+    RegExp(r'^taskbar\.[a-z_]+$').hasMatch(id);
 
 ShellPresetFault? _fault(String text) {
   try {

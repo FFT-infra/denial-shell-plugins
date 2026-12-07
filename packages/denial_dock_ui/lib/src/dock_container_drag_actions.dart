@@ -691,47 +691,30 @@ extension _DockContainerDragActions on _DockContainerState {
     final candidate = fitted < asked
         ? _specsFor(entries, settings, minimized: minimized)
         : specs;
-    // If the row overflows the monitor edge (even when iconSize is already at
-    // or below fitFloor), fold trailing app icons into an overflow button so
-    // nothing clips off-screen.
-    double totalWidth(List<_SlotSpec> list) {
-      if (list.isEmpty) return 0;
-      var w = _look.endPadding * 2 + _look.gap * (list.length - 1);
-      for (final s in list) {
-        w += s.half * 2;
+    final fold = computeDockOverflowFold(
+      slotHalves: <double>[for (final s in candidate) s.half],
+      appEntryIndices: <int?>[
+        for (final s in candidate) s.kind == _SlotKind.app ? s.entry : null,
+      ],
+      available: available,
+      endPadding: _look.endPadding,
+      gap: _look.gap,
+      fitted: fitted,
+    );
+    if (fold != null) {
+      final mutable = List<_SlotSpec>.of(candidate);
+      for (final dropAt in fold.dropPositions) {
+        mutable.removeAt(dropAt);
       }
-      return w;
-    }
-
-    if (totalWidth(candidate) > available) {
-      final appIndices = <int>[
-        for (var i = 0; i < candidate.length; i++)
-          if (candidate[i].kind == _SlotKind.app) i,
-      ];
-      if (appIndices.isNotEmpty) {
-        final firstAppPos = appIndices.first;
-        final foldedEntries = <int>[];
-        final mutable = List<_SlotSpec>.of(candidate);
-        while (totalWidth(mutable) + fitted + _look.gap > available &&
-            appIndices.isNotEmpty) {
-          final dropAt = appIndices.removeLast();
-          final removed = mutable.removeAt(dropAt);
-          if (removed.entry != null) foldedEntries.insert(0, removed.entry!);
-        }
-        if (foldedEntries.isNotEmpty) {
-          final insertPos =
-              appIndices.isEmpty ? firstAppPos : appIndices.last + 1;
-          mutable.insert(
-            insertPos,
-            _SlotSpec(
-              kind: _SlotKind.overflow,
-              half: fitted / 2,
-              overflowEntries: foldedEntries,
-            ),
-          );
-          return mutable;
-        }
-      }
+      mutable.insert(
+        fold.insertPos,
+        _SlotSpec(
+          kind: _SlotKind.overflow,
+          half: fitted / 2,
+          overflowEntries: fold.foldedEntries,
+        ),
+      );
+      return mutable;
     }
     if (fitted < asked) return candidate;
     if (!bar || !_fit.taskTitles) return specs;
@@ -798,29 +781,12 @@ extension _DockContainerDragActions on _DockContainerState {
 
   /// How a dock lying along its whole edge shares the edge out, or null for
   /// one centred group: a floating capsule, and a bar set to stay packed.
-  DockSpread? _spreadFor(List<_SlotSpec> specs) {
-    if (_look.shape != DockShape.bar || _settings.align == DockAlign.packed) {
-      return null;
-    }
-    final ends = DockSections.ends(
-      entryCount: specs.where((spec) => spec.kind == _SlotKind.app).length,
-      settings: _settings,
-    );
-    final centered = _settings.align == DockAlign.center;
-    final winCenteredStart =
-        centered &&
-        kitStyle.value.archetype == KitShellArchetype.windows &&
-        specs.isNotEmpty &&
-        specs.first.kind == _SlotKind.launcher &&
-        (ends.leading == 1 ||
-            (ends.leading == 2 &&
-                specs.length > 1 &&
-                specs[1].kind == _SlotKind.divider));
-    return DockSpread(
-      leading: winCenteredStart ? 0 : ends.leading,
-      trailing: ends.trailing,
-      centered: centered,
-    );
-  }
+  DockSpread? _spreadFor(List<_SlotSpec> specs) => computeDockBarSpread(
+    look: _look,
+    settings: _settings,
+    appCount: specs.where((spec) => spec.kind == _SlotKind.app).length,
+    firstIsLauncher: specs.isNotEmpty && specs.first.kind == _SlotKind.launcher,
+    secondIsDivider: specs.length > 1 && specs[1].kind == _SlotKind.divider,
+  );
 
 }

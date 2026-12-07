@@ -109,6 +109,9 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   }) {
     final dockTaskbarFallback =
         _effectiveBarMode == KitBarMode.hidden && kitSceneRect(anchor) == null;
+    final dockThickness =
+        (shellSurfaceRuntime.dockRuntime().hostState?.thickness ?? 48.0)
+            .clamp(32.0, 96.0);
     showBarPanel(
       ref: ref,
       panelId: id,
@@ -121,7 +124,7 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       placement: placement,
       fill: fill,
       radius: radius,
-      barHeight: dockTaskbarFallback ? 56.0 : barBodyHeight,
+      barHeight: dockTaskbarFallback ? dockThickness : barBodyHeight,
       alignOffset: alignOffset,
       fadeOnly: fadeOnly,
       beadOverride: beadOverride,
