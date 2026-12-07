@@ -16,6 +16,7 @@ import 'shell_popover_atoms.dart';
 import 'shell_wallpaper_gallery_atom.dart';
 import 'surface/shell_bar_atoms.dart';
 import 'surface/shell_cc_tile_atom.dart';
+import 'surface/shell_desktop_atoms.dart';
 import 'surface/shell_tile_grid_bindings.dart';
 
 bool _shellAtomsRegistered = false;
@@ -207,7 +208,10 @@ void registerShellAtoms(ShellServices services) {
       icon: 'clock',
       description: 'Tabular digital time and formatted date header',
       builder: (context, {required host, required options, required compact}) =>
-          ShellDigitalClockAtom(compact: compact || options['compact'] == true),
+          ShellDigitalClockAtom(
+            compact: compact || options['compact'] == true,
+            options: options,
+          ),
     ),
     KitModAtomSpec(
       id: 'clock.analog',
@@ -225,7 +229,7 @@ void registerShellAtoms(ShellServices services) {
       icon: 'sun.max.fill',
       description: 'Cached local weather summary card',
       builder: (context, {required host, required options, required compact}) =>
-          ShellWeatherSummaryAtom(compact: compact),
+          ShellWeatherSummaryAtom(compact: compact, options: options),
     ),
     KitModAtomSpec(
       id: 'notifications.feed',
@@ -520,6 +524,25 @@ void registerShellAtoms(ShellServices services) {
             options: options,
             compact: compact,
           ),
+    ),
+    KitModAtomSpec(
+      id: 'desktop.note_card',
+      label: 'Desktop Quick Note',
+      zhLabel: '桌面便签卡片',
+      icon: 'clipboard',
+      description: 'Live-editable sticky note with font size & tint swatches',
+      builder: (context, {required host, required options, required compact}) =>
+          ShellDesktopNoteAtom(options: options),
+    ),
+    KitModAtomSpec(
+      id: 'desktop.registry_widget',
+      label: 'Registry Desktop Widget',
+      zhLabel: '通用注册表桌面小组件',
+      icon: 'rectangle.3.group',
+      description:
+          'Desktop wrapper rendering any built-in or QuickJS KitWidgetRegistry widget',
+      builder: (context, {required host, required options, required compact}) =>
+          ShellDesktopRegistryWidgetAtom(services: services, options: options),
     ),
   ]);
 }

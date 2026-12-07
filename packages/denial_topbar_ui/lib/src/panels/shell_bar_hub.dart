@@ -25,10 +25,13 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n.dart';
+import '../surface/desktop_widget_inline_editor.dart';
 import '../surface/shell_desktop_widgets_store.dart';
 import 'bar_settings_panel.dart';
+import 'desktop_edit_profile_bar.dart';
 import 'settings_mini_desktop_canvas.dart';
 import 'surface_instances_manager_card.dart';
+import 'widgets.dart' show widgetIconFor;
 
 /// Canonical Hub 3 (`shell.bar` — "Bar & Desktop" / "顶栏与桌面"):
 /// - Tab 1 (`surfaces`): Top bar mode / Dock toggle / Screen Corners /
@@ -281,6 +284,7 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
             ),
           ],
         ),
+        const ShellLayoutProfilesCard(),
         KitSettingsAnchor(
           anchorId: 'bar.desktop_widgets',
           child: KitSettingsSection(
@@ -334,18 +338,51 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
               for (final item in desktopItems)
                 KitSettingsRow(
                   leading: Icon(
-                    kitIconForName(item.kind.iconName),
+                    item.widgetId.isNotEmpty
+                        ? widgetIconFor(item.widgetId)
+                        : kitIconForName(item.kind.iconName),
                     size: 16,
                     color: KitStyle.of(context).accent(
                       context.shellTheme,
                     ),
                   ),
-                  label: zh ? item.kind.zhLabel : item.kind.label,
-                  note: item.id,
-                  trailing: KitSettingsButton(
-                    label: zh ? '移除' : 'Remove',
-                    danger: true,
-                    onTap: () => removeUserDesktopWidget(item.id),
+                  label: item.title.isNotEmpty
+                      ? item.title
+                      : (zh ? item.kind.zhLabel : item.kind.label),
+                  note: <String>[
+                    if (item.outputName.isNotEmpty) item.outputName,
+                    if (item.widgetId.isNotEmpty) item.widgetId else item.kind.id,
+                    item.normalizedSizePreset,
+                    if (item.normalizedRotationDeg.abs() > 0.1)
+                      '${item.normalizedRotationDeg.round()}°',
+                  ].join(' | '),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      KitSettingsButton(
+                        label: zh ? '编辑' : 'Edit',
+                        onTap: () {
+                          final box = context.findRenderObject() as RenderBox?;
+                          final anchor = box != null && box.hasSize
+                              ? box.localToGlobal(Offset.zero) & box.size
+                              : const Rect.fromLTWH(200, 200, 320, 140);
+                          showDesktopWidgetInlineEditor(
+                            ref: ref,
+                            widgetId: item.id,
+                            anchorScreenRect: anchor,
+                            availableOutputs: <String>[
+                              for (final o in outputs) o.name,
+                            ],
+                          );
+                        },
+                      ),
+                      const SizedBox(width: 6),
+                      KitSettingsButton(
+                        label: zh ? '移除' : 'Remove',
+                        danger: true,
+                        onTap: () => removeUserDesktopWidget(item.id),
+                      ),
+                    ],
                   ),
                 ),
               KitSettingsRow(

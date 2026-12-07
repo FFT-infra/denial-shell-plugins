@@ -1,5 +1,5 @@
 import 'package:denial_design/glass_card.dart';
-import 'package:denial_design/kit_controls.dart' show KitSegmentOption;
+import 'package:denial_design/kit_controls.dart';
 import 'package:denial_design/kit_desktop_widgets.dart';
 import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_l10n.dart';
@@ -8,22 +8,86 @@ import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show
+        ShellDragPayload,
+        ShellDragPayloadKind,
+        ShellDragPoint,
+        shellCrossSurfaceDragBus;
+import 'package:denial_module_engine/kit_widgets.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../l10n.dart';
+import '../panels/widgets.dart' show widgetIconFor;
+import '../surface/desktop_widget_inline_editor.dart';
 import '../surface/shell_desktop_widgets_store.dart';
 
-/// Contextual drawer panel inside [DesktopEditOverlay] letting users add,
-/// inspect, and remove live auto-height widgets on the desktop layer.
-class DesktopWidgetPickerSection extends StatelessWidget {
+/// Contextual drawer panel inside [DesktopEditOverlay] letting users add
+/// quick widgets or ANY widget from [KitWidgetRegistry] (28+ built-in &
+/// QuickJS custom desktop widgets), inspect, configure, and remove them.
+class DesktopWidgetPickerSection extends ConsumerStatefulWidget {
   const DesktopWidgetPickerSection({
     required this.onAdded,
     required this.onRemoved,
+    this.availableOutputs = const <String>[],
     super.key,
   });
 
   final ValueChanged<KitDesktopWidgetKind> onAdded;
   final ValueChanged<String> onRemoved;
+  final List<String> availableOutputs;
+
+  @override
+  ConsumerState<DesktopWidgetPickerSection> createState() =>
+      _DesktopWidgetPickerSectionState();
+}
+
+class _DesktopWidgetPickerSectionState
+    extends ConsumerState<DesktopWidgetPickerSection> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _query = '';
+  KitWidgetCategory? _category;
+  String _targetOutput = '';
+
+  @override
+  void initState() {
+    super.initState();
+    kitWidgetRegistry.addListener(_onCatalogChanged);
+    _searchCtrl.addListener(() {
+      final q = _searchCtrl.text.trim().toLowerCase();
+      if (q != _query && mounted) setState(() => _query = q);
+    });
+  }
+
+  @override
+  void dispose() {
+    kitWidgetRegistry.removeListener(_onCatalogChanged);
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _onCatalogChanged() {
+    if (mounted) setState(() {});
+  }
+
+  String _effectiveTargetOutput() {
+    if (_targetOutput.isNotEmpty &&
+        widget.availableOutputs.contains(_targetOutput)) {
+      return _targetOutput;
+    }
+    return widget.availableOutputs.isNotEmpty ? widget.availableOutputs.first : '';
+  }
+
+  void _addKind(KitDesktopWidgetKind kind) {
+    final targetOut = _effectiveTargetOutput();
+    if (targetOut.isEmpty) {
+      widget.onAdded(kind);
+    } else {
+      addUserDesktopWidget(kind, outputName: targetOut);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -31,6 +95,17 @@ class DesktopWidgetPickerSection extends StatelessWidget {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final accent = style.accent(theme);
+    final targetOut = _effectiveTargetOutput();
+    final specs = <KitWidgetSpec>[
+      for (final spec in kitWidgetRegistry.all)
+        if ((_category == null || spec.category == _category) &&
+            (_query.isEmpty ||
+                spec.id.toLowerCase().contains(_query) ||
+                spec.title.toLowerCase().contains(_query) ||
+                context.tr(spec.title).toLowerCase().contains(_query) ||
+                spec.description.toLowerCase().contains(_query)))
+          spec,
+    ];
 
     return ValueListenableBuilder<List<KitDesktopWidgetItem>>(
       valueListenable: userDesktopWidgets,
@@ -40,28 +115,103 @@ class DesktopWidgetPickerSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Text(
-              zh ? '添加桌面小组件' : 'Add Desktop Widget',
+              zh ? '快速添加桌面小组件' : 'Quick Add Desktop Widgets',
               style: KitSettingsType.sectionTitle(context),
             ),
             const SizedBox(height: 4),
             Text(
               zh
-                  ? '点击立即添加到桌面层，可直接拖动定位或从右下角调整尺寸。'
-                  : 'Tap to place a live widget on the desktop layer. Drag to move or pull the bottom-right handle to resize.',
+                  ? '点击添加到桌面或拖入画布。支持智能对齐、框选与 15° 旋转。'
+                  : 'Click or drag onto any display. Supports smart guides, lasso select, and 15-deg rotation.',
               style: KitSettingsType.note(context),
             ),
+            if (widget.availableOutputs.length > 1) ...<Widget>[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: <Widget>[
+                  for (final out in widget.availableOutputs)
+                    KitSettingsChip(
+                      label: out,
+                      selected: targetOut == out,
+                      onTap: () => setState(() => _targetOutput = out),
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: 8),
             Wrap(
               spacing: 6,
               runSpacing: 6,
               children: <Widget>[
                 for (final kind in KitDesktopWidgetKind.values)
-                  KitSettingsButton(
+                  _DraggableDesktopWidgetChip(
                     label: zh ? kind.zhLabel : kind.label,
                     icon: kitIconForName(kind.iconName),
-                    onTap: () => onAdded(kind),
+                    payload: ShellDragPayload(
+                      kind: ShellDragPayloadKind.desktopWidget,
+                      id: kind.id,
+                      label: zh ? kind.zhLabel : kind.label,
+                      iconName: kind.iconName,
+                      extra: <String, Object?>{'kind': kind.id},
+                    ),
+                    onTap: () => _addKind(kind),
                   ),
               ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              zh
+                  ? '全部小组件库 (${kitWidgetRegistry.all.length})'
+                  : 'All Widgets Catalog (${kitWidgetRegistry.all.length})',
+              style: KitSettingsType.sectionTitle(context),
+            ),
+            const SizedBox(height: 6),
+            KitTextField(
+              controller: _searchCtrl,
+              hintText: zh ? '搜索全部内置与自定义小组件...' : 'Search built-in & custom widgets...',
+            ),
+            const SizedBox(height: 6),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: <Widget>[
+                  KitSettingsChip(
+                    label: zh ? '全部' : 'All',
+                    selected: _category == null,
+                    onTap: () => setState(() => _category = null),
+                  ),
+                  for (final cat in KitWidgetCategory.values) ...<Widget>[
+                    const SizedBox(width: 5),
+                    KitSettingsChip(
+                      label: context.tr(cat.label),
+                      selected: _category == cat,
+                      onTap: () => setState(() => _category = cat),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 220),
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: specs.length,
+                itemBuilder: (context, idx) {
+                  final spec = specs[idx];
+                  return _CatalogWidgetRow(
+                    spec: spec,
+                    accent: accent,
+                    zh: zh,
+                    onAdd: () => addRegistryDesktopWidget(
+                      spec.id,
+                      outputName: targetOut,
+                    ),
+                  );
+                },
+              ),
             ),
             if (items.isNotEmpty) ...<Widget>[
               const SizedBox(height: 12),
@@ -73,54 +223,228 @@ class DesktopWidgetPickerSection extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               for (final item in items)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 5),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 7,
-                    ),
-                    decoration: BoxDecoration(
-                      color: theme.colors.textPrimary.withValues(alpha: 0.06),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        Icon(
-                          kitIconForName(item.kind.iconName),
-                          size: 14,
-                          color: accent,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            zh ? item.kind.zhLabel : item.kind.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: KitSettingsType.rowLabel(context),
-                          ),
-                        ),
-                        Pressable(
-                          onTap: () => onRemoved(item.id),
-                          wash: true,
-                          shape: BorderRadius.circular(6),
-                          child: Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: Icon(
-                              KitIcons.trash,
-                              size: 13,
-                              color: theme.colors.textSecondary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                _ActiveDesktopWidgetRow(
+                  item: item,
+                  accent: accent,
+                  zh: zh,
+                  availableOutputs: widget.availableOutputs,
+                  onRemoved: () => widget.onRemoved(item.id),
                 ),
             ],
           ],
         );
       },
+    );
+  }
+}
+
+class _DraggableDesktopWidgetChip extends StatelessWidget {
+  const _DraggableDesktopWidgetChip({
+    required this.label,
+    required this.icon,
+    required this.payload,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final ShellDragPayload payload;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onPanStart: (d) => shellCrossSurfaceDragBus.beginDrag(
+      payload,
+      ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
+    ),
+    onPanUpdate: (d) => shellCrossSurfaceDragBus.updatePointer(
+      ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
+    ),
+    onPanEnd: (_) => shellCrossSurfaceDragBus.endDrag(commit: true),
+    onPanCancel: () => shellCrossSurfaceDragBus.cancelDrag(),
+    child: KitSettingsButton(label: label, icon: icon, onTap: onTap),
+  );
+}
+
+class _CatalogWidgetRow extends StatelessWidget {
+  const _CatalogWidgetRow({
+    required this.spec,
+    required this.accent,
+    required this.zh,
+    required this.onAdd,
+  });
+
+  final KitWidgetSpec spec;
+  final Color accent;
+  final bool zh;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final payload = ShellDragPayload(
+      kind: ShellDragPayloadKind.desktopWidget,
+      id: spec.id,
+      label: context.tr(spec.title),
+      iconName: spec.iconName,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 5),
+      child: GestureDetector(
+        onPanStart: (d) => shellCrossSurfaceDragBus.beginDrag(
+          payload,
+          ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
+        ),
+        onPanUpdate: (d) => shellCrossSurfaceDragBus.updatePointer(
+          ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
+        ),
+        onPanEnd: (_) => shellCrossSurfaceDragBus.endDrag(commit: true),
+        onPanCancel: () => shellCrossSurfaceDragBus.cancelDrag(),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+          decoration: BoxDecoration(
+            color: theme.colors.textPrimary.withValues(alpha: 0.05),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(
+            children: <Widget>[
+              Icon(widgetIconFor(spec.id), size: 14, color: accent),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      context.tr(spec.title),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: KitSettingsType.rowLabel(
+                        context,
+                      ).copyWith(fontSize: 12),
+                    ),
+                    if (spec.description.isNotEmpty)
+                      Text(
+                        context.tr(spec.description),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: KitSettingsType.caption(context),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Pressable(
+                onTap: onAdd,
+                wash: true,
+                shape: BorderRadius.circular(7),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 3,
+                  ),
+                  child: Icon(Icons.add_rounded, size: 15, color: accent),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ActiveDesktopWidgetRow extends ConsumerWidget {
+  const _ActiveDesktopWidgetRow({
+    required this.item,
+    required this.accent,
+    required this.zh,
+    required this.availableOutputs,
+    required this.onRemoved,
+  });
+
+  final KitDesktopWidgetItem item;
+  final Color accent;
+  final bool zh;
+  final List<String> availableOutputs;
+  final VoidCallback onRemoved;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = context.shellTheme;
+    final label = item.title.isNotEmpty
+        ? item.title
+        : (zh ? item.kind.zhLabel : item.kind.label);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 5),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: theme.colors.textPrimary.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              item.widgetId.isNotEmpty
+                  ? widgetIconFor(item.widgetId)
+                  : kitIconForName(item.kind.iconName),
+              size: 14,
+              color: accent,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                item.outputName.isNotEmpty
+                    ? '$label (${item.outputName})'
+                    : label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: KitSettingsType.rowLabel(context),
+              ),
+            ),
+            Pressable(
+              onTap: () {
+                selectDesktopWidget(item.id);
+                final box = context.findRenderObject() as RenderBox?;
+                final anchor = box != null && box.hasSize
+                    ? box.localToGlobal(Offset.zero) & box.size
+                    : const Rect.fromLTWH(200, 200, 240, 120);
+                showDesktopWidgetInlineEditor(
+                  ref: ref,
+                  widgetId: item.id,
+                  anchorScreenRect: anchor,
+                  availableOutputs: availableOutputs,
+                );
+              },
+              wash: true,
+              shape: BorderRadius.circular(6),
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Icon(
+                  Icons.tune_rounded,
+                  size: 13.5,
+                  color: theme.colors.textSecondary,
+                ),
+              ),
+            ),
+            const SizedBox(width: 2),
+            Pressable(
+              onTap: onRemoved,
+              wash: true,
+              shape: BorderRadius.circular(6),
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Icon(
+                  KitIcons.trash,
+                  size: 13,
+                  color: theme.colors.textSecondary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

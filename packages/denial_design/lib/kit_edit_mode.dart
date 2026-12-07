@@ -1,5 +1,6 @@
 /// Pure-Dart state, undo/redo history, and screen-edge snapping math for
-/// KDE Plasma 6-style Live Desktop Edit Mode across Top Bar and Dock.
+/// KDE Plasma 6-style Live Desktop Edit Mode across Top Bar, Dock, Multi-Monitor
+/// Overrides, Surface Instances, Panels, Materials, and Desktop Widgets.
 ///
 /// Kept free of Flutter imports so unit tests run directly under `dart`.
 library;
@@ -10,7 +11,7 @@ import 'dart:convert';
 enum KitEditSnapEdge { top, bottom, left, right }
 
 /// Computes which screen edge a pointer at ([x], [y]) inside a screen of
-/// ([width] × [height]) is closest to, using normalized distance so wide
+/// ([width] x [height]) is closest to, using normalized distance so wide
 /// ultrawide and portrait tablet displays snap symmetrically.
 KitEditSnapEdge kitSnapEdgeFromPoint({
   required double x,
@@ -43,7 +44,7 @@ KitEditSnapEdge kitSnapEdgeFromPoint({
 }
 
 /// Immutable shell layout snapshot captured during Live Desktop Edit Mode so
-/// Undo, Redo, and Revert restore Top Bar, Dock, and Desktop Widgets atomically.
+/// Undo, Redo, and Revert restore every shell layout domain atomically.
 class KitDesktopEditSnapshot {
   KitDesktopEditSnapshot({
     required this.barModeKey,
@@ -52,13 +53,21 @@ class KitDesktopEditSnapshot {
     required Map<String, Object?> dockLayout,
     List<Map<String, Object?>> desktopWidgets = const <Map<String, Object?>>[],
     Map<String, Object?> desktopGeo = const <String, Object?>{},
-  }) : barLayout = Map<String, Object?>.unmodifiable(barLayout),
-       dockLayout = Map<String, Object?>.unmodifiable(dockLayout),
-       desktopWidgets = List<Map<String, Object?>>.unmodifiable(<Map<String, Object?>>[
-         for (final item in desktopWidgets)
-           Map<String, Object?>.unmodifiable(item),
-       ]),
-       desktopGeo = Map<String, Object?>.unmodifiable(desktopGeo);
+    List<Map<String, Object?>> surfaceInstances =
+        const <Map<String, Object?>>[],
+    Map<String, Object?> monitorOverrides = const <String, Object?>{},
+    Map<String, Object?> dockExtraState = const <String, Object?>{},
+    Map<String, Object?> panelLayoutState = const <String, Object?>{},
+    Map<String, Object?> materialOverrides = const <String, Object?>{},
+  }) : barLayout = _freezeMap(barLayout),
+       dockLayout = _freezeMap(dockLayout),
+       desktopWidgets = _freezeMapList(desktopWidgets),
+       desktopGeo = _freezeMap(desktopGeo),
+       surfaceInstances = _freezeMapList(surfaceInstances),
+       monitorOverrides = _freezeMap(monitorOverrides),
+       dockExtraState = _freezeMap(dockExtraState),
+       panelLayoutState = _freezeMap(panelLayoutState),
+       materialOverrides = _freezeMap(materialOverrides);
 
   final String barModeKey;
   final bool dockEnabled;
@@ -66,15 +75,39 @@ class KitDesktopEditSnapshot {
   final Map<String, Object?> dockLayout;
   final List<Map<String, Object?>> desktopWidgets;
   final Map<String, Object?> desktopGeo;
+  final List<Map<String, Object?>> surfaceInstances;
+  final Map<String, Object?> monitorOverrides;
+  final Map<String, Object?> dockExtraState;
+  final Map<String, Object?> panelLayoutState;
+  final Map<String, Object?> materialOverrides;
 
-  late final String _fingerprint = jsonEncode(<String, Object?>{
+  late final String _fingerprint = jsonEncode(_canonicalize(<String, Object?>{
     'barModeKey': barModeKey,
     'dockEnabled': dockEnabled,
     'barLayout': barLayout,
     'dockLayout': dockLayout,
     'desktopWidgets': desktopWidgets,
     'desktopGeo': desktopGeo,
-  });
+    'surfaceInstances': surfaceInstances,
+    'monitorOverrides': monitorOverrides,
+    'dockExtraState': dockExtraState,
+    'panelLayoutState': panelLayoutState,
+    'materialOverrides': materialOverrides,
+  }));
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'barModeKey': barModeKey,
+    'dockEnabled': dockEnabled,
+    'barLayout': barLayout,
+    'dockLayout': dockLayout,
+    'desktopWidgets': desktopWidgets,
+    'desktopGeo': desktopGeo,
+    if (surfaceInstances.isNotEmpty) 'surfaceInstances': surfaceInstances,
+    if (monitorOverrides.isNotEmpty) 'monitorOverrides': monitorOverrides,
+    if (dockExtraState.isNotEmpty) 'dockExtraState': dockExtraState,
+    if (panelLayoutState.isNotEmpty) 'panelLayoutState': panelLayoutState,
+    if (materialOverrides.isNotEmpty) 'materialOverrides': materialOverrides,
+  };
 
   @override
   bool operator ==(Object other) =>
@@ -82,6 +115,45 @@ class KitDesktopEditSnapshot {
 
   @override
   int get hashCode => _fingerprint.hashCode;
+}
+
+Map<String, Object?> _freezeMap(Map<String, Object?> source) =>
+    Map<String, Object?>.unmodifiable(<String, Object?>{
+      for (final entry in source.entries)
+        entry.key: _freezeValue(entry.value),
+    });
+
+List<Map<String, Object?>> _freezeMapList(List<Map<String, Object?>> items) =>
+    List<Map<String, Object?>>.unmodifiable(<Map<String, Object?>>[
+      for (final item in items) _freezeMap(item),
+    ]);
+
+Object? _freezeValue(Object? value) {
+  if (value is Map) {
+    return Map<String, Object?>.unmodifiable(<String, Object?>{
+      for (final entry in value.entries)
+        if (entry.key != null) entry.key.toString(): _freezeValue(entry.value),
+    });
+  }
+  if (value is List) {
+    return List<Object?>.unmodifiable(<Object?>[
+      for (final item in value) _freezeValue(item),
+    ]);
+  }
+  return value;
+}
+
+Object? _canonicalize(Object? value) {
+  if (value is Map) {
+    final keys = value.keys.map((k) => k.toString()).toList()..sort();
+    return <String, Object?>{
+      for (final key in keys) key: _canonicalize(value[key]),
+    };
+  }
+  if (value is List) {
+    return <Object?>[for (final item in value) _canonicalize(item)];
+  }
+  return value;
 }
 
 /// Bounded Undo/Redo stack anchored to the baseline captured upon entering
@@ -101,6 +173,8 @@ class KitDesktopEditHistory {
   bool get canUndo => _undo.isNotEmpty;
   bool get canRedo => _redo.isNotEmpty;
   bool get isDirty => _current != baseline;
+  int get undoDepth => _undo.length;
+  int get redoDepth => _redo.length;
 
   /// Records a new state [next], skipping no-op duplicates and clearing redo.
   void record(KitDesktopEditSnapshot next) {

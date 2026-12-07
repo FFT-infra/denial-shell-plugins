@@ -644,6 +644,8 @@ class KitTextField extends StatefulWidget {
     this.autofocus = false,
     this.enabled = true,
     this.height = 30,
+    this.maxLines = 1,
+    this.minLines,
     this.keyboardType,
     this.textInputAction,
     this.onSubmitted,
@@ -660,6 +662,8 @@ class KitTextField extends StatefulWidget {
   final bool autofocus;
   final bool enabled;
   final double height;
+  final int maxLines;
+  final int? minLines;
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onSubmitted;
@@ -722,14 +726,14 @@ class _KitTextFieldState extends State<KitTextField> {
           : _node.nextFocus();
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.arrowDown) {
+    if (key == LogicalKeyboardKey.arrowDown && widget.maxLines <= 1) {
       keyboardInput.value = true;
       if (!_node.focusInDirection(TraversalDirection.down)) {
         _node.nextFocus();
       }
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.arrowUp) {
+    if (key == LogicalKeyboardKey.arrowUp && widget.maxLines <= 1) {
       keyboardInput.value = true;
       if (!_node.focusInDirection(TraversalDirection.up)) {
         _node.previousFocus();
@@ -759,8 +763,11 @@ class _KitTextFieldState extends State<KitTextField> {
         child: AnimatedContainer(
           duration: KitMotion.duration(context, KitMotion.turn),
           curve: KitMotion.outCubic,
-          height: widget.height,
-          alignment: Alignment.center,
+          height: widget.maxLines > 1 ? null : widget.height,
+          constraints: widget.maxLines > 1
+              ? BoxConstraints(minHeight: widget.height)
+              : null,
+          alignment: widget.maxLines > 1 ? Alignment.topLeft : Alignment.center,
           decoration: BoxDecoration(
             color: dark
                 ? const Color(0xffffffff).withValues(alpha: 0.08)
@@ -776,8 +783,14 @@ class _KitTextFieldState extends State<KitTextField> {
           child: Material(
             type: MaterialType.transparency,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
+              padding: EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: widget.maxLines > 1 ? 8 : 0,
+              ),
               child: Row(
+                crossAxisAlignment: widget.maxLines > 1
+                    ? CrossAxisAlignment.start
+                    : CrossAxisAlignment.center,
                 children: <Widget>[
                   if (widget.leading != null) ...<Widget>[
                     widget.leading!,
@@ -790,6 +803,8 @@ class _KitTextFieldState extends State<KitTextField> {
                       autofocus: widget.autofocus,
                       enabled: widget.enabled,
                       obscureText: widget.obscureText,
+                      maxLines: widget.maxLines,
+                      minLines: widget.minLines,
                       keyboardType: widget.keyboardType,
                       textInputAction: widget.textInputAction,
                       onSubmitted: widget.onSubmitted,
