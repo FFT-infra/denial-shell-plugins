@@ -1,0 +1,22 @@
+{
+  "id": "dms_pro",
+  "name": "DMS Pro",
+  "zhName": "DMS Pro 专业仪表盘",
+  "version": "1.0.0",
+  "description": "Modular DMS-inspired desktop shell with floating/flush segmented top bar, 3-column Bento DankDash supporting extension tabs, and a dedicated notifications and clipboard drawer.",
+  "mode": "shell",
+  "main": "index.js",
+  "enabled": true,
+  "active": false,
+  "fallbackManifestId": "mac",
+  "permissions": [
+    "window.toggle_launcher",
+    "dialog.open",
+    "vpn.toggle"
+  ],
+  "contributes": {
+    "modes": [
+      "shell"
+    ]
+  }
+}

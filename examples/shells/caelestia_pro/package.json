@@ -1,0 +1,21 @@
+{
+  "id": "caelestia_pro",
+  "name": "Caelestia Pro",
+  "zhName": "Caelestia Pro 侧轨桌面",
+  "version": "1.0.0",
+  "description": "Caelestia-inspired modular shell featuring a continuous 4-edge HCT screenFrame, 46px left vertical rail with vertical pill workspaces and stacked clock, and a left-anchored slide-out tabbed drawer.",
+  "mode": "shell",
+  "main": "index.js",
+  "enabled": true,
+  "active": false,
+  "fallbackManifestId": "mac",
+  "permissions": [
+    "window.toggle_launcher",
+    "dialog.open"
+  ],
+  "contributes": {
+    "modes": [
+      "shell"
+    ]
+  }
+}

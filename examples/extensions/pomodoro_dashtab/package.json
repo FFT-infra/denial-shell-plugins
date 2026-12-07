@@ -1,0 +1,20 @@
+{
+  "id": "pomodoro_dashtab",
+  "name": "Pomodoro DashTab",
+  "zhName": "番茄钟仪表盘标签",
+  "version": "1.0.0",
+  "description": "Zero-surface dashboard tab extension contributing an interactive 25/5 Pomodoro timer with canvas progress ring and persisted focus session counter.",
+  "mode": "widget",
+  "main": "index.js",
+  "enabled": true,
+  "permissions": [],
+  "contributes": {
+    "modes": [
+      "widget",
+      "dashtab"
+    ],
+    "dashTabs": [
+      "pomodoro"
+    ]
+  }
+}
