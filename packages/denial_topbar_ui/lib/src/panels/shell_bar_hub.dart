@@ -26,6 +26,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n.dart';
 import '../surface/shell_desktop_widgets_store.dart';
 import 'bar_settings_panel.dart';
+import 'settings_mini_desktop_canvas.dart';
 
 /// Canonical Hub 3 (`shell.bar` — "Bar & Desktop" / "顶栏与桌面"):
 /// - Tab 1 (`surfaces`): Top bar mode / Dock toggle / Screen Corners /
@@ -213,8 +214,9 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
 
     return KitSettingsScrollView(
       children: <Widget>[
+        const SettingsMiniDesktopCanvas(),
         KitSettingsSection(
-          title: zh ? '顶栏与程序坞可见性' : 'Shell Surfaces Visibility',
+          title: zh ? '状态栏与程序坞可见性' : 'Shell Surfaces Visibility',
           note: context.tr(
             'With the bar hidden or reduced to its island, a Dock that always shows keeps its edge free of windows. Presets set their recommended Dock default, and you can override it anytime.',
           ),

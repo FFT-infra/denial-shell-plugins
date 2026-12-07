@@ -13,6 +13,7 @@ import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 import 'shell_automation_page.dart';
+import 'src/system_hero_cards.dart';
 
 bool _systemHubRegistered = false;
 
@@ -265,6 +266,14 @@ class _DisplayNightLightTabState extends State<_DisplayNightLightTab> {
 
     return KitSettingsScrollView(
       children: <Widget>[
+        NightLightSpectrumHeroCard(
+          enabled: on,
+          kelvin: k,
+          schedule: sched,
+          onToggle: (v) => unawaited(NightLight.setConfig(isEnabled: v)),
+          onKelvinChanged: (v) =>
+              unawaited(NightLight.setConfig(nextKelvin: v)),
+        ),
         KitSettingsSection(
           title: zh ? '护眼夜览与 3D LUT 校色' : 'Night Light & 3D LUT Calibration',
           note: zh
@@ -524,6 +533,14 @@ class _NetworkInputTabState extends State<_NetworkInputTab> {
 
     return KitSettingsScrollView(
       children: <Widget>[
+        VpnImeLiveHeroCapsule(
+          vpn: _vpn,
+          ime: _ime,
+          loadingVpn: _loadingVpn,
+          togglingIme: _togglingIme,
+          onRefreshVpn: () => unawaited(_refreshVpn()),
+          onToggleIme: () => unawaited(_toggleIm()),
+        ),
         KitSettingsSection(
           title: zh
               ? 'VPN、Tailscale 与 WireGuard'

@@ -22,6 +22,7 @@ import '../bar_settings.dart';
 import '../island/island.dart' show setIslandHomeActions;
 import '../l10n.dart';
 import 'bar_settings_panel.dart' show ShellPresetShelfView;
+import 'settings_mini_desktop_canvas.dart';
 import 'shell_home_style_status_card.dart';
 
 /// Canonical Hub 1 (`shell.home` — "Shells & Presets" / "壳包与预设"):
@@ -269,6 +270,7 @@ class _ShellHomeHubPageState extends ConsumerState<ShellHomeHubPage> {
             ),
           ],
         ),
+      const SettingsMiniDesktopCanvas(),
       ShellHomeStyleStatusCard(
         activePreset: activePreset,
         settings: settings,

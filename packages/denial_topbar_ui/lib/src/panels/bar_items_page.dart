@@ -97,6 +97,11 @@ extension _BarItemsSettingsPage on _BarSettingsPanelState {
       ('net', 'Network'),
     ];
     return <Widget>[
+      SettingsTrayStudioCard(
+        settings: s,
+        trayIds: trayIds,
+        onSave: save,
+      ),
       KitSettingsSection(
         title: context.tr('Left side'),
         children: <Widget>[
