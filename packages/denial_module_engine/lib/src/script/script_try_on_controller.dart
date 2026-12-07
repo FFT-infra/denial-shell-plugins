@@ -59,6 +59,7 @@ class ScriptTryOnController {
   ScriptTryOnState _state = ScriptTryOnState.idle;
   Timer? _timer;
   Future<void> Function()? _onRollback;
+  void Function()? _onConfirmKeep;
   final List<void Function()> _listeners = <void Function()>[];
 
   ScriptTryOnState get state => _state;
@@ -86,6 +87,7 @@ class ScriptTryOnController {
     required String? previousScriptShellId,
     required String previousPresetId,
     required Future<void> Function() onRollback,
+    void Function()? onConfirmKeep,
     Duration? duration,
   }) {
     _timer?.cancel();
@@ -94,6 +96,7 @@ class ScriptTryOnController {
     final tickMs = tickInterval.inMilliseconds.clamp(5, 60000);
     final total = (dur.inMilliseconds / tickMs).ceil().clamp(1, 3600);
     _onRollback = onRollback;
+    _onConfirmKeep = onConfirmKeep;
     _state = ScriptTryOnState(
       active: true,
       packId: packId,
@@ -121,13 +124,17 @@ class ScriptTryOnController {
     });
   }
 
-  /// Keeps the newly activated script shell permanently and clears Try-On UI.
+  /// Keeps the newly activated script shell permanently, persists the choice
+  /// via [onConfirmKeep], and clears Try-On UI.
   void confirmKeep() {
     if (!_state.active && _timer == null) return;
+    final keepCb = _onConfirmKeep;
     _timer?.cancel();
     _timer = null;
     _onRollback = null;
+    _onConfirmKeep = null;
     _state = ScriptTryOnState.idle;
+    keepCb?.call();
     _notify();
   }
 
@@ -137,6 +144,7 @@ class ScriptTryOnController {
     _timer?.cancel();
     _timer = null;
     _onRollback = null;
+    _onConfirmKeep = null;
     final wasActive = _state.active;
     _state = ScriptTryOnState.idle;
     if (wasActive) _notify();
@@ -150,6 +158,7 @@ class ScriptTryOnController {
     _timer?.cancel();
     _timer = null;
     _onRollback = null;
+    _onConfirmKeep = null;
     _state = ScriptTryOnState.idle;
   }
 }

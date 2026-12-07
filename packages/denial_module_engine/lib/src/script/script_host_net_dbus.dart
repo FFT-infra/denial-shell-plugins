@@ -9,8 +9,10 @@ import 'dart:io';
 
 import 'package:denial_services/detached_run.dart';
 
+import 'script_permissions_store.dart';
+
 const int kMaxHttpResponseBytes = 512 * 1024;
-const int kMaxHttpRedirects = 3;
+const int kMaxHttpRedirects = 5;
 const int kMaxDbusWatchersPerPack = 4;
 const int kMaxDbusLineChars = 4096;
 const int kMaxDbusOutputBytes = 256 * 1024;
@@ -57,18 +59,17 @@ Future<void> executeScriptHttpFetch({
 
   final rawUrl = req['url']?.toString().trim() ?? '';
   final initialUri = Uri.tryParse(rawUrl);
-  if (initialUri == null || !_isAllowedHttpUri(initialUri)) {
-    await _rejectPromise(
-      packId,
-      promiseId,
-      'Blocked or invalid URL: "$rawUrl"',
-      isDisposed,
-      onHostEvent,
-    );
+  final initialCheck = initialUri == null
+      ? (allowed: false, reason: 'Invalid URL: "$rawUrl"')
+      : validateScriptHttpUri(initialUri, permissions: permissions);
+  if (!initialCheck.allowed || initialUri == null) {
+    final msg = initialCheck.reason ?? 'Blocked or invalid URL: "$rawUrl"';
+    onDiagnostic(packId, msg);
+    await _rejectPromise(packId, promiseId, msg, isDisposed, onHostEvent);
     return;
   }
 
-  final method = _sanitizeHttpMethod(req['method']?.toString());
+  var method = sanitizeScriptHttpMethod(req['method']?.toString());
   final rawTimeout = req['timeoutMs'] is num
       ? (req['timeoutMs'] as num).round()
       : 5000;
@@ -76,7 +77,7 @@ Future<void> executeScriptHttpFetch({
   final headers = req['headers'] is Map
       ? req['headers'] as Map
       : const <Object?, Object?>{};
-  final body = req['body']?.toString();
+  var body = req['body']?.toString();
 
   final client = HttpClient()..connectionTimeout = timeout;
   try {
@@ -97,11 +98,24 @@ Future<void> executeScriptHttpFetch({
       response = await request.close().timeout(timeout);
       if (response.isRedirect && hop < kMaxHttpRedirects) {
         final loc = response.headers.value(HttpHeaders.locationHeader);
+        final statusCode = response.statusCode;
         await response.drain<void>();
         if (loc == null || loc.isEmpty) break;
         final nextUri = uri.resolve(loc);
-        if (!_isAllowedHttpUri(nextUri)) {
-          throw StateError('Unsafe HTTP redirect target "$nextUri"');
+        final hopCheck = validateScriptHttpUri(
+          nextUri,
+          permissions: permissions,
+        );
+        if (!hopCheck.allowed) {
+          final reason =
+              hopCheck.reason ?? 'Unsafe HTTP redirect target "$nextUri"';
+          onDiagnostic(packId, reason);
+          throw StateError(reason);
+        }
+        if (statusCode == 303 ||
+            ((statusCode == 301 || statusCode == 302) && method == 'POST')) {
+          method = 'GET';
+          body = null;
         }
         uri = nextUri;
         continue;
@@ -440,10 +454,191 @@ Future<void> _rejectPromise(
   });
 }
 
-bool _isAllowedHttpUri(Uri uri) =>
-    (uri.scheme == 'http' || uri.scheme == 'https') && uri.host.isNotEmpty;
+String _normalizeHost(String rawHost) {
+  var host = rawHost.trim().toLowerCase();
+  if (host.startsWith('[') && host.endsWith(']') && host.length > 2) {
+    host = host.substring(1, host.length - 1);
+  }
+  while (host.endsWith('.')) {
+    host = host.substring(0, host.length - 1);
+  }
+  final zoneIdx = host.indexOf('%');
+  if (zoneIdx > 0) host = host.substring(0, zoneIdx);
+  return host;
+}
 
-String _sanitizeHttpMethod(String? raw) {
+const Set<String> _blockedMetadataHosts = <String>{
+  'metadata.google.internal',
+  'metadata.goog',
+  'metadata',
+  'instance-data',
+  '169.254.169.254',
+  'fd00:ec2::254',
+};
+
+bool _isIpv4LinkLocalOrMetadata(List<int> b) =>
+    b.length == 4 && b[0] == 169 && b[1] == 254;
+
+bool _isIpv4Loopback(List<int> b) =>
+    b.length == 4 &&
+    (b[0] == 127 || (b[0] == 0 && b[1] == 0 && b[2] == 0 && b[3] == 0));
+
+List<int>? _ipv4MappedFromIpv6(List<int> b) {
+  if (b.length != 16) return null;
+  for (var i = 0; i < 10; i++) {
+    if (b[i] != 0) return null;
+  }
+  if (b[10] == 0xff && b[11] == 0xff) {
+    return b.sublist(12, 16);
+  }
+  return null;
+}
+
+bool _isAwsIpv6Metadata(List<int> b) =>
+    b.length == 16 &&
+    b[0] == 0xfd &&
+    b[1] == 0x00 &&
+    b[2] == 0x0e &&
+    b[3] == 0xc2 &&
+    b[4] == 0 &&
+    b[5] == 0 &&
+    b[6] == 0 &&
+    b[7] == 0 &&
+    b[8] == 0 &&
+    b[9] == 0 &&
+    b[10] == 0 &&
+    b[11] == 0 &&
+    b[12] == 0 &&
+    b[13] == 0 &&
+    b[14] == 0x02 &&
+    b[15] == 0x54;
+
+bool _isIpv6LinkLocal(List<int> b) =>
+    b.length == 16 && b[0] == 0xfe && (b[1] & 0xc0) == 0x80;
+
+bool _isIpv6LoopbackOrUnspecified(List<int> b) {
+  if (b.length != 16) return false;
+  for (var i = 0; i < 15; i++) {
+    if (b[i] != 0) return false;
+  }
+  return b[15] == 0 || b[15] == 1;
+}
+
+List<int>? _tryParseObfuscatedIpv4(String host) {
+  // Reject integer/hex/octal encoded single-token IPv4 literals (e.g. 2130706433
+  // or 0x7f000001 or 0xA9FEA9FE) that bypass naive string checks.
+  int? val;
+  if (host.startsWith('0x')) {
+    val = int.tryParse(host.substring(2), radix: 16);
+  } else if (RegExp(r'^\d+$').hasMatch(host)) {
+    val = int.tryParse(host);
+  }
+  if (val == null || val < 0 || val > 0xffffffff) return null;
+  return <int>[
+    (val >> 24) & 0xff,
+    (val >> 16) & 0xff,
+    (val >> 8) & 0xff,
+    val & 0xff,
+  ];
+}
+
+/// Returns true when [rawHost] refers to a local loopback interface.
+bool isLoopbackHttpHost(String rawHost) {
+  final host = _normalizeHost(rawHost);
+  if (host.isEmpty) return false;
+  if (host == 'localhost' || host.endsWith('.localhost')) return true;
+  final obf = _tryParseObfuscatedIpv4(host);
+  if (obf != null && _isIpv4Loopback(obf)) return true;
+  final addr = InternetAddress.tryParse(host);
+  if (addr == null) return false;
+  final raw = addr.rawAddress;
+  if (addr.type == InternetAddressType.IPv4) {
+    return _isIpv4Loopback(raw);
+  }
+  if (_isIpv6LoopbackOrUnspecified(raw)) return true;
+  final mapped = _ipv4MappedFromIpv6(raw);
+  return mapped != null && _isIpv4Loopback(mapped);
+}
+
+/// Shared SSRF-hardened URI validator used by both `http.fetch` and
+/// `http.stream` (including every redirect hop).
+///
+/// Always blocks cloud metadata & link-local addresses (`169.254.0.0/16`,
+/// `169.254.169.254`, `fd00:ec2::254`, `fe80::/10`, `metadata.google.internal`)
+/// and gates loopback targets (`localhost`, `127.0.0.0/8`, `::1`, `0.0.0.0`)
+/// behind the explicit `network.localhost` permission.
+({bool allowed, String? reason}) validateScriptHttpUri(
+  Uri uri, {
+  required Set<String> permissions,
+}) {
+  if ((uri.scheme != 'http' && uri.scheme != 'https') || uri.host.isEmpty) {
+    return (allowed: false, reason: 'Requires valid http(s) URL: "$uri"');
+  }
+  final host = _normalizeHost(uri.host);
+  if (host.isEmpty) {
+    return (allowed: false, reason: 'Empty host in URL: "$uri"');
+  }
+  if (_blockedMetadataHosts.contains(host) ||
+      host.endsWith('.metadata.google.internal')) {
+    return (
+      allowed: false,
+      reason: 'Blocked cloud metadata host "$host"',
+    );
+  }
+
+  final obf = _tryParseObfuscatedIpv4(host);
+  if (obf != null && _isIpv4LinkLocalOrMetadata(obf)) {
+    return (
+      allowed: false,
+      reason: 'Blocked link-local / metadata IP "$host"',
+    );
+  }
+
+  final addr = InternetAddress.tryParse(host);
+  if (addr != null) {
+    final raw = addr.rawAddress;
+    if (addr.type == InternetAddressType.IPv4 &&
+        _isIpv4LinkLocalOrMetadata(raw)) {
+      return (
+        allowed: false,
+        reason: 'Blocked link-local / metadata IP "$host"',
+      );
+    }
+    if (addr.type == InternetAddressType.IPv6) {
+      if (_isAwsIpv6Metadata(raw) || _isIpv6LinkLocal(raw)) {
+        return (
+          allowed: false,
+          reason: 'Blocked IPv6 link-local / metadata address "$host"',
+        );
+      }
+      final mapped = _ipv4MappedFromIpv6(raw);
+      if (mapped != null && _isIpv4LinkLocalOrMetadata(mapped)) {
+        return (
+          allowed: false,
+          reason: 'Blocked IPv4-mapped metadata address "$host"',
+        );
+      }
+    }
+  }
+
+  if (isLoopbackHttpHost(host)) {
+    final allowLocal =
+        permissions.contains(ScriptPermissionsStore.permNetworkLocalhost) ||
+        permissions.contains('*');
+    if (!allowLocal) {
+      return (
+        allowed: false,
+        reason:
+            'Permission "${ScriptPermissionsStore.permNetworkLocalhost}" '
+            'required for loopback host "$host"',
+      );
+    }
+  }
+  return (allowed: true, reason: null);
+}
+
+/// Sanitizes an HTTP method for `http.fetch` and `http.stream`.
+String sanitizeScriptHttpMethod(String? raw) {
   switch ((raw ?? 'GET').trim().toUpperCase()) {
     case 'HEAD':
     case 'POST':

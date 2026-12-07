@@ -11,6 +11,7 @@ import 'package:denial_services/detached_run.dart';
 
 import 'script_host_http_stream.dart';
 import 'script_host_net_dbus.dart';
+import 'script_permissions_store.dart';
 
 const int kMinTimerIntervalMs = 100;
 const int kMaxTimersPerPack = 16;
@@ -47,8 +48,8 @@ class ScriptHostCapabilities {
   final Map<String, Map<String, Timer>> _timers = <String, Map<String, Timer>>{};
   final Map<String, Map<String, _TetheredProc>> _procs =
       <String, Map<String, _TetheredProc>>{};
-  final Map<String, Map<String, StreamSubscription<FileSystemEvent>>> _fsWatches =
-      <String, Map<String, StreamSubscription<FileSystemEvent>>>{};
+  final Map<String, Map<String, _FsWatchHandle>> _fsWatches =
+      <String, Map<String, _FsWatchHandle>>{};
   final Map<String, Map<String, TetheredDbusWatch>> _dbusWatches =
       <String, Map<String, TetheredDbusWatch>>{};
   final Map<String, Map<String, ScriptHttpStreamHandle>> _httpStreams =
@@ -334,9 +335,69 @@ class ScriptHostCapabilities {
   void disposePack(String packId) {
     _timers.remove(packId)?.values.forEach((t) => t.cancel());
     _procs.remove(packId)?.values.forEach((p) => p.dispose());
-    _fsWatches.remove(packId)?.values.forEach((s) => unawaited(s.cancel()));
+    _fsWatches.remove(packId)?.values.forEach((w) => w.dispose());
     _dbusWatches.remove(packId)?.values.forEach((d) => d.dispose());
     _httpStreams.remove(packId)?.values.forEach((h) => h.dispose());
+  }
+
+  /// Immediately terminates any active streams, spawned processes, DBus
+  /// watches, external FS watches, or timers for [packId] that depend on
+  /// [revokedPermission].
+  void revokePermission(String packId, String revokedPermission) {
+    final perm = revokedPermission.trim();
+    if (perm.isEmpty) return;
+    final revokeAll = perm == '*';
+    if (revokeAll ||
+        perm == 'network.http' ||
+        perm == 'network' ||
+        perm == 'network.*') {
+      _httpStreams.remove(packId)?.values.forEach((h) => h.dispose());
+    } else if (perm == ScriptPermissionsStore.permNetworkLocalhost) {
+      final streams = _httpStreams[packId];
+      if (streams != null) {
+        final drop = <String>[
+          for (final e in streams.entries)
+            if (e.value.targetsLoopback) e.key,
+        ];
+        for (final id in drop) {
+          streams.remove(id)?.dispose();
+        }
+        if (streams.isEmpty) _httpStreams.remove(packId);
+      }
+    }
+    if (revokeAll ||
+        perm == 'system.exec' ||
+        perm == 'exec' ||
+        perm == 'system' ||
+        perm == 'system.*') {
+      _procs.remove(packId)?.values.forEach((p) => p.dispose());
+    }
+    if (revokeAll ||
+        perm == 'system.dbus' ||
+        perm == 'dbus' ||
+        perm == 'system' ||
+        perm == 'system.*') {
+      _dbusWatches.remove(packId)?.values.forEach((d) => d.dispose());
+    }
+    if (revokeAll ||
+        perm == 'fs.read' ||
+        perm == 'fs' ||
+        perm == 'fs.*') {
+      final watches = _fsWatches[packId];
+      if (watches != null) {
+        final drop = <String>[
+          for (final e in watches.entries)
+            if (revokeAll || e.value.isExternal) e.key,
+        ];
+        for (final id in drop) {
+          watches.remove(id)?.dispose();
+        }
+        if (watches.isEmpty) _fsWatches.remove(packId);
+      }
+    }
+    if (revokeAll || perm == 'timers' || perm == 'timer') {
+      _timers.remove(packId)?.values.forEach((t) => t.cancel());
+    }
   }
 
   Future<void> disposeAll() async {
@@ -633,14 +694,17 @@ class ScriptHostCapabilities {
 
     final map = _fsWatches.putIfAbsent(
       packId,
-      () => <String, StreamSubscription<FileSystemEvent>>{},
+      () => <String, _FsWatchHandle>{},
     );
-    unawaited(map.remove(watchId)?.cancel());
+    map.remove(watchId)?.dispose();
     if (map.length >= kMaxFsWatchersPerPack) {
       _diag(packId, 'Rejected fs.watch: max $kMaxFsWatchersPerPack watchers');
       return;
     }
     try {
+      final trimmedPath = rawPath.trim();
+      final isExternal =
+          trimmedPath.startsWith('/') || trimmedPath.startsWith('~/');
       final resolved = resolvePackFsPath(
         packId: packId,
         rawPath: rawPath,
@@ -650,7 +714,7 @@ class ScriptHostCapabilities {
       final isDir = Directory(resolved).existsSync();
       final watchDir = isDir ? Directory(resolved) : File(resolved).parent;
       if (!watchDir.existsSync()) return;
-      map[watchId] = watchDir.watch(recursive: false).listen((event) {
+      final sub = watchDir.watch(recursive: false).listen((event) {
         if (_disposed || (!isDir && event.path != resolved)) return;
         final evType = switch (event.type) {
           FileSystemEvent.create => 'create',
@@ -667,6 +731,7 @@ class ScriptHostCapabilities {
           ],
         });
       }, onError: (_) {});
+      map[watchId] = _FsWatchHandle(sub, isExternal: isExternal);
     } on Object catch (err) {
       _diag(packId, 'fs.watch denied/failed ($rawPath): $err');
     }
@@ -674,7 +739,7 @@ class ScriptHostCapabilities {
 
   void _handleFsUnwatch(String packId, Map<String, Object?> req) {
     final watchId = req['id']?.toString() ?? '';
-    unawaited(_fsWatches[packId]?.remove(watchId)?.cancel());
+    _fsWatches[packId]?.remove(watchId)?.dispose();
   }
 
   Future<void> _rejectOrEmit(
@@ -696,6 +761,15 @@ class ScriptHostCapabilities {
   }
 
   void _diag(String packId, String message) => onDiagnostic?.call(packId, message);
+}
+
+class _FsWatchHandle {
+  _FsWatchHandle(this.subscription, {required this.isExternal});
+
+  final StreamSubscription<FileSystemEvent> subscription;
+  final bool isExternal;
+
+  void dispose() => unawaited(subscription.cancel());
 }
 
 class _TetheredProc {

@@ -66,7 +66,7 @@ class ShellManifestAppearanceSync {
     final lookOverride = KitLook.stored(stored['id'] as String, stored);
     _appliedSignature = sig;
     _hasTransientOverride = true;
-    kitStyle.preview(KitStyle(lookOverride));
+    kitStyle.setManifestOverride(KitStyle(lookOverride));
   }
 
   void restore() {
@@ -76,6 +76,6 @@ class ShellManifestAppearanceSync {
     }
     _hasTransientOverride = false;
     _appliedSignature = null;
-    kitStyle.preview(null);
+    kitStyle.setManifestOverride(null);
   }
 }

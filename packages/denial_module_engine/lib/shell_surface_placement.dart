@@ -730,3 +730,31 @@ class ShellSurfaceChromeSpec {
   }
 }
 
+/// Pure-Dart resolver for the effective screen edge of a `bar.strip` surface.
+///
+/// - Secondary bars (`!isPrimaryBar`) always follow [surfaceEdge].
+/// - Active custom/JS shell overrides (`isOverrideActive`) always honor
+///   [surfaceEdge] so cloned or scripted shells immediately move `bar.strip`
+///   to `top`/`bottom`/`left`/`right`.
+/// - Otherwise returns `null` when [hostHidden] is true, honors an explicit
+///   user [configuredEdge], then any non-top manifest [surfaceEdge], and
+///   finally [hostEdge].
+ShellSurfaceEdge? resolvePrimaryBarEdge({
+  required ShellSurfaceEdge? surfaceEdge,
+  required bool isPrimaryBar,
+  required bool isOverrideActive,
+  required ShellSurfaceEdge? configuredEdge,
+  required ShellSurfaceEdge? hostEdge,
+  required bool hostHidden,
+}) {
+  if (!isPrimaryBar && surfaceEdge != null) return surfaceEdge;
+  if (isOverrideActive && surfaceEdge != null) return surfaceEdge;
+  if (hostHidden) return null;
+  if (configuredEdge != null) return configuredEdge;
+  if (surfaceEdge != null && surfaceEdge != ShellSurfaceEdge.top) {
+    return surfaceEdge;
+  }
+  return hostEdge ?? surfaceEdge ?? ShellSurfaceEdge.top;
+}
+
+

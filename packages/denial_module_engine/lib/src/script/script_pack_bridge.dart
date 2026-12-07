@@ -52,6 +52,7 @@ Map<String, Object?> buildPackBusSnapshot(
 void commitScriptPackOutput({
   required ManagedScriptPack managed,
   required Object? rawOutput,
+  required Set<String> grantedPermissions,
   required ShellManifestRegistry registry,
   required String? activeShellId,
   required void Function(String packId) onShellActivated,
@@ -63,8 +64,10 @@ void commitScriptPackOutput({
     bool clearError,
   })
   publishDiagnostic,
+  bool persistActiveShell = false,
 }) {
   final meta = managed.meta;
+  managed.lastRawOutput = rawOutput;
   if (meta.mode == ScriptPackMode.service ||
       (meta.mode == ScriptPackMode.widget &&
           meta.contributions.service &&
@@ -88,14 +91,22 @@ void commitScriptPackOutput({
     final validated = validateScriptExtensionSurfaces(
       rawOutput: rawOutput,
       pack: meta,
+      grantedPermissions: grantedPermissions,
       previous: managed.lastExtensionSurfaces,
     );
     if (validated.error != null) {
       onFault(managed, validated.error!);
       return;
     }
+    final diags = List<String>.of(validated.diagnostics);
+    final dashTabs = extractAndSanitizeScriptDashTabs(
+      rawOutput: rawOutput,
+      grantedPermissions: grantedPermissions,
+      diagnostics: diags,
+    );
     managed.lastExtensionSurfaces = validated.surfaces;
-    managed.diagnostics = validated.diagnostics;
+    managed.lastDashTabs = dashTabs;
+    managed.diagnostics = List<String>.unmodifiable(diags);
     managed.status = 'running';
     managed.lastError = null;
     registry.setExtensionSurfaces(
@@ -103,10 +114,10 @@ void commitScriptPackOutput({
       validated.surfaces,
       settingsSchema: managed.settingsSchema,
     );
-    registry.setExtensionDashTabs(meta.id, _extractDashTabNodes(rawOutput));
+    registry.setExtensionDashTabs(meta.id, dashTabs);
     publishDiagnostic(
       meta.id,
-      diagnostics: validated.diagnostics,
+      diagnostics: managed.diagnostics,
       clearError: true,
     );
     return;
@@ -117,6 +128,7 @@ void commitScriptPackOutput({
     pack: meta,
     settingsSchema: managed.settingsSchema,
     resolveFallback: registry.resolve,
+    grantedPermissions: grantedPermissions,
     previous: managed.lastShellManifest,
   );
   if (validated.error != null || validated.manifest == null) {
@@ -131,7 +143,10 @@ void commitScriptPackOutput({
   if (activeShellId == meta.id || meta.active) {
     onShellActivated(meta.id);
     managed.status = 'active';
-    registry.setActiveOverride(validated.manifest!, persist: false);
+    registry.setActiveOverride(
+      validated.manifest!,
+      persist: persistActiveShell,
+    );
   }
   publishDiagnostic(
     meta.id,
@@ -184,6 +199,8 @@ class ManagedScriptPack {
   List<KitPartOption> settingsSchema = const <KitPartOption>[];
   ShellManifest? lastShellManifest;
   List<ShellSurfaceSpec> lastExtensionSurfaces = const <ShellSurfaceSpec>[];
+  List<KitModNode> lastDashTabs = const <KitModNode>[];
+  Object? lastRawOutput;
   Map<String, ShellActionEnvelopeHandler> registeredActionHandlers =
       <String, ShellActionEnvelopeHandler>{};
   bool hasLauncher = false;
@@ -386,37 +403,76 @@ void unregisterPackContributions(ScriptPackMeta meta) {
   }
 }
 
-List<KitModNode> _extractDashTabNodes(Object? rawOutput) {
-  if (rawOutput is! Map || rawOutput['dashTabs'] is! List) {
-    return const <KitModNode>[];
-  }
-  final out = <KitModNode>[];
-  for (final raw in rawOutput['dashTabs'] as List) {
-    if (raw is! Map) continue;
-    final m = <String, Object?>{
-      for (final e in raw.entries)
-        if (e.key is String) e.key as String: e.value,
-    };
-    if (m['kind'] is String) {
-      out.add(KitModNode.fromJson(m));
-      continue;
-    }
-    final id = (m['id'] ?? 'tab_${out.length}').toString();
-    final label = (m['label'] ?? m['title'] ?? m['text'] ?? id).toString();
-    final zhLabel = (m['zhLabel'] ?? m['zhTitle'] ?? m['zhText'] ?? '').toString();
-    final rootRaw = m['root'] ?? m['content'];
-    final child = rootRaw is Map ? KitModNode.fromJson(rootRaw) : null;
-    out.add(
-      KitModNode(
-        id: id,
-        kind: KitModNodeKind.column,
-        text: label,
-        zhText: zhLabel,
-        children: child != null ? <KitModNode>[child] : const <KitModNode>[],
-      ),
+/// Re-sanitizes a pack's live UI output immediately after a runtime permission
+/// toggle without waiting for the next timer or bus event.
+void resanitizePackLiveOutput({
+  required ManagedScriptPack managed,
+  required Set<String> grantedPermissions,
+  required ShellManifestRegistry registry,
+  required String? activeShellId,
+  required void Function(String packId) onShellActivated,
+  required void Function(ManagedScriptPack pack, String err) onFault,
+  required void Function(
+    String packId, {
+    String? error,
+    List<String> diagnostics,
+    bool clearError,
+  })
+  publishDiagnostic,
+}) {
+  if (managed.lastRawOutput != null) {
+    commitScriptPackOutput(
+      managed: managed,
+      rawOutput: managed.lastRawOutput,
+      grantedPermissions: grantedPermissions,
+      registry: registry,
+      activeShellId: activeShellId,
+      onShellActivated: onShellActivated,
+      onFault: onFault,
+      publishDiagnostic: publishDiagnostic,
     );
+    return;
   }
-  return out;
+  final diags = <String>[];
+  if (managed.meta.mode == ScriptPackMode.shell &&
+      managed.lastShellManifest != null) {
+    final prev = managed.lastShellManifest!;
+    final nextSurfaces = <ShellSurfaceSpec>[
+      for (final s in prev.surfaces)
+        sanitizeScriptSurfaceActions(s, grantedPermissions, diags),
+    ];
+    final nextManifest = prev.copyWith(
+      surfaces: List<ShellSurfaceSpec>.unmodifiable(nextSurfaces),
+    );
+    managed.lastShellManifest = nextManifest;
+    managed.diagnostics = List<String>.unmodifiable(diags);
+    registry.setOverride(nextManifest, persist: false);
+    if (activeShellId == managed.meta.id) {
+      registry.setActiveOverride(nextManifest, persist: false);
+    }
+    publishDiagnostic(managed.meta.id, diagnostics: diags, clearError: true);
+  } else if (managed.meta.mode == ScriptPackMode.widget) {
+    final nextSurfaces = <ShellSurfaceSpec>[
+      for (final s in managed.lastExtensionSurfaces)
+        sanitizeScriptSurfaceActions(s, grantedPermissions, diags),
+    ];
+    final nextTabs = <KitModNode>[
+      for (final t in managed.lastDashTabs)
+        sanitizeScriptModNode(t, grantedPermissions, diags),
+    ];
+    managed.lastExtensionSurfaces = List<ShellSurfaceSpec>.unmodifiable(
+      nextSurfaces,
+    );
+    managed.lastDashTabs = List<KitModNode>.unmodifiable(nextTabs);
+    managed.diagnostics = List<String>.unmodifiable(diags);
+    registry.setExtensionSurfaces(
+      managed.meta.id,
+      managed.lastExtensionSurfaces,
+      settingsSchema: managed.settingsSchema,
+    );
+    registry.setExtensionDashTabs(managed.meta.id, managed.lastDashTabs);
+    publishDiagnostic(managed.meta.id, diagnostics: diags, clearError: true);
+  }
 }
 
 /// Shallow equality helper for per-pack settings maps.
@@ -717,19 +773,21 @@ void publishScriptPackDiagnostic(
 }
 
 /// Coordinates a non-destructive 15-second Try-On activation + rollback for a
-/// `mode: "shell"` script pack.
+/// `mode: "shell"` script pack, persisting only when [ScriptTryOnController.confirmKeep]
+/// is called and cleanly persisting rollback on timeout or revert.
 Future<bool> activatePackWithTryOn({
   required String id,
   required String? prevShell,
   required ScriptPackMeta? packMeta,
-  required Future<bool> Function(String id) activateShell,
+  required Future<bool> Function(String id, {bool persist}) activateShell,
   required bool Function(String id) hasShellPack,
-  required void Function() deactivateShell,
+  required void Function({bool persist}) deactivateShell,
+  required void Function(String id) persistActiveShell,
   required ScriptTryOnController tryOn,
   required String previousPresetId,
   Duration? duration,
 }) async {
-  final ok = await activateShell(id);
+  final ok = await activateShell(id, persist: false);
   if (!ok) return false;
   tryOn.start(
     packId: id,
@@ -737,11 +795,12 @@ Future<bool> activatePackWithTryOn({
     previousScriptShellId: prevShell != id ? prevShell : null,
     previousPresetId: previousPresetId,
     duration: duration,
+    onConfirmKeep: () => persistActiveShell(id),
     onRollback: () async {
       if (prevShell != null && prevShell != id && hasShellPack(prevShell)) {
-        await activateShell(prevShell);
+        await activateShell(prevShell, persist: true);
       } else {
-        deactivateShell();
+        deactivateShell(persist: true);
       }
     },
   );

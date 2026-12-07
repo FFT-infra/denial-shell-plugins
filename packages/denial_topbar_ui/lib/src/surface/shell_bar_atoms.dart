@@ -12,21 +12,17 @@ import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_presets.dart';
 import 'package:denial_services/clock_label.dart';
 import 'package:denial_services/kit_requests.dart';
-import 'package:denial_services/tray_names.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_button.dart';
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
-import '../bar_tokens.dart';
-import '../island/morphing_blob_container.dart';
 import '../system_menu.dart';
 import '../system_menu_icon.dart';
-import '../tray_fold_bar.dart';
 import 'bar_chrome_shell.dart';
 import 'bar_strip_surface.dart';
-import 'bar_zone_layout.dart';
+import 'shell_bar_status_atoms.dart';
 import 'shell_osd_host.dart';
 
 bool _barAtomsRegistered = false;
@@ -34,11 +30,6 @@ bool _barAtomsRegistered = false;
 Color _barInk(BuildContext context) =>
     BarChromeInkScope.maybeInkOf(context) ??
     context.shellTheme.colors.textPrimary;
-
-String _surfaceIdFor(BuildContext context, [String fallback = 'primary']) =>
-    ShellSurfaceHostScope.maybeOf(context)?.surface.id ??
-    KitModPanelScope.of(context).surfaceId ??
-    fallback;
 
 int _monitorIdFor(BuildContext context, WidgetRef ref) =>
     ShellSurfaceHostScope.maybeOf(context)?.output.monitorId ??
@@ -108,54 +99,8 @@ void registerShellBarAtoms(ShellServices services) {
       zhLabel: '三区溢出布局容器',
       icon: 'rectangle.split.3x1',
       description: 'Responsive 3-zone container with automatic +N overflow fold',
-      builder: (context, {required host, required options, required compact}) {
-        final sid = _surfaceIdFor(context, 'bar');
-        final ink = _barInk(context);
-        return BarZoneLayout(
-          surfaceId: sid,
-          ink: ink,
-          leading: <Widget>[
-            KitModRenderer(
-              spec: const KitModSpec(
-                id: 'zl_ws',
-                name: 'Workspaces',
-                root: KitModNode(
-                  id: 'zl_ws_n',
-                  kind: KitModNodeKind.atom,
-                  atomId: 'bar.workspaces',
-                ),
-              ),
-              host: host,
-            ),
-          ],
-          center: KitModRenderer(
-            spec: const KitModSpec(
-              id: 'zl_clk',
-              name: 'Clock',
-              root: KitModNode(
-                id: 'zl_clk_n',
-                kind: KitModNodeKind.atom,
-                atomId: 'bar.clock',
-              ),
-            ),
-            host: host,
-          ),
-          trailing: <Widget>[
-            KitModRenderer(
-              spec: const KitModSpec(
-                id: 'zl_cc',
-                name: 'CC',
-                root: KitModNode(
-                  id: 'zl_cc_n',
-                  kind: KitModNodeKind.atom,
-                  atomId: 'bar.status_control_center',
-                ),
-              ),
-              host: host,
-            ),
-          ],
-        );
-      },
+      builder: (context, {required host, required options, required compact}) =>
+          buildZoneLayoutAtom(context, host: host, options: options),
     ),
     KitModAtomSpec(
       id: 'bar.system_menu',
@@ -423,14 +368,12 @@ void registerShellBarAtoms(ShellServices services) {
       label: 'Status Wi-Fi',
       zhLabel: '状态栏 Wi-Fi',
       icon: 'wifi',
-      description: 'Compact Wi-Fi icon opening Wi-Fi popover',
+      description: 'Live Wi-Fi indicator opening Wi-Fi subpage',
       builder: (context, {required host, required options, required compact}) =>
-          BarButton(
-            ink: _barInk(context),
-            width: 28,
-            padding: EdgeInsets.zero,
+          buildLiveWifiStatusAtom(
+            context,
+            options: options,
             onTap: () => openControlSubpage('wifi'),
-            child: Icon(KitIcons.wifi, size: 15, color: _barInk(context)),
           ),
     ),
     KitModAtomSpec(
@@ -438,14 +381,25 @@ void registerShellBarAtoms(ShellServices services) {
       label: 'Status Bluetooth',
       zhLabel: '状态栏蓝牙',
       icon: 'bluetooth',
-      description: 'Compact Bluetooth icon opening Bluetooth popover',
+      description: 'Live Bluetooth indicator opening Bluetooth subpage',
       builder: (context, {required host, required options, required compact}) =>
-          BarButton(
-            ink: _barInk(context),
-            width: 28,
-            padding: EdgeInsets.zero,
+          buildLiveBluetoothStatusAtom(
+            context,
+            options: options,
             onTap: () => openControlSubpage('bluetooth'),
-            child: Icon(KitIcons.bluetooth, size: 15, color: _barInk(context)),
+          ),
+    ),
+    KitModAtomSpec(
+      id: 'bar.status_bt',
+      label: 'Status Bluetooth',
+      zhLabel: '状态栏蓝牙',
+      icon: 'bluetooth',
+      description: 'Live Bluetooth indicator alias opening Bluetooth subpage',
+      builder: (context, {required host, required options, required compact}) =>
+          buildLiveBluetoothStatusAtom(
+            context,
+            options: options,
+            onTap: () => openControlSubpage('bluetooth'),
           ),
     ),
     KitModAtomSpec(
@@ -453,14 +407,13 @@ void registerShellBarAtoms(ShellServices services) {
       label: 'Status Volume',
       zhLabel: '状态栏音量',
       icon: 'speaker.wave.3',
-      description: 'Compact Volume icon opening Audio popover',
+      description: 'Live Volume indicator with wheel adjust opening Audio subpage',
       builder: (context, {required host, required options, required compact}) =>
-          BarButton(
-            ink: _barInk(context),
-            width: 28,
-            padding: EdgeInsets.zero,
+          buildLiveVolumeStatusAtom(
+            context,
+            options: options,
             onTap: () => openControlSubpage('audio'),
-            child: Icon(KitIcons.volumeUp, size: 15, color: _barInk(context)),
+            dispatch: dispatch,
           ),
     ),
     KitModAtomSpec(
@@ -491,14 +444,12 @@ void registerShellBarAtoms(ShellServices services) {
       label: 'Keyboard Layout',
       zhLabel: '输入法指示',
       icon: 'keyboard',
-      description: 'Quick keyboard/input popover trigger',
+      description: 'Live keyboard layout and IME indicator with tap switch',
       builder: (context, {required host, required options, required compact}) =>
-          BarButton(
-            ink: _barInk(context),
-            width: 28,
-            padding: EdgeInsets.zero,
-            onTap: () => openControlSubpage('input'),
-            child: Icon(KitIcons.globe, size: 14, color: _barInk(context)),
+          buildLiveKeyboardStatusAtom(
+            context,
+            options: options,
+            dispatch: dispatch,
           ),
     ),
     KitModAtomSpec(
@@ -553,53 +504,7 @@ void registerShellBarAtoms(ShellServices services) {
       icon: 'tray.full',
       description: 'Surface-isolated tray item fold strip',
       builder: (context, {required host, required options, required compact}) =>
-          Consumer(
-            builder: (ctx, ref, _) {
-              final sid = _surfaceIdFor(ctx, 'primary');
-              final trayState = shellSurfaceRuntime.trayState(sid);
-              final settings =
-                  ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
-              final ids = ref.watch(services.trayItemIds);
-              trayNames.resolve(ids);
-              final part = partitionTrayIds(
-                ids,
-                settings: settings,
-                resolveKey: (id) => trayNames.of(id).key,
-                usageCounts: trayUsage.counts,
-              );
-              final ink = _barInk(ctx);
-              return Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  if (part.folded.isNotEmpty)
-                    BarButton(
-                      ink: ink,
-                      width: 24,
-                      padding: EdgeInsets.zero,
-                      onTap: trayState.toggle,
-                      child: Icon(
-                        KitIcons.chevronLeft,
-                        size: 12,
-                        color: ink,
-                      ),
-                    ),
-                  for (final id in part.visible)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: buildTrayIcons(
-                        ctx,
-                        services: services,
-                        settings: settings,
-                        ink: ink,
-                        itemIds: <String>[id],
-                        horizontal: true,
-                        crossExtent: BarTokens.height,
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
+          LiveTrayFoldBarAtom(services: services, options: options),
     ),
     KitModAtomSpec(
       id: 'island.host',
@@ -608,78 +513,8 @@ void registerShellBarAtoms(ShellServices services) {
       icon: 'capsule.portrait.fill',
       description:
           'Standalone SDF morphing pill/notch host bound to per-surface IslandEngine',
-      builder: (context, {required host, required options, required compact}) {
-        final scope = ShellSurfaceHostScope.maybeOf(context);
-        final sid = _surfaceIdFor(context, 'island');
-        final outName = scope?.output.name ?? '';
-        final engine = shellSurfaceRuntime.islandEngine(
-          sid,
-          outputName: outName,
-        );
-        final isNotch = scope?.surface.config['placement'] == 'edgeNotch';
-        return Consumer(
-          builder: (ctx, ref, _) {
-            final media = ref.watch(services.media).value;
-            engine.setMedia(media?.playing ?? false);
-            final expanded = engine.expanded;
-            final w = expanded ? 340.0 : (media?.playing == true ? 176.0 : 124.0);
-            final h = expanded ? 92.0 : (isNotch ? 32.0 : 34.0);
-            return MorphingBlobContainer(
-              targetWidth: w,
-              targetHeight: h,
-              targetRadius: h / 2,
-              notch: isNotch,
-              debugLabel: 'denial_shell.island.$sid',
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  if (engine.expanded) {
-                    engine.collapse(DateTime.now());
-                  } else {
-                    engine.expand();
-                  }
-                  shellSurfaceRuntime.setLocalState(
-                    outName,
-                    sid,
-                    'expanded',
-                    engine.expanded,
-                  );
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: <Widget>[
-                      Icon(
-                        media?.playing == true
-                            ? KitIcons.playFill
-                            : KitIcons.sparkles,
-                        size: 13,
-                        color: const Color(0xffffffff),
-                      ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          media?.playing == true && media!.title.isNotEmpty
-                              ? media.title
-                              : 'Denial',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: BarType.caption.copyWith(
-                            fontSize: 12,
-                            color: const Color(0xffffffff),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
+      builder: (context, {required host, required options, required compact}) =>
+          StandaloneIslandHostAtom(services: services, options: options),
     ),
     KitModAtomSpec(
       id: 'osd.watcher',

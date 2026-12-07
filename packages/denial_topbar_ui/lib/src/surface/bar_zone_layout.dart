@@ -25,6 +25,7 @@ class BarZoneLayout extends ConsumerStatefulWidget {
     this.gap = 6.0,
     this.centerReserved = 0.0,
     this.surfaceId = 'bar',
+    this.crossAxisAlignment = CrossAxisAlignment.center,
     super.key,
   });
 
@@ -37,6 +38,7 @@ class BarZoneLayout extends ConsumerStatefulWidget {
   final double gap;
   final double centerReserved;
   final String surfaceId;
+  final CrossAxisAlignment crossAxisAlignment;
 
   @override
   ConsumerState<BarZoneLayout> createState() => _BarZoneLayoutState();
@@ -205,7 +207,7 @@ class _BarZoneLayoutState extends ConsumerState<BarZoneLayout> {
           children: <Widget>[
             Flex(
               direction: widget.horizontal ? Axis.horizontal : Axis.vertical,
-              crossAxisAlignment: CrossAxisAlignment.center,
+              crossAxisAlignment: widget.crossAxisAlignment,
               children: <Widget>[
                 buildZone(widget.leading, _leadKeys, leadPlan.visible),
                 const Spacer(),

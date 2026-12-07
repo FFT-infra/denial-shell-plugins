@@ -54,6 +54,27 @@ class KitModPanelScope extends InheritedWidget {
       callbacks != oldWidget.callbacks;
 }
 
+/// Optional inherited scope carrying rendered child widgets and their source
+/// [KitModNode] metadata into container atoms (such as `bar.zone_layout`).
+class KitModAtomChildrenScope extends InheritedWidget {
+  const KitModAtomChildrenScope({
+    required this.nodes,
+    required this.children,
+    required super.child,
+    super.key,
+  });
+
+  final List<KitModNode> nodes;
+  final List<Widget> children;
+
+  static KitModAtomChildrenScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<KitModAtomChildrenScope>();
+
+  @override
+  bool updateShouldNotify(KitModAtomChildrenScope oldWidget) =>
+      nodes != oldWidget.nodes || children != oldWidget.children;
+}
+
 /// Signature for a natively compiled capability component (`LocalWidgetLibrary`
 /// analog from Flutter RFW) that declarative modules can compose by ID.
 typedef KitModAtomBuilder =

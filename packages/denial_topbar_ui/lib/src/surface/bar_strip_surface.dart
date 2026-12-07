@@ -93,8 +93,11 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
   PanelEdge get barSide {
     final settings =
         ref.read(barSettingsProvider).value ?? BarSettings.defaults;
-    return settings.barSide.resolve(
-      effectiveTopBarSide(widget.environment.settings.layout),
+    return resolveBarStripPanelEdge(
+      surface: widget.surface,
+      configuredSide: settings.barSide,
+      layout: widget.environment.settings.layout,
+      isOverrideActive: shellManifestRegistry.activeOverrideId != null,
     );
   }
 
@@ -144,8 +147,11 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
     final thickness =
         settings.barHeight ??
         widget.environment.settings.layout.systemBarThickness;
-    final side = settings.barSide.resolve(
-      effectiveTopBarSide(widget.environment.settings.layout),
+    final side = resolveBarStripPanelEdge(
+      surface: widget.surface,
+      configuredSide: settings.barSide,
+      layout: widget.environment.settings.layout,
+      isOverrideActive: shellManifestRegistry.activeOverrideId != null,
     );
     return ShellSurfacePlacement.edgeBounds(bounds, side, thickness);
   }

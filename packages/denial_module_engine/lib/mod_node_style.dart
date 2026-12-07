@@ -256,7 +256,11 @@ Widget buildKitModImage(
       color: fg.withValues(alpha: 0.6),
     ),
   );
-  if (url.toLowerCase().endsWith('.svg') || url.trimLeft().startsWith('<svg')) {
+  final lowerUrl = url.toLowerCase();
+  final pathOnly = lowerUrl.split('?').first.split('#').first;
+  if (pathOnly.endsWith('.svg') ||
+      url.trimLeft().startsWith('<svg') ||
+      url.trimLeft().startsWith('<?xml')) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(rad),
       child: KitModSvgView(

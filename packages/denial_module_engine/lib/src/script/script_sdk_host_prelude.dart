@@ -105,7 +105,9 @@ const String kDenialScriptHostPrelude = r'''
         op: 'http.stream',
         id: sid,
         url: String(url || ''),
+        method: typeof o.method === 'string' ? o.method : 'GET',
         headers: _isPlainObject(o.headers) ? _cloneJson(o.headers) : undefined,
+        body: typeof o.body === 'string' ? o.body : undefined,
         onEventCallbackId: _registerCallback(o.onEvent || o.onMessage),
         onErrorCallbackId: _registerCallback(o.onError),
         onCloseCallbackId: _registerCallback(o.onClose)

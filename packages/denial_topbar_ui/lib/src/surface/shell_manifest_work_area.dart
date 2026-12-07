@@ -78,6 +78,35 @@ PanelEdge effectiveTopBarSide(ShellLayoutSettings layout) {
   return layout.systemBarSide ?? _hostDefaultBarSide;
 }
 
+ShellSurfaceEdge? _surfaceEdgeFromPanelEdge(PanelEdge? edge) => switch (edge) {
+  PanelEdge.top => ShellSurfaceEdge.top,
+  PanelEdge.bottom => ShellSurfaceEdge.bottom,
+  PanelEdge.left => ShellSurfaceEdge.left,
+  PanelEdge.right => ShellSurfaceEdge.right,
+  PanelEdge.hidden || null => null,
+};
+
+/// Resolves the active [PanelEdge] for a `bar.strip` surface honoring
+/// `surface.placement.edge` on overrides, secondary bars, and non-top manifests.
+PanelEdge resolveBarStripPanelEdge({
+  required ShellSurfaceSpec? surface,
+  required BarSide configuredSide,
+  required ShellLayoutSettings layout,
+  required bool isOverrideActive,
+}) {
+  final hostSide = effectiveTopBarSide(layout);
+  final resolved = resolvePrimaryBarEdge(
+    surfaceEdge: surface?.placement.edge,
+    isPrimaryBar: surface == null || surface.slot == 'primaryBar',
+    isOverrideActive: isOverrideActive,
+    configuredEdge: _surfaceEdgeFromPanelEdge(configuredSide.explicitEdge),
+    hostEdge: _surfaceEdgeFromPanelEdge(hostSide),
+    hostHidden: hostSide == PanelEdge.hidden,
+  );
+  if (resolved == null) return PanelEdge.hidden;
+  return _toPanelEdge(resolved);
+}
+
 /// Computes the current relative scale ratio `(effectiveScale / hostScale)`.
 double currentBarScaleRatio({double? hostScale}) {
   final base = (hostScale != null && hostScale.isFinite && hostScale > 0)
@@ -177,30 +206,39 @@ class ShellManifestWorkAreaCoordinator {
     final barMode = shellSurfaceRuntime.effectiveBarMode(
       dockEnabled: kitDockEnabled.value,
     );
-    final side = _lastBarSide?.resolve(effectiveTopBarSide(settings)) ??
-        effectiveTopBarSide(settings);
     final barThickness = _lastBarHeight ?? settings.systemBarThickness;
     final primaryDock = kitDockEnabled.value
         ? shellSurfaceRuntime.dockRuntime().hostState
         : null;
 
+    final isOverrideActive = shellManifestRegistry.activeOverrideId != null;
     final adjustedSurfaces = <ShellSurfaceSpec>[];
     for (final s in manifest.surfaces) {
       if (s.slot == 'primaryBar') {
+        final effectivePanelSide = resolveBarStripPanelEdge(
+          surface: s,
+          configuredSide: _lastBarSide ?? BarSide.auto,
+          layout: settings,
+          isOverrideActive: isOverrideActive,
+        );
+        final effectiveThickness =
+            isOverrideActive && s.placement.thickness > 0
+            ? s.placement.thickness
+            : barThickness;
         final barVisible =
             barMode == KitBarMode.shown &&
-            side != PanelEdge.hidden &&
-            barThickness.isFinite &&
-            barThickness > 0;
-        final barEdge = side == PanelEdge.hidden
+            effectivePanelSide != PanelEdge.hidden &&
+            effectiveThickness.isFinite &&
+            effectiveThickness > 0;
+        final barEdge = effectivePanelSide == PanelEdge.hidden
             ? s.placement.edge
-            : _fromKitEdge(side.kitEdge);
+            : _fromKitEdge(effectivePanelSide.kitEdge);
         adjustedSurfaces.add(
           _cloneWithEdge(
             s: s,
             enabled: s.enabled && barVisible,
             edge: barEdge,
-            thickness: barVisible ? barThickness : 0,
+            thickness: barVisible ? effectiveThickness : 0,
             outputs: settings.systemBarOutputNames.isEmpty
                 ? s.outputs
                 : ShellOutputSelector(

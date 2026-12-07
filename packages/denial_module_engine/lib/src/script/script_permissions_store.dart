@@ -11,6 +11,38 @@ class ScriptPermissionsStore {
   ScriptPermissionsStore({required Directory? Function() rootDirectory})
     : _rootDirectory = rootDirectory;
 
+  /// Permission token required in addition to `network.http` when accessing
+  /// loopback targets (`localhost`, `127.0.0.0/8`, `::1`).
+  static const String permNetworkLocalhost = 'network.localhost';
+
+  /// Canonical catalog of host capability permissions recognized by the script
+  /// sandbox and settings UI.
+  static const Set<String> knownPermissions = <String>{
+    'network.http',
+    permNetworkLocalhost,
+    'system.exec',
+    'system.dbus',
+    'system.notify',
+    'fs.read',
+    'fs.write',
+    'clipboard.read',
+    'clipboard.write',
+  };
+
+  /// Human-readable descriptions for recognized host capability permissions.
+  static const Map<String, String> permissionDescriptions = <String, String>{
+    'network.http': 'Outbound HTTP/HTTPS fetch and SSE streams',
+    permNetworkLocalhost:
+        'HTTP/SSE access to local loopback services (localhost / 127.0.0.1 / ::1)',
+    'system.exec': 'Execute or spawn local subprocesses',
+    'system.dbus': 'Invoke DBus methods and subscribe to DBus signals',
+    'system.notify': 'Send desktop notifications',
+    'fs.read': 'Read or watch files outside pack data directory',
+    'fs.write': 'Write files outside pack data directory',
+    'clipboard.read': 'Read clipboard history entries',
+    'clipboard.write': 'Write clipboard content or start clipboard drags',
+  };
+
   final Directory? Function() _rootDirectory;
   final Map<String, Map<String, bool>> _cache = <String, Map<String, bool>>{};
   bool _loaded = false;

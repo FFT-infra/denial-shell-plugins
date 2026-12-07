@@ -236,7 +236,12 @@ Future<void> _testLiveQuickJsCapabilities(Directory tmpDir) async {
       jsonEncode(<String, Object?>{
         'id': 'pro_pack',
         'mode': 'widget',
-        'permissions': <String>['system.exec', 'network.http', 'fs.read'],
+        'permissions': <String>[
+          'system.exec',
+          'network.http',
+          'network.localhost',
+          'fs.read',
+        ],
       }),
     );
     File('${widgetsDir.path}/badge.js').writeAsStringSync('''

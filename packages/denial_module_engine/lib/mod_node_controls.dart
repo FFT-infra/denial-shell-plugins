@@ -525,87 +525,123 @@ Widget buildKitModTabs(
   final acceptExtTabs =
       node.atomOptions['acceptExtensionDashTabs'] == true ||
       node.id.contains('dash');
-  final tabs = <KitModNode>[
-    ...node.children,
-    if (acceptExtTabs) ...shellManifestRegistry.extensionDashTabs,
-  ];
-  final count = tabs.length;
-  final activeIdx = count == 0
-      ? 0
-      : (rawIdx is num ? rawIdx.toInt() : 0).clamp(0, count - 1);
-  final accent = style.accent(theme);
-  return Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: <Widget>[
-      if (count > 0)
-        Container(
-          padding: const EdgeInsets.all(2),
-          decoration: BoxDecoration(
-            color: theme.colors.textPrimary.withValues(alpha: 0.07),
-            borderRadius: BorderRadius.circular(style.corner(10)),
-          ),
-          child: Row(
-            children: <Widget>[
-              for (var i = 0; i < count; i++)
-                Expanded(
-                  child: Pressable(
-                    onTap: onSelectNode != null
-                        ? () => onSelectNode(tabs[i].id)
-                        : interactive
-                        ? () => kitModules.setStateKey(spec.id, tabKey, i)
-                        : null,
-                    shape: BorderRadius.circular(style.corner(8)),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: i == activeIdx
-                            ? accent.withValues(alpha: 0.22)
-                            : null,
-                        borderRadius: BorderRadius.circular(style.corner(8)),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        evalKitModTemplate(
-                          () {
-                            final tabNode = tabs[i];
-                            final localized =
-                                kitIsChinese(context) &&
-                                    tabNode.zhText.isNotEmpty
-                                ? tabNode.zhText
-                                : tabNode.text;
-                            return localized.isNotEmpty
-                                ? localized
-                                : tabNode.id;
-                          }(),
-                          ctx,
+  Widget buildBody(BuildContext ctx2) {
+    final tabs = <KitModNode>[
+      ...node.children,
+      if (acceptExtTabs) ...shellManifestRegistry.extensionDashTabs,
+    ];
+    final count = tabs.length;
+    final activeIdx = count == 0
+        ? 0
+        : (rawIdx is num ? rawIdx.toInt() : 0).clamp(0, count - 1);
+    final accent = style.accent(theme);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (count > 0)
+          Container(
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              color: theme.colors.textPrimary.withValues(alpha: 0.07),
+              borderRadius: BorderRadius.circular(style.corner(10)),
+            ),
+            child: Row(
+              children: <Widget>[
+                for (var i = 0; i < count; i++)
+                  Expanded(
+                    child: Pressable(
+                      onTap: onSelectNode != null
+                          ? () => onSelectNode(tabs[i].id)
+                          : interactive
+                          ? () => kitModules.setStateKey(spec.id, tabKey, i)
+                          : null,
+                      shape: BorderRadius.circular(style.corner(8)),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 5,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12 * style.fontScale,
-                          fontWeight: i == activeIdx
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                          color: i == activeIdx ? accent : fg,
-                          decoration: TextDecoration.none,
+                        decoration: BoxDecoration(
+                          color: i == activeIdx
+                              ? accent.withValues(alpha: 0.22)
+                              : null,
+                          borderRadius: BorderRadius.circular(style.corner(8)),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          evalKitModTemplate(
+                            () {
+                              final tabNode = tabs[i];
+                              final localized =
+                                  kitIsChinese(ctx2) &&
+                                      tabNode.zhText.isNotEmpty
+                                  ? tabNode.zhText
+                                  : tabNode.text;
+                              return localized.isNotEmpty
+                                  ? localized
+                                  : tabNode.id;
+                            }(),
+                            ctx,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12 * style.fontScale,
+                            fontWeight: i == activeIdx
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: i == activeIdx ? accent : fg,
+                            decoration: TextDecoration.none,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
-        ),
-      if (count > 0) ...<Widget>[
-        SizedBox(height: node.gap),
-        buildNode(context, tabs[activeIdx], ctx),
+        if (count > 0) ...<Widget>[
+          SizedBox(height: node.gap),
+          buildNode(ctx2, tabs[activeIdx], ctx),
+        ],
       ],
-    ],
-  );
+    );
+  }
+
+  if (!acceptExtTabs) return buildBody(context);
+  return _ShellRegistryRebuildScope(builder: buildBody);
+}
+
+class _ShellRegistryRebuildScope extends StatefulWidget {
+  const _ShellRegistryRebuildScope({required this.builder});
+
+  final WidgetBuilder builder;
+
+  @override
+  State<_ShellRegistryRebuildScope> createState() =>
+      _ShellRegistryRebuildScopeState();
+}
+
+class _ShellRegistryRebuildScopeState extends State<_ShellRegistryRebuildScope> {
+  void _onChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    shellManifestRegistry.addListener(_onChanged);
+  }
+
+  @override
+  void dispose() {
+    shellManifestRegistry.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context);
 }
 
 Widget buildKitModInput(

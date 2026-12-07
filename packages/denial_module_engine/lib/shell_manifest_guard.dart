@@ -168,6 +168,12 @@ abstract final class ShellManifestGuard {
       diagnostics.add('Manifest "surfaces" field is not a list; ignoring');
     }
 
+    final appearance = decoded['appearance'] is Map
+        ? Map<String, Object?>.unmodifiable(<String, Object?>{
+            for (final e in (decoded['appearance'] as Map).entries)
+              if (e.key is String) e.key as String: e.value,
+          })
+        : const <String, Object?>{};
     final defaults = decoded['defaults'] is Map
         ? Map<String, Object?>.unmodifiable(<String, Object?>{
             for (final e in (decoded['defaults'] as Map).entries)
@@ -202,6 +208,7 @@ abstract final class ShellManifestGuard {
       name: decoded['name']?.toString(),
       zhName: decoded['zhName']?.toString(),
       look: decoded['look']?.toString(),
+      appearance: appearance,
       fallbackManifestId: fallbackId,
       screenCorners: ShellScreenCornersSpec.fromJson(decoded['screenCorners']),
       screenFrame: ShellScreenFrameSpec.fromJson(decoded['screenFrame']),

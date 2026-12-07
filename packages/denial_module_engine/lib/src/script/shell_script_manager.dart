@@ -145,6 +145,7 @@ class ShellScriptManager {
     activateShell: activateShell,
     hasShellPack: hasShellPack,
     deactivateShell: deactivateShell,
+    persistActiveShell: persistActiveShell,
     tryOn: tryOn,
     previousPresetId: previousPresetId,
     duration: duration,
@@ -298,11 +299,17 @@ class ShellScriptManager {
       await _loadOrReloadMeta(meta);
     }
 
+    if (requestedActiveShell == null &&
+        _registry.activeOverrideId != null &&
+        discoveredById[_registry.activeOverrideId]?.mode ==
+            ScriptPackMode.shell) {
+      requestedActiveShell = _registry.activeOverrideId;
+    }
     if (requestedActiveShell != null && _activeShellId != requestedActiveShell) {
-      await _activateShellInternal(requestedActiveShell);
+      await _activateShellInternal(requestedActiveShell, persist: false);
     } else if (_activeShellId != null &&
         !discoveredById.containsKey(_activeShellId)) {
-      deactivateShell();
+      deactivateShell(persist: false);
     }
 
     _reloadGeneration++;
@@ -345,10 +352,10 @@ class ShellScriptManager {
 
   /// Activates a loaded `mode: "shell"` script pack, replacing the desktop
   /// shell via `ShellManifestRegistry.setActiveOverride`.
-  Future<bool> activateShell(String id) =>
-      _enqueueOp(() => _activateShellInternal(id));
+  Future<bool> activateShell(String id, {bool persist = false}) =>
+      _enqueueOp(() => _activateShellInternal(id, persist: persist));
 
-  Future<bool> _activateShellInternal(String id) async {
+  Future<bool> _activateShellInternal(String id, {required bool persist}) async {
     final pack = _packs[id];
     if (pack == null || pack.meta.mode != ScriptPackMode.shell) return false;
     _activeShellId = id;
@@ -362,26 +369,48 @@ class ShellScriptManager {
       _fallbackFromBrokenShell(pack);
       return false;
     }
-    _registry.setActiveOverride(manifest, persist: false);
+    _registry.setActiveOverride(manifest, persist: persist);
+    if (persist) _persistShellSelection(id);
     pack.lastSettings = _registry.settingsFor(id);
     _publishRuntimeStatus();
     _notify();
     return true;
   }
 
+  /// Persists the currently active script shell [id] to disk so it survives
+  /// restarts (invoked by Try-On `confirmKeep`).
+  void persistActiveShell(String id) {
+    final pack = _packs[id];
+    final manifest = pack?.lastShellManifest;
+    if (pack == null || manifest == null) return;
+    _activeShellId = id;
+    pack.status = 'active';
+    _registry.setActiveOverride(manifest, persist: true);
+    _persistShellSelection(id);
+    _publishRuntimeStatus();
+    _notify();
+  }
+
+  void _persistShellSelection(String? activeId) {
+    final root = rootDirectory;
+    if (root == null) return;
+    setActiveScriptShellPack(rootDirectory: root, activePackId: activeId);
+  }
+
   /// Deactivates any script shell override and restores the fallback desktop.
-  void deactivateShell() {
+  void deactivateShell({bool persist = true}) {
     final prev = _activeShellId;
     _activeShellId = null;
     if (prev != null) {
       final pack = _packs[prev];
-      if (pack != null && pack.status == 'active') {
-        pack.status = 'ready';
-      }
+      if (pack != null && pack.status == 'active') pack.status = 'ready';
       if (_registry.activeOverrideId == prev) {
-        _registry.clearActiveOverride(persist: false);
+        _registry.clearActiveOverride(persist: persist);
       }
+    } else if (persist) {
+      _registry.clearActiveOverride(persist: true);
     }
+    if (persist) _persistShellSelection(null);
     _publishRuntimeStatus();
     _notify();
   }
@@ -509,6 +538,7 @@ class ShellScriptManager {
     commitScriptPackOutput(
       managed: managed,
       rawOutput: rawOutput,
+      grantedPermissions: effectivePermissionsForPack(managed.meta.id),
       registry: _registry,
       activeShellId: _activeShellId,
       onShellActivated: (id) => _activeShellId = id,
@@ -673,9 +703,24 @@ class ShellScriptManager {
     );
   }
 
-  /// Grants or revokes [permission] at runtime and notifies listeners.
+  /// Grants or revokes [permission] at runtime, immediately killing dependent
+  /// active handles, re-sanitizing live UI output, and forcing a re-render.
   void setPermissionGranted(String packId, String permission, bool granted) {
     permissionsStore.setGranted(packId, permission, granted);
+    if (!granted) _hostCaps.revokePermission(packId, permission);
+    final pack = _packs[packId];
+    if (pack != null) {
+      resanitizePackLiveOutput(
+        managed: pack,
+        grantedPermissions: effectivePermissionsForPack(packId),
+        registry: _registry,
+        activeShellId: _activeShellId,
+        onShellActivated: (id) => _activeShellId = id,
+        onFault: _handlePackFault,
+        publishDiagnostic: _publishPackDiagnostic,
+      );
+      if (pack.sandbox.isLoaded) _scheduleRender(pack);
+    }
     _publishRuntimeStatus();
     _notify();
   }

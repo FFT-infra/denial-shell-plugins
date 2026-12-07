@@ -86,6 +86,53 @@ KitModNode sanitizeScriptModNode(
   final nextOnSubmit = check(node.onSubmit, 'onSubmit');
   final nextHoverEnter = check(node.onHoverEnter, 'onHoverEnter');
   final nextHoverExit = check(node.onHoverExit, 'onHoverExit');
+  final nextPtrDown = check(node.onPointerDown, 'onPointerDown');
+  final nextPtrMove = check(node.onPointerMove, 'onPointerMove');
+  final nextPtrUp = check(node.onPointerUp, 'onPointerUp');
+  final nextHover = check(node.onHover, 'onHover');
+  final nextDrop = check(node.onDrop, 'onDrop');
+
+  Map<String, Object?>? nextDragSource = node.dragSource;
+  if (nextDragSource != null && nextDragSource.isNotEmpty) {
+    final dragActionId = nextDragSource['clipboardItemId'] is num
+        ? 'clipboard.start_drag'
+        : 'clipboard.set_text';
+    final hasClipWrite =
+        ShellActionDispatcher.isAllowedForScript(
+          dragActionId,
+          grantedPermissions,
+        ) ||
+        grantedPermissions.contains('clipboard.write');
+    if (!hasClipWrite) {
+      diagnostics.add(
+        'Stripped unpermitted dragSource ($dragActionId) on node "${node.id}"',
+      );
+      nextDragSource = null;
+    }
+  }
+
+  final nestedOpts = _sanitizeNestedActionMap(
+    node.atomOptions,
+    grantedPermissions,
+    diagnostics,
+    nodeId: node.id,
+    slot: 'atomOptions',
+  );
+  final atomOptsChanged = nestedOpts.changed;
+
+  var optionsChanged = false;
+  final cleanOptions = <Map<String, Object?>>[];
+  for (final opt in node.options) {
+    final cleaned = _sanitizeNestedActionMap(
+      opt,
+      grantedPermissions,
+      diagnostics,
+      nodeId: node.id,
+      slot: 'options',
+    );
+    if (cleaned.changed) optionsChanged = true;
+    cleanOptions.add(cleaned.map);
+  }
 
   final cleanCommands = node.commands.isEmpty
       ? node.commands
@@ -160,13 +207,21 @@ KitModNode sanitizeScriptModNode(
       !identical(nextOnDown, node.onScrollDown) ||
       !identical(nextOnSubmit, node.onSubmit) ||
       !identical(nextHoverEnter, node.onHoverEnter) ||
-      !identical(nextHoverExit, node.onHoverExit);
+      !identical(nextHoverExit, node.onHoverExit) ||
+      !identical(nextPtrDown, node.onPointerDown) ||
+      !identical(nextPtrMove, node.onPointerMove) ||
+      !identical(nextPtrUp, node.onPointerUp) ||
+      !identical(nextHover, node.onHover) ||
+      !identical(nextDrop, node.onDrop) ||
+      !identical(nextDragSource, node.dragSource);
 
   if (!actionChanged &&
       !childChanged &&
       !commandsChanged &&
       !menuChanged &&
       !shortcutsChanged &&
+      !atomOptsChanged &&
+      !optionsChanged &&
       identical(nextPop, node.popoverContent) &&
       identical(nextTpl, node.itemTemplate)) {
     return node;
@@ -195,6 +250,22 @@ KitModNode sanitizeScriptModNode(
     clearOnHoverEnter: nextHoverEnter == null && node.onHoverEnter != null,
     onHoverExit: nextHoverExit,
     clearOnHoverExit: nextHoverExit == null && node.onHoverExit != null,
+    onPointerDown: nextPtrDown,
+    clearOnPointerDown: nextPtrDown == null && node.onPointerDown != null,
+    onPointerMove: nextPtrMove,
+    clearOnPointerMove: nextPtrMove == null && node.onPointerMove != null,
+    onPointerUp: nextPtrUp,
+    clearOnPointerUp: nextPtrUp == null && node.onPointerUp != null,
+    onHover: nextHover,
+    clearOnHover: nextHover == null && node.onHover != null,
+    onDrop: nextDrop,
+    clearOnDrop: nextDrop == null && node.onDrop != null,
+    dragSource: nextDragSource,
+    clearDragSource: nextDragSource == null && node.dragSource != null,
+    atomOptions: atomOptsChanged ? nestedOpts.map : null,
+    options: optionsChanged
+        ? List<Map<String, Object?>>.unmodifiable(cleanOptions)
+        : null,
     commands: commandsChanged ? cleanCommands : null,
     contextMenu: menuChanged
         ? List<KitModContextMenuItem>.unmodifiable(cleanMenu)
@@ -210,7 +281,107 @@ KitModNode sanitizeScriptModNode(
   );
 }
 
-ShellSurfaceSpec _sanitizeSurfaceActions(
+const Set<String> _nestedActionKeys = <String>{
+  'action',
+  'onTap',
+  'onClick',
+  'onSelect',
+  'onSecondaryTap',
+  'onMiddleTap',
+  'onDoubleTap',
+  'onLongPress',
+  'onChanged',
+  'onScrollUp',
+  'onScrollDown',
+  'onSubmit',
+  'onHoverEnter',
+  'onHoverExit',
+  'onPointerDown',
+  'onPointerMove',
+  'onPointerUp',
+  'onHover',
+  'onDrop',
+};
+
+({Map<String, Object?> map, bool changed}) _sanitizeNestedActionMap(
+  Map<String, Object?> input,
+  Set<String> grantedPermissions,
+  List<String> diagnostics, {
+  required String nodeId,
+  required String slot,
+}) {
+  if (input.isEmpty) return (map: input, changed: false);
+  var changed = false;
+  final out = <String, Object?>{};
+  for (final e in input.entries) {
+    final k = e.key;
+    final v = e.value;
+    if (_nestedActionKeys.contains(k)) {
+      final act = KitModAction.fromJson(v);
+      final env = act?.toEnvelope();
+      if (env != null &&
+          !ShellActionDispatcher.isAllowedForScript(
+            env.canonicalId,
+            grantedPermissions,
+          )) {
+        diagnostics.add(
+          'Stripped unpermitted $slot.$k action "${env.canonicalId}" on node "$nodeId"',
+        );
+        changed = true;
+        continue;
+      }
+    }
+    if (v is Map) {
+      final inner = <String, Object?>{
+        for (final ie in v.entries)
+          if (ie.key is String) ie.key as String: ie.value,
+      };
+      final cleaned = _sanitizeNestedActionMap(
+        inner,
+        grantedPermissions,
+        diagnostics,
+        nodeId: nodeId,
+        slot: '$slot.$k',
+      );
+      if (cleaned.changed) changed = true;
+      out[k] = cleaned.map;
+    } else if (v is List) {
+      var listChanged = false;
+      final nextList = <Object?>[];
+      for (final item in v) {
+        if (item is Map) {
+          final inner = <String, Object?>{
+            for (final ie in item.entries)
+              if (ie.key is String) ie.key as String: ie.value,
+          };
+          final cleaned = _sanitizeNestedActionMap(
+            inner,
+            grantedPermissions,
+            diagnostics,
+            nodeId: nodeId,
+            slot: '$slot.$k[]',
+          );
+          if (cleaned.changed) listChanged = true;
+          nextList.add(cleaned.map);
+        } else {
+          nextList.add(item);
+        }
+      }
+      if (listChanged) changed = true;
+      out[k] = listChanged ? List<Object?>.unmodifiable(nextList) : v;
+    } else {
+      out[k] = v;
+    }
+  }
+  return (
+    map: changed ? Map<String, Object?>.unmodifiable(out) : input,
+    changed: changed,
+  );
+}
+
+/// Sanitizes all actions in a [ShellSurfaceSpec] (`root`, `subpages`, `states`)
+/// against [permissions].
+ShellSurfaceSpec sanitizeScriptSurfaceActions(
   ShellSurfaceSpec surface,
   Set<String> permissions,
   List<String> diagnostics,
@@ -250,6 +421,46 @@ ShellSurfaceSpec _sanitizeSurfaceActions(
   );
 }
 
+/// Extracts and permission-sanitizes `dashTabs` nodes from a widget extension's
+/// `render()` output.
+List<KitModNode> extractAndSanitizeScriptDashTabs({
+  required Object? rawOutput,
+  required Set<String> grantedPermissions,
+  required List<String> diagnostics,
+}) {
+  if (rawOutput is! Map || rawOutput['dashTabs'] is! List) {
+    return const <KitModNode>[];
+  }
+  final out = <KitModNode>[];
+  for (final raw in rawOutput['dashTabs'] as List) {
+    if (raw is! Map) continue;
+    final m = <String, Object?>{
+      for (final e in raw.entries)
+        if (e.key is String) e.key as String: e.value,
+    };
+    final KitModNode parsed;
+    if (m['kind'] is String) {
+      parsed = KitModNode.fromJson(m);
+    } else {
+      final id = (m['id'] ?? 'tab_${out.length}').toString();
+      final label = (m['label'] ?? m['title'] ?? m['text'] ?? id).toString();
+      final zhLabel =
+          (m['zhLabel'] ?? m['zhTitle'] ?? m['zhText'] ?? '').toString();
+      final rootRaw = m['root'] ?? m['content'];
+      final child = rootRaw is Map ? KitModNode.fromJson(rootRaw) : null;
+      parsed = KitModNode(
+        id: id,
+        kind: KitModNodeKind.column,
+        text: label,
+        zhText: zhLabel,
+        children: child != null ? <KitModNode>[child] : const <KitModNode>[],
+      );
+    }
+    out.add(sanitizeScriptModNode(parsed, grantedPermissions, diagnostics));
+  }
+  return List<KitModNode>.unmodifiable(out);
+}
+
 /// Validates a `mode: "shell"` output through [ShellManifestGuard], enforces
 /// script action permissions, and incrementally patches [previous] via
 /// [patchShellManifest] / [patchShellSurface] when updating an active shell.
@@ -259,6 +470,7 @@ validateScriptShellManifest({
   required ScriptPackMeta pack,
   required List<KitPartOption> settingsSchema,
   required ShellManifest? Function(String id) resolveFallback,
+  Set<String>? grantedPermissions,
   ShellManifest? previous,
 }) {
   final diagnostics = <String>[];
@@ -305,9 +517,10 @@ validateScriptShellManifest({
     );
   }
 
+  final effectivePerms = grantedPermissions ?? pack.permissions;
   final guardedSurfaces = <ShellSurfaceSpec>[
     for (final s in parsed.manifest!.surfaces)
-      _sanitizeSurfaceActions(s, pack.permissions, diagnostics),
+      sanitizeScriptSurfaceActions(s, effectivePerms, diagnostics),
   ];
   var nextManifest = parsed.manifest!.copyWith(
     surfaces: List<ShellSurfaceSpec>.unmodifiable(guardedSurfaces),
@@ -343,6 +556,7 @@ validateScriptShellManifest({
       name: nextManifest.name,
       zhName: nextManifest.zhName,
       look: nextManifest.look,
+      appearance: nextManifest.appearance,
       fallbackManifestId: nextManifest.fallbackManifestId,
       settingsSchema: nextManifest.settingsSchema,
     );
@@ -356,6 +570,7 @@ validateScriptShellManifest({
 validateScriptExtensionSurfaces({
   required Object? rawOutput,
   required ScriptPackMeta pack,
+  Set<String>? grantedPermissions,
   List<ShellSurfaceSpec> previous = const <ShellSurfaceSpec>[],
 }) {
   final diagnostics = <String>[];
@@ -396,6 +611,19 @@ validateScriptExtensionSurfaces({
         },
         'root': rawOutput,
       });
+    } else if (rawOutput['dashTabs'] is List ||
+        rawOutput['services'] != null ||
+        rawOutput['actions'] != null ||
+        rawOutput['launcherSources'] != null ||
+        rawOutput['launcherSource'] != null ||
+        pack.contributions.hasAnyCapability) {
+      // Extension contributes non-surface capabilities (dashTabs, services,
+      // actions, or launcher sources) without mounting standalone surfaces.
+      return (
+        surfaces: const <ShellSurfaceSpec>[],
+        diagnostics: diagnostics,
+        error: null,
+      );
     } else {
       return (
         surfaces: const <ShellSurfaceSpec>[],
@@ -412,6 +640,7 @@ validateScriptExtensionSurfaces({
     );
   }
 
+  final effectivePerms = grantedPermissions ?? pack.permissions;
   final out = <ShellSurfaceSpec>[];
   final seenIds = <String>{};
   final prevById = <String, ShellSurfaceSpec>{
@@ -441,9 +670,9 @@ validateScriptExtensionSurfaces({
       diagnostics.add('Skipped duplicate extension surface "${parsed.id}"');
       continue;
     }
-    final sanitized = _sanitizeSurfaceActions(
+    final sanitized = sanitizeScriptSurfaceActions(
       parsed,
-      pack.permissions,
+      effectivePerms,
       diagnostics,
     );
     final prev = prevById[sanitized.id];

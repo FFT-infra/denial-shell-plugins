@@ -156,6 +156,7 @@ void main() {
   for (final handlerFile in const <String>[
     'lib/src/surface/shell_action_handlers.dart',
     'lib/src/surface/shell_action_media_audio_handlers.dart',
+    'lib/src/surface/shell_action_extra_handlers.dart',
   ]) {
     final src = File(handlerFile).readAsStringSync();
     for (final m in bindRe.allMatches(src)) {
