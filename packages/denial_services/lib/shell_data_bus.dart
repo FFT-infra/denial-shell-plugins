@@ -67,6 +67,7 @@ class ShellDataBus {
     'notifications',
     'telemetry',
     'weather',
+    'calendar',
     'palette',
     'clipboard',
     'wallpaper',

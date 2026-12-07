@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 
 import 'bar_audio_spectrum.dart';
 import 'panels/device_users_tile.dart';
+import 'panels/fluent_shell_atoms_registry.dart';
 import 'shell_control_atoms.dart';
 import 'shell_info_atoms.dart';
 import 'shell_media_spectrum_atoms.dart';
@@ -31,6 +32,7 @@ void registerShellAtoms(ShellServices services) {
   registerShellPopoverAtoms(services);
   registerShellBarAtoms(services);
   registerShellTileGridBindings(services);
+  registerFluentShellAtoms(services);
   kitModAtoms.registerAll(<KitModAtomSpec>[
     KitModAtomSpec(
       id: 'system.header',

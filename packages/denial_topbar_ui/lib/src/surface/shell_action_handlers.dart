@@ -10,6 +10,7 @@ import 'package:denial_flutter_sdk/wallpaper.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:denial_module_engine/shell_preset.dart';
+import 'package:denial_services/calendar_agenda_service.dart';
 import 'package:denial_services/detached_run.dart';
 import 'package:denial_services/kit_requests.dart';
 import 'package:denial_services/screen_tools.dart';
@@ -180,6 +181,13 @@ class ShellActionHandlersHost {
       return ShellActionResult.okResult;
     });
     _bind('workspace.overview', (env) {
+      KitRequests.send(
+        KitRequests.workspaceOverview,
+        monitorId: env.target?.monitorId ?? output.monitorId,
+      );
+      return ShellActionResult.okResult;
+    });
+    _bind('workspaces.toggle_overview', (env) {
       KitRequests.send(
         KitRequests.workspaceOverview,
         monitorId: env.target?.monitorId ?? output.monitorId,
@@ -600,6 +608,10 @@ class ShellActionHandlersHost {
       return res.exitCode == 0
           ? ShellActionResult.okResult
           : ShellActionResult.error('exit ${res.exitCode}');
+    });
+    _bind('calendar.refresh', (_) async {
+      await shellCalendarAgendaService.refresh(force: true);
+      return ShellActionResult.okResult;
     });
     _bind('system.open_url', (env) async {
       final url = env.stringParam('url', fallbackToArg: true);
