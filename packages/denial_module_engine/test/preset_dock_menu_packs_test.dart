@@ -154,14 +154,26 @@ void main() {
       for (final n in sys.spec.root.children)
         if (n.atomId.isNotEmpty) n.atomId,
     ];
-    _expect(
-      sys.spec.id == 'panel.dock_menu.${arch.name}' &&
-          atoms.contains('dock.menu.autohide') &&
-          atoms.contains('dock.menu.magnification') &&
-          atoms.contains('dock.menu.position') &&
-          atoms.contains('dock.menu.settings'),
-      'Dock system menu for ${arch.name} contains core dock.menu.* atoms',
-    );
+    if (arch == KitShellArchetype.windows) {
+      final settingsNode = sys.spec.root.findById('dock_menu_settings');
+      _expect(
+        sys.spec.id == 'panel.dock_menu.windows' &&
+            atoms.length == 2 &&
+            atoms[0] == 'dock.menu.task_manager' &&
+            atoms[1] == 'dock.menu.settings' &&
+            settingsNode?.atomOptions['showEditLayout'] == false,
+        'Windows 11 taskbar system menu uses authentic 2-item Task Manager + Taskbar settings pack',
+      );
+    } else {
+      _expect(
+        sys.spec.id == 'panel.dock_menu.${arch.name}' &&
+            atoms.contains('dock.menu.autohide') &&
+            atoms.contains('dock.menu.magnification') &&
+            atoms.contains('dock.menu.position') &&
+            atoms.contains('dock.menu.settings'),
+        'Dock system menu for ${arch.name} contains core dock.menu.* atoms',
+      );
+    }
   }
   final clonedSys = PresetDockSystemMenuPacks.cloneToUser(
     KitShellArchetype.macos,

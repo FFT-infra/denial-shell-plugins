@@ -6,6 +6,7 @@ import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_services/detached_run.dart';
 import 'package:denial_services/kit_action_registry.dart';
 import 'package:denial_services/kit_context_menu_actions.dart';
+import 'package:denial_services/system_launchers.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
@@ -121,7 +122,10 @@ Map<String, Object?> _dockMenuEvalContext(DockSystemMenuData data) =>
 
 String _settingsLabel(BuildContext context, DockSystemMenuData data, bool zh) {
   final arch = KitStyle.of(context).archetype;
-  if (data.dockShape == DockShape.bar || arch == KitShellArchetype.windows) {
+  if (arch == KitShellArchetype.windows) {
+    return zh ? '任务栏设置' : 'Taskbar settings';
+  }
+  if (data.dockShape == DockShape.bar) {
     return zh ? '任务栏设置…' : 'Taskbar Settings…';
   }
   if (arch == KitShellArchetype.plasma) {
@@ -183,15 +187,17 @@ Set<String> computeDockSystemMenuLeadingDividers(
       customActionCount: customActionCount,
     );
     if (!visible) continue;
-    final wantsDivider = switch (node.atomId) {
-      'dock.menu.autohide' => seenVisible,
-      'dock.menu.position' => seenVisible,
-      'dock.menu.arrange' => seenVisible,
-      'dock.menu.add_items' => seenVisible,
-      'dock.menu.custom_actions' => seenVisible,
-      'dock.menu.settings' => seenVisible,
-      _ => false,
-    };
+    final wantsDivider =
+        node.atomOptions['noLeadingDivider'] != true &&
+        switch (node.atomId) {
+          'dock.menu.autohide' => seenVisible,
+          'dock.menu.position' => seenVisible,
+          'dock.menu.arrange' => seenVisible,
+          'dock.menu.add_items' => seenVisible,
+          'dock.menu.custom_actions' => seenVisible,
+          'dock.menu.settings' => seenVisible,
+          _ => false,
+        };
     if (wantsDivider) {
       result.add(node.atomId);
     }
@@ -290,6 +296,11 @@ double measureDockSystemMenuWidth(
                 : (spec != null ? spec.label(chinese: zh) : (b.arg ?? b.actionId));
             rows.add((text: label, extraWidth: extra));
           }
+        case 'dock.menu.task_manager':
+          rows.add((
+            text: zh ? '任务管理器' : 'Task Manager',
+            extraWidth: extra,
+          ));
         case 'dock.menu.settings':
           if (opts['showEditLayout'] != false) {
             rows.add((
@@ -427,6 +438,14 @@ void registerDockMenuAtoms() {
       icon: 'bolt.fill',
       description: 'User-configured actions bound to the Dock surface.',
       builder: _buildCustomActionsAtom,
+    ),
+    KitModAtomSpec(
+      id: 'dock.menu.task_manager',
+      label: 'Dock Menu: Task Manager',
+      zhLabel: 'Dock 菜单：任务管理器',
+      icon: 'cpu',
+      description: 'Open system monitor / Task Manager.',
+      builder: _buildTaskManagerAtom,
     ),
     KitModAtomSpec(
       id: 'dock.menu.settings',
@@ -678,6 +697,26 @@ Widget _buildCustomActionsAtom(
           );
         },
       ),
+  ]);
+}
+
+Widget _buildTaskManagerAtom(
+  BuildContext context, {
+  required KitModHost host,
+  required Map<String, Object?> options,
+  required bool compact,
+}) {
+  final s = _scopeOf(context, 'dock.menu.task_manager');
+  final icons = options['showIcons'] == true;
+  return _section(s.leadingDivider, <Widget>[
+    DockMenuRow(
+      icon: icons ? Icons.monitor_heart_outlined : null,
+      label: s.zh ? '任务管理器' : 'Task Manager',
+      onTap: () {
+        s.data.onCloseMenu();
+        unawaited(launchSystemTaskManager(monitorId: s.data.monitorId));
+      },
+    ),
   ]);
 }
 

@@ -97,10 +97,24 @@ class ShellActionHandlersHost {
       closeKitPanel();
       return ShellActionResult.okResult;
     });
+    void applySurfaceLaunchParams(String sid, ShellActionEnvelope env) {
+      final out = env.target?.outputName ?? output.name;
+      for (final key in const <String>[
+        'autoFocusSearch',
+        'initialAllApps',
+        'anchorX',
+      ]) {
+        if (env.params.containsKey(key)) {
+          shellSurfaceRuntime.setLocalState(out, sid, key, env.params[key]);
+        }
+      }
+    }
+
     _bind('surface.open', (env) {
       if (!isMounted()) return ShellActionResult.error('unmounted');
       final sid = env.stringParam('surfaceId', fallbackToArg: true);
       if (sid == null) return ShellActionResult.error('missing surfaceId');
+      applySurfaceLaunchParams(sid, env);
       final opened = hooks.openDeclarativeSurface?.call(sid) ?? false;
       return opened
           ? ShellActionResult.okResult
@@ -114,6 +128,7 @@ class ShellActionHandlersHost {
         closeKitPanel();
         return ShellActionResult.okResult;
       }
+      applySurfaceLaunchParams(sid, env);
       final opened = hooks.openDeclarativeSurface?.call(sid) ?? false;
       return opened
           ? ShellActionResult.okResult

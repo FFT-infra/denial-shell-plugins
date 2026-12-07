@@ -46,7 +46,14 @@ void showDeclarativePanelSurface({
   bool initialEditing = false,
 }) {
   final resolved = surface.resolvedForOutput(output.name);
-  final anchorRect = anchorKey != null ? kitSceneRect(anchorKey) : null;
+  Rect? anchorRect = anchorKey != null ? kitSceneRect(anchorKey) : null;
+  if (anchorRect == null && resolved.config['anchorToTrigger'] == true) {
+    final rawAnchorX =
+        shellSurfaceRuntime.localState(output.name, resolved.id)['anchorX'];
+    if (rawAnchorX is num && rawAnchorX.isFinite) {
+      anchorRect = Rect.fromLTWH(rawAnchorX.toDouble(), 0, 0, 0);
+    }
+  }
   final usesEdgeSlide = resolved.chrome.motion == 'edgeSlide';
   final usesEdgeScrim = resolved.config['edgeScrim'] == true;
   shellSurfaceRuntime.clearSubpages(resolved.id, outputName: output.name);

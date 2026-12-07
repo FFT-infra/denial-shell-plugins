@@ -253,7 +253,7 @@ abstract final class PresetDockMenuPacks {
               atomId: 'dock.app.quit',
               atomOptions: <String, Object?>{
                 'showIcons': true,
-                'forceQuitMode': 'always',
+                'forceQuitMode': 'altSwap',
               },
             ),
             KitModNode(
@@ -554,10 +554,46 @@ abstract final class PresetDockSystemMenuPacks {
 
   static PresetDockSystemMenuPack builtin(KitShellArchetype arch) {
     final id = moduleId(arch);
+    if (arch == KitShellArchetype.windows) {
+      return PresetDockSystemMenuPack(
+        width: 204.0,
+        spec: KitModSpec(
+          id: id,
+          name: '${arch.label} Taskbar Context Menu',
+          description:
+              'Authentic 2-item Windows 11 taskbar context menu (Task Manager and Taskbar settings).',
+          icon: 'dock.rectangle',
+          hosts: const <KitModHost>{KitModHost.dock},
+          root: const KitModNode(
+            id: 'dock_menu_root',
+            kind: KitModNodeKind.column,
+            align: 'stretch',
+            gap: 0,
+            children: <KitModNode>[
+              KitModNode(
+                id: 'dock_menu_task_manager',
+                kind: KitModNodeKind.atom,
+                atomId: 'dock.menu.task_manager',
+                atomOptions: <String, Object?>{'showIcons': true},
+              ),
+              KitModNode(
+                id: 'dock_menu_settings',
+                kind: KitModNodeKind.atom,
+                atomId: 'dock.menu.settings',
+                atomOptions: <String, Object?>{
+                  'showIcons': true,
+                  'showEditLayout': false,
+                  'noLeadingDivider': true,
+                },
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     final showIcons = arch != KitShellArchetype.macos;
     final macRowsOnly = arch == KitShellArchetype.macos;
     final width = switch (arch) {
-      KitShellArchetype.windows => 240.0,
       KitShellArchetype.denial => 232.0,
       KitShellArchetype.macos => 210.0,
       _ => 224.0,

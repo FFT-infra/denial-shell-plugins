@@ -274,7 +274,12 @@ extension _DockContainerSurface on _DockContainerState {
             appearance: _settings.appearance,
             label: launcherLabel,
             onTap: () => toggleDockLauncherOrSurface(widget.services),
-            onOpenMenu: () => _openDockMenu(slot.center, launcher: true),
+            onOpenMenu: () {
+              final anchorX = _vertical ? null : slot.center;
+              if (!toggleDockLauncherContextMenu(anchorX: anchorX)) {
+                _openDockMenu(slot.center, launcher: true);
+              }
+            },
           )),
         );
       case _SlotKind.folder:

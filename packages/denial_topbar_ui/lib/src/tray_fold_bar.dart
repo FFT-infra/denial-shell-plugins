@@ -1801,6 +1801,7 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
       ),
     );
     if (isPopupButton) {
+      final baseHandle = handle;
       handle = DragTarget<TrayOverflowDragItem>(
         onWillAcceptWithDetails: (details) =>
             !details.data.fromOverflow &&
@@ -1809,14 +1810,14 @@ class _TrayFoldBarState extends ConsumerState<TrayFoldBar>
             persistFoldTrayItemToOverflow(ref, details.data.key),
         builder: (context, candidates, _) {
           final active = candidates.isNotEmpty;
-          if (!active) return handle;
+          if (!active) return baseHandle;
           return DecoratedBox(
             decoration: BoxDecoration(
               color: accent.withValues(alpha: 0.22),
               borderRadius: BorderRadius.circular(style.corner(6)),
               border: Border.all(color: accent.withValues(alpha: 0.78), width: 1),
             ),
-            child: handle,
+            child: baseHandle,
           );
         },
       );
