@@ -15,6 +15,7 @@
 library;
 
 import 'package:denial_design/kit_look.dart' show kitJsonSame;
+import 'package:denial_design/kit_settings_blueprint.dart';
 
 import 'shell_preset_catalog.dart';
 
@@ -42,6 +43,7 @@ class ShellPreset {
     this.barMode = 'shown',
     this.dockVisible,
     this.group = ShellPresetGroup.builtin,
+    this.settingsBlueprint,
   });
 
   final String id;
@@ -63,6 +65,9 @@ class ShellPreset {
   /// Whether applying this preset enables (`true`) or hides (`false`) the
   /// dock, or leaves the user's dock switch untouched (`null`).
   final bool? dockVisible;
+
+  /// Optional settings layout blueprint customized for this preset.
+  final ShellSettingsBlueprint? settingsBlueprint;
 
   static const ShellPreset denial = ShellPreset(
     id: 'denial',
@@ -464,6 +469,8 @@ class ShellPreset {
     'dockVisible': ?dockVisible,
     'bar': bar,
     'dock': dock,
+    if (settingsBlueprint != null && !settingsBlueprint!.isEmpty)
+      'settingsBlueprint': settingsBlueprint!.toJson(),
   };
 
   static ShellPreset? fromJson(Object? json, {String? id}) {
@@ -496,6 +503,9 @@ class ShellPreset {
         _sound(kShellPresetDefaultDock, json['dock'], names: _dockNames),
       ),
       group: ShellPresetGroup.user,
+      settingsBlueprint: ShellSettingsBlueprint.fromJson(
+        json['settingsBlueprint'],
+      ),
     );
   }
 
@@ -509,17 +519,22 @@ class ShellPreset {
     ]);
   }
 
-  ShellPreset renamed({String? id, String? label, String? look}) =>
-      ShellPreset(
-        id: id ?? this.id,
-        label: label ?? this.label,
-        look: look ?? this.look,
-        bar: bar,
-        dock: dock,
-        barMode: barMode,
-        dockVisible: dockVisible,
-        group: group,
-      );
+  ShellPreset renamed({
+    String? id,
+    String? label,
+    String? look,
+    ShellSettingsBlueprint? settingsBlueprint,
+  }) => ShellPreset(
+    id: id ?? this.id,
+    label: label ?? this.label,
+    look: look ?? this.look,
+    bar: bar,
+    dock: dock,
+    barMode: barMode,
+    dockVisible: dockVisible,
+    group: group,
+    settingsBlueprint: settingsBlueprint ?? this.settingsBlueprint,
+  );
 
   bool matches({
     required String look,

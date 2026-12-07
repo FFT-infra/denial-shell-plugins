@@ -12,4 +12,5 @@ export 'shell_manifest_patch.dart';
 export 'shell_manifest_reservations.dart';
 export 'shell_manifest_store.dart';
 export 'shell_script_runtime.dart';
+export 'shell_settings_blueprint.dart';
 export 'shell_surface_manifest.dart';

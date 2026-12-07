@@ -56,6 +56,7 @@ validateScriptShellManifest({
   required Object? rawOutput,
   required ScriptPackMeta pack,
   required List<KitPartOption> settingsSchema,
+  Map<String, Object?>? settingsBlueprint,
   required ShellManifest? Function(String id) resolveFallback,
   Set<String>? grantedPermissions,
   ShellManifest? previous,
@@ -86,6 +87,16 @@ validateScriptShellManifest({
     normalized['settingsSchema'] = <Object?>[
       for (final o in settingsSchema) o.toJson(),
     ];
+  }
+  final rawBlueprint = normalized['settingsBlueprint'] ?? settingsBlueprint;
+  final sanitizedBp = sanitizeScriptSettingsBlueprint(
+    rawBlueprint,
+    diagnostics,
+  );
+  if (sanitizedBp != null) {
+    normalized['settingsBlueprint'] = sanitizedBp.toJson();
+  } else {
+    normalized.remove('settingsBlueprint');
   }
 
   final parsed = ShellManifestGuard.parseJsonString(
@@ -161,6 +172,7 @@ validateScriptShellManifest({
       appearance: nextManifest.appearance,
       fallbackManifestId: nextManifest.fallbackManifestId,
       settingsSchema: nextManifest.settingsSchema,
+      settingsBlueprint: nextManifest.settingsBlueprint,
     );
   }
 

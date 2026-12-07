@@ -799,9 +799,59 @@ interface SettingSchemaOption {
   visibleWhen?: string;
 }
 
+interface SettingsVisibleWhenRule {
+  key: string;
+  op?: 'eq' | 'neq' | 'truthy' | 'falsy';
+  value?: unknown;
+}
+
+interface SettingsHubOverrideSpec {
+  title?: string;
+  zhTitle?: string;
+  subtitle?: string;
+  zhSubtitle?: string;
+  hiddenTabs?: string[];
+  hiddenSections?: string[];
+  preferredTab?: string;
+  order?: number;
+  hidden?: boolean;
+}
+
+interface SettingsSectionSpec {
+  id: string;
+  hubId?: string;
+  tabId?: string;
+  title: string;
+  zhTitle?: string;
+  description?: string;
+  zhDescription?: string;
+  optionKeys?: string[];
+  visibleWhen?: string | SettingsVisibleWhenRule;
+}
+
+interface SettingsPageSpec {
+  id: string;
+  title: string;
+  zhTitle?: string;
+  subtitle?: string;
+  zhSubtitle?: string;
+  icon?: string;
+  order?: number;
+  sections?: SettingsSectionSpec[];
+}
+
+interface SettingsBlueprintSpec {
+  hubOverrides?: Record<string, SettingsHubOverrideSpec>;
+  customPages?: SettingsPageSpec[];
+  customSections?: SettingsSectionSpec[];
+  hubOrder?: string[];
+}
+
 interface DenialSettingsApi {
   /** Declares Settings UI schema rendered automatically by `ManifestSettingsForm`. */
   define(schema: SettingSchemaOption[]): void;
+  /** Declares preset-adaptive Settings hub overrides, custom pages, and conditional sections. */
+  defineLayout(blueprint: SettingsBlueprintSpec | null): void;
   get<T = unknown>(key: string, fallback?: T): T;
 }
 
@@ -1343,6 +1393,7 @@ interface ShellManifestInput {
   screenFrame?: ScreenFrameSpec;
   dataSources?: Array<Record<string, unknown>>;
   settingsSchema?: SettingSchemaOption[];
+  settingsBlueprint?: SettingsBlueprintSpec;
   surfaces: SurfaceSpecInput[];
 }
 

@@ -487,6 +487,7 @@ class ShellScriptManager {
     managed.lastError = null;
     managed.memoryUsageBytes = loadRes.memoryUsageBytes;
     managed.settingsSchema = parseScriptSettingsSchema(loadRes.settingsSchema);
+    managed.settingsBlueprint = loadRes.settingsBlueprint;
     managed.hasLauncher = loadRes.hasLauncher || meta.contributions.launcherSource;
     _syncRegisteredActions(managed, loadRes.registeredActions);
     _applySideEffects(managed, loadRes);
@@ -522,6 +523,9 @@ class ShellScriptManager {
         managed.memoryUsageBytes = res.memoryUsageBytes;
         final schema = parseScriptSettingsSchema(res.settingsSchema);
         if (schema.isNotEmpty) managed.settingsSchema = schema;
+        if (res.settingsBlueprint != null) {
+          managed.settingsBlueprint = res.settingsBlueprint;
+        }
         managed.hasLauncher = res.hasLauncher || managed.meta.contributions.launcherSource;
         _syncRegisteredActions(managed, res.registeredActions);
         _syncSubscriptions(managed, res.subscriptions, res.includeSeconds);

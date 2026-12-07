@@ -42,10 +42,12 @@ class KitSettingsSearchBar extends StatelessWidget {
     required this.textStyle,
     required this.hintStyle,
     required this.onClear,
+    this.focusNode,
     super.key,
   });
 
   final TextEditingController controller;
+  final FocusNode? focusNode;
   final String hint;
   final TextStyle textStyle;
   final TextStyle hintStyle;
@@ -76,6 +78,7 @@ class KitSettingsSearchBar extends StatelessWidget {
               type: MaterialType.transparency,
               child: TextField(
                 controller: controller,
+                focusNode: focusNode,
                 maxLines: 1,
                 style: textStyle,
                 cursorColor: look.accent(theme),

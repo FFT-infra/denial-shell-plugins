@@ -16,8 +16,8 @@ import 'shell_automation_page.dart';
 
 bool _systemHubRegistered = false;
 
-/// Registers canonical Hub 6 (`shell.system` — "System & Automation" /
-/// "系统与自动化") under the `system` sidebar group.
+/// Registers canonical Hub 6 (`shell.system` - "System & Shortcuts" /
+/// "系统与快捷") under the `system` sidebar group.
 void registerShellSystemPage() {
   if (_systemHubRegistered) return;
   _systemHubRegistered = true;
@@ -28,11 +28,11 @@ void registerShellSystemPage() {
       order: 210,
       icon: KitIcons.boltFill,
       colour: const Color(0xffff9f0a),
-      title: (context) => kitTr(context, 'System & Automation'),
+      title: (context) => kitTr(context, 'System & Shortcuts'),
       group: (context) => kitTr(context, 'Extensions & System'),
       subtitle: (context) => kitIsChinese(context)
-          ? '配置护眼夜览色温与定时、VPN 与输入法状态，以及全系统唯一的右键菜单、事件钩子与 IPC 接口。'
-          : 'Configure Night Light LUT & schedule, VPN & input method status, and unified context menus, hooks, and IPC.',
+          ? '调整护眼夜览色温与定时、VPN 与输入法状态，以及右键快捷菜单与自动化。'
+          : 'Configure Night Light schedule, VPN & input method status, and context menus & shortcuts.',
       keywords: const <String>[
         'system',
         'night light',
@@ -198,7 +198,7 @@ class _ShellSystemHubPageState extends State<ShellSystemHubPage> {
             ),
             KitSettingsSubTab<String>(
               id: 'automation',
-              label: zh ? '动作、钩子与 IPC' : 'Actions, Hooks & IPC',
+              label: zh ? '右键菜单与快捷键' : 'Menus & Shortcuts',
               icon: Icons.bolt_rounded,
             ),
           ],

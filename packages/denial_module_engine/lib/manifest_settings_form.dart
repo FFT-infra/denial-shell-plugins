@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:denial_design/kit_controls.dart';
+import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_pressable.dart';
+import 'package:denial_design/kit_settings.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/theme.dart';
@@ -11,7 +13,8 @@ import 'package:flutter/widgets.dart';
 
 import 'kit_module_schema.dart';
 import 'kit_options.dart';
-import 'kit_presets.dart' show kitPreset;
+import 'kit_presets.dart' show kitPreset, kitPresets;
+import 'shell_preset.dart';
 import 'src/manifest_settings_rows.dart';
 
 /// Auto-rendered declarative configuration section built from a
@@ -450,6 +453,134 @@ class _ManifestTextOptionRowState extends State<_ManifestTextOptionRow> {
           ],
         ],
       ),
+    );
+  }
+}
+
+bool _blueprintSyncBound = false;
+
+/// Recomputes and publishes the active [ShellSettingsBlueprint] from the
+/// active manifest (built-in or JS pack) merged with the active user preset.
+void syncShellSettingsBlueprint() {
+  final activeId = kitPreset.value;
+  final activePreset = ShellPreset.byId(activeId);
+  final activeManifest = shellManifestRegistry.resolveActive(activeId);
+  final bp = resolveEffectiveSettingsBlueprint(
+    manifest: activeManifest,
+    preset: activePreset,
+  );
+  kitSettingsBlueprint.setBlueprint(bp);
+}
+
+/// Idempotently binds listeners so preset switches, JS pack activations, and
+/// custom preset edits immediately update the adaptive Settings window layout.
+void bindShellSettingsBlueprintSync() {
+  if (!_blueprintSyncBound) {
+    _blueprintSyncBound = true;
+    kitPreset.addListener(syncShellSettingsBlueprint);
+    kitPresets.addListener(syncShellSettingsBlueprint);
+    shellManifestRegistry.addListener(syncShellSettingsBlueprint);
+    shellScriptManager.addListener(syncShellSettingsBlueprint);
+  }
+  syncShellSettingsBlueprint();
+}
+
+/// Renders custom [ShellSettingsSectionSpec] entries declared in the active
+/// [ShellSettingsBlueprint] for [hubId] / [tabId], evaluating `visibleWhen`
+/// predicates against the active manifest's live option values.
+class ShellBlueprintCustomSections extends StatefulWidget {
+  const ShellBlueprintCustomSections({
+    required this.hubId,
+    this.tabId,
+    super.key,
+  });
+
+  final String hubId;
+  final String? tabId;
+
+  @override
+  State<ShellBlueprintCustomSections> createState() =>
+      _ShellBlueprintCustomSectionsState();
+}
+
+class _ShellBlueprintCustomSectionsState
+    extends State<ShellBlueprintCustomSections> {
+  void _onChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    kitSettingsBlueprint.addListener(_onChanged);
+    shellManifestRegistry.addListener(_onChanged);
+    kitPreset.addListener(_onChanged);
+  }
+
+  @override
+  void dispose() {
+    kitSettingsBlueprint.removeListener(_onChanged);
+    shellManifestRegistry.removeListener(_onChanged);
+    kitPreset.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bp = kitSettingsBlueprint.blueprint;
+    final active = shellManifestRegistry.resolveActive(kitPreset.value);
+    final values = active == null
+        ? const <String, Object?>{}
+        : shellManifestRegistry.settingsFor(active.id);
+    final sections = bp.sectionsFor(
+      widget.hubId,
+      tabId: widget.tabId,
+      values: values,
+      showAllUnderlying: kitSettingsBlueprint.showAllUnderlying,
+    );
+    if (sections.isEmpty) return const SizedBox.shrink();
+    final zh = kitIsChinese(context);
+    final schema = active?.settingsSchema ?? const <KitPartOption>[];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        for (final sec in sections)
+          Builder(
+            builder: (context) {
+              final opts = sec.optionKeys.isEmpty
+                  ? const <KitPartOption>[]
+                  : <KitPartOption>[
+                      for (final opt in schema)
+                        if (sec.optionKeys.contains(opt.key)) opt,
+                    ];
+              if (opts.isNotEmpty && active != null) {
+                return ManifestSettingsForm(
+                  manifestId: active.id,
+                  schema: opts,
+                  titleOverride: sec.displayTitle(chinese: zh),
+                );
+              }
+              final desc = sec.displayDescription(chinese: zh);
+              return KitSettingsSection(
+                title: sec.displayTitle(chinese: zh),
+                note: desc.isEmpty ? null : desc,
+                children: <Widget>[
+                  KitSettingsRow(
+                    leading: Icon(
+                      kitIconForName('slider.horizontal.3'),
+                      size: 16,
+                      color: KitStyle.of(context).accent(context.shellTheme),
+                    ),
+                    label: sec.displayTitle(chinese: zh),
+                    note: desc.isEmpty ? sec.id : desc,
+                    trailing: const SizedBox.shrink(),
+                  ),
+                ],
+              );
+            },
+          ),
+      ],
     );
   }
 }

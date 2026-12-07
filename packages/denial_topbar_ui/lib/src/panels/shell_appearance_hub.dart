@@ -126,8 +126,8 @@ class _ShellAppearanceHubPageState
     final hasManifestOv = kitStyle.manifestOverride != null;
     final badgeDetail = hasManifestOv
         ? (zh
-              ? 'JS 壳包覆写 (${kitStyle.manifestOverride!.label})'
-              : 'JS Override (${kitStyle.manifestOverride!.label})')
+              ? '风格包：${kitStyle.manifestOverride!.label}'
+              : 'Pack: ${kitStyle.manifestOverride!.label}')
         : (activeStyle.custom
               ? activeStyle.label
               : kitTr(context, activeStyle.label));
@@ -138,10 +138,9 @@ class _ShellAppearanceHubPageState
         KitSettingsSubTabs<String>(
           active: _tab,
           onChanged: (next) => setState(() => _tab = next),
-          trailing: KitSettingsLayerBadge(
-            layer: KitSettingsLayer.appearance,
-            label: zh ? '当前外观' : 'Active Look',
-            detail: badgeDetail,
+          trailing: KitSettingsStatusPill(
+            label: zh ? '当前外观：$badgeDetail' : 'Look: $badgeDetail',
+            dotColor: const Color(0xffbf5af2),
           ),
           tabs: <KitSettingsSubTab<String>>[
             KitSettingsSubTab<String>(
@@ -161,7 +160,7 @@ class _ShellAppearanceHubPageState
             ),
             KitSettingsSubTab<String>(
               id: 'templates',
-              label: zh ? '应用主题模板' : 'App Templates',
+              label: zh ? '应用换肤' : 'App Theming',
               icon: Icons.palette_outlined,
             ),
           ],
@@ -231,11 +230,11 @@ class _ShellAppearanceHubPageState
             accentTone: true,
             icon: Icons.layers_outlined,
             message: zh
-                ? '当前由 JS 壳包提供独立的外观覆写（L2 manifestOverride: ${manifestOv.label}）。切换页面或打开下方高级编辑器均不会静默清除该壳包外观。'
-                : 'Active JS shell supplies a manifest appearance override (L2: ${manifestOv.label}). Closing or previewing edits will never clobber it.',
+                ? '当前风格包已接管全局视觉外观（${manifestOv.label}），切换页面或预览草稿不会影响它的显示。'
+                : 'Active style pack supplies its own appearance (${manifestOv.label}). Closing or previewing edits will not overwrite it.',
           ),
         KitSettingsSection(
-          title: zh ? '视觉外观（唯一真相源）' : 'Visual Look (Single Source)',
+          title: zh ? '视觉外观' : 'Visual Look',
           resetLabel: zh ? '打开高级外观编辑器…' : 'Advanced Look Editor…',
           onReset: () => setState(() => _lookEditorExpanded = true),
           note: context.tr(

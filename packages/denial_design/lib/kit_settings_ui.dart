@@ -9,6 +9,7 @@ import 'kit_pressable.dart';
 import 'kit_style.dart';
 import 'src/kit_settings_inputs.dart';
 
+export 'src/kit_settings_adaptive_widgets.dart';
 export 'src/kit_settings_inputs.dart';
 export 'src/kit_settings_rows.dart';
 
@@ -391,17 +392,11 @@ class KitSettingsLayerBadge extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+            width: 6,
+            height: 6,
             decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.24),
-              borderRadius: BorderRadius.circular(5),
-            ),
-            child: Text(
-              layer.code,
-              style: KitSettingsType.note(
-                context,
-                color: color,
-              ).copyWith(fontSize: 10, fontWeight: FontWeight.w700),
+              color: color,
+              shape: BoxShape.circle,
             ),
           ),
           const SizedBox(width: 6),

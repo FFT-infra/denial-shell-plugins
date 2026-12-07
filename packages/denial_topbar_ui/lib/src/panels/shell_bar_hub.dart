@@ -16,6 +16,8 @@ import 'package:denial_module_engine/kit_module_schema.dart'
 import 'package:denial_module_engine/kit_options_ui.dart'
     show KitMonitorOverridesEditor;
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
+import 'package:denial_module_engine/manifest_settings_form.dart'
+    show ShellBlueprintCustomSections;
 import 'package:denial_module_engine/shell_surface_runtime.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
@@ -80,6 +82,7 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
   void initState() {
     super.initState();
     kitSettingsRoute.addListener(_onRouteChanged);
+    kitSettingsBlueprint.addListener(_changed);
     shellSurfaceRuntime.barModeState.addListener(_changed);
     kitDockEnabled.addListener(_changed);
     userDesktopWidgets.addListener(_changed);
@@ -90,6 +93,7 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
   @override
   void dispose() {
     kitSettingsRoute.removeListener(_onRouteChanged);
+    kitSettingsBlueprint.removeListener(_changed);
     shellSurfaceRuntime.barModeState.removeListener(_changed);
     kitDockEnabled.removeListener(_changed);
     userDesktopWidgets.removeListener(_changed);
@@ -102,57 +106,62 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
   Widget build(BuildContext context) {
     final zh = kitIsChinese(context);
     final overrideCount = kitBarMonitorOverrides.value.length;
-    final badgeLayer = overrideCount > 0
-        ? KitSettingsLayer.monitor
-        : KitSettingsLayer.surface;
-    final badgeLabel = overrideCount > 0
-        ? (zh ? '单屏覆写' : 'Monitor Overrides')
-        : (zh ? '顶栏实例' : 'Bar Surface');
     final modeLabel = switch (shellSurfaceRuntime.barMode) {
       KitBarMode.shown => zh ? '显示' : 'Shown',
       KitBarMode.islandOnly => zh ? '仅灵动岛' : 'Island only',
       KitBarMode.hidden => zh ? '隐藏' : 'Hidden',
     };
-    final badgeDetail = overrideCount > 0
-        ? (zh ? '$overrideCount 块屏' : '$overrideCount displays')
-        : modeLabel;
+    final pillLabel = overrideCount > 0
+        ? (zh ? '已独立配置 $overrideCount 块屏' : '$overrideCount display overrides')
+        : (zh ? '状态栏：$modeLabel' : 'Bar: $modeLabel');
+
+    final allTabs = <KitSettingsSubTab<String>>[
+      KitSettingsSubTab<String>(
+        id: 'surfaces',
+        label: zh ? '桌面与多屏' : 'Desktop & Displays',
+        icon: Icons.desktop_windows_outlined,
+      ),
+      KitSettingsSubTab<String>(
+        id: 'layout',
+        label: zh ? '布局与部件' : 'Layout & Parts',
+        icon: Icons.view_quilt_outlined,
+      ),
+      KitSettingsSubTab<String>(
+        id: 'items',
+        label: zh ? '状态项与收纳' : 'Items & Folding',
+        icon: Icons.widgets_outlined,
+      ),
+      KitSettingsSubTab<String>(
+        id: 'island',
+        label: zh ? '灵动岛与工作区' : 'Island & Workspaces',
+        icon: Icons.space_dashboard_outlined,
+      ),
+    ];
+    final visibleTabs = <KitSettingsSubTab<String>>[
+      for (final tab in allTabs)
+        if (kitSettingsBlueprint.isTabVisible('shell.bar', tab.id)) tab,
+    ];
+    final tabs = visibleTabs.isEmpty ? allTabs : visibleTabs;
+    final effectiveTab = tabs.any((t) => t.id == _tab)
+        ? _tab
+        : (kitSettingsBlueprint.preferredTabFor('shell.bar') ?? tabs.first.id);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         KitSettingsSubTabs<String>(
-          active: _tab,
+          active: effectiveTab,
           onChanged: (next) => setState(() => _tab = next),
-          trailing: KitSettingsLayerBadge(
-            layer: badgeLayer,
-            label: badgeLabel,
-            detail: badgeDetail,
+          trailing: KitSettingsStatusPill(
+            label: pillLabel,
+            dotColor: overrideCount > 0
+                ? const Color(0xffff9f0a)
+                : const Color(0xff30a46c),
           ),
-          tabs: <KitSettingsSubTab<String>>[
-            KitSettingsSubTab<String>(
-              id: 'surfaces',
-              label: zh ? '表面与多屏' : 'Surfaces & Displays',
-              icon: Icons.desktop_windows_outlined,
-            ),
-            KitSettingsSubTab<String>(
-              id: 'layout',
-              label: zh ? '布局与部件' : 'Layout & Parts',
-              icon: Icons.view_quilt_outlined,
-            ),
-            KitSettingsSubTab<String>(
-              id: 'items',
-              label: zh ? '状态项与收纳' : 'Items & Folding',
-              icon: Icons.widgets_outlined,
-            ),
-            KitSettingsSubTab<String>(
-              id: 'island',
-              label: zh ? '灵动岛与工作区' : 'Island & Workspaces',
-              icon: Icons.space_dashboard_outlined,
-            ),
-          ],
+          tabs: tabs,
         ),
         Expanded(
-          child: switch (_tab) {
+          child: switch (effectiveTab) {
             'surfaces' => _buildSurfacesTab(context),
             'layout' => _buildLayoutTab(context),
             'items' => BarSettingsPanel(
@@ -235,10 +244,10 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
               onChanged: (v) => kitDockEnabled.value = v,
             ),
             KitSettingsRow(
-              label: zh ? '当前清单声明表面' : 'Manifest Declared Surfaces',
+              label: zh ? '当前桌面元素' : 'Current Desktop Elements',
               note: zh
-                  ? '顶栏表面 ${barSurfaces.length} 个 | 独立灵动岛 ${freeIslands.length} 个 | 屏幕内圆角 ${corners.enabled ? '${corners.radius.round()} px' : '关闭'}'
-                  : '${barSurfaces.length} bar surfaces | ${freeIslands.length} free islands | Screen corners ${corners.enabled ? '${corners.radius.round()} px' : 'off'}',
+                  ? '状态栏 ${barSurfaces.length} 处 | 独立灵动岛 ${freeIslands.length} 处 | 屏幕内圆角 ${corners.enabled ? '${corners.radius.round()} px' : '关闭'}'
+                  : '${barSurfaces.length} status bars | ${freeIslands.length} free islands | Screen corners ${corners.enabled ? '${corners.radius.round()} px' : 'off'}',
               trailing: KitSettingsButton(
                 label: corners.enabled
                     ? (zh ? '关闭屏幕圆角' : 'Disable Corners')
@@ -333,6 +342,8 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
           ],
         ),
         KitMonitorOverridesEditor(surface: 'bar', outputs: outputs),
+        const ShellBlueprintCustomSections(hubId: 'shell.bar', tabId: 'surfaces'),
+        const KitSettingsShowAllUnderlyingBar(hubId: 'shell.bar'),
       ],
     );
   }
@@ -395,7 +406,7 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: <Widget>[
                       Text(
-                        zh ? '已声明顶栏实例:' : 'Declared Bar Surfaces:',
+                        zh ? '当前状态栏布局:' : 'Active Bar Layouts:',
                         style: KitSettingsType.caption(context),
                       ),
                       for (final surface in barSurfaces)

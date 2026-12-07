@@ -21,6 +21,8 @@ import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_options_ui.dart';
 import 'package:denial_module_engine/kit_part.dart';
 import 'package:denial_module_engine/kit_presets.dart';
+import 'package:denial_module_engine/manifest_settings_form.dart'
+    show bindShellSettingsBlueprintSync;
 import 'package:denial_module_engine/shell_preset.dart';
 import 'package:denial_services/detached_run.dart';
 import 'package:denial_services/kit_action_registry.dart' show KitPartGestures;
@@ -75,10 +77,11 @@ const List<String> barSettingsPageIds = <String>[
 List<KitSettingsPage>? _barPages;
 
 /// Registers the 3 canonical Desktop hubs owned by `denial_topbar_ui`:
-/// 1. `shell.home` ("Shells & Presets" / "壳包与预设")
+/// 1. `shell.home` ("Desktop Style" / "桌面风格")
 /// 2. `shell.appearance` ("Appearance & Theme" / "外观与主题")
-/// 3. `shell.bar` ("Bar & Desktop" / "顶栏与桌面")
+/// 3. `shell.bar` ("Status Bar & Desktop" / "状态栏与桌面")
 void registerBarSettingsPages(ShellServices services) {
+  bindShellSettingsBlueprintSync();
   final pages = _barPages ??= <KitSettingsPage>[
     KitSettingsPage(
       id: 'shell.home',
@@ -86,11 +89,11 @@ void registerBarSettingsPages(ShellServices services) {
       order: 100,
       icon: Icons.auto_awesome_mosaic_rounded,
       colour: macBlue,
-      title: (context) => kitTr(context, 'Shells & Presets'),
+      title: (context) => kitTr(context, 'Desktop Style'),
       group: (context) => kitTr(context, 'Desktop'),
       subtitle: (context) => kitIsChinese(context)
-          ? '切换内置预设或 JS 完整壳包，支持 15 秒安全试穿、一键克隆与配置快照导入导出。'
-          : 'Switch built-in presets or JS shell packs with 15s Try-On, 1-click cloning, and snapshot export/import.',
+          ? '切换内置桌面风格或自定义风格包，支持实时预览、差量对比与一键另存为我的风格。'
+          : 'Switch built-in desktop styles or custom packs with live preview, diff restore, and Save as My Style.',
       keywords: const <String>[
         'preset',
         'presets',
@@ -121,27 +124,30 @@ void registerBarSettingsPages(ShellServices services) {
       ],
       searchItems: const <KitSettingsSearchItem>[
         KitSettingsSearchItem(
-          label: 'Built-in Presets & Reference Shells',
-          zhLabel: '内置预设与参考壳包画廊',
-          section: 'Shell Gallery',
-          zhSection: '桌面壳包画廊',
+          label: 'Built-in Desktop Styles & Presets',
+          zhLabel: '内置桌面风格与预设画廊',
+          section: 'Style Gallery',
+          zhSection: '桌面风格画廊',
           tabId: 'gallery',
-          keywords: <String>['mac', 'denial', 'noctalia', 'dms', 'caelestia', 'plasma', 'gnome', 'windows', '预设', '壳包'],
+          focusId: 'home.presets',
+          keywords: <String>['mac', 'denial', 'noctalia', 'dms', 'caelestia', 'plasma', 'gnome', 'windows', '预设', '风格', '壳包'],
         ),
         KitSettingsSearchItem(
-          label: 'JS Shell Packs & 15s Try-On',
-          zhLabel: 'JS 完整壳包与 15 秒安全试穿',
-          section: 'Shell Gallery',
-          zhSection: '桌面壳包画廊',
+          label: 'Save as My Style & Custom Packs',
+          zhLabel: '另存为我的风格与自定义风格包',
+          section: 'Style Gallery',
+          zhSection: '桌面风格画廊',
           tabId: 'gallery',
-          keywords: <String>['tryon', 'clone', 'quickjs', 'shells', '试穿', '克隆'],
+          focusId: 'home.style_status',
+          keywords: <String>['tryon', 'clone', 'quickjs', 'shells', 'save', 'style', '试穿', '克隆', '另存为', '微调'],
         ),
         KitSettingsSearchItem(
           label: 'Import, Export & Reset Snapshots',
           zhLabel: '导入导出配置包与恢复默认',
           section: 'Snapshots & Backup',
-          zhSection: '导入导出与快照',
+          zhSection: '快照与备份',
           tabId: 'snapshots',
+          focusId: 'home.snapshots',
           keywords: <String>['import', 'export', 'bundle', 'reset', 'snapshot', '导入', '导出', '备份'],
         ),
       ],
@@ -156,8 +162,8 @@ void registerBarSettingsPages(ShellServices services) {
       title: (context) => kitTr(context, 'Appearance & Theme'),
       group: (context) => kitTr(context, 'Desktop'),
       subtitle: (context) => kitIsChinese(context)
-          ? '统一管理壁纸与 HCT 色卡、液态玻璃材质、全局缩放与动效，以及 13 应用主题模板导出。'
-          : 'Configure wallpaper & 26-role HCT colors, Liquid Glass materials, scale & motion, and 13-app theme templates.',
+          ? '管理壁纸取色、玻璃材质、界面缩放与动效，以及 13 款常用应用一键换肤。'
+          : 'Configure wallpaper colors, glass materials, scale & motion, and 13-app system theming.',
       keywords: const <String>[
         'appearance',
         'look',
@@ -252,11 +258,11 @@ void registerBarSettingsPages(ShellServices services) {
       order: 120,
       icon: BarIcons.rectangle3,
       colour: const Color(0xff30a46c),
-      title: (context) => kitTr(context, 'Bar & Desktop'),
+      title: (context) => kitTr(context, 'Status Bar & Desktop'),
       group: (context) => kitTr(context, 'Desktop'),
       subtitle: (context) => kitIsChinese(context)
-          ? '管理多屏与桌面层小组件、顶栏分区布局、状态图标与托盘收纳，以及灵动岛与工作区。'
-          : 'Manage surfaces & desktop widgets, bar zone layout, status items & tray folding, Dynamic Island, and Workspaces.',
+          ? '管理桌面小组件、多屏布局、状态栏部件、托盘收纳以及灵动岛与工作区。'
+          : 'Manage desktop widgets, displays, bar layout, status items & tray folding, Dynamic Island, and Workspaces.',
       keywords: const <String>[
         'bar',
         'topbar',

@@ -3,6 +3,8 @@
 /// individual properties or node subtrees without rewriting full manifests.
 library;
 
+import 'package:denial_design/kit_settings_blueprint.dart';
+
 import 'kit_options.dart';
 import 'mod_schema.dart';
 import 'shell_surface_manifest.dart';
@@ -202,6 +204,14 @@ KitModNode patchModNodeTree(
     next = next.copyWith(
       settingsSchema: List<KitPartOption>.unmodifiable(schema),
     );
+  }
+  if (patch.containsKey('settingsBlueprint')) {
+    final parsedBp = ShellSettingsBlueprint.fromJson(
+      patch['settingsBlueprint'],
+    );
+    if (parsedBp != null) {
+      next = next.copyWith(settingsBlueprint: parsedBp);
+    }
   }
   if (patch['extensions'] is Map) {
     next = next.copyWith(

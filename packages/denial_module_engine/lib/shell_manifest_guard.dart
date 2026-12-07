@@ -8,6 +8,8 @@ library;
 
 import 'dart:convert';
 
+import 'package:denial_design/kit_settings_blueprint.dart';
+
 import 'kit_options.dart';
 import 'mod_types.dart';
 import 'shell_manifest_reservations.dart';
@@ -215,6 +217,9 @@ abstract final class ShellManifestGuard {
       defaults: defaults,
       dataSources: List<KitModDataSource>.unmodifiable(sources),
       settingsSchema: List<KitPartOption>.unmodifiable(schema),
+      settingsBlueprint: ShellSettingsBlueprint.fromJson(
+        decoded['settingsBlueprint'],
+      ),
       surfaces: List<ShellSurfaceSpec>.unmodifiable(validSurfaces),
       extensions: extensions,
     );

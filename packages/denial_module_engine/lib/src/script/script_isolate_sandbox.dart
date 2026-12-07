@@ -21,6 +21,7 @@ class ScriptSandboxTurnResult {
     this.subscriptions = const <String>[],
     this.includeSeconds = false,
     this.settingsSchema = const <Object?>[],
+    this.settingsBlueprint,
     this.publishes = const <({String key, Object? value})>[],
     this.actions = const <Map<String, Object?>>[],
     this.storageOps = const <ScriptStorageOp>[],
@@ -41,6 +42,7 @@ class ScriptSandboxTurnResult {
   final List<String> subscriptions;
   final bool includeSeconds;
   final List<Object?> settingsSchema;
+  final Map<String, Object?>? settingsBlueprint;
   final List<({String key, Object? value})> publishes;
   final List<Map<String, Object?>> actions;
   final List<ScriptStorageOp> storageOps;
@@ -536,6 +538,12 @@ class ScriptIsolateSandbox {
     final schema = data['settingsSchema'] is List
         ? List<Object?>.unmodifiable(data['settingsSchema'] as List)
         : const <Object?>[];
+    final blueprint = data['settingsBlueprint'] is Map
+        ? Map<String, Object?>.unmodifiable(<String, Object?>{
+            for (final e in (data['settingsBlueprint'] as Map).entries)
+              if (e.key is String) e.key as String: e.value,
+          })
+        : null;
     return ScriptSandboxTurnResult(
       ok: true,
       status: QjsEvalStatus.ok,
@@ -543,6 +551,7 @@ class ScriptIsolateSandbox {
       subscriptions: List<String>.unmodifiable(subs),
       includeSeconds: data['includeSeconds'] == true,
       settingsSchema: schema,
+      settingsBlueprint: blueprint,
       publishes: List<({String key, Object? value})>.unmodifiable(pubs),
       actions: List<Map<String, Object?>>.unmodifiable(acts),
       storageOps: List<ScriptStorageOp>.unmodifiable(storageOps),

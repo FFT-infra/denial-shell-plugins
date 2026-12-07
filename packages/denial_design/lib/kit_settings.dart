@@ -10,14 +10,19 @@ import 'kit_motion.dart';
 import 'kit_settings_order.dart';
 import 'kit_store.dart';
 import 'kit_style.dart';
+import 'src/kit_settings_blueprint_controller.dart';
 import 'src/kit_settings_chrome.dart';
+import 'src/kit_settings_sidebar.dart';
 
+export 'kit_settings_blueprint.dart';
 export 'kit_settings_order.dart'
     show
         KitSettingsSearchItem,
         KitSettingsSearchMatch,
         KitSettingsTarget,
         kitCanonicalSettingsHubIds;
+export 'src/kit_settings_blueprint_controller.dart'
+    show KitSettingsBlueprintController, kitSettingsBlueprint;
 
 /// One page of the shell's settings window.
 ///
@@ -272,6 +277,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     kitSettingsRoute.addListener(_turn);
     kitSettingsPages.addListener(_changed);
     kitSettingsGroups.addListener(_changed);
+    kitSettingsBlueprint.addListener(_changed);
     _search.addListener(_searched);
   }
 
@@ -283,6 +289,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     kitSettingsRoute.removeListener(_turn);
     kitSettingsPages.removeListener(_changed);
     kitSettingsGroups.removeListener(_changed);
+    kitSettingsBlueprint.removeListener(_changed);
     _search
       ..removeListener(_searched)
       ..dispose();
@@ -326,9 +333,31 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     return kitTr(context, kitSettingsGroups.labelFor(gid));
   }
 
+  String _titleOf(BuildContext context, KitSettingsPage entry) {
+    final base = entry.title(context);
+    final ov = kitSettingsBlueprint.overrideFor(entry.id);
+    if (ov == null) return base;
+    return ov.displayTitle(chinese: kitIsChinese(context), fallback: base);
+  }
+
+  String? _subtitleOf(BuildContext context, KitSettingsPage entry) {
+    final base = entry.subtitle?.call(context);
+    final ov = kitSettingsBlueprint.overrideFor(entry.id);
+    if (ov == null) return base;
+    return ov.displaySubtitle(chinese: kitIsChinese(context), fallback: base);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final allPages = kitSettingsPages.pages;
+    final bp = kitSettingsBlueprint.blueprint;
+    final rawPages = <KitSettingsPage>[
+      for (final p in kitSettingsPages.pages)
+        if (kitSettingsBlueprint.isHubVisible(p.id)) p,
+    ];
+    final allPages = kitOrderPages<KitSettingsPage>(
+      rawPages.isEmpty ? kitSettingsPages.pages : rawPages,
+      orderOf: (p) => bp.effectiveHubOrder(p.id, p.order),
+    );
     final width = _winWidth
         .clamp(_settingsMinWidth, math.max(_settingsMinWidth, widget.maxWidth))
         .toDouble();
@@ -349,11 +378,12 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     final filtered = kitFilterPages<KitSettingsPage>(
       allPages,
       _query,
-      titleOf: (entry) => entry.title(context),
+      titleOf: (entry) => _titleOf(context, entry),
       groupOf: (entry) => _groupOf(context, entry),
       keywordsOf: (entry) => <String>[
         ...entry.keywords,
-        if (entry.subtitle != null) entry.subtitle!(context),
+        entry.title(context),
+        if (_subtitleOf(context, entry) case final sub?) sub,
       ],
       searchItemsOf: (entry) => entry.searchItems,
     );
@@ -363,7 +393,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
             allPages,
             _query,
             idOf: (p) => p.id,
-            titleOf: (p) => p.title(context),
+            titleOf: (p) => _titleOf(context, p),
             groupOf: (p) => _groupOf(context, p),
             searchItemsOf: (p) => p.searchItems,
             limit: 12,
@@ -382,7 +412,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
         allPages[kitPageIndex(ids, _page, groupOf: (id) => groupById[id])];
     final index = filtered.indexOf(chosen);
     final page = index >= 0 || filtered.isEmpty ? chosen : filtered.first;
-    final subtitle = page.subtitle?.call(context);
+    final subtitle = _subtitleOf(context, page);
 
     final layerScale = KitLayerSpace.maybeOf(context)?.scale ?? 1.0;
     return SizedBox(
@@ -419,201 +449,21 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     required KitSettingsPage page,
     required bool asDrawer,
     required bool zh,
-  }) {
-    final theme = context.shellTheme;
-    final look = KitStyle.of(context);
-    final colors = theme.colors;
-    final dark = theme.brightness == Brightness.dark;
-    final hasQuery = _query.trim().isNotEmpty;
-
-    return Container(
-      width: _sidebarWidth,
-      decoration: BoxDecoration(
-        color: asDrawer
-            ? colors.surfaceContainer.withValues(alpha: dark ? 0.96 : 0.97)
-            : colors.textPrimary.withValues(alpha: dark ? 0.068 : 0.048),
-        border: Border(
-          right: BorderSide(
-            color: colors.hairline.withValues(alpha: dark ? 0.72 : 0.85),
-            width: 0.75,
-          ),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          KitWindowHandle(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 12, 10),
-              child: Text(
-                kitTr(context, 'Desktop Settings'),
-                style: kitSettingsChromeType(
-                  context,
-                  16.5,
-                  FontWeight.w700,
-                  colors.textPrimary,
-                ),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-            child: KitSettingsSearchBar(
-              controller: _search,
-              hint: kitTr(context, 'Search settings'),
-              textStyle: kitSettingsChromeType(
-                context,
-                12.5,
-                FontWeight.w400,
-                colors.textPrimary,
-              ),
-              hintStyle: kitSettingsChromeType(
-                context,
-                12.5,
-                FontWeight.w400,
-                colors.textTertiary,
-              ),
-              onClear: () => _search.clear(),
-            ),
-          ),
-          Expanded(
-            child: filtered.isEmpty && searchMatches.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
-                    child: Text(
-                      kitTr(context, 'No matching settings'),
-                      style: kitSettingsChromeType(
-                        context,
-                        12.5,
-                        FontWeight.w400,
-                        colors.textTertiary,
-                      ),
-                    ),
-                  )
-                : SingleChildScrollView(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        for (final (at, entry) in filtered.indexed) ...<Widget>[
-                          if (at == 0 ||
-                              _groupOf(context, entry) !=
-                                  _groupOf(context, filtered[at - 1]))
-                            Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                16,
-                                at == 0 ? 4 : 14,
-                                12,
-                                5,
-                              ),
-                              child: Text(
-                                _groupOf(context, entry),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: kitSettingsChromeType(
-                                  context,
-                                  11,
-                                  FontWeight.w700,
-                                  colors.textSecondary.withValues(alpha: 0.85),
-                                  letterSpacing: 0.3,
-                                ),
-                              ),
-                            ),
-                          Builder(
-                            builder: (context) {
-                              final bestHit = hasQuery
-                                  ? kitBestSearchMatchForPage(
-                                      entry.searchItems,
-                                      _query,
-                                      pageTitle: entry.title(context),
-                                      pageGroup: _groupOf(context, entry),
-                                    )
-                                  : null;
-                              final foundLabel = bestHit?.displayLabel(
-                                chinese: zh,
-                              );
-                              return KitSettingsSidebarItem(
-                                label: entry.title(context),
-                                icon: entry.icon,
-                                colour: entry.colour,
-                                selected: entry.id == page.id,
-                                found: foundLabel,
-                                foundStyle: kitSettingsChromeType(
-                                  context,
-                                  11,
-                                  FontWeight.w400,
-                                  entry.id == page.id
-                                      ? look
-                                            .onAccent(theme)
-                                            .withValues(alpha: 0.82)
-                                      : colors.textTertiary,
-                                ),
-                                style: kitSettingsChromeType(
-                                  context,
-                                  13,
-                                  entry.id == page.id
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
-                                  entry.id == page.id
-                                      ? look.onAccent(theme)
-                                      : colors.textPrimary,
-                                ),
-                                onTap: () => _selectPage(
-                                  entry.id,
-                                  tabId: bestHit?.tabId,
-                                  focusId: bestHit?.focusId,
-                                  closeDrawer: asDrawer,
-                                ),
-                              );
-                            },
-                          ),
-                        ],
-                        if (hasQuery && searchMatches.isNotEmpty) ...<Widget>[
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 14, 12, 5),
-                            child: Text(
-                              kitTr(context, 'Matching Items'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: kitSettingsChromeType(
-                                context,
-                                11,
-                                FontWeight.w700,
-                                colors.textSecondary.withValues(alpha: 0.85),
-                                letterSpacing: 0.3,
-                              ),
-                            ),
-                          ),
-                          for (final hit in searchMatches)
-                            if (pageById[hit.pageId] case final target?)
-                              KitSettingsSearchHitTile(
-                                label: hit.item.displayLabel(chinese: zh),
-                                breadcrumb:
-                                    hit.item
-                                        .displaySection(chinese: zh)
-                                        .isNotEmpty
-                                    ? '${target.title(context)} / ${hit.item.displaySection(chinese: zh)}'
-                                    : target.title(context),
-                                icon: target.icon,
-                                colour: target.colour,
-                                onTap: () => _selectPage(
-                                  hit.pageId,
-                                  tabId: hit.item.tabId,
-                                  focusId: hit.item.focusId,
-                                  closeDrawer: asDrawer,
-                                ),
-                              ),
-                        ],
-                      ],
-                    ),
-                  ),
-          ),
-          Container(height: 1, color: colors.hairline),
-          KitSettingsEditFooter(onEnteredEdit: _closeWindow),
-        ],
-      ),
-    );
-  }
+  }) => KitSettingsSidebarPane(
+    width: _sidebarWidth,
+    searchController: _search,
+    query: _query,
+    filtered: filtered,
+    searchMatches: searchMatches,
+    pageById: pageById,
+    activePage: page,
+    asDrawer: asDrawer,
+    zh: zh,
+    titleOf: _titleOf,
+    groupOf: _groupOf,
+    onSelectPage: _selectPage,
+    onEnteredEdit: _closeWindow,
+  );
 
   Widget _window(
     BuildContext context, {
@@ -667,7 +517,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       Text(
-                        page.title(context),
+                        _titleOf(context, page),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: kitSettingsChromeType(
