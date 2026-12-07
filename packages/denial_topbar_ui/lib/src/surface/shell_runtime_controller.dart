@@ -11,6 +11,7 @@ import 'package:denial_design/kit_layer.dart'
         showKitDialog,
         showKitLayer;
 import 'package:denial_design/kit_output_target.dart' show isTargetOutputActive;
+import 'package:denial_design/kit_panel_place.dart' show KitEdge;
 import 'package:denial_design/kit_settings.dart'
     show closeKitSettings, showKitSettings;
 import 'package:denial_design/kit_style.dart';
@@ -233,15 +234,34 @@ class _ShellRuntimeControllerState
     if (surface == null) return false;
     final settings =
         ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+    final (barSide, barExtent) = _resolvePanelBarAnchor(settings);
     showDeclarativePanelSurface(
       ref: ref,
       surface: surface,
       services: widget.services,
       output: widget.environment.output,
-      barSide: _effectiveSide(settings),
-      barExtent: _effectiveBodyHeight(settings),
+      barSide: barSide,
+      barExtent: barExtent,
     );
     return true;
+  }
+
+  (PanelEdge, double) _resolvePanelBarAnchor(BarSettings settings) {
+    final hiddenFallback =
+        shellSurfaceRuntime.effectiveBarMode(dockEnabled: kitDockEnabled.value) ==
+        KitBarMode.hidden;
+    if (!hiddenFallback) {
+      return (_effectiveSide(settings), _effectiveBodyHeight(settings));
+    }
+    final dockState = shellSurfaceRuntime.dockRuntime().hostState;
+    final edge = switch (dockState?.edge) {
+      KitEdge.top => PanelEdge.top,
+      KitEdge.left => PanelEdge.left,
+      KitEdge.right => PanelEdge.right,
+      _ => PanelEdge.bottom,
+    };
+    final thickness = (dockState?.thickness ?? 48.0).clamp(32.0, 96.0);
+    return (edge, thickness);
   }
 
   void _openDeclarativeSlotFallback(String slot) {
@@ -261,16 +281,14 @@ class _ShellRuntimeControllerState
     }
     final settings =
         ref.read(barSettingsProvider).value ?? BarSettings.defaults;
-    final hiddenFallback =
-        shellSurfaceRuntime.effectiveBarMode(dockEnabled: kitDockEnabled.value) ==
-        KitBarMode.hidden;
+    final (barSide, barExtent) = _resolvePanelBarAnchor(settings);
     showDeclarativePanelSurface(
       ref: ref,
       surface: manifestSurface,
       services: widget.services,
       output: widget.environment.output,
-      barSide: hiddenFallback ? PanelEdge.bottom : _effectiveSide(settings),
-      barExtent: hiddenFallback ? 56.0 : _effectiveBodyHeight(settings),
+      barSide: barSide,
+      barExtent: barExtent,
     );
   }
 

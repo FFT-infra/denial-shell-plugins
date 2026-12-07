@@ -13,6 +13,10 @@ abstract final class DockPart {
   /// An invisible spacing block; it may appear any number of times.
   static const String spacer = 'dock.spacer';
 
+  /// Flexible separator in `leading` splitting far-leading edge items from
+  /// centered/start items on a bar-shaped dock without adding macOS dividers.
+  static const String flex = 'dock.flex';
+
   static const String _prefix = 'dock.';
 
   static const List<String> all = <String>[
@@ -21,6 +25,7 @@ abstract final class DockPart {
     trash,
     divider,
     spacer,
+    flex,
   ];
 
   /// Whether [id] is in the dock's own name space.

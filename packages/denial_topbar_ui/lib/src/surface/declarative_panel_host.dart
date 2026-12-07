@@ -508,6 +508,8 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
         highContrastDarkGlass: highContrast,
         child: Padding(padding: const EdgeInsets.all(10), child: face),
       );
+    } else if (subSpec != null && surface.padding == 0) {
+      face = Padding(padding: const EdgeInsets.all(14), child: face);
     }
 
     return face;

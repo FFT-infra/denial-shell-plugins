@@ -121,7 +121,7 @@ class DockSettings {
 
   /// Base icon edge before magnification.
   static const double defaultIconSize = 48.0;
-  static const double minIconSize = 32.0;
+  static const double minIconSize = 28.0;
   static const double maxIconSize = 72.0;
   static const double iconSizeStep = 4.0;
   static const double gap = 8.0;

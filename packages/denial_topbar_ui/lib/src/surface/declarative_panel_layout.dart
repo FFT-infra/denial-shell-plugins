@@ -136,7 +136,9 @@ EffectivePanelLayout resolveEffectivePanelLayout({
               style,
             );
           }
-          if (anchorRect != null) nearCenterDx = anchorRect.center.dx;
+          if (anchorRect != null && surface.config['fixedAnchor'] != true) {
+            nearCenterDx = anchorRect.center.dx;
+          }
         case KitPanelStyle.attached:
           if (material == ShellSurfaceMaterial.frameless) {
             material = resolveEffectiveSurfaceMaterial(
@@ -179,6 +181,10 @@ EffectivePanelLayout resolveEffectivePanelLayout({
   }
 
   if (isNc) {
+    final keepFrameless =
+        surface.config['preserveFrameless'] == true &&
+        material == ShellSurfaceMaterial.frameless;
+    final keepFixedAnchor = surface.config['fixedAnchor'] == true;
     if ((kitPanelStyle.value != null || look.panelStyle != null) &&
         look.ncLayout != KitNcLayout.sideDrawer &&
         look.ncLayout != KitNcLayout.bottomCard &&
@@ -188,7 +194,7 @@ EffectivePanelLayout resolveEffectivePanelLayout({
           material = ShellSurfaceMaterial.frameless;
           edgeAttachment = ShellEdgeAttachment.none;
         case KitPanelStyle.framed:
-          if (material == ShellSurfaceMaterial.frameless) {
+          if (material == ShellSurfaceMaterial.frameless && !keepFrameless) {
             material = resolveEffectiveSurfaceMaterial(
               ShellSurfaceMaterial.inherit,
               style,
@@ -196,15 +202,17 @@ EffectivePanelLayout resolveEffectivePanelLayout({
           }
           edgeAttachment = ShellEdgeAttachment.none;
         case KitPanelStyle.anchored:
-          if (material == ShellSurfaceMaterial.frameless) {
+          if (material == ShellSurfaceMaterial.frameless && !keepFrameless) {
             material = resolveEffectiveSurfaceMaterial(
               ShellSurfaceMaterial.inherit,
               style,
             );
           }
-          if (anchorRect != null) nearCenterDx = anchorRect.center.dx;
+          if (anchorRect != null && !keepFixedAnchor) {
+            nearCenterDx = anchorRect.center.dx;
+          }
         case KitPanelStyle.attached:
-          if (material == ShellSurfaceMaterial.frameless) {
+          if (material == ShellSurfaceMaterial.frameless && !keepFrameless) {
             material = resolveEffectiveSurfaceMaterial(
               ShellSurfaceMaterial.inherit,
               style,
@@ -224,14 +232,14 @@ EffectivePanelLayout resolveEffectivePanelLayout({
         material = ShellSurfaceMaterial.frameless;
         motion = 'edgeSlide';
       case KitNcLayout.framedPanel:
-        if (material == ShellSurfaceMaterial.frameless) {
+        if (material == ShellSurfaceMaterial.frameless && !keepFrameless) {
           material = resolveEffectiveSurfaceMaterial(
             ShellSurfaceMaterial.inherit,
             style,
           );
         }
       case KitNcLayout.dualPane:
-        if (material == ShellSurfaceMaterial.frameless) {
+        if (material == ShellSurfaceMaterial.frameless && !keepFrameless) {
           material = resolveEffectiveSurfaceMaterial(
             ShellSurfaceMaterial.inherit,
             style,
@@ -241,7 +249,7 @@ EffectivePanelLayout resolveEffectivePanelLayout({
         motion = 'springPop';
         width = math.max(width ?? 420.0, 580.0);
       case KitNcLayout.bottomCard:
-        if (material == ShellSurfaceMaterial.frameless) {
+        if (material == ShellSurfaceMaterial.frameless && !keepFrameless) {
           material = resolveEffectiveSurfaceMaterial(
             ShellSurfaceMaterial.inherit,
             style,

@@ -218,17 +218,41 @@ void main() {
       });
     }
   }
-  final winCc = shellManifestRegistry
-      .resolve('windows')!
-      .surfaceById('windows.quick_settings')!;
+  final winManifest = shellManifestRegistry.resolve('windows')!;
+  final winStart = winManifest.surfaceById('windows.start_menu');
+  final winWidgets = winManifest.surfaceById('windows.widgets_board');
+  final winCc = winManifest.surfaceById('windows.quick_settings')!;
+  final winNc = winManifest.surfaceById('windows.notifications')!;
+  _expect(
+    winStart != null &&
+        winStart.slot == 'launcherPanel' &&
+        winStart.root.atomId == 'start.menu',
+    'windows.start_menu must register launcherPanel with start.menu atom',
+  );
+  _expect(
+    winWidgets != null && winWidgets.slot == 'widgetsPanel',
+    'windows.widgets_board must register widgetsPanel slot',
+  );
   final winAtoms = <KitModNode>[];
   _walkNodes(winCc.root, (n) {
     if (n.kind == KitModNodeKind.atom) winAtoms.add(n);
   });
   _expect(
-    winAtoms.any((n) => n.atomId == 'focus.toggle' && n.atomOptions['style'] == 'tile') &&
-        winAtoms.any((n) => n.atomId == 'powermode.toggle' && n.atomOptions['style'] == 'tile'),
-    'windows.quick_settings must use focus.toggle + powermode.toggle with style: tile',
+    winAtoms.any((n) => n.atomId == 'qs.fluent_grid') &&
+        winAtoms.any((n) => n.atomId == 'qs.fluent_sliders') &&
+        winAtoms.any((n) => n.atomId == 'qs.battery_footer'),
+    'windows.quick_settings must use qs.fluent_grid, qs.fluent_sliders, and qs.battery_footer',
+  );
+  final winNcAtoms = <KitModNode>[];
+  _walkNodes(winNc.root, (n) {
+    if (n.kind == KitModNodeKind.atom) winNcAtoms.add(n);
+  });
+  _expect(
+    winNc.material == ShellSurfaceMaterial.frameless &&
+        winNc.config['preserveFrameless'] == true &&
+        winNcAtoms.any((n) => n.atomId == 'notifications.feed') &&
+        winNcAtoms.any((n) => n.atomId == 'calendar.focus_card'),
+    'windows.notifications must be a frameless 2-card split with notifications.feed and calendar.focus_card',
   );
 
   // Verify PresetPopoverPacks across all 13 kinds x all 15 archetypes (195 cases).

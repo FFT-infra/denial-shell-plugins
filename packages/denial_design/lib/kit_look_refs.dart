@@ -243,9 +243,11 @@ const KitLook _windows = KitLook(
   dock: <String, Object?>{
     'radius': 0,
     'indicator': 'line',
-    'iconSize': 36,
+    'iconSize': 30,
+    'padding': 9,
+    'gap': 4,
     'magnify': false,
-    'opacity': 0.82,
+    'opacity': 0.85,
     'highlight': true,
   },
 );
