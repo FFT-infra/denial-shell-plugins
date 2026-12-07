@@ -100,6 +100,18 @@ const Set<String> _presetDataManifestFiles = <String>{
   'packages/denial_module_engine/lib/preset_popover_packs.dart',
 };
 
+/// Pure constant, token, glyph, localization, or manifest data files exempt
+/// from general file-size and God-class/build() length guards.
+const Set<String> _fileSizeExemptRelativePaths = <String>{
+  'packages/denial_design/lib/kit_material.dart',
+  'packages/denial_design/lib/kit_style.dart',
+  'packages/denial_design/lib/kit_glyphs.dart',
+  'packages/denial_design/lib/kit_layer.dart',
+  'packages/denial_topbar_ui/lib/src/panels/linux_widgets.dart',
+  'packages/denial_topbar_ui/lib/src/l10n/zh.dart',
+  ..._presetDataManifestFiles,
+};
+
 final List<RegExp> _forbiddenPresetBranchPatterns = <RegExp>[
   RegExp(r'\bKitShellArchetype\.'),
   RegExp(r'''\b(?:preset|kitPreset\.value|presetId)\s*[!=]=\s*['"]'''),
@@ -896,30 +908,506 @@ void _checkOrphanSrcFiles(
   }
 }
 
+bool _isDartIdentChar(int codeUnit) =>
+    (codeUnit >= 48 && codeUnit <= 57) ||
+    (codeUnit >= 65 && codeUnit <= 90) ||
+    (codeUnit >= 97 && codeUnit <= 122) ||
+    codeUnit == 95 ||
+    codeUnit == 36;
+
+bool _isDartIdentStart(int codeUnit) =>
+    (codeUnit >= 65 && codeUnit <= 90) ||
+    (codeUnit >= 97 && codeUnit <= 122) ||
+    codeUnit == 95 ||
+    codeUnit == 36;
+
+/// Returns [source] with all `//` comments, nested `/* ... */` block comments,
+/// and string literals (including raw strings, triple-quoted strings, and
+/// nested `${...}` interpolations) replaced by spaces while preserving every
+/// `\n` so 1-based line numbers remain exact.
+String _blankDartCommentsAndStrings(String source) {
+  final out = StringBuffer();
+  var i = 0;
+  final n = source.length;
+
+  void writeSpace(String ch) {
+    out.write(ch == '\n' ? '\n' : ' ');
+  }
+
+  bool isRawStringAt(int idx) {
+    if (idx + 1 >= n) return false;
+    final ch = source[idx];
+    final next = source[idx + 1];
+    if (ch != 'r' || (next != "'" && next != '"')) return false;
+    return idx == 0 || !_isDartIdentChar(source.codeUnitAt(idx - 1));
+  }
+
+  void skipLineComment() {
+    while (i < n && source[i] != '\n') {
+      out.write(' ');
+      i++;
+    }
+    if (i < n && source[i] == '\n') {
+      out.write('\n');
+      i++;
+    }
+  }
+
+  void skipBlockComment() {
+    writeSpace(source[i++]);
+    writeSpace(source[i++]);
+    var depth = 1;
+    while (i < n && depth > 0) {
+      if (i + 1 < n && source[i] == '/' && source[i + 1] == '*') {
+        writeSpace(source[i++]);
+        writeSpace(source[i++]);
+        depth++;
+        continue;
+      }
+      if (i + 1 < n && source[i] == '*' && source[i + 1] == '/') {
+        writeSpace(source[i++]);
+        writeSpace(source[i++]);
+        depth--;
+        continue;
+      }
+      writeSpace(source[i++]);
+    }
+  }
+
+  late void Function() scanString;
+
+  void scanInterpolation() {
+    var depth = 1;
+    while (i < n && depth > 0) {
+      final ch = source[i];
+      final next = i + 1 < n ? source[i + 1] : '';
+      if (isRawStringAt(i) || ch == "'" || ch == '"') {
+        scanString();
+        continue;
+      }
+      if (ch == '/' && next == '/') {
+        skipLineComment();
+        continue;
+      }
+      if (ch == '/' && next == '*') {
+        skipBlockComment();
+        continue;
+      }
+      if (ch == '{') {
+        depth++;
+      } else if (ch == '}') {
+        depth--;
+      }
+      writeSpace(source[i++]);
+    }
+  }
+
+  scanString = () {
+    final isRaw = isRawStringAt(i);
+    if (isRaw) {
+      writeSpace(source[i++]);
+    }
+    final quote = source[i];
+    final isTriple =
+        i + 2 < n && source[i + 1] == quote && source[i + 2] == quote;
+    final delimLen = isTriple ? 3 : 1;
+    for (var k = 0; k < delimLen; k++) {
+      writeSpace(source[i++]);
+    }
+    while (i < n) {
+      final c = source[i];
+      if (!isRaw && c == r'\' && i + 1 < n) {
+        writeSpace(c);
+        writeSpace(source[i + 1]);
+        i += 2;
+        continue;
+      }
+      if (!isRaw && c == r'$' && i + 1 < n && source[i + 1] == '{') {
+        writeSpace(source[i++]);
+        writeSpace(source[i++]);
+        scanInterpolation();
+        continue;
+      }
+      if (isTriple) {
+        if (i + 2 < n &&
+            source[i] == quote &&
+            source[i + 1] == quote &&
+            source[i + 2] == quote) {
+          for (var k = 0; k < 3; k++) {
+            writeSpace(source[i++]);
+          }
+          break;
+        }
+      } else {
+        if (c == quote) {
+          writeSpace(source[i++]);
+          break;
+        }
+        if (c == '\n') {
+          writeSpace(source[i++]);
+          break;
+        }
+      }
+      writeSpace(source[i++]);
+    }
+  };
+
+  while (i < n) {
+    final ch = source[i];
+    final next = i + 1 < n ? source[i + 1] : '';
+    if (isRawStringAt(i) || ch == "'" || ch == '"') {
+      scanString();
+      continue;
+    }
+    if (ch == '/' && next == '/') {
+      skipLineComment();
+      continue;
+    }
+    if (ch == '/' && next == '*') {
+      skipBlockComment();
+      continue;
+    }
+    out.write(ch);
+    i++;
+  }
+  return out.toString();
+}
+
+typedef _ClassMetric = ({String name, int lines});
+typedef _BuildMetric = ({String className, int lines});
+
+({List<_ClassMetric> classes, List<_BuildMetric> builds})
+_scanClassAndBuildMetrics(String source) {
+  final code = _blankDartCommentsAndStrings(source);
+  final n = code.length;
+  final classes = <_ClassMetric>[];
+  final builds = <_BuildMetric>[];
+
+  var i = 0;
+  var line = 1;
+  var braceDepth = 0;
+  var parenDepth = 0;
+  var bracketDepth = 0;
+
+  String? pendingClassName;
+  var pendingClassLine = 0;
+
+  String? activeClassName;
+  var activeClassStartLine = 0;
+  var activeClassBodyDepth = 0;
+
+  int? pendingBuildLine;
+  var pendingBuildTriggerIdx = -1;
+  var pendingBuildIsArrow = false;
+
+  int? activeBuildStartLine;
+  int? activeBuildBodyDepth;
+  var activeBuildIsArrow = false;
+
+  var prevTok = '';
+
+  const nonMethodPrevTokens = <String>{
+    '.',
+    '..',
+    '?.',
+    '=',
+    '=>',
+    'get',
+    'set',
+    'operator',
+    'return',
+    ':',
+    ',',
+    '(',
+    '[',
+  };
+
+  bool isWs(int codeUnit) =>
+      codeUnit == 32 || codeUnit == 9 || codeUnit == 13 || codeUnit == 10;
+
+  (int idx, int nextLine) skipWs(int start, int curLine) {
+    var idx = start;
+    var ln = curLine;
+    while (idx < n && isWs(code.codeUnitAt(idx))) {
+      if (code.codeUnitAt(idx) == 10) ln++;
+      idx++;
+    }
+    return (idx, ln);
+  }
+
+  while (i < n) {
+    final cu = code.codeUnitAt(i);
+    if (cu == 10 /* \n */ ) {
+      line++;
+      i++;
+      continue;
+    }
+    if (cu == 32 || cu == 9 || cu == 13) {
+      i++;
+      continue;
+    }
+
+    if (i == pendingBuildTriggerIdx) {
+      pendingBuildTriggerIdx = -1;
+      if (pendingBuildIsArrow &&
+          activeClassName != null &&
+          i + 1 < n &&
+          code[i] == '=' &&
+          code[i + 1] == '>') {
+        activeBuildStartLine = pendingBuildLine;
+        activeBuildBodyDepth = activeClassBodyDepth;
+        activeBuildIsArrow = true;
+        pendingBuildLine = null;
+        pendingBuildIsArrow = false;
+        prevTok = '=>';
+        i += 2;
+        continue;
+      } else if (!pendingBuildIsArrow &&
+          activeClassName != null &&
+          code[i] == '{') {
+        activeBuildStartLine = pendingBuildLine;
+        activeBuildBodyDepth = activeClassBodyDepth + 1;
+        activeBuildIsArrow = false;
+        pendingBuildLine = null;
+        braceDepth++;
+        prevTok = '{';
+        i++;
+        continue;
+      }
+      pendingBuildLine = null;
+      pendingBuildIsArrow = false;
+    }
+
+    if (_isDartIdentStart(cu)) {
+      final tokLine = line;
+      var j = i + 1;
+      while (j < n && _isDartIdentChar(code.codeUnitAt(j))) {
+        j++;
+      }
+      final tok = code.substring(i, j);
+
+      if (tok == 'class' &&
+          braceDepth == 0 &&
+          parenDepth == 0 &&
+          bracketDepth == 0) {
+        final (k, nextLine) = skipWs(j, line);
+        if (k < n && _isDartIdentStart(code.codeUnitAt(k))) {
+          var m = k + 1;
+          while (m < n && _isDartIdentChar(code.codeUnitAt(m))) {
+            m++;
+          }
+          pendingClassName = code.substring(k, m);
+          pendingClassLine = tokLine;
+          prevTok = pendingClassName;
+          i = m;
+          line = nextLine;
+          continue;
+        }
+      }
+
+      if (tok == 'build' &&
+          activeClassName != null &&
+          braceDepth == activeClassBodyDepth &&
+          parenDepth == 0 &&
+          bracketDepth == 0 &&
+          !nonMethodPrevTokens.contains(prevTok)) {
+        final (k, _) = skipWs(j, line);
+        if (k < n && code[k] == '(') {
+          var p = 1;
+          var q = k + 1;
+          while (q < n && p > 0) {
+            final qCh = code[q];
+            if (qCh == '(') {
+              p++;
+            } else if (qCh == ')') {
+              p--;
+            }
+            q++;
+          }
+          if (p == 0) {
+            final (q2, _) = skipWs(q, line);
+            if (q2 < n && code[q2] == '{') {
+              pendingBuildLine = tokLine;
+              pendingBuildTriggerIdx = q2;
+              pendingBuildIsArrow = false;
+            } else if (q2 + 1 < n && code[q2] == '=' && code[q2 + 1] == '>') {
+              pendingBuildLine = tokLine;
+              pendingBuildTriggerIdx = q2;
+              pendingBuildIsArrow = true;
+            }
+          }
+        }
+      }
+
+      prevTok = tok;
+      i = j;
+      continue;
+    }
+
+    final ch = code[i];
+    if (ch == '{') {
+      if (braceDepth == 0 &&
+          parenDepth == 0 &&
+          bracketDepth == 0 &&
+          pendingClassName != null) {
+        activeClassName = pendingClassName;
+        activeClassStartLine = pendingClassLine;
+        activeClassBodyDepth = 1;
+        pendingClassName = null;
+      }
+      braceDepth++;
+      prevTok = '{';
+      i++;
+      continue;
+    }
+    if (ch == '}') {
+      braceDepth--;
+      final cls = activeClassName;
+      if (activeBuildStartLine != null &&
+          !activeBuildIsArrow &&
+          activeBuildBodyDepth != null &&
+          braceDepth < activeBuildBodyDepth &&
+          cls != null) {
+        builds.add((
+          className: cls,
+          lines: line - activeBuildStartLine + 1,
+        ));
+        activeBuildStartLine = null;
+        activeBuildBodyDepth = null;
+      }
+      if (cls != null && braceDepth < activeClassBodyDepth) {
+        classes.add((
+          name: cls,
+          lines: line - activeClassStartLine + 1,
+        ));
+        activeClassName = null;
+        activeBuildStartLine = null;
+        activeBuildBodyDepth = null;
+        activeBuildIsArrow = false;
+      }
+      prevTok = '}';
+      i++;
+      continue;
+    }
+    if (ch == ';') {
+      if (braceDepth == 0 && parenDepth == 0 && bracketDepth == 0) {
+        pendingClassName = null;
+      }
+      final cls = activeClassName;
+      if (activeBuildStartLine != null &&
+          activeBuildIsArrow &&
+          activeBuildBodyDepth != null &&
+          braceDepth == activeBuildBodyDepth &&
+          parenDepth == 0 &&
+          bracketDepth == 0 &&
+          cls != null) {
+        builds.add((
+          className: cls,
+          lines: line - activeBuildStartLine + 1,
+        ));
+        activeBuildStartLine = null;
+        activeBuildBodyDepth = null;
+        activeBuildIsArrow = false;
+      }
+      prevTok = ';';
+      i++;
+      continue;
+    }
+    if (ch == '(') {
+      parenDepth++;
+      prevTok = '(';
+      i++;
+      continue;
+    }
+    if (ch == ')') {
+      parenDepth--;
+      prevTok = ')';
+      i++;
+      continue;
+    }
+    if (ch == '[') {
+      bracketDepth++;
+      prevTok = '[';
+      i++;
+      continue;
+    }
+    if (ch == ']') {
+      bracketDepth--;
+      prevTok = ']';
+      i++;
+      continue;
+    }
+    if (i + 1 < n) {
+      final two = code.substring(i, i + 2);
+      if (two == '=>' || two == '?.' || two == '..') {
+        prevTok = two;
+        i += 2;
+        continue;
+      }
+    }
+    prevTok = ch;
+    i++;
+  }
+
+  return (classes: classes, builds: builds);
+}
+
 void _checkFileSizes(
   Directory root,
   Map<String, Directory> packages,
   List<String> warnings,
 ) {
-  const threshold = 1500;
-  var oversizedCount = 0;
+  const fileThreshold = 2000;
+  const classThreshold = 1000;
+  const buildThreshold = 300;
+  var oversizedFiles = 0;
+  var oversizedClasses = 0;
+  var oversizedBuilds = 0;
   for (final pkgDir in packages.values) {
     final libDir = Directory('${pkgDir.path}/lib');
     if (!libDir.existsSync()) continue;
-    for (final entity in libDir.listSync(recursive: true, followLinks: false)) {
-      if (entity is! File || !entity.path.endsWith('.dart')) continue;
-      final lines = entity.readAsLinesSync().length;
-      if (lines > threshold) {
-        oversizedCount++;
+    final files = libDir
+        .listSync(recursive: true, followLinks: false)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart'))
+        .toList()
+      ..sort((a, b) => a.path.compareTo(b.path));
+    for (final file in files) {
+      final relPath = _rel(root, file);
+      if (_fileSizeExemptRelativePaths.contains(relPath)) continue;
+      final lines = file.readAsLinesSync().length;
+      if (lines > fileThreshold) {
+        oversizedFiles++;
         warnings.add(
-          'Oversized file ($lines LOC > $threshold): ${_rel(root, entity)}',
+          'Oversized file ($lines LOC > $fileThreshold): $relPath',
         );
+      }
+      final metrics = _scanClassAndBuildMetrics(file.readAsStringSync());
+      for (final cls in metrics.classes) {
+        if (cls.lines > classThreshold) {
+          oversizedClasses++;
+          warnings.add(
+            'Oversized class (${cls.lines} LOC > $classThreshold): '
+            '$relPath::${cls.name}',
+          );
+        }
+      }
+      for (final b in metrics.builds) {
+        if (b.lines > buildThreshold) {
+          oversizedBuilds++;
+          warnings.add(
+            'Oversized build() (${b.lines} LOC > $buildThreshold): '
+            '$relPath::${b.className}.build',
+          );
+        }
       }
     }
   }
-  if (oversizedCount > 0) {
+  if (oversizedFiles > 0 || oversizedClasses > 0 || oversizedBuilds > 0) {
     stdout.writeln(
-      'Tech-debt metric: $oversizedCount files exceed $threshold LOC.',
+      'Tech-debt metric: $oversizedFiles files > $fileThreshold LOC, '
+      '$oversizedClasses classes > $classThreshold LOC, '
+      '$oversizedBuilds build() > $buildThreshold LOC.',
     );
   }
 }

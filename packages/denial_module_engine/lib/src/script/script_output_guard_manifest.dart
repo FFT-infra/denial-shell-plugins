@@ -179,6 +179,63 @@ validateScriptShellManifest({
   return (manifest: nextManifest, diagnostics: diagnostics, error: null);
 }
 
+Map<String, Object?> _normalizeScriptPanelCandidate(
+  Map raw, {
+  required ScriptPackMeta pack,
+  required int panelIndex,
+  String? slotHint,
+}) {
+  final m = <String, Object?>{
+    for (final e in raw.entries)
+      if (e.key is String) e.key as String: e.value,
+  };
+  final rawSlot = (m['slot']?.toString().trim() ?? '');
+  final resolvedSlot = rawSlot.isNotEmpty
+      ? rawSlot
+      : ((slotHint != null && slotHint.trim().isNotEmpty)
+            ? slotHint.trim()
+            : (panelIndex < pack.contributions.panelSlots.length
+                  ? pack.contributions.panelSlots[panelIndex].trim()
+                  : ''));
+  final defaultId = resolvedSlot.isNotEmpty
+      ? 'script.${pack.id}.panel.$resolvedSlot'
+      : 'script.${pack.id}.panel_$panelIndex';
+
+  // Bare `ui.*` node returned as a panel value gets standard anchored panel
+  // placement and chrome defaults.
+  if (m['kind'] is String && m['root'] == null) {
+    return <String, Object?>{
+      'id': defaultId,
+      'role': 'panel',
+      'layer': 'aboveWindows',
+      if (resolvedSlot.isNotEmpty) 'slot': resolvedSlot,
+      'placement': const <String, Object?>{
+        'mode': 'anchored',
+        'edge': 'top',
+        'width': 340,
+      },
+      'chrome': const <String, Object?>{
+        'material': 'panel',
+        'padding': 12,
+      },
+      'root': m,
+    };
+  }
+
+  final rawRole = m['role']?.toString().trim() ?? '';
+  if (rawRole.isEmpty) m['role'] = 'panel';
+  final rawLayer = m['layer']?.toString().trim() ?? '';
+  if (rawLayer.isEmpty) m['layer'] = 'aboveWindows';
+  if (resolvedSlot.isNotEmpty && rawSlot.isEmpty) {
+    m['slot'] = resolvedSlot;
+  }
+  final rawId = m['id']?.toString().trim() ?? '';
+  if (rawId.isEmpty) {
+    m['id'] = defaultId;
+  }
+  return m;
+}
+
 /// Validates and sanitizes surfaces returned by a `mode: "widget"` extension.
 ({List<ShellSurfaceSpec> surfaces, List<String> diagnostics, String? error})
 validateScriptExtensionSurfaces({
@@ -200,51 +257,126 @@ validateScriptExtensionSurfaces({
   if (rawOutput is List) {
     rawList.addAll(rawOutput);
   } else if (rawOutput is Map) {
+    var hasKnownSurfaceField = false;
     if (rawOutput['surfaces'] is List) {
-      rawList.addAll(rawOutput['surfaces'] as List);
-    } else if (rawOutput['root'] is Map) {
-      rawList.add(rawOutput);
-    } else if (rawOutput['kind'] is String) {
-      // Allow a minimal widget script to return a single `ui.card(...)` node.
-      rawList.add(<String, Object?>{
-        'id': '${pack.id}.widget',
-        'role': 'desktopLayer',
-        'layer': 'desktopControls',
-        'placement': const <String, Object?>{
-          'mode': 'relative',
-          'xNorm': 0.96,
-          'yNorm': 0.08,
-          'pivotX': 1.0,
-          'pivotY': 0.0,
-          'width': 280,
-          'insets': <String, Object?>{'top': 16, 'right': 16, 'bottom': 16, 'left': 16},
-        },
-        'chrome': const <String, Object?>{
-          'material': 'frameless',
-          'padding': 0,
-        },
-        'root': rawOutput,
-      });
-    } else if (rawOutput['dashTabs'] is List ||
-        rawOutput['services'] != null ||
-        rawOutput['actions'] != null ||
-        rawOutput['launcherSources'] != null ||
-        rawOutput['launcherSource'] != null ||
-        pack.contributions.hasAnyCapability) {
-      // Extension contributes non-surface capabilities (dashTabs, services,
-      // actions, or launcher sources) without mounting standalone surfaces.
-      return (
-        surfaces: const <ShellSurfaceSpec>[],
-        diagnostics: diagnostics,
-        error: null,
-      );
-    } else {
-      return (
-        surfaces: const <ShellSurfaceSpec>[],
-        diagnostics: diagnostics,
-        error:
-            'Widget extension "${pack.id}" must return surface(s) or a ui node',
-      );
+      hasKnownSurfaceField = true;
+      for (final item in rawOutput['surfaces'] as List) {
+        if (item is Map) {
+          final slot = item['slot']?.toString().trim() ?? '';
+          if (slot.isNotEmpty && pack.contributions.panelSlots.contains(slot)) {
+            rawList.add(
+              _normalizeScriptPanelCandidate(
+                item,
+                pack: pack,
+                panelIndex: rawList.length,
+                slotHint: slot,
+              ),
+            );
+            continue;
+          }
+        }
+        rawList.add(item);
+      }
+    }
+
+    final rawPanels = rawOutput['panels'];
+    if (rawPanels is List) {
+      hasKnownSurfaceField = true;
+      for (var i = 0; i < rawPanels.length; i++) {
+        final item = rawPanels[i];
+        if (item is Map) {
+          rawList.add(
+            _normalizeScriptPanelCandidate(item, pack: pack, panelIndex: i),
+          );
+        } else {
+          rawList.add(item);
+        }
+      }
+    } else if (rawPanels is Map) {
+      hasKnownSurfaceField = true;
+      var panelIndex = 0;
+      for (final entry in rawPanels.entries) {
+        final slotKey = entry.key.toString().trim();
+        final value = entry.value;
+        if (slotKey.isEmpty) continue;
+        if (value is Map) {
+          rawList.add(
+            _normalizeScriptPanelCandidate(
+              value,
+              pack: pack,
+              panelIndex: panelIndex,
+              slotHint: slotKey,
+            ),
+          );
+        } else {
+          diagnostics.add('Skipped non-object panel contribution "$slotKey"');
+        }
+        panelIndex++;
+      }
+    }
+
+    if (!hasKnownSurfaceField) {
+      if (rawOutput['root'] is Map) {
+        final slot = rawOutput['slot']?.toString().trim() ?? '';
+        if (slot.isNotEmpty && pack.contributions.panelSlots.contains(slot)) {
+          rawList.add(
+            _normalizeScriptPanelCandidate(
+              rawOutput,
+              pack: pack,
+              panelIndex: 0,
+              slotHint: slot,
+            ),
+          );
+        } else {
+          rawList.add(rawOutput);
+        }
+      } else if (rawOutput['kind'] is String) {
+        // Allow a minimal widget script to return a single `ui.card(...)` node.
+        rawList.add(<String, Object?>{
+          'id': '${pack.id}.widget',
+          'role': 'desktopLayer',
+          'layer': 'desktopControls',
+          'placement': const <String, Object?>{
+            'mode': 'relative',
+            'xNorm': 0.96,
+            'yNorm': 0.08,
+            'pivotX': 1.0,
+            'pivotY': 0.0,
+            'width': 280,
+            'insets': <String, Object?>{
+              'top': 16,
+              'right': 16,
+              'bottom': 16,
+              'left': 16,
+            },
+          },
+          'chrome': const <String, Object?>{
+            'material': 'frameless',
+            'padding': 0,
+          },
+          'root': rawOutput,
+        });
+      } else if (rawOutput['dashTabs'] is List ||
+          rawOutput['services'] != null ||
+          rawOutput['actions'] != null ||
+          rawOutput['launcherSources'] != null ||
+          rawOutput['launcherSource'] != null ||
+          pack.contributions.hasAnyCapability) {
+        // Extension contributes non-surface capabilities (dashTabs, services,
+        // actions, or launcher sources) without mounting standalone surfaces.
+        return (
+          surfaces: const <ShellSurfaceSpec>[],
+          diagnostics: diagnostics,
+          error: null,
+        );
+      } else {
+        return (
+          surfaces: const <ShellSurfaceSpec>[],
+          diagnostics: diagnostics,
+          error:
+              'Widget extension "${pack.id}" must return surface(s) or a ui node',
+        );
+      }
     }
   } else {
     return (

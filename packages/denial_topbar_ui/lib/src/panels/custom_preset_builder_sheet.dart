@@ -11,6 +11,8 @@ import 'package:denial_module_engine/kit_module_schema.dart'
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:denial_module_engine/manifest_settings_form.dart'
     show syncShellSettingsBlueprint;
+import 'package:denial_module_engine/script_packs_cards.dart'
+    show ScriptPermissionReviewBanner;
 import 'package:denial_module_engine/shell_preset.dart';
 import 'package:denial_module_engine/shell_script_runtime.dart';
 import 'package:flutter/material.dart' show Icons;
@@ -59,6 +61,11 @@ class _CustomPresetBuilderSheetState extends State<CustomPresetBuilderSheet> {
   bool _alsoExportJs = false;
   bool _saving = false;
   String? _error;
+  String? _pendingSensitivePackId;
+  String? _pendingSavedLabel;
+  String? _pendingSavedMessage;
+  Set<String> _pendingSensitivePerms = const <String>{};
+  Set<String> _pendingUnreviewedPerms = const <String>{};
 
   static const Map<String, (String en, String zh)> _hubNames =
       <String, (String, String)>{
@@ -159,6 +166,7 @@ class _CustomPresetBuilderSheetState extends State<CustomPresetBuilderSheet> {
       syncShellSettingsBlueprint();
 
       var jsSuffix = '';
+      String? exportedPackId;
       if (_alsoExportJs) {
         final root = shellScriptManager.rootDirectory;
         final activeManifest = shellManifestRegistry.resolveActive(
@@ -180,6 +188,7 @@ class _CustomPresetBuilderSheetState extends State<CustomPresetBuilderSheet> {
             targetId: targetId,
           );
           await shellScriptManager.reloadAll();
+          exportedPackId = cloned.packId;
           jsSuffix = zh
               ? '，并已导出至 shells/${cloned.packId}/'
               : ', and exported to shells/${cloned.packId}/';
@@ -190,11 +199,25 @@ class _CustomPresetBuilderSheetState extends State<CustomPresetBuilderSheet> {
       final pathHint = writtenFile != null
           ? ' (${writtenFile.uri.pathSegments.last})'
           : '';
-      widget.onSaved(
-        zh
-            ? '已保存「$label」并应用专属设置布局$pathHint$jsSuffix'
-            : 'Saved "$label" with custom settings layout$pathHint$jsSuffix',
-      );
+      final savedMessage = zh
+          ? '已保存「$label」并应用专属设置布局$pathHint$jsSuffix'
+          : 'Saved "$label" with custom settings layout$pathHint$jsSuffix';
+      if (exportedPackId != null) {
+        final unreviewed = shellScriptManager
+            .unreviewedSensitivePermissionsForPack(exportedPackId);
+        if (unreviewed.isNotEmpty) {
+          setState(() {
+            _pendingSensitivePackId = exportedPackId;
+            _pendingSavedLabel = label;
+            _pendingSavedMessage = savedMessage;
+            _pendingSensitivePerms = shellScriptManager
+                .unapprovedSensitivePermissionsForPack(exportedPackId!);
+            _pendingUnreviewedPerms = unreviewed;
+          });
+          return;
+        }
+      }
+      widget.onSaved(savedMessage);
     } on Object catch (err) {
       if (!mounted) return;
       setState(() => _error = zh ? '保存失败: $err' : 'Save failed: $err');
@@ -360,25 +383,65 @@ class _CustomPresetBuilderSheetState extends State<CustomPresetBuilderSheet> {
               ),
             ),
           ],
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: <Widget>[
-              KitSettingsButton(
-                label: zh ? '取消' : 'Cancel',
-                onTap: _saving ? null : widget.onCancel,
-              ),
-              const SizedBox(width: 8),
-              KitSettingsButton(
-                label: _saving
-                    ? (zh ? '保存中…' : 'Saving…')
-                    : (zh ? '保存风格' : 'Save Style'),
-                icon: Icons.check_rounded,
-                primary: true,
-                onTap: _saving ? null : () => unawaited(_saveStyle()),
-              ),
-            ],
-          ),
+          if (_pendingSensitivePackId != null) ...<Widget>[
+            const SizedBox(height: 10),
+            ScriptPermissionReviewBanner(
+              permissions: _pendingSensitivePerms,
+              unreviewedPermissions: _pendingUnreviewedPerms,
+              packLabel: _pendingSavedLabel ?? _pendingSensitivePackId,
+              titleOverride: zh
+                  ? '导出的 JS 风格包申请以下敏感权限 (默认已拒绝)'
+                  : 'Exported JS pack requests sensitive permissions (denied by default)',
+              onApprove: () {
+                final packId = _pendingSensitivePackId!;
+                final baseMsg = _pendingSavedMessage ?? '';
+                shellScriptManager.approvePermissionsForPack(
+                  packId,
+                  _pendingSensitivePerms,
+                );
+                setState(() => _pendingSensitivePackId = null);
+                widget.onSaved(
+                  zh
+                      ? '$baseMsg (已批准敏感权限)'
+                      : '$baseMsg (sensitive permissions approved)',
+                );
+              },
+              onDeny: () {
+                final packId = _pendingSensitivePackId!;
+                final baseMsg = _pendingSavedMessage ?? '';
+                shellScriptManager.denyPermissionsForPack(
+                  packId,
+                  _pendingUnreviewedPerms,
+                );
+                setState(() => _pendingSensitivePackId = null);
+                widget.onSaved(
+                  zh
+                      ? '$baseMsg (保持拒绝敏感权限)'
+                      : '$baseMsg (sensitive permissions kept denied)',
+                );
+              },
+            ),
+          ] else ...<Widget>[
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: <Widget>[
+                KitSettingsButton(
+                  label: zh ? '取消' : 'Cancel',
+                  onTap: _saving ? null : widget.onCancel,
+                ),
+                const SizedBox(width: 8),
+                KitSettingsButton(
+                  label: _saving
+                      ? (zh ? '保存中…' : 'Saving…')
+                      : (zh ? '保存风格' : 'Save Style'),
+                  icon: Icons.check_rounded,
+                  primary: true,
+                  onTap: _saving ? null : () => unawaited(_saveStyle()),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );

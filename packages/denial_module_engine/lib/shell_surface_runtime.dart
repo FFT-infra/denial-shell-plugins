@@ -624,6 +624,17 @@ class ShellManifestRegistry {
         }
         if (surface != null) break;
       }
+      if (surface == null) {
+        for (final extId in extIds) {
+          for (final candidate in _extensionSurfaces[extId]!) {
+            if (candidate.enabled && candidate.id == slot) {
+              surface = candidate;
+              break;
+            }
+          }
+          if (surface != null) break;
+        }
+      }
     }
     if (surface == null) return null;
     final cid = manifest?.id ?? manifestId;

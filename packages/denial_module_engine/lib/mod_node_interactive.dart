@@ -10,6 +10,8 @@ import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_services/kit_action_registry.dart';
+import 'package:denial_services/shell_action_envelope.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -305,7 +307,7 @@ Widget wrapKitModVisualAndEvents(
   if (interactive && node.shortcuts.isNotEmpty) {
     final bindings = <SingleActivator, VoidCallback>{};
     for (final cut in node.shortcuts) {
-      final activator = _parseShortcutActivator(cut.keys);
+      final activator = parseKitShortcutActivator(cut.keys);
       if (activator != null) {
         bindings[activator] = () => trigger(cut.action);
       }
@@ -592,7 +594,9 @@ class _PanelScopedShortcutsState extends State<_PanelScopedShortcuts> {
   );
 }
 
-SingleActivator? _parseShortcutActivator(String raw) {
+/// Parses a declarative shortcut chord such as `"Super+M"` or `"Ctrl+Shift+K"`
+/// into a Flutter [SingleActivator], returning `null` when unrecognized.
+SingleActivator? parseKitShortcutActivator(String raw) {
   final parts = raw
       .split('+')
       .map((s) => s.trim().toLowerCase())
@@ -620,6 +624,82 @@ SingleActivator? _parseShortcutActivator(String raw) {
   final key = _logicalKeyFor(keyName ?? '');
   if (key == null) return null;
   return SingleActivator(key, control: ctrl, alt: alt, shift: shift, meta: meta);
+}
+
+/// Builds [CallbackShortcuts] bindings for all registered [KitActionSpec]
+/// entries declaring a parseable [KitActionSpec.defaultShortcut].
+Map<ShortcutActivator, VoidCallback> buildKitActionShortcutBindings({
+  KitActionRegistry? registry,
+  ShellActionDispatcher? dispatcher,
+  String? outputName,
+  int? monitorId,
+}) {
+  final reg = registry ?? kitActions;
+  final dispatchBus = dispatcher ?? shellActions;
+  final cleanOut = outputName?.trim();
+  final hasTarget = (cleanOut != null && cleanOut.isNotEmpty) || monitorId != null;
+  final out = <ShortcutActivator, VoidCallback>{};
+  for (final spec in reg.shortcutSpecs) {
+    final raw = spec.defaultShortcut;
+    if (raw == null || raw.trim().isEmpty) continue;
+    final activator = parseKitShortcutActivator(raw);
+    if (activator == null || !_isSafeGlobalShortcut(activator)) continue;
+    out[activator] = () {
+      unawaited(
+        dispatchBus.dispatch(
+          ShellActionEnvelope(
+            id: spec.id,
+            target: hasTarget
+                ? ShellActionTarget(
+                    outputName: cleanOut != null && cleanOut.isNotEmpty
+                        ? cleanOut
+                        : null,
+                    monitorId: monitorId,
+                  )
+                : null,
+          ),
+        ),
+      );
+    };
+  }
+  return out;
+}
+
+/// Wraps [child] in [CallbackShortcuts] for active contributed shortcuts.
+class KitActionShortcutsScope extends StatelessWidget {
+  const KitActionShortcutsScope({
+    required this.child,
+    this.registry,
+    this.dispatcher,
+    this.outputName,
+    this.monitorId,
+    super.key,
+  });
+
+  final Widget child;
+  final KitActionRegistry? registry;
+  final ShellActionDispatcher? dispatcher;
+  final String? outputName;
+  final int? monitorId;
+
+  @override
+  Widget build(BuildContext context) {
+    final bindings = buildKitActionShortcutBindings(
+      registry: registry,
+      dispatcher: dispatcher,
+      outputName: outputName,
+      monitorId: monitorId,
+    );
+    if (bindings.isEmpty) return child;
+    return CallbackShortcuts(bindings: bindings, child: child);
+  }
+}
+
+bool _isSafeGlobalShortcut(SingleActivator activator) {
+  if (activator.control || activator.alt || activator.meta) return true;
+  final id = activator.trigger.keyId;
+  return id >= LogicalKeyboardKey.f1.keyId &&
+      id <= LogicalKeyboardKey.f12.keyId;
 }
 
 LogicalKeyboardKey? _logicalKeyFor(String name) {

@@ -337,6 +337,19 @@ module.exports = {};
       registry: registry,
       hotReloadDebounce: const Duration(milliseconds: 20),
     );
+    // Sensitive permissions are deny-by-default until explicitly approved.
+    _expect(
+      manager.unapprovedSensitivePermissionsForPack('pro_pack').containsAll(
+        const <String>['system.exec', 'network.localhost', 'fs.read'],
+      ) &&
+          manager.unreviewedSensitivePermissionsForPack('pro_pack').length == 3,
+      'pro_pack sensitive permissions start unreviewed & denied by default',
+    );
+    manager.permissionsStore.approvePermissions('pro_pack', const <String>[
+      'system.exec',
+      'network.localhost',
+      'fs.read',
+    ]);
     await manager.start();
 
     try {

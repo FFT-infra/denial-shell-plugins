@@ -130,6 +130,10 @@ Future<void> _testPermissionRevocationKillsHandlesAndUpdatesUi(
     'network.localhost',
     'system.exec',
   };
+  permStore.approvePermissions('p_live', const <String>[
+    'network.localhost',
+    'system.exec',
+  ]);
   final events = <Map<String, Object?>>[];
   final caps = ScriptHostCapabilities(
     rootDirectory: () => tmp,

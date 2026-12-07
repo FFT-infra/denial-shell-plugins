@@ -9,6 +9,143 @@ import 'package:flutter/widgets.dart';
 
 import 'shell_script_runtime.dart';
 
+/// Localized concise meaning for sensitive script permissions shown in review
+/// banners.
+String scriptSensitivePermissionMeaning(
+  String perm, {
+  required bool chinese,
+}) => switch (perm) {
+  'system.exec' => chinese ? '运行本地进程' : 'Run local processes',
+  'system.dbus' => chinese ? '调用 DBus 服务' : 'Call DBus services',
+  'fs.read' => chinese ? '读取扩展目录外文件' : 'Read files outside pack directory',
+  'fs.write' => chinese ? '写入扩展目录外文件' : 'Write files outside pack directory',
+  ScriptPermissionsStore.permNetworkLocalhost =>
+    chinese ? '访问本机回环服务' : 'Access localhost loopback services',
+  '*' => chinese ? '全部主机与敏感权限' : 'Full host and privileged access',
+  _ => ScriptPermissionsStore.permissionDescriptions[perm] ?? perm,
+};
+
+/// Compact review banner listing unapproved sensitive permissions for a pack
+/// with one-click Approve and Keep Denied actions.
+class ScriptPermissionReviewBanner extends StatelessWidget {
+  const ScriptPermissionReviewBanner({
+    super.key,
+    required this.permissions,
+    required this.unreviewedPermissions,
+    this.packLabel,
+    this.titleOverride,
+    this.approveLabel,
+    this.denyLabel,
+    this.cancelLabel,
+    this.onApprove,
+    this.onDeny,
+    this.onCancel,
+  });
+
+  final Set<String> permissions;
+  final Set<String> unreviewedPermissions;
+  final String? packLabel;
+  final String? titleOverride;
+  final String? approveLabel;
+  final String? denyLabel;
+  final String? cancelLabel;
+  final VoidCallback? onApprove;
+  final VoidCallback? onDeny;
+  final VoidCallback? onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    if (permissions.isEmpty) return const SizedBox.shrink();
+    final zh = kitIsChinese(context);
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final sorted = permissions.toList()..sort();
+    final hasUnreviewed = sorted.any(unreviewedPermissions.contains);
+    const warnColor = Color(0xffff9f0a);
+    final title =
+        titleOverride ??
+        (hasUnreviewed
+            ? (zh
+                  ? '${packLabel != null ? '$packLabel: ' : ''}包含敏感权限 (默认已拒绝)'
+                  : '${packLabel != null ? '$packLabel: ' : ''}Sensitive permissions (denied by default)')
+            : (zh
+                  ? '${packLabel != null ? '$packLabel: ' : ''}敏感权限已拒绝'
+                  : '${packLabel != null ? '$packLabel: ' : ''}Sensitive permissions denied'));
+
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: warnColor.withValues(alpha: 0.09),
+        borderRadius: BorderRadius.circular(style.corner(9)),
+        border: Border.all(
+          color: warnColor.withValues(alpha: 0.36),
+          width: 0.9,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              const Icon(Icons.shield_outlined, size: 15, color: warnColor),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  title,
+                  style: KitSettingsType.caption(
+                    context,
+                    color: theme.colors.textPrimary,
+                  ).copyWith(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          for (final perm in sorted)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: Text(
+                '$perm: ${scriptSensitivePermissionMeaning(perm, chinese: zh)}'
+                '${unreviewedPermissions.contains(perm) ? (zh ? ' (待审批)' : ' (Pending)') : (zh ? ' (已拒绝)' : ' (Denied)')}',
+                style: KitSettingsType.note(
+                  context,
+                  color: theme.colors.textSecondary,
+                ),
+              ),
+            ),
+          if (onApprove != null || onDeny != null || onCancel != null) ...<Widget>[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: <Widget>[
+                if (onApprove != null)
+                  KitSettingsButton(
+                    label: approveLabel ??
+                        (zh ? '批准全部敏感权限' : 'Approve Sensitive'),
+                    icon: Icons.verified_user_outlined,
+                    primary: true,
+                    onTap: onApprove,
+                  ),
+                if (hasUnreviewed && onDeny != null)
+                  KitSettingsButton(
+                    label: denyLabel ?? (zh ? '保持拒绝' : 'Keep Denied'),
+                    onTap: onDeny,
+                  ),
+                if (onCancel != null)
+                  KitSettingsButton(
+                    label: cancelLabel ?? (zh ? '取消' : 'Cancel'),
+                    onTap: onCancel,
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 /// Card widget displaying one discovered script pack (`shells/` or
 /// `extensions/`), interactive permission toggle pills, live console log
 /// drawer, runtime telemetry, errors, lifecycle controls, and an optional
@@ -26,6 +163,8 @@ class ScriptPackCard extends StatefulWidget {
     required this.onTryOn,
     required this.onDeactivate,
     this.onTogglePermission,
+    this.onApproveSensitive,
+    this.onDenySensitive,
     this.onClearLogs,
     this.onOpenFolder,
     this.inlineConfig,
@@ -41,6 +180,8 @@ class ScriptPackCard extends StatefulWidget {
   final VoidCallback? onTryOn;
   final VoidCallback? onDeactivate;
   final void Function(String permission, bool granted)? onTogglePermission;
+  final VoidCallback? onApproveSensitive;
+  final VoidCallback? onDenySensitive;
   final VoidCallback? onClearLogs;
   final VoidCallback? onOpenFolder;
 
@@ -85,7 +226,30 @@ class _ScriptPackCardState extends State<ScriptPackCard> {
         : const <String>[];
     final granted = info?['grantedPermissions'] is List
         ? <String>{for (final p in info!['grantedPermissions'] as List) '$p'}
-        : meta.permissions;
+        : shellScriptManager.permissionsStore.effectivePermissions(
+            meta.id,
+            meta.permissions,
+          );
+    final unapprovedSensitive = info?['unapprovedSensitivePermissions'] is List
+        ? <String>{
+            for (final p in info!['unapprovedSensitivePermissions'] as List)
+              '$p',
+          }
+        : <String>{
+            for (final p in meta.permissions)
+              if (ScriptPermissionsStore.isSensitivePermission(p) &&
+                  !granted.contains(p))
+                p,
+          };
+    final unreviewedSensitive = info?['unreviewedSensitivePermissions'] is List
+        ? <String>{
+            for (final p in info!['unreviewedSensitivePermissions'] as List)
+              '$p',
+          }
+        : shellScriptManager.permissionsStore.unreviewedSensitivePermissions(
+            meta.id,
+            meta.permissions,
+          );
 
     final (statusLabel, statusColor) = switch (status) {
       'active' => (zh ? '已激活' : 'Active', const Color(0xff30d158)),
@@ -174,6 +338,10 @@ class _ScriptPackCardState extends State<ScriptPackCard> {
                   _PermissionTogglePill(
                     permission: perm,
                     granted: granted.contains(perm),
+                    isSensitive: ScriptPermissionsStore.isSensitivePermission(
+                      perm,
+                    ),
+                    isUnreviewed: unreviewedSensitive.contains(perm),
                     onTap: widget.onTogglePermission == null
                         ? null
                         : () => widget.onTogglePermission!(
@@ -190,6 +358,15 @@ class _ScriptPackCardState extends State<ScriptPackCard> {
                 _PillTag(label: zh ? '含配置项' : 'Configurable', color: accent),
             ],
           ),
+          if (unapprovedSensitive.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 8),
+            ScriptPermissionReviewBanner(
+              permissions: unapprovedSensitive,
+              unreviewedPermissions: unreviewedSensitive,
+              onApprove: widget.onApproveSensitive,
+              onDeny: widget.onDenySensitive,
+            ),
+          ],
           if (meta.enabled && info != null) ...<Widget>[
             const SizedBox(height: 8),
             Text(
@@ -349,32 +526,59 @@ class _PermissionTogglePill extends StatelessWidget {
   const _PermissionTogglePill({
     required this.permission,
     required this.granted,
+    required this.isSensitive,
+    required this.isUnreviewed,
     required this.onTap,
   });
 
   final String permission;
   final bool granted;
+  final bool isSensitive;
+  final bool isUnreviewed;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final color = granted ? const Color(0xff30d158) : const Color(0xffff453a);
+    final zh = kitIsChinese(context);
+    final Color color;
+    final String label;
+    if (isSensitive) {
+      if (granted) {
+        color = const Color(0xff30d158);
+        label = zh ? '$permission (敏感: 已批准 ✓)' : '$permission (Granted ✓)';
+      } else if (isUnreviewed) {
+        color = const Color(0xffff9f0a);
+        label = zh ? '$permission (待审批)' : '$permission (Pending)';
+      } else {
+        color = const Color(0xffff453a);
+        label = zh ? '$permission (已拒绝 ✕)' : '$permission (Denied ✕)';
+      }
+    } else {
+      color = granted ? const Color(0xff30d158) : const Color(0xffff453a);
+      label = granted ? '$permission (✓)' : '$permission (✕)';
+    }
     return Pressable(
       onTap: onTap,
       shape: BorderRadius.circular(999),
       child: _PillTag(
-        label: granted ? '$permission (✓)' : '$permission (✕)',
+        label: label,
         color: color,
+        leadingIcon: isSensitive ? Icons.shield_outlined : null,
       ),
     );
   }
 }
 
 class _PillTag extends StatelessWidget {
-  const _PillTag({required this.label, required this.color});
+  const _PillTag({
+    required this.label,
+    required this.color,
+    this.leadingIcon,
+  });
 
   final String label;
   final Color color;
+  final IconData? leadingIcon;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -384,14 +588,23 @@ class _PillTag extends StatelessWidget {
       borderRadius: BorderRadius.circular(999),
       border: Border.all(color: color.withValues(alpha: 0.35), width: 0.7),
     ),
-    child: Text(
-      label,
-      style: TextStyle(
-        fontSize: 10.5,
-        fontWeight: FontWeight.w500,
-        color: color,
-        decoration: TextDecoration.none,
-      ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (leadingIcon != null) ...<Widget>[
+          Icon(leadingIcon, size: 11, color: color),
+          const SizedBox(width: 4),
+        ],
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w500,
+            color: color,
+            decoration: TextDecoration.none,
+          ),
+        ),
+      ],
     ),
   );
 }

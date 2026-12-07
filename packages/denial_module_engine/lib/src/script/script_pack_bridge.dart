@@ -208,6 +208,8 @@ class ManagedScriptPack {
   Object? lastRawOutput;
   Map<String, ShellActionEnvelopeHandler> registeredActionHandlers =
       <String, ShellActionEnvelopeHandler>{};
+  Map<String, ShellActionEnvelopeHandler> contributedPanelHandlers =
+      <String, ShellActionEnvelopeHandler>{};
   bool hasLauncher = false;
   String status = 'idle';
   String? lastError;
@@ -392,39 +394,138 @@ resolvePackOutputContext(ShellDataBus bus) {
   return (output: outputMap, outputs: outputsMap);
 }
 
-/// Registers static pack assets & contributed action metadata on load.
-void registerPackContributions(ScriptPackMeta meta) {
+/// Registers static pack assets, panel toggle handlers, action specs, and
+/// contributed shortcuts on load.
+void registerPackContributions(
+  ScriptPackMeta meta, {
+  KitActionRegistry? actionRegistry,
+  ShellActionDispatcher? actions,
+  ManagedScriptPack? managed,
+}) {
   if (meta.directoryPath.isNotEmpty) {
     KitModAssetResolver.registerPackRoot(meta.id, meta.directoryPath);
   }
-  final expectedPrefix = 'script.${meta.id}.';
+  final registry = actionRegistry ?? kitActions;
+  final dispatcher = actions ?? shellActions;
+  if (managed != null) {
+    for (final entry in managed.contributedPanelHandlers.entries) {
+      dispatcher.unregisterHandler(entry.key, entry.value);
+    }
+    managed.contributedPanelHandlers.clear();
+  }
+
+  final merged = <String, ({
+    KitActionCategory category,
+    String labelEn,
+    String labelZh,
+    String shortcut,
+  })>{};
+  final displayEn = meta.name.trim().isNotEmpty ? meta.name.trim() : meta.id;
+  final displayZh = meta.zhName.trim().isNotEmpty ? meta.zhName.trim() : displayEn;
+
+  for (final rawSlot in meta.contributions.panelSlots) {
+    final cleanSlot = rawSlot.trim();
+    if (cleanSlot.isEmpty) continue;
+    final panelActionId = 'script.${meta.id}.panel.$cleanSlot';
+    merged[panelActionId] = (
+      category: KitActionCategory.panel,
+      labelEn: '$displayEn ($cleanSlot)',
+      labelZh: '$displayZh ($cleanSlot)',
+      shortcut: '',
+    );
+    Future<ShellActionResult> panelToggleHandler(ShellActionEnvelope env) {
+      final surfaceId = managed?.lastExtensionSurfaces
+              .where(
+                (s) =>
+                    s.enabled &&
+                    (s.slot == cleanSlot || s.id == panelActionId),
+              )
+              .map((s) => s.id)
+              .firstOrNull ??
+          cleanSlot;
+      return dispatcher.dispatch(
+        ShellActionEnvelope(
+          id: 'surface.toggle',
+          params: <String, Object?>{
+            ...env.params,
+            'surfaceId': surfaceId,
+          },
+          target: env.target,
+        ),
+      );
+    }
+
+    if (managed != null) {
+      managed.contributedPanelHandlers[panelActionId] = panelToggleHandler;
+    }
+    dispatcher.registerHandler(panelActionId, panelToggleHandler);
+  }
+
   for (final act in meta.contributions.actions) {
-    final fullId = act.id.contains('.')
-        ? act.id.trim()
-        : 'script.${meta.id}.${act.id.trim()}';
-    if (!fullId.startsWith(expectedPrefix)) continue;
-    final label = act.title.isNotEmpty ? act.title : fullId;
-    kitActions.registerSpec(
+    final fullId = normalizePackContributedActionId(meta, act.id);
+    if (fullId == null) continue;
+    final existing = merged[fullId];
+    final label = act.title.trim().isNotEmpty
+        ? act.title.trim()
+        : (existing?.labelEn ?? fullId);
+    final labelZh = act.title.trim().isNotEmpty
+        ? act.title.trim()
+        : (existing?.labelZh ?? fullId);
+    final shortcut = act.shortcut.trim().isNotEmpty
+        ? act.shortcut.trim()
+        : (existing?.shortcut ?? '');
+    merged[fullId] = (
+      category: existing?.category ?? KitActionCategory.custom,
+      labelEn: label,
+      labelZh: labelZh,
+      shortcut: shortcut,
+    );
+  }
+
+  for (final entry in merged.entries) {
+    final v = entry.value;
+    registry.registerSpec(
       KitActionSpec(
-        id: fullId,
-        category: KitActionCategory.custom,
-        labelEn: label,
-        labelZh: label,
+        id: entry.key,
+        category: v.category,
+        labelEn: v.labelEn,
+        labelZh: v.labelZh,
+        defaultShortcut: v.shortcut.isNotEmpty ? v.shortcut : null,
       ),
     );
   }
 }
 
-/// Unregisters pack asset roots and static contributed action specs on unload.
-void unregisterPackContributions(ScriptPackMeta meta) {
+/// Unregisters pack asset roots, contributed panel handlers, action specs, and
+/// shortcuts on unload.
+void unregisterPackContributions(
+  ScriptPackMeta meta, {
+  KitActionRegistry? actionRegistry,
+  ShellActionDispatcher? actions,
+  ManagedScriptPack? managed,
+}) {
   KitModAssetResolver.unregisterPackRoot(meta.id);
-  final expectedPrefix = 'script.${meta.id}.';
+  final registry = actionRegistry ?? kitActions;
+  final dispatcher = actions ?? shellActions;
+  if (managed != null) {
+    for (final entry in managed.contributedPanelHandlers.entries) {
+      dispatcher.unregisterHandler(entry.key, entry.value);
+    }
+    managed.contributedPanelHandlers.clear();
+  }
+  for (final rawSlot in meta.contributions.panelSlots) {
+    final cleanSlot = rawSlot.trim();
+    if (cleanSlot.isEmpty) continue;
+    final panelActionId = 'script.${meta.id}.panel.$cleanSlot';
+    registry.unregisterSpec(panelActionId);
+    if (managed == null) {
+      dispatcher.unregisterHandler(panelActionId);
+    }
+  }
   for (final act in meta.contributions.actions) {
-    final fullId = act.id.contains('.')
-        ? act.id.trim()
-        : 'script.${meta.id}.${act.id.trim()}';
-    if (!fullId.startsWith(expectedPrefix)) continue;
-    kitActions.unregisterSpec(fullId);
+    final fullId = normalizePackContributedActionId(meta, act.id);
+    if (fullId == null) continue;
+    registry.unregisterSpec(fullId);
   }
 }
 

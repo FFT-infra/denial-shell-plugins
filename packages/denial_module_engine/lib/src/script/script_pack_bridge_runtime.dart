@@ -77,6 +77,116 @@ Map<String, Object?> buildScriptStatusSummary({
   if (unavailableReason != null) 'diagnostic': unavailableReason,
 };
 
+({
+  List<String> granted,
+  List<String> unapprovedSensitive,
+  List<String> unreviewedSensitive,
+})
+_packPermissionsSummary(
+  ScriptPackMeta meta,
+  ScriptPermissionsStore? permissionsStore,
+) {
+  final declared = meta.permissions;
+  final granted =
+      (permissionsStore == null
+              ? declared.where(
+                  (perm) => !ScriptPermissionsStore.isSensitivePermission(perm),
+                )
+              : permissionsStore.effectivePermissions(meta.id, declared))
+          .toList()
+        ..sort();
+  final unapproved =
+      (permissionsStore == null
+              ? declared.where(ScriptPermissionsStore.isSensitivePermission)
+              : permissionsStore.unapprovedSensitivePermissions(
+                  meta.id,
+                  declared,
+                ))
+          .toList()
+        ..sort();
+  final unreviewed =
+      (permissionsStore == null
+              ? declared.where(ScriptPermissionsStore.isSensitivePermission)
+              : permissionsStore.unreviewedSensitivePermissions(
+                  meta.id,
+                  declared,
+                ))
+          .toList()
+        ..sort();
+  return (
+    granted: granted,
+    unapprovedSensitive: unapproved,
+    unreviewedSensitive: unreviewed,
+  );
+}
+
+/// Normalizes a pack-contributed action identifier into `script.<packId>.*`
+/// when possible (supporting bare verbs and `panel.<slot>` shorthands).
+String? normalizePackContributedActionId(ScriptPackMeta meta, String rawId) {
+  final trimmed = rawId.trim();
+  if (trimmed.isEmpty) return null;
+  final expectedPrefix = 'script.${meta.id}.';
+  if (trimmed.startsWith(expectedPrefix)) {
+    return trimmed.length > expectedPrefix.length ? trimmed : null;
+  }
+  if (!trimmed.contains('.')) {
+    return '$expectedPrefix$trimmed';
+  }
+  if (trimmed.startsWith('panel.')) {
+    final slot = trimmed.substring('panel.'.length).trim();
+    if (slot.isNotEmpty && meta.contributions.panelSlots.contains(slot)) {
+      return '${expectedPrefix}panel.$slot';
+    }
+  }
+  return null;
+}
+
+/// Collects active contributed shortcuts (`[{ packId, actionId, title, shortcut }]`)
+/// across all healthy enabled [packs].
+List<Map<String, Object?>> collectActiveScriptShortcuts(
+  Iterable<ManagedScriptPack> packs,
+) {
+  final out = <Map<String, Object?>>[];
+  final sorted = packs.toList()
+    ..sort((a, b) => a.meta.id.compareTo(b.meta.id));
+  for (final pack in sorted) {
+    if (!pack.meta.enabled || pack.status == 'error') continue;
+    final mergedById = <String, ({String title, String shortcut})>{};
+    for (final slot in pack.meta.contributions.panelSlots) {
+      final cleanSlot = slot.trim();
+      if (cleanSlot.isEmpty) continue;
+      mergedById['script.${pack.meta.id}.panel.$cleanSlot'] = (
+        title: '${pack.meta.name} ($cleanSlot)',
+        shortcut: '',
+      );
+    }
+    for (final act in pack.meta.contributions.actions) {
+      final fullId = normalizePackContributedActionId(pack.meta, act.id);
+      if (fullId == null) continue;
+      final prev = mergedById[fullId];
+      final title = act.title.isNotEmpty
+          ? act.title
+          : (prev != null && prev.title.isNotEmpty ? prev.title : fullId);
+      final shortcut = act.shortcut.isNotEmpty
+          ? act.shortcut
+          : (prev?.shortcut ?? '');
+      mergedById[fullId] = (title: title, shortcut: shortcut);
+    }
+    for (final entry in mergedById.entries) {
+      if (entry.value.shortcut.isEmpty) continue;
+      out.add(
+        Map<String, Object?>.unmodifiable(<String, Object?>{
+          'packId': pack.meta.id,
+          'actionId': entry.key,
+          'title': entry.value.title,
+          'shortcut': entry.value.shortcut,
+        }),
+      );
+    }
+  }
+  return List<Map<String, Object?>>.unmodifiable(out);
+}
+
 /// Builds detailed status snapshot across all loaded script packs.
 Map<String, Object?> buildScriptStatusSnapshot({
   required bool runtimeAvailable,
@@ -102,36 +212,33 @@ Map<String, Object?> buildScriptStatusSnapshot({
   'rootDirectory': rootDirectoryPath,
   'packs': <Map<String, Object?>>[
     for (final p in packs)
-      <String, Object?>{
-        'id': p.meta.id,
-        'name': p.meta.name,
-        'mode': p.meta.mode.name,
-        'status': p.status,
-        'active': p.meta.id == activeShellId,
-        'surfaces': p.meta.mode == ScriptPackMode.shell
-            ? (p.lastShellManifest?.surfaces.length ?? 0)
-            : p.lastExtensionSurfaces.length,
-        'subscriptions': p.subscribedTopics.toList()..sort(),
-        'actions': p.registeredActionHandlers.keys.toList()..sort(),
-        'launcherSource': p.hasLauncher,
-        'activeTimers': hostCapabilities.activeTimerCount(p.meta.id),
-        'activeProcs': hostCapabilities.activeProcCount(p.meta.id),
-        'activeWatches': hostCapabilities.activeWatchCount(p.meta.id),
-        'memoryUsageBytes': p.memoryUsageBytes,
-        'lastReloadMs': p.lastReloadMs,
-        'grantedPermissions':
-            (permissionsStore == null
-                    ? p.meta.permissions
-                    : permissionsStore.effectivePermissions(
-                        p.meta.id,
-                        p.meta.permissions,
-                      ))
-                .toList()
-              ..sort(),
-        if (p.lastError != null) 'error': p.lastError,
-        if (p.diagnostics.isNotEmpty) 'diagnostics': p.diagnostics,
-        if (p.logs.isNotEmpty) 'logs': p.logs,
-      },
+      () {
+        final perms = _packPermissionsSummary(p.meta, permissionsStore);
+        return <String, Object?>{
+          'id': p.meta.id,
+          'name': p.meta.name,
+          'mode': p.meta.mode.name,
+          'status': p.status,
+          'active': p.meta.id == activeShellId,
+          'surfaces': p.meta.mode == ScriptPackMode.shell
+              ? (p.lastShellManifest?.surfaces.length ?? 0)
+              : p.lastExtensionSurfaces.length,
+          'subscriptions': p.subscribedTopics.toList()..sort(),
+          'actions': p.registeredActionHandlers.keys.toList()..sort(),
+          'launcherSource': p.hasLauncher,
+          'activeTimers': hostCapabilities.activeTimerCount(p.meta.id),
+          'activeProcs': hostCapabilities.activeProcCount(p.meta.id),
+          'activeWatches': hostCapabilities.activeWatchCount(p.meta.id),
+          'memoryUsageBytes': p.memoryUsageBytes,
+          'lastReloadMs': p.lastReloadMs,
+          'grantedPermissions': perms.granted,
+          'unapprovedSensitivePermissions': perms.unapprovedSensitive,
+          'unreviewedSensitivePermissions': perms.unreviewedSensitive,
+          if (p.lastError != null) 'error': p.lastError,
+          if (p.diagnostics.isNotEmpty) 'diagnostics': p.diagnostics,
+          if (p.logs.isNotEmpty) 'logs': p.logs,
+        };
+      }(),
   ],
 };
 
@@ -235,13 +342,15 @@ bool fallbackBrokenScriptShell({
   return fallback != null;
 }
 
-/// Publishes overall script engine status onto `script._runtime`.
+/// Publishes overall script engine status onto `script._runtime` and `scripts`.
 void publishScriptRuntimeStatus(
   ShellDataBus bus, {
   required bool runtimeAvailable,
   required String? libraryPath,
   required String? unavailableReason,
   required String? activeShellId,
+  Iterable<ManagedScriptPack> packs = const <ManagedScriptPack>[],
+  ScriptPermissionsStore? permissionsStore,
 }) {
   bus.publish(
     'script',
@@ -255,6 +364,34 @@ void publishScriptRuntimeStatus(
         if (unavailableReason != null) 'diagnostic': unavailableReason,
         if (activeShellId != null) 'activeShellId': activeShellId,
       },
+    },
+    notify: true,
+  );
+  final packInfos = <Map<String, Object?>>[
+    for (final p in packs)
+      () {
+        final perms = _packPermissionsSummary(p.meta, permissionsStore);
+        return <String, Object?>{
+          'id': p.meta.id,
+          'name': p.meta.name,
+          'mode': p.meta.mode.name,
+          'status': p.status,
+          'active': p.meta.id == activeShellId,
+          'grantedPermissions': perms.granted,
+          'unapprovedSensitivePermissions': perms.unapprovedSensitive,
+          'unreviewedSensitivePermissions': perms.unreviewedSensitive,
+        };
+      }(),
+  ];
+  bus.publish(
+    'scripts',
+    <String, Object?>{
+      'available': runtimeAvailable,
+      'engine': runtimeAvailable ? 'quickjs-ng' : 'none',
+      'arch': QjsLibraryLocator.currentArchTag(),
+      if (activeShellId != null) 'activeShellId': activeShellId,
+      'packs': packInfos,
+      'shortcuts': collectActiveScriptShortcuts(packs),
     },
     notify: true,
   );

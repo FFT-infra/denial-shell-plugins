@@ -17,12 +17,14 @@ import 'package:denial_flutter_sdk/surfaces.dart'
     show ShellSurfaceEnvironment, ShellSurfacePlacement;
 import 'package:denial_module_engine/kit_module_runtime.dart'
     show
+        KitActionShortcutsScope,
         KitModPanelCallbacks,
         KitModPanelScope,
         KitModRenderer,
         ShellSurfaceHostScope;
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
+import 'package:denial_services/kit_action_registry.dart' show kitActions;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -81,6 +83,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     kitDesktopEditMode.addListener(_onChanged);
     userDesktopWidgets.addListener(_onChanged);
     desktopSurfaceGeoVersion.addListener(_onChanged);
+    kitActions.addListener(_onChanged);
   }
 
   @override
@@ -93,6 +96,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     kitDesktopEditMode.removeListener(_onChanged);
     userDesktopWidgets.removeListener(_onChanged);
     desktopSurfaceGeoVersion.removeListener(_onChanged);
+    kitActions.removeListener(_onChanged);
     super.dispose();
   }
 
@@ -681,9 +685,13 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     ];
 
     if (children.isEmpty) return const SizedBox.shrink();
-    return KitThemed(
-      key: ValueKey<String>('${env.output.monitorId}:${widget.layer.name}'),
-      child: Stack(fit: StackFit.expand, children: children),
+    return KitActionShortcutsScope(
+      outputName: env.output.name,
+      monitorId: env.output.monitorId,
+      child: KitThemed(
+        key: ValueKey<String>('${env.output.monitorId}:${widget.layer.name}'),
+        child: Stack(fit: StackFit.expand, children: children),
+      ),
     );
   }
 }

@@ -7,8 +7,13 @@ import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_flutter_sdk/wallpaper.dart';
 import 'package:denial_services/detached_run.dart';
+import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_module_engine/kit_widgets.dart';
+import 'package:denial_services/kit_action_registry.dart'
+    show KitActionSpec, kitActions;
+import 'package:denial_services/shell_action_envelope.dart'
+    show ShellActionEnvelope, shellActions;
 import 'package:flutter/material.dart'
     show InputBorder, InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/services.dart';
@@ -837,7 +842,18 @@ class _ShortcutsPopoverState extends ConsumerState<ShortcutsPopover> {
   String _query = '';
 
   @override
+  void initState() {
+    super.initState();
+    kitActions.addListener(_onActionsChanged);
+  }
+
+  void _onActionsChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    kitActions.removeListener(_onActionsChanged);
     _search.dispose();
     super.dispose();
   }
@@ -845,8 +861,10 @@ class _ShortcutsPopoverState extends ConsumerState<ShortcutsPopover> {
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
+    final zh = kitIsChinese(context);
     final state = ref.watch(shortcutConfigurationProvider);
     final bindings = state.configuration?.shortcuts ?? const <DenialShortcutBinding>[];
+    final contributed = kitActions.shortcutSpecs;
     final needle = _query.trim().toLowerCase();
     final filtered = needle.isEmpty
         ? bindings
@@ -859,6 +877,61 @@ class _ShortcutsPopoverState extends ConsumerState<ShortcutsPopover> {
                         .contains(needle),
               )
               .toList(growable: false);
+    final filteredContributed = needle.isEmpty
+        ? contributed
+        : contributed
+              .where(
+                (s) =>
+                    s.id.toLowerCase().contains(needle) ||
+                    s.label(chinese: zh).toLowerCase().contains(needle) ||
+                    (s.defaultShortcut ?? '').toLowerCase().contains(needle),
+              )
+              .toList(growable: false);
+    final totalCount = filtered.length + filteredContributed.length;
+
+    final rows = <Widget>[
+      if (filteredContributed.isNotEmpty) ...<Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 2, 6, 2),
+          child: Text(
+            zh ? '扩展与动作快捷键' : 'Extensions & Actions',
+            style: BarType.caption.copyWith(
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              color: theme.colors.textTertiary,
+            ),
+          ),
+        ),
+        for (final spec in filteredContributed)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            child: _KitActionShortcutRow(
+              spec: spec,
+              chinese: zh,
+              onTap: () => unawaited(
+                shellActions.dispatch(ShellActionEnvelope(id: spec.id)),
+              ),
+            ),
+          ),
+        if (filtered.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 8, 6, 2),
+            child: Text(
+              zh ? '系统快捷键' : 'System Shortcuts',
+              style: BarType.caption.copyWith(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: theme.colors.textTertiary,
+              ),
+            ),
+          ),
+      ],
+      for (final binding in filtered)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          child: _ShortcutBindingRow(binding: binding),
+        ),
+    ];
 
     final body = Column(
       mainAxisSize: MainAxisSize.min,
@@ -868,7 +941,7 @@ class _ShortcutsPopoverState extends ConsumerState<ShortcutsPopover> {
             title: context.tr('Keyboard Shortcuts'),
             onBack: widget.onBack,
             trailing: Text(
-              '${filtered.length}',
+              '$totalCount',
               style: BarType.caption.copyWith(
                 color: theme.colors.textSecondary,
               ),
@@ -900,7 +973,7 @@ class _ShortcutsPopoverState extends ConsumerState<ShortcutsPopover> {
           ),
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 300),
-            child: filtered.isEmpty
+            child: totalCount == 0
                 ? Padding(
                     padding: const EdgeInsets.all(12),
                     child: Text(
@@ -912,14 +985,8 @@ class _ShortcutsPopoverState extends ConsumerState<ShortcutsPopover> {
                   )
                 : ListView.builder(
                     shrinkWrap: true,
-                    itemCount: filtered.length,
-                    itemBuilder: (context, index) => Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 4,
-                      ),
-                      child: _ShortcutBindingRow(binding: filtered[index]),
-                    ),
+                    itemCount: rows.length,
+                    itemBuilder: (_, index) => rows[index],
                   ),
           ),
       ],
@@ -930,6 +997,64 @@ class _ShortcutsPopoverState extends ConsumerState<ShortcutsPopover> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
       child: body,
+    );
+  }
+}
+
+class _KitActionShortcutRow extends StatelessWidget {
+  const _KitActionShortcutRow({
+    required this.spec,
+    required this.chinese,
+    required this.onTap,
+  });
+
+  final KitActionSpec spec;
+  final bool chinese;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    return Pressable(
+      onTap: onTap,
+      scale: Pressable.small,
+      wash: true,
+      shape: BorderRadius.circular(style.corner(7)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                spec.label(chinese: chinese),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: BarType.caption.copyWith(
+                  fontSize: 11.5,
+                  color: theme.colors.textPrimary,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: theme.colors.textPrimary.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                spec.defaultShortcut ?? '',
+                style: BarType.caption.copyWith(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  color: theme.colors.textSecondary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

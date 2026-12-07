@@ -251,7 +251,8 @@ class ScriptHostCapabilities {
   }
 
   /// Resolves [rawPath] inside `<rootDir>/script_data/<packId>/` for relative
-  /// paths, or enforces `fs.read` / `fs.write` for external paths.
+  /// paths, or enforces `fs.read` / `fs.write`, home containment (`~/`), symlink
+  /// resolution, and sensitive path blocklists for external paths.
   String resolvePackFsPath({
     required String packId,
     required String rawPath,
@@ -259,62 +260,20 @@ class ScriptHostCapabilities {
     required Set<String> permissions,
     bool allowRoot = false,
   }) {
+    if (rawPath.contains('\x00')) {
+      throw FileSystemException('Path contains null byte', rawPath);
+    }
     final trimmed = rawPath.trim();
-    if (trimmed.isEmpty || trimmed.contains('\x00')) {
+    if (trimmed.isEmpty) {
       throw const FormatException('Invalid file path');
     }
     final isExternal = trimmed.startsWith('/') || trimmed.startsWith('~/');
     if (!isExternal) {
-      final cleanId = packId.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
-      final dataDir = Directory('${rootDirectory().path}/script_data/$cleanId');
-      dataDir.createSync(recursive: true);
-      final canonicalDataRoot = dataDir.resolveSymbolicLinksSync();
-      final stack = <String>[];
-      for (final seg in trimmed.replaceAll('\\', '/').split('/')) {
-        if (seg.isEmpty || seg == '.') continue;
-        if (seg == '..') {
-          if (stack.isEmpty) {
-            throw const FormatException(
-              'Relative fs path cannot traverse above pack data dir',
-            );
-          }
-          stack.removeLast();
-          continue;
-        }
-        stack.add(seg);
-      }
-      if (stack.isEmpty) {
-        if (allowRoot) return canonicalDataRoot;
-        throw const FormatException('Relative fs path resolves to directory');
-      }
-      final candidatePath = '$canonicalDataRoot/${stack.join('/')}';
-      final entityType = FileSystemEntity.typeSync(candidatePath, followLinks: true);
-      if (entityType != FileSystemEntityType.notFound) {
-        final resolved = entityType == FileSystemEntityType.directory
-            ? Directory(candidatePath).resolveSymbolicLinksSync()
-            : File(candidatePath).resolveSymbolicLinksSync();
-        if (resolved != canonicalDataRoot &&
-            !resolved.startsWith('$canonicalDataRoot/')) {
-          throw const FileSystemException('Symlink escapes pack data directory');
-        }
-        return resolved;
-      }
-      var ancestor = File(candidatePath).parent;
-      while (!ancestor.existsSync()) {
-        final parent = ancestor.parent;
-        if (parent.path == ancestor.path) break;
-        ancestor = parent;
-      }
-      if (ancestor.existsSync()) {
-        final resolvedAncestor = ancestor.resolveSymbolicLinksSync();
-        if (resolvedAncestor != canonicalDataRoot &&
-            !resolvedAncestor.startsWith('$canonicalDataRoot/')) {
-          throw const FileSystemException(
-            'Symlink ancestor escapes pack data directory',
-          );
-        }
-      }
-      return candidatePath;
+      return _resolveInternalPackPath(
+        packId: packId,
+        trimmed: trimmed,
+        allowRoot: allowRoot,
+      );
     }
 
     final requiredPerm = write ? 'fs.write' : 'fs.read';
@@ -323,14 +282,262 @@ class ScriptHostCapabilities {
         'Permission "$requiredPerm" required for external path "$rawPath"',
       );
     }
+
+    final env = environment ?? Platform.environment;
+    final rawHome = (env['HOME'] ?? '').trim();
+    final canonicalHome = rawHome.isEmpty
+        ? ''
+        : _resolveRealPathWithAncestors(_normalizeAbsolutePosixPath(rawHome));
+    final normalizedHome = rawHome.isEmpty
+        ? ''
+        : _normalizeAbsolutePosixPath(rawHome);
+
+    late final String normalizedTarget;
+    late final String resolvedTarget;
     if (trimmed.startsWith('~/')) {
-      final home = (environment ?? Platform.environment)['HOME'] ?? '';
-      if (home.isEmpty) {
-        throw StateError('HOME is not set for ~/ path resolution');
+      if (normalizedHome.isEmpty || !rawHome.startsWith('/')) {
+        throw StateError('HOME is not set to an absolute path for ~/ resolution');
       }
-      return '$home/${trimmed.substring(2)}';
+      final suffix = trimmed.substring(2);
+      final normalizedViaRawHome = _normalizeAbsolutePosixPath(
+        '$normalizedHome/$suffix',
+      );
+      normalizedTarget = _normalizeAbsolutePosixPath(
+        '$canonicalHome/$suffix',
+      );
+      if (!_isWithinDirectory(normalizedViaRawHome, normalizedHome) ||
+          !_isWithinDirectory(normalizedTarget, canonicalHome)) {
+        throw FileSystemException('Path escapes home directory', rawPath);
+      }
+      resolvedTarget = _resolveRealPathWithAncestors(normalizedTarget);
+      if (!_isWithinDirectory(resolvedTarget, canonicalHome)) {
+        throw FileSystemException('Symlink escapes home directory', rawPath);
+      }
+    } else {
+      normalizedTarget = _normalizeAbsolutePosixPath(trimmed);
+      resolvedTarget = _resolveRealPathWithAncestors(normalizedTarget);
     }
-    return trimmed;
+
+    _assertExternalPathNotBlocked(
+      rawPath: rawPath,
+      normalizedTarget: normalizedTarget,
+      resolvedTarget: resolvedTarget,
+      normalizedHome: normalizedHome,
+      canonicalHome: canonicalHome,
+      write: write,
+    );
+    return resolvedTarget;
+  }
+
+  String _resolveInternalPackPath({
+    required String packId,
+    required String trimmed,
+    required bool allowRoot,
+  }) {
+    final cleanId = packId.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+    final dataDir = Directory('${rootDirectory().path}/script_data/$cleanId');
+    dataDir.createSync(recursive: true);
+    final canonicalDataRoot = _resolveRealPathWithAncestors(
+      _normalizeAbsolutePosixPath(dataDir.resolveSymbolicLinksSync()),
+    );
+    final stack = <String>[];
+    for (final seg in trimmed.replaceAll('\\', '/').split('/')) {
+      if (seg.isEmpty || seg == '.') continue;
+      if (seg == '..') {
+        if (stack.isEmpty) {
+          throw const FormatException(
+            'Relative fs path cannot traverse above pack data dir',
+          );
+        }
+        stack.removeLast();
+        continue;
+      }
+      stack.add(seg);
+    }
+    if (stack.isEmpty) {
+      if (allowRoot) return canonicalDataRoot;
+      throw const FormatException('Relative fs path resolves to directory');
+    }
+    final candidatePath = '$canonicalDataRoot/${stack.join('/')}';
+    final resolved = _resolveRealPathWithAncestors(candidatePath);
+    if (!_isWithinDirectory(resolved, canonicalDataRoot)) {
+      throw const FileSystemException('Symlink escapes pack data directory');
+    }
+    return resolved;
+  }
+
+  void _assertExternalPathNotBlocked({
+    required String rawPath,
+    required String normalizedTarget,
+    required String resolvedTarget,
+    required String normalizedHome,
+    required String canonicalHome,
+    required bool write,
+  }) {
+    const alwaysBlockedGlobal = <String>[
+      '/etc/shadow',
+      '/etc/gshadow',
+      '/etc/sudoers',
+      '/etc/sudoers.d',
+      '/proc/self/mem',
+      '/proc/self/environ',
+    ];
+    for (final entry in alwaysBlockedGlobal) {
+      if (_matchesProtectedPrefix(normalizedTarget, resolvedTarget, entry)) {
+        throw FileSystemException(
+          'Access to sensitive path is blocked',
+          rawPath,
+        );
+      }
+    }
+
+    const alwaysBlockedHomeSubpaths = <String>[
+      '/.ssh',
+      '/.gnupg',
+      '/.aws',
+      '/.kube',
+      '/.docker/config.json',
+      '/.netrc',
+      '/.config/gh/hosts.yml',
+      '/.local/share/keyrings',
+    ];
+    for (final sub in alwaysBlockedHomeSubpaths) {
+      if (normalizedHome.isNotEmpty &&
+          _matchesProtectedPrefix(
+            normalizedTarget,
+            resolvedTarget,
+            '$normalizedHome$sub',
+          )) {
+        throw FileSystemException(
+          'Access to sensitive credential path is blocked',
+          rawPath,
+        );
+      }
+      if (canonicalHome.isNotEmpty &&
+          _matchesProtectedPrefix(
+            normalizedTarget,
+            resolvedTarget,
+            '$canonicalHome$sub',
+          )) {
+        throw FileSystemException(
+          'Access to sensitive credential path is blocked',
+          rawPath,
+        );
+      }
+    }
+
+    if (!write) return;
+
+    final permsFile = _normalizeAbsolutePosixPath(
+      '${rootDirectory().path}/script_permissions.json',
+    );
+    if (_matchesProtectedPrefix(normalizedTarget, resolvedTarget, permsFile)) {
+      throw FileSystemException(
+        'Write access to script_permissions.json is blocked',
+        rawPath,
+      );
+    }
+
+    const writeBlockedRoots = <String>[
+      '/etc',
+      '/usr',
+      '/bin',
+      '/sbin',
+      '/lib',
+      '/lib64',
+      '/boot',
+      '/sys',
+      '/proc',
+      '/dev',
+    ];
+    for (final rootPrefix in writeBlockedRoots) {
+      if (_matchesProtectedPrefix(normalizedTarget, resolvedTarget, rootPrefix)) {
+        throw FileSystemException(
+          'Write access to protected system path is blocked',
+          rawPath,
+        );
+      }
+    }
+  }
+
+  bool _matchesProtectedPrefix(
+    String normalizedTarget,
+    String resolvedTarget,
+    String prefix,
+  ) {
+    final normPrefix = _normalizeAbsolutePosixPath(prefix);
+    if (_isWithinDirectory(normalizedTarget, normPrefix) ||
+        _isWithinDirectory(resolvedTarget, normPrefix)) {
+      return true;
+    }
+    final realPrefix = _resolveRealPathWithAncestors(normPrefix);
+    return _isWithinDirectory(normalizedTarget, realPrefix) ||
+        _isWithinDirectory(resolvedTarget, realPrefix);
+  }
+
+  static bool _isWithinDirectory(String path, String dir) {
+    if (dir == '/') return path.startsWith('/');
+    return path == dir || path.startsWith('$dir/');
+  }
+
+  static String _normalizeAbsolutePosixPath(String rawAbs) {
+    final stack = <String>[];
+    for (final seg in rawAbs.replaceAll('\\', '/').split('/')) {
+      if (seg.isEmpty || seg == '.') continue;
+      if (seg == '..') {
+        if (stack.isNotEmpty) stack.removeLast();
+        continue;
+      }
+      stack.add(seg);
+    }
+    return stack.isEmpty ? '/' : '/${stack.join('/')}';
+  }
+
+  static String _resolveRealPathWithAncestors(String normalizedAbsPath) {
+    final clean = _normalizeAbsolutePosixPath(normalizedAbsPath);
+    if (clean == '/') return '/';
+    final queue = <String>[
+      for (final seg in clean.substring(1).split('/'))
+        if (seg.isNotEmpty) seg,
+    ];
+    final resolvedParts = <String>[];
+    var symlinkHops = 0;
+    while (queue.isNotEmpty) {
+      final seg = queue.removeAt(0);
+      if (seg.isEmpty || seg == '.') continue;
+      if (seg == '..') {
+        if (resolvedParts.isNotEmpty) resolvedParts.removeLast();
+        continue;
+      }
+      final candidate = resolvedParts.isEmpty
+          ? '/$seg'
+          : '/${resolvedParts.join('/')}/$seg';
+      final entityType = FileSystemEntity.typeSync(
+        candidate,
+        followLinks: false,
+      );
+      if (entityType == FileSystemEntityType.link) {
+        symlinkHops++;
+        if (symlinkHops > 32) {
+          throw FileSystemException(
+            'Too many levels of symbolic links',
+            normalizedAbsPath,
+          );
+        }
+        final target = Link(candidate).targetSync().replaceAll('\\', '/');
+        final targetParts = <String>[
+          for (final part in target.split('/'))
+            if (part.isNotEmpty) part,
+        ];
+        if (target.startsWith('/')) {
+          resolvedParts.clear();
+        }
+        queue.insertAll(0, targetParts);
+        continue;
+      }
+      resolvedParts.add(seg);
+    }
+    return resolvedParts.isEmpty ? '/' : '/${resolvedParts.join('/')}';
   }
 
   /// Releases all timers, tethered processes, file watches, and dbus watches for [packId].

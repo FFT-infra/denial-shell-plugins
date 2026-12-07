@@ -1,5 +1,6 @@
 import 'package:denial_services/kit_action_registry.dart';
 import 'package:denial_services/kit_requests.dart';
+import 'package:denial_services/shell_data_bus.dart';
 
 void _expect(bool condition, String message) {
   if (!condition) throw StateError('Assertion failed: $message');
@@ -163,5 +164,37 @@ Future<void> main() async {
   _expect(
     KitPartGestures.fromJson(gestures.toJson()) == gestures,
     'KitPartGestures round-trips via JSON including onDoubleClick',
+  );
+
+  // 6. defaultShortcut, shortcutSpecs, listeners, and scripts bus topic.
+  var listenerCalls = 0;
+  void onSpecChange() => listenerCalls++;
+  registry.addListener(onSpecChange);
+  registry.registerSpec(
+    const KitActionSpec(
+      id: 'script.demo.ping',
+      category: KitActionCategory.custom,
+      labelEn: 'Demo Ping',
+      labelZh: '演示触发',
+      defaultShortcut: 'Super+Shift+P',
+    ),
+  );
+  _expect(listenerCalls == 1, 'registerSpec notifies listeners');
+  _expect(
+    registry.shortcutSpecs.any(
+      (s) => s.id == 'script.demo.ping' && s.defaultShortcut == 'Super+Shift+P',
+    ),
+    'shortcutSpecs includes specs declaring defaultShortcut',
+  );
+  registry.unregisterSpec('script.demo.ping');
+  _expect(listenerCalls == 2, 'unregisterSpec notifies listeners');
+  _expect(
+    registry.shortcutSpecs.every((s) => s.id != 'script.demo.ping'),
+    'unregisterSpec removes shortcutSpec',
+  );
+  registry.removeListener(onSpecChange);
+  _expect(
+    ShellDataBus.builtinTopics.contains('scripts'),
+    'ShellDataBus.builtinTopics reserves scripts topic',
   );
 }

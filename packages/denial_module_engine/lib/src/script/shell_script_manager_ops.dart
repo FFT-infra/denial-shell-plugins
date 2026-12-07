@@ -133,6 +133,12 @@ extension _ShellScriptManagerOps on ShellScriptManager {
   void _handlePackFault(ManagedScriptPack managed, String message) {
     _hostCaps.disposePack(managed.meta.id);
     _unregisterPackActions(managed);
+    unregisterPackContributions(
+      managed.meta,
+      actionRegistry: _actionRegistry,
+      actions: _actions,
+      managed: managed,
+    );
     managed.status = 'error';
     managed.lastError = message;
     managed.busSub?.cancel();
@@ -148,6 +154,7 @@ extension _ShellScriptManagerOps on ShellScriptManager {
     } else if (managed.meta.mode == ScriptPackMode.shell) {
       _fallbackFromBrokenShell(managed);
     }
+    _publishRuntimeStatus();
     stderr.writeln('[denial_script:${managed.meta.id}] $message');
     _notify();
   }
@@ -182,7 +189,12 @@ extension _ShellScriptManagerOps on ShellScriptManager {
     if (managed == null) return;
     _hostCaps.disposePack(id);
     _unregisterPackActions(managed);
-    unregisterPackContributions(managed.meta);
+    unregisterPackContributions(
+      managed.meta,
+      actionRegistry: _actionRegistry,
+      actions: _actions,
+      managed: managed,
+    );
     managed.busSub?.cancel();
     managed.busSub = null;
     await managed.sandbox.unloadLifecycle();

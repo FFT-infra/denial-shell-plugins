@@ -15,6 +15,7 @@ import 'tray_fold_bar.dart' show isTrayDragModifierPressed;
 class BarStatusDropTarget {
   const BarStatusDropTarget({
     required this.monitorId,
+    this.surfaceId = 'primary',
     required this.horizontal,
     required this.clusterKey,
     required this.visibleIds,
@@ -23,6 +24,7 @@ class BarStatusDropTarget {
   });
 
   final int monitorId;
+  final String surfaceId;
   final bool horizontal;
   final GlobalKey clusterKey;
   final List<String> visibleIds;
@@ -36,11 +38,13 @@ class BarStatusDropTarget {
 class CcBarDragHover {
   const CcBarDragHover({
     required this.monitorId,
+    this.surfaceId = 'primary',
     required this.tileId,
     required this.insertIndex,
   });
 
   final int monitorId;
+  final String surfaceId;
   final String tileId;
   final int insertIndex;
 
@@ -48,30 +52,43 @@ class CcBarDragHover {
   bool operator ==(Object other) =>
       other is CcBarDragHover &&
       other.monitorId == monitorId &&
+      other.surfaceId == surfaceId &&
       other.tileId == tileId &&
       other.insertIndex == insertIndex;
 
   @override
-  int get hashCode => Object.hash(monitorId, tileId, insertIndex);
+  int get hashCode => Object.hash(monitorId, surfaceId, tileId, insertIndex);
 }
 
 /// Coordinates Control Centre Edit Mode drags (`cc:<id>`) directly onto live
 /// Menu Bar status clusters even across `KitLayer` popup boundaries.
 class CcBarDragBridge extends ChangeNotifier {
-  final Map<int, BarStatusDropTarget> _targets = <int, BarStatusDropTarget>{};
+  final Map<(int, String), BarStatusDropTarget> _targets =
+      <(int, String), BarStatusDropTarget>{};
   CcBarDragHover? _hover;
 
   CcBarDragHover? get hover => _hover;
+  int get targetCount => _targets.length;
+
+  BarStatusDropTarget? targetFor(
+    int monitorId, {
+    String surfaceId = 'primary',
+  }) => _targets[(monitorId, surfaceId)];
 
   void registerTarget(BarStatusDropTarget target) {
-    _targets[target.monitorId] = target;
+    _targets[(target.monitorId, target.surfaceId)] = target;
   }
 
-  void unregisterTarget(int monitorId, GlobalKey clusterKey) {
-    final current = _targets[monitorId];
+  void unregisterTarget(
+    int monitorId,
+    GlobalKey clusterKey, {
+    String surfaceId = 'primary',
+  }) {
+    final key = (monitorId, surfaceId);
+    final current = _targets[key];
     if (current != null && identical(current.clusterKey, clusterKey)) {
-      _targets.remove(monitorId);
-      if (_hover?.monitorId == monitorId) {
+      _targets.remove(key);
+      if (_hover?.monitorId == monitorId && _hover?.surfaceId == surfaceId) {
         _hover = null;
         notifyListeners();
       }
@@ -103,6 +120,7 @@ class CcBarDragBridge extends ChangeNotifier {
       );
       return CcBarDragHover(
         monitorId: target.monitorId,
+        surfaceId: target.surfaceId,
         tileId: tileId,
         insertIndex: idx,
       );
@@ -125,7 +143,7 @@ class CcBarDragBridge extends ChangeNotifier {
       notifyListeners();
     }
     if (match == null) return false;
-    final target = _targets[match.monitorId];
+    final target = _targets[(match.monitorId, match.surfaceId)];
     if (target == null) return false;
     target.onDrop(tileId, match.insertIndex, target.visibleIds);
     return true;
@@ -410,6 +428,7 @@ class _BarStatusDragSlotState extends State<BarStatusDragSlot> {
 class BarStatusDropZone extends StatefulWidget {
   const BarStatusDropZone({
     required this.monitorId,
+    this.surfaceId = 'primary',
     required this.horizontal,
     required this.cellGap,
     required this.visibleIds,
@@ -420,6 +439,7 @@ class BarStatusDropZone extends StatefulWidget {
   });
 
   final int? monitorId;
+  final String surfaceId;
   final bool horizontal;
   final double cellGap;
   final List<String> visibleIds;
@@ -441,6 +461,7 @@ class _BarStatusDropZoneState extends State<BarStatusDropZone> {
     ccBarDragBridge.registerTarget(
       BarStatusDropTarget(
         monitorId: mid,
+        surfaceId: widget.surfaceId,
         horizontal: widget.horizontal,
         clusterKey: _clusterKey,
         visibleIds: widget.visibleIds,
@@ -459,8 +480,14 @@ class _BarStatusDropZoneState extends State<BarStatusDropZone> {
   @override
   void didUpdateWidget(covariant BarStatusDropZone oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.monitorId != widget.monitorId && oldWidget.monitorId != null) {
-      ccBarDragBridge.unregisterTarget(oldWidget.monitorId!, _clusterKey);
+    if ((oldWidget.monitorId != widget.monitorId ||
+            oldWidget.surfaceId != widget.surfaceId) &&
+        oldWidget.monitorId != null) {
+      ccBarDragBridge.unregisterTarget(
+        oldWidget.monitorId!,
+        _clusterKey,
+        surfaceId: oldWidget.surfaceId,
+      );
     }
     _syncRegistration();
   }
@@ -468,7 +495,11 @@ class _BarStatusDropZoneState extends State<BarStatusDropZone> {
   @override
   void dispose() {
     if (widget.monitorId != null) {
-      ccBarDragBridge.unregisterTarget(widget.monitorId!, _clusterKey);
+      ccBarDragBridge.unregisterTarget(
+        widget.monitorId!,
+        _clusterKey,
+        surfaceId: widget.surfaceId,
+      );
     }
     super.dispose();
   }
@@ -482,7 +513,8 @@ class _BarStatusDropZoneState extends State<BarStatusDropZone> {
         final activeInsert =
             hover != null &&
                 widget.monitorId != null &&
-                hover.monitorId == widget.monitorId
+                hover.monitorId == widget.monitorId &&
+                hover.surfaceId == widget.surfaceId
             ? hover.insertIndex.clamp(0, widget.children.length)
             : null;
         return KeyedSubtree(

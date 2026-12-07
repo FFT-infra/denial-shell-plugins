@@ -15,6 +15,7 @@ import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
+import 'package:denial_services/kit_action_registry.dart' show kitActions;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -137,6 +138,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
     kitStyle.addListener(_onStyleOrManifestChanged);
     kitSurfaceMode.addListener(_onStyleOrManifestChanged);
     kitGlassFollowSystem.addListener(_onStyleOrManifestChanged);
+    kitActions.addListener(_onStyleOrManifestChanged);
   }
 
   void _onStyleOrManifestChanged() {
@@ -173,6 +175,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
     kitStyle.removeListener(_onStyleOrManifestChanged);
     kitSurfaceMode.removeListener(_onStyleOrManifestChanged);
     kitGlassFollowSystem.removeListener(_onStyleOrManifestChanged);
+    kitActions.removeListener(_onStyleOrManifestChanged);
     if (_activeSessionTokens[_sessionKey] == _sessionToken) {
       _activeSessionTokens.remove(_sessionKey);
       shellSurfaceRuntime.clearSubpages(
@@ -650,25 +653,29 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
             hideSubpageBackButton: callbacks.hideSubpageBackButton,
           );
 
-    Widget body = FocusTraversalGroup(
-      policy: OrderedTraversalPolicy(),
-      child: Focus(
-        focusNode: _hostFocus,
-        autofocus: true,
-        onKeyEvent: _handleKeyEvent,
-        child: KitModPanelScope(
-          callbacks: callbacks,
-          child: Padding(
-            padding: EdgeInsets.all(surface.padding),
-            child: DeclarativeSubpageTransition(
-              transitionKind: layout.subpageTransition,
-              rootChild: rootFace,
-              subpageId: subSpec?.id,
-              subpageChild: subFace,
-              panelRadius: surface.cornerRadius,
-              fadeChildren: layout.material != ShellSurfaceMaterial.frameless,
-              anchorGlobalRect: anchorRect,
-              anchorRadius: anchor?.radius,
+    Widget body = KitActionShortcutsScope(
+      outputName: widget.output.name,
+      monitorId: widget.output.monitorId,
+      child: FocusTraversalGroup(
+        policy: OrderedTraversalPolicy(),
+        child: Focus(
+          focusNode: _hostFocus,
+          autofocus: true,
+          onKeyEvent: _handleKeyEvent,
+          child: KitModPanelScope(
+            callbacks: callbacks,
+            child: Padding(
+              padding: EdgeInsets.all(surface.padding),
+              child: DeclarativeSubpageTransition(
+                transitionKind: layout.subpageTransition,
+                rootChild: rootFace,
+                subpageId: subSpec?.id,
+                subpageChild: subFace,
+                panelRadius: surface.cornerRadius,
+                fadeChildren: layout.material != ShellSurfaceMaterial.frameless,
+                anchorGlobalRect: anchorRect,
+                anchorRadius: anchor?.radius,
+              ),
             ),
           ),
         ),

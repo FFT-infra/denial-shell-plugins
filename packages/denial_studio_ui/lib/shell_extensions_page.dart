@@ -231,6 +231,8 @@ class _ExtensionsPacksTabState extends State<_ExtensionsPacksTab> {
   final TextEditingController _installPathCtrl = TextEditingController();
   String? _expandedConfigPackId;
   String? _installStatus;
+  String? _pendingReviewPackId;
+  String? _pendingTryOnPackId;
   bool _installError = false;
   bool _busy = false;
 
@@ -298,12 +300,20 @@ class _ExtensionsPacksTabState extends State<_ExtensionsPacksTab> {
       );
       await shellScriptManager.reloadAll();
       if (!mounted) return;
+      final unreviewed = shellScriptManager.unreviewedSensitivePermissionsForPack(
+        res.packId,
+      );
       setState(() {
         _installPathCtrl.clear();
         _installError = false;
-        _installStatus = zh
-            ? '已安装 ${res.groupFolder}/${res.packId} (共 ${res.fileCount} 个文件) 并完成重载'
-            : 'Installed ${res.groupFolder}/${res.packId} (${res.fileCount} files) and reloaded';
+        _pendingReviewPackId = unreviewed.isNotEmpty ? res.packId : null;
+        _installStatus = unreviewed.isNotEmpty
+            ? (zh
+                  ? '已安装 ${res.groupFolder}/${res.packId} (共 ${res.fileCount} 个文件)。敏感权限 (${unreviewed.join(', ')}) 默认已拒绝，请在下方确认。'
+                  : 'Installed ${res.groupFolder}/${res.packId} (${res.fileCount} files). Sensitive permissions (${unreviewed.join(', ')}) are denied by default until reviewed below.')
+            : (zh
+                  ? '已安装 ${res.groupFolder}/${res.packId} (共 ${res.fileCount} 个文件) 并完成重载'
+                  : 'Installed ${res.groupFolder}/${res.packId} (${res.fileCount} files) and reloaded');
       });
     } on Object catch (err) {
       if (!mounted) return;
@@ -348,6 +358,38 @@ class _ExtensionsPacksTabState extends State<_ExtensionsPacksTab> {
         .where((p) => p.mode == ScriptPackMode.shell)
         .toList(growable: false);
 
+    Future<void> togglePackEnabled(ScriptPackMeta meta, bool enabled) async {
+      await shellScriptManager.setPackEnabled(meta.id, enabled);
+      if (!mounted) return;
+      if (enabled) {
+        final unreviewed = shellScriptManager
+            .unreviewedSensitivePermissionsForPack(meta.id);
+        setState(() {
+          _pendingReviewPackId = unreviewed.isNotEmpty ? meta.id : null;
+        });
+      } else if (_pendingReviewPackId == meta.id || _pendingTryOnPackId == meta.id) {
+        setState(() {
+          if (_pendingReviewPackId == meta.id) _pendingReviewPackId = null;
+          if (_pendingTryOnPackId == meta.id) _pendingTryOnPackId = null;
+        });
+      }
+    }
+
+    void requestTryOn(ScriptPackMeta meta) {
+      final unreviewed = shellScriptManager
+          .unreviewedSensitivePermissionsForPack(meta.id);
+      if (unreviewed.isNotEmpty) {
+        setState(() => _pendingTryOnPackId = meta.id);
+        return;
+      }
+      unawaited(
+        shellScriptManager.activateShellWithTryOn(
+          meta.id,
+          previousPresetId: kitPreset.value,
+        ),
+      );
+    }
+
     Widget buildCard(ScriptPackMeta meta) {
       final schema = shellScriptManager.settingsSchemaForPack(meta.id);
       final expanded = _expandedConfigPackId == meta.id && schema.isNotEmpty;
@@ -360,16 +402,10 @@ class _ExtensionsPacksTabState extends State<_ExtensionsPacksTab> {
         onSelect: () => setState(() {
           _expandedConfigPackId = expanded ? null : meta.id;
         }),
-        onToggleEnabled: (v) =>
-            unawaited(shellScriptManager.setPackEnabled(meta.id, v)),
+        onToggleEnabled: (v) => unawaited(togglePackEnabled(meta, v)),
         onReload: () => unawaited(shellScriptManager.reloadPack(meta.id)),
         onTryOn: meta.mode == ScriptPackMode.shell
-            ? () => unawaited(
-                shellScriptManager.activateShellWithTryOn(
-                  meta.id,
-                  previousPresetId: kitPreset.value,
-                ),
-              )
+            ? () => requestTryOn(meta)
             : null,
         onDeactivate: meta.mode == ScriptPackMode.shell
             ? () {
@@ -383,6 +419,14 @@ class _ExtensionsPacksTabState extends State<_ExtensionsPacksTab> {
             : null,
         onTogglePermission: (perm, next) =>
             shellScriptManager.setPermissionGranted(meta.id, perm, next),
+        onApproveSensitive: () => shellScriptManager.approvePermissionsForPack(
+          meta.id,
+          shellScriptManager.unapprovedSensitivePermissionsForPack(meta.id),
+        ),
+        onDenySensitive: () => shellScriptManager.denyPermissionsForPack(
+          meta.id,
+          shellScriptManager.unreviewedSensitivePermissionsForPack(meta.id),
+        ),
         onClearLogs: () => shellScriptManager.clearPackLogs(meta.id),
         onOpenFolder: () => unawaited(openScriptPackFolder(meta.directoryPath)),
         inlineConfig: expanded
@@ -397,8 +441,84 @@ class _ExtensionsPacksTabState extends State<_ExtensionsPacksTab> {
       );
     }
 
+    final reviewPackId = _pendingReviewPackId;
+    final reviewPerms = reviewPackId == null
+        ? const <String>{}
+        : shellScriptManager.unreviewedSensitivePermissionsForPack(reviewPackId);
+    final tryOnPackId = _pendingTryOnPackId;
+    final tryOnPerms = tryOnPackId == null
+        ? const <String>{}
+        : shellScriptManager.unreviewedSensitivePermissionsForPack(tryOnPackId);
+
     return KitSettingsScrollView(
       children: <Widget>[
+        if (reviewPackId != null && reviewPerms.isNotEmpty) ...<Widget>[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: ScriptPermissionReviewBanner(
+              packLabel: reviewPackId,
+              permissions: reviewPerms,
+              unreviewedPermissions: reviewPerms,
+              onApprove: () {
+                shellScriptManager.approvePermissionsForPack(
+                  reviewPackId,
+                  reviewPerms,
+                );
+                setState(() => _pendingReviewPackId = null);
+              },
+              onDeny: () {
+                shellScriptManager.denyPermissionsForPack(
+                  reviewPackId,
+                  reviewPerms,
+                );
+                setState(() => _pendingReviewPackId = null);
+              },
+              onCancel: () => setState(() => _pendingReviewPackId = null),
+            ),
+          ),
+        ],
+        if (tryOnPackId != null && tryOnPerms.isNotEmpty) ...<Widget>[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: ScriptPermissionReviewBanner(
+              packLabel: tryOnPackId,
+              titleOverride: zh
+                  ? '试穿前确认敏感权限: $tryOnPackId'
+                  : 'Review sensitive permissions before Try On: $tryOnPackId',
+              permissions: tryOnPerms,
+              unreviewedPermissions: tryOnPerms,
+              approveLabel: zh ? '批准并试穿 15 秒' : 'Approve & Try On',
+              denyLabel: zh ? '保持拒绝并试穿' : 'Keep Denied & Try On',
+              onApprove: () {
+                shellScriptManager.approvePermissionsForPack(
+                  tryOnPackId,
+                  tryOnPerms,
+                );
+                setState(() => _pendingTryOnPackId = null);
+                unawaited(
+                  shellScriptManager.activateShellWithTryOn(
+                    tryOnPackId,
+                    previousPresetId: kitPreset.value,
+                  ),
+                );
+              },
+              onDeny: () {
+                shellScriptManager.denyPermissionsForPack(
+                  tryOnPackId,
+                  tryOnPerms,
+                );
+                setState(() => _pendingTryOnPackId = null);
+                unawaited(
+                  shellScriptManager.activateShellWithTryOn(
+                    tryOnPackId,
+                    previousPresetId: kitPreset.value,
+                  ),
+                );
+              },
+              onCancel: () => setState(() => _pendingTryOnPackId = null),
+            ),
+          ),
+        ],
         KitSettingsSection(
           title: zh ? '已安装的扩展插件' : 'Installed Extensions',
           note: zh

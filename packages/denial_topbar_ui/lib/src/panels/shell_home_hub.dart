@@ -46,6 +46,8 @@ class _ShellHomeHubPageState extends ConsumerState<ShellHomeHubPage> {
   String? _expandedPackId;
   String? _cloneMessage;
   String? _lastClonedPackId;
+  String? _pendingReviewPackId;
+  String? _pendingTryOnPackId;
   bool _busy = false;
 
   static String _initialTab() {
@@ -116,13 +118,21 @@ class _ShellHomeHubPageState extends ConsumerState<ShellHomeHubPage> {
       );
       await shellScriptManager.reloadAll();
       if (!mounted) return;
+      final unreviewed = shellScriptManager.unreviewedSensitivePermissionsForPack(
+        result.packId,
+      );
       setState(() {
         _expandedPackId = result.packId;
         _lastClonedPackId = result.packId;
+        _pendingReviewPackId = unreviewed.isNotEmpty ? result.packId : null;
         _cloneIdCtrl.clear();
-        _cloneMessage = zh
-            ? '已克隆至 shells/${result.packId}/ (index.js, surfaces.js, settings.js)'
-            : 'Cloned to shells/${result.packId}/ (index.js, surfaces.js, settings.js)';
+        _cloneMessage = unreviewed.isNotEmpty
+            ? (zh
+                  ? '已克隆至 shells/${result.packId}/。该风格包包含敏感权限 (${unreviewed.join(', ')})，默认已拒绝，请在下方确认。'
+                  : 'Cloned to shells/${result.packId}/. Sensitive permissions (${unreviewed.join(', ')}) are denied by default until approved below.')
+            : (zh
+                  ? '已克隆至 shells/${result.packId}/ (index.js, surfaces.js, settings.js)'
+                  : 'Cloned to shells/${result.packId}/ (index.js, surfaces.js, settings.js)');
       });
     } on Object catch (err) {
       if (!mounted) return;
@@ -132,6 +142,40 @@ class _ShellHomeHubPageState extends ConsumerState<ShellHomeHubPage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _togglePackEnabled(String packId, bool enabled) async {
+    await shellScriptManager.setPackEnabled(packId, enabled);
+    if (!mounted) return;
+    if (enabled) {
+      final unreviewed = shellScriptManager.unreviewedSensitivePermissionsForPack(
+        packId,
+      );
+      setState(() {
+        _pendingReviewPackId = unreviewed.isNotEmpty ? packId : null;
+      });
+    } else if (_pendingReviewPackId == packId || _pendingTryOnPackId == packId) {
+      setState(() {
+        if (_pendingReviewPackId == packId) _pendingReviewPackId = null;
+        if (_pendingTryOnPackId == packId) _pendingTryOnPackId = null;
+      });
+    }
+  }
+
+  void _requestTryOn(String packId) {
+    final unreviewed = shellScriptManager.unreviewedSensitivePermissionsForPack(
+      packId,
+    );
+    if (unreviewed.isNotEmpty) {
+      setState(() => _pendingTryOnPackId = packId);
+      return;
+    }
+    unawaited(
+      shellScriptManager.activateShellWithTryOn(
+        packId,
+        previousPresetId: kitPreset.value,
+      ),
+    );
   }
 
   void _resetShellOverrides() {
@@ -363,14 +407,45 @@ class _ShellHomeHubPageState extends ConsumerState<ShellHomeHubPage> {
                       if (_lastClonedPackId != null)
                         KitSettingsButton(
                           label: zh ? '试穿 15 秒' : 'Try On (15s)',
-                          onTap: () => unawaited(
-                            shellScriptManager.activateShellWithTryOn(
-                              _lastClonedPackId!,
-                              previousPresetId: kitPreset.value,
-                            ),
-                          ),
+                          onTap: () => _requestTryOn(_lastClonedPackId!),
                         ),
                     ],
+                  ),
+                ],
+                if (_pendingReviewPackId != null &&
+                    shellScriptManager
+                        .unreviewedSensitivePermissionsForPack(
+                          _pendingReviewPackId!,
+                        )
+                        .isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 10),
+                  Builder(
+                    builder: (context) {
+                      final packId = _pendingReviewPackId!;
+                      final perms = shellScriptManager
+                          .unreviewedSensitivePermissionsForPack(packId);
+                      return ScriptPermissionReviewBanner(
+                        packLabel: packId,
+                        permissions: perms,
+                        unreviewedPermissions: perms,
+                        onApprove: () {
+                          shellScriptManager.approvePermissionsForPack(
+                            packId,
+                            perms,
+                          );
+                          setState(() => _pendingReviewPackId = null);
+                        },
+                        onDeny: () {
+                          shellScriptManager.denyPermissionsForPack(
+                            packId,
+                            perms,
+                          );
+                          setState(() => _pendingReviewPackId = null);
+                        },
+                        onCancel: () =>
+                            setState(() => _pendingReviewPackId = null),
+                      );
+                    },
                   ),
                 ],
               ],
@@ -424,6 +499,60 @@ class _ShellHomeHubPageState extends ConsumerState<ShellHomeHubPage> {
               padding: const EdgeInsets.only(bottom: 10),
               child: Column(
                 children: <Widget>[
+                  if (_pendingTryOnPackId != null &&
+                      shellScriptManager
+                          .unreviewedSensitivePermissionsForPack(
+                            _pendingTryOnPackId!,
+                          )
+                          .isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                      child: Builder(
+                        builder: (context) {
+                          final packId = _pendingTryOnPackId!;
+                          final perms = shellScriptManager
+                              .unreviewedSensitivePermissionsForPack(packId);
+                          return ScriptPermissionReviewBanner(
+                            packLabel: packId,
+                            titleOverride: zh
+                                ? '试穿前确认敏感权限: $packId'
+                                : 'Review sensitive permissions before Try On: $packId',
+                            permissions: perms,
+                            unreviewedPermissions: perms,
+                            approveLabel: zh ? '批准并试穿 15 秒' : 'Approve & Try On',
+                            denyLabel: zh ? '保持拒绝并试穿' : 'Keep Denied & Try On',
+                            onApprove: () {
+                              shellScriptManager.approvePermissionsForPack(
+                                packId,
+                                perms,
+                              );
+                              setState(() => _pendingTryOnPackId = null);
+                              unawaited(
+                                shellScriptManager.activateShellWithTryOn(
+                                  packId,
+                                  previousPresetId: kitPreset.value,
+                                ),
+                              );
+                            },
+                            onDeny: () {
+                              shellScriptManager.denyPermissionsForPack(
+                                packId,
+                                perms,
+                              );
+                              setState(() => _pendingTryOnPackId = null);
+                              unawaited(
+                                shellScriptManager.activateShellWithTryOn(
+                                  packId,
+                                  previousPresetId: kitPreset.value,
+                                ),
+                              );
+                            },
+                            onCancel: () =>
+                                setState(() => _pendingTryOnPackId = null),
+                          );
+                        },
+                      ),
+                    ),
                   for (final meta in shellPacks)
                     Builder(
                       builder: (context) {
@@ -440,17 +569,11 @@ class _ShellHomeHubPageState extends ConsumerState<ShellHomeHubPage> {
                           onSelect: () => setState(() {
                             _expandedPackId = expanded ? null : meta.id;
                           }),
-                          onToggleEnabled: (v) => unawaited(
-                            shellScriptManager.setPackEnabled(meta.id, v),
-                          ),
+                          onToggleEnabled: (v) =>
+                              unawaited(_togglePackEnabled(meta.id, v)),
                           onReload: () =>
                               unawaited(shellScriptManager.reloadPack(meta.id)),
-                          onTryOn: () => unawaited(
-                            shellScriptManager.activateShellWithTryOn(
-                              meta.id,
-                              previousPresetId: kitPreset.value,
-                            ),
-                          ),
+                          onTryOn: () => _requestTryOn(meta.id),
                           onDeactivate: () {
                             if (shellScriptManager.tryOn.isActive &&
                                 shellScriptManager.tryOn.state.packId ==
@@ -462,6 +585,22 @@ class _ShellHomeHubPageState extends ConsumerState<ShellHomeHubPage> {
                           },
                           onTogglePermission: (perm, next) => shellScriptManager
                               .setPermissionGranted(meta.id, perm, next),
+                          onApproveSensitive: () => shellScriptManager
+                              .approvePermissionsForPack(
+                                meta.id,
+                                shellScriptManager
+                                    .unapprovedSensitivePermissionsForPack(
+                                      meta.id,
+                                    ),
+                              ),
+                          onDenySensitive: () => shellScriptManager
+                              .denyPermissionsForPack(
+                                meta.id,
+                                shellScriptManager
+                                    .unreviewedSensitivePermissionsForPack(
+                                      meta.id,
+                                    ),
+                              ),
                           onClearLogs: () =>
                               shellScriptManager.clearPackLogs(meta.id),
                           onOpenFolder: () =>
