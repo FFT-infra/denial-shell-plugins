@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:math' as math;
 import 'dart:ui' show PointerDeviceKind;
 
@@ -83,6 +84,81 @@ List<KitSettingsPage>? _barPages;
 /// 3. `shell.bar` ("Status Bar & Desktop" / "状态栏与桌面")
 void registerBarSettingsPages(ShellServices services) {
   bindShellSettingsBlueprintSync();
+  kitSettingsCommands.register(<KitSettingsQuickCommand>[
+    KitSettingsQuickCommand(
+      id: 'quick.theme_toggle',
+      label: 'Toggle Dark / Light Mode',
+      zhLabel: '切换深色 / 浅色模式',
+      subtitle: 'Switch system color scheme immediately',
+      zhSubtitle: '立即切换系统深浅色外观',
+      iconName: 'moon.fill',
+      keywords: const <String>['dark', 'light', 'theme', '深色', '浅色', '暗黑'],
+      onExecute: () => unawaited(
+        shellActions.dispatch(const ShellActionEnvelope(id: 'theme.toggle')),
+      ),
+    ),
+    KitSettingsQuickCommand(
+      id: 'quick.night_light',
+      label: 'Toggle Night Light',
+      zhLabel: '开关护眼夜览',
+      subtitle: 'Warm color temperature filter',
+      zhSubtitle: '立即开关护眼暖色温滤镜',
+      iconName: 'sun.max.fill',
+      keywords: const <String>['night light', 'kelvin', 'warm', '夜览', '护眼', '色温'],
+      onExecute: () => unawaited(
+        shellActions.dispatch(
+          const ShellActionEnvelope(id: 'display.toggle_night_light'),
+        ),
+      ),
+    ),
+    KitSettingsQuickCommand(
+      id: 'quick.preset_mac',
+      label: 'Switch to macOS Style',
+      zhLabel: '切换为 macOS 风格',
+      subtitle: 'Top menu bar, Dynamic Island & floating Dock',
+      zhSubtitle: '顶部状态栏、灵动岛与悬浮程序坞',
+      iconName: 'laptopcomputer',
+      keywords: const <String>['mac', 'macos', 'preset', 'style', '苹果', '预设'],
+      onExecute: () => unawaited(
+        shellActions.dispatch(
+          const ShellActionEnvelope(
+            id: 'shell.apply_manifest',
+            params: <String, Object?>{'manifestId': 'mac'},
+          ),
+        ),
+      ),
+    ),
+    KitSettingsQuickCommand(
+      id: 'quick.preset_windows',
+      label: 'Switch to Windows 11 Style',
+      zhLabel: '切换为 Windows 11 风格',
+      subtitle: 'Bottom taskbar, Start menu & overflow tray grid',
+      zhSubtitle: '底部任务栏、开始菜单与溢出托盘方格',
+      iconName: 'rectangle.3.group',
+      keywords: const <String>['windows', 'win11', 'taskbar', 'preset', '任务栏'],
+      onExecute: () => unawaited(
+        shellActions.dispatch(
+          const ShellActionEnvelope(
+            id: 'shell.apply_manifest',
+            params: <String, Object?>{'manifestId': 'windows'},
+          ),
+        ),
+      ),
+    ),
+    KitSettingsQuickCommand(
+      id: 'quick.edit_mode',
+      label: 'Enter Desktop Edit Mode',
+      zhLabel: '进入桌面实时编辑模式',
+      subtitle: 'Drag & resize desktop widgets live',
+      zhSubtitle: '在桌面直接拖拽定位和缩放小组件',
+      iconName: 'paintbrush.fill',
+      keywords: const <String>['edit', 'desktop', 'widgets', 'layout', '编辑', '小组件'],
+      onExecute: () {
+        closeKitSettings();
+        kitDesktopEditMode.value = true;
+      },
+    ),
+  ]);
   final pages = _barPages ??= <KitSettingsPage>[
     KitSettingsPage(
       id: 'shell.home',
@@ -216,6 +292,7 @@ void registerBarSettingsPages(ShellServices services) {
           section: 'Wallpaper & Colors',
           zhSection: '壁纸与配色',
           tabId: 'wallpaper',
+          focusId: 'appearance.wallpaper',
           keywords: <String>['wallpaper', 'hct', 'cam16', 'dark', 'light', 'accent', 'font', '壁纸', '配色', '字体'],
         ),
         KitSettingsSearchItem(
@@ -224,6 +301,7 @@ void registerBarSettingsPages(ShellServices services) {
           section: 'Visuals & Material',
           zhSection: '视觉与材质',
           tabId: 'material',
+          focusId: 'appearance.material',
           keywords: <String>['look', 'glass', 'frost', 'refraction', 'rim', 'blur', 'control center', 'widget cards', '外观', '玻璃', '材质'],
         ),
         KitSettingsSearchItem(
@@ -232,6 +310,7 @@ void registerBarSettingsPages(ShellServices services) {
           section: 'Visuals & Material',
           zhSection: '视觉与材质',
           tabId: 'material',
+          focusId: 'appearance.material',
           keywords: <String>['saturation', 'saturation behind', 'battery saver', 'low battery', 'power saving', 'blur', '饱和度', '省电', '低电量'],
         ),
         KitSettingsSearchItem(
@@ -243,12 +322,13 @@ void registerBarSettingsPages(ShellServices services) {
           keywords: <String>['scale', 'speed', 'spring', 'screen corners', 'radius', '缩放', '动效', '屏幕圆角'],
         ),
         KitSettingsSearchItem(
-          label: '13-App Theme Templates & gsettings Sync',
-          zhLabel: '13 应用主题模板导出与备份回滚',
-          section: 'App Templates',
-          zhSection: '应用主题模板',
+          label: '13-App System Theming & gsettings Sync',
+          zhLabel: '13 款常用应用一键换肤与备份恢复',
+          section: 'App Theming',
+          zhSection: '应用换肤',
           tabId: 'templates',
-          keywords: <String>['kitty', 'alacritty', 'ghostty', 'foot', 'wezterm', 'gtk3', 'gtk4', 'qt', 'btop', 'fuzzel', 'rofi', 'hyprland', 'niri', 'symlink', 'gsettings', 'backup', '模板', '回滚'],
+          focusId: 'appearance.templates',
+          keywords: <String>['kitty', 'alacritty', 'ghostty', 'foot', 'wezterm', 'gtk3', 'gtk4', 'qt', 'btop', 'fuzzel', 'rofi', 'hyprland', 'niri', 'symlink', 'gsettings', 'backup', '模板', '换肤', '回滚'],
         ),
       ],
       builder: (_) => const ShellAppearanceHubPage(),
@@ -301,27 +381,29 @@ void registerBarSettingsPages(ShellServices services) {
       searchItems: const <KitSettingsSearchItem>[
         KitSettingsSearchItem(
           label: 'Desktop Layer Widgets & Multi-Monitor Overrides',
-          zhLabel: '桌面层小组件管理与多屏独立覆盖',
-          section: 'Surfaces & Displays',
-          zhSection: '表面与多屏',
+          zhLabel: '桌面小组件管理与多屏独立配置',
+          section: 'Desktop & Displays',
+          zhSection: '桌面与多屏',
           tabId: 'surfaces',
+          focusId: 'bar.desktop_widgets',
           keywords: <String>['desktop widget', 'clock', 'weather', 'media', 'note', 'monitor', 'top bar mode', '桌面小组件', '多屏'],
         ),
         KitSettingsSearchItem(
           label: 'Bar Edge, Auto-Hide & Zone Layout',
-          zhLabel: '顶栏停靠边、自动隐藏与三区部件布局',
+          zhLabel: '状态栏停靠边、自动隐藏与三区部件布局',
           section: 'Layout & Parts',
           zhSection: '布局与部件',
           tabId: 'layout',
           keywords: <String>['edge', 'autohide', 'zones', 'shape', 'strip', 'floating', 'islands', 'height', '布局', '自动隐藏', '高度'],
         ),
         KitSettingsSearchItem(
-          label: 'Clock, Status Items & Tray Folding',
-          zhLabel: '时钟格式、状态项与 Bartender 托盘收纳',
+          label: 'Visual Tray Studio, Clock & Folding',
+          zhLabel: '可视化托盘收纳工坊、时钟与状态项',
           section: 'Items & Folding',
           zhSection: '状态项与收纳',
           tabId: 'items',
-          keywords: <String>['clock', '24h', 'seconds', 'tray', 'fold', 'collapse', 'bartender', 'notification', '时钟', '托盘', '收纳'],
+          focusId: 'bar.tray_studio',
+          keywords: <String>['clock', '24h', 'seconds', 'tray', 'fold', 'collapse', 'bartender', 'notification', '时钟', '托盘', '收纳', '工坊'],
         ),
         KitSettingsSearchItem(
           label: 'System Menu & About This System (Fastfetch)',

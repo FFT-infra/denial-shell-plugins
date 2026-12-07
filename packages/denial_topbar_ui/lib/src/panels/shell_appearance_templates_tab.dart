@@ -185,16 +185,19 @@ class _ShellAppearanceTemplatesTabState
 
     return KitSettingsScrollView(
       children: <Widget>[
-        AppThemingHeroCard(
-          selectedApps: selectedApps,
-          useSymlink: kitPaletteDeployUseSymlink.value,
-          exporting: _exporting,
-          restoring: _restoring,
-          feedback: _feedback,
-          onToggleApp: _toggleDeployApp,
-          onSelectAll: _selectAllApps,
-          onExportNow: () => unawaited(_exportNow(context)),
-          onRestoreBackup: () => unawaited(_restoreBackup(zh)),
+        KitSettingsAnchor(
+          anchorId: 'appearance.templates',
+          child: AppThemingHeroCard(
+            selectedApps: selectedApps,
+            useSymlink: kitPaletteDeployUseSymlink.value,
+            exporting: _exporting,
+            restoring: _restoring,
+            feedback: _feedback,
+            onToggleApp: _toggleDeployApp,
+            onSelectAll: _selectAllApps,
+            onExportNow: () => unawaited(_exportNow(context)),
+            onRestoreBackup: () => unawaited(_restoreBackup(zh)),
+          ),
         ),
         KitSettingsSection(
           title: zh ? '自动同步与部署方式' : 'Auto-Sync & Deploy Mode',

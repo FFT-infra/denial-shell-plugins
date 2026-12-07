@@ -97,10 +97,13 @@ extension _BarItemsSettingsPage on _BarSettingsPanelState {
       ('net', 'Network'),
     ];
     return <Widget>[
-      SettingsTrayStudioCard(
-        settings: s,
-        trayIds: trayIds,
-        onSave: save,
+      KitSettingsAnchor(
+        anchorId: 'bar.tray_studio',
+        child: SettingsTrayStudioCard(
+          settings: s,
+          trayIds: trayIds,
+          onSave: save,
+        ),
       ),
       KitSettingsSection(
         title: context.tr('Left side'),
@@ -576,7 +579,10 @@ extension _BarItemsSettingsPage on _BarSettingsPanelState {
           ),
         ],
       ),
-      _buildClockNotificationsSection(context, s, save),
+      KitSettingsAnchor(
+        anchorId: 'bar.clock',
+        child: _buildClockNotificationsSection(context, s, save),
+      ),
       ..._buildTrayCollapseSections(
         context,
         s: s,

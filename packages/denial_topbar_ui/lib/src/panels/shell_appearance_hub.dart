@@ -262,8 +262,10 @@ class _ShellAppearanceHubPageState
             ),
           ],
         ),
-        KitSettingsSection(
-          title: zh ? '表面材质与液态玻璃光学' : 'Surface Material & Liquid Glass',
+        KitSettingsAnchor(
+          anchorId: 'appearance.material',
+          child: KitSettingsSection(
+            title: zh ? '表面材质与液态玻璃光学' : 'Surface Material & Liquid Glass',
           children: <Widget>[
             KitSettingsSegmentedRow<KitSurfaceMode>(
               label: context.tr('Surface material'),
@@ -362,81 +364,93 @@ class _ShellAppearanceHubPageState
                   onChanged: (v) => kitGlassFollowSystem.value = v,
                 ),
                 if (!kitGlassFollowSystem.value) ...<Widget>[
-                  KitSettingsActionRow(
-                    icon: Icons.tune,
-                    label: context.tr('Fine-tune glass optics'),
-                    note: context.tr(
-                      'Adjust edge refraction, specular rim highlights, and backdrop blur independently.',
-                    ),
-                    trailingText:
-                        (kitGlassRefraction.value - 1.0).abs() > 0.01 ||
-                            (kitGlassRim.value - 1.0).abs() > 0.01 ||
-                            (kitGlassBlur.value - 1.0).abs() > 0.01
-                        ? context.tr('Customized')
-                        : context.tr('Default'),
-                    onTap: () => setState(
-                      () => _glassTuningExpanded = !_glassTuningExpanded,
-                    ),
+                  KitSettingsAdvancedSection(
+                    title: zh ? '高级玻璃光学微调' : 'Advanced Glass Optics',
+                    subtitle: zh
+                        ? '独立微调边缘折射、高光描边、模糊强度与分表面材质'
+                        : 'Fine-tune edge refraction, rim highlight, blur strength, and per-surface glass',
+                    initiallyExpanded:
+                        _glassTuningExpanded || _glassSurfaceTuningExpanded,
+                    bottomGap: 8,
+                    children: <Widget>[
+                      KitSettingsActionRow(
+                        icon: Icons.tune,
+                        label: context.tr('Fine-tune glass optics'),
+                        note: context.tr(
+                          'Adjust edge refraction, specular rim highlights, and backdrop blur independently.',
+                        ),
+                        trailingText:
+                            (kitGlassRefraction.value - 1.0).abs() > 0.01 ||
+                                (kitGlassRim.value - 1.0).abs() > 0.01 ||
+                                (kitGlassBlur.value - 1.0).abs() > 0.01
+                            ? context.tr('Customized')
+                            : context.tr('Default'),
+                        onTap: () => setState(
+                          () => _glassTuningExpanded = !_glassTuningExpanded,
+                        ),
+                      ),
+                      if (_glassTuningExpanded) ...<Widget>[
+                        KitSettingsSlider(
+                          label: context.tr('Edge refraction'),
+                          value: kitGlassRefraction.value,
+                          min: 0.0,
+                          max: 1.5,
+                          step: 0.0,
+                          text: (v) => '${(v * 100).round()}%',
+                          resetLabel: context.tr('Reset'),
+                          onReset: (kitGlassRefraction.value - 1.0).abs() > 0.01
+                              ? () => kitGlassRefraction.value = 1.0
+                              : null,
+                          onPreviewChanged: kitGlassRefraction.previewValue,
+                          onChanged: kitGlassRefraction.commitValue,
+                        ),
+                        KitSettingsSlider(
+                          label: context.tr('Rim highlight'),
+                          value: kitGlassRim.value,
+                          min: 0.0,
+                          max: 1.5,
+                          step: 0.0,
+                          text: (v) => '${(v * 100).round()}%',
+                          resetLabel: context.tr('Reset'),
+                          onReset: (kitGlassRim.value - 1.0).abs() > 0.01
+                              ? () => kitGlassRim.value = 1.0
+                              : null,
+                          onPreviewChanged: kitGlassRim.previewValue,
+                          onChanged: kitGlassRim.commitValue,
+                        ),
+                        KitSettingsSlider(
+                          label: context.tr('Blur strength'),
+                          value: kitGlassBlur.value,
+                          min: 0.5,
+                          max: 1.5,
+                          step: 0.0,
+                          text: (v) => '${(v * 100).round()}%',
+                          resetLabel: context.tr('Reset'),
+                          onReset: (kitGlassBlur.value - 1.0).abs() > 0.01
+                              ? () => kitGlassBlur.value = 1.0
+                              : null,
+                          onPreviewChanged: kitGlassBlur.previewValue,
+                          onChanged: kitGlassBlur.commitValue,
+                        ),
+                      ],
+                      KitSettingsActionRow(
+                        icon: Icons.layers_outlined,
+                        label: context.tr('Per-surface glass'),
+                        note: context.tr(
+                          'Tune Dock, menus, popovers, and cards independently like macOS.',
+                        ),
+                        trailingText: kitGlassSurfaces.hasAnyOverrides
+                            ? context.tr('Customized')
+                            : context.tr('Default'),
+                        onTap: () => setState(
+                          () => _glassSurfaceTuningExpanded =
+                              !_glassSurfaceTuningExpanded,
+                        ),
+                      ),
+                      if (_glassSurfaceTuningExpanded)
+                        _buildPerSurfaceGlass(context),
+                    ],
                   ),
-                  if (_glassTuningExpanded) ...<Widget>[
-                    KitSettingsSlider(
-                      label: context.tr('Edge refraction'),
-                      value: kitGlassRefraction.value,
-                      min: 0.0,
-                      max: 1.5,
-                      step: 0.0,
-                      text: (v) => '${(v * 100).round()}%',
-                      resetLabel: context.tr('Reset'),
-                      onReset: (kitGlassRefraction.value - 1.0).abs() > 0.01
-                          ? () => kitGlassRefraction.value = 1.0
-                          : null,
-                      onPreviewChanged: kitGlassRefraction.previewValue,
-                      onChanged: kitGlassRefraction.commitValue,
-                    ),
-                    KitSettingsSlider(
-                      label: context.tr('Rim highlight'),
-                      value: kitGlassRim.value,
-                      min: 0.0,
-                      max: 1.5,
-                      step: 0.0,
-                      text: (v) => '${(v * 100).round()}%',
-                      resetLabel: context.tr('Reset'),
-                      onReset: (kitGlassRim.value - 1.0).abs() > 0.01
-                          ? () => kitGlassRim.value = 1.0
-                          : null,
-                      onPreviewChanged: kitGlassRim.previewValue,
-                      onChanged: kitGlassRim.commitValue,
-                    ),
-                    KitSettingsSlider(
-                      label: context.tr('Blur strength'),
-                      value: kitGlassBlur.value,
-                      min: 0.5,
-                      max: 1.5,
-                      step: 0.0,
-                      text: (v) => '${(v * 100).round()}%',
-                      resetLabel: context.tr('Reset'),
-                      onReset: (kitGlassBlur.value - 1.0).abs() > 0.01
-                          ? () => kitGlassBlur.value = 1.0
-                          : null,
-                      onPreviewChanged: kitGlassBlur.previewValue,
-                      onChanged: kitGlassBlur.commitValue,
-                    ),
-                  ],
-                  KitSettingsActionRow(
-                    icon: Icons.layers_outlined,
-                    label: context.tr('Per-surface glass'),
-                    note: context.tr(
-                      'Tune Dock, menus, popovers, and cards independently like macOS.',
-                    ),
-                    trailingText: kitGlassSurfaces.hasAnyOverrides
-                        ? context.tr('Customized')
-                        : context.tr('Default'),
-                    onTap: () => setState(
-                      () => _glassSurfaceTuningExpanded =
-                          !_glassSurfaceTuningExpanded,
-                    ),
-                  ),
-                  if (_glassSurfaceTuningExpanded) _buildPerSurfaceGlass(context),
                 ],
               ],
               KitSettingsToggle(
@@ -533,6 +547,7 @@ class _ShellAppearanceHubPageState
               onChanged: (w) => kitWidgetStyle.value = w,
             ),
           ],
+        ),
         ),
       ],
     );

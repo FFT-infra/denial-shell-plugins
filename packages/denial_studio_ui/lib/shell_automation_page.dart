@@ -23,12 +23,15 @@ class ShellAutomationTab extends StatelessWidget {
     final zh = kitIsChinese(context);
     return KitSettingsScrollView(
       children: <Widget>[
-        KitContextMenuActionsEditor(
-          surface: 'bar',
-          title: zh ? '顶栏右键动作' : 'Top Bar Context Menu',
-          note: zh
-              ? '为顶栏右键菜单追加自定义快捷动作，统一使用标准动作注册表。'
-              : 'Append custom quick actions to the Top Bar right-click menu.',
+        KitSettingsAnchor(
+          anchorId: 'system.shortcuts',
+          child: KitContextMenuActionsEditor(
+            surface: 'bar',
+            title: zh ? '状态栏右键动作' : 'Status Bar Context Menu',
+            note: zh
+                ? '为状态栏右键菜单追加自定义快捷动作，统一使用标准动作注册表。'
+                : 'Append custom quick actions to the Status Bar right-click menu.',
+          ),
         ),
         KitContextMenuActionsEditor(
           surface: 'dock',

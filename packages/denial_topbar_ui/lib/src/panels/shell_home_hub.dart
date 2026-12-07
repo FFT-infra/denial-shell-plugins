@@ -186,7 +186,9 @@ class _ShellHomeHubPageState extends ConsumerState<ShellHomeHubPage> {
         KitSettingsSubTabs<String>(
           active: _tab,
           onChanged: (next) => setState(() => _tab = next),
-          trailing: KitSettingsStatusPill(label: statusPillLabel),
+          trailing: _tab == 'snapshots'
+              ? KitSettingsStatusPill(label: statusPillLabel)
+              : null,
           tabs: <KitSettingsSubTab<String>>[
             KitSettingsSubTab<String>(
               id: 'gallery',
@@ -271,11 +273,17 @@ class _ShellHomeHubPageState extends ConsumerState<ShellHomeHubPage> {
           ],
         ),
       const SettingsMiniDesktopCanvas(),
-      ShellHomeStyleStatusCard(
-        activePreset: activePreset,
-        settings: settings,
+      KitSettingsAnchor(
+        anchorId: 'home.style_status',
+        child: ShellHomeStyleStatusCard(
+          activePreset: activePreset,
+          settings: settings,
+        ),
       ),
-      ShellPresetShelfView(settings: settings, showTools: false),
+      KitSettingsAnchor(
+        anchorId: 'home.presets',
+        child: ShellPresetShelfView(settings: settings, showTools: false),
+      ),
       const ShellBlueprintCustomSections(hubId: 'shell.home', tabId: 'gallery'),
       KitSettingsAdvancedSection(
         title: zh ? '高级与开发者（JS 风格包与克隆）' : 'Advanced & Developer (JS Style Packs)',

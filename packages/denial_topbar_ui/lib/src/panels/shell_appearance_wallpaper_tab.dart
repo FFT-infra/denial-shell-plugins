@@ -102,24 +102,27 @@ class _ShellAppearanceWallpaperTabState
 
     return KitSettingsScrollView(
       children: <Widget>[
-        KitSettingsSection(
-          title: zh ? '壁纸选择与动态取色' : 'Wallpaper Picker & Dynamic Seed',
-          note: zh
-              ? '点选任意本地壁纸立即切换桌面壁纸，并自动提取 CAM16 / HCT 26 语义色阶供外壳与 13 应用模板使用。'
-              : 'Tap any local wallpaper to switch live and extract a 26-role CAM16/HCT color scheme for the shell and 13 app templates.',
-          children: const <Widget>[
-            Padding(
-              padding: EdgeInsets.all(12),
-              child: ShellWallpaperGalleryAtom(
-                options: <String, Object?>{
-                  'columns': 4,
-                  'maxItems': 12,
-                  'aspectRatio': 1.6,
-                  'gap': 8.0,
-                },
+        KitSettingsAnchor(
+          anchorId: 'appearance.wallpaper',
+          child: KitSettingsSection(
+            title: zh ? '壁纸选择与动态取色' : 'Wallpaper Picker & Dynamic Seed',
+            note: zh
+                ? '点选任意本地壁纸立即切换桌面壁纸，并自动提取 CAM16 / HCT 26 语义色阶供外壳与 13 应用模板使用。'
+                : 'Tap any local wallpaper to switch live and extract a 26-role CAM16/HCT color scheme for the shell and 13 app templates.',
+            children: const <Widget>[
+              Padding(
+                padding: EdgeInsets.all(12),
+                child: ShellWallpaperGalleryAtom(
+                  options: <String, Object?>{
+                    'columns': 4,
+                    'maxItems': 12,
+                    'aspectRatio': 1.6,
+                    'gap': 8.0,
+                  },
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         KitSettingsSection(
           title: zh ? '明暗模式、强调色与字体' : 'Brightness, Accent & Typography',

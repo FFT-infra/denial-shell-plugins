@@ -143,6 +143,7 @@ void registerDockSettingsPages() {
         section: 'Style & Markers',
         zhSection: '样式与标记',
         tabId: 'style',
+        focusId: 'dock.style',
         keywords: <String>['floating', 'edge bar', 'blur', 'opacity', 'radius', 'margin', '底板', '圆角'],
       ),
       KitSettingsSearchItem(
@@ -167,6 +168,7 @@ void registerDockSettingsPages() {
         section: 'Content & Zones',
         zhSection: '内容与分区',
         tabId: 'content',
+        focusId: 'dock.zones',
         keywords: <String>['zones', 'parts', 'reorder', 'drag', 'launcher', 'trash', 'divider', 'spacer', '分区', '拖拽', '废纸篓'],
       ),
       KitSettingsSearchItem(

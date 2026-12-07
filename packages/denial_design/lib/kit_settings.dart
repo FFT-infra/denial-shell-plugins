@@ -1,20 +1,27 @@
 import 'dart:math' as math;
 
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:flutter/material.dart' show Icons;
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, KeyDownEvent, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'kit_l10n.dart';
 import 'kit_layer.dart';
 import 'kit_motion.dart';
+import 'kit_settings_commands.dart';
 import 'kit_settings_order.dart';
 import 'kit_store.dart';
 import 'kit_style.dart';
+import 'src/kit_settings_adaptive_widgets.dart' show KitSettingsStatusPill;
 import 'src/kit_settings_blueprint_controller.dart';
 import 'src/kit_settings_chrome.dart';
+import 'src/kit_settings_command_bar.dart';
 import 'src/kit_settings_sidebar.dart';
 
 export 'kit_settings_blueprint.dart';
+export 'kit_settings_commands.dart';
 export 'kit_settings_order.dart'
     show
         KitSettingsSearchItem,
@@ -220,7 +227,9 @@ class _KitSettingsWindow extends StatefulWidget {
 class _KitSettingsWindowState extends State<_KitSettingsWindow> {
   String? _page = _wantedRaw.value ?? kitSettingsRoute.value?.pageId;
   final TextEditingController _search = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
   String _query = '';
+  bool _commandPaletteActive = false;
   bool _closing = false;
   bool _drawerOpen = false;
 
@@ -278,6 +287,8 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     kitSettingsPages.addListener(_changed);
     kitSettingsGroups.addListener(_changed);
     kitSettingsBlueprint.addListener(_changed);
+    kitSettingsCommands.addListener(_changed);
+    _searchFocus.addListener(_onSearchFocusChanged);
     _search.addListener(_searched);
   }
 
@@ -290,10 +301,59 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     kitSettingsPages.removeListener(_changed);
     kitSettingsGroups.removeListener(_changed);
     kitSettingsBlueprint.removeListener(_changed);
+    kitSettingsCommands.removeListener(_changed);
+    _searchFocus
+      ..removeListener(_onSearchFocusChanged)
+      ..dispose();
     _search
       ..removeListener(_searched)
       ..dispose();
     super.dispose();
+  }
+
+  void _onSearchFocusChanged() {
+    if (!_searchFocus.hasFocus && _commandPaletteActive && _query.trim().isEmpty) {
+      if (mounted) setState(() => _commandPaletteActive = false);
+    }
+  }
+
+  void _focusCommandBar() {
+    if (!mounted) return;
+    setState(() {
+      _commandPaletteActive = true;
+      if (_winWidth < _drawerCollapseWidth) _drawerOpen = true;
+    });
+    _searchFocus.requestFocus();
+    _search.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _search.text.length,
+    );
+  }
+
+  KeyEventResult _handleKeyEvent(FocusNode _, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    final ctrlOrMeta =
+        HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isMetaPressed;
+    if (ctrlOrMeta && key == LogicalKeyboardKey.keyK) {
+      _focusCommandBar();
+      return KeyEventResult.handled;
+    }
+    if (!ctrlOrMeta &&
+        !_searchFocus.hasFocus &&
+        key == LogicalKeyboardKey.slash) {
+      _focusCommandBar();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.escape &&
+        (_commandPaletteActive || _query.isNotEmpty)) {
+      _search.clear();
+      setState(() => _commandPaletteActive = false);
+      _searchFocus.unfocus();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   void _searched() {
@@ -415,28 +475,32 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     final subtitle = _subtitleOf(context, page);
 
     final layerScale = KitLayerSpace.maybeOf(context)?.scale ?? 1.0;
-    return SizedBox(
-      width: width,
-      height: height,
-      child: Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          _window(
-            context,
-            filtered: filtered,
-            searchMatches: searchMatches,
-            pageById: pageById,
-            page: page,
-            subtitle: subtitle,
-            collapsed: collapsed,
-            zh: zh,
-          ),
-          KitSettingsResizeHandles(
-            layerScale: layerScale,
-            onResizeBy: _resizeBy,
-            onPersistSize: _persistSize,
-          ),
-        ],
+    return Focus(
+      autofocus: false,
+      onKeyEvent: _handleKeyEvent,
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            _window(
+              context,
+              filtered: filtered,
+              searchMatches: searchMatches,
+              pageById: pageById,
+              page: page,
+              subtitle: subtitle,
+              collapsed: collapsed,
+              zh: zh,
+            ),
+            KitSettingsResizeHandles(
+              layerScale: layerScale,
+              onResizeBy: _resizeBy,
+              onPersistSize: _persistSize,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -452,6 +516,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
   }) => KitSettingsSidebarPane(
     width: _sidebarWidth,
     searchController: _search,
+    searchFocusNode: _searchFocus,
     query: _query,
     filtered: filtered,
     searchMatches: searchMatches,
@@ -463,6 +528,19 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     groupOf: _groupOf,
     onSelectPage: _selectPage,
     onEnteredEdit: _closeWindow,
+    commandPaletteOverlay: (_commandPaletteActive || _query.trim().isNotEmpty)
+        ? KitSettingsCommandResults(
+            query: _query,
+            commandPaletteActive: _commandPaletteActive,
+            onExecuted: () {
+              _search.clear();
+              setState(() {
+                _commandPaletteActive = false;
+                if (asDrawer) _drawerOpen = false;
+              });
+            },
+          )
+        : null,
   );
 
   Widget _window(
@@ -544,7 +622,16 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
                     ],
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
+                KitSettingsStatusPill(
+                  label: zh ? '仅看已修改' : 'Modified only',
+                  icon: Icons.filter_list_rounded,
+                  highlighted: kitSettingsBlueprint.modifiedOnly,
+                  onTap: () => kitSettingsBlueprint.setModifiedOnly(
+                    !kitSettingsBlueprint.modifiedOnly,
+                  ),
+                ),
+                const SizedBox(width: 10),
                 KitSettingsCloseButton(onTap: _closeWindow),
               ],
             ),
