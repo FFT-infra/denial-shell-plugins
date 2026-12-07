@@ -515,12 +515,12 @@ class WeatherService {
     }
     final key = targetCity.toLowerCase();
     final now = _clock();
-    if (!force &&
-        _last != null &&
-        _last!.city.toLowerCase() == key &&
-        now.difference(_last!.fetchedAt) < maxAge) {
-      _publishToBus();
-      return _last;
+    if (!force && _last != null && _last!.city.toLowerCase() == key) {
+      final age = now.difference(_last!.fetchedAt);
+      if (!age.isNegative && age < maxAge) {
+        _publishToBus();
+        return _last;
+      }
     }
     if (!force && _inFlight != null && _inFlightCity == key) {
       return _inFlight;

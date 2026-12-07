@@ -177,6 +177,7 @@ Future<void> main() async {
   final weather = WeatherService(
     bus: weatherBus,
     clock: () => weatherClock,
+    disableDiskCache: true,
     fetcher: (city) async {
       fetchCount++;
       final desc = describeWmoCode(city == 'Tokyo' ? 61 : 0);
