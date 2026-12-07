@@ -267,8 +267,10 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
             ),
           ],
         ),
-        KitSettingsSection(
-          title: zh ? '桌面层小组件管理' : 'Desktop Layer Widgets',
+        KitSettingsAnchor(
+          anchorId: 'bar.desktop_widgets',
+          child: KitSettingsSection(
+            title: zh ? '桌面层小组件管理' : 'Desktop Layer Widgets',
           note: zh
               ? '一等公民桌面层小组件独立位于窗口之下；进入桌面编辑模式即可自由拖拽定位与缩放。'
               : 'First-class desktop layer widgets sit cleanly beneath windows; drag or resize them anytime in Desktop Edit Mode.',
@@ -342,6 +344,7 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
               ),
             ],
           ],
+        ),
         ),
         KitMonitorOverridesEditor(surface: 'bar', outputs: outputs),
         const ShellBlueprintCustomSections(hubId: 'shell.bar', tabId: 'surfaces'),

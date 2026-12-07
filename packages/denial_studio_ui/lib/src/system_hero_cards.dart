@@ -313,18 +313,21 @@ class _NightLight24hPainter extends CustomPainter {
       canvas.drawLine(Offset(x, topY), Offset(x, baseY), gridPaint);
     }
 
-    // 24h smooth warmth curve
+    // 24h smooth warmth curve (always visualizes sunset-to-sunrise schedule window
+    // smoothly, brightening when Night Light or Schedule is active).
     final curve = Path();
     final fill = Path()..moveTo(0, baseY);
-    const steps = 72;
+    const steps = 96;
     for (var i = 0; i <= steps; i++) {
       final frac = i / steps;
       final hour = frac * 24.0;
       final x = frac * size.width;
-      final active = schedule.enabled ? _isWarmAt(hour) : enabled;
-      final solarDip = (1.0 - math.sin(frac * math.pi)) * 0.25;
-      final level = active ? (0.72 + solarDip * 0.6) : (0.14 + solarDip * 0.2);
-      final y = baseY - (baseY - topY) * level.clamp(0.08, 0.96);
+      final inWindow = _isWarmAt(hour);
+      final solarWave = 0.5 + 0.5 * math.cos(frac * math.pi * 2.0);
+      final level = inWindow
+          ? (0.62 + solarWave * 0.30)
+          : (enabled && !schedule.enabled ? 0.56 : 0.14 + solarWave * 0.12);
+      final y = baseY - (baseY - topY) * level.clamp(0.10, 0.94);
       if (i == 0) {
         curve.moveTo(x, y);
       } else {
@@ -336,21 +339,22 @@ class _NightLight24hPainter extends CustomPainter {
       ..lineTo(size.width, baseY)
       ..close();
 
+    final emphasized = schedule.enabled || enabled;
     final fillPaint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: <Color>[
-          warmColor.withValues(alpha: schedule.enabled || enabled ? 0.42 : 0.16),
-          warmColor.withValues(alpha: 0.02),
+          warmColor.withValues(alpha: emphasized ? 0.48 : 0.28),
+          warmColor.withValues(alpha: 0.03),
         ],
       ).createShader(Rect.fromLTWH(0, topY, size.width, baseY - topY));
     canvas.drawPath(fill, fillPaint);
 
     final strokePaint = Paint()
-      ..color = warmColor.withValues(alpha: schedule.enabled || enabled ? 0.92 : 0.45)
+      ..color = warmColor.withValues(alpha: emphasized ? 0.96 : 0.72)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0
+      ..strokeWidth = 2.2
       ..strokeCap = StrokeCap.round;
     canvas.drawPath(curve, strokePaint);
 

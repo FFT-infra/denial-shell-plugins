@@ -7,9 +7,11 @@ import 'kit_l10n.dart';
 import 'kit_motion.dart';
 import 'kit_pressable.dart';
 import 'kit_style.dart';
+import 'src/kit_settings_blueprint_controller.dart';
 import 'src/kit_settings_inputs.dart';
 
 export 'src/kit_settings_adaptive_widgets.dart';
+export 'src/kit_settings_focus_anchor.dart';
 export 'src/kit_settings_inputs.dart';
 export 'src/kit_settings_rows.dart';
 
@@ -431,6 +433,7 @@ class KitSettingsSection extends StatelessWidget {
     this.onReset,
     this.resetLabel,
     this.trailing,
+    this.modified = false,
     this.bottomGap = 18,
     super.key,
   });
@@ -440,11 +443,16 @@ class KitSettingsSection extends StatelessWidget {
   final VoidCallback? onReset;
   final String? resetLabel;
   final Widget? trailing;
+  final bool modified;
   final double bottomGap;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
+    final isModified = modified || onReset != null;
+    if (kitSettingsBlueprint.modifiedOnly && !isModified) {
+      return const SizedBox.shrink();
+    }
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final ink = theme.colors.textPrimary;
@@ -461,6 +469,17 @@ class KitSettingsSection extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
               child: Row(
                 children: <Widget>[
+                  if (isModified) ...<Widget>[
+                    Container(
+                      width: 6,
+                      height: 6,
+                      margin: const EdgeInsets.only(right: 7),
+                      decoration: BoxDecoration(
+                        color: style.accent(theme),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ],
                   Expanded(
                     child: title != null
                         ? Text(
@@ -479,7 +498,8 @@ class KitSettingsSection extends StatelessWidget {
                         onTap: onReset,
                         scale: 0.96,
                         child: Text(
-                          resetLabel ?? kitTr(context, 'Reset'),
+                          resetLabel ??
+                              (kitIsChinese(context) ? '还原此组' : 'Reset'),
                           style: KitSettingsType.caption(
                             context,
                             color: style.accent(theme),

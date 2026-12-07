@@ -65,8 +65,10 @@ extension _DockStylePage on _DockSettingsPanelState {
           ),
         ],
       ),
-      KitSettingsSection(
-        title: _t('Shape & Backplate', '底板形状与材质'),
+      KitSettingsAnchor(
+        anchorId: 'dock.style',
+        child: KitSettingsSection(
+          title: _t('Shape & Backplate', '底板形状与材质'),
         resetLabel: followLabel,
         onReset: () {
           _controller.resetLook();
@@ -281,6 +283,7 @@ extension _DockStylePage on _DockSettingsPanelState {
             },
           ),
         ],
+      ),
       ),
       KitSettingsSection(
         title: _t('Icons & Magnification', '图标与悬停放大'),

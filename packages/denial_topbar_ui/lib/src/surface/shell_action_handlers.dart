@@ -4,6 +4,7 @@ import 'package:denial_design/kit_layer.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/models.dart';
 import 'package:denial_flutter_sdk/services.dart';
+import 'package:denial_flutter_sdk/settings.dart' show shellSettingsProvider;
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/system_services.dart';
 import 'package:denial_flutter_sdk/wallpaper.dart';
@@ -622,6 +623,12 @@ class ShellActionHandlersHost {
     _bind('shell.toggle_edit_mode', (env) {
       final explicit = env.boolParam('enabled', fallbackToArg: true);
       kitDesktopEditMode.value = explicit ?? !kitDesktopEditMode.value;
+      return ShellActionResult.okResult;
+    });
+    _bind('theme.toggle', (env) {
+      if (!isMounted()) return ShellActionResult.error('unmounted');
+      final cur = kitSystemIsDark(ref.read(shellSettingsProvider));
+      setKitSystemDarkMode(ref, !cur);
       return ShellActionResult.okResult;
     });
     _bind('system.exec', (env) async {

@@ -50,31 +50,45 @@ class SettingsTrayStudioCard extends StatelessWidget {
     );
   }
 
-  List<String> _allKnownTrayKeys() {
+  List<({String key, String label, bool live})> _resolvedTrayItems(bool zh) {
     final seen = <String>{};
-    final out = <String>[];
-    void addKey(String raw) {
-      final k = canonicalTrayItemKey(raw);
-      if (k.isNotEmpty && seen.add(k)) out.add(k);
+    final out = <({String key, String label, bool live})>[];
+
+    void addItem(String key, String label, {required bool live}) {
+      if (key.isEmpty || !seen.add(key)) return;
+      out.add((key: key, label: label, live: live));
     }
 
+    // 1. Live tray icons resolved through TrayNames (exact key + friendly title).
     for (final id in trayIds) {
-      addKey(id);
+      final info = trayNames.of(id);
+      final k = canonicalTrayItemKey(info.key.isNotEmpty ? info.key : id);
+      final title = info.title.trim().isNotEmpty
+          ? info.title.trim()
+          : _friendlyFallbackLabel(k, zh);
+      addItem(k, title, live: true);
     }
-    for (final k in settings.trayOrder) {
-      addKey(k);
-    }
-    for (final k in settings.trayShown) {
-      addKey(k);
-    }
-    for (final k in settings.trayHidden) {
-      addKey(k);
-    }
-    for (final k in settings.trayNever) {
-      addKey(k);
+
+    // 2. Built-in collapsible status items & persisted non-ephemeral user rules.
+    final persisted = <String>[
+      ...settings.trayShown,
+      ...settings.trayHidden,
+      ...settings.trayAlwaysHidden,
+      ...settings.trayNever,
+    ];
+    for (final raw in persisted) {
+      final k = canonicalTrayItemKey(raw);
+      if (k.isEmpty || _looksEphemeralDbusKey(k)) continue;
+      addItem(k, _friendlyFallbackLabel(k, zh), live: false);
     }
     return out;
   }
+
+  static bool _looksEphemeralDbusKey(String key) =>
+      key.startsWith(':1.') ||
+      key.contains('/StatusNotifierItem') ||
+      key.contains('/org/ayatana/') ||
+      key == 'StatusNotifierItem';
 
   TrayItemTier _tierOf(String key) {
     if (settings.trayNever.contains(key)) return TrayItemTier.never;
@@ -86,7 +100,7 @@ class SettingsTrayStudioCard extends StatelessWidget {
     return settings.collapseItems ? TrayItemTier.hidden : TrayItemTier.shown;
   }
 
-  String _displayName(String key, bool zh) {
+  String _friendlyFallbackLabel(String key, bool zh) {
     if (key.startsWith('status.')) {
       return switch (key) {
         'status.wifi' => zh ? '无线网络' : 'Wi-Fi',
@@ -99,17 +113,17 @@ class SettingsTrayStudioCard extends StatelessWidget {
         'status.media' => zh ? '正在播放' : 'Now Playing',
         'status.keyboard' => zh ? '输入法' : 'Input',
         'status.bell' => zh ? '通知' : 'Notifications',
+        'status.mic' => zh ? '麦克风' : 'Microphone',
+        'status.privacy' => zh ? '隐私指示' : 'Privacy',
         _ => key.substring('status.'.length),
       };
     }
-    for (final id in trayIds) {
-      if (canonicalTrayItemKey(id) == key) {
-        final resolved = trayNames.of(id).title.trim();
-        if (resolved.isNotEmpty) return resolved;
-      }
-    }
-    final parts = key.split(RegExp(r'[:./]'));
-    return parts.where((p) => p.isNotEmpty).lastOrNull ?? key;
+    final cleaned = key
+        .replaceAll(RegExp(r'^org\.kde\.|^org\.freedesktop\.|^com\.|^io\.'), '')
+        .replaceAll(RegExp(r'[_-]+'), ' ')
+        .trim();
+    if (cleaned.isEmpty) return key;
+    return cleaned[0].toUpperCase() + cleaned.substring(1);
   }
 
   @override
@@ -121,20 +135,23 @@ class SettingsTrayStudioCard extends StatelessWidget {
     final dark = theme.brightness == Brightness.dark;
     final ink = theme.colors.textPrimary;
 
-    final allKeys = _allKnownTrayKeys();
+    final allItems = _resolvedTrayItems(zh);
+    final labelByKey = <String, String>{
+      for (final item in allItems) item.key: item.label,
+    };
     final shownKeys = <String>[];
     final foldedKeys = <String>[];
     final neverKeys = <String>[];
-    for (final k in allKeys) {
-      switch (_tierOf(k)) {
+    for (final item in allItems) {
+      switch (_tierOf(item.key)) {
         case TrayItemTier.shown:
         case TrayItemTier.auto:
-          shownKeys.add(k);
+          shownKeys.add(item.key);
         case TrayItemTier.hidden:
         case TrayItemTier.alwaysHidden:
-          foldedKeys.add(k);
+          foldedKeys.add(item.key);
         case TrayItemTier.never:
-          neverKeys.add(k);
+          neverKeys.add(item.key);
       }
     }
 
@@ -287,7 +304,7 @@ class SettingsTrayStudioCard extends StatelessWidget {
                     ).copyWith(fontWeight: FontWeight.w600),
                   ),
                 ),
-                if (allKeys.isNotEmpty)
+                if (allItems.isNotEmpty)
                   Pressable(
                     onTap: () => onSave(
                       (s) => s.copyWith(
@@ -316,7 +333,8 @@ class SettingsTrayStudioCard extends StatelessWidget {
                     accent: const Color(0xff30a46c),
                     targetTier: TrayItemTier.shown,
                     keys: shownKeys,
-                    labelOf: (k) => _displayName(k, zh),
+                    labelOf: (k) =>
+                        labelByKey[k] ?? _friendlyFallbackLabel(k, zh),
                     emptyText: zh ? '拖入此处常驻显示' : 'Drop here to pin',
                     onDropKey: (k) => _assignTier(k, TrayItemTier.shown),
                     onQuickCycle: (k) => _assignTier(k, TrayItemTier.hidden),
@@ -329,7 +347,8 @@ class SettingsTrayStudioCard extends StatelessWidget {
                     accent: accent,
                     targetTier: TrayItemTier.hidden,
                     keys: foldedKeys,
-                    labelOf: (k) => _displayName(k, zh),
+                    labelOf: (k) =>
+                        labelByKey[k] ?? _friendlyFallbackLabel(k, zh),
                     emptyText: zh ? '拖入此处收进浮窗' : 'Drop here to fold',
                     onDropKey: (k) => _assignTier(k, TrayItemTier.hidden),
                     onQuickCycle: (k) => _assignTier(k, TrayItemTier.never),
@@ -342,7 +361,8 @@ class SettingsTrayStudioCard extends StatelessWidget {
                     accent: theme.colors.textTertiary,
                     targetTier: TrayItemTier.never,
                     keys: neverKeys,
-                    labelOf: (k) => _displayName(k, zh),
+                    labelOf: (k) =>
+                        labelByKey[k] ?? _friendlyFallbackLabel(k, zh),
                     emptyText: zh ? '拖入此处彻底隐藏' : 'Drop here to hide',
                     onDropKey: (k) => _assignTier(k, TrayItemTier.never),
                     onQuickCycle: (k) => _assignTier(k, TrayItemTier.shown),

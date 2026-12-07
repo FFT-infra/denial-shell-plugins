@@ -78,6 +78,7 @@ void registerShellSystemPage() {
           section: 'Display & Night Light',
           zhSection: '护眼与显示',
           tabId: 'display',
+          focusId: 'system.night_light',
           keywords: <String>['night light', 'kelvin', 'gamma', 'contrast', 'lut', '夜览', '色温'],
         ),
         KitSettingsSearchItem(
@@ -86,6 +87,7 @@ void registerShellSystemPage() {
           section: 'Display & Night Light',
           zhSection: '护眼与显示',
           tabId: 'display',
+          focusId: 'system.night_light',
           keywords: <String>['schedule', 'sunset', 'sunrise', '定时', '计划'],
         ),
         KitSettingsSearchItem(
@@ -94,6 +96,7 @@ void registerShellSystemPage() {
           section: 'Network & Input',
           zhSection: '网络与输入法',
           tabId: 'network',
+          focusId: 'system.vpn_ime',
           keywords: <String>['vpn', 'tailscale', 'wireguard', 'networkmanager', '隧道'],
         ),
         KitSettingsSearchItem(
@@ -102,14 +105,16 @@ void registerShellSystemPage() {
           section: 'Network & Input',
           zhSection: '网络与输入法',
           tabId: 'network',
+          focusId: 'system.vpn_ime',
           keywords: <String>['fcitx5', 'ibus', 'capslock', 'numlock', 'osd', '输入法', '大写'],
         ),
         KitSettingsSearchItem(
           label: 'Top Bar & Dock Right-Click Menus',
-          zhLabel: '顶栏与程序坞右键快捷菜单',
-          section: 'Actions, Hooks & IPC',
-          zhSection: '动作、钩子与 IPC',
+          zhLabel: '状态栏与程序坞右键快捷菜单',
+          section: 'Menus & Shortcuts',
+          zhSection: '右键菜单与快捷键',
           tabId: 'automation',
+          focusId: 'system.shortcuts',
           keywords: <String>['context menu', 'right click', 'bar', 'dock', '右键菜单'],
         ),
         KitSettingsSearchItem(
@@ -266,13 +271,16 @@ class _DisplayNightLightTabState extends State<_DisplayNightLightTab> {
 
     return KitSettingsScrollView(
       children: <Widget>[
-        NightLightSpectrumHeroCard(
-          enabled: on,
-          kelvin: k,
-          schedule: sched,
-          onToggle: (v) => unawaited(NightLight.setConfig(isEnabled: v)),
-          onKelvinChanged: (v) =>
-              unawaited(NightLight.setConfig(nextKelvin: v)),
+        KitSettingsAnchor(
+          anchorId: 'system.night_light',
+          child: NightLightSpectrumHeroCard(
+            enabled: on,
+            kelvin: k,
+            schedule: sched,
+            onToggle: (v) => unawaited(NightLight.setConfig(isEnabled: v)),
+            onKelvinChanged: (v) =>
+                unawaited(NightLight.setConfig(nextKelvin: v)),
+          ),
         ),
         KitSettingsSection(
           title: zh ? '护眼夜览与 3D LUT 校色' : 'Night Light & 3D LUT Calibration',
@@ -533,13 +541,16 @@ class _NetworkInputTabState extends State<_NetworkInputTab> {
 
     return KitSettingsScrollView(
       children: <Widget>[
-        VpnImeLiveHeroCapsule(
-          vpn: _vpn,
-          ime: _ime,
-          loadingVpn: _loadingVpn,
-          togglingIme: _togglingIme,
-          onRefreshVpn: () => unawaited(_refreshVpn()),
-          onToggleIme: () => unawaited(_toggleIm()),
+        KitSettingsAnchor(
+          anchorId: 'system.vpn_ime',
+          child: VpnImeLiveHeroCapsule(
+            vpn: _vpn,
+            ime: _ime,
+            loadingVpn: _loadingVpn,
+            togglingIme: _togglingIme,
+            onRefreshVpn: () => unawaited(_refreshVpn()),
+            onToggleIme: () => unawaited(_toggleIm()),
+          ),
         ),
         KitSettingsSection(
           title: zh

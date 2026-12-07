@@ -659,18 +659,21 @@ class _PanelsCustomizeTabState extends State<_PanelsCustomizeTab> {
         KitSettingsSection(
           title: zh ? '核心面板与程序坞菜单' : 'Core Panels & Dock Menus',
           children: <Widget>[
-            KitSettingsRow(
-              label: zh ? '控制中心' : 'Control Center',
-              note: ccCustom
-                  ? (zh ? '已存在自定义布局，可继续编辑' : 'Custom layout active')
-                  : (zh ? '使用内置预设布局' : 'Using built-in preset layout'),
-              trailing: KitSettingsButton(
-                label: ccCustom
-                    ? (zh ? '继续编辑' : 'Edit Custom')
-                    : (zh ? '克隆并定制' : 'Customize'),
-                icon: kitIconForName('slider.horizontal.3'),
-                primary: ccCustom,
-                onTap: () => _cloneAndEditSurface('primaryPanel'),
+            KitSettingsAnchor(
+              anchorId: 'panels.control_center',
+              child: KitSettingsRow(
+                label: zh ? '控制中心' : 'Control Center',
+                note: ccCustom
+                    ? (zh ? '已存在自定义布局，可继续编辑' : 'Custom layout active')
+                    : (zh ? '使用内置预设布局' : 'Using built-in preset layout'),
+                trailing: KitSettingsButton(
+                  label: ccCustom
+                      ? (zh ? '继续编辑' : 'Edit Custom')
+                      : (zh ? '克隆并定制' : 'Customize'),
+                  icon: kitIconForName('slider.horizontal.3'),
+                  primary: ccCustom,
+                  onTap: () => _cloneAndEditSurface('primaryPanel'),
+                ),
               ),
             ),
             KitSettingsRow(
