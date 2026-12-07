@@ -207,6 +207,8 @@ extension BarSettingsOps on BarSettings {
       'trayCollapseBuiltinStatus': trayCollapseBuiltinStatus,
       'volumeVisibility': volumeVisibility.key,
       'mediaVisibility': mediaVisibility.key,
+      'focusVisibility': focusVisibility.key,
+      'displayVisibility': displayVisibility.key,
       'start': zones.start,
       'center': <String>[
         for (final id in zones.center)
@@ -238,13 +240,29 @@ extension BarSettingsOps on BarSettings {
   }
 
   /// Toggles visibility of a built-in right-side status item by its canonical
-  /// [id] (`wifi`, `bluetooth`, `volume`, `battery`, `search`, `clipboard`,
-  /// `notifications`, `keyboard`, `settings`, `controlcenter`).
+  /// [id] (`wifi`, `bluetooth`, `volume`, `display`, `battery`, `focus`,
+  /// `search`, `clipboard`, `notifications`, `keyboard`, `media`, `settings`,
+  /// `controlcenter`).
   BarSettings withStatusItemVisible(String id, bool visible) => switch (id) {
     'wifi' => copyWith(showWifi: visible),
     'bluetooth' => copyWith(showBluetooth: visible),
     'volume' => copyWith(showVolume: visible),
+    'display' => copyWith(
+      displayVisibility: visible
+          ? BarStatusVisibility.always
+          : BarStatusVisibility.never,
+    ),
     'battery' => copyWith(showBattery: visible),
+    'focus' => copyWith(
+      focusVisibility: visible
+          ? BarStatusVisibility.always
+          : BarStatusVisibility.never,
+    ),
+    'media' => copyWith(
+      mediaVisibility: visible
+          ? BarStatusVisibility.always
+          : BarStatusVisibility.never,
+    ),
     'search' => copyWith(showSearch: visible),
     'clipboard' => copyWith(showClipboard: visible),
     'notifications' => copyWith(showNotifications: visible),
@@ -257,6 +275,14 @@ extension BarSettingsOps on BarSettings {
   /// Sets the macOS 3-state visibility of the built-in Sound indicator.
   BarSettings withVolumeVisibility(BarStatusVisibility mode) =>
       copyWith(volumeVisibility: mode);
+
+  /// Sets the macOS 3-state visibility of the built-in Focus indicator.
+  BarSettings withFocusVisibility(BarStatusVisibility mode) =>
+      copyWith(focusVisibility: mode);
+
+  /// Sets the macOS 3-state visibility of the built-in Display indicator.
+  BarSettings withDisplayVisibility(BarStatusVisibility mode) =>
+      copyWith(displayVisibility: mode);
 
   /// Sets the macOS 3-state visibility of the built-in Keyboard layout indicator.
   BarSettings withKeyboardVisibility(BarStatusVisibility mode) =>

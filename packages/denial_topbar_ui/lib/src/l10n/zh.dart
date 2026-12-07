@@ -1456,4 +1456,8 @@ const Map<String, String> zh = <String, String>{
   'Add to Menu Bar': '添加到菜单栏',
   'Remove from Menu Bar': '从菜单栏移除',
   'Open Details': '打开详情',
+  'Turn off automatically': '自动关闭',
+  '30 Minutes': '30 分钟',
+  '1 Hour': '1 小时',
+  'Until Tonight': '直到今晚',
 };

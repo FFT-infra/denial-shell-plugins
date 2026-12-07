@@ -19,11 +19,14 @@ import 'package:denial_design/kit_icons.dart';
 import 'bar_menu.dart';
 import 'bar_preferences.dart';
 import 'bar_settings.dart';
+import 'bar_status_drag_link.dart';
 import 'bar_status_menus.dart';
 import 'bar_tokens.dart';
+import 'cc_menubar_linkage.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_services/caffeine.dart';
 import 'package:denial_services/clipboard_watch.dart';
+import 'package:denial_services/night_light.dart';
 import 'island/island_engine.dart' show IslandLevelGate;
 import 'island/island_parts.dart' show BatteryGlyph;
 import 'l10n.dart';
@@ -101,6 +104,8 @@ class BarStatusCluster extends ConsumerWidget {
     required this.ink,
     required this.onWifi,
     required this.onVolume,
+    this.onDisplay,
+    this.onFocus,
     required this.onBluetooth,
     required this.onSearch,
     required this.onClipboard,
@@ -115,12 +120,15 @@ class BarStatusCluster extends ConsumerWidget {
     this.trayKey,
     this.wifiKey,
     this.volumeKey,
+    this.displayKey,
+    this.focusKey,
     this.bluetoothKey,
     this.batteryKey,
     this.notificationsKey,
     this.controlCenterKey,
     this.settingsKey,
     this.horizontal = true,
+    this.awayIsNegative = false,
     this.crossExtent = BarTokens.height,
     this.only,
     this.omit = const <String>{},
@@ -144,6 +152,8 @@ class BarStatusCluster extends ConsumerWidget {
     ink: ink,
     onWifi: onWifi,
     onVolume: onVolume,
+    onDisplay: onDisplay,
+    onFocus: onFocus,
     onBluetooth: onBluetooth,
     onSearch: onSearch,
     onClipboard: onClipboard,
@@ -158,12 +168,15 @@ class BarStatusCluster extends ConsumerWidget {
     trayKey: trayKey,
     wifiKey: wifiKey,
     volumeKey: volumeKey,
+    displayKey: displayKey,
+    focusKey: focusKey,
     bluetoothKey: bluetoothKey,
     batteryKey: batteryKey,
     notificationsKey: notificationsKey,
     controlCenterKey: controlCenterKey,
     settingsKey: settingsKey,
     horizontal: horizontal,
+    awayIsNegative: awayIsNegative,
     crossExtent: crossExtent,
     only: only,
     omit: omit,
@@ -183,6 +196,7 @@ class BarStatusCluster extends ConsumerWidget {
   final ShellServices services;
   final BarSettings settings;
   final bool horizontal;
+  final bool awayIsNegative;
 
   /// The bar's thickness; on a vertical bar every cell is this wide.
   final double crossExtent;
@@ -193,6 +207,8 @@ class BarStatusCluster extends ConsumerWidget {
   final Color ink;
   final VoidCallback onWifi;
   final VoidCallback onVolume;
+  final VoidCallback? onDisplay;
+  final VoidCallback? onFocus;
   final VoidCallback onBluetooth;
   final VoidCallback onSearch;
   final VoidCallback onClipboard;
@@ -210,6 +226,8 @@ class BarStatusCluster extends ConsumerWidget {
   /// the screen edge instead of hanging under its own cell.
   final GlobalKey? wifiKey;
   final GlobalKey? volumeKey;
+  final GlobalKey? displayKey;
+  final GlobalKey? focusKey;
   final GlobalKey? bluetoothKey;
   final GlobalKey? batteryKey;
   final GlobalKey? notificationsKey;
@@ -256,6 +274,15 @@ class BarStatusCluster extends ConsumerWidget {
     final showVolumeCell =
         settings.volumeVisibility == BarStatusVisibility.always ||
         volumeTransientStandalone;
+    final focusDndActive = settings.focusVisibility == BarStatusVisibility.never
+        ? false
+        : ref.watch(desktopNotificationsProvider.select((s) => s.doNotDisturb));
+    final showFocusCell =
+        settings.focusVisibility == BarStatusVisibility.always ||
+        (settings.focusVisibility == BarStatusVisibility.whenActive &&
+            focusDndActive);
+    final showDisplayCell =
+        settings.displayVisibility != BarStatusVisibility.never;
 
     double span(double width) => horizontal ? width : crossExtent;
     final percent = settings.showBatteryPercent && horizontal;
@@ -685,6 +712,61 @@ class BarStatusCluster extends ConsumerWidget {
                 ),
               ),
             ],
+          ),
+        ),
+      if (showDisplayCell)
+        'display': ValueListenableBuilder<bool>(
+          valueListenable: NightLight.enabled,
+          builder: (context, nightOn, _) {
+            if (settings.displayVisibility == BarStatusVisibility.whenActive &&
+                !nightOn &&
+                openPanel != 'display') {
+              return const SizedBox.shrink();
+            }
+            return BarStatusCell(
+              key: displayKey,
+              ink: ink,
+              width: span(BarTokens.statusCellWidth),
+              onTap: onDisplay,
+              onSecondaryTapAt: visibilityMenu(
+                'display',
+                current: settings.displayVisibility,
+                apply: (s, mode) => s.withDisplayVisibility(mode),
+              ),
+              secondaryOpen: removeOpen('display'),
+              tooltip: context.tr('Display'),
+              open: openPanel == 'display',
+              child: BarGlyph(
+                nightOn ? BarIcons.sunMaxFill : BarIcons.sunMax,
+                size: BarTokens.statusIconSize,
+                color: ink,
+              ),
+            );
+          },
+        ),
+      if (showFocusCell)
+        'focus': BarStatusCell(
+          key: focusKey,
+          ink: ink,
+          width: span(BarTokens.statusCellWidth),
+          onTap: onFocus ??
+              () => ref
+                  .read(desktopNotificationsProvider.notifier)
+                  .toggleDoNotDisturb(),
+          onSecondaryTapAt: visibilityMenu(
+            'focus',
+            current: settings.focusVisibility,
+            apply: (s, mode) => s.withFocusVisibility(mode),
+          ),
+          secondaryOpen: removeOpen('focus'),
+          tooltip: focusDndActive
+              ? '${context.tr('Focus')}: ${context.tr('Do Not Disturb')}'
+              : context.tr('Focus'),
+          open: openPanel == 'focus',
+          child: BarGlyph(
+            BarIcons.moonFill,
+            size: BarTokens.statusIconSize - 1,
+            color: focusDndActive ? ink : ink.withValues(alpha: 0.55),
           ),
         ),
       if (settings.showSearch)
@@ -1184,9 +1266,10 @@ class BarStatusCluster extends ConsumerWidget {
             else
               ...const <Widget>[]
           else
-            _StatusDragReorderSlot(
+            BarStatusDragSlot(
               id: id,
               horizontal: horizontal,
+              awayIsNegative: awayIsNegative,
               modifier: settings.trayDragModifier,
               onReorder: (fromId, toId) {
                 if (fromId == toId) return;
@@ -1204,6 +1287,29 @@ class BarStatusCluster extends ConsumerWidget {
                   return cur.copyWith(statusOrder: list);
                 });
               },
+              onAcceptCcTile: (tileId, beforeStatusId) {
+                ref.read(barSettingsProvider.notifier).save((cur) {
+                  final visible = <String>[
+                    for (final sid in <String>{...cur.statusOrder, ...byId.keys})
+                      if (byId[sid] != null &&
+                          !omit.contains(sid) &&
+                          !collapsibleStatusIds.contains(sid))
+                        sid,
+                  ];
+                  final idx = visible.indexOf(beforeStatusId);
+                  return applyCcTileDropToMenuBar(
+                    cur,
+                    tileId,
+                    insertIndex: idx >= 0 ? idx : null,
+                    visibleStatusIds: visible,
+                  );
+                });
+              },
+              onRemoveFromBar: id == 'controlcenter'
+                  ? null
+                  : () => ref
+                        .read(barSettingsProvider.notifier)
+                        .save((cur) => cur.withStatusItemVisible(id, false)),
               child: _wrapCell(
                 id: id,
                 pill: settings.partPill,
@@ -1215,31 +1321,70 @@ class BarStatusCluster extends ConsumerWidget {
             ),
     ];
     final only = this.only;
-    final rendered = only != null
-        ? <Widget>[
-            if (byId[only] != null)
-              only == 'tray'
-                  ? byId['tray']!
-                  : _wrapCell(
-                      id: only,
-                      pill: settings.partPill,
-                      theme: theme,
-                      style: style,
-                      horizontal: horizontal,
-                      child: byId[only]!,
-                    ),
-          ]
-        : pillCells;
-
-    return Flex(
-      direction: horizontal ? Axis.horizontal : Axis.vertical,
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        for (var index = 0; index < rendered.length; index++) ...<Widget>[
-          if (index > 0) SizedBox.square(dimension: cellGap),
-          rendered[index],
+    if (only != null) {
+      final rendered = <Widget>[
+        if (byId[only] != null)
+          only == 'tray'
+              ? byId['tray']!
+              : _wrapCell(
+                  id: only,
+                  pill: settings.partPill,
+                  theme: theme,
+                  style: style,
+                  horizontal: horizontal,
+                  child: byId[only]!,
+                ),
+      ];
+      return Flex(
+        direction: horizontal ? Axis.horizontal : Axis.vertical,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          for (var index = 0; index < rendered.length; index++) ...<Widget>[
+            if (index > 0) SizedBox.square(dimension: cellGap),
+            rendered[index],
+          ],
         ],
-      ],
+      );
+    }
+
+    final visibleIds = <String>[
+      for (final id in <String>{...settings.statusOrder, ...byId.keys})
+        if (byId[id] != null &&
+            !omit.contains(id) &&
+            !collapsibleStatusIds.contains(id))
+          id,
+    ];
+    final slotKeys = <String, GlobalKey>{
+      if (trayKey != null) 'tray': trayKey!,
+      if (wifiKey != null) 'wifi': wifiKey!,
+      if (bluetoothKey != null) 'bluetooth': bluetoothKey!,
+      if (volumeKey != null) 'volume': volumeKey!,
+      if (displayKey != null) 'display': displayKey!,
+      if (batteryKey != null) 'battery': batteryKey!,
+      if (focusKey != null) 'focus': focusKey!,
+      if (clipboardKey != null) 'clipboard': clipboardKey!,
+      if (notificationsKey != null) 'notifications': notificationsKey!,
+      if (controlCenterKey != null) 'controlcenter': controlCenterKey!,
+      if (settingsKey != null) 'settings': settingsKey!,
+    };
+
+    return BarStatusDropZone(
+      monitorId: monitorId,
+      horizontal: horizontal,
+      cellGap: cellGap,
+      visibleIds: visibleIds,
+      slotKeys: slotKeys,
+      onDropCcTile: (tileId, insertIndex, vis) => ref
+          .read(barSettingsProvider.notifier)
+          .save(
+            (cur) => applyCcTileDropToMenuBar(
+              cur,
+              tileId,
+              insertIndex: insertIndex,
+              visibleStatusIds: vis,
+            ),
+          ),
+      children: pillCells,
     );
   }
 
@@ -2707,132 +2852,6 @@ class _TransientVolumeCellState extends ConsumerState<_TransientVolumeCell> {
               size: BarTokens.statusIconSize,
               color: audible ? widget.ink : widget.ink.withValues(alpha: 0.45),
             ),
-    );
-  }
-}
-
-/// Transparent drag-reorder slot for built-in right-side status items.
-///
-/// Only intercepts pointer drag when [modifier] is actively pressed or
-/// [kitDesktopEditMode] is enabled; otherwise passes straight through to [child]
-/// with zero hit-test or tap interference.
-class _StatusDragReorderSlot extends StatefulWidget {
-  const _StatusDragReorderSlot({
-    required this.id,
-    required this.horizontal,
-    required this.modifier,
-    required this.onReorder,
-    required this.child,
-  });
-
-  final String id;
-  final bool horizontal;
-  final BarTrayDragModifier modifier;
-  final void Function(String fromId, String toId) onReorder;
-  final Widget child;
-
-  @override
-  State<_StatusDragReorderSlot> createState() => _StatusDragReorderSlotState();
-}
-
-class _StatusDragReorderSlotState extends State<_StatusDragReorderSlot> {
-  bool _modDown = false;
-  bool _hoverTarget = false;
-
-  bool get _canDrag => kitDesktopEditMode.value || _modDown;
-
-  bool _onKey(KeyEvent _) {
-    final next = isTrayDragModifierPressed(widget.modifier);
-    if (next != _modDown && mounted) {
-      setState(() => _modDown = next);
-    }
-    return false;
-  }
-
-  void _onEditMode() {
-    if (mounted) setState(() {});
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _modDown = isTrayDragModifierPressed(widget.modifier);
-    HardwareKeyboard.instance.addHandler(_onKey);
-    kitDesktopEditMode.addListener(_onEditMode);
-  }
-
-  @override
-  void didUpdateWidget(covariant _StatusDragReorderSlot oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.modifier != widget.modifier) {
-      _modDown = isTrayDragModifierPressed(widget.modifier);
-    }
-  }
-
-  @override
-  void dispose() {
-    HardwareKeyboard.instance.removeHandler(_onKey);
-    kitDesktopEditMode.removeListener(_onEditMode);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!_canDrag) return widget.child;
-    final accent = KitStyle.of(context).accent(context.shellTheme);
-    final payload = 'status:${widget.id}';
-    return DragTarget<String>(
-      onWillAcceptWithDetails: (details) {
-        final ok =
-            details.data.startsWith('status:') && details.data != payload;
-        if (ok && !_hoverTarget) setState(() => _hoverTarget = true);
-        return ok;
-      },
-      onLeave: (_) {
-        if (_hoverTarget) setState(() => _hoverTarget = false);
-      },
-      onAcceptWithDetails: (details) {
-        if (_hoverTarget) setState(() => _hoverTarget = false);
-        final fromId = details.data.substring('status:'.length);
-        widget.onReorder(fromId, widget.id);
-      },
-      builder: (context, _, _) {
-        final decorated = _hoverTarget
-            ? DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: accent, width: 1.5),
-                ),
-                child: widget.child,
-              )
-            : widget.child;
-        return Draggable<String>(
-          data: payload,
-          axis: widget.horizontal ? Axis.horizontal : Axis.vertical,
-          feedback: Opacity(
-            opacity: 0.88,
-            child: Material(
-              type: MaterialType.transparency,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.22),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: accent, width: 1.2),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                  child: widget.child,
-                ),
-              ),
-            ),
-          ),
-          childWhenDragging: Opacity(opacity: 0.35, child: widget.child),
-          child: MouseRegion(
-            cursor: SystemMouseCursors.grab,
-            child: decorated,
-          ),
-        );
-      },
     );
   }
 }

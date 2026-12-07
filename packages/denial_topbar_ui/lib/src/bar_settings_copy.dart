@@ -53,6 +53,8 @@ extension BarSettingsCopy on BarSettings {
     BarStatusVisibility? volumeVisibility,
     bool? showVolume,
     BarStatusVisibility? mediaVisibility,
+    BarStatusVisibility? focusVisibility,
+    BarStatusVisibility? displayVisibility,
     bool? showBattery,
     bool? showBatteryPercent,
     bool? showNotifications,
@@ -307,6 +309,8 @@ extension BarSettingsCopy on BarSettings {
                           : this.volumeVisibility)
                     : BarStatusVisibility.never)),
       mediaVisibility: mediaVisibility ?? this.mediaVisibility,
+      focusVisibility: focusVisibility ?? this.focusVisibility,
+      displayVisibility: displayVisibility ?? this.displayVisibility,
       showBattery: showBattery ?? this.showBattery,
       showBatteryPercent: showBatteryPercent ?? this.showBatteryPercent,
       showNotifications: showNotifications ?? this.showNotifications,

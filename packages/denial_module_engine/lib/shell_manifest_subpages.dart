@@ -106,6 +106,16 @@ Map<String, ShellPanelSubpageSpec> standardShellSubpages(String prefix) {
         atomId: 'caffeine.panel',
       ),
     ),
+    'focus': ShellPanelSubpageSpec(
+      id: 'focus',
+      title: 'Focus',
+      zhTitle: '专注模式',
+      root: KitModNode(
+        id: '${prefix}_sub_focus',
+        kind: KitModNodeKind.atom,
+        atomId: 'focus.panel',
+      ),
+    ),
     'timer': ShellPanelSubpageSpec(
       id: 'timer',
       title: 'Timer',

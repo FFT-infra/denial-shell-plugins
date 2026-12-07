@@ -59,6 +59,20 @@ abstract class KitModTileGridBinding {
   });
 
   void onSecondaryTap(BuildContext context, String id, Rect anchor) {}
+
+  void onTileDragUpdate(
+    BuildContext context,
+    String id,
+    Offset globalPosition,
+  ) {}
+
+  bool onTileDragDrop(
+    BuildContext context,
+    String id,
+    Offset globalPosition,
+  ) => false;
+
+  void onTileDragCancel(BuildContext context) {}
 }
 
 /// Process-wide registry of generic `tileGrid` persistence bindings.
@@ -315,6 +329,15 @@ Widget buildKitModTileGrid(
               writeBag(removedKey, <String>[...removedIds, tileId]);
             }
           },
+          onTileDragUpdate: binding == null
+              ? null
+              : (id, pos) => binding.onTileDragUpdate(lCtx, id, pos),
+          onTileDragDrop: binding == null
+              ? null
+              : (id, pos) => binding.onTileDragDrop(lCtx, id, pos),
+          onTileDragCancel: binding == null
+              ? null
+              : () => binding.onTileDragCancel(lCtx),
           onRequestEdit: editable
               ? () {
                   if (surfaceId.isNotEmpty) {

@@ -241,6 +241,12 @@ BarSettings _barSettingsFromJson(Map<String, dynamic> json) {
                 ? BarStatusVisibility.always
                 : BarStatusVisibility.never),
       mediaVisibility: BarStatusVisibility.parse(json['mediaVisibility']),
+      focusVisibility: json.containsKey('focusVisibility')
+          ? BarStatusVisibility.parse(json['focusVisibility'])
+          : BarStatusVisibility.whenActive,
+      displayVisibility: json.containsKey('displayVisibility')
+          ? BarStatusVisibility.parse(json['displayVisibility'])
+          : BarStatusVisibility.never,
       showBattery: flag('showBattery', true),
       showBatteryPercent: flag('showBatteryPercent', false),
       showNotifications: flag('showNotifications', true),

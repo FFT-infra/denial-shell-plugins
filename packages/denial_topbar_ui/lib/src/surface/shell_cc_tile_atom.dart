@@ -30,6 +30,7 @@ import '../l10n.dart';
 import '../panels/cc_media_tile.dart';
 import '../panels/cc_subpages.dart' show TimerWatch;
 import '../panels/cc_tile_primitives.dart';
+import '../panels/focus_subpage.dart' show focusTimer;
 import '../panels/popovers.dart' show outputDeviceIcon;
 
 export 'shell_panel_chrome_atoms.dart';
@@ -218,14 +219,26 @@ class ShellCcTileAtom extends ConsumerWidget {
         final focus = ref.watch(
           desktopNotificationsProvider.select((s) => s.doNotDisturb),
         );
-        return fit(
-          icon: BarIcons.moonFill,
-          on: focus,
-          colour: macPurple,
-          title: context.tr('Focus'),
-          onToggle: () => ref
-              .read(desktopNotificationsProvider.notifier)
-              .toggleDoNotDisturb(),
+        return ListenableBuilder(
+          listenable: focusTimer,
+          builder: (ctx, _) => fit(
+            icon: BarIcons.moonFill,
+            on: focus,
+            colour: macPurple,
+            title: context.tr('Focus'),
+            detail: !focus
+                ? context.tr('Off')
+                : (focusTimer.active
+                      ? focusTimer.formattedRemaining()
+                      : context.tr('On')),
+            onToggle: () {
+              if (focus) focusTimer.cancel();
+              ref
+                  .read(desktopNotificationsProvider.notifier)
+                  .toggleDoNotDisturb();
+            },
+            onOpen: () => pushShellSubpageFromTile(ctx, 'focus'),
+          ),
         );
 
       case 'dark':

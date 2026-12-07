@@ -20,6 +20,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../panels/weather_widget.dart' show setWidgetWeatherCity;
 import 'shell_action_extra_handlers.dart';
 import 'shell_action_media_audio_handlers.dart';
+import 'shell_tile_grid_bindings.dart' show openControlCenterTileContextMenu;
 
 /// Host UI callbacks needed by modal/dialog/navigation actions registered in
 /// [ShellActionHandlersHost]. Kept strictly at Layer 4 so Layer 2/3 remain
@@ -150,6 +151,13 @@ class ShellActionHandlersHost {
       final next = explicit ?? !shellSurfaceRuntime.isEditing(out, sid);
       shellSurfaceRuntime.setEditing(out, sid, next);
       return ShellActionResult.okResult;
+    });
+    _bind('surface.open_tile_menu', (env) {
+      final tileId = env.stringParam('tileId', fallbackToArg: true) ?? '';
+      if (tileId.isEmpty) return ShellActionResult.error('missing tileId');
+      return openControlCenterTileContextMenu(tileId)
+          ? ShellActionResult.okResult
+          : ShellActionResult.error('tile "$tileId" not mounted');
     });
 
     // -------------------------------------------------------------------------

@@ -71,6 +71,8 @@ extension BarSettingsWriter on BarSettings {
     } else {
       json['mediaVisibility'] = mediaVisibility.key;
     }
+    json['focusVisibility'] = focusVisibility.key;
+    json['displayVisibility'] = displayVisibility.key;
     json['showBattery'] = showBattery;
     json['showBatteryPercent'] = showBatteryPercent;
     json['showNotifications'] = showNotifications;
