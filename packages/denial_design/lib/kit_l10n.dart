@@ -113,6 +113,7 @@ const Map<String, String> _zh = <String, String>{
 
   // Canonical terms
   'Trash': '废纸篓',
+  'Audio Spectrum': '音频频谱',
   'Workspaces': '工作区',
   'Workspace Preview': '工作区预览',
   'Workspace Overview': '工作区总览',

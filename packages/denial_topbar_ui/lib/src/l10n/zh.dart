@@ -305,7 +305,7 @@ const Map<String, String> zh = <String, String>{
   'Remove': '移除',
   'Round': '圆头',
   'Shape': '形状',
-  'Show the Dock': '显示 Dock',
+  'Show the Dock': '显示程序坞',
   'Space between parts': '部件间距',
   'Square': '方角',
   'Strip': '通栏',

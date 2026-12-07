@@ -108,9 +108,14 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
     final badgeLabel = overrideCount > 0
         ? (zh ? '单屏覆写' : 'Monitor Overrides')
         : (zh ? '顶栏实例' : 'Bar Surface');
+    final modeLabel = switch (shellSurfaceRuntime.barMode) {
+      KitBarMode.shown => zh ? '显示' : 'Shown',
+      KitBarMode.islandOnly => zh ? '仅灵动岛' : 'Island only',
+      KitBarMode.hidden => zh ? '隐藏' : 'Hidden',
+    };
     final badgeDetail = overrideCount > 0
         ? (zh ? '$overrideCount 块屏' : '$overrideCount displays')
-        : shellSurfaceRuntime.barMode.key;
+        : modeLabel;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
