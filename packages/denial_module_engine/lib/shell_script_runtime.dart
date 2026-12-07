@@ -10,11 +10,15 @@ export 'src/script/script_host_capabilities.dart';
 export 'src/script/script_host_http_stream.dart';
 export 'src/script/script_host_net_dbus.dart'
     show
+        ScriptHostDnsLookup,
         buildScriptDbusCallArgs,
         executeScriptHttpFetch,
+        filterRedirectHeaders,
         isLoopbackHttpHost,
+        isSameHttpOrigin,
         sanitizeScriptHttpMethod,
-        validateScriptHttpUri;
+        validateScriptHttpUri,
+        validateScriptHttpUriWithDns;
 export 'src/script/script_isolate_sandbox.dart';
 export 'src/script/script_launcher_models.dart';
 export 'src/script/script_module_loader.dart';

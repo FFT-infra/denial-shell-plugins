@@ -13,7 +13,10 @@ import '../../mod_schema.dart';
 import '../../shell_manifest_guard.dart';
 import '../../shell_manifest_patch.dart';
 import '../../shell_surface_manifest.dart';
+import 'script_http_ssrf_guard.dart';
 import 'script_pack_spec.dart';
+
+part 'script_output_guard_manifest.dart';
 
 /// Parses and sanitizes raw `settingsSchema` entries emitted by `settings.define`.
 List<KitPartOption> parseScriptSettingsSchema(List<Object?> rawSchema) {
@@ -56,8 +59,9 @@ String? normalizeScriptPublishSubTopic(String packId, String rawKey) {
 KitModNode sanitizeScriptModNode(
   KitModNode node,
   Set<String> grantedPermissions,
-  List<String> diagnostics,
-) {
+  List<String> diagnostics, {
+  String? ownerPackId,
+}) {
   KitModAction? check(KitModAction? action, String slot) {
     if (action == null || !action.isActive) return action;
     final env = action.toEnvelope();
@@ -66,6 +70,8 @@ KitModNode sanitizeScriptModNode(
     if (ShellActionDispatcher.isAllowedForScript(
       canonical,
       grantedPermissions,
+      callerPackId: ownerPackId,
+      params: env.params,
     )) {
       return action;
     }
@@ -117,6 +123,7 @@ KitModNode sanitizeScriptModNode(
     diagnostics,
     nodeId: node.id,
     slot: 'atomOptions',
+    ownerPackId: ownerPackId,
   );
   final atomOptsChanged = nestedOpts.changed;
 
@@ -129,6 +136,7 @@ KitModNode sanitizeScriptModNode(
       diagnostics,
       nodeId: node.id,
       slot: 'options',
+      ownerPackId: ownerPackId,
     );
     if (cleaned.changed) optionsChanged = true;
     cleanOptions.add(cleaned.map);
@@ -177,7 +185,12 @@ KitModNode sanitizeScriptModNode(
   var childChanged = false;
   final nextChildren = <KitModNode>[];
   for (final child in node.children) {
-    final cleaned = sanitizeScriptModNode(child, grantedPermissions, diagnostics);
+    final cleaned = sanitizeScriptModNode(
+      child,
+      grantedPermissions,
+      diagnostics,
+      ownerPackId: ownerPackId,
+    );
     if (!identical(cleaned, child)) childChanged = true;
     nextChildren.add(cleaned);
   }
@@ -186,6 +199,7 @@ KitModNode sanitizeScriptModNode(
           node.popoverContent!,
           grantedPermissions,
           diagnostics,
+          ownerPackId: ownerPackId,
         )
       : null;
   final nextTpl = node.itemTemplate != null
@@ -193,6 +207,7 @@ KitModNode sanitizeScriptModNode(
           node.itemTemplate!,
           grantedPermissions,
           diagnostics,
+          ownerPackId: ownerPackId,
         )
       : null;
 
@@ -309,6 +324,7 @@ const Set<String> _nestedActionKeys = <String>{
   List<String> diagnostics, {
   required String nodeId,
   required String slot,
+  String? ownerPackId,
 }) {
   if (input.isEmpty) return (map: input, changed: false);
   var changed = false;
@@ -316,6 +332,25 @@ const Set<String> _nestedActionKeys = <String>{
   for (final e in input.entries) {
     final k = e.key;
     final v = e.value;
+    if (k == 'dragSource' && v is Map && v.isNotEmpty) {
+      final dragActionId = v['clipboardItemId'] is num
+          ? 'clipboard.start_drag'
+          : 'clipboard.set_text';
+      final hasClipWrite =
+          ShellActionDispatcher.isAllowedForScript(
+            dragActionId,
+            grantedPermissions,
+            callerPackId: ownerPackId,
+          ) ||
+          grantedPermissions.contains('clipboard.write');
+      if (!hasClipWrite) {
+        diagnostics.add(
+          'Stripped unpermitted $slot.dragSource ($dragActionId) on node "$nodeId"',
+        );
+        changed = true;
+        continue;
+      }
+    }
     if (_nestedActionKeys.contains(k)) {
       final act = KitModAction.fromJson(v);
       final env = act?.toEnvelope();
@@ -323,6 +358,8 @@ const Set<String> _nestedActionKeys = <String>{
           !ShellActionDispatcher.isAllowedForScript(
             env.canonicalId,
             grantedPermissions,
+            callerPackId: ownerPackId,
+            params: env.params,
           )) {
         diagnostics.add(
           'Stripped unpermitted $slot.$k action "${env.canonicalId}" on node "$nodeId"',
@@ -342,6 +379,7 @@ const Set<String> _nestedActionKeys = <String>{
         diagnostics,
         nodeId: nodeId,
         slot: '$slot.$k',
+        ownerPackId: ownerPackId,
       );
       if (cleaned.changed) changed = true;
       out[k] = cleaned.map;
@@ -360,6 +398,7 @@ const Set<String> _nestedActionKeys = <String>{
             diagnostics,
             nodeId: nodeId,
             slot: '$slot.$k[]',
+            ownerPackId: ownerPackId,
           );
           if (cleaned.changed) listChanged = true;
           nextList.add(cleaned.map);
@@ -379,17 +418,78 @@ const Set<String> _nestedActionKeys = <String>{
   );
 }
 
-/// Sanitizes all actions in a [ShellSurfaceSpec] (`root`, `subpages`, `states`)
-/// against [permissions].
+const Set<String> _safePerOutputOverrideKeys = <String>{
+  'enabled',
+  'placement',
+  'lifecycle',
+  'chrome',
+  'config',
+};
+
+/// Sanitizes declarative [KitModDataSource] entries emitted by a script
+/// manifest or surface against [grantedPermissions] and SSRF URI rules.
+List<KitModDataSource> sanitizeScriptDataSources(
+  List<KitModDataSource> sources,
+  Set<String> grantedPermissions,
+  List<String> diagnostics, {
+  String ownerId = 'manifest',
+}) {
+  if (sources.isEmpty) return sources;
+  final allowShell =
+      grantedPermissions.contains('*') ||
+      grantedPermissions.contains('system.exec');
+  final allowHttp =
+      grantedPermissions.contains('*') ||
+      grantedPermissions.contains('network.http');
+  final out = <KitModDataSource>[];
+  var changed = false;
+  for (final ds in sources) {
+    if (ds.kind == KitModDataSourceKind.shell) {
+      if (!allowShell) {
+        diagnostics.add(
+          'Stripped unpermitted shell dataSource "${ds.id}" on "$ownerId" (requires system.exec)',
+        );
+        changed = true;
+        continue;
+      }
+    } else if (ds.kind == KitModDataSourceKind.http) {
+      if (!allowHttp) {
+        diagnostics.add(
+          'Stripped unpermitted http dataSource "${ds.id}" on "$ownerId" (requires network.http)',
+        );
+        changed = true;
+        continue;
+      }
+      final uri = Uri.tryParse(ds.url.trim());
+      final check = uri == null
+          ? (allowed: false, reason: 'Invalid URL "${ds.url}"')
+          : validateScriptHttpUri(uri, permissions: grantedPermissions);
+      if (!check.allowed) {
+        diagnostics.add(
+          'Stripped blocked http dataSource "${ds.id}" on "$ownerId": ${check.reason}',
+        );
+        changed = true;
+        continue;
+      }
+    }
+    out.add(ds);
+  }
+  return changed ? List<KitModDataSource>.unmodifiable(out) : sources;
+}
+
+/// Sanitizes all actions, `dataSources`, and `perOutputOverrides` in a
+/// [ShellSurfaceSpec] (`root`, `subpages`, `states`) against [permissions].
 ShellSurfaceSpec sanitizeScriptSurfaceActions(
   ShellSurfaceSpec surface,
   Set<String> permissions,
-  List<String> diagnostics,
-) {
+  List<String> diagnostics, {
+  String? ownerPackId,
+}) {
   final cleanRoot = sanitizeScriptModNode(
     surface.root,
     permissions,
     diagnostics,
+    ownerPackId: ownerPackId,
   );
   final cleanSubpages = <String, ShellPanelSubpageSpec>{};
   for (final e in surface.subpages.entries) {
@@ -397,6 +497,7 @@ ShellSurfaceSpec sanitizeScriptSurfaceActions(
       e.value.root,
       permissions,
       diagnostics,
+      ownerPackId: ownerPackId,
     );
     cleanSubpages[e.key] = ShellPanelSubpageSpec(
       id: e.value.id,
@@ -412,285 +513,53 @@ ShellSurfaceSpec sanitizeScriptSurfaceActions(
       e.value,
       permissions,
       diagnostics,
+      ownerPackId: ownerPackId,
     );
   }
+  final cleanSources = sanitizeScriptDataSources(
+    surface.dataSources,
+    permissions,
+    diagnostics,
+    ownerId: surface.id,
+  );
+  final cleanOverrides = <String, Map<String, Object?>>{};
+  for (final entry in surface.perOutputOverrides.entries) {
+    final outPatch = <String, Object?>{};
+    for (final kv in entry.value.entries) {
+      if (!_safePerOutputOverrideKeys.contains(kv.key)) {
+        diagnostics.add(
+          'Stripped unsafe perOutputOverrides["${entry.key}"].${kv.key} on surface "${surface.id}"',
+        );
+        continue;
+      }
+      if (kv.key == 'config' && kv.value is Map) {
+        final cfgMap = <String, Object?>{
+          for (final ce in (kv.value as Map).entries)
+            if (ce.key is String) ce.key as String: ce.value,
+        };
+        outPatch['config'] = _sanitizeNestedActionMap(
+          cfgMap,
+          permissions,
+          diagnostics,
+          nodeId: surface.id,
+          slot: 'perOutputOverrides.${entry.key}.config',
+          ownerPackId: ownerPackId,
+        ).map;
+      } else {
+        outPatch[kv.key] = kv.value;
+      }
+    }
+    if (outPatch.isNotEmpty) {
+      cleanOverrides[entry.key] = Map<String, Object?>.unmodifiable(outPatch);
+    }
+  }
   return surface.copyWith(
+    dataSources: cleanSources,
     root: cleanRoot,
     subpages: Map<String, ShellPanelSubpageSpec>.unmodifiable(cleanSubpages),
     states: Map<String, KitModNode>.unmodifiable(cleanStates),
-  );
-}
-
-/// Extracts and permission-sanitizes `dashTabs` nodes from a widget extension's
-/// `render()` output.
-List<KitModNode> extractAndSanitizeScriptDashTabs({
-  required Object? rawOutput,
-  required Set<String> grantedPermissions,
-  required List<String> diagnostics,
-}) {
-  if (rawOutput is! Map || rawOutput['dashTabs'] is! List) {
-    return const <KitModNode>[];
-  }
-  final out = <KitModNode>[];
-  for (final raw in rawOutput['dashTabs'] as List) {
-    if (raw is! Map) continue;
-    final m = <String, Object?>{
-      for (final e in raw.entries)
-        if (e.key is String) e.key as String: e.value,
-    };
-    final KitModNode parsed;
-    if (m['kind'] is String) {
-      parsed = KitModNode.fromJson(m);
-    } else {
-      final id = (m['id'] ?? 'tab_${out.length}').toString();
-      final label = (m['label'] ?? m['title'] ?? m['text'] ?? id).toString();
-      final zhLabel =
-          (m['zhLabel'] ?? m['zhTitle'] ?? m['zhText'] ?? '').toString();
-      final rootRaw = m['root'] ?? m['content'];
-      final child = rootRaw is Map ? KitModNode.fromJson(rootRaw) : null;
-      parsed = KitModNode(
-        id: id,
-        kind: KitModNodeKind.column,
-        text: label,
-        zhText: zhLabel,
-        children: child != null ? <KitModNode>[child] : const <KitModNode>[],
-      );
-    }
-    out.add(sanitizeScriptModNode(parsed, grantedPermissions, diagnostics));
-  }
-  return List<KitModNode>.unmodifiable(out);
-}
-
-/// Validates a `mode: "shell"` output through [ShellManifestGuard], enforces
-/// script action permissions, and incrementally patches [previous] via
-/// [patchShellManifest] / [patchShellSurface] when updating an active shell.
-({ShellManifest? manifest, List<String> diagnostics, String? error})
-validateScriptShellManifest({
-  required Object? rawOutput,
-  required ScriptPackMeta pack,
-  required List<KitPartOption> settingsSchema,
-  required ShellManifest? Function(String id) resolveFallback,
-  Set<String>? grantedPermissions,
-  ShellManifest? previous,
-}) {
-  final diagnostics = <String>[];
-  Object? rawManifest = rawOutput;
-  if (rawManifest is Map && rawManifest['manifest'] is Map) {
-    rawManifest = rawManifest['manifest'];
-  }
-  if (rawManifest is! Map) {
-    return (
-      manifest: null,
-      diagnostics: diagnostics,
-      error: 'Shell script "${pack.id}" render() must return a manifest object',
-    );
-  }
-
-  final normalized = <String, Object?>{
-    for (final e in rawManifest.entries)
-      if (e.key is String) e.key as String: e.value,
-  };
-  normalized['schemaVersion'] ??= kSupportedShellManifestSchemaVersion;
-  normalized['id'] = pack.id;
-  normalized['name'] ??= pack.name;
-  normalized['zhName'] ??= pack.zhName;
-  normalized['fallbackManifestId'] ??= pack.fallbackManifestId;
-  if (settingsSchema.isNotEmpty && normalized['settingsSchema'] == null) {
-    normalized['settingsSchema'] = <Object?>[
-      for (final o in settingsSchema) o.toJson(),
-    ];
-  }
-
-  final parsed = ShellManifestGuard.parseJsonString(
-    jsonEncode(normalized),
-    resolveFallback: resolveFallback,
-    defaultFallbackId: pack.fallbackManifestId,
-  );
-  diagnostics.addAll(parsed.diagnostics);
-  if (parsed.manifest == null || parsed.usedFallback) {
-    return (
-      manifest: null,
-      diagnostics: diagnostics,
-      error: parsed.diagnostics.isNotEmpty
-          ? parsed.diagnostics.join('; ')
-          : 'Invalid shell manifest returned by ${pack.id}',
-    );
-  }
-
-  final effectivePerms = grantedPermissions ?? pack.permissions;
-  final guardedSurfaces = <ShellSurfaceSpec>[
-    for (final s in parsed.manifest!.surfaces)
-      sanitizeScriptSurfaceActions(s, effectivePerms, diagnostics),
-  ];
-  var nextManifest = parsed.manifest!.copyWith(
-    surfaces: List<ShellSurfaceSpec>.unmodifiable(guardedSurfaces),
-  );
-
-  // Route live updates through `patchShellManifest` / `patchShellSurface` so
-  // existing surfaces are updated incrementally without losing structural
-  // defaults.
-  if (previous != null && previous.id == nextManifest.id) {
-    final prevIds = <String>{for (final s in previous.surfaces) s.id};
-    final nextIds = <String>{for (final s in nextManifest.surfaces) s.id};
-    final removed = prevIds.difference(nextIds).toList(growable: false);
-    final added = <Map<String, Object?>>[];
-    final surfacePatches = <String, Map<String, Object?>>{};
-    for (final s in nextManifest.surfaces) {
-      if (prevIds.contains(s.id)) {
-        surfacePatches[s.id] = s.toJson();
-      } else {
-        added.add(s.toJson());
-      }
-    }
-    final patched = patchShellManifest(previous, <String, Object?>{
-      'screenCorners': nextManifest.screenCorners.toJson(),
-      'screenFrame': nextManifest.screenFrame.toJson(),
-      'defaults': nextManifest.defaults,
-      'dataSources': <Object?>[for (final d in nextManifest.dataSources) d.toJson()],
-      if (removed.isNotEmpty) 'removeSurfaceIds': removed,
-      if (added.isNotEmpty) 'addSurfaces': added,
-      if (surfacePatches.isNotEmpty) 'surfaces': surfacePatches,
-    });
-    diagnostics.addAll(patched.errors);
-    nextManifest = patched.manifest.copyWith(
-      name: nextManifest.name,
-      zhName: nextManifest.zhName,
-      look: nextManifest.look,
-      appearance: nextManifest.appearance,
-      fallbackManifestId: nextManifest.fallbackManifestId,
-      settingsSchema: nextManifest.settingsSchema,
-    );
-  }
-
-  return (manifest: nextManifest, diagnostics: diagnostics, error: null);
-}
-
-/// Validates and sanitizes surfaces returned by a `mode: "widget"` extension.
-({List<ShellSurfaceSpec> surfaces, List<String> diagnostics, String? error})
-validateScriptExtensionSurfaces({
-  required Object? rawOutput,
-  required ScriptPackMeta pack,
-  Set<String>? grantedPermissions,
-  List<ShellSurfaceSpec> previous = const <ShellSurfaceSpec>[],
-}) {
-  final diagnostics = <String>[];
-  if (rawOutput == null) {
-    return (
-      surfaces: const <ShellSurfaceSpec>[],
-      diagnostics: diagnostics,
-      error: null,
-    );
-  }
-
-  final rawList = <Object?>[];
-  if (rawOutput is List) {
-    rawList.addAll(rawOutput);
-  } else if (rawOutput is Map) {
-    if (rawOutput['surfaces'] is List) {
-      rawList.addAll(rawOutput['surfaces'] as List);
-    } else if (rawOutput['root'] is Map) {
-      rawList.add(rawOutput);
-    } else if (rawOutput['kind'] is String) {
-      // Allow a minimal widget script to return a single `ui.card(...)` node.
-      rawList.add(<String, Object?>{
-        'id': '${pack.id}.widget',
-        'role': 'desktopLayer',
-        'layer': 'desktopControls',
-        'placement': const <String, Object?>{
-          'mode': 'relative',
-          'xNorm': 0.96,
-          'yNorm': 0.08,
-          'pivotX': 1.0,
-          'pivotY': 0.0,
-          'width': 280,
-          'insets': <String, Object?>{'top': 16, 'right': 16, 'bottom': 16, 'left': 16},
-        },
-        'chrome': const <String, Object?>{
-          'material': 'frameless',
-          'padding': 0,
-        },
-        'root': rawOutput,
-      });
-    } else if (rawOutput['dashTabs'] is List ||
-        rawOutput['services'] != null ||
-        rawOutput['actions'] != null ||
-        rawOutput['launcherSources'] != null ||
-        rawOutput['launcherSource'] != null ||
-        pack.contributions.hasAnyCapability) {
-      // Extension contributes non-surface capabilities (dashTabs, services,
-      // actions, or launcher sources) without mounting standalone surfaces.
-      return (
-        surfaces: const <ShellSurfaceSpec>[],
-        diagnostics: diagnostics,
-        error: null,
-      );
-    } else {
-      return (
-        surfaces: const <ShellSurfaceSpec>[],
-        diagnostics: diagnostics,
-        error:
-            'Widget extension "${pack.id}" must return surface(s) or a ui node',
-      );
-    }
-  } else {
-    return (
-      surfaces: const <ShellSurfaceSpec>[],
-      diagnostics: diagnostics,
-      error: 'Widget extension "${pack.id}" returned unsupported output type',
-    );
-  }
-
-  final effectivePerms = grantedPermissions ?? pack.permissions;
-  final out = <ShellSurfaceSpec>[];
-  final seenIds = <String>{};
-  final prevById = <String, ShellSurfaceSpec>{
-    for (final s in previous) s.id: s,
-  };
-
-  for (var i = 0; i < rawList.length; i++) {
-    final item = rawList[i];
-    if (item is! Map) {
-      diagnostics.add('Skipped non-object extension surface at index $i');
-      continue;
-    }
-    final map = <String, Object?>{
-      for (final e in item.entries)
-        if (e.key is String) e.key as String: e.value,
-    };
-    final rawId = (map['id']?.toString().trim() ?? '');
-    map['id'] = rawId.isNotEmpty ? rawId : '${pack.id}.surface_$i';
-    map['role'] ??= 'desktopLayer';
-
-    final parsed = ShellSurfaceSpec.fromJson(map);
-    if (parsed == null) {
-      diagnostics.add('Skipped malformed extension surface at index $i');
-      continue;
-    }
-    if (!seenIds.add(parsed.id)) {
-      diagnostics.add('Skipped duplicate extension surface "${parsed.id}"');
-      continue;
-    }
-    final sanitized = sanitizeScriptSurfaceActions(
-      parsed,
-      effectivePerms,
-      diagnostics,
-    );
-    final prev = prevById[sanitized.id];
-    if (prev != null) {
-      final baseDummy = ShellManifest(
-        id: pack.id,
-        surfaces: <ShellSurfaceSpec>[prev],
-      );
-      final patched = patchShellSurface(baseDummy, sanitized.id, sanitized.toJson());
-      out.add(patched.manifest?.surfaces.first ?? sanitized);
-    } else {
-      out.add(sanitized);
-    }
-  }
-
-  return (
-    surfaces: List<ShellSurfaceSpec>.unmodifiable(out),
-    diagnostics: diagnostics,
-    error: null,
+    perOutputOverrides: Map<String, Map<String, Object?>>.unmodifiable(
+      cleanOverrides,
+    ),
   );
 }

@@ -79,10 +79,16 @@ Widget buildKitModDropZone(
       if (action == null || !action.isActive) return;
       final uris = drop.uris;
       final uriStrings = <String>[for (final u in uris) u.toString()];
-      final filePaths = <String>[
-        for (final u in uris)
-          if (u.scheme == 'file') u.toFilePath(),
-      ];
+      final filePaths = <String>[];
+      for (final u in uris) {
+        if (u.scheme == 'file') {
+          try {
+            filePaths.add(u.toFilePath());
+          } on Object {
+            // Skip malformed file:// URIs without throwing during drag-drop.
+          }
+        }
+      }
       final payload = <String, Object?>{
         'mimeType': drop.mimeType,
         'text': drop.text,

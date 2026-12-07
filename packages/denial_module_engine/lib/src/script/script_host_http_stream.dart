@@ -8,10 +8,13 @@ import 'dart:io';
 
 import 'script_host_net_dbus.dart'
     show
+        ScriptHostDnsLookup,
         ScriptNetDbusEventSink,
+        filterRedirectHeaders,
         isLoopbackHttpHost,
+        isSameHttpOrigin,
         sanitizeScriptHttpMethod,
-        validateScriptHttpUri;
+        validateScriptHttpUriWithDns;
 
 const int kMaxHttpStreamsPerPack = 4;
 const int kMaxSseEventChars = 32 * 1024;
@@ -131,6 +134,7 @@ Future<void> startScriptHttpStream({
   required bool Function() isDisposed,
   required ScriptNetDbusEventSink onHostEvent,
   required void Function(String packId, String message) onDiagnostic,
+  ScriptHostDnsLookup? dnsLookup,
 }) async {
   final streamId = req['id']?.toString() ?? '';
   final onEventCb = req['onEventCallbackId']?.toString() ?? '';
@@ -161,7 +165,11 @@ Future<void> startScriptHttpStream({
   final initialUri = Uri.tryParse(rawUrl);
   final initialCheck = initialUri == null
       ? (allowed: false, reason: 'http.stream requires valid http(s) URL')
-      : validateScriptHttpUri(initialUri, permissions: permissions);
+      : await validateScriptHttpUriWithDns(
+          initialUri,
+          permissions: permissions,
+          lookup: dnsLookup,
+        );
   if (!initialCheck.allowed || initialUri == null) {
     final msg = initialCheck.reason ?? 'http.stream blocked URL "$rawUrl"';
     onDiagnostic(packId, msg);
@@ -191,6 +199,7 @@ Future<void> startScriptHttpStream({
 
   try {
     var uri = initialUri;
+    var stripSensitiveHeaders = false;
     late HttpClientResponse resp;
     for (var hop = 0; hop <= kMaxSseRedirects; hop++) {
       final request = await client.openUrl(method, uri);
@@ -198,12 +207,11 @@ Future<void> startScriptHttpStream({
       request.headers.set(HttpHeaders.acceptHeader, 'text/event-stream');
       request.headers.set(HttpHeaders.cacheControlHeader, 'no-cache');
       if (rawHeaders is Map) {
-        for (final e in rawHeaders.entries) {
-          final k = e.key?.toString().trim() ?? '';
-          if (k.isNotEmpty && e.value != null) {
-            request.headers.set(k, e.value.toString());
-          }
-        }
+        final hopHeaders = filterRedirectHeaders(
+          rawHeaders,
+          crossOrigin: stripSensitiveHeaders,
+        );
+        hopHeaders.forEach(request.headers.set);
       }
       if (body != null && method != 'GET') {
         request.write(body);
@@ -219,9 +227,10 @@ Future<void> startScriptHttpStream({
         await resp.drain<void>();
         if (loc == null || loc.isEmpty) break;
         final nextUri = uri.resolve(loc);
-        final hopCheck = validateScriptHttpUri(
+        final hopCheck = await validateScriptHttpUriWithDns(
           nextUri,
           permissions: permissions,
+          lookup: dnsLookup,
         );
         if (!hopCheck.allowed) {
           final reason =
@@ -231,6 +240,9 @@ Future<void> startScriptHttpStream({
           handle.dispose();
           map.remove(streamId);
           return;
+        }
+        if (!isSameHttpOrigin(uri, nextUri)) {
+          stripSensitiveHeaders = true;
         }
         if (statusCode == 303 ||
             ((statusCode == 301 || statusCode == 302) && method == 'POST')) {

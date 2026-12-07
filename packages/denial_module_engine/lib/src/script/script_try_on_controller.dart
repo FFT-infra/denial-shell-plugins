@@ -159,6 +159,8 @@ class ScriptTryOnController {
     _timer = null;
     _onRollback = null;
     _onConfirmKeep = null;
+    final wasActive = _state.active;
     _state = ScriptTryOnState.idle;
+    if (wasActive) _notify();
   }
 }
