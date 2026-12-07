@@ -1,0 +1,394 @@
+/// Pure-Dart local RFC 5545 `.ics` Calendar Agenda parser and Zero-Idle
+/// [ShellDataBus] publisher (`calendar` topic).
+library;
+
+import 'dart:async';
+import 'dart:io';
+
+import 'shell_data_bus.dart';
+
+/// Immutable calendar event parsed from an RFC 5545 `VEVENT` block.
+class CalendarAgendaEvent {
+  const CalendarAgendaEvent({
+    required this.title,
+    required this.start,
+    required this.end,
+    required this.allDay,
+    this.location = '',
+    this.uid = '',
+  });
+
+  final String title;
+  final DateTime start;
+  final DateTime end;
+  final bool allDay;
+  final String location;
+  final String uid;
+
+  int get startMs => start.millisecondsSinceEpoch;
+  int get endMs => end.millisecondsSinceEpoch;
+  String get dateKey => _fmtDate(start);
+
+  String get timeLabel {
+    if (allDay) return 'All day';
+    final s = _fmtHm(start), e = _fmtHm(end);
+    return e == s ? s : '$s - $e';
+  }
+
+  /// Minutes until start relative to [now] (`0` if already started).
+  int inMinutesFrom(DateTime now) {
+    final diff = startMs - now.millisecondsSinceEpoch;
+    return diff <= 0 ? 0 : (diff / 60000).ceil();
+  }
+
+  bool overlaps(DateTime from, DateTime to) =>
+      end.isAfter(from) && start.isBefore(to);
+
+  Map<String, Object?> toJson(DateTime now) => <String, Object?>{
+    'title': title,
+    'startMs': startMs,
+    'endMs': endMs,
+    'allDay': allDay,
+    'location': location,
+    'inMinutes': inMinutesFrom(now),
+    'dateKey': dateKey,
+    'timeLabel': timeLabel,
+  };
+}
+
+String _two(int v) => v.toString().padLeft(2, '0');
+String _fmtDate(DateTime d) => '${d.year}-${_two(d.month)}-${_two(d.day)}';
+String _fmtHm(DateTime d) => '${_two(d.hour)}:${_two(d.minute)}';
+
+/// Unfolds RFC 5545 folded lines (`CRLF` or `LF` followed by space or tab).
+String unfoldIcsLines(String raw) => raw
+    .replaceAll('\r\n', '\n')
+    .replaceAll('\r', '\n')
+    .replaceAll(RegExp(r'\n[ \t]'), '');
+
+/// Unescapes RFC 5545 text escapes (`\\`, `\,`, `\;`, `\n`, `\N`).
+String unescapeIcsText(String raw) {
+  final out = StringBuffer();
+  for (var i = 0; i < raw.length; i++) {
+    final ch = raw[i];
+    if (ch == r'\' && i + 1 < raw.length) {
+      final n = raw[++i];
+      out.write(
+        n == 'n' || n == 'N' ? '\n' : (n == ',' || n == ';' || n == r'\' ? n : n),
+      );
+    } else {
+      out.write(ch);
+    }
+  }
+  return out.toString().trim();
+}
+
+/// Parses an RFC 5545 `DTSTART` / `DTEND` value and parameter map.
+({DateTime dateTime, bool allDay})? parseIcsDateTime(
+  String rawValue, {
+  Map<String, String> params = const <String, String>{},
+}) {
+  final v = rawValue.trim();
+  if (v.isEmpty) return null;
+  final dateParam = (params['VALUE'] ?? '').toUpperCase() == 'DATE';
+  final dOnly = RegExp(r'^(\d{4})(\d{2})(\d{2})$').firstMatch(v);
+  if (dOnly != null || (dateParam && v.length >= 8)) {
+    final m = dOnly ?? RegExp(r'^(\d{4})(\d{2})(\d{2})').firstMatch(v);
+    if (m == null) return null;
+    return (
+      dateTime: DateTime(
+        int.parse(m.group(1)!),
+        int.parse(m.group(2)!),
+        int.parse(m.group(3)!),
+      ),
+      allDay: true,
+    );
+  }
+  final m = RegExp(
+    r'^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z)?$',
+    caseSensitive: false,
+  ).firstMatch(v);
+  if (m == null) return null;
+  final y = int.parse(m.group(1)!), mo = int.parse(m.group(2)!);
+  final d = int.parse(m.group(3)!), h = int.parse(m.group(4)!);
+  final mi = int.parse(m.group(5)!), s = int.parse(m.group(6)!);
+  final tz = (params['TZID'] ?? '').trim().toUpperCase();
+  final utc = m.group(7) != null || tz == 'UTC' || tz == 'ETC/UTC' || tz == 'GMT';
+  return (
+    dateTime: utc
+        ? DateTime.utc(y, mo, d, h, mi, s).toLocal()
+        : DateTime(y, mo, d, h, mi, s),
+    allDay: false,
+  );
+}
+
+/// Parses all valid `VEVENT` blocks from an RFC 5545 `.ics` string.
+List<CalendarAgendaEvent> parseIcsCalendar(String content) {
+  if (content.trim().isEmpty) return const <CalendarAgendaEvent>[];
+  final events = <CalendarAgendaEvent>[];
+  var inEvent = false, nested = 0;
+  String? summary, location, uid;
+  ({DateTime dateTime, bool allDay})? start, end;
+
+  for (final rawLine in unfoldIcsLines(content).split('\n')) {
+    final line = rawLine.trimRight();
+    if (line.isEmpty) continue;
+    final up = line.toUpperCase();
+    if (up == 'BEGIN:VEVENT') {
+      inEvent = true;
+      nested = 0;
+      summary = location = uid = null;
+      start = end = null;
+      continue;
+    }
+    if (!inEvent) continue;
+    if (up == 'END:VEVENT') {
+      if (start != null) {
+        final s = start;
+        var e = end?.dateTime;
+        if (e == null || !e.isAfter(s.dateTime)) {
+          e = s.allDay
+              ? DateTime(s.dateTime.year, s.dateTime.month, s.dateTime.day + 1)
+              : s.dateTime.add(const Duration(hours: 1));
+        }
+        final t = (summary ?? '').trim();
+        events.add(
+          CalendarAgendaEvent(
+            title: t.isEmpty ? 'Untitled Event' : t,
+            start: s.dateTime,
+            end: e,
+            allDay: s.allDay,
+            location: (location ?? '').trim(),
+            uid: (uid ?? '').trim(),
+          ),
+        );
+      }
+      inEvent = false;
+      nested = 0;
+      continue;
+    }
+    if (up.startsWith('BEGIN:')) {
+      nested++;
+      continue;
+    }
+    if (up.startsWith('END:')) {
+      if (nested > 0) nested--;
+      continue;
+    }
+    if (nested > 0) continue;
+
+    final colon = line.indexOf(':');
+    if (colon <= 0) continue;
+    final parts = line.substring(0, colon).split(';');
+    final prop = parts.first.trim().toUpperCase();
+    final val = line.substring(colon + 1);
+    final params = <String, String>{};
+    for (var i = 1; i < parts.length; i++) {
+      final eq = parts[i].indexOf('=');
+      if (eq > 0) {
+        var pv = parts[i].substring(eq + 1).trim();
+        if (pv.length >= 2 && pv.startsWith('"') && pv.endsWith('"')) {
+          pv = pv.substring(1, pv.length - 1);
+        }
+        params[parts[i].substring(0, eq).trim().toUpperCase()] = pv;
+      }
+    }
+    if (prop == 'SUMMARY') summary = unescapeIcsText(val);
+    if (prop == 'LOCATION') location = unescapeIcsText(val);
+    if (prop == 'UID') uid = val.trim();
+    if (prop == 'DTSTART') start = parseIcsDateTime(val, params: params);
+    if (prop == 'DTEND') end = parseIcsDateTime(val, params: params);
+  }
+  return events;
+}
+
+/// Pure-Dart local ICS Calendar Agenda service publishing the `calendar` topic
+/// on [ShellDataBus] with Zero-Idle demand tracking.
+class CalendarAgendaService {
+  CalendarAgendaService({
+    ShellDataBus? bus,
+    List<String>? directories,
+    DateTime Function()? clock,
+    this.refreshInterval = const Duration(minutes: 5),
+  }) : _bus = bus ?? shellDataBus,
+       _directories = directories,
+       _clock = clock ?? DateTime.now;
+
+  static const int _maxFiles = 64;
+  static const int _maxFileBytes = 2 * 1024 * 1024;
+  static const int _maxScanDepth = 2;
+
+  final ShellDataBus _bus;
+  final List<String>? _directories;
+  final DateTime Function() _clock;
+  final Duration refreshInterval;
+
+  Timer? _timer;
+  bool _attached = false, _disposed = false;
+  int _refreshCount = 0;
+  DateTime? _lastRefreshed;
+  Future<Map<String, Object?>>? _inFlight;
+
+  int get refreshCount => _refreshCount;
+  bool get isPolling => _timer != null;
+  Future<void> get idle => _inFlight ?? Future<void>.value();
+
+  static List<String> defaultDirectories() {
+    final home = Platform.environment['HOME'];
+    if (home == null || !home.startsWith('/')) return const <String>[];
+    final xCfg = Platform.environment['XDG_CONFIG_HOME'];
+    final cfg = xCfg != null && xCfg.startsWith('/') ? xCfg : '$home/.config';
+    final xData = Platform.environment['XDG_DATA_HOME'];
+    final data = xData != null && xData.startsWith('/')
+        ? xData
+        : '$home/.local/share';
+    return <String>['$cfg/denial/calendars', '$data/calendars', '$data/evolution/calendar'];
+  }
+
+  void attachToBus() {
+    if (_attached || _disposed) return;
+    _attached = true;
+    _bus.addTopicDemandListener(_onDemandChanged);
+    syncBusDemand();
+  }
+
+  void detachFromBus() {
+    if (_attached) {
+      _bus.removeTopicDemandListener(_onDemandChanged);
+      _attached = false;
+    }
+    _stopTimer();
+  }
+
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    detachFromBus();
+  }
+
+  void _onDemandChanged(String topic, int _) {
+    if (!_disposed && (topic == 'calendar' || topic == '*')) syncBusDemand();
+  }
+
+  bool get _demanded => _bus.hasSubscribers('calendar') || _bus.hasSubscribers('*');
+
+  void syncBusDemand() {
+    if (_disposed) return;
+    if (!_demanded) {
+      _stopTimer();
+      return;
+    }
+    if (_timer == null) {
+      final stale = _lastRefreshed == null ||
+          _clock().difference(_lastRefreshed!) >= refreshInterval;
+      if (stale) unawaited(refresh());
+      _timer = Timer.periodic(refreshInterval, (_) {
+        if (!_disposed && _demanded) {
+          unawaited(refresh(force: true));
+        } else {
+          _stopTimer();
+        }
+      });
+    }
+  }
+
+  void _stopTimer() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  Future<Map<String, Object?>> refresh({bool force = false}) {
+    if (_disposed) return Future<Map<String, Object?>>.value(const <String, Object?>{});
+    final pending = _inFlight;
+    if (pending != null && !force) return pending;
+    final run = _scanAndPublish();
+    _inFlight = run;
+    run.whenComplete(() {
+      if (identical(_inFlight, run)) _inFlight = null;
+    });
+    return run;
+  }
+
+  Future<Map<String, Object?>> _scanAndPublish() async {
+    final now = _clock();
+    final files = await _collectIcsFiles(_directories ?? defaultDirectories());
+    final all = <CalendarAgendaEvent>[];
+    for (final file in files) {
+      try {
+        final stat = await file.stat();
+        if (stat.size <= 0 || stat.size > _maxFileBytes) continue;
+        all.addAll(parseIcsCalendar(await file.readAsString()));
+      } on Object {
+        continue;
+      }
+    }
+    final today0 = DateTime(now.year, now.month, now.day);
+    final tomorrow0 = DateTime(now.year, now.month, now.day + 1);
+    final weekEnd = DateTime(now.year, now.month, now.day + 7);
+    final dot0 = DateTime(now.year, now.month - 1, 1);
+    final dot1 = DateTime(now.year, now.month + 2, 1);
+
+    final upcoming = <CalendarAgendaEvent>[], today = <CalendarAgendaEvent>[];
+    final eventDates = <String>{};
+    for (final ev in all) {
+      if (ev.overlaps(dot0, dot1)) eventDates.add(ev.dateKey);
+      if (ev.overlaps(today0, weekEnd)) upcoming.add(ev);
+      if (ev.overlaps(today0, tomorrow0)) today.add(ev);
+    }
+
+    int cmp(CalendarAgendaEvent a, CalendarAgendaEvent b) {
+      final t = a.startMs.compareTo(b.startMs);
+      if (t != 0) return t;
+      if (a.allDay != b.allDay) return a.allDay ? -1 : 1;
+      return a.title.compareTo(b.title);
+    }
+
+    upcoming.sort(cmp);
+    today.sort(cmp);
+    final nextEv = upcoming.where((e) => e.end.isAfter(now)).firstOrNull;
+    final payload = <String, Object?>{
+      'available': true,
+      'fileCount': files.length,
+      'events': <Map<String, Object?>>[for (final e in upcoming) e.toJson(now)],
+      'todayEvents': <Map<String, Object?>>[for (final e in today) e.toJson(now)],
+      'todayCount': today.length,
+      'nextEvent': nextEv?.toJson(now),
+      'eventDates': eventDates.toList()..sort(),
+      'updatedAtMs': now.millisecondsSinceEpoch,
+    };
+    _refreshCount++;
+    _lastRefreshed = now;
+    if (!_disposed) _bus.publish('calendar', payload);
+    return payload;
+  }
+
+  Future<List<File>> _collectIcsFiles(List<String> dirs) async {
+    final result = <File>[];
+    final seen = <String>{};
+    Future<void> walk(Directory dir, int depth) async {
+      if (result.length >= _maxFiles) return;
+      try {
+        if (!await dir.exists()) return;
+        await for (final ent in dir.list(recursive: false, followLinks: false)) {
+          if (result.length >= _maxFiles) return;
+          if (ent is File && ent.path.toLowerCase().endsWith('.ics') && seen.add(ent.path)) {
+            result.add(ent);
+          } else if (ent is Directory && depth < _maxScanDepth) {
+            await walk(ent, depth + 1);
+          }
+        }
+      } on FileSystemException {
+        return;
+      }
+    }
+    for (final raw in dirs) {
+      if (raw.trim().isNotEmpty) await walk(Directory(raw.trim()), 0);
+    }
+    result.sort((a, b) => a.path.compareTo(b.path));
+    return result;
+  }
+}
+
+/// Shared process-wide local ICS Calendar Agenda service.
+final CalendarAgendaService shellCalendarAgendaService =
+    CalendarAgendaService();

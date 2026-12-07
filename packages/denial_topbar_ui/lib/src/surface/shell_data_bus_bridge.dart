@@ -6,6 +6,7 @@ import 'package:denial_flutter_sdk/models.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/settings.dart';
 import 'package:denial_flutter_sdk/state.dart';
+import 'package:denial_services/calendar_agenda_service.dart';
 import 'package:denial_services/kit_palette_export.dart';
 import 'package:denial_services/lyric_service.dart';
 import 'package:denial_services/night_light.dart';
@@ -143,6 +144,10 @@ class ShellDataBusBridge {
         if (isMainOutput) _system.publishTelemetry();
       case 'weather':
         if (isMainOutput) unawaited(shellWeatherService.fetch());
+      case 'calendar':
+        if (isMainOutput) {
+          unawaited(shellCalendarAgendaService.refresh(force: true));
+        }
       case 'palette':
         if (isMainOutput) _publishPalette();
       case 'timer':
@@ -191,6 +196,7 @@ class ShellDataBusBridge {
     _timeTimer = null;
     _weatherTimer?.cancel();
     _weatherTimer = null;
+    if (isMainOutput) shellCalendarAgendaService.detachFromBus();
     _bus.clearOutput(_outName);
   }
 
@@ -231,6 +237,7 @@ class ShellDataBusBridge {
     _activity.reconcileAll();
     _extra.reconcileAll();
     _reconcileWeather();
+    _reconcileCalendar();
     _reconcilePalette();
     _reconcileTime();
   }
@@ -280,6 +287,8 @@ class ShellDataBusBridge {
         if (isMainOutput) _extra.reconcileUpdates();
       case 'weather':
         if (isMainOutput) _reconcileWeather();
+      case 'calendar':
+        if (isMainOutput) _reconcileCalendar();
       case 'palette':
         if (isMainOutput) _reconcilePalette();
       case 'timer':
@@ -596,6 +605,10 @@ class ShellDataBusBridge {
         (_) => unawaited(shellWeatherService.fetch()),
       );
     }
+  }
+
+  void _reconcileCalendar() {
+    shellCalendarAgendaService.syncBusDemand();
   }
 
   void _reconcilePalette() {
