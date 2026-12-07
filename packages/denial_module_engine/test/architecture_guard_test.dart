@@ -90,23 +90,22 @@ void main() {
     'monochrome tint matrix length 20',
   );
 
-  // 3. Settings page alias resolution.
-  const canonicalIds = <String>[
-    'bar.appearance',
-    'bar.look',
-    'bar.layout',
-    'bar.items',
-    'bar.island',
-    'bar.workspaces',
-    'dock.behavior',
-    'dock.style',
-    'dock.content',
-  ];
+  // 3. Settings page alias resolution against the 6 canonical hubs.
+  _expect(
+    kitCanonicalSettingsHubIds.length == 6,
+    'expected 6 canonical settings hubs',
+  );
   for (final entry in kitSettingsPageAliases.entries) {
-    final targetIndex = canonicalIds.indexOf(entry.value);
+    final targetIndex = kitCanonicalSettingsHubIds.indexOf(entry.value);
     _expect(
-      targetIndex >= 0 && kitPageIndex(canonicalIds, entry.key) == targetIndex,
+      targetIndex >= 0 &&
+          kitPageIndex(kitCanonicalSettingsHubIds, entry.key) == targetIndex,
       'alias ${entry.key} must resolve to ${entry.value}',
+    );
+    final resolved = kitResolveSettingsTarget(entry.key);
+    _expect(
+      resolved != null && resolved.pageId == entry.value,
+      'kitResolveSettingsTarget(${entry.key}) must resolve to ${entry.value}',
     );
   }
 

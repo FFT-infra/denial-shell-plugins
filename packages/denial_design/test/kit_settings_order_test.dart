@@ -164,4 +164,172 @@ void main() {
         'dock.layout',
     'chinese keyword matches',
   );
+
+  // 6 canonical hubs & 2 groups ordering.
+  _expect(
+    kitCanonicalSettingsHubIds.length == 6,
+    '6 canonical hubs defined',
+  );
+  final hubEntries = <({String id, int order, String group})>[
+    (id: 'shell.system', order: 210, group: 'system'),
+    (id: 'shell.dock', order: 130, group: 'desktop'),
+    (id: 'shell.home', order: 100, group: 'desktop'),
+    (id: 'shell.extensions', order: 200, group: 'system'),
+    (id: 'shell.bar', order: 120, group: 'desktop'),
+    (id: 'shell.appearance', order: 110, group: 'desktop'),
+  ];
+  final orderedHubs = kitOrderPages(hubEntries, orderOf: (h) => h.order);
+  _expect(
+    orderedHubs.map((h) => h.id).join(',') ==
+        kitCanonicalSettingsHubIds.join(','),
+    '6 hubs sort in exact canonical order',
+  );
+  _expect(groups.labelFor('desktop') == 'Desktop', 'desktop group label');
+  _expect(
+    groups.labelFor('system') == 'Extensions & System',
+    'system group label',
+  );
+
+  // All legacy page aliases + tab aliases + #tab deep links.
+  const expectedAliases = <String, (String, String)>{
+    'shell.presets': ('shell.home', 'gallery'),
+    'bar.appearance': ('shell.appearance', 'material'),
+    'bar.look': ('shell.appearance', 'material'),
+    'bar.surfaces': ('shell.bar', 'surfaces'),
+    'bar.layout': ('shell.bar', 'layout'),
+    'bar.items': ('shell.bar', 'items'),
+    'bar.clock': ('shell.bar', 'items'),
+    'bar.island': ('shell.bar', 'island'),
+    'bar.workspaces': ('shell.bar', 'island'),
+    'dock.behavior': ('shell.dock', 'behavior'),
+    'dock.visibility': ('shell.dock', 'behavior'),
+    'dock.clicks': ('shell.dock', 'behavior'),
+    'dock.windows': ('shell.dock', 'behavior'),
+    'dock.style': ('shell.dock', 'style'),
+    'dock.appearance': ('shell.dock', 'style'),
+    'dock.backplate': ('shell.dock', 'style'),
+    'dock.markers': ('shell.dock', 'style'),
+    'dock.content': ('shell.dock', 'content'),
+    'dock.layout': ('shell.dock', 'content'),
+    'dock.folders': ('shell.dock', 'content'),
+    'shell.scripts': ('shell.extensions', 'packs'),
+    'shell.modules': ('shell.extensions', 'studio'),
+    'shell.automation': ('shell.system', 'automation'),
+  };
+  for (final entry in expectedAliases.entries) {
+    final target = kitResolveSettingsTarget(entry.key);
+    _expect(
+      target != null &&
+          target.pageId == entry.value.$1 &&
+          target.tabId == entry.value.$2,
+      'alias ${entry.key} -> ${entry.value.$1}#${entry.value.$2}',
+    );
+    final idx = kitPageIndex(kitCanonicalSettingsHubIds, entry.key);
+    _expect(
+      idx == kitCanonicalSettingsHubIds.indexOf(entry.value.$1),
+      'kitPageIndex resolves ${entry.key} to ${entry.value.$1}',
+    );
+  }
+  final hashTarget = kitResolveSettingsTarget(
+    'shell.appearance#templates',
+    focusId: 'kitty',
+  );
+  _expect(
+    hashTarget != null &&
+        hashTarget.pageId == 'shell.appearance' &&
+        hashTarget.tabId == 'templates' &&
+        hashTarget.focusId == 'kitty',
+    '#tab and focusId deep link resolves cleanly',
+  );
+  final overrideTab = kitResolveSettingsTarget('bar.look', tab: 'motion');
+  _expect(
+    overrideTab?.pageId == 'shell.appearance' && overrideTab?.tabId == 'motion',
+    'explicit tab overrides alias default tab',
+  );
+
+  // Pure-Dart declarative search matching & tab routing.
+  final hubsWithItems = <
+    ({String id, String title, String group, List<KitSettingsSearchItem> items})
+  >[
+    (
+      id: 'shell.appearance',
+      title: 'Appearance & Theme',
+      group: 'Desktop',
+      items: const <KitSettingsSearchItem>[
+        KitSettingsSearchItem(
+          label: '13-App Theme Templates',
+          zhLabel: '应用主题模板',
+          section: 'Templates',
+          zhSection: '应用主题模板',
+          tabId: 'templates',
+          focusId: 'palette.templates',
+          keywords: <String>['kitty', 'gtk4', 'gsettings', 'symlink'],
+        ),
+        KitSettingsSearchItem(
+          label: 'Liquid Glass Optics',
+          zhLabel: '液态玻璃光学参数',
+          section: 'Material',
+          zhSection: '视觉与材质',
+          tabId: 'material',
+          keywords: <String>['frost', 'refraction', 'blur'],
+        ),
+      ],
+    ),
+    (
+      id: 'shell.system',
+      title: 'System & Automation',
+      group: 'Extensions & System',
+      items: const <KitSettingsSearchItem>[
+        KitSettingsSearchItem(
+          label: 'Night Light Color Temperature',
+          zhLabel: '护眼夜览色温',
+          section: 'Display',
+          zhSection: '护眼与显示',
+          tabId: 'display',
+          focusId: 'night_light',
+          keywords: <String>['kelvin', 'gamma', 'contrast', 'lut'],
+        ),
+      ],
+    ),
+  ];
+
+  final kittyHits = kitSearchSettingsItems(
+    hubsWithItems,
+    'kitty',
+    idOf: (h) => h.id,
+    titleOf: (h) => h.title,
+    groupOf: (h) => h.group,
+    searchItemsOf: (h) => h.items,
+  );
+  _expect(
+    kittyHits.length == 1 &&
+        kittyHits.first.pageId == 'shell.appearance' &&
+        kittyHits.first.item.tabId == 'templates' &&
+        kittyHits.first.item.focusId == 'palette.templates',
+    'declarative search routes kitty to shell.appearance#templates',
+  );
+
+  final zhNightHits = kitSearchSettingsItems(
+    hubsWithItems,
+    '夜览',
+    idOf: (h) => h.id,
+    titleOf: (h) => h.title,
+    groupOf: (h) => h.group,
+    searchItemsOf: (h) => h.items,
+  );
+  _expect(
+    zhNightHits.length == 1 &&
+        zhNightHits.first.pageId == 'shell.system' &&
+        zhNightHits.first.item.tabId == 'display',
+    'Chinese declarative search routes 夜览 to shell.system#display',
+  );
+
+  final bestOnAppearance = kitBestSearchMatchForPage(
+    hubsWithItems.first.items,
+    'refraction',
+  );
+  _expect(
+    bestOnAppearance != null && bestOnAppearance.tabId == 'material',
+    'best match on page picks matching sub-tab',
+  );
 }

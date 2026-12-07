@@ -844,6 +844,33 @@ class KitStoredValue<T> extends ValueNotifier<T> {
     if (rebuildShell) _rebuildEverything();
     kitStore.put(storeKey, encode(normalized));
   }
+
+  /// Updates the live in-memory value and rebuilds UI without writing to disk.
+  /// Pair with [commitValue] on slider release (`onChangeEnd`).
+  void previewValue(T next) {
+    final normalized = normalize != null ? normalize!(next) : next;
+    final same = equals != null
+        ? equals!(super.value, normalized)
+        : super.value == normalized;
+    if (same) return;
+    super.value = normalized;
+    if (rebuildShell) _rebuildEverything();
+  }
+
+  /// Persists the current in-memory value (or [next] if provided) to disk once.
+  void commitValue([T? next]) {
+    final target = next != null
+        ? (normalize != null ? normalize!(next) : next)
+        : super.value;
+    final same = equals != null
+        ? equals!(super.value, target)
+        : super.value == target;
+    if (!same) {
+      super.value = target;
+      if (rebuildShell) _rebuildEverything();
+    }
+    kitStore.put(storeKey, encode(target));
+  }
 }
 
 class KitSpeedNotifier extends KitStoredValue<double> {
@@ -1235,11 +1262,13 @@ class KitGlassSurfacesNotifier
       value.values.any((o) => o.hasOverrides) ||
       kitDockGlassRefraction.value != null;
 
-  /// Updates a single [tier]'s override atomically.
+  /// Updates a single [tier]'s override atomically (set [persist] to false
+  /// during live slider drags, then call again with `persist: true` on release).
   void updateTier(
     KitTier tier,
-    KitGlassSurfaceOverride Function(KitGlassSurfaceOverride current) change,
-  ) {
+    KitGlassSurfaceOverride Function(KitGlassSurfaceOverride current) change, {
+    bool persist = true,
+  }) {
     final next = Map<KitTier, KitGlassSurfaceOverride>.of(value);
     final updated = change(of(tier)).normalized();
     if (updated.isEmpty) {
@@ -1247,10 +1276,18 @@ class KitGlassSurfacesNotifier
     } else {
       next[tier] = updated;
     }
-    value = next;
+    if (persist) {
+      commitValue(next);
+    } else {
+      previewValue(next);
+    }
     // Keep legacy Dock refraction key in sync when Dock refraction is edited.
     if (tier == KitTier.dock && kitDockGlassRefraction.value != updated.refraction) {
-      kitDockGlassRefraction.value = updated.refraction;
+      if (persist) {
+        kitDockGlassRefraction.commitValue(updated.refraction);
+      } else {
+        kitDockGlassRefraction.previewValue(updated.refraction);
+      }
     }
   }
 
@@ -1647,6 +1684,17 @@ final KitStoredValue<bool> kitPaletteSyncGsettings = KitStoredValue<bool>(
   encode: (v) => v,
   rebuildShell: false,
 );
+
+/// Optional custom user template directory path for 13-app palette export
+/// (empty uses `$XDG_CONFIG_HOME/denial/templates/`).
+final KitStoredValue<String> kitPaletteCustomTemplatesDir =
+    KitStoredValue<String>(
+      storeKey: 'paletteCustomTemplatesDir',
+      initial:
+          KitStore.textOf(kitStore.read(), 'paletteCustomTemplatesDir') ?? '',
+      encode: (v) => v,
+      rebuildShell: false,
+    );
 
 extension KitThemeAccent on ShellThemeData {
   /// The accent of the look in force: the shell's, or the look's own.
