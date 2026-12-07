@@ -112,9 +112,10 @@ void main() {
     'mac.control_center must enable highContrastDarkGlass',
   );
   _expect(
-    macCc.config['popSubpageOnOutsideTap'] == true &&
+    macCc.config['popSubpageOnOutsideTap'] == false &&
+        (macCc.config['subpageOutsideEdgeBuffer'] as num? ?? 0) > 0 &&
         macCc.config['hideSubpageBackButton'] == true,
-    'mac.control_center must enable popSubpageOnOutsideTap and hideSubpageBackButton',
+    'mac.control_center must dismiss on far outside tap, buffer outer edges, and hide subpage back button',
   );
   _expect(
     macCc.root.children.any(
