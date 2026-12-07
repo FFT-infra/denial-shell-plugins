@@ -25,6 +25,7 @@ import 'package:denial_design/glass_card.dart';
 import 'package:denial_module_engine/preset_dock_menu_packs.dart';
 
 import 'dock_app_menu_atoms.dart';
+import 'dock_attention_bridge.dart';
 import 'dock_look_style.dart';
 import 'dock_click.dart';
 import 'dock_debug.dart';
@@ -1587,27 +1588,37 @@ class _DockItemWidgetState extends State<DockItemWidget>
     final dark = theme.brightness == Brightness.dark;
     final liquid = KitStyle.of(context).liquid;
     final title = widget.title;
+    final attentionPresentation = DockAttentionBridge.resolvePresentation(
+      attention: widget.attention,
+      isTaskbarBar: widget.dockShape == DockShape.bar,
+      preferredStyle: widget.attentionStyle,
+    );
+    final taskbarAmber =
+        attentionPresentation == DockAttentionPresentation.taskbarAmber;
     final indicator =
-        running && widget.indicatorStyle != DockIndicatorStyle.none
+        (running || taskbarAmber) &&
+            widget.indicatorStyle != DockIndicatorStyle.none
         ? _buildIndicator(
-            color: switch (widget.markerColor) {
-              DockMarkerColor.auto =>
-                focusedIndicator
-                    ? theme.kitAccent
-                    : colors.textPrimary.withValues(
-                        alpha: widget.metrics.markerAlphaFor(dark: dark),
+            color: taskbarAmber
+                ? const Color(DockAttentionBridge.taskbarAmberPillArgb)
+                : switch (widget.markerColor) {
+                    DockMarkerColor.auto =>
+                      focusedIndicator
+                          ? theme.kitAccent
+                          : colors.textPrimary.withValues(
+                              alpha: widget.metrics.markerAlphaFor(dark: dark),
+                            ),
+                    DockMarkerColor.accent => theme.kitAccent,
+                    DockMarkerColor.ink => colors.textPrimary.withValues(
+                      alpha: widget.metrics.markerAlphaFor(
+                        dark: dark,
+                        front: focusedIndicator,
                       ),
-              DockMarkerColor.accent => theme.kitAccent,
-              DockMarkerColor.ink => colors.textPrimary.withValues(
-                alpha: widget.metrics.markerAlphaFor(
-                  dark: dark,
-                  front: focusedIndicator,
-                ),
-              ),
-            },
-            count: widget.windows.length,
+                    ),
+                  },
+            count: math.max(1, widget.windows.length),
             style: widget.indicatorStyle,
-            front: focusedIndicator,
+            front: focusedIndicator || taskbarAmber,
           )
         : null;
 
@@ -1794,23 +1805,26 @@ class _DockItemWidgetState extends State<DockItemWidget>
                           ? 1.0 - 0.20 * pulseWave
                           : 1.0;
                       final bounceLift =
-                          widget.attentionStyle == DockAttentionStyle.bounce
+                          attentionPresentation ==
+                              DockAttentionPresentation.bounce
                           ? widget.motion.attentionLift(_attention.value, size)
                           : 0.0;
                       final bounceOpacity =
-                          widget.attentionStyle == DockAttentionStyle.bounce
+                          attentionPresentation ==
+                              DockAttentionPresentation.bounce
                           ? widget.motion.attentionOpacity(_attention.value)
                           : 1.0;
+                      final attentionWave =
+                          0.5 - 0.5 * math.cos(_attention.value * 2 * math.pi);
                       final glowAlpha =
-                          widget.attention &&
-                              widget.attentionStyle == DockAttentionStyle.glow
-                          ? 0.35 +
-                              0.45 *
-                                  (0.5 -
-                                      0.5 *
-                                          math.cos(
-                                            _attention.value * 2 * math.pi,
-                                          ))
+                          attentionPresentation ==
+                              DockAttentionPresentation.glow
+                          ? 0.35 + 0.45 * attentionWave
+                          : 0.0;
+                      final amberWashAlpha = taskbarAmber
+                          ? (widget.motion.reduced
+                                ? 0.18
+                                : 0.12 + 0.14 * attentionWave)
                           : 0.0;
                       return Transform.translate(
                         // One hop at the start of each period, then a rest.
@@ -1822,7 +1836,31 @@ class _DockItemWidgetState extends State<DockItemWidget>
                           scale: pulseScale,
                           child: Opacity(
                             opacity: bounceOpacity * pulseOpacity,
-                            child: glowAlpha > 0
+                            child: amberWashAlpha > 0
+                                ? DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: const Color(
+                                        DockAttentionBridge
+                                            .taskbarAmberGlowArgb,
+                                      ).withValues(alpha: amberWashAlpha),
+                                      borderRadius: BorderRadius.circular(
+                                        kitStyle.value.corner(8),
+                                      ),
+                                      boxShadow: <BoxShadow>[
+                                        BoxShadow(
+                                          color: const Color(
+                                            DockAttentionBridge
+                                                .taskbarAmberPillArgb,
+                                          ).withValues(
+                                            alpha: amberWashAlpha * 0.9,
+                                          ),
+                                          blurRadius: size * 0.24,
+                                        ),
+                                      ],
+                                    ),
+                                    child: child,
+                                  )
+                                : glowAlpha > 0
                                 ? DecoratedBox(
                                     decoration: BoxDecoration(
                                       borderRadius: BorderRadius.circular(
@@ -1907,9 +1945,8 @@ class _DockItemWidgetState extends State<DockItemWidget>
                                 style: theme.text.systemBarCaption.inLook,
                               ),
                             )
-                          else if (widget.attention &&
-                              widget.attentionStyle ==
-                                  DockAttentionStyle.badge &&
+                          else if (attentionPresentation ==
+                                  DockAttentionPresentation.badge &&
                               !widget.dragging)
                             Positioned(
                               top: -size * 0.04,

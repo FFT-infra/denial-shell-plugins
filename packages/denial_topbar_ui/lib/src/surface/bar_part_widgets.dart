@@ -499,6 +499,7 @@ class BarTaskbarPart extends ConsumerWidget {
           () {
             final win = windows[i];
             final focused = win.objectId == fgId && !win.minimized;
+            final urgent = win.wantsAttention && !focused;
             final appName = resolveBarAppName(apps, win);
             final label = win.title.trim().isNotEmpty
                 ? win.title.trim()
@@ -513,65 +514,107 @@ class BarTaskbarPart extends ConsumerWidget {
                 }
               },
               child: Opacity(
-                opacity: win.minimized ? 0.55 : 1.0,
-                child: BarButton(
-                  ink: ink,
-                  open: focused,
-                  tooltip: label,
-                  width: !horizontal ? 30 : (!showTitle ? 28 : null),
-                  padding: horizontal && showTitle
-                      ? EdgeInsets.symmetric(horizontal: compact ? 5 : 7)
-                      : EdgeInsets.zero,
-                  onTap: () {
-                    if (focused) {
-                      services.minimizeWindow(win.windowId);
-                    } else {
-                      if (win.workspaceId != activeSpace) {
-                        services.switchWorkspace(
-                          monitorId: monitorId,
-                          workspaceId: win.workspaceId,
-                        );
+                opacity: win.minimized && !urgent ? 0.55 : 1.0,
+                child: DecoratedBox(
+                  decoration: urgent
+                      ? BoxDecoration(
+                          color: const Color(0xFFF59E0B).withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: const Color(0xFFFF8C00).withValues(alpha: 0.72),
+                            width: 1,
+                          ),
+                        )
+                      : const BoxDecoration(),
+                  child: BarButton(
+                    ink: ink,
+                    open: focused,
+                    tooltip: label,
+                    width: !horizontal ? 30 : (!showTitle ? 28 : null),
+                    padding: horizontal && showTitle
+                        ? EdgeInsets.symmetric(horizontal: compact ? 5 : 7)
+                        : EdgeInsets.zero,
+                    onTap: () {
+                      if (focused) {
+                        services.minimizeWindow(win.windowId);
+                      } else {
+                        if (win.workspaceId != activeSpace) {
+                          services.switchWorkspace(
+                            monitorId: monitorId,
+                            workspaceId: win.workspaceId,
+                          );
+                        }
+                        services.activateWindow(win.objectId);
                       }
-                      services.activateWindow(win.objectId);
-                    }
-                  },
-                  child: horizontal && showTitle
-                      ? ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 112),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
+                    },
+                    child: horizontal && showTitle
+                        ? ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 112),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                SizedBox.square(
+                                  dimension: 14,
+                                  child: services.buildApplicationIcon(
+                                    context,
+                                    win.appId,
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                Flexible(
+                                  child: Text(
+                                    label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: BarType.caption.copyWith(
+                                      color: ink,
+                                      fontWeight: focused || urgent
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                    ),
+                                  ),
+                                ),
+                                if (urgent) ...<Widget>[
+                                  const SizedBox(width: 4),
+                                  Container(
+                                    width: 5,
+                                    height: 5,
+                                    decoration: const BoxDecoration(
+                                      color: Color(0xFFFF8C00),
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          )
+                        : Stack(
+                            clipBehavior: Clip.none,
+                            alignment: Alignment.center,
                             children: <Widget>[
                               SizedBox.square(
-                                dimension: 14,
+                                dimension: 15,
                                 child: services.buildApplicationIcon(
                                   context,
                                   win.appId,
                                 ),
                               ),
-                              const SizedBox(width: 5),
-                              Flexible(
-                                child: Text(
-                                  label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: BarType.caption.copyWith(
-                                    color: ink,
-                                    fontWeight: focused
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
+                              if (urgent)
+                                Positioned(
+                                  right: -2,
+                                  top: -2,
+                                  child: Container(
+                                    width: 5,
+                                    height: 5,
+                                    decoration: const BoxDecoration(
+                                      color: Color(0xFFFF8C00),
+                                      shape: BoxShape.circle,
+                                    ),
                                   ),
                                 ),
-                              ),
                             ],
                           ),
-                        )
-                      : SizedBox.square(
-                          dimension: 15,
-                          child: services.buildApplicationIcon(
-                            context,
-                            win.appId,
-                          ),
-                        ),
+                  ),
                 ),
               ),
             );

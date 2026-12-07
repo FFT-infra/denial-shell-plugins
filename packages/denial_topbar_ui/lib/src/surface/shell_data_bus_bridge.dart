@@ -334,6 +334,7 @@ class ShellDataBusBridge {
         ref.listenManual(services.workspacesEnabled, (_, _) => _publishWorkspaces()),
         ref.listenManual(services.workspace(_monitorId), (_, _) => _publishWorkspaces()),
         ref.listenManual(services.windows(_monitorId), (_, _) => _publishWorkspaces()),
+        ref.listenManual(shellControllerProvider, (_, _) => _publishWorkspaces()),
         ref.listenManual(barSettingsProvider, (_, _) => _publishWorkspaces()),
       ],
       _publishWorkspaces,
@@ -350,16 +351,26 @@ class ShellDataBusBridge {
             .workspaceNames;
     final occupied = ws.occupied.toList()..sort();
 
+    final shell = ref.read(shellControllerProvider);
+    final fgId = shell.foregroundWindow?.objectId;
+    final urgentSet = <int>{};
+    for (final w in shell.openAppWindows) {
+      if (!w.isUserApp || w.monitorId != _monitorId) continue;
+      if (w.wantsAttention && (w.objectId != fgId || w.minimized)) {
+        urgentSet.add(w.workspaceId);
+      }
+    }
+
     final activeAppIds = <String>[];
     final activeWinIds = <int>[];
     final seenApps = <String>{};
-    var activeUrgent = false;
     for (final w in activeWins) {
-      if (w.wantsAttention) activeUrgent = true;
+      if (w.wantsAttention && !w.active) urgentSet.add(ws.active);
       activeWinIds.add(w.id);
       final id = w.appId.trim();
       if (id.isNotEmpty && seenApps.add(id)) activeAppIds.add(id);
     }
+    final urgentWorkspaces = urgentSet.toList()..sort();
     _workspaceWindowIds[ws.active] = List<int>.unmodifiable(activeWinIds);
     _workspaceAppIds[ws.active] = List<String>.unmodifiable(activeAppIds);
     for (final cachedWs in _workspaceWindowIds.keys.toList()) {
@@ -392,7 +403,7 @@ class ShellDataBusBridge {
             'windowCount': count,
             'windowIds': winIds,
             'appIds': appList,
-            'urgent': ws.active == id && activeUrgent,
+            'urgent': urgentSet.contains(id),
           };
         }(),
     ];
@@ -403,6 +414,7 @@ class ShellDataBusBridge {
         'active': ws.active,
         'count': ws.count,
         'occupied': occupied,
+        'urgentWorkspaces': urgentWorkspaces,
         'items': items,
       },
       outputName: _outName,

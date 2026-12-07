@@ -52,9 +52,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'dock_app_group_item.dart';
+import 'dock_attention_bridge.dart';
 import 'dock_autohide.dart';
 import 'dock_badges.dart';
 import 'dock_cell.dart';
+import 'dock_file_drop.dart';
 import 'dock_file_picker.dart';
 import 'dock_desktop_actions.dart';
 import 'dock_recents.dart';
@@ -1623,6 +1625,29 @@ class _DockContainerState extends ConsumerState<DockContainer>
         settings.showBadges || settings.showProgress || settings.showAttention
         ? ref.watch(launcherEntriesProvider)
         : const <String, LauncherEntry>{};
+    final attentionKey = settings.showAttention
+        ? ref.watch(
+            shellControllerProvider.select((state) {
+              final fgId = state.foregroundWindow?.objectId;
+              final ids = DockAttentionBridge.collectAttentionAppIds(
+                state.openAppWindows
+                    .where((w) => w.isUserApp)
+                    .map(
+                      (w) => (
+                        appId: w.appId,
+                        wantsAttention: w.wantsAttention,
+                        active: w.objectId == fgId && !w.minimized,
+                      ),
+                    ),
+              ).toList()
+                ..sort();
+              return ids.join('\n');
+            }),
+          )
+        : '';
+    final attentionAppIds = attentionKey.isEmpty
+        ? const <String>{}
+        : attentionKey.split('\n').toSet();
     _syncAudioPolling(settings.showAudioIndicator);
     // A line per stream, so a poll that changes nothing rebuilds nothing.
     final audio = settings.showAudioIndicator
@@ -2023,29 +2048,33 @@ class _DockContainerState extends ConsumerState<DockContainer>
                               clipBehavior: Clip.none,
                               children: [
                                 Positioned.fill(
-                                  child: _DockSurfaceGestureWrapper(
-                                    gestures: settings.effectivePlateGestures(
-                                      KitStyle.of(context).archetype,
+                                  child: DockPinDropTarget(
+                                    zh: chinese,
+                                    borderRadius: _effectiveCorner,
+                                    child: _DockSurfaceGestureWrapper(
+                                      gestures: settings.effectivePlateGestures(
+                                        KitStyle.of(context).archetype,
+                                      ),
+                                      monitorId: widget.monitorId,
+                                      onOpenDockMenuAtPosition: (local) =>
+                                          _openDockMenu(
+                                            _capsuleStart +
+                                                (_vertical ? local.dy : local.dx),
+                                          ),
+                                      fallbackTap:
+                                          settings.emptyClickAction ==
+                                              DockEmptyClickAction.none
+                                          ? null
+                                          : _onEmptyTap,
+                                      fallbackDoubleTap:
+                                          settings.emptyDoubleClickAction ==
+                                              DockEmptyClickAction.none
+                                          ? null
+                                          : _onEmptyDoubleTap,
+                                      child: _look.shape == DockShape.bar
+                                          ? const SizedBox.expand()
+                                          : _capsuleSurface(context, theme),
                                     ),
-                                    monitorId: widget.monitorId,
-                                    onOpenDockMenuAtPosition: (local) =>
-                                        _openDockMenu(
-                                          _capsuleStart +
-                                              (_vertical ? local.dy : local.dx),
-                                        ),
-                                    fallbackTap:
-                                        settings.emptyClickAction ==
-                                            DockEmptyClickAction.none
-                                        ? null
-                                        : _onEmptyTap,
-                                    fallbackDoubleTap:
-                                        settings.emptyDoubleClickAction ==
-                                            DockEmptyClickAction.none
-                                        ? null
-                                        : _onEmptyDoubleTap,
-                                    child: _look.shape == DockShape.bar
-                                        ? const SizedBox.expand()
-                                        : _capsuleSurface(context, theme),
                                   ),
                                 ),
                                 for (var i = 0; i < specs.length; i++)
@@ -2056,6 +2085,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
                                         entries: entries,
                                         badges: badges,
                                         launcherEntries: launcherEntries,
+                                        attentionAppIds: attentionAppIds,
                                         audio: audio,
                                         dragging: _dragKey != null,
                                         launcherLabel: launcherLabel,

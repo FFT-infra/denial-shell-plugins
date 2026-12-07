@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'dock_look_style.dart';
 import 'dock_debug.dart';
 import 'dock_extras.dart';
+import 'dock_file_drop.dart';
 import 'dock_icon.dart';
 import 'dock_mac_icons.dart';
 import 'dock_pile.dart';
@@ -632,6 +633,11 @@ class _DockTrashItemState extends State<DockTrashItem> {
     await _refresh();
   }
 
+  Future<void> _onExternalDropTrashed() async {
+    await _trashWatcher?.rescan();
+    await _refresh();
+  }
+
   void _requestEmpty(VoidCallback close) {
     if (_count == 0) return;
     close();
@@ -647,49 +653,53 @@ class _DockTrashItemState extends State<DockTrashItem> {
   Widget build(BuildContext context) {
     final full = _count > 0;
     final mac = widget.appearance == DockAppearance.macos;
-    return DockAccessoryItem(
-      label: full ? '$_label ($_count)' : _label,
-      icon: full ? Icons.delete_rounded : Icons.delete_outline_rounded,
-      size: widget.size,
-      lift: widget.lift,
-      position: widget.position,
-      // The macOS can shows its state in the artwork, so a count pill on top
-      // of it would be a second, redundant badge.
-      badge: mac ? 0 : _count,
-      onTap: _open,
-      onOverlayChanged: widget.onOverlayChanged,
-      monitorBounds: widget.monitorBounds,
-      touchLongPressMs: widget.touchLongPressMs,
-      face: mac
-          ? (pressed) =>
-                DockTrashIcon(size: widget.size, pressed: pressed, full: full)
-          : null,
-      menuBuilder: (context, close) => [
-        DockMenuRow(
-          icon: Icons.open_in_new,
-          label: widget.zh ? '打开回收站' : 'Open Trash',
-          onTap: () {
-            close();
-            _open();
-          },
-        ),
-        Opacity(
-          opacity: _count == 0 ? 0.45 : 1.0,
-          child: DockMenuRow(
-            icon: Icons.delete_forever_outlined,
-            label: widget.zh ? '清倒废纸篓…' : 'Empty Trash…',
-            onTap: _count == 0 ? () {} : () => _requestEmpty(close),
+    return DockTrashDropTarget(
+      zh: widget.zh,
+      onTrashed: _onExternalDropTrashed,
+      child: DockAccessoryItem(
+        label: full ? '$_label ($_count)' : _label,
+        icon: full ? Icons.delete_rounded : Icons.delete_outline_rounded,
+        size: widget.size,
+        lift: widget.lift,
+        position: widget.position,
+        // The macOS can shows its state in the artwork, so a count pill on top
+        // of it would be a second, redundant badge.
+        badge: mac ? 0 : _count,
+        onTap: _open,
+        onOverlayChanged: widget.onOverlayChanged,
+        monitorBounds: widget.monitorBounds,
+        touchLongPressMs: widget.touchLongPressMs,
+        face: mac
+            ? (pressed) =>
+                  DockTrashIcon(size: widget.size, pressed: pressed, full: full)
+            : null,
+        menuBuilder: (context, close) => [
+          DockMenuRow(
+            icon: Icons.open_in_new,
+            label: widget.zh ? '打开回收站' : 'Open Trash',
+            onTap: () {
+              close();
+              _open();
+            },
           ),
-        ),
-        DockMenuRow(
-          icon: Icons.tune,
-          label: widget.zh ? 'Dock 设置…' : 'Dock settings…',
-          onTap: () {
-            close();
-            widget.onOpenSettings();
-          },
-        ),
-      ],
+          Opacity(
+            opacity: _count == 0 ? 0.45 : 1.0,
+            child: DockMenuRow(
+              icon: Icons.delete_forever_outlined,
+              label: widget.zh ? '清倒废纸篓…' : 'Empty Trash…',
+              onTap: _count == 0 ? () {} : () => _requestEmpty(close),
+            ),
+          ),
+          DockMenuRow(
+            icon: Icons.tune,
+            label: widget.zh ? 'Dock 设置…' : 'Dock settings…',
+            onTap: () {
+              close();
+              widget.onOpenSettings();
+            },
+          ),
+        ],
+      ),
     );
   }
 }
