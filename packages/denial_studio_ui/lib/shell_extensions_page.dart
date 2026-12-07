@@ -129,12 +129,32 @@ class _ShellExtensionsHubPageState extends State<ShellExtensionsHubPage> {
   static const List<String> _validTabs = <String>['packs', 'studio', 'panels'];
 
   late String _tab = _initialTab();
-  String? _editModuleId = kitSettingsActiveFocus('shell.extensions');
+  late String? _editModuleId = _initialModuleId();
+  late String? _editPackId = _initialPackId();
   int _lastNonce = kitSettingsRoute.value?.nonce ?? -1;
 
   static String _initialTab() {
     final active = kitSettingsActiveTab('shell.extensions');
     return active != null && _validTabs.contains(active) ? active : 'packs';
+  }
+
+  static String? _initialModuleId() {
+    final focus = kitSettingsActiveFocus('shell.extensions');
+    if (focus == null || focus.isEmpty || focus.startsWith('pack:')) return null;
+    if (shellScriptManager.discoveredPacks().any((p) => p.id == focus)) {
+      return null;
+    }
+    return focus;
+  }
+
+  static String? _initialPackId() {
+    final focus = kitSettingsActiveFocus('shell.extensions');
+    if (focus == null || focus.isEmpty) return null;
+    if (focus.startsWith('pack:')) return focus.substring(5);
+    if (shellScriptManager.discoveredPacks().any((p) => p.id == focus)) {
+      return focus;
+    }
+    return null;
   }
 
   @override
@@ -165,7 +185,18 @@ class _ShellExtensionsHubPageState extends State<ShellExtensionsHubPage> {
       setState(() {
         _tab = nextTab;
         if (nextFocus != null && nextFocus.isNotEmpty) {
-          _editModuleId = nextFocus;
+          if (nextFocus.startsWith('pack:')) {
+            _editPackId = nextFocus.substring(5);
+            _editModuleId = null;
+          } else if (shellScriptManager
+              .discoveredPacks()
+              .any((p) => p.id == nextFocus)) {
+            _editPackId = nextFocus;
+            _editModuleId = null;
+          } else {
+            _editModuleId = nextFocus;
+            _editPackId = null;
+          }
         }
       });
     }
@@ -174,6 +205,15 @@ class _ShellExtensionsHubPageState extends State<ShellExtensionsHubPage> {
   void _openModuleInStudio(String moduleId) {
     setState(() {
       _editModuleId = moduleId;
+      _editPackId = null;
+      _tab = 'studio';
+    });
+  }
+
+  void _openPackInStudio(String packId) {
+    setState(() {
+      _editPackId = packId;
+      _editModuleId = null;
       _tab = 'studio';
     });
   }
@@ -207,9 +247,10 @@ class _ShellExtensionsHubPageState extends State<ShellExtensionsHubPage> {
         ),
         Expanded(
           child: switch (_tab) {
-            'packs' => const _ExtensionsPacksTab(),
+            'packs' => _ExtensionsPacksTab(onOpenInStudio: _openPackInStudio),
             'studio' => KitModStudioPage(
               editModuleId: _editModuleId,
+              editPackId: _editPackId,
               showBuiltInPanelCloner: false,
             ),
             _ => _PanelsCustomizeTab(onEditModule: _openModuleInStudio),
@@ -221,7 +262,9 @@ class _ShellExtensionsHubPageState extends State<ShellExtensionsHubPage> {
 }
 
 class _ExtensionsPacksTab extends StatefulWidget {
-  const _ExtensionsPacksTab();
+  const _ExtensionsPacksTab({required this.onOpenInStudio});
+
+  final ValueChanged<String> onOpenInStudio;
 
   @override
   State<_ExtensionsPacksTab> createState() => _ExtensionsPacksTabState();
@@ -394,50 +437,70 @@ class _ExtensionsPacksTabState extends State<_ExtensionsPacksTab> {
       final schema = shellScriptManager.settingsSchemaForPack(meta.id);
       final expanded = _expandedConfigPackId == meta.id && schema.isNotEmpty;
       final displayTitle = zh && meta.zhName.isNotEmpty ? meta.zhName : meta.name;
-      return ScriptPackCard(
-        meta: meta,
-        runtimeInfo: runtimePacks[meta.id],
-        selected: expanded,
-        hasSchema: schema.isNotEmpty,
-        onSelect: () => setState(() {
-          _expandedConfigPackId = expanded ? null : meta.id;
-        }),
-        onToggleEnabled: (v) => unawaited(togglePackEnabled(meta, v)),
-        onReload: () => unawaited(shellScriptManager.reloadPack(meta.id)),
-        onTryOn: meta.mode == ScriptPackMode.shell
-            ? () => requestTryOn(meta)
-            : null,
-        onDeactivate: meta.mode == ScriptPackMode.shell
-            ? () {
-                if (shellScriptManager.tryOn.isActive &&
-                    shellScriptManager.tryOn.state.packId == meta.id) {
-                  unawaited(shellScriptManager.tryOn.revertNow());
-                } else {
-                  shellScriptManager.deactivateShell();
-                }
-              }
-            : null,
-        onTogglePermission: (perm, next) =>
-            shellScriptManager.setPermissionGranted(meta.id, perm, next),
-        onApproveSensitive: () => shellScriptManager.approvePermissionsForPack(
-          meta.id,
-          shellScriptManager.unapprovedSensitivePermissionsForPack(meta.id),
-        ),
-        onDenySensitive: () => shellScriptManager.denyPermissionsForPack(
-          meta.id,
-          shellScriptManager.unreviewedSensitivePermissionsForPack(meta.id),
-        ),
-        onClearLogs: () => shellScriptManager.clearPackLogs(meta.id),
-        onOpenFolder: () => unawaited(openScriptPackFolder(meta.directoryPath)),
-        inlineConfig: expanded
-            ? ManifestSettingsForm(
-                key: ValueKey<String>('inline_cfg_${meta.id}'),
-                manifestId: meta.id,
-                schema: schema,
-                titleOverride: displayTitle,
-                embedded: true,
-              )
-            : null,
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          ScriptPackCard(
+            meta: meta,
+            runtimeInfo: runtimePacks[meta.id],
+            selected: expanded,
+            hasSchema: schema.isNotEmpty,
+            onSelect: () => setState(() {
+              _expandedConfigPackId = expanded ? null : meta.id;
+            }),
+            onToggleEnabled: (v) => unawaited(togglePackEnabled(meta, v)),
+            onReload: () => unawaited(shellScriptManager.reloadPack(meta.id)),
+            onTryOn: meta.mode == ScriptPackMode.shell
+                ? () => requestTryOn(meta)
+                : null,
+            onDeactivate: meta.mode == ScriptPackMode.shell
+                ? () {
+                    if (shellScriptManager.tryOn.isActive &&
+                        shellScriptManager.tryOn.state.packId == meta.id) {
+                      unawaited(shellScriptManager.tryOn.revertNow());
+                    } else {
+                      shellScriptManager.deactivateShell();
+                    }
+                  }
+                : null,
+            onTogglePermission: (perm, next) =>
+                shellScriptManager.setPermissionGranted(meta.id, perm, next),
+            onApproveSensitive: () =>
+                shellScriptManager.approvePermissionsForPack(
+                  meta.id,
+                  shellScriptManager.unapprovedSensitivePermissionsForPack(
+                    meta.id,
+                  ),
+                ),
+            onDenySensitive: () => shellScriptManager.denyPermissionsForPack(
+              meta.id,
+              shellScriptManager.unreviewedSensitivePermissionsForPack(meta.id),
+            ),
+            onClearLogs: () => shellScriptManager.clearPackLogs(meta.id),
+            onOpenFolder: () =>
+                unawaited(openScriptPackFolder(meta.directoryPath)),
+            inlineConfig: expanded
+                ? ManifestSettingsForm(
+                    key: ValueKey<String>('inline_cfg_${meta.id}'),
+                    manifestId: meta.id,
+                    schema: schema,
+                    titleOverride: displayTitle,
+                    embedded: true,
+                  )
+                : null,
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: KitSettingsButton(
+                label: zh ? '在工坊中编辑' : 'Open in Studio',
+                icon: Icons.edit_note_rounded,
+                onTap: () => widget.onOpenInStudio(meta.id),
+              ),
+            ),
+          ),
+        ],
       );
     }
 
@@ -452,73 +515,10 @@ class _ExtensionsPacksTabState extends State<_ExtensionsPacksTab> {
 
     return KitSettingsScrollView(
       children: <Widget>[
-        if (reviewPackId != null && reviewPerms.isNotEmpty) ...<Widget>[
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: ScriptPermissionReviewBanner(
-              packLabel: reviewPackId,
-              permissions: reviewPerms,
-              unreviewedPermissions: reviewPerms,
-              onApprove: () {
-                shellScriptManager.approvePermissionsForPack(
-                  reviewPackId,
-                  reviewPerms,
-                );
-                setState(() => _pendingReviewPackId = null);
-              },
-              onDeny: () {
-                shellScriptManager.denyPermissionsForPack(
-                  reviewPackId,
-                  reviewPerms,
-                );
-                setState(() => _pendingReviewPackId = null);
-              },
-              onCancel: () => setState(() => _pendingReviewPackId = null),
-            ),
-          ),
-        ],
-        if (tryOnPackId != null && tryOnPerms.isNotEmpty) ...<Widget>[
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: ScriptPermissionReviewBanner(
-              packLabel: tryOnPackId,
-              titleOverride: zh
-                  ? '试穿前确认敏感权限: $tryOnPackId'
-                  : 'Review sensitive permissions before Try On: $tryOnPackId',
-              permissions: tryOnPerms,
-              unreviewedPermissions: tryOnPerms,
-              approveLabel: zh ? '批准并试穿 15 秒' : 'Approve & Try On',
-              denyLabel: zh ? '保持拒绝并试穿' : 'Keep Denied & Try On',
-              onApprove: () {
-                shellScriptManager.approvePermissionsForPack(
-                  tryOnPackId,
-                  tryOnPerms,
-                );
-                setState(() => _pendingTryOnPackId = null);
-                unawaited(
-                  shellScriptManager.activateShellWithTryOn(
-                    tryOnPackId,
-                    previousPresetId: kitPreset.value,
-                  ),
-                );
-              },
-              onDeny: () {
-                shellScriptManager.denyPermissionsForPack(
-                  tryOnPackId,
-                  tryOnPerms,
-                );
-                setState(() => _pendingTryOnPackId = null);
-                unawaited(
-                  shellScriptManager.activateShellWithTryOn(
-                    tryOnPackId,
-                    previousPresetId: kitPreset.value,
-                  ),
-                );
-              },
-              onCancel: () => setState(() => _pendingTryOnPackId = null),
-            ),
-          ),
-        ],
+        if (reviewPackId != null && reviewPerms.isNotEmpty)
+          _buildReviewBanner(reviewPackId, reviewPerms),
+        if (tryOnPackId != null && tryOnPerms.isNotEmpty)
+          _buildTryOnBanner(context, zh, tryOnPackId, tryOnPerms),
         KitSettingsSection(
           title: zh ? '已安装的扩展插件' : 'Installed Extensions',
           note: zh
@@ -585,114 +585,205 @@ class _ExtensionsPacksTabState extends State<_ExtensionsPacksTab> {
               ),
             ],
           ),
-        KitSettingsAdvancedSection(
-          title: zh ? '高级与开发者' : 'Advanced & Developer',
-          subtitle: zh
-              ? '脚本引擎状态、重载耗时与从本地目录安装插件包'
-              : 'Script runtime telemetry and local pack installer',
-          icon: Icons.terminal_rounded,
-          initiallyExpanded: _installStatus != null,
-          children: <Widget>[
-            KitSettingsSection(
-              title: zh ? '从本地目录安装插件包' : 'Install Local Pack',
-              children: <Widget>[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: Container(
-                              height: 34,
-                              padding: const EdgeInsets.symmetric(horizontal: 10),
-                              alignment: Alignment.centerLeft,
-                              decoration: BoxDecoration(
-                                color: context.shellTheme.colors.textPrimary
-                                    .withValues(alpha: 0.06),
-                                borderRadius: BorderRadius.circular(
-                                  KitStyle.of(context).corner(8),
-                                ),
-                                border: Border.all(
-                                  color: context.shellTheme.colors.textPrimary
-                                      .withValues(alpha: 0.14),
-                                  width: 0.8,
-                                ),
-                              ),
-                              child: Material(
-                                type: MaterialType.transparency,
-                                child: TextField(
-                                  controller: _installPathCtrl,
-                                  style: KitSettingsType.rowLabel(context),
-                                  onSubmitted: (_) => _installFromPath(context),
-                                  decoration: InputDecoration(
-                                    border: InputBorder.none,
-                                    isDense: true,
-                                    hintText: zh
-                                        ? '输入含 package.json 的目录路径'
-                                        : 'Folder path containing package.json',
-                                    hintStyle: KitSettingsType.note(context),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          KitSettingsButton(
-                            label: zh ? '安装并重载' : 'Install & Reload',
-                            icon: Icons.download_rounded,
-                            primary: true,
-                            onTap: _busy ? null : () => _installFromPath(context),
-                          ),
-                        ],
-                      ),
-                      if (_installStatus != null) ...<Widget>[
-                        const SizedBox(height: 8),
-                        Text(
-                          _installStatus!,
-                          style: KitSettingsType.note(context).copyWith(
-                            color: _installError
-                                ? const Color(0xffff453a)
-                                : KitStyle.of(context).accent(context.shellTheme),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            KitSettingsSection(
-              title: zh ? '脚本引擎与诊断' : 'Script Engine & Telemetry',
-              children: <Widget>[
-                KitSettingsRow(
-                  label: zh ? '引擎状态' : 'Runtime Engine',
-                  note: available
-                      ? 'quickjs-ng ($arch) | $libPath\n$rootPath'
-                      : (diag ?? (zh ? '缺失原生库' : 'Native library missing')),
-                  trailing: Text(
-                    available ? (zh ? '正常' : 'OK') : (zh ? '未就绪' : 'Off'),
-                    style: KitSettingsType.value(context),
-                  ),
-                ),
-                KitSettingsRow(
-                  label: zh ? '加载耗时与统计' : 'Telemetry',
-                  note: zh
-                      ? '已发现 ${discovered.length} 个包（扩展 ${extPacks.length}，风格包 ${shellPacks.length}）| 最近重载 $reloadMs ms'
-                      : '${discovered.length} packs (${extPacks.length} extensions, ${shellPacks.length} style packs) | Reload $reloadMs ms',
-                  trailing: Text(
-                    '$reloadMs ms',
-                    style: KitSettingsType.value(context),
-                  ),
-                ),
-              ],
-            ),
-          ],
+        _buildAdvancedDeveloperSection(
+          context,
+          zh: zh,
+          available: available,
+          arch: arch,
+          libPath: libPath,
+          diag: diag,
+          reloadMs: reloadMs,
+          rootPath: rootPath,
+          discoveredCount: discovered.length,
+          extCount: extPacks.length,
+          shellCount: shellPacks.length,
         ),
       ],
     );
   }
+
+  Widget _buildReviewBanner(String reviewPackId, Set<String> reviewPerms) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: ScriptPermissionReviewBanner(
+          packLabel: reviewPackId,
+          permissions: reviewPerms,
+          unreviewedPermissions: reviewPerms,
+          onApprove: () {
+            shellScriptManager.approvePermissionsForPack(
+              reviewPackId,
+              reviewPerms,
+            );
+            setState(() => _pendingReviewPackId = null);
+          },
+          onDeny: () {
+            shellScriptManager.denyPermissionsForPack(
+              reviewPackId,
+              reviewPerms,
+            );
+            setState(() => _pendingReviewPackId = null);
+          },
+          onCancel: () => setState(() => _pendingReviewPackId = null),
+        ),
+      );
+
+  Widget _buildTryOnBanner(
+    BuildContext context,
+    bool zh,
+    String tryOnPackId,
+    Set<String> tryOnPerms,
+  ) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: ScriptPermissionReviewBanner(
+      packLabel: tryOnPackId,
+      titleOverride: zh
+          ? '试穿前确认敏感权限: $tryOnPackId'
+          : 'Review sensitive permissions before Try On: $tryOnPackId',
+      permissions: tryOnPerms,
+      unreviewedPermissions: tryOnPerms,
+      approveLabel: zh ? '批准并试穿 15 秒' : 'Approve & Try On',
+      denyLabel: zh ? '保持拒绝并试穿' : 'Keep Denied & Try On',
+      onApprove: () {
+        shellScriptManager.approvePermissionsForPack(tryOnPackId, tryOnPerms);
+        setState(() => _pendingTryOnPackId = null);
+        unawaited(
+          shellScriptManager.activateShellWithTryOn(
+            tryOnPackId,
+            previousPresetId: kitPreset.value,
+          ),
+        );
+      },
+      onDeny: () {
+        shellScriptManager.denyPermissionsForPack(tryOnPackId, tryOnPerms);
+        setState(() => _pendingTryOnPackId = null);
+        unawaited(
+          shellScriptManager.activateShellWithTryOn(
+            tryOnPackId,
+            previousPresetId: kitPreset.value,
+          ),
+        );
+      },
+      onCancel: () => setState(() => _pendingTryOnPackId = null),
+    ),
+  );
+
+  Widget _buildAdvancedDeveloperSection(
+    BuildContext context, {
+    required bool zh,
+    required bool available,
+    required String arch,
+    required String? libPath,
+    required String? diag,
+    required int reloadMs,
+    required String rootPath,
+    required int discoveredCount,
+    required int extCount,
+    required int shellCount,
+  }) => KitSettingsAdvancedSection(
+    title: zh ? '高级与开发者' : 'Advanced & Developer',
+    subtitle: zh
+        ? '脚本引擎状态、重载耗时与从本地目录安装插件包'
+        : 'Script runtime telemetry and local pack installer',
+    icon: Icons.terminal_rounded,
+    initiallyExpanded: _installStatus != null,
+    children: <Widget>[
+      KitSettingsSection(
+        title: zh ? '从本地目录安装插件包' : 'Install Local Pack',
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Container(
+                        height: 34,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        alignment: Alignment.centerLeft,
+                        decoration: BoxDecoration(
+                          color: context.shellTheme.colors.textPrimary
+                              .withValues(alpha: 0.06),
+                          borderRadius: BorderRadius.circular(
+                            KitStyle.of(context).corner(8),
+                          ),
+                          border: Border.all(
+                            color: context.shellTheme.colors.textPrimary
+                                .withValues(alpha: 0.14),
+                            width: 0.8,
+                          ),
+                        ),
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: TextField(
+                            controller: _installPathCtrl,
+                            style: KitSettingsType.rowLabel(context),
+                            onSubmitted: (_) => _installFromPath(context),
+                            decoration: InputDecoration(
+                              border: InputBorder.none,
+                              isDense: true,
+                              hintText: zh
+                                  ? '输入含 package.json 的目录路径'
+                                  : 'Folder path containing package.json',
+                              hintStyle: KitSettingsType.note(context),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    KitSettingsButton(
+                      label: zh ? '安装并重载' : 'Install & Reload',
+                      icon: Icons.download_rounded,
+                      primary: true,
+                      onTap: _busy ? null : () => _installFromPath(context),
+                    ),
+                  ],
+                ),
+                if (_installStatus != null) ...<Widget>[
+                  const SizedBox(height: 8),
+                  Text(
+                    _installStatus!,
+                    style: KitSettingsType.note(context).copyWith(
+                      color: _installError
+                          ? const Color(0xffff453a)
+                          : KitStyle.of(context).accent(context.shellTheme),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+      KitSettingsSection(
+        title: zh ? '脚本引擎与诊断' : 'Script Engine & Telemetry',
+        children: <Widget>[
+          KitSettingsRow(
+            label: zh ? '引擎状态' : 'Runtime Engine',
+            note: available
+                ? 'quickjs-ng ($arch) | $libPath\n$rootPath'
+                : (diag ?? (zh ? '缺失原生库' : 'Native library missing')),
+            trailing: Text(
+              available ? (zh ? '正常' : 'OK') : (zh ? '未就绪' : 'Off'),
+              style: KitSettingsType.value(context),
+            ),
+          ),
+          KitSettingsRow(
+            label: zh ? '加载耗时与统计' : 'Telemetry',
+            note: zh
+                ? '已发现 $discoveredCount 个包（扩展 $extCount，风格包 $shellCount）| 最近重载 $reloadMs ms'
+                : '$discoveredCount packs ($extCount extensions, $shellCount style packs) | Reload $reloadMs ms',
+            trailing: Text(
+              '$reloadMs ms',
+              style: KitSettingsType.value(context),
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
 }
 
 class _PanelsCustomizeTab extends StatefulWidget {

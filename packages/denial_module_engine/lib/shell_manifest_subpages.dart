@@ -281,3 +281,36 @@ ShellSurfaceSpec buildFramedNotificationSurface({
     root: root,
   );
 }
+
+/// Shared builder for preset Control Center editable `tileGrid` sections.
+KitModNode editableCcTileGridNode({
+  required String id,
+  required String tileSkin,
+  required String layoutScope,
+  required List<String> defaultControls,
+  required List<String> defaultTileSizes,
+  int columns = 4,
+  double gap = 8,
+  double cellHeight = 58.0,
+  bool paginated = false,
+  int? maxItemsPerPage,
+  bool showEntrance = false,
+}) => KitModNode(
+  id: id,
+  kind: KitModNodeKind.tileGrid,
+  columns: columns,
+  gap: gap,
+  atomOptions: <String, Object?>{
+    'binding': 'controls',
+    'editable': true,
+    'tileSkin': tileSkin,
+    'layoutScope': layoutScope,
+    'cellHeight': cellHeight,
+    'showEntrance': showEntrance,
+    'showEditFooter': true,
+    if (paginated) 'paginated': true,
+    if (maxItemsPerPage != null) 'maxItemsPerPage': maxItemsPerPage,
+    'defaultControls': List<String>.unmodifiable(defaultControls),
+    'defaultTileSizes': List<String>.unmodifiable(defaultTileSizes),
+  },
+);

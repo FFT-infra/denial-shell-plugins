@@ -18,9 +18,9 @@ import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
-import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:denial_services/caffeine.dart';
 import 'package:denial_services/night_light.dart';
+import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -50,19 +50,22 @@ void _openSettings([String? page, String? tab, String? focusId]) {
   );
 }
 
-void _customizeSurface(BuildContext context) {
-  final sid = KitModPanelScope.of(context).surfaceId ?? '';
-  String? clonedId;
-  if (sid.isNotEmpty) {
-    final activeManifest = shellManifestRegistry.resolveActive(kitPreset.value);
-    final slot = activeManifest?.surfaceById(sid)?.slot;
-    if (slot != null && activeManifest != null) {
-      clonedId = shellManifestRegistry
-          .cloneSurfaceToUser(activeManifest.id, slot)
-          ?.id;
-    }
-  }
-  _openSettings('shell.extensions', 'studio', clonedId);
+void _toggleSurfaceEditing(BuildContext context) {
+  final cb = KitModPanelScope.of(context);
+  final sid = cb.surfaceId ?? '';
+  if (sid.isEmpty) return;
+  final out = cb.output?.name ?? '';
+  final editing = shellSurfaceRuntime.isEditing(out, sid);
+  _dispatch(
+    ShellActionEnvelope(
+      id: 'surface.set_editing',
+      params: <String, Object?>{'editing': !editing},
+      target: ShellActionTarget(
+        surfaceId: sid,
+        outputName: out.isEmpty ? null : out,
+      ),
+    ),
+  );
 }
 
 /// 3-column (configurable) Fluent Quick Settings grid where each tile renders a
@@ -721,14 +724,24 @@ class FluentBatteryFooterAtom extends ConsumerWidget {
             ),
           ),
           const Spacer(),
-          _footerIconButton(
-            theme: theme,
-            icon: KitIcons.paintbrushFill,
-            tooltip: zh ? '编辑快速设置' : 'Edit quick settings',
-            onTap: () => _customizeSurface(context),
-          ),
+          () {
+            final cb = KitModPanelScope.of(context);
+            final sid = cb.surfaceId ?? '';
+            final out = cb.output?.name ?? '';
+            final editing =
+                sid.isNotEmpty && shellSurfaceRuntime.isEditing(out, sid);
+            return _footerIconButton(
+              context: context,
+              theme: theme,
+              icon: editing ? Icons.check_rounded : Icons.edit_outlined,
+              active: editing,
+              tooltip: zh ? '编辑快速设置' : 'Edit quick settings',
+              onTap: () => _toggleSurfaceEditing(context),
+            );
+          }(),
           const SizedBox(width: 4),
           _footerIconButton(
+            context: context,
             theme: theme,
             icon: KitIcons.gear,
             tooltip: zh ? '设置' : 'Settings',
@@ -740,10 +753,12 @@ class FluentBatteryFooterAtom extends ConsumerWidget {
   }
 
   Widget _footerIconButton({
+    required BuildContext context,
     required ShellThemeData theme,
     required IconData icon,
     required String tooltip,
     required VoidCallback onTap,
+    bool active = false,
   }) {
     return Pressable(
       onTap: onTap,
@@ -757,7 +772,9 @@ class FluentBatteryFooterAtom extends ConsumerWidget {
           child: Icon(
             icon,
             size: 14.5,
-            color: theme.colors.textPrimary,
+            color: active
+                ? KitStyle.of(context).accent(theme)
+                : theme.colors.textPrimary,
             semanticLabel: tooltip,
           ),
         ),

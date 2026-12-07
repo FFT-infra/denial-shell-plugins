@@ -13,6 +13,7 @@ import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
+import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -64,17 +65,20 @@ class ShellAtomIconButton extends StatelessWidget {
     required this.icon,
     required this.onTap,
     this.tooltip,
+    this.active = false,
     super.key,
   });
 
   final IconData icon;
   final VoidCallback? onTap;
   final String? tooltip;
+  final bool active;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
+    final accent = style.accent(theme);
     final rad = style.corner(style.square ? 4 : 15);
     return Pressable(
       onTap: onTap,
@@ -84,9 +88,13 @@ class ShellAtomIconButton extends StatelessWidget {
         width: 30,
         height: 30,
         decoration: BoxDecoration(
-          color: theme.colors.textPrimary.withValues(alpha: 0.08),
+          color: active
+              ? accent.withValues(alpha: 0.22)
+              : theme.colors.textPrimary.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(rad),
-          border: style.borderWidth > 0
+          border: active
+              ? Border.all(color: accent, width: 1.0)
+              : style.borderWidth > 0
               ? Border.all(
                   color: theme.colors.textPrimary.withValues(alpha: 0.10),
                   width: 0.75,
@@ -97,7 +105,7 @@ class ShellAtomIconButton extends StatelessWidget {
         child: Icon(
           icon,
           size: 14.5,
-          color: theme.colors.textPrimary,
+          color: active ? accent : theme.colors.textPrimary,
           semanticLabel: tooltip,
         ),
       ),
@@ -176,6 +184,30 @@ class ShellSystemHeaderAtom extends ConsumerWidget {
             ],
           ),
         const Spacer(),
+        if ((KitModPanelScope.of(context).surfaceId ?? '').isNotEmpty) ...<Widget>[
+          () {
+            final cb = KitModPanelScope.of(context);
+            final sid = cb.surfaceId ?? '';
+            final out = cb.output?.name ?? '';
+            final editing = shellSurfaceRuntime.isEditing(out, sid);
+            return ShellAtomIconButton(
+              icon: editing ? Icons.check_rounded : Icons.edit_outlined,
+              tooltip: kitTr(context, editing ? 'Done' : 'Edit Controls'),
+              active: editing,
+              onTap: () => _dispatchAction(
+                ShellActionEnvelope(
+                  id: 'surface.set_editing',
+                  params: <String, Object?>{'editing': !editing},
+                  target: ShellActionTarget(
+                    surfaceId: sid,
+                    outputName: out.isEmpty ? null : out,
+                  ),
+                ),
+              ),
+            );
+          }(),
+          const SizedBox(width: 6),
+        ],
         ShellAtomIconButton(
           icon: KitIcons.paintbrushFill,
           tooltip: kitTr(context, 'Customize Panel'),
@@ -245,6 +277,30 @@ class ShellPowerBarAtom extends ConsumerWidget {
           ),
         ],
         const Spacer(),
+        if ((KitModPanelScope.of(context).surfaceId ?? '').isNotEmpty) ...<Widget>[
+          () {
+            final cb = KitModPanelScope.of(context);
+            final sid = cb.surfaceId ?? '';
+            final out = cb.output?.name ?? '';
+            final editing = shellSurfaceRuntime.isEditing(out, sid);
+            return ShellAtomIconButton(
+              icon: editing ? Icons.check_rounded : Icons.edit_outlined,
+              tooltip: kitTr(context, editing ? 'Done' : 'Edit Controls'),
+              active: editing,
+              onTap: () => _dispatchAction(
+                ShellActionEnvelope(
+                  id: 'surface.set_editing',
+                  params: <String, Object?>{'editing': !editing},
+                  target: ShellActionTarget(
+                    surfaceId: sid,
+                    outputName: out.isEmpty ? null : out,
+                  ),
+                ),
+              ),
+            );
+          }(),
+          const SizedBox(width: 6),
+        ],
         ShellAtomIconButton(
           icon: KitIcons.paintbrushFill,
           tooltip: kitTr(context, 'Customize Panel'),

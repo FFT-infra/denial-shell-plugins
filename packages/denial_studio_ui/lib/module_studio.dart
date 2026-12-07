@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/material.dart'
     show
@@ -13,6 +15,15 @@ import 'package:denial_module_engine/preset_popover_packs.dart';
 import 'package:flutter/widgets.dart';
 import 'shell_extensions_page.dart';
 import 'shell_system_page.dart';
+import 'studio_canvas_card.dart';
+import 'studio_code_split_pane.dart';
+import 'studio_databus_inspector.dart';
+import 'studio_material_overrides_tab.dart';
+import 'studio_pack_browser.dart';
+import 'studio_script_pack_bridge.dart';
+import 'studio_surface_export_sheet.dart';
+import 'studio_surface_exporter.dart';
+import 'studio_tree_drag_editor.dart';
 
 import 'package:denial_design/glass_card.dart';
 import 'package:denial_services/kit_action_registry.dart';
@@ -20,7 +31,6 @@ import 'package:denial_design/kit_controls.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
-import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_module_engine/kit_tiles.dart' show KitTileSize;
@@ -37,16 +47,21 @@ void registerShellStudioPages() {
   registerShellSystemPage();
 }
 
-/// Progressive WYSIWYG Module Studio embedded inside `shell.extensions#studio`.
+/// Progressive WYSIWYG Module & QuickJS Live Studio 2.0 embedded inside
+/// `shell.extensions#studio`.
 class KitModStudioPage extends StatefulWidget {
   const KitModStudioPage({
     this.editModuleId,
+    this.editPackId,
     this.showBuiltInPanelCloner = true,
     super.key,
   });
 
   /// Optional module id to open directly inside the visual editor.
   final String? editModuleId;
+
+  /// Optional QuickJS script pack id to open directly in Studio 2.0.
+  final String? editPackId;
 
   /// Whether to render the built-in panel/popover cloner below the gallery.
   final bool showBuiltInPanelCloner;
@@ -55,7 +70,7 @@ class KitModStudioPage extends StatefulWidget {
   State<KitModStudioPage> createState() => _KitModStudioPageState();
 }
 
-enum _EditorTab { quick, structure, json }
+enum _EditorTab { quick, structure, codeJs, material, databus, json }
 
 class _KitModStudioPageState extends State<KitModStudioPage> {
   KitModSpec? _draft;
@@ -65,6 +80,11 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
   _EditorTab _tab = _EditorTab.quick;
   KitModHost? _galleryFilter;
   KitShellArchetype _cloneArchetype = kitStyle.value.archetype;
+
+  StudioScriptPackSession? _packSession;
+  String? _packSurfaceId;
+  String? _packSubpageId;
+  bool _showExportDrawer = false;
 
   final List<KitModSpec> _undo = <KitModSpec>[];
   final List<KitModSpec> _redo = <KitModSpec>[];
@@ -88,43 +108,72 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
   int _nodeSeq = 1;
 
   String? _lastAppliedEditId;
+  String? _lastAppliedPackId;
 
   @override
   void initState() {
     super.initState();
     kitModules.addListener(_onRegistryChanged);
+    shellScriptManager.addListener(_onRegistryChanged);
+    shellManifestRegistry.addListener(_onRegistryChanged);
     syncKitDeclarativeModules();
-    _tryOpenRequestedModule(widget.editModuleId, notifySetState: false);
+    if (widget.editPackId != null && widget.editPackId!.isNotEmpty) {
+      _tryOpenRequestedPack(widget.editPackId, notifySetState: false);
+    } else {
+      _tryOpenRequestedModule(widget.editModuleId, notifySetState: false);
+    }
   }
 
   @override
   void didUpdateWidget(covariant KitModStudioPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.editModuleId != oldWidget.editModuleId) {
+    if (widget.editPackId != oldWidget.editPackId &&
+        widget.editPackId != null &&
+        widget.editPackId!.isNotEmpty) {
+      _tryOpenRequestedPack(widget.editPackId, notifySetState: true);
+    } else if (widget.editModuleId != oldWidget.editModuleId) {
       _tryOpenRequestedModule(widget.editModuleId, notifySetState: true);
     }
   }
 
+  void _tryOpenRequestedPack(String? packId, {required bool notifySetState}) {
+    final clean = (packId ?? '').trim();
+    if (clean.isEmpty || clean == _lastAppliedPackId) return;
+    final found = shellScriptManager
+        .discoveredPacks()
+        .where((p) => p.id == clean)
+        .firstOrNull;
+    if (found == null) return;
+    _lastAppliedPackId = clean;
+    _openPackSession(found, openCodeTab: true, notifySetState: notifySetState);
+  }
+
   void _tryOpenRequestedModule(String? id, {required bool notifySetState}) {
     if (id == null || id.isEmpty || id == _lastAppliedEditId) return;
-    final found = kitModules.byId(id);
-    if (found == null) return;
-    _lastAppliedEditId = id;
-    if (notifySetState) {
-      _openEditor(found);
-    } else {
-      _draft = found;
-      _previewHost = found.hosts.isNotEmpty
-          ? found.hosts.first
-          : KitModHost.widget;
-      _selectedNodeId = _activeRoot(found).id;
-      _syncControllersFromDraft();
+    if (id.startsWith('pack:')) {
+      _tryOpenRequestedPack(id.substring(5), notifySetState: notifySetState);
+      return;
     }
+    final found = kitModules.byId(id);
+    if (found == null) {
+      final pack = shellScriptManager
+          .discoveredPacks()
+          .where((p) => p.id == id)
+          .firstOrNull;
+      if (pack != null) {
+        _tryOpenRequestedPack(pack.id, notifySetState: notifySetState);
+      }
+      return;
+    }
+    _lastAppliedEditId = id;
+    _openEditor(found, notifySetState: notifySetState);
   }
 
   @override
   void dispose() {
     kitModules.removeListener(_onRegistryChanged);
+    shellScriptManager.removeListener(_onRegistryChanged);
+    shellManifestRegistry.removeListener(_onRegistryChanged);
     _importCtrl.dispose();
     _nameCtrl.dispose();
     _descCtrl.dispose();
@@ -140,6 +189,7 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
   }
 
   void _onRegistryChanged() {
+    _packSession?.syncCleanBuffersFromDisk();
     if (mounted) setState(() {});
   }
 
@@ -156,8 +206,18 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
     return d.copyWith(root: next);
   }
 
-  void _openEditor(KitModSpec spec, {bool clearHistory = true}) {
-    setState(() {
+  void _openEditor(
+    KitModSpec spec, {
+    bool clearHistory = true,
+    bool keepPackSession = false,
+    bool notifySetState = true,
+  }) {
+    void apply() {
+      if (!keepPackSession) {
+        _packSession = null;
+        _packSurfaceId = null;
+        _packSubpageId = null;
+      }
       _draft = spec;
       _previewHost = spec.hosts.isNotEmpty
           ? spec.hosts.first
@@ -170,7 +230,214 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
         _redo.clear();
       }
       _syncControllersFromDraft();
+    }
+
+    if (notifySetState) {
+      setState(apply);
+    } else {
+      apply();
+    }
+  }
+
+  void _openPackSession(
+    ScriptPackMeta pack, {
+    bool openCodeTab = false,
+    bool notifySetState = true,
+  }) {
+    final session = StudioScriptPackSession(pack);
+    final opts = session.surfaceOptions();
+    final first = opts.isNotEmpty ? opts.first : null;
+    final loaded = session.loadLiveSurfaceAsModSpec(
+      surfaceId: first?.surfaceId,
+      subpageId: first?.subpageId,
+    );
+    if (loaded == null) return;
+    void apply() {
+      _packSession = session;
+      _packSurfaceId = first?.surfaceId;
+      _packSubpageId = first?.subpageId;
+      if (openCodeTab) _tab = _EditorTab.codeJs;
+    }
+
+    if (notifySetState) {
+      setState(apply);
+    } else {
+      apply();
+    }
+    _openEditor(loaded, keepPackSession: true, notifySetState: notifySetState);
+  }
+
+  void _selectPackSurface(StudioPackSurfaceOption opt) {
+    final session = _packSession;
+    if (session == null) return;
+    setState(() {
+      _packSurfaceId = opt.surfaceId;
+      _packSubpageId = opt.subpageId;
     });
+    _loadVisualFromPack();
+  }
+
+  void _loadVisualFromPack() {
+    final session = _packSession;
+    if (session == null) return;
+    final loaded = session.loadLiveSurfaceAsModSpec(
+      surfaceId: _packSurfaceId,
+      subpageId: _packSubpageId,
+    );
+    if (loaded == null) return;
+    _mutateDraft(loaded);
+    _syncControllersFromDraft();
+    setState(() {
+      _statusMessage = kitIsChinese(context)
+          ? '已从脚本包 ${session.meta.id} 载入最新组件树'
+          : 'Loaded live tree from pack ${session.meta.id}';
+    });
+  }
+
+  Future<void> _applyVisualToPack() async {
+    final session = _packSession;
+    final d = _draft;
+    if (session == null || d == null) return;
+    final zh = kitIsChinese(context);
+    final res = await session.applyVisualTreeToPack(
+      d,
+      host: _previewHost,
+      surfaceId: _packSurfaceId,
+      subpageId: _packSubpageId,
+      reload: true,
+    );
+    if (!mounted) return;
+    setState(() {
+      _statusMessage = zh
+          ? '已同步画布组件树至 ${res.targetFile} 并热重载'
+          : res.message;
+    });
+  }
+
+  Future<void> _createPackFromDraft() async {
+    final d = _draft;
+    final root = shellScriptManager.rootDirectory;
+    final zh = kitIsChinese(context);
+    if (d == null || root == null) {
+      if (mounted) {
+        setState(() {
+          _statusMessage = zh
+              ? '脚本根目录未就绪，无法创建扩展包'
+              : 'Script root directory unavailable';
+        });
+      }
+      return;
+    }
+    final surf = buildExportableShellSurfaceSpec(
+      mod: d,
+      role: switch (_previewHost) {
+        KitModHost.bar => ShellSurfaceRole.bar,
+        KitModHost.dock => ShellSurfaceRole.dock,
+        KitModHost.drawer => ShellSurfaceRole.drawer,
+        KitModHost.island => ShellSurfaceRole.island,
+        KitModHost.widget => ShellSurfaceRole.desktopLayer,
+        KitModHost.controlCenter => ShellSurfaceRole.panel,
+      },
+      hostOverride: _previewHost,
+    );
+    final res = exportSurfaceExtensionPackToDisk(
+      rootDirectory: root,
+      surface: surf,
+      packId: d.id,
+      name: d.name,
+      zhName: d.name,
+    );
+    await shellScriptManager.reloadAll();
+    if (!mounted) return;
+    final created = shellScriptManager
+        .discoveredPacks()
+        .where((p) => p.id == res.packId)
+        .firstOrNull;
+    if (created != null) {
+      _openPackSession(created, openCodeTab: true);
+    }
+  }
+
+  void _moveTreeNode(
+    String draggedId,
+    String targetId,
+    ModTreeDropPosition position,
+  ) {
+    final d = _draft;
+    if (d == null) return;
+    final next = _replaceActiveRoot(
+      d,
+      (r) => moveModNodeInTree(
+        r,
+        draggedId: draggedId,
+        targetId: targetId,
+        position: position,
+      ),
+    );
+    _mutateDraft(next);
+    _selectNode(draggedId);
+  }
+
+  void _insertTreeNodeAt(
+    KitModNode newNode,
+    String targetId,
+    ModTreeDropPosition position,
+  ) {
+    final d = _draft;
+    if (d == null) return;
+    final next = _replaceActiveRoot(
+      d,
+      (r) => insertModNodeInTree(
+        r,
+        newNode: newNode,
+        targetId: targetId,
+        position: position,
+      ),
+    );
+    _mutateDraft(next);
+    _selectNode(newNode.id);
+  }
+
+  void _reorderSibling(String parentId, int fromIndex, int toIndex) {
+    final d = _draft;
+    if (d == null) return;
+    _mutateDraft(
+      _replaceActiveRoot(
+        d,
+        (r) => r.replaceById(parentId, (parent) {
+          if (fromIndex < 0 ||
+              fromIndex >= parent.children.length ||
+              toIndex < 0 ||
+              toIndex >= parent.children.length) {
+            return parent;
+          }
+          final list = List<KitModNode>.of(parent.children);
+          final item = list.removeAt(fromIndex);
+          list.insert(toIndex, item);
+          return parent.copyWith(children: list);
+        }),
+      ),
+    );
+  }
+
+  void _deleteTreeNode(String nodeId) {
+    final d = _draft;
+    if (d == null) return;
+    _mutateDraft(_replaceActiveRoot(d, (r) => r.removeById(nodeId)));
+  }
+
+  String _canvasDropTargetId(KitModNode activeRoot, KitModNode selected) {
+    if (canAcceptChildNode(selected.kind)) return selected.id;
+    final flat = flattenModTree(activeRoot);
+    for (final e in flat) {
+      if (e.node.id == selected.id && e.parentId != null) {
+        final parent = activeRoot.findById(e.parentId!);
+        if (parent != null && canAcceptChildNode(parent.kind)) {
+          return parent.id;
+        }
+      }
+    }
+    return activeRoot.id;
   }
 
   void _syncControllersFromDraft() {
@@ -380,227 +647,202 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
     final d = _draft!;
     final activeRoot = _activeRoot(d);
     final selected = activeRoot.findById(_selectedNodeId) ?? activeRoot;
-    final breadcrumb = _pathToNode(activeRoot, selected.id);
-    final hasCustomVariant = d.variants.containsKey(_previewHost);
-    final theme = context.shellTheme;
     final style = KitStyle.of(context);
+    final theme = context.shellTheme;
 
     return KitSettingsScrollView(
       children: <Widget>[
-        // Top editor action bar
-        Row(
-          children: <Widget>[
-            KitSettingsButton(
-              label: zh ? '返回列表' : 'Gallery',
-              icon: Icons.arrow_back_rounded,
-              onTap: () => setState(() {
-                _draft = null;
-                _lastAppliedEditId = null;
-              }),
-            ),
-            const SizedBox(width: 8),
-            KitSettingsButton(
-              label: zh ? '撤销' : 'Undo',
-              icon: Icons.undo_rounded,
-              onTap: _undo.isNotEmpty ? _doUndo : null,
-            ),
-            const SizedBox(width: 6),
-            KitSettingsButton(
-              label: zh ? '重做' : 'Redo',
-              icon: Icons.redo_rounded,
-              onTap: _redo.isNotEmpty ? _doRedo : null,
-            ),
-            const Spacer(),
-            KitSettingsChip(
-              label: _mockData
-                  ? (zh ? '示例数据' : 'Mock Data')
-                  : (zh ? '实时数据' : 'Live Data'),
-              selected: _mockData,
-              icon: _mockData ? Icons.science_rounded : Icons.sensors_rounded,
-              onTap: () => setState(() => _mockData = !_mockData),
-            ),
-            const SizedBox(width: 8),
-            KitSettingsButton(
-              label: zh ? '保存并应用' : 'Save & Apply',
-              icon: Icons.check_rounded,
-              primary: true,
-              onTap: _saveDraft,
-            ),
-          ],
-        ),
+        _buildEditorTopBar(context, zh),
         if (_statusMessage != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
               _statusMessage!,
-              style: KitSettingsType.caption(
-                context,
-                color: style.accent(theme),
-              ),
+              style: KitSettingsType.caption(context, color: style.accent(theme)),
             ),
           ),
+        const SizedBox(height: 10),
+        StudioActiveSourceBar(
+          draft: d,
+          session: _packSession,
+          selectedSurfaceId: _packSurfaceId,
+          selectedSubpageId: _packSubpageId,
+          onSelectPackSurface: _selectPackSurface,
+          onLoadFromPack: _loadVisualFromPack,
+          onApplyToPack: () => unawaited(_applyVisualToPack()),
+          onSwitchToPack: (p) => _openPackSession(p, openCodeTab: _tab == _EditorTab.codeJs),
+          onSwitchToModule: (m) => _openEditor(m),
+          onDetachPack: _packSession != null
+              ? () => setState(() {
+                  _packSession = null;
+                  _packSurfaceId = null;
+                  _packSubpageId = null;
+                })
+              : null,
+        ),
         const SizedBox(height: 12),
-
-        // WYSIWYG Live Preview Canvas
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: theme.colors.textPrimary.withValues(
-              alpha: theme.brightness == Brightness.dark ? 0.06 : 0.04,
+        if (_showExportDrawer)
+          StudioSurfaceExportPanel(
+            draft: d,
+            previewHost: _previewHost,
+            onClose: () => setState(() => _showExportDrawer = false),
+            onExportedPack: (meta) => _openPackSession(meta, openCodeTab: true),
+          ),
+        if (_tab != _EditorTab.codeJs) ...<Widget>[
+          StudioCanvasCard(
+            draft: d,
+            previewHost: _previewHost,
+            mockData: _mockData,
+            selectedNodeId: _selectedNodeId,
+            breadcrumb: _pathToNode(activeRoot, selected.id),
+            dropTargetContainerId: _canvasDropTargetId(activeRoot, selected),
+            onSelectHost: (h) => setState(() {
+              _previewHost = h;
+              final r = d.rootFor(h);
+              if (r.findById(_selectedNodeId) == null) _selectedNodeId = r.id;
+              _syncNodeControllers(r.findById(_selectedNodeId) ?? r);
+            }),
+            onToggleVariant: () => _mutateDraft(
+              d.withVariant(
+                _previewHost,
+                d.variants.containsKey(_previewHost) ? null : activeRoot,
+              ),
             ),
-            borderRadius: BorderRadius.circular(style.corner(14)),
-            border: Border.all(
-              color: theme.colors.textPrimary.withValues(alpha: 0.10),
-            ),
+            onSelectNode: _selectNode,
+            onDropNewNode: (newNode, targetId) =>
+                _insertTreeNodeAt(newNode, targetId, ModTreeDropPosition.inside),
+            onDropExistingNode: (draggedId, targetId) =>
+                _moveTreeNode(draggedId, targetId, ModTreeDropPosition.inside),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: <Widget>[
-                  Text(
-                    zh
-                        ? '所见即所得画布（点击组件即可选中编辑）'
-                        : 'WYSIWYG Canvas (click any element to inspect)',
-                    style: KitSettingsType.caption(context),
-                  ),
-                  for (final h in d.hosts)
-                    KitSettingsChip(
-                      label: zh ? h.zhLabel : h.label,
-                      selected: _previewHost == h,
-                      onTap: () {
-                        setState(() {
-                          _previewHost = h;
-                          final r = d.rootFor(h);
-                          if (r.findById(_selectedNodeId) == null) {
-                            _selectedNodeId = r.id;
-                          }
-                          _syncNodeControllers(
-                            r.findById(_selectedNodeId) ?? r,
-                          );
-                        });
-                      },
-                    ),
-                  KitSettingsChip(
-                    label: zh
-                        ? (hasCustomVariant ? '独立变体' : '共用主布局')
-                        : (hasCustomVariant ? 'Variant' : 'Shared'),
-                    selected: hasCustomVariant,
-                    icon: hasCustomVariant
-                        ? Icons.tune_rounded
-                        : Icons.layers_rounded,
-                    onTap: () => _mutateDraft(
-                      d.withVariant(
-                        _previewHost,
-                        hasCustomVariant ? null : activeRoot,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Center(
-                child: _PreviewSurfaceFrame(
-                  host: _previewHost,
-                  tileSize: d.tileSize,
-                  widgetSize: d.widgetSize,
-                  child: KitModRenderer(
-                    spec: d,
-                    host: _previewHost,
-                    useMockData: _mockData,
-                    showDiagnostics: true,
-                    selectedNodeId: _selectedNodeId,
-                    onSelectNode: _selectNode,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              // Breadcrumb path
-              Wrap(
-                spacing: 4,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: <Widget>[
-                  for (var i = 0; i < breadcrumb.length; i++) ...<Widget>[
-                    if (i > 0)
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 14,
-                        color: theme.colors.textTertiary,
-                      ),
-                    Pressable(
-                      onTap: () => _selectNode(breadcrumb[i].id),
-                      scale: 0.96,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: breadcrumb[i].id == _selectedNodeId
-                              ? style.accent(theme).withValues(alpha: 0.18)
-                              : theme.colors.textPrimary.withValues(alpha: 0.06),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          '${zh ? breadcrumb[i].kind.zhLabel : breadcrumb[i].kind.label} (${breadcrumb[i].id})',
-                          style: KitSettingsType.note(
-                            context,
-                            color: breadcrumb[i].id == _selectedNodeId
-                                ? style.accent(theme)
-                                : theme.colors.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ],
-          ),
-        ),
+          const SizedBox(height: 14),
+        ],
+        _buildEditorTabBar(zh, d),
         const SizedBox(height: 14),
-
-        // Mode tabs: Quick / Structure / JSON
-        Center(
-          child: KitSegmentedControl<_EditorTab>(
-            value: _tab,
-            options: <KitSegmentOption<_EditorTab>>[
-              KitSegmentOption(
-                value: _EditorTab.quick,
-                label: zh ? '快捷设置' : 'Quick',
-              ),
-              KitSegmentOption(
-                value: _EditorTab.structure,
-                label: zh ? '组件树结构' : 'Structure',
-              ),
-              KitSegmentOption(
-                value: _EditorTab.json,
-                label: zh ? 'JSON 源码' : 'JSON',
-              ),
-            ],
-            onChanged: (next) {
-              setState(() {
-                _tab = next;
-                if (next == _EditorTab.json) {
-                  _jsonCtrl.text = d.exportJsonString();
-                  _jsonError = null;
-                }
-              });
-            },
-          ),
-        ),
-        const SizedBox(height: 14),
-
-        if (_tab == _EditorTab.quick) ..._buildQuickTab(context, d, selected),
-        if (_tab == _EditorTab.structure) ..._buildStructureTab(context, d),
-        if (_tab == _EditorTab.json) ..._buildJsonTab(context, d),
+        ..._buildActiveTabBody(context, d, selected),
       ],
     );
   }
+
+  Widget _buildEditorTopBar(BuildContext context, bool zh) => Wrap(
+    spacing: 6,
+    runSpacing: 6,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: <Widget>[
+      KitSettingsButton(
+        label: zh ? '返回列表' : 'Gallery',
+        icon: Icons.arrow_back_rounded,
+        onTap: () => setState(() {
+          _draft = null;
+          _packSession = null;
+          _packSurfaceId = null;
+          _packSubpageId = null;
+          _showExportDrawer = false;
+          _lastAppliedEditId = null;
+          _lastAppliedPackId = null;
+        }),
+      ),
+      KitSettingsButton(
+        label: zh ? '撤销' : 'Undo',
+        icon: Icons.undo_rounded,
+        onTap: _undo.isNotEmpty ? _doUndo : null,
+      ),
+      KitSettingsButton(
+        label: zh ? '重做' : 'Redo',
+        icon: Icons.redo_rounded,
+        onTap: _redo.isNotEmpty ? _doRedo : null,
+      ),
+      KitSettingsChip(
+        label: _mockData
+            ? (zh ? '示例数据' : 'Mock Data')
+            : (zh ? '实时数据' : 'Live Data'),
+        selected: _mockData,
+        icon: _mockData ? Icons.science_rounded : Icons.sensors_rounded,
+        onTap: () => setState(() => _mockData = !_mockData),
+      ),
+      KitSettingsButton(
+        label: zh ? '导出完整表面' : 'Export Surface',
+        icon: Icons.ios_share_rounded,
+        onTap: () => setState(() => _showExportDrawer = !_showExportDrawer),
+      ),
+      KitSettingsButton(
+        label: _packSession != null
+            ? (zh ? '保存并同步包' : 'Save & Sync Pack')
+            : (zh ? '保存并应用' : 'Save & Apply'),
+        icon: Icons.check_rounded,
+        primary: true,
+        onTap: () {
+          _saveDraft();
+          if (_packSession != null) unawaited(_applyVisualToPack());
+        },
+      ),
+    ],
+  );
+
+  Widget _buildEditorTabBar(bool zh, KitModSpec d) => Center(
+    child: SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: KitSegmentedControl<_EditorTab>(
+        value: _tab,
+        options: <KitSegmentOption<_EditorTab>>[
+          KitSegmentOption(value: _EditorTab.quick, label: zh ? '快捷设置' : 'Quick'),
+          KitSegmentOption(
+            value: _EditorTab.structure,
+            label: zh ? '组件树' : 'Structure',
+          ),
+          KitSegmentOption(
+            value: _EditorTab.codeJs,
+            label: 'Code / JS',
+          ),
+          KitSegmentOption(
+            value: _EditorTab.material,
+            label: zh ? '材质' : 'Material',
+          ),
+          KitSegmentOption(
+            value: _EditorTab.databus,
+            label: zh ? 'DataBus 调试' : 'DataBus',
+          ),
+          KitSegmentOption(value: _EditorTab.json, label: 'JSON'),
+        ],
+        onChanged: (next) => setState(() {
+          _tab = next;
+          if (next == _EditorTab.json) {
+            _jsonCtrl.text = d.exportJsonString();
+            _jsonError = null;
+          }
+        }),
+      ),
+    ),
+  );
+
+  List<Widget> _buildActiveTabBody(
+    BuildContext context,
+    KitModSpec d,
+    KitModNode selected,
+  ) => switch (_tab) {
+    _EditorTab.quick => _buildQuickTab(context, d, selected),
+    _EditorTab.structure => _buildStructureTab(context, d),
+    _EditorTab.codeJs => <Widget>[
+      StudioCodeSplitPane(
+        draft: d,
+        previewHost: _previewHost,
+        mockData: _mockData,
+        selectedNodeId: _selectedNodeId,
+        onSelectNode: _selectNode,
+        onToggleMockData: () => setState(() => _mockData = !_mockData),
+        session: _packSession,
+        selectedSurfaceId: _packSurfaceId,
+        selectedSubpageId: _packSubpageId,
+        onSelectPackSurface: _selectPackSurface,
+        onOpenPack: (p) => _openPackSession(p, openCodeTab: true),
+        onCreatePackFromDraft: _createPackFromDraft,
+        onLoadVisualFromPack: _loadVisualFromPack,
+        onApplyVisualToPack: () => unawaited(_applyVisualToPack()),
+      ),
+    ],
+    _EditorTab.material => const <Widget>[StudioMaterialOverridesTab()],
+    _EditorTab.databus => const <Widget>[StudioDatabusInspectorTab()],
+    _EditorTab.json => _buildJsonTab(context, d),
+  };
 
   Widget _buildActionPickerSection({
     required BuildContext context,

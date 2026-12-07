@@ -5,28 +5,28 @@ extension _KitModStudioInspectorTabs on _KitModStudioPageState {
     final zh = kitIsChinese(context);
     final activeRoot = _activeRoot(d);
     final selected = activeRoot.findById(_selectedNodeId) ?? activeRoot;
-    final flat = <({KitModNode node, int depth, KitModNode? parent, int index})>[];
-    void walk(KitModNode node, int depth, KitModNode? parent, int index) {
-      flat.add((node: node, depth: depth, parent: parent, index: index));
-      for (var i = 0; i < node.children.length; i++) {
-        walk(node.children[i], depth + 1, node, i);
-      }
-      if (node.popoverContent != null) {
-        walk(node.popoverContent!, depth + 1, node, -1);
-      }
-      if (node.itemTemplate != null) {
-        walk(node.itemTemplate!, depth + 1, node, -2);
-      }
+    final targetParent = canAcceptChildNode(selected.kind) ? selected : activeRoot;
+    void insertNode(KitModNode child) {
+      _insertTreeNodeAt(child, targetParent.id, ModTreeDropPosition.inside);
     }
 
-    walk(activeRoot, 0, null, 0);
-
-    final targetParent = selected.kind.isContainer ? selected : activeRoot;
-    void insertNode(KitModNode child) {
-      _mutateDraft(
-        _replaceActiveRoot(d, (r) => r.insertChild(targetParent.id, child)),
+    Widget draggablePaletteChip({
+      required String label,
+      IconData? icon,
+      required KitModNode Function() createNode,
+    }) {
+      final chip = KitSettingsChip(
+        label: label,
+        icon: icon,
+        selected: false,
+        onTap: () => insertNode(createNode()),
       );
-      _selectNode(child.id);
+      return Draggable<StudioDragPayload>(
+        data: StudioPaletteNodeDrag(label: label, createNode: createNode),
+        dragAnchorStrategy: pointerDragAnchorStrategy,
+        feedback: KitSettingsChip(label: label, icon: icon, selected: true, onTap: null),
+        child: chip,
+      );
     }
 
     final atoms = kitModAtoms.all;
@@ -127,93 +127,20 @@ extension _KitModStudioInspectorTabs on _KitModStudioPageState {
     ];
 
     return <Widget>[
-      KitSettingsSection(
-        title: zh ? '组件层级树' : 'COMPONENT TREE',
-        children: <Widget>[
-          for (final entry in flat)
-            KitSettingsRow(
-              label:
-                  '${'  ' * entry.depth}${zh ? entry.node.kind.zhLabel : entry.node.kind.label} (${entry.node.id})',
-              note: entry.node.atomId.isNotEmpty
-                  ? entry.node.atomId
-                  : (entry.node.text.isNotEmpty ? entry.node.text : null),
-              onTap: () => _selectNode(entry.node.id),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  if (entry.node.id == _selectedNodeId)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: KitSettingsChip(
-                        label: zh ? '当前' : 'Selected',
-                        selected: true,
-                        onTap: () {},
-                      ),
-                    ),
-                  if (entry.parent != null && entry.index > 0)
-                    KitSettingsButton(
-                      label: '↑',
-                      onTap: () {
-                        final parent = entry.parent!;
-                        final list = List<KitModNode>.of(parent.children);
-                        final item = list.removeAt(entry.index);
-                        list.insert(entry.index - 1, item);
-                        _mutateDraft(
-                          _replaceActiveRoot(
-                            d,
-                            (r) => r.replaceById(
-                              parent.id,
-                              (p) => p.copyWith(children: list),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  if (entry.parent != null &&
-                      entry.index >= 0 &&
-                      entry.index < entry.parent!.children.length - 1) ...<Widget>[
-                    const SizedBox(width: 4),
-                    KitSettingsButton(
-                      label: '↓',
-                      onTap: () {
-                        final parent = entry.parent!;
-                        final list = List<KitModNode>.of(parent.children);
-                        final item = list.removeAt(entry.index);
-                        list.insert(entry.index + 1, item);
-                        _mutateDraft(
-                          _replaceActiveRoot(
-                            d,
-                            (r) => r.replaceById(
-                              parent.id,
-                              (p) => p.copyWith(children: list),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                  if (entry.node.id != activeRoot.id) ...<Widget>[
-                    const SizedBox(width: 6),
-                    KitSettingsButton(
-                      label: zh ? '删除' : 'Del',
-                      onTap: () => _mutateDraft(
-                        _replaceActiveRoot(
-                          d,
-                          (r) => r.removeById(entry.node.id),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-        ],
+      StudioBidirectionalTreeEditor(
+        root: activeRoot,
+        selectedNodeId: _selectedNodeId,
+        onSelectNode: _selectNode,
+        onMoveNode: _moveTreeNode,
+        onInsertNode: _insertTreeNodeAt,
+        onReorderSibling: _reorderSibling,
+        onDeleteNode: _deleteTreeNode,
       ),
       const SizedBox(height: 16),
       KitSettingsSection(
         title: zh
-            ? '+ 添加组件到「${targetParent.id}」'
-            : '+ ADD COMPONENT TO "${targetParent.id}"',
+            ? '+ 添加或拖拽组件到「${targetParent.id}」'
+            : '+ ADD OR DRAG COMPONENT TO "${targetParent.id}"',
         children: <Widget>[
           Padding(
             padding: const EdgeInsets.all(14),
@@ -231,17 +158,14 @@ extension _KitModStudioInspectorTabs on _KitModStudioPageState {
                     runSpacing: 8,
                     children: <Widget>[
                       for (final atom in atoms)
-                        KitSettingsChip(
+                        draggablePaletteChip(
                           label: '+ ${zh ? atom.zhLabel : atom.label}',
                           icon: kitModIconForName(atom.icon),
-                          selected: false,
-                          onTap: () => insertNode(
-                            KitModNode(
-                              id: _freshNodeId(KitModNodeKind.atom),
-                              kind: KitModNodeKind.atom,
-                              atomId: atom.id,
-                              icon: atom.icon,
-                            ),
+                          createNode: () => KitModNode(
+                            id: _freshNodeId(KitModNodeKind.atom),
+                            kind: KitModNodeKind.atom,
+                            atomId: atom.id,
+                            icon: atom.icon,
                           ),
                         ),
                     ],
@@ -258,10 +182,9 @@ extension _KitModStudioInspectorTabs on _KitModStudioPageState {
                   runSpacing: 8,
                   children: <Widget>[
                     for (final b in blocks)
-                      KitSettingsChip(
+                      draggablePaletteChip(
                         label: '+ ${b.label}',
-                        selected: false,
-                        onTap: () => insertNode(b.build()),
+                        createNode: b.build,
                       ),
                   ],
                 ),
@@ -276,10 +199,9 @@ extension _KitModStudioInspectorTabs on _KitModStudioPageState {
                   runSpacing: 8,
                   children: <Widget>[
                     for (final kind in KitModNodeKind.values)
-                      KitSettingsChip(
+                      draggablePaletteChip(
                         label: '+ ${zh ? kind.zhLabel : kind.label}',
-                        selected: false,
-                        onTap: () => insertNode(_defaultNodeFor(kind)),
+                        createNode: () => _defaultNodeFor(kind),
                       ),
                   ],
                 ),

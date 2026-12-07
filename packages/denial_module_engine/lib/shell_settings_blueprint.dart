@@ -8,6 +8,7 @@ import 'shell_preset.dart';
 import 'shell_surface_manifest.dart';
 
 export 'package:denial_design/kit_settings_blueprint.dart';
+export 'preset_settings_blueprints.dart';
 
 /// Authentic Windows 11 settings layout blueprint:
 /// - `shell.bar` adapts to "任务栏与桌面" (`Taskbar & Desktop`) and hides the
