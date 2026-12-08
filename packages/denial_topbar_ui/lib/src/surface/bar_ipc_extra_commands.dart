@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:denial_design/kit_l10n.dart' show kitLocaleOverride;
 import 'package:denial_design/kit_layer.dart' show closeKitPanel, kitOpenPanel;
 import 'package:denial_design/kit_store.dart';
 import 'package:denial_design/kit_style.dart';
@@ -279,6 +280,8 @@ void _syncLiveKitStoredValue(String rootKey, Object? val) {
       kitWallpaperTargetOutput.value = val?.toString() ?? '';
     case 'dynamicWallpaperEnabled':
       kitDynamicWallpaperEnabled.value = val == true;
+    case 'localeOverride':
+      kitLocaleOverride.value = val?.toString().trim().toLowerCase() ?? '';
     case 'hotCorners':
       kitHotCorners.value = val is Map
           ? <String, Object?>{

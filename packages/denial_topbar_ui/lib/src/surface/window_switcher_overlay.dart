@@ -269,6 +269,8 @@ class _WindowTile extends StatelessWidget {
       onEnter: (_) => onHover(),
       child: Pressable(
         onTap: onTap,
+        semanticLabel: label,
+        semanticSelected: selected,
         shape: BorderRadius.circular(radius),
         child: Container(
           width: 112,

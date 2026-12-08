@@ -158,8 +158,11 @@ class _ScreenshotFloatingCardHostState
     return Positioned(
       right: 20,
       bottom: 88,
-      child: ShellInputRegion(
-        debugLabel: 'screenshot-floating-card',
+      child: Semantics(
+        liveRegion: true,
+        label: zh ? '截图预览：$fileName' : 'Screenshot preview: $fileName',
+        child: ShellInputRegion(
+          debugLabel: 'screenshot-floating-card',
         child: MouseRegion(
           onEnter: (_) {
             _hovered = true;
@@ -269,6 +272,7 @@ class _ScreenshotFloatingCardHostState
               ),
             ),
           ),
+        ),
         ),
       ),
     );

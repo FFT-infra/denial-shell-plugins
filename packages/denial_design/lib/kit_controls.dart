@@ -28,12 +28,14 @@ class KitSwitch extends StatefulWidget {
     required this.value,
     required this.onChanged,
     this.busy = false,
+    this.semanticLabel,
     super.key,
   });
 
   final bool value;
   final ValueChanged<bool>? onChanged;
   final bool busy;
+  final String? semanticLabel;
 
   @override
   State<KitSwitch> createState() => _KitSwitchState();
@@ -244,9 +246,13 @@ class _KitSwitchState extends State<KitSwitch>
     final bool castShadow =
         variant == KitSwitchVariant.capsule && !inked;
 
-    return Opacity(
-      opacity: enabled ? 1 : 0.55,
-      child: FocusableActionDetector(
+    return Semantics(
+      toggled: widget.value,
+      enabled: enabled,
+      label: widget.semanticLabel,
+      child: Opacity(
+        opacity: enabled ? 1 : 0.55,
+        child: FocusableActionDetector(
         enabled: enabled,
         mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
         shortcuts: kitActivateKeys,
@@ -403,6 +409,7 @@ class _KitSwitchState extends State<KitSwitch>
           ),
         ),
       ),
+      ),
     );
   }
 }
@@ -451,6 +458,7 @@ class KitPushButton extends StatelessWidget {
     return Pressable(
       onTap: enabled ? onTap : null,
       disabled: !enabled,
+      semanticLabel: label,
       wash: primary && enabled,
       shape: shape,
       ringContrastRim: primary && enabled && !destructive,
@@ -949,12 +957,17 @@ class _KitSliderState extends State<KitSlider>
         ?widget.trailingWidget,
       ],
     );
-    return IgnorePointer(
-      ignoring: !widget.enabled,
-      child: AnimatedOpacity(
-        opacity: widget.enabled ? 1 : 0.4,
-        duration: KitMotion.duration(context, KitMotion.tap),
-        child: row,
+    return Semantics(
+      slider: true,
+      enabled: widget.enabled,
+      value: '${(widget.value.clamp(0.0, 1.0) * 100).round()}%',
+      child: IgnorePointer(
+        ignoring: !widget.enabled,
+        child: AnimatedOpacity(
+          opacity: widget.enabled ? 1 : 0.4,
+          duration: KitMotion.duration(context, KitMotion.tap),
+          child: row,
+        ),
       ),
     );
   }
