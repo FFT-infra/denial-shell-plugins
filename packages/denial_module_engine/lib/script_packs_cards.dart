@@ -255,6 +255,7 @@ class _ScriptPackCardState extends State<ScriptPackCard> {
       'active' => (zh ? '已激活' : 'Active', const Color(0xff30d158)),
       'running' => (zh ? '运行中' : 'Running', const Color(0xff30d158)),
       'ready' || 'loaded' => (zh ? '就绪' : 'Ready', accent),
+      'standby' => (zh ? '待命' : 'Standby', theme.colors.textSecondary),
       'error' => (zh ? '异常' : 'Error', const Color(0xffff453a)),
       'disabled' => (zh ? '已禁用' : 'Disabled', theme.colors.textSecondary),
       _ => (zh ? '空闲' : 'Idle', theme.colors.textSecondary),
