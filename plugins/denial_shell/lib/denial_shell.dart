@@ -11,7 +11,11 @@ import 'package:denial_flutter_sdk/surfaces.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart'
     show syncKitDeclarativeModules;
 import 'package:denial_module_engine/kit_module_schema.dart'
-    show ShellSurfaceLayerSpec, registerCoreShellManifests;
+    show
+        ShellSurfaceLayerSpec,
+        registerCoreShellManifests,
+        shellNativeExtensions;
+import 'generated_native_extensions.g.dart' show kCompiledNativeExtensions;
 import 'package:denial_module_engine/manifest_settings_form.dart'
     show bindShellSettingsBlueprintSync;
 import 'package:denial_module_engine/shell_script_runtime.dart'
@@ -49,6 +53,8 @@ void _ensureShellStudioReady(ShellServices services) {
     registerShellAtoms(services);
     registerShellStudioPages();
     registerDockSettingsPages();
+    shellNativeExtensions.registerAll(kCompiledNativeExtensions);
+    shellNativeExtensions.applyAll();
   }
   syncKitDeclarativeModules();
 }

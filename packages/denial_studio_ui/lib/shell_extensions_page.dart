@@ -17,6 +17,7 @@ import 'package:flutter/material.dart'
 import 'package:flutter/widgets.dart';
 
 import 'module_studio.dart';
+import 'studio_native_extensions_card.dart';
 
 bool _extensionsHubRegistered = false;
 
@@ -567,6 +568,7 @@ class _ExtensionsPacksTabState extends State<_ExtensionsPacksTab> {
               ),
           ],
         ),
+        const StudioNativeExtensionsCard(),
         if (shellPacks.isNotEmpty)
           KitSettingsSection(
             title: zh ? '自定义风格包权限与日志' : 'Custom Style Packs: Permissions & Logs',
