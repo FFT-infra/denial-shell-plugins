@@ -1643,6 +1643,20 @@ final KitStoredValue<Set<String>> kitPaletteDeployApps =
       rebuildShell: false,
     );
 
+/// Opt-in set of external app IDs with marked-block host config include
+/// injection (`~/.config/...` `# >>> denial-palette >>>` block).
+final KitStoredValue<Set<String>> kitPaletteInjectApps =
+    KitStoredValue<Set<String>>(
+      storeKey: 'paletteInjectApps',
+      initial: (() {
+        final raw = kitStore.read()['paletteInjectApps'];
+        if (raw is! List) return <String>{};
+        return <String>{for (final e in raw) e.toString()};
+      })(),
+      encode: (v) => v.toList()..sort(),
+      rebuildShell: false,
+    );
+
 /// Whether opted-in per-app palette deployment creates symlinks to the cache
 /// directory (`true`) instead of atomic file copies (`false`).
 final KitStoredValue<bool> kitPaletteDeployUseSymlink = KitStoredValue<bool>(
@@ -1661,7 +1675,16 @@ final KitStoredValue<bool> kitPaletteSyncGsettings = KitStoredValue<bool>(
   rebuildShell: false,
 );
 
-/// Optional custom user template directory path for 13-app palette export
+/// Whether palette export sends live reload signals (USR1/USR2/IPC) to
+/// deployed or injected running applications.
+final KitStoredValue<bool> kitPaletteReloadSignals = KitStoredValue<bool>(
+  storeKey: 'paletteReloadSignals',
+  initial: kitStore.read()['paletteReloadSignals'] != false,
+  encode: (v) => v,
+  rebuildShell: false,
+);
+
+/// Optional custom user template directory path for 24-app palette export
 /// (empty uses `$XDG_CONFIG_HOME/denial/templates/`).
 final KitStoredValue<String> kitPaletteCustomTemplatesDir =
     KitStoredValue<String>(
@@ -1671,6 +1694,73 @@ final KitStoredValue<String> kitPaletteCustomTemplatesDir =
       encode: (v) => v,
       rebuildShell: false,
     );
+
+/// Whether `KitRequests.triggerSearch` / Dock launcher opens the built-in Omni
+/// Launcher (`true`, default) instead of falling back to host `toggleLauncher()`.
+final KitStoredValue<bool> kitUseBuiltinOmniLauncher = KitStoredValue<bool>(
+  storeKey: 'useBuiltinOmniLauncher',
+  initial: kitStore.read()['useBuiltinOmniLauncher'] != false,
+  encode: (v) => v,
+  rebuildShell: false,
+);
+
+/// Visual skin preference for the built-in Omni Launcher:
+/// `'auto'`, `'spotlight'`, `'bento'`, or `'grid'`.
+final KitStoredValue<String> kitOmniLauncherSkin = KitStoredValue<String>(
+  storeKey: 'omniLauncherSkin',
+  initial: _normalizeOmniSkin(
+    KitStore.textOf(kitStore.read(), 'omniLauncherSkin'),
+  ),
+  normalize: _normalizeOmniSkin,
+  encode: (v) => v,
+  rebuildShell: false,
+);
+
+String _normalizeOmniSkin(String? raw) => switch (raw?.trim().toLowerCase()) {
+  'spotlight' => 'spotlight',
+  'bento' => 'bento',
+  'grid' => 'grid',
+  _ => 'auto',
+};
+
+/// Whether timed automatic wallpaper rotation is active.
+final KitStoredValue<bool> kitWallpaperRotateEnabled = KitStoredValue<bool>(
+  storeKey: 'wallpaperRotateEnabled',
+  initial: kitStore.read()['wallpaperRotateEnabled'] == true,
+  encode: (v) => v,
+  rebuildShell: false,
+);
+
+/// Interval in minutes for automatic wallpaper rotation (`5`, `15`, `30`, `60`).
+final KitStoredValue<int> kitWallpaperRotateMinutes = KitStoredValue<int>(
+  storeKey: 'wallpaperRotateMinutes',
+  initial: (() {
+    final raw = kitStore.read()['wallpaperRotateMinutes'];
+    return raw is num && raw.isFinite ? raw.round().clamp(1, 1440) : 15;
+  })(),
+  normalize: (v) => v.clamp(1, 1440),
+  encode: (v) => v,
+  rebuildShell: false,
+);
+
+/// Whether automatic wallpaper rotation picks a random candidate instead of
+/// advancing sequentially.
+final KitStoredValue<bool> kitWallpaperShuffle = KitStoredValue<bool>(
+  storeKey: 'wallpaperShuffle',
+  initial: kitStore.read()['wallpaperShuffle'] == true,
+  encode: (v) => v,
+  rebuildShell: false,
+);
+
+/// Target Wayland output name for wallpaper selection/rotation (`''` = all displays).
+final KitStoredValue<String> kitWallpaperTargetOutput = KitStoredValue<String>(
+  storeKey: 'wallpaperTargetOutput',
+  initial:
+      KitStore.textOf(kitStore.read(), 'wallpaperTargetOutput')?.trim() ?? '',
+  normalize: (v) => v.trim(),
+  encode: (v) => v,
+  rebuildShell: false,
+);
 
 extension KitThemeAccent on ShellThemeData {
   /// The accent of the look in force: the shell's, or the look's own.

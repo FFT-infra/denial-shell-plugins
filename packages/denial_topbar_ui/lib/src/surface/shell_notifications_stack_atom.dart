@@ -10,6 +10,7 @@ import 'package:denial_flutter_sdk/models.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_services/notification_history_store.dart';
 import 'package:denial_services/shell_action_envelope.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -21,6 +22,7 @@ import '../panels/nc_card.dart';
 import '../panels/nc_motion.dart';
 import '../panels/nc_parts.dart';
 import 'panel_context_menu.dart';
+import 'shell_notification_rules_sheet.dart';
 
 /// Standalone native notification stack atom (`notifications.stack`, D2
 /// primitive) wrapping [NcCard] + [NcScope] + [NcMotion] with zero coupling to
@@ -60,10 +62,14 @@ class _ShellNotificationsStackAtomState
   final TextEditingController _filterController = TextEditingController();
   final FocusNode _filterFocus = FocusNode();
   OverlayEntry? _menuEntry;
+  NotificationCenterTab _activeTab = NotificationCenterTab.live;
+  String _rulePrefillApp = '';
+  String _rulePrefillKw = '';
 
   @override
   void initState() {
     super.initState();
+    shellNotificationHistory.load();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(
@@ -205,6 +211,8 @@ class _ShellNotificationsStackAtomState
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final showHeader = widget.options['showHeader'] != false;
+    final showHistoryTabs =
+        showHeader && !widget.compact && widget.options['showHistoryTabs'] != false;
     final showFilter =
         widget.options['showFilter'] == true ||
         (ref.watch(barSettingsProvider).value?.ncShowFilterBar ?? false);
@@ -224,168 +232,48 @@ class _ShellNotificationsStackAtomState
           rec.notification,
     ].take(maxItems).toList();
 
-    final groups = <String, List<DesktopNotification>>{};
-    if (groupByApp) {
-      for (final n in filtered) {
-        final key = ncAppName(n).trim().isEmpty
-            ? 'notification_${n.id}'
-            : ncAppName(n);
-        groups.putIfAbsent(key, () => <DesktopNotification>[]).add(n);
-      }
-    } else {
-      for (final n in filtered) {
-        groups['n_${n.id}'] = <DesktopNotification>[n];
-      }
-    }
-
+    final groups = _groupNotifications(filtered, groupByApp: groupByApp);
     final notifier = ref.read(desktopNotificationsProvider.notifier);
+
     return NcScope(
       host: this,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          if (showHeader)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                children: <Widget>[
-                  Text(
-                    kitTr(context, 'Notifications'),
-                    style: KitTypography.title.copyWith(
-                      fontSize: 13.5 * style.fontScale,
-                      color: theme.colors.textPrimary,
-                    ),
-                  ),
-                  if (state.history.isNotEmpty) ...<Widget>[
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 1.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.colors.textPrimary.withValues(alpha: 0.10),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        '${state.history.length}',
-                        style: KitTypography.caption.copyWith(
-                          fontSize: 11,
-                          color: theme.colors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ],
-                  const Spacer(),
-                  Pressable(
-                    onTap: () => unawaited(
-                      _dispatchOrFallback(
-                        const ShellActionEnvelope(
-                          id: 'notifications.toggle_dnd',
-                        ),
-                        () => notifier.setDoNotDisturb(!state.doNotDisturb),
-                      ),
-                    ),
-                    shape: BorderRadius.circular(style.corner(8)),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 4,
-                      ),
-                      child: Icon(
-                        state.doNotDisturb
-                            ? KitIcons.bellSlash
-                            : KitIcons.bell,
-                        size: 14,
-                        color: state.doNotDisturb
-                            ? style.accent(theme)
-                            : theme.colors.textSecondary,
-                      ),
-                    ),
-                  ),
-                  if (state.history.isNotEmpty) ...<Widget>[
-                    const SizedBox(width: 4),
-                    Pressable(
-                      onTap: () => unawaited(
-                        _dispatchOrFallback(
-                          const ShellActionEnvelope(
-                            id: 'notifications.clear_all',
-                          ),
-                          notifier.clearAll,
-                        ),
-                      ),
-                      shape: BorderRadius.circular(style.corner(8)),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 4,
-                        ),
-                        child: Text(
-                          kitTr(context, 'Clear All'),
-                          style: KitTypography.caption.copyWith(
-                            fontSize: 11.5,
-                            color: theme.colors.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+          if (showHeader) _buildHeader(context, theme, style, state, notifier),
+          if (showHistoryTabs) ...<Widget>[
+            ShellNotificationTabsBar(
+              activeTab: _activeTab,
+              onSelect: (tab) => setState(() => _activeTab = tab),
+              liveCount: state.history.length,
+              unreadHistoryCount: shellNotificationHistory.unreadCount,
+              rulesCount: shellNotificationHistory.rules.length,
             ),
-          if (showFilter)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-                decoration: BoxDecoration(
-                  color: theme.colors.textPrimary.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(style.corner(10)),
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Icon(
-                      KitIcons.search,
-                      size: 13,
-                      color: theme.colors.textSecondary,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Stack(
-                        alignment: Alignment.centerLeft,
-                        children: <Widget>[
-                          if (_filterController.text.isEmpty)
-                            IgnorePointer(
-                              child: Text(
-                                kitTr(context, 'Filter notifications'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: KitTypography.caption.copyWith(
-                                  color: theme.colors.textSecondary,
-                                ),
-                              ),
-                            ),
-                          EditableText(
-                            controller: _filterController,
-                            focusNode: _filterFocus,
-                            style: KitTypography.caption.copyWith(
-                              color: theme.colors.textPrimary,
-                            ),
-                            cursorColor: style.accent(theme),
-                            backgroundCursorColor: style
-                                .accent(theme)
-                                .withValues(alpha: 0.25),
-                            onChanged: (_) => setState(() {}),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          if (groups.isEmpty)
+            const SizedBox(height: 8),
+          ],
+          if ((showFilter && _activeTab == NotificationCenterTab.live) ||
+              _activeTab == NotificationCenterTab.history)
+            _buildFilterBar(context, theme, style),
+          if (_activeTab == NotificationCenterTab.history)
+            ShellNotificationHistoryPane(
+              query: _filterController.text,
+              onStoreChanged: () => setState(() {}),
+              onCreateKeywordRule: (app, kw) {
+                setState(() {
+                  _rulePrefillApp = app;
+                  _rulePrefillKw = kw;
+                  _activeTab = NotificationCenterTab.rules;
+                });
+              },
+            )
+          else if (_activeTab == NotificationCenterTab.rules)
+            ShellNotificationRulesPane(
+              initialAppPattern: _rulePrefillApp,
+              initialKeywordPattern: _rulePrefillKw,
+              onStoreChanged: () => setState(() {}),
+            )
+          else if (groups.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 18),
               child: Center(
@@ -404,6 +292,169 @@ class _ShellNotificationsStackAtomState
             for (final entry in groups.entries)
               _buildGroup(context, entry.key, entry.value, notifier),
         ],
+      ),
+    );
+  }
+
+  Map<String, List<DesktopNotification>> _groupNotifications(
+    List<DesktopNotification> filtered, {
+    required bool groupByApp,
+  }) {
+    final groups = <String, List<DesktopNotification>>{};
+    if (groupByApp) {
+      for (final n in filtered) {
+        final key = ncAppName(n).trim().isEmpty
+            ? 'notification_${n.id}'
+            : ncAppName(n);
+        groups.putIfAbsent(key, () => <DesktopNotification>[]).add(n);
+      }
+    } else {
+      for (final n in filtered) {
+        groups['n_${n.id}'] = <DesktopNotification>[n];
+      }
+    }
+    return groups;
+  }
+
+  Widget _buildHeader(
+    BuildContext context,
+    ShellThemeData theme,
+    KitStyle style,
+    DesktopNotificationsState state,
+    DesktopNotificationsController notifier,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: <Widget>[
+          Text(
+            kitTr(context, 'Notifications'),
+            style: KitTypography.title.copyWith(
+              fontSize: 13.5 * style.fontScale,
+              color: theme.colors.textPrimary,
+            ),
+          ),
+          if (state.history.isNotEmpty) ...<Widget>[
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 6,
+                vertical: 1.5,
+              ),
+              decoration: BoxDecoration(
+                color: theme.colors.textPrimary.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                '${state.history.length}',
+                style: KitTypography.caption.copyWith(
+                  fontSize: 11,
+                  color: theme.colors.textSecondary,
+                ),
+              ),
+            ),
+          ],
+          const Spacer(),
+          Pressable(
+            onTap: () => unawaited(
+              _dispatchOrFallback(
+                const ShellActionEnvelope(id: 'notifications.toggle_dnd'),
+                () => notifier.setDoNotDisturb(!state.doNotDisturb),
+              ),
+            ),
+            shape: BorderRadius.circular(style.corner(8)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+              child: Icon(
+                state.doNotDisturb ? KitIcons.bellSlash : KitIcons.bell,
+                size: 14,
+                color: state.doNotDisturb
+                    ? style.accent(theme)
+                    : theme.colors.textSecondary,
+              ),
+            ),
+          ),
+          if (_activeTab == NotificationCenterTab.live &&
+              state.history.isNotEmpty) ...<Widget>[
+            const SizedBox(width: 4),
+            Pressable(
+              onTap: () => unawaited(
+                _dispatchOrFallback(
+                  const ShellActionEnvelope(id: 'notifications.clear_all'),
+                  notifier.clearAll,
+                ),
+              ),
+              shape: BorderRadius.circular(style.corner(8)),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                child: Text(
+                  kitTr(context, 'Clear All'),
+                  style: KitTypography.caption.copyWith(
+                    fontSize: 11.5,
+                    color: theme.colors.textSecondary,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterBar(
+    BuildContext context,
+    ShellThemeData theme,
+    KitStyle style,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+        decoration: BoxDecoration(
+          color: theme.colors.textPrimary.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(style.corner(10)),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              KitIcons.search,
+              size: 13,
+              color: theme.colors.textSecondary,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Stack(
+                alignment: Alignment.centerLeft,
+                children: <Widget>[
+                  if (_filterController.text.isEmpty)
+                    IgnorePointer(
+                      child: Text(
+                        kitTr(context, 'Filter notifications'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: KitTypography.caption.copyWith(
+                          color: theme.colors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  EditableText(
+                    controller: _filterController,
+                    focusNode: _filterFocus,
+                    style: KitTypography.caption.copyWith(
+                      color: theme.colors.textPrimary,
+                    ),
+                    cursorColor: style.accent(theme),
+                    backgroundCursorColor: style
+                        .accent(theme)
+                        .withValues(alpha: 0.25),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

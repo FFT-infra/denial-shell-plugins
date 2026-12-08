@@ -157,5 +157,31 @@ List<ShellSurfaceSpec> standardChromeSurfaces(
         atomId: 'osd.watcher',
       ),
     ),
+    ShellSurfaceSpec(
+      id: '$prefix.omni_launcher',
+      slot: 'omniLauncher',
+      role: ShellSurfaceRole.panel,
+      layer: ShellSurfaceLayerSpec.overlay,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
+      placement: const ShellSurfacePlacementSpec.anchor(
+        anchor: ShellSurfaceAnchor.center,
+        width: 780,
+        maxHeight: 560,
+        insets: ShellSurfaceInsets(top: 16, right: 16, bottom: 16, left: 16),
+      ),
+      lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
+      chrome: const ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.inherit,
+        cornerRadius: 20,
+        padding: 0,
+        motion: 'springPop',
+      ),
+      config: const <String, Object?>{'fixedAnchor': true},
+      root: KitModNode(
+        id: '${prefix}_omni_launcher_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'omni.launcher',
+      ),
+    ),
   ];
 }

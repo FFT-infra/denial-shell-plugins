@@ -6,6 +6,119 @@ library;
 
 import 'package:denial_design/kit_store.dart';
 
+import 'detached_run.dart';
+
+/// Runner signature for pure-Dart testing of `denialctl` availability probes.
+typedef NightLightCommandRunner =
+    Future<DetachedResult> Function(
+      String program,
+      List<String> arguments, {
+      Duration? timeout,
+    });
+
+Future<DetachedResult> _defaultNightLightRunner(
+  String program,
+  List<String> arguments, {
+  Duration? timeout,
+}) => runDetached(program, arguments, timeout: timeout);
+
+/// Diagnostic status of the compositor Night Light (`denialctl`) backend.
+class NightLightDiagnostic {
+  const NightLightDiagnostic({
+    this.checked = false,
+    this.available = false,
+    this.lastExitCode,
+    this.reason = '',
+    this.zhReason = '',
+    this.checkedAt,
+  });
+
+  final bool checked;
+  final bool available;
+  final int? lastExitCode;
+  final String reason;
+  final String zhReason;
+  final DateTime? checkedAt;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'checked': checked,
+    'available': available,
+    'lastExitCode': lastExitCode,
+    'reason': reason,
+    'zhReason': zhReason,
+    'checkedAtMs': checkedAt?.millisecondsSinceEpoch,
+    if (checkedAt != null) 'checkedAt': checkedAt!.toIso8601String(),
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is NightLightDiagnostic &&
+      other.checked == checked &&
+      other.available == available &&
+      other.lastExitCode == lastExitCode &&
+      other.reason == reason &&
+      other.zhReason == zhReason &&
+      other.checkedAt == checkedAt;
+
+  @override
+  int get hashCode =>
+      Object.hash(checked, available, lastExitCode, reason, zhReason, checkedAt);
+}
+
+/// Probes `denialctl color` availability and returns a structured
+/// [NightLightDiagnostic] describing missing binary or compositor failure.
+Future<NightLightDiagnostic> probeNightLightAvailability({
+  NightLightCommandRunner? runner,
+  DateTime Function()? clock,
+}) async {
+  final exec = runner ?? _defaultNightLightRunner;
+  final now = (clock ?? DateTime.now)();
+  try {
+    final res = await exec(
+      'denialctl',
+      const <String>['color'],
+      timeout: const Duration(seconds: 3),
+    );
+    if (res.exitCode == 127) {
+      return NightLightDiagnostic(
+        checked: true,
+        available: false,
+        lastExitCode: 127,
+        reason: 'denialctl binary not found in PATH',
+        zhReason: '未在 PATH 中找到 denialctl 命令',
+        checkedAt: now,
+      );
+    }
+    if (res.exitCode != 0) {
+      return NightLightDiagnostic(
+        checked: true,
+        available: false,
+        lastExitCode: res.exitCode,
+        reason: 'denialctl color exited with code ${res.exitCode}',
+        zhReason: 'denialctl color 执行失败（退出码 ${res.exitCode}）',
+        checkedAt: now,
+      );
+    }
+    return NightLightDiagnostic(
+      checked: true,
+      available: true,
+      lastExitCode: 0,
+      reason: '',
+      zhReason: '',
+      checkedAt: now,
+    );
+  } on Object catch (err) {
+    return NightLightDiagnostic(
+      checked: true,
+      available: false,
+      lastExitCode: 127,
+      reason: 'denialctl check failed: $err',
+      zhReason: 'denialctl 检查失败：$err',
+      checkedAt: now,
+    );
+  }
+}
+
 /// Persisted Night Light schedule (start/end hours and minutes).
 class NightLightSchedule {
   const NightLightSchedule({
@@ -162,14 +275,21 @@ class NightLightCoordinator {
   final DateTime Function() _clock;
 
   NightLightConfig _state = const NightLightConfig();
+  NightLightDiagnostic _diagnostic = const NightLightDiagnostic();
   bool _hydrated = false;
   bool _busy = false;
   bool? _lastScheduledActive;
   bool _manualOverride = false;
 
   NightLightConfig get state => _state;
+  NightLightDiagnostic get diagnostic => _diagnostic;
   bool get isBusy => _busy;
   bool get hasManualOverride => _manualOverride;
+
+  /// Updates the latest compositor availability/failure diagnostic snapshot.
+  void updateDiagnostic(NightLightDiagnostic next) {
+    _diagnostic = next;
+  }
 
   /// Loads persisted `kelvin`, `gamma`, `contrast`, and `schedule` from
   /// [KitStore] once.

@@ -20,6 +20,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../island/island_timer.dart';
 import '../surface/shell_bar_status_atoms.dart' show ShellBusTopicView;
+import 'calendar_subscriptions_sheet.dart'
+    show CalendarSubscriptionsPane, readCalendarSyncErrors;
 import 'calendar_widget.dart'
     show calendarMonthCells, calendarMonthTitle, calendarShortWeekday;
 import 'fluent_calendar_agenda_views.dart';
@@ -49,6 +51,7 @@ class _FluentCalendarFocusAtomState
   int _monthOffset = 0;
   DateTime? _selectedDate;
   bool _collapsed = false;
+  bool _managingSubscriptions = false;
   int _focusMinutes = 30;
   Timer? _tick;
 
@@ -145,6 +148,17 @@ class _FluentCalendarFocusAtomState
       builder: (context, snap) {
         final cal = (snap['calendar'] as Map?)?.cast<String, Object?>() ??
             const <String, Object?>{};
+        final syncErrors = readCalendarSyncErrors(cal);
+        final remoteCount = (cal['remoteEventCount'] as num?)?.round() ?? 0;
+
+        if (_managingSubscriptions) {
+          return CalendarSubscriptionsPane(
+            syncErrors: syncErrors,
+            remoteEventCount: remoteCount,
+            onClose: () => setState(() => _managingSubscriptions = false),
+          );
+        }
+
         final eventDates = <String>{
           if (cal['eventDates'] is List)
             for (final d in cal['eventDates'] as List)
@@ -203,6 +217,9 @@ class _FluentCalendarFocusAtomState
                 targetDate: targetDate,
                 isToday: isViewingToday,
                 events: agenda,
+                hasSyncErrors: syncErrors.isNotEmpty,
+                onManageSubscriptions: () =>
+                    setState(() => _managingSubscriptions = true),
               ),
             ],
             if (widget.options['showFocusBar'] != false)

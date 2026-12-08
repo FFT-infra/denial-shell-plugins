@@ -1,0 +1,280 @@
+#!/bin/sh
+# Zero-compile CLI client for Denial Shell local IPC (KitIpcServer).
+# Transport priority: python3 Unix socket -> socat -> nc -U -> .ipc file fallback.
+set -eu
+
+SOCKET_PATH="${DENIAL_SHELL_SOCKET:-${XDG_RUNTIME_DIR:-/tmp}/denial-shell.sock}"
+CFG_BASE="${XDG_CONFIG_HOME:-${HOME:-}/.config}"
+IPC_FILE="${DENIAL_SHELL_IPC_FILE:-$CFG_BASE/denial/plugins/denial_shell.ipc}"
+
+print_help() {
+  cat <<'EOF'
+Usage: denial-shell [options] <command> [args...]
+
+Options:
+  -s, --socket <path>     Override Unix socket path
+  -f, --ipc-file <path>   Override fallback .ipc file path
+  -h, --help              Show this help message
+
+Commands:
+  status                              Print shell status JSON
+  action <id> [arg|json...]           Dispatch a shell action
+  panel <target>                      Open/toggle panel (cc, nc, wifi, bt, volume, battery, clipboard, settings, about, tray, close)
+  preset <id> [fresh]                 Switch active shell preset
+  theme <dark|light|toggle>           Switch or toggle color scheme mode
+  launcher [mode|toggle] [query...]     Open or toggle Omni Launcher
+  wallpaper next                      Advance wallpaper rotation
+  bus [topic|demands]                 Query ShellDataBus topics or active demands
+  subscribe [topics...]               Stream persistent JSON-line events (default: *)
+  config get <path>                   Read a dotted configuration value
+  config set <path> <value>           Set a dotted configuration value
+  config list [prefix]                List configuration keys
+  config reset <path>                 Reset a dotted configuration value
+  pack <list|status|enable|disable|reload|activate|deactivate> [id]
+                                      Manage shell packs and script plugins
+  palette <export|restore>            Export app theme palettes or restore last backup
+  usb <list|eject> [device]           List removable USB drives or safely eject one
+  hook <trigger>                      Fire event hook rules for trigger
+  list-actions                        List registered shell action IDs
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -s|--socket)
+      [ "$#" -ge 2 ] || { echo "err: missing value for $1" >&2; exit 2; }
+      SOCKET_PATH="$2"
+      shift 2
+      ;;
+    -f|--ipc-file)
+      [ "$#" -ge 2 ] || { echo "err: missing value for $1" >&2; exit 2; }
+      IPC_FILE="$2"
+      shift 2
+      ;;
+    -h|--help)
+      print_help
+      exit 0
+      ;;
+    --)
+      shift
+      break
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+
+if [ "$#" -eq 0 ]; then
+  print_help
+  exit 0
+fi
+
+SUBCMD="$1"
+shift
+
+build_line() {
+  line="$1"
+  shift
+  for arg in "$@"; do
+    line="$line $arg"
+  done
+  printf '%s' "$line"
+}
+
+STREAM_MODE=0
+IPC_LINE=""
+
+case "$SUBCMD" in
+  help)
+    print_help
+    exit 0
+    ;;
+  status|list-actions)
+    IPC_LINE="$SUBCMD"
+    ;;
+  action|preset|theme|bus|hook|manifest|script)
+    IPC_LINE="$(build_line "$SUBCMD" "$@")"
+    ;;
+  panel)
+    if [ "$#" -eq 0 ]; then
+      echo "err: usage: denial-shell panel <cc|nc|wifi|bt|volume|battery|clipboard|settings|about|tray|close>" >&2
+      exit 2
+    fi
+    if [ "$1" = "close" ]; then
+      IPC_LINE="close"
+    else
+      IPC_LINE="$(build_line "panel" "$@")"
+    fi
+    ;;
+  launcher)
+    IPC_LINE="$(build_line "launcher" "$@")"
+    ;;
+  wallpaper)
+    if [ "$#" -eq 0 ]; then
+      IPC_LINE="wallpaper next"
+    else
+      IPC_LINE="$(build_line "wallpaper" "$@")"
+    fi
+    ;;
+  subscribe)
+    STREAM_MODE=1
+    IPC_LINE="$(build_line "subscribe" "$@")"
+    ;;
+  config)
+    if [ "$#" -lt 1 ]; then
+      echo "err: usage: denial-shell config <get|set|list> [args...]" >&2
+      exit 2
+    fi
+    case "$1" in
+      get)
+        [ "$#" -ge 2 ] || { echo "err: usage: denial-shell config get <path>" >&2; exit 2; }
+        ;;
+      set)
+        [ "$#" -ge 3 ] || { echo "err: usage: denial-shell config set <path> <value>" >&2; exit 2; }
+        ;;
+      list)
+        ;;
+      reset)
+        [ "$#" -ge 2 ] || { echo "err: usage: denial-shell config reset <path>" >&2; exit 2; }
+        ;;
+      *)
+        echo "err: unknown config subcommand: $1" >&2
+        exit 2
+        ;;
+    esac
+    IPC_LINE="$(build_line "config" "$@")"
+    ;;
+  pack)
+    if [ "$#" -lt 1 ]; then
+      echo "err: usage: denial-shell pack <list|status|enable|disable|reload|activate|deactivate> [id]" >&2
+      exit 2
+    fi
+    case "$1" in
+      list|status|enable|disable|reload|activate|deactivate)
+        ;;
+      *)
+        echo "err: unknown pack subcommand: $1" >&2
+        exit 2
+        ;;
+    esac
+    IPC_LINE="$(build_line "pack" "$@")"
+    ;;
+  palette)
+    if [ "$#" -lt 1 ]; then
+      echo "err: usage: denial-shell palette <export|restore>" >&2
+      exit 2
+    fi
+    case "$1" in
+      export|restore)
+        ;;
+      *)
+        echo "err: unknown palette subcommand: $1" >&2
+        exit 2
+        ;;
+    esac
+    IPC_LINE="$(build_line "palette" "$@")"
+    ;;
+  usb)
+    if [ "$#" -lt 1 ]; then
+      echo "err: usage: denial-shell usb <list|eject> [device]" >&2
+      exit 2
+    fi
+    case "$1" in
+      list|eject)
+        ;;
+      *)
+        echo "err: unknown usb subcommand: $1" >&2
+        exit 2
+        ;;
+    esac
+    IPC_LINE="$(build_line "usb" "$@")"
+    ;;
+  *)
+    IPC_LINE="$(build_line "$SUBCMD" "$@")"
+    ;;
+esac
+
+send_via_python() {
+  python3 - "$SOCKET_PATH" "$IPC_LINE" "$STREAM_MODE" <<'PY'
+import socket
+import sys
+
+sock_path = sys.argv[1]
+line = sys.argv[2]
+stream_mode = sys.argv[3] == "1"
+
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+try:
+    s.connect(sock_path)
+    s.sendall((line + "\n").encode("utf-8"))
+    if not stream_mode:
+        s.shutdown(socket.SHUT_WR)
+        chunks = []
+        while True:
+            data = s.recv(4096)
+            if not data:
+                break
+            chunks.append(data)
+        out = b"".join(chunks).decode("utf-8", errors="replace").rstrip("\r\n")
+        if out:
+            print(out)
+        if out.startswith("err:"):
+            sys.exit(1)
+    else:
+        buf = b""
+        while True:
+            data = s.recv(4096)
+            if not data:
+                break
+            buf += data
+            while b"\n" in buf:
+                raw, buf = buf.split(b"\n", 1)
+                text = raw.decode("utf-8", errors="replace")
+                if text:
+                    print(text, flush=True)
+except KeyboardInterrupt:
+    pass
+finally:
+    try:
+        s.close()
+    except OSError:
+        pass
+PY
+}
+
+if [ -S "$SOCKET_PATH" ]; then
+  if command -v python3 >/dev/null 2>&1; then
+    send_via_python
+    exit $?
+  elif command -v socat >/dev/null 2>&1; then
+    if [ "$STREAM_MODE" -eq 1 ]; then
+      (printf '%s\n' "$IPC_LINE"; cat) | socat - "UNIX-CONNECT:$SOCKET_PATH"
+    else
+      printf '%s\n' "$IPC_LINE" | socat - "UNIX-CONNECT:$SOCKET_PATH"
+    fi
+    exit $?
+  elif command -v nc >/dev/null 2>&1; then
+    if [ "$STREAM_MODE" -eq 1 ]; then
+      (printf '%s\n' "$IPC_LINE"; cat) | nc -U "$SOCKET_PATH"
+    else
+      printf '%s\n' "$IPC_LINE" | nc -U "$SOCKET_PATH"
+    fi
+    exit $?
+  fi
+fi
+
+if [ "$STREAM_MODE" -eq 1 ]; then
+  echo "err: subscribe requires live Unix socket at $SOCKET_PATH" >&2
+  exit 1
+fi
+
+ipc_dir=$(dirname "$IPC_FILE")
+if [ -d "$ipc_dir" ]; then
+  printf '%s\n' "$IPC_LINE" > "$IPC_FILE"
+  echo "ok: queued via $IPC_FILE"
+  exit 0
+fi
+
+echo "err: socket not found at $SOCKET_PATH and fallback dir missing ($ipc_dir)" >&2
+exit 1

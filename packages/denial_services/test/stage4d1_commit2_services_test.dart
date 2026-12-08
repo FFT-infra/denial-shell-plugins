@@ -258,8 +258,8 @@ Future<void> _testPalette13AppsDeployRollbackAndHooks() async {
   };
   final actualApps = kBuiltinPaletteTemplates.map((e) => e.appId).toSet();
   _expect(
-    actualApps.containsAll(expectedApps) && actualApps.length == 13,
-    'Expected exact 13 apps, got $actualApps',
+    actualApps.containsAll(expectedApps) && actualApps.length >= 22,
+    'Expected >= 22 apps including original 13, got $actualApps',
   );
 
   // 2. Shell-arg hook parser with quotes & && chains

@@ -579,7 +579,7 @@ class ShellScriptManager {
   }
 
   /// Queries all loaded packs registering a `launcherSource`.
-  Future<List<ScriptLauncherItem>> searchLauncher(String query) async {
+  Future<List<ScriptLauncherItem>> queryLauncherSources(String query) async {
     if (!hasLauncherSources) return const <ScriptLauncherItem>[];
     return queryScriptLauncherPacks(
       packs: _packs.values,
@@ -588,6 +588,10 @@ class ShellScriptManager {
       onDiagnostic: _recordPackDiagnostic,
     );
   }
+
+  /// Backwards-compatible alias for [queryLauncherSources].
+  Future<List<ScriptLauncherItem>> searchLauncher(String query) =>
+      queryLauncherSources(query);
 
   /// Activates a [ScriptLauncherItem] returned by [searchLauncher].
   Future<bool> activateLauncherItem(ScriptLauncherItem item) =>

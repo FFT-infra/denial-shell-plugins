@@ -395,6 +395,27 @@ final class ToggleDnd extends _ShellBarAction {
 }
 
 @Provides(ShellAction)
+final class ToggleOmniLauncherAction extends _ShellBarAction {
+  const ToggleOmniLauncherAction()
+    : super(
+        KitRequests.search,
+        'Toggle Omni Launcher',
+        '打开/关闭全域启动器',
+        'Toggles the built-in Omni Launcher / Spotlight overlay (or host launcher when disabled)',
+        '打开或关闭内置全域启动器 / Spotlight 搜索面板',
+        actionId: 'omni_launcher.toggle',
+      );
+
+  @override
+  FutureOr<void> invoke(ShellActionContext context) {
+    KitRequests.triggerSearch(
+      fallback: context.services.toggleLauncher,
+      monitorId: context.monitorId,
+    );
+  }
+}
+
+@Provides(ShellAction)
 final class ToggleBarAutoHide extends _ShellBarAction {
   const ToggleBarAutoHide()
     : super(

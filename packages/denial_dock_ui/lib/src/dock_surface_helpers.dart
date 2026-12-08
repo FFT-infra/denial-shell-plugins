@@ -12,6 +12,7 @@ import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:denial_services/kit_action_registry.dart';
+import 'package:denial_services/kit_requests.dart';
 import 'package:flutter/gestures.dart'
     show PointerScrollEvent, kMiddleMouseButton;
 import 'package:flutter/material.dart';
@@ -23,7 +24,8 @@ import 'dock_sections.dart';
 import 'dock_settings.dart';
 
 /// Toggles the active manifest's `launcherPanel` surface when one exists (e.g.
-/// Start Menu), otherwise falls back to the shell's default launcher action.
+/// Start Menu), otherwise routes through [KitRequests.triggerSearch] (Omni
+/// Launcher when enabled, falling back to `services.toggleLauncher`).
 void toggleDockLauncherOrSurface(ShellServices services) {
   final activeId = shellManifestRegistry.activeOverrideId ?? kitPreset.value;
   final surface = shellManifestRegistry.resolveSurfaceForSlot(
@@ -41,7 +43,7 @@ void toggleDockLauncherOrSurface(ShellServices services) {
     );
     return;
   }
-  services.toggleLauncher();
+  KitRequests.triggerSearch(fallback: services.toggleLauncher);
 }
 
 /// Toggles the active manifest's `launcherContextMenu` surface (e.g. Windows 11

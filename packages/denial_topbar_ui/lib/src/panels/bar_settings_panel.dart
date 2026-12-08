@@ -239,8 +239,8 @@ void registerBarSettingsPages(ShellServices services) {
       title: (context) => kitTr(context, 'Appearance & Theme'),
       group: (context) => kitTr(context, 'Desktop'),
       subtitle: (context) => kitIsChinese(context)
-          ? '管理壁纸取色、玻璃材质、界面缩放与动效，以及 13 款常用应用一键换肤。'
-          : 'Configure wallpaper colors, glass materials, scale & motion, and 13-app system theming.',
+          ? '管理壁纸取色、玻璃材质、界面缩放与动效，以及 24 款常用应用一键换肤。'
+          : 'Configure wallpaper colors, glass materials, scale & motion, and 24-app system theming.',
       keywords: const <String>[
         'appearance',
         'look',
@@ -269,6 +269,10 @@ void registerBarSettingsPages(ShellServices services) {
         'gtk',
         'qt',
         'gsettings',
+        'omni',
+        'launcher',
+        'spotlight',
+        'bento',
         '外观',
         '主题',
         '壁纸',
@@ -312,6 +316,15 @@ void registerBarSettingsPages(ShellServices services) {
           tabId: 'material',
           focusId: 'appearance.material',
           keywords: <String>['saturation', 'saturation behind', 'battery saver', 'low battery', 'power saving', 'blur', '饱和度', '省电', '低电量'],
+        ),
+        KitSettingsSearchItem(
+          label: 'Built-in Omni Launcher & Skin',
+          zhLabel: '内置全能启动器与布局皮肤',
+          section: 'Visuals & Material',
+          zhSection: '视觉与材质',
+          tabId: 'material',
+          focusId: 'appearance.omni',
+          keywords: <String>['omni', 'launcher', 'spotlight', 'bento', 'grid', '启动器', '搜索'],
         ),
         KitSettingsSearchItem(
           label: 'Shell Scale, Motion Speed & Screen Corners',

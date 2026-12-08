@@ -25,6 +25,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../bar_hud.dart';
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
+import 'bar_ipc_extra_commands.dart';
 import 'bar_runtime_bridge.dart';
 import 'shell_data_bus_bridge.dart';
 import 'shell_desktop_widgets_store.dart';
@@ -93,7 +94,26 @@ class BarIpcCommandDispatcher {
     if (!isMounted()) return 'err: unmounted';
     switch (cmd.verb) {
       case 'help':
-        return 'commands: action <id> [arg|json] | bus [topic|demands] | manifest <set <json>|reset> | script <status|list|activate <id>|deactivate|reload [id]> | preset <id> | editmode [on|off|toggle|bar|dock] | panel <cc|nc|wifi|bt|volume|battery|clipboard|settings|about|tray|close> | theme <dark|light|toggle> | dock <on|off|toggle> | glassfrost <0..1> | glasssurface ... | hook <trigger> | list-actions | status';
+        return 'commands: action <id> [arg|json] | bus [topic|demands] | config <get|set|list|reset> ... | pack <list|status|enable|disable|reload|activate|deactivate> [id] | palette <export|restore> | usb <list|eject> [dev] | launcher [mode|toggle] [query] | wallpaper next | manifest <set <json>|reset> | script <status|list|activate <id>|deactivate|reload [id]> | preset <id> | editmode [on|off|toggle|bar|dock] | panel <cc|nc|wifi|bt|volume|battery|clipboard|settings|about|tray|close> | theme <dark|light|toggle> | dock <on|off|toggle> | glassfrost <0..1> | glasssurface ... | hook <trigger> | list-actions | status';
+      case 'config':
+      case 'pack':
+      case 'palette':
+      case 'usb':
+      case 'launcher':
+      case 'wallpaper':
+        final target = _resolveTargetOutput();
+        final extraReply = await dispatchExtraIpcCommand(
+          cmd,
+          ref: ref,
+          monitorId: target.monitorId,
+          outputName: target.outputName,
+          openSlot: (slot) {
+            fallbackOpenDeclarativeSlot(slot);
+            return true;
+          },
+        );
+        if (extraReply != null) return extraReply;
+        return 'err: unhandled command ${cmd.verb}';
       case 'list-actions':
         return <String>[
           for (final id in <String>{

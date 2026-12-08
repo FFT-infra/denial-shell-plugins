@@ -10,6 +10,7 @@ import 'package:denial_services/calendar_agenda_service.dart';
 import 'package:denial_services/kit_palette_export.dart';
 import 'package:denial_services/lyric_service.dart';
 import 'package:denial_services/night_light.dart';
+import 'package:denial_services/removable_storage_service.dart';
 import 'package:denial_services/shell_data_bus.dart';
 import 'package:denial_services/wallpaper_hct.dart';
 import 'package:denial_services/weather_service.dart';
@@ -97,7 +98,11 @@ class ShellDataBusBridge {
   void start() {
     if (_started || _disposed) return;
     _started = true;
-    if (isMainOutput) _bus.setDefaultOutputName(_outName);
+    if (isMainOutput) {
+      _bus.setDefaultOutputName(_outName);
+      shellCalendarAgendaService.attachToBus();
+      shellRemovableStorage.attachToBus();
+    }
     _bus.addTopicDemandListener(_onDemandChanged);
     _reconcileAllTopics();
   }
@@ -148,6 +153,10 @@ class ShellDataBusBridge {
         if (isMainOutput) {
           unawaited(shellCalendarAgendaService.refresh(force: true));
         }
+      case 'storage':
+        if (isMainOutput) {
+          unawaited(shellRemovableStorage.refresh(force: true));
+        }
       case 'palette':
         if (isMainOutput) _publishPalette();
       case 'timer':
@@ -196,7 +205,10 @@ class ShellDataBusBridge {
     _timeTimer = null;
     _weatherTimer?.cancel();
     _weatherTimer = null;
-    if (isMainOutput) shellCalendarAgendaService.detachFromBus();
+    if (isMainOutput) {
+      shellCalendarAgendaService.detachFromBus();
+      shellRemovableStorage.detachFromBus();
+    }
     _bus.clearOutput(_outName);
   }
 
@@ -238,6 +250,7 @@ class ShellDataBusBridge {
     _extra.reconcileAll();
     _reconcileWeather();
     _reconcileCalendar();
+    shellRemovableStorage.syncBusDemand();
     _reconcilePalette();
     _reconcileTime();
   }
@@ -289,6 +302,8 @@ class ShellDataBusBridge {
         if (isMainOutput) _reconcileWeather();
       case 'calendar':
         if (isMainOutput) _reconcileCalendar();
+      case 'storage':
+        if (isMainOutput) shellRemovableStorage.syncBusDemand();
       case 'palette':
         if (isMainOutput) _reconcilePalette();
       case 'timer':

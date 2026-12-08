@@ -5,7 +5,10 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'calendar_remote_sync.dart';
 import 'shell_data_bus.dart';
+
+export 'calendar_remote_sync.dart';
 
 /// Immutable calendar event parsed from an RFC 5545 `VEVENT` block.
 class CalendarAgendaEvent {
@@ -16,6 +19,9 @@ class CalendarAgendaEvent {
     required this.allDay,
     this.location = '',
     this.uid = '',
+    this.calendarId = '',
+    this.calendarName = '',
+    this.colorHex = '',
   });
 
   final String title;
@@ -24,6 +30,31 @@ class CalendarAgendaEvent {
   final bool allDay;
   final String location;
   final String uid;
+  final String calendarId;
+  final String calendarName;
+  final String colorHex;
+
+  CalendarAgendaEvent copyWith({
+    String? title,
+    DateTime? start,
+    DateTime? end,
+    bool? allDay,
+    String? location,
+    String? uid,
+    String? calendarId,
+    String? calendarName,
+    String? colorHex,
+  }) => CalendarAgendaEvent(
+    title: title ?? this.title,
+    start: start ?? this.start,
+    end: end ?? this.end,
+    allDay: allDay ?? this.allDay,
+    location: location ?? this.location,
+    uid: uid ?? this.uid,
+    calendarId: calendarId ?? this.calendarId,
+    calendarName: calendarName ?? this.calendarName,
+    colorHex: colorHex ?? this.colorHex,
+  );
 
   int get startMs => start.millisecondsSinceEpoch;
   int get endMs => end.millisecondsSinceEpoch;
@@ -53,6 +84,9 @@ class CalendarAgendaEvent {
     'inMinutes': inMinutesFrom(now),
     'dateKey': dateKey,
     'timeLabel': timeLabel,
+    if (calendarId.isNotEmpty) 'calendarId': calendarId,
+    if (calendarName.isNotEmpty) 'calendarName': calendarName,
+    if (colorHex.isNotEmpty) 'colorHex': colorHex,
   };
 }
 
@@ -202,17 +236,21 @@ List<CalendarAgendaEvent> parseIcsCalendar(String content) {
   return events;
 }
 
-/// Pure-Dart local ICS Calendar Agenda service publishing the `calendar` topic
-/// on [ShellDataBus] with Zero-Idle demand tracking.
+/// Pure-Dart local + remote ICS/CalDAV Calendar Agenda service publishing the
+/// `calendar` topic on [ShellDataBus] with Zero-Idle demand tracking.
 class CalendarAgendaService {
   CalendarAgendaService({
     ShellDataBus? bus,
     List<String>? directories,
     DateTime Function()? clock,
     this.refreshInterval = const Duration(minutes: 5),
+    CalendarRemoteSyncClient? remoteSyncClient,
+    List<CalendarSubscriptionConfig> Function()? subscriptionsProvider,
   }) : _bus = bus ?? shellDataBus,
        _directories = directories,
-       _clock = clock ?? DateTime.now;
+       _clock = clock ?? DateTime.now,
+       _remoteSyncClient = remoteSyncClient ?? CalendarRemoteSyncClient(),
+       _subscriptionsProvider = subscriptionsProvider;
 
   static const int _maxFiles = 64;
   static const int _maxFileBytes = 2 * 1024 * 1024;
@@ -222,6 +260,9 @@ class CalendarAgendaService {
   final List<String>? _directories;
   final DateTime Function() _clock;
   final Duration refreshInterval;
+  final CalendarRemoteSyncClient _remoteSyncClient;
+  final List<CalendarSubscriptionConfig> Function()? _subscriptionsProvider;
+  List<CalendarSubscriptionConfig>? _overrideSubscriptions;
 
   Timer? _timer;
   bool _attached = false, _disposed = false;
@@ -232,6 +273,19 @@ class CalendarAgendaService {
   int get refreshCount => _refreshCount;
   bool get isPolling => _timer != null;
   Future<void> get idle => _inFlight ?? Future<void>.value();
+
+  /// Replaces in-memory remote subscriptions for this service instance.
+  void setSubscriptions(List<CalendarSubscriptionConfig> subscriptions) {
+    _overrideSubscriptions = List<CalendarSubscriptionConfig>.unmodifiable(
+      subscriptions,
+    );
+  }
+
+  List<CalendarSubscriptionConfig> _activeSubscriptions() {
+    if (_overrideSubscriptions != null) return _overrideSubscriptions!;
+    if (_subscriptionsProvider != null) return _subscriptionsProvider();
+    return readCalendarSubscriptions();
+  }
 
   static List<String> defaultDirectories() {
     final home = Platform.environment['HOME'];
@@ -322,6 +376,11 @@ class CalendarAgendaService {
         continue;
       }
     }
+
+    final subs = _activeSubscriptions();
+    final remote = await _remoteSyncClient.syncAll(subs, now: now);
+    all.addAll(remote.events);
+
     final today0 = DateTime(now.year, now.month, now.day);
     final tomorrow0 = DateTime(now.year, now.month, now.day + 1);
     final weekEnd = DateTime(now.year, now.month, now.day + 7);
@@ -349,6 +408,9 @@ class CalendarAgendaService {
     final payload = <String, Object?>{
       'available': true,
       'fileCount': files.length,
+      'subscriptionCount': subs.where((s) => s.enabled).length,
+      'remoteEventCount': remote.events.length,
+      if (remote.errors.isNotEmpty) 'syncErrors': remote.errors,
       'events': <Map<String, Object?>>[for (final e in upcoming) e.toJson(now)],
       'todayEvents': <Map<String, Object?>>[for (final e in today) e.toJson(now)],
       'todayCount': today.length,

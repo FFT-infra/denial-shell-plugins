@@ -19,6 +19,7 @@ import 'bar_status_drag_link.dart';
 import 'bar_status_item_builders.dart';
 import 'bar_tokens.dart';
 import 'cc_menubar_linkage.dart';
+import 'usb_eject_control.dart';
 
 export 'bar_status_cell.dart'
     show BarPeekPill, BarStatusCell, HyprSplitBadge, barPartPillBox;
@@ -58,6 +59,7 @@ class BarStatusCluster extends ConsumerWidget {
     required this.onSettings,
     this.onTray,
     this.onTraySettings,
+    this.onUsb,
     this.trayKey,
     this.wifiKey,
     this.volumeKey,
@@ -65,6 +67,7 @@ class BarStatusCluster extends ConsumerWidget {
     this.focusKey,
     this.bluetoothKey,
     this.batteryKey,
+    this.usbKey,
     this.notificationsKey,
     this.controlCenterKey,
     this.settingsKey,
@@ -107,6 +110,7 @@ class BarStatusCluster extends ConsumerWidget {
     onSettings: onSettings,
     onTray: onTray,
     onTraySettings: onTraySettings,
+    onUsb: onUsb,
     trayKey: trayKey,
     wifiKey: wifiKey,
     volumeKey: volumeKey,
@@ -114,6 +118,7 @@ class BarStatusCluster extends ConsumerWidget {
     focusKey: focusKey,
     bluetoothKey: bluetoothKey,
     batteryKey: batteryKey,
+    usbKey: usbKey,
     notificationsKey: notificationsKey,
     controlCenterKey: controlCenterKey,
     settingsKey: settingsKey,
@@ -164,6 +169,7 @@ class BarStatusCluster extends ConsumerWidget {
   final VoidCallback onSettings;
   final VoidCallback? onTray;
   final VoidCallback? onTraySettings;
+  final VoidCallback? onUsb;
   final GlobalKey? trayKey;
 
   /// Anchors the popup's scene rectangle. Without one the panel falls back to
@@ -174,6 +180,7 @@ class BarStatusCluster extends ConsumerWidget {
   final GlobalKey? focusKey;
   final GlobalKey? bluetoothKey;
   final GlobalKey? batteryKey;
+  final GlobalKey? usbKey;
   final GlobalKey? notificationsKey;
   final GlobalKey? controlCenterKey;
   final GlobalKey? settingsKey;
@@ -186,6 +193,7 @@ class BarStatusCluster extends ConsumerWidget {
     if (volumeKey != null) 'volume': volumeKey!,
     if (displayKey != null) 'display': displayKey!,
     if (batteryKey != null) 'battery': batteryKey!,
+    if (usbKey != null) 'usb': usbKey!,
     if (focusKey != null) 'focus': focusKey!,
     if (clipboardKey != null) 'clipboard': clipboardKey!,
     if (notificationsKey != null) 'notifications': notificationsKey!,
@@ -295,6 +303,7 @@ class BarStatusCluster extends ConsumerWidget {
         settings.displayVisibility != BarStatusVisibility.never;
 
     final arrangeMode = ref.watch(barTrayArrangeModeProvider);
+    final usbDrives = ref.watch(barUsbDrivesProvider);
     final splitBadges = settings.partPill == BarPartPill.split && horizontal;
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
@@ -328,6 +337,7 @@ class BarStatusCluster extends ConsumerWidget {
       showDisplayCell: showDisplayCell,
       showFocusCell: showFocusCell,
       focusDndActive: focusDndActive,
+      usbDrives: usbDrives,
       onWifi: onWifi,
       onVolume: onVolume,
       onDisplay: onDisplay,
@@ -336,6 +346,7 @@ class BarStatusCluster extends ConsumerWidget {
       onSearch: onSearch,
       onClipboard: onClipboard,
       onBattery: onBattery,
+      onUsb: onUsb,
       onNotifications: onNotifications,
       onControlCenter: onControlCenter,
       onEditControls: onEditControls,
@@ -347,6 +358,7 @@ class BarStatusCluster extends ConsumerWidget {
       focusKey: focusKey,
       clipboardKey: clipboardKey,
       batteryKey: batteryKey,
+      usbKey: usbKey,
       notificationsKey: notificationsKey,
       controlCenterKey: controlCenterKey,
       settingsKey: settingsKey,

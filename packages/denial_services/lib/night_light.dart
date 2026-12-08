@@ -41,10 +41,28 @@ abstract final class NightLight {
     if (schedule.value != cfg.schedule) schedule.value = cfg.schedule;
   }
 
+  static NightLightDiagnostic get diagnostic => _coordinator.diagnostic;
+
+  /// Checks `denialctl` availability and updates [diagnostic].
+  static Future<NightLightDiagnostic> checkAvailability({
+    NightLightCommandRunner? runner,
+    DateTime Function()? clock,
+  }) async {
+    final diag = await probeNightLightAvailability(
+      runner: runner,
+      clock: clock,
+    );
+    _coordinator.updateDiagnostic(diag);
+    return diag;
+  }
+
   /// Snapshot suitable for publishing to `ShellDataBus`.
   static Map<String, Object?> snapshotJson() {
     ensureHydrated();
-    return _coordinator.state.toJson();
+    return <String, Object?>{
+      ..._coordinator.state.toJson(),
+      'diagnostic': _coordinator.diagnostic.toJson(),
+    };
   }
 
   /// The compositor reports a loaded LUT by its title, not its file.
@@ -58,8 +76,49 @@ abstract final class NightLight {
   static File get _cube => File('$_dir/denial_topbar-night.cube');
   static File get _previous => File('$_dir/denial_topbar-night.previous');
 
+  static void _recordRunResult(List<String> arguments, DetachedResult res) {
+    final now = DateTime.now();
+    if (res.exitCode == 0) {
+      _coordinator.updateDiagnostic(
+        NightLightDiagnostic(
+          checked: true,
+          available: true,
+          lastExitCode: 0,
+          checkedAt: now,
+        ),
+      );
+      return;
+    }
+    if (res.exitCode == 127) {
+      _coordinator.updateDiagnostic(
+        NightLightDiagnostic(
+          checked: true,
+          available: false,
+          lastExitCode: 127,
+          reason: 'denialctl binary not found in PATH',
+          zhReason: '未在 PATH 中找到 denialctl 命令',
+          checkedAt: now,
+        ),
+      );
+      return;
+    }
+    final cmd = 'denialctl ${arguments.join(' ')}'.trim();
+    _coordinator.updateDiagnostic(
+      NightLightDiagnostic(
+        checked: true,
+        available: false,
+        lastExitCode: res.exitCode,
+        reason: '$cmd exited with code ${res.exitCode}',
+        zhReason: '$cmd 执行失败（退出码 ${res.exitCode}）',
+        checkedAt: now,
+      ),
+    );
+  }
+
   static Future<String?> _currentLut() async {
     final result = await runDetached('denialctl', const <String>['color']);
+    _recordRunResult(const <String>['color'], result);
+    if (result.exitCode != 0) return null;
     for (final line in result.stdout.split('\n')) {
       const prefix = 'desktop LUT:';
       if (!line.startsWith(prefix)) continue;
@@ -69,15 +128,38 @@ abstract final class NightLight {
     return null;
   }
 
-  static Future<bool> _run(List<String> arguments) async =>
-      (await runDetached('denialctl', arguments)).exitCode == 0;
+  static Future<bool> _run(List<String> arguments) async {
+    final res = await runDetached('denialctl', arguments);
+    _recordRunResult(arguments, res);
+    return res.exitCode == 0;
+  }
 
   static Future<bool> _applyBackend(NightLightConfig cfg) async {
     try {
       return cfg.enabled ? await _enable(cfg) : await _disable();
-    } on ProcessException {
+    } on ProcessException catch (err) {
+      _coordinator.updateDiagnostic(
+        NightLightDiagnostic(
+          checked: true,
+          available: false,
+          lastExitCode: 127,
+          reason: 'denialctl process error: ${err.message}',
+          zhReason: 'denialctl 进程调用失败：${err.message}',
+          checkedAt: DateTime.now(),
+        ),
+      );
       return false;
-    } on FileSystemException {
+    } on FileSystemException catch (err) {
+      _coordinator.updateDiagnostic(
+        NightLightDiagnostic(
+          checked: true,
+          available: false,
+          lastExitCode: 1,
+          reason: 'LUT file error: ${err.message}',
+          zhReason: 'LUT 文件读写失败：${err.message}',
+          checkedAt: DateTime.now(),
+        ),
+      );
       return false;
     }
   }
@@ -89,8 +171,17 @@ abstract final class NightLight {
     try {
       final active = (await _currentLut())?.startsWith(_title) ?? false;
       _coordinator.syncCompositorEnabled(active);
-    } on ProcessException {
-      // No denialctl: the switch stays off.
+    } on ProcessException catch (err) {
+      _coordinator.updateDiagnostic(
+        NightLightDiagnostic(
+          checked: true,
+          available: false,
+          lastExitCode: 127,
+          reason: 'denialctl process error: ${err.message}',
+          zhReason: 'denialctl 进程调用失败：${err.message}',
+          checkedAt: DateTime.now(),
+        ),
+      );
     }
   }
 

@@ -59,11 +59,22 @@ String? kitIpcFilePath({Map<String, String>? env}) {
 
 typedef KitIpcHandler = FutureOr<String> Function(KitIpcCommand command);
 
+class _IpcSubscriber {
+  _IpcSubscriber({
+    required this.socket,
+    required this.topics,
+  });
+
+  final Socket socket;
+  final List<String> topics;
+}
+
 /// Standardized local IPC server for Denial shell plugins.
 ///
 /// Exposes:
 /// - A zero-polling Unix domain socket (`$XDG_RUNTIME_DIR/denial-shell.sock`)
-///   returning synchronous line responses (`ok`, `err: ...`, or query output).
+///   returning synchronous line responses (`ok`, `err: ...`, or query output),
+///   plus persistent JSON-line `subscribe [topics...]` event streaming.
 /// - An optional watched command file (`~/.config/denial/plugins/denial_shell.ipc`)
 ///   so plain shell redirection (`echo 'action panel.control_center' > ...`)
 ///   works with zero dependencies.
@@ -84,9 +95,30 @@ class KitIpcServer {
   String? _boundSocketPath;
   bool _running = false;
   Future<void>? _binding;
+  final Map<Socket, _IpcSubscriber> _subscribers = <Socket, _IpcSubscriber>{};
+  final List<void Function(int count)> _subscriberListeners =
+      <void Function(int count)>[];
 
   bool get isRunning => _running;
+  int get subscriberCount => _subscribers.length;
   String get effectiveSocketPath => socketPath ?? kitIpcSocketPath();
+
+  void addSubscriberListener(void Function(int count) listener) {
+    if (!_subscriberListeners.contains(listener)) {
+      _subscriberListeners.add(listener);
+    }
+  }
+
+  void removeSubscriberListener(void Function(int count) listener) {
+    _subscriberListeners.remove(listener);
+  }
+
+  void _notifySubscriberListeners() {
+    final count = _subscribers.length;
+    for (final fn in List<void Function(int count)>.of(_subscriberListeners)) {
+      fn(count);
+    }
+  }
 
   Future<void> start(KitIpcHandler handler, {Object? owner}) async {
     _handler = handler;
@@ -147,8 +179,83 @@ class KitIpcServer {
     }
   }
 
+  /// Broadcasts a JSON-line event (`{"event":"<topic>","ts":...,"data":...}\n`)
+  /// to all connected `subscribe` Unix-socket clients whose topic filter matches.
+  void publishEvent(String topic, Map<String, Object?> payload) {
+    final cleanTopic = topic.trim();
+    if (cleanTopic.isEmpty || _subscribers.isEmpty) return;
+    final line =
+        '${jsonEncode(<String, Object?>{
+          'event': cleanTopic,
+          'ts': DateTime.now().millisecondsSinceEpoch,
+          'data': payload,
+        })}\n';
+    for (final sub in List<_IpcSubscriber>.of(_subscribers.values)) {
+      if (!_matchesTopic(sub.topics, cleanTopic)) continue;
+      try {
+        sub.socket.write(line);
+      } on Object {
+        _removeSubscriber(sub.socket);
+      }
+    }
+  }
+
+  static List<String> _parseSubscribeTopics(List<String> args) {
+    final out = <String>[];
+    for (final raw in args) {
+      for (final part in raw.split(',')) {
+        final clean = part.trim();
+        if (clean.isNotEmpty && !out.contains(clean)) {
+          out.add(clean);
+        }
+      }
+    }
+    return out.isEmpty ? const <String>['*'] : List<String>.unmodifiable(out);
+  }
+
+  static bool _matchesTopic(List<String> filters, String topic) {
+    if (filters.isEmpty) return true;
+    for (final filter in filters) {
+      if (filter == '*' || filter == 'all') return true;
+      if (filter == topic) return true;
+      if (filter.endsWith('.*')) {
+        final prefix = filter.substring(0, filter.length - 1);
+        if (topic.startsWith(prefix)) return true;
+      } else if (topic.startsWith('$filter.')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _registerSubscriber(Socket client, List<String> topics) {
+    final firstRegister = !_subscribers.containsKey(client);
+    _subscribers[client] = _IpcSubscriber(socket: client, topics: topics);
+    if (firstRegister) {
+      unawaited(
+        client.done.then(
+          (_) => _removeSubscriber(client),
+          onError: (_) => _removeSubscriber(client),
+        ),
+      );
+      _notifySubscriberListeners();
+    }
+  }
+
+  void _removeSubscriber(Socket client) {
+    if (_subscribers.remove(client) != null) {
+      try {
+        client.destroy();
+      } on Object {
+        // ignore
+      }
+      _notifySubscriberListeners();
+    }
+  }
+
   void _handleClient(Socket client) {
     final buffer = StringBuffer();
+    var chain = Future<void>.value();
     client.listen(
       (bytes) {
         buffer.write(utf8.decode(bytes, allowMalformed: true));
@@ -158,29 +265,28 @@ class KitIpcServer {
         buffer
           ..clear()
           ..write(lines.removeLast());
-        unawaited(_dispatchLines(lines, client));
+        chain = chain.then((_) => _dispatchLines(lines, client));
       },
       onDone: () {
         final tail = buffer.toString().trim();
-        if (tail.isNotEmpty) {
-          unawaited(
-            _dispatchLines(<String>[tail], client).whenComplete(() {
-              try {
-                client.destroy();
-              } on Object {
-                // ignore
+        chain
+            .then((_) async {
+              if (tail.isNotEmpty) {
+                await _dispatchLines(<String>[tail], client);
               }
-            }),
-          );
-        } else {
-          try {
-            client.destroy();
-          } on Object {
-            // ignore
-          }
-        }
+            })
+            .whenComplete(() {
+              if (!_subscribers.containsKey(client)) {
+                try {
+                  client.destroy();
+                } on Object {
+                  // ignore
+                }
+              }
+            });
       },
       onError: (Object _) {
+        _removeSubscriber(client);
         try {
           client.destroy();
         } on Object {
@@ -196,6 +302,20 @@ class KitIpcServer {
     for (final raw in lines) {
       final cmd = parseKitIpcLine(raw);
       if (cmd == null) continue;
+      if (cmd.verb == 'subscribe') {
+        if (replyTo == null) continue;
+        final topics = _parseSubscribeTopics(cmd.args);
+        final ack =
+            '${jsonEncode(<String, Object?>{'event': 'subscribed', 'topics': topics})}\n';
+        try {
+          replyTo.write(ack);
+        } on Object {
+          _removeSubscriber(replyTo);
+          return;
+        }
+        _registerSubscriber(replyTo, topics);
+        continue;
+      }
       String reply;
       try {
         reply = await handler(cmd);
@@ -205,7 +325,9 @@ class KitIpcServer {
       if (replyTo != null) {
         try {
           replyTo.write('$reply\n');
-          await replyTo.flush();
+          if (!_subscribers.containsKey(replyTo)) {
+            await replyTo.flush();
+          }
         } on Object {
           return;
         }
@@ -258,6 +380,10 @@ class KitIpcServer {
     _fileWatchSub = null;
     await _acceptSub?.cancel();
     _acceptSub = null;
+    for (final sub in List<_IpcSubscriber>.of(_subscribers.values)) {
+      _removeSubscriber(sub.socket);
+    }
+    _subscribers.clear();
     try {
       await _server?.close();
     } on Object {

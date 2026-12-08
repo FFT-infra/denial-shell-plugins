@@ -21,6 +21,9 @@ class NightLightSpectrumHeroCard extends StatelessWidget {
     required this.schedule,
     required this.onToggle,
     required this.onKelvinChanged,
+    this.diagnostic,
+    this.checking = false,
+    this.onRecheck,
     super.key,
   });
 
@@ -29,6 +32,9 @@ class NightLightSpectrumHeroCard extends StatelessWidget {
   final NightLightSchedule schedule;
   final ValueChanged<bool> onToggle;
   final ValueChanged<double> onKelvinChanged;
+  final NightLightDiagnostic? diagnostic;
+  final bool checking;
+  final VoidCallback? onRecheck;
 
   static Color _colorForKelvin(double k) {
     final t = ((k - 1500.0) / 5000.0).clamp(0.0, 1.0);
@@ -266,6 +272,33 @@ class NightLightSpectrumHeroCard extends StatelessWidget {
                   Text(t, style: KitSettingsType.note(context)),
               ],
             ),
+            if (diagnostic != null &&
+                diagnostic!.checked &&
+                !diagnostic!.available) ...<Widget>[
+              const SizedBox(height: 12),
+              KitSettingsBanner(
+                icon: Icons.warning_amber_rounded,
+                bottomGap: 0,
+                message: () {
+                  final raw = zh
+                      ? diagnostic!.zhReason
+                      : diagnostic!.reason;
+                  final msg = raw.trim().isEmpty
+                      ? (zh
+                            ? '当前合成器不支持夜览 LUT 或 denialctl 不可用。'
+                            : 'Night Light LUT backend is unavailable on this compositor.')
+                      : raw.trim();
+                  final code = diagnostic!.lastExitCode;
+                  return code == null ? msg : '$msg (exit $code)';
+                }(),
+                actionLabel: onRecheck == null
+                    ? null
+                    : (checking
+                          ? (zh ? '检测中...' : 'Checking...')
+                          : (zh ? '重新检测' : 'Re-check')),
+                onAction: checking ? null : onRecheck,
+              ),
+            ],
           ],
         ),
       ),

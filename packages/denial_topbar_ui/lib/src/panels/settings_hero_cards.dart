@@ -13,15 +13,17 @@ import '../bar_wallpaper_strip.dart';
 
 /// Signature Hero Card 2 (`shell.appearance#templates`):
 /// 6-role HCT live color swatch bar + sync status header with 1-click Sync /
-/// Restore Backup + crisp 3-column visual icon grid for all 13 supported apps.
+/// Restore Backup + crisp 3-column visual icon grid for all 24 supported apps.
 class AppThemingHeroCard extends StatelessWidget {
   const AppThemingHeroCard({
     required this.selectedApps,
+    required this.injectApps,
     required this.useSymlink,
     required this.exporting,
     required this.restoring,
     required this.feedback,
     required this.onToggleApp,
+    required this.onToggleInjectApp,
     required this.onSelectAll,
     required this.onExportNow,
     required this.onRestoreBackup,
@@ -29,11 +31,13 @@ class AppThemingHeroCard extends StatelessWidget {
   });
 
   final Set<String> selectedApps;
+  final Set<String> injectApps;
   final bool useSymlink;
   final bool exporting;
   final bool restoring;
   final String? feedback;
   final ValueChanged<String> onToggleApp;
+  final ValueChanged<String> onToggleInjectApp;
   final ValueChanged<bool> onSelectAll;
   final VoidCallback onExportNow;
   final VoidCallback onRestoreBackup;
@@ -118,6 +122,72 @@ class AppThemingHeroCard extends StatelessWidget {
       tint: const Color(0xffac8e68),
       enCat: 'Compositor',
       zhCat: '窗口合成器',
+    ),
+    'sway' => (
+      icon: Icons.view_quilt_outlined,
+      tint: const Color(0xff30d158),
+      enCat: 'Compositor',
+      zhCat: '窗口合成器',
+    ),
+    'mango' => (
+      icon: Icons.dashboard_outlined,
+      tint: const Color(0xffffb340),
+      enCat: 'Compositor',
+      zhCat: '窗口合成器',
+    ),
+    'vscode' => (
+      icon: Icons.integration_instructions_outlined,
+      tint: const Color(0xff007acc),
+      enCat: 'Editor',
+      zhCat: '编辑器',
+    ),
+    'neovim' => (
+      icon: Icons.edit_note_rounded,
+      tint: const Color(0xff57a143),
+      enCat: 'Editor',
+      zhCat: '编辑器',
+    ),
+    'zed' => (
+      icon: Icons.flash_on_rounded,
+      tint: const Color(0xff084ccf),
+      enCat: 'Editor',
+      zhCat: '编辑器',
+    ),
+    'emacs' => (
+      icon: Icons.text_snippet_outlined,
+      tint: const Color(0xff7f5ab6),
+      enCat: 'Editor',
+      zhCat: '编辑器',
+    ),
+    'helix' => (
+      icon: Icons.data_object_rounded,
+      tint: const Color(0xffa855f7),
+      enCat: 'Editor',
+      zhCat: '编辑器',
+    ),
+    'fcitx5' => (
+      icon: Icons.translate_rounded,
+      tint: const Color(0xff14b8a6),
+      enCat: 'Input Method',
+      zhCat: '输入法',
+    ),
+    'firefox' => (
+      icon: Icons.public_rounded,
+      tint: const Color(0xffff7139),
+      enCat: 'Browser',
+      zhCat: '浏览器',
+    ),
+    'cava' => (
+      icon: Icons.graphic_eq_rounded,
+      tint: const Color(0xffec4899),
+      enCat: 'Visualizer',
+      zhCat: '音频频谱',
+    ),
+    'starship' => (
+      icon: Icons.rocket_launch_outlined,
+      tint: const Color(0xffdd0b78),
+      enCat: 'Shell Prompt',
+      zhCat: '终端提示符',
     ),
     _ => (
       icon: Icons.palette_outlined,
@@ -295,7 +365,7 @@ class AppThemingHeroCard extends StatelessWidget {
                 child: Text(
                   allSelected
                       ? (zh ? '取消全选' : 'Clear All')
-                      : (zh ? '全选 13 应用' : 'Select All 13'),
+                      : (zh ? '全选 $total 应用' : 'Select All $total'),
                   style: KitSettingsType.caption(
                     context,
                     color: accent,
@@ -322,8 +392,13 @@ class AppThemingHeroCard extends StatelessWidget {
                         label: tpl.label,
                         meta: _appMeta(tpl.appId),
                         selected: selectedApps.contains(tpl.appId),
+                        supportsInject: kPaletteInjectionTargets.containsKey(
+                          tpl.appId,
+                        ),
+                        injected: injectApps.contains(tpl.appId),
                         zh: zh,
                         onTap: () => onToggleApp(tpl.appId),
+                        onToggleInject: () => onToggleInjectApp(tpl.appId),
                       ),
                     ),
                 ],
@@ -341,15 +416,21 @@ class _AppThemingTile extends StatelessWidget {
     required this.label,
     required this.meta,
     required this.selected,
+    required this.supportsInject,
+    required this.injected,
     required this.zh,
     required this.onTap,
+    required this.onToggleInject,
   });
 
   final String label;
   final ({IconData icon, Color tint, String enCat, String zhCat}) meta;
   final bool selected;
+  final bool supportsInject;
+  final bool injected;
   final bool zh;
   final VoidCallback onTap;
+  final VoidCallback onToggleInject;
 
   @override
   Widget build(BuildContext context) {
@@ -413,6 +494,38 @@ class _AppThemingTile extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: KitSettingsType.note(context).copyWith(fontSize: 10.5),
                   ),
+                  if (supportsInject) ...<Widget>[
+                    const SizedBox(height: 3),
+                    Pressable(
+                      onTap: onToggleInject,
+                      scale: 0.94,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: injected
+                              ? accent.withValues(alpha: dark ? 0.28 : 0.16)
+                              : ink.withValues(alpha: 0.06),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: injected
+                                ? accent.withValues(alpha: 0.65)
+                                : ink.withValues(alpha: 0.12),
+                            width: 0.6,
+                          ),
+                        ),
+                        child: Text(
+                          zh ? '自动注入' : 'Auto Inject',
+                          style: KitSettingsType.note(
+                            context,
+                            color: injected ? accent : theme.colors.textSecondary,
+                          ).copyWith(fontSize: 9.5, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

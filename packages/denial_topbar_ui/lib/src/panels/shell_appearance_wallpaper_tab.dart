@@ -1,16 +1,23 @@
+import 'dart:async';
+
 import 'package:denial_design/kit_controls.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_palette.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_flutter_sdk/models.dart' show DisplayOutput;
 import 'package:denial_flutter_sdk/settings.dart' show shellSettingsProvider;
+import 'package:denial_flutter_sdk/state.dart' show displayLayoutProvider;
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_flutter_sdk/wallpaper.dart';
 import 'package:denial_services/wallpaper_hct.dart';
+import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_wallpaper_strip.dart';
 import '../shell_wallpaper_gallery_atom.dart';
+import 'wallpaper_rotation_controller.dart';
 
 /// Tab 1 (`wallpaper`) of canonical Hub 2 (`shell.appearance`):
 /// - Inline Wallpaper Picker/Gallery
@@ -39,18 +46,60 @@ class _ShellAppearanceWallpaperTabState
     0x8e8e93,
   ];
 
+  bool _rotating = false;
+
   @override
   void initState() {
     super.initState();
     kitStyle.addListener(_changed);
     kitWallpaperPalette.addListener(_changed);
+    kitWallpaperRotateEnabled.addListener(_changed);
+    kitWallpaperRotateMinutes.addListener(_changed);
+    kitWallpaperShuffle.addListener(_changed);
+    kitWallpaperTargetOutput.addListener(_changed);
   }
 
   @override
   void dispose() {
     kitStyle.removeListener(_changed);
     kitWallpaperPalette.removeListener(_changed);
+    kitWallpaperRotateEnabled.removeListener(_changed);
+    kitWallpaperRotateMinutes.removeListener(_changed);
+    kitWallpaperShuffle.removeListener(_changed);
+    kitWallpaperTargetOutput.removeListener(_changed);
     super.dispose();
+  }
+
+  void _selectTargetOutput(String outputName, List<DisplayOutput> outputs) {
+    final trimmed = outputName.trim();
+    kitWallpaperTargetOutput.value = trimmed;
+    final target = trimmed.isEmpty
+        ? const WallpaperTarget.all()
+        : WallpaperTarget.output(trimmed);
+    Size targetSize = const Size(1920, 1080);
+    if (trimmed.isNotEmpty) {
+      for (final out in outputs) {
+        if (out.name == trimmed) {
+          targetSize = out.pixelSize;
+          break;
+        }
+      }
+    } else if (outputs.isNotEmpty) {
+      targetSize = outputs.first.pixelSize;
+    }
+    ref
+        .read(wallpaperControllerProvider.notifier)
+        .selectTarget(target: target, targetPixelSize: targetSize);
+  }
+
+  Future<void> _rotateNow() async {
+    if (_rotating) return;
+    setState(() => _rotating = true);
+    try {
+      await WallpaperRotationController.rotateOnce(ref);
+    } finally {
+      if (mounted) setState(() => _rotating = false);
+    }
   }
 
   void _changed() {
@@ -99,6 +148,11 @@ class _ShellAppearanceWallpaperTabState
 
     final currentLook = activeStyle.look;
     final fontFamily = currentLook.fontFamily ?? '';
+    final layout = ref.watch(displayLayoutProvider);
+    final outputs = (layout?.outputs ?? const <DisplayOutput>[])
+        .where((o) => !o.inputOnly)
+        .toList(growable: false);
+    final selectedOutput = kitWallpaperTargetOutput.value.trim();
 
     return KitSettingsScrollView(
       children: <Widget>[
@@ -107,10 +161,44 @@ class _ShellAppearanceWallpaperTabState
           child: KitSettingsSection(
             title: zh ? '壁纸选择与动态取色' : 'Wallpaper Picker & Dynamic Seed',
             note: zh
-                ? '点选任意本地壁纸立即切换桌面壁纸，并自动提取 CAM16 / HCT 26 语义色阶供外壳与 13 应用模板使用。'
-                : 'Tap any local wallpaper to switch live and extract a 26-role CAM16/HCT color scheme for the shell and 13 app templates.',
-            children: const <Widget>[
-              Padding(
+                ? '点选任意本地壁纸立即切换桌面壁纸，并自动提取 CAM16 / HCT 26 语义色阶供外壳与 24 应用模板使用。'
+                : 'Tap any local wallpaper to switch live and extract a 26-role CAM16/HCT color scheme for the shell and 24 app templates.',
+            children: <Widget>[
+              if (outputs.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Text(
+                        zh ? '目标显示器' : 'Target Display',
+                        style: KitSettingsType.caption(context),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: <Widget>[
+                          KitSettingsChip(
+                            label: zh ? '全部显示器' : 'All Displays',
+                            icon: Icons.desktop_windows_rounded,
+                            selected: selectedOutput.isEmpty,
+                            onTap: () => _selectTargetOutput('', outputs),
+                          ),
+                          for (final out in outputs)
+                            KitSettingsChip(
+                              label: out.name,
+                              icon: Icons.monitor_rounded,
+                              selected: selectedOutput == out.name,
+                              onTap: () =>
+                                  _selectTargetOutput(out.name, outputs),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              const Padding(
                 padding: EdgeInsets.all(12),
                 child: ShellWallpaperGalleryAtom(
                   options: <String, Object?>{
@@ -123,6 +211,73 @@ class _ShellAppearanceWallpaperTabState
               ),
             ],
           ),
+        ),
+        KitSettingsSection(
+          title: zh ? '壁纸定时轮换' : 'Timed Wallpaper Rotation',
+          note: zh
+              ? '关闭时不占用任何后台定时器，开启后按设定间隔自动切换目标显示器壁纸。'
+              : 'Holds zero background timers when disabled; automatically cycles wallpapers on the selected target display.',
+          children: <Widget>[
+            KitSettingsToggle(
+              label: zh ? '启用定时自动换壁纸' : 'Enable Timed Wallpaper Rotation',
+              value: kitWallpaperRotateEnabled.value,
+              onReset: kitWallpaperRotateEnabled.value
+                  ? () => kitWallpaperRotateEnabled.value = false
+                  : null,
+              onChanged: (v) => kitWallpaperRotateEnabled.value = v,
+            ),
+            KitSettingsSegmentedRow<int>(
+              label: zh ? '轮换间隔' : 'Rotation Interval',
+              enabled: kitWallpaperRotateEnabled.value,
+              value: const <int>[5, 15, 30, 60]
+                      .contains(kitWallpaperRotateMinutes.value)
+                  ? kitWallpaperRotateMinutes.value
+                  : 30,
+              onReset: kitWallpaperRotateMinutes.value != 30
+                  ? () => kitWallpaperRotateMinutes.value = 30
+                  : null,
+              options: <KitSegmentOption<int>>[
+                KitSegmentOption<int>(
+                  value: 5,
+                  label: zh ? '5 分钟' : '5m',
+                ),
+                KitSegmentOption<int>(
+                  value: 15,
+                  label: zh ? '15 分钟' : '15m',
+                ),
+                KitSegmentOption<int>(
+                  value: 30,
+                  label: zh ? '30 分钟' : '30m',
+                ),
+                KitSegmentOption<int>(
+                  value: 60,
+                  label: zh ? '60 分钟' : '60m',
+                ),
+              ],
+              onChanged: (mins) => kitWallpaperRotateMinutes.value = mins,
+            ),
+            KitSettingsToggle(
+              label: zh ? '随机顺序轮换' : 'Shuffle Order',
+              note: zh
+                  ? '关闭时按列表顺序切换下一张壁纸。'
+                  : 'Steps sequentially through available wallpapers when disabled.',
+              value: kitWallpaperShuffle.value,
+              onReset: !kitWallpaperShuffle.value
+                  ? () => kitWallpaperShuffle.value = true
+                  : null,
+              onChanged: (v) => kitWallpaperShuffle.value = v,
+            ),
+            KitSettingsActionRow(
+              label: zh ? '立即轮换一张' : 'Rotate Now',
+              icon: Icons.autorenew_rounded,
+              trailingText: _rotating
+                  ? (zh ? '切换中...' : 'Rotating...')
+                  : (selectedOutput.isEmpty
+                      ? (zh ? '全部显示器' : 'All Displays')
+                      : selectedOutput),
+              onTap: () => unawaited(_rotateNow()),
+            ),
+          ],
         ),
         KitSettingsSection(
           title: zh ? '明暗模式、强调色与字体' : 'Brightness, Accent & Typography',
