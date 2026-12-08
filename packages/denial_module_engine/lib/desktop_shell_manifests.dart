@@ -189,12 +189,6 @@ final ShellManifest windowsShellManifest = ShellManifest(
             gap: 18,
             align: 'stretch',
             children: <KitModNode>[
-              const KitModNode(
-                id: 'win_cc_media',
-                kind: KitModNodeKind.atom,
-                atomId: 'media.player',
-                visibleWhen: 'media.playing == true',
-              ),
               editableCcTileGridNode(
                 id: 'win_cc_grid',
                 tileSkin: 'fluent',
@@ -235,6 +229,12 @@ final ShellManifest windowsShellManifest = ShellManifest(
                   'showBrightness': true,
                   'showVolume': true,
                 },
+              ),
+              const KitModNode(
+                id: 'win_cc_media',
+                kind: KitModNodeKind.atom,
+                atomId: 'media.player',
+                visibleWhen: 'media.playing == true',
               ),
             ],
           ),

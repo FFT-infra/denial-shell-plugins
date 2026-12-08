@@ -7,10 +7,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'calendar_remote_sync.dart';
+import 'calendar_rrule.dart';
 import 'detached_run.dart';
 import 'shell_data_bus.dart';
 
 export 'calendar_remote_sync.dart';
+export 'calendar_rrule.dart';
 
 /// Immutable calendar event parsed from an RFC 5545 `VEVENT` block.
 class CalendarAgendaEvent {
@@ -259,12 +261,16 @@ String unescapeIcsText(String raw) {
   );
 }
 
-/// Parses all valid `VEVENT` blocks from an RFC 5545 `.ics` string.
-List<CalendarAgendaEvent> parseIcsCalendar(String content) {
+/// Parses all valid `VEVENT` blocks from an RFC 5545 `.ics` string, including
+/// recurring events via `RRULE` expanded up to [recurrenceHorizon].
+List<CalendarAgendaEvent> parseIcsCalendar(
+  String content, {
+  DateTime? recurrenceHorizon,
+}) {
   if (content.trim().isEmpty) return const <CalendarAgendaEvent>[];
   final events = <CalendarAgendaEvent>[];
   var inEvent = false, nested = 0, inAlarm = false;
-  String? summary, location, uid;
+  String? summary, location, uid, rruleRaw;
   ({DateTime dateTime, bool allDay})? start, end;
   var alarms = <int>[];
 
@@ -276,7 +282,7 @@ List<CalendarAgendaEvent> parseIcsCalendar(String content) {
       inEvent = true;
       nested = 0;
       inAlarm = false;
-      summary = location = uid = null;
+      summary = location = uid = rruleRaw = null;
       start = end = null;
       alarms = <int>[];
       continue;
@@ -291,19 +297,51 @@ List<CalendarAgendaEvent> parseIcsCalendar(String content) {
               ? DateTime(s.dateTime.year, s.dateTime.month, s.dateTime.day + 1)
               : s.dateTime.add(const Duration(hours: 1));
         }
+        final duration = e.difference(s.dateTime);
         final t = (summary ?? '').trim();
-        final sortedAlarms = alarms.toSet().toList()..sort();
-        events.add(
-          CalendarAgendaEvent(
-            title: t.isEmpty ? 'Untitled Event' : t,
-            start: s.dateTime,
-            end: e,
-            allDay: s.allDay,
-            location: (location ?? '').trim(),
-            uid: (uid ?? '').trim(),
-            reminderMinutes: List<int>.unmodifiable(sortedAlarms),
-          ),
-        );
+        final sortedAlarms = List<int>.unmodifiable(alarms.toSet().toList()..sort());
+        final rrule = rruleRaw == null
+            ? null
+            : CalendarRruleSpec.parse(rruleRaw);
+        if (rrule != null) {
+          final horizon =
+              recurrenceHorizon ??
+              DateTime.now().add(const Duration(days: 90));
+          final starts = expandCalendarRrule(
+            dtStart: s.dateTime,
+            rrule: rrule,
+            windowEnd: horizon.isAfter(s.dateTime)
+                ? horizon
+                : s.dateTime.add(const Duration(days: 90)),
+          );
+          for (final occStart in starts) {
+            events.add(
+              CalendarAgendaEvent(
+                title: t.isEmpty ? 'Untitled Event' : t,
+                start: occStart,
+                end: s.allDay
+                    ? DateTime(occStart.year, occStart.month, occStart.day + 1)
+                    : occStart.add(duration),
+                allDay: s.allDay,
+                location: (location ?? '').trim(),
+                uid: (uid ?? '').trim(),
+                reminderMinutes: sortedAlarms,
+              ),
+            );
+          }
+        } else {
+          events.add(
+            CalendarAgendaEvent(
+              title: t.isEmpty ? 'Untitled Event' : t,
+              start: s.dateTime,
+              end: e,
+              allDay: s.allDay,
+              location: (location ?? '').trim(),
+              uid: (uid ?? '').trim(),
+              reminderMinutes: sortedAlarms,
+            ),
+          );
+        }
       }
       inEvent = false;
       nested = 0;
@@ -362,6 +400,7 @@ List<CalendarAgendaEvent> parseIcsCalendar(String content) {
     if (prop == 'UID') uid = val.trim();
     if (prop == 'DTSTART') start = parseIcsDateTime(val, params: params);
     if (prop == 'DTEND') end = parseIcsDateTime(val, params: params);
+    if (prop == 'RRULE') rruleRaw = val.trim();
   }
   return events;
 }

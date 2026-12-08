@@ -124,7 +124,11 @@ final ShellManifest omarchyShellManifest = ShellManifest(
   fallbackManifestId: 'mac',
   settingsBlueprint: kOmarchySettingsBlueprint,
   surfaces: <ShellSurfaceSpec>[
-    ...standardChromeSurfaces('omarchy', barMaterial: ShellSurfaceMaterial.solid),
+    ...standardChromeSurfaces(
+      'omarchy',
+      barMaterial: ShellSurfaceMaterial.solid,
+      barThickness: 26,
+    ),
     ShellSurfaceSpec(
       id: 'omarchy.control_center',
       slot: 'primaryPanel',
@@ -140,7 +144,7 @@ final ShellManifest omarchyShellManifest = ShellManifest(
       lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
       chrome: const ShellSurfaceChromeSpec(
         material: ShellSurfaceMaterial.solid,
-        cornerRadius: 6,
+        cornerRadius: 0,
         padding: 12,
         motion: 'springPop',
       ),
@@ -207,7 +211,7 @@ final ShellManifest omarchyShellManifest = ShellManifest(
       prefix: 'omarchy',
       anchor: ShellSurfaceAnchor.topCenter,
       width: 420,
-      cornerRadius: 6,
+      cornerRadius: 0,
       material: ShellSurfaceMaterial.solid,
     ),
   ],

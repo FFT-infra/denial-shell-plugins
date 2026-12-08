@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_motion.dart';
+import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/input.dart';
 import 'package:denial_flutter_sdk/services.dart';
@@ -92,6 +93,7 @@ class DockItemWidget extends StatefulWidget {
     required this.progress,
     required this.attention,
     required this.audioMuted,
+    this.onToggleAudioMute,
     required this.middleClickAction,
     required this.showDesktopActions,
     required this.previewMiddleClose,
@@ -232,6 +234,10 @@ class DockItemWidget extends StatefulWidget {
   /// Null while the application plays nothing, otherwise whether every stream
   /// of it is silent.
   final bool? audioMuted;
+
+  /// Optional native single-app audio mute callback invoked when tapping the
+  /// Dock audio indicator badge.
+  final VoidCallback? onToggleAudioMute;
 
   final DockMiddleClickAction middleClickAction;
 
@@ -1488,7 +1494,15 @@ class _DockItemWidgetState extends State<DockItemWidget>
                             Positioned(
                               left: -size * 0.06,
                               top: -size * 0.06,
-                              child: IgnorePointer(
+                              child: Pressable(
+                                onTap: widget.onToggleAudioMute,
+                                scale: Pressable.small,
+                                semanticLabel: muted
+                                    ? 'Unmute ${widget.name}'
+                                    : 'Mute ${widget.name}',
+                                shape: kitStyle.value.disc(
+                                  math.max(14, size * 0.32),
+                                ),
                                 child: Container(
                                   width: math.max(14, size * 0.32),
                                   height: math.max(14, size * 0.32),

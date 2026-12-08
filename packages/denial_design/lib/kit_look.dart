@@ -481,8 +481,8 @@ class KitLook {
   static const KitLook omarchy = KitLook(
     id: 'omarchy',
     label: 'Omarchy style',
-    palette: KitPalette.solitude,
-    accentSource: KitAccentSource.palette,
+    palette: KitPalette.everforest,
+    accentSource: KitAccentSource.wallpaper,
     fontFamily: 'JetBrainsMono',
     fontPackage: 'denial_flutter_sdk',
     fontScale: 0.93,

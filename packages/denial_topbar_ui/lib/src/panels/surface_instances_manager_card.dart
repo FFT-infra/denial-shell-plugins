@@ -2,6 +2,7 @@ import 'package:denial_design/kit_controls.dart' show KitSegmentOption;
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_design/kit_surface_outline.dart';
 import 'package:denial_flutter_sdk/state.dart' show displayLayoutProvider;
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_options_ui.dart'
@@ -423,42 +424,16 @@ class _SurfaceInstancesManagerCardState
             onAction: () => _upsertInstance(
               inst.copyWith(material: () => ShellSurfaceMaterial.liquidGlass),
             ),
-            child: KitSettingsSegmentedRow<String>(
-              label: zh ? '几何轮廓' : 'Outline Silhouette',
-              expanded: true,
-              value: const <String>{
-                    'rounded',
-                    'capsule',
-                    'slanted',
-                    'chamfer',
-                    'notch',
-                  }.contains(inst.outline)
-                  ? inst.outline!
-                  : 'rounded',
-              options: <KitSegmentOption<String>>[
-                KitSegmentOption<String>(
-                  value: 'rounded',
-                  label: zh ? '圆角' : 'Rounded',
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+              child: KitBarShapeBoard(
+                spec: KitSurfaceOutlineSpec.fromJson(inst.outline),
+                onChanged: (nextSpec) => _upsertInstance(
+                  inst.copyWith(
+                    outline: () =>
+                        nextSpec.isStandard ? null : nextSpec.shape.name,
+                  ),
                 ),
-                KitSegmentOption<String>(
-                  value: 'capsule',
-                  label: zh ? '胶囊' : 'Capsule',
-                ),
-                KitSegmentOption<String>(
-                  value: 'slanted',
-                  label: zh ? '斜切' : 'Slanted',
-                ),
-                KitSegmentOption<String>(
-                  value: 'chamfer',
-                  label: zh ? '切角' : 'Chamfer',
-                ),
-                KitSegmentOption<String>(
-                  value: 'notch',
-                  label: zh ? '缺口' : 'Notch',
-                ),
-              ],
-              onChanged: (ol) => _upsertInstance(
-                inst.copyWith(outline: () => ol == 'rounded' ? null : ol),
               ),
             ),
           ),
