@@ -286,16 +286,30 @@ class KeyboardImeEventMonitor {
       ],
     ];
 
+    String? resolveBinary(String name) {
+      final rawPath = Platform.environment['PATH'] ?? '';
+      for (final dir in <String>[
+        for (final entry in rawPath.split(':'))
+          if (entry.trim().isNotEmpty) entry.trim(),
+        '/usr/bin',
+        '/bin',
+      ]) {
+        final candidate = '$dir/$name';
+        try {
+          if (File(candidate).existsSync()) return candidate;
+        } on FileSystemException {
+          // Ignore unreadable PATH directory.
+        }
+      }
+      return null;
+    }
+
     for (final cmd in candidates) {
       if (_disposed) return false;
-      final probe = await runDetached(
-        'command',
-        <String>['-v', cmd.first],
-        timeout: const Duration(milliseconds: 500),
-      );
-      if (probe.exitCode != 0) continue;
+      final resolved = resolveBinary(cmd.first);
+      if (resolved == null) continue;
       try {
-        final proc = await startTethered(cmd);
+        final proc = await startTethered(<String>[resolved, ...cmd.skip(1)]);
         if (_disposed) {
           stopTethered(proc);
           return false;

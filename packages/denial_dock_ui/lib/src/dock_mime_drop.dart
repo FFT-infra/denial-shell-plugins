@@ -307,24 +307,164 @@ abstract final class DockMimeDrop {
     return found;
   }
 
+  static const Set<String> _transportMimeTypes = <String>{
+    'text/uri-list',
+    'text/plain',
+    'x-special/gnome-copied-files',
+    'application/x-kde-cutselection',
+    'text/x-moz-url',
+    'application/x-oz-url',
+    'utf8_string',
+    'string',
+    'text',
+    'compound_text',
+    'targets',
+    'multiple',
+    'timestamp',
+    'save_targets',
+  };
+
+  /// Returns `true` when [mimeTypes] declares a file manager
+  /// (`inode/directory`) or universal handler (`*/*`,
+  /// `application/octet-stream`).
+  static bool isUniversalOrFileManagerMimeTypes(Iterable<String> mimeTypes) {
+    for (final raw in mimeTypes) {
+      final norm = raw.trim().toLowerCase();
+      if (norm == 'inode/directory' ||
+          norm == '*/*' ||
+          norm == 'application/octet-stream') {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Resolves and caches the parsed [DesktopDropEntry] for [appId], or `null`
+  /// when no `.desktop` file is found.
+  static DesktopDropEntry? entryForAppSync(String appId) {
+    final desktopPath = findDesktopFileSync(appId);
+    return desktopPath == null ? null : readDesktopEntry(desktopPath);
+  }
+
   /// Evaluates whether [entry] accepts [mime], allowing generic tools with no
-  /// `MimeType=` declaration or unknown extensions (`mime == null`).
+  /// `MimeType=` declaration, file managers, universal handlers, or unknown
+  /// extensions (`mime == null`).
   static bool acceptsDroppedMime(
     DesktopDropEntry? entry,
     String? mime, {
     Map<String, Set<String>>? subclasses,
   }) {
     if (entry == null || entry.mimeTypes.isEmpty || mime == null) return true;
+    if (isUniversalOrFileManagerMimeTypes(entry.mimeTypes)) return true;
     return listsType(entry.mimeTypes, mime, subclasses: subclasses);
   }
+
+  /// Evaluates whether [entry] accepts a single openable [target] (local file
+  /// path or `http`/`https` URL).
+  static bool acceptsUriTarget(
+    DesktopDropEntry? entry,
+    String target, {
+    Map<String, Set<String>>? subclasses,
+  }) {
+    final trimmed = target.trim();
+    if (trimmed.isEmpty) return false;
+    if (entry == null || entry.mimeTypes.isEmpty) return true;
+    if (isUniversalOrFileManagerMimeTypes(entry.mimeTypes)) return true;
+    final lower = trimmed.toLowerCase();
+    if (lower.startsWith('http://') || lower.startsWith('https://')) {
+      final schemeMime = lower.startsWith('https://')
+          ? 'x-scheme-handler/https'
+          : 'x-scheme-handler/http';
+      return listsType(entry.mimeTypes, schemeMime, subclasses: subclasses) ||
+          listsType(
+            entry.mimeTypes,
+            'x-scheme-handler/http',
+            subclasses: subclasses,
+          ) ||
+          listsType(entry.mimeTypes, 'text/html', subclasses: subclasses);
+    }
+    return acceptsDroppedMime(
+      entry,
+      guessMimeTypeSync(trimmed),
+      subclasses: subclasses,
+    );
+  }
+
+  /// Filters [targets] down to those accepted by [entry].
+  static List<String> filterAcceptedTargets(
+    DesktopDropEntry? entry,
+    Iterable<String> targets, {
+    Map<String, Set<String>>? subclasses,
+  }) => <String>[
+    for (final target in targets)
+      if (acceptsUriTarget(entry, target, subclasses: subclasses)) target,
+  ];
+
+  /// Whether [entry] accepts at least one target in [targets].
+  static bool acceptsTargets(
+    DesktopDropEntry? entry,
+    Iterable<String> targets, {
+    Map<String, Set<String>>? subclasses,
+  }) => filterAcceptedTargets(
+    entry,
+    targets,
+    subclasses: subclasses,
+  ).isNotEmpty;
+
+  /// Checks whether [entry] is compatible with concrete content MIME types
+  /// advertised on a Wayland `wl_data_offer` (`offeredMimeTypes`). Transport
+  /// types (`text/uri-list`, `text/plain`, etc.) are ignored; when no concrete
+  /// content MIME type is advertised, returns `true` so drop-time path checks
+  /// make the final decision.
+  static bool acceptsOfferedMimes(
+    DesktopDropEntry? entry,
+    Iterable<String> offeredMimeTypes, {
+    Map<String, Set<String>>? subclasses,
+  }) {
+    if (entry == null || entry.mimeTypes.isEmpty) return true;
+    if (isUniversalOrFileManagerMimeTypes(entry.mimeTypes)) return true;
+    final concrete = <String>[];
+    for (final raw in offeredMimeTypes) {
+      final semi = raw.indexOf(';');
+      final base = (semi >= 0 ? raw.substring(0, semi) : raw)
+          .trim()
+          .toLowerCase();
+      if (base.isEmpty || !base.contains('/')) continue;
+      if (_transportMimeTypes.contains(base) || base.startsWith('chromium/')) {
+        continue;
+      }
+      concrete.add(base);
+    }
+    if (concrete.isEmpty) return true;
+    return concrete.any(
+      (mime) => acceptsDroppedMime(entry, mime, subclasses: subclasses),
+    );
+  }
+
+  /// Synchronously validates whether [appId]'s cached `.desktop` `MimeType=`
+  /// accepts an active Wayland drag's [offeredMimeTypes] during hover.
+  static bool acceptsOfferedDragSync(
+    String appId,
+    Iterable<String> offeredMimeTypes,
+  ) => acceptsOfferedMimes(entryForAppSync(appId), offeredMimeTypes);
+
+  /// Synchronously filters dropped [targets] to those accepted by [appId]'s
+  /// cached `.desktop` `MimeType=`.
+  static List<String> filterAcceptedTargetsSync(
+    String appId,
+    Iterable<String> targets,
+  ) => filterAcceptedTargets(entryForAppSync(appId), targets);
+
+  /// Synchronously checks whether [appId] accepts at least one target in
+  /// [targets].
+  static bool acceptsAnyTargetSync(String appId, Iterable<String> targets) =>
+      acceptsTargets(entryForAppSync(appId), targets);
 
   /// Synchronously validates whether an application identified by [appId] can
   /// accept the dropped [path] according to its cached `.desktop` `MimeType=`.
   static bool canAcceptDropSync(String appId, String path) {
     if (path.trim().isEmpty) return false;
-    final desktopPath = findDesktopFileSync(appId);
-    final entry = desktopPath == null ? null : readDesktopEntry(desktopPath);
-    return acceptsDroppedMime(entry, guessMimeTypeSync(path));
+    return acceptsUriTarget(entryForAppSync(appId), path);
   }
 
   /// Opens [path] using the application's cached `.desktop` `Exec=` expansion.
@@ -373,23 +513,67 @@ abstract final class DockMimeDrop {
     'webp': 'image/webp',
     'gif': 'image/gif',
     'svg': 'image/svg+xml',
+    'bmp': 'image/bmp',
+    'ico': 'image/x-icon',
+    'tif': 'image/tiff',
+    'tiff': 'image/tiff',
+    'avif': 'image/avif',
+    'heic': 'image/heic',
     'pdf': 'application/pdf',
+    'epub': 'application/epub+zip',
+    'rtf': 'application/rtf',
     'txt': 'text/plain',
+    'log': 'text/plain',
+    'conf': 'text/plain',
+    'ini': 'text/plain',
     'md': 'text/markdown',
+    'csv': 'text/csv',
+    'xml': 'application/xml',
     'json': 'application/json',
     'yaml': 'application/x-yaml',
     'yml': 'application/x-yaml',
+    'toml': 'application/toml',
     'html': 'text/html',
     'htm': 'text/html',
+    'css': 'text/css',
+    'sh': 'application/x-shellscript',
+    'bash': 'application/x-shellscript',
+    'zsh': 'application/x-shellscript',
+    'py': 'text/x-python',
+    'dart': 'text/x-dart',
+    'js': 'text/javascript',
+    'ts': 'text/typescript',
+    'rs': 'text/rust',
+    'c': 'text/x-csrc',
+    'h': 'text/x-chdr',
+    'cpp': 'text/x-c++src',
+    'hpp': 'text/x-c++hdr',
     'mp3': 'audio/mpeg',
     'flac': 'audio/flac',
     'wav': 'audio/wav',
+    'ogg': 'audio/ogg',
+    'oga': 'audio/ogg',
+    'opus': 'audio/opus',
+    'm4a': 'audio/mp4',
+    'aac': 'audio/aac',
+    'wma': 'audio/x-ms-wma',
     'mp4': 'video/mp4',
+    'm4v': 'video/mp4',
     'mkv': 'video/x-matroska',
     'webm': 'video/webm',
+    'avi': 'video/x-msvideo',
+    'mov': 'video/quicktime',
+    'flv': 'video/x-flv',
     'zip': 'application/zip',
+    '7z': 'application/x-7z-compressed',
+    'rar': 'application/vnd.rar',
     'tar': 'application/x-tar',
     'gz': 'application/gzip',
+    'xz': 'application/x-xz',
+    'bz2': 'application/x-bzip2',
+    'odt': 'application/vnd.oasis.opendocument.text',
+    'ods': 'application/vnd.oasis.opendocument.spreadsheet',
+    'odp': 'application/vnd.oasis.opendocument.presentation',
     'doc': 'application/msword',
     'docx':
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document',

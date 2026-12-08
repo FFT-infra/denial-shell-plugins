@@ -1,3 +1,4 @@
+import 'package:denial_design/kit_panel_place.dart' show KitEdge;
 import 'package:denial_module_engine/kit_module_schema.dart';
 
 void _expect(bool condition, String message) {
@@ -183,6 +184,195 @@ void main() {
         uniformRes.primary!.outputNames.isEmpty &&
         uniformRes.extra.isEmpty,
     'uniform top bar across all outputs produces outputNames: []',
+  );
+
+  // 2b. Per-surface runtime snapshots preserve exact surface ownership without
+  //     polluting compositor edge totals (macOS, Windows, same-edge Bar+Dock,
+  //     top-dock+bottom-bar, multi-bar, and multi-dock).
+  final macRuntime = ShellSurfaceRuntimeStore()
+    ..setActiveReservations(
+      res.toRuntimeSnapshots(totalRealOutputs: 2),
+      managed: true,
+    );
+  _expect(
+    macRuntime.reservationsManaged &&
+        macRuntime.barThicknessForEdge(KitEdge.top, outputName: 'eDP-2') ==
+            60.0 &&
+        macRuntime.barThicknessForEdge(KitEdge.top, outputName: 'DP-1') ==
+            45.0 &&
+        macRuntime.barThicknessForEdge(KitEdge.bottom, outputName: 'eDP-2') ==
+            0.0 &&
+        macRuntime.reservedEdgeInsetFor(
+              KitEdge.bottom,
+              outputName: 'eDP-2',
+              surfaceId: 'dock.bottom.main',
+            ) ==
+            0.0,
+    'stacked top bars sum cleanly and dock on bottom never avoids itself',
+  );
+
+  // 2c. Windows taskbar (bar hidden, dock sole bottom surface): compositor
+  //     gets bottom 48 as primary, runtime marks managed and gives dock 0 inset.
+  final windowsManifest = ShellManifest(
+    id: 'test.windows',
+    surfaces: const <ShellSurfaceSpec>[
+      ShellSurfaceSpec(
+        id: 'windows.dock',
+        role: ShellSurfaceRole.dock,
+        placement: ShellSurfacePlacementSpec.edge(
+          edge: ShellSurfaceEdge.bottom,
+          thickness: 48,
+        ),
+        lifecycle: ShellSurfaceLifecycleSpec(reserveWorkArea: true),
+        root: KitModNode(id: 'wd', kind: KitModNodeKind.row),
+      ),
+    ],
+  );
+  final winRes = resolveManifestReservations(
+    manifest: windowsManifest,
+    outputs: const <ShellOutputDescriptor>[
+      ShellOutputDescriptor(name: 'DSI-1', isPrimary: true),
+    ],
+  );
+  final winRuntime = ShellSurfaceRuntimeStore()
+    ..setActiveReservations(
+      winRes.toRuntimeSnapshots(totalRealOutputs: 1),
+      managed: true,
+    );
+  _expect(
+    winRes.primary?.edge == ShellSurfaceEdge.bottom &&
+        winRes.primary?.thickness == 48.0 &&
+        winRuntime.reservationsManaged &&
+        winRuntime.barThicknessForEdge(KitEdge.bottom, outputName: 'DSI-1') ==
+            0.0 &&
+        winRuntime.reservedEdgeInsetFor(
+              KitEdge.bottom,
+              outputName: 'DSI-1',
+              surfaceId: 'windows.dock',
+            ) ==
+            0.0,
+    'Windows sole bottom dock reserves 48 for compositor but gets 0 self-inset',
+  );
+
+  // 2d. Same-edge Bar + Dock (stacked): compositor gets sum (86), dock gets
+  //     only bar thickness (32), never counting itself.
+  final sameEdgeManifest = ShellManifest(
+    id: 'test.same_edge',
+    surfaces: const <ShellSurfaceSpec>[
+      ShellSurfaceSpec(
+        id: 'bar.bottom',
+        role: ShellSurfaceRole.bar,
+        placement: ShellSurfacePlacementSpec.edge(
+          edge: ShellSurfaceEdge.bottom,
+          order: 0,
+          thickness: 32,
+        ),
+        lifecycle: ShellSurfaceLifecycleSpec(reserveWorkArea: true),
+        root: KitModNode(id: 'sb1', kind: KitModNodeKind.row),
+      ),
+      ShellSurfaceSpec(
+        id: 'dock.bottom',
+        role: ShellSurfaceRole.dock,
+        placement: ShellSurfacePlacementSpec.edge(
+          edge: ShellSurfaceEdge.bottom,
+          order: 1,
+          thickness: 54,
+        ),
+        lifecycle: ShellSurfaceLifecycleSpec(reserveWorkArea: true),
+        root: KitModNode(id: 'sd1', kind: KitModNodeKind.row),
+      ),
+      ShellSurfaceSpec(
+        id: 'dock.bottom.2',
+        role: ShellSurfaceRole.dock,
+        placement: ShellSurfacePlacementSpec.edge(
+          edge: ShellSurfaceEdge.bottom,
+          order: 2,
+          thickness: 40,
+        ),
+        lifecycle: ShellSurfaceLifecycleSpec(reserveWorkArea: true),
+        root: KitModNode(id: 'sd2', kind: KitModNodeKind.row),
+      ),
+    ],
+  );
+  final sameEdgeRes = resolveManifestReservations(
+    manifest: sameEdgeManifest,
+    outputs: const <ShellOutputDescriptor>[
+      ShellOutputDescriptor(name: 'eDP-2', isPrimary: true),
+    ],
+  );
+  final sameEdgeRt = ShellSurfaceRuntimeStore()
+    ..setActiveReservations(
+      sameEdgeRes.toRuntimeSnapshots(totalRealOutputs: 1),
+      managed: true,
+    );
+  _expect(
+    sameEdgeRes.primary?.thickness == 126.0 &&
+        sameEdgeRt.barThicknessForEdge(KitEdge.bottom, outputName: 'eDP-2') ==
+            32.0 &&
+        sameEdgeRt.reservedEdgeInsetFor(
+              KitEdge.bottom,
+              outputName: 'eDP-2',
+              surfaceId: 'dock.bottom',
+            ) ==
+            32.0 &&
+        sameEdgeRt.reservedEdgeInsetFor(
+              KitEdge.bottom,
+              outputName: 'eDP-2',
+              surfaceId: 'dock.bottom.2',
+            ) ==
+            86.0,
+    'same-edge bar + two docks stack cleanly with zero self-avoidance',
+  );
+
+  // 2e. Top dock + bottom bar: top sorts into primary for compositor, yet
+  //     runtime keeps exact ownership so top dock gets 0 inset.
+  final topDockManifest = ShellManifest(
+    id: 'test.top_dock',
+    surfaces: const <ShellSurfaceSpec>[
+      ShellSurfaceSpec(
+        id: 'bar.bottom',
+        role: ShellSurfaceRole.bar,
+        placement: ShellSurfacePlacementSpec.edge(
+          edge: ShellSurfaceEdge.bottom,
+          thickness: 32,
+        ),
+        lifecycle: ShellSurfaceLifecycleSpec(reserveWorkArea: true),
+        root: KitModNode(id: 'tb', kind: KitModNodeKind.row),
+      ),
+      ShellSurfaceSpec(
+        id: 'dock.top',
+        role: ShellSurfaceRole.dock,
+        placement: ShellSurfacePlacementSpec.edge(
+          edge: ShellSurfaceEdge.top,
+          thickness: 52,
+        ),
+        lifecycle: ShellSurfaceLifecycleSpec(reserveWorkArea: true),
+        root: KitModNode(id: 'td', kind: KitModNodeKind.row),
+      ),
+    ],
+  );
+  final topDockRes = resolveManifestReservations(
+    manifest: topDockManifest,
+    outputs: const <ShellOutputDescriptor>[
+      ShellOutputDescriptor(name: 'eDP-2', isPrimary: true),
+    ],
+  );
+  final topDockRt = ShellSurfaceRuntimeStore()
+    ..setActiveReservations(
+      topDockRes.toRuntimeSnapshots(totalRealOutputs: 1),
+      managed: true,
+    );
+  _expect(
+    topDockRes.primary?.edge == ShellSurfaceEdge.top &&
+        topDockRt.reservedEdgeInsetFor(
+              KitEdge.top,
+              outputName: 'eDP-2',
+              surfaceId: 'dock.top',
+            ) ==
+            0.0 &&
+        topDockRt.barThicknessForEdge(KitEdge.bottom, outputName: 'eDP-2') ==
+            32.0,
+    'top dock sorted into primary still keeps dock ownership and 0 self-inset',
   );
 
   // 3. `max` stackMode takes maximum instead of summing, and runtime-hidden

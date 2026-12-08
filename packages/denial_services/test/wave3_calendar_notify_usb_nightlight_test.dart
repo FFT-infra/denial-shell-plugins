@@ -427,6 +427,98 @@ Future<void> _testRemovableStorageAndEject() async {
 
   sub.cancel();
   svc.dispose();
+
+  // Regression guard: unchanged refreshes must not re-notify subscribers, and
+  // rapid re-subscribe (1 -> 0 -> 1) within refreshInterval must not trigger a
+  // self-exciting lsblk loop.
+  var now = DateTime.utc(2026, 12, 8, 12, 0, 0);
+  var lsblkCalls = 0;
+  var busNotifications = 0;
+  final bus2 = ShellDataBus();
+  final svc2 = RemovableStorageService(
+    bus: bus2,
+    clock: () => now,
+    refreshInterval: const Duration(seconds: 30),
+    runner: (program, args, {timeout}) async {
+      if (program == 'lsblk') {
+        lsblkCalls++;
+        return const (exitCode: 0, stdout: sampleLsblk);
+      }
+      return const (exitCode: 0, stdout: '');
+    },
+  )..attachToBus();
+
+  var sub2 = bus2.subscribe(<String>['storage'], () => busNotifications++);
+  await Future<void>.delayed(const Duration(milliseconds: 20));
+  _expect(
+    lsblkCalls == 1 && busNotifications == 1,
+    'Initial subscribe must probe once and notify once',
+  );
+  // Bounce demand 1 -> 0 -> 1 repeatedly within refreshInterval.
+  for (var i = 0; i < 5; i++) {
+    sub2.cancel();
+    sub2 = bus2.subscribe(<String>['storage'], () => busNotifications++);
+  }
+  await Future<void>.delayed(const Duration(milliseconds: 20));
+  _expect(
+    lsblkCalls == 1,
+    'Rapid resubscribe within refreshInterval must not re-run lsblk (got $lsblkCalls)',
+  );
+  // Forced refresh with identical drives must not re-notify subscribers.
+  now = now.add(const Duration(seconds: 5));
+  await svc2.refresh(force: true);
+  _expect(
+    lsblkCalls == 2 && busNotifications == 1,
+    'Identical lsblk output must suppress redundant bus notifications',
+  );
+  sub2.cancel();
+  svc2.dispose();
+
+  // Event-driven block monitor disables polling timer and refreshes on events.
+  void Function()? emitBlockEvent;
+  void Function(bool)? setAvail;
+  var eventLsblkCalls = 0;
+  final bus3 = ShellDataBus();
+  final svc3 = RemovableStorageService(
+    bus: bus3,
+    runner: (program, args, {timeout}) async {
+      if (program == 'lsblk') eventLsblkCalls++;
+      return const (exitCode: 0, stdout: sampleLsblk);
+    },
+    monitorFactory: ({required onEvent, required onAvailabilityChanged}) {
+      emitBlockEvent = onEvent;
+      setAvail = onAvailabilityChanged;
+      return _FakeStorageMonitor(onStart: () async => true);
+    },
+  )..attachToBus();
+  final sub3 = bus3.subscribe(<String>['storage'], () {});
+  await Future<void>.delayed(const Duration(milliseconds: 20));
+  _expect(
+    svc3.isEventDriven && svc3.isPolling && eventLsblkCalls == 1,
+    'Event-driven storage monitor should activate cleanly',
+  );
+  emitBlockEvent?.call();
+  await Future<void>.delayed(const Duration(milliseconds: 20));
+  _expect(
+    eventLsblkCalls == 2,
+    'Block event should trigger on-demand lsblk refresh',
+  );
+  setAvail?.call(false);
+  _expect(
+    !svc3.isEventDriven && svc3.isPolling,
+    'Monitor exit should fall back to periodic timer seamlessly',
+  );
+  sub3.cancel();
+  svc3.dispose();
+}
+
+class _FakeStorageMonitor implements StorageEventMonitorHandle {
+  _FakeStorageMonitor({required this.onStart});
+  final Future<bool> Function() onStart;
+  @override
+  Future<bool> start() => onStart();
+  @override
+  void dispose() {}
 }
 
 Future<void> _testNightLightDiagnostics() async {

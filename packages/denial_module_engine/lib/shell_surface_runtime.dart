@@ -47,6 +47,7 @@ class ShellSurfaceRuntimeStore {
   bool? _notificationMergedOverride;
   List<ShellSurfaceReservationSnapshot> _activeReservations =
       const <ShellSurfaceReservationSnapshot>[];
+  bool _reservationsManaged = false;
   final List<void Function()> _listeners = <void Function()>[];
   final List<void Function()> _hostStateListeners = <void Function()>[];
 
@@ -136,25 +137,19 @@ class ShellSurfaceRuntimeStore {
   List<ShellSurfaceReservationSnapshot> get activeReservations =>
       _activeReservations;
 
-  void setActiveReservations(List<ShellSurfaceReservationSnapshot> next) {
-    if (next.length == _activeReservations.length) {
-      var same = true;
-      for (var i = 0; i < next.length; i++) {
-        final a = next[i];
-        final b = _activeReservations[i];
-        if (a.ownerId != b.ownerId ||
-            a.edge != b.edge ||
-            (a.thickness - b.thickness).abs() > 1e-4 ||
-            a.outputNames.length != b.outputNames.length ||
-            !Iterable<int>.generate(
-              a.outputNames.length,
-            ).every((j) => a.outputNames[j] == b.outputNames[j])) {
-          same = false;
-          break;
-        }
-      }
-      if (same) return;
+  /// True once the shell's work-area coordinator has taken ownership of
+  /// publishing per-surface reservations (even when the active list is empty).
+  bool get reservationsManaged => _reservationsManaged;
+
+  void setActiveReservations(
+    List<ShellSurfaceReservationSnapshot> next, {
+    bool managed = true,
+  }) {
+    if (managed == _reservationsManaged &&
+        ShellSurfaceReservationSnapshot.listEquals(next, _activeReservations)) {
+      return;
     }
+    _reservationsManaged = managed;
     _activeReservations = List<ShellSurfaceReservationSnapshot>.unmodifiable(
       next,
     );
@@ -167,31 +162,32 @@ class ShellSurfaceRuntimeStore {
   }) {
     final out = outputName?.trim() ?? '';
     for (final r in _activeReservations) {
-      if (r.ownerId != ownerId) continue;
-      if (out.isEmpty ||
-          r.outputNames.isEmpty ||
-          r.outputNames.contains(out)) {
-        return r;
-      }
+      if (r.ownerId == ownerId && r.appliesToOutput(out)) return r;
     }
     return null;
   }
 
-  /// Effective bar reservation thickness on [edge] for [outputName].
-  double barThicknessForEdge(KitEdge edge, {String? outputName}) {
-    final out = outputName?.trim() ?? '';
-    var maxThickness = 0.0;
-    for (final r in _activeReservations) {
-      if (r.ownerId == KitReservationOwner.dock || r.edge != edge) continue;
-      final applies = out.isEmpty ||
-          r.outputNames.isEmpty ||
-          r.outputNames.contains(out);
-      if (applies && r.thickness > maxThickness) {
-        maxThickness = r.thickness;
-      }
-    }
-    return maxThickness;
-  }
+  /// Effective non-dock bar/panel reservation thickness on [edge] for
+  /// [outputName].
+  double barThicknessForEdge(KitEdge edge, {String? outputName}) =>
+      ShellSurfaceReservationSnapshot.barThicknessForEdge(
+        _activeReservations,
+        edge,
+        outputName: outputName,
+      );
+
+  /// Effective inward inset on [edge] that [surfaceId] should stay clear of
+  /// without ever counting itself.
+  double reservedEdgeInsetFor(
+    KitEdge edge, {
+    String? outputName,
+    String? surfaceId,
+  }) => ShellSurfaceReservationSnapshot.reservedEdgeInsetFor(
+    _activeReservations,
+    edge,
+    outputName: outputName,
+    surfaceId: surfaceId,
+  );
 
   List<String> subpageStack(String surfaceId, {String outputName = ''}) =>
       List<String>.unmodifiable(

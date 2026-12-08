@@ -54,6 +54,17 @@ DockSettings _dockSettingsFromJson(Map<String, dynamic> json) {
         customShortcuts.add(shortcut);
       }
     }
+    final storedAccessoryOrder = json['accessoryOrder'];
+    final accessoryOrder = <String>[];
+    final seenAccessoryOrder = <String>{};
+    if (storedAccessoryOrder is List) {
+      for (final entry in storedAccessoryOrder) {
+        if (entry is! String) continue;
+        final normalized = DockAccessoryKey.normalizeKey(entry);
+        if (normalized == null) continue;
+        if (seenAccessoryOrder.add(normalized)) accessoryOrder.add(normalized);
+      }
+    }
     final storedGroups = json['appGroups'];
     final appGroups = <DockAppGroup>[];
     final seenGroups = <String>{};
@@ -177,6 +188,7 @@ DockSettings _dockSettingsFromJson(Map<String, dynamic> json) {
       showTrash: json['showTrash'] is bool ? json['showTrash'] as bool : true,
       folders: List.unmodifiable(folders),
       files: List.unmodifiable(files),
+      accessoryOrder: List.unmodifiable(accessoryOrder),
       dismissedSuggestions: List.unmodifiable(dismissed),
       recentCount: DockSettings.clampRecentCount(
         json['recentCount'] is num
@@ -463,6 +475,11 @@ class DockPreferencesStore {
         .map((folder) => folder.toJson())
         .toList();
     json['files'] = settings.files.map((file) => file.toJson()).toList();
+    if (settings.accessoryOrder.isEmpty) {
+      json.remove('accessoryOrder');
+    } else {
+      json['accessoryOrder'] = settings.accessoryOrder;
+    }
     if (settings.dismissedSuggestions.isEmpty) {
       json.remove('dismissedSuggestions');
     } else {

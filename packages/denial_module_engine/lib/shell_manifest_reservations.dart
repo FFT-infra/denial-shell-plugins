@@ -9,7 +9,23 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:denial_design/kit_panel_place.dart' show KitEdge;
+
 import 'shell_surface_manifest.dart';
+
+KitEdge _kitEdgeOf(ShellSurfaceEdge edge) => switch (edge) {
+  ShellSurfaceEdge.top => KitEdge.top,
+  ShellSurfaceEdge.bottom => KitEdge.bottom,
+  ShellSurfaceEdge.left => KitEdge.left,
+  ShellSurfaceEdge.right => KitEdge.right,
+};
+
+/// Canonical reservation owner for a surface: `bar`, `dock`, or the surface id.
+String _ownerIdFor(ShellSurfaceSpec surface) => switch (surface.role) {
+  ShellSurfaceRole.bar => KitReservationOwner.bar,
+  ShellSurfaceRole.dock => KitReservationOwner.dock,
+  _ => surface.id,
+};
 
 /// Pure-Dart snapshot of one physical/logical display output.
 class ShellOutputDescriptor {
@@ -55,8 +71,9 @@ class ShellEdgeReservationPlan {
   final List<String> outputNames;
 }
 
-/// Computed inward offset for one stacked edge surface on a specific output so
-/// multiple bars/docks along the same edge lay out cleanly without overlap.
+/// Computed inward offset and ownership for one reserving edge surface on a
+/// specific output so multiple bars/docks along the same edge lay out cleanly
+/// without overlap or self-avoidance.
 class ShellSurfaceOffsetPlan {
   const ShellSurfaceOffsetPlan({
     required this.outputName,
@@ -64,6 +81,8 @@ class ShellSurfaceOffsetPlan {
     required this.edge,
     required this.edgeOffset,
     required this.effectiveThickness,
+    this.ownerId = '',
+    this.stackMode = ShellWorkAreaStackMode.stack,
   });
 
   final String outputName;
@@ -71,6 +90,8 @@ class ShellSurfaceOffsetPlan {
   final ShellSurfaceEdge edge;
   final double edgeOffset;
   final double effectiveThickness;
+  final String ownerId;
+  final ShellWorkAreaStackMode stackMode;
 }
 
 /// Complete output of [resolveManifestReservations].
@@ -112,6 +133,72 @@ class ShellManifestReservationResult {
       width: math.max(1.0, output.logicalWidth - left - right),
       height: math.max(1.0, output.logicalHeight - top - bottom),
     );
+  }
+
+  /// Builds per-surface runtime reservation snapshots for
+  /// [ShellSurfaceRuntimeStore.setActiveReservations], grouping identical
+  /// surface footprints across outputs while preserving each surface's
+  /// independent [ShellSurfaceOffsetPlan.ownerId], `surfaceId`, and
+  /// `edgeOffset` (completely decoupled from compositor `primary`/`extra`).
+  List<ShellSurfaceReservationSnapshot> toRuntimeSnapshots({
+    int totalRealOutputs = 0,
+  }) {
+    final grouped = <
+      String,
+      ({
+        String ownerId,
+        String surfaceId,
+        ShellSurfaceEdge edge,
+        double thickness,
+        double edgeOffset,
+        bool stacks,
+        List<String> outputs,
+      })
+    >{};
+    for (final entry in surfaceOffsets) {
+      if (!entry.effectiveThickness.isFinite ||
+          entry.effectiveThickness <= 0) {
+        continue;
+      }
+      final owner = entry.ownerId.isNotEmpty ? entry.ownerId : entry.surfaceId;
+      final stacks = entry.stackMode == ShellWorkAreaStackMode.stack;
+      final rThick = (entry.effectiveThickness * 100).round();
+      final rOff = (entry.edgeOffset * 100).round();
+      final key =
+          '$owner|${entry.surfaceId}|${entry.edge.name}|$rThick|$rOff|$stacks';
+      final bucket = grouped.putIfAbsent(
+        key,
+        () => (
+          ownerId: owner,
+          surfaceId: entry.surfaceId,
+          edge: entry.edge,
+          thickness: entry.effectiveThickness,
+          edgeOffset: entry.edgeOffset,
+          stacks: stacks,
+          outputs: <String>[],
+        ),
+      );
+      if (!bucket.outputs.contains(entry.outputName)) {
+        bucket.outputs.add(entry.outputName);
+      }
+    }
+    return List<ShellSurfaceReservationSnapshot>.unmodifiable(<
+      ShellSurfaceReservationSnapshot
+    >[
+      for (final b in grouped.values)
+        ShellSurfaceReservationSnapshot(
+          ownerId: b.ownerId,
+          surfaceId: b.surfaceId,
+          edge: _kitEdgeOf(b.edge),
+          thickness: b.thickness,
+          edgeOffset: b.edgeOffset,
+          stacks: b.stacks,
+          outputNames: totalRealOutputs > 0 &&
+                  b.outputs.length >= totalRealOutputs
+              ? const <String>[]
+              : List<String>.unmodifiable(b.outputs),
+        ),
+    ]);
   }
 }
 
@@ -183,6 +270,7 @@ ShellManifestReservationResult resolveManifestReservations({
             ? (insets.top + insets.bottom)
             : (insets.left + insets.right);
         final effective = (surface.placement.thickness + axisInsets) * scale;
+        final ownerId = _ownerIdFor(surface);
         if (surface.lifecycle.workAreaStackMode ==
             ShellWorkAreaStackMode.stack) {
           offsets.add(
@@ -192,6 +280,8 @@ ShellManifestReservationResult resolveManifestReservations({
               edge: edge,
               edgeOffset: running,
               effectiveThickness: effective,
+              ownerId: ownerId,
+              stackMode: ShellWorkAreaStackMode.stack,
             ),
           );
           running += effective;
@@ -203,6 +293,8 @@ ShellManifestReservationResult resolveManifestReservations({
               edge: edge,
               edgeOffset: 0.0,
               effectiveThickness: effective,
+              ownerId: ownerId,
+              stackMode: ShellWorkAreaStackMode.max,
             ),
           );
           running = math.max(running, effective);

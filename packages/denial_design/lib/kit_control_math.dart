@@ -350,3 +350,64 @@ kitGlassPointerSheen({
     originY: originY,
   );
 }
+
+/// Whether [KitSwitch]'s travelling lens glass should be active because the
+/// knob is crossing the track after a tap or programmatic flip.
+bool kitSwitchTravelGlassActive({
+  required double position,
+  required double target,
+  bool dragging = false,
+  double threshold = 0.08,
+}) => !dragging && (position - target).abs() > threshold;
+
+/// Combines pointer-hold glass [held] and tap-travel glass [travelGlass].
+double kitSwitchBlendedGlass({
+  required double held,
+  required double travelGlass,
+}) => math.max(held.clamp(0.0, 1.0), travelGlass.clamp(0.0, 1.0)).toDouble();
+
+/// Maps horizontal pointer drag speed (px/s) on [KitSlider] to a normalized
+/// `0..1` velocity stretch target.
+double kitSliderVelocityStretchTarget(double speedPxPerSec) {
+  if (!speedPxPerSec.isFinite || speedPxPerSec <= 120.0) return 0.0;
+  return ((speedPxPerSec - 120.0) / 1100.0).clamp(0.0, 1.0).toDouble();
+}
+
+/// Applies restrained `+8%` width / `-4%` height horizontal motion stretch to
+/// [KitSlider]'s capsule glass dome during rapid drags.
+({double width, double height}) kitSliderStretchedSize({
+  required double baseWidth,
+  required double baseHeight,
+  required double velStretch,
+}) {
+  final s = velStretch.clamp(0.0, 1.0).toDouble();
+  return (
+    width: baseWidth * (1.0 + 0.08 * s),
+    height: baseHeight * (1.0 - 0.04 * s),
+  );
+}
+
+/// Scale lift (`1.03x`) and glass tint factor (`0x18ffffff`) for
+/// [KitSegmentedControl]'s sliding pill while moving or dragging.
+({double scaleX, double scaleY, double glassTint}) kitSegmentedPillMotion(
+  double lift,
+) {
+  final l = lift.clamp(0.0, 1.0).toDouble();
+  return (scaleX: 1.0 + 0.03 * l, scaleY: 1.0 + 0.03 * l, glassTint: l);
+}
+
+/// Whether [MacAlertLayout] should stack [actionWidths] vertically as
+/// full-width capsules instead of keeping a compact right-aligned row.
+bool shouldStackAlertActions({
+  required double availableWidth,
+  required List<double> actionWidths,
+  double spacing = 10.0,
+  double compactShare = 0.85,
+}) {
+  if (actionWidths.length <= 1) return false;
+  if (actionWidths.length >= 3) return true;
+  final total =
+      actionWidths.fold<double>(0.0, (sum, w) => sum + w) +
+      spacing * (actionWidths.length - 1);
+  return total > availableWidth * compactShare;
+}

@@ -5,9 +5,150 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'detached_run.dart';
 import 'shell_data_bus.dart';
+
+/// Looks up [binary] in `PATH` (plus standard sbin directories) without forking.
+String? _findBinaryInPath(String binary) {
+  if (binary.contains('/')) {
+    return File(binary).existsSync() ? binary : null;
+  }
+  final rawPath = Platform.environment['PATH'] ?? '';
+  final dirs = <String>[
+    for (final entry in rawPath.split(':'))
+      if (entry.trim().isNotEmpty) entry.trim(),
+    '/usr/bin',
+    '/bin',
+    '/usr/sbin',
+    '/sbin',
+  ];
+  final seen = <String>{};
+  for (final dir in dirs) {
+    if (!seen.add(dir)) continue;
+    final candidate = '$dir/$binary';
+    try {
+      if (File(candidate).existsSync()) return candidate;
+    } on FileSystemException {
+      // Ignore unreadable PATH directory.
+    }
+  }
+  return null;
+}
+
+/// Abstract handle for an event-driven block-device hotplug monitor.
+abstract class StorageEventMonitorHandle {
+  Future<bool> start();
+  void dispose();
+}
+
+/// Factory creating a [StorageEventMonitorHandle] for [RemovableStorageService].
+typedef StorageEventMonitorFactory =
+    StorageEventMonitorHandle Function({
+      required void Function() onEvent,
+      required void Function(bool active) onAvailabilityChanged,
+    });
+
+/// Event-driven Linux block device monitor backed by `udevadm monitor`.
+///
+/// Uses `startTethered` so the watcher terminates automatically with `deniald`
+/// and produces zero idle forks when no USB/block devices change.
+class UdevBlockEventMonitor implements StorageEventMonitorHandle {
+  UdevBlockEventMonitor({
+    required this.onEvent,
+    required this.onAvailabilityChanged,
+    this.debounce = const Duration(milliseconds: 350),
+  });
+
+  final void Function() onEvent;
+  final void Function(bool active) onAvailabilityChanged;
+  final Duration debounce;
+
+  Process? _proc;
+  StreamSubscription<String>? _stdoutSub;
+  Timer? _debounceTimer;
+  bool _disposed = false;
+  bool _active = false;
+
+  @override
+  Future<bool> start() async {
+    if (_disposed || _proc != null) return _active;
+    if (!Platform.isLinux) {
+      _setActive(false);
+      return false;
+    }
+    final udevadm = _findBinaryInPath('udevadm');
+    if (udevadm == null) {
+      _setActive(false);
+      return false;
+    }
+    try {
+      final proc = await startTethered(<String>[
+        udevadm,
+        'monitor',
+        '--udev',
+        '--subsystem-match=block',
+      ]);
+      if (_disposed) {
+        stopTethered(proc);
+        return false;
+      }
+      _proc = proc;
+      _setActive(true);
+      unawaited(proc.stderr.drain<void>().catchError((Object _) {}));
+      _stdoutSub = proc.stdout
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .listen(
+            _onLine,
+            onError: (_) => _handleExit(),
+            onDone: _handleExit,
+            cancelOnError: true,
+          );
+      return true;
+    } on Object {
+      _setActive(false);
+      return false;
+    }
+  }
+
+  void _onLine(String line) {
+    if (_disposed) return;
+    final trimmed = line.trim();
+    if (!trimmed.startsWith('UDEV') || !trimmed.contains('(block)')) return;
+    _debounceTimer?.cancel();
+    _debounceTimer = Timer(debounce, () {
+      if (!_disposed) onEvent();
+    });
+  }
+
+  void _handleExit() {
+    _stdoutSub = null;
+    _proc = null;
+    _setActive(false);
+  }
+
+  void _setActive(bool next) {
+    if (_active == next) return;
+    _active = next;
+    onAvailabilityChanged(next);
+  }
+
+  @override
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _debounceTimer?.cancel();
+    _debounceTimer = null;
+    unawaited(_stdoutSub?.cancel());
+    _stdoutSub = null;
+    final proc = _proc;
+    _proc = null;
+    if (proc != null) stopTethered(proc);
+    _active = false;
+  }
+}
 
 /// Runner signature for pure-Dart unit testing of `lsblk` / `udisksctl`.
 typedef StorageCommandRunner =
@@ -202,28 +343,48 @@ extension on String {
 
 /// Zero-Idle removable USB storage monitor and `udisksctl` safe-eject service
 /// publishing the `storage` topic onto [ShellDataBus].
+///
+/// Prefers an event-driven `udevadm monitor --udev --subsystem-match=block`
+/// watcher (zero idle forks) and falls back to throttled periodic `lsblk`
+/// polling only when udev monitoring is unavailable.
 class RemovableStorageService {
   RemovableStorageService({
     ShellDataBus? bus,
     StorageCommandRunner? runner,
     DateTime Function()? clock,
-    this.refreshInterval = const Duration(seconds: 15),
+    StorageEventMonitorFactory? monitorFactory,
+    this.refreshInterval = const Duration(seconds: 30),
   }) : _bus = bus ?? shellDataBus,
        _runner = runner ?? _defaultStorageRunner,
-       _clock = clock ?? DateTime.now;
+       _clock = clock ?? DateTime.now,
+       _monitorFactory =
+           monitorFactory ??
+           (runner == null
+               ? ({required onEvent, required onAvailabilityChanged}) =>
+                     UdevBlockEventMonitor(
+                       onEvent: onEvent,
+                       onAvailabilityChanged: onAvailabilityChanged,
+                     )
+               : null);
 
   final ShellDataBus _bus;
   final StorageCommandRunner _runner;
   final DateTime Function() _clock;
+  final StorageEventMonitorFactory? _monitorFactory;
   final Duration refreshInterval;
 
   Timer? _timer;
+  StorageEventMonitorHandle? _monitor;
+  bool _monitorActive = false;
   bool _attached = false, _disposed = false;
   Future<List<RemovableDriveVolume>>? _inFlight;
+  DateTime? _lastRefreshed;
+  String? _lastPublishedFingerprint;
   List<RemovableDriveVolume> _drives = const <RemovableDriveVolume>[];
 
   List<RemovableDriveVolume> get drives => _drives;
-  bool get isPolling => _timer != null;
+  bool get isPolling => _timer != null || _monitorActive;
+  bool get isEventDriven => _monitorActive;
 
   void attachToBus() {
     if (_attached || _disposed) return;
@@ -237,7 +398,7 @@ class RemovableStorageService {
       _bus.removeTopicDemandListener(_onDemandChanged);
       _attached = false;
     }
-    _stopTimer();
+    _stopAllWatchers();
   }
 
   void dispose() {
@@ -258,19 +419,61 @@ class RemovableStorageService {
   void syncBusDemand() {
     if (_disposed) return;
     if (!_demanded) {
+      _stopAllWatchers();
+      return;
+    }
+    final stale =
+        _lastRefreshed == null ||
+        _clock().difference(_lastRefreshed!) >= refreshInterval;
+    if (stale && _inFlight == null) {
+      unawaited(refresh());
+    }
+    if (_monitor == null && _monitorFactory != null) {
+      late final StorageEventMonitorHandle monitor;
+      monitor = _monitorFactory(
+        onEvent: () {
+          if (!_disposed && _demanded) {
+            unawaited(refresh(force: true));
+          }
+        },
+        onAvailabilityChanged: (active) {
+          if (_disposed || !identical(_monitor, monitor)) return;
+          _monitorActive = active;
+          _syncFallbackTimer();
+        },
+      );
+      _monitor = monitor;
+      unawaited(
+        monitor.start().then((ok) {
+          if (_disposed || !identical(_monitor, monitor)) return;
+          _monitorActive = ok;
+          _syncFallbackTimer();
+        }),
+      );
+      return;
+    }
+    _syncFallbackTimer();
+  }
+
+  void _syncFallbackTimer() {
+    if (_disposed || !_demanded || _monitorActive) {
       _stopTimer();
       return;
     }
-    if (_timer == null) {
-      unawaited(refresh());
-      _timer = Timer.periodic(refreshInterval, (_) {
-        if (!_disposed && _demanded) {
-          unawaited(refresh(force: true));
-        } else {
-          _stopTimer();
-        }
-      });
-    }
+    _timer ??= Timer.periodic(refreshInterval, (_) {
+      if (!_disposed && _demanded && !_monitorActive) {
+        unawaited(refresh(force: true));
+      } else {
+        _stopTimer();
+      }
+    });
+  }
+
+  void _stopAllWatchers() {
+    _stopTimer();
+    _monitor?.dispose();
+    _monitor = null;
+    _monitorActive = false;
   }
 
   void _stopTimer() {
@@ -278,7 +481,8 @@ class RemovableStorageService {
     _timer = null;
   }
 
-  /// Probes `lsblk` for removable/USB volumes and publishes `storage` to bus.
+  /// Probes `lsblk` for removable/USB volumes and publishes `storage` to bus
+  /// only when the detected volume list or availability actually changes.
   Future<List<RemovableDriveVolume>> refresh({bool force = false}) {
     if (_disposed) {
       return Future<List<RemovableDriveVolume>>.value(
@@ -293,6 +497,29 @@ class RemovableStorageService {
       if (identical(_inFlight, run)) _inFlight = null;
     });
     return run;
+  }
+
+  static String _fingerprint(
+    bool available,
+    List<RemovableDriveVolume> drives,
+  ) {
+    final buf = StringBuffer(available ? '1' : '0');
+    for (final d in drives) {
+      buf
+        ..write('|')
+        ..write(d.devicePath)
+        ..write(';')
+        ..write(d.parentDevicePath)
+        ..write(';')
+        ..write(d.label)
+        ..write(';')
+        ..write(d.fsType)
+        ..write(';')
+        ..write(d.sizeBytes)
+        ..write(';')
+        ..write(d.mountPoints.join(','));
+    }
+    return buf.toString();
   }
 
   Future<List<RemovableDriveVolume>> _probeAndPublish() async {
@@ -311,13 +538,16 @@ class RemovableStorageService {
         ? parseLsblkRemovableDrives(res.stdout)
         : const <RemovableDriveVolume>[];
     _drives = parsed;
-    if (!_disposed) {
+    _lastRefreshed = _clock();
+    final fp = _fingerprint(available, parsed);
+    if (!_disposed && fp != _lastPublishedFingerprint) {
+      _lastPublishedFingerprint = fp;
       _bus.publish('storage', <String, Object?>{
         'available': available,
         'count': parsed.length,
         'mountedCount': parsed.where((d) => d.isMounted).length,
         'drives': <Map<String, Object?>>[for (final d in parsed) d.toJson()],
-        'updatedAtMs': _clock().millisecondsSinceEpoch,
+        'updatedAtMs': _lastRefreshed!.millisecondsSinceEpoch,
       });
     }
     return parsed;

@@ -44,33 +44,54 @@ class TrayNames extends ValueNotifier<Map<String, TrayIdentity>> {
         name: address.service,
         path: DBusObjectPath(address.path),
       );
-      final all = await object
-          .getAllProperties('org.kde.StatusNotifierItem')
-          .timeout(const Duration(seconds: 3));
+      Map<String, DBusValue>? all;
+      for (final iface in const <String>[
+        'org.kde.StatusNotifierItem',
+        'org.freedesktop.StatusNotifierItem',
+      ]) {
+        try {
+          all = await object
+              .getAllProperties(iface)
+              .timeout(const Duration(seconds: 3));
+          break;
+        } on Object {
+          // Try the standard freedesktop SNI interface next.
+        }
+      }
+      if (all == null) {
+        _asked.remove(id);
+        return;
+      }
+      final props = all;
       String text(String name) {
-        final found = all[name];
+        final found = props[name];
         return found is DBusString ? found.value : '';
       }
 
-      final key = text('Id');
-      final rawTitle = text('Title');
-      final iconName = text('IconName');
+      final rawKey = text('Id').trim();
+      final rawTitle = text('Title').trim();
+      final iconName = text('IconName').trim();
       String tooltipTitle = '';
-      final tip = all['ToolTip'];
+      final tip = props['ToolTip'];
       if (tip is DBusStruct && tip.children.length >= 3) {
         final third = tip.children[2];
         if (third is DBusString) tooltipTitle = third.value.trim();
       }
-      final title = rawTitle.trim().isNotEmpty
-          ? rawTitle.trim()
+      final title = rawTitle.isNotEmpty
+          ? rawTitle
           : tooltipTitle.isNotEmpty
           ? tooltipTitle
-          : iconName.trim();
-      final resolvedKey = key.trim().isNotEmpty
-          ? key.trim()
-          : iconName.trim().isNotEmpty
-          ? iconName.trim()
-          : title;
+          : iconName;
+      final stableKey = rawKey.isNotEmpty && !isEphemeralTrayKey(rawKey)
+          ? rawKey
+          : iconName.isNotEmpty && !isEphemeralTrayKey(iconName)
+          ? iconName
+          : !isEphemeralTrayKey(title)
+          ? title
+          : '';
+      final resolvedKey = stableKey.isNotEmpty
+          ? stableKey
+          : (rawKey.isNotEmpty ? rawKey : (iconName.isNotEmpty ? iconName : title));
       if (resolvedKey.isEmpty && title.isEmpty) return;
       value = <String, TrayIdentity>{
         ...value,

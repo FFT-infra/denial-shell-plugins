@@ -7,6 +7,7 @@ import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/input.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kPrimaryButton, kSecondaryMouseButton;
 import 'package:flutter/material.dart';
@@ -1209,6 +1210,10 @@ class DockFolderItem extends StatefulWidget {
     this.showHiddenFiles = false,
     this.maxFanItems = DockSettings.defaultFolderMaxFanItems,
     this.maxGridColumns = DockSettings.defaultFolderGridColumns,
+    this.springOpenTrigger,
+    this.springCloseTrigger,
+    this.refreshTrigger,
+    this.externalDragActive,
     super.key,
   });
 
@@ -1244,6 +1249,10 @@ class DockFolderItem extends StatefulWidget {
   final bool showHiddenFiles;
   final int maxFanItems;
   final int maxGridColumns;
+  final ValueListenable<int>? springOpenTrigger;
+  final ValueListenable<int>? springCloseTrigger;
+  final ValueListenable<int>? refreshTrigger;
+  final ValueListenable<bool>? externalDragActive;
 
   @override
   State<DockFolderItem> createState() => _DockFolderItemState();
@@ -1255,6 +1264,7 @@ class _DockFolderItemState extends State<DockFolderItem> {
       GlobalKey<DockStackViewState>();
   final ValueNotifier<double> _openProgress = ValueNotifier<double>(0.0);
   bool _fanOpen = false;
+  bool _openedBySpring = false;
   List<DockStackEntry> _entries = const [];
   String? _preview;
   DockDownloadProgress? _download;
@@ -1270,6 +1280,9 @@ class _DockFolderItemState extends State<DockFolderItem> {
   void initState() {
     super.initState();
     dockThumbsRevision.addListener(_onThumbs);
+    widget.springOpenTrigger?.addListener(_onSpringOpen);
+    widget.springCloseTrigger?.addListener(_onSpringClose);
+    widget.refreshTrigger?.addListener(_onRefreshSignal);
     _scheduleRefresh();
     _debug = DockDebug.commands.listen((words) {
       if (!mounted) return;
@@ -1312,6 +1325,18 @@ class _DockFolderItemState extends State<DockFolderItem> {
   @override
   void didUpdateWidget(covariant DockFolderItem oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.springOpenTrigger != widget.springOpenTrigger) {
+      oldWidget.springOpenTrigger?.removeListener(_onSpringOpen);
+      widget.springOpenTrigger?.addListener(_onSpringOpen);
+    }
+    if (oldWidget.springCloseTrigger != widget.springCloseTrigger) {
+      oldWidget.springCloseTrigger?.removeListener(_onSpringClose);
+      widget.springCloseTrigger?.addListener(_onSpringClose);
+    }
+    if (oldWidget.refreshTrigger != widget.refreshTrigger) {
+      oldWidget.refreshTrigger?.removeListener(_onRefreshSignal);
+      widget.refreshTrigger?.addListener(_onRefreshSignal);
+    }
     if (oldWidget.folder.path != widget.folder.path) {
       _closeFan();
       _preview = null;
@@ -1339,6 +1364,9 @@ class _DockFolderItemState extends State<DockFolderItem> {
 
   @override
   void dispose() {
+    widget.springOpenTrigger?.removeListener(_onSpringOpen);
+    widget.springCloseTrigger?.removeListener(_onSpringClose);
+    widget.refreshTrigger?.removeListener(_onRefreshSignal);
     dockThumbsRevision.removeListener(_onThumbs);
     _downloadPoll?.cancel();
     unawaited(_debug?.cancel());
@@ -1346,6 +1374,27 @@ class _DockFolderItemState extends State<DockFolderItem> {
     _openProgress.dispose();
     if (_fanOpen) widget.onOverlayChanged(false);
     super.dispose();
+  }
+
+  void _onSpringOpen() {
+    if (!mounted || _fanOpen) return;
+    _openedBySpring = true;
+    _toggleFan();
+  }
+
+  void _onSpringClose() {
+    if (!mounted || !_fanOpen || !_openedBySpring) return;
+    final state = _stackKey.currentState;
+    if (state != null) {
+      state.dismiss();
+    } else {
+      _closeFan();
+    }
+  }
+
+  void _onRefreshSignal() {
+    if (!mounted) return;
+    unawaited(_reloadEntries());
   }
 
   /// Reads the icon's picture after the dock has painted: the walk is
@@ -1533,6 +1582,7 @@ class _DockFolderItemState extends State<DockFolderItem> {
 
   void _closeFan() {
     if (!_fanOpen) return;
+    _openedBySpring = false;
     _watch?.stop();
     _watch = null;
     _openProgress.value = 0.0;
@@ -1604,7 +1654,7 @@ class _DockFolderItemState extends State<DockFolderItem> {
         final output = widget.monitorBounds.intersect(scene);
         final bounds = output.isEmpty ? scene : output;
         final work = widget.workArea?.intersect(scene);
-        return ShellInputRegion(
+        final region = ShellInputRegion(
           debugLabel: 'Dock folder stack',
           pointerPolicy: ShellPointerPolicy.fullScene,
           keyboardPolicy: ShellKeyboardPolicy.capture,
@@ -1639,6 +1689,14 @@ class _DockFolderItemState extends State<DockFolderItem> {
             maxGridColumns: widget.maxGridColumns,
             onProgress: (progress) => _openProgress.value = progress,
           ),
+        );
+        final dragListenable = widget.externalDragActive;
+        if (dragListenable == null) return region;
+        return ValueListenableBuilder<bool>(
+          valueListenable: dragListenable,
+          builder: (context, dragging, child) =>
+              IgnorePointer(ignoring: dragging, child: child),
+          child: region,
         );
       },
       child: DockAccessoryItem(
@@ -1762,7 +1820,10 @@ class _DockFolderItemState extends State<DockFolderItem> {
         size: widget.size,
         lift: widget.lift,
         position: widget.position,
-        onTap: _toggleFan,
+        onTap: () {
+          _openedBySpring = false;
+          _toggleFan();
+        },
         onOverlayChanged: widget.onOverlayChanged,
         monitorBounds: widget.monitorBounds,
         download: _download,

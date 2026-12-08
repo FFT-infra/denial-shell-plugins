@@ -45,6 +45,7 @@ import 'bar_floating_edit_drawer.dart';
 import 'desktop_canvas_guides_overlay.dart';
 import 'desktop_visibility_gate.dart';
 import 'screen_corners_overlay.dart';
+import 'screenshot_floating_card.dart';
 import 'shell_desktop_layer_helper.dart';
 import 'shell_desktop_widgets_store.dart';
 import 'shell_manifest_work_area.dart';
@@ -834,6 +835,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
           isActiveOverlayTarget &&
           !env.locked) ...<Widget>[
         const ShellToastHost(),
+        const ScreenshotFloatingCardHost(),
         const ShellTryOnBanner(),
         if (editing) _buildFloatingBarDrawerOverlay(env, matching),
       ],

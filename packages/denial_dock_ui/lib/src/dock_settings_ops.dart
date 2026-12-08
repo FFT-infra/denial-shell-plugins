@@ -159,6 +159,7 @@ extension DockSettingsOps on DockSettings {
     bool? showTrash,
     List<DockFolder>? folders,
     List<DockFile>? files,
+    List<String>? accessoryOrder,
     List<String>? dismissedSuggestions,
     int? recentCount,
     List<String>? recentsOrder,
@@ -257,6 +258,7 @@ extension DockSettingsOps on DockSettings {
     showTrash: showTrash ?? this.showTrash,
     folders: folders ?? this.folders,
     files: files ?? this.files,
+    accessoryOrder: accessoryOrder ?? this.accessoryOrder,
     dismissedSuggestions: dismissedSuggestions ?? this.dismissedSuggestions,
     recentCount: DockSettings.clampRecentCount(recentCount ?? this.recentCount),
     recentsOrder: recentsOrder ?? this.recentsOrder,
@@ -411,23 +413,34 @@ extension DockSettingsOps on DockSettings {
   DockSettings withFolder(DockFolder folder) {
     final path = normalizeFolderPath(folder.path);
     if (path.isEmpty) return this;
+    final existed = folders.any(
+      (existing) => normalizeFolderPath(existing.path) == path,
+    );
     final without = folders
         .where((existing) => normalizeFolderPath(existing.path) != path)
         .toList();
     final label = folder.label.trim();
-    return copyWith(
-      folders: List.unmodifiable([
-        ...without,
-        DockFolder(
-          path: path,
-          label: label.isEmpty ? folderLabel(path) : label,
-          view: folder.view,
-          sort: folder.sort,
-          order: folder.order,
-          stacked: folder.stacked,
-        ),
-      ]),
-    );
+    final nextFolders = List<DockFolder>.unmodifiable([
+      ...without,
+      DockFolder(
+        path: path,
+        label: label.isEmpty ? folderLabel(path) : label,
+        view: folder.view,
+        sort: folder.sort,
+        order: folder.order,
+        stacked: folder.stacked,
+      ),
+    ]);
+    final key = DockAccessoryKey.folderKey(path);
+    final nextOrder = !existed && accessoryOrder.isNotEmpty
+        ? DockAccessoryKey.normalizeOrder(
+            folders: nextFolders,
+            files: files,
+            customShortcuts: customShortcuts,
+            accessoryOrder: [...accessoryOrder, key],
+          )
+        : accessoryOrder;
+    return copyWith(folders: nextFolders, accessoryOrder: nextOrder);
   }
 
   /// Changes how one folder opens, leaving the others alone.
@@ -461,19 +474,45 @@ extension DockSettingsOps on DockSettings {
   DockSettings withFile(DockFile file) {
     final path = normalizeFolderPath(file.path);
     if (path.isEmpty) return this;
-    final without = files.where((existing) => existing.path != path).toList();
-    final label = file.label.trim();
-    return copyWith(
-      files: List.unmodifiable([
-        ...without,
-        DockFile(path: path, label: label.isEmpty ? folderLabel(path) : label),
-      ]),
+    final existed = files.any(
+      (existing) => normalizeFolderPath(existing.path) == path,
     );
+    final without = files
+        .where((existing) => normalizeFolderPath(existing.path) != path)
+        .toList();
+    final label = file.label.trim();
+    final nextFiles = List<DockFile>.unmodifiable([
+      ...without,
+      DockFile(path: path, label: label.isEmpty ? folderLabel(path) : label),
+    ]);
+    final key = DockAccessoryKey.fileKey(path);
+    final nextOrder = !existed && accessoryOrder.isNotEmpty
+        ? DockAccessoryKey.normalizeOrder(
+            folders: folders,
+            files: nextFiles,
+            customShortcuts: customShortcuts,
+            accessoryOrder: [...accessoryOrder, key],
+          )
+        : accessoryOrder;
+    return copyWith(files: nextFiles, accessoryOrder: nextOrder);
   }
 
-  DockSettings withoutFile(String path) => copyWith(
-    files: List.unmodifiable(files.where((file) => file.path != path)),
-  );
+  DockSettings withoutFile(String path) {
+    final norm = normalizeFolderPath(path);
+    final key = DockAccessoryKey.fileKey(norm);
+    return copyWith(
+      files: List.unmodifiable(
+        files.where((file) => normalizeFolderPath(file.path) != norm),
+      ),
+      accessoryOrder: accessoryOrder.isEmpty
+          ? accessoryOrder
+          : List.unmodifiable(
+              accessoryOrder.where(
+                (entry) => DockAccessoryKey.normalizeKey(entry) != key,
+              ),
+            ),
+    );
+  }
 
   /// Adds or replaces a custom command/URL shortcut, preserving order on edit.
   DockSettings withCustomShortcut(DockCustomShortcut shortcut) {
@@ -491,14 +530,125 @@ extension DockSettingsOps on DockSettings {
     } else {
       next.add(cleaned);
     }
-    return copyWith(customShortcuts: List.unmodifiable(next));
+    final nextShortcuts = List<DockCustomShortcut>.unmodifiable(next);
+    final nextOrder = idx < 0 && accessoryOrder.isNotEmpty
+        ? DockAccessoryKey.normalizeOrder(
+            folders: folders,
+            files: files,
+            customShortcuts: nextShortcuts,
+            accessoryOrder: [
+              ...accessoryOrder,
+              DockAccessoryKey.shortcutKey(id),
+            ],
+          )
+        : accessoryOrder;
+    return copyWith(customShortcuts: nextShortcuts, accessoryOrder: nextOrder);
   }
 
-  DockSettings withoutCustomShortcut(String id) => copyWith(
-    customShortcuts: List.unmodifiable(
-      customShortcuts.where((shortcut) => shortcut.id != id),
-    ),
-  );
+  DockSettings withoutCustomShortcut(String id) {
+    final key = DockAccessoryKey.shortcutKey(id);
+    return copyWith(
+      customShortcuts: List.unmodifiable(
+        customShortcuts.where((shortcut) => shortcut.id != id),
+      ),
+      accessoryOrder: accessoryOrder.isEmpty
+          ? accessoryOrder
+          : List.unmodifiable(
+              accessoryOrder.where(
+                (entry) => DockAccessoryKey.normalizeKey(entry) != key,
+              ),
+            ),
+    );
+  }
+
+  /// Inserts newly dropped folders and files sequentially at [insertIndex] in
+  /// the mixed right-zone [accessoryOrder], preserving [orderedKeys] order.
+  DockSettings withInsertedAccessoriesAt({
+    List<DockFolder> foldersToAdd = const <DockFolder>[],
+    List<DockFile> filesToAdd = const <DockFile>[],
+    List<String> orderedKeys = const <String>[],
+    int insertIndex = -1,
+  }) {
+    if (foldersToAdd.isEmpty && filesToAdd.isEmpty) return this;
+    final existingFolderPaths = <String>{
+      for (final f in folders) normalizeFolderPath(f.path),
+    };
+    final existingFilePaths = <String>{
+      for (final f in files) normalizeFolderPath(f.path),
+    };
+    final nextFolders = <DockFolder>[...folders];
+    for (final folder in foldersToAdd) {
+      final norm = normalizeFolderPath(folder.path);
+      if (norm.isEmpty || !existingFolderPaths.add(norm)) continue;
+      final label = folder.label.trim();
+      nextFolders.add(
+        DockFolder(
+          path: norm,
+          label: label.isEmpty ? folderLabel(norm) : label,
+          view: folder.view,
+          sort: folder.sort,
+          order: folder.order,
+          stacked: folder.stacked,
+        ),
+      );
+    }
+    final nextFiles = <DockFile>[...files];
+    for (final file in filesToAdd) {
+      final norm = normalizeFolderPath(file.path);
+      if (norm.isEmpty || !existingFilePaths.add(norm)) continue;
+      final label = file.label.trim();
+      nextFiles.add(
+        DockFile(path: norm, label: label.isEmpty ? folderLabel(norm) : label),
+      );
+    }
+
+    final baseOrder = List<String>.of(normalizedAccessoryOrder);
+    final rawInsertedKeys = orderedKeys.isNotEmpty
+        ? orderedKeys
+        : <String>[
+            for (final f in foldersToAdd) DockAccessoryKey.folderKey(f.path),
+            for (final f in filesToAdd) DockAccessoryKey.fileKey(f.path),
+          ];
+    final keysToInsert = <String>[];
+    final existingSet = baseOrder.toSet();
+    for (final raw in rawInsertedKeys) {
+      final key = DockAccessoryKey.normalizeKey(raw);
+      if (key == null || !existingSet.add(key)) continue;
+      keysToInsert.add(key);
+    }
+    final safeIndex = insertIndex < 0
+        ? baseOrder.length
+        : insertIndex.clamp(0, baseOrder.length);
+    baseOrder.insertAll(safeIndex, keysToInsert);
+
+    final finalFolders = List<DockFolder>.unmodifiable(nextFolders);
+    final finalFiles = List<DockFile>.unmodifiable(nextFiles);
+    final finalOrder = DockAccessoryKey.normalizeOrder(
+      folders: finalFolders,
+      files: finalFiles,
+      customShortcuts: customShortcuts,
+      accessoryOrder: baseOrder,
+    );
+    return copyWith(
+      folders: finalFolders,
+      files: finalFiles,
+      accessoryOrder: finalOrder,
+    );
+  }
+
+  /// Reorders an existing accessory entry (`folder:/path`, `file:/path`, or
+  /// `shortcut:id`) to [targetIndex] inside the mixed right accessory zone.
+  DockSettings withReorderedAccessory(String key, int targetIndex) {
+    final normalized = DockAccessoryKey.normalizeKey(key);
+    if (normalized == null) return this;
+    final order = List<String>.of(normalizedAccessoryOrder);
+    final fromIndex = order.indexOf(normalized);
+    if (fromIndex < 0) return this;
+    final item = order.removeAt(fromIndex);
+    final safeTarget = targetIndex.clamp(0, order.length);
+    order.insert(safeTarget, item);
+    return copyWith(accessoryOrder: List<String>.unmodifiable(order));
+  }
 
   DockSettings withUpsertedAppGroup(DockAppGroup group) {
     final name = group.name.trim();
@@ -539,10 +689,18 @@ extension DockSettingsOps on DockSettings {
 
   DockSettings withoutFolder(String path) {
     final key = normalizeFolderPath(path);
+    final accKey = DockAccessoryKey.folderKey(key);
     return copyWith(
       folders: List.unmodifiable(
         folders.where((folder) => normalizeFolderPath(folder.path) != key),
       ),
+      accessoryOrder: accessoryOrder.isEmpty
+          ? accessoryOrder
+          : List.unmodifiable(
+              accessoryOrder.where(
+                (entry) => DockAccessoryKey.normalizeKey(entry) != accKey,
+              ),
+            ),
     );
   }
 

@@ -217,14 +217,26 @@ abstract final class DockSections {
         case DockPart.launcher:
           slots.add(const DockSectionSlot.launcher());
         case DockPart.stacks:
-          for (final folder in settings.folders) {
-            slots.add(DockSectionSlot.folder(folder));
-          }
-          for (final file in settings.files) {
-            slots.add(DockSectionSlot.file(file));
-          }
-          for (final shortcut in settings.customShortcuts) {
-            slots.add(DockSectionSlot.shortcut(shortcut));
+          final folderByKey = <String, DockFolder>{
+            for (final folder in settings.folders)
+              DockAccessoryKey.folderKey(folder.path): folder,
+          };
+          final fileByKey = <String, DockFile>{
+            for (final file in settings.files)
+              DockAccessoryKey.fileKey(file.path): file,
+          };
+          final shortcutByKey = <String, DockCustomShortcut>{
+            for (final shortcut in settings.customShortcuts)
+              DockAccessoryKey.shortcutKey(shortcut.id): shortcut,
+          };
+          for (final key in settings.normalizedAccessoryOrder) {
+            if (folderByKey[key] case final folder?) {
+              slots.add(DockSectionSlot.folder(folder));
+            } else if (fileByKey[key] case final file?) {
+              slots.add(DockSectionSlot.file(file));
+            } else if (shortcutByKey[key] case final shortcut?) {
+              slots.add(DockSectionSlot.shortcut(shortcut));
+            }
           }
         case DockPart.trash:
           slots.add(const DockSectionSlot.trash());

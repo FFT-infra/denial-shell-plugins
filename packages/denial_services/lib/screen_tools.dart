@@ -1,4 +1,48 @@
+import 'dart:io';
+
 import 'detached_run.dart';
+
+/// Metadata describing a completed screenshot capture saved on disk.
+class ScreenshotCaptureEvent {
+  const ScreenshotCaptureEvent({
+    required this.path,
+    required this.capturedAtMs,
+    this.kind = 'region',
+  });
+
+  final String path;
+  final int capturedAtMs;
+  final String kind;
+}
+
+/// Pure-Dart observable holder for the latest screenshot capture event.
+class ScreenCaptureNotifier {
+  ScreenshotCaptureEvent? _value;
+  final List<void Function()> _listeners = <void Function()>[];
+
+  ScreenshotCaptureEvent? get value => _value;
+
+  set value(ScreenshotCaptureEvent? next) {
+    if (identical(_value, next)) return;
+    _value = next;
+    for (final listener in List<void Function()>.of(_listeners)) {
+      listener();
+    }
+  }
+
+  void addListener(void Function() listener) {
+    if (!_listeners.contains(listener)) _listeners.add(listener);
+  }
+
+  void removeListener(void Function() listener) {
+    _listeners.remove(listener);
+  }
+}
+
+typedef ScreenToolRunner = Future<DetachedResult> Function(
+  String executable,
+  List<String> args,
+);
 
 /// Screenshot and colour-pick helpers.
 ///
@@ -9,6 +53,25 @@ import 'detached_run.dart';
 /// pixel, which `magick` turns into a hex value and `wl-copy` puts on the
 /// clipboard via atomic portal and pixel-sampling helpers.
 abstract final class ScreenTools {
+  /// Published whenever [captureRegion], [captureFull], or [captureDelayed]
+  /// successfully writes a screenshot file.
+  static final ScreenCaptureNotifier latestCapture = ScreenCaptureNotifier();
+
+  static String formatScreenshotFilename(DateTime now) {
+    String two(int v) => v.toString().padLeft(2, '0');
+    return 'screenshot-${now.year}${two(now.month)}${two(now.day)}'
+        '-${two(now.hour)}${two(now.minute)}${two(now.second)}.png';
+  }
+
+  static String resolveCaptureFilePath({
+    Map<String, String>? env,
+    DateTime Function()? clock,
+  }) {
+    final home = (env ?? Platform.environment)['HOME']?.trim() ?? '';
+    final dir = home.isNotEmpty ? '$home/Pictures/Screenshots' : '/tmp';
+    return '$dir/${formatScreenshotFilename((clock ?? DateTime.now)())}';
+  }
+
   static Future<void> pickColor() async {
     const script =
         'p=\$(slurp -p) || exit 1; '
@@ -19,40 +82,120 @@ abstract final class ScreenTools {
   }
 
   /// Captures a user-selected screen region, saves to ~/Pictures/Screenshots,
-  /// and copies the PNG to the Wayland clipboard.
-  static Future<void> captureRegion() async {
-    const script =
+  /// copies the PNG to the Wayland clipboard, and updates [latestCapture].
+  static Future<String?> captureRegion({
+    ScreenToolRunner? runner,
+    String? outputPath,
+    DateTime Function()? clock,
+  }) async {
+    final path = outputPath ?? resolveCaptureFilePath(clock: clock);
+    final dir = File(path).parent.path;
+    final res = await (runner ?? _defaultRun)(
+      'sh',
+      <String>[
+        '-c',
         'g=\$(slurp) || exit 1; '
-        'dir="\$HOME/Pictures/Screenshots"; mkdir -p "\$dir"; '
-        'f="\$dir/screenshot-\$(date +%Y%m%d-%H%M%S).png"; '
-        'grim -g "\$g" "\$f" && wl-copy -t image/png < "\$f"';
-    await _run(script);
+            'mkdir -p "\$1" && grim -g "\$g" "\$2" && wl-copy -t image/png < "\$2"',
+        '_',
+        dir,
+        path,
+      ],
+    );
+    if (res.exitCode != 0) return null;
+    latestCapture.value = ScreenshotCaptureEvent(
+      path: path,
+      capturedAtMs: (clock ?? DateTime.now)().millisecondsSinceEpoch,
+      kind: 'region',
+    );
+    return path;
   }
 
-  /// Captures the full screen, saves to ~/Pictures/Screenshots, and copies
-  /// the PNG to the Wayland clipboard.
-  static Future<void> captureFull() async {
-    const script =
-        'dir="\$HOME/Pictures/Screenshots"; mkdir -p "\$dir"; '
-        'f="\$dir/screenshot-\$(date +%Y%m%d-%H%M%S).png"; '
-        'grim "\$f" && wl-copy -t image/png < "\$f"';
-    await _run(script);
+  /// Captures the full screen, saves to ~/Pictures/Screenshots, copies the PNG
+  /// to the Wayland clipboard, and updates [latestCapture].
+  static Future<String?> captureFull({
+    ScreenToolRunner? runner,
+    String? outputPath,
+    DateTime Function()? clock,
+  }) async {
+    final path = outputPath ?? resolveCaptureFilePath(clock: clock);
+    final dir = File(path).parent.path;
+    final res = await (runner ?? _defaultRun)(
+      'sh',
+      <String>[
+        '-c',
+        'mkdir -p "\$1" && grim "\$2" && wl-copy -t image/png < "\$2"',
+        '_',
+        dir,
+        path,
+      ],
+    );
+    if (res.exitCode != 0) return null;
+    latestCapture.value = ScreenshotCaptureEvent(
+      path: path,
+      capturedAtMs: (clock ?? DateTime.now)().millisecondsSinceEpoch,
+      kind: 'full',
+    );
+    return path;
   }
 
-  /// Captures the full screen after [seconds] delay (clamped 1..15s).
-  static Future<void> captureDelayed(int seconds) async {
+  /// Captures the full screen after [seconds] delay (clamped 1..15s) and
+  /// updates [latestCapture].
+  static Future<String?> captureDelayed(
+    int seconds, {
+    ScreenToolRunner? runner,
+    String? outputPath,
+    DateTime Function()? clock,
+  }) async {
     final s = seconds.clamp(1, 15);
-    final script =
-        'sleep $s; '
-        'dir="\$HOME/Pictures/Screenshots"; mkdir -p "\$dir"; '
-        'f="\$dir/screenshot-\$(date +%Y%m%d-%H%M%S).png"; '
-        'grim "\$f" && wl-copy -t image/png < "\$f"';
-    await _run(script);
+    final path = outputPath ?? resolveCaptureFilePath(clock: clock);
+    final dir = File(path).parent.path;
+    final res = await (runner ?? _defaultRun)(
+      'sh',
+      <String>[
+        '-c',
+        'sleep $s; mkdir -p "\$1" && grim "\$2" && wl-copy -t image/png < "\$2"',
+        '_',
+        dir,
+        path,
+      ],
+    );
+    if (res.exitCode != 0) return null;
+    latestCapture.value = ScreenshotCaptureEvent(
+      path: path,
+      capturedAtMs: (clock ?? DateTime.now)().millisecondsSinceEpoch,
+      kind: 'delayed',
+    );
+    return path;
   }
+
+  static Future<bool> copyScreenshotToClipboard(String path) async =>
+      (await _defaultRun('sh', <String>[
+        '-c',
+        'wl-copy -t image/png < "\$1"',
+        '_',
+        path,
+      ])).exitCode ==
+      0;
+
+  static Future<bool> openScreenshot(String path) async =>
+      (await _defaultRun('xdg-open', <String>[path])).exitCode == 0;
+
+  static Future<bool> revealScreenshotFolder(String path) async =>
+      (await _defaultRun(
+        'xdg-open',
+        <String>[File(path).parent.path],
+      )).exitCode ==
+      0;
+
+  static Future<bool> trashScreenshot(String path) async =>
+      (await _defaultRun('gio', <String>['trash', path])).exitCode == 0;
+
+  static Future<DetachedResult> _defaultRun(
+    String executable,
+    List<String> args,
+  ) => runDetached(executable, args, timeout: const Duration(seconds: 25));
 
   static Future<void> _run(String script) async {
-    // A host without grim/slurp simply gets no pick; the menu row stays
-    // available so a missing tool is not mistaken for a dead command.
     await runDetached('sh', <String>['-c', script]);
   }
 }
