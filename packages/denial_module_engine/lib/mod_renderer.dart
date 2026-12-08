@@ -38,6 +38,7 @@ class KitModRenderer extends StatefulWidget {
     this.interactive = true,
     this.selectedNodeId,
     this.onSelectNode,
+    this.editorNodeWrapper,
     this.compactPreview = false,
     this.showDiagnostics = false,
     this.ink,
@@ -51,6 +52,8 @@ class KitModRenderer extends StatefulWidget {
   final bool interactive;
   final String? selectedNodeId;
   final ValueChanged<String>? onSelectNode;
+  final Widget Function(BuildContext context, KitModNode node, Widget child)?
+  editorNodeWrapper;
   final bool compactPreview;
   final bool showDiagnostics;
   final Color? ink;

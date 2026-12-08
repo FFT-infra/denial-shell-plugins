@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:denial_module_engine/core_shell_manifests.dart';
@@ -354,11 +355,22 @@ Future<void> _testPresetCloneAndLiveRoundTrip(Directory root) async {
   for (final f in const <String>[
     'package.json',
     'index.js',
-    'surfaces.js',
+    'surfaces.json',
     'settings.js',
   ]) {
     _expect(File('${clone.directoryPath}/$f').existsSync(), 'wrote $f');
   }
+  final surfJson = jsonDecode(
+    File('${clone.directoryPath}/surfaces.json').readAsStringSync(),
+  );
+  _expect(
+    surfJson is Map &&
+        surfJson['surfaces'] is List &&
+        (surfJson['surfaces'] as List).isNotEmpty &&
+        surfJson['settingsBlueprint'] is Map &&
+        (surfJson['settingsBlueprint'] as Map).isNotEmpty,
+    'surfaces.json includes non-empty surfaces and settingsBlueprint',
+  );
 
   _expect(
     setScriptPackEnabled(rootDirectory: root, packId: clone.packId, enabled: false),

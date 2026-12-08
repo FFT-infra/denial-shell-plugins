@@ -131,8 +131,8 @@ class _ShellHomeHubPageState extends ConsumerState<ShellHomeHubPage> {
                   ? '已克隆至 shells/${result.packId}/。该风格包包含敏感权限 (${unreviewed.join(', ')})，默认已拒绝，请在下方确认。'
                   : 'Cloned to shells/${result.packId}/. Sensitive permissions (${unreviewed.join(', ')}) are denied by default until approved below.')
             : (zh
-                  ? '已克隆至 shells/${result.packId}/ (index.js, surfaces.js, settings.js)'
-                  : 'Cloned to shells/${result.packId}/ (index.js, surfaces.js, settings.js)');
+                  ? '已克隆至 shells/${result.packId}/ (index.js, surfaces.json, settings.js)'
+                  : 'Cloned to shells/${result.packId}/ (index.js, surfaces.json, settings.js)');
       });
     } on Object catch (err) {
       if (!mounted) return;

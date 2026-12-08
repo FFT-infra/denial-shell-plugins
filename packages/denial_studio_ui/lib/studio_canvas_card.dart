@@ -27,6 +27,8 @@ class StudioCanvasCard extends StatefulWidget {
     required this.onSelectNode,
     required this.onDropNewNode,
     required this.onDropExistingNode,
+    this.onDropNewNodeAt,
+    this.onDropExistingNodeAt,
     super.key,
   });
 
@@ -41,6 +43,18 @@ class StudioCanvasCard extends StatefulWidget {
   final ValueChanged<String> onSelectNode;
   final void Function(KitModNode newNode, String targetId) onDropNewNode;
   final void Function(String draggedId, String targetId) onDropExistingNode;
+  final void Function(
+    KitModNode newNode,
+    String targetId,
+    ModTreeDropPosition position,
+  )?
+  onDropNewNodeAt;
+  final void Function(
+    String draggedId,
+    String targetId,
+    ModTreeDropPosition position,
+  )?
+  onDropExistingNodeAt;
 
   @override
   State<StudioCanvasCard> createState() => _StudioCanvasCardState();
@@ -48,6 +62,186 @@ class StudioCanvasCard extends StatefulWidget {
 
 class _StudioCanvasCardState extends State<StudioCanvasCard> {
   bool _hovered = false;
+  String? _hoveredNodeId;
+  ModTreeDropPosition? _hoveredPosition;
+
+  ModTreeDropPosition _computeDropPosition(
+    BuildContext nodeCtx,
+    KitModNode node,
+    Offset globalOffset, {
+    required bool isRoot,
+  }) {
+    if (isRoot) return ModTreeDropPosition.inside;
+    final ro = nodeCtx.findRenderObject();
+    var frac = 0.5;
+    if (ro is RenderBox && ro.hasSize && ro.size.height > 0) {
+      final local = ro.globalToLocal(globalOffset);
+      frac = (local.dy / ro.size.height).clamp(0.0, 1.0);
+    }
+    if (canAcceptChildNode(node.kind)) {
+      if (frac < 0.18) return ModTreeDropPosition.before;
+      if (frac > 0.82) return ModTreeDropPosition.after;
+      return ModTreeDropPosition.inside;
+    }
+    return frac < 0.5 ? ModTreeDropPosition.before : ModTreeDropPosition.after;
+  }
+
+  bool _canAcceptNodeDrop(
+    StudioDragPayload payload,
+    KitModNode node,
+    ModTreeDropPosition pos, {
+    required bool isRoot,
+  }) {
+    if (isRoot && pos != ModTreeDropPosition.inside) return false;
+    if (payload is StudioExistingNodeDrag &&
+        (payload.node.id == node.id ||
+            isModNodeDescendant(payload.node, node.id))) {
+      return false;
+    }
+    return true;
+  }
+
+  Widget _wrapCanvasNode(
+    BuildContext _,
+    KitModNode node,
+    Widget child,
+    String activeRootId,
+    Color accent,
+    ShellThemeData theme,
+  ) {
+    final isRoot = node.id == activeRootId;
+    final targetWidget = Builder(
+      builder: (targetCtx) => DragTarget<StudioDragPayload>(
+        onWillAcceptWithDetails: (details) {
+          final pos = _computeDropPosition(
+            targetCtx,
+            node,
+            details.offset,
+            isRoot: isRoot,
+          );
+          if (!_canAcceptNodeDrop(details.data, node, pos, isRoot: isRoot)) {
+            return false;
+          }
+          if (_hoveredNodeId != node.id || _hoveredPosition != pos) {
+            setState(() {
+              _hoveredNodeId = node.id;
+              _hoveredPosition = pos;
+            });
+          }
+          return true;
+        },
+        onMove: (details) {
+          final pos = _computeDropPosition(
+            targetCtx,
+            node,
+            details.offset,
+            isRoot: isRoot,
+          );
+          if (!_canAcceptNodeDrop(details.data, node, pos, isRoot: isRoot)) {
+            return;
+          }
+          if (_hoveredNodeId != node.id || _hoveredPosition != pos) {
+            setState(() {
+              _hoveredNodeId = node.id;
+              _hoveredPosition = pos;
+            });
+          }
+        },
+        onLeave: (_) {
+          if (_hoveredNodeId == node.id) {
+            setState(() {
+              _hoveredNodeId = null;
+              _hoveredPosition = null;
+            });
+          }
+        },
+        onAcceptWithDetails: (details) {
+          final pos = _computeDropPosition(
+            targetCtx,
+            node,
+            details.offset,
+            isRoot: isRoot,
+          );
+          setState(() {
+            _hovered = false;
+            _hoveredNodeId = null;
+            _hoveredPosition = null;
+          });
+          if (!_canAcceptNodeDrop(details.data, node, pos, isRoot: isRoot)) {
+            return;
+          }
+          final data = details.data;
+          if (data is StudioPaletteNodeDrag) {
+            if (widget.onDropNewNodeAt != null) {
+              widget.onDropNewNodeAt!(data.createNode(), node.id, pos);
+            } else {
+              widget.onDropNewNode(data.createNode(), node.id);
+            }
+          } else if (data is StudioExistingNodeDrag) {
+            if (widget.onDropExistingNodeAt != null) {
+              widget.onDropExistingNodeAt!(data.node.id, node.id, pos);
+            } else {
+              widget.onDropExistingNode(data.node.id, node.id);
+            }
+          }
+        },
+        builder: (ctx, _, _) {
+          final hoveredHere = _hoveredNodeId == node.id;
+          final pos = hoveredHere ? _hoveredPosition : null;
+          if (pos == null) return child;
+          return Container(
+            decoration: BoxDecoration(
+              color: pos == ModTreeDropPosition.inside
+                  ? accent.withValues(alpha: 0.14)
+                  : null,
+              borderRadius: pos == ModTreeDropPosition.inside
+                  ? BorderRadius.circular(8)
+                  : null,
+              border: switch (pos) {
+                ModTreeDropPosition.inside => Border.all(
+                  color: accent,
+                  width: 1.8,
+                ),
+                ModTreeDropPosition.before => Border(
+                  top: BorderSide(color: accent, width: 2.5),
+                ),
+                ModTreeDropPosition.after => Border(
+                  bottom: BorderSide(color: accent, width: 2.5),
+                ),
+              },
+            ),
+            child: child,
+          );
+        },
+      ),
+    );
+
+    if (isRoot) return targetWidget;
+
+    return Draggable<StudioDragPayload>(
+      data: StudioExistingNodeDrag(node),
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      feedback: DefaultTextStyle(
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          color: theme.colors.textPrimary,
+          decoration: TextDecoration.none,
+        ),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: theme.colors.panelBackground.withValues(alpha: 0.94),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: accent, width: 1.2),
+          ),
+          child: Text('${node.kind.label} (${node.id})'),
+        ),
+      ),
+      childWhenDragging: Opacity(opacity: 0.35, child: targetWidget),
+      child: targetWidget,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -74,7 +268,11 @@ class _StudioCanvasCardState extends State<StudioCanvasCard> {
         if (_hovered) setState(() => _hovered = false);
       },
       onAcceptWithDetails: (details) {
-        setState(() => _hovered = false);
+        setState(() {
+          _hovered = false;
+          _hoveredNodeId = null;
+          _hoveredPosition = null;
+        });
         final payload = details.data;
         if (payload is StudioPaletteNodeDrag) {
           widget.onDropNewNode(payload.createNode(), dropContainerId);
@@ -150,6 +348,14 @@ class _StudioCanvasCardState extends State<StudioCanvasCard> {
                   showDiagnostics: true,
                   selectedNodeId: widget.selectedNodeId,
                   onSelectNode: widget.onSelectNode,
+                  editorNodeWrapper: (ctx, node, nodeChild) => _wrapCanvasNode(
+                    ctx,
+                    node,
+                    nodeChild,
+                    d.rootFor(widget.previewHost).id,
+                    accent,
+                    theme,
+                  ),
                 ),
               ),
             ),
