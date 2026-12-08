@@ -1216,6 +1216,21 @@ class KitGlassSurfacesNotifier
         encode: _encode,
       );
 
+  static Map<String, KitGlassSurfaceOverride> _readById() {
+    final raw = kitStore.read()['glassSurfaceById'];
+    if (raw is! Map) return const <String, KitGlassSurfaceOverride>{};
+    final out = <String, KitGlassSurfaceOverride>{};
+    for (final entry in raw.entries) {
+      final k = entry.key?.toString().trim() ?? '';
+      if (k.isEmpty) continue;
+      final parsed = KitGlassSurfaceOverride.fromJson(entry.value);
+      if (parsed.hasOverrides) out[k] = parsed;
+    }
+    return out;
+  }
+
+  Map<String, KitGlassSurfaceOverride> _byId = _readById();
+
   static Map<KitTier, KitGlassSurfaceOverride> _read() {
     final raw = kitStore.read()['glassSurfaces'];
     if (raw is! Map) return const <KitTier, KitGlassSurfaceOverride>{};
@@ -1260,11 +1275,79 @@ class KitGlassSurfacesNotifier
   KitGlassSurfaceOverride of(KitTier tier) =>
       value[tier] ?? KitGlassSurfaceOverride.empty;
 
-  /// Whether any surface has a non-default override (including legacy
-  /// [kitDockGlassRefraction]).
+  /// Returns all surfaceIds with explicit per-surface optical overrides.
+  List<String> get overriddenSurfaceIds =>
+      List<String>.unmodifiable(_byId.keys);
+
+  /// Returns raw per-surface override stored for [surfaceId] without merging
+  /// its fallback [KitTier].
+  KitGlassSurfaceOverride rawOfSurface(String surfaceId) =>
+      _byId[surfaceId.trim()] ?? KitGlassSurfaceOverride.empty;
+
+  /// Resolves effective optical overrides for [surfaceId] layered over
+  /// [fallbackTier] (zero change when [surfaceId] is null or has no override).
+  KitGlassSurfaceOverride ofSurface(String? surfaceId, KitTier fallbackTier) {
+    final tierOv = of(fallbackTier);
+    final sid = surfaceId?.trim() ?? '';
+    if (sid.isEmpty) return tierOv;
+    final surfOv = _byId[sid];
+    if (surfOv == null || !surfOv.hasOverrides) return tierOv;
+    return KitGlassSurfaceOverride(
+      frost: surfOv.frost ?? tierOv.frost,
+      refraction: surfOv.refraction ?? tierOv.refraction,
+      rim: surfOv.rim ?? tierOv.rim,
+      blur: surfOv.blur ?? tierOv.blur,
+      convexity: surfOv.convexity ?? tierOv.convexity,
+    );
+  }
+
+  /// Whether any surface has a non-default override (including per-surfaceId
+  /// overrides and legacy [kitDockGlassRefraction]).
   bool get hasAnyOverrides =>
       value.values.any((o) => o.hasOverrides) ||
+      _byId.values.any((o) => o.hasOverrides) ||
       kitDockGlassRefraction.value != null;
+
+  void _persistById() {
+    final encoded = <String, Map<String, double>>{
+      for (final e in _byId.entries)
+        if (e.value.hasOverrides) e.key: e.value.toJson(),
+    };
+    kitStore.put('glassSurfaceById', encoded.isEmpty ? null : encoded);
+  }
+
+  /// Updates an individual [surfaceId]'s optical override independently from
+  /// its [KitTier].
+  void updateSurface(
+    String surfaceId,
+    KitGlassSurfaceOverride Function(KitGlassSurfaceOverride current) change, {
+    bool persist = true,
+  }) {
+    final sid = surfaceId.trim();
+    if (sid.isEmpty) return;
+    final current = rawOfSurface(sid);
+    final updated = change(current).normalized();
+    if (updated == current) return;
+    final next = Map<String, KitGlassSurfaceOverride>.of(_byId);
+    if (updated.isEmpty) {
+      next.remove(sid);
+    } else {
+      next[sid] = updated;
+    }
+    _byId = next;
+    if (persist) _persistById();
+    notifyListeners();
+  }
+
+  /// Clears per-surface optical overrides for [surfaceId] without touching
+  /// global tiers or sibling surfaces.
+  void clearSurface(String surfaceId) {
+    final sid = surfaceId.trim();
+    if (sid.isEmpty || !_byId.containsKey(sid)) return;
+    _byId = Map<String, KitGlassSurfaceOverride>.of(_byId)..remove(sid);
+    _persistById();
+    notifyListeners();
+  }
 
   /// Updates a single [tier]'s override atomically (set [persist] to false
   /// during live slider drags, then call again with `persist: true` on release).
@@ -1307,38 +1390,48 @@ class KitGlassSurfacesNotifier
     }
   }
 
-  /// Clears all per-surface overrides across every [KitTier].
+  /// Clears all per-surface overrides across every [KitTier] and surfaceId.
   void clearAll() {
+    var cleared = false;
     if (value.isNotEmpty) {
       value = const <KitTier, KitGlassSurfaceOverride>{};
+      cleared = true;
+    }
+    if (_byId.isNotEmpty) {
+      _byId = const <String, KitGlassSurfaceOverride>{};
+      _persistById();
+      cleared = true;
     }
     if (kitDockGlassRefraction.value != null) {
       kitDockGlassRefraction.value = null;
+      cleared = true;
     }
+    if (cleared) notifyListeners();
   }
 }
 
-/// Effective Liquid Glass frost level (`0.0..1.0`) for [tier].
-double kitEffectiveGlassFrost(KitTier tier) =>
-    kitGlassSurfaces.of(tier).frost ?? kitGlassFrost.value;
+/// Effective Liquid Glass frost level (`0.0..1.0`) for [tier] / optional [surfaceId].
+double kitEffectiveGlassFrost(KitTier tier, {String? surfaceId}) =>
+    kitGlassSurfaces.ofSurface(surfaceId, tier).frost ?? kitGlassFrost.value;
 
-/// Effective Liquid Glass edge refraction multiplier (`0.0..1.5`) for [tier].
-double kitEffectiveGlassRefraction(KitTier tier) =>
-    kitGlassSurfaces.of(tier).refraction ??
+/// Effective Liquid Glass edge refraction multiplier (`0.0..1.5`).
+double kitEffectiveGlassRefraction(KitTier tier, {String? surfaceId}) =>
+    kitGlassSurfaces.ofSurface(surfaceId, tier).refraction ??
     (tier == KitTier.dock ? kitDockGlassRefraction.value : null) ??
     kitGlassRefraction.value;
 
-/// Effective Liquid Glass specular rim multiplier (`0.0..1.5`) for [tier].
-double kitEffectiveGlassRim(KitTier tier) =>
-    kitGlassSurfaces.of(tier).rim ?? kitGlassRim.value;
+/// Effective Liquid Glass specular rim multiplier (`0.0..1.5`).
+double kitEffectiveGlassRim(KitTier tier, {String? surfaceId}) =>
+    kitGlassSurfaces.ofSurface(surfaceId, tier).rim ?? kitGlassRim.value;
 
-/// Effective Liquid Glass backdrop blur multiplier (`0.5..1.5`) for [tier].
-double kitEffectiveGlassBlur(KitTier tier) =>
-    kitGlassSurfaces.of(tier).blur ?? kitGlassBlur.value;
+/// Effective Liquid Glass backdrop blur multiplier (`0.5..1.5`).
+double kitEffectiveGlassBlur(KitTier tier, {String? surfaceId}) =>
+    kitGlassSurfaces.ofSurface(surfaceId, tier).blur ?? kitGlassBlur.value;
 
-/// Effective Liquid Glass 3D convex pillow bevel multiplier (`0.0..1.5`) for [tier].
-double kitEffectiveGlassConvexity(KitTier tier) =>
-    kitGlassSurfaces.of(tier).convexity ?? kitGlassConvexity.value;
+/// Effective Liquid Glass 3D convex pillow bevel multiplier (`0.0..1.5`).
+double kitEffectiveGlassConvexity(KitTier tier, {String? surfaceId}) =>
+    kitGlassSurfaces.ofSurface(surfaceId, tier).convexity ??
+    kitGlassConvexity.value;
 
 /// Resolved 3D convex bevel intensity for Control Centre floating glass modules.
 double kitEffectiveControlCenterConvexity() => kitResolveControlCenterConvexity(
@@ -1346,26 +1439,27 @@ double kitEffectiveControlCenterConvexity() => kitResolveControlCenterConvexity(
   convexityScale: kitEffectiveGlassConvexity(KitTier.popover),
 );
 
-/// Resolves macOS Liquid Glass optical parameters for [tier], combining
-/// global Liquid Glass settings with any per-surface overrides in
-/// [kitGlassSurfaces].
+/// Resolves macOS Liquid Glass optical parameters for [tier] (and optional
+/// [surfaceId]), combining global settings with per-tier and per-surface
+/// overrides in [kitGlassSurfaces].
 KitLiquidGlassTuning kitResolveEffectiveMacLiquidGlass(
   KitTier tier, {
+  String? surfaceId,
   bool dark = false,
   bool controlCenter = false,
   bool systemDark = false,
 }) {
-  final ov = kitGlassSurfaces.of(tier);
+  final ov = kitGlassSurfaces.ofSurface(surfaceId, tier);
   final tuning = kitResolveMacLiquidGlass(
-    frost: kitEffectiveGlassFrost(tier),
+    frost: kitEffectiveGlassFrost(tier, surfaceId: surfaceId),
     tier: tier,
     dark: dark,
     controlCenter: controlCenter,
     systemDark: systemDark,
-    refractionScale: kitEffectiveGlassRefraction(tier),
-    rimScale: kitEffectiveGlassRim(tier),
-    blurScale: kitEffectiveGlassBlur(tier),
-    convexityScale: kitEffectiveGlassConvexity(tier),
+    refractionScale: kitEffectiveGlassRefraction(tier, surfaceId: surfaceId),
+    rimScale: kitEffectiveGlassRim(tier, surfaceId: surfaceId),
+    blurScale: kitEffectiveGlassBlur(tier, surfaceId: surfaceId),
+    convexityScale: kitEffectiveGlassConvexity(tier, surfaceId: surfaceId),
   );
   // Allow explicit per-surface convexity override on non-CC surfaces too.
   final explicit = ov.convexity;

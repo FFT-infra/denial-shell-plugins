@@ -2,6 +2,7 @@
 /// Standalone Dynamic Islands (`bar.strip`, `dock.surface`, `island.host`).
 library;
 
+import 'dock_mixed_order.dart';
 import 'mod_schema.dart';
 import 'shell_surface_instance_types.dart';
 import 'shell_surface_manifest.dart';
@@ -47,6 +48,11 @@ class ShellSurfaceInstanceConfig {
     this.cardModules,
     this.showLyrics,
     this.showSpectrum,
+    this.material,
+    this.partOptions = const <String, Map<String, Object?>>{},
+    this.partGestures = const <String, Map<String, Object?>>{},
+    this.dockOrder,
+    this.monitorOverrides = const <String, Map<String, Object?>>{},
   });
 
   /// Seeds a [ShellSurfaceInstanceConfig] from an existing [ShellSurfaceSpec]
@@ -87,7 +93,7 @@ class ShellSurfaceInstanceConfig {
       rightItems: readOptStrList(cfg['rightItems']),
       partPill: readOptBool(cfg['partPill']),
       textScale: readOptDouble(cfg['textScale']),
-      capsuleGroups: _parseCapsuleGroups(cfg['capsuleGroups']),
+      capsuleGroups: parseCapsuleGroupsList(cfg['capsuleGroups']),
       pinnedApps: readOptStrList(cfg['pinnedApps']),
       iconSize: readOptDouble(cfg['iconSize']),
       embeddedWidgets: readOptStrList(cfg['embeddedWidgets']),
@@ -104,6 +110,13 @@ class ShellSurfaceInstanceConfig {
       cardModules: readOptStrList(cfg['cardModules']),
       showLyrics: readOptBool(cfg['showLyrics']),
       showSpectrum: readOptBool(cfg['showSpectrum']),
+      material: cfg['material'] != null
+          ? ShellSurfaceMaterial.parse(cfg['material'])
+          : spec.chrome.material,
+      partOptions: readNestedOptMap(cfg['partOptions']),
+      partGestures: readNestedOptMap(cfg['partGestures']),
+      dockOrder: parseDockOrderList(cfg['dockOrder']),
+      monitorOverrides: readNestedOptMap(spec.perOutputOverrides),
     ).normalized();
   }
 
@@ -146,6 +159,11 @@ class ShellSurfaceInstanceConfig {
   final List<String>? cardModules;
   final bool? showLyrics;
   final bool? showSpectrum;
+  final ShellSurfaceMaterial? material;
+  final Map<String, Map<String, Object?>> partOptions;
+  final Map<String, Map<String, Object?>> partGestures;
+  final List<DockOrderItem>? dockOrder;
+  final Map<String, Map<String, Object?>> monitorOverrides;
 
   static const Set<String> validShapes = <String>{
     '',
@@ -224,6 +242,11 @@ class ShellSurfaceInstanceConfig {
       cardModules: cardModules == null ? null : cleanStrList(cardModules!),
       showLyrics: showLyrics,
       showSpectrum: showSpectrum,
+      material: material,
+      partOptions: normalizeNestedOptMap(partOptions),
+      partGestures: normalizeNestedOptMap(partGestures),
+      dockOrder: dockOrder == null ? null : sanitizeDockOrder(dockOrder!),
+      monitorOverrides: normalizeNestedOptMap(monitorOverrides),
     );
   }
 
@@ -264,6 +287,11 @@ class ShellSurfaceInstanceConfig {
     List<String>? Function()? cardModules,
     bool? Function()? showLyrics,
     bool? Function()? showSpectrum,
+    ShellSurfaceMaterial? Function()? material,
+    Map<String, Map<String, Object?>>? partOptions,
+    Map<String, Map<String, Object?>>? partGestures,
+    List<DockOrderItem>? Function()? dockOrder,
+    Map<String, Map<String, Object?>>? monitorOverrides,
   }) => ShellSurfaceInstanceConfig(
     surfaceId: surfaceId ?? this.surfaceId,
     kind: kind ?? this.kind,
@@ -312,6 +340,11 @@ class ShellSurfaceInstanceConfig {
     cardModules: cardModules != null ? cardModules() : this.cardModules,
     showLyrics: showLyrics != null ? showLyrics() : this.showLyrics,
     showSpectrum: showSpectrum != null ? showSpectrum() : this.showSpectrum,
+    material: material != null ? material() : this.material,
+    partOptions: partOptions ?? this.partOptions,
+    partGestures: partGestures ?? this.partGestures,
+    dockOrder: dockOrder != null ? dockOrder() : this.dockOrder,
+    monitorOverrides: monitorOverrides ?? this.monitorOverrides,
   ).normalized();
 
   Map<String, Object?> _buildConfigMap([Map<String, Object?>? baseConfig]) =>
@@ -348,6 +381,15 @@ class ShellSurfaceInstanceConfig {
         if (cardModules != null) 'cardModules': List<String>.of(cardModules!),
         if (showLyrics != null) 'showLyrics': showLyrics,
         if (showSpectrum != null) 'showSpectrum': showSpectrum,
+        if (material != null) 'material': material!.name,
+        if (partOptions.isNotEmpty)
+          'partOptions': encodeNestedOptMap(partOptions),
+        if (partGestures.isNotEmpty)
+          'partGestures': encodeNestedOptMap(partGestures),
+        if (dockOrder != null)
+          'dockOrder': <Map<String, Object?>>[
+            for (final item in dockOrder!) item.toJson(),
+          ],
       });
 
   /// Builds a standalone declarative [ShellSurfaceSpec] for this instance.
@@ -369,7 +411,7 @@ class ShellSurfaceInstanceConfig {
         layer: ShellSurfaceLayerSpec.aboveWindows,
         enabled: enabled,
         outputs: outputs,
-        placement: _islandPlacementFor(
+        placement: islandPlacementForMode(
           mode: mode,
           xNorm: xNorm,
           yNorm: yNorm,
@@ -377,7 +419,7 @@ class ShellSurfaceInstanceConfig {
         ),
         lifecycle: lifecycle,
         chrome: ShellSurfaceChromeSpec(
-          material: ShellSurfaceMaterial.frameless,
+          material: material ?? ShellSurfaceMaterial.frameless,
           cornerRadius: radiusTopLeft ?? 20.0,
           padding: 0,
           motion: 'springPop',
@@ -416,16 +458,16 @@ class ShellSurfaceInstanceConfig {
       lifecycle: lifecycle,
       chrome: isDock
           ? ShellSurfaceChromeSpec(
-              material: ShellSurfaceMaterial.liquidGlass,
+              material: material ?? ShellSurfaceMaterial.liquidGlass,
               cornerRadius: radiusTopLeft ?? 22.0,
               padding: 4,
               motion: 'springPop',
             )
           : ShellSurfaceChromeSpec(
-              material: ShellSurfaceMaterial.wallpaperAdaptive,
+              material: material ?? ShellSurfaceMaterial.wallpaperAdaptive,
               cornerRadius: radiusTopLeft ?? 0.0,
               padding: 0,
-              edgeAttachment: _edgeAttachFor(edge),
+              edgeAttachment: edgeAttachmentForSurfaceEdge(edge),
               motion: 'subtle',
             ),
       config: _buildConfigMap(),
@@ -502,67 +544,17 @@ class ShellSurfaceInstanceConfig {
         clickThrough: base.lifecycle.clickThrough,
         dismissOnOutsideTap: base.lifecycle.dismissOnOutsideTap,
       ),
+      chrome: material == null
+          ? base.chrome
+          : ShellSurfaceChromeSpec(
+              material: material!,
+              cornerRadius: base.chrome.cornerRadius,
+              padding: base.chrome.padding,
+              edgeAttachment: base.chrome.edgeAttachment,
+              motion: base.chrome.motion,
+            ),
       config: _buildConfigMap(base.config),
     );
-  }
-
-  static ShellEdgeAttachment _edgeAttachFor(ShellSurfaceEdge edge) =>
-      switch (edge) {
-        ShellSurfaceEdge.top => ShellEdgeAttachment.topEdge,
-        ShellSurfaceEdge.bottom => ShellEdgeAttachment.bottomEdge,
-        ShellSurfaceEdge.left => ShellEdgeAttachment.leftEdge,
-        ShellSurfaceEdge.right => ShellEdgeAttachment.rightEdge,
-      };
-
-  static ShellSurfacePlacementSpec _islandPlacementFor({
-    required String mode,
-    required double? xNorm,
-    required double? yNorm,
-    required double height,
-  }) => switch (mode) {
-    'bottomFloating' => ShellSurfacePlacementSpec.relative(
-      xNorm: xNorm ?? 0.5,
-      yNorm: yNorm ?? 0.96,
-      pivotX: 0.5,
-      pivotY: 1.0,
-      coordSpace: ShellCoordSpace.workArea,
-      height: height,
-    ),
-    'cornerHud' => () {
-      final pivot = resolveCornerHudPivot(xNorm, yNorm);
-      return ShellSurfacePlacementSpec.relative(
-        xNorm: xNorm ?? 0.98,
-        yNorm: yNorm ?? 0.03,
-        pivotX: pivot.pivotX,
-        pivotY: pivot.pivotY,
-        coordSpace: ShellCoordSpace.workArea,
-        height: height,
-      );
-    }(),
-    'topFloating' => ShellSurfacePlacementSpec.relative(
-      xNorm: xNorm ?? 0.5,
-      yNorm: yNorm ?? 0.02,
-      pivotX: 0.5,
-      pivotY: 0.0,
-      coordSpace: ShellCoordSpace.workArea,
-      height: height,
-    ),
-    _ => ShellSurfacePlacementSpec.relative(
-      xNorm: xNorm ?? 0.5,
-      yNorm: yNorm ?? 0.0,
-      pivotX: 0.5,
-      pivotY: 0.0,
-      coordSpace: ShellCoordSpace.output,
-      height: height,
-    ),
-  };
-
-  static List<BarCapsuleGroupSpec> _parseCapsuleGroups(Object? raw) {
-    if (raw is! List) return const <BarCapsuleGroupSpec>[];
-    return <BarCapsuleGroupSpec>[
-      for (final item in raw)
-        if (BarCapsuleGroupSpec.fromJson(item) case final g?) g,
-    ];
   }
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -606,6 +598,16 @@ class ShellSurfaceInstanceConfig {
     if (cardModules != null) 'cardModules': List<String>.of(cardModules!),
     if (showLyrics != null) 'showLyrics': showLyrics,
     if (showSpectrum != null) 'showSpectrum': showSpectrum,
+    if (material != null) 'material': material!.name,
+    if (partOptions.isNotEmpty) 'partOptions': encodeNestedOptMap(partOptions),
+    if (partGestures.isNotEmpty)
+      'partGestures': encodeNestedOptMap(partGestures),
+    if (dockOrder != null)
+      'dockOrder': <Map<String, Object?>>[
+        for (final item in dockOrder!) item.toJson(),
+      ],
+    if (monitorOverrides.isNotEmpty)
+      'monitorOverrides': encodeNestedOptMap(monitorOverrides),
   };
 
   static ShellSurfaceInstanceConfig? fromJson(Object? raw) {
@@ -636,7 +638,7 @@ class ShellSurfaceInstanceConfig {
       rightItems: readOptStrList(raw['rightItems']),
       partPill: readOptBool(raw['partPill']),
       textScale: readOptDouble(raw['textScale']),
-      capsuleGroups: _parseCapsuleGroups(raw['capsuleGroups']),
+      capsuleGroups: parseCapsuleGroupsList(raw['capsuleGroups']),
       pinnedApps: readOptStrList(raw['pinnedApps']),
       iconSize: readOptDouble(raw['iconSize']),
       embeddedWidgets: readOptStrList(raw['embeddedWidgets']),
@@ -649,6 +651,13 @@ class ShellSurfaceInstanceConfig {
       cardModules: readOptStrList(raw['cardModules']),
       showLyrics: readOptBool(raw['showLyrics']),
       showSpectrum: readOptBool(raw['showSpectrum']),
+      material: raw['material'] != null
+          ? ShellSurfaceMaterial.parse(raw['material'])
+          : null,
+      partOptions: readNestedOptMap(raw['partOptions']),
+      partGestures: readNestedOptMap(raw['partGestures']),
+      dockOrder: parseDockOrderList(raw['dockOrder']),
+      monitorOverrides: readNestedOptMap(raw['monitorOverrides']),
     ).normalized();
   }
 
@@ -691,7 +700,12 @@ class ShellSurfaceInstanceConfig {
       nearOptDouble(other.yNorm, yNorm) &&
       eqOptList(other.cardModules, cardModules) &&
       other.showLyrics == showLyrics &&
-      other.showSpectrum == showSpectrum;
+      other.showSpectrum == showSpectrum &&
+      other.material == material &&
+      eqNestedOptMap(other.partOptions, partOptions) &&
+      eqNestedOptMap(other.partGestures, partGestures) &&
+      eqOptList(other.dockOrder, dockOrder) &&
+      eqNestedOptMap(other.monitorOverrides, monitorOverrides);
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
@@ -732,5 +746,10 @@ class ShellSurfaceInstanceConfig {
     hashOptList(cardModules),
     showLyrics,
     showSpectrum,
+    material,
+    hashNestedOptMap(partOptions),
+    hashNestedOptMap(partGestures),
+    hashOptList(dockOrder),
+    hashNestedOptMap(monitorOverrides),
   ]);
 }

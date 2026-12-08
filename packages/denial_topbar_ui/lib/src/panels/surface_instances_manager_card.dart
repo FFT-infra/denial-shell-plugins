@@ -11,6 +11,7 @@ import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'surface_instance_content_editor.dart';
 import 'surface_monitor_override_controls.dart';
 
 /// Dual-track Surface Instances + Per-Display Override manager card for Bars,
@@ -47,6 +48,7 @@ class _SurfaceInstancesManagerCardState
     kitBarMonitorOverrides.addListener(_changed);
     kitDockMonitorOverrides.addListener(_changed);
     kitIslandMonitorOverrides.addListener(_changed);
+    kitGlassSurfaces.addListener(_changed);
   }
 
   @override
@@ -57,6 +59,7 @@ class _SurfaceInstancesManagerCardState
     kitBarMonitorOverrides.removeListener(_changed);
     kitDockMonitorOverrides.removeListener(_changed);
     kitIslandMonitorOverrides.removeListener(_changed);
+    kitGlassSurfaces.removeListener(_changed);
     super.dispose();
   }
 
@@ -233,11 +236,18 @@ class _SurfaceInstancesManagerCardState
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 _buildInstanceEditor(context, selected, outputNames, zh),
+                SurfaceInstanceContentEditor(
+                  inst: selected,
+                  zh: zh,
+                  onUpsert: _upsertInstance,
+                ),
                 if (!syncEnabled)
                   SurfacePerDisplayOverridePanel(
                     kind: selected.kind,
                     outputNames: outputNames,
                     primaryOutputName: primaryOutputName,
+                    selectedInstance: selected,
+                    onUpsertInstance: _upsertInstance,
                   ),
               ],
             ),

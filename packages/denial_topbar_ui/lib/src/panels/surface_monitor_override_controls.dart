@@ -3,7 +3,7 @@ import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
-    show ShellSurfaceInstanceKind;
+    show ShellSurfaceInstanceConfig, ShellSurfaceInstanceKind;
 import 'package:denial_module_engine/kit_options_ui.dart'
     show KitOptionChipGroupRow;
 import 'package:flutter/widgets.dart';
@@ -83,12 +83,16 @@ class SurfacePerDisplayOverridePanel extends StatefulWidget {
     required this.kind,
     required this.outputNames,
     required this.primaryOutputName,
+    this.selectedInstance,
+    this.onUpsertInstance,
     super.key,
   });
 
   final ShellSurfaceInstanceKind kind;
   final List<String> outputNames;
   final String? primaryOutputName;
+  final ShellSurfaceInstanceConfig? selectedInstance;
+  final ValueChanged<ShellSurfaceInstanceConfig>? onUpsertInstance;
 
   @override
   State<SurfacePerDisplayOverridePanel> createState() =>
@@ -100,17 +104,177 @@ class _SurfacePerDisplayOverridePanelState
   String? _selectedOutput;
   bool _showCorners = false;
 
+  bool get _usesPerInstanceMap {
+    final sid = widget.selectedInstance?.surfaceId.trim() ?? '';
+    if (sid.isEmpty || widget.onUpsertInstance == null) return false;
+    return switch (widget.kind) {
+      ShellSurfaceInstanceKind.bar =>
+        sid != 'primary' && sid != 'topBar' && sid != 'primaryBar',
+      ShellSurfaceInstanceKind.dock =>
+        sid != 'primary' && sid != 'dock' && sid != 'primaryDock',
+      ShellSurfaceInstanceKind.island =>
+        sid != 'island' && sid != 'primaryIsland',
+    };
+  }
+
+  void _updateInstanceMonitor(
+    String out,
+    Map<String, Object?> Function(Map<String, Object?> cur) change,
+  ) {
+    final inst = widget.selectedInstance;
+    final upsert = widget.onUpsertInstance;
+    if (inst == null || upsert == null) return;
+    final curMap = Map<String, Object?>.of(
+      inst.monitorOverrides[out] ?? const <String, Object?>{},
+    );
+    final updated = change(curMap);
+    final nextOverrides =
+        Map<String, Map<String, Object?>>.of(inst.monitorOverrides);
+    if (updated.isEmpty) {
+      nextOverrides.remove(out);
+    } else {
+      nextOverrides[out] = Map<String, Object?>.unmodifiable(updated);
+    }
+    upsert(inst.copyWith(monitorOverrides: nextOverrides));
+  }
+
+  Widget _buildSecondaryInstanceOverride(
+    BuildContext context,
+    String out,
+    bool zh,
+  ) {
+    final raw =
+        widget.selectedInstance?.monitorOverrides[out] ??
+        const <String, Object?>{};
+    final hidden = raw['hidden'] == true;
+    final opacity =
+        (raw['backgroundOpacity'] as num?)?.toDouble();
+    final extentKey = widget.kind == ShellSurfaceInstanceKind.dock
+        ? 'iconSize'
+        : (widget.kind == ShellSurfaceInstanceKind.bar
+              ? 'barHeight'
+              : 'height');
+    final curExtent = (raw[extentKey] as num?)?.toDouble();
+    final tl = (raw['radiusTopLeft'] as num?)?.toDouble();
+    final tr = (raw['radiusTopRight'] as num?)?.toDouble();
+    final bl = (raw['radiusBottomLeft'] as num?)?.toDouble();
+    final br = (raw['radiusBottomRight'] as num?)?.toDouble();
+    final hasCorners = tl != null || tr != null || bl != null || br != null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        KitSettingsToggle(
+          label: zh
+              ? '在此屏隐藏 ${widget.selectedInstance!.name}'
+              : 'Hide ${widget.selectedInstance!.name} on $out',
+          value: hidden,
+          onChanged: (v) => _updateInstanceMonitor(
+            out,
+            (c) => v ? (<String, Object?>{...c, 'hidden': true}) : (c..remove('hidden')),
+          ),
+        ),
+        if (!hidden) ...<Widget>[
+          KitSettingsSlider(
+            label: widget.kind == ShellSurfaceInstanceKind.dock
+                ? (zh ? '此屏图标尺寸' : 'Display Icon Size')
+                : (zh ? '此屏厚度高度' : 'Display Thickness'),
+            value: curExtent ?? (widget.kind == ShellSurfaceInstanceKind.dock ? 42.0 : 32.0),
+            min: 22,
+            max: widget.kind == ShellSurfaceInstanceKind.dock ? 88 : 64,
+            step: 1,
+            text: (v) => curExtent == null
+                ? (zh ? '跟随实例' : 'Follow')
+                : '${v.round()} px',
+            onReset: curExtent != null
+                ? () => _updateInstanceMonitor(out, (c) => c..remove(extentKey))
+                : null,
+            onChanged: (v) => _updateInstanceMonitor(
+              out,
+              (c) => <String, Object?>{...c, extentKey: v.roundToDouble()},
+            ),
+          ),
+          KitSettingsSlider(
+            label: zh ? '此屏背景不透明度' : 'Display Opacity',
+            value: opacity ?? 0.65,
+            min: 0.0,
+            max: 1.0,
+            step: 0.05,
+            text: (v) => opacity == null
+                ? (zh ? '跟随实例' : 'Follow')
+                : '${(v * 100).round()}%',
+            onReset: opacity != null
+                ? () => _updateInstanceMonitor(
+                    out,
+                    (c) => c..remove('backgroundOpacity'),
+                  )
+                : null,
+            onChanged: (v) => _updateInstanceMonitor(
+              out,
+              (c) => <String, Object?>{...c, 'backgroundOpacity': v},
+            ),
+          ),
+          KitSettingsActionRow(
+            label: zh ? '此屏四角圆角覆写' : 'Display 4-Corner Radii',
+            trailingText: hasCorners
+                ? (zh ? '已定制' : 'Custom')
+                : (zh ? '默认' : 'Default'),
+            onTap: () => setState(() => _showCorners = !_showCorners),
+          ),
+          if (_showCorners)
+            SurfaceCornerRadiiControls(
+              zh: zh,
+              topLeft: tl,
+              topRight: tr,
+              bottomLeft: bl,
+              bottomRight: br,
+              onChanged: ({tl, tr, bl, br, bool resetAll = false}) =>
+                  _updateInstanceMonitor(out, (c) {
+                    final next = Map<String, Object?>.of(c);
+                    void put(String k, double? v) {
+                      if (v == null && resetAll) {
+                        next.remove(k);
+                      } else if (v != null) {
+                        next[k] = v;
+                      }
+                    }
+
+                    put('radiusTopLeft', tl);
+                    put('radiusTopRight', tr);
+                    put('radiusBottomLeft', bl);
+                    put('radiusBottomRight', br);
+                    return next;
+                  }),
+            ),
+        ],
+        if (raw.isNotEmpty)
+          KitSettingsRow(
+            label: zh ? '重置 $out 实例覆写' : 'Reset $out Instance Override',
+            trailing: KitSettingsButton(
+              label: zh ? '重置此屏' : 'Reset Display',
+              onTap: () => _updateInstanceMonitor(out, (_) => <String, Object?>{}),
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final zh = kitIsChinese(context);
+    final instMonKeys =
+        widget.selectedInstance?.monitorOverrides.keys ?? const <String>[];
     final names = <String>{
       for (final n in widget.outputNames)
         if (n.trim().isNotEmpty) n.trim(),
-      ...switch (widget.kind) {
-        ShellSurfaceInstanceKind.bar => kitBarMonitorOverrides.value.keys,
-        ShellSurfaceInstanceKind.dock => kitDockMonitorOverrides.value.keys,
-        ShellSurfaceInstanceKind.island => kitIslandMonitorOverrides.value.keys,
-      },
+      ...instMonKeys,
+      if (!_usesPerInstanceMap)
+        ...switch (widget.kind) {
+          ShellSurfaceInstanceKind.bar => kitBarMonitorOverrides.value.keys,
+          ShellSurfaceInstanceKind.dock => kitDockMonitorOverrides.value.keys,
+          ShellSurfaceInstanceKind.island =>
+            kitIslandMonitorOverrides.value.keys,
+        },
     }.toList();
     if (names.isEmpty) {
       return KitSettingsRow(
@@ -141,13 +305,17 @@ class _SurfacePerDisplayOverridePanelState
               ),
           ],
         ),
-        switch (widget.kind) {
-          ShellSurfaceInstanceKind.bar => _buildBarOverride(context, selected, zh),
-          ShellSurfaceInstanceKind.dock =>
-            _buildDockOverride(context, selected, zh),
-          ShellSurfaceInstanceKind.island =>
-            _buildIslandOverride(context, selected, zh),
-        },
+        if (_usesPerInstanceMap)
+          _buildSecondaryInstanceOverride(context, selected, zh)
+        else
+          switch (widget.kind) {
+            ShellSurfaceInstanceKind.bar =>
+              _buildBarOverride(context, selected, zh),
+            ShellSurfaceInstanceKind.dock =>
+              _buildDockOverride(context, selected, zh),
+            ShellSurfaceInstanceKind.island =>
+              _buildIslandOverride(context, selected, zh),
+          },
       ],
     );
   }

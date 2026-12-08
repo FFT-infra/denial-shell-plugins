@@ -8,11 +8,18 @@ import 'package:denial_module_engine/kit_module_runtime.dart'
     show kitCrossSurfaceDragListenable;
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_part.dart';
-import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'dock_instance_mutations.dart'
+    show
+        acquireDockTogglePinEntry,
+        dispatchDockTogglePin,
+        isPrimaryDockSurfaceId,
+        releaseDockTogglePinEntry,
+        seedDockInstanceConfig,
+        togglePinOnDockInstance;
 import 'dock_merge_logic.dart';
 import 'dock_part_cell.dart';
 import 'dock_preferences.dart';
@@ -61,49 +68,40 @@ String dockWidgetLabel(String id, {required bool chinese}) => switch (id) {
   _ => kitParts[id]?.label ?? id,
 };
 
-ShellSurfaceInstanceConfig _seedDockInstance(
-  String surfaceId,
-  DockSettings settings,
-) {
-  final existing = shellSurfaceInstances.byId(surfaceId);
-  if (existing != null) return existing;
-  final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
-  final spec = manifest?.surfaceById(surfaceId);
-  if (spec != null) {
-    return ShellSurfaceInstanceConfig.fromManifestSurface(spec);
-  }
-  return ShellSurfaceInstanceConfig(
-    surfaceId: surfaceId,
-    kind: ShellSurfaceInstanceKind.dock,
-    name: surfaceId == 'dock' || surfaceId == 'primary' ? 'Dock' : surfaceId,
-    edge: ShellSurfaceEdge.bottom,
-    thickness: settings.iconSize + 24,
-    reserveWorkArea: false,
-  );
-}
-
 /// Reads active embedded bar widget IDs for [surfaceId] from
-/// [shellSurfaceInstances] merged with [DockSettings.zones].
+/// [shellSurfaceInstances] (and global [DockSettings.zones] only on primary).
 List<String> readDockEmbeddedWidgetIds(
   String surfaceId,
   DockSettings settings,
 ) {
+  final isPrimary = isPrimaryDockSurfaceId(surfaceId);
   final inst = shellSurfaceInstances.byId(surfaceId);
   final out = <String>[];
   final seen = <String>{};
-  for (final id in settings.zones.parts) {
-    if (!DockPart.own(id) && seen.add(id)) out.add(id);
+  if (isPrimary) {
+    for (final id in settings.zones.parts) {
+      if (!DockPart.own(id) && seen.add(id)) out.add(id);
+    }
   }
   if (inst?.embeddedWidgets != null) {
     for (final id in inst!.embeddedWidgets!) {
       if (id.trim().isNotEmpty && seen.add(id.trim())) out.add(id.trim());
     }
   }
+  if (inst?.dockOrder != null) {
+    for (final item in inst!.dockOrder!) {
+      if (item.kind == DockOrderItemKind.widget &&
+          item.refId.trim().isNotEmpty &&
+          seen.add(item.refId.trim())) {
+        out.add(item.refId.trim());
+      }
+    }
+  }
   return out;
 }
 
 /// Embeds [widgetId] into [ShellSurfaceInstanceConfig.embeddedWidgets] for
-/// [surfaceId] and persists it in [dockSettingsProvider] zones cleanly.
+/// [surfaceId], and mirrors into [dockSettingsProvider] zones only when primary.
 void addDockEmbeddedWidget(
   WidgetRef ref,
   String surfaceId,
@@ -111,16 +109,37 @@ void addDockEmbeddedWidget(
 ) {
   final clean = widgetId.trim();
   if (clean.isEmpty || DockPart.own(clean)) return;
+  final isPrimary = isPrimaryDockSurfaceId(surfaceId);
   final settings = ref.read(dockSettingsProvider).value ?? DockSettings.defaults;
-  final inst = _seedDockInstance(surfaceId, settings);
+  final inst = seedDockInstanceConfig(surfaceId, settings);
   final current = List<String>.of(
     inst.embeddedWidgets ?? readDockEmbeddedWidgetIds(surfaceId, settings),
   );
   if (!current.contains(clean)) {
     current.add(clean);
   }
-  shellSurfaceInstances.upsert(inst.copyWith(embeddedWidgets: () => current));
-  if (!settings.zones.contains(clean)) {
+  final nextOrder = inst.dockOrder == null
+      ? null
+      : (inst.dockOrder!.any(
+              (i) => i.kind == DockOrderItemKind.widget && i.refId == clean,
+            )
+            ? inst.dockOrder
+            : insertDockOrderItem(
+                inst.dockOrder!,
+                DockOrderItem(
+                  id: 'widget:$clean',
+                  kind: DockOrderItemKind.widget,
+                  refId: clean,
+                ),
+                inst.dockOrder!.length,
+              ));
+  shellSurfaceInstances.upsert(
+    inst.copyWith(
+      embeddedWidgets: () => current,
+      dockOrder: () => nextOrder,
+    ),
+  );
+  if (isPrimary && !settings.zones.contains(clean)) {
     final nextZones = DockZones(
       leading: settings.zones.leading,
       trailing: <String>[...settings.zones.trailing, clean],
@@ -129,7 +148,8 @@ void addDockEmbeddedWidget(
   }
 }
 
-/// Removes an embedded widget [widgetId] from [surfaceId] and [DockZones].
+/// Removes an embedded widget [widgetId] from [surfaceId] (and [DockZones] on
+/// primary dock only).
 void removeDockEmbeddedWidget(
   WidgetRef ref,
   String surfaceId,
@@ -137,18 +157,29 @@ void removeDockEmbeddedWidget(
 ) {
   final clean = widgetId.trim();
   if (clean.isEmpty) return;
+  final isPrimary = isPrimaryDockSurfaceId(surfaceId);
   final settings = ref.read(dockSettingsProvider).value ?? DockSettings.defaults;
   final inst = shellSurfaceInstances.byId(surfaceId);
-  if (inst != null && inst.embeddedWidgets != null) {
-    final nextList = <String>[
-      for (final id in inst.embeddedWidgets!)
-        if (id != clean) id,
-    ];
-    shellSurfaceInstances.upsert(
-      inst.copyWith(embeddedWidgets: () => nextList),
-    );
+  if (inst != null) {
+    final nextList = inst.embeddedWidgets == null
+        ? null
+        : <String>[
+            for (final id in inst.embeddedWidgets!)
+              if (id != clean) id,
+          ];
+    final nextOrder = inst.dockOrder == null
+        ? null
+        : removeDockOrderByRef(inst.dockOrder!, DockOrderItemKind.widget, clean);
+    if (nextList != null || nextOrder != null) {
+      shellSurfaceInstances.upsert(
+        inst.copyWith(
+          embeddedWidgets: nextList == null ? null : () => nextList,
+          dockOrder: () => nextOrder,
+        ),
+      );
+    }
   }
-  if (settings.zones.contains(clean)) {
+  if (isPrimary && settings.zones.contains(clean)) {
     unawaited(
       ref
           .read(dockSettingsProvider.notifier)
@@ -401,17 +432,13 @@ class _DockCrossSurfaceDropHostState
     if (payload.kind == ShellDragPayloadKind.launcherApp) {
       final pin = dockPinFromLauncherPayload(payload);
       unawaited(
-        ref.read(dockSettingsProvider.notifier).togglePin(pin, pinned: true),
+        togglePinOnDockInstance(
+          ref,
+          widget.surfaceId,
+          pin,
+          pinned: true,
+        ),
       );
-      final inst = shellSurfaceInstances.byId(widget.surfaceId);
-      if (inst?.pinnedApps != null) {
-        final nextIds = <String>[
-          ...inst!.pinnedApps!,
-          if (!inst.pinnedApps!.any((p) => appIdentity(p) == appIdentity(pin.appId)))
-            pin.appId,
-        ];
-        shellSurfaceInstances.upsert(inst.copyWith(pinnedApps: () => nextIds));
-      }
       return;
     }
 
@@ -449,12 +476,18 @@ class _DockCrossSurfaceDropHostState
     final appId = rawAppId.isNotEmpty ? rawAppId : rawId;
     final id = rawId.isNotEmpty ? rawId : appId;
     final name = rawName.isNotEmpty ? rawName : appId.split('.').last;
+    final inst = shellSurfaceInstances.byId(widget.surfaceId);
     final current = ref.read(dockSettingsProvider).value;
-    final alreadyPinned =
-        current?.pinned.any((p) => appIdentity(p.appId) == appIdentity(appId)) ??
-        false;
+    final alreadyPinned = inst?.pinnedApps != null
+        ? inst!.pinnedApps!.any((p) => appIdentity(p) == appIdentity(appId))
+        : (current?.pinned.any(
+                (p) => appIdentity(p.appId) == appIdentity(appId),
+              ) ??
+              false);
     final nextPinned = env.boolParam('pinned') ?? !alreadyPinned;
-    await ref.read(dockSettingsProvider.notifier).togglePin(
+    await togglePinOnDockInstance(
+      ref,
+      widget.surfaceId,
       DockPin(id: id, appId: appId, name: name),
       pinned: nextPinned,
     );
@@ -465,7 +498,14 @@ class _DockCrossSurfaceDropHostState
   void initState() {
     super.initState();
     _syncTarget();
-    shellActions.registerHandler('dock.toggle_pin', _handleDockTogglePin);
+    if (acquireDockTogglePinEntry(
+      this,
+      surfaceId: widget.surfaceId,
+      isPrimary: isPrimaryDockSurfaceId(widget.surfaceId),
+      handler: _handleDockTogglePin,
+    )) {
+      shellActions.registerHandler('dock.toggle_pin', dispatchDockTogglePin);
+    }
   }
 
   @override
@@ -476,13 +516,25 @@ class _DockCrossSurfaceDropHostState
       shellCrossSurfaceDragBus.unregisterTarget(
         'dock:${oldWidget.surfaceId}:${oldWidget.monitorId}',
       );
+      if (oldWidget.surfaceId != widget.surfaceId) {
+        if (acquireDockTogglePinEntry(
+          this,
+          surfaceId: widget.surfaceId,
+          isPrimary: isPrimaryDockSurfaceId(widget.surfaceId),
+          handler: _handleDockTogglePin,
+        )) {
+          shellActions.registerHandler('dock.toggle_pin', dispatchDockTogglePin);
+        }
+      }
     }
     _syncTarget();
   }
 
   @override
   void dispose() {
-    shellActions.unregisterHandler('dock.toggle_pin', _handleDockTogglePin);
+    if (releaseDockTogglePinEntry(this)) {
+      shellActions.unregisterHandler('dock.toggle_pin', dispatchDockTogglePin);
+    }
     shellCrossSurfaceDragBus.unregisterTarget(_targetKey);
     super.dispose();
   }

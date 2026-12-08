@@ -14,6 +14,13 @@ import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'dock_instance_mutations.dart'
+    show
+        isPrimaryDockSurfaceId,
+        setDockInstanceAutoHide,
+        setDockInstanceIconSize,
+        setDockInstancePosition,
+        togglePinOnDockInstance;
 import 'dock_live_edit_helper.dart'
     show
         DockEditSlotKind,
@@ -124,6 +131,7 @@ class _DockSlotEditPopoverBodyState
     final settings =
         ref.watch(dockSettingsProvider).value ?? DockSettings.defaults;
     final controller = ref.read(dockSettingsProvider.notifier);
+    final isPrimary = isPrimaryDockSurfaceId(widget.surfaceId);
     final embedded = readDockEmbeddedWidgetIds(widget.surfaceId, settings);
 
     DockAppGroup? activeGroup;
@@ -184,7 +192,9 @@ class _DockSlotEditPopoverBodyState
             ],
           ),
           const SizedBox(height: 10),
-          if (widget.kind == DockEditSlotKind.appGroup && activeGroup != null)
+          if (isPrimary &&
+              widget.kind == DockEditSlotKind.appGroup &&
+              activeGroup != null)
             _buildGroupSection(context, zh, activeGroup, controller),
           if (widget.kind == DockEditSlotKind.app)
             _buildActionRow(
@@ -192,12 +202,26 @@ class _DockSlotEditPopoverBodyState
               danger: true,
               onTap: () {
                 final key = appIdentity(widget.itemId);
+                DockPin? targetPin;
                 for (final p in settings.pinned) {
                   if (appIdentity(p.appId) == key) {
-                    unawaited(controller.togglePin(p, pinned: false));
+                    targetPin = p;
                     break;
                   }
                 }
+                targetPin ??= DockPin(
+                  id: widget.itemId,
+                  appId: widget.itemId,
+                  name: widget.itemId.split('.').last,
+                );
+                unawaited(
+                  togglePinOnDockInstance(
+                    ref,
+                    widget.surfaceId,
+                    targetPin,
+                    pinned: false,
+                  ),
+                );
                 widget.onClose();
               },
             )
@@ -210,7 +234,7 @@ class _DockSlotEditPopoverBodyState
                 widget.onClose();
               },
             )
-          else if (widget.kind == DockEditSlotKind.folder)
+          else if (isPrimary && widget.kind == DockEditSlotKind.folder)
             _buildActionRow(
               zh ? '移除文件夹快捷方式' : 'Remove Folder',
               danger: true,
@@ -219,7 +243,7 @@ class _DockSlotEditPopoverBodyState
                 widget.onClose();
               },
             )
-          else if (widget.kind == DockEditSlotKind.file)
+          else if (isPrimary && widget.kind == DockEditSlotKind.file)
             _buildActionRow(
               zh ? '移除文件快捷方式' : 'Remove File',
               danger: true,
@@ -228,7 +252,7 @@ class _DockSlotEditPopoverBodyState
                 widget.onClose();
               },
             )
-          else if (widget.kind == DockEditSlotKind.shortcut)
+          else if (isPrimary && widget.kind == DockEditSlotKind.shortcut)
             _buildActionRow(
               zh ? '移除快捷方式' : 'Remove Shortcut',
               danger: true,
@@ -263,7 +287,9 @@ class _DockSlotEditPopoverBodyState
                     label: zh ? '右' : 'Right',
                   ),
                 ],
-                onChanged: (pos) => unawaited(controller.setPosition(pos)),
+                onChanged: (pos) => unawaited(
+                  setDockInstancePosition(ref, widget.surfaceId, pos),
+                ),
               ),
               KitSettingsSlider(
                 label: zh ? '图标大小' : 'Icon Size',
@@ -272,7 +298,9 @@ class _DockSlotEditPopoverBodyState
                 max: 72,
                 step: 2,
                 text: (v) => '${v.round()} px',
-                onChanged: (v) => unawaited(controller.setIconSize(v)),
+                onChanged: (v) => unawaited(
+                  setDockInstanceIconSize(ref, widget.surfaceId, v),
+                ),
               ),
               KitSettingsSegmentedRow<DockVisibilityMode>(
                 label: zh ? '自动隐藏' : 'Visibility',
@@ -292,7 +320,9 @@ class _DockSlotEditPopoverBodyState
                     label: zh ? '自动隐藏' : 'Auto',
                   ),
                 ],
-                onChanged: (vis) => unawaited(controller.setVisibility(vis)),
+                onChanged: (vis) => unawaited(
+                  setDockInstanceAutoHide(ref, widget.surfaceId, vis),
+                ),
               ),
             ],
           ),

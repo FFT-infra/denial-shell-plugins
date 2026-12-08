@@ -170,8 +170,22 @@ class _BarPartInlinePopoverBodyState
     final partId = widget.partId;
     final reg = kitParts[partId];
     final label = barPartDisplayLabel(partId, chinese: zh);
-    final partValues = settings.partOptionsFor(partId);
-    final gestures = KitPartGestures.fromJson(partValues['gestures']);
+    final isPrimary = isPrimaryBarSurfaceId(widget.surfaceId);
+    final inst = shellSurfaceInstances.byId(widget.surfaceId);
+    final Map<String, Object?> partValues;
+    final KitPartGestures gestures;
+    if (!isPrimary && inst != null) {
+      partValues = Map<String, Object?>.of(
+        inst.partOptions[partId] ?? const <String, Object?>{},
+      );
+      gestures = KitPartGestures.fromJson(inst.partGestures[partId]);
+    } else if (!isPrimary) {
+      partValues = const <String, Object?>{};
+      gestures = KitPartGestures.empty;
+    } else {
+      partValues = settings.partOptionsFor(partId);
+      gestures = KitPartGestures.fromJson(partValues['gestures']);
+    }
     final isStructural =
         partId == BarPart.spacer ||
         partId == BarPart.fixedSpacer ||
@@ -338,9 +352,15 @@ class _BarPartInlinePopoverBodyState
                       ref,
                       partId,
                       const <String, Object?>{},
+                      surfaceId: widget.surfaceId,
                     )
                   : null,
-              onChanged: (next) => saveBarPartOptions(ref, partId, next),
+              onChanged: (next) => saveBarPartOptions(
+                ref,
+                partId,
+                next,
+                surfaceId: widget.surfaceId,
+              ),
             ),
             const SizedBox(height: 8),
           ],
@@ -348,7 +368,12 @@ class _BarPartInlinePopoverBodyState
             KitPartGesturesEditor(
               partLabel: label,
               gestures: gestures,
-              onChanged: (next) => saveBarPartGestures(ref, partId, next),
+              onChanged: (next) => saveBarPartGestures(
+                ref,
+                partId,
+                next,
+                surfaceId: widget.surfaceId,
+              ),
             ),
             const SizedBox(height: 8),
           ],

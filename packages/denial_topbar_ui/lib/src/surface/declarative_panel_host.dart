@@ -464,6 +464,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
           child: GlassCard(
             radius: scaledRadius,
             tier: KitTier.popover,
+            surfaceId: surface.id,
             surfaceMode: mode,
             fade: KitLayer.of(context).animation,
             child: child,

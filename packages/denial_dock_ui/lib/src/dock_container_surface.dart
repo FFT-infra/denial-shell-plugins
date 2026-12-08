@@ -154,6 +154,8 @@ extension _DockContainerSurface on _DockContainerState {
         chosen: _chosenLook,
         effectiveCorner: _effectiveCorner,
         customCorners: _customCorners,
+        surfaceId: widget.surfaceId,
+        surfaceMaterial: _resolvedMaterial,
         shadowPainter: (corner) => _CapsuleShadowPainter(
           radius: corner,
           color: theme.colors.shadow,
@@ -204,7 +206,14 @@ extension _DockContainerSurface on _DockContainerState {
     _resizing = false;
     final size = _dragIconSize;
     if (size == null) return;
-    unawaited(ref.read(dockSettingsProvider.notifier).setIconSize(size));
+    unawaited(
+      setDockInstanceIconSize(
+        ref,
+        widget.surfaceId,
+        size,
+        surface: widget.surface,
+      ),
+    );
   }
 
   Widget? _slotChild(

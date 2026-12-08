@@ -116,24 +116,35 @@ extension _DockContainerMenu on _DockContainerState {
       onToggleAutoHide: () {
         _closeDockMenu();
         unawaited(
-          ref
-              .read(dockSettingsProvider.notifier)
-              .setVisibility(
-                smart ? DockVisibilityMode.always : DockVisibilityMode.smart,
-              ),
+          setDockInstanceAutoHide(
+            ref,
+            widget.surfaceId,
+            smart ? DockVisibilityMode.always : DockVisibilityMode.smart,
+            surface: widget.surface,
+          ),
         );
       },
       onToggleMagnification: () {
         _closeDockMenu();
         unawaited(
-          ref
-              .read(dockSettingsProvider.notifier)
-              .setMagnification(magnification: !magnifies),
+          setDockInstanceMagnification(
+            ref,
+            widget.surfaceId,
+            magnification: !magnifies,
+            surface: widget.surface,
+          ),
         );
       },
       onSetPosition: (option) {
         _closeDockMenu();
-        unawaited(ref.read(dockSettingsProvider.notifier).setPosition(option));
+        unawaited(
+          setDockInstancePosition(
+            ref,
+            widget.surfaceId,
+            option,
+            surface: widget.surface,
+          ),
+        );
       },
       onToggleArrange: () {
         _closeDockMenu();

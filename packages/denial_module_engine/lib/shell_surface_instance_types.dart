@@ -1,6 +1,7 @@
 /// Enum and capsule group specifications for per-`surfaceId` shell instances.
 library;
 
+import 'shell_surface_manifest.dart';
 import 'src/surface_instance_parse_helpers.dart';
 
 /// Supported user-creatable and overridable shell chrome surface kinds.
@@ -188,4 +189,63 @@ class BarCapsuleGroupSpec {
   final snappedX = nx < 0.14 ? 0.02 : (nx > 0.86 ? 0.98 : nx);
   final snappedY = ny < 0.14 ? 0.03 : (ny > 0.86 ? 0.96 : ny);
   return (mode: 'cornerHud', xNorm: snappedX, yNorm: snappedY);
+}
+
+ShellEdgeAttachment edgeAttachmentForSurfaceEdge(ShellSurfaceEdge edge) =>
+    switch (edge) {
+      ShellSurfaceEdge.top => ShellEdgeAttachment.topEdge,
+      ShellSurfaceEdge.bottom => ShellEdgeAttachment.bottomEdge,
+      ShellSurfaceEdge.left => ShellEdgeAttachment.leftEdge,
+      ShellSurfaceEdge.right => ShellEdgeAttachment.rightEdge,
+    };
+
+ShellSurfacePlacementSpec islandPlacementForMode({
+  required String mode,
+  required double? xNorm,
+  required double? yNorm,
+  required double height,
+}) => switch (mode) {
+  'bottomFloating' => ShellSurfacePlacementSpec.relative(
+    xNorm: xNorm ?? 0.5,
+    yNorm: yNorm ?? 0.96,
+    pivotX: 0.5,
+    pivotY: 1.0,
+    coordSpace: ShellCoordSpace.workArea,
+    height: height,
+  ),
+  'cornerHud' => () {
+    final pivot = resolveCornerHudPivot(xNorm, yNorm);
+    return ShellSurfacePlacementSpec.relative(
+      xNorm: xNorm ?? 0.98,
+      yNorm: yNorm ?? 0.03,
+      pivotX: pivot.pivotX,
+      pivotY: pivot.pivotY,
+      coordSpace: ShellCoordSpace.workArea,
+      height: height,
+    );
+  }(),
+  'topFloating' => ShellSurfacePlacementSpec.relative(
+    xNorm: xNorm ?? 0.5,
+    yNorm: yNorm ?? 0.02,
+    pivotX: 0.5,
+    pivotY: 0.0,
+    coordSpace: ShellCoordSpace.workArea,
+    height: height,
+  ),
+  _ => ShellSurfacePlacementSpec.relative(
+    xNorm: xNorm ?? 0.5,
+    yNorm: yNorm ?? 0.0,
+    pivotX: 0.5,
+    pivotY: 0.0,
+    coordSpace: ShellCoordSpace.output,
+    height: height,
+  ),
+};
+
+List<BarCapsuleGroupSpec> parseCapsuleGroupsList(Object? raw) {
+  if (raw is! List) return const <BarCapsuleGroupSpec>[];
+  return <BarCapsuleGroupSpec>[
+    for (final item in raw)
+      if (BarCapsuleGroupSpec.fromJson(item) case final g?) g,
+  ];
 }
