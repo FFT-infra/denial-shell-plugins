@@ -5,12 +5,17 @@ import 'dart:async';
 
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_typography.dart';
+import 'package:denial_flutter_sdk/actions.dart';
 import 'package:denial_flutter_sdk/dashboard.dart';
 import 'package:denial_flutter_sdk/lock_screen.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_flutter_sdk/window_rules.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show ShellActionEnvelope, shellActions;
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:denial_sdk/composition.dart';
 import 'package:denial_services/caffeine.dart';
+import 'package:denial_services/shell_window_rules_store.dart';
 import 'package:denial_services/system_telemetry.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
@@ -255,5 +260,109 @@ final class DenialCaffeineQuickTile implements ShellQuickTile {
   @override
   void activate(WidgetRef ref) {
     unawaited(ref.read(caffeineProvider.notifier).toggle());
+  }
+}
+
+final _windowRulesRevisionProvider = NotifierProvider<_WindowRulesRevNotifier, int>(
+  _WindowRulesRevNotifier.new,
+);
+
+class _WindowRulesRevNotifier extends Notifier<int> {
+  @override
+  int build() {
+    void onChanged() => state = state + 1;
+    shellWindowRulesStore.addListener(onChanged);
+    ref.onDispose(() => shellWindowRulesStore.removeListener(onChanged));
+    return 0;
+  }
+}
+
+/// User-configured window placement rules backed by `denial_window_rules.json`.
+@Provides(ShellWindowRules)
+final class DenialShellWindowRules implements ShellWindowRules {
+  const DenialShellWindowRules();
+
+  @override
+  List<WindowRule> watch(WidgetRef ref) {
+    ref.watch(_windowRulesRevisionProvider);
+    final entries = shellWindowRulesStore.rules;
+    if (entries.isEmpty) return const <WindowRule>[];
+    return <WindowRule>[
+      for (final e in entries)
+        WindowRule(
+          appId: e.appId,
+          title: e.title,
+          output: e.output,
+          workspace: e.workspace,
+          follow: e.follow,
+          floating: e.floating,
+          size: e.width != null && e.height != null
+              ? Size(e.width!, e.height!)
+              : null,
+          position: e.alignX != null && e.alignY != null
+              ? Alignment(e.alignX!, e.alignY!)
+              : null,
+        ),
+    ];
+  }
+}
+
+/// Global Alt-Tab window switcher action stepping forward through open windows.
+@Provides(ShellAction)
+final class WindowSwitcherNext implements ShellAction {
+  const WindowSwitcherNext();
+
+  @override
+  String get id => 'denial_shell.window_switcher_next';
+
+  @override
+  String get provider => 'Denial Shell';
+
+  @override
+  String label(BuildContext context) =>
+      kitIsChinese(context) ? '切换下一个窗口' : 'Switch to Next Window';
+
+  @override
+  String description(BuildContext context) => kitIsChinese(context)
+      ? '打开全局窗口切换器并选择下一个打开的应用窗口'
+      : 'Opens the global window switcher and steps to the next open window';
+
+  @override
+  void invoke(ShellActionContext context) {
+    unawaited(
+      shellActions.dispatch(
+        const ShellActionEnvelope(id: 'window.switcher_next'),
+      ),
+    );
+  }
+}
+
+/// Global Alt-Shift-Tab window switcher action stepping backward.
+@Provides(ShellAction)
+final class WindowSwitcherPrev implements ShellAction {
+  const WindowSwitcherPrev();
+
+  @override
+  String get id => 'denial_shell.window_switcher_prev';
+
+  @override
+  String get provider => 'Denial Shell';
+
+  @override
+  String label(BuildContext context) =>
+      kitIsChinese(context) ? '切换上一个窗口' : 'Switch to Previous Window';
+
+  @override
+  String description(BuildContext context) => kitIsChinese(context)
+      ? '打开全局窗口切换器并选择上一个打开的应用窗口'
+      : 'Opens the global window switcher and steps to the previous open window';
+
+  @override
+  void invoke(ShellActionContext context) {
+    unawaited(
+      shellActions.dispatch(
+        const ShellActionEnvelope(id: 'window.switcher_prev'),
+      ),
+    );
   }
 }

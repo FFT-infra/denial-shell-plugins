@@ -1,21 +1,28 @@
+import 'dart:async';
+
 import 'package:denial_design/kit_concave_corners.dart';
+import 'package:denial_design/kit_store.dart';
+import 'package:denial_flutter_sdk/input.dart' show ShellInputRegion;
 import 'package:denial_module_engine/kit_module_schema.dart'
     show
         ShellScreenCornersSpec,
         ShellScreenFrameSpec,
         shellManifestRegistry;
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
+import 'package:denial_services/kit_action_registry.dart';
 import 'package:flutter/widgets.dart';
 
 /// Paints pure-data continuous 4-edge screen frames ([ShellManifest.screenFrame])
 /// and/or inner-rounded screen corner bezels ([ShellManifest.screenCorners])
-/// with full pointer pass-through and zero preset-name conditionals.
+/// with optional opt-in interactive 4-corner hot-corner triggers configured via
+/// `kitStore['hotCorners']` (zero input regions when unconfigured).
 class ScreenCornersOverlay extends StatefulWidget {
   const ScreenCornersOverlay({
     super.key,
     this.overrideSpec,
     this.overrideFrameSpec,
     this.outputName,
+    this.monitorId,
     this.isPrimary = true,
     this.isActive = true,
     this.totalOutputCount = 1,
@@ -24,6 +31,7 @@ class ScreenCornersOverlay extends StatefulWidget {
   final ShellScreenCornersSpec? overrideSpec;
   final ShellScreenFrameSpec? overrideFrameSpec;
   final String? outputName;
+  final int? monitorId;
   final bool isPrimary;
   final bool isActive;
   final int totalOutputCount;
@@ -62,8 +70,27 @@ class _ScreenCornersOverlayState extends State<ScreenCornersOverlay> {
     ) as bool;
   }
 
-  @override
-  Widget build(BuildContext context) {
+  ({Map<String, String> actions, int dwellMs, double sizePx}) _readHotCorners() {
+    final raw = kitStore.read()['hotCorners'];
+    if (raw is! Map) {
+      return (actions: const <String, String>{}, dwellMs: 220, sizePx: 6.0);
+    }
+    final actions = <String, String>{};
+    for (final corner in const <String>[
+      'topLeft',
+      'topRight',
+      'bottomLeft',
+      'bottomRight',
+    ]) {
+      final val = raw[corner]?.toString().trim() ?? '';
+      if (val.isNotEmpty) actions[corner] = val;
+    }
+    final dwellMs = ((raw['dwellMs'] as num?)?.toInt() ?? 220).clamp(50, 2000);
+    final sizePx = ((raw['sizePx'] as num?)?.toDouble() ?? 6.0).clamp(3.0, 24.0);
+    return (actions: actions, dwellMs: dwellMs, sizePx: sizePx);
+  }
+
+  Widget? _buildVisualLayer() {
     final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
     final frame = widget.overrideFrameSpec ?? manifest?.screenFrame;
     if (frame != null &&
@@ -99,7 +126,7 @@ class _ScreenCornersOverlayState extends State<ScreenCornersOverlay> {
         corners.radius <= 0 ||
         corners.opacity <= 0 ||
         !_matchesOutput(corners.outputs)) {
-      return const SizedBox.shrink();
+      return null;
     }
     final color = Color(
       corners.colorArgb,
@@ -111,6 +138,119 @@ class _ScreenCornersOverlayState extends State<ScreenCornersOverlay> {
           color: color,
         ),
         child: const SizedBox.expand(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final visual = _buildVisualLayer();
+    final hot = _readHotCorners();
+    if (visual == null && hot.actions.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    if (hot.actions.isEmpty) {
+      return visual!;
+    }
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        ?visual,
+        for (final entry in hot.actions.entries)
+          _HotCornerSensor(
+            corner: entry.key,
+            actionId: entry.value,
+            dwellMs: hot.dwellMs,
+            sizePx: hot.sizePx,
+            monitorId: widget.monitorId,
+          ),
+      ],
+    );
+  }
+}
+
+class _HotCornerSensor extends StatefulWidget {
+  const _HotCornerSensor({
+    required this.corner,
+    required this.actionId,
+    required this.dwellMs,
+    required this.sizePx,
+    this.monitorId,
+  });
+
+  final String corner;
+  final String actionId;
+  final int dwellMs;
+  final double sizePx;
+  final int? monitorId;
+
+  @override
+  State<_HotCornerSensor> createState() => _HotCornerSensorState();
+}
+
+class _HotCornerSensorState extends State<_HotCornerSensor> {
+  Timer? _dwell;
+  bool _fired = false;
+
+  @override
+  void dispose() {
+    _dwell?.cancel();
+    super.dispose();
+  }
+
+  void _onEnter() {
+    if (_fired) return;
+    _dwell?.cancel();
+    _dwell = Timer(Duration(milliseconds: widget.dwellMs), () {
+      if (!mounted) return;
+      _fired = true;
+      unawaited(
+        kitActions.invokeBinding(
+          KitActionBinding(actionId: widget.actionId),
+          monitorId: widget.monitorId,
+        ),
+      );
+    });
+  }
+
+  void _onExit() {
+    _dwell?.cancel();
+    _dwell = null;
+    _fired = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sz = widget.sizePx;
+    final left = widget.corner == 'topLeft' || widget.corner == 'bottomLeft'
+        ? 0.0
+        : null;
+    final right = widget.corner == 'topRight' || widget.corner == 'bottomRight'
+        ? 0.0
+        : null;
+    final top = widget.corner == 'topLeft' || widget.corner == 'topRight'
+        ? 0.0
+        : null;
+    final bottom =
+        widget.corner == 'bottomLeft' || widget.corner == 'bottomRight'
+        ? 0.0
+        : null;
+
+    return Positioned(
+      left: left,
+      right: right,
+      top: top,
+      bottom: bottom,
+      width: sz,
+      height: sz,
+      child: ShellInputRegion(
+        debugLabel: 'hot_corner.${widget.corner}',
+        child: MouseRegion(
+          opaque: false,
+          onEnter: (_) => _onEnter(),
+          onExit: (_) => _onExit(),
+          child: const SizedBox.expand(),
+        ),
       ),
     );
   }
