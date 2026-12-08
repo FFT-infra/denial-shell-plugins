@@ -114,7 +114,7 @@ String _nextAvailableShellId(Directory shellsDir, String baseId) {
 }
 
 /// Exports [manifest] into `<rootDirectory>/shells/<packId>/` with modular
-/// `package.json`, `index.js`, `surfaces.js`, and `settings.js`.
+/// `package.json`, `index.js`, `surfaces.json`, and `settings.js`.
 ScriptCloneResult cloneManifestToScriptPack({
   required Directory rootDirectory,
   required ShellManifest manifest,
@@ -172,16 +172,19 @@ ScriptCloneResult cloneManifestToScriptPack({
           },
         ];
 
-  final surfacesJs =
-      '// Auto-cloned surfaces & layout tokens from "${manifest.id}".\n'
-      '// Edit any surface below and save for instant hot reload.\n'
-      'exports.LOOK = ${encoder.convert(manifestMap['look'])};\n'
-      'exports.APPEARANCE = ${encoder.convert(manifestMap['appearance'] ?? const <String, Object?>{})};\n'
-      'exports.SCREEN_CORNERS = ${encoder.convert(manifestMap['screenCorners'])};\n'
-      'exports.SCREEN_FRAME = ${encoder.convert(manifestMap['screenFrame'])};\n'
-      'exports.DEFAULTS = ${encoder.convert(manifestMap['defaults'] ?? const <String, Object?>{})};\n'
-      'exports.DATA_SOURCES = ${encoder.convert(manifestMap['dataSources'] ?? const <Object?>[])};\n'
-      'exports.SURFACES = ${encoder.convert(manifestMap['surfaces'] ?? const <Object?>[])};\n';
+  final surfacesPayload = <String, Object?>{
+    'look': manifestMap['look'],
+    'appearance': manifestMap['appearance'] ?? const <String, Object?>{},
+    'screenCorners': manifestMap['screenCorners'],
+    'screenFrame': manifestMap['screenFrame'],
+    'defaults': manifestMap['defaults'] ?? const <String, Object?>{},
+    'dataSources': manifestMap['dataSources'] ?? const <Object?>[],
+    if (manifestMap['settingsBlueprint'] is Map &&
+        (manifestMap['settingsBlueprint'] as Map).isNotEmpty)
+      'settingsBlueprint': manifestMap['settingsBlueprint'],
+    'surfaces': manifestMap['surfaces'] ?? const <Object?>[],
+  };
+  final surfacesJson = '${encoder.convert(surfacesPayload)}\n';
 
   final settingsJs =
       '// Declarative configuration schema rendered inside Settings -> Shell Packs.\n'
@@ -189,41 +192,45 @@ ScriptCloneResult cloneManifestToScriptPack({
 
   final indexJs = '''
 // Modular QuickJS-ng Shell Pack cloned from "${manifest.id}".
-var surfaces = require('./surfaces.js');
+var pack = require('./surfaces.json');
 var schema = require('./settings.js');
 
 settings.define(schema.SETTINGS_SCHEMA);
+if (pack.settingsBlueprint) {
+  settings.defineLayout(pack.settingsBlueprint);
+}
 bus.subscribe(['time', 'palette']);
 
 module.exports = function (ctx) {
   return ui.manifest({
     name: ${jsonEncode(displayName)},
     zhName: ${jsonEncode(displayZh)},
-    look: surfaces.LOOK,
-    appearance: surfaces.APPEARANCE,
-    screenCorners: surfaces.SCREEN_CORNERS,
-    screenFrame: surfaces.SCREEN_FRAME,
-    defaults: surfaces.DEFAULTS,
-    dataSources: surfaces.DATA_SOURCES,
-    surfaces: surfaces.SURFACES
+    look: pack.look,
+    appearance: pack.appearance,
+    screenCorners: pack.screenCorners,
+    screenFrame: pack.screenFrame,
+    defaults: pack.defaults,
+    dataSources: pack.dataSources,
+    settingsBlueprint: pack.settingsBlueprint,
+    surfaces: pack.surfaces
   });
 };
 ''';
 
   final pkgPath = '${packDir.path}/package.json';
-  final surfPath = '${packDir.path}/surfaces.js';
+  final surfPath = '${packDir.path}/surfaces.json';
   final setPath = '${packDir.path}/settings.js';
   final idxPath = '${packDir.path}/index.js';
 
   File(pkgPath).writeAsStringSync('${encoder.convert(packageJson)}\n');
-  File(surfPath).writeAsStringSync(surfacesJs);
+  File(surfPath).writeAsStringSync(surfacesJson);
   File(setPath).writeAsStringSync(settingsJs);
   File(idxPath).writeAsStringSync(indexJs);
 
   return ScriptCloneResult(
     packId: packId,
     directoryPath: packDir.path,
-    files: const <String>['package.json', 'index.js', 'surfaces.js', 'settings.js'],
+    files: const <String>['package.json', 'index.js', 'surfaces.json', 'settings.js'],
   );
 }
 

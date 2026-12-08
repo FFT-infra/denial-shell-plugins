@@ -307,11 +307,92 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
       reload: true,
     );
     if (!mounted) return;
+    if (!res.ok && res.isCodeOwned) {
+      setState(() {
+        _tab = _EditorTab.codeJs;
+        _statusMessage = zh
+            ? '脚本包 ${session.meta.id} 为代码托管模式 (codeOwned)，已切换至 Code / JS 编辑'
+            : 'Pack ${session.meta.id} is code-owned JS; switched to Code / JS tab';
+      });
+      return;
+    }
     setState(() {
       _statusMessage = zh
           ? '已同步画布组件树至 ${res.targetFile} 并热重载'
           : res.message;
     });
+  }
+
+  void _insertDataBusPath(String path) {
+    final clean = path.trim();
+    final d = _draft;
+    if (clean.isEmpty || d == null) return;
+    final zh = kitIsChinese(context);
+    final activeRoot = _activeRoot(d);
+    final selected = activeRoot.findById(_selectedNodeId) ?? activeRoot;
+
+    switch (selected.kind) {
+      case KitModNodeKind.ring:
+      case KitModNodeKind.bar:
+      case KitModNodeKind.slider:
+      case KitModNodeKind.toggle:
+        _mutateSelectedNode(
+          (n) => n.copyWith(valueExpr: clean),
+          syncText: true,
+        );
+        setState(() {
+          _statusMessage = zh
+              ? '已绑定节点 ${selected.id} 的数值表达式为 $clean'
+              : 'Bound valueExpr on "${selected.id}" to $clean';
+        });
+      case KitModNodeKind.chart:
+      case KitModNodeKind.list:
+        _mutateSelectedNode(
+          (n) => n.copyWith(seriesExpr: clean),
+          syncText: true,
+        );
+        setState(() {
+          _statusMessage = zh
+              ? '已绑定节点 ${selected.id} 的序列数据源为 $clean'
+              : 'Bound seriesExpr on "${selected.id}" to $clean';
+        });
+      case KitModNodeKind.text:
+      case KitModNodeKind.markdown:
+      case KitModNodeKind.button:
+        _mutateSelectedNode(
+          (n) => n.copyWith(
+            text: n.text.trim().isEmpty
+                ? '{{$clean}}'
+                : '${n.text.trimRight()} {{$clean}}',
+          ),
+          syncText: true,
+        );
+        setState(() {
+          _statusMessage = zh
+              ? '已向节点 ${selected.id} 插入绑定 {{$clean}}'
+              : 'Inserted {{$clean}} into "${selected.id}"';
+        });
+      default:
+        if (canAcceptChildNode(selected.kind)) {
+          final textNode = KitModNode(
+            id: _freshNodeId(KitModNodeKind.text),
+            kind: KitModNodeKind.text,
+            text: '{{$clean}}',
+          );
+          _insertTreeNodeAt(textNode, selected.id, ModTreeDropPosition.inside);
+          setState(() {
+            _statusMessage = zh
+                ? '已在容器 ${selected.id} 中插入文本节点 {{$clean}}'
+                : 'Inserted text node {{$clean}} into "${selected.id}"';
+          });
+        } else {
+          setState(() {
+            _statusMessage = zh
+                ? '已复制 {{$clean}} 至剪贴板'
+                : 'Copied {{$clean}} to clipboard';
+          });
+        }
+    }
   }
 
   Future<void> _createPackFromDraft() async {
@@ -672,6 +753,7 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
           onApplyToPack: () => unawaited(_applyVisualToPack()),
           onSwitchToPack: (p) => _openPackSession(p, openCodeTab: _tab == _EditorTab.codeJs),
           onSwitchToModule: (m) => _openEditor(m),
+          onOpenCodeTab: () => setState(() => _tab = _EditorTab.codeJs),
           onDetachPack: _packSession != null
               ? () => setState(() {
                   _packSession = null;
@@ -713,6 +795,8 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
                 _insertTreeNodeAt(newNode, targetId, ModTreeDropPosition.inside),
             onDropExistingNode: (draggedId, targetId) =>
                 _moveTreeNode(draggedId, targetId, ModTreeDropPosition.inside),
+            onDropNewNodeAt: _insertTreeNodeAt,
+            onDropExistingNodeAt: _moveTreeNode,
           ),
           const SizedBox(height: 14),
         ],
@@ -765,14 +849,18 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
         onTap: () => setState(() => _showExportDrawer = !_showExportDrawer),
       ),
       KitSettingsButton(
-        label: _packSession != null
+        label: _packSession != null && !_packSession!.isCodeOwned
             ? (zh ? '保存并同步包' : 'Save & Sync Pack')
-            : (zh ? '保存并应用' : 'Save & Apply'),
+            : (_packSession != null
+                  ? (zh ? '保存模块副本' : 'Save Module Copy')
+                  : (zh ? '保存并应用' : 'Save & Apply')),
         icon: Icons.check_rounded,
         primary: true,
         onTap: () {
           _saveDraft();
-          if (_packSession != null) unawaited(_applyVisualToPack());
+          if (_packSession != null && !_packSession!.isCodeOwned) {
+            unawaited(_applyVisualToPack());
+          }
         },
       ),
     ],
@@ -840,7 +928,9 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
       ),
     ],
     _EditorTab.material => const <Widget>[StudioMaterialOverridesTab()],
-    _EditorTab.databus => const <Widget>[StudioDatabusInspectorTab()],
+    _EditorTab.databus => <Widget>[
+      StudioDatabusInspectorTab(onInsertPath: _insertDataBusPath),
+    ],
     _EditorTab.json => _buildJsonTab(context, d),
   };
 

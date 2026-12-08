@@ -1,5 +1,5 @@
-/// Pure-Dart bidirectional surface-tree serializer and `surfaces.js` /
-/// `surfaces.json` / `studio_layout.json` patcher for Studio 2.0.
+/// Pure-Dart bidirectional surface-tree serializer and `surfaces.json` /
+/// legacy `surfaces.js` patcher for Studio 2.0.
 library;
 
 import 'dart:convert';
@@ -27,23 +27,75 @@ class StudioPackSurfaceOption {
       subpageId == null ? surfaceId : '$surfaceId ($subpageId)';
 }
 
+/// Sync storage mode detected for a loaded QuickJS script pack.
+enum StudioPackSyncMode { declarativeJson, legacyJs, codeOwned }
+
 /// Outcome of applying a visual `KitModSpec` tree back into a QuickJS pack.
 class StudioPackSyncResult {
   const StudioPackSyncResult({
     required this.ok,
     required this.targetFile,
     required this.message,
+    this.syncMode = StudioPackSyncMode.declarativeJson,
     this.reloaded = false,
   });
 
   final bool ok;
   final String targetFile;
   final String message;
+  final StudioPackSyncMode syncMode;
   final bool reloaded;
+
+  bool get isCodeOwned => syncMode == StudioPackSyncMode.codeOwned;
+}
+
+/// Extracts the raw surface spec JSON list from a decoded `surfaces.json`
+/// value, supporting array format, full cloned manifest objects (`{surfaces:[]}`),
+/// and single-surface extension exports (`{id, root, ...}`).
+List<Object?>? extractSurfacesFromJson(Object? decoded) {
+  if (decoded is List) return decoded;
+  if (decoded is Map) {
+    if (decoded['surfaces'] is List) {
+      return decoded['surfaces'] as List<Object?>;
+    }
+    if (decoded['id'] is String && decoded['root'] is Map) {
+      return <Object?>[decoded];
+    }
+  }
+  return null;
+}
+
+/// Determines whether a script pack has a declarative `surfaces.json`, legacy
+/// `surfaces.js`, or is dynamically managed in JS code (`codeOwned`).
+StudioPackSyncMode detectPackSyncMode(
+  File? Function(String relativePath) resolveSafeFile,
+) {
+  final surfJsonFile = resolveSafeFile('surfaces.json');
+  if (surfJsonFile != null && surfJsonFile.existsSync()) {
+    try {
+      final decoded = jsonDecode(surfJsonFile.readAsStringSync());
+      final list = extractSurfacesFromJson(decoded);
+      if (list != null &&
+          list.any((item) => ShellSurfaceSpec.fromJson(item) != null)) {
+        return StudioPackSyncMode.declarativeJson;
+      }
+    } on Object {
+      // Fall through to legacy JS / codeOwned detection.
+    }
+  }
+  final surfJsFile = resolveSafeFile('surfaces.js');
+  if (surfJsFile != null && surfJsFile.existsSync()) {
+    final parsed = extractSurfacesArrayFromJs(surfJsFile.readAsStringSync());
+    if (parsed != null &&
+        parsed.any((item) => ShellSurfaceSpec.fromJson(item) != null)) {
+      return StudioPackSyncMode.legacyJs;
+    }
+  }
+  return StudioPackSyncMode.codeOwned;
 }
 
 /// Builds a [KitModSpec] from a pack's live mounted surfaces or disk fallback
-/// files (`surfaces.json`, `surfaces.js`, `studio_layout.json`).
+/// files (`surfaces.json`, legacy `surfaces.js`).
 KitModSpec loadPackSurfaceAsModSpec({
   required ScriptPackMeta meta,
   required List<ShellSurfaceSpec> liveSurfaces,
@@ -125,16 +177,28 @@ KitModSpec? _readFallbackSpecFromDisk({
   if (surfJsonFile != null && surfJsonFile.existsSync()) {
     try {
       final decoded = jsonDecode(surfJsonFile.readAsStringSync());
-      final list = decoded is List ? decoded : <Object?>[decoded];
-      for (final item in list) {
-        final spec = ShellSurfaceSpec.fromJson(item);
-        if (spec != null && (surfaceId == null || spec.id == surfaceId)) {
-          return spec.toModSpec(subpageId: subpageId).copyWith(
-            id: 'pack.${meta.id}.${spec.id}${subpageId != null ? '.$subpageId' : ''}',
-            name: subpageId != null
-                ? '${meta.name} / ${spec.id} ($subpageId)'
-                : '${meta.name} / ${spec.id}',
-          );
+      final list = extractSurfacesFromJson(decoded);
+      final manifestDataSources = <KitModDataSource>[
+        if (decoded is Map && decoded['dataSources'] is List)
+          for (final raw in decoded['dataSources'] as List)
+            if (KitModDataSource.fromJson(raw) case final ds?) ds,
+      ];
+      if (list != null) {
+        for (final item in list) {
+          final spec = ShellSurfaceSpec.fromJson(item);
+          if (spec != null && (surfaceId == null || spec.id == surfaceId)) {
+            return spec
+                .toModSpec(
+                  subpageId: subpageId,
+                  manifestDataSources: manifestDataSources,
+                )
+                .copyWith(
+                  id: 'pack.${meta.id}.${spec.id}${subpageId != null ? '.$subpageId' : ''}',
+                  name: subpageId != null
+                      ? '${meta.name} / ${spec.id} ($subpageId)'
+                      : '${meta.name} / ${spec.id}',
+                );
+          }
         }
       }
     } on Object {
@@ -158,22 +222,12 @@ KitModSpec? _readFallbackSpecFromDisk({
       }
     }
   }
-  final layoutFile = resolveSafeFile('studio_layout.json');
-  if (layoutFile != null && layoutFile.existsSync()) {
-    try {
-      final decoded = jsonDecode(layoutFile.readAsStringSync());
-      if (decoded is Map && decoded['spec'] is Map) {
-        return KitModSpec.fromJson(decoded['spec']);
-      }
-    } on Object {
-      // Ignore malformed layout fallback.
-    }
-  }
   return null;
 }
 
-/// Applies [mod]'s visual node tree for [host] back onto `surfaces.js`,
-/// `surfaces.json`, or `studio_layout.json`, saving via [saveFile].
+/// Applies [mod]'s visual node tree for [host] back onto `surfaces.json` or
+/// legacy `surfaces.js` saving via [saveFile], or returns an explicit
+/// [StudioPackSyncMode.codeOwned] result when the pack has no declarative tree.
 Future<StudioPackSyncResult> applyVisualTreeToPackStorage({
   required KitModSpec mod,
   required KitModHost host,
@@ -189,25 +243,6 @@ Future<StudioPackSyncResult> applyVisualTreeToPackStorage({
   bool reload = true,
 }) async {
   final rootNode = mod.rootFor(host);
-  final surfJsFile = resolveSafeFile('surfaces.js');
-  if (surfJsFile != null && surfJsFile.existsSync()) {
-    final patched = patchSurfacesJs(
-      surfJsFile.readAsStringSync(),
-      surfaceId: surfaceId,
-      subpageId: subpageId,
-      nextRoot: rootNode,
-    );
-    if (patched != null) {
-      await saveFile('surfaces.js', content: patched, reload: reload);
-      return StudioPackSyncResult(
-        ok: true,
-        targetFile: 'surfaces.js',
-        message: 'Synced visual tree to surfaces.js',
-        reloaded: reload,
-      );
-    }
-  }
-
   final surfJsonFile = resolveSafeFile('surfaces.json');
   if (surfJsonFile != null && surfJsonFile.existsSync()) {
     final patched = patchSurfacesJson(
@@ -222,30 +257,40 @@ Future<StudioPackSyncResult> applyVisualTreeToPackStorage({
       return StudioPackSyncResult(
         ok: true,
         targetFile: 'surfaces.json',
+        syncMode: StudioPackSyncMode.declarativeJson,
         message: 'Synced visual tree to surfaces.json',
         reloaded: reload,
       );
     }
   }
 
-  final payload = <String, Object?>{
-    if (surfaceId != null && surfaceId.isNotEmpty) 'surfaceId': surfaceId,
-    if (subpageId != null && subpageId.isNotEmpty) 'subpageId': subpageId,
-    'updatedAt': DateTime.now().toIso8601String(),
-    'root': rootNode.toJson(),
-    'spec': mod.toJson(),
-  };
-  const encoder = JsonEncoder.withIndent('  ');
-  await saveFile(
-    'studio_layout.json',
-    content: '${encoder.convert(payload)}\n',
-    reload: reload,
-  );
-  return StudioPackSyncResult(
-    ok: true,
-    targetFile: 'studio_layout.json',
-    message: 'Saved visual layout to studio_layout.json',
-    reloaded: reload,
+  final surfJsFile = resolveSafeFile('surfaces.js');
+  if (surfJsFile != null && surfJsFile.existsSync()) {
+    final patched = patchSurfacesJs(
+      surfJsFile.readAsStringSync(),
+      surfaceId: surfaceId,
+      subpageId: subpageId,
+      nextRoot: rootNode,
+    );
+    if (patched != null) {
+      await saveFile('surfaces.js', content: patched, reload: reload);
+      return StudioPackSyncResult(
+        ok: true,
+        targetFile: 'surfaces.js',
+        syncMode: StudioPackSyncMode.legacyJs,
+        message: 'Synced visual tree to legacy surfaces.js',
+        reloaded: reload,
+      );
+    }
+  }
+
+  return const StudioPackSyncResult(
+    ok: false,
+    targetFile: '',
+    syncMode: StudioPackSyncMode.codeOwned,
+    message:
+        'Code-owned JS pack: edit dynamically in Code / JS tab (no declarative surfaces.json)',
+    reloaded: false,
   );
 }
 
@@ -334,6 +379,21 @@ String? patchSurfacesJson(
     return null;
   }
   const encoder = JsonEncoder.withIndent('  ');
+  if (decoded is Map && decoded['surfaces'] is List) {
+    final map = <String, Object?>{
+      for (final e in decoded.entries)
+        if (e.key is String) e.key as String: e.value,
+    };
+    final updated = _updateSurfaceList(
+      decoded['surfaces'] as List<Object?>,
+      surfaceId: surfaceId,
+      subpageId: subpageId,
+      nextRoot: nextRoot,
+    );
+    if (updated == null) return null;
+    map['surfaces'] = updated;
+    return '${encoder.convert(map)}\n';
+  }
   if (decoded is Map) {
     final map = Map<String, Object?>.from(decoded);
     _applyRootToSurfaceMap(

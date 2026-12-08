@@ -341,6 +341,7 @@ class StudioActiveSourceBar extends StatelessWidget {
     required this.onApplyToPack,
     required this.onSwitchToPack,
     required this.onSwitchToModule,
+    this.onOpenCodeTab,
     this.onDetachPack,
     super.key,
   });
@@ -354,6 +355,7 @@ class StudioActiveSourceBar extends StatelessWidget {
   final VoidCallback onApplyToPack;
   final ValueChanged<ScriptPackMeta> onSwitchToPack;
   final ValueChanged<KitModSpec> onSwitchToModule;
+  final VoidCallback? onOpenCodeTab;
   final VoidCallback? onDetachPack;
 
   @override
@@ -365,6 +367,7 @@ class StudioActiveSourceBar extends StatelessWidget {
     final packs = shellScriptManager.discoveredPacks();
     final modules = kitModules.all;
     final activeSession = session;
+    final isCodeOwned = activeSession != null && activeSession.isCodeOwned;
     final surfaceOpts = activeSession?.surfaceOptions() ??
         const <StudioPackSurfaceOption>[];
 
@@ -413,12 +416,20 @@ class StudioActiveSourceBar extends StatelessWidget {
                   icon: Icons.download_rounded,
                   onTap: onLoadFromPack,
                 ),
-                KitSettingsButton(
-                  label: zh ? '同步回脚本包' : 'Apply Visual Tree to Pack',
-                  icon: Icons.upload_rounded,
-                  primary: true,
-                  onTap: onApplyToPack,
-                ),
+                if (isCodeOwned)
+                  KitSettingsButton(
+                    label: zh ? '前往 Code / JS 编辑' : 'Edit in Code / JS',
+                    icon: Icons.code_rounded,
+                    primary: true,
+                    onTap: onOpenCodeTab,
+                  )
+                else
+                  KitSettingsButton(
+                    label: zh ? '同步回脚本包' : 'Apply Visual Tree to Pack',
+                    icon: Icons.upload_rounded,
+                    primary: true,
+                    onTap: onApplyToPack,
+                  ),
                 if (onDetachPack != null)
                   KitSettingsButton(
                     label: zh ? '仅编辑模块副本' : 'Detach Pack',
@@ -427,6 +438,15 @@ class StudioActiveSourceBar extends StatelessWidget {
               ],
             ],
           ),
+          if (isCodeOwned) ...<Widget>[
+            const SizedBox(height: 6),
+            Text(
+              zh
+                  ? '代码托管 JS 包 (codeOwned)：表面结构由 JS 动态生成，请在 Code / JS 标签页编辑，不支持双向写回 surfaces.json。'
+                  : 'Code-Owned JS Pack: surfaces are dynamically generated in JS; edit in Code / JS (visual tree write-back disabled).',
+              style: KitSettingsType.note(context, color: accent),
+            ),
+          ],
           if (activeSession != null && surfaceOpts.isNotEmpty) ...<Widget>[
             const SizedBox(height: 8),
             Wrap(

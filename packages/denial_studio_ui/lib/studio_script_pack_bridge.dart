@@ -12,7 +12,7 @@ import 'package:denial_module_engine/kit_module_schema.dart';
 import 'studio_pack_tree_sync.dart';
 
 export 'studio_pack_tree_sync.dart'
-    show StudioPackSurfaceOption, StudioPackSyncResult;
+    show StudioPackSurfaceOption, StudioPackSyncMode, StudioPackSyncResult;
 
 /// Safe file editing session and bidirectional visual sync bridge for one
 /// QuickJS script pack (`shells/<id>/` or `extensions/<id>/`).
@@ -36,11 +36,10 @@ class StudioScriptPackSession {
   static const int _maxFileBytes = 512 * 1024;
   static const List<String> _priorityFiles = <String>[
     'index.js',
-    'surfaces.js',
     'surfaces.json',
+    'surfaces.js',
     'settings.js',
     'package.json',
-    'studio_layout.json',
   ];
 
   Directory get packDirectory => Directory(meta.directoryPath);
@@ -387,6 +386,14 @@ class StudioScriptPackSession {
     final raw = runtimePackInfo()?['memoryUsageBytes'];
     return raw is num ? raw.toInt() : 0;
   }
+
+  /// Detects whether visual tree edits sync into `surfaces.json`, legacy
+  /// `surfaces.js`, or whether this pack is dynamically owned by JS code.
+  StudioPackSyncMode get syncMode => detectPackSyncMode(resolveSafeFile);
+
+  /// Whether this pack has no declarative surface storage and must be edited
+  /// directly in `Code / JS`.
+  bool get isCodeOwned => syncMode == StudioPackSyncMode.codeOwned;
 
   /// Returns live `ShellSurfaceSpec` entries mounted by this pack.
   List<ShellSurfaceSpec> liveSurfaces() {

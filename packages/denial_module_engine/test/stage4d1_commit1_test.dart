@@ -411,14 +411,20 @@ void _testClonerFidelityAppearancePatchAndBarEdge(Directory tmp) {
     'cloner computes and emits required permissions (got $perms)',
   );
 
-  final surfacesJs =
-      File('${clone.directoryPath}/surfaces.js').readAsStringSync();
+  final surfacesJsonRaw =
+      File('${clone.directoryPath}/surfaces.json').readAsStringSync();
+  final surfacesJson = jsonDecode(surfacesJsonRaw);
   final indexJs = File('${clone.directoryPath}/index.js').readAsStringSync();
   _expect(
-    surfacesJs.contains('exports.APPEARANCE') &&
-        surfacesJs.contains('#FF5588') &&
-        indexJs.contains('appearance: surfaces.APPEARANCE'),
-    'cloner exports appearance in surfaces.js and passes it in index.js',
+    surfacesJson is Map &&
+        surfacesJson['appearance'] is Map &&
+        (surfacesJson['appearance'] as Map)['accentHex'] == '#FF5588' &&
+        surfacesJson['settingsBlueprint'] is Map &&
+        (surfacesJson['settingsBlueprint'] as Map).isNotEmpty &&
+        indexJs.contains("require('./surfaces.json')") &&
+        indexJs.contains('appearance: pack.appearance') &&
+        indexJs.contains('settingsBlueprint: pack.settingsBlueprint'),
+    'cloner exports appearance & settingsBlueprint in surfaces.json and passes them in index.js',
   );
 
   // Incremental patch must NOT drop appearance.

@@ -106,6 +106,7 @@ extension _KitModRendererOverlay on _KitModRendererState {
     interactive: widget.interactive,
     selectedNodeId: widget.selectedNodeId,
     onSelectNode: widget.onSelectNode,
+    editorNodeWrapper: widget.editorNodeWrapper,
     onOpenPopover: node.popoverContent != null
         ? () => _togglePopover(node, ctx)
         : null,

@@ -349,6 +349,8 @@ Widget wrapKitModSelectionAndAction(
   required bool interactive,
   required String? selectedNodeId,
   required ValueChanged<String>? onSelectNode,
+  Widget Function(BuildContext context, KitModNode node, Widget child)?
+  editorNodeWrapper,
   required VoidCallback? onOpenPopover,
   required String surfaceId,
   required String outputName,
@@ -361,7 +363,7 @@ Widget wrapKitModSelectionAndAction(
 
   Widget out = child;
   if (isEditorSelect) {
-    return GestureDetector(
+    Widget editable = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => onSelectNode(node.id),
       child: Container(
@@ -377,6 +379,10 @@ Widget wrapKitModSelectionAndAction(
         child: out,
       ),
     );
+    if (editorNodeWrapper != null) {
+      editable = editorNodeWrapper(context, node, editable);
+    }
+    return editable;
   }
 
   final tapAction = node.onTap;
