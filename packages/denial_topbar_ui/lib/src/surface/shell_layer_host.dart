@@ -9,6 +9,7 @@ import 'package:denial_design/kit_style.dart'
         KitThemed,
         kitBarMonitorOverrides,
         kitDesktopEditMode,
+        kitDesktopEditSelected,
         kitDockEnabled,
         kitDockMonitorOverrides,
         kitGlassBatterySaver,
@@ -858,7 +859,8 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
         const ScreenshotFloatingCardHost(),
         const ShellTryOnBanner(),
         WindowSwitcherOverlayHost(services: widget.services),
-        if (editing) _buildFloatingBarDrawerOverlay(env, matching),
+        if (editing && kitDesktopEditSelected.value == 'bar_toolbox')
+          _buildFloatingBarDrawerOverlay(env, matching),
       ],
     ];
 

@@ -1,8 +1,10 @@
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 import '../kit_l10n.dart';
 import '../kit_layer.dart';
+import '../kit_pressable.dart';
 import '../kit_settings.dart';
 import '../kit_settings_order.dart' show kitBestSearchMatchForPage;
 import '../kit_style.dart';
@@ -179,38 +181,83 @@ class KitSettingsSidebarPane extends StatelessWidget {
                               final foundLabel = bestHit?.displayLabel(
                                 chinese: zh,
                               );
-                              return KitSettingsSidebarItem(
-                                label: label,
-                                icon: entry.icon,
-                                colour: entry.colour,
-                                selected: entry.id == activePage.id,
-                                found: foundLabel,
-                                foundStyle: kitSettingsChromeType(
-                                  context,
-                                  11,
-                                  FontWeight.w400,
-                                  entry.id == activePage.id
-                                      ? look
-                                            .onAccent(theme)
-                                            .withValues(alpha: 0.82)
-                                      : colors.textTertiary,
-                                ),
-                                style: kitSettingsChromeType(
-                                  context,
-                                  13,
-                                  entry.id == activePage.id
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
-                                  entry.id == activePage.id
-                                      ? look.onAccent(theme)
-                                      : colors.textPrimary,
-                                ),
-                                onTap: () => onSelectPage(
-                                  entry.id,
-                                  tabId: bestHit?.tabId,
-                                  focusId: bestHit?.focusId,
-                                  closeDrawer: asDrawer,
-                                ),
+                              final children = hasQuery
+                                  ? const <KitSettingsSidebarChild>[]
+                                  : (entry.sidebarChildrenBuilder?.call(
+                                          context,
+                                        ) ??
+                                        const <KitSettingsSidebarChild>[]);
+                              return Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: <Widget>[
+                                  Row(
+                                    children: <Widget>[
+                                      Expanded(
+                                        child: KitSettingsSidebarItem(
+                                          label: label,
+                                          icon: entry.icon,
+                                          colour: entry.colour,
+                                          selected: entry.id == activePage.id,
+                                          found: foundLabel,
+                                          foundStyle: kitSettingsChromeType(
+                                            context,
+                                            11,
+                                            FontWeight.w400,
+                                            entry.id == activePage.id
+                                                ? look
+                                                      .onAccent(theme)
+                                                      .withValues(alpha: 0.82)
+                                                : colors.textTertiary,
+                                          ),
+                                          style: kitSettingsChromeType(
+                                            context,
+                                            13,
+                                            entry.id == activePage.id
+                                                ? FontWeight.w600
+                                                : FontWeight.w400,
+                                            entry.id == activePage.id
+                                                ? look.onAccent(theme)
+                                                : colors.textPrimary,
+                                          ),
+                                          onTap: () => onSelectPage(
+                                            entry.id,
+                                            tabId: bestHit?.tabId,
+                                            focusId: bestHit?.focusId,
+                                            closeDrawer: asDrawer,
+                                          ),
+                                        ),
+                                      ),
+                                      if (!hasQuery &&
+                                          entry.onAddSidebarChild != null)
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            right: 8,
+                                          ),
+                                          child: Pressable(
+                                            onTap: entry.onAddSidebarChild,
+                                            scale: Pressable.small,
+                                            wash: true,
+                                            semanticLabel:
+                                                zh ? '新建实例' : 'Add instance',
+                                            shape: BorderRadius.circular(
+                                              look.corner(6),
+                                            ),
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(4),
+                                              child: Icon(
+                                                Icons.add_rounded,
+                                                size: 14,
+                                                color: colors.textSecondary,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  for (final child in children)
+                                    _SidebarChildRow(child: child),
+                                ],
                               );
                             },
                           ),
@@ -256,8 +303,131 @@ class KitSettingsSidebarPane extends StatelessWidget {
                   ),
           ),
           Container(height: 1, color: colors.hairline),
+          _StudioFooterButton(
+            zh: zh,
+            onTap: () => onSelectPage(
+              'shell.extensions',
+              tabId: 'studio',
+              closeDrawer: asDrawer,
+            ),
+          ),
           KitSettingsEditFooter(onEnteredEdit: onEnteredEdit),
         ],
+      ),
+    );
+  }
+}
+
+class _SidebarChildRow extends StatelessWidget {
+  const _SidebarChildRow({required this.child});
+
+  final KitSettingsSidebarChild child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final look = KitStyle.of(context);
+    final colors = theme.colors;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(26, 1, 10, 1),
+      child: Pressable(
+        onTap: child.onTap,
+        scale: 0.98,
+        wash: true,
+        semanticLabel: child.label,
+        semanticSelected: child.selected,
+        shape: BorderRadius.circular(look.corner(7)),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          decoration: BoxDecoration(
+            color: child.selected
+                ? look.accent(theme).withValues(alpha: 0.14)
+                : null,
+            borderRadius: BorderRadius.circular(look.corner(7)),
+          ),
+          child: Row(
+            children: <Widget>[
+              Icon(
+                child.icon,
+                size: 12.5,
+                color: child.selected ? look.accent(theme) : colors.textTertiary,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  child.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: kitSettingsChromeType(
+                    context,
+                    11.5,
+                    child.selected ? FontWeight.w600 : FontWeight.w400,
+                    child.selected ? look.accent(theme) : colors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StudioFooterButton extends StatelessWidget {
+  const _StudioFooterButton({required this.zh, required this.onTap});
+
+  final bool zh;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final look = KitStyle.of(context);
+    final accent = look.accent(theme);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+      child: Pressable(
+        onTap: onTap,
+        scale: 0.98,
+        wash: true,
+        semanticLabel: zh ? '进入工坊 Studio' : 'Open Studio Workbench',
+        shape: BorderRadius.circular(look.corner(8)),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(look.corner(8)),
+            border: Border.all(
+              color: accent.withValues(alpha: 0.24),
+              width: 0.8,
+            ),
+          ),
+          child: Row(
+            children: <Widget>[
+              Icon(Icons.auto_awesome_rounded, size: 14, color: accent),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  zh ? '进入工坊 Studio' : 'Open Studio',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: kitSettingsChromeType(
+                    context,
+                    12,
+                    FontWeight.w600,
+                    accent,
+                  ),
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 14,
+                color: accent.withValues(alpha: 0.8),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

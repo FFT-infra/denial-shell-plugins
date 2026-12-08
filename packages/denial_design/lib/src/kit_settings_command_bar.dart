@@ -2,11 +2,13 @@ import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
+import '../kit_controls.dart' show KitSwitch;
 import '../kit_icons.dart';
 import '../kit_l10n.dart';
 import '../kit_motion.dart';
 import '../kit_pressable.dart';
 import '../kit_settings_commands.dart';
+import '../kit_settings_order.dart' show kitSettingsToggles;
 import '../kit_style.dart';
 import 'kit_settings_chrome.dart';
 
@@ -33,7 +35,10 @@ class KitSettingsCommandResults extends StatelessWidget {
       limit: 5,
       includeFeaturedWhenEmpty: commandPaletteActive,
     );
-    if (matches.isEmpty) return const SizedBox.shrink();
+    final toggleMatches = kitSettingsToggles.search(query, limit: 4);
+    if (matches.isEmpty && toggleMatches.isEmpty) {
+      return const SizedBox.shrink();
+    }
 
     final zh = kitIsChinese(context);
     final theme = context.shellTheme;
@@ -96,6 +101,42 @@ class KitSettingsCommandResults extends StatelessWidget {
               hit.command.onExecute?.call();
               onExecuted();
             },
+          ),
+        for (final toggle in toggleMatches)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+              decoration: BoxDecoration(
+                color: colors.textPrimary.withValues(
+                  alpha: dark ? 0.06 : 0.04,
+                ),
+                borderRadius: BorderRadius.circular(style.corner(8)),
+              ),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      zh ? toggle.zhLabel : toggle.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: kitSettingsChromeType(
+                        context,
+                        12,
+                        FontWeight.w500,
+                        colors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  KitSwitch(
+                    value: toggle.read(),
+                    semanticLabel: zh ? toggle.zhLabel : toggle.label,
+                    onChanged: toggle.write,
+                  ),
+                ],
+              ),
+            ),
           ),
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 6, 14, 4),

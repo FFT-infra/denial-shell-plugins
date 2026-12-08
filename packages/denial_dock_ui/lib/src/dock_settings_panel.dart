@@ -10,6 +10,11 @@ import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/state.dart' show displayLayoutProvider;
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show
+        ShellSurfaceInstanceConfig,
+        ShellSurfaceInstanceKind,
+        shellSurfaceInstances;
 import 'package:denial_module_engine/kit_options_ui.dart'
     show KitMonitorOverridesEditor, KitPartGesturesEditor;
 import 'package:denial_module_engine/kit_part.dart';
@@ -68,15 +73,44 @@ KitSettingsPage? _dockHubPage;
 void registerDockSettingsPages() {
   final hub = _dockHubPage ??= KitSettingsPage(
     id: 'shell.dock',
-    groupId: 'desktop',
+    groupId: 'appearance',
     order: 130,
     icon: Icons.dock_rounded,
     colour: const Color(0xff0a84ff),
     title: (context) => kitTr(context, 'Dock'),
-    group: (context) => kitTr(context, 'Desktop'),
+    group: (context) => kitIsChinese(context) ? '外观与桌面' : 'Appearance & Desktop',
     subtitle: (context) => kitIsChinese(context)
-        ? '调整程序坞位置与自动隐藏、波浪放大与底板样式，以及拖拽分区、最近项与文件夹堆栈。'
-        : 'Configure Dock edge & auto-hide, wave magnification & backplate style, drag-and-drop zones, recents, and folder stacks.',
+        ? '调整程序坞位置与自动隐藏、悬停放大、底板样式，以及应用分区与文件夹堆栈。'
+        : 'Tune Dock position, auto-hide, wave magnification, backplate style, and folder stacks.',
+    sidebarChildrenBuilder: (context) {
+      final zh = kitIsChinese(context);
+      final docks = shellSurfaceInstances.ofKind(ShellSurfaceInstanceKind.dock);
+      return <KitSettingsSidebarChild>[
+        for (final inst in docks)
+          KitSettingsSidebarChild(
+            label: inst.name.isNotEmpty
+                ? inst.name
+                : (zh ? '程序坞实例' : 'Dock'),
+            icon: Icons.dock_rounded,
+            onTap: () => openKitSettingsPage(
+              'shell.dock',
+              tab: 'behavior',
+              focusId: 'instance.${inst.surfaceId}',
+            ),
+          ),
+      ];
+    },
+    onAddSidebarChild: () {
+      final id = shellSurfaceInstances.freshId(ShellSurfaceInstanceKind.dock);
+      shellSurfaceInstances.upsert(
+        ShellSurfaceInstanceConfig(
+          surfaceId: id,
+          kind: ShellSurfaceInstanceKind.dock,
+          name: 'Dock $id',
+        ),
+      );
+      openKitSettingsPage('shell.dock', tab: 'behavior');
+    },
     keywords: const <String>[
       'dock',
       'autohide',

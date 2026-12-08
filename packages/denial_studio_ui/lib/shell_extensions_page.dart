@@ -29,15 +29,15 @@ void registerShellExtensionsPage() {
   kitSettingsPages.register(<KitSettingsPage>[
     KitSettingsPage(
       id: 'shell.extensions',
-      groupId: 'system',
-      order: 200,
+      groupId: 'tools',
+      order: 210,
       icon: Icons.extension_rounded,
       colour: const Color(0xff5e5ce6),
-      title: (context) => kitTr(context, 'Extensions & Custom'),
-      group: (context) => kitTr(context, 'Extensions & System'),
+      title: (context) => kitIsChinese(context) ? '插件商店' : 'Plugin Store',
+      group: (context) => kitIsChinese(context) ? '工具与扩展' : 'Tools & Extensions',
       subtitle: (context) => kitIsChinese(context)
-          ? '管理扩展插件、可视化自定义小组件，以及控制中心与弹层布局定制。'
-          : 'Manage extensions, visual custom widgets, and Control Center & panel customization.',
+          ? '浏览并开关已安装的桌面扩展与小组件；需要进阶可视化定制可从左下角进入工坊。'
+          : 'Browse and toggle desktop extensions and widgets; open Studio below for advanced workbench editing.',
       keywords: const <String>[
         'extension',
         'extensions',

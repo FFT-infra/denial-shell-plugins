@@ -90,10 +90,10 @@ void main() {
     'monochrome tint matrix length 20',
   );
 
-  // 3. Settings page alias resolution against the 6 canonical hubs.
+  // 3. Settings page alias resolution against the 8 canonical hubs.
   _expect(
-    kitCanonicalSettingsHubIds.length == 6,
-    'expected 6 canonical settings hubs',
+    kitCanonicalSettingsHubIds.length == 8,
+    'expected 8 canonical settings hubs',
   );
   for (final entry in kitSettingsPageAliases.entries) {
     final targetIndex = kitCanonicalSettingsHubIds.indexOf(entry.value);

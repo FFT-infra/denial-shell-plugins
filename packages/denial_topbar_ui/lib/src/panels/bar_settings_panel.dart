@@ -53,7 +53,9 @@ import 'part_drop.dart';
 import 'settings_tray_studio_card.dart';
 import 'shell_appearance_hub.dart';
 import 'shell_bar_hub.dart';
+import 'shell_displays_windows_hub.dart';
 import 'shell_home_hub.dart';
+import 'shell_notifications_hub.dart';
 
 part 'bar_layout_page.dart';
 part 'bar_layout_sections.dart';
@@ -147,30 +149,72 @@ void registerBarSettingsPages(ShellServices services) {
     ),
     KitSettingsQuickCommand(
       id: 'quick.edit_mode',
-      label: 'Enter Desktop Edit Mode',
-      zhLabel: '进入桌面实时编辑模式',
-      subtitle: 'Drag & resize desktop widgets live',
-      zhSubtitle: '在桌面直接拖拽定位和缩放小组件',
+      label: 'Enter Live Desktop Studio',
+      zhLabel: '进入实时桌面工坊',
+      subtitle: 'Drag & arrange bars, dock, and desktop widgets live',
+      zhSubtitle: '直接拖拽排列顶栏、程序坞与桌面小组件',
       iconName: 'paintbrush.fill',
-      keywords: const <String>['edit', 'desktop', 'widgets', 'layout', '编辑', '小组件'],
+      keywords: const <String>['edit', 'desktop', 'widgets', 'layout', 'studio', '编辑', '工坊', '小组件'],
       onExecute: () {
         closeKitSettings();
         kitDesktopEditMode.value = true;
       },
     ),
   ]);
+  kitSettingsToggles.registerAll(<KitSettingsToggleEntry>[
+    KitSettingsToggleEntry(
+      id: 'toggle.dynamic_wallpaper',
+      pageId: 'shell.appearance',
+      tabId: 'wallpaper',
+      label: 'Dynamic Wallpaper Protocol',
+      zhLabel: '动态壁纸联动',
+      keywords: const <String>['video', 'wallpaper', '动态壁纸', '壁纸'],
+      read: () => kitDynamicWallpaperEnabled.value,
+      write: (v) => kitDynamicWallpaperEnabled.value = v,
+    ),
+    KitSettingsToggleEntry(
+      id: 'toggle.monitor_sync',
+      pageId: 'shell.bar',
+      tabId: 'surfaces',
+      label: 'Sync Bar Across Displays',
+      zhLabel: '多屏同步状态栏',
+      keywords: const <String>['monitor', 'display', 'sync', '多屏', '同步'],
+      read: () => kitMonitorSyncEnabled.value,
+      write: (v) => kitMonitorSyncEnabled.value = v,
+    ),
+    KitSettingsToggleEntry(
+      id: 'toggle.dock_enabled',
+      pageId: 'shell.dock',
+      tabId: 'behavior',
+      label: 'Show Dock',
+      zhLabel: '显示程序坞',
+      keywords: const <String>['dock', 'taskbar', '程序坞', '任务栏'],
+      read: () => kitDockEnabled.value,
+      write: (v) => kitDockEnabled.value = v,
+    ),
+    KitSettingsToggleEntry(
+      id: 'toggle.glass_battery_saver',
+      pageId: 'shell.appearance',
+      tabId: 'motion',
+      label: 'Glass Battery Saver',
+      zhLabel: '低电量降级玻璃效果',
+      keywords: const <String>['battery', 'glass', 'blur', '省电', '模糊'],
+      read: () => kitGlassBatterySaver.value,
+      write: (v) => kitGlassBatterySaver.value = v,
+    ),
+  ]);
   final pages = _barPages ??= <KitSettingsPage>[
     KitSettingsPage(
       id: 'shell.home',
-      groupId: 'desktop',
+      groupId: 'appearance',
       order: 100,
       icon: Icons.auto_awesome_mosaic_rounded,
       colour: macBlue,
       title: (context) => kitTr(context, 'Desktop Style'),
-      group: (context) => kitTr(context, 'Desktop'),
+      group: (context) => kitIsChinese(context) ? '外观与桌面' : 'Appearance & Desktop',
       subtitle: (context) => kitIsChinese(context)
-          ? '切换内置桌面风格或自定义风格包，支持实时预览、差量对比与一键另存为我的风格。'
-          : 'Switch built-in desktop styles or custom packs with live preview, diff restore, and Save as My Style.',
+          ? '一键切换桌面风格并支持 15 秒安全试穿，也可备份或还原配置快照。'
+          : 'Switch desktop styles with 15-second Try-On preview, or back up and restore snapshots.',
       keywords: const <String>[
         'preset',
         'presets',
@@ -232,15 +276,15 @@ void registerBarSettingsPages(ShellServices services) {
     ),
     KitSettingsPage(
       id: 'shell.appearance',
-      groupId: 'desktop',
+      groupId: 'appearance',
       order: 110,
       icon: BarIcons.paintbrushFill,
       colour: macPurple,
       title: (context) => kitTr(context, 'Appearance & Theme'),
-      group: (context) => kitTr(context, 'Desktop'),
+      group: (context) => kitIsChinese(context) ? '外观与桌面' : 'Appearance & Desktop',
       subtitle: (context) => kitIsChinese(context)
-          ? '管理壁纸取色、玻璃材质、界面缩放与动效，以及 24 款常用应用一键换肤。'
-          : 'Configure wallpaper colors, glass materials, scale & motion, and 24-app system theming.',
+          ? '调整壁纸与自动取色、玻璃通透质感、字体缩放，以及常用应用联动配色。'
+          : 'Tune wallpapers, dynamic colors, glass surfaces, typography, and app color sync.',
       keywords: const <String>[
         'appearance',
         'look',
@@ -348,15 +392,51 @@ void registerBarSettingsPages(ShellServices services) {
     ),
     KitSettingsPage(
       id: 'shell.bar',
-      groupId: 'desktop',
+      groupId: 'appearance',
       order: 120,
       icon: BarIcons.rectangle3,
       colour: const Color(0xff30a46c),
       title: (context) => kitTr(context, 'Status Bar & Desktop'),
-      group: (context) => kitTr(context, 'Desktop'),
+      group: (context) => kitIsChinese(context) ? '外观与桌面' : 'Appearance & Desktop',
       subtitle: (context) => kitIsChinese(context)
-          ? '管理桌面小组件、多屏布局、状态栏部件、托盘收纳以及灵动岛与工作区。'
-          : 'Manage desktop widgets, displays, bar layout, status items & tray folding, Dynamic Island, and Workspaces.',
+          ? '调整顶栏位置、状态项排布、托盘收纳、灵动岛与桌面小组件。'
+          : 'Arrange bar position, status items, tray folding, Dynamic Island, and desktop widgets.',
+      sidebarChildrenBuilder: (context) {
+        final zh = kitIsChinese(context);
+        final bars = shellSurfaceInstances.ofKind(ShellSurfaceInstanceKind.bar);
+        final islands = shellSurfaceInstances.ofKind(
+          ShellSurfaceInstanceKind.island,
+        );
+        return <KitSettingsSidebarChild>[
+          for (final inst in <ShellSurfaceInstanceConfig>[...bars, ...islands])
+            KitSettingsSidebarChild(
+              label: inst.name.isNotEmpty
+                  ? inst.name
+                  : (inst.kind == ShellSurfaceInstanceKind.island
+                        ? (zh ? '独立灵动岛' : 'Island')
+                        : (zh ? '顶栏实例' : 'Bar')),
+              icon: inst.kind == ShellSurfaceInstanceKind.island
+                  ? Icons.lens_blur_rounded
+                  : Icons.view_stream_rounded,
+              onTap: () => openKitSettingsPage(
+                'shell.bar',
+                tab: 'surfaces',
+                focusId: 'instance.${inst.surfaceId}',
+              ),
+            ),
+        ];
+      },
+      onAddSidebarChild: () {
+        final id = shellSurfaceInstances.freshId(ShellSurfaceInstanceKind.bar);
+        shellSurfaceInstances.upsert(
+          ShellSurfaceInstanceConfig(
+            surfaceId: id,
+            kind: ShellSurfaceInstanceKind.bar,
+            name: 'Bar $id',
+          ),
+        );
+        openKitSettingsPage('shell.bar', tab: 'surfaces');
+      },
       keywords: const <String>[
         'bar',
         'topbar',
@@ -452,6 +532,115 @@ void registerBarSettingsPages(ShellServices services) {
         ),
       ],
       builder: (_) => ShellBarHubPage(services: services),
+    ),
+    KitSettingsPage(
+      id: 'shell.displays_windows',
+      groupId: 'interaction',
+      order: 140,
+      icon: Icons.desktop_windows_rounded,
+      colour: const Color(0xff32ade6),
+      title: (context) => kitIsChinese(context) ? '显示与窗口' : 'Displays & Windows',
+      group: (context) => kitIsChinese(context) ? '显示与交互' : 'Displays & Interaction',
+      subtitle: (context) => kitIsChinese(context)
+          ? '配置屏幕四角热区、按应用记住窗口浮动与工作区、多屏排布与窗口切换器。'
+          : 'Configure screen hot corners, per-app window placement, multi-display layout, and window switcher.',
+      keywords: const <String>[
+        'display',
+        'monitor',
+        'window',
+        'rules',
+        'floating',
+        'hot corner',
+        'corners',
+        'alt tab',
+        'switcher',
+        '显示',
+        '多屏',
+        '窗口',
+        '规则',
+        '热角',
+        '切换器',
+      ],
+      searchItems: const <KitSettingsSearchItem>[
+        KitSettingsSearchItem(
+          label: 'Screen Hot Corners',
+          zhLabel: '屏幕四角热区触发',
+          section: 'Hot Corners',
+          zhSection: '屏幕热角',
+          tabId: 'corners',
+          keywords: <String>['hot corner', 'corner', '热角', '角落'],
+        ),
+        KitSettingsSearchItem(
+          label: 'Per-App Window Placement Rules',
+          zhLabel: '按应用记住窗口浮动与工作区',
+          section: 'Window Rules',
+          zhSection: '窗口规则',
+          tabId: 'windows',
+          keywords: <String>['window', 'float', 'workspace', 'rule', '窗口', '浮动', '规则'],
+        ),
+        KitSettingsSearchItem(
+          label: 'Multi-Display Layout & Scale',
+          zhLabel: '多显示器排布与缩放',
+          section: 'Displays',
+          zhSection: '显示器',
+          tabId: 'layout',
+          keywords: <String>['display', 'monitor', 'scale', '显示器', '多屏'],
+        ),
+        KitSettingsSearchItem(
+          label: 'Glass Window Switcher (Alt-Tab)',
+          zhLabel: '玻璃窗口切换器',
+          section: 'Switcher',
+          zhSection: '窗口切换',
+          tabId: 'switcher',
+          keywords: <String>['switcher', 'alt tab', 'preview', '窗口切换'],
+        ),
+      ],
+      builder: (_) => ShellDisplaysWindowsHubPage(services: services),
+    ),
+    KitSettingsPage(
+      id: 'shell.notifications',
+      groupId: 'interaction',
+      order: 150,
+      icon: Icons.notifications_active_rounded,
+      colour: const Color(0xffff375f),
+      title: (context) => kitIsChinese(context) ? '控制中心与通知' : 'Notifications & Control',
+      group: (context) => kitIsChinese(context) ? '显示与交互' : 'Displays & Interaction',
+      subtitle: (context) => kitIsChinese(context)
+          ? '管理免打扰、通知过滤与历史、日历日程提醒以及控制中心磁贴。'
+          : 'Manage Do Not Disturb, notification rules & history, calendar reminders, and Control Center tiles.',
+      keywords: const <String>[
+        'notification',
+        'dnd',
+        'do not disturb',
+        'calendar',
+        'ics',
+        'reminder',
+        'control center',
+        '通知',
+        '免打扰',
+        '日历',
+        '提醒',
+        '控制中心',
+      ],
+      searchItems: const <KitSettingsSearchItem>[
+        KitSettingsSearchItem(
+          label: 'Do Not Disturb & Notification Rules',
+          zhLabel: '免打扰与通知过滤规则',
+          section: 'Notifications',
+          zhSection: '通知与免打扰',
+          tabId: 'rules',
+          keywords: <String>['dnd', 'mute', 'history', '免打扰', '通知'],
+        ),
+        KitSettingsSearchItem(
+          label: 'Calendar Subscriptions & Reminders',
+          zhLabel: '日历订阅与日程提醒',
+          section: 'Calendar',
+          zhSection: '日历与提醒',
+          tabId: 'calendar',
+          keywords: <String>['calendar', 'ics', 'valarm', '日历', '提醒'],
+        ),
+      ],
+      builder: (_) => const ShellNotificationsHubPage(),
     ),
   ];
   kitSettingsPages.register(pages);
