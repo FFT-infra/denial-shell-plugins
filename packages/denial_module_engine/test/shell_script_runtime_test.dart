@@ -316,7 +316,7 @@ module.exports.render = function () {
 ''');
   await manager.reloadAll();
   final standbyPacks =
-      (bus.readTopic('script')['_packs'] as List<Object?>? ?? const []);
+      (bus.readTopic('scripts')['packs'] as List<Object?>? ?? const []);
   final standbyMini = standbyPacks.whereType<Map<Object?, Object?>>().firstWhere(
     (p) => p['id'] == 'mini_shell',
     orElse: () => const <Object?, Object?>{},

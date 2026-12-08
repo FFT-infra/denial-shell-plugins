@@ -425,8 +425,8 @@ Future<void> _testPresetCloneAndLiveRoundTrip(Directory root) async {
     );
     final revertedPack = (mgr.statusSnapshot()['packs'] as List).first as Map;
     _expect(
-      revertedPack['status'] == 'ready' && revertedPack['active'] == false,
-      'reverted script shell status resets from active to ready',
+      revertedPack['status'] == 'standby' && revertedPack['active'] == false,
+      'reverted script shell status resets from active to standby',
     );
   } finally {
     await mgr.stop();
