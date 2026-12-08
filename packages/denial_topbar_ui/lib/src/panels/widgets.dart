@@ -25,6 +25,7 @@ import '../l10n.dart';
 import '../surface/desktop_visibility_gate.dart' show DesktopVisibilityScope;
 import 'package:denial_services/media_art.dart';
 import 'package:denial_services/night_light.dart';
+import 'package:denial_services/screen_tools.dart';
 import 'package:denial_services/system_telemetry.dart';
 import 'calendar_widget.dart';
 import 'extra_popovers.dart' show CalculatorWidgetCard;
@@ -2471,6 +2472,7 @@ class _QuickActionsWidget extends ConsumerWidget {
             macBlue,
             () {
               onClosePanel?.call();
+              ScreenTools.watchCompositorScreenshot();
               ref.read(systemActionsServiceProvider).takeScreenshot();
             },
           ),

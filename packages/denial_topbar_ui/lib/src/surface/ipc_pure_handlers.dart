@@ -11,6 +11,25 @@ import 'package:denial_module_engine/shell_script_runtime.dart'
 import 'package:denial_services/removable_storage_service.dart';
 import 'package:denial_services/shell_ipc_config_ops.dart';
 
+Map<String, Object?> _removeDottedPath(
+  Map<String, Object?> source,
+  List<String> parts,
+) {
+  final root = Map<String, Object?>.from(source);
+  if (parts.isEmpty) return root;
+  Map<String, Object?> cursor = root;
+  for (var i = 0; i < parts.length - 1; i++) {
+    final seg = parts[i];
+    final nextVal = cursor[seg];
+    if (nextVal is! Map) return root;
+    final cloned = Map<String, Object?>.from(nextVal);
+    cursor[seg] = cloned;
+    cursor = cloned;
+  }
+  cursor.remove(parts.last);
+  return root;
+}
+
 /// Handles `config get|set|list|reset` against [store] (with optional
 /// [extraReadRoot] for virtual namespaces like `bar.*` / `nightLight.*`).
 String handlePureIpcConfigCommand(
@@ -66,12 +85,15 @@ String handlePureIpcConfigCommand(
       if (specialReply != null) return specialReply;
       try {
         final parts = path.split('.');
+        if (parts.any((s) => s.trim().isEmpty)) {
+          return 'err: invalid config path: $path';
+        }
         if (parts.length == 1) {
           store.put(path, null);
           onAfterStoreWrite?.call(path, null);
           return 'ok: reset $path';
         }
-        final next = writeDottedPath(storeMap, path, null);
+        final next = _removeDottedPath(storeMap, parts);
         final rootKey = parts.first;
         store.put(rootKey, next[rootKey]);
         onAfterStoreWrite?.call(rootKey, next[rootKey]);

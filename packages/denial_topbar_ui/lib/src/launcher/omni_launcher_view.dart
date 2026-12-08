@@ -68,6 +68,7 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
   bool _didInitLaunchParams = false;
   List<OmniLauncherEntry>? _cachedEntries;
   Object? _cachedApps;
+  Object? _cachedWindows;
   Object? _cachedClipboard;
   Object? _cachedRecents;
   OmniLauncherMode? _cachedMode;
@@ -248,6 +249,12 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
     shellOmniFrecency.recordLaunch(entry.id);
     switch (entry.mode) {
       case OmniLauncherMode.apps:
+        final winId = entry.metadata['windowId'];
+        if (winId is int) {
+          widget.services.activateWindow(winId);
+          _closeLauncher();
+          return;
+        }
         final id = entry.desktopId ?? entry.appId;
         if (id != null && id.isNotEmpty) {
           ref
@@ -469,6 +476,9 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
     final accent = style.accent(theme);
 
     final appsVal = ref.watch(widget.services.applications);
+    final windowsVal = ref.watch(
+      shellControllerProvider.select((s) => s.openAppWindows),
+    );
     final clipboardVal = ref.watch(clipboardHistoryProvider);
     final recentsVal = ref.watch(applicationRecentsProvider);
 
@@ -486,6 +496,7 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
         _cachedRawEquals == pq.rawEquals &&
         _cachedZh == zh &&
         identical(_cachedApps, appsVal) &&
+        identical(_cachedWindows, windowsVal) &&
         identical(_cachedClipboard, clipboardVal) &&
         identical(_cachedRecents, recentsVal) &&
         identical(_cachedPinned, _pinnedDockApps) &&
@@ -512,6 +523,7 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
       _cachedRawEquals = pq.rawEquals;
       _cachedZh = zh;
       _cachedApps = appsVal;
+      _cachedWindows = windowsVal;
       _cachedClipboard = clipboardVal;
       _cachedRecents = recentsVal;
       _cachedPinned = _pinnedDockApps;

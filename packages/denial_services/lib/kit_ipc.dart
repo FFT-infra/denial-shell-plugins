@@ -52,6 +52,10 @@ String kitIpcSocketPath({Map<String, String>? env}) {
 /// Canonical drop-in command file path for shell scripts without `nc`/`socat`.
 String? kitIpcFilePath({Map<String, String>? env}) {
   final environment = env ?? Platform.environment;
+  final xdg = environment['XDG_CONFIG_HOME']?.trim();
+  if (xdg != null && xdg.startsWith('/')) {
+    return '$xdg/denial/plugins/denial_shell.ipc';
+  }
   final home = environment['HOME']?.trim();
   if (home == null || home.isEmpty) return null;
   return '$home/.config/denial/plugins/denial_shell.ipc';

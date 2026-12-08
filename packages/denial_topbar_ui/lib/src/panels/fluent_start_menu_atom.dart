@@ -155,12 +155,24 @@ class _FluentStartMenuAtomState extends ConsumerState<FluentStartMenuAtom> {
         if (await file.exists()) {
           final decoded = jsonDecode(await file.readAsString());
           if (decoded is Map) {
-            for (final key in const <String>['pinned', 'pinnedApps']) {
+            for (final key in const <String>[
+              'pinnedApplications',
+              'pinned',
+              'pinnedApps',
+            ]) {
               final raw = decoded[key];
               if (raw is List) {
                 for (final item in raw) {
                   if (item is String && item.trim().isNotEmpty) {
                     pinned.add(item.trim());
+                  } else if (item is Map) {
+                    final candidate =
+                        (item['appId'] ?? item['desktopId'] ?? item['id'])
+                            ?.toString()
+                            .trim();
+                    if (candidate != null && candidate.isNotEmpty) {
+                      pinned.add(candidate);
+                    }
                   }
                 }
                 if (pinned.isNotEmpty) break;

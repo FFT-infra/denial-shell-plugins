@@ -337,9 +337,106 @@ Future<void> _testPaletteTemplatesInjectorAndRollback() async {
   }
 }
 
+Future<void> _testTrack2PalettePlacementAndIpcXdg() async {
+  // 1. GTK CSS @import must be prepended before existing CSS rules.
+  const cssBefore = 'window { background: #111; }\n';
+  final gtkAfter = upsertMarkedConfigBlock(
+    cssBefore,
+    line: '@import url("denial-palette.css");',
+    style: PaletteMarkerStyle.css,
+    placement: PaletteInjectionPlacement.prepend,
+  );
+  _expect(
+    gtkAfter.indexOf('@import url("denial-palette.css");') <
+        gtkAfter.indexOf('window {'),
+    'GTK CSS @import must precede rules: $gtkAfter',
+  );
+
+  // 2. Foot/Fuzzel INI injection must insert inside existing [main] section.
+  const iniBefore = '[main]\nfont=monospace:size=11\n\n[colors]\nalpha=0.9\n';
+  final iniAfter = upsertMarkedConfigBlock(
+    iniBefore,
+    line: 'include=/tmp/cfg/foot/denial-palette.ini',
+    style: PaletteMarkerStyle.hash,
+    placement: PaletteInjectionPlacement.iniSection,
+    sectionHeader: '[main]',
+  );
+  _expect(
+    iniAfter.indexOf('[main]') < iniAfter.indexOf('include=/tmp/cfg/foot') &&
+        iniAfter.indexOf('include=/tmp/cfg/foot') < iniAfter.indexOf('[colors]'),
+    'INI include must stay inside [main] before [colors]: $iniAfter',
+  );
+
+  // 3. Alacritty directive includes [general] table header.
+  final alacrittySpec = kPaletteInjectionTargets['alacritty']!;
+  final alacrittyLine = alacrittySpec.buildDirective(Directory('/tmp/cfg'));
+  _expect(
+    alacrittyLine.startsWith('[general]\nimport ='),
+    'Alacritty injection must declare [general] table header',
+  );
+
+  // 4. VS Code merge preserves user settings while updating color customizations.
+  final merged = mergeVscodeColorCustomizations(
+    '{"editor.fontSize": 14, "workbench.colorCustomizations": {"existing": "#111"}}',
+    '{"workbench.colorCustomizations": {"focusBorder": "#4da3ff"}}',
+  );
+  _expect(
+    merged != null &&
+        merged.contains('"editor.fontSize": 14') &&
+        merged.contains('"existing": "#111"') &&
+        merged.contains('"focusBorder": "#4da3ff"'),
+    'VS Code merge must preserve user settings: $merged',
+  );
+
+  // 5. Unchecked inject target cleans up its marked block cleanly.
+  final tmp = await Directory.systemTemp.createTemp('denial-p2-uninject-');
+  try {
+    final cfgDir = Directory('${tmp.path}/cfg')..createSync(recursive: true);
+    final cacheDir = Directory('${tmp.path}/cache')
+      ..createSync(recursive: true);
+    final kittyConf = File('${cfgDir.path}/kitty/kitty.conf')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        upsertMarkedConfigBlock(
+          'font_size 12\n',
+          line: 'include denial-palette.conf',
+          style: PaletteMarkerStyle.hash,
+        ),
+      );
+    await deployPaletteApps(
+      deployApps: const <String>{'kitty'},
+      injectApps: const <String>{},
+      cacheDir: cacheDir,
+      configDir: cfgDir,
+      renderedByAppId: const <String, String>{'kitty': 'background #111\n'},
+    );
+    final cleaned = kittyConf.readAsStringSync();
+    _expect(
+      cleaned.contains('font_size 12') &&
+          !cleaned.contains('>>> denial-palette >>>'),
+      'Unchecked inject app must remove marked block: $cleaned',
+    );
+  } finally {
+    if (await tmp.exists()) await tmp.delete(recursive: true);
+  }
+
+  // 6. kitIpcFilePath respects XDG_CONFIG_HOME.
+  final xdgIpc = kitIpcFilePath(
+    env: const <String, String>{
+      'HOME': '/home/tester',
+      'XDG_CONFIG_HOME': '/custom/xdg',
+    },
+  );
+  _expect(
+    xdgIpc == '/custom/xdg/denial/plugins/denial_shell.ipc',
+    'kitIpcFilePath must honor XDG_CONFIG_HOME, got $xdgIpc',
+  );
+}
+
 Future<void> main() async {
   await _testIpcPersistentSubscribeStream();
   _testShellIpcConfigOps();
   await _testPaletteTemplatesInjectorAndRollback();
+  await _testTrack2PalettePlacementAndIpcXdg();
   stdout.writeln('wave3_ipc_palette_services_test passed');
 }

@@ -209,7 +209,9 @@ readPaletteDeployPrefs({KitStore? store}) {
   final injectApps = <String>{
     if (rawInject is List)
       for (final item in rawInject)
-        if (kPaletteInjectionTargets.containsKey(item.toString()))
+        if (kPaletteInjectionTargets.containsKey(item.toString()) ||
+            item.toString() == 'vscode' ||
+            item.toString() == 'firefox')
           item.toString(),
   };
   return (
@@ -247,6 +249,22 @@ void savePaletteDeployPrefs({
 
 String _sanitizeBackupName(String raw) =>
     raw.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+
+Future<String> _readFileOrEmpty(File file) async {
+  final entityType = await FileSystemEntity.type(
+    file.path,
+    followLinks: false,
+  );
+  if (entityType != FileSystemEntityType.file &&
+      entityType != FileSystemEntityType.link) {
+    return '';
+  }
+  try {
+    return await file.readAsString();
+  } on FileSystemException {
+    return '';
+  }
+}
 
 Future<bool> _backupAndWriteTarget({
   required String appId,
@@ -368,8 +386,9 @@ Future<int> deployPaletteApps({
   final writtenTargets = <String>{};
   var deployed = 0;
 
+  final effectiveDeployApps = <String>{...deployApps, ...injectApps};
   for (final tpl in kBuiltinPaletteTemplates) {
-    if (!deployApps.contains(tpl.appId)) continue;
+    if (!effectiveDeployApps.contains(tpl.appId)) continue;
     final content = renderedByAppId[tpl.appId];
     if (content == null) continue;
     final targetFile = File('${cfgBase.path}/${tpl.deployRelativePath}');
@@ -403,34 +422,124 @@ Future<int> deployPaletteApps({
   }
 
   final sortedInject = injectApps.toList()..sort();
+  final deployedById = <String, PaletteTemplateEntry>{
+    for (final tpl in kBuiltinPaletteTemplates)
+      if (effectiveDeployApps.contains(tpl.appId)) tpl.appId: tpl,
+  };
   for (final appId in sortedInject) {
     final spec = kPaletteInjectionTargets[appId];
-    if (spec == null) continue;
-    final targetFile = File('${cfgBase.path}/${spec.configRelativePath}');
-    if (!writtenTargets.add(targetFile.path)) continue;
-    final entityType = await FileSystemEntity.type(
-      targetFile.path,
-      followLinks: false,
-    );
-    var existing = '';
-    if (entityType == FileSystemEntityType.file ||
-        entityType == FileSystemEntityType.link) {
-      try {
-        existing = await targetFile.readAsString();
-      } on FileSystemException {
-        existing = '';
+    if (spec != null) {
+      // Only inject when the palette file was deployed in this pass or already
+      // exists on disk so host configs never gain dangling include errors.
+      final tpl = deployedById[appId];
+      if (tpl == null) {
+        final fallbackTpl = kBuiltinPaletteTemplates
+            .where((t) => t.appId == appId)
+            .firstOrNull;
+        if (fallbackTpl != null &&
+            !await File(
+              '${cfgBase.path}/${fallbackTpl.deployRelativePath}',
+            ).exists()) {
+          continue;
+        }
+      }
+      final targetFile = File('${cfgBase.path}/${spec.configRelativePath}');
+      if (!writtenTargets.add(targetFile.path)) continue;
+      final existing = await _readFileOrEmpty(targetFile);
+      final nextContent = upsertMarkedConfigBlock(
+        existing,
+        line: spec.buildDirective(cfgBase),
+        style: spec.style,
+        placement: spec.placement,
+        sectionHeader: spec.sectionHeader,
+      );
+      final ok = await _backupAndWriteTarget(
+        appId: 'inject_$appId',
+        backupFileName: targetFile.uri.pathSegments.last,
+        targetFile: targetFile,
+        content: nextContent,
+        useSymlink: false,
+        backupRoot: backupRoot,
+        manifestItems: manifestItems,
+      );
+      if (ok) deployed++;
+      continue;
+    }
+
+    if (appId == 'vscode') {
+      final paletteJson = renderedByAppId['vscode'];
+      if (paletteJson == null) continue;
+      final settingsFile = File('${cfgBase.path}/Code/User/settings.json');
+      if (!writtenTargets.add(settingsFile.path)) continue;
+      final existing = await _readFileOrEmpty(settingsFile);
+      final merged = mergeVscodeColorCustomizations(existing, paletteJson);
+      if (merged == null) continue;
+      final ok = await _backupAndWriteTarget(
+        appId: 'inject_vscode',
+        backupFileName: 'settings.json',
+        targetFile: settingsFile,
+        content: merged,
+        useSymlink: false,
+        backupRoot: backupRoot,
+        manifestItems: manifestItems,
+      );
+      if (ok) deployed++;
+      continue;
+    }
+
+    if (appId == 'firefox') {
+      final home = Platform.environment['HOME']?.trim() ?? '';
+      final ffRoot = home.isNotEmpty
+          ? Directory('$home/.mozilla/firefox')
+          : null;
+      if (ffRoot == null || !await ffRoot.exists()) continue;
+      final cssSource = '${cfgBase.path}/denial/firefox-palette.css';
+      if (!deployApps.contains('firefox') && !await File(cssSource).exists()) {
+        continue;
+      }
+      await for (final ent in ffRoot.list(followLinks: false)) {
+        if (ent is! Directory) continue;
+        final chromeDir = Directory('${ent.path}/chrome');
+        final userChrome = File('${chromeDir.path}/userChrome.css');
+        if (!await chromeDir.exists() && !await userChrome.exists()) continue;
+        if (!writtenTargets.add(userChrome.path)) continue;
+        final existing = await _readFileOrEmpty(userChrome);
+        final nextContent = upsertMarkedConfigBlock(
+          existing,
+          line: '@import url("file://$cssSource");',
+          style: PaletteMarkerStyle.css,
+          placement: PaletteInjectionPlacement.prepend,
+        );
+        final ok = await _backupAndWriteTarget(
+          appId: 'inject_firefox',
+          backupFileName: 'userChrome.css',
+          targetFile: userChrome,
+          content: nextContent,
+          useSymlink: false,
+          backupRoot: backupRoot,
+          manifestItems: manifestItems,
+        );
+        if (ok) deployed++;
       }
     }
-    final nextContent = upsertMarkedConfigBlock(
-      existing,
-      line: spec.buildDirective(cfgBase),
-      style: spec.style,
-    );
+  }
+
+  // Clean up previously injected marker blocks for targets the user unchecked.
+  for (final entry in kPaletteInjectionTargets.entries) {
+    if (injectApps.contains(entry.key)) continue;
+    final spec = entry.value;
+    final targetFile = File('${cfgBase.path}/${spec.configRelativePath}');
+    if (writtenTargets.contains(targetFile.path)) continue;
+    if (!await targetFile.exists()) continue;
+    final existing = await _readFileOrEmpty(targetFile);
+    if (!hasMarkedConfigBlock(existing, style: spec.style)) continue;
+    writtenTargets.add(targetFile.path);
+    final cleaned = removeMarkedConfigBlock(existing, style: spec.style);
     final ok = await _backupAndWriteTarget(
-      appId: 'inject_$appId',
+      appId: 'uninject_${entry.key}',
       backupFileName: targetFile.uri.pathSegments.last,
       targetFile: targetFile,
-      content: nextContent,
+      content: cleaned,
       useSymlink: false,
       backupRoot: backupRoot,
       manifestItems: manifestItems,

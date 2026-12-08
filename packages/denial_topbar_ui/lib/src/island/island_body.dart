@@ -17,6 +17,7 @@ import 'package:denial_services/kit_mpris.dart';
 import 'package:denial_services/kit_requests.dart';
 import 'package:denial_services/mic_watch.dart';
 import 'package:denial_services/night_light.dart';
+import 'package:denial_services/screen_tools.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -394,9 +395,10 @@ class IslandExpandedBody extends ConsumerWidget {
           built.add(
             IslandHomeAction(
               icon: BarIcons.camera,
-              onTap: () => go(
-                () => ref.read(systemActionsServiceProvider).takeScreenshot(),
-              ),
+              onTap: () => go(() {
+                ScreenTools.watchCompositorScreenshot();
+                ref.read(systemActionsServiceProvider).takeScreenshot();
+              }),
             ),
           );
         case 'recording':
