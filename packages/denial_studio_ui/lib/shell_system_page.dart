@@ -25,15 +25,15 @@ void registerShellSystemPage() {
   kitSettingsPages.register(<KitSettingsPage>[
     KitSettingsPage(
       id: 'shell.system',
-      groupId: 'system',
-      order: 210,
+      groupId: 'tools',
+      order: 200,
       icon: KitIcons.boltFill,
       colour: const Color(0xffff9f0a),
-      title: (context) => kitTr(context, 'System & Shortcuts'),
-      group: (context) => kitTr(context, 'Extensions & System'),
+      title: (context) => kitIsChinese(context) ? '启动器与系统' : 'Launcher & System',
+      group: (context) => kitIsChinese(context) ? '工具与扩展' : 'Tools & Extensions',
       subtitle: (context) => kitIsChinese(context)
-          ? '调整护眼夜览色温与定时、VPN 与输入法状态，以及右键快捷菜单与自动化。'
-          : 'Configure Night Light schedule, VPN & input method status, and context menus & shortcuts.',
+          ? '管理护眼夜览、语言偏好、网络与输入法状态、截屏与快捷动作。'
+          : 'Configure Night Light, language, network & input indicators, capture tools, and shortcuts.',
       keywords: const <String>[
         'system',
         'night light',

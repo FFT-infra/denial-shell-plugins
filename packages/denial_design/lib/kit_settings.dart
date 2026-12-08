@@ -16,6 +16,7 @@ import 'kit_store.dart';
 import 'kit_style.dart';
 import 'src/kit_settings_adaptive_widgets.dart' show KitSettingsStatusPill;
 import 'src/kit_settings_blueprint_controller.dart';
+import 'src/kit_settings_canvas.dart';
 import 'src/kit_settings_chrome.dart';
 import 'src/kit_settings_command_bar.dart';
 import 'src/kit_settings_sidebar.dart';
@@ -27,9 +28,29 @@ export 'kit_settings_order.dart'
         KitSettingsSearchItem,
         KitSettingsSearchMatch,
         KitSettingsTarget,
-        kitCanonicalSettingsHubIds;
+        KitSettingsToggleEntry,
+        KitSettingsToggleRegistry,
+        kitCanonicalSettingsHubIds,
+        kitSettingsToggles;
 export 'src/kit_settings_blueprint_controller.dart'
     show KitSettingsBlueprintController, kitSettingsBlueprint;
+
+/// One indented child row shown beneath a parent hub in the settings sidebar
+/// (Noctalia-style multi-instance Bar/Dock and per-monitor override tree).
+@immutable
+class KitSettingsSidebarChild {
+  const KitSettingsSidebarChild({
+    required this.label,
+    required this.onTap,
+    this.icon = Icons.tune_rounded,
+    this.selected = false,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+}
 
 /// One page of the shell's settings window.
 ///
@@ -52,6 +73,9 @@ class KitSettingsPage {
     this.order = 500,
     this.colour = const Color(0xff8e8e93),
     this.readable = true,
+    this.fullWidth = false,
+    this.sidebarChildrenBuilder,
+    this.onAddSidebarChild,
   });
 
   /// `plugin.page`, such as `shell.home` or `shell.dock`.
@@ -91,6 +115,18 @@ class KitSettingsPage {
   /// The page itself, filling the room beside the sidebar. It scrolls on its
   /// own when it is longer than the window.
   final WidgetBuilder builder;
+
+  /// When `true`, skips the centered 680px reading canvas constraint (used by
+  /// full-bleed workbench surfaces).
+  final bool fullWidth;
+
+  /// Optional indented child rows rendered directly beneath this hub in the
+  /// left sidebar (e.g. Bar/Dock multi-instance and per-monitor overrides).
+  final List<KitSettingsSidebarChild> Function(BuildContext context)?
+  sidebarChildrenBuilder;
+
+  /// Optional trailing `+` button shown on the hub's sidebar row.
+  final VoidCallback? onAddSidebarChild;
 }
 
 /// Every settings page the running plugins offer, in sidebar order.
@@ -127,7 +163,7 @@ const double _settingsWidth = 980;
 const double _settingsHeight = 700;
 const double _settingsMinWidth = 680;
 const double _settingsMinHeight = 480;
-const double _sidebarWidth = 228;
+const double _sidebarWidth = 210;
 const double _drawerCollapseWidth = 840;
 
 int _routeNonce = 0;
@@ -226,6 +262,8 @@ class _KitSettingsWindow extends StatefulWidget {
 
 class _KitSettingsWindowState extends State<_KitSettingsWindow> {
   String? _page = _wantedRaw.value ?? kitSettingsRoute.value?.pageId;
+  final List<({String pageId, String? tabId})> _navStack =
+      <({String pageId, String? tabId})>[];
   final TextEditingController _search = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
   String _query = '';
@@ -288,6 +326,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     kitSettingsGroups.addListener(_changed);
     kitSettingsBlueprint.addListener(_changed);
     kitSettingsCommands.addListener(_changed);
+    kitSettingsToggles.addListener(_changed);
     _searchFocus.addListener(_onSearchFocusChanged);
     _search.addListener(_searched);
   }
@@ -302,6 +341,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     kitSettingsGroups.removeListener(_changed);
     kitSettingsBlueprint.removeListener(_changed);
     kitSettingsCommands.removeListener(_changed);
+    kitSettingsToggles.removeListener(_changed);
     _searchFocus
       ..removeListener(_onSearchFocusChanged)
       ..dispose();
@@ -336,6 +376,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     final ctrlOrMeta =
         HardwareKeyboard.instance.isControlPressed ||
         HardwareKeyboard.instance.isMetaPressed;
+    final alt = HardwareKeyboard.instance.isAltPressed;
     if (ctrlOrMeta && key == LogicalKeyboardKey.keyK) {
       _focusCommandBar();
       return KeyEventResult.handled;
@@ -346,14 +387,30 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
       _focusCommandBar();
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.escape &&
-        (_commandPaletteActive || _query.isNotEmpty)) {
-      _search.clear();
-      setState(() => _commandPaletteActive = false);
-      _searchFocus.unfocus();
-      return KeyEventResult.handled;
+    if ((alt && key == LogicalKeyboardKey.arrowLeft) ||
+        (!_searchFocus.hasFocus &&
+            !ctrlOrMeta &&
+            key == LogicalKeyboardKey.backspace)) {
+      if (_goBack()) return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.escape) {
+      if (_commandPaletteActive || _query.isNotEmpty) {
+        _search.clear();
+        setState(() => _commandPaletteActive = false);
+        _searchFocus.unfocus();
+        return KeyEventResult.handled;
+      }
+      if (_goBack()) return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
+  }
+
+  bool _goBack() {
+    if (_navStack.isEmpty) return false;
+    final prev = _navStack.removeLast();
+    _publishNavigation(prev.pageId, tab: prev.tabId);
+    setState(() => _page = prev.pageId);
+    return true;
   }
 
   void _searched() {
@@ -379,6 +436,12 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     String? focusId,
     bool closeDrawer = false,
   }) {
+    final prevPage = _page ?? kitSettingsRoute.value?.pageId;
+    final prevTab = prevPage == null ? null : kitSettingsActiveTab(prevPage);
+    if (prevPage != null && (prevPage != pageId || prevTab != tabId)) {
+      _navStack.add((pageId: prevPage, tabId: prevTab));
+      if (_navStack.length > 24) _navStack.removeAt(0);
+    }
     _publishNavigation(pageId, tab: tabId, focusId: focusId);
     setState(() {
       _page = pageId;
@@ -575,6 +638,15 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
                   ),
                   const SizedBox(width: 10),
                 ],
+                if (_navStack.isNotEmpty) ...<Widget>[
+                  KitSettingsDrawerToggle(
+                    open: false,
+                    iconOverride: Icons.arrow_back_rounded,
+                    tooltip: zh ? '返回 (Alt+左 / Backspace)' : 'Back (Alt+Left / Backspace)',
+                    onTap: _goBack,
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 Container(
                   width: 28,
                   height: 28,
@@ -652,7 +724,16 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
             ),
             child: KeyedSubtree(
               key: ValueKey<String>(page.id),
-              child: page.builder(context),
+              child:
+                  (page.fullWidth ||
+                      (page.id == 'shell.extensions' &&
+                          kitSettingsActiveTab('shell.extensions') == 'studio'))
+                  ? page.builder(context)
+                  : KitSettingsCanvas(
+                      maxWidth: 680,
+                      horizontalMargin: collapsed ? 16 : 32,
+                      child: page.builder(context),
+                    ),
             ),
           ),
         ),

@@ -165,32 +165,46 @@ void main() {
     'chinese keyword matches',
   );
 
-  // 6 canonical hubs & 2 groups ordering.
+  // 8 canonical hubs & 3 groups ordering.
   _expect(
-    kitCanonicalSettingsHubIds.length == 6,
-    '6 canonical hubs defined',
+    kitCanonicalSettingsHubIds.length == 8,
+    '8 canonical hubs defined',
   );
   final hubEntries = <({String id, int order, String group})>[
-    (id: 'shell.system', order: 210, group: 'system'),
-    (id: 'shell.dock', order: 130, group: 'desktop'),
-    (id: 'shell.home', order: 100, group: 'desktop'),
-    (id: 'shell.extensions', order: 200, group: 'system'),
-    (id: 'shell.bar', order: 120, group: 'desktop'),
-    (id: 'shell.appearance', order: 110, group: 'desktop'),
+    (id: 'shell.extensions', order: 210, group: 'tools'),
+    (id: 'shell.dock', order: 130, group: 'appearance'),
+    (id: 'shell.home', order: 100, group: 'appearance'),
+    (id: 'shell.system', order: 200, group: 'tools'),
+    (id: 'shell.notifications', order: 150, group: 'interaction'),
+    (id: 'shell.bar', order: 120, group: 'appearance'),
+    (id: 'shell.displays_windows', order: 140, group: 'interaction'),
+    (id: 'shell.appearance', order: 110, group: 'appearance'),
   ];
   final orderedHubs = kitOrderPages(hubEntries, orderOf: (h) => h.order);
   _expect(
     orderedHubs.map((h) => h.id).join(',') ==
         kitCanonicalSettingsHubIds.join(','),
-    '6 hubs sort in exact canonical order',
+    '8 hubs sort in exact canonical order',
   );
-  _expect(groups.labelFor('desktop') == 'Desktop', 'desktop group label');
+  _expect(
+    groups.labelFor('appearance') == 'Appearance & Desktop',
+    'appearance group label',
+  );
+  _expect(
+    groups.labelFor('interaction') == 'Displays & Interaction',
+    'interaction group label',
+  );
+  _expect(
+    groups.labelFor('tools') == 'Tools & Extensions',
+    'tools group label',
+  );
+  _expect(groups.labelFor('desktop') == 'Desktop', 'legacy desktop group label');
   _expect(
     groups.labelFor('system') == 'Extensions & System',
-    'system group label',
+    'legacy system group label',
   );
 
-  // All legacy page aliases + tab aliases + #tab deep links.
+  // All legacy + new page aliases + tab aliases + #tab deep links.
   const expectedAliases = <String, (String, String)>{
     'shell.presets': ('shell.home', 'gallery'),
     'bar.appearance': ('shell.appearance', 'material'),
@@ -212,6 +226,12 @@ void main() {
     'dock.content': ('shell.dock', 'content'),
     'dock.layout': ('shell.dock', 'content'),
     'dock.folders': ('shell.dock', 'content'),
+    'shell.displays': ('shell.displays_windows', 'layout'),
+    'shell.window_rules': ('shell.displays_windows', 'windows'),
+    'shell.hot_corners': ('shell.displays_windows', 'corners'),
+    'shell.control_center': ('shell.notifications', 'tiles'),
+    'shell.dnd': ('shell.notifications', 'rules'),
+    'shell.calendar_subscriptions': ('shell.notifications', 'calendar'),
     'shell.scripts': ('shell.extensions', 'packs'),
     'shell.modules': ('shell.extensions', 'studio'),
     'shell.automation': ('shell.system', 'automation'),

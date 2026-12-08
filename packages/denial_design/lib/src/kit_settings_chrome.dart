@@ -306,11 +306,15 @@ class KitSettingsDrawerToggle extends StatelessWidget {
   const KitSettingsDrawerToggle({
     required this.open,
     required this.onTap,
+    this.iconOverride,
+    this.tooltip,
     super.key,
   });
 
   final bool open;
   final VoidCallback onTap;
+  final IconData? iconOverride;
+  final String? tooltip;
 
   @override
   Widget build(BuildContext context) {
@@ -321,6 +325,7 @@ class KitSettingsDrawerToggle extends StatelessWidget {
       onTap: onTap,
       scale: Pressable.small,
       wash: true,
+      semanticLabel: tooltip ?? (open ? 'Close sidebar' : 'Open sidebar'),
       shape: shape,
       child: Container(
         width: 28,
@@ -330,7 +335,7 @@ class KitSettingsDrawerToggle extends StatelessWidget {
           color: colors.textPrimary.withValues(alpha: open ? 0.14 : 0.07),
         ),
         child: Icon(
-          open ? Icons.menu_open_rounded : Icons.menu_rounded,
+          iconOverride ?? (open ? Icons.menu_open_rounded : Icons.menu_rounded),
           size: 16,
           color: colors.textPrimary,
         ),
