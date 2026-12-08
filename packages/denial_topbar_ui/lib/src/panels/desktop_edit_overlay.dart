@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:denial_design/kit_edit_mode.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_layer.dart' show closeKitDialog;
@@ -32,6 +34,7 @@ class DesktopEditOverlay extends ConsumerStatefulWidget {
     required this.effectiveBarSide,
     required this.barHeight,
     required this.onClose,
+    this.isMainOutput = true,
     super.key,
   });
 
@@ -39,6 +42,7 @@ class DesktopEditOverlay extends ConsumerStatefulWidget {
   final PanelEdge effectiveBarSide;
   final double barHeight;
   final VoidCallback onClose;
+  final bool isMainOutput;
 
   @override
   ConsumerState<DesktopEditOverlay> createState() => _DesktopEditOverlayState();
@@ -51,6 +55,14 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
   bool _profilesMenuOpen = false;
   KitEditSnapEdge? _hoverSnapEdge;
   bool _applyingSnapshot = false;
+  Timer? _recordDebounceTimer;
+  ({
+    BarSettings? nextBar,
+    KitBarMode? nextBarMode,
+    bool? nextDockEnabled,
+    Map<String, Object?>? dockPatch,
+  })?
+  _pendingRecord;
 
   @override
   void initState() {
@@ -63,6 +75,9 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
 
   @override
   void dispose() {
+    _recordDebounceTimer?.cancel();
+    _recordDebounceTimer = null;
+    _pendingRecord = null;
     _bindListeners(listen: false);
     closeKitDialog(desktopWidgetInlineEditorLayerKey);
     activeDesktopSnapGuides.value = const [];
@@ -176,6 +191,10 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
           for (final e in kitGlassSurfaces.value.entries)
             e.key.name: e.value.toJson(),
         },
+        'glassSurfaceById': <String, Object?>{
+          for (final sid in kitGlassSurfaces.overriddenSurfaceIds)
+            sid: kitGlassSurfaces.rawOfSurface(sid).toJson(),
+        },
       },
     );
   }
@@ -257,6 +276,47 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
       }
       kitGlassSurfaces.value = next;
     }
+    if (mat['glassSurfaceById'] is Map) {
+      final rawById = mat['glassSurfaceById'] as Map;
+      final wanted = <String>{
+        for (final k in rawById.keys)
+          if (k != null) k.toString(),
+      };
+      for (final existingId in kitGlassSurfaces.overriddenSurfaceIds) {
+        if (!wanted.contains(existingId)) {
+          kitGlassSurfaces.clearSurface(existingId);
+        }
+      }
+      for (final entry in rawById.entries) {
+        final sid = entry.key?.toString().trim() ?? '';
+        if (sid.isEmpty) continue;
+        final ov = KitGlassSurfaceOverride.fromJson(entry.value);
+        kitGlassSurfaces.updateSurface(sid, (_) => ov);
+      }
+    } else {
+      for (final existingId in kitGlassSurfaces.overriddenSurfaceIds) {
+        kitGlassSurfaces.clearSurface(existingId);
+      }
+    }
+  }
+
+  void _flushPendingRecord() {
+    _recordDebounceTimer?.cancel();
+    _recordDebounceTimer = null;
+    final pending = _pendingRecord;
+    _pendingRecord = null;
+    if (pending == null || _applyingSnapshot) return;
+    final bar =
+        pending.nextBar ?? ref.read(barSettingsProvider).value ?? widget.settings;
+    _history.record(
+      _captureSnapshot(
+        bar,
+        barModeOverride: pending.nextBarMode,
+        dockEnabledOverride: pending.nextDockEnabled,
+        dockPatch: pending.dockPatch,
+      ),
+    );
+    if (mounted) setState(() {});
   }
 
   void _recordMutation({
@@ -265,25 +325,28 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     bool? nextDockEnabled,
     Map<String, Object?>? dockPatch,
   }) {
-    if (_applyingSnapshot) return;
-    final bar = nextBar ?? ref.read(barSettingsProvider).value ?? widget.settings;
-    _history.record(
-      _captureSnapshot(
-        bar,
-        barModeOverride: nextBarMode,
-        dockEnabledOverride: nextDockEnabled,
-        dockPatch: dockPatch,
-      ),
+    if (_applyingSnapshot || !widget.isMainOutput) return;
+    _pendingRecord = (
+      nextBar: nextBar ?? _pendingRecord?.nextBar,
+      nextBarMode: nextBarMode ?? _pendingRecord?.nextBarMode,
+      nextDockEnabled: nextDockEnabled ?? _pendingRecord?.nextDockEnabled,
+      dockPatch: dockPatch ?? _pendingRecord?.dockPatch,
     );
-    if (mounted) setState(() {});
+    _recordDebounceTimer?.cancel();
+    _recordDebounceTimer = Timer(
+      const Duration(milliseconds: 400),
+      _flushPendingRecord,
+    );
   }
 
   void _undo() {
+    _flushPendingRecord();
     final prev = _history.undo();
     if (prev != null) _applySnapshot(prev);
   }
 
   void _redo() {
+    _flushPendingRecord();
     final next = _history.redo();
     if (next != null) _applySnapshot(next);
   }
@@ -460,6 +523,15 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.isMainOutput) {
+      return SizedBox.expand(
+        child: Focus(
+          autofocus: true,
+          onKeyEvent: _handleKeyEvent,
+          child: const SizedBox.shrink(),
+        ),
+      );
+    }
     ref.listen<AsyncValue<BarSettings>>(barSettingsProvider, (_, next) {
       if (!_applyingSnapshot && next.hasValue) {
         _recordMutation(nextBar: next.value);

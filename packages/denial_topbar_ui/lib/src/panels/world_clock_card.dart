@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_typography.dart';
 import '../l10n.dart';
+import '../surface/desktop_visibility_gate.dart' show DesktopVisibilityScope;
 import 'package:denial_design/mac_kit.dart';
 import 'nc_parts.dart';
 
@@ -226,6 +227,18 @@ class _WorldClockCardState extends State<WorldClockCard> {
   List<WorldClock> _clocks = WorldClock.last;
   Timer? _tick;
   int _page = 0;
+  bool _occluded = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextOcc = DesktopVisibilityScope.maybeOf(context)?.occluded ?? false;
+    if (nextOcc != _occluded) {
+      final was = _occluded;
+      _occluded = nextOcc;
+      if (was && !_occluded) unawaited(_refresh());
+    }
+  }
 
   List<(String, String)> get _configuredCities {
     final fromOpts = parseWorldClockCities(widget.options['cities']);
@@ -238,7 +251,9 @@ class _WorldClockCardState extends State<WorldClockCard> {
     worldClockCities.addListener(_onCitiesChanged);
     _refresh();
     // Minute resolution is enough: the dials have no second hand.
-    _tick = Timer.periodic(const Duration(seconds: 30), (_) => _refresh());
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!_occluded) unawaited(_refresh());
+    });
   }
 
   @override

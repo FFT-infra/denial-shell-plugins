@@ -39,14 +39,15 @@ class _BarLengthDragHandleState extends ConsumerState<BarLengthDragHandle> {
   bool _dragging = false;
   bool _hovered = false;
   double _startPct = 100.0;
-  double _accumMain = 0.0;
+  Offset _startGlobal = Offset.zero;
   double? _previewPct;
 
-  void _applyDelta(Offset delta) {
+  double _computeNextPct(Offset globalPosition) {
     final maxExtent = math.max(120.0, widget.maxMainExtent);
-    final d = widget.horizontal ? delta.dx : delta.dy;
-    _accumMain += d;
-    final deltaPctRaw = (_accumMain / maxExtent) * 100.0;
+    final rawDelta = widget.horizontal
+        ? (globalPosition.dx - _startGlobal.dx)
+        : (globalPosition.dy - _startGlobal.dy);
+    final deltaPctRaw = (rawDelta / maxExtent) * 100.0;
     final align = widget.align ?? 'center';
     final double factor;
     if (align == 'start') {
@@ -56,17 +57,18 @@ class _BarLengthDragHandleState extends ConsumerState<BarLengthDragHandle> {
     } else {
       factor = widget.isLeading ? -2.0 : 2.0;
     }
-    final nextPct =
-        (_startPct +
-                deltaPctRaw *
-                    (factor == 0.0 ? (widget.isLeading ? -1.0 : 1.0) : factor))
-            .clamp(20.0, 100.0)
-            .toDouble();
-    setState(() => _previewPct = nextPct);
+    return (_startPct +
+            deltaPctRaw *
+                (factor == 0.0 ? (widget.isLeading ? -1.0 : 1.0) : factor))
+        .clamp(20.0, 100.0)
+        .toDouble();
+  }
+
+  void _commitLength(double pct) {
     if (widget.onLengthChanged != null) {
-      widget.onLengthChanged!(nextPct);
+      widget.onLengthChanged!(pct);
     } else {
-      updateBarLengthPercent(ref, widget.surfaceId, nextPct);
+      updateBarLengthPercent(ref, widget.surfaceId, pct);
     }
   }
 
@@ -84,19 +86,28 @@ class _BarLengthDragHandleState extends ConsumerState<BarLengthDragHandle> {
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onPanStart: (_) {
+        onPanStart: (details) {
           setState(() {
             _dragging = true;
             _startPct = widget.currentLengthPercent.clamp(20.0, 100.0);
-            _accumMain = 0.0;
+            _startGlobal = details.globalPosition;
             _previewPct = _startPct;
           });
         },
-        onPanUpdate: (details) => _applyDelta(details.delta),
-        onPanEnd: (_) => setState(() {
-          _dragging = false;
-          _previewPct = null;
-        }),
+        onPanUpdate: (details) {
+          final nextPct = _computeNextPct(details.globalPosition);
+          if (_previewPct == null || (nextPct - _previewPct!).abs() >= 0.25) {
+            setState(() => _previewPct = nextPct);
+          }
+        },
+        onPanEnd: (details) {
+          final finalPct = _computeNextPct(details.globalPosition);
+          setState(() {
+            _dragging = false;
+            _previewPct = null;
+          });
+          _commitLength(finalPct);
+        },
         onPanCancel: () => setState(() {
           _dragging = false;
           _previewPct = null;

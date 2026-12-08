@@ -105,6 +105,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     kitLowBatteryActive.addListener(_onChanged);
     kitGlassBatterySaver.addListener(_onChanged);
     kitActions.addListener(_onChanged);
+    shellCrossSurfaceDragBus.addListener(_onChanged);
   }
 
   @override
@@ -127,6 +128,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     kitLowBatteryActive.removeListener(_onChanged);
     kitGlassBatterySaver.removeListener(_onChanged);
     kitActions.removeListener(_onChanged);
+    shellCrossSurfaceDragBus.removeListener(_onChanged);
     super.dispose();
   }
 
@@ -774,7 +776,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
           ),
         ),
       if (widget.layer == ShellSurfaceLayerSpec.desktop &&
-          editing &&
+          (editing || shellCrossSurfaceDragBus.isDragging) &&
           !env.locked &&
           !env.wallpaperSelectorVisible) ...<Widget>[
         Positioned.fill(
@@ -784,9 +786,10 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
             outputRect: env.output.logicalRect,
           ),
         ),
-        Positioned.fill(
-          child: DesktopCanvasLassoBackdrop(outputName: env.output.name),
-        ),
+        if (editing)
+          Positioned.fill(
+            child: DesktopCanvasLassoBackdrop(outputName: env.output.name),
+          ),
       ],
       if (widget.layer == ShellSurfaceLayerSpec.aboveWindows)
         for (final s in matching)
@@ -839,10 +842,6 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
         const ShellTryOnBanner(),
         if (editing) _buildFloatingBarDrawerOverlay(env, matching),
       ],
-      if (widget.layer == ShellSurfaceLayerSpec.aboveWindows && !env.locked)
-        const Positioned.fill(
-          child: ShellCrossSurfaceDragGhostOverlay(),
-        ),
     ];
 
     if (children.isEmpty) return const SizedBox.shrink();

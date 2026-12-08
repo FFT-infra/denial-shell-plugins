@@ -270,7 +270,13 @@ class _DockEmbeddedWidgetChipState
         onPanUpdate: (d) => shellCrossSurfaceDragBus.updatePointer(
           ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
         ),
-        onPanEnd: (_) => shellCrossSurfaceDragBus.endDrag(commit: true),
+        onPanEnd: (_) {
+          final targetSid = shellCrossSurfaceDragBus.hover?.targetSurfaceId;
+          final dropped = shellCrossSurfaceDragBus.endDrag(commit: true);
+          if (dropped && targetSid != null && targetSid != widget.surfaceId) {
+            removeDockEmbeddedWidget(ref, widget.surfaceId, widget.widgetId);
+          }
+        },
         onPanCancel: () => shellCrossSurfaceDragBus.cancelDrag(),
         child: Stack(
           clipBehavior: Clip.none,

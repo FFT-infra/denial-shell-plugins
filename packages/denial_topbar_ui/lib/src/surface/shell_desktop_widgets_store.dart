@@ -822,10 +822,44 @@ int removeDesktopWidgets(Iterable<String> idsOrSurfaceIds) {
 bool removeUserDesktopWidget(String idOrSurfaceId) =>
     removeDesktopWidgets(<String>[idOrSurfaceId]) > 0;
 
-/// Removes all user-added desktop widgets cleanly.
+/// Removes all user-added desktop widgets and their persisted geometry cleanly.
 void clearAllUserDesktopWidgets() {
-  if (userDesktopWidgets.value.isEmpty) return;
-  _persistDesktopWidgets(const <KitDesktopWidgetItem>[]);
+  final hadWidgets = userDesktopWidgets.value.isNotEmpty;
+  if (hadWidgets) {
+    _persistDesktopWidgets(const <KitDesktopWidgetItem>[]);
+  }
+  final curRoot = kitStore.read()[_kDesktopGeoStoreKey];
+  if (curRoot is Map && curRoot.isNotEmpty) {
+    final nextRoot = <String, Object?>{};
+    var geoRemoved = false;
+    for (final entry in curRoot.entries) {
+      final outKey = entry.key.toString();
+      if (entry.value is! Map) {
+        nextRoot[outKey] = entry.value;
+        continue;
+      }
+      final bucket = entry.value as Map;
+      final kept = <String, Object?>{};
+      for (final item in bucket.entries) {
+        final sid = item.key.toString();
+        if (sid.startsWith('user.desktop.')) {
+          geoRemoved = true;
+        } else {
+          kept[sid] = item.value;
+        }
+      }
+      if (kept.isNotEmpty) {
+        nextRoot[outKey] = kept;
+      }
+    }
+    if (geoRemoved) {
+      kitStore.put(
+        _kDesktopGeoStoreKey,
+        nextRoot.isEmpty ? null : nextRoot,
+      );
+      desktopSurfaceGeoVersion.value++;
+    }
+  }
   clearDesktopWidgetSelection();
 }
 

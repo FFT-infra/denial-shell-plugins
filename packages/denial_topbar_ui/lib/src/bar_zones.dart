@@ -51,6 +51,7 @@ abstract final class BarPart {
 
   static const String _statusPrefix = 'status.';
   static const String _customPrefix = 'custom.';
+  static const String _appPrefix = 'app:';
 
   static final RegExp _customSuffixPattern = RegExp(r'^[A-Za-z0-9_.-]+$');
   static final RegExp _namespacedPartPattern = RegExp(
@@ -60,6 +61,16 @@ abstract final class BarPart {
   /// Additional part ids registered dynamically (for example from `kitParts`).
   static final Set<String> _registered = <String>{};
   static final Set<String> _repeatableRegistered = <String>{};
+
+  /// App shortcut placed directly in a Bar zone (`app:<appId>`).
+  static String appShortcut(String appId) => '$_appPrefix${appId.trim()}';
+
+  /// Extracts `<appId>` when [id] is a valid `app:<appId>` part, else `null`.
+  static String? appShortcutOf(String id) {
+    if (!id.startsWith(_appPrefix)) return null;
+    final target = id.substring(_appPrefix.length).trim();
+    return target.isEmpty ? null : target;
+  }
 
   /// One status item placed on its own, outside the cluster.
   static String statusItem(String item) => '$_statusPrefix$item';
@@ -136,7 +147,10 @@ abstract final class BarPart {
   /// Unrecognized bare strings (e.g. `'bogus'`) and invalid `status.*` ids
   /// (e.g. `'status.nope'`) are rejected.
   static bool valid(String id) =>
-      known(id) || isCustom(id) || isExternalNamespaced(id);
+      known(id) ||
+      isCustom(id) ||
+      isExternalNamespaced(id) ||
+      appShortcutOf(id) != null;
 
   /// Whether a zone may hold it more than once.
   static bool repeats(String id) =>

@@ -12,6 +12,7 @@ import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_typography.dart';
 import '../l10n.dart';
 import 'package:denial_design/mac_kit.dart';
+import '../surface/desktop_visibility_gate.dart' show DesktopVisibilityScope;
 import 'weather_forecast_views.dart';
 
 bool _weatherCityWired = false;
@@ -135,9 +136,10 @@ class WeatherWidget extends StatefulWidget {
 }
 
 class _WeatherWidgetState extends State<WeatherWidget> {
-  WeatherSnapshot? _data = shellWeatherService.cached;
+  WeatherSnapshot? _data;
   bool _loading = false;
   bool _editingCity = false;
+  bool _occluded = false;
   final TextEditingController _cityCtrl = TextEditingController();
   Timer? _refreshTimer;
 
@@ -170,9 +172,23 @@ class _WeatherWidgetState extends State<WeatherWidget> {
   @override
   void initState() {
     super.initState();
+    _data = shellWeatherService.cachedForCity(_activeCity);
     widgetWeatherCity.addListener(_onCityChanged);
     _armTimer();
     unawaited(_load());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextOcc = DesktopVisibilityScope.maybeOf(context)?.occluded ?? false;
+    if (nextOcc != _occluded) {
+      final wasOccluded = _occluded;
+      _occluded = nextOcc;
+      if (wasOccluded && !_occluded) {
+        unawaited(_load());
+      }
+    }
   }
 
   @override
@@ -203,26 +219,35 @@ class _WeatherWidgetState extends State<WeatherWidget> {
   void _armTimer() {
     _refreshTimer?.cancel();
     _refreshTimer = Timer.periodic(_refreshInterval, (_) {
-      if (mounted) unawaited(_load(force: true));
+      if (mounted && !_occluded) unawaited(_load(force: true));
     });
   }
 
   void _onCityChanged() {
+    final explicit = widget.options['city'];
+    if (explicit is String && explicit.trim().isNotEmpty) return;
     if (!mounted) return;
     unawaited(_load(force: true));
   }
 
   Future<void> _load({bool force = false}) async {
     _ensureWeatherCityWired();
-    if (mounted) setState(() => _loading = true);
-    final res = await shellWeatherService.fetch(
-      city: _activeCity,
+    final targetCity = _activeCity;
+    final seeded = shellWeatherService.cachedForCity(targetCity);
+    if (mounted) {
+      setState(() {
+        _data ??= seeded;
+        _loading = true;
+      });
+    }
+    final res = await shellWeatherService.fetchForCity(
+      targetCity,
       force: force,
       maxAge: _refreshInterval,
     );
-    if (!mounted) return;
+    if (!mounted || targetCity != _activeCity) return;
     setState(() {
-      _data = res;
+      _data = res ?? _data;
       _loading = false;
     });
   }
@@ -231,11 +256,14 @@ class _WeatherWidgetState extends State<WeatherWidget> {
     final next = _cityCtrl.text.trim();
     setState(() => _editingCity = false);
     if (next.isNotEmpty) {
-      setWidgetWeatherCity(next);
-      widget.onOptionsChanged?.call(<String, Object?>{
-        ...widget.options,
-        'city': next,
-      });
+      if (widget.onOptionsChanged != null) {
+        widget.onOptionsChanged!(<String, Object?>{
+          ...widget.options,
+          'city': next,
+        });
+      } else {
+        setWidgetWeatherCity(next);
+      }
     }
   }
 

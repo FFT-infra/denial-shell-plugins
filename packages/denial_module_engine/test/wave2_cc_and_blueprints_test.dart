@@ -138,13 +138,14 @@ void main() {
     );
   }
 
-  // Spot-check mac untouched Liquid Glass and island visibility.
+  // Spot-check mac untouched Liquid Glass and paginated CC grid defaults.
   final mac = shellManifestRegistry.resolve('mac')!;
   final macGrid = _findControlsTileGrid(mac.surfaceBySlot('primaryPanel')!.root)!;
   _expect(
     macGrid.atomOptions['showEditFooter'] == false &&
-        macGrid.atomOptions['paginated'] != true,
-    'mac keeps legacy cc.edit_footer and non-paginated default layout',
+        macGrid.atomOptions['paginated'] == true &&
+        macGrid.atomOptions['layoutScope'] == 'mac',
+    'mac keeps legacy cc.edit_footer with paginated mac-scoped CC grid',
   );
   _expect(
     mac.settingsBlueprint!.isTabVisible('shell.bar', 'island') &&

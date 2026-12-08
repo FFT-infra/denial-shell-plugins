@@ -23,6 +23,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_typography.dart';
 import '../island/island_timer.dart';
+import '../surface/desktop_visibility_gate.dart' show DesktopVisibilityScope;
 import '../l10n.dart';
 import 'package:denial_design/mac_kit.dart';
 import 'sound_app_mixer_section.dart';
@@ -203,8 +204,20 @@ class _PomodoroWidgetCardState extends ConsumerState<PomodoroWidgetCard> {
   Timer? _tick;
   _PomodoroPhase _phase = _PomodoroPhase.focus;
   bool _running = false;
+  bool _occluded = false;
   int _rounds = 0;
   late Duration _remaining = Duration(minutes: _focusMinutes);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextOcc = DesktopVisibilityScope.maybeOf(context)?.occluded ?? false;
+    if (nextOcc != _occluded) {
+      final was = _occluded;
+      _occluded = nextOcc;
+      if (was && !_occluded && mounted) setState(() {});
+    }
+  }
 
   int get _focusMinutes {
     final raw = widget.options['focusMinutes'];
@@ -259,7 +272,8 @@ class _PomodoroWidgetCardState extends ConsumerState<PomodoroWidgetCard> {
       if (_remaining.inSeconds <= 1) {
         _advancePhase();
       } else {
-        setState(() => _remaining -= const Duration(seconds: 1));
+        _remaining -= const Duration(seconds: 1);
+        if (!_occluded) setState(() {});
       }
     });
     setState(() {});

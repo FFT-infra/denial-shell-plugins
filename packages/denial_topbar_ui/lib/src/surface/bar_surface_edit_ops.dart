@@ -1,6 +1,7 @@
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_part.dart';
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
+import 'package:denial_module_engine/kit_tiles.dart' show kitTileRegistry;
 import 'package:denial_services/kit_action_registry.dart' show KitPartGestures;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -47,6 +48,33 @@ String? barPartIdForCcTile(String tileId) {
   }
   if (kitParts[clean] != null) return clean;
   return null;
+}
+
+/// Maps a Bar part ID (e.g. `status.wifi`, `media`, `privacy`) back to its
+/// Control Center tile ID for `Bar -> CC` drag drops.
+String? ccTileIdForBarPart(String partId) {
+  final clean = partId.trim();
+  if (clean.isEmpty) return null;
+  final statusItem = BarPart.statusItemOf(clean);
+  if (statusItem != null) {
+    return switch (statusItem) {
+      'wifi' => 'wifi',
+      'bluetooth' => 'bluetooth',
+      'volume' => 'sound',
+      'display' => 'display',
+      'battery' => 'battery',
+      'focus' => 'focus',
+      'tray' => 'tray',
+      _ => kitTileRegistry.byId(statusItem)?.id,
+    };
+  }
+  return switch (clean) {
+    BarPart.privacy => 'recording',
+    BarPart.media => 'media',
+    BarPart.caffeine => 'caffeine',
+    BarPart.clipboard => 'clipboard',
+    _ => kitTileRegistry.byId(clean)?.id,
+  };
 }
 
 /// Registers [partId] with [BarPart] if it is supplied dynamically via
@@ -636,6 +664,11 @@ String barPartDisplayLabel(String id, {required bool chinese}) {
       return chinese ? '分隔线' : 'Divider';
     case BarPart.gap:
       return chinese ? '间隔' : 'Gap';
+  }
+  final appShortcutId = BarPart.appShortcutOf(id);
+  if (appShortcutId != null) {
+    final seg = appShortcutId.replaceAll('.desktop', '').split('.').last;
+    return seg.isEmpty ? appShortcutId : seg;
   }
   final reg = kitParts[id];
   if (reg?.label != null && reg!.label!.trim().isNotEmpty) {

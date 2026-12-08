@@ -77,8 +77,10 @@ ShellSurfaceSpec _buildFloatingControlCenter({
         kind: KitModNodeKind.tileGrid,
         columns: 4,
         gap: 12,
-        atomOptions: const <String, Object?>{
+        atomOptions: <String, Object?>{
           'binding': 'controls',
+          'layoutScope': prefix,
+          'paginated': true,
           'cellHeight': 64.0,
           'editable': true,
           'showEntrance': true,

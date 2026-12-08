@@ -19,6 +19,7 @@ import 'package:denial_design/kit_typography.dart';
 import '../l10n.dart';
 import 'package:denial_design/mac_kit.dart';
 import 'weather_widget.dart' show setWidgetWeatherCity;
+import 'widget_gallery_drag_helper.dart';
 import 'widgets.dart';
 import 'world_clock_card.dart'
     show
@@ -296,48 +297,53 @@ class _WidgetGalleryState extends ConsumerState<WidgetGallery> {
         : Column(
             children: <Widget>[
               for (final spec in items) ...<Widget>[
-                _GalleryItem(
+                WidgetGalleryDragSource(
                   spec: spec,
-                  services: widget.services,
-                  options: settings.widgetOptionsFor(spec.id),
-                  onOptionsChanged: (next) => _saveWidgetOptions(spec.id, next),
-                  added: _activeIds.contains(spec.id),
-                  configuring: _configuringId == spec.id,
-                  picked: _pickedSize[spec.id] ?? spec.defaultSize,
-                  onPickSize: (sz) {
-                    setState(() => _pickedSize[spec.id] = sz);
-                    if (_activeIds.contains(spec.id)) {
-                      widget.onResizeActive?.call(spec.id, sz);
-                    }
-                  },
-                  onToggleAdd: () {
-                    final isAdded = _activeIds.contains(spec.id);
-                    if (isAdded && widget.onRemoveFromGrid != null) {
-                      setState(() => _activeIds.remove(spec.id));
-                      widget.onRemoveFromGrid!(spec.id);
-                    } else if (!isAdded) {
-                      setState(() => _activeIds.add(spec.id));
-                      widget.onAdd(
-                        spec.id,
-                        _pickedSize[spec.id] ?? spec.defaultSize,
-                      );
-                    }
-                  },
-                  onConfigure: _canConfigure(spec)
-                      ? () => setState(
-                          () => _configuringId = _configuringId == spec.id
-                              ? null
-                              : spec.id,
-                        )
-                      : null,
-                  onEditCustom: spec.isCustom ? _openModuleStudio : null,
-                  onDeleteCustom: spec.isCustom
-                      ? () {
-                          setState(() => _activeIds.remove(spec.id));
-                          widget.onRemoveFromGrid?.call(spec.id);
-                          kitModules.remove(spec.id);
-                        }
-                      : null,
+                  label: spec.isCustom ? spec.title : context.tr(spec.title),
+                  child: _GalleryItem(
+                    spec: spec,
+                    services: widget.services,
+                    options: settings.widgetOptionsFor(spec.id),
+                    onOptionsChanged: (next) =>
+                        _saveWidgetOptions(spec.id, next),
+                    added: _activeIds.contains(spec.id),
+                    configuring: _configuringId == spec.id,
+                    picked: _pickedSize[spec.id] ?? spec.defaultSize,
+                    onPickSize: (sz) {
+                      setState(() => _pickedSize[spec.id] = sz);
+                      if (_activeIds.contains(spec.id)) {
+                        widget.onResizeActive?.call(spec.id, sz);
+                      }
+                    },
+                    onToggleAdd: () {
+                      final isAdded = _activeIds.contains(spec.id);
+                      if (isAdded && widget.onRemoveFromGrid != null) {
+                        setState(() => _activeIds.remove(spec.id));
+                        widget.onRemoveFromGrid!(spec.id);
+                      } else if (!isAdded) {
+                        setState(() => _activeIds.add(spec.id));
+                        widget.onAdd(
+                          spec.id,
+                          _pickedSize[spec.id] ?? spec.defaultSize,
+                        );
+                      }
+                    },
+                    onConfigure: _canConfigure(spec)
+                        ? () => setState(
+                            () => _configuringId = _configuringId == spec.id
+                                ? null
+                                : spec.id,
+                          )
+                        : null,
+                    onEditCustom: spec.isCustom ? _openModuleStudio : null,
+                    onDeleteCustom: spec.isCustom
+                        ? () {
+                            setState(() => _activeIds.remove(spec.id));
+                            widget.onRemoveFromGrid?.call(spec.id);
+                            kitModules.remove(spec.id);
+                          }
+                        : null,
+                  ),
                 ),
                 if (_configuringId == spec.id)
                   _WidgetConfigPanel(
@@ -597,9 +603,11 @@ class _WidgetGalleryState extends ConsumerState<WidgetGallery> {
           ),
         );
 
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[sidebar, rightPane],
+        return WidgetGalleryDropZone(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[sidebar, rightPane],
+          ),
         );
       },
     );

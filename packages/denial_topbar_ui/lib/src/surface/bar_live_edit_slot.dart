@@ -80,6 +80,7 @@ class _BarZoneDropTargetState extends ConsumerState<BarZoneDropTarget> {
     ShellDragPayloadKind.barPart => payload.id,
     ShellDragPayloadKind.dockWidget => payload.id,
     ShellDragPayloadKind.ccTile => barPartIdForCcTile(payload.id),
+    ShellDragPayloadKind.launcherApp => BarPart.appShortcut(payload.id),
     _ => null,
   };
 
@@ -163,7 +164,10 @@ class _BarZoneDropTargetState extends ConsumerState<BarZoneDropTarget> {
   void _onDrop(ShellDragPayload payload, ShellDropHover hover) {
     final incomingId = _incomingPartId(payload);
     if (incomingId == null) return;
-    final srcZoneIdx = barZoneIndexFromName(payload.sourceZone);
+    final isBarSource = payload.kind == ShellDragPayloadKind.barPart;
+    final srcSurfaceId = isBarSource ? payload.sourceSurfaceId : 'palette';
+    final srcZoneIdx = isBarSource ? barZoneIndexFromName(payload.sourceZone) : null;
+    final srcIndex = isBarSource ? payload.sourceIndex : null;
 
     if (hover.mergeTargetId != null) {
       mergeBarPartOnSurface(
@@ -171,9 +175,9 @@ class _BarZoneDropTargetState extends ConsumerState<BarZoneDropTarget> {
         targetSurfaceId: widget.surfaceId,
         sourceId: incomingId,
         targetId: hover.mergeTargetId!,
-        sourceSurfaceId: payload.sourceSurfaceId,
+        sourceSurfaceId: srcSurfaceId,
         sourceZoneIndex: srcZoneIdx,
-        sourcePartIndex: payload.sourceIndex,
+        sourcePartIndex: srcIndex,
       );
       return;
     }
@@ -194,9 +198,9 @@ class _BarZoneDropTargetState extends ConsumerState<BarZoneDropTarget> {
       targetZoneIndex: widget.zoneIndex,
       targetInsertIndex: targetZoneInsert,
       partId: incomingId,
-      sourceSurfaceId: payload.sourceSurfaceId,
+      sourceSurfaceId: srcSurfaceId,
       sourceZoneIndex: srcZoneIdx,
-      sourcePartIndex: payload.sourceIndex,
+      sourcePartIndex: srcIndex,
     );
   }
 
