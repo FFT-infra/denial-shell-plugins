@@ -55,6 +55,37 @@ void _testFoldedLinesAndEscaping() {
     fired,
   );
   _expect(dupDue.isEmpty, 'already-fired reminder must not fire twice');
+
+  // Verify nextUpcomingCalendarReminderDelay schedules exact one-shot wakeups
+  // inside a 5-minute refresh horizon so short 0m/1m VALARMs are never missed.
+  final zeroAlarmEv = CalendarAgendaEvent(
+    title: 'Zero Lead',
+    start: DateTime(2026, 12, 7, 14, 3, 0),
+    end: DateTime(2026, 12, 7, 14, 30, 0),
+    allDay: false,
+    uid: 'zero-1',
+    reminderMinutes: const <int>[0],
+  );
+  final nextDelay = nextUpcomingCalendarReminderDelay(
+    <CalendarAgendaEvent>[zeroAlarmEv],
+    DateTime(2026, 12, 7, 14, 0, 0),
+    <String>{},
+    horizon: const Duration(minutes: 5),
+  );
+  _expect(
+    nextDelay == const Duration(minutes: 3),
+    'expected exact 3m upcoming reminder delay, got $nextDelay',
+  );
+  final lateDue = collectDueCalendarReminders(
+    <CalendarAgendaEvent>[zeroAlarmEv],
+    DateTime(2026, 12, 7, 14, 7, 0),
+    <String>{},
+    minWindow: const Duration(minutes: 6),
+  );
+  _expect(
+    lateDue.length == 1,
+    '6m fallback window must catch 0m alarm even 4m after start',
+  );
 }
 
 void _testDateFormats() {

@@ -51,7 +51,10 @@ void registerShellAtoms(ShellServices services) {
             options['assetPath']?.toString().trim() ??
             '';
         if (assetPath.isEmpty) return const SizedBox.shrink();
-        return KitNativeShaderSurface(assetPath: assetPath);
+        return KitNativeShaderSurface(
+          assetPath: assetPath,
+          animated: options['animated'] == true,
+        );
       },
     ),
     KitModAtomSpec(

@@ -1865,6 +1865,34 @@ final KitStoredValue<String> kitWallpaperTargetOutput = KitStoredValue<String>(
   rebuildShell: false,
 );
 
+/// Whether the zero-idle dynamic/video wallpaper handshake protocol is active.
+final KitStoredValue<bool> kitDynamicWallpaperEnabled = KitStoredValue<bool>(
+  storeKey: 'dynamicWallpaperEnabled',
+  initial: kitStore.read()['dynamicWallpaperEnabled'] == true,
+  encode: (v) => v,
+  rebuildShell: false,
+);
+
+/// Interactive 4-corner hot-corner action bindings (`topLeft`, `topRight`,
+/// `bottomLeft`, `bottomRight`, optional `dwellMs` and `sizePx`).
+final KitStoredValue<Map<String, Object?>> kitHotCorners =
+    KitStoredValue<Map<String, Object?>>(
+      storeKey: 'hotCorners',
+      initial: (() {
+        final raw = kitStore.read()['hotCorners'];
+        return raw is Map
+            ? Map<String, Object?>.unmodifiable(
+                <String, Object?>{
+                  for (final e in raw.entries) e.key.toString(): e.value,
+                },
+              )
+            : const <String, Object?>{};
+      })(),
+      normalize: (v) => Map<String, Object?>.unmodifiable(v),
+      encode: (v) => v,
+      rebuildShell: false,
+    );
+
 extension KitThemeAccent on ShellThemeData {
   /// The accent of the look in force: the shell's, or the look's own.
   Color get kitAccent => kitStyle.value.accent(this);

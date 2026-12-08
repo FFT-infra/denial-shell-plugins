@@ -138,20 +138,26 @@ class CalendarDueReminder {
   };
 }
 
-/// Collects `VALARM` reminders whose trigger window (`start - leadMinutes .. start`)
+/// Collects `VALARM` reminders whose trigger window (`fireAt .. windowEnd`)
 /// contains [now] and whose dedup key is not yet in [alreadyFired].
+///
+/// [minWindow] defaults to 6 minutes so even a 0-minute `VALARM` is never
+/// stepped over by a 5-minute refresh interval.
 List<CalendarDueReminder> collectDueCalendarReminders(
   List<CalendarAgendaEvent> events,
   DateTime now,
-  Set<String> alreadyFired,
-) {
+  Set<String> alreadyFired, {
+  Duration minWindow = const Duration(minutes: 6),
+}) {
   final due = <CalendarDueReminder>[];
   for (final ev in events) {
     if (ev.reminderMinutes.isEmpty) continue;
     if (!ev.end.isAfter(now)) continue;
     for (final lead in ev.reminderMinutes) {
       final fireAt = ev.start.subtract(Duration(minutes: lead));
-      final windowEnd = ev.start.add(const Duration(minutes: 2));
+      final minEnd = fireAt.add(minWindow);
+      final startEnd = ev.start.add(const Duration(minutes: 2));
+      final windowEnd = minEnd.isAfter(startEnd) ? minEnd : startEnd;
       if (!now.isBefore(fireAt) && now.isBefore(windowEnd)) {
         final key = '${ev.uid.isNotEmpty ? ev.uid : ev.title}:${ev.startMs}:$lead';
         if (alreadyFired.add(key)) {
@@ -161,6 +167,30 @@ List<CalendarDueReminder> collectDueCalendarReminders(
     }
   }
   return due;
+}
+
+/// Computes the shortest delay until the next unfired `VALARM` occurring within
+/// [horizon] after [now], or `null` if none falls inside [horizon].
+Duration? nextUpcomingCalendarReminderDelay(
+  List<CalendarAgendaEvent> events,
+  DateTime now,
+  Set<String> alreadyFired, {
+  required Duration horizon,
+}) {
+  Duration? soonest;
+  for (final ev in events) {
+    if (ev.reminderMinutes.isEmpty || !ev.end.isAfter(now)) continue;
+    for (final lead in ev.reminderMinutes) {
+      final key = '${ev.uid.isNotEmpty ? ev.uid : ev.title}:${ev.startMs}:$lead';
+      if (alreadyFired.contains(key)) continue;
+      final fireAt = ev.start.subtract(Duration(minutes: lead));
+      final delay = fireAt.difference(now);
+      if (delay > Duration.zero && delay <= horizon) {
+        if (soonest == null || delay < soonest) soonest = delay;
+      }
+    }
+  }
+  return soonest;
 }
 
 String _two(int v) => v.toString().padLeft(2, '0');
@@ -365,6 +395,7 @@ class CalendarAgendaService {
   final List<CalendarSubscriptionConfig> Function()? _subscriptionsProvider;
   final FutureOr<void> Function(CalendarDueReminder reminder)? onReminderDue;
   final Set<String> _firedReminders = <String>{};
+  Timer? _nextReminderTimer;
   List<CalendarSubscriptionConfig>? _overrideSubscriptions;
 
   Timer? _timer;
@@ -453,6 +484,8 @@ class CalendarAgendaService {
   void _stopTimer() {
     _timer?.cancel();
     _timer = null;
+    _nextReminderTimer?.cancel();
+    _nextReminderTimer = null;
   }
 
   Future<Map<String, Object?>> refresh({bool force = false}) {
@@ -512,7 +545,24 @@ class CalendarAgendaService {
       upcoming,
       now,
       _firedReminders,
+      minWindow: refreshInterval + const Duration(minutes: 1),
     );
+    _nextReminderTimer?.cancel();
+    _nextReminderTimer = null;
+    final nextDelay = nextUpcomingCalendarReminderDelay(
+      upcoming,
+      now,
+      _firedReminders,
+      horizon: refreshInterval,
+    );
+    if (nextDelay != null && !_disposed && _demanded) {
+      _nextReminderTimer = Timer(
+        nextDelay + const Duration(seconds: 1),
+        () {
+          if (!_disposed && _demanded) unawaited(refresh(force: true));
+        },
+      );
+    }
     for (final rem in dueReminders) {
       if (onReminderDue != null) {
         await onReminderDue!(rem);

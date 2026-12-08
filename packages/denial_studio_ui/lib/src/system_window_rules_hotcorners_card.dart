@@ -1,0 +1,212 @@
+import 'package:denial_design/kit_controls.dart'
+    show KitSegmentOption, KitTextField;
+import 'package:denial_design/kit_l10n.dart';
+import 'package:denial_design/kit_settings_ui.dart';
+import 'package:denial_design/kit_style.dart' show kitHotCorners;
+import 'package:denial_services/shell_window_rules_store.dart';
+import 'package:flutter/material.dart' show Icons;
+import 'package:flutter/widgets.dart';
+
+/// Settings sections for persistent [ShellWindowRules] (`denial_window_rules.json`)
+/// and interactive 4-corner hot-corners (`kitHotCorners`).
+class SystemWindowRulesAndHotCornersSections extends StatefulWidget {
+  const SystemWindowRulesAndHotCornersSections({super.key});
+
+  @override
+  State<SystemWindowRulesAndHotCornersSections> createState() =>
+      _SystemWindowRulesAndHotCornersSectionsState();
+}
+
+class _SystemWindowRulesAndHotCornersSectionsState
+    extends State<SystemWindowRulesAndHotCornersSections> {
+  final TextEditingController _appIdCtrl = TextEditingController();
+  final TextEditingController _wsCtrl = TextEditingController();
+  bool _newFloating = true;
+
+  @override
+  void initState() {
+    super.initState();
+    shellWindowRulesStore.addListener(_changed);
+    kitHotCorners.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    shellWindowRulesStore.removeListener(_changed);
+    kitHotCorners.removeListener(_changed);
+    _appIdCtrl.dispose();
+    _wsCtrl.dispose();
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  void _addRule() {
+    final appId = _appIdCtrl.text.trim();
+    if (appId.isEmpty) return;
+    final ws = int.tryParse(_wsCtrl.text.trim());
+    final next = <ShellWindowRuleEntry>[
+      ...shellWindowRulesStore.rules,
+      ShellWindowRuleEntry(
+        appId: appId,
+        workspace: ws != null && ws >= 1 ? ws : null,
+        floating: _newFloating,
+      ),
+    ];
+    shellWindowRulesStore.save(next);
+    _appIdCtrl.clear();
+    _wsCtrl.clear();
+  }
+
+  void _removeRule(int index) {
+    final next = List<ShellWindowRuleEntry>.of(shellWindowRulesStore.rules)
+      ..removeAt(index);
+    shellWindowRulesStore.save(next);
+  }
+
+  void _setCornerAction(String corner, String actionId) {
+    final next = Map<String, Object?>.from(kitHotCorners.value);
+    if (actionId.isEmpty) {
+      next.remove(corner);
+    } else {
+      next[corner] = actionId;
+    }
+    kitHotCorners.value = next;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final zh = kitIsChinese(context);
+    final rules = shellWindowRulesStore.rules;
+    final hot = kitHotCorners.value;
+    final cornerOptions = <KitSegmentOption<String>>[
+      KitSegmentOption<String>(value: '', label: zh ? '无' : 'Off'),
+      KitSegmentOption<String>(
+        value: 'workspaces.toggle_overview',
+        label: zh ? '总览' : 'Overview',
+      ),
+      KitSegmentOption<String>(
+        value: 'panel.omni_launcher',
+        label: zh ? '启动器' : 'Launcher',
+      ),
+      KitSegmentOption<String>(
+        value: 'panel.control_center',
+        label: zh ? '控制中心' : 'Control',
+      ),
+      KitSegmentOption<String>(
+        value: 'session.lock',
+        label: zh ? '锁屏' : 'Lock',
+      ),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        KitSettingsSection(
+          title: zh ? '窗口规则 (ShellWindowRules)' : 'Window Rules (ShellWindowRules)',
+          note: zh
+              ? '按应用 appId 指定默认浮动或打开工作区，写入 denial_window_rules.json 并实时同步给合成器。'
+              : 'Assign floating mode or target workspace by appId; persisted to denial_window_rules.json and applied live by the compositor.',
+          trailing: KitSettingsButton(
+            label: zh ? '重新加载' : 'Reload',
+            icon: Icons.refresh_rounded,
+            onTap: shellWindowRulesStore.reload,
+          ),
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    flex: 3,
+                    child: KitTextField(
+                      controller: _appIdCtrl,
+                      hintText: zh
+                          ? '应用 ID（如 org.mozilla.firefox）'
+                          : 'App ID (e.g. org.mozilla.firefox)',
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: KitTextField(
+                      controller: _wsCtrl,
+                      hintText: zh ? '工作区' : 'WS',
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  KitSettingsButton(
+                    label: _newFloating
+                        ? (zh ? '浮动' : 'Float')
+                        : (zh ? '平铺' : 'Tile'),
+                    onTap: () => setState(() => _newFloating = !_newFloating),
+                  ),
+                  const SizedBox(width: 8),
+                  KitSettingsButton(
+                    label: zh ? '添加' : 'Add',
+                    icon: Icons.add_rounded,
+                    onTap: _addRule,
+                  ),
+                ],
+              ),
+            ),
+            if (rules.isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
+                child: Text(
+                  zh
+                      ? '暂无自定义窗口规则，添加后将立即生效。'
+                      : 'No custom window rules configured yet.',
+                  style: KitSettingsType.note(context),
+                ),
+              )
+            else
+              for (var i = 0; i < rules.length; i++)
+                KitSettingsRow(
+                  label: rules[i].appId,
+                  note: <String>[
+                    if (rules[i].floating) (zh ? '浮动窗口' : 'Floating'),
+                    if (rules[i].workspace != null)
+                      (zh
+                          ? '工作区 ${rules[i].workspace}'
+                          : 'Workspace ${rules[i].workspace}'),
+                    if (rules[i].output != null && rules[i].output!.isNotEmpty)
+                      rules[i].output!,
+                  ].join(' / '),
+                  trailing: KitSettingsButton(
+                    label: zh ? '删除' : 'Remove',
+                    icon: Icons.delete_outline_rounded,
+                    onTap: () => _removeRule(i),
+                  ),
+                ),
+          ],
+        ),
+        KitSettingsSection(
+          title: zh ? '屏幕四角热区' : 'Screen Hot Corners',
+          note: zh
+              ? '未配置热角时零输入区域占用；开启任意角落后指针停留即可触发对应动作并即时生效。'
+              : 'Mounts zero input regions when unconfigured; hover dwell in any enabled corner triggers the bound action immediately.',
+          children: <Widget>[
+            for (final corner in <({String key, String en, String zhLabel})>[
+              (key: 'topLeft', en: 'Top Left', zhLabel: '左上角'),
+              (key: 'topRight', en: 'Top Right', zhLabel: '右上角'),
+              (key: 'bottomLeft', en: 'Bottom Left', zhLabel: '左下角'),
+              (key: 'bottomRight', en: 'Bottom Right', zhLabel: '右下角'),
+            ])
+              KitSettingsSegmentedRow<String>(
+                label: zh ? corner.zhLabel : corner.en,
+                value: cornerOptions.any(
+                  (o) => o.value == (hot[corner.key]?.toString() ?? ''),
+                )
+                    ? (hot[corner.key]?.toString() ?? '')
+                    : '',
+                options: cornerOptions,
+                onChanged: (val) => _setCornerAction(corner.key, val),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}

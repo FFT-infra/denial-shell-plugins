@@ -2,18 +2,10 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show Offset, Size;
 
-import 'package:denial_design/kit_store.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/wallpaper.dart';
 import 'package:denial_services/dynamic_wallpaper_protocol.dart';
-import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-/// Opt-in flag enabling external dynamic/video wallpaper handshake signals.
-/// Defaults strictly to `false` (zero background processes or I/O).
-final ValueNotifier<bool> kitDynamicWallpaperEnabled = ValueNotifier<bool>(
-  kitStore.read()['dynamicWallpaperEnabled'] == true,
-);
 
 /// Shared runtime protocol instance wired into [WallpaperRotationController].
 final DynamicWallpaperProtocol shellDynamicWallpaperProtocol =

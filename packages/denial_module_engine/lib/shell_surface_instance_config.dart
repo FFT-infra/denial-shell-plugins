@@ -49,6 +49,7 @@ class ShellSurfaceInstanceConfig {
     this.showLyrics,
     this.showSpectrum,
     this.material,
+    this.outline,
     this.partOptions = const <String, Map<String, Object?>>{},
     this.partGestures = const <String, Map<String, Object?>>{},
     this.dockOrder,
@@ -113,6 +114,7 @@ class ShellSurfaceInstanceConfig {
       material: cfg['material'] != null
           ? ShellSurfaceMaterial.parse(cfg['material'])
           : spec.chrome.material,
+      outline: readOptStr(cfg['outline']),
       partOptions: readNestedOptMap(cfg['partOptions']),
       partGestures: readNestedOptMap(cfg['partGestures']),
       dockOrder: parseDockOrderList(cfg['dockOrder']),
@@ -160,6 +162,7 @@ class ShellSurfaceInstanceConfig {
   final bool? showLyrics;
   final bool? showSpectrum;
   final ShellSurfaceMaterial? material;
+  final String? outline;
   final Map<String, Map<String, Object?>> partOptions;
   final Map<String, Map<String, Object?>> partGestures;
   final List<DockOrderItem>? dockOrder;
@@ -243,6 +246,7 @@ class ShellSurfaceInstanceConfig {
       showLyrics: showLyrics,
       showSpectrum: showSpectrum,
       material: material,
+      outline: outline?.trim().isEmpty == true ? null : outline?.trim(),
       partOptions: normalizeNestedOptMap(partOptions),
       partGestures: normalizeNestedOptMap(partGestures),
       dockOrder: dockOrder == null ? null : sanitizeDockOrder(dockOrder!),
@@ -288,6 +292,7 @@ class ShellSurfaceInstanceConfig {
     bool? Function()? showLyrics,
     bool? Function()? showSpectrum,
     ShellSurfaceMaterial? Function()? material,
+    String? Function()? outline,
     Map<String, Map<String, Object?>>? partOptions,
     Map<String, Map<String, Object?>>? partGestures,
     List<DockOrderItem>? Function()? dockOrder,
@@ -341,6 +346,7 @@ class ShellSurfaceInstanceConfig {
     showLyrics: showLyrics != null ? showLyrics() : this.showLyrics,
     showSpectrum: showSpectrum != null ? showSpectrum() : this.showSpectrum,
     material: material != null ? material() : this.material,
+    outline: outline != null ? outline() : this.outline,
     partOptions: partOptions ?? this.partOptions,
     partGestures: partGestures ?? this.partGestures,
     dockOrder: dockOrder != null ? dockOrder() : this.dockOrder,
@@ -382,6 +388,7 @@ class ShellSurfaceInstanceConfig {
         if (showLyrics != null) 'showLyrics': showLyrics,
         if (showSpectrum != null) 'showSpectrum': showSpectrum,
         if (material != null) 'material': material!.name,
+        if (outline != null && outline!.isNotEmpty) 'outline': outline,
         if (partOptions.isNotEmpty)
           'partOptions': encodeNestedOptMap(partOptions),
         if (partGestures.isNotEmpty)
@@ -599,6 +606,7 @@ class ShellSurfaceInstanceConfig {
     if (showLyrics != null) 'showLyrics': showLyrics,
     if (showSpectrum != null) 'showSpectrum': showSpectrum,
     if (material != null) 'material': material!.name,
+    if (outline != null && outline!.isNotEmpty) 'outline': outline,
     if (partOptions.isNotEmpty) 'partOptions': encodeNestedOptMap(partOptions),
     if (partGestures.isNotEmpty)
       'partGestures': encodeNestedOptMap(partGestures),
@@ -654,6 +662,7 @@ class ShellSurfaceInstanceConfig {
       material: raw['material'] != null
           ? ShellSurfaceMaterial.parse(raw['material'])
           : null,
+      outline: readOptStr(raw['outline']),
       partOptions: readNestedOptMap(raw['partOptions']),
       partGestures: readNestedOptMap(raw['partGestures']),
       dockOrder: parseDockOrderList(raw['dockOrder']),
@@ -702,6 +711,7 @@ class ShellSurfaceInstanceConfig {
       other.showLyrics == showLyrics &&
       other.showSpectrum == showSpectrum &&
       other.material == material &&
+      other.outline == outline &&
       eqNestedOptMap(other.partOptions, partOptions) &&
       eqNestedOptMap(other.partGestures, partGestures) &&
       eqOptList(other.dockOrder, dockOrder) &&
@@ -747,6 +757,7 @@ class ShellSurfaceInstanceConfig {
     showLyrics,
     showSpectrum,
     material,
+    outline,
     hashNestedOptMap(partOptions),
     hashNestedOptMap(partGestures),
     hashOptList(dockOrder),

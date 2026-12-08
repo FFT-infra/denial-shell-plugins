@@ -97,7 +97,9 @@ class BarChromeShell extends ConsumerWidget {
         stripSample: sample,
         style: style,
       );
-      final outlineRaw = surface.config['outline'];
+      final outlineRaw =
+          shellSurfaceInstances.byId(surface.id)?.outline ??
+          surface.config['outline'];
       final outlineSpec = outlineRaw != null
           ? KitSurfaceOutlineSpec.fromJson(outlineRaw)
           : null;
