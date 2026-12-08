@@ -8,7 +8,7 @@ import 'package:denial_flutter_sdk/shell.dart' show ShellOverlayHost;
 import 'package:denial_flutter_sdk/surfaces.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
-    show BarCapsuleGroupSpec;
+    show BarCapsuleGroupSpec, ShellSurfaceMaterial;
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, PointerScrollEvent, kMiddleMouseButton;
 import 'package:flutter/widgets.dart';
@@ -68,6 +68,7 @@ Widget buildBarStripScene({
   required void Function(bool touch) onSensorTap,
   required double shadowExtent,
   double? backgroundOpacity,
+  ShellSurfaceMaterial? surfaceMaterial,
   BorderRadius? customBorderRadius,
   double? lengthPercent,
   String? align,
@@ -285,6 +286,8 @@ Widget buildBarStripScene({
                   side: side,
                   fill: index.isOdd ? alternate : null,
                   opacityOverride: backgroundOpacity,
+                  surfaceId: surfaceId,
+                  surfaceMaterial: surfaceMaterial,
                   child: Padding(
                     padding: along(
                       pad + barEdgeInset(edges[index].left, depth),
@@ -329,6 +332,8 @@ Widget buildBarStripScene({
                     backdrop: wallpaper,
                     side: side,
                     opacityOverride: backgroundOpacity,
+                    surfaceId: surfaceId,
+                    surfaceMaterial: surfaceMaterial,
                     child: Padding(
                       padding: along(pad, pad),
                       child: Flex(
@@ -355,6 +360,8 @@ Widget buildBarStripScene({
             backdrop: wallpaper,
             side: side,
             opacityOverride: backgroundOpacity,
+            surfaceId: surfaceId,
+            surfaceMaterial: surfaceMaterial,
             child: Padding(
               padding: along(pad, pad),
               child: Flex(
@@ -437,6 +444,8 @@ Widget buildBarStripScene({
           opacityOverride: backgroundOpacity,
           concaveEdge: settings.concaveEdge && attached,
           side: side,
+          surfaceId: surfaceId,
+          surfaceMaterial: surfaceMaterial,
           child: pad + clear == 0
               ? hosted
               : Padding(

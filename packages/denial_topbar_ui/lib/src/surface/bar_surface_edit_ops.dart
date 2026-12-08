@@ -445,9 +445,7 @@ void updateBarLengthPercent(
   );
 }
 
-/// Persists compact option overrides for [partId] on [barSettingsProvider].
-void saveBarPartOptions(
-  WidgetRef ref,
+Map<String, Object?> _cleanOptionOverrides(
   String partId,
   Map<String, Object?> nextValues,
 ) {
@@ -459,6 +457,34 @@ void saveBarPartOptions(
       overrides[entry.key] = entry.value;
     }
   }
+  return overrides;
+}
+
+/// Persists compact option overrides for [partId]. Secondary Bar surfaces
+/// (`surfaceId != null && !isPrimaryBarSurfaceId(surfaceId)`) write strictly
+/// to [shellSurfaceInstances] without mutating global [barSettingsProvider].
+void saveBarPartOptions(
+  WidgetRef ref,
+  String partId,
+  Map<String, Object?> nextValues, {
+  String? surfaceId,
+}) {
+  final overrides = _cleanOptionOverrides(partId, nextValues);
+  final sid = surfaceId?.trim();
+  if (sid != null && sid.isNotEmpty && !isPrimaryBarSurfaceId(sid)) {
+    final curSettings =
+        ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+    final inst = _seedBarInstanceConfig(sid, curSettings);
+    final nextPartOpts = Map<String, Map<String, Object?>>.of(inst.partOptions);
+    if (overrides.isEmpty) {
+      nextPartOpts.remove(partId);
+    } else {
+      nextPartOpts[partId] = Map<String, Object?>.unmodifiable(overrides);
+    }
+    shellSurfaceInstances.upsert(inst.copyWith(partOptions: nextPartOpts));
+    return;
+  }
+
   ref.read(barSettingsProvider.notifier).save((cur) {
     final existingGestures = cur.partOptionsFor(partId)['gestures'];
     final nextMap = <String, Object?>{
@@ -468,14 +494,51 @@ void saveBarPartOptions(
     };
     return cur.withPartOptions(partId, nextMap);
   });
+  if (sid != null && sid.isNotEmpty) {
+    final existing = shellSurfaceInstances.byId(sid);
+    if (existing != null && existing.partOptions.containsKey(partId)) {
+      final nextPartOpts =
+          Map<String, Map<String, Object?>>.of(existing.partOptions);
+      if (overrides.isEmpty) {
+        nextPartOpts.remove(partId);
+      } else {
+        nextPartOpts[partId] = Map<String, Object?>.unmodifiable(overrides);
+      }
+      shellSurfaceInstances.upsert(
+        existing.copyWith(partOptions: nextPartOpts),
+      );
+    }
+  }
 }
 
-/// Persists mouse & scroll gesture bindings for [partId].
+/// Persists mouse & scroll gesture bindings for [partId]. Secondary Bar surfaces
+/// write strictly to [shellSurfaceInstances.partGestures].
 void saveBarPartGestures(
   WidgetRef ref,
   String partId,
-  KitPartGestures gestures,
-) {
+  KitPartGestures gestures, {
+  String? surfaceId,
+}) {
+  final sid = surfaceId?.trim();
+  if (sid != null && sid.isNotEmpty && !isPrimaryBarSurfaceId(sid)) {
+    final curSettings =
+        ref.read(barSettingsProvider).value ?? BarSettings.defaults;
+    final inst = _seedBarInstanceConfig(sid, curSettings);
+    final nextPartGestures =
+        Map<String, Map<String, Object?>>.of(inst.partGestures);
+    if (gestures.hasAny) {
+      nextPartGestures[partId] = Map<String, Object?>.unmodifiable(
+        gestures.toJson(),
+      );
+    } else {
+      nextPartGestures.remove(partId);
+    }
+    shellSurfaceInstances.upsert(
+      inst.copyWith(partGestures: nextPartGestures),
+    );
+    return;
+  }
+
   ref.read(barSettingsProvider.notifier).save((cur) {
     final nextMap = Map<String, Object?>.of(cur.partOptionsFor(partId));
     if (gestures.hasAny) {
@@ -485,6 +548,23 @@ void saveBarPartGestures(
     }
     return cur.withPartOptions(partId, nextMap);
   });
+  if (sid != null && sid.isNotEmpty) {
+    final existing = shellSurfaceInstances.byId(sid);
+    if (existing != null && existing.partGestures.containsKey(partId)) {
+      final nextPartGestures =
+          Map<String, Map<String, Object?>>.of(existing.partGestures);
+      if (gestures.hasAny) {
+        nextPartGestures[partId] = Map<String, Object?>.unmodifiable(
+          gestures.toJson(),
+        );
+      } else {
+        nextPartGestures.remove(partId);
+      }
+      shellSurfaceInstances.upsert(
+        existing.copyWith(partGestures: nextPartGestures),
+      );
+    }
+  }
 }
 
 bool _optionMatch(Object? a, Object? b) {

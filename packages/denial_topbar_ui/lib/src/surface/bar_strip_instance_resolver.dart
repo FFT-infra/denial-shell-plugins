@@ -26,6 +26,7 @@ class BarStripResolvedInstance {
     this.align,
     this.capsuleGroups = const <BarCapsuleGroupSpec>[],
     this.islandHeightOverride,
+    this.material,
   });
 
   final bool hidden;
@@ -38,6 +39,7 @@ class BarStripResolvedInstance {
   final String? align;
   final List<BarCapsuleGroupSpec> capsuleGroups;
   final double? islandHeightOverride;
+  final ShellSurfaceMaterial? material;
 }
 
 BarSide _barSideFromEdge(ShellSurfaceEdge edge) => switch (edge) {
@@ -97,9 +99,55 @@ BorderRadius? _cornersFrom({
   );
 }
 
+Map<String, Map<String, Object?>> _mergeInstancePartOptions({
+  required BarSettings base,
+  required bool isPrimary,
+  required Map<String, Map<String, Object?>> instPartOptions,
+  required Map<String, Map<String, Object?>> instPartGestures,
+}) {
+  if (instPartOptions.isEmpty && instPartGestures.isEmpty && isPrimary) {
+    return base.effectivePartOptions;
+  }
+  final merged = <String, Map<String, Object?>>{};
+  if (isPrimary) {
+    for (final e in base.effectivePartOptions.entries) {
+      merged[e.key] = Map<String, Object?>.of(e.value);
+    }
+  }
+  for (final e in instPartOptions.entries) {
+    final prev = merged[e.key] ?? const <String, Object?>{};
+    merged[e.key] = <String, Object?>{...prev, ...e.value};
+  }
+  for (final e in instPartGestures.entries) {
+    if (e.value.isEmpty) continue;
+    final prev = merged[e.key] ?? const <String, Object?>{};
+    merged[e.key] = <String, Object?>{
+      ...prev,
+      'gestures': Map<String, Object?>.of(e.value),
+    };
+  }
+  return <String, Map<String, Object?>>{
+    for (final e in merged.entries)
+      if (e.value.isNotEmpty) e.key: Map<String, Object?>.unmodifiable(e.value),
+  };
+}
+
+double? _barOptDouble(Object? raw) => raw is num ? raw.toDouble() : null;
+
+bool? _barOptBool(Object? raw) => raw is bool ? raw : null;
+
+List<String>? _barOptStrings(Object? raw) {
+  if (raw is! List) return null;
+  return List<String>.unmodifiable(<String>[
+    for (final e in raw)
+      if (e != null && e.toString().trim().isNotEmpty) e.toString().trim(),
+  ]);
+}
+
 /// Resolves the effective [BarStripResolvedInstance] for `(surfaceId, outputName)`
 /// combining global [baseSettings], per-instance [ShellSurfaceInstanceConfig],
-/// per-monitor [KitBarMonitorOverride], and [KitIslandMonitorOverride].
+/// per-monitor [KitBarMonitorOverride] + `inst.monitorOverrides[outputName]`,
+/// and [KitIslandMonitorOverride].
 BarStripResolvedInstance resolveBarStripInstance({
   required String surfaceId,
   required ShellSurfaceSpec? surface,
@@ -156,6 +204,18 @@ BarStripResolvedInstance resolveBarStripInstance({
     }
   }
 
+  final rawInstMon =
+      outputName.isNotEmpty ? inst?.monitorOverrides[outputName] : null;
+  final hasInstMon = rawInstMon != null && rawInstMon.isNotEmpty;
+  if (hasInstMon && rawInstMon['hidden'] == true) {
+    return BarStripResolvedInstance(
+      hidden: true,
+      settings: baseSettings,
+      thickness: inst?.thickness ?? layout.systemBarThickness,
+      side: PanelEdge.top,
+    );
+  }
+
   final monOv =
       isPrimary ? kitBarMonitorOverrides.of(outputName) : KitBarMonitorOverride.empty;
   final applyMon = isPrimary && (!kitMonitorSyncEnabled.value || monOv.hasOverrides);
@@ -170,6 +230,7 @@ BarStripResolvedInstance resolveBarStripInstance({
 
   var settings = baseSettings;
   double? bgOpacity;
+  ShellSurfaceMaterial? material = inst?.material;
   if (inst != null) {
     final hasZones =
         inst.leftItems != null ||
@@ -193,6 +254,12 @@ BarStripResolvedInstance resolveBarStripInstance({
           ? _pillForFlag(inst.partPill!, settings.partPill)
           : (inst.shape == 'pill' ? BarPartPill.uniform : settings.partPill),
       textScale: inst.textScale ?? settings.textScale,
+      partOptions: _mergeInstancePartOptions(
+        base: settings,
+        isPrimary: isPrimary,
+        instPartOptions: inst.partOptions,
+        instPartGestures: inst.partGestures,
+      ),
       zones: hasZones
           ? _zonesWithOverrides(
               base: settings.zones,
@@ -225,6 +292,7 @@ BarStripResolvedInstance resolveBarStripInstance({
       barHeight: surface.placement.thickness,
       barSide: _barSideFromEdge(surface.placement.edge),
       islandEnabled: cfg['allowIsland'] == true ? settings.islandEnabled : false,
+      partOptions: const <String, Map<String, Object?>>{},
     );
   }
 
@@ -267,6 +335,68 @@ BarStripResolvedInstance resolveBarStripInstance({
     );
   }
 
+  if (hasInstMon) {
+    final monOpacity = _barOptDouble(rawInstMon['backgroundOpacity']);
+    if (monOpacity != null) bgOpacity = monOpacity.clamp(0.0, 1.0);
+    final monHeight =
+        _barOptDouble(rawInstMon['barHeight']) ??
+        _barOptDouble(rawInstMon['thickness']);
+    final monScale = _barOptDouble(rawInstMon['textScale']);
+    final monSideRaw =
+        rawInstMon['barSide']?.toString() ?? rawInstMon['edge']?.toString();
+    final monShapeRaw = rawInstMon['shape']?.toString();
+    final monHideIsland = _barOptBool(rawInstMon['hideIsland']);
+    final monPill = _barOptBool(rawInstMon['partPill']);
+    final monAutoHide = _barOptBool(rawInstMon['autoHide']);
+    final monMaterialRaw = rawInstMon['material'];
+    if (monMaterialRaw != null) {
+      material = ShellSurfaceMaterial.parse(monMaterialRaw);
+    }
+    final rawZoneMap = rawInstMon['zoneOverrides'] is Map
+        ? rawInstMon['zoneOverrides'] as Map
+        : null;
+    final monLeft =
+        _barOptStrings(rawInstMon['leftItems']) ??
+        _barOptStrings(rawZoneMap?['left']);
+    final monCenter =
+        _barOptStrings(rawInstMon['centerItems']) ??
+        _barOptStrings(rawZoneMap?['center']);
+    final monRight =
+        _barOptStrings(rawInstMon['rightItems']) ??
+        _barOptStrings(rawZoneMap?['right']);
+    final hasMonZones = monLeft != null || monCenter != null || monRight != null;
+
+    settings = settings.copyWith(
+      barHeight: monHeight ?? settings.barHeight,
+      textScale: monScale ?? settings.textScale,
+      barSide: monSideRaw != null ? BarSide.parse(monSideRaw) : settings.barSide,
+      shape: monShapeRaw != null
+          ? (_shapeForInstance(monShapeRaw) ?? settings.shape)
+          : settings.shape,
+      islandEnabled: monHideIsland == true ? false : settings.islandEnabled,
+      partPill: monPill != null
+          ? _pillForFlag(monPill, settings.partPill)
+          : settings.partPill,
+      ground: bgOpacity == null
+          ? settings.ground
+          : (bgOpacity <= 0.005
+                ? BarGround.none
+                : (settings.ground == BarGround.none
+                      ? BarGround.plate
+                      : settings.ground)),
+      groundOpacity: bgOpacity ?? settings.groundOpacity,
+      autoHide: monAutoHide ?? settings.autoHide,
+      zones: hasMonZones
+          ? _zonesWithOverrides(
+              base: settings.zones,
+              left: monLeft,
+              center: monCenter,
+              right: monRight,
+            )
+          : settings.explicitZones,
+    );
+  }
+
   if (isPrimary) {
     final primaryIslandSpec =
         shellManifestRegistry.resolveActive(kitPreset.value)?.surfaceBySlot('primaryIsland');
@@ -300,33 +430,51 @@ BarStripResolvedInstance resolveBarStripInstance({
   );
 
   final effectiveThickness =
-      (applyMon && monOv.barHeight != null)
-      ? monOv.barHeight!
-      : inst != null
-      ? inst.thickness
-      : (isOverrideActive || !isPrimary) &&
-            surface != null &&
-            surface.placement.thickness > 0
-      ? surface.placement.thickness
-      : (settings.barHeight ?? layout.systemBarThickness);
+      _barOptDouble(rawInstMon?['barHeight']) ??
+      _barOptDouble(rawInstMon?['thickness']) ??
+      ((applyMon && monOv.barHeight != null)
+          ? monOv.barHeight!
+          : inst != null
+          ? inst.thickness
+          : (isOverrideActive || !isPrimary) &&
+                surface != null &&
+                surface.placement.thickness > 0
+          ? surface.placement.thickness
+          : (settings.barHeight ?? layout.systemBarThickness));
 
   final attached = settings.shape == BarShape.strip;
   final fallbackCorner =
       attached || settings.cap == BarCap.square ? 0.0 : settings.cornerRadius;
   final customBorderRadius = _cornersFrom(
     fallback: fallbackCorner,
-    tl: (applyMon ? monOv.radiusTopLeft : null) ?? inst?.radiusTopLeft,
-    tr: (applyMon ? monOv.radiusTopRight : null) ?? inst?.radiusTopRight,
-    bl: (applyMon ? monOv.radiusBottomLeft : null) ?? inst?.radiusBottomLeft,
-    br: (applyMon ? monOv.radiusBottomRight : null) ?? inst?.radiusBottomRight,
+    tl:
+        _barOptDouble(rawInstMon?['radiusTopLeft']) ??
+        (applyMon ? monOv.radiusTopLeft : null) ??
+        inst?.radiusTopLeft,
+    tr:
+        _barOptDouble(rawInstMon?['radiusTopRight']) ??
+        (applyMon ? monOv.radiusTopRight : null) ??
+        inst?.radiusTopRight,
+    bl:
+        _barOptDouble(rawInstMon?['radiusBottomLeft']) ??
+        (applyMon ? monOv.radiusBottomLeft : null) ??
+        inst?.radiusBottomLeft,
+    br:
+        _barOptDouble(rawInstMon?['radiusBottomRight']) ??
+        (applyMon ? monOv.radiusBottomRight : null) ??
+        inst?.radiusBottomRight,
   );
 
   final lengthPercent =
+      _barOptDouble(rawInstMon?['lengthPercent']) ??
       inst?.lengthPercent ??
       (surface?.placement.lengthMode == ShellSurfaceLengthMode.percent
           ? surface?.placement.lengthPercent
           : null);
-  final align = inst?.align ?? surface?.placement.align;
+  final align =
+      rawInstMon?['align']?.toString() ??
+      inst?.align ??
+      surface?.placement.align;
 
   return BarStripResolvedInstance(
     hidden: side == PanelEdge.hidden,
@@ -339,6 +487,7 @@ BarStripResolvedInstance resolveBarStripInstance({
     align: align,
     capsuleGroups: inst?.capsuleGroups ?? const <BarCapsuleGroupSpec>[],
     islandHeightOverride: islandHeightOverride,
+    material: material,
   );
 }
 

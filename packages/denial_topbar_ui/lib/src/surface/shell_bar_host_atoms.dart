@@ -230,17 +230,53 @@ class _StandaloneIslandHostAtomState
     super.dispose();
   }
 
+  static const List<String> _shortMonths = <String>[
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
+  String _formatIslandDate(BuildContext ctx, DateTime now) => kitIsChinese(ctx)
+      ? '${now.month}月${now.day}日'
+      : '${_shortMonths[now.month - 1]} ${now.day}';
+
   BorderRadius? _resolveCorners(
     ShellSurfaceInstanceConfig? inst,
     KitIslandMonitorOverride monOv,
     bool applyMon,
+    Map<String, Object?>? instMon,
   ) {
-    final tl = (applyMon ? monOv.radiusTopLeft : null) ?? inst?.radiusTopLeft;
-    final tr = (applyMon ? monOv.radiusTopRight : null) ?? inst?.radiusTopRight;
+    final monTl =
+        instMon?['radiusTopLeft'] is num
+            ? (instMon!['radiusTopLeft']! as num).toDouble()
+            : null;
+    final monTr =
+        instMon?['radiusTopRight'] is num
+            ? (instMon!['radiusTopRight']! as num).toDouble()
+            : null;
+    final monBl =
+        instMon?['radiusBottomLeft'] is num
+            ? (instMon!['radiusBottomLeft']! as num).toDouble()
+            : null;
+    final monBr =
+        instMon?['radiusBottomRight'] is num
+            ? (instMon!['radiusBottomRight']! as num).toDouble()
+            : null;
+    final tl = monTl ?? (applyMon ? monOv.radiusTopLeft : null) ?? inst?.radiusTopLeft;
+    final tr = monTr ?? (applyMon ? monOv.radiusTopRight : null) ?? inst?.radiusTopRight;
     final bl =
-        (applyMon ? monOv.radiusBottomLeft : null) ?? inst?.radiusBottomLeft;
+        monBl ?? (applyMon ? monOv.radiusBottomLeft : null) ?? inst?.radiusBottomLeft;
     final br =
-        (applyMon ? monOv.radiusBottomRight : null) ?? inst?.radiusBottomRight;
+        monBr ?? (applyMon ? monOv.radiusBottomRight : null) ?? inst?.radiusBottomRight;
     if (tl == null && tr == null && bl == null && br == null) return null;
     return BorderRadius.only(
       topLeft: Radius.circular(tl ?? 20.0),
@@ -491,17 +527,42 @@ class _StandaloneIslandHostAtomState
     final scope = ShellSurfaceHostScope.maybeOf(context);
     final sid = _hostAtomSurfaceId(context, 'island');
     final outName = scope?.output.name ?? '';
+    final isPrimaryIsland =
+        scope?.surface.slot == 'primaryIsland' || sid == 'island';
     final inst = shellSurfaceInstances.byId(sid);
-    final monOv = kitIslandMonitorOverrides.of(outName);
-    final applyMon = !kitMonitorSyncEnabled.value || monOv.hasOverrides;
+    final instMon = outName.isNotEmpty ? inst?.monitorOverrides[outName] : null;
+    final hasInstMon = instMon != null && instMon.isNotEmpty;
+    final monOv = isPrimaryIsland
+        ? kitIslandMonitorOverrides.of(outName)
+        : KitIslandMonitorOverride.empty;
+    final applyMon =
+        isPrimaryIsland && (!kitMonitorSyncEnabled.value || monOv.hasOverrides);
 
     if ((scope != null && !scope.surface.enabled) ||
         (inst != null && !inst.enabled) ||
+        (hasInstMon && instMon['hidden'] == true) ||
         (applyMon && monOv.hidden)) {
       return const SizedBox.shrink();
     }
 
+    final instMonPlacement =
+        instMon?['placement']?.toString() ?? instMon?['islandMode']?.toString();
+    final instMonHeight =
+        (instMon?['height'] as num?)?.toDouble() ??
+        (instMon?['thickness'] as num?)?.toDouble();
+    final instMonOpacity =
+        (instMon?['backgroundOpacity'] as num?)?.toDouble();
+    final instMonLength = (instMon?['lengthPercent'] as num?)?.toDouble();
+    final instMonModules = instMon?['cardModules'] is List
+        ? List<String>.unmodifiable(<String>[
+            for (final e in (instMon!['cardModules']! as List))
+              if (e != null && e.toString().trim().isNotEmpty)
+                e.toString().trim(),
+          ])
+        : null;
+
     final effectiveMode =
+        instMonPlacement ??
         (applyMon ? monOv.placement : null) ??
         inst?.islandMode ??
         scope?.surface.config['islandMode']?.toString() ??
@@ -509,22 +570,35 @@ class _StandaloneIslandHostAtomState
         'edgeNotch';
     final isNotch = effectiveMode == 'edgeNotch';
     final effectiveHeight =
-        ((applyMon ? monOv.height : null) ??
+        (instMonHeight ??
+                (applyMon ? monOv.height : null) ??
                 inst?.thickness ??
                 (widget.options['height'] as num?)?.toDouble() ??
                 (isNotch ? 32.0 : 30.0))
             .clamp(24.0, 56.0)
             .toDouble();
     final effectiveOpacity =
-        (applyMon ? monOv.backgroundOpacity : null) ?? inst?.backgroundOpacity;
-    final customCorners = _resolveCorners(inst, monOv, applyMon);
+        instMonOpacity ??
+        (applyMon ? monOv.backgroundOpacity : null) ??
+        inst?.backgroundOpacity;
+    final customCorners = _resolveCorners(inst, monOv, applyMon, instMon);
     final cardModules =
-        (applyMon ? monOv.cardModules : null) ?? inst?.cardModules;
-    final showLyrics = inst?.showLyrics;
-    final showSpectrum = inst?.showSpectrum ?? true;
-    final mappedWidthPct = inst?.lengthPercent == null
+        instMonModules ??
+        (applyMon ? monOv.cardModules : null) ??
+        inst?.cardModules;
+    final showLyrics =
+        (instMon?['showLyrics'] is bool ? instMon!['showLyrics']! as bool : null) ??
+        inst?.showLyrics;
+    final showSpectrum =
+        (instMon?['showSpectrum'] is bool
+            ? instMon!['showSpectrum']! as bool
+            : null) ??
+        inst?.showSpectrum ??
+        true;
+    final effectiveLengthPct = instMonLength ?? inst?.lengthPercent;
+    final mappedWidthPct = effectiveLengthPct == null
         ? null
-        : (((inst!.lengthPercent!.clamp(20.0, 100.0) - 20.0) / 80.0) * 160.0 +
+        : (((effectiveLengthPct.clamp(20.0, 100.0) - 20.0) / 80.0) * 160.0 +
                   60.0)
               .round()
               .clamp(60, 220);
@@ -575,10 +649,15 @@ class _StandaloneIslandHostAtomState
         customBorderRadius: customCorners,
         showSpectrum: showSpectrum,
         toggleSignal: _toggleSignal,
-        dateLabelFor: (_, now) => '${now.month}/${now.day}',
-        onControlCenter: () => KitRequests.send(KitRequests.controlCentre),
-        onNotifications: () =>
-            KitRequests.send(KitRequests.notificationCentre),
+        dateLabelFor: _formatIslandDate,
+        onControlCenter: () => KitRequests.send(
+          KitRequests.controlCentre,
+          monitorId: scope.output.monitorId,
+        ),
+        onNotifications: () => KitRequests.send(
+          KitRequests.notificationCentre,
+          monitorId: scope.output.monitorId,
+        ),
       );
       return Align(
         alignment: align,

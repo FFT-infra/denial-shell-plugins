@@ -142,8 +142,6 @@ extension _DockContainerDragActions on _DockContainerState {
         break;
       }
     }
-    final notifier = ref.read(dockSettingsProvider.notifier);
-
     final newPin = _dragNewPin;
     _mergeDwell.evaluateAtCurrentClock();
     if (!outside && _mergeDwell.isMergeActive) {
@@ -152,13 +150,13 @@ extension _DockContainerDragActions on _DockContainerState {
       final draggedPin = pin ?? newPin;
       if (draggedPin != null) {
         unawaited(
-          notifier.replaceSettings(
-            (cur) => applyDockAppMergeToSettings(
-              cur,
-              dragged: draggedPin,
-              targetId: mergeTargetId,
-              targetIsGroup: mergeIsGroup,
-            ),
+          mergeDockInstanceAppGroup(
+            ref,
+            widget.surfaceId,
+            dragged: draggedPin,
+            targetId: mergeTargetId,
+            targetIsGroup: mergeIsGroup,
+            surface: widget.surface,
           ),
         );
         _finishDrag();
@@ -184,9 +182,25 @@ extension _DockContainerDragActions on _DockContainerState {
         outside: true,
       )) {
         case DockRemoval.unpin:
-          unawaited(notifier.togglePin(pin!, pinned: false));
+          unawaited(
+            togglePinOnDockInstance(
+              ref,
+              widget.surfaceId,
+              pin!,
+              pinned: false,
+              surface: widget.surface,
+              currentPins: pins,
+            ),
+          );
         case DockRemoval.dismissRecent:
-          unawaited(notifier.removeRecent(key));
+          unawaited(
+            removeRecentFromDockInstance(
+              ref,
+              widget.surfaceId,
+              key,
+              surface: widget.surface,
+            ),
+          );
         case DockRemoval.none:
           break;
       }
@@ -198,7 +212,16 @@ extension _DockContainerDragActions on _DockContainerState {
         _finishDrag();
         return;
       }
-      unawaited(notifier.insertPin(newPin, to));
+      unawaited(
+        insertDockInstancePin(
+          ref,
+          widget.surfaceId,
+          newPin,
+          to,
+          surface: widget.surface,
+          currentPins: pins,
+        ),
+      );
       _beginSettle(to);
       return;
     }
@@ -206,7 +229,16 @@ extension _DockContainerDragActions on _DockContainerState {
       _finishDrag();
       return;
     }
-    unawaited(notifier.movePin(from, to));
+    unawaited(
+      moveDockInstancePin(
+        ref,
+        widget.surfaceId,
+        from,
+        to,
+        surface: widget.surface,
+        currentPins: pins,
+      ),
+    );
     _beginSettle(to);
   }
 
@@ -437,19 +469,31 @@ extension _DockContainerDragActions on _DockContainerState {
       _runEmptyAction(_settings.emptyDoubleClickAction);
 
   void _togglePin(_DockEntry entry) {
-    final notifier = ref.read(dockSettingsProvider.notifier);
     final pin = entry.pin;
     if (pin != null) {
-      unawaited(notifier.togglePin(pin, pinned: false));
+      unawaited(
+        togglePinOnDockInstance(
+          ref,
+          widget.surfaceId,
+          pin,
+          pinned: false,
+          surface: widget.surface,
+          currentPins: _settings.pinned,
+        ),
+      );
     } else {
       unawaited(
-        notifier.togglePin(
+        togglePinOnDockInstance(
+          ref,
+          widget.surfaceId,
           DockPin(
             id: entry.launchId ?? entry.appId,
             appId: entry.appId,
             name: entry.name,
           ),
           pinned: true,
+          surface: widget.surface,
+          currentPins: _settings.pinned,
         ),
       );
     }
@@ -560,6 +604,62 @@ extension _DockContainerDragActions on _DockContainerState {
     DockSettings settings, {
     List<ApplicationWindow> minimized = const <ApplicationWindow>[],
   }) {
+    final customOrder = _resolvedDockOrder;
+    if (customOrder != null) {
+      final mixed = buildMixedDockSlots(
+        dockOrder: customOrder,
+        entryCount: entries.length,
+        entryAppId: (index) => entries[index].appId,
+        isPinned: (index) => entries[index].pinned,
+        settings: settings,
+        minimized: minimized,
+      );
+      return <_SlotSpec>[
+        for (final slot in mixed)
+          _SlotSpec(
+            kind: switch (slot.kind) {
+              DockMixedSlotKind.app => _SlotKind.app,
+              DockMixedSlotKind.appGroup => _SlotKind.appGroup,
+              DockMixedSlotKind.launcher => _SlotKind.launcher,
+              DockMixedSlotKind.folder => _SlotKind.folder,
+              DockMixedSlotKind.file => _SlotKind.file,
+              DockMixedSlotKind.shortcut => _SlotKind.shortcut,
+              DockMixedSlotKind.minimized => _SlotKind.minimized,
+              DockMixedSlotKind.trash => _SlotKind.trash,
+              DockMixedSlotKind.divider => _SlotKind.divider,
+              DockMixedSlotKind.spacer => _SlotKind.spacer,
+              DockMixedSlotKind.part => _SlotKind.part,
+            },
+            titled:
+                slot.kind == DockMixedSlotKind.app &&
+                (_vertical
+                    ? _verticalTaskCross > _iconSize
+                    : _taskExtent > _iconSize) &&
+                entries[slot.entryIndex!].windows.isNotEmpty,
+            half: switch (slot.kind) {
+              DockMixedSlotKind.divider => _fit.dividerSpan * _spacing / 2,
+              DockMixedSlotKind.spacer => _iconSize * 0.25,
+              DockMixedSlotKind.app
+                  when !_vertical &&
+                      _taskExtent > _iconSize &&
+                      entries[slot.entryIndex!].windows.isNotEmpty =>
+                _taskExtent / 2,
+              DockMixedSlotKind.part =>
+                (_partExtents[slot.partId] ?? _iconSize) / 2,
+              _ => _iconSize / 2,
+            },
+            entry: slot.entryIndex,
+            appGroup: slot.appGroup,
+            folder: slot.folder,
+            file: slot.file,
+            shortcut: slot.shortcut,
+            minimizedWindow: slot.minimizedWindow,
+            dividerKey: slot.dividerKey,
+            partId: slot.partId,
+          ),
+      ];
+    }
+
     final sections = DockSections.build(
       entryCount: entries.length,
       isPinned: (index) => entries[index].pinned,
@@ -653,7 +753,7 @@ extension _DockContainerDragActions on _DockContainerState {
     final parked = _parkedRecents;
     // Before the file is read, `settings` is the default value and its empty
     // order would look like a change worth saving.
-    if (!ready) return;
+    if (!ready || !_isPrimaryDock) return;
     if (_sameOrder(settings.recentsOrder, order) &&
         _sameOrder(settings.parkedRecents, parked)) {
       return;

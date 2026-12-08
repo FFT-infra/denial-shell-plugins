@@ -3,6 +3,7 @@ import 'package:denial_flutter_sdk/services.dart' show LaunchableApplication;
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:flutter/widgets.dart';
 
+import 'dock_instance_mutations.dart' show isPrimaryDockSurfaceId;
 import 'dock_look.dart';
 import 'dock_settings.dart';
 
@@ -11,16 +12,22 @@ class DockResolvedInstance {
   const DockResolvedInstance({
     required this.hidden,
     required this.settings,
+    this.isPrimary = true,
     this.backgroundOpacity,
     this.customCorners,
     this.shapeOverride,
+    this.dockOrder,
+    this.material,
   });
 
   final bool hidden;
   final DockSettings settings;
+  final bool isPrimary;
   final double? backgroundOpacity;
   final BorderRadius? customCorners;
   final DockShape? shapeOverride;
+  final List<DockOrderItem>? dockOrder;
+  final ShellSurfaceMaterial? material;
 }
 
 DockPosition _positionFromEdge(ShellSurfaceEdge edge) => switch (edge) {
@@ -84,10 +91,22 @@ List<DockPin> _pinsFromAppIds(
 
 DockZones _zonesWithEmbeddedWidgets({
   required DockZones base,
+  required bool isPrimary,
   List<String>? embeddedWidgets,
   bool? showTrash,
 }) {
-  var next = base;
+  var next = isPrimary
+      ? base
+      : DockZones(
+          leading: <String>[
+            for (final id in base.leading)
+              if (DockPart.own(id)) id,
+          ],
+          trailing: <String>[
+            for (final id in base.trailing)
+              if (DockPart.own(id)) id,
+          ],
+        );
   if (showTrash != null) {
     next = showTrash ? next : next.without(DockPart.trash);
   }
@@ -122,9 +141,40 @@ BorderRadius? _cornersFrom({
   );
 }
 
+double? _optDouble(Object? raw) => raw is num ? raw.toDouble() : null;
+
+bool? _optBool(Object? raw) => raw is bool ? raw : null;
+
+List<String>? _optStringList(Object? raw) {
+  if (raw is! List) return null;
+  return List<String>.unmodifiable(<String>[
+    for (final item in raw)
+      if (item != null && item.toString().trim().isNotEmpty)
+        item.toString().trim(),
+  ]);
+}
+
+DockVisibilityMode? _optVisibility(Object? raw) {
+  if (raw is bool) {
+    return raw ? DockVisibilityMode.smart : DockVisibilityMode.always;
+  }
+  if (raw is String) {
+    switch (raw.trim()) {
+      case 'always':
+        return DockVisibilityMode.persistent;
+      case 'smart':
+      case 'dodge':
+        return DockVisibilityMode.smart;
+      case 'never':
+        return DockVisibilityMode.always;
+    }
+  }
+  return null;
+}
+
 /// Combines global [baseSettings], optional per-`surfaceId`
-/// [ShellSurfaceInstanceConfig], and per-monitor [KitDockMonitorOverride] for
-/// one Dock host on [outputName].
+/// [ShellSurfaceInstanceConfig], and per-monitor [KitDockMonitorOverride] +
+/// per-`(surfaceId, outputName)` `monitorOverrides[outputName]` for one Dock host.
 DockResolvedInstance resolveDockInstanceConfig({
   required DockSettings baseSettings,
   required String surfaceId,
@@ -132,25 +182,46 @@ DockResolvedInstance resolveDockInstanceConfig({
   required String outputName,
   required List<LaunchableApplication> catalog,
 }) {
-  final isPrimary = surface == null || surface.slot == 'primaryDock';
+  final isPrimary = isPrimaryDockSurfaceId(surfaceId, surface: surface);
   final inst =
       (surface != null ? shellSurfaceInstances.byId(surface.id) : null) ??
       shellSurfaceInstances.byId(surfaceId);
 
   if ((surface != null && !surface.enabled) || (inst != null && !inst.enabled)) {
-    return DockResolvedInstance(hidden: true, settings: baseSettings);
+    return DockResolvedInstance(
+      hidden: true,
+      settings: baseSettings,
+      isPrimary: isPrimary,
+    );
+  }
+
+  final rawInstMon =
+      outputName.isNotEmpty ? inst?.monitorOverrides[outputName] : null;
+  final hasInstMon = rawInstMon != null && rawInstMon.isNotEmpty;
+  if (hasInstMon && rawInstMon['hidden'] == true) {
+    return DockResolvedInstance(
+      hidden: true,
+      settings: baseSettings,
+      isPrimary: isPrimary,
+    );
   }
 
   final monOv =
       isPrimary ? kitDockMonitorOverrides.of(outputName) : KitDockMonitorOverride.empty;
   final applyMon = isPrimary && (!kitMonitorSyncEnabled.value || monOv.hasOverrides);
   if (applyMon && monOv.hidden) {
-    return DockResolvedInstance(hidden: true, settings: baseSettings);
+    return DockResolvedInstance(
+      hidden: true,
+      settings: baseSettings,
+      isPrimary: isPrimary,
+    );
   }
 
   var settings = baseSettings;
   double? bgOpacity;
   DockShape? shapeOverride;
+  List<DockOrderItem>? dockOrder = inst?.dockOrder;
+  ShellSurfaceMaterial? material = inst?.material;
 
   if (inst != null) {
     bgOpacity = inst.backgroundOpacity;
@@ -158,6 +229,7 @@ DockResolvedInstance resolveDockInstanceConfig({
     final pinnedIds = inst.pinnedApps;
     final nextZones = _zonesWithEmbeddedWidgets(
       base: settings.zones,
+      isPrimary: isPrimary,
       embeddedWidgets: inst.embeddedWidgets,
       showTrash: inst.showTrash,
     );
@@ -172,6 +244,13 @@ DockResolvedInstance resolveDockInstanceConfig({
       showTrash: inst.showTrash ?? settings.showTrash,
       magnification: inst.magnification ?? settings.magnification,
       zones: nextZones,
+    );
+  } else if (!isPrimary) {
+    settings = settings.copyWith(
+      zones: _zonesWithEmbeddedWidgets(
+        base: settings.zones,
+        isPrimary: false,
+      ),
     );
   }
 
@@ -193,22 +272,85 @@ DockResolvedInstance resolveDockInstanceConfig({
     );
   }
 
+  if (hasInstMon) {
+    final monOpacity = _optDouble(rawInstMon['backgroundOpacity']);
+    if (monOpacity != null) bgOpacity = monOpacity.clamp(0.0, 1.0);
+    final monShapeRaw = rawInstMon['shape']?.toString();
+    if (monShapeRaw != null) {
+      final parsedShape = _shapeFromString(monShapeRaw);
+      if (parsedShape != null) shapeOverride = parsedShape;
+    }
+    final monPins =
+        _optStringList(rawInstMon['pinnedApps']) ??
+        _optStringList(rawInstMon['pinned']);
+    final monWidgets = _optStringList(rawInstMon['embeddedWidgets']);
+    final monShowTrash = _optBool(rawInstMon['showTrash']);
+    final monShowRunning = _optBool(rawInstMon['showRunningApps']);
+    final monMag = _optBool(rawInstMon['magnification']);
+    final monIconSize = _optDouble(rawInstMon['iconSize']);
+    final monPosRaw =
+        rawInstMon['position']?.toString() ?? rawInstMon['edge']?.toString();
+    final monVis = _optVisibility(rawInstMon['autoHide']);
+    final monOrder = parseDockOrderList(rawInstMon['dockOrder']);
+    if (monOrder != null) dockOrder = monOrder;
+    if (rawInstMon['material'] != null) {
+      material = ShellSurfaceMaterial.parse(rawInstMon['material']);
+    }
+
+    settings = settings.copyWith(
+      pinned: monPins == null
+          ? null
+          : _pinsFromAppIds(monPins, settings.pinned, catalog),
+      iconSize: monIconSize?.clamp(24.0, 88.0).toDouble() ?? settings.iconSize,
+      position: monPosRaw != null
+          ? DockPosition.parse(monPosRaw)
+          : settings.position,
+      visibility: monVis ?? settings.visibility,
+      showUnpinnedRunning: monShowRunning ?? settings.showUnpinnedRunning,
+      showTrash: monShowTrash ?? settings.showTrash,
+      magnification: monMag ?? settings.magnification,
+      zones: (monWidgets != null || monShowTrash != null)
+          ? _zonesWithEmbeddedWidgets(
+              base: settings.zones,
+              isPrimary: isPrimary,
+              embeddedWidgets: monWidgets,
+              showTrash: monShowTrash,
+            )
+          : settings.zones,
+    );
+  }
+
   final defaultRadius =
       settings.cornerRadiusOverride ?? DockLook.mac.radius;
   final customCorners = _cornersFrom(
     fallback: defaultRadius,
-    tl: (applyMon ? monOv.radiusTopLeft : null) ?? inst?.radiusTopLeft,
-    tr: (applyMon ? monOv.radiusTopRight : null) ?? inst?.radiusTopRight,
-    bl: (applyMon ? monOv.radiusBottomLeft : null) ?? inst?.radiusBottomLeft,
-    br: (applyMon ? monOv.radiusBottomRight : null) ?? inst?.radiusBottomRight,
+    tl:
+        _optDouble(rawInstMon?['radiusTopLeft']) ??
+        (applyMon ? monOv.radiusTopLeft : null) ??
+        inst?.radiusTopLeft,
+    tr:
+        _optDouble(rawInstMon?['radiusTopRight']) ??
+        (applyMon ? monOv.radiusTopRight : null) ??
+        inst?.radiusTopRight,
+    bl:
+        _optDouble(rawInstMon?['radiusBottomLeft']) ??
+        (applyMon ? monOv.radiusBottomLeft : null) ??
+        inst?.radiusBottomLeft,
+    br:
+        _optDouble(rawInstMon?['radiusBottomRight']) ??
+        (applyMon ? monOv.radiusBottomRight : null) ??
+        inst?.radiusBottomRight,
   );
 
   return DockResolvedInstance(
     hidden: false,
     settings: settings,
+    isPrimary: isPrimary,
     backgroundOpacity: bgOpacity,
     customCorners: customCorners,
     shapeOverride: shapeOverride,
+    dockOrder: dockOrder,
+    material: material,
   );
 }
 

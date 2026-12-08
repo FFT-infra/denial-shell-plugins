@@ -4,6 +4,7 @@ export 'package:denial_services/shell_data_bus.dart';
 export 'bar_capsule_group_ops.dart';
 export 'cc_pager_layout.dart';
 export 'core_shell_manifests.dart';
+export 'dock_mixed_order.dart';
 export 'island_engine.dart';
 export 'mod_blueprints.dart';
 export 'mod_eval.dart';

@@ -19,6 +19,7 @@ class GlassCard extends StatelessWidget {
     this.fade,
     this.grouped = false,
     this.tier = KitTier.popover,
+    this.surfaceId,
     this.surfaceMode,
     this.convexityOverride,
     super.key,
@@ -48,6 +49,7 @@ class GlassCard extends StatelessWidget {
 
   /// Which of the look's materials the card is made of.
   final KitTier tier;
+  final String? surfaceId;
 
   /// Optional per-card surface mode override.
   final KitSurfaceMode? surfaceMode;
@@ -81,6 +83,7 @@ class GlassCard extends StatelessWidget {
       grouped: grouped,
       fade: fade,
       tier: tier,
+      surfaceId: surfaceId,
       surfaceMode: surfaceMode,
       convexityOverride: convexityOverride,
       child: child,

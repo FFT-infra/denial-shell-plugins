@@ -6,6 +6,8 @@ import 'package:denial_design/kit_color_math.dart';
 import 'package:denial_design/kit_glass.dart';
 import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show ShellSurfaceMaterial;
 import 'package:flutter/widgets.dart';
 
 import 'bar_segments.dart';
@@ -36,6 +38,8 @@ class BarGroundLayer extends StatelessWidget {
     this.opacityOverride,
     this.concaveEdge = false,
     this.side = PanelEdge.top,
+    this.surfaceId,
+    this.surfaceMaterial,
     super.key,
   });
 
@@ -58,6 +62,8 @@ class BarGroundLayer extends StatelessWidget {
   final double? opacityOverride;
   final bool concaveEdge;
   final PanelEdge side;
+  final String? surfaceId;
+  final ShellSurfaceMaterial? surfaceMaterial;
   final Widget child;
 
   static double luminanceOf(Color color) =>
@@ -167,11 +173,21 @@ class BarGroundLayer extends StatelessWidget {
   }) {
     final radius = borderRadius?.topLeft.x ?? 0.0;
     final material = kitMaterialOf(context, KitTier.card);
+    final KitSurfaceMode? mappedMode = switch (surfaceMaterial) {
+      ShellSurfaceMaterial.liquidGlass => KitSurfaceMode.liquidGlass,
+      ShellSurfaceMaterial.blur => KitSurfaceMode.blur,
+      ShellSurfaceMaterial.wallpaperAdaptive => KitSurfaceMode.glass,
+      ShellSurfaceMaterial.solid ||
+      ShellSurfaceMaterial.translucent => KitSurfaceMode.solid,
+      _ => null,
+    };
     final resolved = KitGlass.resolveBackdrop(
       context,
       material: material,
       radius: radius,
       tier: KitTier.card,
+      surfaceMode: mappedMode,
+      surfaceId: surfaceId,
       blurScale: 0.75,
     );
     final plan = resolved.plan;
@@ -196,6 +212,9 @@ class BarGroundLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (surfaceMaterial == ShellSurfaceMaterial.frameless) {
+      return child;
+    }
     final ground = settings.ground;
     if (ground == BarGround.none) {
       final rawStrip = stripSample;
@@ -236,6 +255,10 @@ class BarGroundLayer extends StatelessWidget {
     final double effectiveOpacity;
     if (opacityOverride != null) {
       effectiveOpacity = opacityOverride!.clamp(0.0, 1.0).toDouble();
+    } else if (surfaceMaterial == ShellSurfaceMaterial.solid) {
+      effectiveOpacity = 1.0;
+    } else if (surfaceMaterial == ShellSurfaceMaterial.translucent) {
+      effectiveOpacity = 0.88;
     } else if (ground == BarGround.glass &&
         style.surfaceMode == KitSurfaceMode.solid) {
       effectiveOpacity = 1.0;

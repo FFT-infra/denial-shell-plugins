@@ -102,6 +102,8 @@ class BarChromeShell extends ConsumerWidget {
         backdrop: wallpaper,
         stripSample: sample,
         side: edge,
+        surfaceId: surface.id,
+        surfaceMaterial: mat,
         child: BarChromeInkScope(
           ink: ink,
           child: Padding(
@@ -151,6 +153,7 @@ class BarChromeShell extends ConsumerWidget {
       ShellSurfaceMaterial.wallpaperAdaptive => KitGlass(
         material: kitMaterialOf(context, KitTier.card),
         tier: KitTier.card,
+        surfaceId: surface.id,
         radius: style.corner(surface.cornerRadius),
         surfaceMode: mat == ShellSurfaceMaterial.blur
             ? KitSurfaceMode.blur

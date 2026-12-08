@@ -371,6 +371,8 @@ Widget buildDockCapsuleSurface({
   required double effectiveCorner,
   required CustomPainter Function(double corner) shadowPainter,
   BorderRadius? customCorners,
+  String? surfaceId,
+  ShellSurfaceMaterial? surfaceMaterial,
 }) {
   final style = KitStyle.of(context);
   final corner = customCorners != null
@@ -412,7 +414,23 @@ Widget buildDockCapsuleSurface({
   final alpha = own != null && !chosen.containsKey(DockLook.opacityKey)
       ? own.a
       : look.opacity ?? theme.effectivePanelOpacity;
-  if (alpha <= 0.001 && !look.border && look.shadow <= 0) {
+  final effectiveAlpha = switch (surfaceMaterial) {
+    ShellSurfaceMaterial.solid =>
+      chosen.containsKey(DockLook.opacityKey) ? alpha : 1.0,
+    ShellSurfaceMaterial.translucent =>
+      chosen.containsKey(DockLook.opacityKey) ? alpha : 0.88,
+    _ => alpha,
+  };
+  final KitSurfaceMode? effectiveSurfaceMode = switch (surfaceMaterial) {
+    ShellSurfaceMaterial.liquidGlass => KitSurfaceMode.liquidGlass,
+    ShellSurfaceMaterial.blur => KitSurfaceMode.blur,
+    ShellSurfaceMaterial.wallpaperAdaptive => KitSurfaceMode.glass,
+    ShellSurfaceMaterial.solid ||
+    ShellSurfaceMaterial.translucent => KitSurfaceMode.solid,
+    _ => useBarBlur ? KitSurfaceMode.blur : null,
+  };
+  if (surfaceMaterial == ShellSurfaceMaterial.frameless ||
+      (effectiveAlpha <= 0.001 && !look.border && look.shadow <= 0)) {
     return const SizedBox.expand();
   }
   final inner = base.inner;
@@ -437,7 +455,7 @@ Widget buildDockCapsuleSurface({
   final Widget glassPlate = KitGlass(
     material: material,
     radius: corner,
-    fill: fill.withValues(alpha: alpha),
+    fill: fill.withValues(alpha: effectiveAlpha),
     blurScale: macDockLiquid
         ? (chosen.containsKey(DockLook.blurKey)
               ? (look.blur / DockLook.mac.blur).clamp(0.0, 2.0)
@@ -445,11 +463,12 @@ Widget buildDockCapsuleSurface({
         : (look.blurSigma == null ? look.blur : 1),
     overrideLiquidAlpha:
         macDockLiquid && chosen.containsKey(DockLook.opacityKey),
-    surfaceMode: useBarBlur ? KitSurfaceMode.blur : null,
+    surfaceMode: effectiveSurfaceMode,
     convexityOverride: useBarBlur ? 0.0 : null,
     separate: true,
     fade: fade,
     tier: KitTier.dock,
+    surfaceId: surfaceId,
   );
   final plate = RepaintBoundary(
     child: customCorners == null

@@ -8,7 +8,12 @@ import 'package:denial_design/glass_card.dart';
 import 'package:denial_services/kit_action_registry.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_design/kit_layer.dart'
-    show closeAllKitDialogs, closeKitDialog, kitOpenPanel, showKitDialog;
+    show
+        closeAllKitDialogs,
+        closeKitDialog,
+        kitOpenPanel,
+        kitOpenPanelForMonitor,
+        showKitDialog;
 import 'package:denial_design/kit_glass.dart';
 import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_motion.dart';
@@ -70,9 +75,11 @@ import 'dock_mac_icons.dart';
 import 'dock_debug.dart';
 import 'dock_hotkeys.dart';
 import 'dock_ink.dart';
+import 'dock_instance_mutations.dart';
 import 'dock_instance_override_helper.dart';
 import 'dock_item.dart';
 import 'dock_live_edit_helper.dart';
+import 'dock_mixed_order_layout.dart';
 
 import 'package:denial_services/launcher_entry.dart';
 import 'package:denial_services/launcher_entry_bus.dart';
@@ -354,6 +361,9 @@ class _DockContainerState extends ConsumerState<DockContainer>
   bool _labelShown = false;
 
   DockSettings _settings = DockSettings.defaults;
+  bool _isPrimaryDock = true;
+  List<DockOrderItem>? _resolvedDockOrder;
+  ShellSurfaceMaterial? _resolvedMaterial;
 
   /// How the capsule is drawn and spaced: the preset of the shell look in
   /// force with the user's own changes on top. Resolved once per build.
@@ -524,7 +534,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
       _parting.isActive ||
       kitDesktopEditMode.value ||
       // A part of the dock opened a panel: the dock it hangs from stays.
-      (_hasParts && kitOpenPanel.value != null);
+      (_hasParts && kitOpenPanelForMonitor(widget.monitorId) != null);
 
   /// Whether the row holds parts of another plugin.
   bool _hasParts = false;
@@ -555,7 +565,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
   }
 
   void _applyLayout(Map<String, Object?> changes) {
-    if (!mounted) return;
+    if (!mounted || !_isPrimaryDock) return;
     unawaited(ref.read(dockSettingsProvider.notifier).applyLayout(changes));
   }
 
@@ -731,18 +741,39 @@ class _DockContainerState extends ConsumerState<DockContainer>
         _openDockMenu((_vertical ? _surfaceHeight : _surfaceWidth) / 2);
       case KitRequests.toggleDockMagnify:
         unawaited(
-          ref
-              .read(dockSettingsProvider.notifier)
-              .setMagnification(magnification: !_fit.magnify),
+          setDockInstanceMagnification(
+            ref,
+            widget.surfaceId,
+            magnification: !_fit.magnify,
+            surface: widget.surface,
+          ),
         );
       case KitRequests.toggleDockAutoHide:
         final current = _settings.visibility;
         final next = current == DockVisibilityMode.always
             ? (_lastHideMode ?? DockVisibilityMode.smart)
             : DockVisibilityMode.always;
-        unawaited(ref.read(dockSettingsProvider.notifier).setVisibility(next));
+        if (current != DockVisibilityMode.always) {
+          _lastHideMode = current;
+        }
+        unawaited(
+          setDockInstanceAutoHide(
+            ref,
+            widget.surfaceId,
+            next,
+            surface: widget.surface,
+          ),
+        );
       case KitRequests.toggleDockVisibility:
-        kitDockEnabled.value = !kitDockEnabled.value;
+        final curEnabled = _isPrimaryDock
+            ? kitDockEnabled.value
+            : (shellSurfaceInstances.byId(widget.surfaceId)?.enabled ?? true);
+        setDockInstanceVisibilityEnabled(
+          ref,
+          widget.surfaceId,
+          !curEnabled,
+          surface: widget.surface,
+        );
     }
   }
   DockVisibilityMode? _lastHideMode;
@@ -798,7 +829,12 @@ class _DockContainerState extends ConsumerState<DockContainer>
           _lastHideMode = current;
         }
         unawaited(
-          ref.read(dockSettingsProvider.notifier).setVisibility(next),
+          setDockInstanceAutoHide(
+            ref,
+            widget.surfaceId,
+            next,
+            surface: widget.surface,
+          ),
         );
     }
   }
@@ -1593,6 +1629,9 @@ class _DockContainerState extends ConsumerState<DockContainer>
       return const SizedBox.shrink();
     }
     final settings = resolved.settings;
+    _isPrimaryDock = resolved.isPrimary;
+    _resolvedDockOrder = resolved.dockOrder;
+    _resolvedMaterial = resolved.material;
     _customCorners = resolved.customCorners;
     _chosenLook = effectiveDockChosen(settings.look, resolved);
     final displayLayout = ref.watch(displayLayoutProvider);
@@ -1601,14 +1640,18 @@ class _DockContainerState extends ConsumerState<DockContainer>
         if (!out.inputOnly)
           (monitorId: out.monitorId, logicalRect: out.logicalRect),
     ];
-    _syncCursorMonitor(settings.monitorMode);
-    if (settings.monitorMode == DockMonitorMode.primaryOnly &&
-        !widget.environment.isMainOutput) {
-      return const SizedBox.shrink();
-    }
-    if (settings.monitorMode == DockMonitorMode.followCursor &&
-        !_cursorOnThisOutput) {
-      return const SizedBox.shrink();
+    _syncCursorMonitor(
+      resolved.isPrimary ? settings.monitorMode : DockMonitorMode.all,
+    );
+    if (resolved.isPrimary) {
+      if (settings.monitorMode == DockMonitorMode.primaryOnly &&
+          !widget.environment.isMainOutput) {
+        return const SizedBox.shrink();
+      }
+      if (settings.monitorMode == DockMonitorMode.followCursor &&
+          !_cursorOnThisOutput) {
+        return const SizedBox.shrink();
+      }
     }
     _settings = settings;
     _baseLook = dockLookNow(settings);

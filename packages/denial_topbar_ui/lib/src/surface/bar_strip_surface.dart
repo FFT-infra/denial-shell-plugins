@@ -146,7 +146,7 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
   void _panelChanged() {
     if (!mounted) return;
     setState(() {});
-    if (kitOpenPanel.value == null) _hover();
+    if (kitOpenPanelForMonitor(widget.monitorId) == null) _hover();
   }
 
   void _wallpaperStripChanged() {
@@ -212,7 +212,10 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
     _hideTimer = Timer(delay, () {
       _hideTimer = null;
       if (!mounted || !_autoHide) return;
-      if (_overBar || _overIsland || _overSensor || kitOpenPanel.value != null) {
+      if (_overBar ||
+          _overIsland ||
+          _overSensor ||
+          kitOpenPanelForMonitor(widget.monitorId) != null) {
         return;
       }
       setState(() => _hidden = true);
@@ -347,9 +350,12 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
     kitMonitorSyncEnabled.addListener(_shellChanged);
     shellSurfaceInstances.addListener(_shellChanged);
     BarWallpaperStripCache.addListener(_wallpaperStripChanged);
-    registerKitPressTarget('bar_strip:${widget.surfaceId}', _surfacePressTarget);
     registerKitPressTarget(
-      'bar_strip:${widget.surfaceId}',
+      'bar_strip:${widget.monitorId}:${widget.surfaceId}',
+      _surfacePressTarget,
+    );
+    registerKitPressTarget(
+      'bar_strip:${widget.monitorId}:${widget.surfaceId}',
       _surfaceSecondaryPressTarget,
       secondary: true,
     );
@@ -360,15 +366,21 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
   @override
   void didUpdateWidget(covariant BarStripSurface oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.surfaceId != widget.surfaceId) {
-      unregisterKitPressTarget('bar_strip:${oldWidget.surfaceId}');
+    if (oldWidget.surfaceId != widget.surfaceId ||
+        oldWidget.monitorId != widget.monitorId) {
       unregisterKitPressTarget(
-        'bar_strip:${oldWidget.surfaceId}',
+        'bar_strip:${oldWidget.monitorId}:${oldWidget.surfaceId}',
+      );
+      unregisterKitPressTarget(
+        'bar_strip:${oldWidget.monitorId}:${oldWidget.surfaceId}',
         secondary: true,
       );
-      registerKitPressTarget('bar_strip:${widget.surfaceId}', _surfacePressTarget);
       registerKitPressTarget(
-        'bar_strip:${widget.surfaceId}',
+        'bar_strip:${widget.monitorId}:${widget.surfaceId}',
+        _surfacePressTarget,
+      );
+      registerKitPressTarget(
+        'bar_strip:${widget.monitorId}:${widget.surfaceId}',
         _surfaceSecondaryPressTarget,
         secondary: true,
       );
@@ -391,9 +403,11 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
       BarRuntimeBridge.unregister(widget.monitorId, _runtimeHooks!);
       _runtimeHooks = null;
     }
-    unregisterKitPressTarget('bar_strip:${widget.surfaceId}');
     unregisterKitPressTarget(
-      'bar_strip:${widget.surfaceId}',
+      'bar_strip:${widget.monitorId}:${widget.surfaceId}',
+    );
+    unregisterKitPressTarget(
+      'bar_strip:${widget.monitorId}:${widget.surfaceId}',
       secondary: true,
     );
     _hideTimer?.cancel();
@@ -615,7 +629,7 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
         !_overBar &&
         !_overIsland &&
         !_overSensor &&
-        kitOpenPanel.value == null &&
+        kitOpenPanelForMonitor(widget.monitorId) == null &&
         _hideTimer == null) {
       _armHide();
     }
@@ -729,6 +743,7 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
       onSensorTap: (touch) => _reveal(touch: touch),
       shadowExtent: barShadowExtent,
       backgroundOpacity: resolved.backgroundOpacity,
+      surfaceMaterial: resolved.material,
       customBorderRadius: resolved.customBorderRadius,
       lengthPercent: resolved.lengthPercent,
       align: resolved.align,

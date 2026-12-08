@@ -93,6 +93,7 @@ class KitGlass extends StatelessWidget {
     this.separate,
     this.overrideLiquidAlpha = false,
     this.tier = KitTier.popover,
+    this.surfaceId,
     this.surfaceMode,
     this.convexityOverride,
     this.clipPath,
@@ -174,6 +175,9 @@ class KitGlass extends StatelessWidget {
   /// Surface tier used to scale [KitSurfaceMode.liquidGlass] thickness/blur.
   final KitTier tier;
 
+  /// Optional surfaceId for per-instance optical overrides in [kitGlassSurfaces].
+  final String? surfaceId;
+
   /// Optional per-surface override; null reads the active [KitStyle.surfaceMode].
   final KitSurfaceMode? surfaceMode;
 
@@ -198,6 +202,7 @@ class KitGlass extends StatelessWidget {
     required double sigma,
     required double cornerRadius,
     KitTier tier = KitTier.popover,
+    String? surfaceId,
     bool controlCenter = false,
     bool systemDark = false,
     bool useSystemGlass = false,
@@ -280,11 +285,12 @@ class KitGlass extends StatelessWidget {
       );
     }
 
-    final frost = kitEffectiveGlassFrost(tier);
+    final frost = kitEffectiveGlassFrost(tier, surfaceId: surfaceId);
     final tuning =
         macTuning ??
         kitResolveEffectiveMacLiquidGlass(
           tier,
+          surfaceId: surfaceId,
           dark: dark,
           controlCenter: controlCenter,
           systemDark: systemDark,
@@ -381,6 +387,7 @@ class KitGlass extends StatelessWidget {
   static double liquidGlassOpacity(
     ShellThemeData theme, {
     required KitTier tier,
+    String? surfaceId,
     bool controlCenter = false,
     bool systemDark = false,
     bool useSystemGlass = false,
@@ -401,6 +408,7 @@ class KitGlass extends StatelessWidget {
         macTuning ??
         kitResolveEffectiveMacLiquidGlass(
           tier,
+          surfaceId: surfaceId,
           dark: dark,
           controlCenter: controlCenter,
           systemDark: systemDark,
@@ -415,6 +423,7 @@ class KitGlass extends StatelessWidget {
     Color base,
     ShellThemeData theme, {
     required KitTier tier,
+    String? surfaceId,
     bool controlCenter = false,
     bool systemDark = false,
     bool useSystemGlass = false,
@@ -424,6 +433,7 @@ class KitGlass extends StatelessWidget {
     final target = liquidGlassOpacity(
       theme,
       tier: tier,
+      surfaceId: surfaceId,
       controlCenter: controlCenter,
       systemDark: systemDark,
       useSystemGlass: useSystemGlass,
@@ -459,6 +469,7 @@ class KitGlass extends StatelessWidget {
     required KitMaterial material,
     required double radius,
     required KitTier tier,
+    String? surfaceId,
     KitSurfaceMode? surfaceMode,
     bool controlCenter = false,
     bool systemDark = false,
@@ -485,6 +496,7 @@ class KitGlass extends StatelessWidget {
         : (macTuning ??
               kitResolveEffectiveMacLiquidGlass(
                 tier,
+                surfaceId: surfaceId,
                 dark: theme.brightness == Brightness.dark,
                 controlCenter: controlCenter,
                 systemDark: systemDark,
@@ -525,6 +537,7 @@ class KitGlass extends StatelessWidget {
         sigma: sigma,
         cornerRadius: radius,
         tier: tier,
+        surfaceId: surfaceId,
         controlCenter: controlCenter,
         systemDark: systemDark,
         useSystemGlass: useSystemGlass,
@@ -749,6 +762,7 @@ class KitGlass extends StatelessWidget {
         ? null
         : kitResolveEffectiveMacLiquidGlass(
             tier,
+            surfaceId: surfaceId,
             dark: theme.brightness == Brightness.dark,
             controlCenter: convexityOverride != null,
             systemDark: systemDark,
@@ -758,6 +772,7 @@ class KitGlass extends StatelessWidget {
       material: material,
       radius: radius,
       tier: tier,
+      surfaceId: surfaceId,
       surfaceMode: surfaceMode,
       controlCenter: convexityOverride != null,
       systemDark: systemDark,
@@ -786,6 +801,7 @@ class KitGlass extends StatelessWidget {
         tone,
         theme,
         tier: tier,
+        surfaceId: surfaceId,
         controlCenter: convexityOverride != null,
         systemDark: systemDark,
         useSystemGlass: style.usesSystemGlass,
@@ -847,6 +863,7 @@ class KitGlass extends StatelessWidget {
         ? (macTuning ??
               kitResolveEffectiveMacLiquidGlass(
                 tier,
+                surfaceId: surfaceId,
                 dark: darkSurface,
                 controlCenter: convexityOverride != null,
                 systemDark: systemDark,
