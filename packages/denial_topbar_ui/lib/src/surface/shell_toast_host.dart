@@ -9,6 +9,8 @@ import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/widgets.dart';
 
 /// Immutable toast notification item displayed by [ShellToastHost].
+///
+/// Supports optional [actionLabel] and [onAction] for Undo-over-Confirm flows.
 class ShellToastItem {
   const ShellToastItem({
     required this.id,
@@ -16,6 +18,9 @@ class ShellToastItem {
     this.body = '',
     this.icon = 'bell',
     this.tone = 'neutral',
+    this.actionLabel,
+    this.onAction,
+    this.durationMs = 3500,
   });
 
   final int id;
@@ -23,10 +28,13 @@ class ShellToastItem {
   final String body;
   final String icon;
   final String tone;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final int durationMs;
 }
 
 /// Process-local bounded toast store driven by `toast.show` actions and host
-/// feedback messages.
+/// feedback messages, including hover-pausable Undo toasts.
 class ShellToastStore extends ChangeNotifier {
   static const int _maxToasts = 4;
   final List<ShellToastItem> _items = <ShellToastItem>[];
@@ -40,11 +48,20 @@ class ShellToastStore extends ChangeNotifier {
     String body = '',
     String icon = 'bell',
     String tone = 'neutral',
-    int durationMs = 3500,
+    String? actionLabel,
+    VoidCallback? onAction,
+    int? durationMs,
   }) {
     final cleanTitle = title.trim();
     final cleanBody = body.trim();
     if (cleanTitle.isEmpty && cleanBody.isEmpty) return 0;
+    final cleanAction = actionLabel?.trim();
+    final hasAction =
+        cleanAction != null && cleanAction.isNotEmpty && onAction != null;
+    final effectiveMs = (durationMs ?? (hasAction ? 5000 : 3500)).clamp(
+      800,
+      15000,
+    );
     final id = _nextId++;
     _items.insert(
       0,
@@ -54,18 +71,49 @@ class ShellToastStore extends ChangeNotifier {
         body: cleanTitle.isEmpty ? '' : cleanBody,
         icon: icon.trim().isEmpty ? 'bell' : icon.trim(),
         tone: tone.trim().isEmpty ? 'neutral' : tone.trim(),
+        actionLabel: hasAction ? cleanAction : null,
+        onAction: hasAction ? onAction : null,
+        durationMs: effectiveMs,
       ),
     );
     while (_items.length > _maxToasts) {
       final dropped = _items.removeLast();
       _timers.remove(dropped.id)?.cancel();
     }
-    _timers[id] = Timer(
-      Duration(milliseconds: durationMs.clamp(800, 15000)),
-      () => dismiss(id),
-    );
+    _armTimer(id, effectiveMs);
     notifyListeners();
     return id;
+  }
+
+  /// Pauses auto-dismissal while the pointer hovers over toast [id].
+  void pauseTimer(int id) {
+    _timers.remove(id)?.cancel();
+  }
+
+  /// Resumes auto-dismissal after pointer exit for toast [id].
+  void resumeTimer(int id, {int? durationMs}) {
+    final idx = _items.indexWhere((item) => item.id == id);
+    if (idx < 0) return;
+    final ms = (durationMs ?? (_items[idx].onAction != null ? 2400 : 1600))
+        .clamp(600, 15000);
+    _armTimer(id, ms);
+  }
+
+  /// Invokes the optional action callback on toast [id] and dismisses it.
+  void triggerAction(int id) {
+    final idx = _items.indexWhere((item) => item.id == id);
+    if (idx < 0) return;
+    final callback = _items[idx].onAction;
+    dismiss(id);
+    callback?.call();
+  }
+
+  void _armTimer(int id, int durationMs) {
+    _timers.remove(id)?.cancel();
+    _timers[id] = Timer(
+      Duration(milliseconds: durationMs),
+      () => dismiss(id),
+    );
   }
 
   void dismiss(int id) {
@@ -141,66 +189,104 @@ class _ShellToastHostState extends State<ShellToastHost> {
               };
               return ShellInputRegion(
                 debugLabel: 'denial_shell.toast.${item.id}',
-                child: Pressable(
-                  onTap: () => shellToastStore.dismiss(item.id),
-                  shape: BorderRadius.circular(style.corner(14)),
-                  child: GlassCard(
-                    radius: style.corner(14),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      child: Row(
-                        children: <Widget>[
-                          Container(
-                            width: 3,
-                            height: item.body.isNotEmpty ? 30 : 18,
-                            decoration: BoxDecoration(
-                              color: toneColor,
-                              borderRadius: BorderRadius.circular(2),
+                child: MouseRegion(
+                  onEnter: (_) => shellToastStore.pauseTimer(item.id),
+                  onExit: (_) => shellToastStore.resumeTimer(item.id),
+                  child: Pressable(
+                    onTap: () => shellToastStore.dismiss(item.id),
+                    semanticLabel: item.title,
+                    shape: BorderRadius.circular(style.corner(14)),
+                    child: GlassCard(
+                      radius: style.corner(14),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Container(
+                              width: 3,
+                              height: item.body.isNotEmpty ? 30 : 18,
+                              decoration: BoxDecoration(
+                                color: toneColor,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 9),
-                          Icon(
-                            kitIconForName(item.icon, fallback: KitIcons.bell),
-                            size: 16,
-                            color: toneColor,
-                          ),
-                          const SizedBox(width: 9),
-                          Expanded(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(
-                                  item.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12.5 * style.fontScale,
-                                    fontWeight: FontWeight.w600,
-                                    color: theme.colors.textPrimary,
-                                    decoration: TextDecoration.none,
-                                  ),
-                                ),
-                                if (item.body.isNotEmpty) ...<Widget>[
-                                  const SizedBox(height: 2),
+                            const SizedBox(width: 9),
+                            Icon(
+                              kitIconForName(item.icon, fallback: KitIcons.bell),
+                              size: 16,
+                              color: toneColor,
+                            ),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
                                   Text(
-                                    item.body,
-                                    maxLines: 2,
+                                    item.title,
+                                    maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontSize: 11.5 * style.fontScale,
-                                      color: theme.colors.textSecondary,
+                                      fontSize: 12.5 * style.fontScale,
+                                      fontWeight: FontWeight.w600,
+                                      color: theme.colors.textPrimary,
                                       decoration: TextDecoration.none,
                                     ),
                                   ),
+                                  if (item.body.isNotEmpty) ...<Widget>[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      item.body,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11.5 * style.fontScale,
+                                        color: theme.colors.textSecondary,
+                                        decoration: TextDecoration.none,
+                                      ),
+                                    ),
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
-                          ),
-                        ],
+                            if (item.actionLabel != null &&
+                                item.onAction != null) ...<Widget>[
+                              const SizedBox(width: 8),
+                              Pressable(
+                                onTap: () =>
+                                    shellToastStore.triggerAction(item.id),
+                                scale: Pressable.small,
+                                wash: true,
+                                semanticLabel: item.actionLabel,
+                                shape: BorderRadius.circular(style.corner(8)),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: toneColor.withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(
+                                      style.corner(8),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    item.actionLabel!,
+                                    style: TextStyle(
+                                      fontSize: 11.5 * style.fontScale,
+                                      fontWeight: FontWeight.w600,
+                                      color: toneColor,
+                                      decoration: TextDecoration.none,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
                     ),
                   ),

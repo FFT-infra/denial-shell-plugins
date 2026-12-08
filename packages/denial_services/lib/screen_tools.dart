@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'detached_run.dart';
+import 'wayland_display.dart';
 
 /// Metadata describing a completed screenshot capture saved on disk.
 class ScreenshotCaptureEvent {
@@ -253,9 +254,18 @@ abstract final class ScreenTools {
   static Future<DetachedResult> _defaultRun(
     String executable,
     List<String> args,
-  ) => runDetached(executable, args, timeout: const Duration(seconds: 25));
+  ) => runDetached(
+    executable,
+    args,
+    environment: WaylandDisplay.openerEnvironment(),
+    timeout: const Duration(seconds: 25),
+  );
 
   static Future<void> _run(String script) async {
-    await runDetached('sh', <String>['-c', script]);
+    await runDetached(
+      'sh',
+      <String>['-c', script],
+      environment: WaylandDisplay.openerEnvironment(),
+    );
   }
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show Offset, Size;
 
+import 'package:denial_design/kit_palette.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/wallpaper.dart';
 import 'package:denial_services/dynamic_wallpaper_protocol.dart';
@@ -58,7 +59,61 @@ class WallpaperRotationController {
     if (_disposed || !isMounted()) return;
     final want = kitDynamicWallpaperEnabled.value;
     if (want == shellDynamicWallpaperProtocol.enabled) return;
-    unawaited(shellDynamicWallpaperProtocol.setEnabled(want));
+    unawaited(_applyDynamicWallpaperToggle(want));
+  }
+
+  Future<void> _applyDynamicWallpaperToggle(bool want) async {
+    await shellDynamicWallpaperProtocol.setEnabled(want);
+    if (_disposed || !isMounted() || !want) return;
+    await syncDynamicWallpaperState();
+  }
+
+  /// Reads the dynamic-wallpaper backend state (when enabled) and syncs its
+  /// `dominantColorHex` into [kitWallpaperPalette]. Strictly no-op when
+  /// [kitDynamicWallpaperEnabled] is `false`.
+  static Future<DynamicWallpaperState> syncDynamicWallpaperState() async {
+    if (!kitDynamicWallpaperEnabled.value ||
+        !shellDynamicWallpaperProtocol.enabled) {
+      return DynamicWallpaperState.disabled;
+    }
+    final state = await shellDynamicWallpaperProtocol.readState();
+    final hex = state.dominantColorHex?.trim() ?? '';
+    if (hex.isNotEmpty) {
+      final derived = kitPaletteFromSeedHex(hex);
+      if (derived != null) {
+        kitWallpaperPalette.update(derived, sourceKey: 'dynamic:$hex');
+      }
+    }
+    return state;
+  }
+
+  /// Notifies an enabled dynamic-wallpaper backend of a newly selected media
+  /// path and triggers an apply + dominant-color readback. Zero I/O when
+  /// disabled.
+  static Future<void> notifyDynamicWallpaperMedia(
+    String mediaPath, {
+    String? output,
+  }) async {
+    if (!kitDynamicWallpaperEnabled.value ||
+        !shellDynamicWallpaperProtocol.enabled) {
+      return;
+    }
+    final cleanPath = mediaPath.trim();
+    if (cleanPath.isEmpty) return;
+    await shellDynamicWallpaperProtocol.emit(
+      DynamicWallpaperCommand.media,
+      payload: <String, Object?>{
+        'mediaPath': cleanPath,
+        if (output != null && output.trim().isNotEmpty) 'output': output.trim(),
+      },
+    );
+    await shellDynamicWallpaperProtocol.emit(
+      DynamicWallpaperCommand.apply,
+      payload: <String, Object?>{
+        'mediaPath': cleanPath,
+      },
+    );
+    await syncDynamicWallpaperState();
   }
 
   void _stopTimer() {
@@ -139,6 +194,14 @@ class WallpaperRotationController {
         revealOriginFraction: const Offset(0.5, 0.5),
         target: target,
       );
+      if (kitDynamicWallpaperEnabled.value) {
+        unawaited(
+          notifyDynamicWallpaperMedia(
+            resource.path,
+            output: kitWallpaperTargetOutput.value,
+          ),
+        );
+      }
       return true;
     } on Object {
       return false;

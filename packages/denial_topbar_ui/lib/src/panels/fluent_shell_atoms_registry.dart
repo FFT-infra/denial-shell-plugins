@@ -41,16 +41,6 @@ void registerFluentShellAtoms(ShellServices services) {
           FluentWinXMenuAtom(services: services, options: options),
     ),
     KitModAtomSpec(
-      id: 'qs.fluent_grid',
-      label: 'Fluent Quick Grid',
-      zhLabel: '快速设置网格',
-      icon: 'slider.horizontal.3',
-      description:
-          '3x2 rectangular quick toggle grid with split chevrons and labels below',
-      builder: (context, {required host, required options, required compact}) =>
-          FluentQuickSettingsGridAtom(services: services, options: options),
-    ),
-    KitModAtomSpec(
       id: 'qs.fluent_sliders',
       label: 'Fluent Sliders',
       zhLabel: '亮度与音量滑块',

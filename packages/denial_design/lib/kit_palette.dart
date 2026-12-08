@@ -6,6 +6,8 @@
 /// test. Colours are 0xRRGGBB and are written `#rrggbb` in JSON.
 library;
 
+export 'src/kit_palette_seed.dart';
+
 /// `#rrggbb` (the `#` may be left out) as 0xRRGGBB, or null.
 int? kitParseRgb(Object? value) {
   if (value is! String) return null;

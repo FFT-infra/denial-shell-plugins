@@ -7,6 +7,8 @@
 /// them in.
 library;
 
+export 'src/kit_settings_toggle_registry.dart';
+
 List<T> kitOrderPages<T>(
   Iterable<T> pages, {
   required int Function(T page) orderOf,
