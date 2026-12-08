@@ -183,6 +183,7 @@ class _AboutArtwork extends StatelessWidget {
           File(imagePath),
           height: height,
           width: double.infinity,
+          cacheWidth: 720,
           fit: fit,
           errorBuilder: (_, _, _) =>
               _BuiltInChassisArt(chassis: chassis, height: height),

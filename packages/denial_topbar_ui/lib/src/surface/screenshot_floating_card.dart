@@ -34,6 +34,8 @@ class _ScreenshotFloatingCardHostState
   static const Duration _autoDismissDuration = Duration(seconds: 5);
 
   ScreenshotCaptureEvent? _active;
+  bool _activeFileExists = false;
+  int _probeGen = 0;
   Timer? _dismissTimer;
   bool _hovered = false;
   double _dragDx = 0.0;
@@ -58,7 +60,11 @@ class _ScreenshotFloatingCardHostState
     if (!mounted) return;
     if (ev == null) {
       _dismissTimer?.cancel();
-      setState(() => _active = null);
+      _probeGen++;
+      setState(() {
+        _active = null;
+        _activeFileExists = false;
+      });
       return;
     }
     _showCapture(ev);
@@ -66,11 +72,27 @@ class _ScreenshotFloatingCardHostState
 
   void _showCapture(ScreenshotCaptureEvent ev) {
     _dismissTimer?.cancel();
+    final gen = ++_probeGen;
     setState(() {
       _active = ev;
+      _activeFileExists = false;
       _dragDx = 0.0;
     });
+    unawaited(_probeFileExists(ev.path, gen));
     _scheduleDismiss();
+  }
+
+  Future<void> _probeFileExists(String path, int gen) async {
+    bool exists = false;
+    try {
+      exists = await File(path).exists();
+    } on FileSystemException {
+      exists = false;
+    }
+    if (!mounted || gen != _probeGen || _active?.path != path) return;
+    if (_activeFileExists != exists) {
+      setState(() => _activeFileExists = exists);
+    }
   }
 
   void _scheduleDismiss() {
@@ -186,7 +208,7 @@ class _ScreenshotFloatingCardHostState
                               borderRadius: BorderRadius.circular(style.corner(11)),
                               child: SizedBox(
                                 height: 124,
-                                child: file.existsSync()
+                                child: _activeFileExists
                                     ? Image.file(
                                         file,
                                         fit: BoxFit.cover,

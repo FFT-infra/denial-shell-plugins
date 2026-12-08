@@ -198,6 +198,7 @@ class OmniLauncherPreviewPane extends StatelessWidget {
           child: Image.file(
             File(filePreview!.path),
             fit: BoxFit.contain,
+            cacheWidth: 480,
             errorBuilder: (_, _, _) => const SizedBox.shrink(),
           ),
         ),

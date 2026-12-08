@@ -106,6 +106,7 @@ class SystemMenuGlyph extends StatelessWidget {
     final path = customImagePath.trim();
     if (path.isNotEmpty) {
       final file = File(path);
+      final decodePx = (size * 3).round().clamp(32, 256);
       if (colorful) {
         return ClipRRect(
           borderRadius: BorderRadius.circular(size * 0.22),
@@ -113,6 +114,7 @@ class SystemMenuGlyph extends StatelessWidget {
             file,
             width: size,
             height: size,
+            cacheWidth: decodePx,
             fit: BoxFit.cover,
             filterQuality: FilterQuality.high,
             errorBuilder: (_, _, _) => _buildBuiltin(),
@@ -120,9 +122,10 @@ class SystemMenuGlyph extends StatelessWidget {
         );
       }
       return Image.file(
-          file,
-          width: size,
-          height: size,
+        file,
+        width: size,
+        height: size,
+        cacheWidth: decodePx,
         color: ink,
         colorBlendMode: BlendMode.srcIn,
         fit: BoxFit.contain,

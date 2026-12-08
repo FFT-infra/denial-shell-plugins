@@ -91,21 +91,26 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     shellManifestRegistry.addListener(_onChanged);
     shellSurfaceRuntime.addListener(_onChanged);
     shellSurfaceInstances.addListener(_onChanged);
-    kitBarMonitorOverrides.addListener(_onChanged);
-    kitDockMonitorOverrides.addListener(_onChanged);
-    kitIslandMonitorOverrides.addListener(_onChanged);
-    kitMonitorSyncEnabled.addListener(_onChanged);
-    kitDockEnabled.addListener(_onChanged);
     kitShellScale.addListener(_onChanged);
     kitDesktopEditMode.addListener(_onChanged);
-    userDesktopWidgets.addListener(_onChanged);
-    desktopSurfaceGeoVersion.addListener(_onChanged);
-    selectedDesktopWidgetIds.addListener(_onChanged);
-    desktopEditGridEnabled.addListener(_onChanged);
-    kitLowBatteryActive.addListener(_onChanged);
-    kitGlassBatterySaver.addListener(_onChanged);
     kitActions.addListener(_onChanged);
-    shellCrossSurfaceDragBus.addListener(_onChanged);
+    if (widget.layer == ShellSurfaceLayerSpec.aboveWindows) {
+      kitBarMonitorOverrides.addListener(_onChanged);
+      kitDockMonitorOverrides.addListener(_onChanged);
+      kitIslandMonitorOverrides.addListener(_onChanged);
+      kitMonitorSyncEnabled.addListener(_onChanged);
+      kitDockEnabled.addListener(_onChanged);
+    } else {
+      userDesktopWidgets.addListener(_onChanged);
+      desktopSurfaceGeoVersion.addListener(_onChanged);
+      selectedDesktopWidgetIds.addListener(_onChanged);
+      desktopEditGridEnabled.addListener(_onChanged);
+      kitLowBatteryActive.addListener(_onChanged);
+      kitGlassBatterySaver.addListener(_onChanged);
+      if (widget.layer == ShellSurfaceLayerSpec.desktop) {
+        shellCrossSurfaceDragBus.addListener(_onChanged);
+      }
+    }
   }
 
   @override
@@ -114,21 +119,26 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     shellManifestRegistry.removeListener(_onChanged);
     shellSurfaceRuntime.removeListener(_onChanged);
     shellSurfaceInstances.removeListener(_onChanged);
-    kitBarMonitorOverrides.removeListener(_onChanged);
-    kitDockMonitorOverrides.removeListener(_onChanged);
-    kitIslandMonitorOverrides.removeListener(_onChanged);
-    kitMonitorSyncEnabled.removeListener(_onChanged);
-    kitDockEnabled.removeListener(_onChanged);
     kitShellScale.removeListener(_onChanged);
     kitDesktopEditMode.removeListener(_onChanged);
-    userDesktopWidgets.removeListener(_onChanged);
-    desktopSurfaceGeoVersion.removeListener(_onChanged);
-    selectedDesktopWidgetIds.removeListener(_onChanged);
-    desktopEditGridEnabled.removeListener(_onChanged);
-    kitLowBatteryActive.removeListener(_onChanged);
-    kitGlassBatterySaver.removeListener(_onChanged);
     kitActions.removeListener(_onChanged);
-    shellCrossSurfaceDragBus.removeListener(_onChanged);
+    if (widget.layer == ShellSurfaceLayerSpec.aboveWindows) {
+      kitBarMonitorOverrides.removeListener(_onChanged);
+      kitDockMonitorOverrides.removeListener(_onChanged);
+      kitIslandMonitorOverrides.removeListener(_onChanged);
+      kitMonitorSyncEnabled.removeListener(_onChanged);
+      kitDockEnabled.removeListener(_onChanged);
+    } else {
+      userDesktopWidgets.removeListener(_onChanged);
+      desktopSurfaceGeoVersion.removeListener(_onChanged);
+      selectedDesktopWidgetIds.removeListener(_onChanged);
+      desktopEditGridEnabled.removeListener(_onChanged);
+      kitLowBatteryActive.removeListener(_onChanged);
+      kitGlassBatterySaver.removeListener(_onChanged);
+      if (widget.layer == ShellSurfaceLayerSpec.desktop) {
+        shellCrossSurfaceDragBus.removeListener(_onChanged);
+      }
+    }
     super.dispose();
   }
 

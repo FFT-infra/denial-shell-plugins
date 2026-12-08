@@ -38,25 +38,29 @@ class _ShellAppearanceTemplatesTabState
   bool _exporting = false;
   bool _restoring = false;
   String? _feedback;
+  List<({String name, String? outputPath})> _customTemplates = const [];
+  String _lastScannedDir = '';
+  int _scanGen = 0;
 
   @override
   void initState() {
     super.initState();
     kitPaletteExportEnabled.addListener(_changed);
     kitPaletteExportHook.addListener(_changed);
-    kitPaletteCustomTemplatesDir.addListener(_changed);
+    kitPaletteCustomTemplatesDir.addListener(_onCustomDirChanged);
     kitPaletteDeployApps.addListener(_changed);
     kitPaletteInjectApps.addListener(_changed);
     kitPaletteDeployUseSymlink.addListener(_changed);
     kitPaletteSyncGsettings.addListener(_changed);
     kitPaletteReloadSignals.addListener(_changed);
+    unawaited(_refreshCustomTemplates(kitPaletteCustomTemplatesDir.value));
   }
 
   @override
   void dispose() {
     kitPaletteExportEnabled.removeListener(_changed);
     kitPaletteExportHook.removeListener(_changed);
-    kitPaletteCustomTemplatesDir.removeListener(_changed);
+    kitPaletteCustomTemplatesDir.removeListener(_onCustomDirChanged);
     kitPaletteDeployApps.removeListener(_changed);
     kitPaletteInjectApps.removeListener(_changed);
     kitPaletteDeployUseSymlink.removeListener(_changed);
@@ -69,6 +73,14 @@ class _ShellAppearanceTemplatesTabState
 
   void _changed() {
     if (mounted) setState(() {});
+  }
+
+  void _onCustomDirChanged() {
+    final nextDir = kitPaletteCustomTemplatesDir.value;
+    if (nextDir != _lastScannedDir) {
+      unawaited(_refreshCustomTemplates(nextDir));
+    }
+    _changed();
   }
 
   void _toggleDeployApp(String appId) {
@@ -93,28 +105,33 @@ class _ShellAppearanceTemplatesTabState
         : <String>{};
   }
 
-  List<({String name, String? outputPath})> _scanCustomTemplates(
-    String rawCustomDir,
-  ) {
+  Future<void> _refreshCustomTemplates(String rawCustomDir) async {
+    final gen = ++_scanGen;
+    _lastScannedDir = rawCustomDir;
     final dir = rawCustomDir.trim().isNotEmpty
         ? Directory(rawCustomDir.trim())
         : KitPaletteExport.defaultTemplatesDirectory();
-    if (dir == null || !dir.existsSync()) return const [];
+    if (dir == null || !await dir.exists()) {
+      if (mounted && gen == _scanGen && _customTemplates.isNotEmpty) {
+        setState(() => _customTemplates = const []);
+      }
+      return;
+    }
     final out = <({String name, String? outputPath})>[];
     try {
-      for (final ent in dir.listSync(followLinks: false)) {
+      await for (final ent in dir.list(followLinks: false)) {
         if (ent is! File) continue;
         final name = ent.uri.pathSegments.last;
         if (!name.endsWith('.tpl') && !name.endsWith('.tmpl')) continue;
-        final raw = ent.readAsStringSync();
+        final raw = await ent.readAsString();
         final outName = name.endsWith('.tpl')
             ? name.substring(0, name.length - 4)
             : name.substring(0, name.length - 5);
         final metaA = File('${ent.path}.meta.json');
         final metaB = File('${dir.path}/$outName.meta.json');
-        final metaFile = metaA.existsSync()
+        final metaFile = await metaA.exists()
             ? metaA
-            : (metaB.existsSync() ? metaB : null);
+            : (await metaB.exists() ? metaB : null);
         final parsed = parseCustomTemplateDirective(
           raw,
           metaJsonFile: metaFile,
@@ -122,9 +139,10 @@ class _ShellAppearanceTemplatesTabState
         out.add((name: name, outputPath: parsed.outputPath));
       }
     } on FileSystemException {
-      return const [];
+      return;
     }
-    return out;
+    if (!mounted || gen != _scanGen) return;
+    setState(() => _customTemplates = out);
   }
 
   Future<void> _exportNow(BuildContext context) async {
@@ -233,9 +251,7 @@ class _ShellAppearanceTemplatesTabState
         : '~/.cache/denial/ ($totalApps apps, colors.json, palette.css)';
     final selectedApps = kitPaletteDeployApps.value;
     final injectApps = kitPaletteInjectApps.value;
-    final customTemplates = _scanCustomTemplates(
-      kitPaletteCustomTemplatesDir.value,
-    );
+    final customTemplates = _customTemplates;
 
     return KitSettingsScrollView(
       children: <Widget>[

@@ -66,6 +66,18 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
   String? _lastFilePreviewPath;
   OmniFilePreviewData? _filePreview;
   bool _didInitLaunchParams = false;
+  List<OmniLauncherEntry>? _cachedEntries;
+  Object? _cachedApps;
+  Object? _cachedClipboard;
+  Object? _cachedRecents;
+  OmniLauncherMode? _cachedMode;
+  String? _cachedNeedle;
+  bool? _cachedRawEquals;
+  bool? _cachedZh;
+  Set<String>? _cachedPinned;
+  List<WallpaperCandidate>? _cachedWallpapers;
+  List<ScriptLauncherItem>? _cachedScripts;
+  List<OmniLauncherEntry>? _cachedFiles;
 
   @override
   void initState() {
@@ -456,9 +468,9 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
     final muted = theme.colors.textSecondary;
     final accent = style.accent(theme);
 
-    ref.watch(widget.services.applications);
-    ref.watch(clipboardHistoryProvider);
-    ref.watch(applicationRecentsProvider);
+    final appsVal = ref.watch(widget.services.applications);
+    final clipboardVal = ref.watch(clipboardHistoryProvider);
+    final recentsVal = ref.watch(applicationRecentsProvider);
 
     final skin = resolveOmniLauncherSkin(
       configuredSkin: kitOmniLauncherSkin.value,
@@ -467,18 +479,46 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
     );
     final showPreview = skin == OmniLauncherSkin.bento || _previewOpen;
     final pq = _parsedQuery();
-    final entries = collectSyncOmniEntries(
-      context: context,
-      ref: ref,
-      services: widget.services,
-      activeMode: pq.effectiveMode,
-      needle: pq.needle,
-      rawStartsWithEquals: pq.rawEquals,
-      pinnedDockApps: _pinnedDockApps,
-      cachedWallpapers: _wallpapers,
-      cachedScripts: _scripts,
-      cachedFiles: _files,
-    );
+    final cacheHit =
+        _cachedEntries != null &&
+        _cachedMode == pq.effectiveMode &&
+        _cachedNeedle == pq.needle &&
+        _cachedRawEquals == pq.rawEquals &&
+        _cachedZh == zh &&
+        identical(_cachedApps, appsVal) &&
+        identical(_cachedClipboard, clipboardVal) &&
+        identical(_cachedRecents, recentsVal) &&
+        identical(_cachedPinned, _pinnedDockApps) &&
+        identical(_cachedWallpapers, _wallpapers) &&
+        identical(_cachedScripts, _scripts) &&
+        identical(_cachedFiles, _files);
+    final entries = cacheHit
+        ? _cachedEntries!
+        : (_cachedEntries = collectSyncOmniEntries(
+            context: context,
+            ref: ref,
+            services: widget.services,
+            activeMode: pq.effectiveMode,
+            needle: pq.needle,
+            rawStartsWithEquals: pq.rawEquals,
+            pinnedDockApps: _pinnedDockApps,
+            cachedWallpapers: _wallpapers,
+            cachedScripts: _scripts,
+            cachedFiles: _files,
+          ));
+    if (!cacheHit) {
+      _cachedMode = pq.effectiveMode;
+      _cachedNeedle = pq.needle;
+      _cachedRawEquals = pq.rawEquals;
+      _cachedZh = zh;
+      _cachedApps = appsVal;
+      _cachedClipboard = clipboardVal;
+      _cachedRecents = recentsVal;
+      _cachedPinned = _pinnedDockApps;
+      _cachedWallpapers = _wallpapers;
+      _cachedScripts = _scripts;
+      _cachedFiles = _files;
+    }
     final safeIdx = entries.isEmpty
         ? 0
         : _selectedIdx.clamp(0, entries.length - 1);
