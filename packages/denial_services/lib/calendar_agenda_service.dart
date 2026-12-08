@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'calendar_remote_sync.dart';
+import 'detached_run.dart';
 import 'shell_data_bus.dart';
 
 export 'calendar_remote_sync.dart';
@@ -23,6 +24,7 @@ class CalendarAgendaEvent {
     this.calendarId = '',
     this.calendarName = '',
     this.colorHex = '',
+    this.reminderMinutes = const <int>[],
   });
 
   final String title;
@@ -35,6 +37,9 @@ class CalendarAgendaEvent {
   final String calendarName;
   final String colorHex;
 
+  /// Parsed `VALARM` lead times in minutes before [start] (e.g. `15` for `-PT15M`).
+  final List<int> reminderMinutes;
+
   CalendarAgendaEvent copyWith({
     String? title,
     DateTime? start,
@@ -45,6 +50,7 @@ class CalendarAgendaEvent {
     String? calendarId,
     String? calendarName,
     String? colorHex,
+    List<int>? reminderMinutes,
   }) => CalendarAgendaEvent(
     title: title ?? this.title,
     start: start ?? this.start,
@@ -55,6 +61,7 @@ class CalendarAgendaEvent {
     calendarId: calendarId ?? this.calendarId,
     calendarName: calendarName ?? this.calendarName,
     colorHex: colorHex ?? this.colorHex,
+    reminderMinutes: reminderMinutes ?? this.reminderMinutes,
   );
 
   int get startMs => start.millisecondsSinceEpoch;
@@ -88,7 +95,72 @@ class CalendarAgendaEvent {
     if (calendarId.isNotEmpty) 'calendarId': calendarId,
     if (calendarName.isNotEmpty) 'calendarName': calendarName,
     if (colorHex.isNotEmpty) 'colorHex': colorHex,
+    if (reminderMinutes.isNotEmpty) 'reminderMinutes': reminderMinutes,
   };
+}
+
+/// Parses an RFC 5545 `VALARM` relative `TRIGGER` duration (such as `-PT15M`,
+/// `-PT1H30M`, `-P1D`, `PT0S`) into non-negative minutes before event start.
+int? parseIcsTriggerMinutes(String raw) {
+  final s = raw.trim().toUpperCase();
+  final m = RegExp(
+    r'^(-?)P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$',
+  ).firstMatch(s);
+  if (m == null) return null;
+  final weeks = int.tryParse(m.group(2) ?? '') ?? 0;
+  final days = int.tryParse(m.group(3) ?? '') ?? 0;
+  final hours = int.tryParse(m.group(4) ?? '') ?? 0;
+  final mins = int.tryParse(m.group(5) ?? '') ?? 0;
+  final secs = int.tryParse(m.group(6) ?? '') ?? 0;
+  final total = weeks * 7 * 1440 + days * 1440 + hours * 60 + mins + (secs >= 30 ? 1 : 0);
+  return total.clamp(0, 43200);
+}
+
+/// A calendar reminder currently due for user notification.
+class CalendarDueReminder {
+  const CalendarDueReminder({
+    required this.key,
+    required this.event,
+    required this.leadMinutes,
+  });
+
+  final String key;
+  final CalendarAgendaEvent event;
+  final int leadMinutes;
+
+  Map<String, Object?> toJson(DateTime now) => <String, Object?>{
+    'key': key,
+    'title': event.title,
+    'leadMinutes': leadMinutes,
+    'inMinutes': event.inMinutesFrom(now),
+    'timeLabel': event.timeLabel,
+    if (event.location.isNotEmpty) 'location': event.location,
+  };
+}
+
+/// Collects `VALARM` reminders whose trigger window (`start - leadMinutes .. start`)
+/// contains [now] and whose dedup key is not yet in [alreadyFired].
+List<CalendarDueReminder> collectDueCalendarReminders(
+  List<CalendarAgendaEvent> events,
+  DateTime now,
+  Set<String> alreadyFired,
+) {
+  final due = <CalendarDueReminder>[];
+  for (final ev in events) {
+    if (ev.reminderMinutes.isEmpty) continue;
+    if (!ev.end.isAfter(now)) continue;
+    for (final lead in ev.reminderMinutes) {
+      final fireAt = ev.start.subtract(Duration(minutes: lead));
+      final windowEnd = ev.start.add(const Duration(minutes: 2));
+      if (!now.isBefore(fireAt) && now.isBefore(windowEnd)) {
+        final key = '${ev.uid.isNotEmpty ? ev.uid : ev.title}:${ev.startMs}:$lead';
+        if (alreadyFired.add(key)) {
+          due.add(CalendarDueReminder(key: key, event: ev, leadMinutes: lead));
+        }
+      }
+    }
+  }
+  return due;
 }
 
 String _two(int v) => v.toString().padLeft(2, '0');
@@ -161,9 +233,10 @@ String unescapeIcsText(String raw) {
 List<CalendarAgendaEvent> parseIcsCalendar(String content) {
   if (content.trim().isEmpty) return const <CalendarAgendaEvent>[];
   final events = <CalendarAgendaEvent>[];
-  var inEvent = false, nested = 0;
+  var inEvent = false, nested = 0, inAlarm = false;
   String? summary, location, uid;
   ({DateTime dateTime, bool allDay})? start, end;
+  var alarms = <int>[];
 
   for (final rawLine in unfoldIcsLines(content).split('\n')) {
     final line = rawLine.trimRight();
@@ -172,8 +245,10 @@ List<CalendarAgendaEvent> parseIcsCalendar(String content) {
     if (up == 'BEGIN:VEVENT') {
       inEvent = true;
       nested = 0;
+      inAlarm = false;
       summary = location = uid = null;
       start = end = null;
+      alarms = <int>[];
       continue;
     }
     if (!inEvent) continue;
@@ -187,6 +262,7 @@ List<CalendarAgendaEvent> parseIcsCalendar(String content) {
               : s.dateTime.add(const Duration(hours: 1));
         }
         final t = (summary ?? '').trim();
+        final sortedAlarms = alarms.toSet().toList()..sort();
         events.add(
           CalendarAgendaEvent(
             title: t.isEmpty ? 'Untitled Event' : t,
@@ -195,11 +271,23 @@ List<CalendarAgendaEvent> parseIcsCalendar(String content) {
             allDay: s.allDay,
             location: (location ?? '').trim(),
             uid: (uid ?? '').trim(),
+            reminderMinutes: List<int>.unmodifiable(sortedAlarms),
           ),
         );
       }
       inEvent = false;
       nested = 0;
+      inAlarm = false;
+      continue;
+    }
+    if (up == 'BEGIN:VALARM') {
+      nested++;
+      inAlarm = true;
+      continue;
+    }
+    if (up == 'END:VALARM') {
+      if (nested > 0) nested--;
+      inAlarm = false;
       continue;
     }
     if (up.startsWith('BEGIN:')) {
@@ -208,6 +296,17 @@ List<CalendarAgendaEvent> parseIcsCalendar(String content) {
     }
     if (up.startsWith('END:')) {
       if (nested > 0) nested--;
+      continue;
+    }
+    if (inAlarm) {
+      final colon = line.indexOf(':');
+      if (colon > 0) {
+        final prop = line.substring(0, colon).split(';').first.trim().toUpperCase();
+        if (prop == 'TRIGGER') {
+          final mins = parseIcsTriggerMinutes(line.substring(colon + 1));
+          if (mins != null) alarms.add(mins);
+        }
+      }
       continue;
     }
     if (nested > 0) continue;
@@ -247,6 +346,7 @@ class CalendarAgendaService {
     this.refreshInterval = const Duration(minutes: 5),
     CalendarRemoteSyncClient? remoteSyncClient,
     List<CalendarSubscriptionConfig> Function()? subscriptionsProvider,
+    this.onReminderDue,
   }) : _bus = bus ?? shellDataBus,
        _directories = directories,
        _clock = clock ?? DateTime.now,
@@ -263,6 +363,8 @@ class CalendarAgendaService {
   final Duration refreshInterval;
   final CalendarRemoteSyncClient _remoteSyncClient;
   final List<CalendarSubscriptionConfig> Function()? _subscriptionsProvider;
+  final FutureOr<void> Function(CalendarDueReminder reminder)? onReminderDue;
+  final Set<String> _firedReminders = <String>{};
   List<CalendarSubscriptionConfig>? _overrideSubscriptions;
 
   Timer? _timer;
@@ -406,6 +508,27 @@ class CalendarAgendaService {
 
     upcoming.sort(cmp);
     today.sort(cmp);
+    final dueReminders = collectDueCalendarReminders(
+      upcoming,
+      now,
+      _firedReminders,
+    );
+    for (final rem in dueReminders) {
+      if (onReminderDue != null) {
+        await onReminderDue!(rem);
+      } else {
+        final body = rem.event.location.isNotEmpty
+            ? '${rem.event.timeLabel} (${rem.event.location})'
+            : rem.event.timeLabel;
+        unawaited(
+          runDetached(
+            'notify-send',
+            <String>['-a', 'Calendar', rem.event.title, body],
+            timeout: const Duration(seconds: 3),
+          ),
+        );
+      }
+    }
     final nextEv = upcoming.where((e) => e.end.isAfter(now)).firstOrNull;
     final structuralPayload = <String, Object?>{
       'available': true,
@@ -417,6 +540,10 @@ class CalendarAgendaService {
       'todayEvents': <Map<String, Object?>>[for (final e in today) e.toJson(now)],
       'todayCount': today.length,
       'nextEvent': nextEv?.toJson(now),
+      if (dueReminders.isNotEmpty)
+        'dueReminders': <Map<String, Object?>>[
+          for (final r in dueReminders) r.toJson(now),
+        ],
       'eventDates': eventDates.toList()..sort(),
     };
     final digest = jsonEncode(structuralPayload);

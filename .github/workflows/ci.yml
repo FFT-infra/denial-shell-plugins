@@ -1,0 +1,21 @@
+name: Denial Shell CI
+
+on:
+  push:
+    branches: [main, feat/shell-core]
+  pull_request:
+
+jobs:
+  arch-and-pure-dart-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Architecture and privacy guard
+        run: |
+          dart tools/check_arch.dart
+          dart tools/check_arch_test.dart
+      - name: Sync native packs dry-run check
+        run: dart tools/sync_native_packs.dart --dry-run

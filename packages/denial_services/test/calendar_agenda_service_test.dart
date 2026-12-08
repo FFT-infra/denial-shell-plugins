@@ -38,6 +38,23 @@ void _testFoldedLinesAndEscaping() {
   _expect(ev.start == DateTime(2026, 12, 7, 14, 0, 0), 'unexpected start');
   _expect(ev.end == DateTime(2026, 12, 7, 15, 30, 0), 'unexpected end');
   _expect(ev.timeLabel == '14:00 - 15:30', 'unexpected timeLabel');
+  _expect(
+    ev.reminderMinutes.length == 1 && ev.reminderMinutes.first == 15,
+    'expected VALARM -PT15M parsed as [15], got ${ev.reminderMinutes}',
+  );
+  final fired = <String>{};
+  final due = collectDueCalendarReminders(
+    events,
+    DateTime(2026, 12, 7, 13, 50, 0),
+    fired,
+  );
+  _expect(due.length == 1 && due.first.leadMinutes == 15, 'reminder should fire inside lead window');
+  final dupDue = collectDueCalendarReminders(
+    events,
+    DateTime(2026, 12, 7, 13, 52, 0),
+    fired,
+  );
+  _expect(dupDue.isEmpty, 'already-fired reminder must not fire twice');
 }
 
 void _testDateFormats() {

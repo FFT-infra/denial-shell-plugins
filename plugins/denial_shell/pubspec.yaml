@@ -40,3 +40,4 @@ denial_plugin:
     - contract: package:denial_flutter_sdk/lock_screen.dart#ShellLockWidget
     - contract: package:denial_flutter_sdk/dashboard.dart#ShellDashboardCard
     - contract: package:denial_flutter_sdk/dashboard.dart#ShellQuickTile
+    - contract: package:denial_flutter_sdk/window_rules.dart#ShellWindowRules

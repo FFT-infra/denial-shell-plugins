@@ -22,6 +22,7 @@ import '../panels/weather_widget.dart' show setWidgetWeatherCity;
 import 'shell_action_extra_handlers.dart';
 import 'shell_action_media_audio_handlers.dart';
 import 'shell_tile_grid_bindings.dart' show openControlCenterTileContextMenu;
+import 'window_switcher_overlay.dart' show shellWindowSwitcher;
 
 /// Host UI callbacks needed by modal/dialog/navigation actions registered in
 /// [ShellActionHandlersHost]. Kept strictly at Layer 4 so Layer 2/3 remain
@@ -240,6 +241,14 @@ class ShellActionHandlersHost {
       final wid = env.intParam('windowId', fallbackToArg: true);
       if (wid == null) return ShellActionResult.error('missing windowId');
       services.activateWindow(wid);
+      return ShellActionResult.okResult;
+    });
+    _bind('window.switcher_next', (_) {
+      shellWindowSwitcher.step(1);
+      return ShellActionResult.okResult;
+    });
+    _bind('window.switcher_prev', (_) {
+      shellWindowSwitcher.step(-1);
       return ShellActionResult.okResult;
     });
     _bind('window.minimize', (env) {

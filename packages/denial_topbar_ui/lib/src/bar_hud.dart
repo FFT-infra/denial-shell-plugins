@@ -797,6 +797,18 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
       },
     );
 
+    ref.listen<bool>(
+      desktopNotificationsProvider.select((state) => state.doNotDisturb),
+      (prev, next) {
+        if (!_pastStartup || prev == null || prev == next) return;
+        _showStatusHud(
+          title: _trSafe('Do Not Disturb'),
+          subtitle: _trSafe(next ? 'On' : 'Off'),
+          icon: BarIcons.moonFill,
+        );
+      },
+    );
+
     return const SizedBox.shrink();
   }
 }
