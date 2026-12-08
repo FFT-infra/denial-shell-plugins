@@ -558,6 +558,36 @@ class ShellCcTileAtom extends ConsumerWidget {
     KitTileSpec? regSpec,
     Map<String, Object?> opts,
   ) {
+    final customKey = kitTileBuilders.contains(tileId)
+        ? tileId
+        : (kitTileBuilders.contains(canonicalId) ? canonicalId : null);
+    if (customKey != null) {
+      final tileSize =
+          KitTileSize.fromDims(size.w, size.h) ??
+          regSpec?.defaultSize ??
+          KitTileSize.s2x1;
+      return CcTileSurface(
+        radius: KitStyle.of(context).corner(22),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child:
+              kitTileBuilders.build(
+                context,
+                customKey,
+                KitTileBuildContext(
+                  id: customKey,
+                  size: tileSize,
+                  onClosePanel: () => unawaited(
+                    shellActions.dispatch(
+                      const ShellActionEnvelope(id: 'surface.close'),
+                    ),
+                  ),
+                ),
+              ) ??
+              const SizedBox.shrink(),
+        ),
+      );
+    }
     switch (canonicalId) {
       case 'screenshot':
         return fit(
@@ -611,16 +641,6 @@ class ShellCcTileAtom extends ConsumerWidget {
         return fit(icon: BarIcons.sliderHorizontal3, on: caps.hasTouchpad && (caps.tapToClickEnabled || caps.naturalScrollEnabled), title: context.tr('Touchpad'), detail: detail, onToggle: caps.hasTouchpad && !input.busy ? () => ref.read(inputDeviceCapabilitiesProvider.notifier).setTapToClick(!caps.tapToClickEnabled) : null, onOpen: () => pushShellSubpageFromTile(context, 'input'));
       case 'shortcuts':
         return fit(icon: BarIcons.capslock, on: false, title: context.tr('Shortcuts'), detail: context.tr('Cheat Sheet'), onToggle: () => pushShellSubpageFromTile(context, 'shortcuts'), onOpen: () => pushShellSubpageFromTile(context, 'shortcuts'));
-    }
-    if (kitTileBuilders.contains(tileId)) {
-      final tileSize = KitTileSize.fromDims(size.w, size.h) ?? regSpec?.defaultSize ?? KitTileSize.s2x1;
-      return CcTileSurface(
-        radius: KitStyle.of(context).corner(22),
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: kitTileBuilders.build(context, tileId, KitTileBuildContext(id: tileId, size: tileSize, onClosePanel: () => unawaited(shellActions.dispatch(const ShellActionEnvelope(id: 'surface.close'))))) ?? const SizedBox.shrink(),
-        ),
-      );
     }
     return const SizedBox.shrink();
   }

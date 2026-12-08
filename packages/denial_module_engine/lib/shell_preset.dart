@@ -361,11 +361,44 @@ class ShellPreset {
     'unified': 'denial',
   };
 
+  /// Built-in presets registered at boot by compiled native extensions.
+  static final List<ShellPreset> _registeredBuiltins = <ShellPreset>[];
+
+  /// Registers a compiled native preset so it resolves through [everything]
+  /// and [byId] alongside shipped presets.
+  static void registerBuiltin(ShellPreset preset, {bool replace = true}) {
+    final idx = _registeredBuiltins.indexWhere((p) => p.id == preset.id);
+    if (idx >= 0) {
+      if (replace) _registeredBuiltins[idx] = preset;
+      return;
+    }
+    _registeredBuiltins.add(preset);
+  }
+
+  /// Removes a dynamically registered native preset by [id].
+  static bool unregisterBuiltin(String id) {
+    final before = _registeredBuiltins.length;
+    _registeredBuiltins.removeWhere((p) => p.id == id);
+    return _registeredBuiltins.length != before;
+  }
+
+  static List<ShellPreset> get registeredBuiltins =>
+      List<ShellPreset>.unmodifiable(_registeredBuiltins);
+
   /// The presets the user saved, as the kit's store holds them.
   static List<ShellPreset> user = const <ShellPreset>[];
 
   /// Every preset there is to choose from.
-  static List<ShellPreset> get everything => <ShellPreset>[...all, ...user];
+  static List<ShellPreset> get everything {
+    if (_registeredBuiltins.isEmpty) {
+      return <ShellPreset>[...all, ...user];
+    }
+    final byIdMap = <String, ShellPreset>{
+      for (final p in all) p.id: p,
+      for (final p in _registeredBuiltins) p.id: p,
+    };
+    return <ShellPreset>[...byIdMap.values, ...user];
+  }
 
   static Iterable<ShellPreset> inGroup(ShellPresetGroup group) =>
       everything.where((preset) => preset.group == group);

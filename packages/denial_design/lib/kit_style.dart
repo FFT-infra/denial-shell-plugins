@@ -66,14 +66,23 @@ class KitStyle {
     for (final look in KitLook.builtins.skip(presets.length)) KitStyle(look),
   ]);
 
+  /// Shipped looks merged with compiled native extension looks.
+  static List<KitStyle> get allBuiltins => List<KitStyle>.unmodifiable(<KitStyle>[
+    for (final look in KitLook.allBuiltins) KitStyle(look),
+  ]);
+
   /// The looks the user made.
   static List<KitStyle> get user => kitLooks.value;
 
-  /// The look called [id], among those that ship and those the user made;
-  /// Denial for any other.
+  /// The look called [id], among those that ship, compiled native looks, and
+  /// those the user made; Denial for any other.
   static KitStyle byId(String? id) {
-    for (final style in builtins) {
-      if (style.id == id) return style;
+    final nativeOrBuiltin = KitLook.builtin(id);
+    if (nativeOrBuiltin != null) {
+      for (final style in builtins) {
+        if (identical(style.look, nativeOrBuiltin)) return style;
+      }
+      return KitStyle(nativeOrBuiltin);
     }
     for (final style in kitLooks.value) {
       if (style.id == id) return style;

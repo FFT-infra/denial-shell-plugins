@@ -533,7 +533,40 @@ class KitLook {
     ...kitReferenceLooks,
   ];
 
+  static final List<KitLook> _registeredLooks = <KitLook>[];
+
+  /// Registers a compiled native look so it resolves through [builtin] and
+  /// [allBuiltins] alongside shipped looks.
+  static void registerBuiltin(KitLook look, {bool replace = true}) {
+    final idx = _registeredLooks.indexWhere((l) => l.id == look.id);
+    if (idx >= 0) {
+      if (replace) _registeredLooks[idx] = look;
+      return;
+    }
+    _registeredLooks.add(look);
+  }
+
+  /// Removes a dynamically registered native look by [id].
+  static bool unregisterBuiltin(String id) {
+    final before = _registeredLooks.length;
+    _registeredLooks.removeWhere((l) => l.id == id);
+    return _registeredLooks.length != before;
+  }
+
+  /// Shipped looks merged with compiled native extension looks.
+  static List<KitLook> get allBuiltins {
+    if (_registeredLooks.isEmpty) return builtins;
+    final merged = <String, KitLook>{
+      for (final l in builtins) l.id: l,
+      for (final l in _registeredLooks) l.id: l,
+    };
+    return List<KitLook>.unmodifiable(merged.values);
+  }
+
   static KitLook? builtin(String? id) {
+    for (final look in _registeredLooks) {
+      if (look.id == id) return look;
+    }
     for (final look in builtins) {
       if (look.id == id) return look;
     }
