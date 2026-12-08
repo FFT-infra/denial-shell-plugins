@@ -46,8 +46,10 @@ class _ShellAppearanceTemplatesTabState
     kitPaletteExportHook.addListener(_changed);
     kitPaletteCustomTemplatesDir.addListener(_changed);
     kitPaletteDeployApps.addListener(_changed);
+    kitPaletteInjectApps.addListener(_changed);
     kitPaletteDeployUseSymlink.addListener(_changed);
     kitPaletteSyncGsettings.addListener(_changed);
+    kitPaletteReloadSignals.addListener(_changed);
   }
 
   @override
@@ -56,8 +58,10 @@ class _ShellAppearanceTemplatesTabState
     kitPaletteExportHook.removeListener(_changed);
     kitPaletteCustomTemplatesDir.removeListener(_changed);
     kitPaletteDeployApps.removeListener(_changed);
+    kitPaletteInjectApps.removeListener(_changed);
     kitPaletteDeployUseSymlink.removeListener(_changed);
     kitPaletteSyncGsettings.removeListener(_changed);
+    kitPaletteReloadSignals.removeListener(_changed);
     _hookCtrl.dispose();
     _customDirCtrl.dispose();
     super.dispose();
@@ -75,10 +79,52 @@ class _ShellAppearanceTemplatesTabState
     kitPaletteDeployApps.value = next;
   }
 
+  void _toggleInjectApp(String appId) {
+    final next = Set<String>.of(kitPaletteInjectApps.value);
+    if (!next.add(appId)) {
+      next.remove(appId);
+    }
+    kitPaletteInjectApps.value = next;
+  }
+
   void _selectAllApps(bool selectAll) {
     kitPaletteDeployApps.value = selectAll
         ? <String>{for (final t in kBuiltinPaletteTemplates) t.appId}
         : <String>{};
+  }
+
+  List<({String name, String? outputPath})> _scanCustomTemplates(
+    String rawCustomDir,
+  ) {
+    final dir = rawCustomDir.trim().isNotEmpty
+        ? Directory(rawCustomDir.trim())
+        : KitPaletteExport.defaultTemplatesDirectory();
+    if (dir == null || !dir.existsSync()) return const [];
+    final out = <({String name, String? outputPath})>[];
+    try {
+      for (final ent in dir.listSync(followLinks: false)) {
+        if (ent is! File) continue;
+        final name = ent.uri.pathSegments.last;
+        if (!name.endsWith('.tpl') && !name.endsWith('.tmpl')) continue;
+        final raw = ent.readAsStringSync();
+        final outName = name.endsWith('.tpl')
+            ? name.substring(0, name.length - 4)
+            : name.substring(0, name.length - 5);
+        final metaA = File('${ent.path}.meta.json');
+        final metaB = File('${dir.path}/$outName.meta.json');
+        final metaFile = metaA.existsSync()
+            ? metaA
+            : (metaB.existsSync() ? metaB : null);
+        final parsed = parseCustomTemplateDirective(
+          raw,
+          metaJsonFile: metaFile,
+        );
+        out.add((name: name, outputPath: parsed.outputPath));
+      }
+    } on FileSystemException {
+      return const [];
+    }
+    return out;
   }
 
   Future<void> _exportNow(BuildContext context) async {
@@ -129,17 +175,20 @@ class _ShellAppearanceTemplatesTabState
       customTemplatesDir:
           rawCustomDir.isEmpty ? null : Directory(rawCustomDir),
       deployApps: kitPaletteDeployApps.value,
+      injectApps: kitPaletteInjectApps.value,
       useSymlink: kitPaletteDeployUseSymlink.value,
       syncGsettings: kitPaletteSyncGsettings.value,
+      reloadSignals: kitPaletteReloadSignals.value,
       hookCommandString: rawHook.isEmpty ? null : rawHook,
     );
     if (!mounted) return;
+    final totalApps = kBuiltinPaletteTemplates.length;
     setState(() {
       _exporting = false;
       _feedback = ok
           ? (zh
-                ? '已成功导出 13 应用主题模板（已部署 ${kitPaletteDeployApps.value.length} 个应用）。'
-                : 'Exported 13 app templates (${kitPaletteDeployApps.value.length} deployed to ~/.config).')
+                ? '已成功导出 $totalApps 应用主题模板（部署 ${kitPaletteDeployApps.value.length}，注入 ${kitPaletteInjectApps.value.length}）。'
+                : 'Exported $totalApps app templates (${kitPaletteDeployApps.value.length} deployed, ${kitPaletteInjectApps.value.length} injected).')
           : (zh ? '导出失败，请检查缓存与目录权限。' : 'Export failed; check cache and directory permissions.');
     });
   }
@@ -178,10 +227,15 @@ class _ShellAppearanceTemplatesTabState
     final zh = kitIsChinese(context);
     final cacheDir = KitPaletteExport.defaultDirectory()?.path;
     final defaultTplDir = KitPaletteExport.defaultTemplatesDirectory()?.path;
+    final totalApps = kBuiltinPaletteTemplates.length;
     final pathLabel = cacheDir != null
-        ? '$cacheDir/ (13 apps, colors.json, palette.css)'
-        : '~/.cache/denial/ (13 apps, colors.json, palette.css)';
+        ? '$cacheDir/ ($totalApps apps, colors.json, palette.css)'
+        : '~/.cache/denial/ ($totalApps apps, colors.json, palette.css)';
     final selectedApps = kitPaletteDeployApps.value;
+    final injectApps = kitPaletteInjectApps.value;
+    final customTemplates = _scanCustomTemplates(
+      kitPaletteCustomTemplatesDir.value,
+    );
 
     return KitSettingsScrollView(
       children: <Widget>[
@@ -189,11 +243,13 @@ class _ShellAppearanceTemplatesTabState
           anchorId: 'appearance.templates',
           child: AppThemingHeroCard(
             selectedApps: selectedApps,
+            injectApps: injectApps,
             useSymlink: kitPaletteDeployUseSymlink.value,
             exporting: _exporting,
             restoring: _restoring,
             feedback: _feedback,
             onToggleApp: _toggleDeployApp,
+            onToggleInjectApp: _toggleInjectApp,
             onSelectAll: _selectAllApps,
             onExportNow: () => unawaited(_exportNow(context)),
             onRestoreBackup: () => unawaited(_restoreBackup(zh)),
@@ -202,14 +258,24 @@ class _ShellAppearanceTemplatesTabState
         KitSettingsSection(
           title: zh ? '自动同步与部署方式' : 'Auto-Sync & Deploy Mode',
           note: zh
-              ? '壁纸取色或明暗切换时自动生成 13 款应用主题文件，覆写前自动保留时间戳备份。'
-              : 'Generates Material HCT and 16-ANSI themes on wallpaper or dark/light switch with automatic timestamped backups.',
+              ? '壁纸取色或明暗切换时自动生成 $totalApps 款应用主题文件，覆写前自动保留时间戳备份。'
+              : 'Generates Material HCT and 16-ANSI themes for $totalApps apps on wallpaper or dark/light switch with automatic timestamped backups.',
           children: <Widget>[
             KitSettingsToggle(
               label: zh ? '壁纸或明暗切换时自动导出' : 'Auto-export on theme / wallpaper change',
               note: pathLabel,
               value: kitPaletteExportEnabled.value,
               onChanged: (v) => kitPaletteExportEnabled.value = v,
+            ),
+            KitSettingsToggle(
+              label: zh
+                  ? '导出后向运行中的应用发送热重载信号'
+                  : 'Send live reload signals to running apps',
+              note: zh
+                  ? '为已部署或注入的应用自动触发 USR1/IPC 刷新，无需手动重启终端或窗口管理器。'
+                  : 'Automatically dispatches safe USR1/IPC reload signals for deployed or injected apps.',
+              value: kitPaletteReloadSignals.value,
+              onChanged: (v) => kitPaletteReloadSignals.value = v,
             ),
             KitSettingsSegmentedRow<bool>(
               label: zh ? '文件部署方式' : 'Deploy Mode',
@@ -307,6 +373,19 @@ class _ShellAppearanceTemplatesTabState
                     ],
                   ),
                 ),
+                if (customTemplates.isNotEmpty)
+                  for (final tpl in customTemplates)
+                    KitSettingsRow(
+                      label: tpl.name,
+                      note: tpl.outputPath != null
+                          ? '@output: ~/.config/${tpl.outputPath}'
+                          : (zh ? '仅导出至缓存目录（无 @output: 路径）' : 'Cache export only (no @output: path)'),
+                      trailing: KitSettingsStatusPill(
+                        label: tpl.outputPath != null
+                            ? (zh ? '已绑定部署' : 'Deploy Target')
+                            : (zh ? '仅缓存' : 'Cache Only'),
+                      ),
+                    ),
               ],
             ),
           ],

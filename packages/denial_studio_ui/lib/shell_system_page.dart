@@ -229,16 +229,35 @@ class _DisplayNightLightTab extends StatefulWidget {
 }
 
 class _DisplayNightLightTabState extends State<_DisplayNightLightTab> {
+  NightLightDiagnostic _diagnostic = NightLight.diagnostic;
+  bool _checkingDiag = false;
+
   @override
   void initState() {
     super.initState();
     NightLight.ensureHydrated();
     unawaited(NightLight.sync());
+    unawaited(_recheckAvailability());
     NightLight.enabled.addListener(_changed);
     NightLight.kelvin.addListener(_changed);
     NightLight.gamma.addListener(_changed);
     NightLight.contrast.addListener(_changed);
     NightLight.schedule.addListener(_changed);
+  }
+
+  Future<void> _recheckAvailability() async {
+    if (_checkingDiag) return;
+    if (mounted) setState(() => _checkingDiag = true);
+    try {
+      final diag = await NightLight.checkAvailability();
+      if (!mounted) return;
+      setState(() {
+        _diagnostic = diag;
+        _checkingDiag = false;
+      });
+    } on Object {
+      if (mounted) setState(() => _checkingDiag = false);
+    }
   }
 
   @override
@@ -252,7 +271,11 @@ class _DisplayNightLightTabState extends State<_DisplayNightLightTab> {
   }
 
   void _changed() {
-    if (mounted) setState(() {});
+    if (mounted) {
+      setState(() {
+        _diagnostic = NightLight.diagnostic;
+      });
+    }
   }
 
   String _hhmm(int hour, int minute) =>
@@ -277,6 +300,9 @@ class _DisplayNightLightTabState extends State<_DisplayNightLightTab> {
             enabled: on,
             kelvin: k,
             schedule: sched,
+            diagnostic: _diagnostic,
+            checking: _checkingDiag,
+            onRecheck: () => unawaited(_recheckAvailability()),
             onToggle: (v) => unawaited(NightLight.setConfig(isEnabled: v)),
             onKelvinChanged: (v) =>
                 unawaited(NightLight.setConfig(nextKelvin: v)),
@@ -306,6 +332,23 @@ class _DisplayNightLightTabState extends State<_DisplayNightLightTab> {
                   : (zh ? '当前未开启' : 'Currently off'),
               value: on,
               onChanged: (v) => unawaited(NightLight.setConfig(isEnabled: v)),
+            ),
+            KitSettingsActionRow(
+              label: zh ? '合成器夜览后端检测' : 'Compositor Backend Check',
+              icon: Icons.monitor_heart_rounded,
+              note: _diagnostic.checked && !_diagnostic.available
+                  ? (zh ? _diagnostic.zhReason : _diagnostic.reason)
+                  : (zh
+                        ? '通过 denialctl 检测当前合成器 3D LUT 支持状态'
+                        : 'Verifies denialctl 3D LUT support on this compositor'),
+              trailingText: _checkingDiag
+                  ? (zh ? '检测中...' : 'Checking...')
+                  : (_diagnostic.checked
+                        ? (_diagnostic.available
+                              ? (zh ? '可用 / 重新检测' : 'Ready / Re-check')
+                              : (zh ? '不可用 / 重新检测' : 'Unavailable / Re-check'))
+                        : (zh ? '立即检测' : 'Re-check')),
+              onTap: () => unawaited(_recheckAvailability()),
             ),
             KitSettingsSlider(
               label: zh ? '色温 (Kelvin)' : 'Color Temperature (Kelvin)',

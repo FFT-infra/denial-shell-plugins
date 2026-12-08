@@ -9,7 +9,10 @@ import 'dart:io';
 import 'package:denial_design/kit_store.dart';
 
 import 'detached_run.dart';
+import 'kit_palette_injector.dart';
 import 'kit_palette_templates.dart';
+
+export 'kit_palette_injector.dart';
 
 /// Parses a user-supplied palette reload hook command line into sequential
 /// argv vectors split on unquoted `&&`.
@@ -170,11 +173,31 @@ Directory? defaultPaletteConfigDirectory({Map<String, String>? environment}) {
   return base == null ? null : Directory(base);
 }
 
-/// Reads persisted opt-in palette deployment settings from [store].
-({Set<String> apps, bool useSymlink, bool syncGsettings})
+/// Target file and rendered content for a custom `.tpl`/`.tmpl` `@output:`
+/// deployment inside `$XDG_CONFIG_HOME` / `configDir`.
+class PaletteCustomDeployTarget {
+  const PaletteCustomDeployTarget({
+    required this.id,
+    required this.targetFile,
+    required this.content,
+  });
+
+  final String id;
+  final File targetFile;
+  final String content;
+}
+
+/// Reads persisted opt-in palette deployment and injection settings from [store].
+({
+  Set<String> apps,
+  Set<String> injectApps,
+  bool useSymlink,
+  bool syncGsettings,
+})
 readPaletteDeployPrefs({KitStore? store}) {
   final data = (store ?? kitStore).read();
   final rawApps = data['paletteDeployApps'];
+  final rawInject = data['paletteInjectApps'];
   final validIds = <String>{
     for (final t in kBuiltinPaletteTemplates) t.appId,
   };
@@ -183,16 +206,24 @@ readPaletteDeployPrefs({KitStore? store}) {
       for (final item in rawApps)
         if (validIds.contains(item.toString())) item.toString(),
   };
+  final injectApps = <String>{
+    if (rawInject is List)
+      for (final item in rawInject)
+        if (kPaletteInjectionTargets.containsKey(item.toString()))
+          item.toString(),
+  };
   return (
     apps: apps,
+    injectApps: injectApps,
     useSymlink: data['paletteDeployUseSymlink'] == true,
     syncGsettings: data['paletteSyncGsettings'] == true,
   );
 }
 
-/// Persists opt-in palette deployment settings into [store].
+/// Persists opt-in palette deployment and injection settings into [store].
 void savePaletteDeployPrefs({
   Set<String>? apps,
+  Set<String>? injectApps,
   bool? useSymlink,
   bool? syncGsettings,
   KitStore? store,
@@ -202,6 +233,10 @@ void savePaletteDeployPrefs({
     final sorted = apps.toList()..sort();
     target.put('paletteDeployApps', sorted);
   }
+  if (injectApps != null) {
+    final sorted = injectApps.toList()..sort();
+    target.put('paletteInjectApps', sorted);
+  }
   if (useSymlink != null) {
     target.put('paletteDeployUseSymlink', useSymlink);
   }
@@ -210,24 +245,110 @@ void savePaletteDeployPrefs({
   }
 }
 
-/// Deploys rendered templates for opted-in [deployApps] directly into their
-/// real XDG config directories (`~/.config/<app>/...`) as either atomic files
-/// or symlinks to [cacheDir], creating a timestamped backup manifest prior to
-/// overwriting any existing file.
+String _sanitizeBackupName(String raw) =>
+    raw.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+
+Future<bool> _backupAndWriteTarget({
+  required String appId,
+  required String backupFileName,
+  required File targetFile,
+  required String content,
+  required bool useSymlink,
+  String? cacheSourcePath,
+  required Directory backupRoot,
+  required List<Map<String, Object?>> manifestItems,
+}) async {
+  final targetPath = targetFile.path;
+  final targetLink = Link(targetPath);
+  await targetFile.parent.create(recursive: true);
+
+  final entityType = await FileSystemEntity.type(
+    targetPath,
+    followLinks: false,
+  );
+  if (entityType == FileSystemEntityType.link) {
+    final existingTarget = await targetLink.target();
+    if (useSymlink &&
+        cacheSourcePath != null &&
+        existingTarget == cacheSourcePath) {
+      return false;
+    }
+    manifestItems.add(<String, Object?>{
+      'appId': appId,
+      'targetPath': targetPath,
+      'existed': true,
+      'wasSymlink': true,
+      'previousLinkTarget': existingTarget,
+    });
+    await targetLink.delete();
+  } else if (entityType == FileSystemEntityType.file) {
+    final prev = await targetFile.readAsString();
+    if (!useSymlink && prev == content) {
+      return false;
+    }
+    await backupRoot.create(recursive: true);
+    final bakFile = File(
+      '${backupRoot.path}/${_sanitizeBackupName('${appId}_$backupFileName')}',
+    );
+    await bakFile.writeAsString(prev, flush: true);
+    manifestItems.add(<String, Object?>{
+      'appId': appId,
+      'targetPath': targetPath,
+      'existed': true,
+      'wasSymlink': false,
+      'backupPath': bakFile.path,
+    });
+    if (useSymlink) {
+      await targetFile.delete();
+    }
+  } else if (entityType == FileSystemEntityType.notFound) {
+    manifestItems.add(<String, Object?>{
+      'appId': appId,
+      'targetPath': targetPath,
+      'existed': false,
+      'wasSymlink': false,
+    });
+  } else {
+    return false;
+  }
+
+  if (useSymlink && cacheSourcePath != null) {
+    await targetLink.create(cacheSourcePath, recursive: true);
+  } else {
+    final tmp = File('$targetPath.$pid.tmp');
+    try {
+      await tmp.writeAsString(content, flush: true);
+      await tmp.rename(targetPath);
+    } finally {
+      if (await tmp.exists()) await tmp.delete();
+    }
+  }
+  return true;
+}
+
+/// Deploys rendered templates for opted-in [deployApps], custom `.tmpl`/`.tpl`
+/// [customTargets], and marked-block host config injections ([injectApps]) into
+/// their real XDG config directories, creating a unified timestamped backup
+/// manifest prior to modifying any existing file.
 Future<int> deployPaletteApps({
   required Set<String> deployApps,
   required Directory cacheDir,
   required Map<String, String> renderedByAppId,
   Directory? configDir,
   bool useSymlink = false,
+  Set<String> injectApps = const <String>{},
+  List<PaletteCustomDeployTarget> customTargets =
+      const <PaletteCustomDeployTarget>[],
   DateTime Function()? clock,
 }) async {
-  if (deployApps.isEmpty) return 0;
+  if (deployApps.isEmpty && injectApps.isEmpty && customTargets.isEmpty) {
+    return 0;
+  }
   final cfgBase = configDir ?? defaultPaletteConfigDirectory();
   if (cfgBase == null) return 0;
 
   final now = (clock ?? DateTime.now)();
-  final stamp =
+  final baseStamp =
       '${now.year.toString().padLeft(4, '0')}'
       '${now.month.toString().padLeft(2, '0')}'
       '${now.day.toString().padLeft(2, '0')}_'
@@ -236,84 +357,85 @@ Future<int> deployPaletteApps({
       '${now.second.toString().padLeft(2, '0')}_'
       '${now.millisecond.toString().padLeft(3, '0')}';
 
-  final backupRoot = Directory('${cacheDir.path}/backups/$stamp');
+  var backupRoot = Directory('${cacheDir.path}/backups/$baseStamp');
+  var seq = 1;
+  while (await backupRoot.exists()) {
+    backupRoot = Directory('${cacheDir.path}/backups/${baseStamp}_$seq');
+    seq++;
+  }
+
   final manifestItems = <Map<String, Object?>>[];
+  final writtenTargets = <String>{};
   var deployed = 0;
 
   for (final tpl in kBuiltinPaletteTemplates) {
     if (!deployApps.contains(tpl.appId)) continue;
     final content = renderedByAppId[tpl.appId];
     if (content == null) continue;
-    final targetPath = '${cfgBase.path}/${tpl.deployRelativePath}';
-    final targetFile = File(targetPath);
-    final targetLink = Link(targetPath);
-    final cacheSourcePath = '${cacheDir.path}/${tpl.fileName}';
+    final targetFile = File('${cfgBase.path}/${tpl.deployRelativePath}');
+    if (!writtenTargets.add(targetFile.path)) continue;
+    final ok = await _backupAndWriteTarget(
+      appId: tpl.appId,
+      backupFileName: tpl.fileName,
+      targetFile: targetFile,
+      content: content,
+      useSymlink: useSymlink,
+      cacheSourcePath: '${cacheDir.path}/${tpl.fileName}',
+      backupRoot: backupRoot,
+      manifestItems: manifestItems,
+    );
+    if (ok) deployed++;
+  }
 
-    await targetFile.parent.create(recursive: true);
+  for (final custom in customTargets) {
+    if (!writtenTargets.add(custom.targetFile.path)) continue;
+    final fileName = custom.targetFile.uri.pathSegments.last;
+    final ok = await _backupAndWriteTarget(
+      appId: custom.id,
+      backupFileName: fileName,
+      targetFile: custom.targetFile,
+      content: custom.content,
+      useSymlink: false,
+      backupRoot: backupRoot,
+      manifestItems: manifestItems,
+    );
+    if (ok) deployed++;
+  }
 
+  final sortedInject = injectApps.toList()..sort();
+  for (final appId in sortedInject) {
+    final spec = kPaletteInjectionTargets[appId];
+    if (spec == null) continue;
+    final targetFile = File('${cfgBase.path}/${spec.configRelativePath}');
+    if (!writtenTargets.add(targetFile.path)) continue;
     final entityType = await FileSystemEntity.type(
-      targetPath,
+      targetFile.path,
       followLinks: false,
     );
-    var skipWrite = false;
-    if (entityType == FileSystemEntityType.link) {
-      final existingTarget = await targetLink.target();
-      if (useSymlink && existingTarget == cacheSourcePath) {
-        skipWrite = true;
-      } else {
-        manifestItems.add(<String, Object?>{
-          'appId': tpl.appId,
-          'targetPath': targetPath,
-          'existed': true,
-          'wasSymlink': true,
-          'previousLinkTarget': existingTarget,
-        });
-        await targetLink.delete();
-      }
-    } else if (entityType == FileSystemEntityType.file) {
-      final prev = await targetFile.readAsString();
-      if (!useSymlink && prev == content) {
-        skipWrite = true;
-      } else {
-        await backupRoot.create(recursive: true);
-        final bakFile = File('${backupRoot.path}/${tpl.appId}_${tpl.fileName}');
-        await bakFile.writeAsString(prev, flush: true);
-        manifestItems.add(<String, Object?>{
-          'appId': tpl.appId,
-          'targetPath': targetPath,
-          'existed': true,
-          'wasSymlink': false,
-          'backupPath': bakFile.path,
-        });
-        if (useSymlink) {
-          await targetFile.delete();
-        }
-      }
-    } else if (entityType == FileSystemEntityType.notFound) {
-      manifestItems.add(<String, Object?>{
-        'appId': tpl.appId,
-        'targetPath': targetPath,
-        'existed': false,
-        'wasSymlink': false,
-      });
-    } else {
-      continue;
-    }
-
-    if (skipWrite) continue;
-
-    if (useSymlink) {
-      await targetLink.create(cacheSourcePath, recursive: true);
-    } else {
-      final tmp = File('$targetPath.$pid.tmp');
+    var existing = '';
+    if (entityType == FileSystemEntityType.file ||
+        entityType == FileSystemEntityType.link) {
       try {
-        await tmp.writeAsString(content, flush: true);
-        await tmp.rename(targetPath);
-      } finally {
-        if (await tmp.exists()) await tmp.delete();
+        existing = await targetFile.readAsString();
+      } on FileSystemException {
+        existing = '';
       }
     }
-    deployed++;
+    final nextContent = upsertMarkedConfigBlock(
+      existing,
+      line: spec.buildDirective(cfgBase),
+      style: spec.style,
+    );
+    final ok = await _backupAndWriteTarget(
+      appId: 'inject_$appId',
+      backupFileName: targetFile.uri.pathSegments.last,
+      targetFile: targetFile,
+      content: nextContent,
+      useSymlink: false,
+      backupRoot: backupRoot,
+      manifestItems: manifestItems,
+    );
+    if (ok) deployed++;
   }
 
   if (manifestItems.isNotEmpty) {

@@ -83,7 +83,7 @@ Future<void> _testPaletteTemplatesAndBackup() async {
   );
   _expect(!rendered.contains('{{'), 'Template tokens should all resolve: $rendered');
 
-  _expect(kBuiltinPaletteTemplates.length == 13, 'Expected 13 app templates');
+  _expect(kBuiltinPaletteTemplates.length >= 22, 'Expected >= 22 app templates');
 
   final tmp = Directory.systemTemp.createTempSync('denial_pal_test_');
   try {

@@ -267,6 +267,14 @@ class KitActionRegistry {
         iconName: 'magnifyingglass',
       ),
       KitActionSpec(
+        id: 'omni_launcher.toggle',
+        category: KitActionCategory.panel,
+        labelEn: 'Toggle Omni Launcher',
+        labelZh: '打开/关闭全域启动器',
+        requestName: KitRequests.search,
+        iconName: 'magnifyingglass',
+      ),
+      KitActionSpec(
         id: 'workspace.overview',
         category: KitActionCategory.workspace,
         labelEn: 'Workspace Overview',
@@ -544,6 +552,14 @@ class KitActionRegistry {
         labelZh: '切换程序坞放大',
         requestName: KitRequests.toggleDockMagnify,
         iconName: 'plus.magnifyingglass',
+      ),
+      KitActionSpec(
+        id: 'dock.toggle_pin',
+        category: KitActionCategory.dock,
+        labelEn: 'Pin / Unpin App on Dock',
+        labelZh: '固定或取消固定到程序坞',
+        iconName: 'pin',
+        requiresArg: true,
       ),
       KitActionSpec(
         id: 'shell.preset',

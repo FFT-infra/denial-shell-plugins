@@ -274,6 +274,48 @@ class ShellActionHandlersHost {
       );
       return ShellActionResult.okResult;
     });
+    _bind('omni_launcher.open', (env) {
+      if (!isMounted()) return ShellActionResult.error('unmounted');
+      final surfaceId = canonicalSurfaceId('omniLauncher');
+      final out = env.target?.outputName ?? output.name;
+      final mode = env.stringParam('mode');
+      final query = env.stringParam('query', fallbackToArg: true);
+      if (mode != null && mode.isNotEmpty) {
+        shellSurfaceRuntime.setLocalState(out, surfaceId, 'mode', mode);
+      }
+      if (query != null && query.isNotEmpty) {
+        shellSurfaceRuntime.setLocalState(out, surfaceId, 'query', query);
+      }
+      final opened = hooks.openDeclarativeSurface?.call(surfaceId) ?? false;
+      return opened
+          ? ShellActionResult.okResult
+          : ShellActionResult.error('omniLauncher surface not found');
+    });
+    _bind('omni_launcher.toggle', (env) {
+      if (!isMounted()) return ShellActionResult.error('unmounted');
+      if (!kitUseBuiltinOmniLauncher.value) {
+        services.toggleLauncher();
+        return ShellActionResult.okResult;
+      }
+      final surfaceId = canonicalSurfaceId('omniLauncher');
+      if (kitOpenPanel.value == surfaceId) {
+        closeKitPanel();
+        return ShellActionResult.okResult;
+      }
+      final out = env.target?.outputName ?? output.name;
+      final mode = env.stringParam('mode');
+      final query = env.stringParam('query');
+      if (mode != null && mode.isNotEmpty) {
+        shellSurfaceRuntime.setLocalState(out, surfaceId, 'mode', mode);
+      }
+      if (query != null && query.isNotEmpty) {
+        shellSurfaceRuntime.setLocalState(out, surfaceId, 'query', query);
+      }
+      final opened = hooks.openDeclarativeSurface?.call(surfaceId) ?? false;
+      return opened
+          ? ShellActionResult.okResult
+          : ShellActionResult.error('omniLauncher surface not found');
+    });
 
     // -------------------------------------------------------------------------
     // Clipboard & Wallpaper (Denial 0.6.14 SDK high-value domains)

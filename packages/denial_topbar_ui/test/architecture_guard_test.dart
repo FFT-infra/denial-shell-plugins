@@ -164,6 +164,15 @@ void main() {
       boundActions.add(m.group(1)!);
     }
   }
+  final crossLayerDockFile = File(
+    '../denial_dock_ui/lib/src/dock_live_edit_helper.dart',
+  );
+  if (crossLayerDockFile.existsSync()) {
+    final regRe = RegExp(r"shellActions\.registerHandler\(\s*'([^']+)'");
+    for (final m in regRe.allMatches(crossLayerDockFile.readAsStringSync())) {
+      boundActions.add(m.group(1)!);
+    }
+  }
   final envRe = RegExp(r"ShellActionEnvelope\(\s*id:\s*'([^']+)'");
   final subTargetRe = RegExp(r"pushShellSubpageFromTile\([^,]+,\s*'([^']+)'");
   final canonicalSubpages = standardShellSubpages('guard').keys.toSet();

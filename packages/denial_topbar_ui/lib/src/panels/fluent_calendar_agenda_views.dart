@@ -14,9 +14,14 @@ import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:flutter/widgets.dart';
 
 import '../surface/shell_bar_status_atoms.dart' show ShellBusTopicView;
+import 'calendar_subscriptions_sheet.dart'
+    show
+        CalendarSubscriptionsPane,
+        parseCalendarHexColor,
+        readCalendarSyncErrors;
 
 /// Compact agenda strip showing events for [targetDate] with count badge and
-/// manual ICS refresh button.
+/// manual ICS refresh + subscription management buttons.
 Widget buildFluentAgendaStrip({
   required ShellThemeData theme,
   required Color accent,
@@ -25,6 +30,8 @@ Widget buildFluentAgendaStrip({
   required DateTime targetDate,
   required bool isToday,
   required List<Map<String, Object?>> events,
+  VoidCallback? onManageSubscriptions,
+  bool hasSyncErrors = false,
 }) {
   final heading = isToday
       ? (zh ? '今日日程' : 'Today agenda')
@@ -66,6 +73,25 @@ Widget buildFluentAgendaStrip({
               ),
             ],
             const Spacer(),
+            if (onManageSubscriptions != null) ...<Widget>[
+              Pressable(
+                onTap: onManageSubscriptions,
+                scale: Pressable.small,
+                wash: true,
+                shape: BorderRadius.circular(5),
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Icon(
+                    KitIcons.globe,
+                    size: 12,
+                    color: hasSyncErrors
+                        ? const Color(0xffff453a)
+                        : theme.colors.textSecondary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 2),
+            ],
             Pressable(
               onTap: () => unawaited(
                 shellActions.dispatch(
@@ -133,12 +159,18 @@ class FluentAgendaEventRow extends StatelessWidget {
     final rawTime = (event['timeLabel']?.toString() ?? '').trim();
     final timeStr = allDay ? (zh ? '全天' : 'All day') : rawTime;
     final loc = (event['location']?.toString() ?? '').trim();
+    final calName = (event['calendarName']?.toString() ?? '').trim();
+    final barColor = parseCalendarHexColor(
+      event['colorHex']?.toString(),
+      accent,
+    );
     final dateKey = (event['dateKey']?.toString() ?? '').trim();
     final dateShort = dateKey.length >= 10 ? dateKey.substring(5) : dateKey;
     final meta = <String>[
       if (showDate && dateShort.isNotEmpty) dateShort,
       if (timeStr.isNotEmpty) timeStr,
       if (loc.isNotEmpty) loc,
+      if (calName.isNotEmpty) calName,
     ].join(', ');
 
     return Row(
@@ -149,7 +181,7 @@ class FluentAgendaEventRow extends StatelessWidget {
           height: 30,
           margin: const EdgeInsets.only(top: 1),
           decoration: BoxDecoration(
-            color: accent,
+            color: barColor,
             borderRadius: BorderRadius.circular(2),
           ),
         ),
@@ -192,7 +224,7 @@ class FluentAgendaEventRow extends StatelessWidget {
 
 /// Reusable upcoming 7-day ICS agenda list card (`calendar.agenda_list`),
 /// ideal for Widgets Boards and dashboards.
-class FluentAgendaListAtom extends StatelessWidget {
+class FluentAgendaListAtom extends StatefulWidget {
   const FluentAgendaListAtom({
     this.options = const <String, Object?>{},
     super.key,
@@ -201,17 +233,36 @@ class FluentAgendaListAtom extends StatelessWidget {
   final Map<String, Object?> options;
 
   @override
+  State<FluentAgendaListAtom> createState() => _FluentAgendaListAtomState();
+}
+
+class _FluentAgendaListAtomState extends State<FluentAgendaListAtom> {
+  bool _managingSubscriptions = false;
+
+  @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final accent = KitStyle.of(context).accent(theme);
     final zh = kitIsChinese(context);
-    final maxItems = ((options['maxItems'] as num?)?.round() ?? 5).clamp(1, 10);
+    final maxItems =
+        ((widget.options['maxItems'] as num?)?.round() ?? 5).clamp(1, 10);
 
     return ShellBusTopicView(
       topics: const <String>['calendar'],
       builder: (context, snap) {
         final cal = (snap['calendar'] as Map?)?.cast<String, Object?>() ??
             const <String, Object?>{};
+        final syncErrors = readCalendarSyncErrors(cal);
+        final remoteCount = (cal['remoteEventCount'] as num?)?.round() ?? 0;
+
+        if (_managingSubscriptions) {
+          return CalendarSubscriptionsPane(
+            syncErrors: syncErrors,
+            remoteEventCount: remoteCount,
+            onClose: () => setState(() => _managingSubscriptions = false),
+          );
+        }
+
         final raw = cal['events'] as List? ?? const <Object?>[];
         final events = <Map<String, Object?>>[
           for (final item in raw)
@@ -235,6 +286,23 @@ class FluentAgendaListAtom extends StatelessWidget {
                   ),
                 ),
                 const Spacer(),
+                Pressable(
+                  onTap: () => setState(() => _managingSubscriptions = true),
+                  scale: Pressable.small,
+                  wash: true,
+                  shape: BorderRadius.circular(5),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(
+                      KitIcons.globe,
+                      size: 12,
+                      color: syncErrors.isNotEmpty
+                          ? const Color(0xffff453a)
+                          : theme.colors.textSecondary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 2),
                 Pressable(
                   onTap: () => unawaited(
                     shellActions.dispatch(

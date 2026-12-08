@@ -437,10 +437,35 @@ class _DockCrossSurfaceDropHostState
     );
   }
 
+  Future<ShellActionResult> _handleDockTogglePin(ShellActionEnvelope env) async {
+    if (!mounted) return ShellActionResult.error('unmounted');
+    final rawAppId =
+        (env.stringParam('appId', fallbackToArg: true) ?? '').trim();
+    final rawId = (env.stringParam('id') ?? rawAppId).trim();
+    final rawName = (env.stringParam('name') ?? '').trim();
+    if (rawAppId.isEmpty && rawId.isEmpty) {
+      return ShellActionResult.error('missing appId');
+    }
+    final appId = rawAppId.isNotEmpty ? rawAppId : rawId;
+    final id = rawId.isNotEmpty ? rawId : appId;
+    final name = rawName.isNotEmpty ? rawName : appId.split('.').last;
+    final current = ref.read(dockSettingsProvider).value;
+    final alreadyPinned =
+        current?.pinned.any((p) => appIdentity(p.appId) == appIdentity(appId)) ??
+        false;
+    final nextPinned = env.boolParam('pinned') ?? !alreadyPinned;
+    await ref.read(dockSettingsProvider.notifier).togglePin(
+      DockPin(id: id, appId: appId, name: name),
+      pinned: nextPinned,
+    );
+    return ShellActionResult.ok(<String, Object?>{'pinned': nextPinned});
+  }
+
   @override
   void initState() {
     super.initState();
     _syncTarget();
+    shellActions.registerHandler('dock.toggle_pin', _handleDockTogglePin);
   }
 
   @override
@@ -457,6 +482,7 @@ class _DockCrossSurfaceDropHostState
 
   @override
   void dispose() {
+    shellActions.unregisterHandler('dock.toggle_pin', _handleDockTogglePin);
     shellCrossSurfaceDragBus.unregisterTarget(_targetKey);
     super.dispose();
   }

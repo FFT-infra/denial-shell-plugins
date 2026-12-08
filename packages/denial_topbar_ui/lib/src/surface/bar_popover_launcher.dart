@@ -34,6 +34,7 @@ import '../shell_popover_atoms.dart';
 import '../system_menu.dart';
 import '../system_menu_icon.dart';
 import '../tray_motion_spec.dart';
+import '../usb_eject_control.dart';
 import 'bar_clock_format.dart';
 import 'bar_part_widgets.dart';
 import 'declarative_panel_host.dart';
@@ -55,6 +56,7 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   final GlobalKey barClipboardKey = GlobalKey();
   final GlobalKey barBluetoothKey = GlobalKey();
   final GlobalKey barBatteryKey = GlobalKey();
+  final GlobalKey barUsbKey = GlobalKey();
   final GlobalKey barNotificationsKey = GlobalKey();
   final GlobalKey barControlCenterKey = GlobalKey();
   final GlobalKey barSettingsKey = GlobalKey();
@@ -461,6 +463,14 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     placement: BarPanelAnchor.centred,
   );
 
+  void openUsbPopover([GlobalKey? anchor]) => openBarPanel(
+    'usb',
+    anchor ?? _trayAnchorFor(barUsbKey),
+    (_, close) => UsbEjectPopover(onClose: close),
+    width: 320,
+    placement: BarPanelAnchor.centred,
+  );
+
   void activateCollapsedStatus(String statusKey, BarSettings settings) {
     switch (statusKey) {
       case 'status.wifi':
@@ -477,6 +487,8 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         openFocusPopover(barTrayKey);
       case 'status.clipboard':
         openClipboardPopover(barTrayKey);
+      case 'status.usb':
+        openUsbPopover(barTrayKey);
       case 'status.notifications':
         openNotificationCenter(
           'notifications',
@@ -537,6 +549,7 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       displayKey: barDisplayKey,
       focusKey: barFocusKey,
       batteryKey: barBatteryKey,
+      usbKey: barUsbKey,
       bluetoothKey: barBluetoothKey,
       notificationsKey: barNotificationsKey,
       controlCenterKey: barControlCenterKey,
@@ -664,6 +677,7 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       onDisplay: () => openDisplayPopover(barDisplayKey),
       onFocus: () => openFocusPopover(barFocusKey),
       onBattery: () => openBatteryPopover(barBatteryKey),
+      onUsb: () => openUsbPopover(barUsbKey),
       onSearch: () => KitRequests.triggerSearch(
         fallback: barServices.toggleLauncher,
         monitorId: barEnvironment.output.monitorId,

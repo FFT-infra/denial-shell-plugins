@@ -93,6 +93,8 @@ class _ShellAppearanceHubPageState
     kitSpeed.addListener(_changed);
     kitPanelStyle.addListener(_changed);
     kitWidgetStyle.addListener(_changed);
+    kitUseBuiltinOmniLauncher.addListener(_changed);
+    kitOmniLauncherSkin.addListener(_changed);
     shellManifestRegistry.addListener(_changed);
   }
 
@@ -115,6 +117,8 @@ class _ShellAppearanceHubPageState
     kitSpeed.removeListener(_changed);
     kitPanelStyle.removeListener(_changed);
     kitWidgetStyle.removeListener(_changed);
+    kitUseBuiltinOmniLauncher.removeListener(_changed);
+    kitOmniLauncherSkin.removeListener(_changed);
     shellManifestRegistry.removeListener(_changed);
     super.dispose();
   }
@@ -548,6 +552,58 @@ class _ShellAppearanceHubPageState
             ),
           ],
         ),
+        ),
+        KitSettingsAnchor(
+          anchorId: 'appearance.omni',
+          child: KitSettingsSection(
+            title: zh ? '内置全能启动器' : 'Built-in Omni Launcher',
+            note: zh
+                ? '使用桌面内置启动器执行应用启动、文件搜索、剪贴板历史与数学单位换算，关闭后将回退到外部启动器。'
+                : 'Use the built-in launcher for apps, files, clipboard history, and math/unit conversion; disable to fall back to the external launcher.',
+            children: <Widget>[
+              KitSettingsToggle(
+                label: zh ? '启用内置全能启动器' : 'Use Built-in Omni Launcher',
+                note: zh
+                    ? '全局搜索与桌面触发快捷键优先打开内置启动器。'
+                    : 'Global search and desktop triggers open the built-in launcher first.',
+                value: kitUseBuiltinOmniLauncher.value,
+                onReset: !kitUseBuiltinOmniLauncher.value
+                    ? () => kitUseBuiltinOmniLauncher.value = true
+                    : null,
+                onChanged: (v) => kitUseBuiltinOmniLauncher.value = v,
+              ),
+              KitSettingsSegmentedRow<String>(
+                label: zh ? '启动器皮肤' : 'Launcher skin',
+                note: zh
+                    ? 'Auto 会根据当前桌面预设自动匹配 Spotlight、Bento 或 Grid 布局。'
+                    : 'Auto picks Spotlight, Bento, or Grid layout based on your active shell preset.',
+                enabled: kitUseBuiltinOmniLauncher.value,
+                value: kitOmniLauncherSkin.value,
+                onReset: kitOmniLauncherSkin.value != 'auto'
+                    ? () => kitOmniLauncherSkin.value = 'auto'
+                    : null,
+                options: <KitSegmentOption<String>>[
+                  KitSegmentOption<String>(
+                    value: 'auto',
+                    label: zh ? '自动' : 'Auto',
+                  ),
+                  const KitSegmentOption<String>(
+                    value: 'spotlight',
+                    label: 'Spotlight',
+                  ),
+                  const KitSegmentOption<String>(
+                    value: 'bento',
+                    label: 'Bento',
+                  ),
+                  const KitSegmentOption<String>(
+                    value: 'grid',
+                    label: 'Grid',
+                  ),
+                ],
+                onChanged: (skin) => kitOmniLauncherSkin.value = skin,
+              ),
+            ],
+          ),
         ),
       ],
     );

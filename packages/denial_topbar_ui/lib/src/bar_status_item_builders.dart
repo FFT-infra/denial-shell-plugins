@@ -9,6 +9,8 @@ import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
     show ShellActionEnvelope, shellActions;
+import 'package:denial_services/removable_storage_service.dart'
+    show RemovableDriveVolume;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HardwareKeyboard;
@@ -23,6 +25,7 @@ import 'bar_tokens.dart';
 import 'l10n.dart';
 import 'surface/shell_data_bus_extra_bridge.dart'
     show notifyShellKeyboardImeChanged;
+import 'usb_eject_control.dart';
 
 /// Menu bar Keyboard layout / IME status item.
 class BarKeyboardStatusItem extends ConsumerWidget {
@@ -484,6 +487,7 @@ Map<String, Widget> buildBarStatusItemsMap({
   required bool showDisplayCell,
   required bool showFocusCell,
   required bool focusDndActive,
+  required List<RemovableDriveVolume> usbDrives,
   required VoidCallback onWifi,
   required VoidCallback onVolume,
   required VoidCallback? onDisplay,
@@ -492,6 +496,7 @@ Map<String, Widget> buildBarStatusItemsMap({
   required VoidCallback onSearch,
   required VoidCallback onClipboard,
   required VoidCallback onBattery,
+  required VoidCallback? onUsb,
   required VoidCallback onNotifications,
   required VoidCallback onControlCenter,
   required VoidCallback? onEditControls,
@@ -503,6 +508,7 @@ Map<String, Widget> buildBarStatusItemsMap({
   required GlobalKey? focusKey,
   required GlobalKey? clipboardKey,
   required GlobalKey? batteryKey,
+  required GlobalKey? usbKey,
   required GlobalKey? notificationsKey,
   required GlobalKey? controlCenterKey,
   required GlobalKey? settingsKey,
@@ -674,6 +680,17 @@ Map<String, Widget> buildBarStatusItemsMap({
         secondaryOpen: removeOpen('notifications'),
         onTap: onNotifications,
         onSecondaryTapAt: removeMenu('notifications'),
+      ),
+    if (usbDrives.isNotEmpty && onUsb != null)
+      'usb': BarUsbStatusItem(
+        drives: usbDrives,
+        ink: ink,
+        width: span(usbDrives.length == 1 ? 82 : 44),
+        anchorKey: usbKey,
+        open: openPanel == 'usb',
+        secondaryOpen: removeOpen('usb'),
+        onTap: onUsb,
+        onSecondaryTapAt: (_) => onUsb(),
       ),
     if (settings.showControlCenter)
       'controlcenter': BarControlCenterStatusItem(

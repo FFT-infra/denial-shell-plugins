@@ -47,6 +47,7 @@ import '../debug_remote.dart';
 import '../panels/about_dialog.dart';
 import '../panels/bar_settings_panel.dart';
 import '../panels/desktop_edit_overlay.dart';
+import '../panels/wallpaper_rotation_controller.dart';
 import '../panels/widget_gallery.dart';
 import '../panels/widgets.dart' show widgetSizeKey;
 import '../shell_atoms.dart';
@@ -57,8 +58,10 @@ import 'declarative_panel_host.dart';
 import 'shell_action_handlers.dart';
 import 'shell_data_bus_bridge.dart';
 import 'shell_dialog_router.dart';
+import 'shell_ipc_event_bridge.dart';
 import 'shell_manifest_appearance_sync.dart';
 import 'shell_manifest_work_area.dart';
+import 'shell_notification_history_observer.dart';
 import 'shell_osd_host.dart';
 
 /// Headless per-output runtime controller mounted once in [ShellLayerHost]'s
@@ -87,6 +90,10 @@ class _ShellRuntimeControllerState
   ShellDataBusBridge? _dataBusBridge;
   ShellActionHandlersHost? _actionHandlers;
   BarIpcCommandDispatcher? _ipcDispatcher;
+  ShellIpcEventBridge? _ipcEventBridge;
+  WallpaperRotationController? _wallpaperRotation;
+  ShellNotificationHistoryObserver? _notifyHistoryObserver;
+  bool Function(int? monitorId)? _searchHandler;
   StreamSubscription<KitRequest>? _requests;
   Timer? _dockAwaitTimer;
   Timer? _nightLightScheduleTimer;
@@ -214,8 +221,10 @@ class _ShellRuntimeControllerState
         customTemplatesDir:
             rawCustomDir.isEmpty ? null : Directory(rawCustomDir),
         deployApps: kitPaletteDeployApps.value,
+        injectApps: kitPaletteInjectApps.value,
         useSymlink: kitPaletteDeployUseSymlink.value,
         syncGsettings: kitPaletteSyncGsettings.value,
+        reloadSignals: kitPaletteReloadSignals.value,
         hookCommandString: rawHook.isEmpty ? null : rawHook,
       ),
     );
@@ -684,12 +693,42 @@ class _ShellRuntimeControllerState
       kitPaletteExportHook.addListener(_onPaletteExportChanged);
       kitPaletteCustomTemplatesDir.addListener(_onPaletteExportChanged);
       kitPaletteDeployApps.addListener(_onPaletteExportChanged);
+      kitPaletteInjectApps.addListener(_onPaletteExportChanged);
       kitPaletteDeployUseSymlink.addListener(_onPaletteExportChanged);
       kitPaletteSyncGsettings.addListener(_onPaletteExportChanged);
+      kitPaletteReloadSignals.addListener(_onPaletteExportChanged);
       _syncEventHooks();
       unawaited(
         KitIpcServer.instance.start(_ipcDispatcher!.handleIpcCommand, owner: this),
       );
+      _ipcEventBridge = ShellIpcEventBridge(
+        ref: ref,
+        outputName: widget.environment.output.name,
+        isMounted: () => mounted,
+      )..start();
+      _wallpaperRotation = WallpaperRotationController(
+        ref: ref,
+        isMounted: () => mounted,
+      )..start();
+      _notifyHistoryObserver = ShellNotificationHistoryObserver(
+        ref: ref,
+        isMounted: () => mounted,
+      )..start();
+      _searchHandler = (targetMonitorId) {
+        if (!mounted || !kitUseBuiltinOmniLauncher.value) return false;
+        unawaited(
+          shellActions.dispatch(
+            ShellActionEnvelope(
+              id: 'omni_launcher.toggle',
+              target: targetMonitorId != null
+                  ? ShellActionTarget(monitorId: targetMonitorId)
+                  : null,
+            ),
+          ),
+        );
+        return true;
+      };
+      KitRequests.registerSearchHandler(_searchHandler);
       registerCoreShellManifests();
       shellManifestRegistry.addListener(_scheduleAppearanceSync);
       shellManifestRegistry.addListener(_scheduleWorkAreaSync);
@@ -757,10 +796,22 @@ class _ShellRuntimeControllerState
       kitPaletteExportHook.removeListener(_onPaletteExportChanged);
       kitPaletteCustomTemplatesDir.removeListener(_onPaletteExportChanged);
       kitPaletteDeployApps.removeListener(_onPaletteExportChanged);
+      kitPaletteInjectApps.removeListener(_onPaletteExportChanged);
       kitPaletteDeployUseSymlink.removeListener(_onPaletteExportChanged);
       kitPaletteSyncGsettings.removeListener(_onPaletteExportChanged);
+      kitPaletteReloadSignals.removeListener(_onPaletteExportChanged);
       _closeEventHookSubs();
       closeKitDialog(_desktopEditLayerKey);
+      _ipcEventBridge?.dispose();
+      _ipcEventBridge = null;
+      _wallpaperRotation?.dispose();
+      _wallpaperRotation = null;
+      _notifyHistoryObserver?.dispose();
+      _notifyHistoryObserver = null;
+      if (_searchHandler != null) {
+        KitRequests.registerSearchHandler(null);
+        _searchHandler = null;
+      }
       unawaited(KitIpcServer.instance.stop(owner: this));
       unawaited(shellScriptManager.stop(owner: this));
       debugCommand.removeListener(_onDebug);

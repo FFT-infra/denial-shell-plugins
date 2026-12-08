@@ -7,6 +7,7 @@ import 'package:denial_module_engine/preset_popover_packs.dart';
 import 'package:flutter/widgets.dart';
 
 import 'bar_audio_spectrum.dart';
+import 'launcher/omni_launcher_view.dart';
 import 'panels/device_users_tile.dart';
 import 'panels/fluent_shell_atoms_registry.dart';
 import 'shell_control_atoms.dart';
@@ -244,6 +245,16 @@ void registerShellAtoms(ShellServices services) {
             showDnd: options['showDnd'] == true,
             maxHeight: (options['maxHeight'] as num?)?.toDouble() ?? 300,
           ),
+    ),
+    KitModAtomSpec(
+      id: 'omni.launcher',
+      label: 'Omni Launcher',
+      zhLabel: '全域启动器',
+      icon: 'magnifyingglass',
+      description:
+          'Unified Spotlight, Bento, and Grid launcher for apps, files, clipboard, math, wallpaper, settings, and scripts',
+      builder: (context, {required host, required options, required compact}) =>
+          OmniLauncherView(services: services, options: options),
     ),
     KitModAtomSpec(
       id: 'power.bar',

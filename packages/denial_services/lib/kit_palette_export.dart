@@ -231,8 +231,10 @@ abstract final class KitPaletteExport {
     Directory? customTemplatesDir,
     Directory? configDir,
     Set<String> deployApps = const <String>{},
+    Set<String> injectApps = const <String>{},
     bool useSymlink = false,
     bool syncGsettings = false,
+    bool reloadSignals = true,
     List<String>? hookCommand,
     String? hookCommandString,
     PaletteCommandRunner? commandRunner,
@@ -256,6 +258,8 @@ abstract final class KitPaletteExport {
         renderedByAppId[tpl.appId] = rendered;
         await _writeWithBackup(File('${dir.path}/${tpl.fileName}'), rendered);
       }
+      final customTargets = <PaletteCustomDeployTarget>[];
+      final cfgBase = configDir ?? defaultPaletteConfigDirectory();
       final tplDir = customTemplatesDir ?? defaultTemplatesDirectory();
       if (tplDir != null && await tplDir.exists()) {
         await for (final entity in tplDir.list(followLinks: false)) {
@@ -274,19 +278,58 @@ abstract final class KitPaletteExport {
             continue;
           }
           final rawTpl = await entity.readAsString();
+          final metaCandidateA = File('${entity.path}.meta.json');
+          final metaCandidateB = File('${tplDir.path}/$outName.meta.json');
+          final metaFile = await metaCandidateA.exists()
+              ? metaCandidateA
+              : (await metaCandidateB.exists() ? metaCandidateB : null);
+          final directive = parseCustomTemplateDirective(
+            rawTpl,
+            metaJsonFile: metaFile,
+          );
+          final rendered = renderPaletteTemplate(
+            directive.cleanTemplate,
+            colors,
+          );
           await _writeWithBackup(
             File('${dir.path}/$outName'),
-            renderPaletteTemplate(rawTpl, colors),
+            rendered,
           );
+          if (directive.outputPath != null && cfgBase != null) {
+            final confined = resolveConfinedConfigOutputFile(
+              directive.outputPath!,
+              cfgBase,
+            );
+            if (confined != null) {
+              customTargets.add(
+                PaletteCustomDeployTarget(
+                  id: 'custom_$outName',
+                  targetFile: confined,
+                  content: rendered,
+                ),
+              );
+            }
+          }
         }
       }
-      if (deployApps.isNotEmpty) {
+      if (deployApps.isNotEmpty ||
+          injectApps.isNotEmpty ||
+          customTargets.isNotEmpty) {
         await deployPaletteApps(
           deployApps: deployApps,
           cacheDir: dir,
           renderedByAppId: renderedByAppId,
-          configDir: configDir,
+          configDir: cfgBase,
           useSymlink: useSymlink,
+          injectApps: injectApps,
+          customTargets: customTargets,
+        );
+      }
+      if (reloadSignals &&
+          (deployApps.isNotEmpty || injectApps.isNotEmpty)) {
+        await triggerPaletteAppReloadSignals(
+          <String>{...deployApps, ...injectApps},
+          runner: commandRunner,
         );
       }
       if (syncGsettings) {

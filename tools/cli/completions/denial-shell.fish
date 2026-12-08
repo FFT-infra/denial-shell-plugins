@@ -1,0 +1,33 @@
+# Fish completion for denial-shell
+
+complete -c denial-shell -f
+complete -c denial-shell -s s -l socket -r -F -d 'Override Unix socket path'
+complete -c denial-shell -s f -l ipc-file -r -F -d 'Override fallback IPC file path'
+complete -c denial-shell -s h -l help -d 'Show help message'
+
+complete -c denial-shell -n '__fish_use_subcommand' -a status -d 'Print shell status JSON'
+complete -c denial-shell -n '__fish_use_subcommand' -a action -d 'Dispatch a shell action'
+complete -c denial-shell -n '__fish_use_subcommand' -a panel -d 'Open or close a shell panel'
+complete -c denial-shell -n '__fish_use_subcommand' -a preset -d 'Switch active shell preset'
+complete -c denial-shell -n '__fish_use_subcommand' -a theme -d 'Switch or toggle color scheme mode'
+complete -c denial-shell -n '__fish_use_subcommand' -a launcher -d 'Open launcher or search entries'
+complete -c denial-shell -n '__fish_use_subcommand' -a bus -d 'Query ShellDataBus topics or demands'
+complete -c denial-shell -n '__fish_use_subcommand' -a subscribe -d 'Stream persistent JSON-line events'
+complete -c denial-shell -n '__fish_use_subcommand' -a config -d 'Get, set, or list configuration values'
+complete -c denial-shell -n '__fish_use_subcommand' -a pack -d 'Manage shell packs and script plugins'
+complete -c denial-shell -n '__fish_use_subcommand' -a palette -d 'Export app palettes or restore backup'
+complete -c denial-shell -n '__fish_use_subcommand' -a usb -d 'List or safely eject removable USB drives'
+complete -c denial-shell -n '__fish_use_subcommand' -a hook -d 'Fire event hook rules for trigger'
+complete -c denial-shell -n '__fish_use_subcommand' -a list-actions -d 'List registered shell action IDs'
+complete -c denial-shell -n '__fish_use_subcommand' -a help -d 'Show help message'
+
+complete -c denial-shell -n '__fish_seen_subcommand_from panel' -a 'cc nc wifi bt volume battery clipboard settings about tray close'
+complete -c denial-shell -n '__fish_seen_subcommand_from theme' -a 'dark light toggle'
+complete -c denial-shell -n '__fish_seen_subcommand_from preset' -a 'mac win11 kde gnome hyprland niri fresh'
+complete -c denial-shell -n '__fish_seen_subcommand_from bus' -a 'demands workspaces windows media lyrics audio privacy network bluetooth battery power display tray notifications telemetry weather calendar storage palette clipboard wallpaper time shell script'
+complete -c denial-shell -n '__fish_seen_subcommand_from subscribe' -a '* workspaces windows media appearance notifications scripts bus.calendar bus.storage'
+complete -c denial-shell -n '__fish_seen_subcommand_from config' -a 'get set list'
+complete -c denial-shell -n '__fish_seen_subcommand_from pack' -a 'list status enable disable reload activate deactivate'
+complete -c denial-shell -n '__fish_seen_subcommand_from palette' -a 'export restore'
+complete -c denial-shell -n '__fish_seen_subcommand_from usb' -a 'list eject'
+complete -c denial-shell -n '__fish_seen_subcommand_from action' -a '(denial-shell list-actions 2>/dev/null)'
