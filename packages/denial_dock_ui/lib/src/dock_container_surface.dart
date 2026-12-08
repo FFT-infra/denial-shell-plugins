@@ -834,6 +834,26 @@ extension _DockContainerSurface on _DockContainerState {
                     globalAttentionAppIds: attentionAppIds,
                   ),
               audioMuted: muted,
+              onToggleAudioMute: muted == null
+                  ? null
+                  : () {
+                      final streams = ref.read(appAudioProvider).streams;
+                      final target = !(muted == true);
+                      final idLower = entry.appId.toLowerCase();
+                      final labelLower = entry.name.toLowerCase();
+                      final notifier = ref.read(appAudioProvider.notifier);
+                      for (final stream in streams) {
+                        final sName = stream.name.toLowerCase();
+                        final sApp = stream.appId.toLowerCase();
+                        if ((sApp.isNotEmpty && sApp == idLower) ||
+                            (labelLower.isNotEmpty &&
+                                sName.contains(labelLower)) ||
+                            (idLower.isNotEmpty &&
+                                sName.contains(idLower.split('.').last))) {
+                          notifier.setMuted(stream.id, target);
+                        }
+                      }
+                    },
               middleClickAction: settings.middleClickAction,
               showDesktopActions: settings.showDesktopActions,
               previewMiddleClose: settings.previewMiddleClose,

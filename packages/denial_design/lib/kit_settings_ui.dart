@@ -11,6 +11,7 @@ import 'src/kit_settings_blueprint_controller.dart';
 import 'src/kit_settings_inputs.dart';
 
 export 'src/kit_app_class_picker.dart';
+export 'src/kit_bar_shape_board.dart';
 export 'src/kit_caps_gate.dart';
 export 'src/kit_empty_state.dart';
 export 'src/kit_settings_adaptive_widgets.dart';

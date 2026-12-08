@@ -5,8 +5,7 @@ import 'package:denial_design/kit_settings.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart' show KitStyle, kitHotCorners;
 import 'package:denial_flutter_sdk/services.dart' show ShellServices;
-import 'package:denial_flutter_sdk/state.dart'
-    show displayLayoutProvider, outputConfigurationProvider, shellControllerProvider;
+import 'package:denial_flutter_sdk/state.dart' show shellControllerProvider;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_services/shell_window_rules_store.dart';
 import 'package:flutter/material.dart' show Icons;
@@ -15,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../surface/shell_toast_host.dart';
 import '../surface/window_switcher_overlay.dart';
+import 'shell_displays_color_tabs.dart';
 
 /// Canonical Hub 5 (`shell.displays_windows`): Displays, Window Rules (with
 /// Calico-style open-window/app class chips + Undo Toast), Visual 4-Corner
@@ -35,6 +35,7 @@ class _ShellDisplaysWindowsHubPageState
     'corners',
     'windows',
     'layout',
+    'color',
     'switcher',
   ];
 
@@ -53,6 +54,11 @@ class _ShellDisplaysWindowsHubPageState
   String _pickedAppId = '';
   int _pickedWorkspace = 0; // 0 = follow current
   bool _pickedFloating = true;
+  bool _pickedFollow = false;
+  final TextEditingController _titleCtrl = TextEditingController();
+  final TextEditingController _outputCtrl = TextEditingController();
+  final TextEditingController _widthCtrl = TextEditingController();
+  final TextEditingController _heightCtrl = TextEditingController();
 
   static String _initialTab() {
     final active = kitSettingsActiveTab('shell.displays_windows');
@@ -72,6 +78,10 @@ class _ShellDisplaysWindowsHubPageState
     kitSettingsRoute.removeListener(_onRouteChanged);
     kitHotCorners.removeListener(_changed);
     shellWindowRulesStore.removeListener(_changed);
+    _titleCtrl.dispose();
+    _outputCtrl.dispose();
+    _widthCtrl.dispose();
+    _heightCtrl.dispose();
     super.dispose();
   }
 
@@ -114,13 +124,22 @@ class _ShellDisplaysWindowsHubPageState
   void _addWindowRule(bool zh) {
     final id = _pickedAppId.trim();
     if (id.isEmpty) return;
+    final title = _titleCtrl.text.trim();
+    final output = _outputCtrl.text.trim();
+    final w = double.tryParse(_widthCtrl.text.trim());
+    final h = double.tryParse(_heightCtrl.text.trim());
     final prev = List<ShellWindowRuleEntry>.of(shellWindowRulesStore.rules);
     final next = <ShellWindowRuleEntry>[
       ...prev,
       ShellWindowRuleEntry(
         appId: id,
+        title: title.isEmpty ? null : title,
+        output: output.isEmpty ? null : output,
         workspace: _pickedWorkspace >= 1 ? _pickedWorkspace : null,
         floating: _pickedFloating,
+        follow: _pickedFollow,
+        width: w != null && w >= 120 ? w : null,
+        height: h != null && h >= 100 ? h : null,
       ),
     ];
     if (!shellWindowRulesStore.save(next)) {
@@ -134,6 +153,11 @@ class _ShellDisplaysWindowsHubPageState
     setState(() {
       _pickedAppId = '';
       _pickedWorkspace = 0;
+      _pickedFollow = false;
+      _titleCtrl.clear();
+      _outputCtrl.clear();
+      _widthCtrl.clear();
+      _heightCtrl.clear();
     });
     shellToastStore.show(
       title: zh ? '已为 $id 添加规则' : 'Added window rule for $id',
@@ -194,6 +218,10 @@ class _ShellDisplaysWindowsHubPageState
                 label: zh ? '显示器' : 'Displays',
               ),
               KitSettingsSubTab<String>(
+                id: 'color',
+                label: zh ? '色彩与 Gamma' : 'Color',
+              ),
+              KitSettingsSubTab<String>(
                 id: 'switcher',
                 label: zh ? '窗口切换' : 'Switcher',
               ),
@@ -206,7 +234,8 @@ class _ShellDisplaysWindowsHubPageState
             children: <Widget>[
               if (_tab == 'corners') _buildHotCornersTab(context, zh),
               if (_tab == 'windows') _buildWindowRulesTab(context, zh),
-              if (_tab == 'layout') _buildDisplaysSummaryTab(context, zh),
+              if (_tab == 'layout') const ShellVisualDisplaysTab(),
+              if (_tab == 'color') const ShellColorGradeTab(),
               if (_tab == 'switcher') _buildSwitcherTab(context, zh),
             ],
           ),
@@ -330,6 +359,68 @@ class _ShellDisplaysWindowsHubPageState
                 ],
                 onChanged: (v) => setState(() => _pickedWorkspace = v),
               ),
+              KitSettingsAdvancedSection(
+                title: zh ? '更多匹配与尺寸选项（标题、屏幕、宽高）' : 'Advanced Matching & Geometry',
+                children: <Widget>[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 8, 14, 6),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: KitSettingsTextField(
+                            controller: _titleCtrl,
+                            hint: zh ? '标题关键字（可选）' : 'Title filter (optional)',
+                            autofocus: false,
+                            maxLength: 80,
+                            onSubmitted: () {},
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: KitSettingsTextField(
+                            controller: _outputCtrl,
+                            hint: zh ? '指定显示器（如 eDP-2）' : 'Output (e.g. eDP-2)',
+                            autofocus: false,
+                            maxLength: 40,
+                            onSubmitted: () {},
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 2, 14, 8),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: KitSettingsTextField(
+                            controller: _widthCtrl,
+                            hint: zh ? '默认宽度 px' : 'Width px',
+                            autofocus: false,
+                            maxLength: 8,
+                            onSubmitted: () {},
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: KitSettingsTextField(
+                            controller: _heightCtrl,
+                            hint: zh ? '默认高度 px' : 'Height px',
+                            autofocus: false,
+                            maxLength: 8,
+                            onSubmitted: () {},
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  KitSettingsToggle(
+                    label: zh ? '打开后自动切到该工作区' : 'Follow window to workspace',
+                    value: _pickedFollow,
+                    onChanged: (v) => setState(() => _pickedFollow = v),
+                  ),
+                ],
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
                 child: Row(
@@ -381,47 +472,6 @@ class _ShellDisplaysWindowsHubPageState
                 ),
             ],
           ),
-      ],
-    );
-  }
-
-  Widget _buildDisplaysSummaryTab(BuildContext context, bool zh) {
-    final layout = ref.watch(displayLayoutProvider);
-    final cfgState = ref.watch(outputConfigurationProvider);
-    final outputs = layout?.outputs ?? const [];
-    return KitSettingsSection(
-      title: zh ? '已连接显示器 (${outputs.length})' : 'Connected Displays (${outputs.length})',
-      note: zh
-          ? '显示当前物理分辨率、缩放比例与主屏状态。'
-          : 'Shows connected output geometry, scale factor, and primary display assignment.',
-      trailing: KitSettingsButton(
-        label: zh ? '刷新' : 'Refresh',
-        icon: Icons.refresh_rounded,
-        onTap: () => ref.read(outputConfigurationProvider.notifier).refresh(),
-      ),
-      children: <Widget>[
-        if (outputs.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: KitEmptyState(
-              icon: Icons.monitor_rounded,
-              title: zh ? '正在读取显示器信息' : 'Waiting for display info',
-              compact: true,
-            ),
-          )
-        else
-          for (final out in outputs)
-            KitSettingsRow(
-              label: out.name,
-              note:
-                  '${out.logicalRect.width.round()} x ${out.logicalRect.height.round()} (${out.name == layout?.mainOutput?.name ? (zh ? '主屏' : 'Primary') : (zh ? '扩展屏' : 'Secondary')})',
-              trailing: KitSettingsStatusPill(
-                label: cfgState.dirty
-                    ? (zh ? '待确认' : 'Pending')
-                    : (zh ? '正常' : 'Active'),
-                highlighted: out.name == layout?.mainOutput?.name,
-              ),
-            ),
       ],
     );
   }

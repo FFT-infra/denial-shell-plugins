@@ -32,6 +32,7 @@ const Map<String, Object?> kShellPresetDefaultBar = <String, Object?>{
   'cornerRadius': 14,
   'partPill': 'none',
   'barHeight': null,
+  'clockCustomFormat': null,
   'concaveEdge': false,
   'islandNotch': false,
   'workspaceStyle': 'dots',

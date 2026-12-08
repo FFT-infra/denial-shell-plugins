@@ -8,6 +8,10 @@ environment:
   flutter: 3.47.5
 
 dependencies:
+  # >>> denial-native-packs >>>
+  denial_shader_pack:
+    path: ../../native_packs/denial_shader_pack
+  # <<< denial-native-packs <<<
   denial_design:
     path: ../../packages/denial_design
   denial_dock_ui:

@@ -196,6 +196,7 @@ extension BarSettingsOps on BarSettings {
       'cornerRadius': cornerRadius,
       'partPill': partPill.key,
       'barHeight': barHeight,
+      'clockCustomFormat': clockCustomFormat,
       'concaveEdge': concaveEdge,
       'islandNotch': islandNotch,
       'workspaceStyle': workspaceStyle.name,

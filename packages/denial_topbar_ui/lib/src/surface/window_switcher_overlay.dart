@@ -184,52 +184,80 @@ class _WindowSwitcherOverlayHostState
               },
               child: GestureDetector(
                 onTap: () {},
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 760),
-                  child: KitCard(
-                    radius: style.corner(22),
-                    tier: KitTier.popover,
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Padding(
-                            padding: const EdgeInsets.only(left: 4, bottom: 10),
-                            child: Text(
-                              zh
-                                  ? '切换窗口 (${idx + 1}/${windows.length})'
-                                  : 'Switch Window (${idx + 1}/${windows.length})',
-                              style: KitTypography.caption.copyWith(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: ink.withValues(alpha: 0.72),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 920),
+                    child: KitCard(
+                      radius: style.corner(14),
+                      tier: KitTier.popover,
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Padding(
+                              padding: const EdgeInsets.only(left: 4, bottom: 10),
+                              child: Text(
+                                zh
+                                    ? '切换窗口 (${idx + 1}/${windows.length})'
+                                    : 'Switch Window (${idx + 1}/${windows.length})',
+                                style: KitTypography.caption.copyWith(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: ink.withValues(alpha: 0.72),
+                                ),
                               ),
                             ),
-                          ),
-                          Wrap(
-                            spacing: 10,
-                            runSpacing: 10,
-                            children: <Widget>[
-                              for (var i = 0; i < windows.length; i++)
-                                _WindowTile(
-                                  window: windows[i],
-                                  services: widget.services,
-                                  selected: i == idx,
-                                  ink: ink,
-                                  accent: accent,
-                                  radius: style.corner(14),
-                                  onHover: () => shellWindowSwitcher.setIndex(i),
-                                  onTap: () => _commit(windows, i),
-                                ),
-                            ],
-                          ),
-                        ],
+                            LayoutBuilder(
+                              builder: (context, box) {
+                                final count = windows.length;
+                                var cardW = 196.0;
+                                var cardH = 138.0;
+                                final maxW = box.maxWidth.isFinite
+                                    ? box.maxWidth
+                                    : 860.0;
+                                // Adaptive 0.9 scaling when many windows are open.
+                                while (count > 4 &&
+                                    cardW > 118.0 &&
+                                    (cardW + 10) *
+                                            (count < 5 ? count : 4) >
+                                        maxW) {
+                                  cardW *= 0.9;
+                                  cardH *= 0.9;
+                                }
+                                return Wrap(
+                                  alignment: WrapAlignment.center,
+                                  spacing: 10,
+                                  runSpacing: 10,
+                                  children: <Widget>[
+                                    for (var i = 0; i < windows.length; i++)
+                                      _WindowTile(
+                                        window: windows[i],
+                                        services: widget.services,
+                                        selected: i == idx,
+                                        width: cardW,
+                                        height: cardH,
+                                        ink: ink,
+                                        accent: accent,
+                                        radius: style.corner(10),
+                                        onHover: () =>
+                                            shellWindowSwitcher.setIndex(i),
+                                        onTap: () => _commit(windows, i),
+                                        onClose: () => ref
+                                            .read(
+                                              shellControllerProvider.notifier,
+                                            )
+                                            .closeWindow(windows[i]),
+                                      ),
+                                  ],
+                                );
+                              },
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
               ),
             ),
           ),
@@ -244,27 +272,34 @@ class _WindowTile extends StatelessWidget {
     required this.window,
     required this.services,
     required this.selected,
+    required this.width,
+    required this.height,
     required this.ink,
     required this.accent,
     required this.radius,
     required this.onHover,
     required this.onTap,
+    required this.onClose,
   });
 
   final DenialWindow window;
   final ShellServices services;
   final bool selected;
+  final double width;
+  final double height;
   final Color ink;
   final Color accent;
   final double radius;
   final VoidCallback onHover;
   final VoidCallback onTap;
+  final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
     final label = window.title.trim().isNotEmpty
         ? window.title.trim()
         : window.appId;
+    final previewH = (height - 38).clamp(64.0, 140.0);
     return MouseRegion(
       onEnter: (_) => onHover(),
       child: Pressable(
@@ -273,38 +308,86 @@ class _WindowTile extends StatelessWidget {
         semanticSelected: selected,
         shape: BorderRadius.circular(radius),
         child: Container(
-          width: 112,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          width: width,
+          padding: const EdgeInsets.all(7),
           decoration: BoxDecoration(
             color: selected
-                ? accent.withValues(alpha: 0.22)
-                : ink.withValues(alpha: 0.04),
+                ? accent.withValues(alpha: 0.20)
+                : ink.withValues(alpha: 0.045),
             borderRadius: BorderRadius.circular(radius),
             border: Border.all(
               color: selected
-                  ? accent.withValues(alpha: 0.75)
-                  : ink.withValues(alpha: 0.08),
+                  ? accent.withValues(alpha: 0.80)
+                  : ink.withValues(alpha: 0.09),
               width: selected ? 1.5 : 1.0,
             ),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              SizedBox(
-                width: 44,
-                height: 44,
-                child: services.buildApplicationIcon(context, window.appId),
+              Row(
+                children: <Widget>[
+                  SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: services.buildApplicationIcon(context, window.appId),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: KitTypography.caption.copyWith(
+                        fontSize: 11,
+                        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                        color: ink.withValues(alpha: selected ? 0.96 : 0.82),
+                      ),
+                    ),
+                  ),
+                  Pressable(
+                    onTap: onClose,
+                    scale: Pressable.small,
+                    wash: true,
+                    semanticLabel: 'Close $label',
+                    shape: BorderRadius.circular(5),
+                    child: Padding(
+                      padding: const EdgeInsets.all(2),
+                      child: Text(
+                        '×',
+                        style: KitTypography.caption.copyWith(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: ink.withValues(alpha: 0.65),
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 8),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: KitTypography.caption.copyWith(
-                  fontSize: 11,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  color: ink.withValues(alpha: selected ? 0.96 : 0.80),
+              const SizedBox(height: 6),
+              ClipRRect(
+                borderRadius: BorderRadius.circular((radius - 3).clamp(4.0, 12.0)),
+                child: SizedBox(
+                  height: previewH,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: ink.withValues(alpha: 0.07),
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.contain,
+                      child: SizedBox(
+                        width: 320,
+                        height: 200,
+                        child: services.buildWindowPreview(
+                          context,
+                          window.objectId,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],

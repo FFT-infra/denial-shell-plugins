@@ -1,0 +1,11 @@
+{
+  "id": "denial_shader_pack",
+  "name": "Denial Ambient Shader Pack",
+  "version": "0.1.0",
+  "enabled": true,
+  "packageName": "denial_shader_pack",
+  "extensionClass": "DenialAmbientShaderExtension",
+  "shaders": [
+    "packages/denial_shader_pack/shaders/ambient.frag"
+  ]
+}

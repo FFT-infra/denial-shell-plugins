@@ -3,6 +3,7 @@ library;
 
 import 'dart:io';
 
+import 'dart:async';
 import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_typography.dart';
@@ -429,88 +430,174 @@ Widget buildStartPowerPopover({
   required bool zh,
   required VoidCallback onDismiss,
   required void Function(ShellActionEnvelope env) onDispatch,
-}) {
-  final bg = dark
-      ? const Color(0xff25262b).withValues(alpha: 0.96)
-      : const Color(0xfff9f9fb).withValues(alpha: 0.97);
-  final border = theme.colors.textPrimary.withValues(
-    alpha: dark ? 0.14 : 0.12,
-  );
-  final items = <(IconData, String, ShellActionEnvelope)>[
-    (
-      KitIcons.lockFill,
-      zh ? '锁定' : 'Lock',
-      const ShellActionEnvelope(id: 'power.lock'),
-    ),
-    (
-      KitIcons.moonFill,
-      zh ? '睡眠' : 'Sleep',
-      const ShellActionEnvelope(id: 'power.suspend'),
-    ),
-    (
-      KitIcons.arrowClockwise,
-      zh ? '重启' : 'Restart',
-      const ShellActionEnvelope(
-        id: 'power.confirm_action',
-        params: <String, Object?>{'action': 'reboot'},
+}) => _FluentStartPowerPopover(
+  theme: theme,
+  dark: dark,
+  zh: zh,
+  onDismiss: onDismiss,
+  onDispatch: onDispatch,
+);
+
+class _FluentStartPowerPopover extends StatefulWidget {
+  const _FluentStartPowerPopover({
+    required this.theme,
+    required this.dark,
+    required this.zh,
+    required this.onDismiss,
+    required this.onDispatch,
+  });
+
+  final ShellThemeData theme;
+  final bool dark;
+  final bool zh;
+  final VoidCallback onDismiss;
+  final void Function(ShellActionEnvelope env) onDispatch;
+
+  @override
+  State<_FluentStartPowerPopover> createState() =>
+      _FluentStartPowerPopoverState();
+}
+
+class _FluentStartPowerPopoverState extends State<_FluentStartPowerPopover> {
+  String? _armedKey;
+  Timer? _armTimer;
+
+  @override
+  void dispose() {
+    _armTimer?.cancel();
+    super.dispose();
+  }
+
+  void _arm(String key) {
+    _armTimer?.cancel();
+    setState(() => _armedKey = key);
+    _armTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _armedKey = null);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = widget.theme;
+    final dark = widget.dark;
+    final zh = widget.zh;
+    final bg = dark
+        ? const Color(0xff25262b).withValues(alpha: 0.96)
+        : const Color(0xfff9f9fb).withValues(alpha: 0.97);
+    final border = theme.colors.textPrimary.withValues(
+      alpha: dark ? 0.14 : 0.12,
+    );
+    final items = <(String, IconData, String, bool, ShellActionEnvelope)>[
+      (
+        'lock',
+        KitIcons.lockFill,
+        zh ? '锁定' : 'Lock',
+        false,
+        const ShellActionEnvelope(id: 'power.lock'),
       ),
-    ),
-    (
-      KitIcons.power,
-      zh ? '关机' : 'Shut down',
-      const ShellActionEnvelope(
-        id: 'power.confirm_action',
-        params: <String, Object?>{'action': 'poweroff'},
+      (
+        'sleep',
+        KitIcons.moonFill,
+        zh ? '睡眠' : 'Sleep',
+        false,
+        const ShellActionEnvelope(id: 'power.suspend'),
       ),
-    ),
-  ];
-  return Container(
-    width: 152,
-    padding: const EdgeInsets.all(5),
-    decoration: BoxDecoration(
-      color: bg,
-      borderRadius: BorderRadius.circular(8),
-      border: Border.all(color: border, width: 0.9),
-      boxShadow: <BoxShadow>[
-        BoxShadow(
-          color: const Color(0xff000000).withValues(alpha: dark ? 0.42 : 0.16),
-          blurRadius: 18,
-          offset: const Offset(0, 6),
+      (
+        'reboot',
+        KitIcons.arrowClockwise,
+        zh ? '重启' : 'Restart',
+        true,
+        const ShellActionEnvelope(
+          id: 'power.confirm_action',
+          params: <String, Object?>{'action': 'reboot'},
         ),
-      ],
-    ),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        for (final (icon, label, action) in items)
-          Pressable(
-            onTap: () {
-              onDismiss();
-              onDispatch(const ShellActionEnvelope(id: 'surface.close'));
-              onDispatch(action);
-            },
-            scale: 0.98,
-            wash: true,
-            shape: BorderRadius.circular(5),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              child: Row(
-                children: <Widget>[
-                  Icon(icon, size: 14.5, color: theme.colors.textPrimary),
-                  const SizedBox(width: 10),
-                  Text(
-                    label,
-                    style: KitTypography.menuRow.copyWith(
-                      fontSize: 12.5,
-                      color: theme.colors.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+      ),
+      (
+        'poweroff',
+        KitIcons.power,
+        zh ? '关机' : 'Shut down',
+        true,
+        const ShellActionEnvelope(
+          id: 'power.confirm_action',
+          params: <String, Object?>{'action': 'poweroff'},
+        ),
+      ),
+    ];
+    return Container(
+      width: 176,
+      padding: const EdgeInsets.all(5),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: border, width: 0.9),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: const Color(0xff000000).withValues(alpha: dark ? 0.42 : 0.16),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
           ),
-      ],
-    ),
-  );
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          for (final (key, icon, label, needsConfirm, action) in items)
+            () {
+              final armed = _armedKey == key;
+              final display = armed
+                  ? (zh ? '再点确认$label' : 'Confirm $label')
+                  : label;
+              final fg = armed
+                  ? const Color(0xffff453a)
+                  : theme.colors.textPrimary;
+              return Pressable(
+                onTap: () {
+                  if (needsConfirm && !armed) {
+                    _arm(key);
+                    return;
+                  }
+                  _armTimer?.cancel();
+                  widget.onDismiss();
+                  widget.onDispatch(
+                    const ShellActionEnvelope(id: 'surface.close'),
+                  );
+                  widget.onDispatch(action);
+                },
+                scale: 0.98,
+                wash: true,
+                semanticLabel: display,
+                shape: BorderRadius.circular(5),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Icon(icon, size: 14.5, color: fg),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          display,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: KitTypography.menuRow.copyWith(
+                            fontSize: 12.5,
+                            fontWeight: armed
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                            color: fg,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }(),
+        ],
+      ),
+    );
+  }
 }

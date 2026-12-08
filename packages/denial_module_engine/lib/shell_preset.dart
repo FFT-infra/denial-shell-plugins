@@ -154,6 +154,7 @@ class ShellPreset {
       'endInset': 8,
       'contentPadding': 8,
       'barHeight': 26,
+      'clockCustomFormat': 'EEEE HH:mm',
       'workspaceStyle': 'numbers',
       'workspacePlacement': 'leading',
       'trayFold': 'hover',
@@ -739,7 +740,7 @@ class ShellPreset {
   }
 
   static bool _kin(Object? shipped, Object? saved) => switch (shipped) {
-    null => saved == null || saved is num,
+    null => saved == null || saved is num || saved is String,
     num() => saved is num,
     String() => saved is String,
     bool() => saved is bool,
