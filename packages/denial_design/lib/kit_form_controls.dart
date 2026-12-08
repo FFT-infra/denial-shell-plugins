@@ -67,10 +67,15 @@ class _KitCheckboxState extends State<KitCheckbox> {
     final accent = style.accent(theme);
     final ink = theme.colors.textPrimary;
 
-    return Pressable(
-      onTap: enabled ? () => widget.onChanged!(!checked) : null,
-      disabled: !enabled,
-      scale: 0.96,
+    return Semantics(
+      checked: checked,
+      enabled: enabled,
+      label: widget.label,
+      child: Pressable(
+        onTap: enabled ? () => widget.onChanged!(!checked) : null,
+        disabled: !enabled,
+        semanticLabel: widget.label,
+        scale: 0.96,
       shape: radius,
       showRing: false,
       onRingChanged: (active) {
@@ -139,6 +144,7 @@ class _KitCheckboxState extends State<KitCheckbox> {
         );
       },
       child: const SizedBox.shrink(),
+      ),
     );
   }
 }

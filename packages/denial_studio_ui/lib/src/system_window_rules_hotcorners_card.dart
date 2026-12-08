@@ -28,12 +28,14 @@ class _SystemWindowRulesAndHotCornersSectionsState
     super.initState();
     shellWindowRulesStore.addListener(_changed);
     kitHotCorners.addListener(_changed);
+    kitLocaleOverride.addListener(_changed);
   }
 
   @override
   void dispose() {
     shellWindowRulesStore.removeListener(_changed);
     kitHotCorners.removeListener(_changed);
+    kitLocaleOverride.removeListener(_changed);
     _appIdCtrl.dispose();
     _wsCtrl.dispose();
     super.dispose();
@@ -104,6 +106,35 @@ class _SystemWindowRulesAndHotCornersSectionsState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
+        KitSettingsSection(
+          title: kitTr(context, 'Language'),
+          note: zh
+              ? '覆盖桌面外壳界面语言（内置 7 种语言并支持扩展注册更多语种），留空则跟随系统语言。'
+              : 'Override shell UI language (7 built-in locales plus plugin-extensible tables); Auto follows system locale.',
+          children: <Widget>[
+            KitSettingsSegmentedRow<String>(
+              label: kitTr(context, 'Language'),
+              value: const <String>{'', 'en', 'zh', 'ja', 'ko', 'de', 'fr', 'es'}
+                      .contains(kitLocaleOverride.value)
+                  ? kitLocaleOverride.value
+                  : '',
+              options: <KitSegmentOption<String>>[
+                KitSegmentOption<String>(
+                  value: '',
+                  label: kitTr(context, 'Auto'),
+                ),
+                const KitSegmentOption<String>(value: 'en', label: 'EN'),
+                const KitSegmentOption<String>(value: 'zh', label: '中文'),
+                const KitSegmentOption<String>(value: 'ja', label: '日本語'),
+                const KitSegmentOption<String>(value: 'ko', label: '한국어'),
+                const KitSegmentOption<String>(value: 'de', label: 'DE'),
+                const KitSegmentOption<String>(value: 'fr', label: 'FR'),
+                const KitSegmentOption<String>(value: 'es', label: 'ES'),
+              ],
+              onChanged: setKitLocaleOverride,
+            ),
+          ],
+        ),
         KitSettingsSection(
           title: zh ? '窗口规则 (ShellWindowRules)' : 'Window Rules (ShellWindowRules)',
           note: zh

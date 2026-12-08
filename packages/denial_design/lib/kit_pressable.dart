@@ -93,6 +93,8 @@ class Pressable extends StatefulWidget {
     this.onRingChanged,
     this.onSecondaryTap,
     this.liquidStretch = false,
+    this.semanticLabel,
+    this.semanticSelected,
     super.key,
   });
 
@@ -108,6 +110,8 @@ class Pressable extends StatefulWidget {
 
   final Widget child;
   final VoidCallback? onTap;
+  final String? semanticLabel;
+  final bool? semanticSelected;
 
   /// Optional dedicated handler for Space while keyboard-focused (for example
   /// toggling Wi-Fi/Bluetooth directly while Enter opens its detail page).
@@ -412,9 +416,14 @@ class _PressableState extends State<Pressable>
         ? Opacity(opacity: KitFeedback.disabledOpacity, child: body)
         : body;
     final hasSeparateSpace = widget.onSpace != null;
-    return ExcludeFocus(
-      excluding: !widget.focusable,
-      child: FocusableActionDetector(
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      selected: widget.semanticSelected,
+      label: widget.semanticLabel,
+      child: ExcludeFocus(
+        excluding: !widget.focusable,
+        child: FocusableActionDetector(
         enabled: enabled,
         mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
         shortcuts: hasSeparateSpace ? _kitDualActivateKeys : kitActivateKeys,
@@ -505,6 +514,7 @@ class _PressableState extends State<Pressable>
             ),
           ),
         ),
+      ),
       ),
     );
   }

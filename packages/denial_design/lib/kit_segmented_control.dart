@@ -367,6 +367,8 @@ class _CompactSegmentButton extends StatelessWidget {
 
     return Pressable(
       onTap: !enabled || selected ? null : onTap,
+      semanticLabel: label,
+      semanticSelected: selected,
       scale: 0.96,
       shape: radius,
       child: AnimatedContainer(
@@ -455,6 +457,8 @@ class _ExpandedSegmentButton extends StatelessWidget {
         : theme.colors.textSecondary;
     return Pressable(
       onTap: !enabled || selected ? null : onTap,
+      semanticLabel: label,
+      semanticSelected: selected,
       scale: 0.98,
       wash: !selected,
       shape: radius,

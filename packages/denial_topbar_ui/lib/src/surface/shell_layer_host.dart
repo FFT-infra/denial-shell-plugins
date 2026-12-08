@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:denial_design/desktop_snap_engine.dart' show DesktopRect;
+import 'package:denial_design/kit_l10n.dart' show kitLocaleOverride;
 import 'package:denial_design/kit_output_target.dart' show isTargetOutputActive;
 import 'package:denial_design/kit_style.dart'
     show
@@ -89,6 +90,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
   void initState() {
     super.initState();
     kitPreset.addListener(_onChanged);
+    kitLocaleOverride.addListener(_onChanged);
     shellManifestRegistry.addListener(_onChanged);
     shellSurfaceRuntime.addListener(_onChanged);
     shellSurfaceInstances.addListener(_onChanged);
@@ -117,6 +119,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
   @override
   void dispose() {
     kitPreset.removeListener(_onChanged);
+    kitLocaleOverride.removeListener(_onChanged);
     shellManifestRegistry.removeListener(_onChanged);
     shellSurfaceRuntime.removeListener(_onChanged);
     shellSurfaceInstances.removeListener(_onChanged);

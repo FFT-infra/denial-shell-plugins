@@ -230,6 +230,7 @@ class KitSettingsToggle extends StatelessWidget {
       alignment: Alignment.centerRight,
       child: KitSwitch(
         value: value,
+        semanticLabel: label,
         onChanged: enabled ? onChanged : null,
       ),
     ),
