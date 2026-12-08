@@ -560,7 +560,15 @@ class ShellCcTileAtom extends ConsumerWidget {
   ) {
     switch (canonicalId) {
       case 'screenshot':
-        return fit(icon: BarIcons.camera, on: false, stateless: true, onToggle: () => _closeAndRun(() => ref.read(systemActionsServiceProvider).takeScreenshot()));
+        return fit(
+          icon: BarIcons.camera,
+          on: false,
+          stateless: true,
+          onToggle: () => _closeAndRun(() {
+            ScreenTools.watchCompositorScreenshot();
+            ref.read(systemActionsServiceProvider).takeScreenshot();
+          }),
+        );
       case 'recording':
         final rec = ref.watch(screenRecordingProvider.select((s) => (recording: s.recording, available: s.available)));
         return fit(icon: BarIcons.circleFill, on: rec.recording, colour: macRed, title: context.tr('Screen Recording'), detail: !rec.available ? context.tr('Unavailable') : context.tr(rec.recording ? 'On' : 'Off'), onToggle: rec.available ? () => _closeAndRun(() => ref.read(screenRecordingProvider.notifier).toggle()) : null);

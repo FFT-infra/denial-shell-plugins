@@ -1,0 +1,259 @@
+@Plugin()
+library;
+
+import 'dart:async';
+
+import 'package:denial_design/kit_l10n.dart';
+import 'package:denial_design/kit_typography.dart';
+import 'package:denial_flutter_sdk/dashboard.dart';
+import 'package:denial_flutter_sdk/lock_screen.dart';
+import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
+import 'package:denial_sdk/composition.dart';
+import 'package:denial_services/caffeine.dart';
+import 'package:denial_services/system_telemetry.dart';
+import 'package:flutter/material.dart' show Icons;
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// Non-interactive lock screen status pill providing live system vitals and
+/// active profile context on desktop outputs.
+@Provides(ShellLockWidget)
+final class DenialLockStatusWidget implements ShellLockWidget {
+  const DenialLockStatusWidget();
+
+  @override
+  String get id => 'denial_shell.lock_status';
+
+  @override
+  Alignment? alignment({required bool phone}) =>
+      phone ? null : Alignment.bottomCenter;
+
+  @override
+  Widget build(BuildContext context) => const _LockStatusPill();
+}
+
+class _LockStatusPill extends ConsumerWidget {
+  const _LockStatusPill();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final zh = kitIsChinese(context);
+    final theme = context.shellTheme;
+    final dark = theme.brightness == Brightness.dark;
+    final ink = theme.colors.textPrimary;
+    final caffeine = ref.watch(caffeineProvider);
+    final telemetry = ref.watch(systemTelemetryProvider);
+    final cpuPct = ((telemetry.cpuUsage ?? 0.0) * 100).round().clamp(0, 100);
+    final memPct = (telemetry.memory.ramUsageRatio * 100).round().clamp(0, 100);
+    final preset = kitPreset.value;
+    final parts = <String>[
+      'CPU $cpuPct%',
+      'RAM $memPct%',
+      if (caffeine.active) (zh ? '常亮已开启' : 'Keep Awake'),
+      preset,
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 28),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: theme.colors.panelBackground.withValues(
+            alpha: dark ? 0.56 : 0.72,
+          ),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: ink.withValues(alpha: dark ? 0.14 : 0.10),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                caffeine.active
+                    ? Icons.coffee_rounded
+                    : Icons.monitor_heart_outlined,
+                size: 14,
+                color: ink.withValues(alpha: 0.84),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                parts.join('  /  '),
+                style: KitTypography.caption.copyWith(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: ink.withValues(alpha: 0.88),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Native dashboard card showing live CPU/RAM utilization and active shell
+/// preset. Built lazily by Denial only while the dashboard is open.
+@Provides(ShellDashboardCard)
+final class DenialSystemOverviewCard implements ShellDashboardCard {
+  const DenialSystemOverviewCard();
+
+  @override
+  String get id => 'denial_shell.system_overview';
+
+  @override
+  Widget build(BuildContext context) => const _DashboardVitalsCard();
+}
+
+class _DashboardVitalsCard extends ConsumerWidget {
+  const _DashboardVitalsCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final zh = kitIsChinese(context);
+    final theme = context.shellTheme;
+    final ink = theme.colors.textPrimary;
+    final muted = theme.colors.textSecondary;
+    final telemetry = ref.watch(systemTelemetryProvider);
+    final caffeine = ref.watch(caffeineProvider);
+    final cpuPct = ((telemetry.cpuUsage ?? 0.0) * 100).round().clamp(0, 100);
+    final memPct = (telemetry.memory.ramUsageRatio * 100).round().clamp(0, 100);
+    final memUsedGiB = telemetry.memory.ramUsedGiB.toStringAsFixed(1);
+    final memTotalGiB = telemetry.memory.ramTotalGiB.toStringAsFixed(1);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(
+                Icons.dashboard_customize_rounded,
+                size: 15,
+                color: ink.withValues(alpha: 0.84),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                zh ? 'Denial Shell 概览' : 'Denial Shell Overview',
+                style: KitTypography.bare(13, FontWeight.w600).copyWith(
+                  color: ink,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                kitPreset.value,
+                style: KitTypography.caption.copyWith(
+                  fontSize: 11,
+                  color: muted,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: _MetricTile(
+                  label: 'CPU',
+                  value: '$cpuPct%',
+                  ink: ink,
+                  muted: muted,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _MetricTile(
+                  label: zh ? '内存' : 'Memory',
+                  value: '$memPct% ($memUsedGiB/$memTotalGiB G)',
+                  ink: ink,
+                  muted: muted,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _MetricTile(
+                  label: zh ? '防休眠' : 'Keep Awake',
+                  value: caffeine.active
+                      ? (zh ? '已开启' : 'On')
+                      : (zh ? '关闭' : 'Off'),
+                  ink: ink,
+                  muted: muted,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MetricTile extends StatelessWidget {
+  const _MetricTile({
+    required this.label,
+    required this.value,
+    required this.ink,
+    required this.muted,
+  });
+
+  final String label;
+  final String value;
+  final Color ink;
+  final Color muted;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: <Widget>[
+      Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: KitTypography.caption.copyWith(fontSize: 11, color: muted),
+      ),
+      const SizedBox(height: 2),
+      Text(
+        value,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: KitTypography.bare(12, FontWeight.w600).copyWith(
+          color: ink,
+        ),
+      ),
+    ],
+  );
+}
+
+/// Quick settings tile toggling Keep Awake (`caffeineProvider`).
+@Provides(ShellQuickTile)
+final class DenialCaffeineQuickTile implements ShellQuickTile {
+  const DenialCaffeineQuickTile();
+
+  @override
+  String get id => 'denial_shell.caffeine';
+
+  @override
+  QuickTileState? watch(BuildContext context, WidgetRef ref) {
+    final zh = kitIsChinese(context);
+    final st = ref.watch(caffeineProvider);
+    return QuickTileState(
+      icon: st.active ? Icons.coffee_rounded : Icons.coffee_outlined,
+      title: zh ? '防休眠' : 'Keep Awake',
+      subtitle: st.active
+          ? (zh ? '保持亮屏' : 'Active')
+          : (zh ? '已关闭' : 'Off'),
+      active: st.active,
+    );
+  }
+
+  @override
+  void activate(WidgetRef ref) {
+    unawaited(ref.read(caffeineProvider.notifier).toggle());
+  }
+}

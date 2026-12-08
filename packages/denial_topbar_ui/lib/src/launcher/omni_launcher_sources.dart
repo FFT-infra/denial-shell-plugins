@@ -202,19 +202,51 @@ Future<List<OmniLauncherEntry>> queryOmniFiles({
     if (pattern.isNotEmpty) ...<String>['--', pattern],
     searchRoot,
   ];
-  final res = await runDetached(
+  var res = await runDetached(
     'fd',
     args,
     timeout: const Duration(seconds: 3),
     maxOutputBytes: 64 * 1024,
   );
   if (res.exitCode != 0 && res.stdout.trim().isEmpty) {
+    res = await runDetached(
+      'fdfind',
+      args,
+      timeout: const Duration(seconds: 3),
+      maxOutputBytes: 64 * 1024,
+    );
+  }
+  if (res.exitCode != 0 && res.stdout.trim().isEmpty) {
+    final findArgs = <String>[
+      searchRoot,
+      '-maxdepth',
+      '4',
+      '-not',
+      '-path',
+      '*/.git/*',
+      '-not',
+      '-path',
+      '*/node_modules/*',
+      '-not',
+      '-path',
+      '*/.dart_tool/*',
+      if (pattern.isNotEmpty) ...<String>['-iname', '*$pattern*'],
+    ];
+    res = await runDetached(
+      'find',
+      findArgs,
+      timeout: const Duration(seconds: 3),
+      maxOutputBytes: 64 * 1024,
+    );
+  }
+  if (res.exitCode != 0 && res.stdout.trim().isEmpty) {
     return const <OmniLauncherEntry>[];
   }
   final entries = <OmniLauncherEntry>[];
   for (final rawLine in res.stdout.split('\n')) {
+    if (entries.length >= maxResults) break;
     final path = rawLine.trim();
-    if (path.isEmpty) continue;
+    if (path.isEmpty || path == searchRoot) continue;
     final parts = path.split('/').where((s) => s.isNotEmpty).toList();
     final name = parts.isNotEmpty ? parts.last : path;
     final displayPath = home.isNotEmpty && path.startsWith(home)
@@ -291,8 +323,37 @@ List<OmniLauncherEntry> collectSyncOmniEntries({
     }
   }
 
-  // 2. Desktop Apps
+  // 2. Active Open Windows + Desktop Apps
   if (wants(OmniLauncherMode.apps)) {
+    final openWindows = ref.read(shellControllerProvider).openAppWindows;
+    for (final win in openWindows) {
+      if (!win.isUserApp) continue;
+      final title = win.title.trim().isNotEmpty ? win.title.trim() : win.appId;
+      final winEntry = OmniLauncherEntry(
+        id: 'window:${win.objectId}',
+        mode: OmniLauncherMode.apps,
+        title: title,
+        subtitle: win.appId,
+        badge: zh ? '切换窗口' : 'Window',
+        iconName: 'app',
+        searchableText: '${win.title} ${win.appId} window 窗口',
+        appId: win.appId,
+        metadata: <String, Object?>{
+          'windowId': win.objectId,
+          'appId': win.appId,
+          'minimized': win.minimized,
+        },
+      );
+      final score = shellOmniFrecency.scoreEntry(
+        needle,
+        winEntry,
+        isRecent: true,
+        nowMs: nowMs,
+      );
+      if (score > 0) {
+        out.add(winEntry.copyWith(score: score + (needle.isNotEmpty ? 18 : 6)));
+      }
+    }
     for (final app in apps) {
       final isPinned =
           pinnedDockApps.contains(app.appId.toLowerCase()) ||

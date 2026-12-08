@@ -394,7 +394,7 @@ class _ShellAppearanceTemplatesTabState
                     KitSettingsRow(
                       label: tpl.name,
                       note: tpl.outputPath != null
-                          ? '@output: ~/.config/${tpl.outputPath}'
+                          ? '@output: ${tpl.outputPath!.startsWith('~/') || tpl.outputPath!.startsWith(r'$') || tpl.outputPath!.startsWith('/') ? tpl.outputPath : '~/.config/${tpl.outputPath}'}'
                           : (zh ? '仅导出至缓存目录（无 @output: 路径）' : 'Cache export only (no @output: path)'),
                       trailing: KitSettingsStatusPill(
                         label: tpl.outputPath != null

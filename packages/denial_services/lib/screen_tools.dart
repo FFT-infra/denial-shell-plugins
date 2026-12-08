@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'detached_run.dart';
@@ -166,6 +167,67 @@ abstract final class ScreenTools {
       kind: 'delayed',
     );
     return path;
+  }
+
+  static StreamSubscription<FileSystemEvent>? _compositorWatchSub;
+  static Timer? _compositorWatchTimeout;
+
+  /// Arms a short-lived (zero-idle) directory watcher on
+  /// `~/Pictures/Screenshots` after triggering Denial's compositor
+  /// `takeScreenshot()` so newly written PNG captures surface in
+  /// [latestCapture] and trigger `ScreenshotFloatingCardHost`.
+  static void watchCompositorScreenshot({
+    Duration window = const Duration(seconds: 15),
+    Directory? screenshotsDirectory,
+    DateTime Function()? clock,
+  }) {
+    _compositorWatchSub?.cancel();
+    _compositorWatchSub = null;
+    _compositorWatchTimeout?.cancel();
+    _compositorWatchTimeout = null;
+
+    final dir = screenshotsDirectory ?? _defaultScreenshotsDirectory();
+    if (dir == null || !dir.existsSync()) return;
+    final armedAtMs = (clock ?? DateTime.now)().millisecondsSinceEpoch;
+    try {
+      _compositorWatchSub = dir
+          .watch(events: FileSystemEvent.create | FileSystemEvent.move)
+          .listen(
+            (event) {
+              final path = event.path;
+              if (!path.toLowerCase().endsWith('.png')) return;
+              final nowMs = (clock ?? DateTime.now)().millisecondsSinceEpoch;
+              if (nowMs < armedAtMs) return;
+              latestCapture.value = ScreenshotCaptureEvent(
+                path: path,
+                capturedAtMs: nowMs,
+                kind: 'compositor',
+              );
+              _stopCompositorWatch();
+            },
+            onError: (_) => _stopCompositorWatch(),
+            cancelOnError: true,
+          );
+      _compositorWatchTimeout = Timer(window, _stopCompositorWatch);
+    } on FileSystemException {
+      _stopCompositorWatch();
+    }
+  }
+
+  static void _stopCompositorWatch() {
+    _compositorWatchSub?.cancel();
+    _compositorWatchSub = null;
+    _compositorWatchTimeout?.cancel();
+    _compositorWatchTimeout = null;
+  }
+
+  static Directory? _defaultScreenshotsDirectory() {
+    final home = Platform.environment['HOME']?.trim() ?? '';
+    if (home.isEmpty) return null;
+    final shots = Directory('$home/Pictures/Screenshots');
+    if (shots.existsSync()) return shots;
+    final pics = Directory('$home/Pictures');
+    return pics.existsSync() ? pics : null;
   }
 
   static Future<bool> copyScreenshotToClipboard(String path) async =>
