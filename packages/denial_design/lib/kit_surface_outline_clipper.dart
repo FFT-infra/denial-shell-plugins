@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import 'kit_surface_outline.dart';
@@ -34,28 +35,38 @@ class KitSurfaceOutlineClipper extends CustomClipper<Path> {
 }
 
 /// Renders a compiled `.frag` shader asset registered by a native extension
-/// (passing `uSize` and optional static/animated `uTime` uniforms).
+/// (passing `uSize` and `uTime`).
+///
+/// Holds zero tickers when [animated] is `false`. When [animated] is `true`,
+/// drives `uTime` smoothly via a repaint-only [ValueNotifier] so the widget
+/// tree never rebuilds per frame.
 class KitNativeShaderSurface extends StatefulWidget {
   const KitNativeShaderSurface({
     required this.assetPath,
+    this.animated = false,
     this.child,
     super.key,
   });
 
   final String assetPath;
+  final bool animated;
   final Widget? child;
 
   @override
   State<KitNativeShaderSurface> createState() => _KitNativeShaderSurfaceState();
 }
 
-class _KitNativeShaderSurfaceState extends State<KitNativeShaderSurface> {
+class _KitNativeShaderSurfaceState extends State<KitNativeShaderSurface>
+    with SingleTickerProviderStateMixin {
   ui.FragmentProgram? _program;
+  final ValueNotifier<double> _timeSec = ValueNotifier<double>(0.0);
+  Ticker? _ticker;
 
   @override
   void initState() {
     super.initState();
     unawaited(_load());
+    _syncTicker();
   }
 
   @override
@@ -65,12 +76,36 @@ class _KitNativeShaderSurfaceState extends State<KitNativeShaderSurface> {
       _program = null;
       unawaited(_load());
     }
+    if (oldWidget.animated != widget.animated) {
+      _syncTicker();
+    }
+  }
+
+  void _syncTicker() {
+    if (widget.animated && _program != null) {
+      _ticker ??= createTicker((elapsed) {
+        _timeSec.value = elapsed.inMicroseconds / 1000000.0;
+      });
+      if (!_ticker!.isActive) _ticker!.start();
+    } else {
+      _ticker?.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker?.dispose();
+    _timeSec.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
     try {
       final prog = await ui.FragmentProgram.fromAsset(widget.assetPath);
-      if (mounted) setState(() => _program = prog);
+      if (mounted) {
+        setState(() => _program = prog);
+        _syncTicker();
+      }
     } on Object {
       // Missing or incompatible shader degrades cleanly to child/transparent.
     }
@@ -81,23 +116,24 @@ class _KitNativeShaderSurfaceState extends State<KitNativeShaderSurface> {
     final prog = _program;
     if (prog == null) return widget.child ?? const SizedBox.shrink();
     return CustomPaint(
-      painter: _NativeShaderPainter(prog),
+      painter: _NativeShaderPainter(prog, _timeSec),
       child: widget.child,
     );
   }
 }
 
 class _NativeShaderPainter extends CustomPainter {
-  const _NativeShaderPainter(this.program);
+  _NativeShaderPainter(this.program, this.timeSec) : super(repaint: timeSec);
 
   final ui.FragmentProgram program;
+  final ValueNotifier<double> timeSec;
 
   @override
   void paint(Canvas canvas, Size size) {
     final shader = program.fragmentShader()
       ..setFloat(0, size.width)
       ..setFloat(1, size.height)
-      ..setFloat(2, 0.0);
+      ..setFloat(2, timeSec.value);
     canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
   }
 

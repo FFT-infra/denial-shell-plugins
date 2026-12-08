@@ -407,6 +407,46 @@ class _SurfaceInstancesManagerCardState
             ],
             onChanged: (sh) => _upsertInstance(inst.copyWith(shape: sh)),
           ),
+        if (inst.kind == ShellSurfaceInstanceKind.bar ||
+            inst.kind == ShellSurfaceInstanceKind.island)
+          KitSettingsSegmentedRow<String>(
+            label: zh ? '几何轮廓' : 'Outline Silhouette',
+            expanded: true,
+            value: const <String>{
+                  'rounded',
+                  'capsule',
+                  'slanted',
+                  'chamfer',
+                  'notch',
+                }.contains(inst.outline)
+                ? inst.outline!
+                : 'rounded',
+            options: <KitSegmentOption<String>>[
+              KitSegmentOption<String>(
+                value: 'rounded',
+                label: zh ? '圆角' : 'Rounded',
+              ),
+              KitSegmentOption<String>(
+                value: 'capsule',
+                label: zh ? '胶囊' : 'Capsule',
+              ),
+              KitSegmentOption<String>(
+                value: 'slanted',
+                label: zh ? '斜切' : 'Slanted',
+              ),
+              KitSegmentOption<String>(
+                value: 'chamfer',
+                label: zh ? '切角' : 'Chamfer',
+              ),
+              KitSegmentOption<String>(
+                value: 'notch',
+                label: zh ? '缺口' : 'Notch',
+              ),
+            ],
+            onChanged: (ol) => _upsertInstance(
+              inst.copyWith(outline: () => ol == 'rounded' ? null : ol),
+            ),
+          ),
         if (inst.kind != ShellSurfaceInstanceKind.island) ...<Widget>[
           KitSettingsToggle(
             label: zh ? '自动隐藏' : 'Auto-hide',

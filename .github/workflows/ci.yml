@@ -6,16 +6,18 @@ on:
   pull_request:
 
 jobs:
-  arch-and-pure-dart-tests:
+  arch-and-tooling-checks:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dart-lang/setup-dart@v1
         with:
           sdk: stable
-      - name: Architecture and privacy guard
+      - name: Analyze standalone CLI tools
+        run: dart analyze tools/check_arch.dart tools/check_arch_test.dart tools/sync_native_packs.dart
+      - name: Architecture and privacy guard tests
         run: |
           dart tools/check_arch.dart
           dart tools/check_arch_test.dart
-      - name: Sync native packs dry-run check
+      - name: Native packs sync dry-run check
         run: dart tools/sync_native_packs.dart --dry-run

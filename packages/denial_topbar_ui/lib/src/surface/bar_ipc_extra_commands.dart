@@ -277,5 +277,13 @@ void _syncLiveKitStoredValue(String rootKey, Object? val) {
       kitWallpaperShuffle.value = val == true;
     case 'wallpaperTargetOutput':
       kitWallpaperTargetOutput.value = val?.toString() ?? '';
+    case 'dynamicWallpaperEnabled':
+      kitDynamicWallpaperEnabled.value = val == true;
+    case 'hotCorners':
+      kitHotCorners.value = val is Map
+          ? <String, Object?>{
+              for (final e in val.entries) e.key.toString(): e.value,
+            }
+          : const <String, Object?>{};
   }
 }

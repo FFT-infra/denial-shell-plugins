@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:denial_design/kit_concave_corners.dart';
-import 'package:denial_design/kit_store.dart';
+import 'package:denial_design/kit_style.dart' show kitHotCorners;
 import 'package:denial_flutter_sdk/input.dart' show ShellInputRegion;
 import 'package:denial_module_engine/kit_module_schema.dart'
     show
@@ -46,12 +46,14 @@ class _ScreenCornersOverlayState extends State<ScreenCornersOverlay> {
     super.initState();
     kitPreset.addListener(_onChanged);
     shellManifestRegistry.addListener(_onChanged);
+    kitHotCorners.addListener(_onChanged);
   }
 
   @override
   void dispose() {
     kitPreset.removeListener(_onChanged);
     shellManifestRegistry.removeListener(_onChanged);
+    kitHotCorners.removeListener(_onChanged);
     super.dispose();
   }
 
@@ -71,8 +73,8 @@ class _ScreenCornersOverlayState extends State<ScreenCornersOverlay> {
   }
 
   ({Map<String, String> actions, int dwellMs, double sizePx}) _readHotCorners() {
-    final raw = kitStore.read()['hotCorners'];
-    if (raw is! Map) {
+    final raw = kitHotCorners.value;
+    if (raw.isEmpty) {
       return (actions: const <String, String>{}, dwellMs: 220, sizePx: 6.0);
     }
     final actions = <String, String>{};

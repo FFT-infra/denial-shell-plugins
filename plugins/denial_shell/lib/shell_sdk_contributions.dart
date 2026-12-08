@@ -324,8 +324,8 @@ final class WindowSwitcherNext implements ShellAction {
 
   @override
   String description(BuildContext context) => kitIsChinese(context)
-      ? '打开全局窗口切换器并选择下一个打开的应用窗口'
-      : 'Opens the global window switcher and steps to the next open window';
+      ? '打开自定义玻璃窗口切换器（独立于系统自带切换器，建议绑定单独热键避免冲突）'
+      : 'Opens the optional custom glass window switcher (separate from Denial built-in switcher; bind a distinct key to avoid conflict)';
 
   @override
   void invoke(ShellActionContext context) {
@@ -354,8 +354,8 @@ final class WindowSwitcherPrev implements ShellAction {
 
   @override
   String description(BuildContext context) => kitIsChinese(context)
-      ? '打开全局窗口切换器并选择上一个打开的应用窗口'
-      : 'Opens the global window switcher and steps to the previous open window';
+      ? '打开自定义玻璃窗口切换器并选择上一个窗口（独立于系统自带切换器）'
+      : 'Opens the optional custom glass window switcher and steps backward (separate from Denial built-in switcher)';
 
   @override
   void invoke(ShellActionContext context) {
