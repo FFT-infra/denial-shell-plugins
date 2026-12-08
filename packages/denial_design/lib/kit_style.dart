@@ -759,7 +759,7 @@ class KitLooksNotifier extends ValueNotifier<List<KitStyle>> {
   /// An id no look has yet.
   String freshId() {
     final taken = <String>{
-      for (final style in KitStyle.builtins) style.id,
+      for (final style in KitStyle.allBuiltins) style.id,
       for (final style in value) style.id,
     };
     final stamp = DateTime.now().millisecondsSinceEpoch.toRadixString(36);

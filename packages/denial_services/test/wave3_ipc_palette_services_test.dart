@@ -367,17 +367,61 @@ Future<void> _testTrack2PalettePlacementAndIpcXdg() async {
     'INI include must stay inside [main] before [colors]: $iniAfter',
   );
 
-  // 3. Alacritty directive includes [general] table header.
-  final alacrittySpec = kPaletteInjectionTargets['alacritty']!;
-  final alacrittyLine = alacrittySpec.buildDirective(Directory('/tmp/cfg'));
+  // 3. Alacritty existing [general] + existing import array must NOT duplicate [general] or import.
+  const alacrittyExisting =
+      '[general]\nimport = ["/home/u/.config/alacritty/base.toml"]\n\n[font]\nsize = 12\n';
+  final alacrittyUpdated = upsertAlacrittyImport(
+    alacrittyExisting,
+    '/tmp/cfg/alacritty/denial-palette.toml',
+  );
   _expect(
-    alacrittyLine.startsWith('[general]\nimport ='),
-    'Alacritty injection must declare [general] table header',
+    '[general]'.allMatches(alacrittyUpdated).length == 1 &&
+        'import ='.allMatches(alacrittyUpdated).length == 1 &&
+        alacrittyUpdated.contains('/home/u/.config/alacritty/base.toml') &&
+        alacrittyUpdated.contains('/tmp/cfg/alacritty/denial-palette.toml'),
+    'Alacritty merge must preserve single [general] and single import array: $alacrittyUpdated',
+  );
+  final alacrittyRemoved = removeAlacrittyImport(
+    alacrittyUpdated,
+    '/tmp/cfg/alacritty/denial-palette.toml',
+  );
+  _expect(
+    !alacrittyRemoved.contains('/tmp/cfg/alacritty/denial-palette.toml') &&
+        alacrittyRemoved.contains('/home/u/.config/alacritty/base.toml'),
+    'Alacritty removal must drop only Denial path: $alacrittyRemoved',
   );
 
-  // 4. VS Code merge preserves user settings while updating color customizations.
+  // 4. Starship replaces existing root palette key and embeds [palettes.denial].
+  const starshipExisting = 'palette = "catppuccin"\n\n[character]\nsuccess_symbol = ">"\n';
+  final starshipUpdated = upsertStarshipPalette(
+    starshipExisting,
+    '[palettes.denial]\nprimary = "#4da3ff"\n',
+  );
+  _expect(
+    RegExp(r'^palette\s*=', multiLine: true).allMatches(starshipUpdated).length == 1 &&
+        starshipUpdated.contains('palette = "denial"') &&
+        starshipUpdated.contains('[palettes.denial]'),
+    'Starship must replace root palette key and embed [palettes.denial]: $starshipUpdated',
+  );
+  final starshipRemoved = removeStarshipPalette(starshipUpdated);
+  _expect(
+    !starshipRemoved.contains('palette = "denial"') &&
+        !starshipRemoved.contains('[palettes.denial]') &&
+        starshipRemoved.contains('[character]'),
+    'Starship cleanup must remove both key and table: $starshipRemoved',
+  );
+
+  // 5. VS Code JSONC (comments + trailing comma) merges and uninjects cleanly.
+  const vscodeJsonc = '''{
+  // user comment with https://example.com
+  "editor.fontSize": 14,
+  /* block comment */
+  "workbench.colorCustomizations": {
+    "existing": "#111",
+  },
+}''';
   final merged = mergeVscodeColorCustomizations(
-    '{"editor.fontSize": 14, "workbench.colorCustomizations": {"existing": "#111"}}',
+    vscodeJsonc,
     '{"workbench.colorCustomizations": {"focusBorder": "#4da3ff"}}',
   );
   _expect(
@@ -385,10 +429,19 @@ Future<void> _testTrack2PalettePlacementAndIpcXdg() async {
         merged.contains('"editor.fontSize": 14') &&
         merged.contains('"existing": "#111"') &&
         merged.contains('"focusBorder": "#4da3ff"'),
-    'VS Code merge must preserve user settings: $merged',
+    'VS Code JSONC merge must preserve user settings: $merged',
+  );
+  final unmerged = removeVscodeColorCustomizations(merged!, const <String>[
+    'focusBorder',
+  ]);
+  _expect(
+    unmerged != null &&
+        unmerged.contains('"existing": "#111"') &&
+        !unmerged.contains('"focusBorder"'),
+    'VS Code uninject must remove only Denial keys: $unmerged',
   );
 
-  // 5. Unchecked inject target cleans up its marked block cleanly.
+  // 6. Unchecked inject target cleans up kitty + vscode cleanly.
   final tmp = await Directory.systemTemp.createTemp('denial-p2-uninject-');
   try {
     final cfgDir = Directory('${tmp.path}/cfg')..createSync(recursive: true);
@@ -403,6 +456,9 @@ Future<void> _testTrack2PalettePlacementAndIpcXdg() async {
           style: PaletteMarkerStyle.hash,
         ),
       );
+    final vscodeSettings = File('${cfgDir.path}/Code/User/settings.json')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(merged);
     await deployPaletteApps(
       deployApps: const <String>{'kitty'},
       injectApps: const <String>{},
@@ -411,10 +467,16 @@ Future<void> _testTrack2PalettePlacementAndIpcXdg() async {
       renderedByAppId: const <String, String>{'kitty': 'background #111\n'},
     );
     final cleaned = kittyConf.readAsStringSync();
+    final cleanedVscode = vscodeSettings.readAsStringSync();
     _expect(
       cleaned.contains('font_size 12') &&
           !cleaned.contains('>>> denial-palette >>>'),
       'Unchecked inject app must remove marked block: $cleaned',
+    );
+    _expect(
+      cleanedVscode.contains('"existing": "#111"') &&
+          !cleanedVscode.contains('"focusBorder"'),
+      'Unchecked vscode must remove Denial keys from settings.json: $cleanedVscode',
     );
   } finally {
     if (await tmp.exists()) await tmp.delete(recursive: true);

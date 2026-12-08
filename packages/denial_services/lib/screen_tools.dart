@@ -225,9 +225,7 @@ abstract final class ScreenTools {
     final home = Platform.environment['HOME']?.trim() ?? '';
     if (home.isEmpty) return null;
     final shots = Directory('$home/Pictures/Screenshots');
-    if (shots.existsSync()) return shots;
-    final pics = Directory('$home/Pictures');
-    return pics.existsSync() ? pics : null;
+    return shots.existsSync() ? shots : null;
   }
 
   static Future<bool> copyScreenshotToClipboard(String path) async =>

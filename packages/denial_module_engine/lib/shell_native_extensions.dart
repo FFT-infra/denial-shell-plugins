@@ -187,6 +187,7 @@ Future<Directory> scaffoldNativeExtensionPack({
   required Directory parentDir,
   required String packId,
   String? displayName,
+  Directory? packagesBaseDir,
 }) async {
   final id = sanitizeNativePackId(packId);
   final className = '${_pascalCase(id)}NativeExtension';
@@ -198,6 +199,17 @@ Future<Directory> scaffoldNativeExtensionPack({
   final shaderDir = Directory('${packDir.path}/shaders');
   await libDir.create(recursive: true);
   await shaderDir.create(recursive: true);
+
+  final useRelative =
+      packagesBaseDir == null ||
+      packagesBaseDir.absolute.path ==
+          Directory('${parentDir.parent.path}/packages').absolute.path;
+  final designPath = useRelative
+      ? '../../packages/denial_design'
+      : '${packagesBaseDir.absolute.path}/denial_design';
+  final enginePath = useRelative
+      ? '../../packages/denial_module_engine'
+      : '${packagesBaseDir.absolute.path}/denial_module_engine';
 
   await File('${packDir.path}/pubspec.yaml').writeAsString('''
 name: $id
@@ -211,9 +223,9 @@ environment:
 
 dependencies:
   denial_design:
-    path: ../../packages/denial_design
+    path: $designPath
   denial_module_engine:
-    path: ../../packages/denial_module_engine
+    path: $enginePath
   flutter:
     sdk: flutter
 

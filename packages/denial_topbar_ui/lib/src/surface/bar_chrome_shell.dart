@@ -1,6 +1,7 @@
 import 'package:denial_design/kit_glass.dart';
 import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_design/kit_surface_outline.dart';
 import 'package:denial_flutter_sdk/models.dart' show PanelEdge;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_flutter_sdk/wallpaper.dart';
@@ -96,6 +97,10 @@ class BarChromeShell extends ConsumerWidget {
         stripSample: sample,
         style: style,
       );
+      final outlineRaw = surface.config['outline'];
+      final outlineSpec = outlineRaw != null
+          ? KitSurfaceOutlineSpec.fromJson(outlineRaw)
+          : null;
       final ground = BarGroundLayer(
         settings: settings,
         borderRadius: radius,
@@ -104,6 +109,7 @@ class BarChromeShell extends ConsumerWidget {
         side: edge,
         surfaceId: surface.id,
         surfaceMaterial: mat,
+        outlineSpec: outlineSpec,
         child: BarChromeInkScope(
           ink: ink,
           child: Padding(
