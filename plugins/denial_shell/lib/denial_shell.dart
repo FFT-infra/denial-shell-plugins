@@ -27,9 +27,20 @@ import 'package:flutter/widgets.dart';
 
 bool _studioBootstrapped = false;
 
+void _configureImageCacheBudget() {
+  final cache = PaintingBinding.instance.imageCache;
+  // Cap decoded image retention (icons, media art, thumbnails) to avoid
+  // unbounded 100 MiB default heap growth on long-lived desktop sessions.
+  const maxEntries = 250;
+  const maxBytes = 32 * 1024 * 1024;
+  if (cache.maximumSize > maxEntries) cache.maximumSize = maxEntries;
+  if (cache.maximumSizeBytes > maxBytes) cache.maximumSizeBytes = maxBytes;
+}
+
 void _ensureShellStudioReady(ShellServices services) {
   if (!_studioBootstrapped) {
     _studioBootstrapped = true;
+    _configureImageCacheBudget();
     registerCoreShellManifests();
     bindShellSettingsBlueprintSync();
     registerDockAppMenuAtoms();

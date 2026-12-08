@@ -300,21 +300,35 @@ class ShellScriptManager {
       }
     }
 
-    // Load or reload discovered packs.
+    // Determine which shell pack (if any) should be active before spawning
+    // Isolates so inactive `mode: "shell"` packs stay in zero-Isolate standby.
     String? requestedActiveShell;
     for (final meta in discoveredById.values) {
       if (meta.mode == ScriptPackMode.shell && meta.active) {
         requestedActiveShell ??= meta.id;
       }
-      await _loadOrReloadMeta(meta);
     }
-
     if (requestedActiveShell == null &&
         _registry.activeOverrideId != null &&
         discoveredById[_registry.activeOverrideId]?.mode ==
             ScriptPackMode.shell) {
       requestedActiveShell = _registry.activeOverrideId;
     }
+    if (requestedActiveShell == null &&
+        _activeShellId != null &&
+        discoveredById[_activeShellId]?.mode == ScriptPackMode.shell) {
+      requestedActiveShell = _activeShellId;
+    }
+
+    // Load active/non-shell packs; register inactive shell packs lazily.
+    for (final meta in discoveredById.values) {
+      if (meta.mode == ScriptPackMode.shell && meta.id != requestedActiveShell) {
+        await _registerStandbyShellPack(meta);
+        continue;
+      }
+      await _loadOrReloadMeta(meta);
+    }
+
     if (requestedActiveShell != null && _activeShellId != requestedActiveShell) {
       await _activateShellInternal(requestedActiveShell, persist: false);
     } else if (_activeShellId != null &&
@@ -327,6 +341,39 @@ class ShellScriptManager {
     if (_started) _watcher.sync();
     _publishRuntimeStatus();
     _notify();
+  }
+
+  /// Registers metadata for an inactive `mode: "shell"` pack without spawning
+  /// a QuickJS Isolate, reclaiming any previously running Isolate if it became
+  /// inactive.
+  Future<void> _registerStandbyShellPack(ScriptPackMeta meta) async {
+    final libPath = _libraryPath;
+    if (libPath == null) return;
+    final existing = _packs[meta.id];
+    if (existing != null) {
+      if (existing.sandbox.isRunning || existing.sandbox.isLoaded) {
+        _hostCaps.disposePack(meta.id);
+        _unregisterPackActions(existing);
+        unregisterPackContributions(
+          existing.meta,
+          actionRegistry: _actionRegistry,
+          actions: _actions,
+          managed: existing,
+        );
+        existing.busSub?.cancel();
+        existing.busSub = null;
+        await existing.sandbox.dispose();
+        existing.sandbox = ScriptIsolateSandbox(libraryPath: libPath, pack: meta);
+      }
+      existing.meta = meta;
+      existing.status = 'standby';
+      return;
+    }
+    final managed = ManagedScriptPack(
+      meta: meta,
+      sandbox: ScriptIsolateSandbox(libraryPath: libPath, pack: meta),
+    )..status = 'standby';
+    _packs[meta.id] = managed;
   }
 
   /// Hot-reloads one pack by [id] if present, or runs a full rescan if new.
@@ -350,6 +397,18 @@ class ShellScriptManager {
       }
       return;
     }
+    final existing = _packs[cleanId];
+    if (meta.mode == ScriptPackMode.shell &&
+        cleanId != _activeShellId &&
+        !meta.active &&
+        existing?.sandbox.isLoaded != true) {
+      await _registerStandbyShellPack(meta);
+      _reloadGeneration++;
+      if (_started) _watcher.sync();
+      _publishRuntimeStatus();
+      _notify();
+      return;
+    }
     final sw = Stopwatch()..start();
     await _loadOrReloadMeta(meta);
     _packs[cleanId]?.lastReloadMs = sw.elapsedMilliseconds;
@@ -368,6 +427,7 @@ class ShellScriptManager {
   Future<bool> _activateShellInternal(String id, {required bool persist}) async {
     final pack = _packs[id];
     if (pack == null || pack.meta.mode != ScriptPackMode.shell) return false;
+    final prevShellId = _activeShellId;
     _activeShellId = id;
     if (!pack.sandbox.isLoaded) {
       await _loadOrReloadMeta(pack.meta);
@@ -378,6 +438,12 @@ class ShellScriptManager {
     if (manifest == null || pack.status == 'error') {
       _fallbackFromBrokenShell(pack);
       return false;
+    }
+    if (prevShellId != null && prevShellId != id) {
+      final prevPack = _packs[prevShellId];
+      if (prevPack != null && prevPack.meta.mode == ScriptPackMode.shell) {
+        await _registerStandbyShellPack(prevPack.meta);
+      }
     }
     _registry.setActiveOverride(manifest, persist: persist);
     if (persist) _persistShellSelection(id);
@@ -413,9 +479,23 @@ class ShellScriptManager {
     _activeShellId = null;
     if (prev != null) {
       final pack = _packs[prev];
-      if (pack != null && pack.status == 'active') pack.status = 'ready';
+      if (pack != null && pack.status == 'active') pack.status = 'standby';
       if (_registry.activeOverrideId == prev) {
         _registry.clearActiveOverride(persist: persist);
+      }
+      if (pack != null &&
+          pack.meta.mode == ScriptPackMode.shell &&
+          (pack.sandbox.isRunning || pack.sandbox.isLoaded)) {
+        final meta = pack.meta;
+        unawaited(
+          _enqueueOp(() async {
+            if (_activeShellId == prev) return;
+            if (_packs[prev] == null) return;
+            await _registerStandbyShellPack(meta);
+            _publishRuntimeStatus();
+            _notify();
+          }),
+        );
       }
     } else if (persist) {
       _registry.clearActiveOverride(persist: true);

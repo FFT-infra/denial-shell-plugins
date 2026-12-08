@@ -315,6 +315,16 @@ module.exports.render = function () {
 };
 ''');
   await manager.reloadAll();
+  final standbyPacks =
+      (bus.readTopic('script')['_packs'] as List<Object?>? ?? const []);
+  final standbyMini = standbyPacks.whereType<Map<Object?, Object?>>().firstWhere(
+    (p) => p['id'] == 'mini_shell',
+    orElse: () => const <Object?, Object?>{},
+  );
+  _expect(
+    standbyMini['status'] == 'standby',
+    'inactive mode: "shell" pack stays in zero-Isolate standby before activation (got ${standbyMini['status']})',
+  );
   final activated = await manager.activateShell('mini_shell');
   _expect(activated, 'mode: "shell" pack activated');
   _expect(

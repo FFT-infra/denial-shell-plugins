@@ -342,7 +342,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
 
   Timer? _hideTimer;
   Timer? _revealTimer;
-  Timer? _settingsPollTimer;
+  ProviderSubscription<Object?>? _settingsPopupSub;
 
   bool _edgeTapHold = false;
   Timer? _edgeTapTimer;
@@ -918,7 +918,8 @@ class _DockContainerState extends ConsumerState<DockContainer>
     });
     _hideTimer?.cancel();
     _revealTimer?.cancel();
-    _settingsPollTimer?.cancel();
+    _settingsPopupSub?.close();
+    _settingsPopupSub = null;
     _labelTimer?.cancel();
     _edgeTapTimer?.cancel();
     _audioTimer?.cancel();
@@ -1576,24 +1577,21 @@ class _DockContainerState extends ConsumerState<DockContainer>
     if (_settingsOpen) return;
     _settingsOpen = true;
     _evaluateHide();
-    // The popup has no completion callback; poll the popup list so the hold
-    // is released once the window has finished its closing transition.
-    _settingsPollTimer?.cancel();
-    _settingsPollTimer = Timer.periodic(const Duration(milliseconds: 120), (
-      timer,
-    ) {
+    // Subscribe directly to popup list changes instead of polling at 120ms so
+    // the hold releases immediately when the settings popup closes.
+    _settingsPopupSub?.close();
+    _settingsPopupSub = ref.listenManual(shellPopupControllerProvider, (_, _) {
       if (!mounted) {
-        timer.cancel();
-        if (identical(_settingsPollTimer, timer)) _settingsPollTimer = null;
+        _settingsPopupSub?.close();
+        _settingsPopupSub = null;
         return;
       }
       final open = ref
           .read(shellPopupControllerProvider)
           .any((popup) => popup.keyName == kitSettingsKey);
       if (open) return;
-      timer.cancel();
-      if (identical(_settingsPollTimer, timer)) _settingsPollTimer = null;
-      if (!mounted) return;
+      _settingsPopupSub?.close();
+      _settingsPopupSub = null;
       _settingsOpen = false;
       _evaluateHide();
     });
