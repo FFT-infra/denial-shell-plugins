@@ -47,6 +47,7 @@ import 'desktop_canvas_guides_overlay.dart';
 import 'desktop_visibility_gate.dart';
 import 'screen_corners_overlay.dart';
 import 'screenshot_floating_card.dart';
+import 'screenshot_selection_overlay.dart';
 import 'window_switcher_overlay.dart';
 import 'shell_desktop_layer_helper.dart';
 import 'shell_desktop_widgets_store.dart';
@@ -853,6 +854,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
           isActiveOverlayTarget &&
           !env.locked) ...<Widget>[
         const ShellToastHost(),
+        const ScreenshotSelectionOverlayHost(),
         const ScreenshotFloatingCardHost(),
         const ShellTryOnBanner(),
         WindowSwitcherOverlayHost(services: widget.services),

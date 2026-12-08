@@ -1,5 +1,5 @@
-/// Generic declarative Fluent Quick Settings atoms (`qs.fluent_grid`,
-/// `qs.fluent_sliders`, `qs.battery_footer`).
+/// Generic declarative Fluent Quick Settings atoms (`qs.fluent_sliders`,
+/// `qs.battery_footer`).
 ///
 /// Driven cleanly by `atomOptions` and [KitStyle] tokens with zero preset-name
 /// conditionals so any preset or extension pack can compose them.
@@ -371,6 +371,8 @@ class FluentQuickSettingsSlidersAtom extends ConsumerWidget {
         : ref.watch(
             displayBrightnessProvider.select((s) => s.levels[output.monitorId]),
           );
+    final hasBrightnessControl =
+        showBrightness && output != null && bLevel != null;
     final bVal = (bLevel ?? 1.0).clamp(0.0, 1.0);
     final brightnessNotifier = ref.read(displayBrightnessProvider.notifier);
 
@@ -387,7 +389,7 @@ class FluentQuickSettingsSlidersAtom extends ConsumerWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        if (showBrightness)
+        if (hasBrightnessControl)
           Row(
             children: <Widget>[
               SizedBox(
@@ -405,21 +407,19 @@ class FluentQuickSettingsSlidersAtom extends ConsumerWidget {
               Expanded(
                 child: _FluentTrackSlider(
                   value: bVal,
-                  enabled: output != null && bLevel != null,
+                  enabled: true,
                   onChanged: (v) {
-                    if (output != null) brightnessNotifier.setLevel(output, v);
+                    brightnessNotifier.setLevel(output, v);
                   },
                   onChangeEnd: (v) {
-                    if (output != null) {
-                      brightnessNotifier.commitLevel(output, v);
-                    }
+                    brightnessNotifier.commitLevel(output, v);
                   },
                 ),
               ),
               const SizedBox(width: 34),
             ],
           ),
-        if (showBrightness && showVolume) const SizedBox(height: 12),
+        if (hasBrightnessControl && showVolume) const SizedBox(height: 12),
         if (showVolume)
           Row(
             children: <Widget>[

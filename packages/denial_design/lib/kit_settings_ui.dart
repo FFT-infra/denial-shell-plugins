@@ -10,10 +10,15 @@ import 'kit_style.dart';
 import 'src/kit_settings_blueprint_controller.dart';
 import 'src/kit_settings_inputs.dart';
 
+export 'src/kit_app_class_picker.dart';
+export 'src/kit_caps_gate.dart';
+export 'src/kit_empty_state.dart';
 export 'src/kit_settings_adaptive_widgets.dart';
+export 'src/kit_settings_canvas.dart';
 export 'src/kit_settings_focus_anchor.dart';
 export 'src/kit_settings_inputs.dart';
 export 'src/kit_settings_rows.dart';
+export 'src/kit_settings_toggle_registry.dart';
 
 /// Shared typography and spacing grammar for every page inside Shell Settings
 /// (Desktop, Bar, Dock, Extensions, and System).

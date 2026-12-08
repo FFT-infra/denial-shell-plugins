@@ -7,11 +7,11 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_pressable.dart';
+import 'package:denial_design/kit_store.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_flutter_sdk/services.dart';
@@ -146,12 +146,9 @@ class _FluentStartMenuAtomState extends ConsumerState<FluentStartMenuAtom> {
 
   Future<void> _loadPinnedAndRecents() async {
     final pinned = <String>[];
-    final home = Platform.environment['HOME'];
-    if (home != null && home.startsWith('/')) {
-      final env = Platform.environment['XDG_CONFIG_HOME'];
-      final root = env != null && env.startsWith('/') ? env : '$home/.config';
+    final file = KitJsonFileStore.pluginFile('denial_dock.json');
+    if (file != null) {
       try {
-        final file = File('$root/denial/plugins/denial_dock.json');
         if (await file.exists()) {
           final decoded = jsonDecode(await file.readAsString());
           if (decoded is Map) {

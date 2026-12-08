@@ -2,6 +2,7 @@ import 'package:denial_design/kit_glass.dart';
 import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_surface_outline.dart';
+import 'package:denial_design/kit_surface_outline_clipper.dart';
 import 'package:denial_flutter_sdk/models.dart' show PanelEdge;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_flutter_sdk/wallpaper.dart';
@@ -68,7 +69,16 @@ class BarChromeShell extends ConsumerWidget {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final mat = resolveEffectiveSurfaceMaterial(surface.material, style);
-    final radius = _radiusFor(style.corner(surface.cornerRadius));
+    final outlineRaw =
+        shellSurfaceInstances.byId(surface.id)?.outline ??
+        surface.config['outline'];
+    final outlineSpec = outlineRaw != null
+        ? KitSurfaceOutlineSpec.fromJson(outlineRaw)
+        : null;
+    final effectiveCorner = outlineSpec?.shape == KitSurfaceOutlineShape.capsule
+        ? 999.0
+        : style.corner(surface.cornerRadius);
+    final radius = _radiusFor(effectiveCorner);
     final wallpaper = ref.watch(wallpaperAccentProvider).color;
 
     if (mat == ShellSurfaceMaterial.wallpaperAdaptive) {
@@ -97,12 +107,6 @@ class BarChromeShell extends ConsumerWidget {
         stripSample: sample,
         style: style,
       );
-      final outlineRaw =
-          shellSurfaceInstances.byId(surface.id)?.outline ??
-          surface.config['outline'];
-      final outlineSpec = outlineRaw != null
-          ? KitSurfaceOutlineSpec.fromJson(outlineRaw)
-          : null;
       final ground = BarGroundLayer(
         settings: settings,
         borderRadius: radius,
@@ -143,7 +147,7 @@ class BarChromeShell extends ConsumerWidget {
       child: BarChromeInkScope(ink: theme.colors.textPrimary, child: child),
     );
 
-    return switch (mat) {
+    final Widget chrome = switch (mat) {
       ShellSurfaceMaterial.frameless => padded,
       ShellSurfaceMaterial.solid || ShellSurfaceMaterial.translucent => DecoratedBox(
         decoration: BoxDecoration(
@@ -162,12 +166,21 @@ class BarChromeShell extends ConsumerWidget {
         material: kitMaterialOf(context, KitTier.card),
         tier: KitTier.card,
         surfaceId: surface.id,
-        radius: style.corner(surface.cornerRadius),
+        radius: effectiveCorner,
         surfaceMode: mat == ShellSurfaceMaterial.blur
             ? KitSurfaceMode.blur
             : null,
         child: padded,
       ),
     };
+    if (outlineSpec != null &&
+        !outlineSpec.isStandard &&
+        outlineSpec.shape != KitSurfaceOutlineShape.capsule) {
+      return ClipPath(
+        clipper: KitSurfaceOutlineClipper(outlineSpec),
+        child: chrome,
+      );
+    }
+    return chrome;
   }
 }

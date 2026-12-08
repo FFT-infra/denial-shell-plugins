@@ -409,42 +409,57 @@ class _SurfaceInstancesManagerCardState
           ),
         if (inst.kind == ShellSurfaceInstanceKind.bar ||
             inst.kind == ShellSurfaceInstanceKind.island)
-          KitSettingsSegmentedRow<String>(
-            label: zh ? '几何轮廓' : 'Outline Silhouette',
-            expanded: true,
-            value: const <String>{
-                  'rounded',
-                  'capsule',
-                  'slanted',
-                  'chamfer',
-                  'notch',
-                }.contains(inst.outline)
-                ? inst.outline!
-                : 'rounded',
-            options: <KitSegmentOption<String>>[
-              KitSegmentOption<String>(
-                value: 'rounded',
-                label: zh ? '圆角' : 'Rounded',
+          KitCapsGate.withAction(
+            supported:
+                inst.kind != ShellSurfaceInstanceKind.island ||
+                (inst.material != null &&
+                    inst.material != ShellSurfaceMaterial.frameless),
+            icon: Icons.rounded_corner_rounded,
+            title: zh ? '无边框灵动岛不使用几何轮廓' : 'Frameless Island ignores outline shapes',
+            message: zh
+                ? '切换为玻璃或半透明底板后即可启用斜切、切角等自定义轮廓。'
+                : 'Switch this Island to glass or translucent chrome to enable custom silhouettes.',
+            actionLabel: zh ? '切换为液态玻璃' : 'Use Liquid Glass',
+            onAction: () => _upsertInstance(
+              inst.copyWith(material: () => ShellSurfaceMaterial.liquidGlass),
+            ),
+            child: KitSettingsSegmentedRow<String>(
+              label: zh ? '几何轮廓' : 'Outline Silhouette',
+              expanded: true,
+              value: const <String>{
+                    'rounded',
+                    'capsule',
+                    'slanted',
+                    'chamfer',
+                    'notch',
+                  }.contains(inst.outline)
+                  ? inst.outline!
+                  : 'rounded',
+              options: <KitSegmentOption<String>>[
+                KitSegmentOption<String>(
+                  value: 'rounded',
+                  label: zh ? '圆角' : 'Rounded',
+                ),
+                KitSegmentOption<String>(
+                  value: 'capsule',
+                  label: zh ? '胶囊' : 'Capsule',
+                ),
+                KitSegmentOption<String>(
+                  value: 'slanted',
+                  label: zh ? '斜切' : 'Slanted',
+                ),
+                KitSegmentOption<String>(
+                  value: 'chamfer',
+                  label: zh ? '切角' : 'Chamfer',
+                ),
+                KitSegmentOption<String>(
+                  value: 'notch',
+                  label: zh ? '缺口' : 'Notch',
+                ),
+              ],
+              onChanged: (ol) => _upsertInstance(
+                inst.copyWith(outline: () => ol == 'rounded' ? null : ol),
               ),
-              KitSegmentOption<String>(
-                value: 'capsule',
-                label: zh ? '胶囊' : 'Capsule',
-              ),
-              KitSegmentOption<String>(
-                value: 'slanted',
-                label: zh ? '斜切' : 'Slanted',
-              ),
-              KitSegmentOption<String>(
-                value: 'chamfer',
-                label: zh ? '切角' : 'Chamfer',
-              ),
-              KitSegmentOption<String>(
-                value: 'notch',
-                label: zh ? '缺口' : 'Notch',
-              ),
-            ],
-            onChanged: (ol) => _upsertInstance(
-              inst.copyWith(outline: () => ol == 'rounded' ? null : ol),
             ),
           ),
         if (inst.kind != ShellSurfaceInstanceKind.island) ...<Widget>[

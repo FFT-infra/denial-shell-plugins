@@ -1,11 +1,25 @@
+import 'dart:async';
+
 import 'package:denial_design/kit_controls.dart'
     show KitSegmentOption, KitTextField;
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart' show kitHotCorners;
+import 'package:denial_services/shell_action_envelope.dart';
 import 'package:denial_services/shell_window_rules_store.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
+
+/// Canonical hot-corner action options offered in Settings. Every non-empty
+/// value maps to a registered [kitActions] handler.
+const List<({String id, String en, String zh})> kHotCornerActionSpecs =
+    <({String id, String en, String zh})>[
+      (id: '', en: 'Off', zh: '无'),
+      (id: 'workspace.overview', en: 'Overview', zh: '总览'),
+      (id: 'omni_launcher.toggle', en: 'Launcher', zh: '启动器'),
+      (id: 'panel.control_center', en: 'Control', zh: '控制中心'),
+      (id: 'system.lock', en: 'Lock', zh: '锁屏'),
+    ];
 
 /// Settings sections for persistent [ShellWindowRules] (`denial_window_rules.json`)
 /// and interactive 4-corner hot-corners (`kitHotCorners`).
@@ -45,7 +59,25 @@ class _SystemWindowRulesAndHotCornersSectionsState
     if (mounted) setState(() {});
   }
 
-  void _addRule() {
+  void _notifySaveError(bool zh) {
+    unawaited(
+      shellActions.dispatch(
+        ShellActionEnvelope(
+          id: 'toast.show',
+          params: <String, Object?>{
+            'title': zh ? '无法保存窗口规则' : 'Could not save window rules',
+            'body': zh
+                ? '请检查配置目录写入权限后重试。'
+                : 'Check write permissions for the config directory and try again.',
+            'tone': 'error',
+            'icon': 'exclamationmark.triangle',
+          },
+        ),
+      ),
+    );
+  }
+
+  void _addRule(bool zh) {
     final appId = _appIdCtrl.text.trim();
     if (appId.isEmpty) return;
     final ws = int.tryParse(_wsCtrl.text.trim());
@@ -57,15 +89,20 @@ class _SystemWindowRulesAndHotCornersSectionsState
         floating: _newFloating,
       ),
     ];
-    shellWindowRulesStore.save(next);
+    if (!shellWindowRulesStore.save(next)) {
+      _notifySaveError(zh);
+      return;
+    }
     _appIdCtrl.clear();
     _wsCtrl.clear();
   }
 
-  void _removeRule(int index) {
+  void _removeRule(int index, bool zh) {
     final next = List<ShellWindowRuleEntry>.of(shellWindowRulesStore.rules)
       ..removeAt(index);
-    shellWindowRulesStore.save(next);
+    if (!shellWindowRulesStore.save(next)) {
+      _notifySaveError(zh);
+    }
   }
 
   void _setCornerAction(String corner, String actionId) {
@@ -84,23 +121,11 @@ class _SystemWindowRulesAndHotCornersSectionsState
     final rules = shellWindowRulesStore.rules;
     final hot = kitHotCorners.value;
     final cornerOptions = <KitSegmentOption<String>>[
-      KitSegmentOption<String>(value: '', label: zh ? '无' : 'Off'),
-      KitSegmentOption<String>(
-        value: 'workspaces.toggle_overview',
-        label: zh ? '总览' : 'Overview',
-      ),
-      KitSegmentOption<String>(
-        value: 'panel.omni_launcher',
-        label: zh ? '启动器' : 'Launcher',
-      ),
-      KitSegmentOption<String>(
-        value: 'panel.control_center',
-        label: zh ? '控制中心' : 'Control',
-      ),
-      KitSegmentOption<String>(
-        value: 'session.lock',
-        label: zh ? '锁屏' : 'Lock',
-      ),
+      for (final spec in kHotCornerActionSpecs)
+        KitSegmentOption<String>(
+          value: spec.id,
+          label: zh ? spec.zh : spec.en,
+        ),
     ];
 
     return Column(
@@ -177,7 +202,7 @@ class _SystemWindowRulesAndHotCornersSectionsState
                   KitSettingsButton(
                     label: zh ? '添加' : 'Add',
                     icon: Icons.add_rounded,
-                    onTap: _addRule,
+                    onTap: () => _addRule(zh),
                   ),
                 ],
               ),
@@ -208,7 +233,7 @@ class _SystemWindowRulesAndHotCornersSectionsState
                   trailing: KitSettingsButton(
                     label: zh ? '删除' : 'Remove',
                     icon: Icons.delete_outline_rounded,
-                    onTap: () => _removeRule(i),
+                    onTap: () => _removeRule(i, zh),
                   ),
                 ),
           ],

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:denial_services/detached_run.dart';
+import 'package:denial_services/wayland_display.dart';
 
 import 'dock_desktop_actions.dart';
 
@@ -230,40 +231,12 @@ abstract final class DockExtras {
   static String? discoverWaylandDisplay({
     Map<String, String>? env,
     String? runtimeDir,
-  }) {
-    final environment = env ?? Platform.environment;
-    final configured = environment['WAYLAND_DISPLAY'];
-    if (configured != null && configured.isNotEmpty) return configured;
-    final directory = runtimeDir ?? environment['XDG_RUNTIME_DIR'];
-    if (directory == null || !directory.startsWith('/')) return null;
-    var best = 0;
-    var found = false;
-    try {
-      for (final entity in Directory(directory).listSync(followLinks: false)) {
-        final match = RegExp(r'^wayland-(\d+)$')
-            .firstMatch(entity.path.split('/').last);
-        if (match == null) continue;
-        final index = int.parse(match.group(1)!);
-        if (!found || index > best) {
-          best = index;
-          found = true;
-        }
-      }
-    } on FileSystemException {
-      return null;
-    }
-    return found ? 'wayland-$best' : null;
-  }
+  }) => WaylandDisplay.discoverWaylandDisplay(env: env, runtimeDir: runtimeDir);
 
   /// Environment overrides for a spawned opener: the parent's variables plus
   /// the display name when the shell did not export one.
-  static Map<String, String> openerEnvironment({Map<String, String>? env}) {
-    final display = discoverWaylandDisplay(env: env);
-    if (display == null) return const {};
-    final environment = env ?? Platform.environment;
-    if (environment['WAYLAND_DISPLAY'] == display) return const {};
-    return {'WAYLAND_DISPLAY': display};
-  }
+  static Map<String, String> openerEnvironment({Map<String, String>? env}) =>
+      WaylandDisplay.openerEnvironment(env: env);
 
   /// Opens [target] with the session's default handler, falling back to gio.
   /// Returns false when neither helper exists.
