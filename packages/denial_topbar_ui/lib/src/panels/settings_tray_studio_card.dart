@@ -5,6 +5,7 @@ import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_services/tray_address.dart';
 import 'package:denial_services/tray_names.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
@@ -32,14 +33,30 @@ class SettingsTrayStudioCard extends StatelessWidget {
   final void Function(BarSettings Function(BarSettings) change) onSave;
 
   void _assignTier(String key, TrayItemTier tier) {
+    if (_looksEphemeralDbusKey(key)) return;
+    final cleanOrder = settings.trayOrder
+        .where((k) => !_looksEphemeralDbusKey(k))
+        .toList(growable: false);
+    final cleanShown = settings.trayShown
+        .where((k) => !_looksEphemeralDbusKey(k))
+        .toSet();
+    final cleanHidden = settings.trayHidden
+        .where((k) => !_looksEphemeralDbusKey(k))
+        .toSet();
+    final cleanAlways = settings.trayAlwaysHidden
+        .where((k) => !_looksEphemeralDbusKey(k))
+        .toSet();
+    final cleanNever = settings.trayNever
+        .where((k) => !_looksEphemeralDbusKey(k))
+        .toSet();
     final update = setTrayItemTier(
       key: key,
       tier: tier,
-      order: settings.trayOrder,
-      shown: settings.trayShown,
-      hidden: settings.trayHidden.toSet(),
-      alwaysHidden: settings.trayAlwaysHidden.toSet(),
-      never: settings.trayNever.toSet(),
+      order: cleanOrder,
+      shown: cleanShown,
+      hidden: cleanHidden,
+      alwaysHidden: cleanAlways,
+      never: cleanNever,
     );
     onSave(
       (s) => s.copyWith(
@@ -70,8 +87,14 @@ class SettingsTrayStudioCard extends StatelessWidget {
       final info = trayNames.of(id);
       final k = canonicalTrayItemKey(info.key.isNotEmpty ? info.key : id);
       final rawTitle = info.title.trim();
-      final label = !_looksGenericTrayLabel(rawTitle)
+      final fallback = trayFallbackName(id);
+      final parsedTitle = !_looksGenericTrayLabel(rawTitle)
           ? rawTitle
+          : !_looksGenericTrayLabel(fallback)
+          ? fallback
+          : '';
+      final label = parsedTitle.isNotEmpty
+          ? parsedTitle
           : !_looksEphemeralDbusKey(k) && !_looksGenericTrayLabel(k)
           ? _friendlyFallbackLabel(k, zh)
           : (zh ? '托盘应用 #${++unnamedIndex}' : 'Tray App #${++unnamedIndex}');
@@ -98,15 +121,15 @@ class SettingsTrayStudioCard extends StatelessWidget {
     return lower.isEmpty ||
         lower == 'statusnotifieritem' ||
         lower == 'sni' ||
+        lower == 'tray app' ||
+        lower == '托盘应用' ||
         lower.startsWith('tray_icon_') ||
-        lower.startsWith(':1.');
+        lower.startsWith('status_notifier:') ||
+        lower.startsWith('status-notifier:') ||
+        RegExp(r'^:?\d+\.\d+(?:[/:]|$)').hasMatch(lower);
   }
 
-  static bool _looksEphemeralDbusKey(String key) =>
-      key.startsWith(':1.') ||
-      key.contains('/StatusNotifierItem') ||
-      key.contains('/org/ayatana/') ||
-      key == 'StatusNotifierItem';
+  static bool _looksEphemeralDbusKey(String key) => isEphemeralTrayKey(key);
 
   TrayItemTier _tierOf(String key) {
     if (settings.trayNever.contains(key)) return TrayItemTier.never;

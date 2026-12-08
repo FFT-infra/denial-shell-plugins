@@ -301,3 +301,75 @@ String normalizeFolderPath(String path) {
       : collapsed;
   return withoutTrailing;
 }
+
+/// Canonical keys and normalization helpers for the mixed right-zone accessory
+/// order (`folder:/path`, `file:/path`, `shortcut:id`).
+abstract final class DockAccessoryKey {
+  static const String folderPrefix = 'folder:';
+  static const String filePrefix = 'file:';
+  static const String shortcutPrefix = 'shortcut:';
+
+  static String folderKey(String path) =>
+      '$folderPrefix${normalizeFolderPath(path)}';
+
+  static String fileKey(String path) =>
+      '$filePrefix${normalizeFolderPath(path)}';
+
+  static String shortcutKey(String id) => '$shortcutPrefix${id.trim()}';
+
+  static String? normalizeKey(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.startsWith(folderPrefix)) {
+      final path = normalizeFolderPath(trimmed.substring(folderPrefix.length));
+      return path.isEmpty ? null : '$folderPrefix$path';
+    }
+    if (trimmed.startsWith(filePrefix)) {
+      final path = normalizeFolderPath(trimmed.substring(filePrefix.length));
+      return path.isEmpty ? null : '$filePrefix$path';
+    }
+    if (trimmed.startsWith(shortcutPrefix)) {
+      final id = trimmed.substring(shortcutPrefix.length).trim();
+      return id.isEmpty ? null : '$shortcutPrefix$id';
+    }
+    return null;
+  }
+
+  /// Normalizes [accessoryOrder] against [folders], [files], and
+  /// [customShortcuts]: keeps valid existing entries in their stored order,
+  /// deduplicates, and appends any unlisted items in `folders -> files ->
+  /// customShortcuts` order (preserving legacy layout when [accessoryOrder] is
+  /// empty).
+  static List<String> normalizeOrder({
+    required Iterable<DockFolder> folders,
+    required Iterable<DockFile> files,
+    required Iterable<DockCustomShortcut> customShortcuts,
+    required Iterable<String> accessoryOrder,
+  }) {
+    final valid = <String>{
+      for (final f in folders) folderKey(f.path),
+      for (final f in files) fileKey(f.path),
+      for (final s in customShortcuts) shortcutKey(s.id),
+    };
+    if (valid.isEmpty) return const <String>[];
+    final out = <String>[];
+    final seen = <String>{};
+    for (final raw in accessoryOrder) {
+      final key = normalizeKey(raw);
+      if (key == null || !valid.contains(key)) continue;
+      if (seen.add(key)) out.add(key);
+    }
+    for (final f in folders) {
+      final key = folderKey(f.path);
+      if (seen.add(key)) out.add(key);
+    }
+    for (final f in files) {
+      final key = fileKey(f.path);
+      if (seen.add(key)) out.add(key);
+    }
+    for (final s in customShortcuts) {
+      final key = shortcutKey(s.id);
+      if (seen.add(key)) out.add(key);
+    }
+    return List<String>.unmodifiable(out);
+  }
+}

@@ -1,12 +1,18 @@
 import 'dart:convert' show LineSplitter;
-import 'dart:io' show Directory, File;
+import 'dart:io' show Directory, File, FileSystemEntity, FileSystemEntityType;
+import 'dart:math' as math;
 
 import 'package:denial_services/detached_run.dart';
 
 import 'dock_extras.dart';
 import 'dock_mime_drop.dart';
 import 'dock_settings.dart'
-    show DockFile, DockFolder, folderLabel, normalizeFolderPath;
+    show
+        DockAccessoryKey,
+        DockFile,
+        DockFolder,
+        folderLabel,
+        normalizeFolderPath;
 
 /// Pure-Dart URI parsing helpers for Wayland `text/uri-list` and `text/plain`
 /// drops onto Dock and Taskbar targets.
@@ -275,11 +281,15 @@ class DockPinDropPlan {
     required this.foldersToAdd,
     required this.filesToAdd,
     required this.skippedDuplicates,
+    this.orderedKeys = const <String>[],
   });
 
   final List<DockFolder> foldersToAdd;
   final List<DockFile> filesToAdd;
   final int skippedDuplicates;
+
+  /// Interleaved `folder:/path` and `file:/path` keys in exact drop order.
+  final List<String> orderedKeys;
 
   int get addedCount => foldersToAdd.length + filesToAdd.length;
   bool get isEmpty => addedCount == 0;
@@ -312,6 +322,7 @@ abstract final class DockPinDropPlanner {
 
     final foldersToAdd = <DockFolder>[];
     final filesToAdd = <DockFile>[];
+    final orderedKeys = <String>[];
     var skippedDuplicates = 0;
 
     for (final raw in paths) {
@@ -325,12 +336,14 @@ abstract final class DockPinDropPlanner {
           continue;
         }
         foldersToAdd.add(DockFolder(path: norm, label: resolveLabel(norm)));
+        orderedKeys.add(DockAccessoryKey.folderKey(norm));
       } else {
         if (!seenFiles.add(norm)) {
           skippedDuplicates++;
           continue;
         }
         filesToAdd.add(DockFile(path: norm, label: resolveLabel(norm)));
+        orderedKeys.add(DockAccessoryKey.fileKey(norm));
       }
     }
 
@@ -338,8 +351,264 @@ abstract final class DockPinDropPlanner {
       foldersToAdd: List<DockFolder>.unmodifiable(foldersToAdd),
       filesToAdd: List<DockFile>.unmodifiable(filesToAdd),
       skippedDuplicates: skippedDuplicates,
+      orderedKeys: List<String>.unmodifiable(orderedKeys),
     );
   }
+}
+
+/// Safe non-overwriting file/folder copy & move operations into a pinned Dock
+/// folder via `gio` with `cp`/`mv` fallback.
+abstract final class DockFolderTransfer {
+  static bool isSelfOrDescendant(String sourcePath, String targetDir) {
+    final src = normalizeFolderPath(sourcePath);
+    final dst = normalizeFolderPath(targetDir);
+    if (src.isEmpty || dst.isEmpty) return true;
+    return dst == src || dst.startsWith('$src/');
+  }
+
+  /// Resolves a collision-safe destination path inside [targetDir] by appending
+  /// ` (2)`, ` (3)`, ... before the extension when the name already exists.
+  static String resolveNonCollidingTargetPath(
+    String sourcePath,
+    String targetDir, {
+    bool Function(String path)? exists,
+  }) {
+    final normSource = normalizeFolderPath(sourcePath);
+    final normDir = normalizeFolderPath(targetDir);
+    final slash = normSource.lastIndexOf('/');
+    final baseName = slash >= 0 ? normSource.substring(slash + 1) : normSource;
+    final checkExists =
+        exists ??
+        (String p) =>
+            FileSystemEntity.typeSync(p, followLinks: false) !=
+            FileSystemEntityType.notFound;
+
+    final candidate0 = '$normDir/$baseName';
+    if (!checkExists(candidate0)) return candidate0;
+
+    final dot = baseName.lastIndexOf('.');
+    final hasExt = dot > 0 && dot < baseName.length - 1;
+    final stem = hasExt ? baseName.substring(0, dot) : baseName;
+    final ext = hasExt ? baseName.substring(dot) : '';
+
+    var index = 2;
+    while (true) {
+      final candidate = '$normDir/$stem ($index)$ext';
+      if (!checkExists(candidate)) return candidate;
+      index++;
+    }
+  }
+
+  /// Copies (or moves when [move] is `true`) [sourcePaths] into [targetDir]
+  /// without overwriting existing entries. Returns the count of transferred
+  /// items.
+  static Future<int> transferIntoFolder({
+    required List<String> sourcePaths,
+    required String targetDir,
+    bool move = false,
+  }) async {
+    final normDir = normalizeFolderPath(targetDir);
+    if (normDir.isEmpty || !Directory(normDir).existsSync()) return 0;
+    var count = 0;
+    for (final raw in sourcePaths) {
+      final src = normalizeFolderPath(raw);
+      if (src.isEmpty || !src.startsWith('/')) continue;
+      if (FileSystemEntity.typeSync(src, followLinks: false) ==
+          FileSystemEntityType.notFound) {
+        continue;
+      }
+      if (isSelfOrDescendant(src, normDir)) continue;
+      final parentSlash = src.lastIndexOf('/');
+      final srcParent = parentSlash > 0 ? src.substring(0, parentSlash) : '/';
+      if (move && normalizeFolderPath(srcParent) == normDir) continue;
+
+      final dest = resolveNonCollidingTargetPath(src, normDir);
+      final gioVerb = move ? 'move' : 'copy';
+      final gioResult = await runDetached('gio', <String>[gioVerb, src, dest]);
+      if (gioResult.exitCode == 0) {
+        count++;
+        continue;
+      }
+      final fallbackResult = move
+          ? await runDetached('mv', <String>['-n', src, dest])
+          : await runDetached('cp', <String>['-R', '-n', src, dest]);
+      if (fallbackResult.exitCode == 0) {
+        count++;
+      }
+    }
+    return count;
+  }
+}
+
+/// Pure-Dart slot geometry math for right-zone parting gap & reorder animations.
+abstract final class DockAccessoryPartingMath {
+  /// Computes the external-drop insertion slot index `0..restCenters.length`
+  /// along the Dock's main axis given un-parted [restCenters].
+  static int computeInsertIndex({
+    required List<double> restCenters,
+    required double pointerMain,
+  }) {
+    if (restCenters.isEmpty || !pointerMain.isFinite) return 0;
+    for (var i = 0; i < restCenters.length; i++) {
+      if (pointerMain < restCenters[i]) return i;
+    }
+    return restCenters.length;
+  }
+
+  /// Computes the live reorder target index `0..restCenters.length - 1` when
+  /// dragging the accessory item at [draggedIndex] along the main axis.
+  static int computeReorderTargetIndex({
+    required List<double> restCenters,
+    required double pointerMain,
+    required int draggedIndex,
+  }) {
+    final k = restCenters.length;
+    if (k <= 1 || !pointerMain.isFinite) return 0;
+    final from = draggedIndex.clamp(0, k - 1);
+    for (var i = 0; i < from; i++) {
+      if (pointerMain <= restCenters[i]) return i;
+    }
+    for (var i = k - 1; i > from; i--) {
+      if (pointerMain >= restCenters[i]) return i;
+    }
+    return from;
+  }
+
+  /// Computes per-slot main-axis offsets and capsule bounds adjustment for an
+  /// external drag hovering over the trailing accessory zone.
+  static ({double capsuleStartDelta, double extentDelta, List<double> offsets})
+  computeExternalParting({
+    required int slotCount,
+    required List<int> accessorySlotIndices,
+    required int virtualBoundarySlotIndex,
+    required double animatedInsertSlot,
+    required double openness,
+    required double slotStep,
+    required bool isBarSpread,
+    required bool extrasLeading,
+  }) {
+    final offsets = List<double>.filled(slotCount, 0.0);
+    final t = openness.clamp(0.0, 1.0);
+    if (slotCount == 0 || t <= 0.0001 || slotStep <= 0) {
+      return (capsuleStartDelta: 0.0, extentDelta: 0.0, offsets: offsets);
+    }
+    final gapAmount = slotStep * t;
+    final k = accessorySlotIndices.length;
+    final clampedP = animatedInsertSlot.clamp(0.0, k.toDouble()).toDouble();
+
+    if (k == 0) {
+      final split = virtualBoundarySlotIndex.clamp(0, slotCount);
+      if (isBarSpread) {
+        if (extrasLeading) {
+          for (var i = split; i < slotCount; i++) {
+            offsets[i] = gapAmount;
+          }
+        } else {
+          for (var i = 0; i < split; i++) {
+            offsets[i] = -gapAmount;
+          }
+        }
+        return (capsuleStartDelta: 0.0, extentDelta: 0.0, offsets: offsets);
+      }
+      for (var i = 0; i < split; i++) {
+        offsets[i] = -0.5 * gapAmount;
+      }
+      for (var i = split; i < slotCount; i++) {
+        offsets[i] = 0.5 * gapAmount;
+      }
+      return (
+        capsuleStartDelta: -0.5 * gapAmount,
+        extentDelta: gapAmount,
+        offsets: offsets,
+      );
+    }
+
+    final firstAcc = accessorySlotIndices.first;
+    final lastAcc = accessorySlotIndices.last;
+
+    if (isBarSpread) {
+      if (extrasLeading) {
+        for (var j = 0; j < k; j++) {
+          final slotIdx = accessorySlotIndices[j];
+          final factor = clampedP <= j
+              ? 1.0
+              : (clampedP >= j + 1 ? 0.0 : 1.0 - (clampedP - j));
+          offsets[slotIdx] = factor * gapAmount;
+        }
+        for (var i = lastAcc + 1; i < slotCount; i++) {
+          offsets[i] = gapAmount;
+        }
+      } else {
+        for (var i = 0; i < firstAcc; i++) {
+          offsets[i] = -gapAmount;
+        }
+        for (var j = 0; j < k; j++) {
+          final slotIdx = accessorySlotIndices[j];
+          final factor = clampedP <= j
+              ? 0.0
+              : (clampedP >= j + 1 ? -1.0 : -(clampedP - j));
+          offsets[slotIdx] = factor * gapAmount;
+        }
+      }
+      return (capsuleStartDelta: 0.0, extentDelta: 0.0, offsets: offsets);
+    }
+
+    for (var i = 0; i < firstAcc; i++) {
+      offsets[i] = -0.5 * gapAmount;
+    }
+    for (var j = 0; j < k; j++) {
+      final slotIdx = accessorySlotIndices[j];
+      final factor = clampedP <= j
+          ? 0.5
+          : (clampedP >= j + 1 ? -0.5 : 0.5 - (clampedP - j));
+      offsets[slotIdx] = factor * gapAmount;
+    }
+    for (var i = lastAcc + 1; i < slotCount; i++) {
+      offsets[i] = 0.5 * gapAmount;
+    }
+    return (
+      capsuleStartDelta: -0.5 * gapAmount,
+      extentDelta: gapAmount,
+      offsets: offsets,
+    );
+  }
+
+  /// Computes per-slot main-axis offsets during internal drag-to-reorder of
+  /// accessory slot [draggedAccessoryIndex] toward [animatedTargetSlot].
+  static List<double> computeReorderOffsets({
+    required int slotCount,
+    required List<int> accessorySlotIndices,
+    required int draggedAccessoryIndex,
+    required double animatedTargetSlot,
+    required double openness,
+    required double slotStep,
+  }) {
+    final offsets = List<double>.filled(slotCount, 0.0);
+    final k = accessorySlotIndices.length;
+    final t = openness.clamp(0.0, 1.0);
+    if (k <= 1 ||
+        draggedAccessoryIndex < 0 ||
+        draggedAccessoryIndex >= k ||
+        t <= 0.0001 ||
+        slotStep <= 0) {
+      return offsets;
+    }
+    final clampedP = animatedTargetSlot.clamp(0.0, (k - 1).toDouble());
+    var rank = 0;
+    for (var j = 0; j < k; j++) {
+      if (j == draggedAccessoryIndex) continue;
+      final shift = clampedP <= rank
+          ? 1.0
+          : (clampedP >= rank + 1 ? 0.0 : 1.0 - (clampedP - rank));
+      final targetSlot = rank + shift;
+      offsets[accessorySlotIndices[j]] = (targetSlot - j) * slotStep * t;
+      rank++;
+    }
+    return offsets;
+  }
+
+  static double slotStepFor({required double iconSize, required double gap}) =>
+      math.max(1.0, iconSize + gap);
 }
 
 /// Localized feedback copy for Wayland file drops onto the Dock and Taskbar.
@@ -363,6 +632,30 @@ abstract final class DockDropCopy {
     return count == 1
         ? 'Moved 1 item to Trash'
         : 'Moved $count items to Trash';
+  }
+
+  static String copiedToFolder({
+    required int count,
+    required String folderName,
+    required bool move,
+    required bool zh,
+  }) {
+    final safeName = folderName.trim().isEmpty
+        ? (zh ? '文件夹' : 'folder')
+        : folderName.trim();
+    if (zh) {
+      return move
+          ? '已将 $count 个项目移入“$safeName”'
+          : '已将 $count 个项目拷贝到“$safeName”';
+    }
+    if (move) {
+      return count == 1
+          ? 'Moved 1 item to $safeName'
+          : 'Moved $count items to $safeName';
+    }
+    return count == 1
+        ? 'Copied 1 item to $safeName'
+        : 'Copied $count items to $safeName';
   }
 
   static String pinnedItems({

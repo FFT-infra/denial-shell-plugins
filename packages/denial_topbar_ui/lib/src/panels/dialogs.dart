@@ -1,3 +1,5 @@
+import 'package:denial_design/kit_control_math.dart'
+    show shouldStackAlertActions;
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
@@ -111,14 +113,35 @@ class MacAlertLayout extends StatelessWidget {
             ),
             if (actions.isNotEmpty) ...<Widget>[
               const SizedBox(height: 18),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: <Widget>[
-                  for (var i = 0; i < actions.length; i++) ...<Widget>[
-                    if (i > 0) const SizedBox(width: 10),
-                    actions[i],
-                  ],
-                ],
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final estWidths = List<double>.filled(actions.length, 108.0);
+                  final stackVert = shouldStackAlertActions(
+                    availableWidth: constraints.maxWidth,
+                    actionWidths: estWidths,
+                  );
+                  if (stackVert) {
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        for (var i = actions.length - 1; i >= 0; i--) ...<Widget>[
+                          if (i < actions.length - 1) const SizedBox(height: 8),
+                          actions[i],
+                        ],
+                      ],
+                    );
+                  }
+                  return Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: <Widget>[
+                      for (var i = 0; i < actions.length; i++) ...<Widget>[
+                        if (i > 0) const SizedBox(width: 10),
+                        actions[i],
+                      ],
+                    ],
+                  );
+                },
               ),
             ],
           ],

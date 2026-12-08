@@ -132,13 +132,6 @@ PanelEdge _toPanelEdge(ShellSurfaceEdge edge) => switch (edge) {
   ShellSurfaceEdge.right => PanelEdge.right,
 };
 
-KitEdge _toKitEdge(ShellSurfaceEdge edge) => switch (edge) {
-  ShellSurfaceEdge.top => KitEdge.top,
-  ShellSurfaceEdge.bottom => KitEdge.bottom,
-  ShellSurfaceEdge.left => KitEdge.left,
-  ShellSurfaceEdge.right => KitEdge.right,
-};
-
 ShellSurfaceEdge _fromKitEdge(KitEdge edge) => switch (edge) {
   KitEdge.top => ShellSurfaceEdge.top,
   KitEdge.bottom => ShellSurfaceEdge.bottom,
@@ -535,43 +528,12 @@ class ShellManifestWorkAreaCoordinator {
       outputs: descriptors,
       scaleRatio: safeRatio,
     );
-    final barShown =
-        shellSurfaceRuntime.effectiveBarMode(
-          dockEnabled: kitDockEnabled.value,
-        ) ==
-        KitBarMode.shown;
-    final snapshots = <ShellSurfaceReservationSnapshot>[
-      if (barShown && res.primary != null)
-        ShellSurfaceReservationSnapshot(
-          ownerId: KitReservationOwner.bar,
-          edge: _toKitEdge(res.primary!.edge),
-          thickness: res.primary!.thickness,
-          outputNames: res.primary!.outputNames,
-        )
-      else ...<ShellSurfaceReservationSnapshot>[
-        const ShellSurfaceReservationSnapshot(
-          ownerId: KitReservationOwner.bar,
-          edge: KitEdge.top,
-          thickness: 0,
-        ),
-        if (res.primary != null)
-          ShellSurfaceReservationSnapshot(
-            ownerId: KitReservationOwner.dock,
-            edge: _toKitEdge(res.primary!.edge),
-            thickness: res.primary!.thickness,
-            outputNames: res.primary!.outputNames,
-          ),
-      ],
-      for (final e in res.extra)
-        ShellSurfaceReservationSnapshot(
-          ownerId: e.edge.name,
-          edge: _toKitEdge(e.edge),
-          thickness: e.thickness,
-          outputNames: e.outputNames,
-        ),
-    ];
+    final realOutputCount = descriptors.where((o) => !o.inputOnly).length;
+    final snapshots = res.toRuntimeSnapshots(
+      totalRealOutputs: realOutputCount,
+    );
     scheduleMicrotask(() {
-      shellSurfaceRuntime.setActiveReservations(snapshots);
+      shellSurfaceRuntime.setActiveReservations(snapshots, managed: true);
     });
 
     final allHostNames = List<String>.unmodifiable(<String>[

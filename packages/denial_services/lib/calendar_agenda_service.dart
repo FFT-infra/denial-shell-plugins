@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'calendar_remote_sync.dart';
@@ -268,6 +269,7 @@ class CalendarAgendaService {
   bool _attached = false, _disposed = false;
   int _refreshCount = 0;
   DateTime? _lastRefreshed;
+  String? _lastPublishedDigest;
   Future<Map<String, Object?>>? _inFlight;
 
   int get refreshCount => _refreshCount;
@@ -405,7 +407,7 @@ class CalendarAgendaService {
     upcoming.sort(cmp);
     today.sort(cmp);
     final nextEv = upcoming.where((e) => e.end.isAfter(now)).firstOrNull;
-    final payload = <String, Object?>{
+    final structuralPayload = <String, Object?>{
       'available': true,
       'fileCount': files.length,
       'subscriptionCount': subs.where((s) => s.enabled).length,
@@ -416,11 +418,18 @@ class CalendarAgendaService {
       'todayCount': today.length,
       'nextEvent': nextEv?.toJson(now),
       'eventDates': eventDates.toList()..sort(),
+    };
+    final digest = jsonEncode(structuralPayload);
+    final payload = <String, Object?>{
+      ...structuralPayload,
       'updatedAtMs': now.millisecondsSinceEpoch,
     };
     _refreshCount++;
     _lastRefreshed = now;
-    if (!_disposed) _bus.publish('calendar', payload);
+    if (!_disposed && digest != _lastPublishedDigest) {
+      _lastPublishedDigest = digest;
+      _bus.publish('calendar', payload);
+    }
     return payload;
   }
 

@@ -4,11 +4,13 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:denial_design/kit_panel_place.dart' show KitEdge;
 import 'package:denial_design/kit_store.dart' show kitStore;
 
-import 'kit_reserve.dart' show KitBarMode, KitHostState, barModeInForce;
+import 'kit_reserve.dart'
+    show KitBarMode, KitHostState, KitReservationOwner, barModeInForce;
 
 /// Instance-isolated tray fold state replacing global `TrayFoldBus`.
 class ShellTrayFoldState {
@@ -326,19 +328,108 @@ class ShellBarModeState {
       barModeInForce(_mode, dock: dockEnabled && (dockAttached || _dockAwaited));
 }
 
-/// Immutable per-edge reservation snapshot identified by generic [ownerId]
-/// (`'bar'`, `'dock'`, or any declarative `surfaceId`), replacing legacy
-/// `KitReserver { bar, dock }`.
+/// Immutable per-surface edge reservation snapshot identified by generic
+/// [ownerId] (`'bar'`, `'dock'`, or any declarative `surfaceId`) and optional
+/// [surfaceId], keeping internal surface avoidance decoupled from aggregated
+/// compositor edge totals.
 class ShellSurfaceReservationSnapshot {
   const ShellSurfaceReservationSnapshot({
     required this.ownerId,
     required this.edge,
     required this.thickness,
+    this.surfaceId = '',
+    this.edgeOffset = 0.0,
+    this.stacks = true,
     this.outputNames = const <String>[],
   });
 
   final String ownerId;
   final KitEdge edge;
   final double thickness;
+  final String surfaceId;
+  final double edgeOffset;
+  final bool stacks;
   final List<String> outputNames;
+
+  bool appliesToOutput(String outputName) =>
+      outputName.isEmpty ||
+      outputNames.isEmpty ||
+      outputNames.contains(outputName);
+
+  static bool listEquals(
+    List<ShellSurfaceReservationSnapshot> a,
+    List<ShellSurfaceReservationSnapshot> b,
+  ) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      final x = a[i];
+      final y = b[i];
+      if (x.ownerId != y.ownerId ||
+          x.surfaceId != y.surfaceId ||
+          x.edge != y.edge ||
+          x.stacks != y.stacks ||
+          (x.thickness - y.thickness).abs() > 1e-4 ||
+          (x.edgeOffset - y.edgeOffset).abs() > 1e-4 ||
+          x.outputNames.length != y.outputNames.length) {
+        return false;
+      }
+      for (var j = 0; j < x.outputNames.length; j++) {
+        if (x.outputNames[j] != y.outputNames[j]) return false;
+      }
+    }
+    return true;
+  }
+
+  /// Accumulates non-dock reservations along [edge] for [outputName].
+  static double barThicknessForEdge(
+    List<ShellSurfaceReservationSnapshot> snapshots,
+    KitEdge edge, {
+    String? outputName,
+  }) {
+    final out = outputName?.trim() ?? '';
+    var running = 0.0;
+    for (final r in snapshots) {
+      if (r.ownerId == KitReservationOwner.dock || r.edge != edge) continue;
+      if (!r.appliesToOutput(out) || r.thickness <= 0) continue;
+      running = r.stacks
+          ? running + r.thickness
+          : math.max(running, r.thickness);
+    }
+    return running;
+  }
+
+  /// Effective inward inset on [edge] that [surfaceId] should stay clear of
+  /// without ever counting itself.
+  static double reservedEdgeInsetFor(
+    List<ShellSurfaceReservationSnapshot> snapshots,
+    KitEdge edge, {
+    String? outputName,
+    String? surfaceId,
+  }) {
+    final out = outputName?.trim() ?? '';
+    final sid = surfaceId?.trim() ?? '';
+    final nonDock = barThicknessForEdge(snapshots, edge, outputName: out);
+    ShellSurfaceReservationSnapshot? own;
+    var otherRunning = 0.0;
+    for (final r in snapshots) {
+      if (r.edge != edge || !r.appliesToOutput(out)) continue;
+      final isSelf =
+          sid.isNotEmpty &&
+          (r.surfaceId == sid ||
+              (sid == 'primary' &&
+                  r.ownerId == KitReservationOwner.dock &&
+                  own == null));
+      if (isSelf) {
+        own = r;
+        continue;
+      }
+      if (r.thickness > 0) {
+        otherRunning = r.stacks
+            ? otherRunning + r.thickness
+            : math.max(otherRunning, r.thickness);
+      }
+    }
+    if (own != null) return math.max(nonDock, own.edgeOffset);
+    return sid.isNotEmpty ? math.max(nonDock, otherRunning) : nonDock;
+  }
 }

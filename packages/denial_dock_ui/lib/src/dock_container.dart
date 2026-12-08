@@ -51,11 +51,13 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'dock_accessory_parting.dart';
 import 'dock_app_group_item.dart';
 import 'dock_attention_bridge.dart';
 import 'dock_autohide.dart';
 import 'dock_badges.dart';
 import 'dock_cell.dart';
+import 'dock_drop_logic.dart';
 import 'dock_file_drop.dart';
 import 'dock_file_picker.dart';
 import 'dock_desktop_actions.dart';
@@ -438,6 +440,8 @@ class _DockContainerState extends ConsumerState<DockContainer>
   final Map<String, GlobalKey> _editSlotKeys = <String, GlobalKey>{};
   late final DockAppMergeDwellController _mergeDwell =
       DockAppMergeDwellController(onChanged: _onMergeDwellChanged);
+  late final DockAccessoryPartingController _parting =
+      DockAccessoryPartingController(onNeedsTick: _scheduleTicker);
 
   void _onMergeDwellChanged() {
     if (mounted) setState(() {});
@@ -517,6 +521,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
       _menuOpen ||
       _edgeTapHold ||
       _dragKey != null ||
+      _parting.isActive ||
       kitDesktopEditMode.value ||
       // A part of the dock opened a panel: the dock it hangs from stays.
       (_hasParts && kitOpenPanel.value != null);
@@ -859,6 +864,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
     shellSurfaceInstances.removeListener(_onShellState);
     kitDesktopEditMode.removeListener(_onShellState);
     _mergeDwell.dispose();
+    _parting.dispose();
     _editSlotKeys.clear();
     touchInput.removeListener(_onShellState);
     final outName = widget.environment.output.name;
@@ -956,6 +962,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
       dt,
       responseSeconds: 0.10,
     );
+    final partingSettled = _parting.advance(dt, motion: _motion);
     var dragDx = _dragDx;
     var dragDy = _dragDy;
     var settleFinished = false;
@@ -978,7 +985,8 @@ class _DockContainerState extends ConsumerState<DockContainer>
         (hover - _hover).abs() < 0.001 &&
         nextReveal == _revealTarget &&
         nextFloat == _floatTarget &&
-        !_settling;
+        !_settling &&
+        partingSettled;
     _pointer = pointer;
     _hover = hover;
     _reveal = nextReveal;
@@ -1424,7 +1432,11 @@ class _DockContainerState extends ConsumerState<DockContainer>
   void _syncLabel() {
     // A name bubble under a menu or a window preview only repeats what the
     // overlay already says, and it sits between the icon and the panel.
-    final key = _dragKey == null && !_overlayHold && _hover >= 0.2
+    final key =
+        _dragKey == null &&
+            !_parting.isReordering &&
+            !_overlayHold &&
+            _hover >= 0.2
         ? _currentLabelKey()
         : null;
     if (key == _labelKey) {
@@ -1656,31 +1668,40 @@ class _DockContainerState extends ConsumerState<DockContainer>
             workspace: widget.environment.workspaceId,
           )
         : allWindows;
-    // Room kept free on the dock's edge belongs only to a system panel or
-    // bar occupying that same edge (never maximized-window work-area padding).
+    // Room kept free on the dock's edge belongs only to bars or earlier
+    // stacked surfaces on that same edge (never the dock's own reservation).
     _reserved = 0;
     if (settings.avoidReservedEdge) {
-      final barEdgeThickness = shellSurfaceRuntime.barThicknessForEdge(
-        _kitEdge,
-        outputName: widget.environment.output.name,
-      );
-      if (barEdgeThickness > 0) {
-        _reserved = barEdgeThickness;
+      final ownSurfaceId = widget.surface?.id ?? widget.surfaceId;
+      if (shellSurfaceRuntime.reservationsManaged) {
+        _reserved = shellSurfaceRuntime.reservedEdgeInsetFor(
+          _kitEdge,
+          outputName: widget.environment.output.name,
+          surfaceId: ownSurfaceId,
+        );
       } else {
-        final dockEdge = switch (settings.position) {
-          DockPosition.bottom => PanelEdge.bottom,
-          DockPosition.top => PanelEdge.top,
-          DockPosition.left => PanelEdge.left,
-          DockPosition.right => PanelEdge.right,
-        };
-        if (displayLayout != null &&
-            displayLayout.systemBarSide == dockEdge &&
-            displayLayout.hostsSystemBar(widget.environment.output)) {
-          final bar = displayLayout.systemBarRectWithin(
-            widget.environment.screenRect,
-          );
-          final safeScale = _effectiveScale > 0 ? _effectiveScale : 1.0;
-          _reserved = (_vertical ? bar.width : bar.height) / safeScale;
+        final barEdgeThickness = shellSurfaceRuntime.barThicknessForEdge(
+          _kitEdge,
+          outputName: widget.environment.output.name,
+        );
+        if (barEdgeThickness > 0) {
+          _reserved = barEdgeThickness;
+        } else {
+          final dockEdge = switch (settings.position) {
+            DockPosition.bottom => PanelEdge.bottom,
+            DockPosition.top => PanelEdge.top,
+            DockPosition.left => PanelEdge.left,
+            DockPosition.right => PanelEdge.right,
+          };
+          if (displayLayout != null &&
+              displayLayout.systemBarSide == dockEdge &&
+              displayLayout.hostsSystemBar(widget.environment.output)) {
+            final bar = displayLayout.systemBarRectWithin(
+              widget.environment.screenRect,
+            );
+            final safeScale = _effectiveScale > 0 ? _effectiveScale : 1.0;
+            _reserved = (_vertical ? bar.width : bar.height) / safeScale;
+          }
         }
       }
     }
@@ -1863,10 +1884,13 @@ class _DockContainerState extends ConsumerState<DockContainer>
             final frame = _layout(
               surfaceMain,
               specs,
-              hover: _dragKey == null ? _hover : 0,
+              hover: _dragKey == null && !_parting.isReordering ? _hover : 0,
             );
             _frame = frame;
-            _capsuleStart = frame.capsuleStart;
+            _syncAccessoryParting(specs, frame, settings, surfaceMain);
+            final parting = _parting.computeFrameOffsets();
+            final capsuleExtent = frame.extent + parting.extentDelta;
+            _capsuleStart = frame.capsuleStart + parting.capsuleStartDelta;
             _entrySlots = {
               for (var i = 0; i < specs.length; i++) ?specs[i].entry: i,
             };
@@ -1887,7 +1911,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
                 (1 - _reveal) * (_capsuleHeight + 14 + _edgeInset);
             _capsuleCross = _edgeInset - hideOffset;
             _capsuleFar = _capsuleCross + _capsuleHeight;
-            _trashRect = _trashSlotRect(specs, frame);
+            _trashRect = _trashSlotRect(specs, frame, offsets: parting.offsets);
 
             if (_dragKey != null) {
               final baseFrame = _layout(surfaceMain, baseSpecs, hover: 0);
@@ -2071,7 +2095,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
                     _placeInSurface(
                       main: _capsuleStart,
                       cross: 0,
-                      mainExtent: frame.extent,
+                      mainExtent: capsuleExtent,
                       crossExtent: _revealTarget > 0.5
                           ? _edgeInset + _capsuleHeight
                           : 0,
@@ -2091,7 +2115,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
                   _placeInSurface(
                     main: _capsuleStart,
                     cross: _capsuleCross,
-                    mainExtent: frame.extent,
+                    mainExtent: capsuleExtent,
                     crossExtent: _capsuleHeight,
                     child: ShellInputRegion(
                       debugLabel: 'Dock capsule',
@@ -2139,62 +2163,67 @@ class _DockContainerState extends ConsumerState<DockContainer>
                                 borderRadius: BorderRadius.circular(
                                   _effectiveCorner,
                                 ),
-                                child: Stack(
-                                  clipBehavior: Clip.none,
-                                  children: [
-                                Positioned.fill(
-                                  child: DockPinDropTarget(
-                                    zh: chinese,
-                                    borderRadius: _effectiveCorner,
-                                    child: _DockSurfaceGestureWrapper(
-                                      gestures: settings.effectivePlateGestures(
-                                        KitStyle.of(context).archetype,
-                                      ),
-                                      monitorId: widget.monitorId,
-                                      onOpenDockMenuAtPosition: (local) =>
-                                          _openDockMenu(
-                                            _capsuleStart +
-                                                (_vertical ? local.dy : local.dx),
+                                child: DockAccessoryPartingHost(
+                                  controller: _parting,
+                                  vertical: _vertical,
+                                  capsuleCross: _capsuleHeight,
+                                  iconSize: _iconSize,
+                                  padding: _look.padding,
+                                  zh: chinese,
+                                  child: Stack(
+                                    clipBehavior: Clip.none,
+                                    children: [
+                                      Positioned.fill(
+                                        child: _DockSurfaceGestureWrapper(
+                                          gestures: settings.effectivePlateGestures(
+                                            KitStyle.of(context).archetype,
                                           ),
-                                      fallbackTap:
-                                          settings.emptyClickAction ==
-                                              DockEmptyClickAction.none
-                                          ? null
-                                          : _onEmptyTap,
-                                      fallbackDoubleTap:
-                                          settings.emptyDoubleClickAction ==
-                                              DockEmptyClickAction.none
-                                          ? null
-                                          : _onEmptyDoubleTap,
-                                      child: _look.shape == DockShape.bar
-                                          ? const SizedBox.expand()
-                                          : _capsuleSurface(context, theme),
-                                    ),
+                                          monitorId: widget.monitorId,
+                                          onOpenDockMenuAtPosition: (local) =>
+                                              _openDockMenu(
+                                                _capsuleStart +
+                                                    (_vertical ? local.dy : local.dx),
+                                              ),
+                                          fallbackTap:
+                                              settings.emptyClickAction ==
+                                                  DockEmptyClickAction.none
+                                              ? null
+                                              : _onEmptyTap,
+                                          fallbackDoubleTap:
+                                              settings.emptyDoubleClickAction ==
+                                                  DockEmptyClickAction.none
+                                              ? null
+                                              : _onEmptyDoubleTap,
+                                          child: _look.shape == DockShape.bar
+                                              ? const SizedBox.expand()
+                                              : _capsuleSurface(context, theme),
+                                        ),
+                                      ),
+                                      for (var i = 0; i < specs.length; i++)
+                                        if (_slotChild(
+                                              context,
+                                              spec: specs[i],
+                                              slot: frame.slots[i],
+                                              mainOffset: parting.offsets[i],
+                                              entries: entries,
+                                              badges: badges,
+                                              launcherEntries: launcherEntries,
+                                              attentionAppIds: attentionAppIds,
+                                              audio: audio,
+                                              dragging: _dragKey != null,
+                                              launcherLabel: launcherLabel,
+                                              settings: settings,
+                                              tintColor: tintColor,
+                                              chinese: chinese,
+                                              outputs: outputs,
+                                              workspaceByWindowId:
+                                                  workspaceByWindowId,
+                                            )
+                                            case final Widget child)
+                                          child,
+                                    ],
                                   ),
                                 ),
-                                for (var i = 0; i < specs.length; i++)
-                                  if (_slotChild(
-                                        context,
-                                        spec: specs[i],
-                                        slot: frame.slots[i],
-                                        entries: entries,
-                                        badges: badges,
-                                        launcherEntries: launcherEntries,
-                                        attentionAppIds: attentionAppIds,
-                                        audio: audio,
-                                        dragging: _dragKey != null,
-                                        launcherLabel: launcherLabel,
-                                        settings: settings,
-                                        tintColor: tintColor,
-                                        chinese: chinese,
-                                        outputs: outputs,
-                                        workspaceByWindowId:
-                                            workspaceByWindowId,
-                                      )
-                                      case final Widget child)
-                                    child,
-                                ],
-                              ),
                             ),
                           ),
                           ),

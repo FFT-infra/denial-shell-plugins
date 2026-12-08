@@ -18,17 +18,49 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'bar_status_cell.dart';
 
-/// Watches [ShellDataBus] `storage` updates and exposes the current list of
-/// removable volumes from [shellRemovableStorage].
-final barUsbDrivesProvider = Provider.autoDispose<List<RemovableDriveVolume>>((
-  ref,
+bool _sameDriveList(
+  List<RemovableDriveVolume> a,
+  List<RemovableDriveVolume> b,
 ) {
-  final sub = shellDataBus.subscribe(const <String>['storage'], () {
-    ref.invalidateSelf();
-  });
-  ref.onDispose(sub.cancel);
-  return shellRemovableStorage.drives;
-});
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    final x = a[i];
+    final y = b[i];
+    if (x.devicePath != y.devicePath ||
+        x.label != y.label ||
+        x.sizeBytes != y.sizeBytes ||
+        x.mountPoints.length != y.mountPoints.length) {
+      return false;
+    }
+    for (var j = 0; j < x.mountPoints.length; j++) {
+      if (x.mountPoints[j] != y.mountPoints[j]) return false;
+    }
+  }
+  return true;
+}
+
+class _BarUsbDrivesNotifier extends Notifier<List<RemovableDriveVolume>> {
+  @override
+  List<RemovableDriveVolume> build() {
+    // Keep a single persistent subscription for the provider's lifetime; using
+    // ref.invalidateSelf() would bounce topic demand 1 -> 0 -> 1 on every
+    // publish and re-trigger immediate storage probes.
+    final sub = shellDataBus.subscribe(const <String>['storage'], () {
+      final next = shellRemovableStorage.drives;
+      if (!_sameDriveList(state, next)) state = next;
+    });
+    ref.onDispose(sub.cancel);
+    return shellRemovableStorage.drives;
+  }
+}
+
+/// Watches [ShellDataBus] `storage` updates and exposes the current list of
+/// removable volumes from [shellRemovableStorage] without bouncing bus demand.
+final barUsbDrivesProvider = NotifierProvider.autoDispose<
+  _BarUsbDrivesNotifier,
+  List<RemovableDriveVolume>
+>(_BarUsbDrivesNotifier.new);
 
 /// Compact menu bar status cell shown ONLY when at least one removable USB /
 /// block drive is detected.

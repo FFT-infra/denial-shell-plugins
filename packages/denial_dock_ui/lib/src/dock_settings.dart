@@ -48,6 +48,7 @@ class DockSettings {
     this.showTrash = true,
     this.folders = const [],
     this.files = const [],
+    this.accessoryOrder = const [],
     this.dismissedSuggestions = const [],
     this.recentCount = defaultRecentCount,
     this.recentsOrder = const [],
@@ -278,6 +279,20 @@ class DockSettings {
   /// Single files pinned to the dock, in dock order. A file sits beside the
   /// folders and opens in whatever handles it.
   final List<DockFile> files;
+
+  /// Mixed display order of trailing accessory items (`folder:/path`,
+  /// `file:/path`, `shortcut:id`). Empty falls back to `folders -> files ->
+  /// customShortcuts` for backward compatibility.
+  final List<String> accessoryOrder;
+
+  /// Normalized mixed accessory keys covering every pinned folder, file, and
+  /// custom shortcut cleanly.
+  List<String> get normalizedAccessoryOrder => DockAccessoryKey.normalizeOrder(
+    folders: folders,
+    files: files,
+    customShortcuts: customShortcuts,
+    accessoryOrder: accessoryOrder,
+  );
 
   /// Normalized application ids the user dragged out of the suggestions. The
   /// launcher still records them as recent, so the dock filters them here

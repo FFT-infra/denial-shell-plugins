@@ -184,6 +184,7 @@ class DockSettingsController extends AsyncNotifier<DockSettings> {
       pinned: current.pinned,
       folders: current.folders,
       files: current.files,
+      accessoryOrder: current.accessoryOrder,
       customShortcuts: current.customShortcuts,
       appGroups: current.appGroups,
       recentsOrder: current.recentsOrder,
@@ -309,6 +310,24 @@ class DockSettingsController extends AsyncNotifier<DockSettings> {
 
   Future<void> removeFile(String path) =>
       _update((current) => current.withoutFile(path));
+
+  Future<void> insertAccessoriesAt({
+    List<DockFolder> folders = const <DockFolder>[],
+    List<DockFile> files = const <DockFile>[],
+    List<String> orderedKeys = const <String>[],
+    int insertIndex = -1,
+  }) => _update(
+    (current) => current.withInsertedAccessoriesAt(
+      foldersToAdd: folders,
+      filesToAdd: files,
+      orderedKeys: orderedKeys,
+      insertIndex: insertIndex,
+    ),
+  );
+
+  Future<void> reorderAccessory(String key, int targetIndex) => _update(
+    (current) => current.withReorderedAccessory(key, targetIndex),
+  );
 
   Future<void> setFolderView(String path, DockStackMode view) =>
       _update((current) => current.withFolderStack(path, view: view));

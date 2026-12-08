@@ -124,17 +124,43 @@ class _PanelGlassContextMenuOverlayState
         style.surfaceMode == KitSurfaceMode.liquidGlass &&
         !style.usesSystemGlass;
 
+    final origin = clampPanelContextMenuOrigin(
+      anchorX: widget.request.localAnchor.dx,
+      anchorY: widget.request.localAnchor.dy,
+      menuWidth: _maxWidth,
+      menuHeight: (entries.length * _rowHeight + _inset * 2).clamp(60.0, 320.0),
+      sceneWidth: MediaQuery.sizeOf(context).width,
+      sceneHeight: MediaQuery.sizeOf(context).height,
+      margin: _margin,
+    );
+    final pourDown = origin.top >= widget.request.localAnchor.dy - 8;
+    final alignX = origin.left >= widget.request.localAnchor.dx - 8 ? -1.0 : 1.0;
+
     final card = Listener(
       behavior: HitTestBehavior.opaque,
       child: TweenAnimationBuilder<double>(
+        key: ValueKey<Object>(widget.request),
         tween: Tween<double>(begin: 0, end: 1),
-        duration: KitMotion.duration(context, KitMotion.tap),
-        curve: KitMotion.outCubic,
-        builder: (context, t, child) => Transform.scale(
-          scale: 0.96 + 0.04 * t,
-          alignment: Alignment.topLeft,
-          child: child,
+        duration: KitMotion.duration(
+          context,
+          const Duration(milliseconds: 135),
         ),
+        curve: KitMotion.outCubic,
+        builder: (context, t, child) {
+          final pourOffsetY = (1.0 - t) * (pourDown ? -8.0 : 8.0);
+          return Transform.translate(
+            offset: Offset(0, pourOffsetY),
+            child: Transform(
+              alignment: Alignment(alignX, pourDown ? -1.0 : 1.0),
+              transform: Matrix4.diagonal3Values(
+                0.95 + 0.05 * t,
+                0.86 + 0.14 * t,
+                1.0,
+              ),
+              child: child,
+            ),
+          );
+        },
         child: KitCard(
           radius: _radius,
           tier: KitTier.menu,

@@ -4,23 +4,27 @@ import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/drops.dart';
 import 'package:denial_flutter_sdk/services.dart';
+import 'package:denial_flutter_sdk/state.dart' show denialBridgeProvider;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_services/shell_action_envelope.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'dock_drop_logic.dart';
 import 'dock_extras.dart';
-import 'dock_preferences.dart';
+import 'dock_mime_drop.dart';
+import 'dock_settings.dart' show DockFolder;
 
-const List<String> _uriDropMimeTypes = <String>[
+const List<String> dockUriDropMimeTypes = <String>[
   'text/uri-list',
   'text/plain',
 ];
 
 const Duration _springLoadHoverDelay = Duration(milliseconds: 500);
 
-List<Uri> _urisFromDrop(ApplicationDrop drop) {
+List<Uri> urisFromApplicationDrop(ApplicationDrop drop) {
   if (drop.mimeType == 'text/uri-list') {
     final direct = drop.uris;
     if (direct.isNotEmpty) return direct;
@@ -28,7 +32,7 @@ List<Uri> _urisFromDrop(ApplicationDrop drop) {
   return DockDropUriParser.parsePayload(drop.text);
 }
 
-void _emitDockDropToast({
+void emitDockDropToast({
   required String title,
   required String icon,
   String tone = 'neutral',
@@ -51,12 +55,14 @@ void _emitDockDropToast({
 
 /// Wayland external file drop target for a Dock / Taskbar application icon.
 ///
-/// - Shows a crisp accent drop halo and subtle `1.06x` scale while hovered.
+/// - Inspects the application's cached `.desktop` `MimeType=` entries and stays
+///   completely still (`hovered = false`, no halo, no `1.06x` scale, no
+///   spring-load raise) when the dragged type is incompatible.
 /// - Runs a `500ms` spring-loaded hover timer to raise/restore an existing
-///   window of the application so the user can drop straight into it.
-/// - On drop, expands the app's `.desktop` `Exec=` entry via `runDetached`
-///   (falling back cleanly to `gio open`) and displays a Toast confirmation.
-class DockAppDropTarget extends StatefulWidget {
+///   window of the application when compatible.
+/// - On drop, filters targets against `.desktop` `MimeType=` and expands `Exec=`
+///   via `runDetached` (falling back cleanly to `gio open`) with a Toast.
+class DockAppDropTarget extends ConsumerStatefulWidget {
   const DockAppDropTarget({
     required this.appId,
     required this.appName,
@@ -79,13 +85,22 @@ class DockAppDropTarget extends StatefulWidget {
   final Widget child;
 
   @override
-  State<DockAppDropTarget> createState() => _DockAppDropTargetState();
+  ConsumerState<DockAppDropTarget> createState() => _DockAppDropTargetState();
 }
 
-class _DockAppDropTargetState extends State<DockAppDropTarget> {
+class _DockAppDropTargetState extends ConsumerState<DockAppDropTarget> {
+  late final Listenable _dragListenable;
   Timer? _springTimer;
   bool _wasHovered = false;
   bool _springFired = false;
+
+  String get _effectiveAppId => widget.launchId ?? widget.appId;
+
+  @override
+  void initState() {
+    super.initState();
+    _dragListenable = ref.read(denialBridgeProvider).shellDrops.drag;
+  }
 
   @override
   void dispose() {
@@ -138,16 +153,20 @@ class _DockAppDropTargetState extends State<DockAppDropTarget> {
     _cancelSpringTimer();
     _wasHovered = false;
     _springFired = false;
-    final targets = DockDropUriParser.extractOpenableTargets(
-      _urisFromDrop(drop),
+    final allTargets = DockDropUriParser.extractOpenableTargets(
+      urisFromApplicationDrop(drop),
+    );
+    final targets = DockMimeDrop.filterAcceptedTargetsSync(
+      _effectiveAppId,
+      allTargets,
     );
     if (targets.isEmpty) return;
     final launched = await DockDropExecResolver.openTargetsWithApp(
-      appId: widget.launchId ?? widget.appId,
+      appId: _effectiveAppId,
       targets: targets,
     );
     if (!launched) return;
-    _emitDockDropToast(
+    emitDockDropToast(
       title: DockDropCopy.openedWithApp(
         appName: widget.appName,
         count: targets.length,
@@ -163,31 +182,41 @@ class _DockAppDropTargetState extends State<DockAppDropTarget> {
     final theme = context.shellTheme;
     final accent = KitStyle.of(context).accent(theme);
     final reduced = KitMotion.reduced(context);
-    return ApplicationDropTarget(
-      mimeTypes: _uriDropMimeTypes,
-      onDrop: (drop) => unawaited(_handleDrop(drop)),
-      builder: (context, hovered) {
-        _syncSpringHover(hovered);
-        return AnimatedScale(
-          scale: hovered && !reduced ? 1.06 : 1.0,
-          duration: KitMotion.duration(context, KitMotion.tap),
-          curve: KitMotion.outCubic,
-          child: DecoratedBox(
-            decoration: hovered
-                ? BoxDecoration(
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: accent, width: 2),
-                    boxShadow: <BoxShadow>[
-                      BoxShadow(
-                        color: accent.withValues(alpha: 0.34),
-                        blurRadius: 12,
-                        spreadRadius: 1,
-                      ),
-                    ],
-                  )
-                : const BoxDecoration(),
-            child: widget.child,
-          ),
+    return ListenableBuilder(
+      listenable: _dragListenable,
+      builder: (context, _) {
+        final offered = ref.read(denialBridgeProvider).shellDrops.drag.value?.mimeTypes;
+        final canHover = offered == null
+            ? true
+            : DockMimeDrop.acceptsOfferedDragSync(_effectiveAppId, offered);
+        return ApplicationDropTarget(
+          mimeTypes: canHover ? dockUriDropMimeTypes : const <String>[],
+          onDrop: (drop) => unawaited(_handleDrop(drop)),
+          builder: (context, rawHovered) {
+            final hovered = canHover && rawHovered;
+            _syncSpringHover(hovered);
+            return AnimatedScale(
+              scale: hovered && !reduced ? 1.06 : 1.0,
+              duration: KitMotion.duration(context, KitMotion.tap),
+              curve: KitMotion.outCubic,
+              child: DecoratedBox(
+                decoration: hovered
+                    ? BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: accent, width: 2),
+                        boxShadow: <BoxShadow>[
+                          BoxShadow(
+                            color: accent.withValues(alpha: 0.34),
+                            blurRadius: 12,
+                            spreadRadius: 1,
+                          ),
+                        ],
+                      )
+                    : const BoxDecoration(),
+                child: widget.child,
+              ),
+            );
+          },
         );
       },
     );
@@ -211,7 +240,9 @@ class DockTrashDropTarget extends StatelessWidget {
   final Widget child;
 
   Future<void> _handleDrop(ApplicationDrop drop) async {
-    final paths = DockDropUriParser.extractLocalFilePaths(_urisFromDrop(drop));
+    final paths = DockDropUriParser.extractLocalFilePaths(
+      urisFromApplicationDrop(drop),
+    );
     if (paths.isEmpty) return;
     var moved = 0;
     for (final path in paths) {
@@ -219,7 +250,7 @@ class DockTrashDropTarget extends StatelessWidget {
     }
     if (moved <= 0) return;
     await onTrashed?.call();
-    _emitDockDropToast(
+    emitDockDropToast(
       title: DockDropCopy.movedToTrash(count: moved, zh: zh),
       icon: 'trash',
       tone: 'neutral',
@@ -232,7 +263,7 @@ class DockTrashDropTarget extends StatelessWidget {
     final accent = KitStyle.of(context).accent(theme);
     final reduced = KitMotion.reduced(context);
     return ApplicationDropTarget(
-      mimeTypes: _uriDropMimeTypes,
+      mimeTypes: dockUriDropMimeTypes,
       onDrop: (drop) => unawaited(_handleDrop(drop)),
       builder: (context, hovered) {
         return AnimatedScale(
@@ -261,74 +292,178 @@ class DockTrashDropTarget extends StatelessWidget {
   }
 }
 
-/// Wayland external file/folder drop target for the Dock trailing / folder zone
-/// and open capsule surface.
+/// Dedicated Wayland external file drop target for a pinned Dock folder.
 ///
-/// Pins dropped local directories as [DockFolder] stacks and local files as
-/// [DockFile] shortcuts via [dockSettingsProvider] with duplicate protection.
-class DockPinDropTarget extends ConsumerWidget {
-  const DockPinDropTarget({
+/// - Hovering external files directly over the center of the folder for 500ms
+///   triggers spring-loaded opening of its [DockStackView] via
+///   [onSpringLoadOpen].
+/// - Dropping files directly onto the folder copies (or moves when Shift is
+///   held) them safely into [DockFolder.path] without overwriting or pinning
+///   them separately, then refreshes the stack and shows a Toast.
+/// - Outer main-axis edges ([insetRatio]) remain clear so hovering between
+///   folders yields smoothly to the right-zone parting gap.
+class DockFolderDropTarget extends StatefulWidget {
+  const DockFolderDropTarget({
+    required this.folder,
     required this.zh,
     required this.child,
-    this.borderRadius = 14,
+    this.vertical = false,
+    this.insetRatio = 0.16,
+    this.onSpringLoadOpen,
+    this.onSpringLoadClose,
+    this.onFilesTransferred,
+    this.onExternalHoverChanged,
     super.key,
   });
 
+  final DockFolder folder;
   final bool zh;
-  final double borderRadius;
+  final bool vertical;
+  final double insetRatio;
+  final VoidCallback? onSpringLoadOpen;
+  final VoidCallback? onSpringLoadClose;
+  final Future<void> Function()? onFilesTransferred;
+  final ValueChanged<bool>? onExternalHoverChanged;
   final Widget child;
 
-  Future<void> _handleDrop(WidgetRef ref, ApplicationDrop drop) async {
-    final paths = DockDropUriParser.extractLocalFilePaths(_urisFromDrop(drop));
-    if (paths.isEmpty) return;
-    final settings = ref.read(dockSettingsProvider).value ?? DockSettings.defaults;
-    if (settings.lockItems) return;
-    final plan = DockPinDropPlanner.planPins(
-      paths: paths,
-      existingFolders: settings.folders,
-      existingFiles: settings.files,
-      labelFor: (path) => folderLabel(path, homeLabel: zh ? '主目录' : 'Home'),
+  @override
+  State<DockFolderDropTarget> createState() => _DockFolderDropTargetState();
+}
+
+class _DockFolderDropTargetState extends State<DockFolderDropTarget> {
+  Timer? _springTimer;
+  bool _wasHovered = false;
+  bool _visualHovered = false;
+  bool _springFired = false;
+
+  @override
+  void dispose() {
+    _cancelSpringTimer();
+    super.dispose();
+  }
+
+  void _cancelSpringTimer() {
+    _springTimer?.cancel();
+    _springTimer = null;
+  }
+
+  void _syncHover(bool hovered) {
+    if (hovered == _wasHovered) return;
+    _wasHovered = hovered;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_visualHovered != _wasHovered) {
+        setState(() => _visualHovered = _wasHovered);
+      }
+      widget.onExternalHoverChanged?.call(_wasHovered);
+    });
+    if (!hovered) {
+      _cancelSpringTimer();
+      if (_springFired) {
+        _springFired = false;
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_wasHovered) widget.onSpringLoadClose?.call();
+        });
+      }
+      return;
+    }
+    if (_springFired) return;
+    _cancelSpringTimer();
+    _springTimer = Timer(_springLoadHoverDelay, () {
+      _springTimer = null;
+      if (!mounted || !_wasHovered) return;
+      _springFired = true;
+      widget.onSpringLoadOpen?.call();
+    });
+  }
+
+  Future<void> _handleDrop(ApplicationDrop drop) async {
+    _cancelSpringTimer();
+    _wasHovered = false;
+    _springFired = false;
+    if (mounted) {
+      setState(() => _visualHovered = false);
+      widget.onExternalHoverChanged?.call(false);
+    }
+    final paths = DockDropUriParser.extractLocalFilePaths(
+      urisFromApplicationDrop(drop),
     );
-    if (plan.isEmpty) return;
-    final controller = ref.read(dockSettingsProvider.notifier);
-    for (final folder in plan.foldersToAdd) {
-      await controller.addFolder(folder);
-    }
-    for (final file in plan.filesToAdd) {
-      await controller.addFile(file);
-    }
-    _emitDockDropToast(
-      title: DockDropCopy.pinnedItems(
-        folders: plan.foldersToAdd.length,
-        files: plan.filesToAdd.length,
-        zh: zh,
+    if (paths.isEmpty) return;
+    final move = HardwareKeyboard.instance.isShiftPressed;
+    final count = await DockFolderTransfer.transferIntoFolder(
+      sourcePaths: paths,
+      targetDir: widget.folder.path,
+      move: move,
+    );
+    if (count <= 0) return;
+    await widget.onFilesTransferred?.call();
+    emitDockDropToast(
+      title: DockDropCopy.copiedToFolder(
+        count: count,
+        folderName: widget.folder.label,
+        move: move,
+        zh: widget.zh,
       ),
-      icon: plan.foldersToAdd.isNotEmpty ? 'folder' : 'file',
+      icon: 'folder',
       tone: 'accent',
     );
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final accent = KitStyle.of(context).accent(theme);
-    return ApplicationDropTarget(
-      mimeTypes: _uriDropMimeTypes,
-      onDrop: (drop) => unawaited(_handleDrop(ref, drop)),
-      builder: (context, hovered) {
-        return DecoratedBox(
-          position: DecorationPosition.foreground,
-          decoration: hovered
-              ? BoxDecoration(
-                  borderRadius: BorderRadius.circular(borderRadius),
-                  border: Border.all(
-                    color: accent.withValues(alpha: 0.90),
-                    width: 2,
-                  ),
-                  color: accent.withValues(alpha: 0.12),
-                )
-              : const BoxDecoration(),
-          child: child,
+    final reduced = KitMotion.reduced(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final mainExtent = widget.vertical
+            ? constraints.maxHeight
+            : constraints.maxWidth;
+        final inset = mainExtent.isFinite
+            ? (mainExtent * widget.insetRatio).clamp(0.0, 12.0)
+            : 0.0;
+        return Stack(
+          fit: StackFit.passthrough,
+          clipBehavior: Clip.none,
+          children: <Widget>[
+            AnimatedScale(
+              scale: _visualHovered && !reduced ? 1.06 : 1.0,
+              duration: KitMotion.duration(context, KitMotion.tap),
+              curve: KitMotion.outCubic,
+              child: DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: _visualHovered
+                    ? BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: accent, width: 2),
+                        color: accent.withValues(alpha: 0.12),
+                        boxShadow: <BoxShadow>[
+                          BoxShadow(
+                            color: accent.withValues(alpha: 0.30),
+                            blurRadius: 12,
+                            spreadRadius: 1,
+                          ),
+                        ],
+                      )
+                    : const BoxDecoration(),
+                child: widget.child,
+              ),
+            ),
+            Positioned(
+              left: widget.vertical ? 0 : inset,
+              right: widget.vertical ? 0 : inset,
+              top: widget.vertical ? inset : 0,
+              bottom: widget.vertical ? inset : 0,
+              child: ApplicationDropTarget(
+                mimeTypes: dockUriDropMimeTypes,
+                onDrop: (drop) => unawaited(_handleDrop(drop)),
+                builder: (context, hovered) {
+                  _syncHover(hovered);
+                  return const SizedBox.expand();
+                },
+              ),
+            ),
+          ],
         );
       },
     );
