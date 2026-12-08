@@ -292,7 +292,7 @@ KitModNode editableCcTileGridNode({
   int columns = 4,
   double gap = 8,
   double cellHeight = 58.0,
-  bool paginated = false,
+  bool paginated = true,
   int? maxItemsPerPage,
   bool showEntrance = false,
 }) => KitModNode(

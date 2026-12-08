@@ -32,6 +32,8 @@ void main() {
     'storage',
     'network',
     'media',
+    'lyrics',
+    'spectrum',
     'audio',
     'timer',
     'pomodoro',

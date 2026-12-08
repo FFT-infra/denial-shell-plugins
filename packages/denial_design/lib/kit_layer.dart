@@ -332,6 +332,7 @@ void showKitLayer({
   bool passthrough = false,
   bool contentEndsClose = false,
   bool trackDialog = false,
+  ShellKeyboardPolicy? keyboardPolicy,
   Color? scrim,
   Offset? near,
 }) {
@@ -369,9 +370,9 @@ void showKitLayer({
     pointerPolicy: passthrough
         ? ShellPointerPolicy.none
         : ShellPointerPolicy.fullScene,
-    keyboardPolicy: passthrough
-        ? ShellKeyboardPolicy.none
-        : ShellKeyboardPolicy.capture,
+    keyboardPolicy:
+        keyboardPolicy ??
+        (passthrough ? ShellKeyboardPolicy.none : ShellKeyboardPolicy.capture),
     builder: (context, popup) => KitThemed(
       child: _KitLayerHost(
         keyName: keyName,

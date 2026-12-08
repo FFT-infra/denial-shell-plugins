@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:denial_design/desktop_resize_math.dart';
 import 'package:denial_design/desktop_snap_engine.dart';
 import 'package:denial_design/kit_desktop_widgets.dart';
 import 'package:denial_design/kit_style.dart';
@@ -96,6 +97,8 @@ class _ShellDesktopEditWrapperState
   double _rotStartDeg = 0.0;
   double _rotStartPointerRad = 0.0;
   Offset _rotCenterGlobal = Offset.zero;
+  Rect _resizeStartRect = Rect.zero;
+  Offset _resizeStartGlobal = Offset.zero;
 
   String get _itemId =>
       widget.widgetItemId ?? normalizeDesktopWidgetId(widget.surfaceId);
@@ -263,10 +266,12 @@ class _ShellDesktopEditWrapperState
         outputHeight: widget.baseRect.height,
         minVisibleFraction: 0.75,
       );
-      final nx = ((clamped.cx - w * 0.5) / math.max(1.0, widget.baseRect.width))
+      final nx = ((clamped.cx - w * 0.5 - widget.baseRect.left) /
+              math.max(1.0, widget.baseRect.width))
           .clamp(0.0, 1.0)
           .toDouble();
-      final ny = ((clamped.cy - h * 0.5) / math.max(1.0, widget.baseRect.height))
+      final ny = ((clamped.cy - h * 0.5 - widget.baseRect.top) /
+              math.max(1.0, widget.baseRect.height))
           .clamp(0.0, 1.0)
           .toDouble();
       saveDesktopSurfaceGeo(
@@ -545,48 +550,66 @@ class _ShellDesktopEditWrapperState
       child: widget.child,
     );
 
-    final resizeHandle = GestureDetector(
-      onPanStart: (_) {
-        final measured = _measuredContentHeight();
-        setState(() {
-          _resizedByUser = true;
-          _height ??= (measured ?? widget.initialRect.height)
-              .clamp(64.0, math.max(64.0, widget.baseRect.bottom - _top))
+    Widget buildCornerHandle(DesktopResizeCorner corner) {
+      final cursor = switch (corner) {
+        DesktopResizeCorner.topLeft ||
+        DesktopResizeCorner.bottomRight => SystemMouseCursors.resizeUpLeftDownRight,
+        DesktopResizeCorner.topRight ||
+        DesktopResizeCorner.bottomLeft => SystemMouseCursors.resizeUpRightDownLeft,
+      };
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onPanStart: (d) {
+          final measured = _measuredContentHeight();
+          final curH = (_height ?? measured ?? widget.initialRect.height)
+              .clamp(64.0, math.max(64.0, widget.baseRect.height))
               .toDouble();
-        });
-      },
-      onPanUpdate: (d) {
-        setState(() {
-          _resizedByUser = true;
-          final curH =
-              _height ?? _measuredContentHeight() ?? widget.initialRect.height;
-          _width = (_width + d.delta.dx).clamp(
-            120.0,
-            math.max(120.0, widget.baseRect.right - _left),
+          setState(() {
+            _resizedByUser = true;
+            _height ??= curH;
+            _resizeStartRect = Rect.fromLTWH(_left, _top, _width, curH);
+            _resizeStartGlobal = d.globalPosition;
+          });
+        },
+        onPanUpdate: (d) {
+          final next = computeRotatedCornerResize(
+            corner: corner,
+            startLeft: _resizeStartRect.left,
+            startTop: _resizeStartRect.top,
+            startWidth: _resizeStartRect.width,
+            startHeight: _resizeStartRect.height,
+            dxGlobal: d.globalPosition.dx - _resizeStartGlobal.dx,
+            dyGlobal: d.globalPosition.dy - _resizeStartGlobal.dy,
+            rotationDeg: _rotationDeg,
+            maxWidth: math.max(120.0, widget.baseRect.width),
+            maxHeight: math.max(64.0, widget.baseRect.height),
           );
-          _height = (curH + d.delta.dy).clamp(
-            64.0,
-            math.max(64.0, widget.baseRect.bottom - _top),
-          );
-        });
-      },
-      onPanEnd: (_) => _commitSingle(),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.resizeDownRight,
-        child: Container(
-          width: 18,
-          height: 18,
-          decoration: BoxDecoration(
-            color: accent,
-            borderRadius: BorderRadius.circular(5),
-            border: Border.all(
-              color: theme.colors.panelBackground,
-              width: 1.5,
+          setState(() {
+            _resizedByUser = true;
+            _left = next.left;
+            _top = next.top;
+            _width = next.width;
+            _height = next.height;
+          });
+        },
+        onPanEnd: (_) => _commitSingle(),
+        child: MouseRegion(
+          cursor: cursor,
+          child: Container(
+            width: 14,
+            height: 14,
+            decoration: BoxDecoration(
+              color: accent,
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(
+                color: theme.colors.panelBackground,
+                width: 1.5,
+              ),
             ),
           ),
         ),
-      ),
-    );
+      );
+    }
 
     final rotatedBody = Transform.rotate(
       angle: _rotationDeg * math.pi / 180.0,
@@ -618,8 +641,28 @@ class _ShellDesktopEditWrapperState
             ),
             child: framedContent,
           ),
-          if (isSelected)
-            Positioned(right: 0, bottom: 0, child: resizeHandle),
+          if (isSelected) ...<Widget>[
+            Positioned(
+              left: -4,
+              top: -4,
+              child: buildCornerHandle(DesktopResizeCorner.topLeft),
+            ),
+            Positioned(
+              right: 0,
+              top: -4,
+              child: buildCornerHandle(DesktopResizeCorner.topRight),
+            ),
+            Positioned(
+              left: -4,
+              bottom: 0,
+              child: buildCornerHandle(DesktopResizeCorner.bottomLeft),
+            ),
+            Positioned(
+              right: 0,
+              bottom: 0,
+              child: buildCornerHandle(DesktopResizeCorner.bottomRight),
+            ),
+          ],
         ],
       ),
     );

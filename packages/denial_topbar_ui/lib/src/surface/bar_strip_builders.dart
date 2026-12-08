@@ -32,6 +32,7 @@ import '../panels/popovers.dart';
 import '../system_menu.dart';
 import '../system_menu_icon.dart';
 import '../workspaces.dart';
+import 'bar_app_shortcut_part.dart';
 import 'bar_capsule_group_widget.dart';
 import 'bar_live_edit_slot.dart';
 import 'bar_part_widgets.dart';
@@ -593,6 +594,14 @@ Widget _buildSingleBarPartCell({
     BarPart.taskbar => builders[id]?.call(part) ?? const SizedBox.shrink(),
     _ when BarPart.statusItemOf(id) != null =>
       builders[id]?.call(part) ?? const SizedBox.shrink(),
+    _ when BarPart.appShortcutOf(id) != null => BarAppShortcutPart(
+      appId: BarPart.appShortcutOf(id)!,
+      services: services,
+      settings: settings,
+      ink: ink,
+      monitorId: monitorId,
+      horizontal: horizontal,
+    ),
     _ => KitPartView(id: id, part: part),
   };
   if (gestures.hasAny &&

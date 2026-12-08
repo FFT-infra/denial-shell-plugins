@@ -496,8 +496,8 @@ Widget buildBarStripScene({
               children: <Widget>[
                 sizedBar,
                 Positioned(
-                  left: horizontal ? 2 : 0,
-                  top: horizontal ? 0 : 2,
+                  left: horizontal ? -12 : 0,
+                  top: horizontal ? 0 : -12,
                   bottom: horizontal ? 0 : null,
                   right: horizontal ? null : 0,
                   child: Center(
@@ -512,8 +512,8 @@ Widget buildBarStripScene({
                   ),
                 ),
                 Positioned(
-                  right: horizontal ? 2 : 0,
-                  bottom: horizontal ? 0 : 2,
+                  right: horizontal ? -12 : 0,
+                  bottom: horizontal ? 0 : -12,
                   top: horizontal ? 0 : null,
                   left: horizontal ? null : 0,
                   child: Center(

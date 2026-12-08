@@ -47,6 +47,7 @@ import '../panels/nc_parts.dart' show NcLook;
 import '../panels/widgets.dart';
 import '../panels/world_clock_card.dart'
     show parseWorldClockCities, worldClockCities, worldClockCitiesToJson;
+import 'cc_grid_drop_target.dart';
 import 'cc_layout_store.dart';
 import 'cc_tile_options_popover.dart';
 import 'panel_context_menu.dart';
@@ -198,14 +199,17 @@ class _ControlsGridBinding extends KitModTileGridBinding {
 
         return _BindingRefScope(
           ref: ref,
-          child: Builder(
-            builder: (scopedCtx) => builder(
-              scopedCtx,
-              KitModTileGridBoundState(
-                order: order,
-                sizes: sizes,
-                supportedSizesById: supported,
-                canUndoReset: canUndoCcReset(cfg.storageKey),
+          child: CcGridDropTarget(
+            layoutConfig: cfg,
+            child: Builder(
+              builder: (scopedCtx) => builder(
+                scopedCtx,
+                KitModTileGridBoundState(
+                  order: order,
+                  sizes: sizes,
+                  supportedSizesById: supported,
+                  canUndoReset: canUndoCcReset(cfg.storageKey),
+                ),
               ),
             ),
           ),

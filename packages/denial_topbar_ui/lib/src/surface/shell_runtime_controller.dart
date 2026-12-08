@@ -17,6 +17,7 @@ import 'package:denial_design/kit_settings.dart'
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/tile_pack.dart'
     show TileSize, parseTileSizes, writeTileSizes;
+import 'package:denial_flutter_sdk/input.dart' show ShellKeyboardPolicy;
 import 'package:denial_flutter_sdk/settings.dart' show shellSettingsProvider;
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/surfaces.dart';
@@ -51,6 +52,7 @@ import '../panels/wallpaper_rotation_controller.dart';
 import '../panels/widget_gallery.dart';
 import '../panels/widgets.dart' show widgetSizeKey;
 import '../shell_atoms.dart';
+import 'bar_floating_edit_drawer.dart' show ShellCrossSurfaceDragGhostOverlay;
 import 'bar_hosted_parts.dart';
 import 'bar_ipc_commands.dart';
 import 'bar_runtime_bridge.dart';
@@ -86,7 +88,9 @@ class ShellRuntimeController extends ConsumerStatefulWidget {
 class _ShellRuntimeControllerState
     extends ConsumerState<ShellRuntimeController> {
   static const String _desktopEditLayerKey = 'desktop-edit-mode';
+  static const String _dragGhostLayerKey = 'denial.cross_surface_drag_ghost';
 
+  bool _dragGhostLayerOpen = false;
   ShellDataBusBridge? _dataBusBridge;
   ShellActionHandlersHost? _actionHandlers;
   BarIpcCommandDispatcher? _ipcDispatcher;
@@ -155,21 +159,25 @@ class _ShellRuntimeControllerState
   }
 
   void _onDesktopEditModeChanged() {
-    if (!mounted || !widget.environment.isMainOutput) return;
+    if (!mounted) return;
+    final key = '$_desktopEditLayerKey:$_monitorId';
     if (kitDesktopEditMode.value) {
       final settings =
           ref.read(barSettingsProvider).value ?? BarSettings.defaults;
       showKitLayer(
         ref: ref,
-        keyName: _desktopEditLayerKey,
+        keyName: key,
+        monitorId: _monitorId,
         debugLabel: 'Desktop Edit Mode',
         dismissOnOutsideTap: false,
         passthrough: true,
+        keyboardPolicy: ShellKeyboardPolicy.capture,
         trackDialog: true,
         builder: (context, close) => DesktopEditOverlay(
           settings: settings,
           effectiveBarSide: _effectiveSide(settings),
           barHeight: _effectiveBodyHeight(settings),
+          isMainOutput: widget.environment.isMainOutput,
           onClose: () {
             kitDesktopEditMode.value = false;
             close();
@@ -177,7 +185,32 @@ class _ShellRuntimeControllerState
         ),
       );
     } else {
-      closeKitDialog(_desktopEditLayerKey);
+      closeKitDialog(key);
+    }
+  }
+
+  void _onCrossSurfaceDragChanged() {
+    if (!mounted || !widget.environment.isMainOutput) return;
+    final dragging = shellCrossSurfaceDragBus.isDragging;
+    if (dragging == _dragGhostLayerOpen) return;
+    _dragGhostLayerOpen = dragging;
+    if (dragging) {
+      showKitLayer(
+        ref: ref,
+        keyName: _dragGhostLayerKey,
+        monitorId: _monitorId,
+        debugLabel: 'Cross Surface Drag Ghost',
+        dismissOnOutsideTap: false,
+        passthrough: true,
+        keyboardPolicy: ShellKeyboardPolicy.none,
+        open: Duration.zero,
+        close: Duration.zero,
+        builder: (_, _) => const SizedBox.expand(
+          child: ShellCrossSurfaceDragGhostOverlay(),
+        ),
+      );
+    } else {
+      closeKitDialog(_dragGhostLayerKey);
     }
   }
 
@@ -745,7 +778,7 @@ class _ShellRuntimeControllerState
       unawaited(shellScriptManager.start(owner: this));
       startDebugRemote();
       debugCommand.addListener(_onDebug);
-      kitDesktopEditMode.addListener(_onDesktopEditModeChanged);
+      shellCrossSurfaceDragBus.addListener(_onCrossSurfaceDragChanged);
       NightLight.ensureHydrated();
       NightLight.schedule.addListener(_syncNightLightSchedule);
       unawaited(
@@ -754,6 +787,7 @@ class _ShellRuntimeControllerState
         }),
       );
     }
+    kitDesktopEditMode.addListener(_onDesktopEditModeChanged);
 
     _requests = KitRequests.stream.listen((request) {
       if (!mounted) return;
@@ -801,7 +835,11 @@ class _ShellRuntimeControllerState
       kitPaletteSyncGsettings.removeListener(_onPaletteExportChanged);
       kitPaletteReloadSignals.removeListener(_onPaletteExportChanged);
       _closeEventHookSubs();
-      closeKitDialog(_desktopEditLayerKey);
+      shellCrossSurfaceDragBus.removeListener(_onCrossSurfaceDragChanged);
+      if (_dragGhostLayerOpen) {
+        closeKitDialog(_dragGhostLayerKey);
+        _dragGhostLayerOpen = false;
+      }
       _ipcEventBridge?.dispose();
       _ipcEventBridge = null;
       _wallpaperRotation?.dispose();
@@ -815,11 +853,12 @@ class _ShellRuntimeControllerState
       unawaited(KitIpcServer.instance.stop(owner: this));
       unawaited(shellScriptManager.stop(owner: this));
       debugCommand.removeListener(_onDebug);
-      kitDesktopEditMode.removeListener(_onDesktopEditModeChanged);
       NightLight.schedule.removeListener(_syncNightLightSchedule);
       _nightLightScheduleTimer?.cancel();
       _nightLightScheduleTimer = null;
     }
+    kitDesktopEditMode.removeListener(_onDesktopEditModeChanged);
+    closeKitDialog('$_desktopEditLayerKey:$_monitorId');
     _requests?.cancel();
     shellSurfaceRuntime.trayState().removeListener(_onTraySearchSignal);
     kitGlassBatterySaver.removeListener(_onChanged);

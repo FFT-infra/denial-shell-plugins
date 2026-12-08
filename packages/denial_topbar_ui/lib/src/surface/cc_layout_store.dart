@@ -130,7 +130,12 @@ List<String> readCcControls(BarSettings settings, ActiveCcLayoutConfig cfg) {
   final partId = cfg.partOptionsId;
   if (partId == null) return settings.controls;
   final raw = settings.partOptionsFor(partId)['controls'];
-  if (raw is! List) return cfg.defaultControlsList;
+  if (raw is! List) {
+    if (cfg.layoutScope == 'mac' || cfg.layoutScope == 'denial') {
+      return settings.controls;
+    }
+    return cfg.defaultControlsList;
+  }
   final out = <String>[
     for (final item in raw)
       if (item is String && item.trim().isNotEmpty) item.trim(),
@@ -146,12 +151,17 @@ Map<String, TileSize> readCcTileSizes(
   final partId = cfg.partOptionsId;
   if (partId == null) return parseTileSizes(settings.tileSizes);
   final raw = settings.partOptionsFor(partId)['tileSizes'];
-  final parsed = raw is List
-      ? parseTileSizes(<String>[
-          for (final item in raw)
-            if (item is String) item,
-        ])
-      : const <String, TileSize>{};
+  final Map<String, TileSize> parsed;
+  if (raw is List) {
+    parsed = parseTileSizes(<String>[
+      for (final item in raw)
+        if (item is String) item,
+    ]);
+  } else if (cfg.layoutScope == 'mac' || cfg.layoutScope == 'denial') {
+    parsed = parseTileSizes(settings.tileSizes);
+  } else {
+    parsed = const <String, TileSize>{};
+  }
   final merged = <String, TileSize>{};
   for (final e in cfg.defaultTileSizes.entries) {
     final k = e.key.startsWith('cc.') ? e.key : 'cc.${e.key}';

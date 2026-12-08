@@ -411,6 +411,9 @@ class WeatherService {
   Future<WeatherSnapshot?>? _inFlight;
   String? _inFlightCity;
   bool _diskCacheLoaded = false;
+  final Map<String, WeatherSnapshot> _cityCache = <String, WeatherSnapshot>{};
+  final Map<String, Future<WeatherSnapshot?>> _cityInFlight =
+      <String, Future<WeatherSnapshot?>>{};
 
   /// Optional persistence callback hooked by the host shell to write city state.
   void Function(String city)? onPersistCity;
@@ -500,6 +503,57 @@ class WeatherService {
     _lastError = null;
     _inFlight = null;
     _inFlightCity = null;
+    _cityCache.clear();
+    _cityInFlight.clear();
+  }
+
+  /// Returns any cached snapshot for [city] without disturbing the default city.
+  WeatherSnapshot? cachedForCity(String city) {
+    final clean = city.trim();
+    if (clean.isEmpty) return _last;
+    final key = clean.toLowerCase();
+    if (_cityCache[key] case final hit?) return hit;
+    if (_last != null && _last!.city.toLowerCase() == key) return _last;
+    return null;
+  }
+
+  /// Fetches weather for [city] independently so multiple desktop Weather
+  /// widgets can display different cities without overwriting each other.
+  Future<WeatherSnapshot?> fetchForCity(
+    String city, {
+    bool force = false,
+    Duration maxAge = defaultTtl,
+  }) async {
+    final clean = city.trim();
+    if (clean.isEmpty || clean.toLowerCase() == _city.toLowerCase()) {
+      return fetch(city: clean.isEmpty ? null : clean, force: force, maxAge: maxAge);
+    }
+    final key = clean.toLowerCase();
+    final existing = _cityCache[key];
+    final now = _clock();
+    if (!force && existing != null) {
+      final age = now.difference(existing.fetchedAt);
+      if (!age.isNegative && age < maxAge) return existing;
+    }
+    if (!force && _cityInFlight[key] != null) {
+      return _cityInFlight[key];
+    }
+    final job = () async {
+      final result = await _fetcher(clean);
+      if (result.snapshot != null) {
+        _cityCache[key] = result.snapshot!;
+        return result.snapshot;
+      }
+      return existing;
+    }();
+    _cityInFlight[key] = job;
+    try {
+      return await job;
+    } finally {
+      if (identical(_cityInFlight[key], job)) {
+        _cityInFlight.remove(key);
+      }
+    }
   }
 
   Future<WeatherSnapshot?> fetch({

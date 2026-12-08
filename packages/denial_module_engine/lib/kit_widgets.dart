@@ -285,6 +285,21 @@ class KitWidgetRegistry {
           step: 500,
           unit: 'ms',
         ),
+        KitPartOption.toggle(
+          key: 'showGpu',
+          label: 'Show GPU load',
+          defaultValue: true,
+        ),
+        KitPartOption.toggle(
+          key: 'showTemp',
+          label: 'Show temperature',
+          defaultValue: true,
+        ),
+        KitPartOption.toggle(
+          key: 'showSwap',
+          label: 'Show swap usage',
+          defaultValue: true,
+        ),
       ],
     ),
     KitWidgetSpec(
@@ -324,6 +339,79 @@ class KitWidgetRegistry {
         KitWidgetSize.large,
       ],
       defaultSize: KitWidgetSize.medium,
+      optionsSchema: <KitPartOption>[
+        KitPartOption.toggle(
+          key: 'showArt',
+          label: 'Show album artwork',
+          defaultValue: true,
+        ),
+        KitPartOption.toggle(
+          key: 'showProgress',
+          label: 'Show playback progress',
+          defaultValue: true,
+        ),
+        KitPartOption.toggle(
+          key: 'compactControls',
+          label: 'Compact transport controls',
+          defaultValue: false,
+        ),
+      ],
+    ),
+    KitWidgetSpec(
+      id: 'lyrics',
+      title: 'Lyrics',
+      description: 'Live synchronized track lyrics card',
+      iconName: 'music.note',
+      category: KitWidgetCategory.media,
+      supportedSizes: <KitWidgetSize>[
+        KitWidgetSize.medium,
+        KitWidgetSize.large,
+      ],
+      defaultSize: KitWidgetSize.medium,
+      optionsSchema: <KitPartOption>[
+        KitPartOption.toggle(
+          key: 'showTranslation',
+          label: 'Show translation',
+          defaultValue: true,
+        ),
+        KitPartOption.intRange(
+          key: 'fontSize',
+          label: 'Font size',
+          defaultValue: 14,
+          min: 11,
+          max: 22,
+          step: 1,
+          unit: 'px',
+        ),
+      ],
+    ),
+    KitWidgetSpec(
+      id: 'spectrum',
+      title: 'Audio Spectrum',
+      description: 'Real-time PipeWire audio frequency visualizer',
+      iconName: 'waveform',
+      category: KitWidgetCategory.media,
+      supportedSizes: <KitWidgetSize>[
+        KitWidgetSize.small,
+        KitWidgetSize.medium,
+        KitWidgetSize.large,
+      ],
+      defaultSize: KitWidgetSize.medium,
+      optionsSchema: <KitPartOption>[
+        KitPartOption.intRange(
+          key: 'barCount',
+          label: 'Frequency bands',
+          defaultValue: 24,
+          min: 12,
+          max: 48,
+          step: 4,
+        ),
+        KitPartOption.toggle(
+          key: 'mirror',
+          label: 'Mirror bars',
+          defaultValue: false,
+        ),
+      ],
     ),
     KitWidgetSpec(
       id: 'audio',

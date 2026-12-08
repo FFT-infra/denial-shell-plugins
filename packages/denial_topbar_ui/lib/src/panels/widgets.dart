@@ -22,6 +22,7 @@ import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_typography.dart';
 import '../island/island_timer.dart';
 import '../l10n.dart';
+import '../surface/desktop_visibility_gate.dart' show DesktopVisibilityScope;
 import 'package:denial_services/media_art.dart';
 import 'package:denial_services/night_light.dart';
 import 'package:denial_services/system_telemetry.dart';
@@ -29,6 +30,7 @@ import 'calendar_widget.dart';
 import 'extra_popovers.dart' show CalculatorWidgetCard;
 import 'linux_widgets.dart';
 import 'package:denial_design/mac_kit.dart';
+import 'media_lyrics_spectrum_widgets.dart';
 import 'nc_parts.dart';
 import 'popovers.dart';
 import 'productivity_widgets.dart';
@@ -240,7 +242,10 @@ Widget buildBarWidget(
           services: services,
           art: size == KitWidgetSize.large ? cell * 0.72 : cell - 28,
           size: size,
+          options: resolvedOptions,
         ),
+        'lyrics' => LyricsWidgetCard(size: size, options: resolvedOptions),
+        'spectrum' => SpectrumWidgetCard(size: size, options: resolvedOptions),
         'audio' => AudioMixerWidgetCard(
           services: services,
           size: size,
@@ -383,15 +388,29 @@ class _ClockWidget extends StatefulWidget {
 }
 
 class _ClockWidgetState extends State<_ClockWidget> {
+  bool _occluded = false;
   late final Timer _tick = Timer.periodic(
     const Duration(seconds: 1),
-    (_) => setState(() {}),
+    (_) {
+      if (mounted && !_occluded) setState(() {});
+    },
   );
 
   @override
   void initState() {
     super.initState();
     _tick;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextOcc = DesktopVisibilityScope.maybeOf(context)?.occluded ?? false;
+    if (nextOcc != _occluded) {
+      final was = _occluded;
+      _occluded = nextOcc;
+      if (was && !_occluded && mounted) setState(() {});
+    }
   }
 
   @override
@@ -1226,15 +1245,18 @@ class _SystemWidgetState extends ConsumerState<_SystemWidget> {
     final cpuHistory = cpu.history.length > 1
         ? cpu.history
         : telemetry.cpuHistory;
-    final gpu = gpus.firstOrNull;
+    final showGpu = widget.options['showGpu'] != false;
+    final showTemp = widget.options['showTemp'] != false;
+    final showSwap = widget.options['showSwap'] != false;
+    final gpu = showGpu ? gpus.firstOrNull : null;
     final gpuLoad = gpu?.series.current;
-    final gpuTemp = gpu?.series.temperatureC;
+    final gpuTemp = showTemp ? gpu?.series.temperatureC : null;
     final mem = telemetry.memory;
     final memRatio = mem.ramTotalBytes > 0 ? mem.ramUsageRatio : 0.0;
     final memText = mem.ramTotalBytes > 0
         ? '${mem.ramUsedGiB.toStringAsFixed(1)}/${mem.ramTotalGiB.toStringAsFixed(0)}G'
         : '--';
-    final swapText = mem.hasSwap
+    final swapText = (showSwap && mem.hasSwap)
         ? '${mem.swapUsedGiB.toStringAsFixed(1)}/${mem.swapTotalGiB.toStringAsFixed(1)}G'
         : null;
     final hasNetSpark =
@@ -1245,8 +1267,8 @@ class _SystemWidgetState extends ConsumerState<_SystemWidget> {
 
     if (widget.size == KitWidgetSize.small) {
       final cap = gpuLoad != null
-          ? 'GPU ${(gpuLoad * 100).round()}%${gpuTemp != null ? ' · ${gpuTemp.round()}°' : ''}'
-          : (temperature == null
+          ? 'GPU ${(gpuLoad * 100).round()}%${gpuTemp != null ? ' / ${gpuTemp.round()}°' : ''}'
+          : (!showTemp || temperature == null
                 ? context.tr('Processor')
                 : '${temperature.round()}°C');
       return _Gauge(
@@ -1362,7 +1384,7 @@ class _SystemWidgetState extends ConsumerState<_SystemWidget> {
                     ),
                   ),
                 ),
-                if (temperature != null)
+                if (showTemp && temperature != null)
                   Text(
                     '${temperature.round()}°C',
                     style: BarType.caption.copyWith(
@@ -1385,7 +1407,7 @@ class _SystemWidgetState extends ConsumerState<_SystemWidget> {
                       load == null ? '--' : '${(load * 100).round()}%',
                       load ?? 0,
                       colour,
-                      sub: temperature == null
+                      sub: (!showTemp || temperature == null)
                           ? null
                           : '${temperature.round()}°C',
                     ),
@@ -1431,10 +1453,10 @@ class _SystemWidgetState extends ConsumerState<_SystemWidget> {
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: mem.hasSwap
+                    child: (showSwap && swapText != null)
                         ? quad(
                             context.tr('Swap'),
-                            swapText!,
+                            swapText,
                             mem.swapUsageRatio,
                             macBlue,
                             sub: '${(mem.swapUsageRatio * 100).round()}%',
@@ -1547,20 +1569,34 @@ class _MediaWidget extends ConsumerWidget {
     required this.services,
     required this.art,
     required this.size,
+    this.options = const <String, Object?>{},
   });
 
   final ShellServices services;
   final double art;
   final KitWidgetSize size;
+  final Map<String, Object?> options;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final ink = theme.colors.textPrimary;
+    final accent = style.accent(theme);
+    final showArt = options['showArt'] != false;
+    final showProgress = options['showProgress'] != false;
+    final compactControls = options['compactControls'] == true;
     final playback = ref.watch(services.media).value;
     final commands = ref.watch(services.mediaCommands);
     final has = playback != null && playback.title.isNotEmpty;
+    final trackLen = playback?.length ?? Duration.zero;
+    final double? progressRatio =
+        (showProgress && playback != null && trackLen > Duration.zero)
+        ? (playback.positionAt(DateTime.now()).inMilliseconds /
+                  trackLen.inMilliseconds)
+              .clamp(0.0, 1.0)
+              .toDouble()
+        : null;
 
     Widget control(IconData icon, bool enabled, VoidCallback onTap, double s) =>
         Pressable(
@@ -1570,15 +1606,40 @@ class _MediaWidget extends ConsumerWidget {
           darken: true,
           shape: BorderRadius.circular(style.pill(36)),
           child: SizedBox(
-            width: 44,
-            height: 36,
+            width: compactControls ? 36 : 44,
+            height: compactControls ? 30 : 36,
             child: BarGlyph(
               icon,
-              size: s,
+              size: compactControls ? s * 0.85 : s,
               color: ink.withValues(alpha: enabled ? 1 : 0.3),
             ),
           ),
         );
+
+    Widget? progressBar() {
+      if (progressRatio == null) return null;
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(2),
+        child: SizedBox(
+          height: 3,
+          child: Stack(
+            children: <Widget>[
+              ColoredBox(
+                color: ink.withValues(alpha: 0.14),
+                child: const SizedBox.expand(),
+              ),
+              FractionallySizedBox(
+                widthFactor: progressRatio,
+                child: ColoredBox(
+                  color: accent,
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     if (size == KitWidgetSize.large) {
       final devices = ref
@@ -1595,25 +1656,27 @@ class _MediaWidget extends ConsumerWidget {
             Expanded(
               child: Row(
                 children: <Widget>[
-                  MediaArtwork(
-                    url: playback?.artUrl ?? '',
-                    size: art,
-                    radius: style.corner(16),
-                    fallback: Container(
-                      width: art,
-                      height: art,
-                      decoration: BoxDecoration(
-                        color: ink.withValues(alpha: 0.10),
-                        borderRadius: BorderRadius.circular(style.corner(16)),
-                      ),
-                      child: BarGlyph(
-                        BarIcons.playFill,
-                        size: 38,
-                        color: theme.colors.textSecondary,
+                  if (showArt) ...<Widget>[
+                    MediaArtwork(
+                      url: playback?.artUrl ?? '',
+                      size: art,
+                      radius: style.corner(16),
+                      fallback: Container(
+                        width: art,
+                        height: art,
+                        decoration: BoxDecoration(
+                          color: ink.withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(style.corner(16)),
+                        ),
+                        child: BarGlyph(
+                          BarIcons.playFill,
+                          size: 38,
+                          color: theme.colors.textSecondary,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 14),
+                    const SizedBox(width: 14),
+                  ],
                   Expanded(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -1646,6 +1709,10 @@ class _MediaWidget extends ConsumerWidget {
                 ],
               ),
             ),
+            if (progressBar() case final bar?) ...<Widget>[
+              const SizedBox(height: 8),
+              bar,
+            ],
             const SizedBox(height: 12),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -1737,25 +1804,27 @@ class _MediaWidget extends ConsumerWidget {
       padding: const EdgeInsets.all(14),
       child: Row(
         children: <Widget>[
-          MediaArtwork(
-            url: playback?.artUrl ?? '',
-            size: art,
-            radius: style.corner(14),
-            fallback: Container(
-              width: art,
-              height: art,
-              decoration: BoxDecoration(
-                color: ink.withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(style.corner(14)),
-              ),
-              child: BarGlyph(
-                BarIcons.playFill,
-                size: 34,
-                color: theme.colors.textSecondary,
+          if (showArt) ...<Widget>[
+            MediaArtwork(
+              url: playback?.artUrl ?? '',
+              size: art,
+              radius: style.corner(14),
+              fallback: Container(
+                width: art,
+                height: art,
+                decoration: BoxDecoration(
+                  color: ink.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(style.corner(14)),
+                ),
+                child: BarGlyph(
+                  BarIcons.playFill,
+                  size: 34,
+                  color: theme.colors.textSecondary,
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 14),
+            const SizedBox(width: 14),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1780,6 +1849,10 @@ class _MediaWidget extends ConsumerWidget {
                     ),
                   ),
                 const Spacer(),
+                if (progressBar() case final bar?) ...<Widget>[
+                  bar,
+                  const SizedBox(height: 6),
+                ],
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: <Widget>[
@@ -1831,6 +1904,18 @@ class _TimerWidget extends StatefulWidget {
 
 class _TimerWidgetState extends State<_TimerWidget> {
   Timer? _tick;
+  bool _occluded = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextOcc = DesktopVisibilityScope.maybeOf(context)?.occluded ?? false;
+    if (nextOcc != _occluded) {
+      final was = _occluded;
+      _occluded = nextOcc;
+      if (was && !_occluded && mounted) setState(() {});
+    }
+  }
 
   int get _defaultMinutes {
     final raw = widget.options['defaultMinutes'];
@@ -1860,7 +1945,7 @@ class _TimerWidgetState extends State<_TimerWidget> {
     final running = islandTimer.active && !islandTimer.paused;
     if (running && _tick == null) {
       _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (mounted) setState(() {});
+        if (mounted && !_occluded) setState(() {});
       });
     } else if (!running && _tick != null) {
       _tick?.cancel();
