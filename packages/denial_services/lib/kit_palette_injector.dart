@@ -124,8 +124,96 @@ bool hasMarkedConfigBlock(
   return content.contains(markers.start) && content.contains(markers.end);
 }
 
+/// Strips `//` line comments, `/* ... */` block comments, and trailing commas
+/// outside JSON string literals so VS Code's JSONC `settings.json` parses
+/// cleanly with `jsonDecode`.
+String stripJsoncCommentsAndTrailingCommas(String raw) {
+  final noComments = StringBuffer();
+  var inString = false;
+  var escaped = false;
+  var i = 0;
+  while (i < raw.length) {
+    final ch = raw[i];
+    if (inString) {
+      noComments.write(ch);
+      if (escaped) {
+        escaped = false;
+      } else if (ch == r'\') {
+        escaped = true;
+      } else if (ch == '"') {
+        inString = false;
+      }
+      i++;
+      continue;
+    }
+    if (ch == '"') {
+      inString = true;
+      noComments.write(ch);
+      i++;
+      continue;
+    }
+    if (ch == '/' && i + 1 < raw.length && raw[i + 1] == '/') {
+      i += 2;
+      while (i < raw.length && raw[i] != '\n') {
+        i++;
+      }
+      continue;
+    }
+    if (ch == '/' && i + 1 < raw.length && raw[i + 1] == '*') {
+      i += 2;
+      while (i + 1 < raw.length && !(raw[i] == '*' && raw[i + 1] == '/')) {
+        i++;
+      }
+      i = i + 2 <= raw.length ? i + 2 : raw.length;
+      continue;
+    }
+    noComments.write(ch);
+    i++;
+  }
+
+  final stripped = noComments.toString();
+  final out = StringBuffer();
+  inString = false;
+  escaped = false;
+  for (var j = 0; j < stripped.length; j++) {
+    final ch = stripped[j];
+    if (inString) {
+      out.write(ch);
+      if (escaped) {
+        escaped = false;
+      } else if (ch == r'\') {
+        escaped = true;
+      } else if (ch == '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch == '"') {
+      inString = true;
+      out.write(ch);
+      continue;
+    }
+    if (ch == ',') {
+      var k = j + 1;
+      while (k < stripped.length &&
+          (stripped[k] == ' ' ||
+              stripped[k] == '\t' ||
+              stripped[k] == '\n' ||
+              stripped[k] == '\r')) {
+        k++;
+      }
+      if (k < stripped.length && (stripped[k] == '}' || stripped[k] == ']')) {
+        continue;
+      }
+    }
+    out.write(ch);
+  }
+  return out.toString();
+}
+
 /// Safely merges `workbench.colorCustomizations` from [paletteJson] into an
-/// existing VS Code `settings.json` string, preserving all other user settings.
+/// existing VS Code `settings.json` (supporting JSONC comments and trailing
+/// commas), preserving all other user settings.
 String? mergeVscodeColorCustomizations(
   String existingSettingsJson,
   String paletteJson,
@@ -144,11 +232,12 @@ String? mergeVscodeColorCustomizations(
     decodedPalette['workbench.colorCustomizations'] as Map,
   );
   Map<String, Object?> root;
-  if (existingSettingsJson.trim().isEmpty) {
+  final cleanExisting = stripJsoncCommentsAndTrailingCommas(existingSettingsJson);
+  if (cleanExisting.trim().isEmpty) {
     root = <String, Object?>{};
   } else {
     try {
-      final decoded = jsonDecode(existingSettingsJson);
+      final decoded = jsonDecode(cleanExisting);
       if (decoded is! Map) return null;
       root = Map<String, Object?>.from(decoded);
     } on Object {
@@ -162,6 +251,175 @@ String? mergeVscodeColorCustomizations(
   };
   root['workbench.colorCustomizations'] = merged;
   return '${const JsonEncoder.withIndent('  ').convert(root)}\n';
+}
+
+/// Removes Denial-managed keys from `workbench.colorCustomizations` inside a
+/// VS Code `settings.json` (JSONC-safe). Returns `null` if no keys changed.
+String? removeVscodeColorCustomizations(
+  String existingSettingsJson,
+  Iterable<String> managedKeys,
+) {
+  final cleanExisting = stripJsoncCommentsAndTrailingCommas(existingSettingsJson);
+  if (cleanExisting.trim().isEmpty) return null;
+  Object? decoded;
+  try {
+    decoded = jsonDecode(cleanExisting);
+  } on Object {
+    return null;
+  }
+  if (decoded is! Map) return null;
+  final root = Map<String, Object?>.from(decoded);
+  final existingColors = root['workbench.colorCustomizations'];
+  if (existingColors is! Map) return null;
+  final colors = Map<String, Object?>.from(existingColors);
+  var removedAny = false;
+  for (final k in managedKeys) {
+    if (colors.remove(k) != null) removedAny = true;
+  }
+  if (!removedAny) return null;
+  if (colors.isEmpty) {
+    root.remove('workbench.colorCustomizations');
+  } else {
+    root['workbench.colorCustomizations'] = colors;
+  }
+  return '${const JsonEncoder.withIndent('  ').convert(root)}\n';
+}
+
+/// Canonical color customization keys emitted by the built-in VS Code template.
+const List<String> kVscodeManagedColorKeys = <String>[
+  'focusBorder',
+  'editor.background',
+  'editor.foreground',
+  'sideBar.background',
+  'sideBar.foreground',
+  'activityBar.background',
+  'statusBar.background',
+  'statusBar.foreground',
+  'titleBar.activeBackground',
+  'list.activeSelectionBackground',
+  'list.activeSelectionForeground',
+];
+
+/// Safely upserts `denial-palette.toml` into `alacritty.toml` under `[general]`
+/// without ever duplicating a `[general]` table or an `import = [...]` key.
+String upsertAlacrittyImport(String existingContent, String paletteTomlPath) {
+  final cleaned = removeAlacrittyImport(existingContent, paletteTomlPath);
+  final normalized = cleaned.replaceAll('\r\n', '\n');
+  final generalHeaderRe = RegExp(r'^\[general\][ \t]*$', multiLine: true);
+  final generalMatch = generalHeaderRe.firstMatch(normalized);
+  if (generalMatch == null) {
+    final base = normalized.trim().isEmpty
+        ? ''
+        : (normalized.endsWith('\n') ? '$normalized\n' : '$normalized\n\n');
+    return '$base# >>> denial-palette >>>\n'
+        '[general]\n'
+        'import = ["$paletteTomlPath"]\n'
+        '# <<< denial-palette <<<\n';
+  }
+
+  // Locate the extent of the existing [general] table (up to next [table]).
+  final bodyStart = generalMatch.end;
+  final nextTableMatch = RegExp(r'^\[', multiLine: true).firstMatch(
+    normalized.substring(bodyStart),
+  );
+  final bodyEnd = nextTableMatch == null
+      ? normalized.length
+      : bodyStart + nextTableMatch.start;
+  final generalBody = normalized.substring(bodyStart, bodyEnd);
+
+  // If [general] already has an `import = [...]` array, append our path inside it.
+  final importRe = RegExp(
+    r'^([ \t]*import[ \t]*=[ \t]*\[)([\s\S]*?)(\])',
+    multiLine: true,
+  );
+  final importMatch = importRe.firstMatch(generalBody);
+  if (importMatch != null) {
+    final prefix = importMatch.group(1)!;
+    final inner = importMatch.group(2)!;
+    final suffix = importMatch.group(3)!;
+    final quoted = '"$paletteTomlPath"';
+    final trimmedInner = inner.trimRight();
+    final updatedInner = trimmedInner.trim().isEmpty
+        ? quoted
+        : (trimmedInner.endsWith(',')
+              ? '$trimmedInner $quoted'
+              : '$trimmedInner, $quoted');
+    final newBody = generalBody.replaceRange(
+      importMatch.start,
+      importMatch.end,
+      '$prefix$updatedInner$suffix',
+    );
+    final res =
+        '${normalized.substring(0, bodyStart)}$newBody${normalized.substring(bodyEnd)}';
+    return res.endsWith('\n') ? res : '$res\n';
+  }
+
+  // Otherwise insert a marked `import = [...]` line right under [general].
+  final block =
+      '# >>> denial-palette >>>\nimport = ["$paletteTomlPath"]\n# <<< denial-palette <<<';
+  final before = normalized.substring(0, bodyStart);
+  final after = normalized.substring(bodyStart);
+  final sep = after.startsWith('\n') ? '' : '\n';
+  final res = '$before\n$block$sep$after';
+  return res.endsWith('\n') ? res : '$res\n';
+}
+
+/// Removes Denial's Alacritty import cleanly from either a marked block or an
+/// existing `[general]` `import = [...]` array.
+String removeAlacrittyImport(String existingContent, String paletteTomlPath) {
+  var result = removeMarkedConfigBlock(
+    existingContent,
+    style: PaletteMarkerStyle.hash,
+  );
+  final quotedEsc = RegExp.escape('"$paletteTomlPath"');
+  result = result.replaceAll(RegExp(',\\s*$quotedEsc'), '');
+  result = result.replaceAll(RegExp('$quotedEsc\\s*,\\s*'), '');
+  result = result.replaceAll(RegExp(quotedEsc), '');
+  return result;
+}
+
+/// Safely injects Denial's palette into `starship.toml`: updates/prepends a
+/// single root `palette = "denial"` key (avoiding duplicate key errors) and
+/// appends `[palettes.denial]` directly in a marked block since Starship does
+/// not support external file includes.
+String upsertStarshipPalette(
+  String existingContent,
+  String renderedPaletteTable,
+) {
+  var body = removeStarshipPalette(existingContent).replaceAll('\r\n', '\n');
+  final firstTableMatch = RegExp(r'^\[', multiLine: true).firstMatch(body);
+  final rootEnd = firstTableMatch?.start ?? body.length;
+  final rootPart = body.substring(0, rootEnd);
+  final restPart = body.substring(rootEnd);
+
+  final paletteKeyRe = RegExp(r'^[ \t]*palette[ \t]*=.*$', multiLine: true);
+  final replacedRoot = paletteKeyRe.hasMatch(rootPart)
+      ? rootPart.replaceFirst(
+          paletteKeyRe,
+          '# >>> denial-palette-key >>>\npalette = "denial"\n# <<< denial-palette-key <<<',
+        )
+      : '# >>> denial-palette-key >>>\npalette = "denial"\n# <<< denial-palette-key <<<\n\n$rootPart';
+
+  final combined = '$replacedRoot$restPart';
+  final normalized = combined.trim().isEmpty
+      ? ''
+      : (combined.endsWith('\n') ? combined : '$combined\n');
+  final tableBlock =
+      '# >>> denial-palette >>>\n${renderedPaletteTable.trim()}\n# <<< denial-palette <<<\n';
+  return normalized.isEmpty ? tableBlock : '$normalized\n$tableBlock';
+}
+
+/// Removes Denial's Starship root palette key and `[palettes.denial]` table.
+String removeStarshipPalette(String existingContent) {
+  var res = removeMarkedConfigBlock(
+    existingContent,
+    style: PaletteMarkerStyle.hash,
+  );
+  final keyBlockRe = RegExp(
+    r'\r?\n?# >>> denial-palette-key >>>\r?\n[\s\S]*?# <<< denial-palette-key <<<\r?\n?',
+  );
+  res = res.replaceAll(keyBlockRe, '\n').trimLeft();
+  return res;
 }
 
 /// Removes any `denial-palette` marked block from [existingContent].

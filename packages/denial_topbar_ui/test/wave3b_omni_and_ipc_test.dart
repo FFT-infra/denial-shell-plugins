@@ -220,6 +220,31 @@ Future<void> _testPureIpcHandlers(Directory tmpDir) async {
     store: store,
   );
   _expect(resetReply.startsWith('ok:'), 'config reset succeeds');
+  _expectEq(store.read()['custom'], null, 'empty parent map pruned on reset');
+
+  final missingReset = handlePureIpcConfigCommand(
+    <String>['reset', 'custom.missing'],
+    store: store,
+  );
+  _expect(
+    missingReset.startsWith('err:'),
+    'resetting nonexistent dotted path returns err, got $missingReset',
+  );
+
+  store.put('bars', <Object?>[
+    <String, Object?>{'height': 36, 'edge': 'top'},
+  ]);
+  final listReset = handlePureIpcConfigCommand(
+    <String>['reset', 'bars.0.height'],
+    store: store,
+  );
+  _expect(listReset.startsWith('ok:'), 'config reset handles list indices');
+  final barsAfter = store.read()['bars'] as List<Object?>;
+  final firstBar = barsAfter.first as Map<Object?, Object?>;
+  _expect(
+    !firstBar.containsKey('height') && firstBar['edge'] == 'top',
+    'list element key removed while preserving sibling keys: $barsAfter',
+  );
 
   // Pack IPC handler against isolated temp manager.
   final packDir = Directory('${tmpDir.path}/scripts')..createSync();

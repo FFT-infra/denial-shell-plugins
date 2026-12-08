@@ -2,6 +2,8 @@ import 'package:denial_design/tile_pack.dart' show TileSize;
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart';
+import 'package:denial_design/kit_surface_outline_clipper.dart'
+    show KitNativeShaderSurface;
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/preset_popover_packs.dart';
 import 'package:flutter/widgets.dart';
@@ -36,6 +38,22 @@ void registerShellAtoms(ShellServices services) {
   registerShellTileGridBindings(services);
   registerFluentShellAtoms(services);
   kitModAtoms.registerAll(<KitModAtomSpec>[
+    KitModAtomSpec(
+      id: 'shader.native',
+      label: 'Native Shader Surface',
+      zhLabel: '原生着色器表面',
+      icon: 'sparkles',
+      description: 'Renders a compiled .frag shader registered via shellNativeExtensions',
+      builder: (context, {required host, required options, required compact}) {
+        final shaderId = options['shaderId']?.toString().trim() ?? '';
+        final assetPath =
+            shellNativeExtensions.shaderAssetFor(shaderId) ??
+            options['assetPath']?.toString().trim() ??
+            '';
+        if (assetPath.isEmpty) return const SizedBox.shrink();
+        return KitNativeShaderSurface(assetPath: assetPath);
+      },
+    ),
     KitModAtomSpec(
       id: 'system.header',
       label: 'System Header',

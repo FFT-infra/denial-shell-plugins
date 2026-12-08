@@ -2,15 +2,29 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show Offset, Size;
 
+import 'package:denial_design/kit_store.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/wallpaper.dart';
+import 'package:denial_services/dynamic_wallpaper_protocol.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// Opt-in flag enabling external dynamic/video wallpaper handshake signals.
+/// Defaults strictly to `false` (zero background processes or I/O).
+final ValueNotifier<bool> kitDynamicWallpaperEnabled = ValueNotifier<bool>(
+  kitStore.read()['dynamicWallpaperEnabled'] == true,
+);
+
+/// Shared runtime protocol instance wired into [WallpaperRotationController].
+final DynamicWallpaperProtocol shellDynamicWallpaperProtocol =
+    DynamicWallpaperProtocol();
 
 /// Zero-Idle automatic wallpaper rotation controller driven by
 /// [kitWallpaperRotateEnabled], [kitWallpaperRotateMinutes],
-/// [kitWallpaperShuffle], and [kitWallpaperTargetOutput].
+/// [kitWallpaperShuffle], [kitWallpaperTargetOutput], and
+/// [kitDynamicWallpaperEnabled].
 ///
-/// Holds zero timers when [kitWallpaperRotateEnabled] is `false`.
+/// Holds zero timers and performs zero dynamic-wallpaper I/O when disabled.
 class WallpaperRotationController {
   WallpaperRotationController({
     required this.ref,
@@ -31,7 +45,9 @@ class WallpaperRotationController {
     _started = true;
     kitWallpaperRotateEnabled.addListener(_syncTimer);
     kitWallpaperRotateMinutes.addListener(_syncTimer);
+    kitDynamicWallpaperEnabled.addListener(_syncDynamicWallpaper);
     _syncTimer();
+    _syncDynamicWallpaper();
   }
 
   void dispose() {
@@ -39,7 +55,18 @@ class WallpaperRotationController {
     _disposed = true;
     kitWallpaperRotateEnabled.removeListener(_syncTimer);
     kitWallpaperRotateMinutes.removeListener(_syncTimer);
+    kitDynamicWallpaperEnabled.removeListener(_syncDynamicWallpaper);
     _stopTimer();
+    if (shellDynamicWallpaperProtocol.enabled) {
+      unawaited(shellDynamicWallpaperProtocol.setEnabled(false));
+    }
+  }
+
+  void _syncDynamicWallpaper() {
+    if (_disposed || !isMounted()) return;
+    final want = kitDynamicWallpaperEnabled.value;
+    if (want == shellDynamicWallpaperProtocol.enabled) return;
+    unawaited(shellDynamicWallpaperProtocol.setEnabled(want));
   }
 
   void _stopTimer() {

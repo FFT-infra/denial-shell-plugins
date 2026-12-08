@@ -191,7 +191,7 @@ class _ShellAppearanceHubPageState
     final theme = context.shellTheme;
     final activeStyle = KitStyle.of(context);
     final currentPreset = ShellPreset.byId(kitPreset.value);
-    final looks = <KitStyle>[...KitStyle.builtins, ...KitStyle.user];
+    final looks = <KitStyle>[...KitStyle.allBuiltins, ...KitStyle.user];
     final sysOff = theme.transparencyMode == ShellTransparencyMode.off;
     final manifestOv = kitStyle.manifestOverride;
 

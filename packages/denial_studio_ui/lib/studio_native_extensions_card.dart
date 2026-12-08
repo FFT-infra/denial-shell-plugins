@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_settings_ui.dart';
+import 'package:denial_design/kit_store.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_services/detached_run.dart';
 import 'package:flutter/material.dart' show Icons;
@@ -10,7 +11,7 @@ import 'package:flutter/widgets.dart';
 
 /// Card inside `shell.extensions#packs` listing compiled native Dart extensions
 /// and registered `.frag` shader asset slots, plus one-click skeleton scaffold
-/// and `denial-plugins apply` rebuild actions.
+/// into the active plugin repo's `native_packs/` and `sync + denial-plugins apply`.
 class StudioNativeExtensionsCard extends StatefulWidget {
   const StudioNativeExtensionsCard({super.key});
 
@@ -40,18 +41,36 @@ class _StudioNativeExtensionsCardState
     if (mounted) setState(() {});
   }
 
-  Directory? _nativePacksDir() {
-    final root = shellScriptManager.rootDirectory;
-    if (root == null) return null;
-    return Directory('${root.path}/native_packs');
+  Directory? _resolveRepoRoot() {
+    final stored = kitStore.read()['nativePacksRepoRoot']?.toString().trim();
+    if (stored != null && stored.isNotEmpty) {
+      final d = Directory(stored);
+      if (File('${d.path}/plugins/denial_shell/pubspec.yaml').existsSync()) {
+        return d;
+      }
+    }
+    final home = Platform.environment['HOME']?.trim() ?? '';
+    final candidates = <String>[
+      if (home.isNotEmpty) '$home/denial-shell-plugins',
+      if (home.isNotEmpty) '$home/workspace/denial-shell-plugins',
+      Directory.current.path,
+    ];
+    for (final path in candidates) {
+      if (File('$path/plugins/denial_shell/pubspec.yaml').existsSync()) {
+        return Directory(path);
+      }
+    }
+    return null;
   }
 
   Future<void> _scaffoldSample(bool zh) async {
     if (_busy) return;
-    final dir = _nativePacksDir();
-    if (dir == null) {
+    final repoRoot = _resolveRepoRoot();
+    if (repoRoot == null) {
       setState(() {
-        _status = zh ? '未找到插件配置目录' : 'Plugin config directory unavailable';
+        _status = zh
+            ? '未找到 denial_shell 源码目录（请在 kitStore 配置 nativePacksRepoRoot 或检出到 ~/denial-shell-plugins）'
+            : 'denial_shell repo root not found (set nativePacksRepoRoot or checkout ~/denial-shell-plugins)';
       });
       return;
     }
@@ -61,16 +80,18 @@ class _StudioNativeExtensionsCardState
     });
     try {
       final stamp = DateTime.now().millisecondsSinceEpoch % 10000;
+      final packsDir = Directory('${repoRoot.path}/native_packs');
       final created = await scaffoldNativeExtensionPack(
-        parentDir: dir,
+        parentDir: packsDir,
         packId: 'native_pack_$stamp',
         displayName: 'Native Pack $stamp',
+        packagesBaseDir: Directory('${repoRoot.path}/packages'),
       );
       if (!mounted) return;
       setState(() {
         _status = zh
-            ? '已生成原生扩展骨架：${created.path}'
-            : 'Scaffolded native pack at: ${created.path}';
+            ? '已在仓库生成原生扩展骨架：${created.path}'
+            : 'Scaffolded native pack in repo: ${created.path}';
       });
     } on Object catch (err) {
       if (!mounted) return;
@@ -84,13 +105,33 @@ class _StudioNativeExtensionsCardState
 
   Future<void> _triggerRebuild(bool zh) async {
     if (_busy) return;
+    final repoRoot = _resolveRepoRoot();
     setState(() {
       _busy = true;
       _status = zh
-          ? '正在调用 denial-plugins apply 编译重载...'
-          : 'Running denial-plugins apply...';
+          ? '正在同步 native_packs 并调用 denial-plugins apply...'
+          : 'Syncing native_packs and running denial-plugins apply...';
     });
     try {
+      if (repoRoot != null) {
+        final syncTool = File('${repoRoot.path}/tools/sync_native_packs.dart');
+        if (await syncTool.exists()) {
+          final syncRes = await runDetached(
+            'dart',
+            <String>[syncTool.path, '--repo', repoRoot.path],
+            timeout: const Duration(seconds: 20),
+          );
+          if (syncRes.exitCode != 0) {
+            if (!mounted) return;
+            setState(() {
+              _status = zh
+                  ? '同步原生扩展失败 (exit ${syncRes.exitCode})'
+                  : 'sync_native_packs failed (exit ${syncRes.exitCode})';
+            });
+            return;
+          }
+        }
+      }
       final res = await runDetached(
         'denial-plugins',
         const <String>['apply'],
@@ -99,7 +140,7 @@ class _StudioNativeExtensionsCardState
       if (!mounted) return;
       setState(() {
         _status = res.exitCode == 0
-            ? (zh ? '编译并重载成功' : 'Recompiled and applied successfully')
+            ? (zh ? '同步、编译并重载成功' : 'Synced, recompiled, and applied')
             : (zh
                   ? '编译退出码 ${res.exitCode}，请查看终端日志'
                   : 'Rebuild exited with code ${res.exitCode}');
@@ -123,8 +164,8 @@ class _StudioNativeExtensionsCardState
     return KitSettingsSection(
       title: zh ? '编译期原生扩展与着色器' : 'Compiled Native Extensions & Shaders',
       note: zh
-          ? '支持原生 Flutter Widget、自定义 .frag 着色器与 Preset/Look 扩展包，运行 sync_native_packs.dart 后通过 denial-plugins apply 生效。'
-          : 'Supports native Flutter Widgets, custom .frag shaders, and Preset/Look packs compiled into the shell via sync_native_packs.dart and denial-plugins apply.',
+          ? '支持原生 Flutter Widget、自定义 .frag 着色器与 Preset/Look 扩展包，自动同步 pubspec 与注册代码后通过 denial-plugins apply 生效。'
+          : 'Supports native Flutter Widgets, custom .frag shaders, and Preset/Look packs synced into pubspec and compiled via denial-plugins apply.',
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
@@ -135,7 +176,7 @@ class _StudioNativeExtensionsCardState
           ),
           const SizedBox(width: 8),
           KitSettingsButton(
-            label: zh ? '编译并重载' : 'Rebuild & Apply',
+            label: zh ? '同步并编译重载' : 'Sync & Apply',
             icon: Icons.build_rounded,
             onTap: _busy ? null : () => unawaited(_triggerRebuild(zh)),
           ),

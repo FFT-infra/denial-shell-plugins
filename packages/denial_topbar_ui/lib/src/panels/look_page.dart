@@ -457,10 +457,10 @@ class _LookPageState extends State<LookPage> {
                 ),
                 children: <Widget>[
                   shelf('Built-in', KitStyle.presets),
-                  if (KitStyle.builtins.length > KitStyle.presets.length)
+                  if (KitStyle.allBuiltins.length > KitStyle.presets.length)
                     shelf(
                       'Reference styles',
-                      KitStyle.builtins.skip(KitStyle.presets.length),
+                      KitStyle.allBuiltins.skip(KitStyle.presets.length),
                     ),
                   if (KitStyle.user.isNotEmpty) shelf('Mine', KitStyle.user),
                 ],

@@ -11,23 +11,59 @@ import 'package:denial_module_engine/shell_script_runtime.dart'
 import 'package:denial_services/removable_storage_service.dart';
 import 'package:denial_services/shell_ipc_config_ops.dart';
 
-Map<String, Object?> _removeDottedPath(
+({bool removed, Map<String, Object?> root}) _removeDottedPath(
   Map<String, Object?> source,
   List<String> parts,
 ) {
-  final root = Map<String, Object?>.from(source);
-  if (parts.isEmpty) return root;
-  Map<String, Object?> cursor = root;
-  for (var i = 0; i < parts.length - 1; i++) {
-    final seg = parts[i];
-    final nextVal = cursor[seg];
-    if (nextVal is! Map) return root;
-    final cloned = Map<String, Object?>.from(nextVal);
-    cursor[seg] = cloned;
-    cursor = cloned;
+  if (parts.isEmpty) return (removed: false, root: source);
+
+  ({bool removed, Object? value}) removeRec(Object? current, int idx) {
+    final seg = parts[idx];
+    final isLast = idx == parts.length - 1;
+    if (current is Map) {
+      if (!current.containsKey(seg)) {
+        return (removed: false, value: current);
+      }
+      final cloned = Map<String, Object?>.from(current);
+      if (isLast) {
+        cloned.remove(seg);
+        return (removed: true, value: cloned);
+      }
+      final child = removeRec(cloned[seg], idx + 1);
+      if (!child.removed) return (removed: false, value: current);
+      final nextChild = child.value;
+      if (nextChild is Map && nextChild.isEmpty) {
+        cloned.remove(seg);
+      } else {
+        cloned[seg] = nextChild;
+      }
+      return (removed: true, value: cloned);
+    }
+    if (current is List) {
+      final listIdx = int.tryParse(seg);
+      if (listIdx == null || listIdx < 0 || listIdx >= current.length) {
+        return (removed: false, value: current);
+      }
+      final cloned = List<Object?>.from(current);
+      if (isLast) {
+        cloned.removeAt(listIdx);
+        return (removed: true, value: cloned);
+      }
+      final child = removeRec(cloned[listIdx], idx + 1);
+      if (!child.removed) return (removed: false, value: current);
+      cloned[listIdx] = child.value;
+      return (removed: true, value: cloned);
+    }
+    return (removed: false, value: current);
   }
-  cursor.remove(parts.last);
-  return root;
+
+  final res = removeRec(source, 0);
+  return (
+    removed: res.removed,
+    root: res.value is Map
+        ? Map<String, Object?>.from(res.value! as Map)
+        : source,
+  );
 }
 
 /// Handles `config get|set|list|reset` against [store] (with optional
@@ -93,10 +129,14 @@ String handlePureIpcConfigCommand(
           onAfterStoreWrite?.call(path, null);
           return 'ok: reset $path';
         }
-        final next = _removeDottedPath(storeMap, parts);
+        final removed = _removeDottedPath(storeMap, parts);
+        if (!removed.removed) {
+          return 'err: config path not found: $path';
+        }
         final rootKey = parts.first;
-        store.put(rootKey, next[rootKey]);
-        onAfterStoreWrite?.call(rootKey, next[rootKey]);
+        final nextRootVal = removed.root[rootKey];
+        store.put(rootKey, nextRootVal);
+        onAfterStoreWrite?.call(rootKey, nextRootVal);
         return 'ok: reset $path';
       } on Object catch (err) {
         return 'err: $err';

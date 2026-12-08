@@ -1,15 +1,20 @@
 #!/usr/bin/env dart
-/// Scans compiled native Dart extension packs (`native_packs/<packId>/` or
-/// `--dir <path>`) and regenerates
-/// `plugins/denial_shell/lib/generated_native_extensions.g.dart`.
+/// Scans compiled native Dart extension packs (`<repo>/native_packs/<packId>/`
+/// or `--dir <path>`) and updates BOTH:
+/// 1. `plugins/denial_shell/pubspec.yaml` (marked dependency block) so Dart
+///    resolves `package:<pack>/<pack>.dart` cleanly;
+/// 2. `plugins/denial_shell/lib/generated_native_extensions.g.dart`.
 ///
 /// Usage:
-///   dart tools/sync_native_packs.dart [--dir <packsDir>] [--dry-run]
-///   dart tools/sync_native_packs.dart --scaffold <packId> [--dir <packsDir>] [--name "<Title>"]
+///   dart tools/sync_native_packs.dart [--repo <repoRoot>] [--dir <packsDir>] [--dry-run]
+///   dart tools/sync_native_packs.dart --scaffold <packId> [--repo <repoRoot>] [--dir <packsDir>] [--name "<Title>"]
 library;
 
 import 'dart:convert';
 import 'dart:io';
+
+const String _kPubspecStart = '  # >>> denial-native-packs >>>';
+const String _kPubspecEnd = '  # <<< denial-native-packs <<<';
 
 class _NativePackRecord {
   const _NativePackRecord({
@@ -42,7 +47,12 @@ String _pascalCase(String snake) => snake
     .map((p) => '${p[0].toUpperCase()}${p.substring(1)}')
     .join();
 
-Future<void> _scaffold(Directory packsDir, String rawId, String? name) async {
+Future<void> _scaffold(
+  Directory repoRoot,
+  Directory packsDir,
+  String rawId,
+  String? name,
+) async {
   final id = _sanitizePackId(rawId);
   final className = '${_pascalCase(id)}NativeExtension';
   final title = (name != null && name.trim().isNotEmpty)
@@ -53,6 +63,15 @@ Future<void> _scaffold(Directory packsDir, String rawId, String? name) async {
   final shaderDir = Directory('${packDir.path}/shaders');
   await libDir.create(recursive: true);
   await shaderDir.create(recursive: true);
+
+  final inRepoDefault =
+      packsDir.absolute.path == Directory('${repoRoot.path}/native_packs').absolute.path;
+  final designPath = inRepoDefault
+      ? '../../packages/denial_design'
+      : '${repoRoot.absolute.path}/packages/denial_design';
+  final enginePath = inRepoDefault
+      ? '../../packages/denial_module_engine'
+      : '${repoRoot.absolute.path}/packages/denial_module_engine';
 
   await File('${packDir.path}/pubspec.yaml').writeAsString('''
 name: $id
@@ -66,9 +85,9 @@ environment:
 
 dependencies:
   denial_design:
-    path: ../../packages/denial_design
+    path: $designPath
   denial_module_engine:
-    path: ../../packages/denial_module_engine
+    path: $enginePath
   flutter:
     sdk: flutter
 
@@ -203,8 +222,45 @@ String _renderGeneratedDart(List<_NativePackRecord> packs) {
   return buf.toString();
 }
 
+String _updatePubspecDependencies(
+  String pubspecSrc,
+  Directory repoRoot,
+  List<_NativePackRecord> packs,
+) {
+  final blockRe = RegExp(
+    '\\r?\\n?${RegExp.escape(_kPubspecStart)}[\\s\\S]*?${RegExp.escape(_kPubspecEnd)}\\r?\\n?',
+  );
+  final stripped = pubspecSrc.replaceAll(blockRe, '\n');
+  if (packs.isEmpty) {
+    return stripped.replaceAll(RegExp(r'\n{3,}'), '\n\n');
+  }
+
+  final repoPrefix = '${repoRoot.absolute.path}/';
+  final depLines = StringBuffer()..writeln(_kPubspecStart);
+  for (final p in packs) {
+    final depPath = p.directoryPath.startsWith(repoPrefix)
+        ? '../../${p.directoryPath.substring(repoPrefix.length)}'
+        : p.directoryPath;
+    depLines
+      ..writeln('  ${p.packageName}:')
+      ..writeln('    path: $depPath');
+  }
+  depLines.write(_kPubspecEnd);
+
+  final depsHeader = RegExp(r'^dependencies:[ \t]*$', multiLine: true);
+  final m = depsHeader.firstMatch(stripped);
+  if (m == null) {
+    throw StateError('plugins/denial_shell/pubspec.yaml missing dependencies:');
+  }
+  final insertAt = m.end;
+  final before = stripped.substring(0, insertAt);
+  final after = stripped.substring(insertAt);
+  final sep = after.startsWith('\n') ? '' : '\n';
+  return '$before\n$depLines$sep$after';
+}
+
 Future<void> main(List<String> args) async {
-  final repoRoot = Directory.current;
+  var repoRoot = Directory.current;
   String? customDir;
   String? scaffoldId;
   String? scaffoldName;
@@ -212,6 +268,8 @@ Future<void> main(List<String> args) async {
 
   for (var i = 0; i < args.length; i++) {
     switch (args[i]) {
+      case '--repo':
+        if (i + 1 < args.length) repoRoot = Directory(args[++i]);
       case '--dir':
         if (i + 1 < args.length) customDir = args[++i];
       case '--scaffold':
@@ -223,12 +281,10 @@ Future<void> main(List<String> args) async {
     }
   }
 
-  final packsDir = Directory(
-    customDir ?? '${repoRoot.path}/native_packs',
-  );
+  final packsDir = Directory(customDir ?? '${repoRoot.path}/native_packs');
 
   if (scaffoldId != null && scaffoldId.isNotEmpty) {
-    await _scaffold(packsDir, scaffoldId, scaffoldName);
+    await _scaffold(repoRoot, packsDir, scaffoldId, scaffoldName);
     return;
   }
 
@@ -237,6 +293,14 @@ Future<void> main(List<String> args) async {
   final outFile = File(
     '${repoRoot.path}/plugins/denial_shell/lib/generated_native_extensions.g.dart',
   );
+  final pubspecFile = File('${repoRoot.path}/plugins/denial_shell/pubspec.yaml');
+  final updatedPubspec = pubspecFile.existsSync()
+      ? _updatePubspecDependencies(
+          pubspecFile.readAsStringSync(),
+          repoRoot,
+          packs,
+        )
+      : null;
 
   if (dryRun) {
     stdout.writeln('Discovered ${packs.length} native pack(s):');
@@ -249,7 +313,10 @@ Future<void> main(List<String> args) async {
   }
 
   await outFile.writeAsString(generated);
+  if (updatedPubspec != null) {
+    await pubspecFile.writeAsString(updatedPubspec);
+  }
   stdout.writeln(
-    'Updated ${outFile.path} with ${packs.length} compiled native extension(s).',
+    'Synced ${packs.length} compiled native extension(s) into generated_native_extensions.g.dart and pubspec.yaml.',
   );
 }

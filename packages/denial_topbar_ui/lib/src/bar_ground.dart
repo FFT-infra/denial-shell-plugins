@@ -6,6 +6,8 @@ import 'package:denial_design/kit_color_math.dart';
 import 'package:denial_design/kit_glass.dart';
 import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_design/kit_surface_outline.dart';
+import 'package:denial_design/kit_surface_outline_clipper.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
     show ShellSurfaceMaterial;
 import 'package:flutter/widgets.dart';
@@ -40,11 +42,13 @@ class BarGroundLayer extends StatelessWidget {
     this.side = PanelEdge.top,
     this.surfaceId,
     this.surfaceMaterial,
+    this.outlineSpec,
     super.key,
   });
 
   final BarSettings settings;
   final BorderRadius borderRadius;
+  final KitSurfaceOutlineSpec? outlineSpec;
 
   /// Dominant wallpaper colour fallback when [stripSample] is unavailable.
   final Color backdrop;
@@ -311,9 +315,19 @@ class BarGroundLayer extends StatelessWidget {
       ),
       child: child,
     );
-    final Widget backed = ground != BarGround.glass
+    final Widget backedRaw = ground != BarGround.glass
         ? plate
         : _wrapGlass(context, borderRadius: borderRadius, child: plate);
+    final outline = outlineSpec;
+    final Widget backed =
+        outline != null &&
+            !outline.isStandard &&
+            outline.shape != KitSurfaceOutlineShape.capsule
+        ? ClipPath(
+            clipper: KitSurfaceOutlineClipper(outline),
+            child: backedRaw,
+          )
+        : backedRaw;
     if (!concaveEdge) return backed;
     final earColor = ground == BarGround.glass
         ? colour.withValues(alpha: (colour.a * 0.65).clamp(0.0, 1.0))

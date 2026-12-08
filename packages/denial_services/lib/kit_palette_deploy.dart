@@ -446,13 +446,25 @@ Future<int> deployPaletteApps({
       final targetFile = File('${cfgBase.path}/${spec.configRelativePath}');
       if (!writtenTargets.add(targetFile.path)) continue;
       final existing = await _readFileOrEmpty(targetFile);
-      final nextContent = upsertMarkedConfigBlock(
-        existing,
-        line: spec.buildDirective(cfgBase),
-        style: spec.style,
-        placement: spec.placement,
-        sectionHeader: spec.sectionHeader,
-      );
+      final String nextContent;
+      if (appId == 'alacritty') {
+        nextContent = upsertAlacrittyImport(
+          existing,
+          '${cfgBase.path}/alacritty/denial-palette.toml',
+        );
+      } else if (appId == 'starship') {
+        final table = renderedByAppId['starship'] ?? '';
+        if (table.trim().isEmpty) continue;
+        nextContent = upsertStarshipPalette(existing, table);
+      } else {
+        nextContent = upsertMarkedConfigBlock(
+          existing,
+          line: spec.buildDirective(cfgBase),
+          style: spec.style,
+          placement: spec.placement,
+          sectionHeader: spec.sectionHeader,
+        );
+      }
       final ok = await _backupAndWriteTarget(
         appId: 'inject_$appId',
         backupFileName: targetFile.uri.pathSegments.last,
@@ -494,7 +506,8 @@ Future<int> deployPaletteApps({
           : null;
       if (ffRoot == null || !await ffRoot.exists()) continue;
       final cssSource = '${cfgBase.path}/denial/firefox-palette.css';
-      if (!deployApps.contains('firefox') && !await File(cssSource).exists()) {
+      if (!effectiveDeployApps.contains('firefox') &&
+          !await File(cssSource).exists()) {
         continue;
       }
       await for (final ent in ffRoot.list(followLinks: false)) {
@@ -532,9 +545,26 @@ Future<int> deployPaletteApps({
     if (writtenTargets.contains(targetFile.path)) continue;
     if (!await targetFile.exists()) continue;
     final existing = await _readFileOrEmpty(targetFile);
-    if (!hasMarkedConfigBlock(existing, style: spec.style)) continue;
+    final String cleaned;
+    if (entry.key == 'alacritty') {
+      final tomlPath = '${cfgBase.path}/alacritty/denial-palette.toml';
+      if (!hasMarkedConfigBlock(existing, style: spec.style) &&
+          !existing.contains('"$tomlPath"')) {
+        continue;
+      }
+      cleaned = removeAlacrittyImport(existing, tomlPath);
+    } else if (entry.key == 'starship') {
+      if (!hasMarkedConfigBlock(existing, style: spec.style) &&
+          !existing.contains('# >>> denial-palette-key >>>')) {
+        continue;
+      }
+      cleaned = removeStarshipPalette(existing);
+    } else {
+      if (!hasMarkedConfigBlock(existing, style: spec.style)) continue;
+      cleaned = removeMarkedConfigBlock(existing, style: spec.style);
+    }
+    if (cleaned == existing) continue;
     writtenTargets.add(targetFile.path);
-    final cleaned = removeMarkedConfigBlock(existing, style: spec.style);
     final ok = await _backupAndWriteTarget(
       appId: 'uninject_${entry.key}',
       backupFileName: targetFile.uri.pathSegments.last,
@@ -545,6 +575,67 @@ Future<int> deployPaletteApps({
       manifestItems: manifestItems,
     );
     if (ok) deployed++;
+  }
+
+  if (!injectApps.contains('vscode')) {
+    final settingsFile = File('${cfgBase.path}/Code/User/settings.json');
+    if (!writtenTargets.contains(settingsFile.path) &&
+        await settingsFile.exists()) {
+      final existing = await _readFileOrEmpty(settingsFile);
+      final cleaned = removeVscodeColorCustomizations(
+        existing,
+        kVscodeManagedColorKeys,
+      );
+      if (cleaned != null && cleaned != existing) {
+        writtenTargets.add(settingsFile.path);
+        final ok = await _backupAndWriteTarget(
+          appId: 'uninject_vscode',
+          backupFileName: 'settings.json',
+          targetFile: settingsFile,
+          content: cleaned,
+          useSymlink: false,
+          backupRoot: backupRoot,
+          manifestItems: manifestItems,
+        );
+        if (ok) deployed++;
+      }
+    }
+  }
+
+  if (!injectApps.contains('firefox')) {
+    final home = Platform.environment['HOME']?.trim() ?? '';
+    final ffRoot = home.isNotEmpty
+        ? Directory('$home/.mozilla/firefox')
+        : null;
+    if (ffRoot != null && await ffRoot.exists()) {
+      await for (final ent in ffRoot.list(followLinks: false)) {
+        if (ent is! Directory) continue;
+        final userChrome = File('${ent.path}/chrome/userChrome.css');
+        if (writtenTargets.contains(userChrome.path) ||
+            !await userChrome.exists()) {
+          continue;
+        }
+        final existing = await _readFileOrEmpty(userChrome);
+        if (!hasMarkedConfigBlock(existing, style: PaletteMarkerStyle.css)) {
+          continue;
+        }
+        writtenTargets.add(userChrome.path);
+        final cleaned = removeMarkedConfigBlock(
+          existing,
+          style: PaletteMarkerStyle.css,
+        );
+        final ok = await _backupAndWriteTarget(
+          appId: 'uninject_firefox',
+          backupFileName: 'userChrome.css',
+          targetFile: userChrome,
+          content: cleaned,
+          useSymlink: false,
+          backupRoot: backupRoot,
+          manifestItems: manifestItems,
+        );
+        if (ok) deployed++;
+      }
+    }
   }
 
   if (manifestItems.isNotEmpty) {
