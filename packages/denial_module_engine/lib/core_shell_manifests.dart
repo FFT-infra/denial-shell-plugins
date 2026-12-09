@@ -1,8 +1,7 @@
-/// Pure-Dart `ShellManifest` v1 registry entry point covering all 15 built-in
-/// shell archetypes (`mac`, `denial`, `dms`, `noctalia`, `caelestia`, `windows`,
-/// `gnome`, `plasma`, `cosmic`, `cutefish`, `hyprpanel`, `omarchy`, `axshell`,
-/// `clavis`, `material`) with both Control Centre (`primaryPanel`) and
-/// Notification Centre (`notificationPanel`) surfaces.
+/// Pure-Dart `ShellManifest` v1 registry entry point covering the 4 curated
+/// flagship shell profiles (`mac`, `capsule`, `material`, `taskbar`) built on a
+/// single parameterized declarative engine, with transparent migration aliases
+/// for all retired legacy preset IDs.
 library;
 
 import 'desktop_shell_manifests.dart';
@@ -12,62 +11,62 @@ import 'preset_settings_blueprints.dart';
 import 'shell_manifest_chrome.dart';
 import 'shell_manifest_subpages.dart';
 import 'shell_surface_manifest.dart';
-import 'tiling_shell_manifests.dart';
 
 export 'desktop_shell_manifests.dart';
 export 'mac_shell_manifest.dart';
 export 'shell_manifest_subpages.dart';
-export 'tiling_shell_manifests.dart';
 
 bool _coreManifestsRegistered = false;
 
-/// Registers all 15 built-in declarative [ShellManifest] records and preset
-/// aliases into [shellManifestRegistry]. Safe to call multiple times.
+/// Registers the 4 curated flagship [ShellManifest] profiles (`mac`, `capsule`,
+/// `material`, `taskbar`) and legacy migration aliases into
+/// [shellManifestRegistry]. Safe to call multiple times.
 void registerCoreShellManifests() {
   if (_coreManifestsRegistered) return;
   _coreManifestsRegistered = true;
   shellManifestRegistry
     ..registerBuiltin(macShellManifest)
-    ..registerBuiltin(denialShellManifest)
-    ..registerBuiltin(dmsShellManifest)
-    ..registerBuiltin(noctaliaShellManifest)
-    ..registerBuiltin(caelestiaShellManifest)
-    ..registerBuiltin(windowsShellManifest)
-    ..registerBuiltin(gnomeShellManifest)
-    ..registerBuiltin(plasmaShellManifest)
-    ..registerBuiltin(cosmicShellManifest)
-    ..registerBuiltin(cutefishShellManifest)
-    ..registerBuiltin(hyprpanelShellManifest)
-    ..registerBuiltin(omarchyShellManifest)
-    ..registerBuiltin(axshellShellManifest)
-    ..registerBuiltin(clavisShellManifest)
+    ..registerBuiltin(capsuleShellManifest)
     ..registerBuiltin(materialShellManifest)
+    ..registerBuiltin(taskbarShellManifest)
+    // Legacy migration aliases -> 4 flagship profiles
     ..registerAlias('macos', 'mac')
+    ..registerAlias('denial', 'mac')
     ..registerAlias('segments', 'mac')
     ..registerAlias('compact', 'mac')
     ..registerAlias('unified', 'mac')
     ..registerAlias('tablet', 'mac')
     ..registerAlias('blank', 'mac')
-    ..registerAlias('taskbar', 'windows')
+    ..registerAlias('cutefish', 'mac')
+    ..registerAlias('noctalia', 'capsule')
+    ..registerAlias('caelestia', 'capsule')
+    ..registerAlias('hyprpanel', 'capsule')
+    ..registerAlias('omarchy', 'capsule')
+    ..registerAlias('axshell', 'capsule')
+    ..registerAlias('clavis', 'capsule')
+    ..registerAlias('gnome', 'capsule')
+    ..registerAlias('cosmic', 'capsule')
+    ..registerAlias('dms', 'material')
+    ..registerAlias('windows', 'taskbar')
+    ..registerAlias('plasma', 'taskbar')
     ..loadPersistedOverrides();
 }
 
-/// DMS (DankMaterialShell) `ShellManifest` v1: top-center wide 3-column Bento
-/// dashboard (`780px`) with single header, zero duplicate footer, and live
-/// Wallpaper HCT M3 theming.
-final ShellManifest dmsShellManifest = ShellManifest(
+/// Dynamic Material `ShellManifest` v1 (`id: 'material'`): live Wallpaper HCT
+/// M3 theming, floating pill top bar, and wide 3-column Bento dashboard.
+final ShellManifest materialShellManifest = ShellManifest(
   schemaVersion: kSupportedShellManifestSchemaVersion,
   minEngineVersion: '0.6.14',
-  id: 'dms',
-  name: 'DMS',
-  zhName: 'DMS 仪表盘',
+  id: 'material',
+  name: 'Dynamic Material',
+  zhName: '壁纸动态配色',
   look: 'dms',
   fallbackManifestId: 'mac',
   settingsBlueprint: kDmsSettingsBlueprint,
   defaults: const <String, Object?>{'paletteSource': 'wallpaperHct'},
   screenCorners: const ShellScreenCornersSpec(enabled: false),
   surfaces: <ShellSurfaceSpec>[
-    ...standardChromeSurfaces('dms', barMaterial: ShellSurfaceMaterial.solid),
+    ...standardChromeSurfaces('material', barMaterial: ShellSurfaceMaterial.solid),
     ShellSurfaceSpec(
       id: 'dms.dankdash',
       slot: 'primaryPanel',
@@ -323,14 +322,15 @@ final ShellManifest dmsShellManifest = ShellManifest(
   ],
 );
 
-/// Noctalia `ShellManifest` v1: 4-corner `ScreenCorners` bezel + trailing
-/// full-height edge-attached drawer (`396px`) with live Wallpaper HCT palette.
-final ShellManifest noctaliaShellManifest = ShellManifest(
+/// Floating Capsule `ShellManifest` v1 (`id: 'capsule'`): clean rounded
+/// floating pill top bar, subtle screen corners, and trailing full-height
+/// edge-attached drawer (`396px`) with live Wallpaper HCT accents.
+final ShellManifest capsuleShellManifest = ShellManifest(
   schemaVersion: kSupportedShellManifestSchemaVersion,
   minEngineVersion: '0.6.14',
-  id: 'noctalia',
-  name: 'Noctalia',
-  zhName: 'Noctalia',
+  id: 'capsule',
+  name: 'Floating Capsule',
+  zhName: '极简悬浮胶囊',
   look: 'noctalia',
   fallbackManifestId: 'mac',
   settingsBlueprint: kNoctaliaSettingsBlueprint,
@@ -343,7 +343,7 @@ final ShellManifest noctaliaShellManifest = ShellManifest(
     outputs: ShellOutputSelector(scope: ShellOutputScope.all),
   ),
   surfaces: <ShellSurfaceSpec>[
-    ...standardChromeSurfaces('noctalia', barMaterial: ShellSurfaceMaterial.solid),
+    ...standardChromeSurfaces('capsule', barMaterial: ShellSurfaceMaterial.solid),
     ShellSurfaceSpec(
       id: 'noctalia.drawer',
       slot: 'primaryPanel',
@@ -528,213 +528,3 @@ final ShellManifest noctaliaShellManifest = ShellManifest(
   ],
 );
 
-/// Caelestia `ShellManifest` v1: 4-corner `ScreenCorners` bezel + leading
-/// full-height edge-attached drawer (`404px`) beside the left rail.
-final ShellManifest caelestiaShellManifest = ShellManifest(
-  schemaVersion: kSupportedShellManifestSchemaVersion,
-  minEngineVersion: '0.6.14',
-  id: 'caelestia',
-  name: 'Caelestia',
-  zhName: 'Caelestia',
-  look: 'caelestia',
-  fallbackManifestId: 'mac',
-  settingsBlueprint: kCaelestiaSettingsBlueprint,
-  defaults: const <String, Object?>{'paletteSource': 'wallpaperHct'},
-  screenCorners: const ShellScreenCornersSpec(
-    enabled: true,
-    radius: 20,
-    colorArgb: 0xff000000,
-    opacity: 1.0,
-    outputs: ShellOutputSelector(scope: ShellOutputScope.all),
-  ),
-  surfaces: <ShellSurfaceSpec>[
-    ...standardChromeSurfaces(
-      'caelestia',
-      barEdge: ShellSurfaceEdge.left,
-      barThickness: 42,
-      barMaterial: ShellSurfaceMaterial.solid,
-    ),
-    ShellSurfaceSpec(
-      id: 'caelestia.drawer',
-      slot: 'primaryPanel',
-      role: ShellSurfaceRole.drawer,
-      layer: ShellSurfaceLayerSpec.overlay,
-      outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
-      placement: const ShellSurfacePlacementSpec.anchor(
-        anchor: ShellSurfaceAnchor.leftFullHeight,
-        width: 404,
-        insets: ShellSurfaceInsets(top: 0, right: 16, bottom: 0, left: 0),
-      ),
-      lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
-      chrome: const ShellSurfaceChromeSpec(
-        material: ShellSurfaceMaterial.solid,
-        cornerRadius: 20,
-        padding: 16,
-        edgeAttachment: ShellEdgeAttachment.leftEdge,
-        motion: 'edgeSlide',
-      ),
-      config: const <String, Object?>{
-        'exclusiveGroup': 'primary',
-        'subpageTransition': 'slide',
-      },
-      subpages: standardShellSubpages('caelestia'),
-      root: KitModNode(
-        id: 'caelestia_root',
-        kind: KitModNodeKind.column,
-        gap: 12,
-        align: 'stretch',
-        children: <KitModNode>[
-          const KitModNode(
-            id: 'caelestia_header',
-            kind: KitModNodeKind.atom,
-            atomId: 'system.header',
-            atomOptions: <String, Object?>{'showBattery': true},
-          ),
-          KitModNode(
-            id: 'caelestia_tabs',
-            kind: KitModNodeKind.tabs,
-            valueExpr: 'state.caelestia_tab',
-            atomOptions: const <String, Object?>{'acceptExtensionDashTabs': true},
-            children: <KitModNode>[
-              KitModNode(
-                id: 'caelestia_tab_dash',
-                kind: KitModNodeKind.column,
-                text: 'Dashboard',
-                zhText: '仪表盘',
-                gap: 10,
-                align: 'stretch',
-                children: <KitModNode>[
-                  editableCcTileGridNode(
-                    id: 'caelestia_toggles',
-                    tileSkin: 'material',
-                    layoutScope: 'caelestia',
-                    columns: 4,
-                    gap: 8,
-                    cellHeight: 58.0,
-                    paginated: true,
-                    maxItemsPerPage: 6,
-                    defaultControls: const <String>[
-                      'wifi',
-                      'bluetooth',
-                      'focus',
-                      'night',
-                      'caffeine',
-                      'powermode',
-                      'dark',
-                      'recording',
-                    ],
-                    defaultTileSizes: const <String>[
-                      'wifi:2x1',
-                      'bluetooth:2x1',
-                      'focus:2x1',
-                      'night:2x1',
-                      'caffeine:2x1',
-                      'powermode:2x1',
-                      'dark:1x1',
-                      'recording:1x1',
-                    ],
-                  ),
-                  const KitModNode(
-                    id: 'caelestia_sliders',
-                    kind: KitModNodeKind.card,
-                    bgRole: 'surface',
-                    radius: 16,
-                    padding: 10,
-                    gap: 8,
-                    align: 'stretch',
-                    children: <KitModNode>[
-                      KitModNode(
-                        id: 'caelestia_vol',
-                        kind: KitModNodeKind.atom,
-                        atomId: 'audio.slider',
-                      ),
-                      KitModNode(
-                        id: 'caelestia_bright',
-                        kind: KitModNodeKind.atom,
-                        atomId: 'display.slider',
-                      ),
-                    ],
-                  ),
-                  const KitModNode(
-                    id: 'caelestia_vitals',
-                    kind: KitModNodeKind.atom,
-                    atomId: 'vitals.strip',
-                  ),
-                  const KitModNode(
-                    id: 'caelestia_calendar_card',
-                    kind: KitModNodeKind.card,
-                    bgRole: 'surface',
-                    radius: 16,
-                    padding: 10,
-                    align: 'stretch',
-                    children: <KitModNode>[
-                      KitModNode(
-                        id: 'caelestia_calendar',
-                        kind: KitModNodeKind.atom,
-                        atomId: 'calendar.month',
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const KitModNode(
-                id: 'caelestia_tab_media',
-                kind: KitModNodeKind.column,
-                text: 'Media',
-                zhText: '媒体',
-                gap: 10,
-                align: 'stretch',
-                children: <KitModNode>[
-                  KitModNode(
-                    id: 'caelestia_media',
-                    kind: KitModNodeKind.atom,
-                    atomId: 'media.player',
-                  ),
-                  KitModNode(
-                    id: 'caelestia_spectrum',
-                    kind: KitModNodeKind.atom,
-                    atomId: 'audio.spectrum',
-                  ),
-                  KitModNode(
-                    id: 'caelestia_weather',
-                    kind: KitModNodeKind.atom,
-                    atomId: 'weather.summary',
-                  ),
-                ],
-              ),
-              const KitModNode(
-                id: 'caelestia_tab_sys',
-                kind: KitModNodeKind.column,
-                text: 'System',
-                zhText: '系统',
-                gap: 10,
-                align: 'stretch',
-                children: <KitModNode>[
-                  KitModNode(
-                    id: 'caelestia_vitals_full',
-                    kind: KitModNodeKind.atom,
-                    atomId: 'vitals.monitor',
-                  ),
-                  KitModNode(
-                    id: 'caelestia_clip',
-                    kind: KitModNodeKind.atom,
-                    atomId: 'clipboard.feed',
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ],
-      ),
-    ),
-    buildFramedNotificationSurface(
-      id: 'caelestia.notifications',
-      prefix: 'caelestia',
-      anchor: ShellSurfaceAnchor.rightFullHeight,
-      width: 392,
-      cornerRadius: 20,
-      material: ShellSurfaceMaterial.solid,
-      includeWeather: true,
-    ),
-  ],
-);

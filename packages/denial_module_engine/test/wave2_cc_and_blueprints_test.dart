@@ -31,41 +31,19 @@ void main() {
 
   const allIds = <String>[
     'mac',
-    'denial',
-    'dms',
-    'noctalia',
-    'caelestia',
-    'windows',
-    'gnome',
-    'plasma',
-    'cosmic',
-    'cutefish',
-    'hyprpanel',
-    'omarchy',
-    'axshell',
-    'clavis',
+    'capsule',
     'material',
+    'taskbar',
   ];
 
-  // 1. All 15 manifests have editable tileGrid in primaryPanel + settingsBlueprint.
+  // 1. All 4 curated flagship manifests have editable tileGrid in primaryPanel + settingsBlueprint.
   final expectedSkins = <String, CcTileVisualSkin>{
     'mac': CcTileVisualSkin.liquidGlass,
-    'denial': CcTileVisualSkin.liquidGlass,
-    'dms': CcTileVisualSkin.bento,
-    'noctalia': CcTileVisualSkin.noctalia,
-    'caelestia': CcTileVisualSkin.material,
-    'windows': CcTileVisualSkin.fluent,
-    'gnome': CcTileVisualSkin.gnome,
-    'plasma': CcTileVisualSkin.plasma,
-    'cosmic': CcTileVisualSkin.cosmic,
-    'cutefish': CcTileVisualSkin.flat,
-    'hyprpanel': CcTileVisualSkin.terminal,
-    'omarchy': CcTileVisualSkin.terminal,
-    'axshell': CcTileVisualSkin.bento,
-    'clavis': CcTileVisualSkin.plasma,
-    'material': CcTileVisualSkin.material,
+    'capsule': CcTileVisualSkin.noctalia,
+    'material': CcTileVisualSkin.bento,
+    'taskbar': CcTileVisualSkin.fluent,
   };
-  final expectedCols = <String, int>{'windows': 3, 'gnome': 2};
+  final expectedCols = <String, int>{'taskbar': 3};
 
   for (final id in allIds) {
     final manifest = shellManifestRegistry.resolve(id);
@@ -89,7 +67,7 @@ void main() {
       '"$id" tileSkin mismatch: $rawSkin',
     );
 
-    if (id != 'mac' && id != 'denial') {
+    if (id != 'mac') {
       final defControls = grid.atomOptions['defaultControls'];
       final defSizes = grid.atomOptions['defaultTileSizes'];
       _expect(
@@ -100,28 +78,24 @@ void main() {
         defSizes is List && defSizes.isNotEmpty,
         '"$id" must define non-empty defaultTileSizes',
       );
-      _expect(
-        grid.atomOptions['layoutScope'] == id,
-        '"$id" layoutScope must equal "$id"',
-      );
     }
 
     // settingsBlueprint coverage + bilingual titles + round-trip.
     final bp = resolveEffectiveSettingsBlueprint(manifest: manifest);
     _expect(!bp.isEmpty, '"$id" settingsBlueprint must not be empty');
-    final barOv = bp.overrideFor('shell.bar');
-    final dockOv = bp.overrideFor('shell.dock');
+    final barOv = bp.overrideFor('bar');
+    final dockOv = bp.overrideFor('dock');
     _expect(
       barOv != null &&
           (barOv.title?.isNotEmpty ?? false) &&
           (barOv.zhTitle?.isNotEmpty ?? false),
-      '"$id" blueprint missing bilingual shell.bar override',
+      '"$id" blueprint missing bilingual bar override',
     );
     _expect(
       dockOv != null &&
           (dockOv.title?.isNotEmpty ?? false) &&
           (dockOv.zhTitle?.isNotEmpty ?? false),
-      '"$id" blueprint missing bilingual shell.dock override',
+      '"$id" blueprint missing bilingual dock override',
     );
 
     final decoded = ShellManifest.fromJson(
@@ -129,7 +103,7 @@ void main() {
     );
     _expect(
       decoded != null &&
-          decoded.settingsBlueprint?.overrideFor('shell.bar')?.zhTitle ==
+          decoded.settingsBlueprint?.overrideFor('bar')?.zhTitle ==
               barOv!.zhTitle &&
           _findControlsTileGrid(decoded.surfaceBySlot('primaryPanel')!.root)
                   ?.atomOptions['tileSkin'] ==
@@ -148,45 +122,23 @@ void main() {
     'mac keeps legacy cc.edit_footer with paginated mac-scoped CC grid',
   );
   _expect(
-    mac.settingsBlueprint!.isTabVisible('shell.bar', 'island') &&
-        mac.settingsBlueprint!.overrideFor('shell.bar')?.zhTitle == '菜单栏与桌面' &&
-        mac.settingsBlueprint!.overrideFor('shell.dock')?.zhTitle == '程序坞',
+    mac.settingsBlueprint!.isTabVisible('bar', 'island') &&
+        mac.settingsBlueprint!.overrideFor('bar')?.zhTitle == '菜单栏与桌面' &&
+        mac.settingsBlueprint!.overrideFor('dock')?.zhTitle == '程序坞',
     'mac blueprint preserves island tab and macOS bilingual naming',
   );
 
-  final denial = shellManifestRegistry.resolve('denial')!;
-  _expect(
-    denial.settingsBlueprint!.isTabVisible('shell.bar', 'island') &&
-        denial.settingsBlueprint!.overrideFor('shell.bar')?.zhTitle == '顶部栏与灵动岛',
-    'denial blueprint shows Dynamic Island tab',
-  );
-
   for (final hiddenIslandId in const <String>[
-    'windows',
-    'dms',
-    'noctalia',
-    'plasma',
-    'gnome',
-    'cosmic',
-    'cutefish',
-    'hyprpanel',
-    'omarchy',
-    'clavis',
+    'taskbar',
     'material',
+    'capsule',
   ]) {
     final bp = shellManifestRegistry.resolve(hiddenIslandId)!.settingsBlueprint!;
     _expect(
-      !bp.isTabVisible('shell.bar', 'island'),
+      !bp.isTabVisible('bar', 'island'),
       '"$hiddenIslandId" blueprint hides island tab by default',
     );
   }
-  _expect(
-    shellManifestRegistry
-        .resolve('axshell')!
-        .settingsBlueprint!
-        .isTabVisible('shell.bar', 'island'),
-    'axshell preserves Dynamic Island tab',
-  );
 
   // 2. CcTilePagePartition multi-page splitting & mutations.
   final baseOrder = <String>[

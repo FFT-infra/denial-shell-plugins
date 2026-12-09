@@ -441,7 +441,7 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         settings: settings,
         onClose: close,
         onActivateStatus: (k) => activateCollapsedStatus(k, settings),
-        onOpenSettings: () => openBarSettings(pageId: 'bar.items'),
+        onOpenSettings: () => openBarSettings(pageId: 'bar'),
       ),
       width: 340,
       placement: BarPanelAnchor.sceneCenter,
@@ -511,7 +511,7 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           barHeight: barBodyHeight,
           onOpenSettings: () {
             closeKitPanel();
-            openBarSettings(pageId: 'bar.items');
+            openBarSettings(pageId: 'bar');
           },
         );
       case 'status.search':
@@ -524,7 +524,7 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       case 'status.settings':
         openBarSettings();
       default:
-        openBarSettings(pageId: 'bar.items');
+        openBarSettings(pageId: 'bar');
     }
   }
 
@@ -562,7 +562,7 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         PanelEdge.right => TrayHostEdge.right,
         _ => TrayHostEdge.top,
       },
-      onTraySettings: () => openBarSettings(pageId: 'bar.items'),
+      onTraySettings: () => openBarSettings(pageId: 'bar'),
       onTray: () {
         final trayIds = ref.read(barServices.trayItemIds);
         trayNames.resolve(trayIds);
@@ -656,7 +656,7 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             onClose: close,
             onActivateStatus: (statusKey) =>
                 activateCollapsedStatus(statusKey, settings),
-            onOpenSettings: () => openBarSettings(pageId: 'bar.items'),
+            onOpenSettings: () => openBarSettings(pageId: 'bar'),
           ),
           width: width,
           radius: capsule ? 22 : null,

@@ -226,7 +226,7 @@ class _TrayPopoverState extends ConsumerState<TrayPopover> {
     if (widget.onOpenSettings != null) {
       widget.onOpenSettings!();
     } else {
-      showKitSettings(ref: ref, page: 'bar.items');
+      showKitSettings(ref: ref, page: 'bar');
     }
   }
 

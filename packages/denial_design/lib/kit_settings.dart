@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'kit_l10n.dart';
 import 'kit_layer.dart';
 import 'kit_motion.dart';
+import 'kit_setting_schema.dart';
 import 'kit_settings_commands.dart';
 import 'kit_settings_order.dart';
 import 'kit_store.dart';
@@ -21,6 +22,8 @@ import 'src/kit_settings_chrome.dart';
 import 'src/kit_settings_command_bar.dart';
 import 'src/kit_settings_sidebar.dart';
 
+export 'kit_setting_schema.dart';
+export 'kit_setting_schema_ui.dart';
 export 'kit_settings_blueprint.dart';
 export 'kit_settings_commands.dart';
 export 'kit_settings_order.dart'
@@ -327,6 +330,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     kitSettingsBlueprint.addListener(_changed);
     kitSettingsCommands.addListener(_changed);
     kitSettingsToggles.addListener(_changed);
+    kitSettingSchema.addListener(_changed);
     _searchFocus.addListener(_onSearchFocusChanged);
     _search.addListener(_searched);
   }
@@ -342,6 +346,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     kitSettingsBlueprint.removeListener(_changed);
     kitSettingsCommands.removeListener(_changed);
     kitSettingsToggles.removeListener(_changed);
+    kitSettingSchema.removeListener(_changed);
     _searchFocus
       ..removeListener(_onSearchFocusChanged)
       ..dispose();
@@ -508,10 +513,17 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
         entry.title(context),
         if (_subtitleOf(context, entry) case final sub?) sub,
       ],
-      searchItemsOf: (entry) => entry.searchItems,
+      searchItemsOf: (entry) => <KitSettingsSearchItem>[
+        ...entry.searchItems,
+        for (final se in kitSettingSchema.forSection(entry.id))
+          se.toSearchItem(),
+      ],
     );
 
-    final searchMatches = hasQuery
+    final schemaHits = hasQuery
+        ? kitSettingSchema.search(_query, chinese: zh, maxResults: 16)
+        : const <KitSettingsSearchMatch>[];
+    final pageHits = hasQuery
         ? kitSearchSettingsItems<KitSettingsPage>(
             allPages,
             _query,
@@ -519,9 +531,15 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
             titleOf: (p) => _titleOf(context, p),
             groupOf: (p) => _groupOf(context, p),
             searchItemsOf: (p) => p.searchItems,
-            limit: 12,
+            limit: 8,
           )
         : const <KitSettingsSearchMatch>[];
+    final seenFocus = <String>{};
+    final searchMatches = <KitSettingsSearchMatch>[
+      for (final hit in <KitSettingsSearchMatch>[...schemaHits, ...pageHits])
+        if (seenFocus.add('${hit.pageId}:${hit.item.focusId ?? hit.item.label}'))
+          hit,
+    ];
 
     final pageById = <String, KitSettingsPage>{
       for (final p in allPages) p.id: p,

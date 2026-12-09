@@ -423,7 +423,7 @@ class _HostedBarPartState extends ConsumerState<HostedBarPart>
           services: barServices,
           side: barSide,
           barHeight: barBodyHeight,
-          onOpenSettings: () => openBarSettings(pageId: 'bar.items'),
+          onOpenSettings: () => openBarSettings(pageId: 'bar'),
         ),
       );
     }

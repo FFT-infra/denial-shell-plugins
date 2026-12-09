@@ -25,7 +25,6 @@ import 'package:denial_sdk/composition.dart';
 import 'package:denial_services/kit_requests.dart';
 import 'package:denial_services/night_light.dart';
 import 'package:denial_services/screen_tools.dart';
-import 'package:denial_studio_ui/denial_studio_ui.dart';
 import 'package:denial_topbar_ui/denial_topbar_ui.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
@@ -52,7 +51,6 @@ void _ensureShellStudioReady(ShellServices services) {
     registerDockMenuAtoms();
     registerDockSurfaceAtom();
     registerShellAtoms(services);
-    registerShellStudioPages();
     registerDockSettingsPages();
     shellNativeExtensions.registerAll(kCompiledNativeExtensions);
     shellNativeExtensions.applyAll();

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:denial_design/kit_icons.dart' show BarIcons;
+import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_design/kit_panel_place.dart' show KitEdge;
 import 'package:denial_design/kit_springs.dart' show Sprung;
 import 'package:denial_design/kit_style.dart';
@@ -281,7 +282,7 @@ List<BarMenuEntry> buildBarStripContextMenu(
   required int monitorId,
   required VoidCallback onOpenBarSettings,
 }) {
-  final zh = Localizations.localeOf(context).languageCode == 'zh';
+  final zh = kitIsChinese(context);
   final custom = kitContextMenuActions.forSurface('bar');
   return <BarMenuEntry>[
     BarMenuItem(
@@ -457,7 +458,7 @@ Map<String, BarPartBuilder> buildBarPartBuilderMap({
         services: services,
         side: side,
         barHeight: bodyHeight,
-        onOpenSettings: () => onOpenSettings(pageId: 'bar.items'),
+        onOpenSettings: () => onOpenSettings(pageId: 'bar'),
       ),
     ),
     BarPart.media: (part) => BarMediaPill(

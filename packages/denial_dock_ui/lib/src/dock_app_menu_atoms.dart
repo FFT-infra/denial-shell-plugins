@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:dbus/dbus.dart';
 import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/theme.dart';
@@ -245,7 +246,7 @@ double measureDockAppMenuWidth(
   double minWidth = 102,
   double maxWidth = 268,
 }) {
-  final chinese = Localizations.localeOf(context).languageCode == 'zh';
+  final chinese = kitIsChinese(context);
   final arch = KitStyle.of(context).archetype;
   final isTaskbarBar = data.dockShape == DockShape.bar;
   final evalCtx = _appEvalContext(data);
@@ -677,7 +678,7 @@ void registerDockAppMenuAtoms() {
   bool reserveGutter,
   bool chinese,
 }) _resolveScope(BuildContext context, String atomId) {
-  final chinese = Localizations.localeOf(context).languageCode == 'zh';
+  final chinese = kitIsChinese(context);
   final scope = DockAppMenuScope.maybeOf(context);
   if (scope != null) {
     return (

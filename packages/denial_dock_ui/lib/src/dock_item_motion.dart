@@ -336,7 +336,7 @@ extension _DockItemMotion on _DockItemWidgetState {
 
   Future<void> _launch() async {
     if (_launching) return;
-    final chinese = Localizations.localeOf(context).languageCode == 'zh';
+    final chinese = kitIsChinese(context);
     final launchId = widget.launchId;
     if (launchId == null) {
       _launchError = chinese

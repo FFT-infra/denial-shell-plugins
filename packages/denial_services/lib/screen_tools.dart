@@ -77,8 +77,9 @@ abstract final class ScreenTools {
   static Future<void> pickColor() async {
     const script =
         'p=\$(slurp -p) || exit 1; '
+        'im=\$(command -v magick || command -v convert) || exit 1; '
         'hex=\$(grim -g "\$p" -t ppm - 2>/dev/null '
-        '| magick - -format "%[hex:p{0,0}]" info:-) || exit 1; '
+        '| "\$im" - -format "%[hex:p{0,0}]" info:-) || exit 1; '
         'printf "#%s" "\$hex" | wl-copy';
     await _run(script);
   }

@@ -101,16 +101,10 @@ void main() {
     _expect(!look.scaleCorners, '${look.id} keeps reference corner geometry');
   }
   _expect(
-    ShellPreset.omarchy.look == 'omarchy',
-    'omarchy preset uses dedicated omarchy look',
-  );
-  _expect(
     ShellPreset.taskbar.dockVisible == true &&
-        ShellPreset.plasma.dockVisible == true &&
         ShellPreset.mac.dockVisible == true &&
-        ShellPreset.omarchy.dockVisible == false &&
-        ShellPreset.hyprpanel.dockVisible == false &&
-        ShellPreset.axShell.dockVisible == false,
-    'dockVisible matches reference desktops',
+        ShellPreset.material.dockVisible == true &&
+        ShellPreset.capsule.dockVisible == false,
+    'dockVisible matches the 4 curated flagship profiles',
   );
 }

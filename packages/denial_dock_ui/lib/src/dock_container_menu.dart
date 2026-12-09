@@ -5,7 +5,7 @@ extension _DockContainerMenu on _DockContainerState {
   Future<void> _pickAndPinFolder({required bool chinese}) async {
     final provider = await DockFilePicker.findProvider();
     if (provider == null) {
-      if (mounted) _openSettings(pageId: 'dock.content');
+      if (mounted) _openSettings(pageId: 'dock');
       return;
     }
     final picked = await DockFilePicker.pickFolder(chinese: chinese);
@@ -23,7 +23,7 @@ extension _DockContainerMenu on _DockContainerState {
   Future<void> _pickAndPinFile({required bool chinese}) async {
     final provider = await DockFilePicker.findProvider();
     if (provider == null) {
-      if (mounted) _openSettings(pageId: 'dock.content');
+      if (mounted) _openSettings(pageId: 'dock');
       return;
     }
     final picked = await DockFilePicker.pickFile(chinese: chinese);
@@ -39,7 +39,7 @@ extension _DockContainerMenu on _DockContainerState {
   }
 
   Widget _buildDockMenu(BuildContext context, OverlayChildLayoutInfo layout) {
-    final chinese = Localizations.localeOf(context).languageCode == 'zh';
+    final chinese = kitIsChinese(context);
     final anchor = MatrixUtils.transformRect(
       layout.childPaintTransform,
       Offset.zero & layout.childSize,

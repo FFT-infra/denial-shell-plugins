@@ -23,124 +23,29 @@ List<T> kitOrderPages<T>(
   return <T>[for (final (_, page) in indexed) page];
 }
 
-/// The 8 canonical top-level hubs in Shell Settings under 3 groups
-/// (`appearance`, `interaction`, and `tools`), designed so the entire 210px
-/// sidebar remains scannable at the 480px minimum height while separating
-/// daily desktop configuration from the Studio workbench.
+/// The 9 flat canonical entity-oriented sections in Shell Settings.
+///
+/// Sections 1 through 8 form the primary flat list (`appearance` to `profiles`),
+/// while `advanced` sits quietly at the bottom below a subtle divider.
 const List<String> kitCanonicalSettingsHubIds = <String>[
-  'shell.home',
-  'shell.appearance',
-  'shell.bar',
-  'shell.dock',
-  'shell.displays_windows',
-  'shell.notifications',
-  'shell.system',
-  'shell.extensions',
+  'appearance',
+  'bar',
+  'dock',
+  'control_center',
+  'desktop',
+  'launcher',
+  'system',
+  'profiles',
+  'advanced',
 ];
 
-/// Legacy page id aliases kept for IPC commands, shortcuts, and deep links
-/// across all previous and current settings hub layouts.
-const Map<String, String> kitSettingsPageAliases = <String, String>{
-  'shell.presets': 'shell.home',
-  'shell.snapshots': 'shell.home',
-  'bar.appearance': 'shell.appearance',
-  'bar.look': 'shell.appearance',
-  'shell.wallpaper': 'shell.appearance',
-  'shell.motion': 'shell.appearance',
-  'shell.templates': 'shell.appearance',
-  'bar.surfaces': 'shell.bar',
-  'bar.layout': 'shell.bar',
-  'bar.items': 'shell.bar',
-  'bar.clock': 'shell.bar',
-  'bar.island': 'shell.bar',
-  'bar.workspaces': 'shell.bar',
-  'dock.behavior': 'shell.dock',
-  'dock.visibility': 'shell.dock',
-  'dock.clicks': 'shell.dock',
-  'dock.windows': 'shell.dock',
-  'dock.style': 'shell.dock',
-  'dock.appearance': 'shell.dock',
-  'dock.backplate': 'shell.dock',
-  'dock.markers': 'shell.dock',
-  'dock.content': 'shell.dock',
-  'dock.items': 'shell.dock',
-  'dock.layout': 'shell.dock',
-  'dock.folders': 'shell.dock',
-  'shell.displays': 'shell.displays_windows',
-  'shell.windows': 'shell.displays_windows',
-  'shell.window_rules': 'shell.displays_windows',
-  'shell.hot_corners': 'shell.displays_windows',
-  'shell.color': 'shell.displays_windows',
-  'shell.control_center': 'shell.notifications',
-  'shell.cc': 'shell.notifications',
-  'shell.dnd': 'shell.notifications',
-  'shell.calendar_subscriptions': 'shell.notifications',
-  'panel.notifications': 'shell.notifications',
-  'shell.notification_center': 'shell.notifications',
-  'shell.launcher': 'shell.system',
-  'shell.omni': 'shell.system',
-  'shell.screenshot': 'shell.system',
-  'shell.language': 'shell.system',
-  'shell.reset': 'shell.system',
-  'shell.scripts': 'shell.extensions',
-  'shell.modules': 'shell.extensions',
-  'shell.panels': 'shell.extensions',
-  'shell.automation': 'shell.system',
-  'shell.display': 'shell.system',
-  'shell.network': 'shell.system',
-};
+/// Empty alias tables: all internal callers use canonical 9-section IDs
+/// directly without legacy alias indirection.
+const Map<String, String> kitSettingsPageAliases = <String, String>{};
 
-/// Default sub-tab ids resolved automatically when opening a legacy page alias
-/// (e.g. `bar.look` opens `shell.appearance` directly on the `material` tab).
-const Map<String, String> kitSettingsPageTabAliases = <String, String>{
-  'shell.presets': 'gallery',
-  'shell.snapshots': 'snapshots',
-  'bar.appearance': 'material',
-  'bar.look': 'material',
-  'shell.wallpaper': 'wallpaper',
-  'shell.motion': 'motion',
-  'shell.templates': 'templates',
-  'bar.surfaces': 'surfaces',
-  'bar.layout': 'layout',
-  'bar.items': 'items',
-  'bar.clock': 'items',
-  'bar.island': 'island',
-  'bar.workspaces': 'island',
-  'dock.behavior': 'behavior',
-  'dock.visibility': 'behavior',
-  'dock.clicks': 'behavior',
-  'dock.windows': 'behavior',
-  'dock.style': 'style',
-  'dock.appearance': 'style',
-  'dock.backplate': 'style',
-  'dock.markers': 'style',
-  'dock.content': 'content',
-  'dock.items': 'content',
-  'dock.layout': 'content',
-  'dock.folders': 'content',
-  'shell.displays': 'layout',
-  'shell.windows': 'windows',
-  'shell.window_rules': 'windows',
-  'shell.hot_corners': 'corners',
-  'shell.color': 'color',
-  'shell.control_center': 'tiles',
-  'shell.cc': 'tiles',
-  'shell.dnd': 'rules',
-  'shell.calendar_subscriptions': 'calendar',
-  'panel.notifications': 'rules',
-  'shell.notification_center': 'rules',
-  'shell.launcher': 'automation',
-  'shell.omni': 'automation',
-  'shell.screenshot': 'display',
-  'shell.language': 'automation',
-  'shell.reset': 'display',
-  'shell.scripts': 'packs',
-  'shell.modules': 'studio',
-  'shell.panels': 'panels',
-  'shell.automation': 'automation',
-  'shell.display': 'display',
-  'shell.network': 'network',
-};
+/// Empty tab alias table retained for signature compatibility with
+/// [kitResolveSettingsTarget].
+const Map<String, String> kitSettingsPageTabAliases = <String, String>{};
 
 /// Pure-Dart declarative search metadata item registered on a settings page.
 ///
@@ -263,22 +168,8 @@ class KitSettingsGroupRegistry {
   }
 
   static const List<KitSettingsGroup> defaults = <KitSettingsGroup>[
-    KitSettingsGroup(
-      id: 'appearance',
-      label: 'Appearance & Desktop',
-      order: 10,
-    ),
-    KitSettingsGroup(id: 'desktop', label: 'Desktop', order: 40),
-    KitSettingsGroup(id: 'shell', label: 'General', order: 50),
-    KitSettingsGroup(id: 'bar', label: 'Menu Bar', order: 100),
-    KitSettingsGroup(
-      id: 'interaction',
-      label: 'Displays & Interaction',
-      order: 120,
-    ),
-    KitSettingsGroup(id: 'system', label: 'Extensions & System', order: 160),
-    KitSettingsGroup(id: 'dock', label: 'Dock', order: 200),
-    KitSettingsGroup(id: 'tools', label: 'Tools & Extensions', order: 220),
+    KitSettingsGroup(id: 'main', label: '', order: 10),
+    KitSettingsGroup(id: 'advanced', label: 'Advanced', order: 900),
   ];
 
   final Map<String, KitSettingsGroup> _groups = <String, KitSettingsGroup>{};

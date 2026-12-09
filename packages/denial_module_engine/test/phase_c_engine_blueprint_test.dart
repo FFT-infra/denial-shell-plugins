@@ -9,47 +9,47 @@ void _expect(bool ok, String what) {
 }
 
 void main() {
-  // 1. windowsShellManifest ships with authentic settingsBlueprint
-  final winBp = windowsShellManifest.settingsBlueprint;
-  _expect(winBp != null && !winBp.isEmpty, 'windowsShellManifest has settingsBlueprint');
+  // 1. taskbarShellManifest ships with authentic settingsBlueprint
+  final winBp = taskbarShellManifest.settingsBlueprint;
+  _expect(winBp != null && !winBp.isEmpty, 'taskbarShellManifest has settingsBlueprint');
   _expect(
-    winBp!.overrideFor('shell.bar')?.zhTitle == '任务栏与桌面',
-    'Windows adapts shell.bar to 任务栏与桌面',
+    winBp!.overrideFor('bar')?.zhTitle == '任务栏与桌面',
+    'Taskbar adapts bar to 任务栏与桌面',
   );
   _expect(
-    !winBp.isTabVisible('shell.bar', 'island', showAllUnderlying: false),
-    'Windows hides Dynamic Island tab by default',
+    !winBp.isTabVisible('bar', 'island', showAllUnderlying: false),
+    'Taskbar hides Dynamic Island tab by default',
   );
   _expect(
-    winBp.overrideFor('shell.dock')?.zhTitle == '任务栏与开始菜单',
-    'Windows adapts shell.dock to 任务栏与开始菜单',
+    winBp.overrideFor('dock')?.zhTitle == '任务栏与开始菜单',
+    'Taskbar adapts dock to 任务栏与开始菜单',
   );
   _expect(
     !winBp.isSectionVisible(
-      'shell.dock',
+      'dock',
       'waveMagnification',
       showAllUnderlying: false,
     ),
-    'Windows folds waveMagnification by default',
+    'Taskbar folds waveMagnification by default',
   );
   _expect(
-    winBp.isTabVisible('shell.bar', 'island', showAllUnderlying: true) &&
+    winBp.isTabVisible('bar', 'island', showAllUnderlying: true) &&
         winBp.isSectionVisible(
-          'shell.dock',
+          'dock',
           'waveMagnification',
           showAllUnderlying: true,
         ),
-    'showAllUnderlying reveals Windows hidden tabs & sections',
+    'showAllUnderlying reveals Taskbar hidden tabs & sections',
   );
 
   // 2. ShellManifest + ShellManifestGuard round-trip preserves settingsBlueprint
   final guardRes = ShellManifestGuard.parseJsonString(
-    windowsShellManifest.toJsonString(),
+    taskbarShellManifest.toJsonString(),
     resolveFallback: (_) => null,
   );
   _expect(
     !guardRes.usedFallback &&
-        guardRes.manifest?.settingsBlueprint?.overrideFor('shell.bar')?.zhTitle ==
+        guardRes.manifest?.settingsBlueprint?.overrideFor('bar')?.zhTitle ==
             '任务栏与桌面',
     'ShellManifestGuard preserves settingsBlueprint on JSON round-trip',
   );
@@ -75,15 +75,15 @@ void main() {
   };
   final scriptBp = <String, Object?>{
     'hubOverrides': <String, Object?>{
-      'shell.bar': <String, Object?>{
+      'bar': <String, Object?>{
         'title': 'Ribbon',
         'zhTitle': '功能栏',
         'hiddenTabs': <String>['island'],
       },
     },
-    'customPages': <Object?>[
-      for (var i = 0; i < 10; i++)
-        <String, Object?>{'id': 'p_$i', 'title': 'Page $i'},
+    'customSections': <Object?>[
+      for (var i = 0; i < 30; i++)
+        <String, Object?>{'id': 's_$i', 'hubId': 'bar', 'title': 'Sec $i'},
     ],
   };
   final validated = validateScriptShellManifest(
@@ -97,9 +97,9 @@ void main() {
   final parsedBp = validated.manifest!.settingsBlueprint;
   _expect(
     parsedBp != null &&
-        parsedBp.overrideFor('shell.bar')?.zhTitle == '功能栏' &&
-        parsedBp.customPages.length == 8,
-    'script settings.defineLayout blueprint preserved and bounded to 8 customPages',
+        parsedBp.overrideFor('bar')?.zhTitle == '功能栏' &&
+        parsedBp.customSections.length == 24,
+    'script settings.defineLayout blueprint preserved and bounded to 24 customSections',
   );
 
   // 4. ShellPreset + ShellPresetFile round-trip preserves user settingsBlueprint
@@ -116,26 +116,26 @@ void main() {
   final encodedFile = ShellPresetFile(userPreset!).encode();
   final decodedFile = ShellPresetFile.decode(encodedFile);
   _expect(
-    decodedFile.preset.settingsBlueprint?.overrideFor('shell.bar')?.zhTitle ==
+    decodedFile.preset.settingsBlueprint?.overrideFor('bar')?.zhTitle ==
         '任务栏与桌面',
     'ShellPresetFile preserves settingsBlueprint on disk/clipboard round-trip',
   );
 
   // 5. Merge manifest + user preset blueprint cleanly
   final merged = resolveEffectiveSettingsBlueprint(
-    manifest: windowsShellManifest,
+    manifest: taskbarShellManifest,
     preset: userPreset.renamed(
       settingsBlueprint: const ShellSettingsBlueprint(
         hubOverrides: <String, ShellSettingsHubOverride>{
-          'shell.bar': ShellSettingsHubOverride(zhTitle: '我的任务栏'),
+          'bar': ShellSettingsHubOverride(zhTitle: '我的任务栏'),
         },
       ),
     ),
   );
   _expect(
-    merged.overrideFor('shell.bar')?.zhTitle == '我的任务栏' &&
-        !merged.isTabVisible('shell.bar', 'island') &&
-        merged.overrideFor('shell.dock')?.zhTitle == '任务栏与开始菜单',
+    merged.overrideFor('bar')?.zhTitle == '我的任务栏' &&
+        !merged.isTabVisible('bar', 'island') &&
+        merged.overrideFor('dock')?.zhTitle == '任务栏与开始菜单',
     'user preset settingsBlueprint overrides manifest title while keeping hiddenTabs & sibling overrides',
   );
   _expect(jsonDecode(jsonEncode(merged.toJson())) is Map, 'merged blueprint serializes');

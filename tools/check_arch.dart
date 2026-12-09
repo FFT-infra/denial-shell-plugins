@@ -13,7 +13,6 @@ const Map<String, int> _layerRank = <String, int>{
   'denial_module_engine': 3,
   'denial_topbar_ui': 4,
   'denial_dock_ui': 4,
-  'denial_studio_ui': 4,
   'denial_shell': 5,
 };
 
@@ -85,6 +84,8 @@ final List<String> _retiredRelativePaths = <String>[
   'packages/denial_topbar_ui/lib/src/bar_reserve.dart',
   'packages/denial_module_engine/lib/kit_host.dart',
   'packages/denial_module_engine/lib/kit_dock_link.dart',
+  'packages/denial_studio_ui',
+  'packages/denial_module_engine/lib/tiling_shell_manifests.dart',
 ];
 
 /// Preset data / manifest tables in `denial_module_engine` that legitimately
@@ -95,7 +96,6 @@ const Set<String> _presetDataManifestFiles = <String>{
   'packages/denial_module_engine/lib/core_shell_manifests.dart',
   'packages/denial_module_engine/lib/mac_shell_manifest.dart',
   'packages/denial_module_engine/lib/desktop_shell_manifests.dart',
-  'packages/denial_module_engine/lib/tiling_shell_manifests.dart',
   'packages/denial_module_engine/lib/preset_dock_menu_packs.dart',
   'packages/denial_module_engine/lib/preset_popover_packs.dart',
 };

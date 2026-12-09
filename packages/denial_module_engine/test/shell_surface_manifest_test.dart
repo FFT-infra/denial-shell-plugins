@@ -32,9 +32,10 @@ void main() {
   // 1. Core v1 manifests round-trip cleanly with unique IDs, aligned subpages,
   //    schemaVersion, fallbackManifestId, and zero duplicate header/footer.
   for (final manifest in <ShellManifest>[
-    dmsShellManifest,
-    noctaliaShellManifest,
-    caelestiaShellManifest,
+    macShellManifest,
+    capsuleShellManifest,
+    materialShellManifest,
+    taskbarShellManifest,
   ]) {
     _expect(
       manifest.schemaVersion == kSupportedShellManifestSchemaVersion,
@@ -123,7 +124,7 @@ void main() {
     jsonEncode(<String, Object?>{
       'schemaVersion': 99,
       'id': 'future.shell',
-      'fallbackManifestId': 'dms',
+      'fallbackManifestId': 'material',
       'surfaces': const <Object?>[],
     }),
     resolveFallback: (id) => shellManifestRegistry.resolve(id),
@@ -132,7 +133,7 @@ void main() {
     futureVer.usedFallback &&
         futureVer.shouldQuarantineSource &&
         futureVer.sourceSchemaVersion == 99 &&
-        futureVer.manifest?.id == 'dms',
+        futureVer.manifest?.id == 'material',
     'unsupported schemaVersion > 1 falls back to fallbackManifestId',
   );
 

@@ -69,20 +69,11 @@ class ShellPreset {
   /// Optional settings layout blueprint customized for this preset.
   final ShellSettingsBlueprint? settingsBlueprint;
 
-  static const ShellPreset denial = ShellPreset(
-    id: 'denial',
-    label: 'Denial',
-    look: 'denial',
-    bar: kShellPresetDefaultBar,
-    dockVisible: true,
-  );
-
-  /// macOS 26 Tahoe arrangement: Dynamic Island active in the centre, numbered
-  /// workspaces at the leading edge, inline tray folding, and Show-When-Active
-  /// behaviour for Sound and Now Playing.
+  /// Flagship Default: macOS Liquid Glass top menu bar, Dynamic Island,
+  /// floating magnifying Dock, and Liquid Glass Control Centre.
   static final ShellPreset mac = ShellPreset(
     id: 'mac',
-    label: 'macOS',
+    label: 'macOS Liquid Glass',
     look: 'mac',
     bar: shellPresetBarWith(const <String, Object?>{
       'workspaceStyle': 'numbers',
@@ -101,13 +92,18 @@ class ShellPreset {
     dockVisible: true,
   );
 
-  /// Authentic Windows 11 48px bottom taskbar: far-left Weather/Widgets button,
-  /// centered Start + Search pill + Task View + apps via generic `dock.flex`,
-  /// and far-right tray chevron + IME + merged Quick Settings pill + 2-line
-  /// stacked clock + Show Desktop sliver.
-  static final ShellPreset windows = ShellPreset(
-    id: 'windows',
-    label: 'Windows 11',
+  /// Curated Profile 2: Minimal Floating Capsule.
+  static final ShellPreset capsule = kPresetCapsule;
+
+  /// Curated Profile 3: Dynamic Material (Wallpaper HCT).
+  static final ShellPreset material = kPresetMaterial;
+
+  /// Curated Profile 4: Compact 48px bottom taskbar with centered Start,
+  /// Search pill, Task View, apps, overflow tray chevron, quick settings pill,
+  /// and 2-line stacked clock.
+  static final ShellPreset taskbar = ShellPreset(
+    id: 'taskbar',
+    label: 'Compact Taskbar',
     look: 'windows',
     barMode: 'hidden',
     dockVisible: true,
@@ -139,227 +135,40 @@ class ShellPreset {
     },
   );
 
-  /// A solid strip from edge to edge in fixed-width type: numbered
-  /// workspaces, the clock in the middle, status at the end, no island and
-  /// no bottom dock by default.
-  static final ShellPreset omarchy = ShellPreset(
-    id: 'omarchy',
-    label: 'Omarchy',
-    look: 'omarchy',
-    dockVisible: false,
-    bar: shellPresetBarWith(const <String, Object?>{
-      'ground': 'plate',
-      'groundOpacity': 1,
-      'groundTint': 'panel',
-      'endInset': 8,
-      'contentPadding': 8,
-      'barHeight': 26,
-      'clockCustomFormat': 'EEEE HH:mm',
-      'workspaceStyle': 'numbers',
-      'workspacePlacement': 'leading',
-      'trayFold': 'hover',
-      'start': <String>['system', 'workspaces'],
-      'center': <String>['clock', 'indicators'],
-      'end': <String>['status'],
-    }),
-  );
+  /// Retired reference shelf kept empty (all profiles are first-class curated
+  /// presets in [all]).
+  static final List<ShellPreset> references = const <ShellPreset>[];
 
-  static final ShellPreset segments = ShellPreset(
-    id: 'segments',
-    label: 'Segments',
-    look: 'soft',
-    dockVisible: true,
-    bar: shellPresetBarWith(const <String, Object?>{
-      'shape': 'islands',
-      'cap': 'arrow',
-      'ground': 'plate',
-      'groundOpacity': 0.92,
-      'groundTint': 'accent',
-      'edgeMargin': 4,
-      'endInset': 6,
-      'contentPadding': 4,
-      'workspaceStyle': 'numbers',
-      'workspacePlacement': 'leading',
-      'trayFold': 'floatingBar',
-      'start': <String>['workspaces'],
-      'center': <String>['system', 'separator', 'app', 'separator', 'clock'],
-      'end': <String>[
-        'status.tray',
-        'separator',
-        'status.wifi',
-        'status.bluetooth',
-        'separator',
-        'status.volume',
-        'status.battery',
-        'separator',
-        'status.controlcenter',
-        'status',
-      ],
-    }),
-  );
-
-  static final ShellPreset compact = ShellPreset(
-    id: 'compact',
-    label: 'Compact',
-    look: 'soft',
-    dockVisible: true,
-    bar: shellPresetBarWith(const <String, Object?>{
-      'shape': 'floating',
-      'ground': 'plate',
-      'groundOpacity': 1,
-      'groundTint': 'panel',
-      'endInset': 8,
-      'contentPadding': 6,
-      'cornerRadius': 10,
-      'workspacePlacement': 'leading',
-      'trayFold': 'popover',
-      'start': <String>['system', 'workspaces', 'app'],
-      'center': <String>['clock'],
-      'end': <String>['status'],
-    }),
-  );
-
-  static final ShellPreset taskbar = ShellPreset(
-    id: 'taskbar',
-    label: 'Taskbar',
-    look: 'soft',
-    bar: shellPresetBarWith(const <String, Object?>{
-      'collapseItems': true,
-      'trayFold': 'popover',
-      'trayChevronStyle': 'autoEdge',
-      'trayPopoutOnAttention': true,
-    }),
-    barMode: 'hidden',
-    dockVisible: true,
-    dock: const <String, Object?>{
-      'leading': <String>['dock.launcher', 'workspaces'],
-      'trailing': <String>['status.tray', 'status', 'clock'],
-      'shape': 'bar',
-      'align': 'start',
-      'visibility': 'always',
-      'showMinimizedWindows': false,
-    },
-  );
-
-  static final ShellPreset unified = ShellPreset(
-    id: 'unified',
-    label: 'Unified',
-    look: 'mac',
-    bar: shellPresetBarWith(const <String, Object?>{'trayFold': 'floatingBar'}),
-    barMode: 'islandOnly',
-    dockVisible: true,
-    dock: const <String, Object?>{
-      'leading': <String>['clock', 'dock.divider', 'dock.launcher'],
-      'trailing': <String>[
-        'dock.stacks',
-        'dock.trash',
-        'dock.divider',
-        'status',
-      ],
-      'shape': 'floating',
-      'align': 'packed',
-      'visibility': 'always',
-      'showMinimizedWindows': true,
-    },
-  );
-
-  static final ShellPreset noctalia = kPresetNoctalia;
-  static final ShellPreset material = kPresetMaterial;
-  static final ShellPreset hyprpanel = kPresetHyprpanel;
-  static final ShellPreset caelestia = kPresetCaelestia;
-  static final ShellPreset axShell = kPresetAxShell;
-  static final ShellPreset clavis = kPresetClavis;
-  static final ShellPreset dms = kPresetDms;
-  static final ShellPreset plasma = kPresetPlasma;
-  static final ShellPreset gnome = kPresetGnome;
-  static final ShellPreset cosmic = kPresetCosmic;
-  static final ShellPreset cutefish = kPresetCutefish;
-
-  /// Touch-friendly tablet layout: taller 38px top bar with popover tray fold,
-  /// Dynamic Island workspace switcher, and an always-visible floating bottom
-  /// dock.
-  static final ShellPreset tablet = ShellPreset(
-    id: 'tablet',
-    label: 'Tablet',
-    look: 'denial',
-    dockVisible: true,
-    bar: shellPresetBarWith(const <String, Object?>{
-      'barHeight': 38,
-      'textScale': 1.08,
-      'partGap': 10,
-      'edgeMargin': 8,
-      'contentPadding': 6,
-      'cornerRadius': 18,
-      'workspaceStyle': 'dots',
-      'workspacePlacement': 'island',
-      'trayFold': 'popover',
-      'start': <String>['system', 'app'],
-      'center': <String>['island'],
-      'end': <String>['status', 'clock'],
-    }),
-    dock: const <String, Object?>{
-      'leading': <String>['dock.launcher'],
-      'trailing': <String>['dock.stacks', 'dock.trash'],
-      'shape': 'floating',
-      'align': 'packed',
-      'visibility': 'always',
-      'showMinimizedWindows': false,
-    },
-  );
-
-  /// Clean minimal starting canvas for manual assembly inside the modular editor.
-  static final ShellPreset blank = ShellPreset(
-    id: 'blank',
-    label: 'Blank',
-    look: 'denial',
-    dockVisible: true,
-    bar: shellPresetBarWith(const <String, Object?>{
-      'start': <String>['system'],
-      'center': <String>[],
-      'end': <String>['status', 'clock'],
-    }),
-    dock: const <String, Object?>{
-      'leading': <String>['dock.launcher'],
-      'trailing': <String>['dock.trash'],
-      'shape': 'floating',
-      'align': 'packed',
-      'visibility': 'always',
-      'showMinimizedWindows': true,
-    },
-  );
-
-  /// The presets made after other desktop shells; see `kit_look_refs.dart`.
-  static final List<ShellPreset> references = <ShellPreset>[
-    clavis,
-    dms,
-    axShell,
-    caelestia,
-    noctalia,
-    hyprpanel,
-    plasma,
-    gnome,
-  ];
-
+  /// The 4 curated flagship profiles shipped by Denial Shell.
   static final List<ShellPreset> all = <ShellPreset>[
-    denial,
     mac,
-    windows,
-    omarchy,
-    tablet,
-    blank,
-    ...references,
+    capsule,
+    material,
+    taskbar,
   ];
 
-  /// Legacy preset IDs retired from [all] / [references] mapped cleanly to
-  /// their closest curated successor so saved configurations keep resolving.
+  /// Legacy preset IDs retired from [all] mapped cleanly to their closest
+  /// curated flagship successor so saved configurations keep resolving.
   static const Map<String, String> legacyAliases = <String, String>{
-    'taskbar': 'windows',
+    'macos': 'mac',
+    'denial': 'mac',
+    'segments': 'mac',
+    'compact': 'mac',
+    'unified': 'mac',
+    'tablet': 'mac',
+    'blank': 'mac',
     'cutefish': 'mac',
-    'cosmic': 'gnome',
-    'material': 'caelestia',
-    'segments': 'denial',
-    'compact': 'denial',
-    'unified': 'denial',
+    'noctalia': 'capsule',
+    'caelestia': 'capsule',
+    'hyprpanel': 'capsule',
+    'omarchy': 'capsule',
+    'axshell': 'capsule',
+    'clavis': 'capsule',
+    'gnome': 'capsule',
+    'cosmic': 'capsule',
+    'dms': 'material',
+    'windows': 'taskbar',
+    'plasma': 'taskbar',
   };
 
   /// Built-in presets registered at boot by compiled native extensions.
@@ -408,7 +217,7 @@ class ShellPreset {
     final resolved = legacyAliases[id] ?? id;
     return everything.firstWhere(
       (preset) => preset.id == resolved,
-      orElse: () => denial,
+      orElse: () => mac,
     );
   }
 

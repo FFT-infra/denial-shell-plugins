@@ -527,17 +527,21 @@ class _DockContainerState extends ConsumerState<DockContainer>
     return _dragLocalMain <= lastPin + _iconSize * 0.75;
   }
 
+  static bool _thumbsWarmedOnce = false;
+
   @override
   void initState() {
     super.initState();
     _ticker = createTicker(_onTick);
     // The speed is a value, so a change of it reaches a running dock at once.
     kitSpeed.addListener(_onSpeed);
-    // The thumbnail index is built before a folder is opened, so the fan shows
-    // previews on its first frame instead of a column of type icons, and stale
-    // generated previews are dropped so the cache cannot grow without bound.
-    DockStackThumbs.warm();
-    DockStackThumbs.sweepCache();
+    // Build the thumbnail index and sweep stale previews once per process so
+    // multi-monitor startups do not duplicate disk scans N times.
+    if (!_thumbsWarmedOnce) {
+      _thumbsWarmedOnce = true;
+      DockStackThumbs.warm();
+      DockStackThumbs.sweepCache();
+    }
     _hotkeys = DockHotkeys.requests.listen(_onHotkey);
     _commands = DockHotkeys.commands.listen(_onCommand);
     _requests = KitRequests.stream.listen(_onKitRequest);

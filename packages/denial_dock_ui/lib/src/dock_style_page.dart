@@ -59,7 +59,7 @@ extension _DockStylePage on _DockSettingsPanelState {
                 ? activeStyle.label
                 : kitTr(context, activeStyle.label),
             onTap: () => openKitSettingsPage(
-              'shell.appearance',
+              'appearance',
               tab: 'material',
             ),
           ),
@@ -348,7 +348,7 @@ extension _DockStylePage on _DockSettingsPanelState {
                 _controller.setLook(DockMetrics.highlightKey, v),
           ),
           if (kitSettingsBlueprint.isSectionVisible(
-            'shell.dock',
+            'dock',
             'waveMagnification',
           )) ...<Widget>[
           KitSettingsPair(

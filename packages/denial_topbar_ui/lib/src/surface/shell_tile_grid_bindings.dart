@@ -741,7 +741,7 @@ class _WidgetsGridBinding extends KitModTileGridBinding {
                   ShellActionEnvelope(
                     id: 'panel.settings',
                     params: <String, Object?>{
-                      'page': 'shell.extensions',
+                      'page': 'advanced',
                       'tab': 'studio',
                       'focusId': id,
                     },
@@ -750,7 +750,7 @@ class _WidgetsGridBinding extends KitModTileGridBinding {
               );
             } else {
               openKitSettingsPage(
-                'shell.extensions',
+                'advanced',
                 tab: 'studio',
                 focusId: id,
               );

@@ -169,7 +169,7 @@ class _SettingsMiniDesktopCanvasState
                       child: GestureDetector(
                         behavior: HitTestBehavior.translucent,
                         onTap: () => _jump(
-                          'shell.appearance',
+                          'appearance',
                           tab: 'wallpaper',
                           focusId: 'appearance.wallpaper',
                         ),
@@ -247,7 +247,7 @@ class _SettingsMiniDesktopCanvasState
                                 radius: 99,
                                 onHover: (v) => setState(() => _hovered = v),
                                 onTap: () => _jump(
-                                  'shell.bar',
+                                  'bar',
                                   tab: 'island',
                                   focusId: 'bar.island',
                                 ),
@@ -294,7 +294,7 @@ class _SettingsMiniDesktopCanvasState
                                 radius: 6,
                                 onHover: (v) => setState(() => _hovered = v),
                                 onTap: () => _jump(
-                                  'shell.bar',
+                                  'bar',
                                   tab: 'items',
                                   focusId: 'bar.tray_studio',
                                 ),
@@ -322,7 +322,7 @@ class _SettingsMiniDesktopCanvasState
                                 radius: 6,
                                 onHover: (v) => setState(() => _hovered = v),
                                 onTap: () => _jump(
-                                  'shell.extensions',
+                                  'advanced',
                                   tab: 'panels',
                                   focusId: 'panels.control_center',
                                 ),
@@ -346,7 +346,7 @@ class _SettingsMiniDesktopCanvasState
                                 radius: 6,
                                 onHover: (v) => setState(() => _hovered = v),
                                 onTap: () => _jump(
-                                  'shell.bar',
+                                  'bar',
                                   tab: 'items',
                                   focusId: 'bar.clock',
                                 ),
@@ -382,7 +382,7 @@ class _SettingsMiniDesktopCanvasState
                       radius: 10,
                       onHover: (v) => setState(() => _hovered = v),
                       onTap: () => _jump(
-                        'shell.bar',
+                        'bar',
                         tab: 'surfaces',
                         focusId: 'bar.desktop_widgets',
                       ),
@@ -460,7 +460,7 @@ class _SettingsMiniDesktopCanvasState
                           radius: dockIsBar ? 0 : 12,
                           onHover: (v) => setState(() => _hovered = v),
                           onTap: () => _jump(
-                            'shell.dock',
+                            'dock',
                             tab: 'style',
                             focusId: 'dock.style',
                           ),

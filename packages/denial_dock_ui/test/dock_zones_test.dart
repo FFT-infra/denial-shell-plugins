@@ -180,15 +180,15 @@ Future<void> main() async {
     ),
     'a taskbar set to hide is a change',
   );
-  // An untouched dock is the Denial preset's dock.
+  // An untouched dock matches the macOS flagship profile's dock.
   _expect(
-    ShellPreset.denial.matches(
-      look: 'denial',
-      bar: ShellPreset.denial.bar,
-      dock: defaults.layoutJson('denial'),
+    ShellPreset.mac.matches(
+      look: 'mac',
+      bar: ShellPreset.mac.bar,
+      dock: defaults.layoutJson('mac'),
       barMode: 'shown',
     ),
-    'the default dock is the Denial preset',
+    'the default dock matches the macOS flagship preset',
   );
 
   // With zones stored, the older side settings move their own part only.

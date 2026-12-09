@@ -63,7 +63,7 @@ class _ShellDisplaysWindowsHubPageState
   final TextEditingController _heightCtrl = TextEditingController();
 
   static String? _initialTab() {
-    final active = kitSettingsActiveTab('shell.displays_windows');
+    final active = kitSettingsActiveTab('desktop');
     return active != null && _validTabs.contains(active) ? active : null;
   }
 
@@ -94,7 +94,7 @@ class _ShellDisplaysWindowsHubPageState
   void _onRouteChanged() {
     final route = kitSettingsRoute.value;
     if (route == null ||
-        route.pageId != 'shell.displays_windows' ||
+        route.pageId != 'desktop' ||
         route.nonce == _lastNonce) {
       return;
     }

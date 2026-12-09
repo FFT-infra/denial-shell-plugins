@@ -50,7 +50,7 @@ void _customizePanelAction(BuildContext context) {
           ?.id;
     }
   }
-  _openSettingsAction('shell.extensions', 'studio', clonedId);
+  _openSettingsAction('advanced', 'studio', clonedId);
 }
 
 VoidCallback? _detailOpener(BuildContext context, String subpageId) {

@@ -62,6 +62,56 @@ const List<String> kSystemTerminalCandidates = <String>[
   'xterm',
 ];
 
+/// Parses a command string (such as `$TERMINAL="kitty --single-instance"`) into
+/// an executable and optional prefix arguments, respecting simple quotes.
+({String executable, List<String> args})? parseCommandLine(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return null;
+  final tokens = <String>[];
+  final buf = StringBuffer();
+  String? quote;
+  for (var i = 0; i < trimmed.length; i++) {
+    final ch = trimmed[i];
+    if (quote != null) {
+      if (ch == quote) {
+        quote = null;
+      } else if (ch == r'\' && quote == '"' && i + 1 < trimmed.length) {
+        buf.write(trimmed[++i]);
+      } else {
+        buf.write(ch);
+      }
+    } else if (ch == '"' || ch == "'") {
+      quote = ch;
+    } else if (ch == ' ' || ch == '\t') {
+      if (buf.isNotEmpty) {
+        tokens.add(buf.toString());
+        buf.clear();
+      }
+    } else {
+      buf.write(ch);
+    }
+  }
+  if (buf.isNotEmpty) tokens.add(buf.toString());
+  if (tokens.isEmpty) return null;
+  return (executable: tokens.first, args: tokens.sublist(1));
+}
+
+Future<({String executable, List<String> prefixArgs})?> _resolveSystemTerminal() async {
+  final envTerm = Platform.environment['TERMINAL']?.trim();
+  if (envTerm != null && envTerm.isNotEmpty) {
+    final parsed = parseCommandLine(envTerm);
+    if (parsed != null) {
+      final resolved = await _findFirstExecutable(<String>[parsed.executable]);
+      if (resolved != null) {
+        return (executable: resolved, prefixArgs: parsed.args);
+      }
+    }
+  }
+  final fallback = await _findFirstExecutable(kSystemTerminalCandidates);
+  if (fallback == null) return null;
+  return (executable: fallback, prefixArgs: const <String>[]);
+}
+
 /// Launches an installed graphical system monitor, or falls back to `btop` /
 /// `htop` inside the detected terminal emulator, or finally opens the shell's
 /// System Settings / Vitals hub.
@@ -70,11 +120,14 @@ Future<bool> launchSystemTaskManager({int? monitorId}) async {
   if (gui != null) {
     return spawnDetachedFireAndForget(gui, const <String>[]);
   }
-  final term = await findSystemTerminal();
+  final term = await _resolveSystemTerminal();
   final tui = await _findFirstExecutable(const <String>['btop', 'htop', 'top']);
   if (term != null && tui != null) {
-    final args = _terminalExecArgs(term, tui);
-    return spawnDetachedFireAndForget(term, args);
+    final args = <String>[
+      ...term.prefixArgs,
+      ..._terminalExecArgs(term.executable, tui),
+    ];
+    return spawnDetachedFireAndForget(term.executable, args);
   }
   KitRequests.send(KitRequests.settings, monitorId: monitorId);
   return false;
@@ -82,11 +135,8 @@ Future<bool> launchSystemTaskManager({int? monitorId}) async {
 
 /// Resolves the first available terminal emulator binary on `PATH`.
 Future<String?> findSystemTerminal() async {
-  final envTerm = Platform.environment['TERMINAL']?.trim();
-  return _findFirstExecutable(<String>[
-    if (envTerm != null && envTerm.isNotEmpty) envTerm,
-    ...kSystemTerminalCandidates,
-  ]);
+  final resolved = await _resolveSystemTerminal();
+  return resolved?.executable;
 }
 
 List<String> _terminalExecArgs(String termPath, String command) {
@@ -101,9 +151,9 @@ List<String> _terminalExecArgs(String termPath, String command) {
 
 /// Launches the user's default terminal emulator.
 Future<bool> launchSystemTerminal() async {
-  final term = await findSystemTerminal();
+  final term = await _resolveSystemTerminal();
   if (term == null) return false;
-  return spawnDetachedFireAndForget(term, const <String>[]);
+  return spawnDetachedFireAndForget(term.executable, term.prefixArgs);
 }
 
 /// Opens the user's home directory in the default file manager.

@@ -30,7 +30,7 @@ class _ShellNotificationsHubPageState
   int _lastNonce = kitSettingsRoute.value?.nonce ?? -1;
 
   static String? _initialTab() {
-    final active = kitSettingsActiveTab('shell.notifications');
+    final active = kitSettingsActiveTab('control_center');
     return active != null && _validTabs.contains(active) ? active : null;
   }
 
@@ -49,7 +49,7 @@ class _ShellNotificationsHubPageState
   void _onRouteChanged() {
     final route = kitSettingsRoute.value;
     if (route == null ||
-        route.pageId != 'shell.notifications' ||
+        route.pageId != 'control_center' ||
         route.nonce == _lastNonce) {
       return;
     }
@@ -170,7 +170,7 @@ class _ShellNotificationsHubPageState
                 label: kitTr(context, 'Customize Panel'),
                 trailingText: kitTr(context, 'Open'),
                 onTap: () => openKitSettingsPage(
-                  'shell.extensions',
+                  'advanced',
                   tab: 'panels',
                 ),
               ),

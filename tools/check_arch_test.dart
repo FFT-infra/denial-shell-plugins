@@ -22,7 +22,7 @@ void _createCleanFixture(Directory root) {
     root,
     'ARCHITECTURE.md',
     'denial_design denial_services denial_module_engine '
-        'denial_studio_ui denial_topbar_ui denial_dock_ui denial_shell\n',
+        'denial_topbar_ui denial_dock_ui denial_shell\n',
   );
   _write(
     root,
@@ -63,11 +63,6 @@ void _createCleanFixture(Directory root) {
     root,
     'packages/denial_module_engine/test/engine_test.dart',
     "import 'package:denial_module_engine/engine.dart';\nvoid main() {}\n",
-  );
-  _write(
-    root,
-    'packages/denial_studio_ui/pubspec.yaml',
-    'name: denial_studio_ui\nversion: 0.0.0\n',
   );
   _write(
     root,
@@ -206,7 +201,7 @@ void main() {
   ) {
     _write(
       r,
-      'packages/denial_studio_ui/lib/bad.dart',
+      'packages/denial_topbar_ui/lib/bad.dart',
       "import 'dart:io';\nvoid f() { Process.runSync('ls', []); }\n",
     );
   });
@@ -257,7 +252,7 @@ void main() {
     (r) {
       _write(
         r,
-        'packages/denial_studio_ui/lib/bad_disp.dart',
+        'packages/denial_topbar_ui/lib/bad_disp.dart',
         'class S { void dispose() { ref.read(x); } }\n',
       );
     },

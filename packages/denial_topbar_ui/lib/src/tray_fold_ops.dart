@@ -471,7 +471,7 @@ void showTrayHandleMenu({
           if (onOpenSettings != null) {
             onOpenSettings();
           } else {
-            showKitSettings(ref: ref, page: 'bar.items');
+            showKitSettings(ref: ref, page: 'bar');
           }
         },
       ),

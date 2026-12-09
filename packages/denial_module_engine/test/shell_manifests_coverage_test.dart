@@ -88,8 +88,16 @@ void main() {
     );
   }
   _expect(
-    shellManifestRegistry.resolve('taskbar')?.id == 'windows',
-    'Alias "taskbar" must resolve to "windows"',
+    shellManifestRegistry.resolve('windows')?.id == 'taskbar',
+    'Alias "windows" must resolve to "taskbar"',
+  );
+  _expect(
+    shellManifestRegistry.resolve('noctalia')?.id == 'capsule',
+    'Alias "noctalia" must resolve to "capsule"',
+  );
+  _expect(
+    shellManifestRegistry.resolve('dms')?.id == 'material',
+    'Alias "dms" must resolve to "material"',
   );
 
   // macOS Tahoe single-core Control Centre + Notification Centre contract.
@@ -352,7 +360,7 @@ void main() {
       osd != null && osd.role == ShellSurfaceRole.osd,
       'Manifest "$id" missing primaryOsd (role: osd)',
     );
-    final expectsIsland = id == 'mac' || id == 'denial' || id == 'axshell';
+    final expectsIsland = id == 'mac' || id == 'denial';
     final hasIsland = manifest.surfaces.any(
       (s) => s.role == ShellSurfaceRole.island,
     );

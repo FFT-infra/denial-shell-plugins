@@ -22,8 +22,8 @@ ShellSettingsBlueprint _presetBlueprint({
   ShellSettingsHubOverride? appearanceOverride,
 }) => ShellSettingsBlueprint(
   hubOverrides: <String, ShellSettingsHubOverride>{
-    if (appearanceOverride != null) 'shell.appearance': appearanceOverride,
-    'shell.bar': ShellSettingsHubOverride(
+    if (appearanceOverride != null) 'appearance': appearanceOverride,
+    'bar': ShellSettingsHubOverride(
       title: barTitle,
       zhTitle: barZhTitle,
       subtitle: barSubtitle,
@@ -31,7 +31,7 @@ ShellSettingsBlueprint _presetBlueprint({
       hiddenTabs: barHiddenTabs,
       preferredTab: barPreferredTab,
     ),
-    'shell.dock': ShellSettingsHubOverride(
+    'dock': ShellSettingsHubOverride(
       title: dockTitle,
       zhTitle: dockZhTitle,
       subtitle: dockSubtitle,

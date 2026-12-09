@@ -284,12 +284,27 @@ class KitStyle {
   KitTones? tones(ShellThemeData theme) =>
       _effectiveTones(dark: dark(theme));
 
-  static ShellThemeData? _themedFrom;
-  static KitLook? _themedLook;
-  static KitSurfaceMode? _themedMode;
-  static Brightness? _themedBrightness;
-  static KitPalette? _themedWallpaperPalette;
-  static ShellThemeData? _themed;
+  static const int _themedCacheMax = 8;
+  static final List<
+    ({
+      ShellThemeData from,
+      KitLook look,
+      KitPalette? wallpaperPalette,
+      KitSurfaceMode mode,
+      Brightness brightness,
+      ShellThemeData result,
+    })
+  >
+  _themedCache = <
+    ({
+      ShellThemeData from,
+      KitLook look,
+      KitPalette? wallpaperPalette,
+      KitSurfaceMode mode,
+      Brightness brightness,
+      ShellThemeData result,
+    })
+  >[];
 
   /// [theme] as this look colours it: the palette's tones in place of the
   /// shell's, and the appearance the look insists on. When [systemBrightness]
@@ -317,12 +332,19 @@ class KitStyle {
     }
     final activeMode = surfaceMode;
     final desiredBrightness = dark ? Brightness.dark : Brightness.light;
-    if (identical(theme, _themedFrom) &&
-        identical(look, _themedLook) &&
-        identical(wpPalette, _themedWallpaperPalette) &&
-        activeMode == _themedMode &&
-        desiredBrightness == _themedBrightness) {
-      return _themed!;
+    for (var i = _themedCache.length - 1; i >= 0; i--) {
+      final entry = _themedCache[i];
+      if (identical(theme, entry.from) &&
+          identical(look, entry.look) &&
+          identical(wpPalette, entry.wallpaperPalette) &&
+          activeMode == entry.mode &&
+          desiredBrightness == entry.brightness) {
+        if (i != _themedCache.length - 1) {
+          _themedCache.removeAt(i);
+          _themedCache.add(entry);
+        }
+        return entry.result;
+      }
     }
     final base = dark == (theme.brightness == Brightness.dark)
         ? theme.colors
@@ -354,12 +376,18 @@ class KitStyle {
             : ShellGlassAppearance.light,
       ),
     );
-    _themedFrom = theme;
-    _themedLook = look;
-    _themedWallpaperPalette = wpPalette;
-    _themedMode = activeMode;
-    _themedBrightness = desiredBrightness;
-    return _themed = next;
+    _themedCache.add((
+      from: theme,
+      look: look,
+      wallpaperPalette: wpPalette,
+      mode: activeMode,
+      brightness: desiredBrightness,
+      result: next,
+    ));
+    if (_themedCache.length > _themedCacheMax) {
+      _themedCache.removeAt(0);
+    }
+    return next;
   }
 
   static ShellColorScheme _scheme(KitTones tones, ShellColorScheme base) {

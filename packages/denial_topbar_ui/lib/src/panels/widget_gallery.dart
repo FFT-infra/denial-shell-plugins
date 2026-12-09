@@ -150,7 +150,7 @@ class _WidgetGalleryState extends ConsumerState<WidgetGallery> {
   void _openModuleStudio() {
     widget.onClose?.call();
     showKitSettings(ref: ref);
-    openKitSettingsPage('shell.modules');
+    openKitSettingsPage('advanced');
   }
 
   void _saveWidgetOptions(String id, Map<String, Object?> next) {

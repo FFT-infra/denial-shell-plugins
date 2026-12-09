@@ -565,7 +565,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
             ),
             onOpenSettings: () {
               widget.onClose();
-              showKitSettings(ref: ref, page: 'shell.bar');
+              showKitSettings(ref: ref, page: 'bar');
             },
           ),
         ),

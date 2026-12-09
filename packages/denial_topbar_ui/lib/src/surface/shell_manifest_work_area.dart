@@ -153,12 +153,18 @@ class ShellManifestWorkAreaCoordinator {
   double _lastHostScale = 1.0;
   List<DisplayOutput>? _lastOutputs;
   int? _lastActiveMonitorId;
+  int? _lastMainMonitorId;
 
-  void rememberOutputs(List<DisplayOutput> outputs, {int? activeMonitorId}) {
+  void rememberOutputs(
+    List<DisplayOutput> outputs, {
+    int? activeMonitorId,
+    int? mainMonitorId,
+  }) {
     if (outputs.isNotEmpty) {
       _lastOutputs = List<DisplayOutput>.unmodifiable(outputs);
     }
     _lastActiveMonitorId = activeMonitorId;
+    if (mainMonitorId != null) _lastMainMonitorId = mainMonitorId;
   }
 
   void rememberBar({
@@ -389,14 +395,28 @@ class ShellManifestWorkAreaCoordinator {
       if (res.primary != null) res.primary!,
       ...res.extra,
     ];
-    ShellEdgeReservationPlan? chosen;
+    double maxThickness = 0;
+    final mergedOutputs = <String>{};
+    var hasWildcard = false;
+    var matched = false;
     for (final p in allPlans) {
       if (p.edge != target || p.thickness <= 0) continue;
-      if (chosen == null || p.thickness > chosen.thickness) {
-        chosen = p;
+      matched = true;
+      if (p.thickness > maxThickness) maxThickness = p.thickness;
+      if (p.outputNames.isEmpty) {
+        hasWildcard = true;
+      } else {
+        mergedOutputs.addAll(p.outputNames);
       }
     }
-    return chosen;
+    if (!matched) return null;
+    return ShellEdgeReservationPlan(
+      edge: target,
+      thickness: maxThickness,
+      outputNames: hasWildcard
+          ? const <String>[]
+          : List<String>.unmodifiable(mergedOutputs),
+    );
   }
 
   /// Synchronously reserves [edge] for Denial's 4 `@Provides(ShellWorkArea)`
@@ -422,7 +442,9 @@ class ShellManifestWorkAreaCoordinator {
             for (var i = 0; i < sourceOutputs.length; i++)
               ShellOutputDescriptor(
                 name: sourceOutputs[i].name,
-                isPrimary: i == 0,
+                isPrimary: _lastMainMonitorId != null
+                    ? sourceOutputs[i].monitorId == _lastMainMonitorId
+                    : i == 0,
                 isActive: _lastActiveMonitorId != null
                     ? sourceOutputs[i].monitorId == _lastActiveMonitorId
                     : i == 0,
@@ -500,7 +522,11 @@ class ShellManifestWorkAreaCoordinator {
     final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
     if (manifest == null) return;
     final layoutOutputs = current?.outputs ?? const <DisplayOutput>[];
-    rememberOutputs(layoutOutputs, activeMonitorId: activeMonitorId);
+    rememberOutputs(
+      layoutOutputs,
+      activeMonitorId: activeMonitorId,
+      mainMonitorId: mainId,
+    );
     final descriptors = layoutOutputs.isEmpty
         ? const <ShellOutputDescriptor>[
             ShellOutputDescriptor(

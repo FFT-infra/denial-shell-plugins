@@ -97,10 +97,12 @@ class ShellDataBusActivityPublisher {
       'progress': progress,
       'label': active ? clockSpan(rem) : '0:00',
     });
-    _timerTick?.cancel();
     if (_timerListening && active && !paused) {
-      _timerTick = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (!_disposed && _timerListening && islandTimer.active && !islandTimer.paused) {
+      _timerTick ??= Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!_disposed &&
+            _timerListening &&
+            islandTimer.active &&
+            !islandTimer.paused) {
           publishTimer();
         } else {
           _timerTick?.cancel();
@@ -108,6 +110,7 @@ class ShellDataBusActivityPublisher {
         }
       });
     } else {
+      _timerTick?.cancel();
       _timerTick = null;
     }
   }

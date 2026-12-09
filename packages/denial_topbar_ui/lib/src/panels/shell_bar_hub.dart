@@ -27,6 +27,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n.dart';
 import '../surface/shell_desktop_widgets_store.dart';
 import '../surface/shell_toast_host.dart';
+import 'bar_interactive_preview_editor.dart';
 import 'bar_settings_panel.dart';
 import 'desktop_edit_profile_bar.dart';
 import 'settings_mini_desktop_canvas.dart';
@@ -62,7 +63,7 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
   int _lastNonce = kitSettingsRoute.value?.nonce ?? -1;
 
   static String _initialTab() {
-    final active = kitSettingsActiveTab('shell.bar');
+    final active = kitSettingsActiveTab('bar');
     return active != null && _validTabs.contains(active) ? active : 'surfaces';
   }
 
@@ -73,7 +74,7 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
   void _onRouteChanged() {
     final route = kitSettingsRoute.value;
     if (route == null ||
-        route.pageId != 'shell.bar' ||
+        route.pageId != 'bar' ||
         route.nonce == _lastNonce) {
       return;
     }
@@ -157,12 +158,12 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
     ];
     final visibleTabs = <KitSettingsSubTab<String>>[
       for (final tab in allTabs)
-        if (kitSettingsBlueprint.isTabVisible('shell.bar', tab.id)) tab,
+        if (kitSettingsBlueprint.isTabVisible('bar', tab.id)) tab,
     ];
     final tabs = visibleTabs.isEmpty ? allTabs : visibleTabs;
     final effectiveTab = tabs.any((t) => t.id == _tab)
         ? _tab
-        : (kitSettingsBlueprint.preferredTabFor('shell.bar') ?? tabs.first.id);
+        : (kitSettingsBlueprint.preferredTabFor('bar') ?? tabs.first.id);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -231,6 +232,8 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
 
     return KitSettingsScrollView(
       children: <Widget>[
+        const BarInteractivePreviewEditor(),
+        const KitSchemaSectionView(sectionId: 'bar'),
         const SettingsMiniDesktopCanvas(),
         KitSettingsSection(
           title: zh ? '状态栏与程序坞可见性' : 'Shell Surfaces Visibility',
@@ -403,8 +406,8 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
         ),
         ),
         KitMonitorOverridesEditor(surface: 'bar', outputs: outputs),
-        const ShellBlueprintCustomSections(hubId: 'shell.bar', tabId: 'surfaces'),
-        const KitSettingsShowAllUnderlyingBar(hubId: 'shell.bar'),
+        const ShellBlueprintCustomSections(hubId: 'bar', tabId: 'surfaces'),
+        const KitSettingsShowAllUnderlyingBar(hubId: 'bar'),
       ],
     );
   }

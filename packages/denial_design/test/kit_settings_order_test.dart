@@ -68,9 +68,8 @@ void main() {
   );
 
   final groups = KitSettingsGroupRegistry();
-  _expect(groups.labelFor('bar') == 'Menu Bar', 'built-in bar label');
-  _expect(groups.labelFor('dock') == 'Dock', 'built-in dock label');
-  _expect(groups.labelFor('shell') == 'General', 'built-in shell label');
+  _expect(groups.labelFor('main') == '', 'flat main group has empty label');
+  _expect(groups.labelFor('advanced') == 'Advanced', 'advanced group label');
   _expect(
     groups.labelFor('mystery_plugin') == 'mystery_plugin',
     'unknown group id preserved verbatim',
@@ -165,106 +164,47 @@ void main() {
     'chinese keyword matches',
   );
 
-  // 8 canonical hubs & 3 groups ordering.
+  // Flat 9-section canonical IA & zero legacy alias debt.
   _expect(
-    kitCanonicalSettingsHubIds.length == 8,
-    '8 canonical hubs defined',
+    kitCanonicalSettingsHubIds.length == 9,
+    '9 canonical flat sections defined',
   );
   final hubEntries = <({String id, int order, String group})>[
-    (id: 'shell.extensions', order: 210, group: 'tools'),
-    (id: 'shell.dock', order: 130, group: 'appearance'),
-    (id: 'shell.home', order: 100, group: 'appearance'),
-    (id: 'shell.system', order: 200, group: 'tools'),
-    (id: 'shell.notifications', order: 150, group: 'interaction'),
-    (id: 'shell.bar', order: 120, group: 'appearance'),
-    (id: 'shell.displays_windows', order: 140, group: 'interaction'),
-    (id: 'shell.appearance', order: 110, group: 'appearance'),
+    (id: 'advanced', order: 900, group: 'advanced'),
+    (id: 'dock', order: 30, group: 'main'),
+    (id: 'appearance', order: 10, group: 'main'),
+    (id: 'system', order: 70, group: 'main'),
+    (id: 'control_center', order: 40, group: 'main'),
+    (id: 'bar', order: 20, group: 'main'),
+    (id: 'desktop', order: 50, group: 'main'),
+    (id: 'launcher', order: 60, group: 'main'),
+    (id: 'profiles', order: 80, group: 'main'),
   ];
   final orderedHubs = kitOrderPages(hubEntries, orderOf: (h) => h.order);
   _expect(
     orderedHubs.map((h) => h.id).join(',') ==
         kitCanonicalSettingsHubIds.join(','),
-    '8 hubs sort in exact canonical order',
+    '9 sections sort in exact canonical order',
   );
   _expect(
-    groups.labelFor('appearance') == 'Appearance & Desktop',
-    'appearance group label',
+    kitSettingsPageAliases.isEmpty && kitSettingsPageTabAliases.isEmpty,
+    'legacy alias tables retired cleanly',
   );
-  _expect(
-    groups.labelFor('interaction') == 'Displays & Interaction',
-    'interaction group label',
-  );
-  _expect(
-    groups.labelFor('tools') == 'Tools & Extensions',
-    'tools group label',
-  );
-  _expect(groups.labelFor('desktop') == 'Desktop', 'legacy desktop group label');
-  _expect(
-    groups.labelFor('system') == 'Extensions & System',
-    'legacy system group label',
-  );
-
-  // All legacy + new page aliases + tab aliases + #tab deep links.
-  const expectedAliases = <String, (String, String)>{
-    'shell.presets': ('shell.home', 'gallery'),
-    'bar.appearance': ('shell.appearance', 'material'),
-    'bar.look': ('shell.appearance', 'material'),
-    'bar.surfaces': ('shell.bar', 'surfaces'),
-    'bar.layout': ('shell.bar', 'layout'),
-    'bar.items': ('shell.bar', 'items'),
-    'bar.clock': ('shell.bar', 'items'),
-    'bar.island': ('shell.bar', 'island'),
-    'bar.workspaces': ('shell.bar', 'island'),
-    'dock.behavior': ('shell.dock', 'behavior'),
-    'dock.visibility': ('shell.dock', 'behavior'),
-    'dock.clicks': ('shell.dock', 'behavior'),
-    'dock.windows': ('shell.dock', 'behavior'),
-    'dock.style': ('shell.dock', 'style'),
-    'dock.appearance': ('shell.dock', 'style'),
-    'dock.backplate': ('shell.dock', 'style'),
-    'dock.markers': ('shell.dock', 'style'),
-    'dock.content': ('shell.dock', 'content'),
-    'dock.layout': ('shell.dock', 'content'),
-    'dock.folders': ('shell.dock', 'content'),
-    'shell.displays': ('shell.displays_windows', 'layout'),
-    'shell.window_rules': ('shell.displays_windows', 'windows'),
-    'shell.hot_corners': ('shell.displays_windows', 'corners'),
-    'shell.control_center': ('shell.notifications', 'tiles'),
-    'shell.dnd': ('shell.notifications', 'rules'),
-    'shell.calendar_subscriptions': ('shell.notifications', 'calendar'),
-    'shell.scripts': ('shell.extensions', 'packs'),
-    'shell.modules': ('shell.extensions', 'studio'),
-    'shell.automation': ('shell.system', 'automation'),
-  };
-  for (final entry in expectedAliases.entries) {
-    final target = kitResolveSettingsTarget(entry.key);
-    _expect(
-      target != null &&
-          target.pageId == entry.value.$1 &&
-          target.tabId == entry.value.$2,
-      'alias ${entry.key} -> ${entry.value.$1}#${entry.value.$2}',
-    );
-    final idx = kitPageIndex(kitCanonicalSettingsHubIds, entry.key);
-    _expect(
-      idx == kitCanonicalSettingsHubIds.indexOf(entry.value.$1),
-      'kitPageIndex resolves ${entry.key} to ${entry.value.$1}',
-    );
-  }
   final hashTarget = kitResolveSettingsTarget(
-    'shell.appearance#templates',
+    'appearance#templates',
     focusId: 'kitty',
   );
   _expect(
     hashTarget != null &&
-        hashTarget.pageId == 'shell.appearance' &&
+        hashTarget.pageId == 'appearance' &&
         hashTarget.tabId == 'templates' &&
         hashTarget.focusId == 'kitty',
     '#tab and focusId deep link resolves cleanly',
   );
-  final overrideTab = kitResolveSettingsTarget('bar.look', tab: 'motion');
+  final explicitTab = kitResolveSettingsTarget('appearance', tab: 'motion');
   _expect(
-    overrideTab?.pageId == 'shell.appearance' && overrideTab?.tabId == 'motion',
-    'explicit tab overrides alias default tab',
+    explicitTab?.pageId == 'appearance' && explicitTab?.tabId == 'motion',
+    'explicit tab attaches to canonical section id',
   );
 
   // Pure-Dart declarative search matching & tab routing.

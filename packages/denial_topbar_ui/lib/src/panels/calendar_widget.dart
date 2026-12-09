@@ -1,6 +1,7 @@
 import 'package:denial_flutter_sdk/localization.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_module_engine/kit_widgets.dart';
 import 'package:flutter/material.dart';
@@ -68,13 +69,13 @@ String calendarShortWeekday(BuildContext context, int weekday) {
 
 /// Localized month-and-year title (e.g. `2026年11月` or `November 2026`).
 String calendarMonthTitle(BuildContext context, int year, int month) {
-  final zh = Localizations.maybeLocaleOf(context)?.languageCode == 'zh';
+  final zh = kitIsChinese(context);
   return zh ? '$year年$month月' : '${localizedMonth(context.l10n, month)} $year';
 }
 
 /// Localized month-and-day label (e.g. `11月28日` or `November 28`).
 String calendarDayLabel(BuildContext context, DateTime date) {
-  final zh = Localizations.maybeLocaleOf(context)?.languageCode == 'zh';
+  final zh = kitIsChinese(context);
   return zh
       ? '${date.month}月${date.day}日'
       : '${localizedMonth(context.l10n, date.month)} ${date.day}';

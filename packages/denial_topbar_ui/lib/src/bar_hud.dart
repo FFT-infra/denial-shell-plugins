@@ -11,6 +11,7 @@ import 'package:denial_flutter_sdk/system_services.dart' show AudioLevelState;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_design/kit_controls.dart' show KitSlider;
 import 'package:denial_design/kit_glass.dart' show KitGlass, kitMaterialOf;
+import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_design/kit_layer.dart'
     show kitOpenPanel, kitOutputAt, kitSceneRect;
 import 'package:denial_design/kit_material.dart';
@@ -814,7 +815,7 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
 }
 
 String _trLookup(BuildContext context, String key) {
-  final isZh = Localizations.localeOf(context).languageCode == 'zh';
+  final isZh = kitIsChinese(context);
   if (!isZh) return key;
   return switch (key) {
     'Sound' => '声音',

@@ -13,14 +13,10 @@ void main() {
   // Tahoe layout (island on, numbered leading workspaces, inline tray fold,
   // and Show-When-Active Sound & Now Playing).
   const defaults = BarSettings.defaults;
-  _expect(
-    ShellPreset.denial.matches(look: 'denial', bar: defaults.layoutJson()),
-    'the default bar is the Denial preset',
-  );
   final mac = defaults.withLayout(ShellPreset.mac.bar);
   _expect(
     ShellPreset.mac.matches(look: 'mac', bar: mac.layoutJson()),
-    'and the macOS preset matches under its own look and layout',
+    'the macOS flagship preset matches under its own look and layout',
   );
   _expect(
     mac.showsIsland &&
@@ -52,7 +48,7 @@ void main() {
     workspacePlacement: BarWorkspacePlacement.trailing,
   );
   _expect(
-    !ShellPreset.denial.matches(look: 'denial', bar: mine.layoutJson()),
+    !ShellPreset.mac.matches(look: 'mac', bar: mine.layoutJson()),
     'a moved switcher and a hidden island are a change',
   );
 
@@ -93,56 +89,51 @@ void main() {
     }
   }
 
-  // What each preset means for the bar.
-  final denial = mine.withLayout(ShellPreset.denial.bar);
+  // What each curated profile means for the bar.
+  final macRestored = mine.withLayout(ShellPreset.mac.bar);
   _expect(
-    denial.showsIsland && denial.workspacesInIsland,
-    'Denial brings the island back with the switcher inside',
+    macRestored.showsIsland &&
+        macRestored.workspacePlacement == BarWorkspacePlacement.leading,
+    'macOS flagship profile brings the island back with leading workspaces',
   );
-  final omarchy = defaults.withLayout(ShellPreset.omarchy.bar);
+  final capsule = defaults.withLayout(ShellPreset.capsule.bar);
   _expect(
-    omarchy.shape == BarShape.strip &&
-        omarchy.ground == BarGround.plate &&
-        omarchy.groundOpacity == 1 &&
-        omarchy.endInset == 8 &&
-        omarchy.barHeight == 26 &&
-        omarchy.workspaceStyle == BarWorkspaceStyle.numbers &&
-        !omarchy.showsIsland &&
-        omarchy.zones.start.join(',') == 'system,workspaces' &&
-        omarchy.zones.center.join(',') == 'clock,indicators' &&
-        omarchy.zones.end.single == 'status',
-    'Omarchy is a solid strip with no island',
+    capsule.shape == BarShape.floating &&
+        capsule.ground == BarGround.plate &&
+        capsule.groundOpacity == 1 &&
+        capsule.barHeight == 34 &&
+        capsule.workspaceStyle == BarWorkspaceStyle.numbers &&
+        !capsule.showsIsland &&
+        capsule.zones.start.join(',') == 'system,workspaces' &&
+        capsule.zones.center.join(',') == 'clock' &&
+        capsule.zones.end.single == 'status',
+    'Capsule is a floating rounded bar with no island',
   );
-  final segments = defaults.withLayout(ShellPreset.segments.bar);
+  final material = defaults.withLayout(ShellPreset.material.bar);
   _expect(
-    segments.shape == BarShape.islands &&
-        segments.cap == BarCap.arrow &&
-        BarZones.segments(segments.zones.center).length == 3 &&
-        BarZones.segments(segments.zones.end).length == 4,
-    'Segments is three runs of pointed segments with split end zone',
-  );
-  final compact = defaults.withLayout(ShellPreset.compact.bar);
-  _expect(
-    compact.shape == BarShape.floating &&
-        compact.cornerRadius == 10 &&
-        compact.zones.start.join(',') == 'system,workspaces,app',
-    'Compact is one solid rounded bar',
+    material.shape == BarShape.floating &&
+        material.cornerRadius == 16 &&
+        material.partPill == BarPartPill.uniform &&
+        material.zones.start.join(',') == 'system,workspaces',
+    'Material is a floating pill bar',
   );
 
   // Any change afterwards shows.
-  bool modified(BarSettings settings) =>
-      !ShellPreset.omarchy.matches(look: 'omarchy', bar: settings.layoutJson());
-  _expect(!modified(omarchy), 'fresh');
-  _expect(!modified(omarchy.copyWith(showWifi: false)), 'own settings do not');
-  _expect(modified(omarchy.copyWith(partGap: 9)), 'a measure does');
-  _expect(modified(omarchy.copyWith(cap: BarCap.square)), 'a cap does');
+  bool modified(BarSettings settings) => !ShellPreset.capsule.matches(
+    look: ShellPreset.capsule.look,
+    bar: settings.layoutJson(),
+  );
+  _expect(!modified(capsule), 'fresh');
+  _expect(!modified(capsule.copyWith(showWifi: false)), 'own settings do not');
+  _expect(modified(capsule.copyWith(partGap: 9)), 'a measure does');
+  _expect(modified(capsule.copyWith(cap: BarCap.square)), 'a cap does');
   _expect(
-    modified(omarchy.copyWith(zones: omarchy.zones.inserted(2, 'clock'))),
+    modified(capsule.copyWith(zones: capsule.zones.inserted(2, 'clock'))),
     'a moved part does',
   );
-  _expect(modified(omarchy.withPart('island', true)), 'the island does');
+  _expect(modified(capsule.withPart('island', true)), 'the island does');
   _expect(
-    modified(omarchy.withWorkspacePlacement(BarWorkspacePlacement.hidden)),
+    modified(capsule.withWorkspacePlacement(BarWorkspacePlacement.hidden)),
     'hiding the switcher does',
   );
 

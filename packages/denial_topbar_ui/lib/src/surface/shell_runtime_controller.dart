@@ -847,7 +847,7 @@ class _ShellRuntimeControllerState
       _notifyHistoryObserver?.dispose();
       _notifyHistoryObserver = null;
       if (_searchHandler != null) {
-        KitRequests.registerSearchHandler(null);
+        KitRequests.unregisterSearchHandler(_searchHandler);
         _searchHandler = null;
       }
       unawaited(KitIpcServer.instance.stop(owner: this));
@@ -881,7 +881,9 @@ class _ShellRuntimeControllerState
     } else if (kitLowBatteryActive.value) {
       scheduleMicrotask(() => kitSetLowBatteryActive(false));
     }
-    _syncPaletteExport(theme, style);
+    scheduleMicrotask(() {
+      if (mounted) _syncPaletteExport(theme, style);
+    });
 
     final layoutOutputs = ref.watch(
       displayLayoutProvider.select((l) => l?.outputs ?? const <DisplayOutput>[]),

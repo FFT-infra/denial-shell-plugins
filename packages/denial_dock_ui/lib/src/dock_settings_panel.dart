@@ -58,7 +58,7 @@ dockSettingsPageInfo = [
     icon: Icons.palette_outlined,
   ),
   (
-    id: 'dock.content',
+    id: 'dock',
     tab: 'content',
     en: 'Content & Zones',
     zh: '内容与分区',
@@ -72,13 +72,13 @@ KitSettingsPage? _dockHubPage;
 /// Safe to call repeatedly (idempotent).
 void registerDockSettingsPages() {
   final hub = _dockHubPage ??= KitSettingsPage(
-    id: 'shell.dock',
-    groupId: 'appearance',
-    order: 130,
+    id: 'dock',
+    groupId: 'main',
+    order: 30,
     icon: Icons.dock_rounded,
     colour: const Color(0xff0a84ff),
     title: (context) => kitTr(context, 'Dock'),
-    group: (context) => kitIsChinese(context) ? '外观与桌面' : 'Appearance & Desktop',
+    group: (_) => '',
     subtitle: (context) => kitIsChinese(context)
         ? '调整程序坞位置与自动隐藏、悬停放大、底板样式，以及应用分区与文件夹堆栈。'
         : 'Tune Dock position, auto-hide, wave magnification, backplate style, and folder stacks.',
@@ -93,7 +93,7 @@ void registerDockSettingsPages() {
                 : (zh ? '程序坞实例' : 'Dock'),
             icon: Icons.dock_rounded,
             onTap: () => openKitSettingsPage(
-              'shell.dock',
+              'dock',
               tab: 'behavior',
               focusId: 'instance.${inst.surfaceId}',
             ),
@@ -109,7 +109,7 @@ void registerDockSettingsPages() {
           name: 'Dock $id',
         ),
       );
-      openKitSettingsPage('shell.dock', tab: 'behavior');
+      openKitSettingsPage('dock', tab: 'behavior');
     },
     keywords: const <String>[
       'dock',
@@ -268,7 +268,7 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
   String _resolveInitialTab() {
     final explicit = widget.initialTab;
     if (explicit != null && _validTabs.contains(explicit)) return explicit;
-    final fromRoute = kitSettingsActiveTab('shell.dock');
+    final fromRoute = kitSettingsActiveTab('dock');
     if (fromRoute != null && _validTabs.contains(fromRoute)) return fromRoute;
     return 'behavior';
   }
@@ -287,7 +287,7 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
   void _onRouteChanged() {
     final route = kitSettingsRoute.value;
     if (route == null ||
-        route.pageId != 'shell.dock' ||
+        route.pageId != 'dock' ||
         route.nonce == _lastNonce) {
       return;
     }
@@ -353,7 +353,7 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
     final dockDisabled = !kitDockEnabled.value;
     final visibleTabs = <KitSettingsSubTab<String>>[
       for (final info in dockSettingsPageInfo)
-        if (kitSettingsBlueprint.isTabVisible('shell.dock', info.tab))
+        if (kitSettingsBlueprint.isTabVisible('dock', info.tab))
           KitSettingsSubTab<String>(
             id: info.tab,
             label: _zh ? info.zh : info.en,
@@ -387,7 +387,7 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
         'style' => _stylePage(context, settings),
         _ => _contentPage(context, settings),
       },
-      const KitSettingsShowAllUnderlyingBar(hubId: 'shell.dock'),
+      const KitSettingsShowAllUnderlyingBar(hubId: 'dock'),
     ];
 
     return Column(

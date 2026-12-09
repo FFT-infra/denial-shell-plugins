@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:denial_design/kit_l10n.dart' show kitIsChinese, kitLocaleOverride;
 import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_pressable.dart';

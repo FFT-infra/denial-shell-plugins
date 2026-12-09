@@ -18,7 +18,7 @@ extension _DockContainerLayout on _DockContainerState {
     final environment = widget.environment;
     final theme = context.shellTheme;
     final colors = theme.colors;
-    final chinese = Localizations.localeOf(context).languageCode == 'zh';
+    final chinese = kitIsChinese(context);
     final launcherLabel = chinese ? '启动台' : 'Launcher';
 
     final rawMinimized = <ApplicationWindow>[

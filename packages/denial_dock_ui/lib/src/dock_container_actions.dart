@@ -129,7 +129,7 @@ extension _DockContainerActions on _DockContainerState {
     required Future<void> Function() onConfirm,
   }) {
     if (!mounted || count <= 0) return;
-    final zh = Localizations.localeOf(context).languageCode == 'zh';
+    final zh = kitIsChinese(context);
     showKitDialog(
       ref: ref,
       width: 296,
