@@ -13,6 +13,7 @@ import 'package:denial_flutter_sdk/system_services.dart'
         WifiNetwork,
         audioServiceProvider;
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:flutter/material.dart';
@@ -443,7 +444,7 @@ class _WifiConnectedHeroCardState extends State<_WifiConnectedHeroCard> {
       if (band.isNotEmpty) band,
     ];
     final disconnectLabel =
-        Localizations.maybeLocaleOf(context)?.languageCode == 'zh'
+        kitIsChinese(context)
         ? '断开'
         : 'Disconnect';
 

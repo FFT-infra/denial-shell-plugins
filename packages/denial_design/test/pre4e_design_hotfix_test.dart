@@ -63,13 +63,13 @@ void main() {
     'valid focusedMonitorId activates ONLY the focused output',
   );
 
-  // 2. dock.items alias resolves to shell.dock#content.
-  final resolvedDockItems = kitResolveSettingsTarget('dock.items');
+  // 2. Canonical section#tab syntax resolves cleanly without legacy aliases.
+  final resolvedDockTab = kitResolveSettingsTarget('dock#content');
   _expect(
-    resolvedDockItems != null &&
-        resolvedDockItems.pageId == 'shell.dock' &&
-        resolvedDockItems.tabId == 'content',
-    'dock.items resolves to shell.dock tab content',
+    resolvedDockTab != null &&
+        resolvedDockTab.pageId == 'dock' &&
+        resolvedDockTab.tabId == 'content',
+    'dock#content resolves to dock tab content',
   );
 
   // 3. KitLook.change Accent Source & Interface Font serialization.

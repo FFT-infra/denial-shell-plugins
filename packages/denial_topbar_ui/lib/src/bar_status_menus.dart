@@ -216,5 +216,5 @@ void openControlCenterEditModeFromAtom() {
 /// Convenience settings launcher for declarative bar atoms without a
 /// [BarPopoverLauncher] mixin.
 void openBarSettingsFromAtom(WidgetRef ref, {String? pageId}) {
-  showKitSettings(ref: ref, page: pageId ?? 'shell.bar');
+  showKitSettings(ref: ref, page: pageId ?? 'bar');
 }

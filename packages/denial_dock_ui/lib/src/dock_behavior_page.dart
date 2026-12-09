@@ -4,6 +4,7 @@ extension _DockBehaviorPage on _DockSettingsPanelState {
   List<Widget> _behaviorPage(BuildContext context, DockSettings settings) {
     final hides = settings.visibility != DockVisibilityMode.always;
     return <Widget>[
+      const KitSchemaSectionView(sectionId: 'dock'),
       KitSettingsSection(
         title: _t('Position & Visibility', '位置与显示方式'),
         note: _t(

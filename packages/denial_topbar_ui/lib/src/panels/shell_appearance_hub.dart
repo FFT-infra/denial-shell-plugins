@@ -53,7 +53,7 @@ class _ShellAppearanceHubPageState
   KitTier _selectedGlassTier = KitTier.menu;
 
   static String _initialTab() {
-    final active = kitSettingsActiveTab('shell.appearance');
+    final active = kitSettingsActiveTab('appearance');
     return active != null && _validTabs.contains(active) ? active : 'material';
   }
 
@@ -64,7 +64,7 @@ class _ShellAppearanceHubPageState
   void _onRouteChanged() {
     final route = kitSettingsRoute.value;
     if (route == null ||
-        route.pageId != 'shell.appearance' ||
+        route.pageId != 'appearance' ||
         route.nonce == _lastNonce) {
       return;
     }
@@ -230,6 +230,7 @@ class _ShellAppearanceHubPageState
 
     return KitSettingsScrollView(
       children: <Widget>[
+        const KitSchemaSectionView(sectionId: 'appearance'),
         if (manifestOv != null)
           KitSettingsBanner(
             accentTone: true,

@@ -401,7 +401,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     widget.onClose();
     showKitSettings(
       ref: ref,
-      page: 'shell.extensions',
+      page: 'advanced',
       tab: cloned != null ? 'studio' : 'panels',
       focusId: cloned?.id,
     );
@@ -752,7 +752,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                         widget.onClose();
                         showKitSettings(
                           ref: ref,
-                          page: 'shell.appearance',
+                          page: 'appearance',
                           tab: 'material',
                         );
                       },
@@ -763,7 +763,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                         widget.onClose();
                         showKitSettings(
                           ref: ref,
-                          page: 'shell.extensions',
+                          page: 'advanced',
                           tab: 'panels',
                         );
                       },
@@ -827,7 +827,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                       widget.onClose();
                       showKitSettings(
                         ref: ref,
-                        page: isDock ? 'shell.dock' : 'shell.bar',
+                        page: isDock ? 'dock' : 'bar',
                         tab: selected == 'island'
                             ? 'island'
                             : isWidgets

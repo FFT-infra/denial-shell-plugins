@@ -13,7 +13,7 @@ import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 import 'shell_automation_page.dart';
-import 'src/system_hero_cards.dart';
+import 'system_hero_cards.dart';
 
 bool _systemHubRegistered = false;
 
@@ -24,7 +24,7 @@ void registerShellSystemPage() {
   _systemHubRegistered = true;
   kitSettingsPages.register(<KitSettingsPage>[
     KitSettingsPage(
-      id: 'shell.system',
+      id: 'system',
       groupId: 'tools',
       order: 200,
       icon: KitIcons.boltFill,
@@ -153,7 +153,7 @@ class _ShellSystemHubPageState extends State<ShellSystemHubPage> {
   int _lastNonce = kitSettingsRoute.value?.nonce ?? -1;
 
   static String _initialTab() {
-    final active = kitSettingsActiveTab('shell.system');
+    final active = kitSettingsActiveTab('system');
     return active != null && _validTabs.contains(active) ? active : 'display';
   }
 
@@ -172,7 +172,7 @@ class _ShellSystemHubPageState extends State<ShellSystemHubPage> {
   void _onRouteChanged() {
     final route = kitSettingsRoute.value;
     if (route == null ||
-        route.pageId != 'shell.system' ||
+        route.pageId != 'system' ||
         route.nonce == _lastNonce) {
       return;
     }
@@ -294,6 +294,7 @@ class _DisplayNightLightTabState extends State<_DisplayNightLightTab> {
 
     return KitSettingsScrollView(
       children: <Widget>[
+        const KitSchemaSectionView(sectionId: 'system'),
         KitSettingsAnchor(
           anchorId: 'system.night_light',
           child: NightLightSpectrumHeroCard(

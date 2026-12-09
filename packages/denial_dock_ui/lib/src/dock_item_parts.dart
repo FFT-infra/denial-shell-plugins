@@ -211,7 +211,7 @@ class _PreviewCloseButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
-    final chinese = Localizations.localeOf(context).languageCode == 'zh';
+    final chinese = kitIsChinese(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -641,13 +641,19 @@ extension _DockItemInteractions on _DockItemWidgetState {
   }
 
   Future<void> _loadDesktopActions() async {
-    final locale = Localizations.localeOf(context);
-    final country = locale.countryCode;
+    final override = kitLocaleOverride.value.trim();
+    final locale = Localizations.maybeLocaleOf(context);
+    final country = locale?.countryCode;
+    final effectiveLocale = override.isNotEmpty
+        ? (override == 'zh' ? 'zh_CN' : override)
+        : (locale == null
+              ? 'en'
+              : (country == null || country.isEmpty
+                    ? locale.languageCode
+                    : '${locale.languageCode}_$country'));
     final actions = await DesktopActions.load(
       [?widget.launchId, widget.appId],
-      locale: country == null || country.isEmpty
-          ? locale.languageCode
-          : '${locale.languageCode}_$country',
+      locale: effectiveLocale,
     );
     if (!mounted) return;
     _refreshItemState(() => _desktopActions = actions);

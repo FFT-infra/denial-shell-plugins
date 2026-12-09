@@ -24,23 +24,12 @@ void main() {
 
   const allManifestIds = <String>[
     'mac',
-    'denial',
-    'windows',
-    'gnome',
-    'plasma',
-    'cosmic',
-    'cutefish',
-    'dms',
-    'noctalia',
-    'caelestia',
-    'hyprpanel',
-    'omarchy',
-    'axshell',
-    'clavis',
+    'capsule',
     'material',
+    'taskbar',
   ];
 
-  // 1. All 15 shell presets have paginated: true and 15 distinct layoutScopes.
+  // 1. All 4 flagship shell profiles have paginated: true and 4 distinct layoutScopes.
   final scopes = <String>{};
   for (final id in allManifestIds) {
     final manifest = shellManifestRegistry.resolveActive(id);
@@ -57,10 +46,10 @@ void main() {
     _expect(scope.isNotEmpty, 'manifest $id CC grid has non-empty layoutScope');
     _expect(
       scopes.add(scope),
-      'manifest $id layoutScope "$scope" is unique across all 15 presets',
+      'manifest $id layoutScope "$scope" is unique across all 4 flagship profiles',
     );
   }
-  _expect(scopes.length == 15, 'expected 15 distinct layoutScopes');
+  _expect(scopes.length == 4, 'expected 4 distinct layoutScopes');
 
   // 2. KitWidgetRegistry includes lyrics, spectrum, and media/cpu option schemas.
   final reg = KitWidgetRegistry();

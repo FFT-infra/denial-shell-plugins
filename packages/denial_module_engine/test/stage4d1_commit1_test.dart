@@ -231,9 +231,8 @@ Future<void> _testPermissionRevocationKillsHandlesAndUpdatesUi(
 
 void _testDashTabsManifestsAndWidgetOnlyValidation() {
   for (final entry in <(String, ShellManifest, String)>[
-    ('dms', dmsShellManifest, 'dms_tabs'),
-    ('noctalia', noctaliaShellManifest, 'noctalia_tabs'),
-    ('caelestia', caelestiaShellManifest, 'caelestia_tabs'),
+    ('material', materialShellManifest, 'dms_tabs'),
+    ('capsule', capsuleShellManifest, 'noctalia_tabs'),
   ]) {
     final panel = entry.$2.surfaceBySlot('primaryPanel');
     final tabsNode = panel?.root.findById(entry.$3);
@@ -316,7 +315,7 @@ Future<void> _testTryOnPersistenceAcrossRestart(Directory tmp) async {
   final root = Directory('${tmp.path}/tryon_persist')..createSync();
   final clone = cloneManifestToScriptPack(
     rootDirectory: root,
-    manifest: caelestiaShellManifest,
+    manifest: capsuleShellManifest,
     targetId: 'kept_shell',
   );
 
@@ -378,13 +377,13 @@ Future<void> _testTryOnPersistenceAcrossRestart(Directory tmp) async {
 
 void _testClonerFidelityAppearancePatchAndBarEdge(Directory tmp) {
   final root = Directory('${tmp.path}/cloner_test')..createSync();
-  final baseWithActions = caelestiaShellManifest.copyWith(
+  final baseWithActions = capsuleShellManifest.copyWith(
     appearance: const <String, Object?>{
       'accentHex': '#FF5588',
       'cornerScale': 1.2,
     },
     surfaces: <ShellSurfaceSpec>[
-      ...caelestiaShellManifest.surfaces,
+      ...capsuleShellManifest.surfaces,
       ShellSurfaceSpec(
         id: 'extra_btn_surf',
         role: ShellSurfaceRole.desktopLayer,

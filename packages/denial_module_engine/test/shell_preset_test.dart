@@ -15,10 +15,10 @@ void main() {
   // going from any preset to any other leaves nothing of the first behind.
   final ids = ShellPreset.all.map((preset) => preset.id).toSet();
   _expect(ids.length == ShellPreset.all.length, 'preset ids are unique');
-  _expect(ShellPreset.byId('nope') == ShellPreset.denial, 'unknown falls back');
-  _expect(ShellPreset.byId(null) == ShellPreset.denial, 'missing falls back');
-  _expect(ShellPreset.byId('omarchy') == ShellPreset.omarchy, 'found by id');
-  final keys = ShellPreset.denial.bar.keys.toSet();
+  _expect(ShellPreset.byId('nope') == ShellPreset.mac, 'unknown falls back to mac');
+  _expect(ShellPreset.byId(null) == ShellPreset.mac, 'missing falls back to mac');
+  _expect(ShellPreset.byId('capsule') == ShellPreset.capsule, 'found by id');
+  final keys = ShellPreset.mac.bar.keys.toSet();
   for (final preset in ShellPreset.all) {
     _expect(
       preset.bar.keys.toSet().containsAll(keys) &&
@@ -27,7 +27,7 @@ void main() {
     );
   }
 
-  final dockKeys = ShellPreset.denial.dock.keys.toSet();
+  final dockKeys = ShellPreset.mac.dock.keys.toSet();
   for (final preset in ShellPreset.all) {
     _expect(
       preset.dock.keys.toSet().containsAll(dockKeys) &&
@@ -39,21 +39,14 @@ void main() {
       '${preset.id} names a bar mode',
     );
   }
-  // The presets that were there before the dock had zones keep the dock and
-  // the bar as they were.
-  for (final id in const <String>['denial', 'mac', 'omarchy', 'compact']) {
-    final old = ShellPreset.byId(id);
-    _expect(old.barMode == 'shown', '$id shows the bar');
-    _expect(identical(old.dock, ShellPreset.denial.dock), '$id keeps the dock');
-  }
-  final denialDock = ShellPreset.denial.dock;
+  final macDock = ShellPreset.mac.dock;
   _expect(
-    (denialDock['leading']! as List).single == 'dock.launcher' &&
-        (denialDock['trailing']! as List).join(',') ==
+    (macDock['leading']! as List).single == 'dock.launcher' &&
+        (macDock['trailing']! as List).join(',') ==
             'dock.stacks,dock.trash' &&
-        denialDock['shape'] == 'floating' &&
-        denialDock['align'] == 'packed',
-    'the usual dock is the dock as it was',
+        macDock['shape'] == 'floating' &&
+        macDock['align'] == 'packed',
+    'the default macOS dock is floating and packed',
   );
   _expect(ShellPreset.taskbar.barMode == 'hidden', 'a taskbar has no bar');
   _expect(
@@ -61,31 +54,13 @@ void main() {
         ShellPreset.taskbar.dock['visibility'] == 'always',
     'a taskbar lies on its edge and stays',
   );
-  _expect(ShellPreset.unified.barMode == 'islandOnly', 'unified keeps the island');
 
-  // Authentic default tray collapse style per preset.
+  // Authentic default tray collapse style per curated profile.
   const expectedTrayFolds = <String, String>{
-    'denial': 'inline',
     'mac': 'inline',
-    'blank': 'inline',
-    'cutefish': 'inline',
-    'axshell': 'floatingBar',
-    'segments': 'floatingBar',
-    'unified': 'floatingBar',
-    'windows': 'popover',
-    'tablet': 'popover',
-    'taskbar': 'popover',
-    'compact': 'popover',
-    'plasma': 'labeledDrawer',
-    'gnome': 'labeledDrawer',
-    'cosmic': 'labeledDrawer',
-    'hyprpanel': 'hover',
-    'noctalia': 'hover',
+    'capsule': 'hover',
     'material': 'hover',
-    'caelestia': 'hover',
-    'clavis': 'hover',
-    'dms': 'hover',
-    'omarchy': 'hover',
+    'taskbar': 'popover',
   };
   for (final preset in ShellPreset.all) {
     _expect(
@@ -96,7 +71,7 @@ void main() {
   final parsedFold = ShellPreset.fromJson(<String, Object?>{
     'id': 'fold-check',
     'label': 'Fold Check',
-    'look': 'denial',
+    'look': 'mac',
     'bar': <String, Object?>{'trayFold': 'labeledDrawer'},
   })!;
   _expect(
@@ -106,7 +81,7 @@ void main() {
   final bogusFold = ShellPreset.fromJson(<String, Object?>{
     'id': 'fold-bogus',
     'label': 'Fold Bogus',
-    'look': 'denial',
+    'look': 'mac',
     'bar': <String, Object?>{'trayFold': 'not_a_mode'},
   })!;
   _expect(
@@ -117,10 +92,10 @@ void main() {
   // The dock and the bar mode count only when they are given.
   final task = ShellPreset.taskbar;
   final taskBar = Map<String, Object?>.of(task.bar);
-  _expect(task.matches(look: 'soft', bar: taskBar), 'no dock, no bar mode');
+  _expect(task.matches(look: task.look, bar: taskBar), 'no dock, no bar mode');
   _expect(
     task.matches(
-      look: 'soft',
+      look: task.look,
       bar: taskBar,
       dock: <String, Object?>{...task.dock, 'iconSize': 40},
       barMode: 'hidden',
@@ -128,20 +103,20 @@ void main() {
     'own dock and bar mode match, other keys do not count',
   );
   _expect(
-    !task.matches(look: 'soft', bar: taskBar, barMode: 'shown'),
+    !task.matches(look: task.look, bar: taskBar, barMode: 'shown'),
     'another bar mode differs',
   );
   _expect(
     !task.matches(
-      look: 'soft',
+      look: task.look,
       bar: taskBar,
-      dock: <String, Object?>{...task.dock, 'align': 'center'},
+      dock: <String, Object?>{...task.dock, 'align': 'start'},
     ),
     'a changed dock key differs',
   );
   _expect(
     !task.matches(
-      look: 'soft',
+      look: task.look,
       bar: taskBar,
       dock: <String, Object?>{
         ...task.dock,
@@ -152,20 +127,20 @@ void main() {
   );
 
   // Matching: the look and the preset's own keys decide, by value.
-  final preset = ShellPreset.omarchy;
+  final preset = ShellPreset.capsule;
   final bar = Map<String, Object?>.of(preset.bar);
-  _expect(preset.matches(look: 'omarchy', bar: bar), 'own data matches');
+  _expect(preset.matches(look: preset.look, bar: bar), 'own data matches');
   _expect(!preset.matches(look: 'denial', bar: bar), 'another look differs');
   _expect(
     preset.matches(
-      look: 'omarchy',
+      look: preset.look,
       bar: <String, Object?>{...bar, 'showWifi': false, 'groundOpacity': 1.0},
     ),
     'other keys do not count, and 1 is 1.0',
   );
   _expect(
     preset.matches(
-      look: 'omarchy',
+      look: preset.look,
       bar: <String, Object?>{
         ...bar,
         'start': List<Object?>.of(bar['start']! as List),
@@ -175,7 +150,7 @@ void main() {
   );
   _expect(
     !preset.matches(
-      look: 'omarchy',
+      look: preset.look,
       bar: <String, Object?>{
         ...bar,
         'end': <String>['status', 'clock'],
@@ -185,19 +160,19 @@ void main() {
   );
   _expect(
     !preset.matches(
-      look: 'omarchy',
+      look: preset.look,
       bar: <String, Object?>{...bar, 'contentPadding': 9},
     ),
     'a changed measure differs',
   );
   _expect(
-    !preset.matches(look: 'omarchy', bar: bar..remove('shape')),
+    !preset.matches(look: preset.look, bar: bar..remove('shape')),
     'a missing key differs',
   );
   _expect(
-    ShellPreset.denial.matches(
-      look: 'denial',
-      bar: Map<String, Object?>.of(ShellPreset.denial.bar)..remove('endInset'),
+    ShellPreset.mac.matches(
+      look: 'mac',
+      bar: Map<String, Object?>.of(ShellPreset.mac.bar)..remove('endInset'),
     ),
     'an unset key is the same as a missing one',
   );
@@ -320,33 +295,32 @@ void main() {
 
     // Legacy snapshot migration (pre-diff): keeps user's real edits and drops
     // keys that merely matched old (668cd0d) or current shipped defaults.
-    final legacyOmarchy = <String, Object?>{
-      'look': 'terminal', // old 668cd0d default -> should migrate to 'omarchy'
+    final legacyCapsule = <String, Object?>{
       'barMode': 'shown',
       'bar': <String, Object?>{
-        'endInset': 0, // old 668cd0d default -> should migrate to 8
-        'barHeight': null, // old 668cd0d default -> should migrate to 26
+        'shape': 'strip', // old default -> should migrate to floating
+        'barHeight': null, // old default -> should migrate to 34
         'partGap': 14, // real user edit -> MUST survive!
       },
       'dock': <String, Object?>{'align': 'center'}, // real user edit -> MUST survive!
     };
-    final migrated = ShellPreset.omarchy.recall(legacyOmarchy);
+    final migrated = ShellPreset.capsule.recall(legacyCapsule);
     _expect(
-      migrated.look == ShellPreset.omarchy.look &&
-          migrated.bar['endInset'] == ShellPreset.omarchy.bar['endInset'] &&
-          migrated.bar['barHeight'] == ShellPreset.omarchy.bar['barHeight'] &&
+      migrated.look == ShellPreset.capsule.look &&
+          migrated.bar['shape'] == ShellPreset.capsule.bar['shape'] &&
+          migrated.bar['barHeight'] == ShellPreset.capsule.bar['barHeight'] &&
           migrated.bar['partGap'] == 14 &&
           migrated.dock['align'] == 'center',
       'legacy snapshot drops obsolete defaults while preserving genuine user edits',
     );
     // Diff memory only stores changed keys, so future shipped default updates
     // flow automatically to untouched keys.
-    final diffMemory = ShellPreset.noctalia.remember(
-      look: ShellPreset.noctalia.look,
-      barMode: ShellPreset.noctalia.barMode,
-      bar: <String, Object?>{...ShellPreset.noctalia.bar, 'partGap': 12},
-      dock: ShellPreset.noctalia.dock,
-      dockVisible: ShellPreset.noctalia.dockVisible,
+    final diffMemory = ShellPreset.capsule.remember(
+      look: ShellPreset.capsule.look,
+      barMode: ShellPreset.capsule.barMode,
+      bar: <String, Object?>{...ShellPreset.capsule.bar, 'partGap': 12},
+      dock: ShellPreset.capsule.dock,
+      dockVisible: ShellPreset.capsule.dockVisible,
     );
     _expect(
       diffMemory['diff'] == true &&
@@ -360,26 +334,20 @@ void main() {
       'id': 'custom-user',
       'label': 'User',
       'look': 'mac',
-      'bar': ShellPreset.denial.bar,
-      'dock': ShellPreset.denial.dock,
+      'bar': ShellPreset.mac.bar,
+      'dock': ShellPreset.mac.dock,
     })!;
-    final keptUser = userPreset.recall(legacyOmarchy);
+    final keptUser = userPreset.recall(legacyCapsule);
     _expect(
-      keptUser.look == 'terminal' &&
-          keptUser.bar['partGap'] == 14 &&
-          keptUser.dock['align'] == 'center',
+      keptUser.bar['partGap'] == 14 && keptUser.dock['align'] == 'center',
       'user preset legacy memory is preserved',
     );
     _expect(
       ShellPreset.mac.dock['showMinimizedWindows'] == true &&
-          ShellPreset.denial.dock['showMinimizedWindows'] == true &&
-          ShellPreset.cutefish.dock['showMinimizedWindows'] == true &&
-          ShellPreset.windows.dock['showMinimizedWindows'] == false &&
-          ShellPreset.gnome.dock['showMinimizedWindows'] == false &&
-          ShellPreset.plasma.dock['showMinimizedWindows'] == false &&
-          ShellPreset.tablet.dock['showMinimizedWindows'] == false &&
-          ShellPreset.noctalia.dock['showMinimizedWindows'] == false,
-      'showMinimizedWindows defaults true for mac/denial/cutefish and false for non-mac presets',
+          ShellPreset.taskbar.dock['showMinimizedWindows'] == false &&
+          ShellPreset.capsule.dock['showMinimizedWindows'] == false &&
+          ShellPreset.material.dock['showMinimizedWindows'] == false,
+      'showMinimizedWindows defaults true for mac and false for non-mac profiles',
     );
 
     // Proof that starting from a clean blank/minimal preset and editing only
@@ -394,12 +362,7 @@ void main() {
       'bar': <String, Object?>{},
       'dock': <String, Object?>{},
     })!;
-    for (final target in <ShellPreset>[
-      ShellPreset.mac,
-      ShellPreset.windows,
-      ShellPreset.gnome,
-      ShellPreset.plasma,
-    ]) {
+    for (final target in ShellPreset.all) {
       final memory = blank.remember(
         look: target.look,
         barMode: target.barMode,
@@ -452,19 +415,13 @@ void main() {
       'ShellPackSnapshot round-trips rollback payload cleanly',
     );
 
-    // Preset lineup, Windows promotion, legacy aliases, and macOS invariant.
+    // Preset lineup, legacy aliases, and macOS flagship invariant.
     final builtin = ShellPreset.inGroup(ShellPresetGroup.builtin).toList();
-    final macIndex = builtin.indexOf(ShellPreset.mac);
-    final winIndex = builtin.indexOf(ShellPreset.windows);
     _expect(
-      macIndex >= 0 && winIndex == macIndex + 1,
-      'Windows 11 sits immediately after macOS in built-in presets',
-    );
-    _expect(
-      ShellPreset.axShell.label == 'Ambxst style' &&
-          ShellPreset.references.contains(ShellPreset.clavis) &&
-          ShellPreset.references.contains(ShellPreset.dms),
-      'Curated reference shelf includes Clavis, DMS, and Ambxst',
+      builtin.length == 4 &&
+          builtin.first == ShellPreset.mac &&
+          ShellPreset.references.isEmpty,
+      '4 curated flagship profiles ship with macOS Liquid Glass first',
     );
     for (final entry in ShellPreset.legacyAliases.entries) {
       _expect(

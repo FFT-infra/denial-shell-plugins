@@ -1,14 +1,31 @@
 import 'dart:io';
 
+import 'package:denial_design/l10n/zh.dart' as design_zh;
 import 'package:denial_topbar_ui/src/l10n/zh.dart';
 
 /// Verifies that every literal `context.tr('...')` / `context.tr("...")` across
-/// `denial_topbar/lib` and essential dynamic labels have non-empty entries in
-/// `zh.dart` (preventing untranslated English UI slips).
+/// `denial_topbar_ui/lib` and essential dynamic labels have non-empty entries in
+/// `zh.dart` and have zero conflicting translations against `denial_design`.
 void main() {
   final libDir = Directory('lib');
   if (!libDir.existsSync()) {
-    throw StateError('Run from plugins/denial_topbar');
+    throw StateError('Run from packages/denial_topbar_ui');
+  }
+
+  final conflicts = <String>[];
+  for (final entry in zh.entries) {
+    final other = design_zh.kitL10nZh[entry.key];
+    if (other != null && other != entry.value) {
+      conflicts.add(
+        '${entry.key}: design="$other" vs topbar="${entry.value}"',
+      );
+    }
+  }
+  if (conflicts.isNotEmpty) {
+    throw StateError(
+      'Conflicting zh translations (${conflicts.length}):\n'
+      '${conflicts.join('\n')}',
+    );
   }
 
   final singleQuote = RegExp(r"context\.tr\(\s*'((?:\\'|[^'])+)'");

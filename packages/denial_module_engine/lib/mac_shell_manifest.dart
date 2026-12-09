@@ -265,29 +265,3 @@ final ShellManifest macShellManifest = ShellManifest(
   ],
 );
 
-/// Native Denial shell manifest (`id: 'denial'`) sharing the floating Liquid
-/// Glass Control Centre and edge-slide Notification Centre single-core engine.
-final ShellManifest denialShellManifest = ShellManifest(
-  schemaVersion: kSupportedShellManifestSchemaVersion,
-  minEngineVersion: '0.6.14',
-  id: 'denial',
-  name: 'Denial',
-  zhName: 'Denial 桌面',
-  look: 'denial',
-  fallbackManifestId: 'mac',
-  settingsBlueprint: kDenialSettingsBlueprint,
-  surfaces: <ShellSurfaceSpec>[
-    ...standardChromeSurfaces(
-      'denial',
-      barEdge: ShellSurfaceEdge.top,
-      barThickness: 28,
-      barMaterial: ShellSurfaceMaterial.wallpaperAdaptive,
-      includeIsland: true,
-    ),
-    _buildFloatingControlCenter(id: 'denial.control_center', prefix: 'denial'),
-    _buildFloatingNotificationCenter(
-      id: 'denial.notification_center',
-      prefix: 'denial',
-    ),
-  ],
-);

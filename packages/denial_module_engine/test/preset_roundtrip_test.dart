@@ -34,9 +34,9 @@ void main() {
     }
   }
 
-  // 2. Full preset round-trip: cycle from Denial through every shipped preset
-  //    and back to Denial without leaving stale keys or diff bloat.
-  final start = ShellPreset.denial;
+  // 2. Full preset round-trip: cycle from Mac through every shipped profile
+  //    and back to Mac without leaving stale keys or diff bloat.
+  final start = ShellPreset.mac;
   var curLook = start.look;
   var curBarMode = start.barMode;
   var curBar = Map<String, Object?>.of(start.bar);
@@ -81,12 +81,12 @@ void main() {
       barMode: curBarMode,
       dockVisible: curDockVis,
     ) && curDockVis == true,
-    'round-trip back to Denial restores dockVisible and matches cleanly',
+    'round-trip back to Mac restores dockVisible and matches cleanly',
   );
 
-  // 2b. Real user edit A -> B -> A ring (including dock switch + bar key):
+  // 2b. Real user edit A -> B -> C -> A ring (including dock switch + bar key):
   final memory = <String, Object?>{};
-  var active = ShellPreset.denial;
+  var active = ShellPreset.mac;
   var uLook = active.look;
   var uBarMode = active.barMode;
   var uBar = Map<String, Object?>.of(active.bar);
@@ -116,48 +116,34 @@ void main() {
     if (recalled.dockVisible != null) uDockVis = recalled.dockVisible!;
   }
 
-  // Edit Denial: turn dock OFF and change groundOpacity.
+  // Edit Mac: turn dock OFF and change groundOpacity.
   uDockVis = false;
   uBar['groundOpacity'] = 0.77;
-  // Switch to Mac (dockVisible: true), then HyprPanel (dockVisible: false), then back to Denial.
-  switchTo(ShellPreset.mac);
-  _expect(uDockVis == true, 'switching to mac turns dock on');
-  _expect(
-    uDock['showMinimizedWindows'] == true,
-    'mac keeps showMinimizedWindows enabled',
-  );
-  switchTo(ShellPreset.windows);
+  switchTo(ShellPreset.material);
+  _expect(uDockVis == true, 'switching to material turns dock on');
+  switchTo(ShellPreset.taskbar);
   _expect(
     uDock['showMinimizedWindows'] == false,
-    'windows preset defaults showMinimizedWindows to false',
+    'taskbar profile defaults showMinimizedWindows to false',
   );
   uDock['showMinimizedWindows'] = true;
-  switchTo(ShellPreset.byId('hyprpanel'));
-  _expect(uDockVis == false, 'switching to hyprpanel turns dock off');
-  switchTo(ShellPreset.windows);
+  switchTo(ShellPreset.capsule);
+  _expect(uDockVis == false, 'switching to capsule turns dock off');
+  switchTo(ShellPreset.taskbar);
   _expect(
     uDock['showMinimizedWindows'] == true,
     'user override of showMinimizedWindows survives preset switch round-trip',
   );
-  switchTo(ShellPreset.denial);
+  switchTo(ShellPreset.mac);
   _expect(
     uDockVis == false && uBar['groundOpacity'] == 0.77,
-    'A->B->C->A ring preserves custom dockVisible and bar edits on Denial',
+    'A->B->C->A ring preserves custom dockVisible and bar edits on Mac',
   );
 
-  // 3. Caelestia preset & Segments split end zone checks.
-  final caelestia = ShellPreset.byId('caelestia');
-  _expect(caelestia.id == 'caelestia', 'caelestia preset registered');
-  _expect(caelestia.look == 'caelestia', 'caelestia look wired');
-  final caelLook = KitLook.builtin('caelestia')!;
-  _expect(
-    caelLook.archetype == KitShellArchetype.caelestia,
-    'caelestia archetype resolves',
-  );
-  _expect(
-    (ShellPreset.segments.bar['end'] as List).contains('separator'),
-    'segments end zone splits into multiple arrow segments',
-  );
+  // 3. Legacy alias migration resolves cleanly to curated profiles.
+  _expect(ShellPreset.byId('caelestia').id == 'capsule', 'caelestia migrates to capsule');
+  _expect(ShellPreset.byId('windows').id == 'taskbar', 'windows migrates to taskbar');
+  _expect(ShellPreset.byId('dms').id == 'material', 'dms migrates to material');
 
   // 4. KitGlassPreset serialization & macOS default look check.
   for (final gp in KitGlassPreset.values) {
@@ -224,7 +210,7 @@ void main() {
     'thirdPartyPlugin': <String, Object?>{'enabled': true},
   };
   final bundleText = ShellPresetFile(
-    ShellPreset.denial.renamed(id: 'bundle-1', label: 'Full Bundle'),
+    ShellPreset.mac.renamed(id: 'bundle-1', label: 'Full Bundle'),
     extras: bundledExtras,
   ).encode();
   final decodedBundle = ShellPresetFile.decode(bundleText);

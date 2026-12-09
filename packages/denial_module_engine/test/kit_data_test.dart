@@ -97,25 +97,13 @@ void main() {
   final references = ShellPreset.all
       .where((preset) => preset.group == ShellPresetGroup.reference)
       .toList();
-  _expect(references.isNotEmpty, 'reference presets ship');
+  _expect(references.isEmpty, 'reference cosplay presets retired');
   _expect(
-    references.length == ShellPreset.references.length,
-    'reference shelf matches ShellPreset.references',
+    ShellPreset.all.length == 4 &&
+        ShellPreset.all.first == ShellPreset.mac &&
+        ShellPreset.taskbar.group == ShellPresetGroup.builtin,
+    '4 flagship presets ship with mac first and taskbar built-in',
   );
-  _expect(
-    ShellPreset.windows.group == ShellPresetGroup.builtin &&
-        ShellPreset.all.indexOf(ShellPreset.windows) ==
-            ShellPreset.all.indexOf(ShellPreset.mac) + 1,
-    'Windows 11 is built-in right after macOS',
-  );
-  for (final preset in references) {
-    _expect(preset.look == preset.id, '${preset.id} takes its own look');
-    _expect(preset.label.endsWith(' style'), '${preset.id} is called a style');
-    _expect(
-      KitLook.builtin(preset.look)!.label == preset.label,
-      '${preset.id}: look and preset share a label',
-    );
-  }
 
   // A preset from anywhere is put right, never thrown on.
   final odd = ShellPreset.fromJson(<String, Object?>{
@@ -155,7 +143,7 @@ void main() {
       'corners': <String, Object?>{'scale': 1.4},
     },
   });
-  final saved = ShellPreset.compact.renamed(
+  final saved = ShellPreset.capsule.renamed(
     id: 'preset-1',
     label: 'Work',
     look: mine.id,

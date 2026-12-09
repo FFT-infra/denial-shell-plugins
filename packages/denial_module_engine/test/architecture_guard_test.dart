@@ -52,7 +52,9 @@ void main() {
     _expect(
       ShellPreset.legacyAliases.containsKey(arch.name) ||
           ShellPreset.all.any(
-            (preset) => KitLook.builtin(preset.look)?.archetype == arch,
+            (preset) =>
+                preset.id == arch.name ||
+                KitLook.builtin(preset.look)?.archetype == arch,
           ),
       'ShellPreset.all or legacyAliases missing a preset for archetype ${arch.name}',
     );
@@ -90,24 +92,15 @@ void main() {
     'monochrome tint matrix length 20',
   );
 
-  // 3. Settings page alias resolution against the 8 canonical hubs.
+  // 3. Flat 9-section canonical Settings IA with zero legacy alias debt.
   _expect(
-    kitCanonicalSettingsHubIds.length == 8,
-    'expected 8 canonical settings hubs',
+    kitCanonicalSettingsHubIds.length == 9,
+    'expected 9 canonical settings hubs',
   );
-  for (final entry in kitSettingsPageAliases.entries) {
-    final targetIndex = kitCanonicalSettingsHubIds.indexOf(entry.value);
-    _expect(
-      targetIndex >= 0 &&
-          kitPageIndex(kitCanonicalSettingsHubIds, entry.key) == targetIndex,
-      'alias ${entry.key} must resolve to ${entry.value}',
-    );
-    final resolved = kitResolveSettingsTarget(entry.key);
-    _expect(
-      resolved != null && resolved.pageId == entry.value,
-      'kitResolveSettingsTarget(${entry.key}) must resolve to ${entry.value}',
-    );
-  }
+  _expect(
+    kitSettingsPageAliases.isEmpty && kitSettingsPageTabAliases.isEmpty,
+    'legacy settings page alias tables retired',
+  );
 
   // 4. KitMorph retains ClipRRect/Transform layers and uses one unified
   // floating detailShell paint path before _arrived so settle cannot flash.

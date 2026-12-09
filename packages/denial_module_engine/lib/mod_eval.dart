@@ -323,6 +323,8 @@ String evalKitModTemplate(String template, Map<String, Object?> context) {
   });
 }
 
+final RegExp _numberPattern = RegExp(r'-?\d+(?:\.\d+)?');
+
 /// Evaluates [expr] (a literal number or `{{path}}` / dotted path) as a double.
 double evalKitModNumber(String? expr, Map<String, Object?> context) {
   if (expr == null || expr.trim().isEmpty) return 0;
@@ -332,24 +334,77 @@ double evalKitModNumber(String? expr, Map<String, Object?> context) {
   final interpolated = _templatePattern.hasMatch(trimmed)
       ? evalKitModTemplate(trimmed, context)
       : '${lookupKitModPath(trimmed, context) ?? ''}';
-  final numMatch = RegExp(r'-?\d+(?:\.\d+)?').firstMatch(interpolated);
+  final numMatch = _numberPattern.firstMatch(interpolated);
   return numMatch == null ? 0 : (double.tryParse(numMatch.group(0)!) ?? 0);
 }
 
+List<String>? _splitTopLevelBoolOp(String expr, String op) {
+  final parts = <String>[];
+  var depth = 0;
+  String? quote;
+  var start = 0;
+  for (var i = 0; i < expr.length; i++) {
+    final ch = expr[i];
+    if (quote != null) {
+      if (ch == quote) quote = null;
+      continue;
+    }
+    if (ch == '"' || ch == "'") {
+      quote = ch;
+    } else if (ch == '(') {
+      depth++;
+    } else if (ch == ')') {
+      if (depth > 0) depth--;
+    } else if (depth == 0 && expr.startsWith(op, i)) {
+      parts.add(expr.substring(start, i));
+      i += op.length - 1;
+      start = i + 1;
+    }
+  }
+  if (parts.isEmpty) return null;
+  parts.add(expr.substring(start));
+  return parts;
+}
+
+String _stripOuterParens(String expr) {
+  var s = expr.trim();
+  while (s.length >= 2 && s.startsWith('(') && s.endsWith(')')) {
+    var depth = 0;
+    var matchesOuter = true;
+    for (var i = 0; i < s.length - 1; i++) {
+      final ch = s[i];
+      if (ch == '(') {
+        depth++;
+      } else if (ch == ')') {
+        depth--;
+        if (depth == 0) {
+          matchesOuter = false;
+          break;
+        }
+      }
+    }
+    if (!matchesOuter || depth != 1) break;
+    s = s.substring(1, s.length - 1).trim();
+  }
+  return s;
+}
+
 /// Evaluates a simple visibility / toggle boolean condition expression.
-/// Supports logical `||` / `&&`, negation `!path`, and comparisons
+/// Supports parentheses, logical `||` / `&&`, negation `!expr`, and comparisons
 /// (`>=`, `<=`, `!=`, `==`, `>`, `<`).
 bool evalKitModBool(String? expr, Map<String, Object?> context) {
   if (expr == null || expr.trim().isEmpty) return true;
-  final raw = expr.trim();
-  if (raw.contains('||')) {
-    for (final part in raw.split('||')) {
+  final raw = _stripOuterParens(expr);
+  final orParts = _splitTopLevelBoolOp(raw, '||');
+  if (orParts != null) {
+    for (final part in orParts) {
       if (evalKitModBool(part, context)) return true;
     }
     return false;
   }
-  if (raw.contains('&&')) {
-    for (final part in raw.split('&&')) {
+  final andParts = _splitTopLevelBoolOp(raw, '&&');
+  if (andParts != null) {
+    for (final part in andParts) {
       if (!evalKitModBool(part, context)) return false;
     }
     return true;

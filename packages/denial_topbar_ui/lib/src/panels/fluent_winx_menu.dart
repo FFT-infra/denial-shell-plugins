@@ -87,7 +87,7 @@ class _FluentWinXMenuAtomState extends ConsumerState<FluentWinXMenuAtom> {
             ),
           );
         } else {
-          showKitSettings(ref: ref, page: 'shell.home');
+          showKitSettings(ref: ref, page: 'profiles');
         }
       case WinXActionId.terminal:
         _closeMenu();
@@ -100,7 +100,7 @@ class _FluentWinXMenuAtomState extends ConsumerState<FluentWinXMenuAtom> {
         unawaited(launchSystemTaskManager());
       case WinXActionId.settings:
         _closeMenu();
-        showKitSettings(ref: ref, page: 'shell.home');
+        showKitSettings(ref: ref, page: 'profiles');
       case WinXActionId.search:
         final startSid = _resolveLauncherSurfaceId();
         _closeMenu();

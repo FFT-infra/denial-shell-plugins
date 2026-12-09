@@ -144,13 +144,24 @@ class KitSettingsSidebarPane extends StatelessWidget {
                       children: <Widget>[
                         ?commandPaletteOverlay,
                         for (final (at, entry) in filtered.indexed) ...<Widget>[
-                          if (at == 0 ||
+                          if (at > 0 &&
                               groupOf(context, entry) !=
                                   groupOf(context, filtered[at - 1]))
                             Padding(
+                              padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+                              child: Container(
+                                height: 0.75,
+                                color: colors.hairline.withValues(alpha: 0.7),
+                              ),
+                            ),
+                          if (groupOf(context, entry).trim().isNotEmpty &&
+                              (at == 0 ||
+                                  groupOf(context, entry) !=
+                                      groupOf(context, filtered[at - 1])))
+                            Padding(
                               padding: EdgeInsets.fromLTRB(
                                 16,
-                                at == 0 ? 4 : 14,
+                                at == 0 ? 4 : 4,
                                 12,
                                 5,
                               ),
@@ -170,9 +181,15 @@ class KitSettingsSidebarPane extends StatelessWidget {
                           Builder(
                             builder: (context) {
                               final label = titleOf(context, entry);
+                              final combinedSearchItems = <KitSettingsSearchItem>[
+                                ...entry.searchItems,
+                                for (final se
+                                    in kitSettingSchema.forSection(entry.id))
+                                  se.toSearchItem(),
+                              ];
                               final bestHit = hasQuery
                                   ? kitBestSearchMatchForPage(
-                                      entry.searchItems,
+                                      combinedSearchItems,
                                       query,
                                       pageTitle: label,
                                       pageGroup: groupOf(context, entry),
@@ -181,6 +198,8 @@ class KitSettingsSidebarPane extends StatelessWidget {
                               final foundLabel = bestHit?.displayLabel(
                                 chinese: zh,
                               );
+                              final modCount = kitSettingSchema
+                                  .modifiedCountForSection(entry.id);
                               final children = hasQuery
                                   ? const <KitSettingsSidebarChild>[]
                                   : (entry.sidebarChildrenBuilder?.call(
@@ -228,6 +247,34 @@ class KitSettingsSidebarPane extends StatelessWidget {
                                           ),
                                         ),
                                       ),
+                                      if (!hasQuery && modCount > 0)
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            right: 8,
+                                          ),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 1.5,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: look
+                                                  .accent(theme)
+                                                  .withValues(alpha: 0.16),
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                            ),
+                                            child: Text(
+                                              '$modCount',
+                                              style: kitSettingsChromeType(
+                                                context,
+                                                10.5,
+                                                FontWeight.w600,
+                                                look.accent(theme),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
                                       if (!hasQuery &&
                                           entry.onAddSidebarChild != null)
                                         Padding(

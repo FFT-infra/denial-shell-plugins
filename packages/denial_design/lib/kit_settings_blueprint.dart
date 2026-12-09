@@ -388,7 +388,6 @@ class ShellSettingsPageSpec {
 class ShellSettingsBlueprint {
   const ShellSettingsBlueprint({
     this.hubOverrides = const <String, ShellSettingsHubOverride>{},
-    this.customPages = const <ShellSettingsPageSpec>[],
     this.customSections = const <ShellSettingsSectionSpec>[],
     this.hubOrder = const <String>[],
   });
@@ -396,15 +395,11 @@ class ShellSettingsBlueprint {
   static const ShellSettingsBlueprint empty = ShellSettingsBlueprint();
 
   final Map<String, ShellSettingsHubOverride> hubOverrides;
-  final List<ShellSettingsPageSpec> customPages;
   final List<ShellSettingsSectionSpec> customSections;
   final List<String> hubOrder;
 
   bool get isEmpty =>
-      hubOverrides.isEmpty &&
-      customPages.isEmpty &&
-      customSections.isEmpty &&
-      hubOrder.isEmpty;
+      hubOverrides.isEmpty && customSections.isEmpty && hubOrder.isEmpty;
 
   bool get hasHiddenItems =>
       hubOverrides.values.any((o) => o.hasHiddenItems);
@@ -477,10 +472,6 @@ class ShellSettingsBlueprint {
       hubOverrides: Map<String, ShellSettingsHubOverride>.unmodifiable(
         mergedHubs,
       ),
-      customPages: List<ShellSettingsPageSpec>.unmodifiable(<ShellSettingsPageSpec>[
-        ...customPages,
-        ...other.customPages,
-      ]),
       customSections: List<ShellSettingsSectionSpec>.unmodifiable(
         <ShellSettingsSectionSpec>[...customSections, ...other.customSections],
       ),
@@ -503,8 +494,6 @@ class ShellSettingsBlueprint {
         for (final entry in hubOverrides.entries)
           entry.key: entry.value.toJson(),
       },
-    if (customPages.isNotEmpty)
-      'customPages': <Object?>[for (final p in customPages) p.toJson()],
     if (customSections.isNotEmpty)
       'customSections': <Object?>[for (final s in customSections) s.toJson()],
     if (hubOrder.isNotEmpty) 'hubOrder': hubOrder,
@@ -521,14 +510,6 @@ class ShellSettingsBlueprint {
         if (parsed != null) overrides[key] = parsed;
       }
     }
-    final pages = <ShellSettingsPageSpec>[];
-    final rawPages = raw['customPages'] ?? raw['pages'];
-    if (rawPages is List) {
-      for (final item in rawPages) {
-        final parsed = ShellSettingsPageSpec.fromJson(item);
-        if (parsed != null) pages.add(parsed);
-      }
-    }
     final sections = <ShellSettingsSectionSpec>[];
     final rawSections = raw['customSections'] ?? raw['sections'];
     if (rawSections is List) {
@@ -540,7 +521,6 @@ class ShellSettingsBlueprint {
     final order = _stringList(raw['hubOrder']);
     final bp = ShellSettingsBlueprint(
       hubOverrides: Map<String, ShellSettingsHubOverride>.unmodifiable(overrides),
-      customPages: List<ShellSettingsPageSpec>.unmodifiable(pages),
       customSections: List<ShellSettingsSectionSpec>.unmodifiable(sections),
       hubOrder: order,
     );

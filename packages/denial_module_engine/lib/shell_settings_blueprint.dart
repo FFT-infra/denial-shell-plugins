@@ -19,7 +19,7 @@ export 'preset_settings_blueprints.dart';
 /// "显示全部底层选项" (`Show all underlying options`) toggle.
 const ShellSettingsBlueprint kWindowsSettingsBlueprint = ShellSettingsBlueprint(
   hubOverrides: <String, ShellSettingsHubOverride>{
-    'shell.bar': ShellSettingsHubOverride(
+    'bar': ShellSettingsHubOverride(
       title: 'Taskbar & Desktop',
       zhTitle: '任务栏与桌面',
       subtitle:
@@ -28,11 +28,11 @@ const ShellSettingsBlueprint kWindowsSettingsBlueprint = ShellSettingsBlueprint(
       hiddenTabs: <String>['island'],
       preferredTab: 'surfaces',
     ),
-    'shell.dock': ShellSettingsHubOverride(
+    'dock': ShellSettingsHubOverride(
       title: 'Taskbar & Start Menu',
       zhTitle: '任务栏与开始菜单',
       subtitle:
-          'Configure taskbar edge & behavior, icon style, Start menu, and pinned apps.',
+          'Configure taskbar edge and behavior, icon style, Start menu, and pinned apps.',
       zhSubtitle: '调整任务栏停靠位置、交互方式、图标样式与固定应用分区。',
       hiddenSections: <String>['waveMagnification'],
       preferredTab: 'behavior',
@@ -67,12 +67,6 @@ ShellSettingsBlueprint? sanitizeScriptSettingsBlueprint(
   final parsed = ShellSettingsBlueprint.fromJson(raw);
   if (parsed == null || parsed.isEmpty) return null;
 
-  final boundedPages = parsed.customPages.length > 8
-      ? parsed.customPages.sublist(0, 8)
-      : parsed.customPages;
-  if (parsed.customPages.length > 8) {
-    diagnostics.add('Truncated settingsBlueprint.customPages to 8 entries');
-  }
   final boundedSections = parsed.customSections.length > 24
       ? parsed.customSections.sublist(0, 24)
       : parsed.customSections;
@@ -82,7 +76,6 @@ ShellSettingsBlueprint? sanitizeScriptSettingsBlueprint(
 
   return ShellSettingsBlueprint(
     hubOverrides: parsed.hubOverrides,
-    customPages: List<ShellSettingsPageSpec>.unmodifiable(boundedPages),
     customSections: List<ShellSettingsSectionSpec>.unmodifiable(boundedSections),
     hubOrder: parsed.hubOrder,
   );

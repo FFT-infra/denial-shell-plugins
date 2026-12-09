@@ -105,14 +105,14 @@ class ShellDialogRouter {
       onCreateCustom: () {
         closeKitDialog(controlGalleryDialogKey);
         closeKitPanel();
-        showKitSettings(ref: ref, page: 'shell.extensions', tab: 'studio');
+        showKitSettings(ref: ref, page: 'advanced', tab: 'studio');
       },
       onEditCustom: (id) {
         closeKitDialog(controlGalleryDialogKey);
         closeKitPanel();
         showKitSettings(
           ref: ref,
-          page: 'shell.extensions',
+          page: 'advanced',
           tab: 'studio',
           focusId: id,
         );

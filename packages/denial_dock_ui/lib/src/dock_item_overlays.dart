@@ -414,7 +414,7 @@ extension _DockItemOverlays on _DockItemWidgetState {
   String? _workspaceBadgeLabel(ApplicationWindow window) {
     final ws = _offWorkspaceOf(window);
     if (ws == null) return null;
-    final chinese = Localizations.localeOf(context).languageCode == 'zh';
+    final chinese = kitIsChinese(context);
     return chinese ? '工作区 $ws' : 'WS $ws';
   }
 

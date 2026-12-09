@@ -187,31 +187,36 @@ class _ShellToastHostState extends State<ShellToastHost> {
                 'error' || 'danger' => const Color(0xFFFF453A),
                 _ => accent,
               };
-              return ShellInputRegion(
-                debugLabel: 'denial_shell.toast.${item.id}',
-                child: MouseRegion(
-                  onEnter: (_) => shellToastStore.pauseTimer(item.id),
-                  onExit: (_) => shellToastStore.resumeTimer(item.id),
-                  child: Pressable(
-                    onTap: () => shellToastStore.dismiss(item.id),
-                    semanticLabel: item.title,
-                    shape: BorderRadius.circular(style.corner(14)),
-                    child: GlassCard(
-                      radius: style.corner(14),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        child: Row(
-                          children: <Widget>[
-                            Container(
-                              width: 3,
-                              height: item.body.isNotEmpty ? 30 : 18,
-                              decoration: BoxDecoration(
-                                color: toneColor,
-                                borderRadius: BorderRadius.circular(2),
-                              ),
+              return Semantics(
+                liveRegion: true,
+                label: item.body.isNotEmpty
+                    ? '${item.title}: ${item.body}'
+                    : item.title,
+                child: ShellInputRegion(
+                  debugLabel: 'denial_shell.toast.${item.id}',
+                  child: MouseRegion(
+                    onEnter: (_) => shellToastStore.pauseTimer(item.id),
+                    onExit: (_) => shellToastStore.resumeTimer(item.id),
+                    child: Pressable(
+                      onTap: () => shellToastStore.dismiss(item.id),
+                      semanticLabel: item.title,
+                      shape: BorderRadius.circular(style.corner(14)),
+                      child: GlassCard(
+                        radius: style.corner(14),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          child: Row(
+                            children: <Widget>[
+                              Container(
+                                width: 3,
+                                height: item.body.isNotEmpty ? 30 : 18,
+                                decoration: BoxDecoration(
+                                  color: toneColor,
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
                             ),
                             const SizedBox(width: 9),
                             Icon(
@@ -291,6 +296,7 @@ class _ShellToastHostState extends State<ShellToastHost> {
                     ),
                   ),
                 ),
+              ),
               );
             }(),
           ],

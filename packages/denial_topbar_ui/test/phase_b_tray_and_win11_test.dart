@@ -178,12 +178,12 @@ void main() {
     'BarSettings JSON round-trips trayFold, trayChevronStyle, and trayPopoutOnAttention',
   );
 
-  final winApplied = BarSettings.defaults.withLayout(ShellPreset.windows.bar);
+  final winApplied = BarSettings.defaults.withLayout(ShellPreset.taskbar.bar);
   _expect(
     winApplied.trayFold == BarTrayFold.popover &&
         winApplied.trayChevronStyle == BarTrayChevronStyle.autoEdge &&
         winApplied.trayPopoutOnAttention == true,
-    'ShellPreset.windows layout configures popover + autoEdge + attention popout',
+    'ShellPreset.taskbar layout configures popover + autoEdge + attention popout',
   );
   final macRestored = winApplied.withLayout(ShellPreset.mac.bar);
   _expect(
@@ -314,12 +314,12 @@ void main() {
         ),
     'Win+X power submenu contains Lock, Sleep, Restart, and Shut down',
   );
-  final winxSurface = windowsShellManifest.surfaceBySlot('launcherContextMenu');
+  final winxSurface = taskbarShellManifest.surfaceBySlot('launcherContextMenu');
   _expect(
     winxSurface != null &&
         winxSurface.id == 'windows.winx_menu' &&
         winxSurface.root.atomId == 'start.winx_menu',
-    'windowsShellManifest registers windows.winx_menu on launcherContextMenu slot',
+    'taskbarShellManifest registers windows.winx_menu on launcherContextMenu slot',
   );
 
   if (exitCode == 0) {

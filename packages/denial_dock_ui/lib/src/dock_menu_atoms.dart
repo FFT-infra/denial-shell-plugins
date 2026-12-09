@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
@@ -215,7 +216,7 @@ double measureDockSystemMenuWidth(
   double minWidth = 148,
   double maxWidth = 264,
 }) {
-  final zh = Localizations.localeOf(context).languageCode == 'zh';
+  final zh = kitIsChinese(context);
   final customActions = kitContextMenuActions.forSurface('dock');
   final rows = <({String text, double extraWidth})>[];
   const baseChrome = 36.0;
@@ -462,7 +463,7 @@ void registerDockMenuAtoms() {
   BuildContext context,
   String atomId,
 ) {
-  final zh = Localizations.localeOf(context).languageCode == 'zh';
+  final zh = kitIsChinese(context);
   final scope = DockSystemMenuScope.maybeOf(context);
   if (scope != null) {
     return (

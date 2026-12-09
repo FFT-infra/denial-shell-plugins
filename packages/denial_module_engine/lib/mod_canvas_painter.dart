@@ -17,10 +17,11 @@ import 'mod_schema.dart';
 
 class _CanvasImageLruCache {
   static const int _maxEntries = 24;
+  static const Duration _failedTtl = Duration(seconds: 60);
   final LinkedHashMap<String, ui.Image> _images =
       LinkedHashMap<String, ui.Image>();
   final Set<String> _inFlight = <String>{};
-  final Set<String> _failed = <String>{};
+  final Map<String, DateTime> _failedUntil = <String, DateTime>{};
   final HttpClient _http = HttpClient()
     ..connectionTimeout = const Duration(seconds: 6);
 
@@ -32,14 +33,26 @@ class _CanvasImageLruCache {
 
   void ensureLoaded(String rawSrc, VoidCallback onReady) {
     final resolved = KitModAssetResolver.resolveUrlOrPath(rawSrc.trim()) ?? '';
+    final failedUntil = _failedUntil[resolved];
+    if (failedUntil != null) {
+      if (DateTime.now().isBefore(failedUntil)) return;
+      _failedUntil.remove(resolved);
+    }
     if (resolved.isEmpty ||
         _images.containsKey(resolved) ||
-        _inFlight.contains(resolved) ||
-        _failed.contains(resolved)) {
+        _inFlight.contains(resolved)) {
       return;
     }
     _inFlight.add(resolved);
     unawaited(_decode(resolved, onReady));
+  }
+
+  void _markFailed(String resolved) {
+    _failedUntil[resolved] = DateTime.now().add(_failedTtl);
+    if (_failedUntil.length > 64) {
+      final now = DateTime.now();
+      _failedUntil.removeWhere((_, expiry) => !now.isBefore(expiry));
+    }
   }
 
   Future<void> _decode(String resolved, VoidCallback onReady) async {
@@ -69,7 +82,7 @@ class _CanvasImageLruCache {
         }
       }
       if (bytes == null || bytes.isEmpty) {
-        _failed.add(resolved);
+        _markFailed(resolved);
         return;
       }
       final codec = await ui.instantiateImageCodec(bytes);
@@ -84,7 +97,7 @@ class _CanvasImageLruCache {
       }
       onReady();
     } catch (_) {
-      _failed.add(resolved);
+      _markFailed(resolved);
     } finally {
       _inFlight.remove(resolved);
     }

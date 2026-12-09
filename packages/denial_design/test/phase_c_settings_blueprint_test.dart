@@ -13,7 +13,7 @@ void main() {
   // 1. ShellSettingsBlueprint JSON round-trip
   const original = ShellSettingsBlueprint(
     hubOverrides: <String, ShellSettingsHubOverride>{
-      'shell.bar': ShellSettingsHubOverride(
+      'bar': ShellSettingsHubOverride(
         title: 'Taskbar & Desktop',
         zhTitle: '任务栏与桌面',
         subtitle: 'Taskbar controls',
@@ -23,39 +23,17 @@ void main() {
         preferredTab: 'surfaces',
         order: 115,
       ),
-      'shell.dock': ShellSettingsHubOverride(
+      'dock': ShellSettingsHubOverride(
         title: 'Taskbar & Start Menu',
         zhTitle: '任务栏与开始菜单',
         hiddenSections: <String>['waveMagnification'],
       ),
-      'shell.extensions': ShellSettingsHubOverride(hidden: true),
+      'advanced': ShellSettingsHubOverride(hidden: true),
     },
-    customPages: <ShellSettingsPageSpec>[
-      ShellSettingsPageSpec(
-        id: 'pack.custom',
-        title: 'My Pack',
-        zhTitle: '我的风格包',
-        order: 140,
-        sections: <ShellSettingsSectionSpec>[
-          ShellSettingsSectionSpec(
-            id: 'sec_a',
-            hubId: 'pack.custom',
-            title: 'Accent',
-            zhTitle: '强调色',
-            optionKeys: <String>['accent', 'glow'],
-            visibleWhen: ShellSettingsVisibleWhen(
-              key: 'mode',
-              op: ShellSettingsVisibilityOp.eq,
-              value: 'neon',
-            ),
-          ),
-        ],
-      ),
-    ],
     customSections: <ShellSettingsSectionSpec>[
       ShellSettingsSectionSpec(
         id: 'bar_extra',
-        hubId: 'shell.bar',
+        hubId: 'bar',
         tabId: 'layout',
         title: 'Floating Extras',
         zhTitle: '悬浮扩展',
@@ -68,12 +46,12 @@ void main() {
       ),
     ],
     hubOrder: <String>[
-      'shell.home',
-      'shell.bar',
-      'shell.dock',
-      'shell.appearance',
-      'shell.extensions',
-      'shell.system',
+      'appearance',
+      'bar',
+      'dock',
+      'control_center',
+      'desktop',
+      'profiles',
     ],
   );
 
@@ -82,37 +60,36 @@ void main() {
   _expect(decoded != null, 'blueprint JSON decodes');
   final bp = decoded!;
   _expect(
-    bp.overrideFor('shell.bar')?.displayTitle(
+    bp.overrideFor('bar')?.displayTitle(
           chinese: true,
-          fallback: 'Status Bar & Desktop',
+          fallback: 'Top Bar & Island',
         ) ==
         '任务栏与桌面',
     'zh hubOverride title round-trips',
   );
   _expect(
-    bp.overrideFor('shell.bar')?.displayTitle(
+    bp.overrideFor('bar')?.displayTitle(
           chinese: false,
-          fallback: 'Status Bar & Desktop',
+          fallback: 'Top Bar & Island',
         ) ==
         'Taskbar & Desktop',
     'en hubOverride title round-trips',
   );
-  _expect(bp.customPages.length == 1, 'customPages round-trip');
   _expect(bp.customSections.length == 1, 'customSections round-trip');
   _expect(bp.hubOrder.length == 6, 'hubOrder round-trip');
 
   // 2. Hidden hubs, tabs, sections & showAllUnderlying bypass
   _expect(
-    !bp.isTabVisible('shell.bar', 'island', showAllUnderlying: false),
+    !bp.isTabVisible('bar', 'island', showAllUnderlying: false),
     'island tab hidden by blueprint',
   );
   _expect(
-    bp.isTabVisible('shell.bar', 'island', showAllUnderlying: true),
+    bp.isTabVisible('bar', 'island', showAllUnderlying: true),
     'showAllUnderlying reveals hidden island tab',
   );
   _expect(
     !bp.isSectionVisible(
-      'shell.dock',
+      'dock',
       'waveMagnification',
       showAllUnderlying: false,
     ),
@@ -120,18 +97,18 @@ void main() {
   );
   _expect(
     bp.isSectionVisible(
-      'shell.dock',
+      'dock',
       'waveMagnification',
       showAllUnderlying: true,
     ),
     'showAllUnderlying reveals waveMagnification',
   );
   _expect(
-    !bp.isHubVisible('shell.extensions', showAllUnderlying: false),
+    !bp.isHubVisible('advanced', showAllUnderlying: false),
     'hidden hub respected when showAllUnderlying is false',
   );
   _expect(
-    bp.isHubVisible('shell.extensions', showAllUnderlying: true),
+    bp.isHubVisible('advanced', showAllUnderlying: true),
     'showAllUnderlying reveals hidden hub',
   );
 
@@ -181,7 +158,7 @@ void main() {
   );
   _expect(
     bp.sectionsFor(
-      'shell.bar',
+      'bar',
       tabId: 'layout',
       values: const <String, Object?>{'shape': 'strip'},
     ).isEmpty,
@@ -190,7 +167,7 @@ void main() {
   _expect(
     bp
             .sectionsFor(
-              'shell.bar',
+              'bar',
               tabId: 'layout',
               values: const <String, Object?>{'shape': 'floating'},
             )
@@ -201,7 +178,7 @@ void main() {
   _expect(
     bp
             .sectionsFor(
-              'shell.bar',
+              'bar',
               tabId: 'layout',
               values: const <String, Object?>{'shape': 'strip'},
               showAllUnderlying: true,
@@ -247,22 +224,13 @@ void main() {
     'preset diff counts appearance(2) + bar(3) + dock(1) = 6',
   );
 
-  // 5. All 30+ legacy kitSettingsPageAliases & tab aliases preserved
+  // 5. Legacy page/tab alias debt retired in favor of flat 9-section canonical IDs
   _expect(
-    kitSettingsPageAliases.length >= 30 &&
-        kitSettingsPageTabAliases.length >= 30,
-    'all 30+ legacy aliases preserved (${kitSettingsPageAliases.length})',
+    kitCanonicalSettingsHubIds.length == 9 &&
+        kitSettingsPageAliases.isEmpty &&
+        kitSettingsPageTabAliases.isEmpty,
+    'flat 9-section canonical IDs with zero legacy alias debt',
   );
-  for (final entry in kitSettingsPageAliases.entries) {
-    final resolved = kitResolveSettingsTarget(entry.key);
-    _expect(
-      resolved != null &&
-          kitCanonicalSettingsHubIds.contains(resolved.pageId) &&
-          resolved.pageId == entry.value &&
-          resolved.tabId == kitSettingsPageTabAliases[entry.key],
-      'alias ${entry.key} -> ${entry.value}#${kitSettingsPageTabAliases[entry.key]}',
-    );
-  }
 
   // 6. Ctrl+K command matching & focusId anchor target resolution
   const cmds = <KitSettingsQuickCommand>[

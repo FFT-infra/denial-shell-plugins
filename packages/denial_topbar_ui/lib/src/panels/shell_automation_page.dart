@@ -7,7 +7,7 @@ import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 
-import 'src/system_window_rules_hotcorners_card.dart';
+import 'system_window_rules_hotcorners_card.dart';
 
 /// Canonical Actions, Context Menus, Event Hooks & Live IPC tab rendered
 /// inside `shell.system` (`Tab 3: automation`).

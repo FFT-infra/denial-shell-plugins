@@ -55,6 +55,13 @@ abstract final class KitRequests {
     _searchHandler = handler;
   }
 
+  /// Unregisters [handler] only if it is still the active search handler.
+  static void unregisterSearchHandler(bool Function(int? monitorId)? handler) {
+    if (handler != null && identical(_searchHandler, handler)) {
+      _searchHandler = null;
+    }
+  }
+
   /// Dispatches a search request to a registered Spotlight/launcher plugin,
   /// invoking [fallback] only when no search handler claims it.
   static void triggerSearch({
