@@ -350,14 +350,6 @@ class KitSettingsSidebarPane extends StatelessWidget {
                   ),
           ),
           Container(height: 1, color: colors.hairline),
-          _StudioFooterButton(
-            zh: zh,
-            onTap: () => onSelectPage(
-              'shell.extensions',
-              tabId: 'studio',
-              closeDrawer: asDrawer,
-            ),
-          ),
           KitSettingsEditFooter(onEnteredEdit: onEnteredEdit),
         ],
       ),
@@ -412,65 +404,6 @@ class _SidebarChildRow extends StatelessWidget {
                     child.selected ? look.accent(theme) : colors.textSecondary,
                   ),
                 ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _StudioFooterButton extends StatelessWidget {
-  const _StudioFooterButton({required this.zh, required this.onTap});
-
-  final bool zh;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final look = KitStyle.of(context);
-    final accent = look.accent(theme);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-      child: Pressable(
-        onTap: onTap,
-        scale: 0.98,
-        wash: true,
-        semanticLabel: kitTr(context, 'Open Studio'),
-        shape: BorderRadius.circular(look.corner(8)),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-          decoration: BoxDecoration(
-            color: accent.withValues(alpha: 0.10),
-            borderRadius: BorderRadius.circular(look.corner(8)),
-            border: Border.all(
-              color: accent.withValues(alpha: 0.24),
-              width: 0.8,
-            ),
-          ),
-          child: Row(
-            children: <Widget>[
-              Icon(Icons.auto_awesome_rounded, size: 14, color: accent),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Text(
-                  kitTr(context, 'Open Studio'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: kitSettingsChromeType(
-                    context,
-                    12,
-                    FontWeight.w600,
-                    accent,
-                  ),
-                ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 14,
-                color: accent.withValues(alpha: 0.8),
               ),
             ],
           ),

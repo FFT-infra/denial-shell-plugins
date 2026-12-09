@@ -85,6 +85,7 @@ void registerDockSettingsPages() {
     sidebarChildrenBuilder: (context) {
       final zh = kitIsChinese(context);
       final docks = shellSurfaceInstances.ofKind(ShellSurfaceInstanceKind.dock);
+      if (docks.length <= 1) return const <KitSettingsSidebarChild>[];
       return <KitSettingsSidebarChild>[
         for (final inst in docks)
           KitSettingsSidebarChild(
