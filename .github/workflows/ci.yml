@@ -1,6 +1,7 @@
 name: Denial Shell CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [main, feat/shell-core]
   pull_request:
@@ -21,3 +22,49 @@ jobs:
           dart tools/check_arch_test.dart
       - name: Native packs sync dry-run check
         run: dart tools/sync_native_packs.dart --dry-run
+
+  pure-dart-package-tests:
+    runs-on: ubuntu-latest
+    needs: arch-and-tooling-checks
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Resolve package dependencies with CI SDK stub
+        run: |
+          for d in packages/*; do
+            [ -f "$d/pubspec.yaml" ] || continue
+            cat > "$d/pubspec_overrides.yaml" <<'YAML'
+          dependency_overrides:
+            denial_flutter_sdk:
+              path: ../../tools/ci_sdk_stub
+            denial_sdk:
+              path: ../../tools/ci_denial_sdk_stub
+          YAML
+            (cd "$d" && flutter pub get)
+          done
+      - name: Run all pure-Dart package tests
+        run: |
+          set -eu
+          passed=0
+          for d in packages/*; do
+            [ -d "$d/test" ] || continue
+            for t in "$d"/test/*_test.dart; do
+              [ -f "$t" ] || continue
+              case "$t" in
+                *_widget_test.dart) continue ;;
+              esac
+              if awk 'NR<=40 && /package:flutter_test\//{f=1} END{exit !f}' "$t"; then
+                continue
+              fi
+              echo "== RUN $t"
+              (cd "$d" && dart "test/$(basename "$t")")
+              passed=$((passed + 1))
+            done
+          done
+          echo "Pure-Dart package tests passed: $passed"
+          if [ "$passed" -lt 162 ]; then
+            echo "ERROR: expected >= 162 pure-Dart tests, ran $passed" >&2
+            exit 1
+          fi

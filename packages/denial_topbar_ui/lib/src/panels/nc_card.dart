@@ -471,7 +471,15 @@ class _NcCardState extends State<NcCard> with TickerProviderStateMixin {
     );
     final reachable = widget.reachable && !widget.leaving;
 
-    return FocusTraversalGroup(
+    final accessibleTitle = _summary.isEmpty ? ncAppName(note) : _summary;
+    final accessibleLabel = _body.isEmpty
+        ? accessibleTitle
+        : '$accessibleTitle: $_body';
+
+    return Semantics(
+      label: accessibleLabel,
+      button: true,
+      child: FocusTraversalGroup(
       policy: OrderedTraversalPolicy(),
       child: FocusTraversalOrder(
         order: const NumericFocusOrder(0),
@@ -767,6 +775,7 @@ class _NcCardState extends State<NcCard> with TickerProviderStateMixin {
           ),
         ),
       ),
+    ),
     );
   }
 }

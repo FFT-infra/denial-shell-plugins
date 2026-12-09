@@ -105,7 +105,7 @@ class KitSettingsSidebarPane extends StatelessWidget {
             child: KitSettingsSearchBar(
               controller: searchController,
               focusNode: searchFocusNode,
-              hint: zh ? '搜索或按 Ctrl+K' : 'Search (Ctrl+K)',
+              hint: '${kitTr(context, 'Search settings')} (Ctrl+K)',
               textStyle: kitSettingsChromeType(
                 context,
                 12.5,
@@ -391,7 +391,7 @@ class _StudioFooterButton extends StatelessWidget {
         onTap: onTap,
         scale: 0.98,
         wash: true,
-        semanticLabel: zh ? '进入工坊 Studio' : 'Open Studio Workbench',
+        semanticLabel: kitTr(context, 'Open Studio'),
         shape: BorderRadius.circular(look.corner(8)),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
@@ -409,7 +409,7 @@ class _StudioFooterButton extends StatelessWidget {
               const SizedBox(width: 7),
               Expanded(
                 child: Text(
-                  zh ? '进入工坊 Studio' : 'Open Studio',
+                  kitTr(context, 'Open Studio'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: kitSettingsChromeType(

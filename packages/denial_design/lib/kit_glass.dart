@@ -11,6 +11,7 @@ import 'kit_material.dart';
 import 'kit_motion.dart';
 import 'kit_sdf.dart';
 import 'kit_style.dart';
+import 'src/kit_glass_frame.dart';
 
 /// The material of [tier] in the look and the appearance in force.
 KitMaterial kitMaterialOf(BuildContext context, KitTier tier) =>
@@ -212,174 +213,22 @@ class KitGlass extends StatelessWidget {
     double press = 0.0,
     double fadeProgress = 1.0,
     bool focusExpand = false,
-  }) {
-    final g = theme.glass;
-    final s = strength.clamp(0.0, 1.0).toDouble();
-    final cs = (colorStrength ?? s).clamp(0.0, 1.0).toDouble();
-    final p = press.clamp(0.0, 1.0).toDouble();
-    final unfocused = focusExpand
-        ? (1.0 - fadeProgress.clamp(0.0, 1.0)).toDouble()
-        : 0.0;
-    final bevelFocusScale = 1.0 + 0.55 * unfocused * unfocused;
-    final rimFocusScale = 1.0 - 0.38 * unfocused;
-    final dark = theme.brightness == Brightness.dark;
-    final accentTint = kitGlassTint.value;
-    final corner = cornerRadius > 0
-        ? Radius.circular(cornerRadius)
-        : Radius.zero;
-
-    if (useSystemGlass) {
-      final tintColor = accentTint
-          ? theme.kitAccent
-          : ((controlCenter ? systemDark : dark)
-                ? const Color(0xff1e1e24)
-                : const Color(0xffffffff));
-      return ImageFilterConfig.glass(
-        sigmaX: sigma,
-        sigmaY: sigma,
-        topLeft: corner,
-        topRight: corner,
-        bottomRight: corner,
-        bottomLeft: corner,
-        downsampleScale: g.quality,
-        thickness: g.thickness,
-        refraction: (g.refraction * s + 0.24 * p).clamp(
-          ShellGlassConfiguration.minimumRefraction,
-          ShellGlassConfiguration.maximumRefraction,
-        ),
-        dispersion: g.dispersion,
-        saturation: kitSaturate.value ? 1 + (g.saturation - 1) * cs : 1,
-        tint: tintColor,
-        tintStrength: (g.tintStrength * cs).clamp(
-          ShellGlassConfiguration.minimumTintStrength,
-          ShellGlassConfiguration.maximumTintStrength,
-        ),
-        brightness: (g.brightness * cs + 0.032 * p).clamp(
-          ShellGlassConfiguration.minimumBrightness,
-          ShellGlassConfiguration.maximumBrightness,
-        ),
-        lightAngle: g.lightAngle * math.pi / 180,
-        lightIntensity: (g.lightIntensity * s + 0.34 * p).clamp(
-          ShellGlassConfiguration.minimumLightIntensity,
-          ShellGlassConfiguration.maximumLightIntensity,
-        ),
-        edgeStrength: (g.edgeStrength * s + 0.30 * p).clamp(
-          ShellGlassConfiguration.minimumEdgeStrength,
-          ShellGlassConfiguration.maximumEdgeStrength,
-        ),
-        bevelWidthScale:
-            (g.bevelWidthScale * (1.0 + 0.20 * p) * bevelFocusScale).clamp(
-              ShellGlassConfiguration.minimumBevelWidthScale,
-              ShellGlassConfiguration.maximumBevelWidthScale,
-            ),
-        refractionDepthScale: g.refractionDepthScale,
-        rimWidth: g.rimWidth,
-        rimFalloff: (g.rimFalloff * rimFocusScale).clamp(
-          ShellGlassConfiguration.minimumRimFalloff,
-          ShellGlassConfiguration.maximumRimFalloff,
-        ),
-        oppositeLightStrength: (g.oppositeLightStrength + 0.16 * p).clamp(
-          ShellGlassConfiguration.minimumOppositeLightStrength,
-          ShellGlassConfiguration.maximumOppositeLightStrength,
-        ),
-      );
-    }
-
-    final frost = kitEffectiveGlassFrost(tier, surfaceId: surfaceId);
-    final tuning =
-        macTuning ??
-        kitResolveEffectiveMacLiquidGlass(
-          tier,
-          surfaceId: surfaceId,
-          dark: dark,
-          controlCenter: controlCenter,
-          systemDark: systemDark,
-        );
-    // Control Centre uses a pure black multiply tint (`0xff000000`) in
-    // `applyGlassTint` alongside `-0.20` brightness and `1.77` saturation so
-    // Stagecraft's native glass shader achieves the exact `0.608` levels slope
-    // while keeping hardware composition active.
-    final tintDark = controlCenter ? systemDark : dark;
-    final tintColor = accentTint
-        ? theme.kitAccent
-        : controlCenter
-        ? const Color(0xff000000)
-        : (tintDark ? const Color(0xff1c1c1e) : const Color(0xffffffff));
-    return ImageFilterConfig.glass(
-      sigmaX: sigma,
-      sigmaY: sigma,
-      topLeft: corner,
-      topRight: corner,
-      bottomRight: corner,
-      bottomLeft: corner,
-      downsampleScale: g.quality,
-      thickness: tuning.thickness.clamp(
-        ShellGlassConfiguration.minimumThickness,
-        ShellGlassConfiguration.maximumThickness,
-      ),
-      refraction: (tuning.refraction * s + 0.24 * p).clamp(
-        ShellGlassConfiguration.minimumRefraction,
-        ShellGlassConfiguration.maximumRefraction,
-      ),
-      dispersion: (tuning.dispersion * s).clamp(
-        ShellGlassConfiguration.minimumDispersion,
-        ShellGlassConfiguration.maximumDispersion,
-      ),
-      saturation: kitSaturate.value
-          ? (1 + (tuning.saturation - 1) * cs).clamp(
-              ShellGlassConfiguration.minimumSaturation,
-              ShellGlassConfiguration.maximumSaturation,
-            )
-          : 1,
-      tint: tintColor,
-      tintStrength: (tuning.tintStrength * cs * (accentTint ? 1.45 : 1.0))
-          .clamp(
-            ShellGlassConfiguration.minimumTintStrength,
-            ShellGlassConfiguration.maximumTintStrength,
-          ),
-      // Control Centre uses `-0.20` brightness paired with `0.134` black tint
-      // (`0.866 * 0.80 = 0.693`) and `0.123` white fill (`0.877 * 0.693 = 0.608`)
-      // to express the measured macOS levels curve inside Stagecraft glass.
-      brightness:
-          ((controlCenter ? -0.20 : 0.032 * (1.0 - frost)) * cs +
-                  (controlCenter ? 0.0 : 0.032 * p))
-              .clamp(
-                ShellGlassConfiguration.minimumBrightness,
-                ShellGlassConfiguration.maximumBrightness,
-              ),
-      lightAngle: g.lightAngle * math.pi / 180,
-      lightIntensity: (tuning.lightIntensity * s + 0.34 * p).clamp(
-        ShellGlassConfiguration.minimumLightIntensity,
-        ShellGlassConfiguration.maximumLightIntensity,
-      ),
-      edgeStrength: (tuning.edgeStrength * s + 0.30 * p).clamp(
-        ShellGlassConfiguration.minimumEdgeStrength,
-        ShellGlassConfiguration.maximumEdgeStrength,
-      ),
-      bevelWidthScale:
-          (tuning.bevelWidthScale * (1.0 + 0.20 * p) * bevelFocusScale).clamp(
-            ShellGlassConfiguration.minimumBevelWidthScale,
-            ShellGlassConfiguration.maximumBevelWidthScale,
-          ),
-      refractionDepthScale: tuning.refractionDepthScale.clamp(
-        ShellGlassConfiguration.minimumRefractionDepthScale,
-        ShellGlassConfiguration.maximumRefractionDepthScale,
-      ),
-      rimWidth: tuning.rimWidth.clamp(
-        ShellGlassConfiguration.minimumRimWidth,
-        ShellGlassConfiguration.maximumRimWidth,
-      ),
-      rimFalloff: (tuning.rimFalloff * rimFocusScale).clamp(
-        ShellGlassConfiguration.minimumRimFalloff,
-        ShellGlassConfiguration.maximumRimFalloff,
-      ),
-      oppositeLightStrength: (tuning.oppositeLightStrength * s + 0.16 * p)
-          .clamp(
-            ShellGlassConfiguration.minimumOppositeLightStrength,
-            ShellGlassConfiguration.maximumOppositeLightStrength,
-          ),
-    );
-  }
+  }) => kitLiquidGlassFilterFor(
+    theme,
+    sigma: sigma,
+    cornerRadius: cornerRadius,
+    tier: tier,
+    surfaceId: surfaceId,
+    controlCenter: controlCenter,
+    systemDark: systemDark,
+    useSystemGlass: useSystemGlass,
+    macTuning: macTuning,
+    strength: strength,
+    colorStrength: colorStrength,
+    press: press,
+    fadeProgress: fadeProgress,
+    focusExpand: focusExpand,
+  );
 
   /// Target fill alpha for a [KitSurfaceMode.liquidGlass] surface, derived
   /// either from Denial's native `theme.glass.opacity` (when [useSystemGlass]
@@ -393,28 +242,16 @@ class KitGlass extends StatelessWidget {
     bool useSystemGlass = false,
     KitLiquidGlassTuning? macTuning,
     double minOpacity = 0,
-  }) {
-    final dark = theme.brightness == Brightness.dark;
-    if (useSystemGlass) {
-      final sysAlpha = theme.glass.opacity.clamp(0.12, 0.72).toDouble();
-      final target = switch (tier) {
-        KitTier.dock => (sysAlpha * 0.65).clamp(0.10, 0.34),
-        KitTier.menu => math.max(sysAlpha, dark ? 0.50 : 0.62),
-        _ => sysAlpha,
-      };
-      return math.max(minOpacity, target);
-    }
-    final tuning =
-        macTuning ??
-        kitResolveEffectiveMacLiquidGlass(
-          tier,
-          surfaceId: surfaceId,
-          dark: dark,
-          controlCenter: controlCenter,
-          systemDark: systemDark,
-        );
-    return math.max(minOpacity, tuning.fillOpacity);
-  }
+  }) => kitLiquidGlassOpacity(
+    theme,
+    tier: tier,
+    surfaceId: surfaceId,
+    controlCenter: controlCenter,
+    systemDark: systemDark,
+    useSystemGlass: useSystemGlass,
+    macTuning: macTuning,
+    minOpacity: minOpacity,
+  );
 
   /// Applies the canonical [KitSurfaceMode.liquidGlass] fill-alpha rule to
   /// [base] so every glass plate (`KitGlass`, `NcPlate`, etc.) tracks the
@@ -429,32 +266,20 @@ class KitGlass extends StatelessWidget {
     bool useSystemGlass = false,
     KitLiquidGlassTuning? macTuning,
     double minOpacity = 0,
-  }) {
-    final target = liquidGlassOpacity(
-      theme,
-      tier: tier,
-      surfaceId: surfaceId,
-      controlCenter: controlCenter,
-      systemDark: systemDark,
-      useSystemGlass: useSystemGlass,
-      macTuning: macTuning,
-      minOpacity: minOpacity,
-    );
-    if (!useSystemGlass) {
-      return base.withValues(alpha: target);
-    }
-    return base.a > target ? base.withValues(alpha: target) : base;
-  }
+  }) => kitApplyLiquidAlpha(
+    base,
+    theme,
+    tier: tier,
+    surfaceId: surfaceId,
+    controlCenter: controlCenter,
+    systemDark: systemDark,
+    useSystemGlass: useSystemGlass,
+    macTuning: macTuning,
+    minOpacity: minOpacity,
+  );
 
   /// Whether a surface should clip/paint with continuous-curvature superellipse
   /// corners rather than circular [RRect] corners.
-  ///
-  /// Both Stagecraft Vulkan (`clip_coverage.glsl`) and Impeller GLES
-  /// (`can_defer_round_rect` / `AnalyticRRect`) provide 1 px analytic corner
-  /// anti-aliasing exclusively for circular `ClipRRect` backdrops, whereas
-  /// `ClipPath` falls back to binary 0/1 clipping on Denial's single-sample
-  /// output targets. Keep circular `ClipRRect` on all filtered backdrops and
-  /// use continuous corners on opaque/unfiltered surfaces.
   static bool usesContinuousCorners({
     required bool continuous,
     required bool filtered,
@@ -480,89 +305,23 @@ class KitGlass extends StatelessWidget {
     double press = 0.0,
     double fadeProgress = 1.0,
     bool focusExpand = false,
-  }) {
-    final theme = context.shellTheme;
-    final style = KitStyle.of(context);
-    final highContrast = MediaQuery.maybeOf(context)?.highContrast ?? false;
-    final glassMode = theme.transparencyMode == ShellTransparencyMode.glass;
-    final requestedMode = surfaceMode ?? style.surfaceMode;
-    final systemEnabled =
-        !highContrast &&
-        theme.backdropBlurEnabled &&
-        theme.transparencyMode != ShellTransparencyMode.off;
-    final useSystemGlass = style.usesSystemGlass;
-    final resolvedMacTuning = useSystemGlass
-        ? null
-        : (macTuning ??
-              kitResolveEffectiveMacLiquidGlass(
-                tier,
-                surfaceId: surfaceId,
-                dark: theme.brightness == Brightness.dark,
-                controlCenter: controlCenter,
-                systemDark: systemDark,
-              ));
-    final plan = KitBlurMath.plan(
-      material,
-      enabled: systemEnabled,
-      glass: glassMode,
-      base: requestedMode == KitSurfaceMode.liquidGlass || glassMode
-          ? (resolvedMacTuning?.blurSigma ?? theme.glass.blurSigma)
-          : theme.backdropBlurSigma,
-      scale: blurScale,
-      mode: requestedMode,
-      tier: tier,
-      highContrast: highContrast,
-    );
-    if (!plan.blurs || !plan.direct || plan.mode == KitSurfaceMode.solid) {
-      return (plan: plan, directConfig: null);
-    }
-    final effectiveScale = KitScaleScope.effectiveOf(context);
-    final sigma =
-        plan.mode == KitSurfaceMode.glass &&
-            material.sigma != null &&
-            effectiveScale > 1e-3
-        ? plan.sigma / effectiveScale
-        : (plan.mode == KitSurfaceMode.liquidGlass && resolvedMacTuning != null)
-        ? resolvedMacTuning.blurSigma * blurScale
-        : plan.sigma;
-    final resolvedStrength = effectScale != null && blurScale > 1e-4
-        ? (plan.strength * (effectScale / blurScale)).clamp(0.0, 1.0).toDouble()
-        : plan.strength;
-    final resolvedColorStrength = colorScale != null && blurScale > 1e-4
-        ? (plan.strength * (colorScale / blurScale)).clamp(0.0, 1.0).toDouble()
-        : resolvedStrength;
-    final ImageFilterConfig glassConfig = switch (plan.mode) {
-      KitSurfaceMode.liquidGlass => liquidGlassFilterFor(
-        theme,
-        sigma: sigma,
-        cornerRadius: radius,
-        tier: tier,
-        surfaceId: surfaceId,
-        controlCenter: controlCenter,
-        systemDark: systemDark,
-        useSystemGlass: useSystemGlass,
-        macTuning: resolvedMacTuning,
-        strength: resolvedStrength,
-        colorStrength: resolvedColorStrength,
-        press: press,
-        fadeProgress: fadeProgress,
-        focusExpand: focusExpand,
-      ),
-      KitSurfaceMode.blur => filterFor(
-        theme,
-        sigma: sigma,
-        saturation: 1.0,
-        cornerRadius: radius,
-      ),
-      _ => filterFor(
-        theme,
-        sigma: sigma,
-        saturation: material.saturation,
-        cornerRadius: radius,
-      ),
-    };
-    return (plan: plan, directConfig: glassConfig);
-  }
+  }) => kitResolveGlassBackdrop(
+    context,
+    material: material,
+    radius: radius,
+    tier: tier,
+    surfaceId: surfaceId,
+    surfaceMode: surfaceMode,
+    controlCenter: controlCenter,
+    systemDark: systemDark,
+    macTuning: macTuning,
+    blurScale: blurScale,
+    effectScale: effectScale,
+    colorScale: colorScale,
+    press: press,
+    fadeProgress: fadeProgress,
+    focusExpand: focusExpand,
+  );
 
   /// The filter for a blur or measured glass the kit carries out itself.
   static ImageFilterConfig filterFor(
@@ -570,43 +329,12 @@ class KitGlass extends StatelessWidget {
     required double sigma,
     required double saturation,
     double cornerRadius = 0,
-  }) {
-    if (saturation == 1 || !kitSaturate.value) {
-      return ImageFilterConfig.blur(
-        sigmaX: sigma,
-        sigmaY: sigma,
-        tileMode: ui.TileMode.clamp,
-        downsampleScale: theme.backdropBlurDownsampleScale,
-      );
-    }
-    final corner = cornerRadius > 0
-        ? Radius.circular(cornerRadius)
-        : Radius.zero;
-    return ImageFilterConfig.glass(
-      sigmaX: sigma,
-      sigmaY: sigma,
-      topLeft: corner,
-      topRight: corner,
-      bottomRight: corner,
-      bottomLeft: corner,
-      downsampleScale: theme.backdropBlurDownsampleScale,
-      thickness: 0,
-      refraction: 0,
-      dispersion: 0,
-      saturation: saturation,
-      tint: const Color(0x00000000),
-      tintStrength: 0,
-      brightness: 0,
-      lightAngle: 0,
-      lightIntensity: 0,
-      edgeStrength: 0,
-      bevelWidthScale: 1,
-      refractionDepthScale: 1,
-      rimWidth: 0,
-      rimFalloff: 1,
-      oppositeLightStrength: 0,
-    );
-  }
+  }) => kitStandardGlassFilterFor(
+    theme,
+    sigma: sigma,
+    saturation: saturation,
+    cornerRadius: cornerRadius,
+  );
 
   @override
   Widget build(BuildContext context) {

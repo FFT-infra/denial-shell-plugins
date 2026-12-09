@@ -1466,4 +1466,6 @@ const Map<String, String> zh = <String, String>{
   'Until Tonight': '直到今晚',
   'Fixed space': '固定空白',
   'Fixed width empty space between adjacent parts': '在相邻部件之间保留固定宽度的空白',
+  'Previous': '上一页',
+  'Next': '下一页',
 };

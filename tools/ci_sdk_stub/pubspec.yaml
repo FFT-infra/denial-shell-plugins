@@ -1,0 +1,7 @@
+name: denial_flutter_sdk
+description: Minimal CI-only resolution stub allowing pure-Dart package tests to run without host SDK packages.
+version: 0.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.10.0

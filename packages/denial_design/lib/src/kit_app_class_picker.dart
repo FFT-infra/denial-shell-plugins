@@ -110,7 +110,7 @@ class _KitAppClassPickerState extends State<KitAppClassPicker> {
         if (widget.openWindows.isNotEmpty) ...<Widget>[
           const SizedBox(height: 10),
           Text(
-            zh ? '当前打开的窗口' : 'Open Windows',
+            kitTr(context, 'Open Windows'),
             style: KitSettingsType.caption(context),
           ),
           const SizedBox(height: 6),
@@ -119,11 +119,16 @@ class _KitAppClassPickerState extends State<KitAppClassPicker> {
             runSpacing: 6,
             children: <Widget>[
               for (final opt in widget.openWindows)
-                KitSettingsChip(
-                  label: opt.label,
+                Semantics(
+                  button: true,
                   selected: selectedLower == opt.appId.toLowerCase(),
-                  icon: Icons.open_in_new_rounded,
-                  onTap: () => widget.onSelected(opt),
+                  label: opt.label,
+                  child: KitSettingsChip(
+                    label: opt.label,
+                    selected: selectedLower == opt.appId.toLowerCase(),
+                    icon: Icons.open_in_new_rounded,
+                    onTap: () => widget.onSelected(opt),
+                  ),
                 ),
             ],
           ),
@@ -132,8 +137,8 @@ class _KitAppClassPickerState extends State<KitAppClassPicker> {
           const SizedBox(height: 10),
           Text(
             _query.isEmpty
-                ? (zh ? '常用应用' : 'Installed Apps')
-                : (zh ? '匹配的应用' : 'Matching Apps'),
+                ? kitTr(context, 'Installed Apps')
+                : kitTr(context, 'Matching Apps'),
             style: KitSettingsType.caption(context),
           ),
           const SizedBox(height: 6),
@@ -142,11 +147,16 @@ class _KitAppClassPickerState extends State<KitAppClassPicker> {
             runSpacing: 6,
             children: <Widget>[
               for (final opt in installedMatches)
-                KitSettingsChip(
-                  label: opt.label,
+                Semantics(
+                  button: true,
                   selected: selectedLower == opt.appId.toLowerCase(),
-                  icon: Icons.apps_rounded,
-                  onTap: () => widget.onSelected(opt),
+                  label: opt.label,
+                  child: KitSettingsChip(
+                    label: opt.label,
+                    selected: selectedLower == opt.appId.toLowerCase(),
+                    icon: Icons.apps_rounded,
+                    onTap: () => widget.onSelected(opt),
+                  ),
                 ),
             ],
           ),
