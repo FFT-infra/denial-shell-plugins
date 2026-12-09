@@ -265,6 +265,7 @@ Future<void> main(List<String> args) async {
   String? scaffoldId;
   String? scaffoldName;
   var dryRun = false;
+  var checkOnly = false;
 
   for (var i = 0; i < args.length; i++) {
     switch (args[i]) {
@@ -278,6 +279,8 @@ Future<void> main(List<String> args) async {
         if (i + 1 < args.length) scaffoldName = args[++i];
       case '--dry-run':
         dryRun = true;
+      case '--check':
+        checkOnly = true;
     }
   }
 
@@ -294,13 +297,39 @@ Future<void> main(List<String> args) async {
     '${repoRoot.path}/plugins/denial_shell/lib/generated_native_extensions.g.dart',
   );
   final pubspecFile = File('${repoRoot.path}/plugins/denial_shell/pubspec.yaml');
-  final updatedPubspec = pubspecFile.existsSync()
-      ? _updatePubspecDependencies(
-          pubspecFile.readAsStringSync(),
-          repoRoot,
-          packs,
-        )
+  final existingPubspec = pubspecFile.existsSync()
+      ? pubspecFile.readAsStringSync()
       : null;
+  final updatedPubspec = existingPubspec != null
+      ? _updatePubspecDependencies(existingPubspec, repoRoot, packs)
+      : null;
+
+  if (checkOnly) {
+    final existingGen = outFile.existsSync() ? outFile.readAsStringSync() : '';
+    var stale = false;
+    if (existingGen != generated) {
+      stderr.writeln(
+        'STALE: ${outFile.path} differs from `dart tools/sync_native_packs.dart` output.',
+      );
+      stale = true;
+    }
+    if (existingPubspec != null &&
+        updatedPubspec != null &&
+        existingPubspec != updatedPubspec) {
+      stderr.writeln(
+        'STALE: ${pubspecFile.path} native pack block differs from `dart tools/sync_native_packs.dart` output.',
+      );
+      stale = true;
+    }
+    if (stale) {
+      exitCode = 1;
+      return;
+    }
+    stdout.writeln(
+      'OK: generated_native_extensions.g.dart and pubspec.yaml are in sync (${packs.length} pack(s)).',
+    );
+    return;
+  }
 
   if (dryRun) {
     stdout.writeln('Discovered ${packs.length} native pack(s):');

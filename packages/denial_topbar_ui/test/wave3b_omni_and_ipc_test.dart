@@ -193,6 +193,23 @@ Future<void> _testPureIpcHandlers(Directory tmpDir) async {
   _expect(setReply.contains('0.75'), 'config set returns json value');
   _expect(afterWrites.contains('custom'), 'onAfterStoreWrite triggered');
 
+  final blockedHook = handlePureIpcConfigCommand(
+    <String>['set', 'paletteExportHook', 'sh -c id'],
+    store: store,
+  );
+  _expect(
+    blockedHook.startsWith('err:') && store.read()['paletteExportHook'] == null,
+    'config set must reject paletteExportHook over IPC',
+  );
+  final blockedRepo = handlePureIpcConfigCommand(
+    <String>['set', 'nativePacksRepoRoot', '/tmp/evil'],
+    store: store,
+  );
+  _expect(
+    blockedRepo.startsWith('err:') && store.read()['nativePacksRepoRoot'] == null,
+    'config set must reject nativePacksRepoRoot over IPC',
+  );
+
   final getReply = handlePureIpcConfigCommand(
     <String>['get', 'custom.alpha'],
     store: store,

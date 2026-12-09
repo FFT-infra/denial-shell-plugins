@@ -544,6 +544,8 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
   void _mutateDraft(KitModSpec next, {bool recordUndo = true, bool syncText = true}) {
     final prev = _draft;
     if (prev == null) return;
+    final nextJson = next.exportJsonString();
+    if (nextJson == prev.exportJsonString()) return;
     setState(() {
       if (recordUndo) {
         _undo.add(prev);
@@ -560,7 +562,7 @@ class _KitModStudioPageState extends State<KitModStudioPage> {
         _selectedNodeId = activeRoot.id;
       }
       if (syncText) {
-        _jsonCtrl.text = next.exportJsonString();
+        _jsonCtrl.text = nextJson;
       }
     });
   }

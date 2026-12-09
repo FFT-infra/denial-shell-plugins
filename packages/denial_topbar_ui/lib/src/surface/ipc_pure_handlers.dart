@@ -101,6 +101,14 @@ String handlePureIpcConfigCommand(
         return 'err: usage: config set <dottedPath> <valueLiteral>';
       }
       final path = args[1].trim();
+      final rootKeyCheck = path.split('.').first.trim();
+      const blockedIpcWriteKeys = <String>{
+        'paletteExportHook',
+        'nativePacksRepoRoot',
+      };
+      if (blockedIpcWriteKeys.contains(rootKeyCheck)) {
+        return 'err: config key "$rootKeyCheck" cannot be modified over IPC';
+      }
       final rawLiteral = args.sublist(2).join(' ');
       final parsed = parseCliValueLiteral(rawLiteral);
       final specialReply = onWriteSpecial?.call(path, parsed);
@@ -108,6 +116,9 @@ String handlePureIpcConfigCommand(
       try {
         final next = writeDottedPath(storeMap, path, parsed);
         final rootKey = path.split('.').first;
+        if (!store.mayWrite) {
+          return 'err: store is read-only (newer schema version on disk)';
+        }
         store.put(rootKey, next[rootKey]);
         onAfterStoreWrite?.call(rootKey, next[rootKey]);
         return jsonEncode(<String, Object?>{'path': path, 'value': parsed});

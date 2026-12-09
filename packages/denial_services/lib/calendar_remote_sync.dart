@@ -260,10 +260,31 @@ class CalendarRemoteSyncClient {
     return entry.events;
   }
 
+  static bool _isLoopbackHost(String host) {
+    final h = host.trim().toLowerCase();
+    return h == 'localhost' || h == '127.0.0.1' || h == '::1';
+  }
+
+  static bool _sameOrigin(Uri a, Uri b) {
+    final aScheme = a.scheme.toLowerCase();
+    final bScheme = b.scheme.toLowerCase();
+    if (aScheme != bScheme) return false;
+    if (a.host.toLowerCase() != b.host.toLowerCase()) return false;
+    int effPort(Uri u) =>
+        u.hasPort ? u.port : (u.scheme.toLowerCase() == 'https' ? 443 : 80);
+    return effPort(a) == effPort(b);
+  }
+
+  static bool _canSendAuthTo(Uri uri) =>
+      uri.scheme.toLowerCase() == 'https' || _isLoopbackHost(uri.host);
+
   void _attachAuth(
     HttpClientRequest req,
     CalendarSubscriptionConfig sub,
-  ) {
+    Uri targetUri, {
+    bool allowAuth = true,
+  }) {
+    if (!allowAuth || !_canSendAuthTo(targetUri)) return;
     final user = sub.username.trim();
     final secret = sub.resolveSecret(environment: _environment);
     if (user.isNotEmpty) {
@@ -274,16 +295,63 @@ class CalendarRemoteSyncClient {
     }
   }
 
+  Future<HttpClientResponse> _getWithSafeRedirects(
+    HttpClient client,
+    CalendarSubscriptionConfig sub,
+    Uri initialUri, {
+    void Function(HttpClientRequest req)? configureHeaders,
+  }) async {
+    var current = initialUri;
+    var allowAuth = _canSendAuthTo(initialUri);
+    const maxRedirects = 5;
+    for (var hop = 0; hop <= maxRedirects; hop++) {
+      final req = await client.getUrl(current).timeout(requestTimeout);
+      req.followRedirects = false;
+      _attachAuth(req, sub, current, allowAuth: allowAuth);
+      configureHeaders?.call(req);
+      final res = await req.close().timeout(requestTimeout);
+      final code = res.statusCode;
+      final isRedirect =
+          code == HttpStatus.movedPermanently ||
+          code == HttpStatus.found ||
+          code == HttpStatus.seeOther ||
+          code == HttpStatus.temporaryRedirect ||
+          code == HttpStatus.permanentRedirect;
+      if (!isRedirect || hop == maxRedirects) {
+        return res;
+      }
+      final loc = res.headers.value(HttpHeaders.locationHeader);
+      await res.drain<void>();
+      if (loc == null || loc.trim().isEmpty) {
+        return res;
+      }
+      final next = current.resolve(loc.trim());
+      final nextScheme = next.scheme.toLowerCase();
+      if (nextScheme != 'http' && nextScheme != 'https') {
+        throw const HttpException('Unsupported redirect scheme');
+      }
+      if (!_sameOrigin(initialUri, next)) {
+        allowAuth = false;
+      }
+      current = next;
+    }
+    throw const HttpException('Too many redirects');
+  }
+
   Future<String> _readBoundedBody(HttpClientResponse res) async {
     final bytes = <int>[];
-    await for (final chunk in res) {
-      if (bytes.length + chunk.length > maxBytes) {
-        final take = maxBytes - bytes.length;
-        if (take > 0) bytes.addAll(chunk.take(take));
-        break;
+    Future<void> consume() async {
+      await for (final chunk in res) {
+        if (bytes.length + chunk.length > maxBytes) {
+          final take = maxBytes - bytes.length;
+          if (take > 0) bytes.addAll(chunk.take(take));
+          break;
+        }
+        bytes.addAll(chunk);
       }
-      bytes.addAll(chunk);
     }
+
+    await consume().timeout(requestTimeout);
     return utf8.decode(bytes, allowMalformed: true);
   }
 
@@ -304,24 +372,29 @@ class CalendarRemoteSyncClient {
     CalendarSubscriptionConfig sub,
     Uri uri,
   ) async {
-    final req = await client.getUrl(uri).timeout(requestTimeout);
-    _attachAuth(req, sub);
-    req.headers.set(HttpHeaders.acceptHeader, 'text/calendar, text/plain, */*');
-
     final cached = _cache[sub.id];
-    if (cached != null && cached.url == uri.toString()) {
-      if (cached.etag != null && cached.etag!.isNotEmpty) {
-        req.headers.set(HttpHeaders.ifNoneMatchHeader, cached.etag!);
-      }
-      if (cached.lastModified != null && cached.lastModified!.isNotEmpty) {
+    final res = await _getWithSafeRedirects(
+      client,
+      sub,
+      uri,
+      configureHeaders: (req) {
         req.headers.set(
-          HttpHeaders.ifModifiedSinceHeader,
-          cached.lastModified!,
+          HttpHeaders.acceptHeader,
+          'text/calendar, text/plain, */*',
         );
-      }
-    }
-
-    final res = await req.close().timeout(requestTimeout);
+        if (cached != null && cached.url == uri.toString()) {
+          if (cached.etag != null && cached.etag!.isNotEmpty) {
+            req.headers.set(HttpHeaders.ifNoneMatchHeader, cached.etag!);
+          }
+          if (cached.lastModified != null && cached.lastModified!.isNotEmpty) {
+            req.headers.set(
+              HttpHeaders.ifModifiedSinceHeader,
+              cached.lastModified!,
+            );
+          }
+        }
+      },
+    );
     if (res.statusCode == HttpStatus.notModified && cached != null) {
       await res.drain<void>();
       return CalendarSyncResult(
@@ -393,7 +466,8 @@ class CalendarRemoteSyncClient {
     String xmlBody,
   ) async {
     final req = await client.openUrl(method, uri).timeout(requestTimeout);
-    _attachAuth(req, sub);
+    req.followRedirects = false;
+    _attachAuth(req, sub, uri);
     req.headers.set('Depth', '1');
     req.headers.set(
       HttpHeaders.contentTypeHeader,
@@ -455,9 +529,7 @@ class CalendarRemoteSyncClient {
         } else {
           final hrefs = extractCalDavIcsHrefs(prop.body, uri);
           for (final itemUri in hrefs.take(64)) {
-            final req = await client.getUrl(itemUri).timeout(requestTimeout);
-            _attachAuth(req, sub);
-            final res = await req.close().timeout(requestTimeout);
+            final res = await _getWithSafeRedirects(client, sub, itemUri);
             if (res.statusCode >= 200 && res.statusCode < 300) {
               final ics = await _readBoundedBody(res);
               parsed.addAll(parseIcsCalendar(ics));
@@ -511,7 +583,9 @@ List<String> extractCalDavCalendarData(String xml) {
   return out;
 }
 
-/// Extracts `.ics` resource `href` URIs from a CalDAV `PROPFIND` multistatus XML.
+/// Extracts same-origin `.ics` resource `href` URIs from a CalDAV `PROPFIND`
+/// multistatus XML, rejecting cross-origin targets to prevent SSRF and
+/// credential leakage.
 List<Uri> extractCalDavIcsHrefs(String xml, Uri baseUri) {
   final matches = RegExp(
     r'<(?:[A-Za-z0-9_-]+:)?href\b[^>]*>([\s\S]*?)</(?:[A-Za-z0-9_-]+:)?href>',
@@ -519,10 +593,17 @@ List<Uri> extractCalDavIcsHrefs(String xml, Uri baseUri) {
   ).allMatches(xml);
   final out = <Uri>[];
   final seen = <String>{};
+  int effPort(Uri u) =>
+      u.hasPort ? u.port : (u.scheme.toLowerCase() == 'https' ? 443 : 80);
   for (final m in matches) {
     final raw = _unescapeXml((m.group(1) ?? '').trim());
     if (raw.isEmpty || !raw.toLowerCase().endsWith('.ics')) continue;
     final resolved = baseUri.resolve(raw);
+    if (resolved.scheme.toLowerCase() != baseUri.scheme.toLowerCase() ||
+        resolved.host.toLowerCase() != baseUri.host.toLowerCase() ||
+        effPort(resolved) != effPort(baseUri)) {
+      continue;
+    }
     if (seen.add(resolved.toString())) {
       out.add(resolved);
     }

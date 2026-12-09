@@ -1379,7 +1379,7 @@ Widget _buildCustomActionsAtom(
                 binding.arg != null &&
                 binding.arg!.trim().isNotEmpty;
             final parsedCmd = isCustomCmd
-                ? parseKitContextMenuCommand(
+                ? buildKitContextMenuShellCommand(
                     binding.arg!,
                     appId: data.appId,
                     appName: data.name,
@@ -1401,7 +1401,14 @@ Widget _buildCustomActionsAtom(
                 if (data.isPreviewMock) return;
                 if (parsedCmd != null && parsedCmd.command.isNotEmpty) {
                   unawaited(
-                    runDetached('sh', <String>['-c', parsedCmd.command]),
+                    runDetached(
+                      'sh',
+                      <String>['-c', parsedCmd.command],
+                      environment: parsedCmd.environment.isEmpty
+                          ? null
+                          : parsedCmd.environment,
+                      timeout: const Duration(seconds: 30),
+                    ),
                   );
                 } else {
                   unawaited(

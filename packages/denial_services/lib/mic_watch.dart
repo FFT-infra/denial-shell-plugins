@@ -42,7 +42,7 @@ class MicWatch extends ValueNotifier<List<String>> {
       final proc = _process;
       _process = null;
       if (proc != null) {
-        Process.killPid(proc.pid, ProcessSignal.sigkill);
+        stopTethered(proc);
       }
       _running = false;
       if (value.isNotEmpty) value = const <String>[];
@@ -63,7 +63,7 @@ class MicWatch extends ValueNotifier<List<String>> {
         'subscribe',
       ]);
       if (!_wanted) {
-        Process.killPid(process.pid, ProcessSignal.sigkill);
+        stopTethered(process);
         _running = false;
         return;
       }

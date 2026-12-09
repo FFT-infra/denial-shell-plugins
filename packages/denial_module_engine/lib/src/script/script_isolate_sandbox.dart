@@ -351,15 +351,7 @@ class ScriptIsolateSandbox {
   Future<void> dispose() async {
     _disposed = true;
     _loaded = false;
-    final port = _workerPort;
-    if (port != null) {
-      try {
-        port.send(<String, Object?>{'op': 'dispose'});
-      } on Object {
-        // Ignore if worker already closed.
-      }
-    }
-    await _killWorker('Sandbox disposed');
+    await _killWorker('Sandbox disposed', graceful: true);
   }
 
   Future<void> _ensureStarted() async {
@@ -382,6 +374,13 @@ class ScriptIsolateSandbox {
       }
       if (message is Map) {
         final id = message['reqId'];
+        if (id == -1 && !ready.isCompleted) {
+          final err =
+              message['error']?.toString() ??
+              'Failed starting QuickJS-ng worker';
+          ready.completeError(StateError(err));
+          return;
+        }
         if (id is int) {
           final completer = _pending.remove(id);
           if (completer != null && !completer.isCompleted) {
@@ -581,10 +580,47 @@ class ScriptIsolateSandbox {
     }
   }
 
-  Future<void> _killWorker(String reason) async {
+  Future<void> _killWorker(String reason, {bool graceful = false}) async {
     _loaded = false;
+    final port = _workerPort;
     _workerPort = null;
     _failAllPending(QjsEvalStatus.runtimeUnavailable, reason);
+
+    final iso = _isolate;
+    _isolate = null;
+
+    // Attempt graceful native QuickJS runtime destruction before force-killing
+    // the isolate so JSRuntime/JSContext memory is freed instead of leaked.
+    if (iso != null && port != null) {
+      final exitDone = Completer<void>();
+      final exitWaitPort = ReceivePort();
+      exitWaitPort.listen((_) {
+        if (!exitDone.isCompleted) exitDone.complete();
+      });
+      try {
+        iso.addOnExitListener(exitWaitPort.sendPort);
+        port.send(<String, Object?>{'op': 'dispose'});
+        await exitDone.future.timeout(
+          Duration(milliseconds: graceful ? 120 : 50),
+          onTimeout: () {},
+        );
+      } on Object {
+        // Fall through to hard kill.
+      } finally {
+        try {
+          iso.removeOnExitListener(exitWaitPort.sendPort);
+        } on Object {
+          // Ignore if isolate already exited.
+        }
+        exitWaitPort.close();
+      }
+      if (!exitDone.isCompleted) {
+        iso.kill(priority: Isolate.immediate);
+      }
+    } else if (iso != null) {
+      iso.kill(priority: Isolate.immediate);
+    }
+
     await _replySub?.cancel();
     await _errorSub?.cancel();
     await _exitSub?.cancel();
@@ -597,9 +633,6 @@ class ScriptIsolateSandbox {
     _replyPort = null;
     _errorPort = null;
     _exitPort = null;
-    final iso = _isolate;
-    _isolate = null;
-    iso?.kill(priority: Isolate.immediate);
   }
 }
 

@@ -20,8 +20,8 @@ jobs:
         run: |
           dart tools/check_arch.dart
           dart tools/check_arch_test.dart
-      - name: Native packs sync dry-run check
-        run: dart tools/sync_native_packs.dart --dry-run
+      - name: Native packs sync drift check
+        run: dart tools/sync_native_packs.dart --check
 
   pure-dart-package-tests:
     runs-on: ubuntu-latest

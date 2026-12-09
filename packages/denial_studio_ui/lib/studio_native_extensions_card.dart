@@ -52,7 +52,6 @@ class _StudioNativeExtensionsCardState
     final home = Platform.environment['HOME']?.trim() ?? '';
     final candidates = <String>[
       if (home.isNotEmpty) '$home/denial-shell-plugins',
-      if (home.isNotEmpty) '$home/workspace/denial-shell-plugins',
       Directory.current.path,
     ];
     for (final path in candidates) {

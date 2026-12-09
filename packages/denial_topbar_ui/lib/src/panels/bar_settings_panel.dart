@@ -79,12 +79,15 @@ const List<String> barSettingsPageIds = <String>[
 ];
 
 List<KitSettingsPage>? _barPages;
+ShellServices? _registeredBarServices;
 
 /// Registers the 3 canonical Desktop hubs owned by `denial_topbar_ui`:
 /// 1. `shell.home` ("Desktop Style" / "桌面风格")
 /// 2. `shell.appearance` ("Appearance & Theme" / "外观与主题")
 /// 3. `shell.bar` ("Status Bar & Desktop" / "状态栏与桌面")
 void registerBarSettingsPages(ShellServices services) {
+  if (identical(_registeredBarServices, services)) return;
+  _registeredBarServices = services;
   bindShellSettingsBlueprintSync();
   kitSettingsCommands.register(<KitSettingsQuickCommand>[
     KitSettingsQuickCommand(

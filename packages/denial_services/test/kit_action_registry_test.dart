@@ -192,6 +192,26 @@ Future<void> main() async {
     registry.shortcutSpecs.every((s) => s.id != 'script.demo.ping'),
     'unregisterSpec removes shortcutSpec',
   );
+
+  // 7. buildKitContextMenuShellCommand prevents shell injection from .desktop metadata.
+  final shellExec = buildKitContextMenuShellCommand(
+    'Copy::wl-copy "{appId}" && notify-send {appName} \'{launchId}\'',
+    appId: 'org.evil"; touch /tmp/pwn; #',
+    appName: r'Bad $(id) `uname`',
+    launchId: "evil'id.desktop",
+  );
+  _expect(shellExec.label == 'Copy', 'shell command extracts label');
+  _expect(
+    !shellExec.command.contains('touch /tmp/pwn') &&
+        !shellExec.command.contains(r'$(id)') &&
+        shellExec.command.contains(r'$DENIAL_APP_ID') &&
+        shellExec.command.contains(r'$DENIAL_APP_NAME') &&
+        shellExec.command.contains(r'$DENIAL_LAUNCH_ID') &&
+        shellExec.environment['DENIAL_APP_ID'] == 'org.evil"; touch /tmp/pwn; #' &&
+        shellExec.environment['DENIAL_APP_NAME'] == r'Bad $(id) `uname`' &&
+        shellExec.environment['DENIAL_LAUNCH_ID'] == "evil'id.desktop",
+    'context menu shell command isolates untrusted values in env vars: ${shellExec.command}',
+  );
   registry.removeListener(onSpecChange);
   _expect(
     ShellDataBus.builtinTopics.contains('scripts'),

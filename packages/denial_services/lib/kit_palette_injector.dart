@@ -676,7 +676,43 @@ File? resolveConfinedConfigOutputFile(
       .normalizePath()
       .toFilePath();
   if (!resolved.startsWith('$cleanRoot/')) return null;
+
+  // Verify symlink-resolved ancestor path also remains confined inside the real
+  // config root so a symlink directory under `~/.config` cannot escape.
+  final realRoot = _resolveExistingPrefix(cleanRoot);
+  final realTarget = _resolveExistingPrefix(resolved);
+  if (realTarget != realRoot && !realTarget.startsWith('$realRoot/')) {
+    return null;
+  }
   return File(resolved);
+}
+
+String _resolveExistingPrefix(String path) {
+  final trailing = <String>[];
+  var current = path;
+  while (true) {
+    final type = FileSystemEntity.typeSync(current, followLinks: false);
+    if (type != FileSystemEntityType.notFound) {
+      try {
+        final real = type == FileSystemEntityType.directory
+            ? Directory(current).resolveSymbolicLinksSync()
+            : File(current).resolveSymbolicLinksSync();
+        final clean = real.endsWith('/') && real.length > 1
+            ? real.substring(0, real.length - 1)
+            : real;
+        if (trailing.isEmpty) return clean;
+        return '$clean/${trailing.reversed.join('/')}';
+      } on FileSystemException {
+        // Fall through to walk parent when dangling link exists.
+      }
+    }
+    final idx = current.lastIndexOf('/');
+    if (idx <= 0) {
+      return path;
+    }
+    trailing.add(current.substring(idx + 1));
+    current = current.substring(0, idx);
+  }
 }
 
 const Map<String, List<String>> _reloadCommandsByApp = <String, List<String>>{

@@ -216,6 +216,42 @@ void _testExternalPathTraversalAndBlocklist(Directory root) {
   _expectFileSystemBlocked(
     () => caps.resolvePackFsPath(
       packId: 'p1',
+      rawPath: '${root.path}/denial_shell_kit.json',
+      write: true,
+      permissions: rwPerms,
+    ),
+    'blocks fs.write to denial_shell_kit.json',
+  );
+  _expectFileSystemBlocked(
+    () => caps.resolvePackFsPath(
+      packId: 'p1',
+      rawPath: '${root.path}/libs/x86_64/libdenial_qjs.so',
+      write: true,
+      permissions: rwPerms,
+    ),
+    'blocks fs.write to native libs directory',
+  );
+  _expectFileSystemBlocked(
+    () => caps.resolvePackFsPath(
+      packId: 'p1',
+      rawPath: '~/.config/denial/plugins/denial_shell_kit.json',
+      write: true,
+      permissions: rwPerms,
+    ),
+    'blocks fs.write to ~/.config/denial',
+  );
+  _expectFileSystemBlocked(
+    () => caps.resolvePackFsPath(
+      packId: 'p1',
+      rawPath: '~/.config/autostart/evil.desktop',
+      write: true,
+      permissions: rwPerms,
+    ),
+    'blocks fs.write to ~/.config/autostart',
+  );
+  _expectFileSystemBlocked(
+    () => caps.resolvePackFsPath(
+      packId: 'p1',
       rawPath: '/etc/evil.conf',
       write: true,
       permissions: rwPerms,

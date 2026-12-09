@@ -45,6 +45,17 @@ class ShellWindowRuleEntry {
     if (alignX != null && alignY != null) 'position': <num>[alignX!, alignY!],
   };
 
+  static double? _asDouble(Object? v) {
+    if (v is num && v.isFinite) return v.toDouble();
+    return null;
+  }
+
+  static int? _asInt(Object? v) {
+    if (v is int) return v;
+    if (v is num && v.isFinite) return v.toInt();
+    return null;
+  }
+
   static ShellWindowRuleEntry? fromJson(Object? raw) {
     if (raw is! Map) return null;
     final appId = raw['appId']?.toString().trim() ?? '';
@@ -53,8 +64,8 @@ class ShellWindowRuleEntry {
     double? h;
     final rawSize = raw['size'];
     if (rawSize is List && rawSize.length >= 2) {
-      final rw = (rawSize[0] as num?)?.toDouble();
-      final rh = (rawSize[1] as num?)?.toDouble();
+      final rw = _asDouble(rawSize[0]);
+      final rh = _asDouble(rawSize[1]);
       if (rw != null && rh != null && rw > 0 && rh > 0) {
         w = rw;
         h = rh;
@@ -64,14 +75,14 @@ class ShellWindowRuleEntry {
     double? ay;
     final rawPos = raw['position'];
     if (rawPos is List && rawPos.length >= 2) {
-      final rx = (rawPos[0] as num?)?.toDouble();
-      final ry = (rawPos[1] as num?)?.toDouble();
+      final rx = _asDouble(rawPos[0]);
+      final ry = _asDouble(rawPos[1]);
       if (rx != null && ry != null) {
         ax = rx.clamp(-1.0, 1.0);
         ay = ry.clamp(-1.0, 1.0);
       }
     }
-    final rawWs = (raw['workspace'] as num?)?.toInt();
+    final rawWs = _asInt(raw['workspace']);
     return ShellWindowRuleEntry(
       appId: appId,
       title: raw['title']?.toString().trim(),
@@ -126,10 +137,16 @@ class ShellWindowRulesStore {
           : (decoded is Map && decoded['rules'] is List
                 ? decoded['rules'] as List
                 : const <Object?>[]);
-      return List<ShellWindowRuleEntry>.unmodifiable(<ShellWindowRuleEntry>[
-        for (final item in list)
-          if (ShellWindowRuleEntry.fromJson(item) case final r?) r,
-      ]);
+      final parsed = <ShellWindowRuleEntry>[];
+      for (final item in list) {
+        try {
+          final rule = ShellWindowRuleEntry.fromJson(item);
+          if (rule != null) parsed.add(rule);
+        } on Object {
+          // Skip malformed entries rather than discarding valid rules.
+        }
+      }
+      return List<ShellWindowRuleEntry>.unmodifiable(parsed);
     } on Object {
       return const <ShellWindowRuleEntry>[];
     }
