@@ -3,15 +3,14 @@
 /// chrome, live modified indicators, and 1-click single-item / section reset.
 library;
 
-import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 import 'kit_controls.dart';
 import 'kit_l10n.dart';
 import 'kit_setting_schema.dart';
+import 'kit_settings.dart' show kitSettingsBlueprint;
 import 'kit_settings_ui.dart';
-import 'kit_style.dart';
 
 /// Renders all visible [KitSettingEntry] groups registered for [sectionId].
 class KitSchemaSectionView extends StatefulWidget {
@@ -41,6 +40,10 @@ class _KitSchemaSectionViewState extends State<KitSchemaSectionView> {
   void initState() {
     super.initState();
     _reg.addListener(_onChanged);
+    kitSettingsContext.addListener(_onChanged);
+    kitSettingsVisualStyle.addListener(_onChanged);
+    kitSettingsDensity.addListener(_onChanged);
+    kitSettingsBlueprint.addListener(_onChanged);
   }
 
   @override
@@ -55,6 +58,10 @@ class _KitSchemaSectionViewState extends State<KitSchemaSectionView> {
   @override
   void dispose() {
     _reg.removeListener(_onChanged);
+    kitSettingsContext.removeListener(_onChanged);
+    kitSettingsVisualStyle.removeListener(_onChanged);
+    kitSettingsDensity.removeListener(_onChanged);
+    kitSettingsBlueprint.removeListener(_onChanged);
     super.dispose();
   }
 
@@ -64,30 +71,54 @@ class _KitSchemaSectionViewState extends State<KitSchemaSectionView> {
     final groups = _reg.groupsForSection(widget.sectionId);
     if (groups.isEmpty) return const SizedBox.shrink();
     final modifiedCount = _reg.modifiedCountForSection(widget.sectionId);
+    final modifiedOnly = kitSettingsBlueprint.modifiedOnly;
+    if (modifiedOnly && modifiedCount == 0) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: KitSettingsEmptyState(
+          icon: Icons.check_circle_outline_rounded,
+          title: zh ? '本页设置均保持出厂默认' : 'All Settings Here Are Default',
+          subtitle: zh
+              ? '当前筛选为「仅看已修改」，本分区还没有任何自定义变更。'
+              : 'No customized entries in this section while "Modified only" filter is active.',
+          primaryLabel: zh ? '显示全部设置' : 'Show All Settings',
+          onPrimaryTap: () => kitSettingsBlueprint.setModifiedOnly(false),
+        ),
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         if (widget.showModifiedResetHeader && modifiedCount > 0)
           Padding(
-            padding: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.only(bottom: 12),
             child: _KitSchemaModifiedStrip(
               modifiedCount: modifiedCount,
               zh: zh,
               onResetSection: () => _reg.resetSection(widget.sectionId),
             ),
           ),
-        for (final g in groups)
-          KitSettingsSection(
-            title: zh && g.zhGroup.isNotEmpty ? g.zhGroup : g.group,
-            children: <Widget>[
-              for (final entry in g.entries)
-                KitSchemaEntryRow(
-                  entry: entry,
-                  registry: _reg,
-                ),
-            ],
-          ),
+        for (final g in groups) ...<Widget>[
+          () {
+            final entries = <KitSettingEntry>[
+              for (final e in g.entries)
+                if (e.renderInSection && (!modifiedOnly || e.isModified)) e,
+            ];
+            if (entries.isEmpty) return const SizedBox.shrink();
+            return KitSettingsSection(
+              title: zh && g.zhGroup.isNotEmpty ? g.zhGroup : g.group,
+              modified: entries.any((e) => e.isModified),
+              children: <Widget>[
+                for (final entry in entries)
+                  KitSchemaEntryRow(
+                    entry: entry,
+                    registry: _reg,
+                  ),
+              ],
+            );
+          }(),
+        ],
       ],
     );
   }
@@ -106,32 +137,30 @@ class _KitSchemaModifiedStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final style = KitStyle.of(context);
-    final accent = style.accent(theme);
+    final p = KitSettingsThemePalette.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(style.corner(10)),
-        border: Border.all(color: accent.withValues(alpha: 0.22), width: 0.75),
+        color: p.accent.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(p.cardRadius),
+        border: Border.all(color: p.accent.withValues(alpha: 0.24), width: 0.8),
       ),
       child: Row(
         children: <Widget>[
           Container(
             width: 7,
             height: 7,
-            decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
+            decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               zh
-                  ? '本页有 $modifiedCount 项已自定义修改'
-                  : '$modifiedCount customized setting${modifiedCount == 1 ? '' : 's'} in this section',
+                  ? '本页有 $modifiedCount 项已自定义（重置可随时 Ctrl+Z 撤销）'
+                  : '$modifiedCount customized setting${modifiedCount == 1 ? '' : 's'} (resets are undoable via Ctrl+Z)',
               style: KitSettingsType.caption(
                 context,
-                color: theme.colors.textPrimary,
+                color: p.textPrimary,
               ),
             ),
           ),
@@ -147,7 +176,7 @@ class _KitSchemaModifiedStrip extends StatelessWidget {
 }
 
 /// Renders one [KitSettingEntry] with its native control, modified accent dot,
-/// and 1-click single-item reset button.
+/// tabular semantic readout, and 1-click undoable reset.
 class KitSchemaEntryRow extends StatelessWidget {
   const KitSchemaEntryRow({
     required this.entry,
@@ -159,16 +188,14 @@ class KitSchemaEntryRow extends StatelessWidget {
   final KitSettingSchemaRegistry registry;
 
   void _apply(Object? next) {
-    entry.setValue(next);
-    registry.notifyValuesChanged();
+    registry.setValueWithUndo(entry.id, next);
   }
 
   @override
   Widget build(BuildContext context) {
     final zh = kitIsChinese(context);
-    final theme = context.shellTheme;
-    final style = KitStyle.of(context);
-    final accent = style.accent(theme);
+    final p = KitSettingsThemePalette.of(context);
+    final accent = p.accent;
     final modified = entry.isModified;
     final label = entry.displayTitle(chinese: zh);
     final subtitle = entry.displaySubtitle(chinese: zh);
@@ -215,7 +242,7 @@ class KitSchemaEntryRow extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               SizedBox(
-                width: 148,
+                width: 140,
                 child: KitSlider(
                   value: normalized,
                   onChanged: (t) {
@@ -232,14 +259,24 @@ class KitSchemaEntryRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              SizedBox(
-                width: 48,
+              Container(
+                constraints: const BoxConstraints(minWidth: 56),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: p.cardElevatedBg,
+                  borderRadius: BorderRadius.circular(5),
+                  border: Border.all(color: p.hairline, width: 0.7),
+                ),
                 child: Text(
                   formatted,
-                  textAlign: TextAlign.right,
+                  textAlign: TextAlign.center,
                   style: KitSettingsType.caption(
                     context,
-                    color: theme.colors.textSecondary,
+                    color: p.textSecondary,
+                  ).copyWith(
+                    fontFeatures: const <FontFeature>[
+                      FontFeature.tabularFigures(),
+                    ],
                   ),
                 ),
               ),

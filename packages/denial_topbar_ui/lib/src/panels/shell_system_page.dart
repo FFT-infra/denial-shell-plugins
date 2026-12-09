@@ -12,7 +12,6 @@ import 'package:denial_services/vpn_service.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
-import 'shell_automation_page.dart';
 import 'system_hero_cards.dart';
 
 bool _systemHubRegistered = false;
@@ -185,36 +184,17 @@ class _ShellSystemHubPageState extends State<ShellSystemHubPage> {
   @override
   Widget build(BuildContext context) {
     final zh = kitIsChinese(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return KitSettingsScrollView(
       children: <Widget>[
-        KitSettingsSubTabs<String>(
-          active: _tab,
-          onChanged: (next) => setState(() => _tab = next),
-          tabs: <KitSettingsSubTab<String>>[
-            KitSettingsSubTab<String>(
-              id: 'display',
-              label: zh ? '护眼与显示' : 'Display & Night Light',
-              icon: Icons.wb_sunny_outlined,
-            ),
-            KitSettingsSubTab<String>(
-              id: 'network',
-              label: zh ? '网络与输入法' : 'Network & Input',
-              icon: Icons.vpn_lock_outlined,
-            ),
-            KitSettingsSubTab<String>(
-              id: 'automation',
-              label: zh ? '右键菜单与快捷键' : 'Menus & Shortcuts',
-              icon: Icons.bolt_rounded,
-            ),
-          ],
-        ),
-        Expanded(
-          child: switch (_tab) {
-            'display' => const _DisplayNightLightTab(),
-            'network' => const _NetworkInputTab(),
-            _ => const ShellAutomationTab(),
-          },
+        const KitSettingsEmbeddedScope(child: _DisplayNightLightTab()),
+        KitProgressiveDrawer(
+          title: zh ? '网络、VPN 与输入法指示' : 'Network, VPN & Input Indicators',
+          subtitle: zh
+              ? '管理 VPN 状态探测、键盘大写锁与输入法指示器'
+              : 'Configure VPN probe, CapsLock/NumLock, and IME indicators',
+          icon: Icons.vpn_lock_outlined,
+          initiallyExpanded: _tab == 'network',
+          children: const <Widget>[_NetworkInputTab()],
         ),
       ],
     );

@@ -13,7 +13,7 @@ import 'package:denial_design/kit_layer.dart'
 import 'package:denial_design/kit_output_target.dart' show isTargetOutputActive;
 import 'package:denial_design/kit_panel_place.dart' show KitEdge;
 import 'package:denial_design/kit_settings.dart'
-    show closeKitSettings, showKitSettings;
+    show closeKitSettings, kitSettingsContext, showKitSettings;
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/tile_pack.dart'
     show TileSize, parseTileSizes, writeTileSizes;
@@ -892,6 +892,19 @@ class _ShellRuntimeControllerState
       for (final o in layoutOutputs)
         if (!o.inputOnly) o.monitorId,
     ];
+    final hasBattery = ref.watch(
+      widget.services.battery.select((b) => b.capacity != null),
+    );
+    scheduleMicrotask(() {
+      if (mounted) {
+        kitSettingsContext.update(
+          activePresetId: kitPreset.value,
+          monitorCount: realMonitorIds.isEmpty ? 1 : realMonitorIds.length,
+          hasBattery: hasBattery,
+          isDark: theme.brightness == Brightness.dark,
+        );
+      }
+    });
     final focusedMonitorId = ref.watch(
       shellControllerProvider.select((s) => s.foregroundWindow?.monitorId),
     );

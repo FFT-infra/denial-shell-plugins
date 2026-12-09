@@ -13,6 +13,8 @@ import 'kit_motion.dart';
 import 'kit_setting_schema.dart';
 import 'kit_settings_commands.dart';
 import 'kit_settings_order.dart';
+import 'kit_settings_theme.dart';
+import 'kit_settings_undo.dart';
 import 'kit_store.dart';
 import 'kit_style.dart';
 import 'src/kit_settings_adaptive_widgets.dart' show KitSettingsStatusPill;
@@ -21,11 +23,15 @@ import 'src/kit_settings_canvas.dart';
 import 'src/kit_settings_chrome.dart';
 import 'src/kit_settings_command_bar.dart';
 import 'src/kit_settings_sidebar.dart';
+import 'src/kit_settings_ux_widgets.dart';
 
 export 'kit_setting_schema.dart';
 export 'kit_setting_schema_ui.dart';
 export 'kit_settings_blueprint.dart';
 export 'kit_settings_commands.dart';
+export 'kit_settings_theme.dart';
+export 'kit_settings_undo.dart';
+export 'src/kit_settings_ux_widgets.dart';
 export 'kit_settings_order.dart'
     show
         KitSettingsSearchItem,
@@ -331,6 +337,10 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     kitSettingsCommands.addListener(_changed);
     kitSettingsToggles.addListener(_changed);
     kitSettingSchema.addListener(_changed);
+    kitSettingsVisualStyle.addListener(_changed);
+    kitSettingsDensity.addListener(_changed);
+    kitSettingsContext.addListener(_changed);
+    kitSettingsUndo.addListener(_changed);
     _searchFocus.addListener(_onSearchFocusChanged);
     _search.addListener(_searched);
   }
@@ -347,6 +357,10 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     kitSettingsCommands.removeListener(_changed);
     kitSettingsToggles.removeListener(_changed);
     kitSettingSchema.removeListener(_changed);
+    kitSettingsVisualStyle.removeListener(_changed);
+    kitSettingsDensity.removeListener(_changed);
+    kitSettingsContext.removeListener(_changed);
+    kitSettingsUndo.removeListener(_changed);
     _searchFocus
       ..removeListener(_onSearchFocusChanged)
       ..dispose();
@@ -357,22 +371,20 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
   }
 
   void _onSearchFocusChanged() {
-    if (!_searchFocus.hasFocus && _commandPaletteActive && _query.trim().isEmpty) {
-      if (mounted) setState(() => _commandPaletteActive = false);
-    }
+    // Centered command palette is toggled explicitly via Ctrl+K or button.
   }
 
-  void _focusCommandBar() {
+  void _openCommandPalette() {
     if (!mounted) return;
     setState(() {
       _commandPaletteActive = true;
-      if (_winWidth < _drawerCollapseWidth) _drawerOpen = true;
+      _drawerOpen = false;
     });
-    _searchFocus.requestFocus();
-    _search.selection = TextSelection(
-      baseOffset: 0,
-      extentOffset: _search.text.length,
-    );
+  }
+
+  void _closeCommandPalette() {
+    if (!mounted || !_commandPaletteActive) return;
+    setState(() => _commandPaletteActive = false);
   }
 
   KeyEventResult _handleKeyEvent(FocusNode _, KeyEvent event) {
@@ -381,33 +393,78 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     final ctrlOrMeta =
         HardwareKeyboard.instance.isControlPressed ||
         HardwareKeyboard.instance.isMetaPressed;
+    final shift = HardwareKeyboard.instance.isShiftPressed;
     final alt = HardwareKeyboard.instance.isAltPressed;
     if (ctrlOrMeta && key == LogicalKeyboardKey.keyK) {
-      _focusCommandBar();
+      if (_commandPaletteActive) {
+        _closeCommandPalette();
+      } else {
+        _openCommandPalette();
+      }
       return KeyEventResult.handled;
+    }
+    if (ctrlOrMeta && key == LogicalKeyboardKey.keyZ) {
+      if (shift) {
+        if (kitSettingsUndo.redo()) return KeyEventResult.handled;
+      } else {
+        if (kitSettingsUndo.undo()) return KeyEventResult.handled;
+      }
+    }
+    if (ctrlOrMeta && !shift && !alt) {
+      final digitIndex = _digitShortcutIndex(key);
+      if (digitIndex != null) {
+        final pages = kitSettingsPages.pages;
+        if (digitIndex < pages.length) {
+          _selectPage(pages[digitIndex].id, closeDrawer: true);
+          return KeyEventResult.handled;
+        }
+      }
     }
     if (!ctrlOrMeta &&
         !_searchFocus.hasFocus &&
+        !_commandPaletteActive &&
         key == LogicalKeyboardKey.slash) {
-      _focusCommandBar();
+      _openCommandPalette();
       return KeyEventResult.handled;
     }
     if ((alt && key == LogicalKeyboardKey.arrowLeft) ||
         (!_searchFocus.hasFocus &&
+            !_commandPaletteActive &&
             !ctrlOrMeta &&
             key == LogicalKeyboardKey.backspace)) {
       if (_goBack()) return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.escape) {
-      if (_commandPaletteActive || _query.isNotEmpty) {
+      if (_commandPaletteActive) {
+        _closeCommandPalette();
+        return KeyEventResult.handled;
+      }
+      if (_query.isNotEmpty) {
         _search.clear();
-        setState(() => _commandPaletteActive = false);
         _searchFocus.unfocus();
         return KeyEventResult.handled;
       }
       if (_goBack()) return KeyEventResult.handled;
+      _closeWindow();
+      return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
+  }
+
+  static int? _digitShortcutIndex(LogicalKeyboardKey key) {
+    const keys = <LogicalKeyboardKey>[
+      LogicalKeyboardKey.digit1,
+      LogicalKeyboardKey.digit2,
+      LogicalKeyboardKey.digit3,
+      LogicalKeyboardKey.digit4,
+      LogicalKeyboardKey.digit5,
+      LogicalKeyboardKey.digit6,
+      LogicalKeyboardKey.digit7,
+      LogicalKeyboardKey.digit8,
+      LogicalKeyboardKey.digit9,
+    ];
+    final idx = keys.indexOf(key);
+    return idx >= 0 ? idx : null;
   }
 
   bool _goBack() {
@@ -609,19 +666,19 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     groupOf: _groupOf,
     onSelectPage: _selectPage,
     onEnteredEdit: _closeWindow,
-    commandPaletteOverlay: (_commandPaletteActive || _query.trim().isNotEmpty)
+    commandPaletteOverlay: _query.trim().isNotEmpty
         ? KitSettingsCommandResults(
             query: _query,
-            commandPaletteActive: _commandPaletteActive,
+            commandPaletteActive: false,
             onExecuted: () {
               _search.clear();
               setState(() {
-                _commandPaletteActive = false;
                 if (asDrawer) _drawerOpen = false;
               });
             },
           )
         : null,
+    onOpenCommandPalette: _openCommandPalette,
   );
 
   Widget _window(
@@ -636,178 +693,241 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
   }) {
     final theme = context.shellTheme;
     final look = KitStyle.of(context);
-    final colors = theme.colors;
-    final dark = theme.brightness == Brightness.dark;
+    final p = KitSettingsThemePalette.of(context);
+    final dark = p.isDark;
     final outerRadius = look.outer(theme, 20);
+    final reducedMotion = KitMotion.reduced(context);
 
-    final mainContent = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        KitWindowHandle(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(22, 14, 16, 12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: <Widget>[
-                if (collapsed) ...<Widget>[
-                  KitSettingsDrawerToggle(
-                    open: _drawerOpen,
-                    onTap: () => setState(() => _drawerOpen = !_drawerOpen),
-                  ),
-                  const SizedBox(width: 10),
-                ],
-                if (_navStack.isNotEmpty) ...<Widget>[
-                  KitSettingsDrawerToggle(
-                    open: false,
-                    iconOverride: Icons.arrow_back_rounded,
-                    tooltip: zh ? '返回 (Alt+左 / Backspace)' : 'Back (Alt+Left / Backspace)',
-                    onTap: _goBack,
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: page.colour.withValues(alpha: dark ? 0.22 : 0.14),
-                    borderRadius: BorderRadius.circular(look.corner(7)),
-                    border: Border.all(
-                      color: page.colour.withValues(alpha: 0.35),
-                      width: 0.8,
-                    ),
-                  ),
-                  child: Icon(page.icon, size: 15, color: page.colour),
-                ),
-                const SizedBox(width: 11),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
+    final mainContent = ColoredBox(
+      color: p.canvasBg,
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              KitWindowHandle(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 14, 16, 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: <Widget>[
-                      Text(
-                        _titleOf(context, page),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: kitSettingsChromeType(
-                          context,
-                          16,
-                          FontWeight.w700,
-                          colors.textPrimary,
+                      if (collapsed) ...<Widget>[
+                        KitSettingsDrawerToggle(
+                          open: _drawerOpen,
+                          onTap: () =>
+                              setState(() => _drawerOpen = !_drawerOpen),
                         ),
-                      ),
-                      if (subtitle != null) ...<Widget>[
-                        const SizedBox(height: 2),
-                        Text(
-                          subtitle,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: kitSettingsChromeType(
-                            context,
-                            12,
-                            FontWeight.w400,
-                            colors.textSecondary,
+                        const SizedBox(width: 10),
+                      ],
+                      if (_navStack.isNotEmpty) ...<Widget>[
+                        KitSettingsDrawerToggle(
+                          open: false,
+                          iconOverride: Icons.arrow_back_rounded,
+                          tooltip: zh
+                              ? '返回 (Alt+左 / Backspace)'
+                              : 'Back (Alt+Left / Backspace)',
+                          onTap: _goBack,
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: page.colour.withValues(
+                            alpha: dark ? 0.20 : 0.14,
+                          ),
+                          borderRadius: BorderRadius.circular(p.controlRadius),
+                          border: Border.all(
+                            color: page.colour.withValues(alpha: 0.34),
+                            width: 0.8,
                           ),
                         ),
+                        child: Icon(page.icon, size: 15, color: page.colour),
+                      ),
+                      const SizedBox(width: 11),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Text(
+                              _titleOf(context, page),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: kitSettingsChromeType(
+                                context,
+                                16,
+                                FontWeight.w700,
+                                p.textPrimary,
+                                letterSpacing: -0.2,
+                              ),
+                            ),
+                            if (subtitle != null) ...<Widget>[
+                              const SizedBox(height: 2),
+                              Text(
+                                subtitle,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: kitSettingsChromeType(
+                                  context,
+                                  12,
+                                  FontWeight.w400,
+                                  p.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      if (kitSettingsUndo.canUndo) ...<Widget>[
+                        KitSettingsStatusPill(
+                          label: zh ? '撤销' : 'Undo',
+                          icon: Icons.undo_rounded,
+                          onTap: kitSettingsUndo.undo,
+                        ),
+                        const SizedBox(width: 6),
                       ],
+                      KitSettingsStatusPill(
+                        label: zh ? '意图搜索' : 'Command',
+                        icon: Icons.bolt_rounded,
+                        onTap: _openCommandPalette,
+                      ),
+                      const SizedBox(width: 6),
+                      KitSettingsStatusPill(
+                        label: zh ? '仅看已修改' : 'Modified only',
+                        icon: Icons.filter_list_rounded,
+                        highlighted: kitSettingsBlueprint.modifiedOnly,
+                        onTap: () => kitSettingsBlueprint.setModifiedOnly(
+                          !kitSettingsBlueprint.modifiedOnly,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      KitSettingsCloseButton(onTap: _closeWindow),
                     ],
                   ),
                 ),
-                const SizedBox(width: 10),
-                KitSettingsStatusPill(
-                  label: zh ? '仅看已修改' : 'Modified only',
-                  icon: Icons.filter_list_rounded,
-                  highlighted: kitSettingsBlueprint.modifiedOnly,
-                  onTap: () => kitSettingsBlueprint.setModifiedOnly(
-                    !kitSettingsBlueprint.modifiedOnly,
+              ),
+              SizedBox(
+                height: 1,
+                child: ColoredBox(color: p.hairline),
+              ),
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: reducedMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 165),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, anim) {
+                    if (reducedMotion) return child;
+                    return FadeTransition(
+                      opacity: anim,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0, 0.015),
+                          end: Offset.zero,
+                        ).animate(anim),
+                        child: child,
+                      ),
+                    );
+                  },
+                  layoutBuilder: (current, previous) => Stack(
+                    fit: StackFit.expand,
+                    children: <Widget>[...previous, ?current],
+                  ),
+                  child: KeyedSubtree(
+                    key: PageStorageKey<String>('settings.${page.id}'),
+                    child: page.fullWidth
+                        ? page.builder(context)
+                        : KitSettingsCanvas(
+                            maxWidth: 680,
+                            horizontalMargin: collapsed ? 16 : 32,
+                            child: page.builder(context),
+                          ),
                   ),
                 ),
-                const SizedBox(width: 10),
-                KitSettingsCloseButton(onTap: _closeWindow),
-              ],
-            ),
+              ),
+            ],
           ),
-        ),
-        SizedBox(
-          height: 1,
-          child: ColoredBox(
-            color: colors.textPrimary.withValues(alpha: dark ? 0.08 : 0.09),
-          ),
-        ),
-        Expanded(
-          child: AnimatedSwitcher(
-            duration: KitMotion.duration(context, KitMotion.turn),
-            layoutBuilder: (current, previous) => Stack(
-              fit: StackFit.expand,
-              children: <Widget>[...previous, ?current],
-            ),
-            child: KeyedSubtree(
-              key: ValueKey<String>(page.id),
-              child:
-                  (page.fullWidth ||
-                      (page.id == 'shell.extensions' &&
-                          kitSettingsActiveTab('shell.extensions') == 'studio'))
-                  ? page.builder(context)
-                  : KitSettingsCanvas(
-                      maxWidth: 680,
-                      horizontalMargin: collapsed ? 16 : 32,
-                      child: page.builder(context),
-                    ),
-            ),
-          ),
-        ),
-      ],
+          const KitSettingsUndoBar(),
+        ],
+      ),
     );
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(outerRadius),
-      child: Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              if (!collapsed)
-                _buildSidebar(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: p.windowBg,
+          borderRadius: BorderRadius.circular(outerRadius),
+          border: Border.all(color: p.hairlineStrong, width: 0.9),
+        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                if (!collapsed)
+                  _buildSidebar(
+                    context,
+                    filtered: filtered,
+                    searchMatches: searchMatches,
+                    pageById: pageById,
+                    page: page,
+                    asDrawer: false,
+                    zh: zh,
+                  ),
+                Expanded(child: mainContent),
+              ],
+            ),
+            if (collapsed && _drawerOpen) ...<Widget>[
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => _drawerOpen = false),
+                  child: ColoredBox(
+                    color: const Color(0xff000000).withValues(
+                      alpha: dark ? 0.42 : 0.22,
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: _sidebarWidth,
+                child: _buildSidebar(
                   context,
                   filtered: filtered,
                   searchMatches: searchMatches,
                   pageById: pageById,
                   page: page,
-                  asDrawer: false,
+                  asDrawer: true,
                   zh: zh,
                 ),
-              Expanded(child: mainContent),
+              ),
             ],
-          ),
-          if (collapsed && _drawerOpen) ...<Widget>[
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() => _drawerOpen = false),
-                child: ColoredBox(
-                  color: const Color(0xff000000).withValues(
-                    alpha: dark ? 0.42 : 0.22,
+            if (_commandPaletteActive)
+              Positioned.fill(
+                child: KitSettingsCommandPaletteModal(
+                  pages: kitSettingsPages.pages,
+                  titleOf: _titleOf,
+                  onSelectPage: (id, {tabId, focusId}) => _selectPage(
+                    id,
+                    tabId: tabId,
+                    focusId: focusId,
+                    closeDrawer: true,
                   ),
+                  onDismiss: _closeCommandPalette,
                 ),
               ),
-            ),
-            Positioned(
-              left: 0,
-              top: 0,
-              bottom: 0,
-              width: _sidebarWidth,
-              child: _buildSidebar(
-                context,
-                filtered: filtered,
-                searchMatches: searchMatches,
-                pageById: pageById,
-                page: page,
-                asDrawer: true,
-                zh: zh,
-              ),
-            ),
           ],
-        ],
+        ),
       ),
     );
   }

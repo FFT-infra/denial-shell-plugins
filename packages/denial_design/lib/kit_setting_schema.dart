@@ -8,6 +8,7 @@ library;
 import 'dart:convert';
 
 import 'kit_settings_order.dart' show KitSettingsSearchItem, KitSettingsSearchMatch;
+import 'kit_settings_undo.dart';
 
 /// Control kind rendered automatically by `KitSchemaSectionView`.
 enum KitSettingKind {
@@ -64,6 +65,7 @@ class KitSettingEntry {
     this.profileKey,
     this.actionLabel,
     this.zhActionLabel,
+    this.renderInSection = true,
     this.order = 500,
   });
 
@@ -98,6 +100,7 @@ class KitSettingEntry {
 
   final String? actionLabel;
   final String? zhActionLabel;
+  final bool renderInSection;
   final int order;
 
   String? get effectiveProfileKey {
@@ -338,36 +341,144 @@ class KitSettingSchemaRegistry {
     return count;
   }
 
-  bool resetEntry(String id) {
+  /// Updates [id] to [nextValue] optimistically and records a reversible
+  /// transaction on [undoStack] (defaults to [kitSettingsUndo]) when changed.
+  bool setValueWithUndo(
+    String id,
+    Object? nextValue, {
+    KitSettingsUndoStack? undoStack,
+    bool showBanner = false,
+  }) {
     final entry = _entries[id];
-    if (entry == null || !entry.isModified) return false;
-    entry.reset();
+    if (entry == null || entry.kind == KitSettingKind.action) return false;
+    final prev = entry.getValue();
+    if (KitSettingEntry._valuesEqual(prev, nextValue)) return false;
+    entry.setValue(nextValue);
     notifyValuesChanged();
+    (undoStack ?? kitSettingsUndo).push(
+      KitSettingsUndoAction(
+        id: 'set:$id',
+        label: 'Updated ${entry.title}',
+        zhLabel: '已修改 ${entry.zhTitle.isNotEmpty ? entry.zhTitle : entry.title}',
+        undo: () {
+          entry.setValue(prev);
+          notifyValuesChanged();
+        },
+        redo: () {
+          entry.setValue(nextValue);
+          notifyValuesChanged();
+        },
+      ),
+      showBanner: showBanner,
+    );
     return true;
   }
 
-  int resetSection(String sectionId) {
-    var count = 0;
-    for (final e in _entries.values) {
-      if (e.sectionId == sectionId && e.isModified) {
-        e.reset();
-        count++;
-      }
+  bool resetEntry(
+    String id, {
+    KitSettingsUndoStack? undoStack,
+    bool recordUndo = true,
+  }) {
+    final entry = _entries[id];
+    if (entry == null || !entry.isModified) return false;
+    final prev = entry.getValue();
+    entry.reset();
+    notifyValuesChanged();
+    if (recordUndo) {
+      (undoStack ?? kitSettingsUndo).push(
+        KitSettingsUndoAction(
+          id: 'reset:$id',
+          label: 'Reset ${entry.title}',
+          zhLabel: '已恢复 ${entry.zhTitle.isNotEmpty ? entry.zhTitle : entry.title}',
+          undo: () {
+            entry.setValue(prev);
+            notifyValuesChanged();
+          },
+          redo: () {
+            entry.reset();
+            notifyValuesChanged();
+          },
+        ),
+      );
     }
-    if (count > 0) notifyValuesChanged();
-    return count;
+    return true;
   }
 
-  int resetAll() {
-    var count = 0;
+  int resetSection(
+    String sectionId, {
+    KitSettingsUndoStack? undoStack,
+    bool recordUndo = true,
+  }) {
+    final snapshot = <({KitSettingEntry entry, Object? prev})>[];
     for (final e in _entries.values) {
-      if (e.isModified) {
+      if (e.sectionId == sectionId && e.isModified) {
+        snapshot.add((entry: e, prev: e.getValue()));
         e.reset();
-        count++;
       }
     }
-    if (count > 0) notifyValuesChanged();
-    return count;
+    if (snapshot.isEmpty) return 0;
+    notifyValuesChanged();
+    if (recordUndo) {
+      final n = snapshot.length;
+      (undoStack ?? kitSettingsUndo).push(
+        KitSettingsUndoAction(
+          id: 'reset_section:$sectionId',
+          label: 'Reset $n setting${n == 1 ? '' : 's'}',
+          zhLabel: '已恢复本页 $n 项默认',
+          undo: () {
+            for (final item in snapshot) {
+              item.entry.setValue(item.prev);
+            }
+            notifyValuesChanged();
+          },
+          redo: () {
+            for (final item in snapshot) {
+              item.entry.reset();
+            }
+            notifyValuesChanged();
+          },
+        ),
+      );
+    }
+    return snapshot.length;
+  }
+
+  int resetAll({
+    KitSettingsUndoStack? undoStack,
+    bool recordUndo = true,
+  }) {
+    final snapshot = <({KitSettingEntry entry, Object? prev})>[];
+    for (final e in _entries.values) {
+      if (e.isModified) {
+        snapshot.add((entry: e, prev: e.getValue()));
+        e.reset();
+      }
+    }
+    if (snapshot.isEmpty) return 0;
+    notifyValuesChanged();
+    if (recordUndo) {
+      final n = snapshot.length;
+      (undoStack ?? kitSettingsUndo).push(
+        KitSettingsUndoAction(
+          id: 'reset_all',
+          label: 'Reset all $n settings',
+          zhLabel: '已恢复全部 $n 项默认设置',
+          undo: () {
+            for (final item in snapshot) {
+              item.entry.setValue(item.prev);
+            }
+            notifyValuesChanged();
+          },
+          redo: () {
+            for (final item in snapshot) {
+              item.entry.reset();
+            }
+            notifyValuesChanged();
+          },
+        ),
+      );
+    }
+    return snapshot.length;
   }
 
   /// Real full-text search across every registered [KitSettingEntry].

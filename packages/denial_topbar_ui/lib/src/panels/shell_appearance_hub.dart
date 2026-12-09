@@ -1,6 +1,7 @@
 import 'package:denial_design/kit_controls.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_material.dart';
+import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_settings.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
@@ -127,63 +128,245 @@ class _ShellAppearanceHubPageState
   @override
   Widget build(BuildContext context) {
     final zh = kitIsChinese(context);
-    final activeStyle = KitStyle.of(context);
-    final hasManifestOv = kitStyle.manifestOverride != null;
-    final badgeDetail = hasManifestOv
-        ? (zh
-              ? '风格包：${kitStyle.manifestOverride!.label}'
-              : 'Pack: ${kitStyle.manifestOverride!.label}')
-        : (activeStyle.custom
-              ? activeStyle.label
-              : kitTr(context, activeStyle.label));
+    final p = KitSettingsThemePalette.of(context);
+    final activeSkin = kitSettingsVisualStyle.value;
+    final dark = context.shellTheme.brightness == Brightness.dark;
+    final accent = KitStyle.of(context).accent(context.shellTheme);
+    final onAccent = KitStyle.of(context).onAccent(context.shellTheme);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    if (_lookEditorExpanded) {
+      return _buildMaterialTab(context);
+    }
+
+    return KitSettingsScrollView(
       children: <Widget>[
-        KitSettingsSubTabs<String>(
-          active: _tab,
-          onChanged: (next) => setState(() => _tab = next),
-          trailing: KitSettingsStatusPill(
-            label: zh ? '当前外观：$badgeDetail' : 'Look: $badgeDetail',
-            dotColor: const Color(0xffbf5af2),
-          ),
-          tabs: <KitSettingsSubTab<String>>[
-            KitSettingsSubTab<String>(
-              id: 'wallpaper',
-              label: zh ? '壁纸与配色' : 'Wallpaper & Colors',
-              icon: Icons.wallpaper_rounded,
-            ),
-            KitSettingsSubTab<String>(
-              id: 'material',
-              label: zh ? '视觉与材质' : 'Visuals & Material',
-              icon: Icons.blur_on_rounded,
-            ),
-            KitSettingsSubTab<String>(
-              id: 'motion',
-              label: zh ? '动效与缩放' : 'Motion & Scale',
-              icon: Icons.animation_rounded,
-            ),
-            KitSettingsSubTab<String>(
-              id: 'templates',
-              label: zh ? '应用换肤' : 'App Theming',
-              icon: Icons.palette_outlined,
+        // Visual Settings Window Skin Preview Switcher (Self-Explanatory!)
+        KitSettingsSection(
+          title: zh ? '设置窗口视觉风格（所见即所得切换）' : 'Settings Window Appearance',
+          note: zh
+              ? '点选任意风格卡片立即重绘设置窗口自身外观，支持 Ctrl+Z 随时撤回，并随单文件配置档导出。'
+              : 'Click any card to re-skin the Settings window live (Ctrl+Z undoable and exported in profiles).',
+          children: <Widget>[
+            Padding(
+              padding: EdgeInsets.all(p.cardPadding),
+              child: Row(
+                children: <Widget>[
+                  for (var i = 0; i < KitSettingsVisualStyle.values.length; i++) ...<Widget>[
+                    if (i > 0) const SizedBox(width: 10),
+                    Expanded(
+                      child: _buildSettingsSkinCard(
+                        context,
+                        skin: KitSettingsVisualStyle.values[i],
+                        selected: activeSkin == KitSettingsVisualStyle.values[i],
+                        zh: zh,
+                        dark: dark,
+                        accent: accent,
+                        onAccent: onAccent,
+                        hostPalette: p,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ],
         ),
-        Expanded(
-          child: switch (_tab) {
-            'wallpaper' => const ShellAppearanceWallpaperTab(),
-            'material' => _buildMaterialTab(context),
-            'motion' => ShellAppearanceMotionTab(
-              onOpenLookEditor: () => setState(() {
-                _tab = 'material';
-                _lookEditorExpanded = true;
-              }),
+        const KitSchemaSectionView(sectionId: 'appearance'),
+        KitProgressiveDrawer(
+          title: zh ? '壁纸选择与 HCT 动态取色' : 'Wallpaper & HCT Dynamic Color',
+          subtitle: zh
+              ? '挑选桌面壁纸并查看实时提取的 CAM16 / HCT 配色方案'
+              : 'Pick desktop wallpapers and inspect live extracted HCT palettes',
+          icon: Icons.wallpaper_rounded,
+          initiallyExpanded: _tab == 'wallpaper',
+          children: const <Widget>[ShellAppearanceWallpaperTab()],
+        ),
+        KitProgressiveDrawer(
+          title: zh ? '桌面主题预设与玻璃光学微调' : 'Look Presets & Fine Optical Tuning',
+          subtitle: zh
+              ? '切换底层视觉主题、独立调节单表面玻璃参数或打开高级外观编辑器'
+              : 'Pick underlying desktop looks, tune per-tier glass, or open look editor',
+          icon: Icons.blur_on_rounded,
+          children: <Widget>[_buildMaterialTab(context)],
+        ),
+        KitProgressiveDrawer(
+          title: zh ? '动效弹簧与屏幕圆角细节' : 'Motion Springs & Corner Geometry',
+          subtitle: zh
+              ? '微调全局动画曲线、弹簧刚度与界面缩放细节'
+              : 'Fine-tune animation curves, spring feel, and shell scale',
+          icon: Icons.animation_rounded,
+          initiallyExpanded: _tab == 'motion',
+          children: <Widget>[
+            ShellAppearanceMotionTab(
+              onOpenLookEditor: () =>
+                  setState(() => _lookEditorExpanded = true),
             ),
-            _ => const ShellAppearanceTemplatesTab(),
-          },
+          ],
+        ),
+        KitProgressiveDrawer(
+          title: zh ? '外部应用联动换肤（GTK / Kitty / VSCode）' : 'External App Theme Sync',
+          subtitle: zh
+              ? '同步配色模板到终端、GTK、编辑器与合成器配置文件'
+              : 'Deploy active palette templates to terminals, GTK, and editors',
+          icon: Icons.palette_outlined,
+          initiallyExpanded: _tab == 'templates',
+          children: const <Widget>[ShellAppearanceTemplatesTab()],
         ),
       ],
+    );
+  }
+
+  Widget _buildSettingsSkinCard(
+    BuildContext context, {
+    required KitSettingsVisualStyle skin,
+    required bool selected,
+    required bool zh,
+    required bool dark,
+    required Color accent,
+    required Color onAccent,
+    required KitSettingsThemePalette hostPalette,
+  }) {
+    final preview = KitSettingsThemePalette.resolve(
+      style: skin,
+      density: kitSettingsDensity.value,
+      dark: dark,
+      accent: accent,
+      onAccent: onAccent,
+    );
+    final subtitle = switch (skin) {
+      KitSettingsVisualStyle.tahoeGlass => zh ? '双层液态磨砂' : 'Two-layer glass',
+      KitSettingsVisualStyle.linearCraft => zh ? '4级明度 1px细线' : 'Matte hairlines',
+      KitSettingsVisualStyle.raycastDark => zh ? '深黑高对比键帽' : 'Obsidian command',
+    };
+    return Pressable(
+      onTap: () => kitSettingSchema.setValueWithUndo(
+        'appearance.settings_style',
+        skin.key,
+        showBanner: true,
+      ),
+      wash: true,
+      shape: BorderRadius.circular(hostPalette.cardRadius),
+      child: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: selected
+              ? hostPalette.accent.withValues(alpha: 0.12)
+              : hostPalette.cardElevatedBg,
+          borderRadius: BorderRadius.circular(hostPalette.cardRadius),
+          border: Border.all(
+            color: selected ? hostPalette.accent : hostPalette.hairline,
+            width: selected ? 1.4 : 0.8,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            // Miniature live schematic of the Settings window in this skin
+            Container(
+              height: 46,
+              decoration: BoxDecoration(
+                color: preview.canvasBg,
+                borderRadius: BorderRadius.circular(7),
+                border: Border.all(color: preview.hairlineStrong, width: 0.75),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Row(
+                children: <Widget>[
+                  Container(
+                    width: 32,
+                    color: preview.sidebarBg,
+                    padding: const EdgeInsets.all(5),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Container(
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: preview.accent,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Container(
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: preview.textTertiary.withValues(alpha: 0.45),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Container(
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: preview.textTertiary.withValues(alpha: 0.30),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(width: 0.75, color: preview.hairline),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          Container(
+                            height: 14,
+                            decoration: BoxDecoration(
+                              color: preview.cardBg,
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(
+                                color: preview.hairline,
+                                width: 0.7,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Container(
+                            height: 14,
+                            decoration: BoxDecoration(
+                              color: preview.cardElevatedBg,
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(
+                                color: preview.hairline,
+                                width: 0.7,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              skin.displayLabel(chinese: zh),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: KitSettingsType.caption(
+                context,
+                color: selected
+                    ? hostPalette.accent
+                    : hostPalette.textPrimary,
+              ).copyWith(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 1),
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: KitSettingsType.note(
+                context,
+                color: hostPalette.textTertiary,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -230,7 +413,6 @@ class _ShellAppearanceHubPageState
 
     return KitSettingsScrollView(
       children: <Widget>[
-        const KitSchemaSectionView(sectionId: 'appearance'),
         if (manifestOv != null)
           KitSettingsBanner(
             accentTone: true,

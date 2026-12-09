@@ -29,6 +29,7 @@ class KitSettingsSidebarPane extends StatelessWidget {
     this.searchFocusNode,
     this.commandPaletteOverlay,
     this.headerAction,
+    this.onOpenCommandPalette,
     super.key,
   });
 
@@ -54,26 +55,20 @@ class KitSettingsSidebarPane extends StatelessWidget {
   final VoidCallback onEnteredEdit;
   final Widget? commandPaletteOverlay;
   final Widget? headerAction;
+  final VoidCallback? onOpenCommandPalette;
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.shellTheme;
+    final p = KitSettingsThemePalette.of(context);
     final look = KitStyle.of(context);
-    final colors = theme.colors;
-    final dark = theme.brightness == Brightness.dark;
     final hasQuery = query.trim().isNotEmpty;
 
     return Container(
       width: width,
       decoration: BoxDecoration(
-        color: asDrawer
-            ? colors.surfaceContainer.withValues(alpha: dark ? 0.96 : 0.97)
-            : colors.textPrimary.withValues(alpha: dark ? 0.068 : 0.048),
+        color: asDrawer ? p.overlayBg : p.sidebarBg,
         border: Border(
-          right: BorderSide(
-            color: colors.hairline.withValues(alpha: dark ? 0.72 : 0.85),
-            width: 0.75,
-          ),
+          right: BorderSide(color: p.hairline, width: 0.9),
         ),
       ),
       child: Column(
@@ -89,9 +84,10 @@ class KitSettingsSidebarPane extends StatelessWidget {
                       kitTr(context, 'Desktop Settings'),
                       style: kitSettingsChromeType(
                         context,
-                        16.5,
+                        16,
                         FontWeight.w700,
-                        colors.textPrimary,
+                        p.textPrimary,
+                        letterSpacing: -0.2,
                       ),
                     ),
                   ),
@@ -102,23 +98,39 @@ class KitSettingsSidebarPane extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-            child: KitSettingsSearchBar(
-              controller: searchController,
-              focusNode: searchFocusNode,
-              hint: '${kitTr(context, 'Search settings')} (Ctrl+K)',
-              textStyle: kitSettingsChromeType(
-                context,
-                12.5,
-                FontWeight.w400,
-                colors.textPrimary,
+            child: Pressable(
+              onTap: onOpenCommandPalette,
+              wash: true,
+              shape: BorderRadius.circular(p.controlRadius),
+              child: Container(
+                height: 32,
+                padding: const EdgeInsets.symmetric(horizontal: 9),
+                decoration: BoxDecoration(
+                  color: p.cardBg,
+                  borderRadius: BorderRadius.circular(p.controlRadius),
+                  border: Border.all(color: p.hairline, width: 0.85),
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Icon(Icons.search_rounded, size: 14, color: p.textTertiary),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        zh ? '搜索或输入意图…' : 'Search or intent...',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: kitSettingsChromeType(
+                          context,
+                          12,
+                          FontWeight.w400,
+                          p.textTertiary,
+                        ),
+                      ),
+                    ),
+                    const KitKeycap('Ctrl+K'),
+                  ],
+                ),
               ),
-              hintStyle: kitSettingsChromeType(
-                context,
-                12.5,
-                FontWeight.w400,
-                colors.textTertiary,
-              ),
-              onClear: searchController.clear,
             ),
           ),
           Expanded(
@@ -126,15 +138,15 @@ class KitSettingsSidebarPane extends StatelessWidget {
                     searchMatches.isEmpty &&
                     commandPaletteOverlay == null
                 ? Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
-                    child: Text(
-                      kitTr(context, 'No matching settings'),
-                      style: kitSettingsChromeType(
-                        context,
-                        12.5,
-                        FontWeight.w400,
-                        colors.textTertiary,
-                      ),
+                    padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
+                    child: KitSettingsEmptyState(
+                      icon: Icons.search_off_rounded,
+                      title: kitTr(context, 'No matching settings'),
+                      subtitle: zh
+                          ? '按 Ctrl+K 试试自然意图搜索'
+                          : 'Press Ctrl+K for intent search',
+                      primaryLabel: zh ? '打开意图搜索' : 'Open Search',
+                      onPrimaryTap: onOpenCommandPalette,
                     ),
                   )
                 : SingleChildScrollView(
@@ -150,8 +162,8 @@ class KitSettingsSidebarPane extends StatelessWidget {
                             Padding(
                               padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
                               child: Container(
-                                height: 0.75,
-                                color: colors.hairline.withValues(alpha: 0.7),
+                                height: 0.85,
+                                color: p.hairline,
                               ),
                             ),
                           if (groupOf(context, entry).trim().isNotEmpty &&
@@ -159,12 +171,7 @@ class KitSettingsSidebarPane extends StatelessWidget {
                                   groupOf(context, entry) !=
                                       groupOf(context, filtered[at - 1])))
                             Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                16,
-                                at == 0 ? 4 : 4,
-                                12,
-                                5,
-                              ),
+                              padding: const EdgeInsets.fromLTRB(16, 4, 12, 5),
                               child: Text(
                                 groupOf(context, entry),
                                 maxLines: 1,
@@ -173,7 +180,7 @@ class KitSettingsSidebarPane extends StatelessWidget {
                                   context,
                                   11,
                                   FontWeight.w700,
-                                  colors.textSecondary.withValues(alpha: 0.85),
+                                  p.textSecondary,
                                   letterSpacing: 0.3,
                                 ),
                               ),
@@ -224,10 +231,10 @@ class KitSettingsSidebarPane extends StatelessWidget {
                                             11,
                                             FontWeight.w400,
                                             entry.id == activePage.id
-                                                ? look
-                                                      .onAccent(theme)
-                                                      .withValues(alpha: 0.82)
-                                                : colors.textTertiary,
+                                                ? p.onAccent.withValues(
+                                                    alpha: 0.82,
+                                                  )
+                                                : p.textTertiary,
                                           ),
                                           style: kitSettingsChromeType(
                                             context,
@@ -236,8 +243,8 @@ class KitSettingsSidebarPane extends StatelessWidget {
                                                 ? FontWeight.w600
                                                 : FontWeight.w400,
                                             entry.id == activePage.id
-                                                ? look.onAccent(theme)
-                                                : colors.textPrimary,
+                                                ? p.onAccent
+                                                : p.textPrimary,
                                           ),
                                           onTap: () => onSelectPage(
                                             entry.id,
@@ -258,9 +265,9 @@ class KitSettingsSidebarPane extends StatelessWidget {
                                               vertical: 1.5,
                                             ),
                                             decoration: BoxDecoration(
-                                              color: look
-                                                  .accent(theme)
-                                                  .withValues(alpha: 0.16),
+                                              color: p.accent.withValues(
+                                                alpha: 0.16,
+                                              ),
                                               borderRadius:
                                                   BorderRadius.circular(999),
                                             ),
@@ -270,7 +277,7 @@ class KitSettingsSidebarPane extends StatelessWidget {
                                                 context,
                                                 10.5,
                                                 FontWeight.w600,
-                                                look.accent(theme),
+                                                p.accent,
                                               ),
                                             ),
                                           ),
@@ -295,7 +302,7 @@ class KitSettingsSidebarPane extends StatelessWidget {
                                               child: Icon(
                                                 Icons.add_rounded,
                                                 size: 14,
-                                                color: colors.textSecondary,
+                                                color: p.textSecondary,
                                               ),
                                             ),
                                           ),
@@ -320,7 +327,7 @@ class KitSettingsSidebarPane extends StatelessWidget {
                                 context,
                                 11,
                                 FontWeight.w700,
-                                colors.textSecondary.withValues(alpha: 0.85),
+                                p.textSecondary,
                                 letterSpacing: 0.3,
                               ),
                             ),
@@ -349,7 +356,7 @@ class KitSettingsSidebarPane extends StatelessWidget {
                     ),
                   ),
           ),
-          Container(height: 1, color: colors.hairline),
+          Container(height: 1, color: p.hairline),
           KitSettingsEditFooter(onEnteredEdit: onEnteredEdit),
         ],
       ),
