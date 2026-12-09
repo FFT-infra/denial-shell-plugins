@@ -5,6 +5,7 @@ import 'dart:ui' as ui show BlendMode;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:denial_design/glass_card.dart';
+import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_services/kit_action_registry.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_design/kit_layer.dart'

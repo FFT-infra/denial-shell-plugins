@@ -4,7 +4,8 @@ import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_layer.dart' show closeKitPanel;
 import 'package:denial_design/kit_pressable.dart';
-import 'package:denial_design/kit_settings.dart' show showKitSettings;
+import 'package:denial_design/kit_settings.dart'
+    show kitSettingsToggles, showKitSettings;
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_flutter_sdk/applications.dart'
@@ -308,6 +309,16 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
         }
         _closeLauncher();
       case OmniLauncherMode.settings:
+        final toggleId = entry.metadata['toggleId'];
+        if (toggleId is String && toggleId.isNotEmpty) {
+          for (final t in kitSettingsToggles.all) {
+            if (t.id == toggleId) {
+              t.write(!t.read());
+              setState(() {});
+              return;
+            }
+          }
+        }
         _closeLauncher();
         if (entry.settingsPageId != null) {
           showKitSettings(

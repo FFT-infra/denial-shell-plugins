@@ -182,14 +182,35 @@ extension _DockContainerDragActions on _DockContainerState {
         outside: true,
       )) {
         case DockRemoval.unpin:
+          final removedPin = pin!;
+          final removedName = entry?.name ?? removedPin;
           unawaited(
             togglePinOnDockInstance(
               ref,
               widget.surfaceId,
-              pin!,
+              removedPin,
               pinned: false,
               surface: widget.surface,
               currentPins: pins,
+            ),
+          );
+          unawaited(
+            shellActions.dispatch(
+              ShellActionEnvelope(
+                id: 'toast.show',
+                params: <String, Object?>{
+                  'title': kitTr(context, 'Unpin'),
+                  'message': removedName,
+                  'icon': 'pin.slash',
+                  'durationMs': 5000,
+                  'actionLabel': kitTr(context, 'Undo'),
+                  'undoActionId': 'dock.toggle_pin',
+                  'undoActionParams': <String, Object?>{
+                    'appId': removedPin,
+                    'pinned': true,
+                  },
+                },
+              ),
             ),
           );
         case DockRemoval.dismissRecent:
