@@ -294,6 +294,16 @@ class _BarButtonState extends State<BarButton> {
         child: content,
       );
     }
+    if (widget.onTap != null ||
+        widget.onSecondaryTap != null ||
+        widget.onSecondaryTapAt != null) {
+      content = Semantics(
+        button: true,
+        selected: widget.open,
+        label: widget.tooltip,
+        child: content,
+      );
+    }
     return content;
   }
 }

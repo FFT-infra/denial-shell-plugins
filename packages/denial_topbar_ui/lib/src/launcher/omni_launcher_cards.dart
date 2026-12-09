@@ -129,6 +129,10 @@ class OmniLauncherResultTile extends StatelessWidget {
       child: Pressable(
         onTap: onTap,
         scale: 0.99,
+        semanticLabel: entry.subtitle.isEmpty
+            ? entry.title
+            : '${entry.title}, ${entry.subtitle}',
+        semanticSelected: selected,
         shape: radius,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),

@@ -234,6 +234,7 @@ class _CalendarWidgetState extends ConsumerState<CalendarWidget> {
                         onTap: () => setState(() => _monthOffset = 0),
                         scale: Pressable.small,
                         wash: true,
+                        semanticLabel: context.tr('Today'),
                         shape: BorderRadius.circular(
                           KitStyle.of(context).pill(22),
                         ),
@@ -262,11 +263,13 @@ class _CalendarWidgetState extends ConsumerState<CalendarWidget> {
                     ),
                   _ChevronBtn(
                     icon: BarIcons.chevronLeft,
+                    semanticLabel: context.tr('Previous'),
                     onTap: () => setState(() => _monthOffset--),
                   ),
                   const SizedBox(width: 4),
                   _ChevronBtn(
                     icon: BarIcons.chevronRight,
+                    semanticLabel: context.tr('Next'),
                     onTap: () => setState(() => _monthOffset++),
                   ),
                 ],
@@ -694,10 +697,15 @@ class _CompactMonthCalendarState extends ConsumerState<CompactMonthCalendar> {
 }
 
 class _ChevronBtn extends StatelessWidget {
-  const _ChevronBtn({required this.icon, required this.onTap});
+  const _ChevronBtn({
+    required this.icon,
+    required this.onTap,
+    this.semanticLabel,
+  });
 
   final IconData icon;
   final VoidCallback onTap;
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -706,6 +714,7 @@ class _ChevronBtn extends StatelessWidget {
       onTap: onTap,
       scale: Pressable.small,
       wash: true,
+      semanticLabel: semanticLabel,
       shape: KitStyle.of(context).disc(18),
       child: SizedBox(
         width: 18,
@@ -735,7 +744,10 @@ class _CompactDay extends StatelessWidget {
         value.month == today.month &&
         value.day == today.day;
 
-    return Container(
+    return Semantics(
+      label: calendarDayLabel(context, value),
+      selected: isToday,
+      child: Container(
       width: size,
       height: size,
       alignment: Alignment.center,
@@ -761,6 +773,7 @@ class _CompactDay extends StatelessWidget {
                     : theme.colors.textPrimary,
               ),
         ),
+      ),
       ),
     );
   }

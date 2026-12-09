@@ -54,7 +54,6 @@ class DesktopEditStudioBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final zh = kitIsChinese(context);
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final accent = style.accent(theme);
@@ -156,7 +155,7 @@ class DesktopEditStudioBar extends StatelessWidget {
               Icon(Icons.auto_awesome_rounded, size: 15, color: accent),
               const SizedBox(width: 6),
               Text(
-                zh ? '桌面工坊' : 'Studio',
+                kitTr(context, 'Studio'),
                 style: KitTypography.caption.copyWith(
                   fontSize: 12.5 * style.fontScale,
                   fontWeight: FontWeight.w700,
@@ -166,7 +165,7 @@ class DesktopEditStudioBar extends StatelessWidget {
               ),
               divider(),
               pill(
-                label: zh ? '添加' : 'Add',
+                label: kitTr(context, 'Add'),
                 icon: Icons.add_rounded,
                 active: activePopover == DesktopEditStudioPopover.add,
                 onTap: () => onSelectPopover(
@@ -177,7 +176,7 @@ class DesktopEditStudioBar extends StatelessWidget {
               ),
               const SizedBox(width: 4),
               pill(
-                label: zh ? '外观' : 'Appearance',
+                label: kitTr(context, 'Appearance'),
                 icon: Icons.palette_outlined,
                 active: activePopover == DesktopEditStudioPopover.appearance,
                 onTap: () => onSelectPopover(
@@ -188,7 +187,7 @@ class DesktopEditStudioBar extends StatelessWidget {
               ),
               const SizedBox(width: 4),
               pill(
-                label: zh ? '排列' : 'Arrange',
+                label: kitTr(context, 'Arrange'),
                 icon: Icons.grid_view_rounded,
                 active: activePopover == DesktopEditStudioPopover.arrange,
                 onTap: () => onSelectPopover(
@@ -199,7 +198,7 @@ class DesktopEditStudioBar extends StatelessWidget {
               ),
               const SizedBox(width: 4),
               pill(
-                label: zh ? '检查器' : 'Inspect',
+                label: kitTr(context, 'Inspect'),
                 icon: Icons.tune_rounded,
                 active: inspectorOpen,
                 onTap: onToggleInspector,
@@ -208,8 +207,8 @@ class DesktopEditStudioBar extends StatelessWidget {
                 divider(),
                 pill(
                   label: onlyCurrentOutput
-                      ? (zh ? '仅 $scopeOutputName' : scopeOutputName)
-                      : (zh ? '全部屏幕' : 'All Displays'),
+                      ? scopeOutputName
+                      : kitTr(context, 'All Displays'),
                   icon: Icons.monitor_rounded,
                   active: onlyCurrentOutput,
                   onTap: onToggleScope,
@@ -218,24 +217,24 @@ class DesktopEditStudioBar extends StatelessWidget {
               divider(),
               iconBtn(
                 icon: Icons.undo_rounded,
-                label: zh ? '撤销 (Ctrl+Z)' : 'Undo (Ctrl+Z)',
+                label: '${kitTr(context, 'Undo')} (Ctrl+Z)',
                 onTap: canUndo ? onUndo : null,
               ),
               iconBtn(
                 icon: Icons.redo_rounded,
-                label: zh ? '重做 (Ctrl+Shift+Z)' : 'Redo (Ctrl+Shift+Z)',
+                label: '${kitTr(context, 'Redo')} (Ctrl+Shift+Z)',
                 onTap: canRedo ? onRedo : null,
               ),
               divider(),
               pill(
-                label: zh ? '取消' : 'Cancel',
+                label: kitTr(context, 'Cancel'),
                 icon: Icons.close_rounded,
                 danger: isDirty,
                 onTap: onCancel,
               ),
               const SizedBox(width: 4),
               pill(
-                label: zh ? '完成' : 'Done',
+                label: kitTr(context, 'Done'),
                 icon: Icons.check_rounded,
                 primary: true,
                 onTap: onDone,

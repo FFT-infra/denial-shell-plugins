@@ -93,7 +93,11 @@ class HyprSplitBadge extends StatelessWidget {
         : theme.colors.surfaceContainerHigh;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Tooltip(
+      child: Semantics(
+        button: true,
+        selected: open,
+        label: tooltip,
+        child: Tooltip(
         message: tooltip,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -143,6 +147,7 @@ class HyprSplitBadge extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }
