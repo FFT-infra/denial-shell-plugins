@@ -21,7 +21,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n.dart';
 import '../panels/widgets.dart' show widgetIconFor;
-import '../surface/desktop_widget_inline_editor.dart';
 import '../surface/shell_desktop_widgets_store.dart';
 
 /// Contextual drawer panel inside [DesktopEditOverlay] letting users add
@@ -406,16 +405,8 @@ class _ActiveDesktopWidgetRow extends ConsumerWidget {
             Pressable(
               onTap: () {
                 selectDesktopWidget(item.id);
-                final box = context.findRenderObject() as RenderBox?;
-                final anchor = box != null && box.hasSize
-                    ? box.localToGlobal(Offset.zero) & box.size
-                    : const Rect.fromLTWH(200, 200, 240, 120);
-                showDesktopWidgetInlineEditor(
-                  ref: ref,
-                  widgetId: item.id,
-                  anchorScreenRect: anchor,
-                  availableOutputs: availableOutputs,
-                );
+                activeDesktopInlineEditorId.value = item.id;
+                kitDesktopEditSelected.value = 'widgets';
               },
               wash: true,
               shape: BorderRadius.circular(6),

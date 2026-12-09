@@ -11,7 +11,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'desktop_edit_selection_chrome.dart';
-import 'desktop_widget_inline_editor.dart';
 import 'shell_desktop_widgets_store.dart';
 
 export 'shell_desktop_widgets_store.dart'
@@ -336,21 +335,8 @@ class _ShellDesktopEditWrapperState
 
   void _openInlineEditor() {
     selectDesktopWidget(_itemId);
-    final box = _contentKey.currentContext?.findRenderObject() as RenderBox?;
-    final anchor = box != null && box.hasSize
-        ? box.localToGlobal(Offset.zero) & box.size
-        : Rect.fromLTWH(
-            widget.outputScreenRect.left + _left,
-            widget.outputScreenRect.top + _top,
-            _width,
-            _clampingHeight(),
-          );
-    showDesktopWidgetInlineEditor(
-      ref: ref,
-      widgetId: _itemId,
-      anchorScreenRect: anchor,
-      availableOutputs: <String>[for (final o in widget.allOutputs) o.name],
-    );
+    activeDesktopInlineEditorId.value = _itemId;
+    kitDesktopEditSelected.value = 'widgets';
   }
 
   void _applyPreset(String preset) {

@@ -52,7 +52,7 @@ import '../panels/wallpaper_rotation_controller.dart';
 import '../panels/widget_gallery.dart';
 import '../panels/widgets.dart' show widgetSizeKey;
 import '../shell_atoms.dart';
-import 'bar_floating_edit_drawer.dart' show ShellCrossSurfaceDragGhostOverlay;
+import 'cross_surface_drag_ghost.dart' show ShellCrossSurfaceDragGhostOverlay;
 import 'bar_hosted_parts.dart';
 import 'bar_ipc_commands.dart';
 import 'bar_runtime_bridge.dart';

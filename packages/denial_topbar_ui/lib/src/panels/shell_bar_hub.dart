@@ -25,8 +25,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n.dart';
-import '../surface/desktop_widget_inline_editor.dart';
 import '../surface/shell_desktop_widgets_store.dart';
+import '../surface/shell_toast_host.dart';
 import 'bar_settings_panel.dart';
 import 'desktop_edit_profile_bar.dart';
 import 'settings_mini_desktop_canvas.dart';
@@ -362,18 +362,10 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
                       KitSettingsButton(
                         label: zh ? '编辑' : 'Edit',
                         onTap: () {
-                          final box = context.findRenderObject() as RenderBox?;
-                          final anchor = box != null && box.hasSize
-                              ? box.localToGlobal(Offset.zero) & box.size
-                              : const Rect.fromLTWH(200, 200, 320, 140);
-                          showDesktopWidgetInlineEditor(
-                            ref: ref,
-                            widgetId: item.id,
-                            anchorScreenRect: anchor,
-                            availableOutputs: <String>[
-                              for (final o in outputs) o.name,
-                            ],
-                          );
+                          selectDesktopWidget(item.id);
+                          activeDesktopInlineEditorId.value = item.id;
+                          kitDesktopEditSelected.value = 'widgets';
+                          kitDesktopEditMode.value = true;
                         },
                       ),
                       const SizedBox(width: 6),
@@ -388,9 +380,22 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
               KitSettingsRow(
                 label: zh ? '清空全部桌面小组件' : 'Clear all desktop widgets',
                 trailing: KitSettingsButton(
-                  label: zh ? '全部移除' : 'Clear All',
+                  label: kitTr(context, 'Clear All'),
                   danger: true,
-                  onTap: clearAllUserDesktopWidgets,
+                  onTap: () {
+                    final prevJson = <Map<String, Object?>>[
+                      for (final w in userDesktopWidgets.value) w.toJson(),
+                    ];
+                    clearAllUserDesktopWidgets();
+                    if (prevJson.isNotEmpty) {
+                      shellToastStore.show(
+                        title: kitTr(context, 'Clear All'),
+                        body: '${kitTr(context, 'Widgets')} (${prevJson.length})',
+                        actionLabel: kitTr(context, 'Undo'),
+                        onAction: () => restoreUserDesktopWidgetsJson(prevJson),
+                      );
+                    }
+                  },
                 ),
               ),
             ],

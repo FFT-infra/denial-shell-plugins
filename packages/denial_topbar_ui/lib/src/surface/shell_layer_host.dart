@@ -9,7 +9,6 @@ import 'package:denial_design/kit_style.dart'
         KitThemed,
         kitBarMonitorOverrides,
         kitDesktopEditMode,
-        kitDesktopEditSelected,
         kitDockEnabled,
         kitDockMonitorOverrides,
         kitGlassBatterySaver,
@@ -43,7 +42,6 @@ import '../bar_settings.dart' show BarSettings, BarSide;
 import '../bar_tokens.dart';
 import '../island/island.dart' show islandReach;
 import 'bar_chrome_shell.dart';
-import 'bar_floating_edit_drawer.dart';
 import 'desktop_canvas_guides_overlay.dart';
 import 'desktop_visibility_gate.dart';
 import 'screen_corners_overlay.dart';
@@ -623,52 +621,6 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     return const SizedBox.shrink();
   }
 
-  Widget _buildFloatingBarDrawerOverlay(
-    ShellSurfaceEnvironment env,
-    List<ShellSurfaceSpec> matching,
-  ) {
-    ShellSurfaceSpec? targetBar;
-    for (final s in matching) {
-      if (s.role == ShellSurfaceRole.bar) {
-        if (s.slot == 'primaryBar') {
-          targetBar = s;
-          break;
-        }
-        targetBar ??= s;
-      }
-    }
-    if (targetBar == null) return const SizedBox.shrink();
-    final barSettings =
-        ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
-    final inst = shellSurfaceInstances.byId(targetBar.id);
-    final isPrimary = targetBar.slot == 'primaryBar';
-    final configuredSide = inst != null
-        ? BarSide.parse(inst.edge.name)
-        : (isPrimary ? barSettings.barSide : BarSide.parse(targetBar.placement.edge.name));
-    final side = resolveBarStripPanelEdge(
-      surface: targetBar,
-      configuredSide: configuredSide,
-      layout: env.settings.layout,
-      isOverrideActive: shellManifestRegistry.activeOverrideId != null || !isPrimary,
-    );
-    if (side == PanelEdge.hidden) return const SizedBox.shrink();
-    final thickness = inst?.thickness ??
-        (isPrimary
-            ? (barSettings.barHeight ?? env.settings.layout.systemBarThickness)
-            : targetBar.placement.thickness);
-    final pos = barFloatingDrawerOffsets(barSide: side, barThickness: thickness);
-    return Positioned(
-      left: pos.left,
-      top: pos.top,
-      bottom: pos.bottom,
-      child: BarFloatingEditDrawer(
-        activeSurfaceId: targetBar.id,
-        barSide: side,
-        barThickness: thickness,
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final env = widget.environment;
@@ -859,8 +811,6 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
         const ScreenshotFloatingCardHost(),
         const ShellTryOnBanner(),
         WindowSwitcherOverlayHost(services: widget.services),
-        if (editing && kitDesktopEditSelected.value == 'bar_toolbox')
-          _buildFloatingBarDrawerOverlay(env, matching),
       ],
     ];
 

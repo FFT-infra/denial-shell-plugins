@@ -109,7 +109,7 @@ void main() {
         omarchy.workspaceStyle == BarWorkspaceStyle.numbers &&
         !omarchy.showsIsland &&
         omarchy.zones.start.join(',') == 'system,workspaces' &&
-        omarchy.zones.center.single == 'clock' &&
+        omarchy.zones.center.join(',') == 'clock,indicators' &&
         omarchy.zones.end.single == 'status',
     'Omarchy is a solid strip with no island',
   );

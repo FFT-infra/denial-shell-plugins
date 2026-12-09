@@ -1,13 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:denial_design/kit_controls.dart' show KitSegmentOption;
 import 'package:denial_design/kit_l10n.dart';
-import 'package:denial_design/kit_layer.dart'
-    show KitPanelKind, kitSceneRect, showKitPanel;
-import 'package:denial_design/kit_panel_place.dart' show KitEdge;
 import 'package:denial_design/kit_pressable.dart';
-import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/models.dart' show PanelEdge;
 import 'package:denial_flutter_sdk/theme.dart';
@@ -21,256 +16,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../bar_ground.dart';
 import '../bar_menu.dart';
 import 'bar_surface_edit_ops.dart';
-
-/// Opens an anchored configuration popover for [BarCapsuleGroupSpec] [spec]
-/// allowing live tuning of accordion behavior, visual capsule geometry, or
-/// ungrouping back into independent parts.
-void showBarCapsuleGroupPopover({
-  required WidgetRef ref,
-  required GlobalKey anchorKey,
-  required String surfaceId,
-  required int monitorId,
-  required PanelEdge side,
-  required double bodyHeight,
-  required BarCapsuleGroupSpec spec,
-}) {
-  final anchor = kitSceneRect(anchorKey);
-  if (anchor == null) return;
-  final edge = switch (side) {
-    PanelEdge.bottom => KitEdge.bottom,
-    PanelEdge.left => KitEdge.left,
-    PanelEdge.right => KitEdge.right,
-    _ => KitEdge.top,
-  };
-  showKitPanel(
-    ref: ref,
-    panelId: 'bar.capsule_group:${spec.id}',
-    debugLabel: 'Capsule Group ${spec.id}',
-    monitorId: monitorId,
-    anchor: anchor,
-    edge: edge,
-    hostExtent: bodyHeight,
-    gap: 8,
-    radius: 16.0,
-    width: 316,
-    kind: KitPanelKind.popover,
-    builder: (context, close) => ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 420),
-      child: SingleChildScrollView(
-        child: _BarCapsuleGroupPopoverBody(
-          ref: ref,
-          surfaceId: surfaceId,
-          groupId: spec.id,
-          initialSpec: spec,
-          onClose: close,
-        ),
-      ),
-    ),
-  );
-}
-
-class _BarCapsuleGroupPopoverBody extends StatefulWidget {
-  const _BarCapsuleGroupPopoverBody({
-    required this.ref,
-    required this.surfaceId,
-    required this.groupId,
-    required this.initialSpec,
-    required this.onClose,
-  });
-
-  final WidgetRef ref;
-  final String surfaceId;
-  final String groupId;
-  final BarCapsuleGroupSpec initialSpec;
-  final VoidCallback onClose;
-
-  @override
-  State<_BarCapsuleGroupPopoverBody> createState() =>
-      _BarCapsuleGroupPopoverBodyState();
-}
-
-class _BarCapsuleGroupPopoverBodyState
-    extends State<_BarCapsuleGroupPopoverBody> {
-  void _onChanged() {
-    if (mounted) setState(() {});
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    shellSurfaceInstances.addListener(_onChanged);
-  }
-
-  @override
-  void dispose() {
-    shellSurfaceInstances.removeListener(_onChanged);
-    super.dispose();
-  }
-
-  BarCapsuleGroupSpec? _liveSpec() {
-    final inst = shellSurfaceInstances.byId(widget.surfaceId);
-    if (inst == null) return widget.initialSpec;
-    for (final g in inst.capsuleGroups) {
-      if (g.id == widget.groupId) return g;
-    }
-    return null;
-  }
-
-  void _save(BarCapsuleGroupSpec next) {
-    upsertBarCapsuleGroupOnSurface(widget.ref, widget.surfaceId, next);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final zh = kitIsChinese(context);
-    final theme = context.shellTheme;
-    final style = KitStyle.of(context);
-    final accent = style.accent(theme);
-    final spec = _liveSpec();
-    if (spec == null) {
-      return Padding(
-        padding: const EdgeInsets.all(14),
-        child: Text(
-          zh ? '该胶囊组已拆组' : 'Capsule group was ungrouped',
-          style: KitSettingsType.note(context),
-        ),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Icon(Icons.workspaces_outline, size: 15, color: accent),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  zh
-                      ? '胶囊分组 (${spec.members.length} 个部件)'
-                      : 'Capsule Group (${spec.members.length} widgets)',
-                  style: KitSettingsType.rowLabel(
-                    context,
-                  ).copyWith(fontWeight: FontWeight.w600),
-                ),
-              ),
-              KitSettingsButton(
-                label: zh ? '拆组' : 'Ungroup',
-                danger: true,
-                onTap: () {
-                  ungroupBarCapsuleGroupOnSurface(
-                    widget.ref,
-                    widget.surfaceId,
-                    spec.id,
-                  );
-                  widget.onClose();
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          KitSettingsSection(
-            bottomGap: 0,
-            children: <Widget>[
-              KitSettingsToggle(
-                label: zh ? '悬停手风琴折叠' : 'Hover Accordion Reveal',
-                note: zh
-                    ? '平时仅显示首项，鼠标悬停延迟后平滑展开其余部件'
-                    : 'Shows first member only; expands remaining members on hover',
-                value: spec.accordion,
-                onChanged: (v) => _save(spec.copyWith(accordion: v)),
-              ),
-              if (spec.accordion) ...<Widget>[
-                KitSettingsSegmentedRow<String>(
-                  label: zh ? '展开方向' : 'Direction',
-                  expanded: true,
-                  value: spec.accordionDirection,
-                  options: <KitSegmentOption<String>>[
-                    KitSegmentOption(
-                      value: 'start',
-                      label: zh ? '向前' : 'Start',
-                    ),
-                    KitSegmentOption(
-                      value: 'center',
-                      label: zh ? '居中' : 'Center',
-                    ),
-                    KitSegmentOption(
-                      value: 'end',
-                      label: zh ? '向后' : 'End',
-                    ),
-                  ],
-                  onChanged: (d) =>
-                      _save(spec.copyWith(accordionDirection: d)),
-                ),
-                KitSettingsSlider(
-                  label: zh ? '悬停延迟' : 'Hover Delay',
-                  value: spec.accordionDelayMs.toDouble(),
-                  min: 0,
-                  max: 1000,
-                  step: 20,
-                  text: (v) => '${v.round()} ms',
-                  onChanged: (v) =>
-                      _save(spec.copyWith(accordionDelayMs: v.round())),
-                ),
-                KitSettingsSlider(
-                  label: zh ? '动画时长' : 'Animation Duration',
-                  value: spec.accordionDurationMs.toDouble(),
-                  min: 80,
-                  max: 600,
-                  step: 20,
-                  text: (v) => '${v.round()} ms',
-                  onChanged: (v) =>
-                      _save(spec.copyWith(accordionDurationMs: v.round())),
-                ),
-              ],
-              KitSettingsSlider(
-                label: zh ? '胶囊圆角' : 'Capsule Radius',
-                value: spec.radius ?? 14.0,
-                min: 0,
-                max: 24,
-                step: 1,
-                text: (v) =>
-                    spec.radius == null ? (zh ? '自动' : 'Auto') : '${v.round()} px',
-                resetLabel: zh ? '自动' : 'Auto',
-                onReset: spec.radius != null
-                    ? () => _save(spec.copyWith(radius: () => null))
-                    : null,
-                onChanged: (v) => _save(spec.copyWith(radius: () => v)),
-              ),
-              KitSettingsSlider(
-                label: zh ? '底板不透明度' : 'Fill Opacity',
-                value: spec.opacity ?? 0.14,
-                min: 0.0,
-                max: 0.65,
-                step: 0.05,
-                text: (v) => '${(v * 100).round()}%',
-                onReset: spec.opacity != null
-                    ? () => _save(spec.copyWith(opacity: () => null))
-                    : null,
-                onChanged: (v) => _save(spec.copyWith(opacity: () => v)),
-              ),
-              KitSettingsSlider(
-                label: zh ? '内边距' : 'Padding',
-                value: spec.padding ?? 4.0,
-                min: 0,
-                max: 14,
-                step: 1,
-                text: (v) => '${v.round()} px',
-                onReset: spec.padding != null
-                    ? () => _save(spec.copyWith(padding: () => null))
-                    : null,
-                onChanged: (v) => _save(spec.copyWith(padding: () => v)),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 /// Unified capsule container for contiguous grouped bar widgets, supporting
 /// Noctalia-style hover accordion collapse/reveal and live Edit Mode controls.
@@ -477,15 +222,7 @@ class _BarCapsuleGroupWidgetState extends ConsumerState<BarCapsuleGroupWidget>
           ),
           BarMenuItem(
             label: zh ? '调整分组外观与参数…' : 'Group Settings…',
-            onSelected: () => showBarCapsuleGroupPopover(
-              ref: ref,
-              anchorKey: _capsuleKey,
-              surfaceId: widget.surfaceId,
-              monitorId: widget.monitorId,
-              side: widget.side,
-              bodyHeight: widget.bodyHeight,
-              spec: spec,
-            ),
+            onSelected: () => kitDesktopEditSelected.value = 'bar',
           ),
           const BarMenuSeparator(),
           BarMenuItem(
@@ -595,15 +332,7 @@ class _BarCapsuleGroupWidgetState extends ConsumerState<BarCapsuleGroupWidget>
       children: <Widget>[
         if (editing) ...<Widget>[
           Pressable(
-            onTap: () => showBarCapsuleGroupPopover(
-              ref: ref,
-              anchorKey: _capsuleKey,
-              surfaceId: widget.surfaceId,
-              monitorId: widget.monitorId,
-              side: widget.side,
-              bodyHeight: widget.bodyHeight,
-              spec: spec,
-            ),
+            onTap: () => kitDesktopEditSelected.value = 'bar',
             scale: 0.94,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),

@@ -23,13 +23,10 @@ import 'dock_instance_mutations.dart'
 import 'dock_merge_logic.dart';
 import 'dock_part_cell.dart';
 import 'dock_preferences.dart';
-import 'dock_slot_edit_popover.dart';
 
 export 'dock_merge_logic.dart';
-export 'dock_slot_edit_popover.dart';
 
-/// Slot category passed to [showDockSlotEditPopover] when clicking any Dock item
-/// during [kitDesktopEditMode].
+/// Slot category for Dock items clicked during [kitDesktopEditMode].
 enum DockEditSlotKind {
   app,
   appGroup,
@@ -224,16 +221,7 @@ class _DockEmbeddedWidgetChipState
   bool _hovered = false;
 
   void _openConfig() {
-    showDockSlotEditPopover(
-      ref: ref,
-      anchorKey: _anchorKey,
-      surfaceId: widget.surfaceId,
-      dockPosition: widget.dockPosition,
-      hostExtent: widget.crossExtent + 16,
-      monitorId: widget.monitorId,
-      kind: DockEditSlotKind.embeddedWidget,
-      itemId: widget.widgetId,
-    );
+    kitDesktopEditSelected.value = 'dock';
   }
 
   @override
@@ -361,16 +349,9 @@ Widget wrapDockSlotForEditAndMerge({
 
   if (!editing) return decorated;
 
-  void openPopover() => showDockSlotEditPopover(
-    ref: ref,
-    anchorKey: slotKey,
-    surfaceId: surfaceId,
-    dockPosition: dockPosition,
-    hostExtent: hostExtent,
-    monitorId: monitorId,
-    kind: kind,
-    itemId: itemId,
-  );
+  void openPopover() {
+    kitDesktopEditSelected.value = 'dock';
+  }
 
   if (kind == DockEditSlotKind.app) {
     return decorated;

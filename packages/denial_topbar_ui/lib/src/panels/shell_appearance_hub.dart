@@ -14,6 +14,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n.dart';
+import '../surface/shell_toast_host.dart';
 import 'bar_settings_panel.dart'
     show ShellLiquidGlassPreviewCard, ShellLookCardTile;
 import 'look_page.dart';
@@ -754,7 +755,19 @@ class _ShellAppearanceHubPageState
             label: context.tr('All surface overrides'),
             trailing: KitSettingsButton(
               label: context.tr('Reset all surfaces'),
-              onTap: () => kitGlassSurfaces.clearAll(),
+              onTap: () {
+                final prev = Map<KitTier, KitGlassSurfaceOverride>.of(
+                  kitGlassSurfaces.value,
+                );
+                kitGlassSurfaces.clearAll();
+                if (prev.isNotEmpty) {
+                  shellToastStore.show(
+                    title: kitTr(context, 'Reset'),
+                    actionLabel: kitTr(context, 'Undo'),
+                    onAction: () => kitGlassSurfaces.value = prev,
+                  );
+                }
+              },
             ),
           ),
       ],

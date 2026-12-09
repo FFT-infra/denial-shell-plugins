@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:denial_design/glass_card.dart';
 import 'package:denial_design/kit_edit_mode.dart';
 import 'package:denial_design/kit_l10n.dart';
-import 'package:denial_design/kit_layer.dart' show closeKitDialog;
 import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_settings.dart';
 import 'package:denial_design/kit_settings_ui.dart';
@@ -19,8 +18,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
-import '../surface/desktop_widget_inline_editor.dart'
-    show desktopWidgetInlineEditorLayerKey;
 import '../surface/shell_desktop_widgets_store.dart';
 import '../surface/shell_manifest_work_area.dart' show BarSideEdge;
 import '../surface/shell_toast_host.dart';
@@ -83,7 +80,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     _recordDebounceTimer = null;
     _pendingRecord = null;
     _bindListeners(listen: false);
-    closeKitDialog(desktopWidgetInlineEditorLayerKey);
+    activeDesktopInlineEditorId.value = null;
     activeDesktopSnapGuides.value = const [];
     activeDesktopGroupDrag.value = null;
     clearDesktopWidgetSelection();
@@ -96,7 +93,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     void bindMod<T>(dynamic store, VoidCallback cb) =>
         listen ? store.addListener(cb) : store.removeListener(cb);
 
-    bind(kitDesktopEditSelected, _onExternalChange);
+    bind(kitDesktopEditSelected, _onSelectionChanged);
     bind(desktopEditGridEnabled, _onExternalChange);
     bind(selectedDesktopWidgetIds, _onExternalChange);
     bindMod(shellLayoutProfiles, _onExternalChange);
@@ -127,6 +124,16 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
 
   void _onExternalChange() {
     if (mounted) setState(() {});
+  }
+
+  void _onSelectionChanged() {
+    if (!mounted) return;
+    setState(() {
+      if (kitDesktopEditSelected.value.isNotEmpty) {
+        _inspectorOpen = true;
+        _activePopover = DesktopEditStudioPopover.none;
+      }
+    });
   }
 
   void _onAnyLayoutMutation() {
@@ -443,8 +450,8 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape) {
       if (activeDesktopInlineEditorId.value != null) {
-        closeKitDialog(desktopWidgetInlineEditorLayerKey);
         activeDesktopInlineEditorId.value = null;
+        setState(() => _inspectorOpen = false);
       } else if (_activePopover != DesktopEditStudioPopover.none ||
           _inspectorOpen) {
         setState(() {
@@ -633,8 +640,8 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                     isDirty: _history.isDirty,
                     onSelectPopover: (next) => setState(() {
                       _activePopover = next;
-                      if (next == DesktopEditStudioPopover.add) {
-                        kitDesktopEditSelected.value = 'widgets';
+                      if (next != DesktopEditStudioPopover.none) {
+                        _inspectorOpen = false;
                       }
                     }),
                     onToggleInspector: () => setState(() {
@@ -774,6 +781,8 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                     selectionKind: selected,
                     barEdge: liveSide,
                     barHeight: liveBarHeight,
+                    islandVisible: liveSettings.islandEnabled,
+                    islandHoverExpand: liveSettings.islandHoverPeek,
                     dockPosition: dockPosName,
                     dockVisibility:
                         (dockLayout['visibility'] as String?) ?? 'always',
@@ -794,6 +803,12 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                     onBarHeightChanged: (h) => _saveBar(
                       (s) => s.copyWith(barHeight: () => h),
                     ),
+                    onToggleIsland: (v) => _saveBar(
+                      (s) => s.copyWith(islandEnabled: v),
+                    ),
+                    onToggleIslandHover: (v) => _saveBar(
+                      (s) => s.copyWith(islandHoverPeek: v),
+                    ),
                     onToggleDock: (v) {
                       kitDockEnabled.value = v;
                       _recordMutation(nextDockEnabled: v);
@@ -813,7 +828,9 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                       showKitSettings(
                         ref: ref,
                         page: isDock ? 'shell.dock' : 'shell.bar',
-                        tab: isWidgets
+                        tab: selected == 'island'
+                            ? 'island'
+                            : isWidgets
                             ? 'surfaces'
                             : (isDock ? 'behavior' : 'layout'),
                       );

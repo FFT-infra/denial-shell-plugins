@@ -105,6 +105,8 @@ extension _DockItemOverlays on _DockItemWidgetState {
       onForceQuit: widget.onForceQuit,
       onLaunch: _launch,
       onTogglePin: widget.onTogglePin,
+      audioMuted: widget.audioMuted,
+      onToggleAudioMute: widget.onToggleAudioMute,
       onToggleAutostart: () => unawaited(_toggleAutostart()),
       onShowPreviews: _showPreviews,
       onMoveToWorkspace: widget.onMoveToWorkspace,

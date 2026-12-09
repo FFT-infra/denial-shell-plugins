@@ -900,16 +900,7 @@ extension _DockContainerSurface on _DockContainerState {
               onDragEnd: settings.lockItems ? null : _endDrag,
               onDragCancel: settings.lockItems ? null : _cancelDrag,
               onEditModeTap: kitDesktopEditMode.value
-                  ? () => showDockSlotEditPopover(
-                      ref: ref,
-                      anchorKey: _editSlotKey('${DockEditSlotKind.app.name}:${entry.appId}'),
-                      surfaceId: widget.surfaceId,
-                      dockPosition: _position,
-                      hostExtent: _edgeInset + _capsuleHeight,
-                      monitorId: widget.monitorId,
-                      kind: DockEditSlotKind.app,
-                      itemId: entry.appId,
-                    )
+                  ? () => kitDesktopEditSelected.value = 'dock'
                   : null,
             )),
           ),

@@ -5,7 +5,8 @@ import 'package:denial_design/kit_settings.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart' show KitStyle, kitHotCorners;
 import 'package:denial_flutter_sdk/services.dart' show ShellServices;
-import 'package:denial_flutter_sdk/state.dart' show shellControllerProvider;
+import 'package:denial_flutter_sdk/state.dart'
+    show displayLayoutProvider, shellControllerProvider;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_services/shell_window_rules_store.dart';
 import 'package:flutter/material.dart' show Icons;
@@ -16,9 +17,10 @@ import '../surface/shell_toast_host.dart';
 import '../surface/window_switcher_overlay.dart';
 import 'shell_displays_color_tabs.dart';
 
-/// Canonical Hub 5 (`shell.displays_windows`): Displays, Window Rules (with
-/// Calico-style open-window/app class chips + Undo Toast), Visual 4-Corner
-/// Hot-Corner screen diagram, and Alt-Tab switcher.
+/// Canonical Hub 5 (`shell.displays_windows`): DMS-style drill-down hub for
+/// Visual Multi-Monitor Arrangement, Color Grading & Gamma, Visual 4-Corner
+/// Hot Corners, Window Rules (with Calico-style open-window/app chips + Undo
+/// Toast), and Alt-Tab Window Switcher.
 class ShellDisplaysWindowsHubPage extends ConsumerStatefulWidget {
   const ShellDisplaysWindowsHubPage({required this.services, super.key});
 
@@ -32,23 +34,23 @@ class ShellDisplaysWindowsHubPage extends ConsumerStatefulWidget {
 class _ShellDisplaysWindowsHubPageState
     extends ConsumerState<ShellDisplaysWindowsHubPage> {
   static const List<String> _validTabs = <String>[
-    'corners',
-    'windows',
     'layout',
     'color',
+    'corners',
+    'windows',
     'switcher',
   ];
 
-  static const List<({String id, String en, String zh})> _cornerActions =
-      <({String id, String en, String zh})>[
-        (id: '', en: 'Off', zh: '关闭'),
-        (id: 'workspace.overview', en: 'Overview', zh: '工作区总览'),
-        (id: 'omni_launcher.toggle', en: 'Launcher', zh: '启动器'),
-        (id: 'panel.control_center', en: 'Control Center', zh: '控制中心'),
-        (id: 'system.lock', en: 'Lock Screen', zh: '锁定屏幕'),
+  static const List<({String id, String key})> _cornerActions =
+      <({String id, String key})>[
+        (id: '', key: 'Off'),
+        (id: 'workspace.overview', key: 'Overview'),
+        (id: 'omni_launcher.toggle', key: 'Launcher'),
+        (id: 'panel.control_center', key: 'Control Center'),
+        (id: 'system.lock', key: 'Lock Screen'),
       ];
 
-  late String _tab = _initialTab();
+  late String? _activeSub = _initialTab();
   int _lastNonce = kitSettingsRoute.value?.nonce ?? -1;
   String _selectedCorner = 'topLeft';
   String _pickedAppId = '';
@@ -60,9 +62,9 @@ class _ShellDisplaysWindowsHubPageState
   final TextEditingController _widthCtrl = TextEditingController();
   final TextEditingController _heightCtrl = TextEditingController();
 
-  static String _initialTab() {
+  static String? _initialTab() {
     final active = kitSettingsActiveTab('shell.displays_windows');
-    return active != null && _validTabs.contains(active) ? active : 'corners';
+    return active != null && _validTabs.contains(active) ? active : null;
   }
 
   @override
@@ -97,12 +99,17 @@ class _ShellDisplaysWindowsHubPageState
       return;
     }
     _lastNonce = route.nonce;
-    if (route.tabId != null && _validTabs.contains(route.tabId) && mounted) {
-      setState(() => _tab = route.tabId!);
+    if (mounted) {
+      setState(() {
+        _activeSub =
+            route.tabId != null && _validTabs.contains(route.tabId)
+                ? route.tabId
+                : null;
+      });
     }
   }
 
-  void _setCornerAction(String corner, String actionId, bool zh) {
+  void _setCornerAction(BuildContext context, String corner, String actionId) {
     final prev = Map<String, Object?>.from(kitHotCorners.value);
     final next = Map<String, Object?>.from(prev);
     if (actionId.isEmpty) {
@@ -113,15 +120,15 @@ class _ShellDisplaysWindowsHubPageState
     kitHotCorners.value = next;
     if (actionId.isEmpty && prev.containsKey(corner)) {
       shellToastStore.show(
-        title: zh ? '已关闭该屏幕热角' : 'Hot corner cleared',
+        title: '${kitTr(context, 'Hot Corners')}: ${kitTr(context, 'Off')}',
         icon: 'corners',
-        actionLabel: zh ? '撤销' : 'Undo',
+        actionLabel: kitTr(context, 'Undo'),
         onAction: () => kitHotCorners.value = prev,
       );
     }
   }
 
-  void _addWindowRule(bool zh) {
+  void _addWindowRule(BuildContext context) {
     final id = _pickedAppId.trim();
     if (id.isEmpty) return;
     final title = _titleCtrl.text.trim();
@@ -144,7 +151,7 @@ class _ShellDisplaysWindowsHubPageState
     ];
     if (!shellWindowRulesStore.save(next)) {
       shellToastStore.show(
-        title: zh ? '无法保存窗口规则' : 'Could not save window rule',
+        title: kitTr(context, 'Failed'),
         tone: 'error',
         icon: 'exclamationmark.triangle',
       );
@@ -160,120 +167,123 @@ class _ShellDisplaysWindowsHubPageState
       _heightCtrl.clear();
     });
     shellToastStore.show(
-      title: zh ? '已为 $id 添加规则' : 'Added window rule for $id',
+      title: '${kitTr(context, 'Window Rules')}: $id',
       tone: 'success',
-      actionLabel: zh ? '撤销' : 'Undo',
+      actionLabel: kitTr(context, 'Undo'),
       onAction: () => shellWindowRulesStore.save(prev),
     );
   }
 
-  void _removeWindowRule(int index, bool zh) {
+  void _removeWindowRule(BuildContext context, int index) {
     final prev = List<ShellWindowRuleEntry>.of(shellWindowRulesStore.rules);
     final removed = prev[index];
     final next = List<ShellWindowRuleEntry>.of(prev)..removeAt(index);
     if (!shellWindowRulesStore.save(next)) {
       shellToastStore.show(
-        title: zh ? '删除规则失败' : 'Could not remove window rule',
+        title: kitTr(context, 'Failed'),
         tone: 'error',
         icon: 'exclamationmark.triangle',
       );
       return;
     }
     shellToastStore.show(
-      title: zh ? '已移除 ${removed.appId} 规则' : 'Removed rule for ${removed.appId}',
-      actionLabel: zh ? '撤销' : 'Undo',
+      title: '${kitTr(context, 'Remove')}: ${removed.appId}',
+      actionLabel: kitTr(context, 'Undo'),
       onAction: () => shellWindowRulesStore.save(prev),
     );
   }
 
-  String _actionLabel(String actionId, bool zh) {
+  String _actionLabel(BuildContext context, String actionId) {
     for (final spec in _cornerActions) {
-      if (spec.id == actionId) return zh ? spec.zh : spec.en;
+      if (spec.id == actionId) return kitTr(context, spec.key);
     }
-    return zh ? '关闭' : 'Off';
+    return kitTr(context, 'Off');
   }
 
   @override
   Widget build(BuildContext context) {
-    final zh = kitIsChinese(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
-          child: KitSettingsSubTabs<String>(
-            active: _tab,
-            onChanged: (next) => setState(() => _tab = next),
-            tabs: <KitSettingsSubTab<String>>[
-              KitSettingsSubTab<String>(
-                id: 'corners',
-                label: zh ? '屏幕热角' : 'Hot Corners',
-              ),
-              KitSettingsSubTab<String>(
-                id: 'windows',
-                label: zh ? '窗口规则' : 'Window Rules',
-              ),
-              KitSettingsSubTab<String>(
-                id: 'layout',
-                label: zh ? '显示器' : 'Displays',
-              ),
-              KitSettingsSubTab<String>(
-                id: 'color',
-                label: zh ? '色彩与 Gamma' : 'Color',
-              ),
-              KitSettingsSubTab<String>(
-                id: 'switcher',
-                label: zh ? '窗口切换' : 'Switcher',
-              ),
-            ],
-          ),
+    final activeCorners = kitHotCorners.value.values
+        .where((v) => v != null && v.toString().isNotEmpty)
+        .length;
+    final rulesCount = shellWindowRulesStore.rules.length;
+    final displayCount =
+        ref.watch(displayLayoutProvider)?.outputs.where((o) => !o.inputOnly).length ??
+        1;
+
+    return KitSettingsHubDrilldown(
+      hubTitle: kitTr(context, 'Displays & Windows'),
+      activeSubId: _activeSub,
+      onOpenSub: (id) => setState(() => _activeSub = id),
+      onBackToRoot: () => setState(() => _activeSub = null),
+      entries: <KitSettingsHubEntry>[
+        KitSettingsHubEntry(
+          id: 'layout',
+          icon: Icons.monitor_rounded,
+          title: kitTr(context, 'Displays'),
+          summary:
+              '${kitTr(context, 'Monitors')}: $displayCount  /  ${kitTr(context, 'Resolution')}, ${kitTr(context, 'Display Scale')}',
+          builder: (_) => const ShellVisualDisplaysTab(),
         ),
-        Expanded(
-          child: KitSettingsScrollView(
-            padding: const EdgeInsets.fromLTRB(4, 6, 4, 28),
-            children: <Widget>[
-              if (_tab == 'corners') _buildHotCornersTab(context, zh),
-              if (_tab == 'windows') _buildWindowRulesTab(context, zh),
-              if (_tab == 'layout') const ShellVisualDisplaysTab(),
-              if (_tab == 'color') const ShellColorGradeTab(),
-              if (_tab == 'switcher') _buildSwitcherTab(context, zh),
-            ],
-          ),
+        KitSettingsHubEntry(
+          id: 'color',
+          icon: Icons.tonality_rounded,
+          title: '${kitTr(context, 'Color')} / ${kitTr(context, 'Gamma')}',
+          summary:
+              '${kitTr(context, 'Temperature')}, ${kitTr(context, 'Gamma')}, .cube LUT',
+          builder: (_) => const ShellColorGradeTab(),
+        ),
+        KitSettingsHubEntry(
+          id: 'corners',
+          icon: Icons.crop_free_rounded,
+          title: kitTr(context, 'Hot Corners'),
+          summary: '${kitTr(context, 'Active')}: $activeCorners / 4',
+          builder: _buildHotCornersTab,
+        ),
+        KitSettingsHubEntry(
+          id: 'windows',
+          icon: Icons.web_asset_rounded,
+          title: kitTr(context, 'Window Rules'),
+          summary: '${kitTr(context, 'Rules')}: $rulesCount',
+          builder: _buildWindowRulesTab,
+        ),
+        KitSettingsHubEntry(
+          id: 'switcher',
+          icon: Icons.view_carousel_outlined,
+          title: kitTr(context, 'Switcher'),
+          summary: 'Alt+Tab / ${kitTr(context, 'Preview')}',
+          builder: _buildSwitcherTab,
         ),
       ],
     );
   }
 
-  Widget _buildHotCornersTab(BuildContext context, bool zh) {
+  Widget _buildHotCornersTab(BuildContext context) {
     final hot = kitHotCorners.value;
     final activeAction = hot[_selectedCorner]?.toString() ?? '';
     final cornerName = switch (_selectedCorner) {
-      'topLeft' => zh ? '左上角' : 'Top Left',
-      'topRight' => zh ? '右上角' : 'Top Right',
-      'bottomLeft' => zh ? '左下角' : 'Bottom Left',
-      _ => zh ? '右下角' : 'Bottom Right',
+      'topLeft' => kitTr(context, 'Top Left'),
+      'topRight' => kitTr(context, 'Top Right'),
+      'bottomLeft' => kitTr(context, 'Bottom Left'),
+      _ => kitTr(context, 'Bottom Right'),
     };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         KitSettingsSection(
-          title: zh ? '点击屏幕任意角落进行配置' : 'Pick a Screen Corner',
-          note: zh
-              ? '将指针移到已启用的屏幕角落并稍作停留即可触发对应动作。'
-              : 'Move the pointer into an active screen corner to trigger its action.',
+          title: kitTr(context, 'Hot Corners'),
           children: <Widget>[
             Padding(
               padding: const EdgeInsets.all(16),
               child: _VisualHotCornerDiagram(
                 hotCorners: hot,
                 selectedCorner: _selectedCorner,
-                labelOf: (action) => _actionLabel(action, zh),
+                labelOf: (action) => _actionLabel(context, action),
                 onSelectCorner: (c) => setState(() => _selectedCorner = c),
               ),
             ),
             KitSettingsSegmentedRow<String>(
-              label: zh ? '$cornerName动作' : '$cornerName Action',
+              label: cornerName,
               value: _cornerActions.any((s) => s.id == activeAction)
                   ? activeAction
                   : '',
@@ -281,10 +291,11 @@ class _ShellDisplaysWindowsHubPageState
                 for (final spec in _cornerActions)
                   KitSegmentOption<String>(
                     value: spec.id,
-                    label: zh ? spec.zh : spec.en,
+                    label: kitTr(context, spec.key),
                   ),
               ],
-              onChanged: (val) => _setCornerAction(_selectedCorner, val, zh),
+              onChanged: (val) =>
+                  _setCornerAction(context, _selectedCorner, val),
             ),
           ],
         ),
@@ -292,7 +303,7 @@ class _ShellDisplaysWindowsHubPageState
     );
   }
 
-  Widget _buildWindowRulesTab(BuildContext context, bool zh) {
+  Widget _buildWindowRulesTab(BuildContext context) {
     final rules = shellWindowRulesStore.rules;
     final openWindows = ref
         .watch(shellControllerProvider.select((s) => s.openAppWindows))
@@ -319,10 +330,7 @@ class _ShellDisplaysWindowsHubPageState
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         KitSettingsSection(
-          title: zh ? '按应用记住窗口状态' : 'Remember Window Placement',
-          note: zh
-              ? '点选当前打开的窗口或搜索应用，指定它默认浮动或固定在某个工作区。'
-              : 'Pick an open window or installed app to float it or send it to a workspace automatically.',
+          title: kitTr(context, 'Window Rules'),
           children: <Widget>[
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
@@ -335,32 +343,35 @@ class _ShellDisplaysWindowsHubPageState
             ),
             if (_pickedAppId.isNotEmpty) ...<Widget>[
               KitSettingsSegmentedRow<bool>(
-                label: zh ? '窗口形态' : 'Window Mode',
+                label: kitTr(context, 'Window Mode'),
                 value: _pickedFloating,
                 options: <KitSegmentOption<bool>>[
                   KitSegmentOption<bool>(
                     value: true,
-                    label: zh ? '浮动窗口' : 'Floating',
+                    label: kitTr(context, 'Floating'),
                   ),
                   KitSegmentOption<bool>(
                     value: false,
-                    label: zh ? '跟随平铺' : 'Tiled',
+                    label: kitTr(context, 'Tiled'),
                   ),
                 ],
                 onChanged: (v) => setState(() => _pickedFloating = v),
               ),
               KitSettingsSegmentedRow<int>(
-                label: zh ? '目标工作区' : 'Target Workspace',
+                label: kitTr(context, 'Target Workspace'),
                 value: _pickedWorkspace,
                 options: <KitSegmentOption<int>>[
-                  KitSegmentOption<int>(value: 0, label: zh ? '当前' : 'Any'),
+                  KitSegmentOption<int>(
+                    value: 0,
+                    label: kitTr(context, 'Auto'),
+                  ),
                   for (var ws = 1; ws <= 5; ws++)
                     KitSegmentOption<int>(value: ws, label: '$ws'),
                 ],
                 onChanged: (v) => setState(() => _pickedWorkspace = v),
               ),
               KitSettingsAdvancedSection(
-                title: zh ? '更多匹配与尺寸选项（标题、屏幕、宽高）' : 'Advanced Matching & Geometry',
+                title: kitTr(context, 'Advanced'),
                 children: <Widget>[
                   Padding(
                     padding: const EdgeInsets.fromLTRB(14, 8, 14, 6),
@@ -369,7 +380,7 @@ class _ShellDisplaysWindowsHubPageState
                         Expanded(
                           child: KitSettingsTextField(
                             controller: _titleCtrl,
-                            hint: zh ? '标题关键字（可选）' : 'Title filter (optional)',
+                            hint: kitTr(context, 'Window Title'),
                             autofocus: false,
                             maxLength: 80,
                             onSubmitted: () {},
@@ -379,7 +390,7 @@ class _ShellDisplaysWindowsHubPageState
                         Expanded(
                           child: KitSettingsTextField(
                             controller: _outputCtrl,
-                            hint: zh ? '指定显示器（如 eDP-2）' : 'Output (e.g. eDP-2)',
+                            hint: kitTr(context, 'Monitor'),
                             autofocus: false,
                             maxLength: 40,
                             onSubmitted: () {},
@@ -395,7 +406,7 @@ class _ShellDisplaysWindowsHubPageState
                         Expanded(
                           child: KitSettingsTextField(
                             controller: _widthCtrl,
-                            hint: zh ? '默认宽度 px' : 'Width px',
+                            hint: '${kitTr(context, 'Width')} (px)',
                             autofocus: false,
                             maxLength: 8,
                             onSubmitted: () {},
@@ -405,7 +416,7 @@ class _ShellDisplaysWindowsHubPageState
                         Expanded(
                           child: KitSettingsTextField(
                             controller: _heightCtrl,
-                            hint: zh ? '默认高度 px' : 'Height px',
+                            hint: '${kitTr(context, 'Height')} (px)',
                             autofocus: false,
                             maxLength: 8,
                             onSubmitted: () {},
@@ -415,7 +426,7 @@ class _ShellDisplaysWindowsHubPageState
                     ),
                   ),
                   KitSettingsToggle(
-                    label: zh ? '打开后自动切到该工作区' : 'Follow window to workspace',
+                    label: kitTr(context, 'Move to Workspace'),
                     value: _pickedFollow,
                     onChanged: (v) => setState(() => _pickedFollow = v),
                   ),
@@ -427,10 +438,10 @@ class _ShellDisplaysWindowsHubPageState
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: <Widget>[
                     KitSettingsButton(
-                      label: zh ? '添加规则 ($_pickedAppId)' : 'Add Rule ($_pickedAppId)',
+                      label: '${kitTr(context, 'Add')} ($_pickedAppId)',
                       icon: Icons.add_rounded,
                       primary: true,
-                      onTap: () => _addWindowRule(zh),
+                      onTap: () => _addWindowRule(context),
                     ),
                   ],
                 ),
@@ -441,33 +452,28 @@ class _ShellDisplaysWindowsHubPageState
         if (rules.isEmpty)
           KitEmptyState(
             icon: Icons.web_asset_rounded,
-            title: zh ? '还没有自定义窗口规则' : 'No custom window rules yet',
-            description: zh
-                ? '在上方点选任意应用筹码，即可让它在每次打开时自动浮动或进入指定工作区。'
-                : 'Select any app chip above to automatically float it or assign a workspace on launch.',
+            title: '${kitTr(context, 'Window Rules')}: ${kitTr(context, 'Empty')}',
             compact: true,
           )
         else
           KitSettingsSection(
-            title: zh ? '已生效规则 (${rules.length})' : 'Active Rules (${rules.length})',
+            title: '${kitTr(context, 'Rules')} (${rules.length})',
             children: <Widget>[
               for (var i = 0; i < rules.length; i++)
                 KitSettingsRow(
                   label: rules[i].appId,
                   note: <String>[
-                    if (rules[i].floating) (zh ? '浮动窗口' : 'Floating'),
-                    if (!rules[i].floating) (zh ? '平铺窗口' : 'Tiled'),
+                    if (rules[i].floating) kitTr(context, 'Floating'),
+                    if (!rules[i].floating) kitTr(context, 'Tiled'),
                     if (rules[i].workspace != null)
-                      (zh
-                          ? '工作区 ${rules[i].workspace}'
-                          : 'Workspace ${rules[i].workspace}'),
+                      '${kitTr(context, 'Workspace')} ${rules[i].workspace}',
                     if (rules[i].output != null && rules[i].output!.isNotEmpty)
                       rules[i].output!,
                   ].join(' / '),
                   trailing: KitSettingsButton(
-                    label: zh ? '移除' : 'Remove',
+                    label: kitTr(context, 'Remove'),
                     icon: Icons.delete_outline_rounded,
-                    onTap: () => _removeWindowRule(i, zh),
+                    onTap: () => _removeWindowRule(context, i),
                   ),
                 ),
             ],
@@ -476,20 +482,15 @@ class _ShellDisplaysWindowsHubPageState
     );
   }
 
-  Widget _buildSwitcherTab(BuildContext context, bool zh) {
+  Widget _buildSwitcherTab(BuildContext context) {
     return KitSettingsSection(
-      title: zh ? '玻璃窗口切换器' : 'Glass Window Switcher',
-      note: zh
-          ? '支持快捷轮换当前打开的应用窗口；与系统内置切换器相互独立，建议绑定独立热键。'
-          : 'Cycles open application windows in a glass overlay; runs alongside the built-in switcher.',
+      title: kitTr(context, 'Switcher'),
       children: <Widget>[
         KitSettingsRow(
-          label: zh ? '立即预览窗口切换器' : 'Preview Window Switcher',
-          note: zh
-              ? '使用 Tab / 方向键切换，Enter 确认，Esc 取消'
-              : 'Use Tab or arrows to select, Enter to focus, Esc to dismiss',
+          label: kitTr(context, 'Preview'),
+          note: 'Tab / Arrows / Enter / Esc',
           trailing: KitSettingsButton(
-            label: zh ? '打开预览' : 'Preview',
+            label: kitTr(context, 'Preview'),
             primary: true,
             onTap: () {
               final windows = ref
@@ -499,7 +500,7 @@ class _ShellDisplaysWindowsHubPageState
                   .toList(growable: false);
               if (windows.isEmpty) {
                 shellToastStore.show(
-                  title: zh ? '当前没有可切换的应用窗口' : 'No open application windows',
+                  title: kitTr(context, 'No Open Applications'),
                 );
                 return;
               }

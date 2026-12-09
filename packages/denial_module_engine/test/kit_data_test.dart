@@ -32,6 +32,7 @@ bool _part(String id) =>
       'caffeine',
       'spectrum',
       'clipboard',
+      'indicators',
       'dock.launcher',
       'dock.stacks',
       'dock.trash',
