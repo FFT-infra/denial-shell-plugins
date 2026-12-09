@@ -352,56 +352,46 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
     }
 
     final dockDisabled = !kitDockEnabled.value;
-    final visibleTabs = <KitSettingsSubTab<String>>[
-      for (final info in dockSettingsPageInfo)
-        if (kitSettingsBlueprint.isTabVisible('dock', info.tab))
-          KitSettingsSubTab<String>(
-            id: info.tab,
-            label: _zh ? info.zh : info.en,
-            icon: info.icon,
-          ),
-    ];
-    final tabs = visibleTabs.isEmpty
-        ? <KitSettingsSubTab<String>>[
-            for (final info in dockSettingsPageInfo)
-              KitSettingsSubTab<String>(
-                id: info.tab,
-                label: _zh ? info.zh : info.en,
-                icon: info.icon,
-              ),
-          ]
-        : visibleTabs;
-    final effectiveTab = tabs.any((t) => t.id == _tab) ? _tab : tabs.first.id;
     final sections = <Widget>[
       if (dockDisabled)
         KitSettingsBanner(
           message: _t(
-            'The Dock is currently hidden by the active preset or Shell settings.',
-            '当前预设或桌面设置已隐藏程序坞。开启后即可在屏幕上显示并实时预览更改。',
+            'The Dock is currently hidden by the active profile. Enable it anytime to preview changes live.',
+            '当前配置档默认隐藏程序坞，随时可一键开启并实时预览调整效果。',
           ),
           accentTone: true,
           actionLabel: _t('Enable Dock', '开启程序坞'),
-          onAction: () => kitDockEnabled.value = true,
+          onAction: () => kitSettingSchema.setValueWithUndo(
+            'dock.enabled',
+            true,
+            showBanner: true,
+          ),
         ),
-      ...switch (effectiveTab) {
-        'behavior' => _behaviorPage(context, settings),
-        'style' => _stylePage(context, settings),
-        _ => _contentPage(context, settings),
-      },
+      ..._behaviorPage(context, settings),
+      KitProgressiveDrawer(
+        title: _t('Style, Magnification & Markers', '外观样式、波浪放大与运行标记'),
+        subtitle: _t(
+          'Backplate material, icon size, hover magnification, and running indicators',
+          '底板材质、图标大小、悬停波浪放大曲线与运行指示点',
+        ),
+        icon: Icons.palette_outlined,
+        initiallyExpanded: _tab == 'style',
+        children: _stylePage(context, settings),
+      ),
+      KitProgressiveDrawer(
+        title: _t('Zones, Folder Stacks & Shortcuts', '应用分区、文件夹堆栈与自定义快捷方式'),
+        subtitle: _t(
+          'Drag-and-drop zones, recent apps, download/folder fans, and lock state',
+          '拖拽分区排布、最近应用、文件夹扇形堆栈与锁定程序坞',
+        ),
+        icon: Icons.folder_outlined,
+        initiallyExpanded: _tab == 'content',
+        children: _contentPage(context, settings),
+      ),
       const KitSettingsShowAllUnderlyingBar(hubId: 'dock'),
     ];
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        KitSettingsSubTabs<String>(
-          active: effectiveTab,
-          onChanged: (next) => setState(() => _tab = next),
-          tabs: tabs,
-        ),
-        Expanded(child: KitSettingsScrollView(children: sections)),
-      ],
-    );
+    return KitSettingsScrollView(children: sections);
   }
 
   void _rebuild(VoidCallback fn) {

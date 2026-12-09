@@ -18,8 +18,6 @@ import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_setting_schema.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_store.dart';
-import 'package:denial_design/kit_style.dart';
-import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_options_ui.dart';
 import 'package:denial_module_engine/kit_presets.dart';
 import 'package:denial_module_engine/shell_preset.dart';
@@ -207,14 +205,38 @@ class _ShellProfilesBackupPageState
     });
   }
 
+  void _switchProfileWithUndo(ShellPreset preset, bool zh) {
+    final prev = ShellPreset.byId(kitPreset.value);
+    if (prev.id == preset.id) return;
+    applyShellPreset(ref, preset);
+    kitSettingsContext.update(activePresetId: preset.id);
+    kitSettingsUndo.push(
+      KitSettingsUndoAction(
+        id: 'preset:${preset.id}',
+        label: 'Switched to ${_profileTitle(preset.id, false)}',
+        zhLabel: '已切换为 ${_profileTitle(preset.id, true)}',
+        undo: () {
+          applyShellPreset(ref, prev);
+          kitSettingsContext.update(activePresetId: prev.id);
+        },
+        redo: () {
+          applyShellPreset(ref, preset);
+          kitSettingsContext.update(activePresetId: preset.id);
+        },
+      ),
+    );
+  }
+
   void _confirmPendingImport(bool zh) {
     final raw = _pendingImportJson;
     if (raw == null) return;
+    final prevJson = _exportCurrentJson();
     final res = kitSettingSchema.importProfileJson(
       raw,
       onPreset: (presetId) {
         final target = ShellPreset.byId(presetId);
         applyShellPreset(ref, target);
+        kitSettingsContext.update(activePresetId: target.id);
       },
     );
     if (res.ok && res.extras['bar'] is Map) {
@@ -225,14 +247,43 @@ class _ShellProfilesBackupPageState
             .save((cur) => cur.withLayout(rawBar)),
       );
     }
+    if (res.ok) {
+      kitSettingsUndo.push(
+        KitSettingsUndoAction(
+          id: 'import_profile',
+          label: 'Imported profile (${res.appliedCount} settings)',
+          zhLabel: '已导入配置档（${res.appliedCount} 项设置）',
+          undo: () {
+            kitSettingSchema.importProfileJson(
+              prevJson,
+              onPreset: (presetId) {
+                final prevTarget = ShellPreset.byId(presetId);
+                applyShellPreset(ref, prevTarget);
+                kitSettingsContext.update(activePresetId: prevTarget.id);
+              },
+            );
+          },
+          redo: () {
+            kitSettingSchema.importProfileJson(
+              raw,
+              onPreset: (presetId) {
+                final target = ShellPreset.byId(presetId);
+                applyShellPreset(ref, target);
+                kitSettingsContext.update(activePresetId: target.id);
+              },
+            );
+          },
+        ),
+      );
+    }
     setState(() {
       _pendingImportJson = null;
       _pendingDiff = const <KitProfileDiffItem>[];
       _pendingPresetId = null;
       _statusMessage = res.ok
           ? (zh
-                ? '已导入配置档：成功应用 ${res.appliedCount} 项设置。'
-                : 'Imported profile: applied ${res.appliedCount} settings.')
+                ? '已导入配置档：成功应用 ${res.appliedCount} 项设置（可按 Ctrl+Z 撤销）。'
+                : 'Imported profile: applied ${res.appliedCount} settings (Ctrl+Z to undo).')
           : (res.error ?? 'Import failed');
     });
   }
@@ -240,9 +291,8 @@ class _ShellProfilesBackupPageState
   @override
   Widget build(BuildContext context) {
     final zh = kitIsChinese(context);
-    final theme = context.shellTheme;
-    final style = KitStyle.of(context);
-    final accent = style.accent(theme);
+    final p = KitSettingsThemePalette.of(context);
+    final accent = p.accent;
     final activeId = kitPreset.value;
     final modified = kitSettingSchema.modifiedEntries;
 
@@ -251,25 +301,35 @@ class _ShellProfilesBackupPageState
         KitSettingsSection(
           title: zh ? '官方精选配置档（4 套）' : 'Curated Flagship Profiles',
           note: zh
-              ? '基于同一套参数化引擎构建，切换后实时生效且自动保留各配置档的微调记忆。'
-              : 'Four curated profiles powered by one parameterized engine, applied live with zero reload.',
+              ? '基于同一套参数化引擎构建，点击即实时切换，随时可按 Ctrl+Z 一键撤回。'
+              : 'Four curated profiles powered by one parameterized engine, instant and Ctrl+Z undoable.',
           children: <Widget>[
             for (final preset in ShellPreset.all)
               KitSettingsRow(
                 label: _profileTitle(preset.id, zh),
                 note: _profileSubtitle(preset.id, zh),
                 trailing: activeId == preset.id
-                    ? Text(
-                        zh ? '当前使用' : 'Active',
-                        style: KitSettingsType.caption(
-                          context,
-                          color: accent,
-                        ).copyWith(fontWeight: FontWeight.w600),
+                    ? Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: accent.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          zh ? '当前使用' : 'Active',
+                          style: KitSettingsType.caption(
+                            context,
+                            color: accent,
+                          ).copyWith(fontWeight: FontWeight.w600),
+                        ),
                       )
                     : KitSettingsButton(
                         label: zh ? '切换' : 'Apply',
                         primary: preset.id == 'mac',
-                        onTap: () => applyShellPreset(ref, preset),
+                        onTap: () => _switchProfileWithUndo(preset, zh),
                       ),
               ),
           ],
@@ -305,8 +365,8 @@ class _ShellProfilesBackupPageState
             KitSettingsRow(
               label: zh ? '从剪贴板导入配置档' : 'Import Profile from Clipboard',
               note: zh
-                  ? '先预览将要修改的项目差异，确认后再应用'
-                  : 'Previews exact setting diffs before applying',
+                  ? '先预览将要修改的项目差异，应用后仍支持 Ctrl+Z 整批撤销'
+                  : 'Previews exact setting diffs before applying; Ctrl+Z undoes cleanly',
               trailing: KitSettingsButton(
                 label: zh ? '读取并预览差异' : 'Preview Diff',
                 icon: Icons.file_download_outlined,
@@ -320,7 +380,7 @@ class _ShellProfilesBackupPageState
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     color: accent.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(style.corner(10)),
+                    borderRadius: BorderRadius.circular(p.cardRadius),
                     border: Border.all(
                       color: accent.withValues(alpha: 0.28),
                       width: 0.8,
@@ -335,7 +395,7 @@ class _ShellProfilesBackupPageState
                             : 'Pending changes (preset: ${_pendingPresetId ?? "unchanged"}, ${_pendingDiff.length} items)',
                         style: KitSettingsType.caption(
                           context,
-                          color: theme.colors.textPrimary,
+                          color: p.textPrimary,
                         ).copyWith(fontWeight: FontWeight.w600),
                       ),
                       for (final d in _pendingDiff.take(8))
@@ -345,7 +405,7 @@ class _ShellProfilesBackupPageState
                             '${zh ? d.zhTitle : d.title}: ${d.currentValue} -> ${d.incomingValue}',
                             style: KitSettingsType.caption(
                               context,
-                              color: theme.colors.textSecondary,
+                              color: p.textSecondary,
                             ),
                           ),
                         ),
@@ -379,32 +439,29 @@ class _ShellProfilesBackupPageState
                   _statusMessage!,
                   style: KitSettingsType.caption(
                     context,
-                    color: theme.colors.textSecondary,
+                    color: p.textSecondary,
                   ),
                 ),
               ),
           ],
         ),
-        KitSettingsSection(
-          title: zh
-              ? '已修改设置总览（${modified.length} 项）'
-              : 'Customized Settings (${modified.length})',
-          note: zh
-              ? '随时可逐项恢复默认值，或一键将当前配置档还原为出厂状态。'
-              : 'Reset individual customized settings or restore all defaults.',
-          children: <Widget>[
-            if (modified.isEmpty)
-              KitSettingsRow(
-                label: zh ? '全部设置均为默认值' : 'All settings are at default values',
-                trailing: Text(
-                  zh ? '干净' : 'Clean',
-                  style: KitSettingsType.caption(
-                    context,
-                    color: theme.colors.textTertiary,
-                  ),
-                ),
-              )
-            else ...<Widget>[
+        if (modified.isEmpty)
+          KitSettingsEmptyState(
+            icon: Icons.verified_outlined,
+            title: zh ? '全部设置均保持出厂默认' : 'All Settings Are at Default',
+            subtitle: zh
+                ? '你还没有修改任何 Schema 设置；随时调优后这里会列出完整清单并支持单项一键撤销。'
+                : 'No customized settings yet. Any adjustments will appear here with instant undoable reset.',
+          )
+        else
+          KitSettingsSection(
+            title: zh
+                ? '已修改设置总览（${modified.length} 项）'
+                : 'Customized Settings (${modified.length})',
+            note: zh
+                ? '重置不会弹出二次确认框，随时可按 Ctrl+Z 撤销。'
+                : 'Resets apply immediately with no modal popups and can be undone via Ctrl+Z.',
+            children: <Widget>[
               for (final entry in modified)
                 KitSettingsRow(
                   label: entry.displayTitle(chinese: zh),
@@ -418,8 +475,8 @@ class _ShellProfilesBackupPageState
               KitSettingsRow(
                 label: zh ? '全部恢复默认' : 'Reset All Settings',
                 note: zh
-                    ? '将上述 ${modified.length} 项自定义设置重置为出厂值'
-                    : 'Restore all ${modified.length} customized settings to defaults',
+                    ? '立即重置上述 ${modified.length} 项设置（8 秒内可一键撤销）'
+                    : 'Immediately restore all ${modified.length} settings (undoable)',
                 trailing: KitSettingsButton(
                   label: zh ? '全部重置' : 'Reset All',
                   danger: true,
@@ -427,8 +484,7 @@ class _ShellProfilesBackupPageState
                 ),
               ),
             ],
-          ],
-        ),
+          ),
       ],
     );
   }
@@ -489,61 +545,93 @@ class _ShellAdvancedPageState extends State<ShellAdvancedPage> {
   @override
   Widget build(BuildContext context) {
     final zh = kitIsChinese(context);
-    final theme = context.shellTheme;
+    final p = KitSettingsThemePalette.of(context);
     final packs = shellScriptManager.discoveredPacks();
     final qjsProbe = QjsLibraryLocator.locate();
     final scriptsDir = _pluginsRootDir().path;
 
     return KitSettingsScrollView(
       children: <Widget>[
-        KitSettingsSection(
-          title: zh ? '自定义脚本小组件目录（高级）' : 'Custom Scripts Folder (Advanced)',
-          note: zh
-              ? '将轻量 JS 小组件或数据源放入 $scriptsDir/{extensions,shells}/ 即可热加载，不占用主界面流程。'
-              : 'Drop lightweight JS widget or service scripts under $scriptsDir/{extensions,shells}/ for automatic hot reload.',
-          children: <Widget>[
-            KitSettingsRow(
-              label: zh ? '脚本目录与重载' : 'Scripts Directory & Reload',
-              note: zh
-                  ? '已发现 ${packs.length} 个本地脚本包，QuickJS 引擎：${qjsProbe.found ? "就绪" : "未安装动态库"}'
-                  : '${packs.length} local script pack(s) discovered; QuickJS: ${qjsProbe.found ? "ready" : "library missing"}',
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  KitSettingsButton(
-                    label: zh ? '重载' : 'Reload',
-                    icon: Icons.refresh_rounded,
-                    onTap: () => unawaited(shellScriptManager.reloadAll()),
-                  ),
-                  const SizedBox(width: 8),
-                  KitSettingsButton(
-                    label: zh ? '打开目录' : 'Open Folder',
-                    icon: Icons.folder_open_rounded,
-                    onTap: () => unawaited(
-                      spawnDetachedFireAndForget('xdg-open', <String>[scriptsDir]),
-                    ),
-                  ),
-                ],
+        if (packs.isEmpty)
+          Padding(
+            padding: EdgeInsets.only(bottom: p.sectionGap),
+            child: KitSettingsEmptyState(
+              icon: Icons.code_rounded,
+              title: qjsProbe.found
+                  ? (zh ? '尚未放置自定义脚本小组件' : 'No Custom Scripts Installed')
+                  : (zh ? '脚本引擎动态库尚未安装' : 'QuickJS Script Engine Not Built Yet'),
+              subtitle: qjsProbe.found
+                  ? (zh
+                        ? '将轻量 JS 小组件或数据源放入 $scriptsDir/extensions/ 即可自动热加载。'
+                        : 'Drop JS widget or service scripts into $scriptsDir/extensions/ for automatic hot reload.')
+                  : (zh
+                        ? '仅在使用自定义 JS 脚本包时才需要编译一次 libdenial_qjs.so（不影响原生桌面壳功能）。'
+                        : 'Only needed if you run custom JS script packs (native shell works fully without it). Run sh tools/build_qjs.sh once to enable.'),
+              primaryLabel: zh ? '打开脚本目录' : 'Open Scripts Folder',
+              onPrimaryTap: () => unawaited(
+                spawnDetachedFireAndForget('xdg-open', <String>[scriptsDir]),
               ),
+              secondaryLabel: qjsProbe.found
+                  ? (zh ? '重新扫描' : 'Rescan')
+                  : (zh ? '复制编译命令' : 'Copy Build Command'),
+              onSecondaryTap: () {
+                if (qjsProbe.found) {
+                  unawaited(shellScriptManager.reloadAll());
+                } else {
+                  Clipboard.setData(
+                    const ClipboardData(text: 'sh tools/build_qjs.sh'),
+                  );
+                }
+              },
             ),
-            for (final pack in packs)
+          )
+        else
+          KitSettingsSection(
+            title: zh ? '自定义脚本小组件目录（高级）' : 'Custom Scripts Folder (Advanced)',
+            note: zh
+                ? '已加载 ${packs.length} 个脚本包，QuickJS 引擎：${qjsProbe.found ? "就绪" : "未安装动态库"}。'
+                : '${packs.length} script pack(s) discovered; QuickJS: ${qjsProbe.found ? "ready" : "library missing"}.',
+            children: <Widget>[
               KitSettingsRow(
-                label: zh && pack.zhName.isNotEmpty ? pack.zhName : pack.name,
-                note: '${pack.id} (${pack.mode.name})',
-                trailing: KitSwitch(
-                  value: pack.enabled,
-                  onChanged: (next) {
-                    setScriptPackEnabled(
-                      rootDirectory: _pluginsRootDir(),
-                      packId: pack.id,
-                      enabled: next,
-                    );
-                    unawaited(shellScriptManager.reloadAll());
-                  },
+                label: zh ? '脚本目录与重载' : 'Scripts Directory & Reload',
+                note: scriptsDir,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    KitSettingsButton(
+                      label: zh ? '重载' : 'Reload',
+                      icon: Icons.refresh_rounded,
+                      onTap: () => unawaited(shellScriptManager.reloadAll()),
+                    ),
+                    const SizedBox(width: 8),
+                    KitSettingsButton(
+                      label: zh ? '打开目录' : 'Open Folder',
+                      icon: Icons.folder_open_rounded,
+                      onTap: () => unawaited(
+                        spawnDetachedFireAndForget('xdg-open', <String>[scriptsDir]),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-          ],
-        ),
+              for (final pack in packs)
+                KitSettingsRow(
+                  label: zh && pack.zhName.isNotEmpty ? pack.zhName : pack.name,
+                  note: '${pack.id} (${pack.mode.name})',
+                  trailing: KitSwitch(
+                    value: pack.enabled,
+                    onChanged: (next) {
+                      setScriptPackEnabled(
+                        rootDirectory: _pluginsRootDir(),
+                        packId: pack.id,
+                        enabled: next,
+                      );
+                      unawaited(shellScriptManager.reloadAll());
+                    },
+                  ),
+                ),
+            ],
+          ),
         KitSettingsSection(
           title: zh ? '宿主系统设置与插件管理' : 'Host System Settings & Plugins',
           note: zh
@@ -594,21 +682,25 @@ class _ShellAdvancedPageState extends State<ShellAdvancedPage> {
               ),
             ),
             KitSettingsRow(
-              label: zh ? 'Schema 诊断' : 'Schema Diagnostics',
+              label: zh ? '运行状态诊断' : 'Runtime Diagnostics',
               note: zh
-                  ? '活跃配置档：${kitPreset.value}，已注册设置项：${kitSettingSchema.all.length}，已自定义：${kitSettingSchema.totalModifiedCount}'
-                  : 'Active profile: ${kitPreset.value}, schema entries: ${kitSettingSchema.all.length}, modified: ${kitSettingSchema.totalModifiedCount}',
+                  ? '当前配置档：${kitPreset.value}，显示器：${kitSettingsContext.monitorCount} 块，已自定义：${kitSettingSchema.totalModifiedCount} / ${kitSettingSchema.all.length} 项'
+                  : 'Profile: ${kitPreset.value}, monitors: ${kitSettingsContext.monitorCount}, customized: ${kitSettingSchema.totalModifiedCount}/${kitSettingSchema.all.length}',
               trailing: Text(
                 'OK',
-                style: KitSettingsType.caption(
-                  context,
-                  color: theme.colors.textTertiary,
-                ),
+                style: KitSettingsType.caption(context, color: p.accent),
               ),
             ),
           ],
         ),
-        const KitEventHooksEditor(),
+        KitProgressiveDrawer(
+          title: zh ? '事件自动化钩子' : 'Event Automation Hooks',
+          subtitle: zh
+              ? '在桌面事件触发时运行自定义 shell 钩子（默认折叠）'
+              : 'Run custom shell hooks on desktop lifecycle events',
+          icon: Icons.webhook_rounded,
+          children: const <Widget>[KitEventHooksEditor()],
+        ),
       ],
     );
   }

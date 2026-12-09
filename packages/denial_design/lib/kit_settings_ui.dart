@@ -14,7 +14,11 @@ export 'src/kit_app_class_picker.dart';
 export 'src/kit_bar_shape_board.dart';
 export 'src/kit_caps_gate.dart';
 export 'src/kit_empty_state.dart';
+import 'kit_settings_theme.dart';
+export 'kit_settings_theme.dart';
+export 'kit_settings_undo.dart';
 export 'src/kit_settings_adaptive_widgets.dart';
+export 'src/kit_settings_ux_widgets.dart';
 export 'src/kit_settings_canvas.dart';
 export 'src/kit_settings_focus_anchor.dart';
 export 'src/kit_settings_inputs.dart';
@@ -125,6 +129,20 @@ abstract final class KitSettingsType {
 
 /// Consistent scrollable container for every settings page: uniform padding,
 /// crisp wheel response, and unobtrusive scrollbar.
+/// Marks a subtree as embedded inside a [KitProgressiveDrawer] so nested
+/// [KitSettingsScrollView] widgets automatically flatten into a non-scrolling
+/// `Column` without nested scrollbars or unbounded height errors.
+class KitSettingsEmbeddedScope extends InheritedWidget {
+  const KitSettingsEmbeddedScope({required super.child, super.key});
+
+  static bool isEmbedded(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<KitSettingsEmbeddedScope>() !=
+      null;
+
+  @override
+  bool updateShouldNotify(covariant KitSettingsEmbeddedScope oldWidget) => false;
+}
+
 class KitSettingsScrollView extends StatefulWidget {
   const KitSettingsScrollView({
     required this.children,
@@ -155,6 +173,13 @@ class _KitSettingsScrollViewState extends State<KitSettingsScrollView> {
 
   @override
   Widget build(BuildContext context) {
+    if (KitSettingsEmbeddedScope.isEmbedded(context)) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: widget.children,
+      );
+    }
     final colors = context.shellTheme.colors;
     return RawScrollbar(
       controller: _controller,
@@ -459,14 +484,12 @@ class KitSettingsSection extends StatelessWidget {
     if (kitSettingsBlueprint.modifiedOnly && !isModified) {
       return const SizedBox.shrink();
     }
-    final theme = context.shellTheme;
-    final style = KitStyle.of(context);
-    final ink = theme.colors.textPrimary;
-    final dark = theme.brightness == Brightness.dark;
-    final radius = BorderRadius.circular(style.corner(11));
+    final p = KitSettingsThemePalette.of(context);
+    final radius = BorderRadius.circular(p.cardRadius);
+    final effectiveBottomGap = bottomGap == 18 ? p.sectionGap : bottomGap;
 
     return Padding(
-      padding: EdgeInsets.only(bottom: bottomGap),
+      padding: EdgeInsets.only(bottom: effectiveBottomGap),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -481,7 +504,7 @@ class KitSettingsSection extends StatelessWidget {
                       height: 6,
                       margin: const EdgeInsets.only(right: 7),
                       decoration: BoxDecoration(
-                        color: style.accent(theme),
+                        color: p.accent,
                         shape: BoxShape.circle,
                       ),
                     ),
@@ -492,7 +515,9 @@ class KitSettingsSection extends StatelessWidget {
                             title!,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: KitSettingsType.sectionTitle(context),
+                            style: KitSettingsType.sectionTitle(
+                              context,
+                            ).copyWith(color: p.textSecondary),
                           )
                         : const SizedBox.shrink(),
                   ),
@@ -508,7 +533,7 @@ class KitSettingsSection extends StatelessWidget {
                               (kitIsChinese(context) ? '还原此组' : 'Reset'),
                           style: KitSettingsType.caption(
                             context,
-                            color: style.accent(theme),
+                            color: p.accent,
                           ).copyWith(fontWeight: FontWeight.w500),
                         ),
                       ),
@@ -520,11 +545,9 @@ class KitSettingsSection extends StatelessWidget {
             borderRadius: radius,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: ink.withValues(alpha: dark ? 0.045 : 0.035),
+                color: p.cardBg,
                 borderRadius: radius,
-                border: Border.all(
-                  color: ink.withValues(alpha: dark ? 0.08 : 0.09),
-                ),
+                border: Border.all(color: p.hairline, width: 0.9),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -535,9 +558,7 @@ class KitSettingsSection extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         child: SizedBox(
                           height: 1,
-                          child: ColoredBox(
-                            color: ink.withValues(alpha: dark ? 0.07 : 0.08),
-                          ),
+                          child: ColoredBox(color: p.hairline),
                         ),
                       ),
                     children[i],
@@ -549,7 +570,10 @@ class KitSettingsSection extends StatelessWidget {
           if (note != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 7, 4, 0),
-              child: Text(note!, style: KitSettingsType.note(context)),
+              child: Text(
+                note!,
+                style: KitSettingsType.note(context, color: p.textTertiary),
+              ),
             ),
         ],
       ),

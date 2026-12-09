@@ -39,8 +39,7 @@ class KitSettingsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final style = KitStyle.of(context);
+    final p = KitSettingsThemePalette.of(context);
 
     Widget resetLink() => Pressable(
       onTap: onReset,
@@ -49,7 +48,7 @@ class KitSettingsRow extends StatelessWidget {
         resetLabel ?? kitTr(context, 'Reset'),
         style: KitSettingsType.caption(
           context,
-          color: style.accent(theme),
+          color: p.accent,
         ).copyWith(fontWeight: FontWeight.w500),
       ),
     );
@@ -58,19 +57,28 @@ class KitSettingsRow extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text(label, style: KitSettingsType.rowLabel(context)),
+        Text(
+          label,
+          style: KitSettingsType.rowLabel(context, color: p.textPrimary),
+        ),
         if (note != null)
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Text(note!, style: KitSettingsType.caption(context)),
+            child: Text(
+              note!,
+              style: KitSettingsType.caption(context, color: p.textSecondary),
+            ),
           ),
       ],
     );
 
     Widget content = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 44),
+      constraints: BoxConstraints(minHeight: p.rowVerticalPadding * 2 + 24),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        padding: EdgeInsets.symmetric(
+          horizontal: p.cardPadding + 2,
+          vertical: p.rowVerticalPadding,
+        ),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final useStack = stacked || constraints.maxWidth < 400;

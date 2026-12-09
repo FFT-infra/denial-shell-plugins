@@ -119,85 +119,77 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
   @override
   Widget build(BuildContext context) {
     final zh = kitIsChinese(context);
+    final isTaskbar = kitSettingsContext.isTaskbarMode;
     final overrideCount = kitBarMonitorOverrides.value.length +
         kitDockMonitorOverrides.value.length +
         kitIslandMonitorOverrides.value.length;
-    final instanceCount = shellSurfaceInstances.instances.length;
-    final modeLabel = switch (shellSurfaceRuntime.barMode) {
-      KitBarMode.shown => zh ? '显示' : 'Shown',
-      KitBarMode.islandOnly => zh ? '仅灵动岛' : 'Island only',
-      KitBarMode.hidden => zh ? '隐藏' : 'Hidden',
-    };
-    final pillLabel = overrideCount > 0
-        ? (zh ? '已独立配置 $overrideCount 块屏' : '$overrideCount display overrides')
-        : instanceCount > 0
-        ? (zh ? '多实例 $instanceCount 项' : '$instanceCount custom instances')
-        : (zh ? '状态栏：$modeLabel' : 'Bar: $modeLabel');
 
-    final allTabs = <KitSettingsSubTab<String>>[
-      KitSettingsSubTab<String>(
-        id: 'surfaces',
-        label: zh ? '桌面与多屏' : 'Desktop & Displays',
-        icon: Icons.desktop_windows_outlined,
-      ),
-      KitSettingsSubTab<String>(
-        id: 'layout',
-        label: zh ? '布局与部件' : 'Layout & Parts',
-        icon: Icons.view_quilt_outlined,
-      ),
-      KitSettingsSubTab<String>(
-        id: 'items',
-        label: zh ? '状态项与收纳' : 'Items & Folding',
-        icon: Icons.widgets_outlined,
-      ),
-      KitSettingsSubTab<String>(
-        id: 'island',
-        label: zh ? '灵动岛与工作区' : 'Island & Workspaces',
-        icon: Icons.space_dashboard_outlined,
-      ),
-    ];
-    final visibleTabs = <KitSettingsSubTab<String>>[
-      for (final tab in allTabs)
-        if (kitSettingsBlueprint.isTabVisible('bar', tab.id)) tab,
-    ];
-    final tabs = visibleTabs.isEmpty ? allTabs : visibleTabs;
-    final effectiveTab = tabs.any((t) => t.id == _tab)
-        ? _tab
-        : (kitSettingsBlueprint.preferredTabFor('bar') ?? tabs.first.id);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return KitSettingsScrollView(
       children: <Widget>[
-        KitSettingsSubTabs<String>(
-          active: effectiveTab,
-          onChanged: (next) => setState(() => _tab = next),
-          trailing: KitSettingsStatusPill(
-            label: pillLabel,
-            dotColor: overrideCount > 0
-                ? const Color(0xffff9f0a)
-                : const Color(0xff30a46c),
+        if (isTaskbar)
+          KitSettingsBanner(
+            accentTone: true,
+            icon: Icons.info_outline_rounded,
+            message: zh
+                ? '当前处于「紧凑底部任务栏」模式，顶部状态栏与灵动岛默认隐藏。'
+                : 'Compact Taskbar profile is active; top bar and Dynamic Island are hidden by default.',
+            actionLabel: zh ? '临时显示顶栏' : 'Show Top Bar',
+            onAction: () => shellSurfaceRuntime.setBarMode(KitBarMode.shown),
           ),
-          tabs: tabs,
+        const BarInteractivePreviewEditor(),
+        const KitSchemaSectionView(sectionId: 'bar'),
+        KitProgressiveDrawer(
+          title: zh ? '顶栏位置、高度与自动隐藏' : 'Position, Height & Auto-Hide',
+          subtitle: zh
+              ? '调整停靠边、悬浮胶囊形态、高度、边距与自动隐藏延迟'
+              : 'Configure bar edge, floating shape, height, padding, and auto-hide',
+          icon: Icons.view_quilt_outlined,
+          initiallyExpanded: _tab == 'layout',
+          children: <Widget>[
+            BarSettingsPanel(services: widget.services, pageIndex: 1),
+          ],
         ),
-        Expanded(
-          child: switch (effectiveTab) {
-            'surfaces' => _buildSurfacesTab(context),
-            'layout' => _buildLayoutTab(context),
-            'items' => BarSettingsPanel(
-              services: widget.services,
-              pageIndex: 2,
-            ),
-            _ => BarSettingsPanel(
-              services: widget.services,
-              pageIndex: 3,
-            ),
-          },
+        KitProgressiveDrawer(
+          title: zh ? '托盘收纳与状态图标细则' : 'Tray Folding & Status Items',
+          subtitle: zh
+              ? '配置系统托盘折叠方式、时钟细节、系统菜单图标与顶栏手势'
+              : 'Configure tray collapse rules, clock details, system menu icon, and gestures',
+          icon: Icons.widgets_outlined,
+          initiallyExpanded: _tab == 'items',
+          children: <Widget>[
+            BarSettingsPanel(services: widget.services, pageIndex: 2),
+          ],
+        ),
+        if (!isTaskbar)
+          KitProgressiveDrawer(
+            title: zh ? '灵动岛与工作区高级行为' : 'Dynamic Island & Workspaces',
+            subtitle: zh
+                ? '实时活动、同步歌词、滚动动作与工作区总览预览'
+                : 'Live activities, synced lyrics, scroll actions, and workspace overview',
+            icon: Icons.space_dashboard_outlined,
+            initiallyExpanded: _tab == 'island',
+            children: <Widget>[
+              BarSettingsPanel(services: widget.services, pageIndex: 3),
+            ],
+          ),
+        KitProgressiveDrawer(
+          title: zh ? '桌面画布、多屏覆盖与多实例' : 'Desktop Canvas & Multi-Display',
+          subtitle: zh
+              ? '管理桌面小组件、屏幕圆角、独立多屏规则与额外顶栏实例'
+              : 'Manage desktop widgets, screen corners, per-display rules, and extra bar instances',
+          icon: Icons.desktop_windows_outlined,
+          badgeText: overrideCount > 0
+              ? (zh ? '$overrideCount 项覆盖' : '$overrideCount overrides')
+              : null,
+          children: <Widget>[
+            _buildSurfacesExtras(context),
+          ],
         ),
       ],
     );
   }
 
-  Widget _buildSurfacesTab(BuildContext context) {
+  Widget _buildSurfacesExtras(BuildContext context) {
     final zh = kitIsChinese(context);
     final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
     final corners = manifest?.screenCorners ?? const ShellScreenCornersSpec();
@@ -230,10 +222,11 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
       );
     }
 
-    return KitSettingsScrollView(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        const BarInteractivePreviewEditor(),
-        const KitSchemaSectionView(sectionId: 'bar'),
+        const SurfaceInstancesManagerCard(compactInLayout: true),
         const SettingsMiniDesktopCanvas(),
         KitSettingsSection(
           title: zh ? '状态栏与程序坞可见性' : 'Shell Surfaces Visibility',
@@ -408,21 +401,6 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
         KitMonitorOverridesEditor(surface: 'bar', outputs: outputs),
         const ShellBlueprintCustomSections(hubId: 'bar', tabId: 'surfaces'),
         const KitSettingsShowAllUnderlyingBar(hubId: 'bar'),
-      ],
-    );
-  }
-
-  Widget _buildLayoutTab(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        const SurfaceInstancesManagerCard(compactInLayout: true),
-        Expanded(
-          child: BarSettingsPanel(
-            services: widget.services,
-            pageIndex: 1,
-          ),
-        ),
       ],
     );
   }

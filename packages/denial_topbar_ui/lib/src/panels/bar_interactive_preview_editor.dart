@@ -11,8 +11,6 @@ import 'package:denial_design/kit_controls.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_settings_ui.dart';
-import 'package:denial_design/kit_style.dart';
-import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -167,11 +165,24 @@ class _BarInteractivePreviewEditorState
     return Icons.tune_rounded;
   }
 
-  Future<void> _mutateZones(BarZones Function(BarZones z) fn) async {
-    await ref.read(barSettingsProvider.notifier).save((cur) {
-      final nextZones = fn(cur.zones).sanitized();
-      return cur.copyWith(zones: nextZones);
-    });
+  Future<void> _mutateZones(
+    BarZones Function(BarZones z) fn, {
+    String label = 'Updated top bar layout',
+    String zhLabel = '已调整顶栏模块布局',
+  }) async {
+    final ctrl = ref.read(barSettingsProvider.notifier);
+    final prevZones = (ref.read(barSettingsProvider).value ?? BarSettings.defaults).zones;
+    final nextZones = fn(prevZones).sanitized();
+    await ctrl.save((cur) => cur.copyWith(zones: nextZones));
+    kitSettingsUndo.push(
+      KitSettingsUndoAction(
+        id: 'bar.zones',
+        label: label,
+        zhLabel: zhLabel,
+        undo: () => ctrl.save((cur) => cur.copyWith(zones: prevZones)),
+        redo: () => ctrl.save((cur) => cur.copyWith(zones: nextZones)),
+      ),
+    );
   }
 
   void _movePart(BarZones zones, String zone, int index, int delta) {
@@ -259,20 +270,18 @@ class _BarInteractivePreviewEditorState
   @override
   Widget build(BuildContext context) {
     final zh = kitIsChinese(context);
-    final theme = context.shellTheme;
-    final style = KitStyle.of(context);
-    final accent = style.accent(theme);
+    final p = KitSettingsThemePalette.of(context);
     final settings = ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
     final zones = settings.zones;
 
     return KitSettingsSection(
       title: zh ? '交互式顶栏预览（点选即调）' : 'Interactive Top Bar (Click Any Module)',
       note: zh
-          ? '点击任意胶囊立即在下方调整该模块专属设置，可左右移动或点 + 添加内置模块。'
-          : 'Click any capsule to edit its options right below, reorder inline, or tap + to add modules.',
+          ? '点击任意胶囊立即在下方调整该模块专属设置，可左右移动或点 + 添加内置模块（均支持 Ctrl+Z 撤销）。'
+          : 'Click any capsule to edit its options right below, reorder inline, or tap + to add modules (Ctrl+Z undoable).',
       children: <Widget>[
         Padding(
-          padding: const EdgeInsets.all(12),
+          padding: EdgeInsets.all(p.cardPadding),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
@@ -280,12 +289,9 @@ class _BarInteractivePreviewEditorState
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                 decoration: BoxDecoration(
-                  color: theme.colors.surfaceContainerHigh.withValues(alpha: 0.72),
-                  borderRadius: BorderRadius.circular(style.corner(14)),
-                  border: Border.all(
-                    color: theme.colors.hairline.withValues(alpha: 0.8),
-                    width: 0.9,
-                  ),
+                  color: p.cardElevatedBg,
+                  borderRadius: BorderRadius.circular(p.cardRadius),
+                  border: Border.all(color: p.hairline, width: 0.9),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -297,9 +303,7 @@ class _BarInteractivePreviewEditorState
                       zoneTitle: zh ? '左侧区' : 'Left',
                       parts: zones.start,
                       zones: zones,
-                      accent: accent,
-                      style: style,
-                      theme: theme,
+                      p: p,
                     ),
                     const SizedBox(height: 8),
                     _zoneRow(
@@ -309,9 +313,7 @@ class _BarInteractivePreviewEditorState
                       zoneTitle: zh ? '居中区' : 'Center',
                       parts: zones.center,
                       zones: zones,
-                      accent: accent,
-                      style: style,
-                      theme: theme,
+                      p: p,
                     ),
                     const SizedBox(height: 8),
                     _zoneRow(
@@ -321,9 +323,7 @@ class _BarInteractivePreviewEditorState
                       zoneTitle: zh ? '右侧区' : 'Right',
                       parts: zones.end,
                       zones: zones,
-                      accent: accent,
-                      style: style,
-                      theme: theme,
+                      p: p,
                     ),
                   ],
                 ),
@@ -335,9 +335,7 @@ class _BarInteractivePreviewEditorState
                   zh: zh,
                   zone: _addingToZone!,
                   zones: zones,
-                  accent: accent,
-                  style: style,
-                  theme: theme,
+                  p: p,
                 ),
               ],
               if (_selectedPart != null) ...<Widget>[
@@ -347,9 +345,7 @@ class _BarInteractivePreviewEditorState
                   zh: zh,
                   partId: _selectedPart!,
                   settings: settings,
-                  accent: accent,
-                  style: style,
-                  theme: theme,
+                  p: p,
                 ),
               ],
             ],
@@ -366,9 +362,7 @@ class _BarInteractivePreviewEditorState
     required String zoneTitle,
     required List<String> parts,
     required BarZones zones,
-    required Color accent,
-    required KitStyle style,
-    required ShellThemeData theme,
+    required KitSettingsThemePalette p,
   }) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -377,10 +371,7 @@ class _BarInteractivePreviewEditorState
           width: 52,
           child: Text(
             zoneTitle,
-            style: KitSettingsType.caption(
-              context,
-              color: theme.colors.textTertiary,
-            ),
+            style: KitSettingsType.caption(context, color: p.textTertiary),
           ),
         ),
         Expanded(
@@ -399,9 +390,7 @@ class _BarInteractivePreviewEditorState
                   partId: parts[i],
                   zones: zones,
                   selected: _selectedPart == parts[i],
-                  accent: accent,
-                  style: style,
-                  theme: theme,
+                  p: p,
                 ),
               Pressable(
                 onTap: () => setState(
@@ -409,7 +398,7 @@ class _BarInteractivePreviewEditorState
                       _addingToZone == zoneKey ? null : zoneKey,
                 ),
                 semanticLabel: zh ? '添加模块到$zoneTitle' : 'Add module to $zoneTitle',
-                shape: BorderRadius.circular(style.corner(8)),
+                shape: BorderRadius.circular(p.controlRadius),
                 wash: true,
                 child: Container(
                   padding: const EdgeInsets.symmetric(
@@ -417,26 +406,19 @@ class _BarInteractivePreviewEditorState
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(style.corner(8)),
-                    border: Border.all(
-                      color: theme.colors.hairline,
-                      width: 0.8,
-                    ),
+                    borderRadius: BorderRadius.circular(p.controlRadius),
+                    border: Border.all(color: p.hairlineStrong, width: 0.8),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      Icon(
-                        Icons.add_rounded,
-                        size: 13,
-                        color: theme.colors.textSecondary,
-                      ),
+                      Icon(Icons.add_rounded, size: 13, color: p.textSecondary),
                       const SizedBox(width: 2),
                       Text(
                         zh ? '添加' : 'Add',
                         style: KitSettingsType.caption(
                           context,
-                          color: theme.colors.textSecondary,
+                          color: p.textSecondary,
                         ),
                       ),
                     ],
@@ -459,26 +441,22 @@ class _BarInteractivePreviewEditorState
     required String partId,
     required BarZones zones,
     required bool selected,
-    required Color accent,
-    required KitStyle style,
-    required ShellThemeData theme,
+    required KitSettingsThemePalette p,
   }) {
-    final bg = selected
-        ? accent.withValues(alpha: 0.18)
-        : theme.colors.surfaceContainer.withValues(alpha: 0.9);
-    final fg = selected ? accent : theme.colors.textPrimary;
+    final bg = selected ? p.accent.withValues(alpha: 0.16) : p.cardBg;
+    final fg = selected ? p.accent : p.textPrimary;
     return Pressable(
       onTap: () => setState(() => _selectedPart = partId),
       semanticLabel: _labelForPart(partId, zh),
-      shape: BorderRadius.circular(style.corner(9)),
+      shape: BorderRadius.circular(p.controlRadius),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(style.corner(9)),
+          borderRadius: BorderRadius.circular(p.controlRadius),
           border: Border.all(
-            color: selected ? accent : theme.colors.hairline,
-            width: selected ? 1.2 : 0.75,
+            color: selected ? p.accent : p.hairline,
+            width: selected ? 1.1 : 0.75,
           ),
         ),
         child: Row(
@@ -510,11 +488,7 @@ class _BarInteractivePreviewEditorState
               const SizedBox(width: 3),
               GestureDetector(
                 onTap: () => _removePart(zones, zoneKey, index),
-                child: Icon(
-                  Icons.close_rounded,
-                  size: 13,
-                  color: theme.colors.textTertiary,
-                ),
+                child: Icon(Icons.close_rounded, size: 13, color: p.textTertiary),
               ),
             ],
           ],
@@ -528,26 +502,21 @@ class _BarInteractivePreviewEditorState
     required bool zh,
     required String zone,
     required BarZones zones,
-    required Color accent,
-    required KitStyle style,
-    required ShellThemeData theme,
+    required KitSettingsThemePalette p,
   }) {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: theme.colors.surfaceContainer.withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(style.corner(10)),
-        border: Border.all(color: accent.withValues(alpha: 0.28), width: 0.8),
+        color: p.cardBg,
+        borderRadius: BorderRadius.circular(p.cardRadius),
+        border: Border.all(color: p.accent.withValues(alpha: 0.30), width: 0.8),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(
             zh ? '选择要添加的内置模块' : 'Add Built-In Module',
-            style: KitSettingsType.caption(
-              context,
-              color: theme.colors.textSecondary,
-            ),
+            style: KitSettingsType.caption(context, color: p.textSecondary),
           ),
           const SizedBox(height: 8),
           Wrap(
@@ -557,7 +526,7 @@ class _BarInteractivePreviewEditorState
               for (final spec in _kBuiltInBarModules)
                 Pressable(
                   onTap: () => _addPartToZone(zones, zone, spec.id),
-                  shape: BorderRadius.circular(style.corner(8)),
+                  shape: BorderRadius.circular(p.controlRadius),
                   wash: true,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
@@ -565,19 +534,20 @@ class _BarInteractivePreviewEditorState
                       vertical: 5,
                     ),
                     decoration: BoxDecoration(
-                      color: theme.colors.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(style.corner(8)),
+                      color: p.cardElevatedBg,
+                      borderRadius: BorderRadius.circular(p.controlRadius),
+                      border: Border.all(color: p.hairline, width: 0.7),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
-                        Icon(spec.icon, size: 13, color: accent),
+                        Icon(spec.icon, size: 13, color: p.accent),
                         const SizedBox(width: 5),
                         Text(
                           zh ? spec.zh : spec.en,
                           style: KitSettingsType.caption(
                             context,
-                            color: theme.colors.textPrimary,
+                            color: p.textPrimary,
                           ),
                         ),
                       ],
@@ -596,9 +566,7 @@ class _BarInteractivePreviewEditorState
     required bool zh,
     required String partId,
     required BarSettings settings,
-    required Color accent,
-    required KitStyle style,
-    required ShellThemeData theme,
+    required KitSettingsThemePalette p,
   }) {
     final ctrl = ref.read(barSettingsProvider.notifier);
     final rows = <Widget>[];
@@ -721,7 +689,7 @@ class _BarInteractivePreviewEditorState
                   '${settings.islandWidth}%',
                   style: KitSettingsType.caption(
                     context,
-                    color: theme.colors.textSecondary,
+                    color: p.textSecondary,
                   ),
                 ),
               ],
@@ -788,7 +756,7 @@ class _BarInteractivePreviewEditorState
                   '${settings.windowTitleMaxWidth.round()}px',
                   style: KitSettingsType.caption(
                     context,
-                    color: theme.colors.textSecondary,
+                    color: p.textSecondary,
                   ),
                 ),
               ],
@@ -842,9 +810,9 @@ class _BarInteractivePreviewEditorState
 
     return Container(
       decoration: BoxDecoration(
-        color: theme.colors.surfaceContainer.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(style.corner(12)),
-        border: Border.all(color: accent.withValues(alpha: 0.25), width: 0.8),
+        color: p.cardBg,
+        borderRadius: BorderRadius.circular(p.cardRadius),
+        border: Border.all(color: p.accent.withValues(alpha: 0.28), width: 0.85),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -853,7 +821,7 @@ class _BarInteractivePreviewEditorState
             padding: const EdgeInsets.fromLTRB(12, 9, 12, 4),
             child: Row(
               children: <Widget>[
-                Icon(_iconForPart(partId), size: 14, color: accent),
+                Icon(_iconForPart(partId), size: 14, color: p.accent),
                 const SizedBox(width: 6),
                 Text(
                   zh
@@ -861,7 +829,7 @@ class _BarInteractivePreviewEditorState
                       : '${_labelForPart(partId, false)} Options',
                   style: KitSettingsType.caption(
                     context,
-                    color: accent,
+                    color: p.accent,
                   ).copyWith(fontWeight: FontWeight.w600),
                 ),
               ],
