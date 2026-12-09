@@ -94,13 +94,31 @@ void registerShellExtraActionHandlers({
     final body = env.stringParam('body') ?? env.stringParam('message') ?? '';
     final icon = env.stringParam('icon') ?? 'bell';
     final tone = env.stringParam('tone') ?? 'neutral';
-    final durationMs = env.intParam('durationMs') ?? 3500;
+    final actionLabel = env.stringParam('actionLabel');
+    final undoActionId = env.stringParam('undoActionId');
+    final rawUndoParams = env.params['undoActionParams'];
+    final undoParams = rawUndoParams is Map
+        ? <String, Object?>{
+            for (final e in rawUndoParams.entries) '${e.key}': e.value,
+          }
+        : const <String, Object?>{};
+    final durationMs =
+        env.intParam('durationMs') ??
+        (actionLabel != null && actionLabel.isNotEmpty ? 5000 : 3500);
     final id = shellToastStore.show(
       title: title,
       body: body,
       icon: icon,
       tone: tone,
       durationMs: durationMs,
+      actionLabel: actionLabel,
+      onAction: undoActionId != null && undoActionId.isNotEmpty
+          ? () => unawaited(
+              shellActions.dispatch(
+                ShellActionEnvelope(id: undoActionId, params: undoParams),
+              ),
+            )
+          : null,
     );
     if (id == 0) return ShellActionResult.error('empty toast message');
     return ShellActionResult.ok(<String, Object?>{'id': id});

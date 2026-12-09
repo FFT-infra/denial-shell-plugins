@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:denial_design/kit_l10n.dart';
-import 'package:denial_design/kit_settings.dart' show kitSettingsPages;
+import 'package:denial_design/kit_settings.dart'
+    show kitSettingsPages, kitSettingsToggles;
 import 'package:denial_design/kit_store.dart';
 import 'package:denial_flutter_sdk/applications.dart'
     show applicationRecentsProvider;
@@ -428,8 +429,33 @@ List<OmniLauncherEntry> collectSyncOmniEntries({
     }
   }
 
-  // 4. Settings Routes
+  // 4. Settings Routes & Direct Quick Toggles
   if (wants(OmniLauncherMode.settings)) {
+    for (final toggle in kitSettingsToggles.search(needle, limit: 6)) {
+      final on = toggle.read();
+      final title = zh && toggle.zhLabel.isNotEmpty
+          ? toggle.zhLabel
+          : toggle.label;
+      final toggleEntry = OmniLauncherEntry(
+        id: 'settings_toggle:${toggle.id}',
+        mode: OmniLauncherMode.settings,
+        title: title,
+        subtitle: on ? kitTr(context, 'On') : kitTr(context, 'Off'),
+        badge: zh ? '一键切换' : 'Toggle',
+        iconName: 'slider.horizontal.3',
+        searchableText:
+            '${toggle.label} ${toggle.zhLabel} ${toggle.keywords.join(' ')}',
+        settingsPageId: toggle.pageId,
+        settingsTabId: toggle.tabId,
+        metadata: <String, Object?>{'toggleId': toggle.id},
+      );
+      final score = shellOmniFrecency.scoreEntry(
+        needle,
+        toggleEntry,
+        nowMs: nowMs,
+      );
+      if (score > 0) out.add(toggleEntry.copyWith(score: score + 14));
+    }
     for (final page in kitSettingsPages.pages) {
       final pageTitle = page.title(context);
       final pageSub = page.subtitle?.call(context) ?? page.id;

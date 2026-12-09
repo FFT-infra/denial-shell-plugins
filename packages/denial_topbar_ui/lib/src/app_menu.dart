@@ -100,6 +100,7 @@ class BarClock extends StatelessWidget {
     final style = BarType.clock.copyWith(color: ink);
     if (vertical) {
       final parts = RegExp(r'(\d{1,2})\D(\d{2})').firstMatch(time);
+      final compactRail = crossExtent <= 30;
       return BarButton(
         onTap: onTap,
         onSecondaryTapAt: onSecondaryTapAt,
@@ -107,13 +108,20 @@ class BarClock extends StatelessWidget {
         secondaryOpen: secondaryOpen,
         ink: ink,
         width: crossExtent,
-        height: 42,
+        height: compactRail ? 52 : 42,
         padding: EdgeInsets.zero,
         child: Text(
-          parts == null ? time : '${parts[1]}\n${parts[2]}',
+          parts == null
+              ? time
+              : compactRail
+              ? '${parts[1]}\n—\n${parts[2]}'
+              : '${parts[1]}\n${parts[2]}',
           textAlign: TextAlign.center,
-          maxLines: 2,
-          style: style.copyWith(fontSize: 12.5, height: 1.15),
+          maxLines: compactRail ? 3 : 2,
+          style: style.copyWith(
+            fontSize: compactRail ? 11.5 : 12.5,
+            height: compactRail ? 1.05 : 1.15,
+          ),
         ),
       );
     }

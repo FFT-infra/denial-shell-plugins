@@ -332,7 +332,16 @@ class _WifiPopoverState extends ConsumerState<WifiPopover> {
                   trailing: hotspots.isEmpty ? spinnerSlot : null,
                 ),
                 if (known.isNotEmpty) ...<Widget>[
-                  for (final network in known) row(network),
+                  for (final network in known)
+                    if (network.connected)
+                      _WifiConnectedHeroCard(
+                        network: network,
+                        busy: state.busyNetworks.contains(network.identity),
+                        onDisconnect: () => controller.disconnect(network),
+                        onDetails: () => widget.onJoin(network),
+                      )
+                    else
+                      row(network),
                   const MacDivider(),
                 ],
                 MacRow(
@@ -392,6 +401,145 @@ class _WifiPopoverState extends ConsumerState<WifiPopover> {
       );
     }
     return SingleChildScrollView(child: _Popover(children: children));
+  }
+}
+
+class _WifiConnectedHeroCard extends StatefulWidget {
+  const _WifiConnectedHeroCard({
+    required this.network,
+    required this.busy,
+    required this.onDisconnect,
+    required this.onDetails,
+  });
+
+  final WifiNetwork network;
+  final bool busy;
+  final VoidCallback onDisconnect;
+  final VoidCallback onDetails;
+
+  @override
+  State<_WifiConnectedHeroCard> createState() => _WifiConnectedHeroCardState();
+}
+
+class _WifiConnectedHeroCardState extends State<_WifiConnectedHeroCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final accent = style.accent(theme);
+    final dark = theme.brightness == Brightness.dark;
+    final band = widget.network.frequency >= 5925
+        ? '6 GHz'
+        : widget.network.frequency >= 4900
+        ? '5 GHz'
+        : widget.network.frequency > 0
+        ? '2.4 GHz'
+        : '';
+    final detailParts = <String>[
+      context.tr('Connected'),
+      if (widget.network.strength > 0) '${widget.network.strength}%',
+      if (band.isNotEmpty) band,
+    ];
+    final disconnectLabel =
+        Localizations.maybeLocaleOf(context)?.languageCode == 'zh'
+        ? '断开'
+        : 'Disconnect';
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        onLongPress: widget.busy ? null : widget.onDetails,
+        onSecondaryTap: widget.busy ? null : widget.onDetails,
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: 3),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: dark ? 0.16 : 0.11),
+            borderRadius: BorderRadius.circular(style.corner(10)),
+            border: Border.all(
+              color: accent.withValues(alpha: _hovered ? 0.42 : 0.24),
+              width: 0.9,
+            ),
+          ),
+          child: Row(
+            children: <Widget>[
+              MacDisc(
+                icon: BarIcons.wifi,
+                on: true,
+                size: 30,
+                glyphBuilder: (color) => WifiGlyph(
+                  size: 13,
+                  color: color,
+                  strength: wifiSignalArcs(widget.network.strength),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      widget.network.ssid,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: BarType.title.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: theme.colors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      widget.busy
+                          ? context.tr('Connecting…')
+                          : detailParts.join(', '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: BarType.caption.copyWith(
+                        fontSize: 11,
+                        color: theme.colors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Pressable(
+                onTap: widget.busy ? null : widget.onDisconnect,
+                scale: Pressable.small,
+                wash: true,
+                semanticLabel: disconnectLabel,
+                shape: BorderRadius.circular(style.corner(7)),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: theme.colors.textPrimary.withValues(
+                      alpha: _hovered ? 0.14 : 0.08,
+                    ),
+                    borderRadius: BorderRadius.circular(style.corner(7)),
+                  ),
+                  child: Text(
+                    disconnectLabel,
+                    style: BarType.caption.copyWith(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: theme.colors.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
