@@ -260,8 +260,10 @@ void registerBarSettingsPages(ShellServices services) {
         final islands = shellSurfaceInstances.ofKind(
           ShellSurfaceInstanceKind.island,
         );
+        final combined = <ShellSurfaceInstanceConfig>[...bars, ...islands];
+        if (combined.length <= 1) return const <KitSettingsSidebarChild>[];
         return <KitSettingsSidebarChild>[
-          for (final inst in <ShellSurfaceInstanceConfig>[...bars, ...islands])
+          for (final inst in combined)
             KitSettingsSidebarChild(
               label: inst.name.isNotEmpty
                   ? inst.name
