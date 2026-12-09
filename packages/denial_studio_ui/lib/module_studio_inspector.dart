@@ -502,7 +502,7 @@ extension _KitModStudioInspector on _KitModStudioPageState {
               min: 9,
               max: 36,
               step: 1,
-              commitOnRelease: false,
+              commitOnRelease: true,
               text: (v) => '${v.round()} px',
               onChanged: (v) =>
                   _mutateSelectedNode((n) => n.copyWith(fontSize: v.roundToDouble())),
@@ -535,7 +535,7 @@ extension _KitModStudioInspector on _KitModStudioPageState {
             min: 0,
             max: 28,
             step: 2,
-            commitOnRelease: false,
+            commitOnRelease: true,
             text: (v) => '${v.round()} px',
             onChanged: (v) =>
                 _mutateSelectedNode((n) => n.copyWith(radius: v.roundToDouble())),
@@ -546,7 +546,7 @@ extension _KitModStudioInspector on _KitModStudioPageState {
             min: 0,
             max: 24,
             step: 2,
-            commitOnRelease: false,
+            commitOnRelease: true,
             text: (v) => '${v.round()} px',
             onChanged: (v) =>
                 _mutateSelectedNode((n) => n.copyWith(padding: v.roundToDouble())),
@@ -557,7 +557,7 @@ extension _KitModStudioInspector on _KitModStudioPageState {
             min: 0,
             max: 24,
             step: 2,
-            commitOnRelease: false,
+            commitOnRelease: true,
             text: (v) => '${v.round()} px',
             onChanged: (v) =>
                 _mutateSelectedNode((n) => n.copyWith(gap: v.roundToDouble())),

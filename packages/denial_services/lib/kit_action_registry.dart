@@ -66,6 +66,73 @@ class KitActionSpec {
   return (label: label, command: cmd);
 }
 
+/// Builds a shell command + environment pair for a custom context-menu item so
+/// untrusted `.desktop` metadata (`appId`, `appName`, `launchId`) is passed via
+/// environment variables (`DENIAL_APP_ID`, `DENIAL_APP_NAME`,
+/// `DENIAL_LAUNCH_ID`) instead of raw string interpolation into `sh -c`.
+({String label, String command, Map<String, String> environment})
+buildKitContextMenuShellCommand(
+  String raw, {
+  String appId = '',
+  String appName = '',
+  String launchId = '',
+}) {
+  final trimmed = raw.trim();
+  final sep = trimmed.indexOf('::');
+  final hasLabel = sep > 0 && sep + 2 < trimmed.length;
+  final label = hasLabel ? trimmed.substring(0, sep).trim() : trimmed;
+  var cmd = hasLabel ? trimmed.substring(sep + 2).trim() : trimmed;
+
+  final env = <String, String>{};
+  if (appId.isNotEmpty || appName.isNotEmpty || launchId.isNotEmpty) {
+    env['DENIAL_APP_ID'] = appId;
+    env['DENIAL_APP_NAME'] = appName;
+    env['DENIAL_LAUNCH_ID'] = launchId;
+    cmd = _substituteShellVar(cmd, '{appId}', 'DENIAL_APP_ID');
+    cmd = _substituteShellVar(cmd, '{appName}', 'DENIAL_APP_NAME');
+    cmd = _substituteShellVar(cmd, '{launchId}', 'DENIAL_LAUNCH_ID');
+  }
+  return (label: label, command: cmd, environment: env);
+}
+
+String _substituteShellVar(String input, String token, String envVar) {
+  if (!input.contains(token)) return input;
+  final out = StringBuffer();
+  var inSingle = false;
+  var inDouble = false;
+  var escaped = false;
+  var i = 0;
+  while (i < input.length) {
+    if (!escaped &&
+        i + token.length <= input.length &&
+        input.startsWith(token, i)) {
+      if (inSingle) {
+        // Close single quote, splice double-quoted env expansion, reopen.
+        out.write('\'"\$$envVar"\'');
+      } else if (inDouble) {
+        out.write('\$$envVar');
+      } else {
+        out.write('"\$$envVar"');
+      }
+      i += token.length;
+      continue;
+    }
+    final ch = input[i];
+    out.write(ch);
+    if (escaped) {
+      escaped = false;
+    } else if (ch == r'\' && !inSingle) {
+      escaped = true;
+    } else if (ch == "'" && !inDouble) {
+      inSingle = !inSingle;
+    } else if (ch == '"' && !inSingle) {
+      inDouble = !inDouble;
+    }
+    i++;
+  }
+  return out.toString();
+}
+
 /// Serializable binding of a [KitActionSpec] id and optional argument, suitable
 /// for per-widget mouse/wheel gestures, shortcuts, and event hooks.
 class KitActionBinding {

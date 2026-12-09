@@ -238,6 +238,24 @@ DQJS_EXPORT void* dqjs_create(size_t memory_limit_bytes, size_t max_stack_bytes)
 DQJS_EXPORT void dqjs_destroy(void* handle) {
   DenialQjsHandle* h = (DenialQjsHandle*)handle;
   if (!h) return;
+  if (h->rt) {
+    /* Force any remaining pending jobs to abort immediately before freeing the
+       context/runtime so QuickJS-ng does not leak or assert on non-empty jobs. */
+    h->timeout_ms = 1;
+    h->deadline_ns = 1;
+    h->timed_out = 1;
+    JSContext* ctx1 = NULL;
+    int guard = 0;
+    while (JS_IsJobPending(h->rt) && guard++ < 4096) {
+      int rc = JS_ExecutePendingJob(h->rt, &ctx1);
+      if (rc == 0) break;
+      if (rc < 0 && ctx1) {
+        JSValue exc = JS_GetException(ctx1);
+        JS_FreeValue(ctx1, exc);
+      }
+    }
+    dqjs_disarm_deadline(h);
+  }
   if (h->ctx) JS_FreeContext(h->ctx);
   if (h->rt) JS_FreeRuntime(h->rt);
   free(h);
@@ -261,16 +279,22 @@ DQJS_EXPORT int32_t dqjs_set_global_json(
     return DQJS_ERR_ARG;
   }
   JS_UpdateStackTop(h->rt);
+  dqjs_arm_deadline(h);
   JSValue parsed = JS_ParseJSON(h->ctx, json_str, strlen(json_str), "<global>");
   if (JS_IsException(parsed)) {
-    return dqjs_classify_error(h, out_error);
+    int32_t err = dqjs_classify_error(h, out_error);
+    dqjs_disarm_deadline(h);
+    return err;
   }
   JSValue global = JS_GetGlobalObject(h->ctx);
   int rc = JS_SetPropertyStr(h->ctx, global, name, parsed);
   JS_FreeValue(h->ctx, global);
   if (rc < 0) {
-    return dqjs_classify_error(h, out_error);
+    int32_t err = dqjs_classify_error(h, out_error);
+    dqjs_disarm_deadline(h);
+    return err;
   }
+  dqjs_disarm_deadline(h);
   return DQJS_OK;
 }
 

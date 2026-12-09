@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'detached_run.dart';
+
 /// Parsed single-line command sent to the Denial shell local IPC channel.
 class KitIpcCommand {
   const KitIpcCommand({
@@ -40,13 +42,25 @@ KitIpcCommand? parseKitIpcLine(String line) {
 }
 
 /// Canonical Unix domain socket path for local Denial shell control.
+///
+/// Prefers `$XDG_RUNTIME_DIR/denial-shell.sock`, then falls back to a
+/// user-private config directory (`$XDG_CONFIG_HOME/denial/plugins` or
+/// `$HOME/.config/denial/plugins`) instead of world-traversable `/tmp`.
 String kitIpcSocketPath({Map<String, String>? env}) {
   final environment = env ?? Platform.environment;
   final runtime = environment['XDG_RUNTIME_DIR']?.trim();
   if (runtime != null && runtime.isNotEmpty) {
     return '$runtime/denial-shell.sock';
   }
-  return '${Directory.systemTemp.path}/denial-shell.sock';
+  final xdgConfig = environment['XDG_CONFIG_HOME']?.trim();
+  if (xdgConfig != null && xdgConfig.startsWith('/')) {
+    return '$xdgConfig/denial/plugins/denial-shell.sock';
+  }
+  final home = environment['HOME']?.trim();
+  if (home != null && home.startsWith('/')) {
+    return '$home/.config/denial/plugins/denial-shell.sock';
+  }
+  return '${Directory.systemTemp.path}/denial-shell-$pid.sock';
 }
 
 /// Canonical drop-in command file path for shell scripts without `nc`/`socat`.
@@ -142,20 +156,25 @@ class KitIpcServer {
     _startFileWatcher();
   }
 
+  static const int _maxLineBufferBytes = 1024 * 1024;
+  static const int _maxPendingDispatchDepth = 64;
+  static const int _maxCommandFileBytes = 256 * 1024;
+
   Future<void> _bindUnixSocket() async {
     final path = effectiveSocketPath;
     try {
       final entityType = FileSystemEntity.typeSync(path, followLinks: false);
-      if (entityType != FileSystemEntityType.notFound) {
+      if (entityType == FileSystemEntityType.unixDomainSock) {
         try {
           File(path).deleteSync();
         } on FileSystemException {
-          try {
-            Link(path).deleteSync();
-          } on FileSystemException {
-            // ignore
-          }
+          // ignore
         }
+      } else if (entityType != FileSystemEntityType.notFound) {
+        throw FileSystemException(
+          'Refusing to remove non-socket path before IPC bind',
+          path,
+        );
       }
       final parent = File(path).parent;
       if (!parent.existsSync()) {
@@ -172,6 +191,14 @@ class KitIpcServer {
         }
         return;
       }
+      // Restrict socket permissions to the owning user.
+      unawaited(
+        runDetached(
+          'chmod',
+          <String>['0600', path],
+          timeout: const Duration(seconds: 2),
+        ),
+      );
       _server = server;
       _boundSocketPath = path;
       _acceptSub = server.listen(
@@ -179,6 +206,7 @@ class KitIpcServer {
         onError: (Object _) {},
       );
     } on Object catch (err) {
+      _running = false;
       stderr.writeln('denial_shell_kit: KitIpcServer bind($path) failed: $err');
     }
   }
@@ -260,8 +288,22 @@ class KitIpcServer {
   void _handleClient(Socket client) {
     final buffer = StringBuffer();
     var chain = Future<void>.value();
+    var pendingDepth = 0;
+    var closedByGuard = false;
     client.listen(
       (bytes) {
+        if (closedByGuard) return;
+        if (buffer.length + bytes.length > _maxLineBufferBytes) {
+          closedByGuard = true;
+          try {
+            client.write('err: request exceeds maximum line size\n');
+            client.destroy();
+          } on Object {
+            // ignore
+          }
+          _removeSubscriber(client);
+          return;
+        }
         buffer.write(utf8.decode(bytes, allowMalformed: true));
         final text = buffer.toString();
         if (!text.contains('\n')) return;
@@ -269,9 +311,26 @@ class KitIpcServer {
         buffer
           ..clear()
           ..write(lines.removeLast());
-        chain = chain.then((_) => _dispatchLines(lines, client));
+        if (pendingDepth >= _maxPendingDispatchDepth) {
+          closedByGuard = true;
+          try {
+            client.write('err: too many queued requests\n');
+            client.destroy();
+          } on Object {
+            // ignore
+          }
+          _removeSubscriber(client);
+          return;
+        }
+        pendingDepth++;
+        chain = chain
+            .then((_) => _dispatchLines(lines, client))
+            .whenComplete(() {
+              if (pendingDepth > 0) pendingDepth--;
+            });
       },
       onDone: () {
+        if (closedByGuard) return;
         final tail = buffer.toString().trim();
         chain
             .then((_) async {
@@ -353,7 +412,18 @@ class KitIpcServer {
             _fileSettle?.cancel();
             _fileSettle = Timer(const Duration(milliseconds: 40), () {
               try {
-                if (!file.existsSync()) return;
+                // Reject symlinks, FIFOs, and oversized files before reading.
+                if (FileSystemEntity.typeSync(file.path, followLinks: false) !=
+                    FileSystemEntityType.file) {
+                  return;
+                }
+                final stat = file.statSync();
+                if (stat.size <= 0 || stat.size > _maxCommandFileBytes) {
+                  if (stat.size > _maxCommandFileBytes) {
+                    file.writeAsStringSync('');
+                  }
+                  return;
+                }
                 final content = file.readAsStringSync();
                 if (content.trim().isEmpty) return;
                 // Truncate immediately after reading so repeated identical

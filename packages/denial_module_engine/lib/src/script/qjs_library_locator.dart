@@ -31,7 +31,8 @@ class QjsLibraryProbeResult {
 /// 3. User data/lib dirs (`$XDG_DATA_HOME/denial/libs/...`, `$HOME/.local/...`)
 /// 4. System dynamic linker & standard `/usr/local/lib`, `/usr/lib` paths
 abstract final class QjsLibraryLocator {
-  static const String libraryFileName = 'libdenial_qjs.so';
+  static String get libraryFileName =>
+      Platform.isMacOS ? 'libdenial_qjs.dylib' : 'libdenial_qjs.so';
 
   /// Returns canonical CPU architecture folder tag matching `uname -m`.
   static String currentArchTag() {

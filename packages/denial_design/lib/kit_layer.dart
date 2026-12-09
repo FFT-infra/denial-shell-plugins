@@ -106,6 +106,7 @@ void unregisterKitPressTarget(String key, {bool secondary = false}) {
 }
 
 _KitLayerState? _currentPanel;
+final Map<int, _KitLayerState> _currentPanelByMonitor = <int, _KitLayerState>{};
 final Map<String, _KitLayerState> _openDialogs = <String, _KitLayerState>{};
 
 /// Drives keyboard navigation on the currently active [KitLayer] dialog or
@@ -709,9 +710,15 @@ class _KitLayerState extends State<_KitLayerHost>
       _currentPanel = this;
       final panelId = widget.panelId!;
       final monitorId = widget.monitorId;
+      if (monitorId != null) {
+        _currentPanelByMonitor[monitorId] = this;
+      }
       // The notifier feeds widgets that may be mid-build right now.
       scheduleMicrotask(() {
-        if (_currentPanel == this) {
+        final stillOwns = monitorId != null
+            ? identical(_currentPanelByMonitor[monitorId], this)
+            : identical(_currentPanel, this);
+        if (stillOwns && !_released) {
           _kitPanelTracker.setOpen(panelId, monitorId: monitorId);
           _syncKitOpenPanelNotifiers();
         }
@@ -727,6 +734,8 @@ class _KitLayerState extends State<_KitLayerHost>
     });
   }
 
+  bool _released = false;
+
   @override
   void dispose() {
     if (_openDialogs[widget.keyName] == this) {
@@ -741,15 +750,31 @@ class _KitLayerState extends State<_KitLayerHost>
   }
 
   void _release() {
-    if (_currentPanel != this) return;
-    _currentPanel = null;
+    if (_released) return;
+    _released = true;
+    final wasCurrent = identical(_currentPanel, this);
+    if (wasCurrent) {
+      _currentPanel = null;
+    }
     final panelId = widget.panelId;
     final monitorId = widget.monitorId;
+    final ownsMonitorSlot =
+        monitorId != null && identical(_currentPanelByMonitor[monitorId], this);
+    if (ownsMonitorSlot) {
+      _currentPanelByMonitor.remove(monitorId);
+    }
+    if (panelId == null) return;
+    if (monitorId != null && !ownsMonitorSlot) return;
+    if (monitorId == null && !wasCurrent) return;
     scheduleMicrotask(() {
-      if (_currentPanel == null) {
-        _kitPanelTracker.clear(panelId: panelId, monitorId: monitorId);
-        _syncKitOpenPanelNotifiers();
+      if (monitorId != null && _currentPanelByMonitor.containsKey(monitorId)) {
+        return;
       }
+      if (monitorId == null && _currentPanel != null) {
+        return;
+      }
+      _kitPanelTracker.clear(panelId: panelId, monitorId: monitorId);
+      _syncKitOpenPanelNotifiers();
     });
   }
 

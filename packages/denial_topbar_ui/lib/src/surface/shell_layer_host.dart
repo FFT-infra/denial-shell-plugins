@@ -149,8 +149,9 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
   bool _surfaceVisible(
     ShellSurfaceSpec surface,
     ShellSurfaceEnvironment env,
-    int totalOutputCount,
-  ) {
+    int totalOutputCount, {
+    required bool isActiveOutput,
+  }) {
     if (!surface.enabled) return false;
     if (shellSurfaceRuntime.isHidden(env.output.name, surface.id)) return false;
     if (env.locked || env.wallpaperSelectorVisible) return false;
@@ -165,7 +166,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     return surface.outputs.matches(
       outputName: env.output.name,
       isPrimary: env.isMainOutput,
-      isActive: env.isMainOutput,
+      isActive: isActiveOutput,
       inputOnly: env.output.inputOnly,
       totalOutputCount: totalOutputCount,
     );
@@ -630,12 +631,22 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
         ref.watch(displayLayoutProvider)?.outputs ?? const <DisplayOutput>[];
     final realOutputs = layoutOutputs.where((o) => !o.inputOnly).toList();
     final totalOutputs = realOutputs.isEmpty ? 1 : realOutputs.length;
+    final focusedMonitorId = ref.watch(
+      shellControllerProvider.select((s) => s.foregroundWindow?.monitorId),
+    );
+    final availableMonitorIds = realOutputs.map((o) => o.monitorId).toList();
+    final isActiveOverlayTarget = isTargetOutputActive(
+      outputMonitorId: env.output.monitorId,
+      isMainOutput: env.isMainOutput,
+      focusedMonitorId: focusedMonitorId,
+      availableMonitorIds: availableMonitorIds,
+    );
     final descriptors = realOutputs.isEmpty
         ? <ShellOutputDescriptor>[
             ShellOutputDescriptor(
               name: env.output.name,
               isPrimary: env.isMainOutput,
-              isActive: env.isMainOutput,
+              isActive: isActiveOverlayTarget,
               logicalWidth: env.output.logicalRect.width,
               logicalHeight: env.output.logicalRect.height,
             ),
@@ -647,9 +658,14 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
                 isPrimary: realOutputs[i].monitorId == env.output.monitorId
                     ? env.isMainOutput
                     : i == 0,
-                isActive: realOutputs[i].monitorId == env.output.monitorId
-                    ? env.isMainOutput
-                    : i == 0,
+                isActive: isTargetOutputActive(
+                  outputMonitorId: realOutputs[i].monitorId,
+                  isMainOutput: realOutputs[i].monitorId == env.output.monitorId
+                      ? env.isMainOutput
+                      : i == 0,
+                  focusedMonitorId: focusedMonitorId,
+                  availableMonitorIds: availableMonitorIds,
+                ),
                 logicalWidth: realOutputs[i].logicalRect.width,
                 logicalHeight: realOutputs[i].logicalRect.height,
               ),
@@ -685,7 +701,12 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
           resolved.role == ShellSurfaceRole.screenCorners) {
         return false;
       }
-      return _surfaceVisible(resolved, env, totalOutputs);
+      return _surfaceVisible(
+        resolved,
+        env,
+        totalOutputs,
+        isActiveOutput: isActiveOverlayTarget,
+      );
     }).toList(growable: false), env);
 
     final editing = kitDesktopEditMode.value;
@@ -717,18 +738,6 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     final allOutputs = <({String name, Rect logicalRect})>[
       for (final o in realOutputs) (name: o.name, logicalRect: o.logicalRect),
     ];
-
-    final focusedMonitorId = widget.layer == ShellSurfaceLayerSpec.aboveWindows
-        ? ref.watch(
-            shellControllerProvider.select((s) => s.foregroundWindow?.monitorId),
-          )
-        : null;
-    final isActiveOverlayTarget = isTargetOutputActive(
-      outputMonitorId: env.output.monitorId,
-      isMainOutput: env.isMainOutput,
-      focusedMonitorId: focusedMonitorId,
-      availableMonitorIds: realOutputs.map((o) => o.monitorId),
-    );
 
     final children = <Widget>[
       if (widget.layer == ShellSurfaceLayerSpec.aboveWindows)
@@ -800,7 +809,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
             outputName: env.output.name,
             monitorId: env.output.monitorId,
             isPrimary: env.isMainOutput,
-            isActive: env.isMainOutput,
+            isActive: isActiveOverlayTarget,
           ),
         ),
       if (widget.layer == ShellSurfaceLayerSpec.aboveWindows &&

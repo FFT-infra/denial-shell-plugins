@@ -40,6 +40,24 @@ Future<void> main() async {
           reloaded.rules[1].height == 480,
       'Reloaded rules preserve all fields',
     );
+
+    // One malformed rule entry must not wipe valid sibling rules.
+    file.writeAsStringSync(
+      '{"version":1,"rules":['
+      '{"appId":"good.app","workspace":3,"size":[640,480]},'
+      '{"appId":"bad.types","workspace":"not-a-num","size":["bad",480],"position":["x",0]}'
+      ']}',
+    );
+    final resilient = ShellWindowRulesStore(file: file);
+    _expect(
+      resilient.rules.length == 2 &&
+          resilient.rules[0].appId == 'good.app' &&
+          resilient.rules[0].workspace == 3 &&
+          resilient.rules[1].appId == 'bad.types' &&
+          resilient.rules[1].workspace == null &&
+          resilient.rules[1].width == null,
+      'Malformed field types degrade gracefully without wiping valid rules',
+    );
   } finally {
     if (await tmp.exists()) await tmp.delete(recursive: true);
   }

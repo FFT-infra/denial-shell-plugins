@@ -233,6 +233,12 @@ Future<void> _testPaletteTemplatesInjectorAndRollback() async {
           resolveConfinedConfigOutputFile('/etc/passwd', cfgDir) == null,
       'Path traversal outside configDir must be rejected',
     );
+    final outsideDir = Directory('${tmp.path}/outside_target')..createSync();
+    Link('${cfgDir.path}/evil_link').createSync(outsideDir.path);
+    _expect(
+      resolveConfinedConfigOutputFile('evil_link/pwn.conf', cfgDir) == null,
+      'Symlink escaping configDir must be rejected',
+    );
     final confined = resolveConfinedConfigOutputFile(
       r'$XDG_CONFIG_HOME/custom/app.conf',
       cfgDir,

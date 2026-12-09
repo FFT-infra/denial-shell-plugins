@@ -18,11 +18,21 @@ Future<void> main() async {
   _expect(cmd.args.length == 3, 'args split');
   _expect(cmd.rest == 'custom.command   notify-send   hi', 'rest preserved');
 
-  // 2. Socket path respects XDG_RUNTIME_DIR.
+  // 2. Socket path respects XDG_RUNTIME_DIR and falls back to user-private config dir.
   _expect(
     kitIpcSocketPath(env: const <String, String>{'XDG_RUNTIME_DIR': '/run/user/1000'}) ==
         '/run/user/1000/denial-shell.sock',
     'XDG_RUNTIME_DIR socket path',
+  );
+  _expect(
+    kitIpcSocketPath(env: const <String, String>{'XDG_CONFIG_HOME': '/home/alice/.config'}) ==
+        '/home/alice/.config/denial/plugins/denial-shell.sock',
+    'XDG_CONFIG_HOME fallback socket path avoids shared /tmp',
+  );
+  _expect(
+    kitIpcSocketPath(env: const <String, String>{'HOME': '/home/alice'}) ==
+        '/home/alice/.config/denial/plugins/denial-shell.sock',
+    'HOME fallback socket path avoids shared /tmp',
   );
 
   // 3. Live Unix domain socket round-trip handles rapid multi-line commands.
@@ -62,6 +72,17 @@ Future<void> main() async {
     await server.start((_) => 'from-b', owner: ownerB);
     await server.stop(owner: ownerA);
     _expect(server.isRunning, 'stale owner stop does not shut down new owner');
+
+    // 5. Refuses to overwrite a regular file at socket path and resets running state.
+    final regularPath = '${tmpDir.path}/not_a_socket';
+    File(regularPath).writeAsStringSync('keep-me');
+    final blockedServer = KitIpcServer(socketPath: regularPath, ipcFilePath: '');
+    await blockedServer.start((_) => 'ok');
+    _expect(
+      !blockedServer.isRunning &&
+          File(regularPath).readAsStringSync() == 'keep-me',
+      'bind refuses to delete non-socket regular file and resets running flag',
+    );
   } finally {
     await server.stop();
     if (tmpDir.existsSync()) tmpDir.deleteSync(recursive: true);

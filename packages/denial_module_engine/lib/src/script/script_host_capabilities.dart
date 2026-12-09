@@ -428,14 +428,71 @@ class ScriptHostCapabilities {
 
     if (!write) return;
 
-    final permsFile = _normalizeAbsolutePosixPath(
-      '${rootDirectory().path}/script_permissions.json',
-    );
-    if (_matchesProtectedPrefix(normalizedTarget, resolvedTarget, permsFile)) {
-      throw FileSystemException(
-        'Write access to script_permissions.json is blocked',
-        rawPath,
-      );
+    final rootPath = rootDirectory().path;
+    const protectedRootEntries = <String>[
+      'script_permissions.json',
+      'denial_shell_kit.json',
+      'denial_topbar.json',
+      'denial_dock.json',
+      'denial_shell.ipc',
+      'calendar_subscriptions.json',
+      'denial_window_rules.json',
+      'libs',
+      'packs',
+      'shells',
+      'extensions',
+    ];
+    for (final entry in protectedRootEntries) {
+      final target = _normalizeAbsolutePosixPath('$rootPath/$entry');
+      if (_matchesProtectedPrefix(normalizedTarget, resolvedTarget, target)) {
+        throw FileSystemException(
+          'Write access to protected shell path ($entry) is blocked',
+          rawPath,
+        );
+      }
+    }
+
+    final env = environment ?? Platform.environment;
+    final xdgConfig = (env['XDG_CONFIG_HOME'] ?? '').trim();
+    final configBases = <String>[
+      if (xdgConfig.startsWith('/')) _normalizeAbsolutePosixPath(xdgConfig),
+      if (normalizedHome.isNotEmpty) '$normalizedHome/.config',
+      if (canonicalHome.isNotEmpty && canonicalHome != normalizedHome)
+        '$canonicalHome/.config',
+    ];
+    for (final cfgBase in configBases) {
+      for (final sub in const <String>['/denial', '/autostart']) {
+        if (_matchesProtectedPrefix(
+          normalizedTarget,
+          resolvedTarget,
+          '$cfgBase$sub',
+        )) {
+          throw FileSystemException(
+            'Write access to protected shell config or autostart path is blocked',
+            rawPath,
+          );
+        }
+      }
+    }
+
+    final xdgData = (env['XDG_DATA_HOME'] ?? '').trim();
+    final dataBases = <String>[
+      if (xdgData.startsWith('/')) _normalizeAbsolutePosixPath(xdgData),
+      if (normalizedHome.isNotEmpty) '$normalizedHome/.local/share',
+      if (canonicalHome.isNotEmpty && canonicalHome != normalizedHome)
+        '$canonicalHome/.local/share',
+    ];
+    for (final dataBase in dataBases) {
+      if (_matchesProtectedPrefix(
+        normalizedTarget,
+        resolvedTarget,
+        '$dataBase/denial/libs',
+      )) {
+        throw FileSystemException(
+          'Write access to protected native library directory is blocked',
+          rawPath,
+        );
+      }
     }
 
     const writeBlockedRoots = <String>[

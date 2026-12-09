@@ -208,7 +208,6 @@ class QjsNativeEngine {
       return QjsEvalResult(
         status: QjsEvalStatus.fromCode(rc),
         error: err,
-        memoryUsageBytes: memoryUsageBytes(),
       );
     } finally {
       _sym.freePtr(namePtr.cast<Void>());

@@ -197,6 +197,22 @@ END:VCALENDAR
       'CalDAV PROPFIND fallback failed',
     );
 
+    // Cross-origin CalDAV hrefs must be ignored to prevent SSRF/credential leak.
+    final filteredHrefs = extractCalDavIcsHrefs(
+      '''
+<D:multistatus xmlns:D="DAV:">
+  <D:response><D:href>/caldav/ok.ics</D:href></D:response>
+  <D:response><D:href>https://evil.example/steal.ics</D:href></D:response>
+  <D:response><D:href>http://127.0.0.1:9999/other-port.ics</D:href></D:response>
+</D:multistatus>
+''',
+      Uri.parse('$base/caldav/'),
+    );
+    _expect(
+      filteredHrefs.length == 1 && filteredHrefs.single.path == '/caldav/ok.ics',
+      'extractCalDavIcsHrefs must drop cross-origin hrefs: $filteredHrefs',
+    );
+
     // CalendarAgendaService bus merge test.
     final tmpDir = await Directory.systemTemp.createTemp('denial_cal_remote_');
     try {

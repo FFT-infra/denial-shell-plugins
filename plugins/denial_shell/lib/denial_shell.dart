@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 
+import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_dock_ui/denial_dock_ui.dart';
 import 'package:denial_flutter_sdk/actions.dart';
@@ -192,8 +193,7 @@ abstract base class _ShellBarAction implements ShellAction {
   @override
   String get provider => 'Denial Shell';
 
-  bool _chinese(BuildContext context) =>
-      Localizations.maybeLocaleOf(context)?.languageCode == 'zh';
+  bool _chinese(BuildContext context) => kitIsChinese(context);
 
   @override
   String label(BuildContext context) => _chinese(context) ? _zh : _en;
@@ -292,8 +292,7 @@ abstract base class _SwitchWorkspaceAction implements ShellAction {
   @override
   String get provider => 'Denial Shell';
 
-  bool _chinese(BuildContext context) =>
-      Localizations.maybeLocaleOf(context)?.languageCode == 'zh';
+  bool _chinese(BuildContext context) => kitIsChinese(context);
 
   @override
   String label(BuildContext context) =>
@@ -572,8 +571,7 @@ abstract base class _ActivateDockApp implements ShellAction {
   @override
   String get provider => 'Denial Shell';
 
-  bool _chinese(BuildContext context) =>
-      Localizations.maybeLocaleOf(context)?.languageCode == 'zh';
+  bool _chinese(BuildContext context) => kitIsChinese(context);
 
   @override
   String label(BuildContext context) => _chinese(context)
@@ -645,8 +643,7 @@ final class ToggleDockVisibility implements ShellAction {
   @override
   String get provider => 'Denial Shell';
 
-  bool _chinese(BuildContext context) =>
-      Localizations.maybeLocaleOf(context)?.languageCode == 'zh';
+  bool _chinese(BuildContext context) => kitIsChinese(context);
 
   @override
   String label(BuildContext context) =>
@@ -674,8 +671,7 @@ final class ToggleDockAutoHide implements ShellAction {
   @override
   String get provider => 'Denial Shell';
 
-  bool _chinese(BuildContext context) =>
-      Localizations.maybeLocaleOf(context)?.languageCode == 'zh';
+  bool _chinese(BuildContext context) => kitIsChinese(context);
 
   @override
   String label(BuildContext context) =>

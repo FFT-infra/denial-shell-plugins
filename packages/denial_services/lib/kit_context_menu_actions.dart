@@ -2,7 +2,8 @@ import 'package:denial_design/kit_store.dart';
 import 'package:denial_design/kit_style.dart';
 
 import 'kit_action_registry.dart';
-export 'kit_action_registry.dart' show parseKitContextMenuCommand;
+export 'kit_action_registry.dart'
+    show buildKitContextMenuShellCommand, parseKitContextMenuCommand;
 
 /// Customizable modular context-menu action bindings (`'bar'`, `'dock'`, and
 /// `'dock_app'`) persisted under `contextMenuActions` in `denial_shell_kit.json`.

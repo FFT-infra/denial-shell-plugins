@@ -31,9 +31,11 @@ At runtime, Denial scans two subdirectories under `~/.config/denial/plugins/`:
     pomodoro_dashtab/
       package.json
       index.js
+      ring.js
     quick_calc_launcher/
       package.json
       index.js
+      evaluator.js
 ```
 
 ## Pack Anatomy (`package.json` + CommonJS)
@@ -119,8 +121,16 @@ cp -r examples/shells/dms_pro ~/.config/denial/plugins/shells/
 Then trigger a live reload or inspect pack status via IPC:
 
 ```sh
-printf 'script reload\n' | nc -U "${XDG_RUNTIME_DIR}/denial-topbar.sock"
-printf 'script status\n' | nc -U "${XDG_RUNTIME_DIR}/denial-topbar.sock"
-printf 'script activate dms_pro\n' | nc -U "${XDG_RUNTIME_DIR}/denial-topbar.sock"
-printf 'script deactivate\n' | nc -U "${XDG_RUNTIME_DIR}/denial-topbar.sock"
+printf 'script reload\n' | nc -U "${XDG_RUNTIME_DIR}/denial-shell.sock"
+printf 'script status\n' | nc -U "${XDG_RUNTIME_DIR}/denial-shell.sock"
+printf 'script activate dms_pro\n' | nc -U "${XDG_RUNTIME_DIR}/denial-shell.sock"
+printf 'script deactivate\n' | nc -U "${XDG_RUNTIME_DIR}/denial-shell.sock"
+```
+
+## Building `libdenial_qjs.so`
+
+QuickJS-ng script packs require the native FFI bridge shared library (`libdenial_qjs.so` on Linux, `libdenial_qjs.dylib` on macOS). Build and install it once into `~/.config/denial/plugins/libs/<arch>/`:
+
+```sh
+sh tools/build_qjs.sh
 ```

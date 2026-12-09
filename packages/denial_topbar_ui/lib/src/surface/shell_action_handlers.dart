@@ -701,7 +701,12 @@ class ShellActionHandlersHost {
     _bind('system.exec', (env) async {
       final cmd = env.stringParam('command', fallbackToArg: true);
       if (cmd == null) return ShellActionResult.error('missing command');
-      final res = await runDetached('sh', <String>['-c', cmd]);
+      final res = await runDetached(
+        'sh',
+        <String>['-c', cmd],
+        timeout: const Duration(seconds: 30),
+        maxOutputBytes: 256 * 1024,
+      );
       return res.exitCode == 0
           ? ShellActionResult.okResult
           : ShellActionResult.error('exit ${res.exitCode}');

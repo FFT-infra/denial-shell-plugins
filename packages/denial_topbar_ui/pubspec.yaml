@@ -14,6 +14,7 @@ dependencies:
   denial_flutter_sdk: '0.0.0'
   denial_module_engine:
     path: ../denial_module_engine
+  denial_sdk: '0.0.0'
   denial_services:
     path: ../denial_services
   flutter:

@@ -579,7 +579,7 @@ void _checkRawProcessCalls(
   Map<String, Directory> packages,
   List<String> errors,
 ) {
-  final rawProcess = RegExp(r'\bProcess\.(run|runSync|start)\s*\(');
+  final rawProcess = RegExp(r'\bProcess\.(run|runSync|start|killPid)\s*\(');
   for (final file in _iterPackageDartFiles(packages)) {
     final relPath = _rel(root, file);
     if (relPath == _canonicalProcessWrapper) continue;

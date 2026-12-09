@@ -213,6 +213,19 @@ void main() {
 
   _assertFailsWith(
     guardScript,
+    'Raw Process.killPid outside detached_run',
+    'Subprocess violation',
+    (r) {
+      _write(
+        r,
+        'packages/denial_services/lib/bad_kill.dart',
+        'void stop(int pid) { Process.killPid(pid, ProcessSignal.sigkill); }\n',
+      );
+    },
+  );
+
+  _assertFailsWith(
+    guardScript,
     'ImageFilterConfig.compose ban',
     'Stagecraft redline',
     (r) {
