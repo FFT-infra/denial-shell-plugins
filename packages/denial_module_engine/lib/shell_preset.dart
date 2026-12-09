@@ -159,7 +159,7 @@ class ShellPreset {
       'workspacePlacement': 'leading',
       'trayFold': 'hover',
       'start': <String>['system', 'workspaces'],
-      'center': <String>['clock'],
+      'center': <String>['clock', 'indicators'],
       'end': <String>['status'],
     }),
   );

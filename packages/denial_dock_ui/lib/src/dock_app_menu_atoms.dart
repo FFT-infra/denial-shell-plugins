@@ -52,6 +52,8 @@ class DockAppMenuData {
     required this.onForceQuit,
     required this.onLaunch,
     required this.onTogglePin,
+    this.audioMuted,
+    this.onToggleAudioMute,
     required this.onShowPreviews,
     required this.onMoveToWorkspace,
     required this.onMoveToOutput,
@@ -90,6 +92,8 @@ class DockAppMenuData {
   final Future<void> Function()? onForceQuit;
   final VoidCallback onLaunch;
   final VoidCallback onTogglePin;
+  final bool? audioMuted;
+  final VoidCallback? onToggleAudioMute;
   final VoidCallback onShowPreviews;
   final void Function(int windowId, int workspace)? onMoveToWorkspace;
   final void Function(int windowId, int monitorId)? onMoveToOutput;
@@ -1106,6 +1110,22 @@ Widget _buildOptionsAtom(
           data.onTogglePin();
         },
       ),
+      if (data.audioMuted != null && data.onToggleAudioMute != null)
+        DockMenuRow(
+          icon: showIcons
+              ? (data.audioMuted!
+                    ? Icons.volume_up_rounded
+                    : Icons.volume_off_rounded)
+              : null,
+          reserveLeadingGutter: gutter,
+          label: data.audioMuted!
+              ? (chinese ? '取消静音' : 'Unmute')
+              : (chinese ? '静音此应用' : 'Mute'),
+          onTap: () {
+            data.onCloseMenu();
+            data.onToggleAudioMute!();
+          },
+        ),
       if (data.canMoveWorkspace && target != null)
         DockMenuSubmenuRow(
           icon: showIcons ? KitIcons.grid : null,
@@ -1211,6 +1231,17 @@ Widget _buildOptionsAtom(
                 data.onTogglePin();
               },
             ),
+            if (data.audioMuted != null && data.onToggleAudioMute != null)
+              DockMenuRow(
+                reserveLeadingGutter: true,
+                label: data.audioMuted!
+                    ? (chinese ? '取消静音' : 'Unmute')
+                    : (chinese ? '静音此应用' : 'Mute'),
+                onTap: () {
+                  data.onCloseMenu();
+                  data.onToggleAudioMute!();
+                },
+              ),
             if (showAutostart)
               DockMenuRow(
                 leadingCheck: true,

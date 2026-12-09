@@ -12,15 +12,16 @@ import 'package:flutter/widgets.dart';
 
 /// Unified, compact contextual micro-inspector for Live Desktop Studio.
 ///
-/// Mounted strictly on demand (zero default desktop occlusion). Exposes at most
-/// 5 high-frequency controls for the active selection (`bar`, `dock`, or
-/// `widgets`) plus a direct "More settings" link into the redesigned Settings
-/// window. All mutations route through [DesktopEditOverlay]'s history callbacks.
+/// Consolidates Bar, Dynamic Island, Dock, and Desktop Widget live editing into
+/// one on-demand floating card (zero default desktop occlusion). Exposes at
+/// most 5 high-frequency controls per target plus a direct link into Settings.
 class DesktopEditMicroInspector extends StatelessWidget {
   const DesktopEditMicroInspector({
     required this.selectionKind,
     required this.barEdge,
     required this.barHeight,
+    required this.islandVisible,
+    required this.islandHoverExpand,
     required this.dockPosition,
     required this.dockVisibility,
     required this.dockShape,
@@ -30,6 +31,8 @@ class DesktopEditMicroInspector extends StatelessWidget {
     required this.onSelectKind,
     required this.onBarEdgeChanged,
     required this.onBarHeightChanged,
+    required this.onToggleIsland,
+    required this.onToggleIslandHover,
     required this.onToggleDock,
     required this.onDockPositionChanged,
     required this.onDockShapeChanged,
@@ -41,9 +44,11 @@ class DesktopEditMicroInspector extends StatelessWidget {
     super.key,
   });
 
-  final String selectionKind; // 'bar' | 'dock' | 'widgets'
+  final String selectionKind; // 'bar' | 'island' | 'dock' | 'widgets'
   final PanelEdge barEdge;
   final double barHeight;
+  final bool islandVisible;
+  final bool islandHoverExpand;
   final String dockPosition;
   final String dockVisibility;
   final String dockShape;
@@ -53,6 +58,8 @@ class DesktopEditMicroInspector extends StatelessWidget {
   final ValueChanged<String> onSelectKind;
   final ValueChanged<PanelEdge> onBarEdgeChanged;
   final ValueChanged<double> onBarHeightChanged;
+  final ValueChanged<bool> onToggleIsland;
+  final ValueChanged<bool> onToggleIslandHover;
   final ValueChanged<bool> onToggleDock;
   final ValueChanged<String> onDockPositionChanged;
   final ValueChanged<String> onDockShapeChanged;
@@ -64,14 +71,17 @@ class DesktopEditMicroInspector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final zh = kitIsChinese(context);
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final accent = style.accent(theme);
     final ink = theme.colors.textPrimary;
+    final activeKind = const <String>{'bar', 'island', 'dock', 'widgets'}
+            .contains(selectionKind)
+        ? selectionKind
+        : 'bar';
 
     return SizedBox(
-      width: 312,
+      width: 320,
       child: GlassCard(
         radius: style.corner(16),
         child: Padding(
@@ -86,7 +96,7 @@ class DesktopEditMicroInspector extends StatelessWidget {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      zh ? '微检查器' : 'Inspector',
+                      kitTr(context, 'Inspect'),
                       style: KitTypography.caption.copyWith(
                         fontSize: 13 * style.fontScale,
                         fontWeight: FontWeight.w700,
@@ -99,7 +109,7 @@ class DesktopEditMicroInspector extends StatelessWidget {
                     onTap: onClose,
                     scale: Pressable.small,
                     wash: true,
-                    semanticLabel: zh ? '关闭检查器' : 'Close inspector',
+                    semanticLabel: kitTr(context, 'Close'),
                     shape: BorderRadius.circular(style.corner(7)),
                     child: Padding(
                       padding: const EdgeInsets.all(4),
@@ -110,71 +120,98 @@ class DesktopEditMicroInspector extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               KitSettingsSegmentedRow<String>(
-                label: zh ? '编辑对象' : 'Target',
-                value: selectionKind,
+                label: kitTr(context, 'Target'),
+                value: activeKind,
                 options: <KitSegmentOption<String>>[
                   KitSegmentOption<String>(
                     value: 'bar',
-                    label: zh ? '顶栏' : 'Bar',
+                    label: kitTr(context, 'Top Bar'),
+                  ),
+                  KitSegmentOption<String>(
+                    value: 'island',
+                    label: kitTr(context, 'Island'),
                   ),
                   KitSegmentOption<String>(
                     value: 'dock',
-                    label: zh ? '程序坞' : 'Dock',
+                    label: kitTr(context, 'Dock'),
                   ),
                   KitSegmentOption<String>(
                     value: 'widgets',
-                    label: zh ? '小组件' : 'Widgets',
+                    label: kitTr(context, 'Widgets'),
                   ),
                 ],
                 onChanged: onSelectKind,
               ),
               const SizedBox(height: 6),
-              if (selectionKind == 'bar') ...<Widget>[
+              if (activeKind == 'bar') ...<Widget>[
                 KitSettingsSegmentedRow<PanelEdge>(
-                  label: zh ? '停靠边' : 'Edge',
+                  label: kitTr(context, 'Edge'),
                   value: barEdge,
                   options: <KitSegmentOption<PanelEdge>>[
                     KitSegmentOption<PanelEdge>(
                       value: PanelEdge.top,
-                      label: zh ? '上' : 'Top',
+                      label: kitTr(context, 'Top'),
                     ),
                     KitSegmentOption<PanelEdge>(
                       value: PanelEdge.bottom,
-                      label: zh ? '下' : 'Bot',
+                      label: kitTr(context, 'Bottom'),
                     ),
                     KitSegmentOption<PanelEdge>(
                       value: PanelEdge.left,
-                      label: zh ? '左' : 'Left',
+                      label: kitTr(context, 'Left'),
                     ),
                     KitSegmentOption<PanelEdge>(
                       value: PanelEdge.right,
-                      label: zh ? '右' : 'Right',
+                      label: kitTr(context, 'Right'),
                     ),
                   ],
                   onChanged: onBarEdgeChanged,
                 ),
                 KitSettingsSegmentedRow<double>(
-                  label: zh ? '高度档位' : 'Height',
+                  label: kitTr(context, 'Height'),
                   value: <double>[26, 32, 38, 44].reduce(
                     (a, b) =>
                         (barHeight - a).abs() <= (barHeight - b).abs() ? a : b,
                   ),
                   options: <KitSegmentOption<double>>[
-                    KitSegmentOption<double>(value: 26, label: zh ? '紧凑' : '26'),
-                    KitSegmentOption<double>(value: 32, label: zh ? '标准' : '32'),
-                    KitSegmentOption<double>(value: 38, label: zh ? '舒适' : '38'),
-                    KitSegmentOption<double>(value: 44, label: zh ? '宽松' : '44'),
+                    KitSegmentOption<double>(
+                      value: 26,
+                      label: kitTr(context, 'Compact'),
+                    ),
+                    KitSegmentOption<double>(
+                      value: 32,
+                      label: kitTr(context, 'Standard'),
+                    ),
+                    KitSegmentOption<double>(
+                      value: 38,
+                      label: kitTr(context, 'Comfortable'),
+                    ),
+                    KitSegmentOption<double>(
+                      value: 44,
+                      label: kitTr(context, 'Spacious'),
+                    ),
                   ],
                   onChanged: onBarHeightChanged,
                 ),
-              ] else if (selectionKind == 'dock') ...<Widget>[
+              ] else if (activeKind == 'island') ...<Widget>[
                 KitSettingsToggle(
-                  label: zh ? '显示程序坞' : 'Show Dock',
+                  label: kitTr(context, 'Show Dynamic Island'),
+                  value: islandVisible,
+                  onChanged: onToggleIsland,
+                ),
+                KitSettingsToggle(
+                  label: kitTr(context, 'Hover to expand'),
+                  value: islandHoverExpand,
+                  onChanged: onToggleIslandHover,
+                ),
+              ] else if (activeKind == 'dock') ...<Widget>[
+                KitSettingsToggle(
+                  label: kitTr(context, 'Show the Dock'),
                   value: kitDockEnabled.value,
                   onChanged: onToggleDock,
                 ),
                 KitSettingsSegmentedRow<String>(
-                  label: zh ? '位置' : 'Edge',
+                  label: kitTr(context, 'Edge'),
                   value: const <String>{'bottom', 'left', 'right'}.contains(
                     dockPosition,
                   )
@@ -183,64 +220,60 @@ class DesktopEditMicroInspector extends StatelessWidget {
                   options: <KitSegmentOption<String>>[
                     KitSegmentOption<String>(
                       value: 'bottom',
-                      label: zh ? '底部' : 'Bottom',
+                      label: kitTr(context, 'Bottom'),
                     ),
                     KitSegmentOption<String>(
                       value: 'left',
-                      label: zh ? '左侧' : 'Left',
+                      label: kitTr(context, 'Left'),
                     ),
                     KitSegmentOption<String>(
                       value: 'right',
-                      label: zh ? '右侧' : 'Right',
+                      label: kitTr(context, 'Right'),
                     ),
                   ],
                   onChanged: onDockPositionChanged,
                 ),
                 KitSettingsSegmentedRow<String>(
-                  label: zh ? '形态' : 'Shape',
+                  label: kitTr(context, 'Shape'),
                   value: dockShape == 'strip' ? 'strip' : 'floating',
                   options: <KitSegmentOption<String>>[
                     KitSegmentOption<String>(
                       value: 'floating',
-                      label: zh ? '悬浮胶囊' : 'Floating',
+                      label: kitTr(context, 'Floating'),
                     ),
                     KitSegmentOption<String>(
                       value: 'strip',
-                      label: zh ? '贴边任务栏' : 'Edge Bar',
+                      label: kitTr(context, 'Edge bar'),
                     ),
                   ],
                   onChanged: onDockShapeChanged,
                 ),
                 KitSettingsSegmentedRow<String>(
-                  label: zh ? '自动隐藏' : 'Auto-hide',
+                  label: kitTr(context, 'Auto-hide'),
                   value: dockVisibility == 'always' ? 'always' : 'smart',
                   options: <KitSegmentOption<String>>[
                     KitSegmentOption<String>(
                       value: 'always',
-                      label: zh ? '常驻' : 'Always',
+                      label: kitTr(context, 'Always'),
                     ),
                     KitSegmentOption<String>(
                       value: 'smart',
-                      label: zh ? '智能隐藏' : 'Smart',
+                      label: kitTr(context, 'Smart'),
                     ),
                   ],
                   onChanged: onDockVisibilityChanged,
                 ),
               ] else ...<Widget>[
                 KitSettingsToggle(
-                  label: zh ? '磁吸网格对齐' : 'Snap to Grid',
+                  label: kitTr(context, 'Snap to Grid'),
                   value: gridEnabled,
                   onChanged: (_) => onToggleGrid(),
                 ),
                 KitSettingsRow(
-                  label: zh
-                      ? '已选中 $selectedWidgetCount 个小组件'
-                      : '$selectedWidgetCount widget(s) selected',
-                  note: zh
-                      ? '方向键 1px / Shift+方向键 8px 微调，Delete 移除'
-                      : 'Arrows nudge 1px, Shift+Arrows 8px, Delete removes',
+                  label: '${kitTr(context, 'Widgets')}: $selectedWidgetCount',
+                  note: 'Arrows 1px / Shift+Arrows 8px / Del',
                   trailing: KitSettingsButton(
-                    label: zh ? '删除' : 'Remove',
+                    label: kitTr(context, 'Remove'),
                     danger: true,
                     onTap: selectedWidgetCount > 0
                         ? onDeleteSelectedWidgets
@@ -253,7 +286,7 @@ class DesktopEditMicroInspector extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: <Widget>[
                   KitSettingsButton(
-                    label: zh ? '更多设置' : 'More Settings',
+                    label: kitTr(context, 'More Settings'),
                     icon: Icons.open_in_new_rounded,
                     onTap: onOpenMoreSettings,
                   ),

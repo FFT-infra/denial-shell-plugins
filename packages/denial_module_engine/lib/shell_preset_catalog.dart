@@ -358,7 +358,11 @@ const Map<String, Map<String, Object?>> kShellPresetLegacyDefaults =
     <String, Map<String, Object?>>{
       'omarchy': <String, Object?>{
         'look': 'terminal',
-        'bar': <String, Object?>{'endInset': 0, 'barHeight': null},
+        'bar': <String, Object?>{
+          'endInset': 0,
+          'barHeight': null,
+          'center': <String>['clock'],
+        },
       },
       'windows': <String, Object?>{
         'dock': <String, Object?>{

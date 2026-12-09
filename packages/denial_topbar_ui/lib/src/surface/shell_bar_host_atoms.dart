@@ -29,9 +29,70 @@ import '../island/island_skin.dart';
 import '../island/morphing_blob_container.dart';
 import '../tray_fold_bar.dart';
 import 'bar_chrome_shell.dart';
+import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'bar_length_drag_handle.dart';
-import 'island_live_edit_popover.dart';
 import 'shell_bar_status_atoms.dart' show ShellBusTopicView;
+
+/// Localized label for a standalone Dynamic Island placement mode.
+String islandPlacementModeLabel(String mode, {required bool chinese}) =>
+    switch (mode) {
+      'edgeNotch' => chinese ? '屏幕刘海' : 'Edge Notch',
+      'topFloating' => chinese ? '顶部悬浮' : 'Top Floating',
+      'bottomFloating' => chinese ? '底部悬浮' : 'Bottom Floating',
+      'cornerHud' => chinese ? '角落悬浮' : 'Corner HUD',
+      _ => mode,
+    };
+
+const List<String> _kDefaultIslandCardModules = <String>[
+  'media',
+  'timer',
+  'privacy',
+  'notifications',
+  'charging',
+  'home',
+];
+
+ShellSurfaceInstanceConfig _resolveStandaloneIslandSeed(
+  String surfaceId, {
+  String fallbackMode = 'edgeNotch',
+  double fallbackHeight = 34.0,
+}) {
+  final existing = shellSurfaceInstances.byId(surfaceId);
+  if (existing != null) return existing;
+  final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
+  final spec = manifest?.surfaceById(surfaceId);
+  if (spec != null) {
+    return ShellSurfaceInstanceConfig.fromManifestSurface(spec);
+  }
+  return ShellSurfaceInstanceConfig(
+    surfaceId: surfaceId,
+    kind: ShellSurfaceInstanceKind.island,
+    name: surfaceId == 'island' ? 'Dynamic Island' : surfaceId,
+    edge: fallbackMode == 'bottomFloating'
+        ? ShellSurfaceEdge.bottom
+        : ShellSurfaceEdge.top,
+    thickness: fallbackHeight.clamp(24.0, 56.0).toDouble(),
+    reserveWorkArea: false,
+    islandMode: fallbackMode,
+    cardModules: _kDefaultIslandCardModules,
+  );
+}
+
+/// Inserts or updates the [ShellSurfaceInstanceConfig] for standalone Island
+/// [surfaceId], seeding from active manifest specs on first edit.
+void upsertStandaloneIslandInstance(
+  String surfaceId,
+  ShellSurfaceInstanceConfig Function(ShellSurfaceInstanceConfig cur) update, {
+  String fallbackMode = 'edgeNotch',
+  double fallbackHeight = 34.0,
+}) {
+  final seed = _resolveStandaloneIslandSeed(
+    surfaceId,
+    fallbackMode: fallbackMode,
+    fallbackHeight: fallbackHeight,
+  );
+  shellSurfaceInstances.upsert(update(seed));
+}
 
 Color _hostAtomInk(BuildContext context) =>
     BarChromeInkScope.maybeInkOf(context) ??
@@ -330,14 +391,9 @@ class _StandaloneIslandHostAtomState
         ? ((inst?.xNorm ?? 0.98) < 0.5 ? 'start' : 'end')
         : 'center';
 
-    void openPopover() => showIslandLiveEditPopover(
-      ref: ref,
-      anchorKey: _editKey,
-      surfaceId: sid,
-      monitorId: monitorId,
-      fallbackMode: effectiveMode,
-      fallbackHeight: effectiveHeight,
-    );
+    void openPopover() {
+      kitDesktopEditSelected.value = 'island';
+    }
 
     ({double workW, double workH}) sceneExtent() {
       final scale = KitLayerSpace.maybeOf(context)?.scale ?? 1.0;

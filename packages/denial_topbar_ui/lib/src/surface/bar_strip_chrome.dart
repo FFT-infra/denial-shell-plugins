@@ -20,6 +20,7 @@ import '../bar_parts.dart';
 import '../bar_segments.dart';
 import '../bar_settings.dart';
 import '../bar_tokens.dart';
+import 'bar_indicators_pill.dart';
 import 'bar_live_edit_slot.dart';
 import 'bar_row_overflow.dart';
 import 'bar_strip_builders.dart';
@@ -397,16 +398,30 @@ Widget buildBarStripScene({
       onOpenOverflow: onOpenOverflow,
     );
   } else {
+    Widget? buildCenterContent() {
+      if (centerIds.isEmpty) return null;
+      final children = buildRow(centerIds, ink, flexible: false, zoneIndex: 1);
+      if (centerIds.length >= 2 &&
+          centerIds.contains(BarPart.indicators) &&
+          children.length >= 2) {
+        return BarCenterAnchorRow(
+          horizontal: horizontal,
+          anchor: children.first,
+          companions: children.sublist(1),
+          gap: gap,
+        );
+      }
+      return Flex(
+        direction: axis,
+        mainAxisSize: MainAxisSize.min,
+        children: children,
+      );
+    }
+
     final Widget content = BarRow(
       horizontal: horizontal,
       leading: buildRow(zones.start, ink, flexible: true, zoneIndex: 0),
-      centre: centerIds.isEmpty
-          ? null
-          : Flex(
-              direction: axis,
-              mainAxisSize: MainAxisSize.min,
-              children: buildRow(centerIds, ink, flexible: false, zoneIndex: 1),
-            ),
+      centre: buildCenterContent(),
       trailing: buildRow(zones.end, ink, flexible: true, zoneIndex: 2),
       bodyHeight: bodyHeight,
       ink: ink,

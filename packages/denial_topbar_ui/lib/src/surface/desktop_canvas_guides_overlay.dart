@@ -2,15 +2,12 @@ import 'dart:math' as math;
 
 import 'package:denial_design/desktop_snap_engine.dart';
 import 'package:denial_design/kit_l10n.dart';
-import 'package:denial_design/kit_layer.dart' show closeKitDialog;
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/input.dart' show ShellInputRegion;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import 'desktop_widget_inline_editor.dart'
-    show desktopWidgetInlineEditorLayerKey;
 import 'shell_desktop_widgets_store.dart';
 
 /// Shared live Lasso marquee rectangle drawn by [DesktopCanvasGuidesOverlay]
@@ -95,7 +92,6 @@ class _DesktopCanvasLassoBackdropState
     final ctrlHeld =
         HardwareKeyboard.instance.isControlPressed ||
         HardwareKeyboard.instance.isMetaPressed;
-    closeKitDialog(desktopWidgetInlineEditorLayerKey);
     activeDesktopInlineEditorId.value = null;
 
     if (!wasDragging) {

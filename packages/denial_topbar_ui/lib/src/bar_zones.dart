@@ -33,6 +33,7 @@ abstract final class BarPart {
   static const String media = 'media';
   static const String spectrum = 'spectrum';
   static const String clipboard = 'clipboard';
+  static const String indicators = 'indicators';
 
   /// The whole status cluster, in the order the user gave its items.
   static const String status = 'status';
@@ -96,6 +97,7 @@ abstract final class BarPart {
     media,
     spectrum,
     clipboard,
+    indicators,
     status,
     for (final item in barStatusItems) statusItem(item),
     spacer,

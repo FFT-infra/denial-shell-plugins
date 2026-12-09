@@ -34,6 +34,7 @@ import '../system_menu_icon.dart';
 import '../workspaces.dart';
 import 'bar_app_shortcut_part.dart';
 import 'bar_capsule_group_widget.dart';
+import 'bar_indicators_pill.dart';
 import 'bar_live_edit_slot.dart';
 import 'bar_part_widgets.dart';
 import 'bar_row_overflow.dart';
@@ -413,6 +414,10 @@ Map<String, BarPartBuilder> buildBarPartBuilderMap({
       alwaysShow: part.options['alwaysShowDot'] == true,
       horizontal: horizontal,
       crossExtent: bodyHeight,
+    ),
+    BarPart.indicators: (part) => BarIndicatorsPill(
+      ink: part.ink,
+      horizontal: horizontal,
     ),
     BarPart.caffeine: (part) => BarCaffeinePill(
       key: caffeineKey,

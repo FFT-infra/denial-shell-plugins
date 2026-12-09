@@ -430,6 +430,16 @@ class NotificationHistoryStore {
     }
     save();
   }
+
+  /// Restores a previously captured list of history entries (used for Undo).
+  void restoreEntries(List<NotificationHistoryEntry> snapshot) {
+    _ensureLoaded();
+    _entries
+      ..clear()
+      ..addAll(snapshot);
+    _sortEntries();
+    save();
+  }
 }
 
 /// Process-wide persistent notification history store.

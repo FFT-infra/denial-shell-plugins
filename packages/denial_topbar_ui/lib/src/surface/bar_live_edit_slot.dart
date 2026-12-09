@@ -13,7 +13,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_zones.dart';
-import 'bar_part_inline_popover.dart';
 import 'bar_surface_edit_ops.dart';
 
 export 'bar_length_drag_handle.dart';
@@ -440,18 +439,7 @@ class _BarLiveEditSlotState extends ConsumerState<BarLiveEditSlot> {
   Rect? _dragOriginRect;
 
   void _openConfigPopover() {
-    showBarPartInlinePopover(
-      ref: ref,
-      anchorKey: widget.slotKey,
-      surfaceId: widget.surfaceId,
-      monitorId: widget.monitorId,
-      side: widget.side,
-      bodyHeight: widget.bodyHeight,
-      partId: widget.partId,
-      zoneIndex: widget.zoneIndex,
-      itemIndex: widget.itemIndex,
-      capsuleGroup: widget.capsuleGroup,
-    );
+    kitDesktopEditSelected.value = 'bar';
   }
 
   void _startDrag(Offset globalPosition) {

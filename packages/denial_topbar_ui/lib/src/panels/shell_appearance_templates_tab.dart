@@ -13,6 +13,7 @@ import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 import '../bar_wallpaper_strip.dart';
+import '../surface/shell_toast_host.dart';
 import 'settings_hero_cards.dart';
 
 /// Tab 4 (`templates`) of canonical Hub 2 (`shell.appearance`):
@@ -92,17 +93,34 @@ class _ShellAppearanceTemplatesTabState
   }
 
   void _toggleInjectApp(String appId) {
-    final next = Set<String>.of(kitPaletteInjectApps.value);
-    if (!next.add(appId)) {
+    final prev = Set<String>.of(kitPaletteInjectApps.value);
+    final next = Set<String>.of(prev);
+    final removed = !next.add(appId);
+    if (removed) {
       next.remove(appId);
     }
     kitPaletteInjectApps.value = next;
+    if (removed && mounted) {
+      shellToastStore.show(
+        title: '${kitTr(context, 'App Theming')}: $appId',
+        actionLabel: kitTr(context, 'Undo'),
+        onAction: () => kitPaletteInjectApps.value = prev,
+      );
+    }
   }
 
   void _selectAllApps(bool selectAll) {
+    final prev = Set<String>.of(kitPaletteDeployApps.value);
     kitPaletteDeployApps.value = selectAll
         ? <String>{for (final t in kBuiltinPaletteTemplates) t.appId}
         : <String>{};
+    if (!selectAll && prev.isNotEmpty && mounted) {
+      shellToastStore.show(
+        title: kitTr(context, 'Clear All'),
+        actionLabel: kitTr(context, 'Undo'),
+        onAction: () => kitPaletteDeployApps.value = prev,
+      );
+    }
   }
 
   Future<void> _refreshCustomTemplates(String rawCustomDir) async {
