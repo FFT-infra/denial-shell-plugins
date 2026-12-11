@@ -829,9 +829,12 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
   }
 
   Widget _buildFooterHints(bool zh, Color muted, OmniLauncherSkin skin) {
+    final dockHint = kitDockEnabled.value
+        ? (zh ? '  |  拖拽应用到 Dock 固定' : '  |  Drag app to Dock to pin')
+        : '';
     final hint = zh
-        ? 'Enter 打开  |  Tab 切换分类  |  Ctrl+K 动作  |  ${skin == OmniLauncherSkin.bento ? 'Bento 预览常驻' : 'Space 快速预览'}  |  拖拽应用到 Dock 固定'
-        : 'Enter Open  |  Tab Mode  |  Ctrl+K Actions  |  ${skin == OmniLauncherSkin.bento ? 'Bento preview active' : 'Space Quick Look'}  |  Drag app to Dock to pin';
+        ? 'Enter 打开  |  Tab 切换分类  |  Ctrl+K 动作  |  ${skin == OmniLauncherSkin.bento ? 'Bento 预览常驻' : 'Space 快速预览'}$dockHint'
+        : 'Enter Open  |  Tab Mode  |  Ctrl+K Actions  |  ${skin == OmniLauncherSkin.bento ? 'Bento preview active' : 'Space Quick Look'}$dockHint';
     return Text(
       hint,
       maxLines: 1,

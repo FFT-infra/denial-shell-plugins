@@ -719,7 +719,9 @@ class _ShellProfilesBackupPageState
     return KitSettingsScrollView(
       children: <Widget>[
         KitSettingsSection(
-          title: zh ? '官方精选配置档（4 套）' : 'Curated Flagship Profiles',
+          title: zh
+              ? '官方精选配置档（${ShellPreset.all.length} 套）'
+              : 'Curated Flagship Profiles (${ShellPreset.all.length})',
           note: zh
               ? '基于同一套参数化引擎构建，点击即实时切换，随时可按 Ctrl+Z 一键撤回。'
               : 'Four curated profiles powered by one parameterized engine, instant and Ctrl+Z undoable.',
@@ -1269,9 +1271,9 @@ class _ProfileSchematic extends StatelessWidget {
           // Top bar.
           if (!barHidden)
             Positioned(
-              left: 8,
-              right: 8,
-              top: 6,
+              left: (preset.bar['cornerRadius'] as num?)?.toDouble() == 0 ? 0 : 8,
+              right: (preset.bar['cornerRadius'] as num?)?.toDouble() == 0 ? 0 : 8,
+              top: (preset.bar['cornerRadius'] as num?)?.toDouble() == 0 ? 0 : 6,
               height: 10,
               child: Row(
                 children: <Widget>[
@@ -1280,16 +1282,25 @@ class _ProfileSchematic extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: islandOnly
                             ? const Color(0x00000000)
-                            : ink.withValues(alpha: dark ? 0.16 : 0.10),
+                            : ink.withValues(alpha: dark ? 0.18 : 0.12),
                         borderRadius: BorderRadius.circular(
-                          preset.id == 'capsule' ? 5 : 3,
+                          (preset.bar['cornerRadius'] as num?)?.toDouble() == 0
+                              ? 0
+                              : (preset.id == 'capsule' ? 5 : 3),
                         ),
                         border: preset.id == 'capsule'
                             ? Border.all(
                                 color: ink.withValues(alpha: 0.16),
                                 width: 0.7,
                               )
-                            : null,
+                            : ((preset.bar['cornerRadius'] as num?)?.toDouble() == 0
+                                  ? Border(
+                                      bottom: BorderSide(
+                                        color: accent.withValues(alpha: 0.7),
+                                        width: 1.0,
+                                      ),
+                                    )
+                                  : null),
                       ),
                     ),
                   ),

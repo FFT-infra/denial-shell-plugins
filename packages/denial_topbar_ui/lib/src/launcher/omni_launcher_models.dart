@@ -396,13 +396,15 @@ class OmniFrecencyStore {
     }
 
     // Mandarin pinyin match on Chinese titles ("设置" -> "shezhi sz").
-    // Only computed for titles containing Chinese so Latin names stay clean.
+    // Pure whole-title pinyin matches ("设置" for "shezhi") outrank mixed
+    // titles ("WeTypeX 设置") where Chinese is only a partial suffix.
     final primaryPinyin = omniHasChinese(p) ? omniPinyinOf(p) : '';
     if (primaryPinyin.isNotEmpty) {
+      final pureChinese = !RegExp(r'[a-z0-9]').hasMatch(p);
       final pinyinTokens = primaryPinyin.split(' ');
       for (final tok in pinyinTokens) {
-        if (tok == q) return 580;
-        if (tok.startsWith(q)) return 500;
+        if (tok == q) return pureChinese ? 660 : 540;
+        if (tok.startsWith(q)) return pureChinese ? 560 : 480;
       }
       if (primaryPinyin.contains(q)) return 420;
     }

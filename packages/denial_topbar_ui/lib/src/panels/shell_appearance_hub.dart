@@ -55,7 +55,7 @@ class _ShellAppearanceHubPageState
 
   static String _initialTab() {
     final active = kitSettingsActiveTab('appearance');
-    return active != null && _validTabs.contains(active) ? active : 'material';
+    return active != null && _validTabs.contains(active) ? active : '';
   }
 
   void _changed() {
@@ -144,6 +144,7 @@ class _ShellAppearanceHubPageState
     return KitSettingsScrollView(
       children: <Widget>[
         const ShellPersonaSwitcherCard(),
+        const KitSchemaSectionView(sectionId: 'appearance'),
         KitProgressiveDrawer(
           title: zh ? '壁纸选择与 HCT 动态取色' : 'Wallpaper & HCT Dynamic Color',
           subtitle: zh
