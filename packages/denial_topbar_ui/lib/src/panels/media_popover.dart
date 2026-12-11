@@ -8,6 +8,7 @@ import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_design/mac_kit.dart';
+import 'package:denial_flutter_sdk/models.dart' show MprisPlaybackState;
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_services/kit_mpris.dart';
@@ -27,6 +28,48 @@ abstract final class MediaPlayersCache {
     players = next;
     fetchedAt = at;
   }
+}
+
+/// Converts a host-streamed [MprisPlaybackState] from `services.mediaPlayers`
+/// into a [KitMprisPlayer] snapshot without running a duplicate D-Bus poll.
+KitMprisPlayer kitMprisPlayerFromHost(MprisPlaybackState s) => KitMprisPlayer(
+  serviceName: s.serviceName,
+  identity: s.identity,
+  title: s.title,
+  artist: s.artistLabel,
+  playing: s.playing,
+  length: s.length,
+  position: s.position,
+  trackId: s.trackId.isEmpty ? null : s.trackId,
+  canGoNext: s.canGoNext,
+  canGoPrevious: s.canGoPrevious,
+  artUrl: s.artUrl,
+  desktopEntry: s.desktopEntry,
+);
+
+/// Projects host-streamed [hostList] into stable player order and keeps
+/// [MediaPlayersCache] fresh for Frame-0 rendering across all media surfaces.
+({List<KitMprisPlayer> players, DateTime observedAt}) syncHostMediaPlayersCache(
+  List<MprisPlaybackState>? hostList,
+  List<KitMprisPlayer> previous,
+) {
+  if (hostList == null) {
+    return (players: previous, observedAt: MediaPlayersCache.fetchedAt);
+  }
+  final active = <KitMprisPlayer>[
+    for (final s in hostList)
+      if (s.serviceName.isNotEmpty) kitMprisPlayerFromHost(s),
+  ];
+  final merged = mergeMprisPlayerOrder(previous, active);
+  var latest = DateTime.fromMillisecondsSinceEpoch(0);
+  for (final s in hostList) {
+    if (s.observedAt.isAfter(latest)) latest = s.observedAt;
+  }
+  final observedAt = latest.millisecondsSinceEpoch > 0
+      ? latest
+      : DateTime.now();
+  MediaPlayersCache.update(merged, observedAt);
+  return (players: merged, observedAt: observedAt);
 }
 
 /// Forces host `AppIconImage` to rasterize `.svg` icons at 64x64 logical px
@@ -573,7 +616,6 @@ class _MediaPlayersPopoverState extends ConsumerState<MediaPlayersPopover> {
   DateTime _fetchedAt = MediaPlayersCache.fetchedAt;
   String? _focusedService;
   bool _initializedFocus = false;
-  Timer? _poll;
 
   @override
   void initState() {
@@ -582,17 +624,6 @@ class _MediaPlayersPopoverState extends ConsumerState<MediaPlayersPopover> {
       _focusedService = _pickDefaultFocus(_players);
       _initializedFocus = true;
     }
-    unawaited(_refresh());
-    _poll = Timer.periodic(
-      const Duration(seconds: 2),
-      (_) => unawaited(_refresh()),
-    );
-  }
-
-  @override
-  void dispose() {
-    _poll?.cancel();
-    super.dispose();
   }
 
   static String? _pickDefaultFocus(List<KitMprisPlayer> list) {
@@ -603,30 +634,17 @@ class _MediaPlayersPopoverState extends ConsumerState<MediaPlayersPopover> {
     return list.first.serviceName;
   }
 
-  Future<void> _refresh() async {
-    final list = await KitMprisControl.listPlayers();
-    final now = DateTime.now();
-    final merged = mergeMprisPlayerOrder(_players, list);
-    MediaPlayersCache.update(merged, now);
-    if (!mounted) return;
-    final String? nextFocus;
-    var nextInit = _initializedFocus;
-    if (!nextInit && merged.isNotEmpty) {
-      nextFocus = _pickDefaultFocus(merged);
-      nextInit = true;
+  void _syncFromHost(List<MprisPlaybackState>? hostList) {
+    final synced = syncHostMediaPlayersCache(hostList, _players);
+    _players = synced.players;
+    _fetchedAt = synced.observedAt;
+    if (!_initializedFocus && _players.isNotEmpty) {
+      _focusedService = _pickDefaultFocus(_players);
+      _initializedFocus = true;
     } else if (_focusedService != null &&
-        !merged.any((p) => p.serviceName == _focusedService)) {
-      nextFocus = _pickDefaultFocus(merged);
-    } else {
-      // Keep explicit focus choice, including null when user collapsed all.
-      nextFocus = _focusedService;
+        !_players.any((p) => p.serviceName == _focusedService)) {
+      _focusedService = _pickDefaultFocus(_players);
     }
-    setState(() {
-      _players = merged;
-      _fetchedAt = now;
-      _focusedService = nextFocus;
-      _initializedFocus = nextInit;
-    });
   }
 
   @override
@@ -635,6 +653,8 @@ class _MediaPlayersPopoverState extends ConsumerState<MediaPlayersPopover> {
     final style = KitStyle.of(context);
     final ink = theme.colors.textPrimary;
     final playback = ref.watch(widget.services.media).value;
+    final hostPlayers = ref.watch(widget.services.mediaPlayers).value;
+    _syncFromHost(hostPlayers);
     final commands = ref.watch(widget.services.mediaCommands);
 
     Widget btn(
@@ -914,10 +934,14 @@ class _MediaPlayersPopoverState extends ConsumerState<MediaPlayersPopover> {
         positionAt: pb.positionAt,
         onSeek: pb.length > Duration.zero
             ? (target) => unawaited(
-                KitMprisControl.seekTo(
-                  target: target,
-                  currentPosition: pb.positionAt(DateTime.now()),
-                ).then((_) => _refresh()),
+                pb.seekable
+                    ? commands.seek(target)
+                    : KitMprisControl.seekTo(
+                        serviceName: pb.serviceName,
+                        target: target,
+                        currentPosition: pb.positionAt(DateTime.now()),
+                        trackId: pb.trackId.isEmpty ? null : pb.trackId,
+                      ),
               )
             : null,
         onRaise: null,
@@ -963,6 +987,32 @@ class _MediaPlayersPopoverState extends ConsumerState<MediaPlayersPopover> {
                 widget.onClose?.call();
               }
 
+              final isActiveHost =
+                  playback != null && playback.serviceName == p.serviceName;
+              void sendPrev() {
+                if (isActiveHost) {
+                  unawaited(commands.previous());
+                } else {
+                  unawaited(KitMprisControl.sendCommand(p.serviceName, 'Previous'));
+                }
+              }
+
+              void sendPlayPause() {
+                if (isActiveHost) {
+                  unawaited(commands.playPause());
+                } else {
+                  unawaited(KitMprisControl.sendCommand(p.serviceName, 'PlayPause'));
+                }
+              }
+
+              void sendNext() {
+                if (isActiveHost) {
+                  unawaited(commands.next());
+                } else {
+                  unawaited(KitMprisControl.sendCommand(p.serviceName, 'Next'));
+                }
+              }
+
               return AnimatedSize(
                 duration: settle,
                 curve: KitMotion.outCubic,
@@ -982,15 +1032,17 @@ class _MediaPlayersPopoverState extends ConsumerState<MediaPlayersPopover> {
                         positionAt: (now) => p.positionAt(now, _fetchedAt),
                         onSeek: p.length > Duration.zero
                             ? (target) => unawaited(
-                                KitMprisControl.seekTo(
-                                  serviceName: p.serviceName,
-                                  target: target,
-                                  currentPosition: p.positionAt(
-                                    DateTime.now(),
-                                    _fetchedAt,
-                                  ),
-                                  trackId: p.trackId,
-                                ).then((_) => _refresh()),
+                                isActiveHost && playback.seekable
+                                    ? commands.seek(target)
+                                    : KitMprisControl.seekTo(
+                                        serviceName: p.serviceName,
+                                        target: target,
+                                        currentPosition: p.positionAt(
+                                          DateTime.now(),
+                                          _fetchedAt,
+                                        ),
+                                        trackId: p.trackId,
+                                      ),
                               )
                             : null,
                         onRaise: raiseApp,
@@ -998,24 +1050,9 @@ class _MediaPlayersPopoverState extends ConsumerState<MediaPlayersPopover> {
                             widget.layout == MediaPlayersLayout.accordion
                             ? () => setState(() => _focusedService = null)
                             : null,
-                        onPrev: () => unawaited(
-                          KitMprisControl.sendCommand(
-                            p.serviceName,
-                            'Previous',
-                          ).then((_) => _refresh()),
-                        ),
-                        onPlayPause: () => unawaited(
-                          KitMprisControl.sendCommand(
-                            p.serviceName,
-                            'PlayPause',
-                          ).then((_) => _refresh()),
-                        ),
-                        onNext: () => unawaited(
-                          KitMprisControl.sendCommand(
-                            p.serviceName,
-                            'Next',
-                          ).then((_) => _refresh()),
-                        ),
+                        onPrev: sendPrev,
+                        onPlayPause: sendPlayPause,
+                        onNext: sendNext,
                       )
                     : compactRow(
                         title: title,
@@ -1029,21 +1066,14 @@ class _MediaPlayersPopoverState extends ConsumerState<MediaPlayersPopover> {
                         onRaise: raiseApp,
                         onFocus: widget.layout == MediaPlayersLayout.compact
                             ? raiseApp
-                            : () => setState(
-                                () => _focusedService = p.serviceName,
-                              ),
-                        onPlayPause: () => unawaited(
-                          KitMprisControl.sendCommand(
-                            p.serviceName,
-                            'PlayPause',
-                          ).then((_) => _refresh()),
-                        ),
-                        onNext: () => unawaited(
-                          KitMprisControl.sendCommand(
-                            p.serviceName,
-                            'Next',
-                          ).then((_) => _refresh()),
-                        ),
+                            : () {
+                                setState(
+                                  () => _focusedService = p.serviceName,
+                                );
+                                unawaited(commands.choosePlayer(p.serviceName));
+                              },
+                        onPlayPause: sendPlayPause,
+                        onNext: sendNext,
                       ),
               );
             },

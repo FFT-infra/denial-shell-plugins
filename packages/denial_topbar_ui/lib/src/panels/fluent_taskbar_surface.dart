@@ -2,23 +2,28 @@ import 'dart:async';
 
 import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_l10n.dart';
-import 'package:denial_design/kit_layer.dart' show kitOpenPanel;
+import 'package:denial_design/kit_layer.dart' show kitOpenPanel, kitSceneRect;
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
+import 'package:denial_flutter_sdk/drops.dart';
 import 'package:denial_flutter_sdk/models.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_module_engine/kit_module_runtime.dart'
+    show KitModPanelScope;
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../bar_menu.dart';
 import '../launcher/omni_launcher_sources.dart' show readOmniDockPinnedAppIds;
 import 'fluent_taskbar_atoms.dart';
 import 'fluent_taskbar_model.dart';
+import 'fluent_taskbar_preview.dart';
 
 /// Dedicated independent Windows 11 48px Fluent bottom taskbar surface
 /// (`taskbar.surface`), completely decoupled from `denial_dock_ui`'s macOS
@@ -28,7 +33,8 @@ import 'fluent_taskbar_model.dart';
 /// - Far left: Weather / Widgets board trigger (`TaskbarWidgetsButtonAtom`)
 /// - Center: Fluent Start button (left-click Start Menu, right-click Win+X),
 ///   Search pill, Task View, and flat 40x40 Windows 11 app buttons with bottom
-///   active/running/attention indicator pills
+///   active/running/attention indicator pills, hover live window previews,
+///   right-click context menus, drag-to-reorder, and `.desktop` drop-to-pin
 /// - Far right: System tray overflow chevron, IME indicator, Quick Settings
 ///   pill, 2-line stacked clock with unread badge, and Show Desktop sliver
 class FluentTaskbarSurface extends ConsumerStatefulWidget {
@@ -43,6 +49,14 @@ class FluentTaskbarSurface extends ConsumerStatefulWidget {
 
 class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
   List<String> _pinnedIds = const <String>[];
+  bool _hasExplicitPins = false;
+
+  final Map<String, GlobalKey> _buttonKeys = <String, GlobalKey>{};
+  Timer? _hoverOpenTimer;
+  Timer? _hoverCloseTimer;
+  String? _hoveredButtonAppId;
+  String? _previewAppId;
+  bool _previewStripHovered = false;
 
   @override
   void initState() {
@@ -54,6 +68,11 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
 
   @override
   void dispose() {
+    _hoverOpenTimer?.cancel();
+    _hoverCloseTimer?.cancel();
+    if (_previewAppId != null) {
+      closeFluentTaskbarPreview(ref);
+    }
     shellSurfaceInstances.removeListener(_reloadPinned);
     scheduleMicrotask(
       () => shellSurfaceRuntime.dockRuntime('primary').detach(_onDockLayout),
@@ -67,16 +86,55 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
     // taskbar is live so the hidden top bar does not rescue-render beneath it.
   }
 
+  GlobalKey _keyForApp(String appId) => _buttonKeys.putIfAbsent(
+    appId.toLowerCase(),
+    () => GlobalKey(debugLabel: 'win-taskbar-$appId'),
+  );
+
   void _reloadPinned() {
-    final ids = readOmniDockPinnedAppIds().toList(growable: false);
+    final primary = shellSurfaceInstances.byId('primary');
+    final explicit = primary?.pinnedApps;
+    final ids = explicit != null
+        ? List<String>.of(explicit)
+        : readOmniDockPinnedAppIds().toList(growable: false);
+    final hasExplicit = explicit != null;
     if (mounted) {
-      setState(() => _pinnedIds = ids);
+      setState(() {
+        _pinnedIds = ids;
+        _hasExplicitPins = hasExplicit;
+      });
     } else {
       _pinnedIds = ids;
+      _hasExplicitPins = hasExplicit;
     }
   }
 
+  List<String> _effectivePins(List<LaunchableApplication> apps) {
+    if (_hasExplicitPins || _pinnedIds.isNotEmpty) return _pinnedIds;
+    return <String>[
+      for (final app in apps.take(5)) app.appId.isNotEmpty ? app.appId : app.id,
+    ];
+  }
+
+  void _persistPins(List<String> nextPins) {
+    final existing = shellSurfaceInstances.byId('primary');
+    final updated = existing != null
+        ? existing.copyWith(pinnedApps: () => nextPins)
+        : ShellSurfaceInstanceConfig(
+            surfaceId: 'primary',
+            kind: ShellSurfaceInstanceKind.dock,
+            name: 'Taskbar',
+            edge: ShellSurfaceEdge.bottom,
+            thickness: 48.0,
+            autoHide: ShellAutoHideMode.never,
+            reserveWorkArea: true,
+            pinnedApps: nextPins,
+          );
+    shellSurfaceInstances.upsert(updated);
+  }
+
   void _toggleSlot(String slot, {String? fallbackActionId}) {
+    _dismissPreview();
     final activeId = shellManifestRegistry.activeOverrideId ?? kitPreset.value;
     final sid = shellManifestRegistry.resolveSurfaceForSlot(activeId, slot)?.id;
     if (sid != null && sid.isNotEmpty) {
@@ -95,18 +153,89 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
     }
   }
 
+  void _dismissPreview() {
+    _hoverOpenTimer?.cancel();
+    _hoverCloseTimer?.cancel();
+    _hoveredButtonAppId = null;
+    _previewStripHovered = false;
+    if (_previewAppId != null) {
+      _previewAppId = null;
+      closeFluentTaskbarPreview(ref);
+    }
+  }
+
+  void _schedulePreviewClose() {
+    _hoverCloseTimer?.cancel();
+    _hoverCloseTimer = Timer(const Duration(milliseconds: 180), () {
+      if (!mounted) return;
+      if (_hoveredButtonAppId == null && !_previewStripHovered) {
+        _dismissPreview();
+      }
+    });
+  }
+
+  void _onButtonHover(FluentTaskbarAppItem item, bool entering) {
+    if (!entering) {
+      if (_hoveredButtonAppId == item.appId.toLowerCase()) {
+        _hoveredButtonAppId = null;
+        _hoverOpenTimer?.cancel();
+        if (_previewAppId != null) {
+          _schedulePreviewClose();
+        }
+      }
+      return;
+    }
+    _hoverCloseTimer?.cancel();
+    final key = item.appId.toLowerCase();
+    _hoveredButtonAppId = key;
+    if (!item.isRunning || kitOpenPanel.value != null) {
+      _hoverOpenTimer?.cancel();
+      if (_previewAppId != null) {
+        _schedulePreviewClose();
+      }
+      return;
+    }
+    if (_previewAppId == key) return;
+    _hoverOpenTimer?.cancel();
+    // Instant switch if another taskbar preview is already open.
+    final delay = _previewAppId != null
+        ? const Duration(milliseconds: 45)
+        : const Duration(milliseconds: 220);
+    _hoverOpenTimer = Timer(delay, () {
+      if (!mounted || _hoveredButtonAppId != key) return;
+      if (kitOpenPanel.value != null) return;
+      final anchor = kitSceneRect(_keyForApp(item.appId));
+      if (anchor == null || anchor.isEmpty) return;
+      final monitorId = KitModPanelScope.of(context).output?.monitorId;
+      _previewAppId = key;
+      showFluentTaskbarPreview(
+        ref: ref,
+        services: widget.services,
+        appId: item.appId,
+        anchorRect: anchor,
+        monitorId: monitorId,
+        onHoverChanged: (inStrip) {
+          _previewStripHovered = inStrip;
+          if (inStrip) {
+            _hoverCloseTimer?.cancel();
+          } else {
+            _schedulePreviewClose();
+          }
+        },
+      );
+    });
+  }
+
   void _handleAppClick(
     FluentTaskbarAppItem item,
     List<DenialWindow> allWindows,
     Map<String, LaunchableApplication> appByKey,
   ) {
+    _dismissPreview();
     final decision = resolveFluentTaskbarClick(item);
     switch (decision.kind) {
       case FluentTaskbarClickKind.launch:
-        final app = appByKey[item.appId.toLowerCase()];
-        if (app != null) {
-          unawaited(widget.services.launchApplication(app.id));
-        }
+        _launchNewInstance(item, appByKey);
       case FluentTaskbarClickKind.activate:
         final id = decision.targetWindowId;
         if (id != null) {
@@ -131,6 +260,96 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
     if (app != null) {
       unawaited(widget.services.launchApplication(app.id));
     }
+  }
+
+  void _showAppContextMenu({
+    required FluentTaskbarAppItem item,
+    required List<DenialWindow> openWindows,
+    required Map<String, LaunchableApplication> appByKey,
+    required List<String> currentPins,
+    required bool zh,
+  }) {
+    _dismissPreview();
+    final key = item.appId.toLowerCase();
+    final appWindows = <DenialWindow>[
+      for (final w in openWindows)
+        if (w.appId.trim().toLowerCase() == key) w,
+    ];
+    final launchable = appByKey[key];
+    final pinId = launchable != null && launchable.appId.trim().isNotEmpty
+        ? launchable.appId.trim()
+        : item.appId;
+
+    showBarMenu(
+      ref: ref,
+      panelId: 'taskbar.app_menu.$key',
+      anchor: _keyForApp(item.appId),
+      minWidth: 212,
+      entries: (ctx) => <BarMenuEntry>[
+        BarMenuHeader(
+          item.windowCount > 1
+              ? '${item.title} (${item.windowCount})'
+              : item.title,
+        ),
+        if (appWindows.isNotEmpty) ...<BarMenuEntry>[
+          for (final w in appWindows)
+            BarMenuItem(
+              label: w.title.trim().isNotEmpty ? w.title.trim() : item.title,
+              checked: item.windows.any(
+                (r) => r.objectId == w.objectId && r.isActive && !r.isMinimized,
+              ),
+              onSelected: () => widget.services.activateWindow(w.objectId),
+            ),
+          const BarMenuSeparator(),
+        ],
+        if (launchable != null)
+          BarMenuItem(
+            label: zh ? '打开新窗口' : 'Open New Window',
+            icon: KitIcons.macwindow,
+            onSelected: () =>
+                unawaited(widget.services.launchApplication(launchable.id)),
+          ),
+        BarMenuItem(
+          label: item.isPinned
+              ? (zh ? '从任务栏取消固定' : 'Unpin from Taskbar')
+              : (zh ? '固定到任务栏' : 'Pin to Taskbar'),
+          icon: item.isPinned ? KitIcons.minusCircle : KitIcons.plusCircle,
+          onSelected: () =>
+              _persistPins(toggleFluentTaskbarPin(currentPins, pinId)),
+        ),
+        if (appWindows.isNotEmpty) ...<BarMenuEntry>[
+          const BarMenuSeparator(),
+          BarMenuItem(
+            label: appWindows.length > 1
+                ? (zh
+                      ? '关闭全部 ${appWindows.length} 个窗口'
+                      : 'Close All ${appWindows.length} Windows')
+                : (zh ? '关闭窗口' : 'Close Window'),
+            icon: KitIcons.xmark,
+            onSelected: () {
+              final bridge = ref.read(denialBridgeProvider);
+              for (final w in appWindows) {
+                bridge.closeWindow(w);
+              }
+            },
+          ),
+        ],
+      ],
+    );
+  }
+
+  void _handleDesktopDrop(
+    ApplicationDrop drop,
+    Map<String, LaunchableApplication> appByKey,
+    List<String> currentPins,
+  ) {
+    final stem = resolveFluentTaskbarDesktopDropAppId(drop.uris);
+    if (stem == null) return;
+    final matched = appByKey[stem.toLowerCase()];
+    final canonicalId = matched != null && matched.appId.trim().isNotEmpty
+        ? matched.appId.trim()
+        : stem;
+    _persistPins(pinFluentTaskbarApp(currentPins, canonicalId));
   }
 
   @override
@@ -176,118 +395,141 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
         ),
     ];
 
-    final effectivePins = _pinnedIds.isNotEmpty
-        ? _pinnedIds
-        : <String>[
-            for (final app in apps.take(5))
-              app.appId.isNotEmpty ? app.appId : app.id,
-          ];
+    final effectivePins = _effectivePins(apps);
     final items = buildFluentTaskbarItems(
       pinnedAppIds: effectivePins,
       openWindows: windowRefs,
       appLabels: appLabels,
     );
 
-    return Container(
-      height: 48,
-      decoration: BoxDecoration(
-        border: Border(
-          top: BorderSide(
-            color: ink.withValues(alpha: dark ? 0.14 : 0.10),
-            width: 0.8,
+    return ApplicationDropTarget(
+      mimeTypes: const <String>['text/uri-list'],
+      onDrop: (drop) => _handleDesktopDrop(drop, appByKey, effectivePins),
+      builder: (context, fileDropHovered) => Container(
+        height: 48,
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(
+              color: fileDropHovered
+                  ? accent.withValues(alpha: 0.85)
+                  : ink.withValues(alpha: dark ? 0.14 : 0.10),
+              width: fileDropHovered ? 1.5 : 0.8,
+            ),
           ),
         ),
-      ),
-      padding: const EdgeInsets.only(left: 10, right: 4),
-      child: Stack(
-        alignment: Alignment.center,
-        children: <Widget>[
-          // Left: Weather & Widgets board button
-          const Align(
-            alignment: Alignment.centerLeft,
-            child: TaskbarWidgetsButtonAtom(),
-          ),
-          // Center: Start, Search pill, Task View, and flat Windows 11 app buttons
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 210),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  _WindowsStartButton(
-                    accent: accent,
-                    dark: dark,
-                    ink: ink,
-                    zh: zh,
-                    onTap: () => _toggleSlot(
-                      'launcherPanel',
-                      fallbackActionId: 'omni_launcher.toggle',
-                    ),
-                    onSecondaryTap: () => _toggleSlot('launcherContextMenu'),
-                  ),
-                  const SizedBox(width: 4),
-                  const TaskbarSearchPillAtom(),
-                  const SizedBox(width: 4),
-                  const TaskbarTaskViewAtom(),
-                  const SizedBox(width: 4),
-                  for (final item in items) ...<Widget>[
-                    _FluentTaskbarAppButton(
-                      item: item,
-                      services: widget.services,
+        padding: const EdgeInsets.only(left: 10, right: 4),
+        child: Stack(
+          alignment: Alignment.center,
+          children: <Widget>[
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: TaskbarWidgetsButtonAtom(),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 210),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    _WindowsStartButton(
                       accent: accent,
                       dark: dark,
                       ink: ink,
-                      onTap: () =>
-                          _handleAppClick(item, openWindows, appByKey),
-                      onMiddleTap: () => _launchNewInstance(item, appByKey),
+                      zh: zh,
+                      onTap: () => _toggleSlot(
+                        'launcherPanel',
+                        fallbackActionId: 'omni_launcher.toggle',
+                      ),
+                      onSecondaryTap: () => _toggleSlot('launcherContextMenu'),
                     ),
-                    const SizedBox(width: 2),
+                    const SizedBox(width: 4),
+                    const TaskbarSearchPillAtom(),
+                    const SizedBox(width: 4),
+                    const TaskbarTaskViewAtom(),
+                    const SizedBox(width: 4),
+                    for (final item in items) ...<Widget>[
+                      _FluentTaskbarAppButton(
+                        key: _keyForApp(item.appId),
+                        item: item,
+                        services: widget.services,
+                        accent: accent,
+                        dark: dark,
+                        ink: ink,
+                        onTap: () =>
+                            _handleAppClick(item, openWindows, appByKey),
+                        onMiddleTap: () {
+                          _dismissPreview();
+                          _launchNewInstance(item, appByKey);
+                        },
+                        onSecondaryTap: () => _showAppContextMenu(
+                          item: item,
+                          openWindows: openWindows,
+                          appByKey: appByKey,
+                          currentPins: effectivePins,
+                          zh: zh,
+                        ),
+                        onHoverChanged: (entering) =>
+                            _onButtonHover(item, entering),
+                        onDragStarted: _dismissPreview,
+                        onAcceptReorder: (sourceAppId) => _persistPins(
+                          reorderFluentTaskbarPins(
+                            effectivePins,
+                            sourceAppId,
+                            item.appId,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
-          ),
-          // Right: Tray overflow chevron, IME, Quick Settings pill, Stacked clock, Show Desktop
-          Align(
-            alignment: Alignment.centerRight,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                if (trayItems.isNotEmpty)
-                  Pressable(
-                    onTap: () => unawaited(
-                      shellActions.dispatch(
-                        const ShellActionEnvelope(id: 'tray.open_search'),
-                      ),
-                    ),
-                    scale: 0.94,
-                    wash: true,
-                    shape: BorderRadius.circular(5),
-                    semanticLabel: zh ? '显示隐藏的系统托盘图标' : 'Show hidden tray icons',
-                    child: SizedBox(
-                      width: 28,
-                      height: 38,
-                      child: Center(
-                        child: Icon(
-                          KitIcons.chevronUp,
-                          size: 13,
-                          color: ink.withValues(alpha: 0.78),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (trayItems.isNotEmpty)
+                    Pressable(
+                      onTap: () {
+                        _dismissPreview();
+                        unawaited(
+                          shellActions.dispatch(
+                            const ShellActionEnvelope(id: 'tray.open_search'),
+                          ),
+                        );
+                      },
+                      scale: 0.94,
+                      wash: true,
+                      shape: BorderRadius.circular(5),
+                      semanticLabel:
+                          zh ? '显示隐藏的系统托盘图标' : 'Show hidden tray icons',
+                      child: SizedBox(
+                        width: 28,
+                        height: 38,
+                        child: Center(
+                          child: Icon(
+                            KitIcons.chevronUp,
+                            size: 13,
+                            color: ink.withValues(alpha: 0.78),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                const TaskbarImeAtom(),
-                const SizedBox(width: 2),
-                TaskbarQuickPillAtom(services: widget.services),
-                const SizedBox(width: 2),
-                const TaskbarClockStackedAtom(),
-                const SizedBox(width: 4),
-                const TaskbarShowDesktopAtom(),
-              ],
+                  const TaskbarImeAtom(),
+                  const SizedBox(width: 2),
+                  TaskbarQuickPillAtom(services: widget.services),
+                  const SizedBox(width: 2),
+                  const TaskbarClockStackedAtom(),
+                  const SizedBox(width: 4),
+                  const TaskbarShowDesktopAtom(),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -328,7 +570,8 @@ class _WindowsStartButton extends StatelessWidget {
             scale: 0.94,
             wash: true,
             shape: BorderRadius.circular(5),
-            semanticLabel: zh ? '开始菜单（右键打开 Win+X）' : 'Start (right-click for Win+X)',
+            semanticLabel:
+                zh ? '开始菜单（右键打开 Win+X）' : 'Start (right-click for Win+X)',
             child: Container(
               width: 40,
               height: 40,
@@ -400,6 +643,11 @@ class _FluentTaskbarAppButton extends StatelessWidget {
     required this.ink,
     required this.onTap,
     required this.onMiddleTap,
+    required this.onSecondaryTap,
+    required this.onHoverChanged,
+    required this.onDragStarted,
+    required this.onAcceptReorder,
+    super.key,
   });
 
   final FluentTaskbarAppItem item;
@@ -409,6 +657,10 @@ class _FluentTaskbarAppButton extends StatelessWidget {
   final Color ink;
   final VoidCallback onTap;
   final VoidCallback onMiddleTap;
+  final VoidCallback onSecondaryTap;
+  final ValueChanged<bool> onHoverChanged;
+  final VoidCallback onDragStarted;
+  final ValueChanged<String> onAcceptReorder;
 
   @override
   Widget build(BuildContext context) {
@@ -435,77 +687,136 @@ class _FluentTaskbarAppButton extends StatelessWidget {
         ? accent
         : ink.withValues(alpha: dark ? 0.48 : 0.42);
 
-    return Listener(
-      onPointerDown: (event) {
-        if (event.kind == PointerDeviceKind.mouse &&
-            event.buttons == kMiddleMouseButton) {
-          onMiddleTap();
-        }
-      },
-      child: Pressable(
-        onTap: onTap,
-        scale: 0.94,
-        wash: true,
-        shape: BorderRadius.circular(5),
-        semanticLabel: item.windowCount > 1
-            ? '${item.title} (${item.windowCount})'
-            : item.title,
-        semanticSelected: item.isActive,
-        child: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(5),
-            border: border,
+    final buttonTile = Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(5),
+        border: border,
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: <Widget>[
+          SizedBox.square(
+            dimension: 24,
+            child: services.buildApplicationIcon(context, item.appId),
           ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: <Widget>[
-              SizedBox.square(
-                dimension: 24,
-                child: services.buildApplicationIcon(context, item.appId),
+          if (item.windowCount > 1)
+            Positioned(
+              right: 3,
+              top: 3,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 3.5,
+                  vertical: 0.5,
+                ),
+                decoration: BoxDecoration(
+                  color: ink.withValues(alpha: dark ? 0.22 : 0.14),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  '${item.windowCount}',
+                  style: KitTypography.caption.copyWith(
+                    fontSize: 8.5,
+                    fontWeight: FontWeight.w700,
+                    color: ink.withValues(alpha: 0.85),
+                  ),
+                ),
               ),
-              if (item.windowCount > 1)
-                Positioned(
-                  right: 3,
-                  top: 3,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 3.5,
-                      vertical: 0.5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: ink.withValues(alpha: dark ? 0.22 : 0.14),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      '${item.windowCount}',
-                      style: KitTypography.caption.copyWith(
-                        fontSize: 8.5,
-                        fontWeight: FontWeight.w700,
-                        color: ink.withValues(alpha: 0.85),
-                      ),
-                    ),
-                  ),
+            ),
+          if (item.isRunning)
+            Positioned(
+              bottom: 2.5,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                width: pillWidth,
+                height: 3,
+                decoration: BoxDecoration(
+                  color: pillColor,
+                  borderRadius: BorderRadius.circular(99),
                 ),
-              if (item.isRunning)
-                Positioned(
-                  bottom: 2.5,
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    width: pillWidth,
-                    height: 3,
-                    decoration: BoxDecoration(
-                      color: pillColor,
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                  ),
-                ),
-            ],
-          ),
+              ),
+            ),
+        ],
+      ),
+    );
+
+    final interactive = MouseRegion(
+      onEnter: (_) => onHoverChanged(true),
+      onExit: (_) => onHoverChanged(false),
+      child: Listener(
+        onPointerDown: (event) {
+          if (event.kind != PointerDeviceKind.mouse) return;
+          if (event.buttons == kMiddleMouseButton) {
+            onMiddleTap();
+          } else if (event.buttons == kSecondaryMouseButton) {
+            onSecondaryTap();
+          }
+        },
+        child: Pressable(
+          onTap: onTap,
+          scale: 0.94,
+          wash: true,
+          shape: BorderRadius.circular(5),
+          semanticLabel: item.windowCount > 1
+              ? '${item.title} (${item.windowCount})'
+              : item.title,
+          semanticSelected: item.isActive,
+          child: buttonTile,
         ),
       ),
+    );
+
+    return DragTarget<String>(
+      onWillAcceptWithDetails: (details) =>
+          details.data.toLowerCase() != item.appId.toLowerCase(),
+      onAcceptWithDetails: (details) => onAcceptReorder(details.data),
+      builder: (context, candidateData, _) {
+        final dropHighlighted = candidateData.isNotEmpty;
+        return Stack(
+          alignment: Alignment.centerLeft,
+          children: <Widget>[
+            Draggable<String>(
+              data: item.appId,
+              dragAnchorStrategy: pointerDragAnchorStrategy,
+              onDragStarted: onDragStarted,
+              feedback: Opacity(
+                opacity: 0.88,
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: ink.withValues(alpha: dark ? 0.24 : 0.14),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Center(
+                    child: SizedBox.square(
+                      dimension: 24,
+                      child: services.buildApplicationIcon(context, item.appId),
+                    ),
+                  ),
+                ),
+              ),
+              childWhenDragging: Opacity(opacity: 0.35, child: buttonTile),
+              child: interactive,
+            ),
+            if (dropHighlighted)
+              Positioned(
+                left: 0,
+                top: 7,
+                bottom: 7,
+                child: Container(
+                  width: 2.5,
+                  decoration: BoxDecoration(
+                    color: accent,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

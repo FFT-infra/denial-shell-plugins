@@ -50,6 +50,11 @@ void main() {
     'settings',
     'timer',
     'session',
+    'vitals',
+    'vitals_graph',
+    'vitals_bars',
+    'vitals_rings',
+    'media_waveform',
   ]) {
     _expect(reg.byId(id) != null, 'builtin tile $id registered');
   }

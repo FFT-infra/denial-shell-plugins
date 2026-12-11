@@ -426,12 +426,30 @@ class MediaWaveformAtom extends ConsumerWidget {
             const SizedBox(height: 8),
             SizedBox(
               height: compact ? 20 : 26,
-              child: CustomPaint(
-                painter: _WaveformPainter(
-                  progress: progress,
-                  played: accent,
-                  rest: theme.colors.textPrimary.withValues(alpha: 0.20),
-                  seed: title.hashCode,
+              child: LayoutBuilder(
+                builder: (context, constraints) => GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: playback != null && playback.seekable
+                      ? (details) {
+                          final w = constraints.maxWidth;
+                          if (w <= 0) return;
+                          final frac =
+                              (details.localPosition.dx / w).clamp(0.0, 1.0);
+                          final target = Duration(
+                            milliseconds:
+                                (length.inMilliseconds * frac).round(),
+                          );
+                          unawaited(commands.seek(target));
+                        }
+                      : null,
+                  child: CustomPaint(
+                    painter: _WaveformPainter(
+                      progress: progress,
+                      played: accent,
+                      rest: theme.colors.textPrimary.withValues(alpha: 0.20),
+                      seed: title.hashCode,
+                    ),
+                  ),
                 ),
               ),
             ),

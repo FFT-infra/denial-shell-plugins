@@ -37,7 +37,10 @@ import '../panels/cc_media_tile.dart';
 import '../panels/cc_subpages.dart' show TimerWatch;
 import '../panels/cc_tile_primitives.dart';
 import '../panels/focus_subpage.dart' show focusTimer;
+import '../panels/media_atoms.dart' show MediaWaveformAtom;
 import '../panels/popovers.dart' show outputDeviceIcon;
+import '../panels/vitals_atoms.dart'
+    show ShellVitalsBarsAtom, ShellVitalsGraphAtom, ShellVitalsRingsAtom;
 import '../panels/weather_forecast_views.dart' show weatherIconAndLabelForWmo;
 import '../panels/weather_widget.dart' show cachedWeatherSummary;
 import 'cc_tile_skin.dart';
@@ -223,12 +226,17 @@ class ShellCcTileAtom extends ConsumerWidget {
             onOpen: () => pushShellSubpageFromTile(context, 'media', cornerRadius: 26),
           );
         }
+        if (tileOpts['visualStyle'] == 'waveform') {
+          return _buildMediaWaveformTile(context, tileOpts);
+        }
         return CcMediaTile(
           services: services,
           showAlbumArt: tileOpts['showAlbumArt'] != false,
           showPlayerSwitch: tileOpts['showPlayerSwitch'] != false,
           onOpen: () => pushShellSubpageFromTile(context, 'media', cornerRadius: 26),
         );
+      case 'media_waveform':
+        return _buildMediaWaveformTile(context, tileOpts);
       case 'focus':
         return _buildFocus(context, ref, fit, tileOpts);
       case 'dark':
@@ -265,6 +273,32 @@ class ShellCcTileAtom extends ConsumerWidget {
         return _buildWeather(context, fit, tileOpts);
       case 'vitals':
         return _buildVitals(context, ref, fit, tileOpts);
+      case 'vitals_graph':
+        return _buildVitalsCard(
+          context,
+          ShellVitalsGraphAtom(
+            services: services,
+            compact: size.w <= 2,
+            showTemp: tileOpts['showTemp'] != false,
+            height: size.w <= 2 ? 48 : 62,
+          ),
+        );
+      case 'vitals_bars':
+        return _buildVitalsCard(
+          context,
+          ShellVitalsBarsAtom(
+            services: services,
+            compact: size.h <= 1 || size.w <= 2,
+          ),
+        );
+      case 'vitals_rings':
+        return _buildVitalsCard(
+          context,
+          ShellVitalsRingsAtom(
+            services: services,
+            compact: size.w <= 2,
+          ),
+        );
       default:
         return _buildMiscTile(context, ref, fit, canonicalId, label, isSquare, output, settings, regSpec, tileOpts);
     }
@@ -532,7 +566,83 @@ class ShellCcTileAtom extends ConsumerWidget {
     );
   }
 
+  Widget _buildMediaWaveformTile(
+    BuildContext context,
+    Map<String, Object?> opts,
+  ) {
+    final radius = KitStyle.of(context).corner(22);
+    return CcTileSurface(
+      radius: radius,
+      child: Pressable(
+        onTap: () => pushShellSubpageFromTile(context, 'media', cornerRadius: 26),
+        scale: Pressable.small,
+        wash: false,
+        shape: BorderRadius.circular(radius),
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Center(
+            child: MediaWaveformAtom(
+              services: services,
+              compact: size.w <= 2 || size.h <= 1,
+              options: <String, Object?>{
+                'showWaveform': opts['showWaveform'] != false && size.h >= 2,
+                'showProgressRing': opts['showProgressRing'] != false,
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVitalsCard(BuildContext context, Widget child) {
+    final radius = KitStyle.of(context).corner(22);
+    return CcTileSurface(
+      radius: radius,
+      child: Pressable(
+        onTap: () => pushShellSubpageFromTile(context, 'vitals', cornerRadius: 26),
+        scale: Pressable.small,
+        wash: true,
+        shape: BorderRadius.circular(radius),
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Center(child: child),
+        ),
+      ),
+    );
+  }
+
   Widget _buildVitals(BuildContext context, WidgetRef ref, _FitTileFn fit, Map<String, Object?> opts) {
+    final visual = (opts['visualStyle']?.toString() ?? 'auto').trim();
+    if (visual == 'graph' || (visual == 'auto' && size.w >= 4 && size.h >= 2)) {
+      return _buildVitalsCard(
+        context,
+        ShellVitalsGraphAtom(
+          services: services,
+          compact: size.w <= 2,
+          showTemp: true,
+          height: size.w <= 2 ? 48 : 62,
+        ),
+      );
+    }
+    if (visual == 'bars') {
+      return _buildVitalsCard(
+        context,
+        ShellVitalsBarsAtom(
+          services: services,
+          compact: size.h <= 1 || size.w <= 2,
+        ),
+      );
+    }
+    if (visual == 'rings' || (visual == 'auto' && size.w >= 2 && size.h >= 2)) {
+      return _buildVitalsCard(
+        context,
+        ShellVitalsRingsAtom(
+          services: services,
+          compact: size.w <= 2,
+        ),
+      );
+    }
     final cpu = ref.watch(services.cpu).current;
     final showPct = opts['showPercentage'] != false;
     return fit(

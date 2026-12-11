@@ -1495,4 +1495,12 @@ const Map<String, String> zh = <String, String>{
   'Quick Settings pill': '快捷设置胶囊',
   'Stacked clock & date': '双行时钟与日期',
   'Show desktop sliver': '显示桌面窄条',
+  'Telemetry Graph': '性能折线图',
+  'Live CPU history curve with GPU, RAM, and temperature': '实时 CPU 历史曲线与 GPU、内存和温度读数',
+  'Telemetry Bars': '系统负载条',
+  'Horizontal CPU, memory, and GPU load meters': '横向 CPU、内存与 GPU 占用进度条',
+  'Telemetry Rings': '系统环形仪表',
+  'Circular CPU, memory, and GPU load gauges': '环形 CPU、内存与 GPU 负载仪表',
+  'Media Waveform': '波形媒体卡片',
+  'Now Playing card with artwork progress ring and waveform scrub strip': '带封面进度环与波形拖动条的媒体卡片',
 };

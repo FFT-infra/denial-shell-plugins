@@ -154,13 +154,17 @@ final ShellManifest taskbarShellManifest = ShellManifest(
           KitModNode(
             id: 'win_widgets_vitals',
             kind: KitModNodeKind.atom,
-            atomId: 'vitals.strip',
-            atomOptions: <String, Object?>{'detailed': true},
+            atomId: 'vitals.graph',
+            atomOptions: <String, Object?>{'showTemp': true, 'height': 62},
           ),
           KitModNode(
             id: 'win_widgets_media',
             kind: KitModNodeKind.atom,
-            atomId: 'media.player',
+            atomId: 'media.waveform',
+            atomOptions: <String, Object?>{
+              'showWaveform': true,
+              'showProgressRing': true,
+            },
           ),
         ],
       ),
