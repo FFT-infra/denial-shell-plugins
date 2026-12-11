@@ -99,10 +99,11 @@ void main() {
       .toList();
   _expect(references.isEmpty, 'reference cosplay presets retired');
   _expect(
-    ShellPreset.all.length == 4 &&
+    ShellPreset.all.length == 5 &&
         ShellPreset.all.first == ShellPreset.mac &&
-        ShellPreset.taskbar.group == ShellPresetGroup.builtin,
-    '4 flagship presets ship with mac first and taskbar built-in',
+        ShellPreset.taskbar.group == ShellPresetGroup.builtin &&
+        ShellPreset.omarchy.group == ShellPresetGroup.builtin,
+    '5 flagship presets ship with mac first and taskbar/omarchy built-in',
   );
 
   // A preset from anywhere is put right, never thrown on.

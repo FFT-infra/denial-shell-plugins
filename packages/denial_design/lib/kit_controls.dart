@@ -946,11 +946,18 @@ class _KitSliderState extends State<KitSlider>
                 kitEnsureFocusedVisible(context);
               }
             },
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                _width = constraints.maxWidth;
-                return _surface(context);
-              },
+            // The surface has a fixed height, so give the intrinsic-height
+            // pass a concrete size. A bare LayoutBuilder reports 0 intrinsic
+            // height, which collapsed sliders inside KitSettingsPair rows and
+            // let them paint over the row beneath.
+            child: SizedBox(
+              height: widget.height + 14,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  _width = constraints.maxWidth;
+                  return _surface(context);
+                },
+              ),
             ),
           ),
         ),

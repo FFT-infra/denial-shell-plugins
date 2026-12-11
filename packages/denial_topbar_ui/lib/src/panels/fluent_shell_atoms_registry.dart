@@ -175,7 +175,7 @@ void registerFluentShellAtoms(ShellServices services) {
     KitPart(
       id: 'taskbar.ime',
       hosts: const <KitHostKind>{KitHostKind.dock, KitHostKind.bar},
-      label: 'Input source',
+      label: 'Taskbar Input Source',
       iconName: 'keyboard',
       description: 'Compact keyboard layout and input method badge',
       category: KitPartCategory.status,

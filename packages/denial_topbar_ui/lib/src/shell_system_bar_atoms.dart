@@ -12,7 +12,6 @@ import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
-import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -38,19 +37,7 @@ void _openSettingsAction([String? page, String? tab, String? focusId]) {
 }
 
 void _customizePanelAction(BuildContext context) {
-  final cb = KitModPanelScope.of(context);
-  final sid = cb.surfaceId ?? '';
-  String? clonedId;
-  if (sid.isNotEmpty) {
-    final activeManifest = shellManifestRegistry.resolveActive(kitPreset.value);
-    final slot = activeManifest?.surfaceById(sid)?.slot;
-    if (slot != null && activeManifest != null) {
-      clonedId = shellManifestRegistry
-          .cloneSurfaceToUser(activeManifest.id, slot)
-          ?.id;
-    }
-  }
-  _openSettingsAction('advanced', 'studio', clonedId);
+  _openSettingsAction('control_center', 'tiles', 'control_center.tiles');
 }
 
 VoidCallback? _detailOpener(BuildContext context, String subpageId) {

@@ -50,12 +50,17 @@ class CalendarSubscriptionsPane extends StatefulWidget {
     required this.onClose,
     this.syncErrors = const <String, String>{},
     this.remoteEventCount = 0,
+    this.showBack = true,
     super.key,
   });
 
   final VoidCallback onClose;
   final Map<String, String> syncErrors;
   final int remoteEventCount;
+
+  /// Whether the header offers a back chevron. Settings embeds this pane as a
+  /// first-class tab, so it has nothing to go back to.
+  final bool showBack;
 
   @override
   State<CalendarSubscriptionsPane> createState() =>
@@ -251,23 +256,24 @@ class _CalendarSubscriptionsPaneState extends State<CalendarSubscriptionsPane> {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Pressable(
-                onTap: _editing
-                    ? () => setState(() => _editing = false)
-                    : widget.onClose,
-                scale: Pressable.small,
-                wash: true,
-                shape: BorderRadius.circular(6),
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Icon(
-                    KitIcons.chevronLeft,
-                    size: 14,
-                    color: theme.colors.textPrimary,
+              if (widget.showBack || _editing)
+                Pressable(
+                  onTap: _editing
+                      ? () => setState(() => _editing = false)
+                      : widget.onClose,
+                  scale: Pressable.small,
+                  wash: true,
+                  shape: BorderRadius.circular(6),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(
+                      KitIcons.chevronLeft,
+                      size: 14,
+                      color: theme.colors.textPrimary,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 6),
+              if (widget.showBack || _editing) const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   _editing

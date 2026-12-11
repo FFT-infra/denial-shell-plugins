@@ -1,7 +1,6 @@
 import 'package:denial_design/kit_controls.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_material.dart';
-import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_settings.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
@@ -22,6 +21,7 @@ import 'look_page.dart';
 import 'shell_appearance_motion_tab.dart';
 import 'shell_appearance_templates_tab.dart';
 import 'shell_appearance_wallpaper_tab.dart';
+import 'shell_persona_switcher_card.dart';
 
 /// Canonical Hub 2 (`shell.appearance` — "Appearance & Theme" / "外观与主题"):
 /// - Tab 1 (`wallpaper`): Wallpaper picker + 26-role CAM16/HCT inspector + Dark/Light + Accent + Font
@@ -70,8 +70,20 @@ class _ShellAppearanceHubPageState
       return;
     }
     _lastNonce = route.nonce;
-    if (route.tabId != null && _validTabs.contains(route.tabId) && mounted) {
-      setState(() => _tab = route.tabId!);
+    // Deep links into the fine optics sliders live inside a collapsed
+    // sub-section, so reveal it before the anchor tries to scroll.
+    final revealOptics = const <String>{
+      'appearance.glass_blur',
+      'appearance.glass_rim',
+      'appearance.glass_refraction',
+    }.contains(route.focusId);
+    if (mounted) {
+      setState(() {
+        if (route.tabId != null && _validTabs.contains(route.tabId)) {
+          _tab = route.tabId!;
+        }
+        if (revealOptics) _glassTuningExpanded = true;
+      });
     }
   }
 
@@ -95,8 +107,6 @@ class _ShellAppearanceHubPageState
     kitSpeed.addListener(_changed);
     kitPanelStyle.addListener(_changed);
     kitWidgetStyle.addListener(_changed);
-    kitUseBuiltinOmniLauncher.addListener(_changed);
-    kitOmniLauncherSkin.addListener(_changed);
     shellManifestRegistry.addListener(_changed);
   }
 
@@ -119,8 +129,6 @@ class _ShellAppearanceHubPageState
     kitSpeed.removeListener(_changed);
     kitPanelStyle.removeListener(_changed);
     kitWidgetStyle.removeListener(_changed);
-    kitUseBuiltinOmniLauncher.removeListener(_changed);
-    kitOmniLauncherSkin.removeListener(_changed);
     shellManifestRegistry.removeListener(_changed);
     super.dispose();
   }
@@ -128,11 +136,6 @@ class _ShellAppearanceHubPageState
   @override
   Widget build(BuildContext context) {
     final zh = kitIsChinese(context);
-    final p = KitSettingsThemePalette.of(context);
-    final activeSkin = kitSettingsVisualStyle.value;
-    final dark = context.shellTheme.brightness == Brightness.dark;
-    final accent = KitStyle.of(context).accent(context.shellTheme);
-    final onAccent = KitStyle.of(context).onAccent(context.shellTheme);
 
     if (_lookEditorExpanded) {
       return _buildMaterialTab(context);
@@ -140,38 +143,7 @@ class _ShellAppearanceHubPageState
 
     return KitSettingsScrollView(
       children: <Widget>[
-        // Visual Settings Window Skin Preview Switcher (Self-Explanatory!)
-        KitSettingsSection(
-          title: zh ? '设置窗口视觉风格（所见即所得切换）' : 'Settings Window Appearance',
-          note: zh
-              ? '点选任意风格卡片立即重绘设置窗口自身外观，支持 Ctrl+Z 随时撤回，并随单文件配置档导出。'
-              : 'Click any card to re-skin the Settings window live (Ctrl+Z undoable and exported in profiles).',
-          children: <Widget>[
-            Padding(
-              padding: EdgeInsets.all(p.cardPadding),
-              child: Row(
-                children: <Widget>[
-                  for (var i = 0; i < KitSettingsVisualStyle.values.length; i++) ...<Widget>[
-                    if (i > 0) const SizedBox(width: 10),
-                    Expanded(
-                      child: _buildSettingsSkinCard(
-                        context,
-                        skin: KitSettingsVisualStyle.values[i],
-                        selected: activeSkin == KitSettingsVisualStyle.values[i],
-                        zh: zh,
-                        dark: dark,
-                        accent: accent,
-                        onAccent: onAccent,
-                        hostPalette: p,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-        const KitSchemaSectionView(sectionId: 'appearance'),
+        const ShellPersonaSwitcherCard(),
         KitProgressiveDrawer(
           title: zh ? '壁纸选择与 HCT 动态取色' : 'Wallpaper & HCT Dynamic Color',
           subtitle: zh
@@ -179,6 +151,12 @@ class _ShellAppearanceHubPageState
               : 'Pick desktop wallpapers and inspect live extracted HCT palettes',
           icon: Icons.wallpaper_rounded,
           initiallyExpanded: _tab == 'wallpaper',
+          revealAnchorIds: const <String>[
+            'appearance.wallpaper',
+            'appearance.dynamic_wallpaper',
+          ],
+          routePageId: 'appearance',
+          routeTabId: 'wallpaper',
           children: const <Widget>[ShellAppearanceWallpaperTab()],
         ),
         KitProgressiveDrawer(
@@ -187,6 +165,18 @@ class _ShellAppearanceHubPageState
               ? '切换底层视觉主题、独立调节单表面玻璃参数或打开高级外观编辑器'
               : 'Pick underlying desktop looks, tune per-tier glass, or open look editor',
           icon: Icons.blur_on_rounded,
+          initiallyExpanded: _tab == 'material',
+          revealAnchorIds: const <String>[
+            'appearance.material',
+            'appearance.surface_mode',
+            'appearance.glass_frost',
+            'appearance.glass_blur',
+            'appearance.glass_rim',
+            'appearance.glass_refraction',
+            'appearance.glass_battery_saver',
+          ],
+          routePageId: 'appearance',
+          routeTabId: 'material',
           children: <Widget>[_buildMaterialTab(context)],
         ),
         KitProgressiveDrawer(
@@ -196,6 +186,12 @@ class _ShellAppearanceHubPageState
               : 'Fine-tune animation curves, spring feel, and shell scale',
           icon: Icons.animation_rounded,
           initiallyExpanded: _tab == 'motion',
+          revealAnchorIds: const <String>[
+            'appearance.motion_speed',
+            'appearance.shell_scale',
+          ],
+          routePageId: 'appearance',
+          routeTabId: 'motion',
           children: <Widget>[
             ShellAppearanceMotionTab(
               onOpenLookEditor: () =>
@@ -210,163 +206,15 @@ class _ShellAppearanceHubPageState
               : 'Deploy active palette templates to terminals, GTK, and editors',
           icon: Icons.palette_outlined,
           initiallyExpanded: _tab == 'templates',
+          revealAnchorIds: const <String>[
+            'appearance.templates',
+            'appearance.palette_export',
+          ],
+          routePageId: 'appearance',
+          routeTabId: 'templates',
           children: const <Widget>[ShellAppearanceTemplatesTab()],
         ),
       ],
-    );
-  }
-
-  Widget _buildSettingsSkinCard(
-    BuildContext context, {
-    required KitSettingsVisualStyle skin,
-    required bool selected,
-    required bool zh,
-    required bool dark,
-    required Color accent,
-    required Color onAccent,
-    required KitSettingsThemePalette hostPalette,
-  }) {
-    final preview = KitSettingsThemePalette.resolve(
-      style: skin,
-      density: kitSettingsDensity.value,
-      dark: dark,
-      accent: accent,
-      onAccent: onAccent,
-    );
-    final subtitle = switch (skin) {
-      KitSettingsVisualStyle.tahoeGlass => zh ? '双层液态磨砂' : 'Two-layer glass',
-      KitSettingsVisualStyle.linearCraft => zh ? '4级明度 1px细线' : 'Matte hairlines',
-      KitSettingsVisualStyle.raycastDark => zh ? '深黑高对比键帽' : 'Obsidian command',
-    };
-    return Pressable(
-      onTap: () => kitSettingSchema.setValueWithUndo(
-        'appearance.settings_style',
-        skin.key,
-        showBanner: true,
-      ),
-      wash: true,
-      shape: BorderRadius.circular(hostPalette.cardRadius),
-      child: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: selected
-              ? hostPalette.accent.withValues(alpha: 0.12)
-              : hostPalette.cardElevatedBg,
-          borderRadius: BorderRadius.circular(hostPalette.cardRadius),
-          border: Border.all(
-            color: selected ? hostPalette.accent : hostPalette.hairline,
-            width: selected ? 1.4 : 0.8,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            // Miniature live schematic of the Settings window in this skin
-            Container(
-              height: 46,
-              decoration: BoxDecoration(
-                color: preview.canvasBg,
-                borderRadius: BorderRadius.circular(7),
-                border: Border.all(color: preview.hairlineStrong, width: 0.75),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Row(
-                children: <Widget>[
-                  Container(
-                    width: 32,
-                    color: preview.sidebarBg,
-                    padding: const EdgeInsets.all(5),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        Container(
-                          height: 6,
-                          decoration: BoxDecoration(
-                            color: preview.accent,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Container(
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: preview.textTertiary.withValues(alpha: 0.45),
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Container(
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: preview.textTertiary.withValues(alpha: 0.30),
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(width: 0.75, color: preview.hairline),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.all(6),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          Container(
-                            height: 14,
-                            decoration: BoxDecoration(
-                              color: preview.cardBg,
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(
-                                color: preview.hairline,
-                                width: 0.7,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Container(
-                            height: 14,
-                            decoration: BoxDecoration(
-                              color: preview.cardElevatedBg,
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(
-                                color: preview.hairline,
-                                width: 0.7,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 7),
-            Text(
-              skin.displayLabel(chinese: zh),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: KitSettingsType.caption(
-                context,
-                color: selected
-                    ? hostPalette.accent
-                    : hostPalette.textPrimary,
-              ).copyWith(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 1),
-            Text(
-              subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: KitSettingsType.note(
-                context,
-                color: hostPalette.textTertiary,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -423,8 +271,8 @@ class _ShellAppearanceHubPageState
           ),
         KitSettingsSection(
           title: zh ? '视觉外观' : 'Visual Look',
-          resetLabel: zh ? '打开高级外观编辑器…' : 'Advanced Look Editor…',
-          onReset: () => setState(() => _lookEditorExpanded = true),
+          headerActionLabel: zh ? '打开高级外观编辑器…' : 'Advanced Look Editor…',
+          onHeaderAction: () => setState(() => _lookEditorExpanded = true),
           note: context.tr(
             'A look changes colors, glass, corners, typography, and motion while keeping your layout intact. Current preset uses “{}”.',
             kitTr(context, KitStyle.byId(currentPreset.look).label),
@@ -455,43 +303,46 @@ class _ShellAppearanceHubPageState
           child: KitSettingsSection(
             title: zh ? '表面材质与液态玻璃光学' : 'Surface Material & Liquid Glass',
           children: <Widget>[
-            KitSettingsSegmentedRow<KitSurfaceMode>(
-              label: context.tr('Surface material'),
-              note: sysOff
-                  ? context.tr(
-                      'Denial system transparency is off, so all surfaces stay solid.',
-                    )
-                  : context.tr(
-                      'Follow System mirrors Denial; Liquid Glass reads Denial refraction, thickness & quality live. Turning off Denial transparency always falls back to Solid.',
-                    ),
-              enabled: !sysOff,
-              value: activeStyle.surfaceMode,
-              onReset: kitSurfaceMode.value != null
-                  ? () => kitSurfaceMode.value = null
-                  : null,
-              options: <KitSegmentOption<KitSurfaceMode>>[
-                KitSegmentOption<KitSurfaceMode>(
-                  value: KitSurfaceMode.system,
-                  label: context.tr('Follow system'),
-                ),
-                KitSegmentOption<KitSurfaceMode>(
-                  value: KitSurfaceMode.liquidGlass,
-                  label: context.tr('Liquid Glass'),
-                ),
-                KitSegmentOption<KitSurfaceMode>(
-                  value: KitSurfaceMode.glass,
-                  label: context.tr('Glass'),
-                ),
-                KitSegmentOption<KitSurfaceMode>(
-                  value: KitSurfaceMode.blur,
-                  label: context.tr('Blur'),
-                ),
-                KitSegmentOption<KitSurfaceMode>(
-                  value: KitSurfaceMode.solid,
-                  label: context.tr('Solid'),
-                ),
-              ],
-              onChanged: (mode) => kitSurfaceMode.value = mode,
+            KitSettingsAnchor(
+              anchorId: 'appearance.surface_mode',
+              child: KitSettingsSegmentedRow<KitSurfaceMode>(
+                label: context.tr('Surface material'),
+                note: sysOff
+                    ? context.tr(
+                        'Denial system transparency is off, so all surfaces stay solid.',
+                      )
+                    : context.tr(
+                        'Follow System mirrors Denial; Liquid Glass reads Denial refraction, thickness & quality live. Turning off Denial transparency always falls back to Solid.',
+                      ),
+                enabled: !sysOff,
+                value: activeStyle.surfaceMode,
+                onReset: kitSurfaceMode.value != null
+                    ? () => kitSurfaceMode.value = null
+                    : null,
+                options: <KitSegmentOption<KitSurfaceMode>>[
+                  KitSegmentOption<KitSurfaceMode>(
+                    value: KitSurfaceMode.system,
+                    label: context.tr('Follow system'),
+                  ),
+                  KitSegmentOption<KitSurfaceMode>(
+                    value: KitSurfaceMode.liquidGlass,
+                    label: context.tr('Liquid Glass'),
+                  ),
+                  KitSegmentOption<KitSurfaceMode>(
+                    value: KitSurfaceMode.glass,
+                    label: context.tr('Glass'),
+                  ),
+                  KitSegmentOption<KitSurfaceMode>(
+                    value: KitSurfaceMode.blur,
+                    label: context.tr('Blur'),
+                  ),
+                  KitSegmentOption<KitSurfaceMode>(
+                    value: KitSurfaceMode.solid,
+                    label: context.tr('Solid'),
+                  ),
+                ],
+                onChanged: (mode) => kitSurfaceMode.value = mode,
+              ),
             ),
             if (!sysOff &&
                 activeStyle.surfaceMode ==
@@ -512,33 +363,36 @@ class _ShellAppearanceHubPageState
                   ),
                 )
               else ...<Widget>[
-                KitSettingsSlider(
-                  label: context.tr('Liquid Glass'),
-                  value: kitGlassFrost.value,
-                  min: 0.0,
-                  max: 1.0,
-                  step: 0.0,
-                  minLabel: context.tr('Clear glass'),
-                  maxLabel: context.tr('Tinted'),
-                  enabled: !kitGlassFollowSystem.value,
-                  text: (v) {
-                    final pct = (v * 100).round();
-                    if (pct <= 2) return '${context.tr('Clear glass')} (0%)';
-                    if (pct >= 98) return '${context.tr('Tinted')} (100%)';
-                    return '$pct%';
-                  },
-                  resetLabel: context.tr('Reset'),
-                  onReset:
-                      !kitGlassFollowSystem.value &&
-                          (kitGlassFrost.value -
-                                      KitGlassFrostNotifier.defaultValue)
-                                  .abs() >
-                              0.01
-                      ? () => kitGlassFrost.value =
-                          KitGlassFrostNotifier.defaultValue
-                      : null,
-                  onPreviewChanged: kitGlassFrost.previewValue,
-                  onChanged: kitGlassFrost.commitValue,
+                KitSettingsAnchor(
+                  anchorId: 'appearance.glass_frost',
+                  child: KitSettingsSlider(
+                    label: context.tr('Liquid Glass'),
+                    value: kitGlassFrost.value,
+                    min: 0.0,
+                    max: 1.0,
+                    step: 0.0,
+                    minLabel: context.tr('Clear glass'),
+                    maxLabel: context.tr('Tinted'),
+                    enabled: !kitGlassFollowSystem.value,
+                    text: (v) {
+                      final pct = (v * 100).round();
+                      if (pct <= 2) return '${context.tr('Clear glass')} (0%)';
+                      if (pct >= 98) return '${context.tr('Tinted')} (100%)';
+                      return '$pct%';
+                    },
+                    resetLabel: context.tr('Reset'),
+                    onReset:
+                        !kitGlassFollowSystem.value &&
+                            (kitGlassFrost.value -
+                                        KitGlassFrostNotifier.defaultValue)
+                                    .abs() >
+                                0.01
+                        ? () => kitGlassFrost.value =
+                            KitGlassFrostNotifier.defaultValue
+                        : null,
+                    onPreviewChanged: kitGlassFrost.previewValue,
+                    onChanged: kitGlassFrost.commitValue,
+                  ),
                 ),
                 KitSettingsToggle(
                   label: context.tr('Follow system glass'),
@@ -578,47 +432,56 @@ class _ShellAppearanceHubPageState
                         ),
                       ),
                       if (_glassTuningExpanded) ...<Widget>[
-                        KitSettingsSlider(
-                          label: context.tr('Edge refraction'),
-                          value: kitGlassRefraction.value,
-                          min: 0.0,
-                          max: 1.5,
-                          step: 0.0,
-                          text: (v) => '${(v * 100).round()}%',
-                          resetLabel: context.tr('Reset'),
-                          onReset: (kitGlassRefraction.value - 1.0).abs() > 0.01
-                              ? () => kitGlassRefraction.value = 1.0
-                              : null,
-                          onPreviewChanged: kitGlassRefraction.previewValue,
-                          onChanged: kitGlassRefraction.commitValue,
+                        KitSettingsAnchor(
+                          anchorId: 'appearance.glass_refraction',
+                          child: KitSettingsSlider(
+                            label: context.tr('Edge refraction'),
+                            value: kitGlassRefraction.value,
+                            min: 0.0,
+                            max: 1.5,
+                            step: 0.0,
+                            text: (v) => '${(v * 100).round()}%',
+                            resetLabel: context.tr('Reset'),
+                            onReset: (kitGlassRefraction.value - 1.0).abs() > 0.01
+                                ? () => kitGlassRefraction.value = 1.0
+                                : null,
+                            onPreviewChanged: kitGlassRefraction.previewValue,
+                            onChanged: kitGlassRefraction.commitValue,
+                          ),
                         ),
-                        KitSettingsSlider(
-                          label: context.tr('Rim highlight'),
-                          value: kitGlassRim.value,
-                          min: 0.0,
-                          max: 1.5,
-                          step: 0.0,
-                          text: (v) => '${(v * 100).round()}%',
-                          resetLabel: context.tr('Reset'),
-                          onReset: (kitGlassRim.value - 1.0).abs() > 0.01
-                              ? () => kitGlassRim.value = 1.0
-                              : null,
-                          onPreviewChanged: kitGlassRim.previewValue,
-                          onChanged: kitGlassRim.commitValue,
+                        KitSettingsAnchor(
+                          anchorId: 'appearance.glass_rim',
+                          child: KitSettingsSlider(
+                            label: context.tr('Rim highlight'),
+                            value: kitGlassRim.value,
+                            min: 0.0,
+                            max: 1.5,
+                            step: 0.0,
+                            text: (v) => '${(v * 100).round()}%',
+                            resetLabel: context.tr('Reset'),
+                            onReset: (kitGlassRim.value - 1.0).abs() > 0.01
+                                ? () => kitGlassRim.value = 1.0
+                                : null,
+                            onPreviewChanged: kitGlassRim.previewValue,
+                            onChanged: kitGlassRim.commitValue,
+                          ),
                         ),
-                        KitSettingsSlider(
-                          label: context.tr('Blur strength'),
-                          value: kitGlassBlur.value,
-                          min: 0.5,
-                          max: 1.5,
-                          step: 0.0,
-                          text: (v) => '${(v * 100).round()}%',
-                          resetLabel: context.tr('Reset'),
-                          onReset: (kitGlassBlur.value - 1.0).abs() > 0.01
-                              ? () => kitGlassBlur.value = 1.0
-                              : null,
-                          onPreviewChanged: kitGlassBlur.previewValue,
-                          onChanged: kitGlassBlur.commitValue,
+                        KitSettingsAnchor(
+                          anchorId: 'appearance.glass_blur',
+                          child: KitSettingsSlider(
+                            label: context.tr('Blur strength'),
+                            value: kitGlassBlur.value,
+                            min: 0.5,
+                            max: 1.5,
+                            step: 0.0,
+                            text: (v) => '${(v * 100).round()}%',
+                            resetLabel: context.tr('Reset'),
+                            onReset: (kitGlassBlur.value - 1.0).abs() > 0.01
+                                ? () => kitGlassBlur.value = 1.0
+                                : null,
+                            onPreviewChanged: kitGlassBlur.previewValue,
+                            onChanged: kitGlassBlur.commitValue,
+                          ),
                         ),
                       ],
                       KitSettingsActionRow(
@@ -657,16 +520,19 @@ class _ShellAppearanceHubPageState
                 (kitSurfaceMode.value ??
                         activeStyle.look.effectiveSurfaceMode) ==
                     KitSurfaceMode.liquidGlass)
-              KitSettingsToggle(
-                label: context.tr('Low-battery glass saver'),
-                note: context.tr(
-                  'Automatically switches Liquid Glass to lighter grouped blur at or below 25% battery while discharging.',
+              KitSettingsAnchor(
+                anchorId: 'appearance.glass_battery_saver',
+                child: KitSettingsToggle(
+                  label: context.tr('Low-battery glass saver'),
+                  note: context.tr(
+                    'Automatically switches Liquid Glass to lighter grouped blur at or below 25% battery while discharging.',
+                  ),
+                  value: kitGlassBatterySaver.value,
+                  onReset: kitGlassBatterySaver.value
+                      ? () => kitGlassBatterySaver.value = false
+                      : null,
+                  onChanged: (v) => kitGlassBatterySaver.value = v,
                 ),
-                value: kitGlassBatterySaver.value,
-                onReset: kitGlassBatterySaver.value
-                    ? () => kitGlassBatterySaver.value = false
-                    : null,
-                onChanged: (v) => kitGlassBatterySaver.value = v,
               ),
             KitSettingsToggle(
               label: context.tr('Backdrop saturation'),
@@ -736,59 +602,7 @@ class _ShellAppearanceHubPageState
             ),
           ],
         ),
-        ),
-        KitSettingsAnchor(
-          anchorId: 'appearance.omni',
-          child: KitSettingsSection(
-            title: zh ? '内置全能启动器' : 'Built-in Omni Launcher',
-            note: zh
-                ? '使用桌面内置启动器执行应用启动、文件搜索、剪贴板历史与数学单位换算，关闭后将回退到外部启动器。'
-                : 'Use the built-in launcher for apps, files, clipboard history, and math/unit conversion; disable to fall back to the external launcher.',
-            children: <Widget>[
-              KitSettingsToggle(
-                label: zh ? '启用内置全能启动器' : 'Use Built-in Omni Launcher',
-                note: zh
-                    ? '全局搜索与桌面触发快捷键优先打开内置启动器。'
-                    : 'Global search and desktop triggers open the built-in launcher first.',
-                value: kitUseBuiltinOmniLauncher.value,
-                onReset: !kitUseBuiltinOmniLauncher.value
-                    ? () => kitUseBuiltinOmniLauncher.value = true
-                    : null,
-                onChanged: (v) => kitUseBuiltinOmniLauncher.value = v,
-              ),
-              KitSettingsSegmentedRow<String>(
-                label: zh ? '启动器皮肤' : 'Launcher skin',
-                note: zh
-                    ? 'Auto 会根据当前桌面预设自动匹配 Spotlight、Bento 或 Grid 布局。'
-                    : 'Auto picks Spotlight, Bento, or Grid layout based on your active shell preset.',
-                enabled: kitUseBuiltinOmniLauncher.value,
-                value: kitOmniLauncherSkin.value,
-                onReset: kitOmniLauncherSkin.value != 'auto'
-                    ? () => kitOmniLauncherSkin.value = 'auto'
-                    : null,
-                options: <KitSegmentOption<String>>[
-                  KitSegmentOption<String>(
-                    value: 'auto',
-                    label: zh ? '自动' : 'Auto',
-                  ),
-                  const KitSegmentOption<String>(
-                    value: 'spotlight',
-                    label: 'Spotlight',
-                  ),
-                  const KitSegmentOption<String>(
-                    value: 'bento',
-                    label: 'Bento',
-                  ),
-                  const KitSegmentOption<String>(
-                    value: 'grid',
-                    label: 'Grid',
-                  ),
-                ],
-                onChanged: (skin) => kitOmniLauncherSkin.value = skin,
-              ),
-            ],
-          ),
-        ),
+      ),
       ],
     );
   }

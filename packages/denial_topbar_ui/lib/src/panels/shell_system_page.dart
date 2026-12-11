@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:denial_design/kit_controls.dart' show KitSwitch;
-import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_settings.dart';
 import 'package:denial_design/kit_settings_ui.dart';
@@ -14,126 +13,11 @@ import 'package:flutter/widgets.dart';
 
 import 'system_hero_cards.dart';
 
-bool _systemHubRegistered = false;
-
-/// Registers canonical Hub 6 (`shell.system` - "System & Shortcuts" /
-/// "系统与快捷") under the `system` sidebar group.
-void registerShellSystemPage() {
-  if (_systemHubRegistered) return;
-  _systemHubRegistered = true;
-  kitSettingsPages.register(<KitSettingsPage>[
-    KitSettingsPage(
-      id: 'system',
-      groupId: 'tools',
-      order: 200,
-      icon: KitIcons.boltFill,
-      colour: const Color(0xffff9f0a),
-      title: (context) => kitIsChinese(context) ? '启动器与系统' : 'Launcher & System',
-      group: (context) => kitIsChinese(context) ? '工具与扩展' : 'Tools & Extensions',
-      subtitle: (context) => kitIsChinese(context)
-          ? '管理护眼夜览、语言偏好、网络与输入法状态、截屏与快捷动作。'
-          : 'Configure Night Light, language, network & input indicators, capture tools, and shortcuts.',
-      keywords: const <String>[
-        'system',
-        'night light',
-        'kelvin',
-        'gamma',
-        'contrast',
-        'lut',
-        'schedule',
-        'vpn',
-        'tailscale',
-        'wireguard',
-        'keyboard',
-        'ime',
-        'fcitx5',
-        'ibus',
-        'capslock',
-        'numlock',
-        'automation',
-        'actions',
-        'context menu',
-        'hooks',
-        'ipc',
-        'socket',
-        '系统',
-        '护眼',
-        '夜览',
-        '色温',
-        '伽马',
-        '对比度',
-        '定时',
-        '网络',
-        '输入法',
-        '大写锁',
-        '自动化',
-        '右键菜单',
-        '事件钩子',
-      ],
-      searchItems: const <KitSettingsSearchItem>[
-        KitSettingsSearchItem(
-          label: 'Night Light, Kelvin, Gamma & Contrast',
-          zhLabel: '护眼夜览、色温、伽马与对比度',
-          section: 'Display & Night Light',
-          zhSection: '护眼与显示',
-          tabId: 'display',
-          focusId: 'system.night_light',
-          keywords: <String>['night light', 'kelvin', 'gamma', 'contrast', 'lut', '夜览', '色温'],
-        ),
-        KitSettingsSearchItem(
-          label: 'Night Light Schedule',
-          zhLabel: '护眼夜览定时计划',
-          section: 'Display & Night Light',
-          zhSection: '护眼与显示',
-          tabId: 'display',
-          focusId: 'system.night_light',
-          keywords: <String>['schedule', 'sunset', 'sunrise', '定时', '计划'],
-        ),
-        KitSettingsSearchItem(
-          label: 'VPN, Tailscale & WireGuard Tunnels',
-          zhLabel: 'VPN、Tailscale 与 WireGuard 隧道',
-          section: 'Network & Input',
-          zhSection: '网络与输入法',
-          tabId: 'network',
-          focusId: 'system.vpn_ime',
-          keywords: <String>['vpn', 'tailscale', 'wireguard', 'networkmanager', '隧道'],
-        ),
-        KitSettingsSearchItem(
-          label: 'Input Method (Fcitx5 / IBus) & Lock LEDs',
-          zhLabel: '输入法 (Fcitx5 / IBus) 与大小写锁定指示',
-          section: 'Network & Input',
-          zhSection: '网络与输入法',
-          tabId: 'network',
-          focusId: 'system.vpn_ime',
-          keywords: <String>['fcitx5', 'ibus', 'capslock', 'numlock', 'osd', '输入法', '大写'],
-        ),
-        KitSettingsSearchItem(
-          label: 'Top Bar & Dock Right-Click Menus',
-          zhLabel: '状态栏与程序坞右键快捷菜单',
-          section: 'Menus & Shortcuts',
-          zhSection: '右键菜单与快捷键',
-          tabId: 'automation',
-          focusId: 'system.shortcuts',
-          keywords: <String>['context menu', 'right click', 'bar', 'dock', '右键菜单'],
-        ),
-        KitSettingsSearchItem(
-          label: 'Shell Event Automation Hooks & IPC',
-          zhLabel: '系统事件自动化钩子与本地 IPC',
-          section: 'Actions, Hooks & IPC',
-          zhSection: '动作、钩子与 IPC',
-          tabId: 'automation',
-          keywords: <String>['hooks', 'events', 'battery', 'ac', 'ipc', 'socket', '钩子'],
-        ),
-      ],
-      builder: (_) => const ShellSystemHubPage(),
-    ),
-  ]);
-}
-
-/// Canonical Hub 6 (`shell.system`) with 3 sub-tabs:
+/// Canonical Hub 6 (`shell.system`) with 2 sub-tabs:
 /// 1. `display` — Night Light toggle, Kelvin/Gamma/Contrast LUT, and schedule
 /// 2. `network` — Live VPN/Tailscale/WireGuard + Fcitx5/IBus IME & LEDs
-/// 3. `automation` — Single canonical home for Context Menus, Event Hooks & IPC
+///
+/// Automation (context menus, event hooks, IPC) lives in the Advanced page.
 class ShellSystemHubPage extends StatefulWidget {
   const ShellSystemHubPage({super.key});
 
@@ -142,11 +26,7 @@ class ShellSystemHubPage extends StatefulWidget {
 }
 
 class _ShellSystemHubPageState extends State<ShellSystemHubPage> {
-  static const List<String> _validTabs = <String>[
-    'display',
-    'network',
-    'automation',
-  ];
+  static const List<String> _validTabs = <String>['display', 'network'];
 
   late String _tab = _initialTab();
   int _lastNonce = kitSettingsRoute.value?.nonce ?? -1;
@@ -194,8 +74,12 @@ class _ShellSystemHubPageState extends State<ShellSystemHubPage> {
               : 'Configure VPN probe, CapsLock/NumLock, and IME indicators',
           icon: Icons.vpn_lock_outlined,
           initiallyExpanded: _tab == 'network',
+          revealAnchorIds: const <String>['system.vpn_ime'],
+          routePageId: 'system',
+          routeTabId: 'network',
           children: const <Widget>[_NetworkInputTab()],
         ),
+        const KitSchemaSectionView(sectionId: 'system'),
       ],
     );
   }
@@ -274,7 +158,6 @@ class _DisplayNightLightTabState extends State<_DisplayNightLightTab> {
 
     return KitSettingsScrollView(
       children: <Widget>[
-        const KitSchemaSectionView(sectionId: 'system'),
         KitSettingsAnchor(
           anchorId: 'system.night_light',
           child: NightLightSpectrumHeroCard(
@@ -290,10 +173,10 @@ class _DisplayNightLightTabState extends State<_DisplayNightLightTab> {
           ),
         ),
         KitSettingsSection(
-          title: zh ? '护眼夜览与 3D LUT 校色' : 'Night Light & 3D LUT Calibration',
+          title: zh ? '3D LUT 校色微调' : '3D LUT Calibration',
           note: zh
-              ? '通过合成器桌面 3D LUT 实时调节色温、伽马与对比度，参数持久化至本地并在切换开关时原子应用。'
-              : 'Applies a compositor 3D .cube LUT for color temperature, gamma, and contrast with persisted settings and atomic rollback.',
+              ? '在上方色温之外微调伽马与对比度，与夜览一起原子应用并持久化；全输出级调色与 .cube 配置在「桌面与窗口」页。'
+              : 'Fine-tunes gamma and contrast alongside Night Light and persists atomically; output-wide grading and .cube LUTs live under Desktop & Windows.',
           onReset: customized
               ? () => unawaited(
                   NightLight.setConfig(
@@ -304,16 +187,6 @@ class _DisplayNightLightTabState extends State<_DisplayNightLightTab> {
                 )
               : null,
           children: <Widget>[
-            KitSettingsToggle(
-              label: zh ? '开启护眼夜览' : 'Enable Night Light',
-              note: on
-                  ? (zh
-                        ? '已启用 (${k.round()} K, 伽马 ${g.toStringAsFixed(2)}, 对比度 ${c.toStringAsFixed(2)})'
-                        : 'Active (${k.round()} K, gamma ${g.toStringAsFixed(2)}, contrast ${c.toStringAsFixed(2)})')
-                  : (zh ? '当前未开启' : 'Currently off'),
-              value: on,
-              onChanged: (v) => unawaited(NightLight.setConfig(isEnabled: v)),
-            ),
             KitSettingsActionRow(
               label: zh ? '合成器夜览后端检测' : 'Compositor Backend Check',
               icon: Icons.monitor_heart_rounded,
@@ -330,20 +203,6 @@ class _DisplayNightLightTabState extends State<_DisplayNightLightTab> {
                               : (zh ? '不可用 / 重新检测' : 'Unavailable / Re-check'))
                         : (zh ? '立即检测' : 'Re-check')),
               onTap: () => unawaited(_recheckAvailability()),
-            ),
-            KitSettingsSlider(
-              label: zh ? '色温 (Kelvin)' : 'Color Temperature (Kelvin)',
-              value: k,
-              min: 1500,
-              max: 6500,
-              step: 50,
-              minLabel: zh ? '暖黄 1500K' : 'Warm 1500K',
-              maxLabel: zh ? '自然 6500K' : 'Daylight 6500K',
-              text: (v) => '${v.round()} K',
-              onReset: (k - 4200.0).abs() > 25
-                  ? () => unawaited(NightLight.setConfig(nextKelvin: 4200.0))
-                  : null,
-              onChanged: (v) => unawaited(NightLight.setConfig(nextKelvin: v)),
             ),
             KitSettingsSlider(
               label: zh ? '伽马校正 (Gamma)' : 'Gamma',

@@ -147,6 +147,18 @@ _PartMeta _metaForBarPart(String id) {
         description: 'Audio output volume and device switcher',
         category: KitPartCategory.status,
       ),
+      'display' => const _PartMeta(
+        label: 'Display',
+        iconName: 'display',
+        description: 'Brightness and Night Light quick controls',
+        category: KitPartCategory.status,
+      ),
+      'focus' => const _PartMeta(
+        label: 'Focus',
+        iconName: 'moon.fill',
+        description: 'Do Not Disturb and Focus mode toggle',
+        category: KitPartCategory.status,
+      ),
       'battery' => const _PartMeta(
         label: 'Battery',
         iconName: 'battery.full',

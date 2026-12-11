@@ -523,7 +523,6 @@ class _ShellColorGradeTabState extends ConsumerState<ShellColorGradeTab> {
   Future<void> _load() async {
     try {
       final bridge = ref.read(denialBridgeProvider);
-      await bridge.prepareColorTuning();
       final raw = await bridge.readColorGrade();
       if (!mounted) return;
       setState(() {
@@ -594,7 +593,10 @@ class _ShellColorGradeTabState extends ConsumerState<ShellColorGradeTab> {
                 '${kitTr(context, 'Color')}: ${kitTr(context, 'Unavailable')} (.cube LUT / ${kitTr(context, 'Night Light')})',
           ),
         KitSettingsSection(
-          title: '${kitTr(context, 'Color')} / ${kitTr(context, 'Gamma')}',
+          title: kitIsChinese(context) ? '色彩与伽马' : 'Color & Gamma',
+          note: kitIsChinese(context)
+              ? '作用于整个合成器输出（可叠加 .cube 色彩配置）；护眼夜览的定时与色温在「显示与系统」页。'
+              : 'Applies to the whole compositor output and can layer a .cube LUT; Night Light timing and warmth live under Display & System.',
           trailing: KitSettingsButton(
             label: kitTr(context, 'Reset'),
             onTap: _snap.isNeutral

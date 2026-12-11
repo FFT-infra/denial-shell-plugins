@@ -31,17 +31,19 @@ void main() {
 
   const allIds = <String>[
     'mac',
+    'taskbar',
+    'omarchy',
     'capsule',
     'material',
-    'taskbar',
   ];
 
-  // 1. All 4 curated flagship manifests have editable tileGrid in primaryPanel + settingsBlueprint.
+  // 1. All 5 curated flagship manifests have editable tileGrid in primaryPanel + settingsBlueprint.
   final expectedSkins = <String, CcTileVisualSkin>{
     'mac': CcTileVisualSkin.liquidGlass,
+    'taskbar': CcTileVisualSkin.fluent,
+    'omarchy': CcTileVisualSkin.terminal,
     'capsule': CcTileVisualSkin.noctalia,
     'material': CcTileVisualSkin.bento,
-    'taskbar': CcTileVisualSkin.fluent,
   };
   final expectedCols = <String, int>{'taskbar': 3};
 

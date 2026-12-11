@@ -158,6 +158,7 @@ class KitSettingsHubDrilldown extends StatelessWidget {
     required this.onOpenSub,
     required this.onBackToRoot,
     this.hero,
+    this.rootTitle,
     super.key,
   });
 
@@ -167,6 +168,10 @@ class KitSettingsHubDrilldown extends StatelessWidget {
   final ValueChanged<String> onOpenSub;
   final VoidCallback onBackToRoot;
   final Widget? hero;
+
+  /// Heading above the entry rows on the root page; [hubTitle] by default so
+  /// a hero can introduce the same subject without repeating its name.
+  final String? rootTitle;
 
   @override
   Widget build(BuildContext context) {
@@ -191,7 +196,7 @@ class KitSettingsHubDrilldown extends StatelessWidget {
         children: <Widget>[
           if (hero != null) hero!,
           KitSettingsSection(
-            title: hubTitle,
+            title: rootTitle ?? hubTitle,
             children: <Widget>[
               for (final entry in entries)
                 Semantics(
@@ -357,6 +362,10 @@ class KitSettingsHubDrilldown extends StatelessWidget {
           ).animate(anim),
           child: child,
         ),
+      ),
+      layoutBuilder: (current, previous) => Stack(
+        fit: StackFit.expand,
+        children: <Widget>[...previous, ?current],
       ),
       child: body,
     );

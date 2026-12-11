@@ -145,6 +145,8 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
               : 'Configure bar edge, floating shape, height, padding, and auto-hide',
           icon: Icons.view_quilt_outlined,
           initiallyExpanded: _tab == 'layout',
+          routePageId: 'bar',
+          routeTabId: 'layout',
           children: <Widget>[
             BarSettingsPanel(services: widget.services, pageIndex: 1),
           ],
@@ -156,6 +158,9 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
               : 'Configure tray collapse rules, clock details, system menu icon, and gestures',
           icon: Icons.widgets_outlined,
           initiallyExpanded: _tab == 'items',
+          revealAnchorIds: const <String>['bar.tray_studio', 'bar.clock'],
+          routePageId: 'bar',
+          routeTabId: 'items',
           children: <Widget>[
             BarSettingsPanel(services: widget.services, pageIndex: 2),
           ],
@@ -168,6 +173,9 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
                 : 'Live activities, synced lyrics, scroll actions, and workspace overview',
             icon: Icons.space_dashboard_outlined,
             initiallyExpanded: _tab == 'island',
+            revealAnchorIds: const <String>['bar.island'],
+            routePageId: 'bar',
+            routeTabId: 'island',
             children: <Widget>[
               BarSettingsPanel(services: widget.services, pageIndex: 3),
             ],
@@ -181,6 +189,14 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
           badgeText: overrideCount > 0
               ? (zh ? '$overrideCount 项覆盖' : '$overrideCount overrides')
               : null,
+          // Sidebar instance shortcuts target `instance.<surfaceId>` anchors
+          // inside the Surface Instances card below, so a deep link opens this
+          // drawer before the anchor scrolls.
+          revealAnchorIds: <String>[
+            'bar.desktop_widgets',
+            for (final inst in shellSurfaceInstances.instances)
+              'instance.${inst.surfaceId}',
+          ],
           children: <Widget>[
             _buildSurfacesExtras(context),
           ],

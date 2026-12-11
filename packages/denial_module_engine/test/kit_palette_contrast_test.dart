@@ -103,8 +103,9 @@ void main() {
   _expect(
     ShellPreset.taskbar.dockVisible == true &&
         ShellPreset.mac.dockVisible == true &&
+        ShellPreset.omarchy.dockVisible == false &&
         ShellPreset.material.dockVisible == true &&
         ShellPreset.capsule.dockVisible == false,
-    'dockVisible matches the 4 curated flagship profiles',
+    'dockVisible matches the 5 curated flagship profiles',
   );
 }

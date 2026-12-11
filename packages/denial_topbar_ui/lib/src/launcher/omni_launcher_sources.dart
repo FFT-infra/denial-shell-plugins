@@ -20,6 +20,7 @@ import 'package:denial_services/kit_action_registry.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'omni_file_rank.dart';
 import 'omni_launcher_models.dart';
 import 'omni_math_converter.dart';
 
@@ -155,7 +156,8 @@ Set<String> readOmniDockPinnedAppIds() {
 }
 
 /// Runs bounded async `fd` file search scoped to `$HOME` (or explicit path)
-/// while excluding `.git`, `node_modules`, and `.dart_tool`.
+/// while excluding heavy build/cache trees and deterministically ranking hits
+/// with [rankOmniFiles].
 Future<List<OmniLauncherEntry>> queryOmniFiles({
   required String needle,
   int maxResults = 20,
@@ -166,6 +168,9 @@ Future<List<OmniLauncherEntry>> queryOmniFiles({
   }
   var searchRoot = home;
   var pattern = needle.trim();
+  if (pattern.length > 256) {
+    pattern = pattern.substring(0, 256);
+  }
   if (pattern.startsWith('~/')) {
     final rest = pattern.substring(2);
     final slash = rest.lastIndexOf('/');
@@ -188,33 +193,58 @@ Future<List<OmniLauncherEntry>> queryOmniFiles({
       }
     }
   }
-  final args = <String>[
-    '--max-results',
-    '$maxResults',
-    '--hidden',
-    '--exclude',
+  final terms = pattern
+      .split(RegExp(r'\s+'))
+      .where((s) => s.isNotEmpty)
+      .take(8)
+      .toList();
+  final poolLimit = (maxResults * 10).clamp(80, 300);
+  const excludes = <String>[
     '.git',
-    '--exclude',
     'node_modules',
-    '--exclude',
     '.dart_tool',
+    '.cache',
+    'target',
+    '__pycache__',
+    'venv',
+    '.venv',
+    'build',
+    'dist',
+    '.cargo',
+    '.gradle',
+    '.npm',
+  ];
+  final args = <String>[
+    '-a',
+    '--max-results',
+    '$poolLimit',
+    '--hidden',
+    '--follow',
+    '--one-file-system',
+    '--ignore-case',
+    if (terms.isNotEmpty) '--fixed-strings',
+    for (final dir in excludes) ...<String>['--exclude', dir],
     '--color',
     'never',
-    if (pattern.isNotEmpty) ...<String>['--', pattern],
+    if (terms.isNotEmpty) ...<String>[
+      for (var i = 1; i < terms.length; i++) ...<String>['--and', terms[i]],
+      '--',
+      terms.first,
+    ] else ...<String>['--', '.'],
     searchRoot,
   ];
   var res = await runDetached(
     'fd',
     args,
     timeout: const Duration(seconds: 3),
-    maxOutputBytes: 64 * 1024,
+    maxOutputBytes: 128 * 1024,
   );
   if (res.exitCode != 0 && res.stdout.trim().isEmpty) {
     res = await runDetached(
       'fdfind',
       args,
       timeout: const Duration(seconds: 3),
-      maxOutputBytes: 64 * 1024,
+      maxOutputBytes: 128 * 1024,
     );
   }
   if (res.exitCode != 0 && res.stdout.trim().isEmpty) {
@@ -231,38 +261,57 @@ Future<List<OmniLauncherEntry>> queryOmniFiles({
       '-not',
       '-path',
       '*/.dart_tool/*',
-      if (pattern.isNotEmpty) ...<String>['-iname', '*$pattern*'],
+      '-not',
+      '-path',
+      '*/.cache/*',
+      for (final term in terms) ...<String>['-iname', '*$term*'],
     ];
     res = await runDetached(
       'find',
       findArgs,
       timeout: const Duration(seconds: 3),
-      maxOutputBytes: 64 * 1024,
+      maxOutputBytes: 128 * 1024,
     );
   }
   if (res.exitCode != 0 && res.stdout.trim().isEmpty) {
     return const <OmniLauncherEntry>[];
   }
-  final entries = <OmniLauncherEntry>[];
+  final hits = <OmniFileHit>[];
   for (final rawLine in res.stdout.split('\n')) {
-    if (entries.length >= maxResults) break;
-    final path = rawLine.trim();
-    if (path.isEmpty || path == searchRoot) continue;
-    final parts = path.split('/').where((s) => s.isNotEmpty).toList();
-    final name = parts.isNotEmpty ? parts.last : path;
-    final displayPath = home.isNotEmpty && path.startsWith(home)
-        ? '~${path.substring(home.length)}'
-        : path;
+    final raw = rawLine.trim();
+    if (raw.isEmpty || raw == searchRoot || raw.length > 4096) continue;
+    final isDir = raw.endsWith('/');
+    final path = isDir && raw.length > 1
+        ? raw.substring(0, raw.length - 1)
+        : raw;
+    if (path == searchRoot) continue;
+    final slash = path.lastIndexOf('/');
+    final name = slash >= 0 ? path.substring(slash + 1) : path;
+    final dir = slash > 0 ? path.substring(0, slash) : '/';
+    if (name.isEmpty) continue;
+    hits.add((path: path, name: name, dir: dir, isDir: isDir));
+  }
+  final ranked = rankOmniFiles(
+    hits,
+    pattern.isEmpty ? '.' : pattern,
+    searchRoot,
+    maxTerms: 8,
+  );
+  final entries = <OmniLauncherEntry>[];
+  for (final hit in ranked.take(maxResults)) {
+    final displayPath = home.isNotEmpty && hit.path.startsWith(home)
+        ? '~${hit.path.substring(home.length)}'
+        : hit.path;
     entries.add(
       OmniLauncherEntry(
-        id: 'file:$path',
+        id: 'file:${hit.path}',
         mode: OmniLauncherMode.files,
-        title: name,
+        title: hit.name,
         subtitle: displayPath,
-        badge: 'File',
-        iconName: 'doc.text',
-        searchableText: path,
-        filePath: path,
+        badge: hit.isDir ? 'Folder' : 'File',
+        iconName: hit.isDir ? 'folder' : 'doc.text',
+        searchableText: hit.path,
+        filePath: hit.path,
       ),
     );
   }

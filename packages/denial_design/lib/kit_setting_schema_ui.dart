@@ -41,8 +41,6 @@ class _KitSchemaSectionViewState extends State<KitSchemaSectionView> {
     super.initState();
     _reg.addListener(_onChanged);
     kitSettingsContext.addListener(_onChanged);
-    kitSettingsVisualStyle.addListener(_onChanged);
-    kitSettingsDensity.addListener(_onChanged);
     kitSettingsBlueprint.addListener(_onChanged);
   }
 
@@ -59,8 +57,6 @@ class _KitSchemaSectionViewState extends State<KitSchemaSectionView> {
   void dispose() {
     _reg.removeListener(_onChanged);
     kitSettingsContext.removeListener(_onChanged);
-    kitSettingsVisualStyle.removeListener(_onChanged);
-    kitSettingsDensity.removeListener(_onChanged);
     kitSettingsBlueprint.removeListener(_onChanged);
     super.dispose();
   }

@@ -24,12 +24,13 @@ void main() {
 
   const allManifestIds = <String>[
     'mac',
+    'taskbar',
+    'omarchy',
     'capsule',
     'material',
-    'taskbar',
   ];
 
-  // 1. All 4 flagship shell profiles have paginated: true and 4 distinct layoutScopes.
+  // 1. All 5 flagship shell profiles have paginated: true and 5 distinct layoutScopes.
   final scopes = <String>{};
   for (final id in allManifestIds) {
     final manifest = shellManifestRegistry.resolveActive(id);
@@ -46,10 +47,10 @@ void main() {
     _expect(scope.isNotEmpty, 'manifest $id CC grid has non-empty layoutScope');
     _expect(
       scopes.add(scope),
-      'manifest $id layoutScope "$scope" is unique across all 4 flagship profiles',
+      'manifest $id layoutScope "$scope" is unique across all 5 flagship profiles',
     );
   }
-  _expect(scopes.length == 4, 'expected 4 distinct layoutScopes');
+  _expect(scopes.length == 5, 'expected 5 distinct layoutScopes');
 
   // 2. KitWidgetRegistry includes lyrics, spectrum, and media/cpu option schemas.
   final reg = KitWidgetRegistry();

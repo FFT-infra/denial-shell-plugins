@@ -125,13 +125,18 @@ extension _DockContentPage on _DockSettingsPanelState {
     final presetFolders = DockExtras.presetFolders();
 
     return <Widget>[
-      KitSettingsSection(
-        title: _t('Dock Parts & Zones (Drag to Reorder)', '部件与分区布局（支持拖拽排序）'),
-        note: _t(
-          'Drag any part chip directly within or across Before / After zones to reorder, or use the quick side switches below. A locked Dock ignores drags on the bar itself.',
-          '可直接按住并拖动任意部件胶囊在「前置 / 后置」区域内或跨区排序，也可使用下方快捷位置开关；锁定后将禁止直接拖拽程序坞。',
-        ),
-        children: <Widget>[
+      KitSettingsAnchor(
+        anchorId: 'dock.zones',
+        child: KitSettingsSection(
+          title: _t(
+            'Dock Parts & Zones (Drag to Reorder)',
+            '部件与分区布局（支持拖拽排序）',
+          ),
+          note: _t(
+            'Drag any part chip directly within or across Before / After zones to reorder, or use the quick side switches below. A locked Dock ignores drags on the bar itself.',
+            '可直接按住并拖动任意部件胶囊在「前置 / 后置」区域内或跨区排序，也可使用下方快捷位置开关；锁定后将禁止直接拖拽程序坞。',
+          ),
+          children: <Widget>[
           KitSettingsSegmentedRow<DockSide>(
             label: _t('Launcher', '启动台'),
             value: settings.launcherSide,
@@ -424,7 +429,8 @@ extension _DockContentPage on _DockSettingsPanelState {
             value: settings.lockItems,
             onChanged: (v) => _controller.setLockItems(locked: v),
           ),
-        ],
+          ],
+        ),
       ),
       KitSettingsSection(
         title: _t('Running Apps, Suggestions & Recents', '运行应用、建议与最近使用'),

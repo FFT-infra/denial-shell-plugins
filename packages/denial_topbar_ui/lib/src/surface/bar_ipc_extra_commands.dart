@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:denial_design/kit_l10n.dart' show kitLocaleOverride;
 import 'package:denial_design/kit_layer.dart' show closeKitPanel, kitOpenPanel;
-import 'package:denial_design/kit_settings_theme.dart';
 import 'package:denial_design/kit_store.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/settings.dart' show shellSettingsProvider;
@@ -175,20 +174,6 @@ String _handleConfig(KitIpcCommand cmd, WidgetRef ref) {
       if (path == 'preset' && val is String) {
         applyShellPreset(ref, ShellPreset.byId(val));
         return jsonEncode(<String, Object?>{'path': path, 'value': val});
-      }
-      if (path == 'settingsVisualStyle' && val is String) {
-        kitSettingsVisualStyle.value = KitSettingsVisualStyle.parse(val);
-        return jsonEncode(<String, Object?>{
-          'path': path,
-          'value': kitSettingsVisualStyle.value.key,
-        });
-      }
-      if (path == 'settingsDensity' && val is String) {
-        kitSettingsDensity.value = KitSettingsDensity.parse(val);
-        return jsonEncode(<String, Object?>{
-          'path': path,
-          'value': kitSettingsDensity.value.key,
-        });
       }
       if (path.startsWith('bar.')) {
         final sub = path.substring(4);

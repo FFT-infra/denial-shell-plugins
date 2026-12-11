@@ -14,6 +14,16 @@ extension _DockStylePage on _DockSettingsPanelState {
     String px(double v) => '${v.round()} px';
     String percent(double v) => '${(v * 100).round()}%';
 
+    /// Whether a dock look key differs from the shared Shell Look, whether
+    /// set for every look or only for the active one.
+    bool lookOverridden(String key) =>
+        settings.look.containsKey(key) ||
+        (settings.lookByStyle[activeStyle.id]?.containsKey(key) ?? false);
+
+    /// Any of [keys] overridden; drives whether a group header offers Reset
+    /// and lights its modified dot.
+    bool anyOverridden(Iterable<String> keys) => keys.any(lookOverridden);
+
     Widget lookSlider({
       required String label,
       required String keyName,
@@ -69,11 +79,39 @@ extension _DockStylePage on _DockSettingsPanelState {
         anchorId: 'dock.style',
         child: KitSettingsSection(
           title: _t('Shape & Backplate', '底板形状与材质'),
-        resetLabel: followLabel,
-        onReset: () {
-          _controller.resetLook();
-          kitGlassSurfaces.clearTier(KitTier.dock);
-        },
+        resetLabel: anyOverridden(const <String>[
+              DockLook.blurKey,
+              DockLook.opacityKey,
+              DockLook.tintKey,
+              DockLook.tintShadeKey,
+              DockLook.borderKey,
+              DockLook.borderWidthKey,
+              DockLook.shadowKey,
+              DockLook.paddingKey,
+              DockLook.gapKey,
+              DockLook.edgeMarginKey,
+            ])
+            ? followLabel
+            : null,
+        onReset: anyOverridden(const <String>[
+              DockLook.blurKey,
+              DockLook.opacityKey,
+              DockLook.tintKey,
+              DockLook.tintShadeKey,
+              DockLook.borderKey,
+              DockLook.borderWidthKey,
+              DockLook.shadowKey,
+              DockLook.paddingKey,
+              DockLook.gapKey,
+              DockLook.edgeMarginKey,
+            ]) ||
+                settings.cornerRadiusOverride != null ||
+                settings.floatingMarginOverride != null
+            ? () {
+                _controller.resetLook();
+                kitGlassSurfaces.clearTier(KitTier.dock);
+              }
+            : null,
         note: _t(
           'Unmodified sliders follow the active look. Blur is visible while Denial system transparency is on.',
           '未改动的项自动跟随当前外壳外观；模糊效果仅在系统开启透明效果时可见。',
@@ -287,13 +325,27 @@ extension _DockStylePage on _DockSettingsPanelState {
       ),
       KitSettingsSection(
         title: _t('Icons & Magnification', '图标与悬停放大'),
-        resetLabel: followLabel,
-        onReset: () => _controller.followLook(const [
+        resetLabel: anyOverridden(const <String>[
           DockMetrics.iconSizeKey,
           DockMetrics.magnifyKey,
           DockMetrics.magnifyAmountKey,
           DockMetrics.highlightKey,
-        ]),
+        ])
+            ? followLabel
+            : null,
+        onReset: anyOverridden(const <String>[
+          DockMetrics.iconSizeKey,
+          DockMetrics.magnifyKey,
+          DockMetrics.magnifyAmountKey,
+          DockMetrics.highlightKey,
+        ])
+            ? () => _controller.followLook(const [
+                DockMetrics.iconSizeKey,
+                DockMetrics.magnifyKey,
+                DockMetrics.magnifyAmountKey,
+                DockMetrics.highlightKey,
+              ])
+            : null,
         children: <Widget>[
           KitSettingsSlider(
             label: _t('Icon size', '图标大小'),

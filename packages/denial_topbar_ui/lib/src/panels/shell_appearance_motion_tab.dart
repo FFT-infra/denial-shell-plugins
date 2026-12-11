@@ -54,24 +54,27 @@ class ShellAppearanceMotionTab extends ConsumerWidget {
         KitSettingsSection(
           title: zh ? '全局界面缩放与动效节奏' : 'Global Scale & Motion Pace',
           children: <Widget>[
-            KitSettingsSegmentedRow<double?>(
-              label: context.tr('Shell scale'),
-              note: scaleNote,
-              value: override,
-              onReset: override != null
-                  ? () => kitShellScale.value = null
-                  : null,
-              options: <KitSegmentOption<double?>>[
-                KitSegmentOption<double?>(
-                  value: null,
-                  label: context.tr('Follow system'),
-                ),
-                const KitSegmentOption<double?>(value: 0.85, label: '85%'),
-                const KitSegmentOption<double?>(value: 1.0, label: '100%'),
-                const KitSegmentOption<double?>(value: 1.10, label: '110%'),
-                const KitSegmentOption<double?>(value: 1.25, label: '125%'),
-              ],
-              onChanged: (scale) => kitShellScale.value = scale,
+            KitSettingsAnchor(
+              anchorId: 'appearance.shell_scale',
+              child: KitSettingsSegmentedRow<double?>(
+                label: context.tr('Shell scale'),
+                note: scaleNote,
+                value: override,
+                onReset: override != null
+                    ? () => kitShellScale.value = null
+                    : null,
+                options: <KitSegmentOption<double?>>[
+                  KitSegmentOption<double?>(
+                    value: null,
+                    label: context.tr('Follow system'),
+                  ),
+                  const KitSegmentOption<double?>(value: 0.85, label: '85%'),
+                  const KitSegmentOption<double?>(value: 1.0, label: '100%'),
+                  const KitSegmentOption<double?>(value: 1.10, label: '110%'),
+                  const KitSegmentOption<double?>(value: 1.25, label: '125%'),
+                ],
+                onChanged: (scale) => kitShellScale.value = scale,
+              ),
             ),
             if (kitShellScale.value != null)
               KitSettingsSlider(
@@ -86,18 +89,21 @@ class ShellAppearanceMotionTab extends ConsumerWidget {
                 onPreviewChanged: kitShellScale.previewValue,
                 onChanged: kitShellScale.commitValue,
               ),
-            KitSettingsSegmentedRow<double>(
-              label: context.tr('Motion speed'),
-              value: kitSpeed.value,
-              onReset: kitSpeed.value != 1 ? () => kitSpeed.value = 1 : null,
-              options: const <KitSegmentOption<double>>[
-                KitSegmentOption<double>(value: 0.5, label: '0.5×'),
-                KitSegmentOption<double>(value: 0.75, label: '0.75×'),
-                KitSegmentOption<double>(value: 1, label: '1×'),
-                KitSegmentOption<double>(value: 1.5, label: '1.5×'),
-                KitSegmentOption<double>(value: 2, label: '2×'),
-              ],
-              onChanged: (speed) => kitSpeed.value = speed,
+            KitSettingsAnchor(
+              anchorId: 'appearance.motion_speed',
+              child: KitSettingsSegmentedRow<double>(
+                label: context.tr('Motion speed'),
+                value: kitSpeed.value,
+                onReset: kitSpeed.value != 1 ? () => kitSpeed.value = 1 : null,
+                options: const <KitSegmentOption<double>>[
+                  KitSegmentOption<double>(value: 0.5, label: '0.5×'),
+                  KitSegmentOption<double>(value: 0.75, label: '0.75×'),
+                  KitSegmentOption<double>(value: 1, label: '1×'),
+                  KitSegmentOption<double>(value: 1.5, label: '1.5×'),
+                  KitSegmentOption<double>(value: 2, label: '2×'),
+                ],
+                onChanged: (speed) => kitSpeed.value = speed,
+              ),
             ),
           ],
         ),

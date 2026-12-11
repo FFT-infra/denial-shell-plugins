@@ -452,6 +452,28 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
       _moveSelection(skin == OmniLauncherSkin.grid ? -4 : -1, entries.length);
       return KeyEventResult.handled;
     }
+    if (key == LogicalKeyboardKey.pageDown) {
+      final pageStep = skin == OmniLauncherSkin.grid ? 8 : 6;
+      _moveSelection(pageStep, entries.length);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.pageUp) {
+      final pageStep = skin == OmniLauncherSkin.grid ? -8 : -6;
+      _moveSelection(pageStep, entries.length);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.home && _searchCtrl.text.isEmpty) {
+      if (entries.isNotEmpty) {
+        setState(() => _selectedIdx = 0);
+      }
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.end && _searchCtrl.text.isEmpty) {
+      if (entries.isNotEmpty) {
+        setState(() => _selectedIdx = entries.length - 1);
+      }
+      return KeyEventResult.handled;
+    }
     if (skin == OmniLauncherSkin.grid && key == LogicalKeyboardKey.arrowRight) {
       _moveSelection(1, entries.length);
       return KeyEventResult.handled;
@@ -633,17 +655,44 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
     required bool showPreview,
     required KitStyle style,
   }) {
-    final radius = BorderRadius.circular(style.corner(12));
+    final isTerminal = skin == OmniLauncherSkin.terminal;
+    final isFluent = skin == OmniLauncherSkin.fluent;
+    final radius = isTerminal
+        ? BorderRadius.zero
+        : BorderRadius.circular(isFluent ? 6 : style.corner(12));
+    final border = isTerminal
+        ? Border.all(color: accent.withValues(alpha: 0.85), width: 1.4)
+        : isFluent
+        ? Border(
+            top: BorderSide(color: ink.withValues(alpha: 0.10), width: 0.8),
+            left: BorderSide(color: ink.withValues(alpha: 0.10), width: 0.8),
+            right: BorderSide(color: ink.withValues(alpha: 0.10), width: 0.8),
+            bottom: BorderSide(color: accent.withValues(alpha: 0.90), width: 2),
+          )
+        : Border.all(color: ink.withValues(alpha: 0.10), width: 0.8);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      padding: EdgeInsets.symmetric(
+        horizontal: isTerminal ? 10 : 12,
+        vertical: isTerminal ? 7 : 9,
+      ),
       decoration: BoxDecoration(
-        color: ink.withValues(alpha: 0.065),
+        color: ink.withValues(alpha: isTerminal ? 0.04 : 0.065),
         borderRadius: radius,
-        border: Border.all(color: ink.withValues(alpha: 0.10), width: 0.8),
+        border: border,
       ),
       child: Row(
         children: <Widget>[
-          Icon(KitIcons.search, size: 16, color: accent),
+          if (isTerminal)
+            Text(
+              '>',
+              style: KitTypography.menuRow.copyWith(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: accent,
+              ),
+            )
+          else
+            Icon(KitIcons.search, size: 16, color: accent),
           const SizedBox(width: 9),
           Expanded(
             child: Stack(

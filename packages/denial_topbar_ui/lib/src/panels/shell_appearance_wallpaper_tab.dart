@@ -228,18 +228,21 @@ class _ShellAppearanceWallpaperTabState
                   : null,
               onChanged: (v) => kitWallpaperRotateEnabled.value = v,
             ),
-            KitSettingsToggle(
-              label: zh
-                  ? '启用外部动态壁纸握手协议'
-                  : 'Enable External Dynamic Wallpaper Handshake',
-              note: zh
-                  ? '关闭时零后台进程、零文件 I/O；开启后通过 XDG 运行时信号对接动态壁纸后端。'
-                  : 'Zero processes and zero I/O while off; emits start/stop/apply/media handshake signals when enabled.',
-              value: kitDynamicWallpaperEnabled.value,
-              onReset: kitDynamicWallpaperEnabled.value
-                  ? () => kitDynamicWallpaperEnabled.value = false
-                  : null,
-              onChanged: (v) => kitDynamicWallpaperEnabled.value = v,
+            KitSettingsAnchor(
+              anchorId: 'appearance.dynamic_wallpaper',
+              child: KitSettingsToggle(
+                label: zh
+                    ? '启用外部动态壁纸握手协议'
+                    : 'Enable External Dynamic Wallpaper Handshake',
+                note: zh
+                    ? '关闭时零后台进程、零文件 I/O；开启后通过 XDG 运行时信号对接动态壁纸后端。'
+                    : 'Zero processes and zero I/O while off; emits start/stop/apply/media handshake signals when enabled.',
+                value: kitDynamicWallpaperEnabled.value,
+                onReset: kitDynamicWallpaperEnabled.value
+                    ? () => kitDynamicWallpaperEnabled.value = false
+                    : null,
+                onChanged: (v) => kitDynamicWallpaperEnabled.value = v,
+              ),
             ),
             KitSettingsSegmentedRow<int>(
               label: zh ? '轮换间隔' : 'Rotation Interval',

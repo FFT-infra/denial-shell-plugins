@@ -463,6 +463,8 @@ class KitSettingsSection extends StatelessWidget {
     this.note,
     this.onReset,
     this.resetLabel,
+    this.headerActionLabel,
+    this.onHeaderAction,
     this.trailing,
     this.modified = false,
     this.bottomGap = 18,
@@ -473,6 +475,13 @@ class KitSettingsSection extends StatelessWidget {
   final String? note;
   final VoidCallback? onReset;
   final String? resetLabel;
+
+  /// A header link that navigates somewhere rather than restoring defaults.
+  /// [onReset] marks a section as "modified" (it gets the dot and survives the
+  /// Modified-only filter), which is wrong for a plain link, so this is a
+  /// separate slot.
+  final String? headerActionLabel;
+  final VoidCallback? onHeaderAction;
   final Widget? trailing;
   final bool modified;
   final double bottomGap;
@@ -493,7 +502,10 @@ class KitSettingsSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          if (title != null || onReset != null || trailing != null)
+          if (title != null ||
+              onReset != null ||
+              onHeaderAction != null ||
+              trailing != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
               child: Row(
@@ -531,6 +543,21 @@ class KitSettingsSection extends StatelessWidget {
                         child: Text(
                           resetLabel ??
                               (kitIsChinese(context) ? '还原此组' : 'Reset'),
+                          style: KitSettingsType.caption(
+                            context,
+                            color: p.accent,
+                          ).copyWith(fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                    ),
+                  if (onHeaderAction != null)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 10),
+                      child: Pressable(
+                        onTap: onHeaderAction,
+                        scale: 0.96,
+                        child: Text(
+                          headerActionLabel ?? '',
                           style: KitSettingsType.caption(
                             context,
                             color: p.accent,
