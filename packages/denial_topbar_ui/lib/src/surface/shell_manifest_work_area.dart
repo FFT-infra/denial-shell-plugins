@@ -574,13 +574,20 @@ class ShellManifestWorkAreaCoordinator {
       return allHostNames.length > 1 ? allHostNames : const <String>[];
     }
 
-    final primary = res.primary;
+    final barHidden = shellSurfaceRuntime.barMode == KitBarMode.hidden;
+    final primary = barHidden ? null : res.primary;
     final side = primary != null ? _toPanelEdge(primary.edge) : PanelEdge.hidden;
     final thickness = primary?.thickness ?? 0.0;
     final primaryOutputNames = primary != null
         ? namesForPlan(primary)
         : settings.systemBarOutputNames;
     final extraReservations = <ShellEdgeReservation>[
+      if (barHidden && res.primary != null)
+        (
+          side: _toPanelEdge(res.primary!.edge),
+          thickness: res.primary!.thickness,
+          outputNames: List<String>.unmodifiable(namesForPlan(res.primary!)),
+        ),
       for (final e in res.extra)
         (
           side: _toPanelEdge(e.edge),

@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_l10n.dart';
+import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_design/mac_kit.dart';
@@ -287,4 +290,278 @@ class MediaProgressAtom extends ConsumerWidget {
           : null,
     );
   }
+}
+
+/// Media card variant with a progress ring around the artwork and a
+/// waveform-style scrub strip under the track (`media.waveform`).
+class MediaWaveformAtom extends ConsumerWidget {
+  const MediaWaveformAtom({
+    required this.services,
+    this.options = const <String, Object?>{},
+    this.compact = false,
+    super.key,
+  });
+
+  final ShellServices services;
+  final Map<String, Object?> options;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final accent = style.accent(theme);
+    final playback = ref.watch(services.media).value;
+    final commands = ref.watch(services.mediaCommands);
+    final showWaveform = options['showWaveform'] is bool
+        ? options['showWaveform'] as bool
+        : true;
+    final showRing = options['showProgressRing'] is bool
+        ? options['showProgressRing'] as bool
+        : true;
+
+    final playing = playback?.playing ?? false;
+    final title = playback?.title ?? '';
+    final artist = playback?.artistLabel ?? '';
+    final length = playback?.length ?? Duration.zero;
+    final position = playback?.positionAt(DateTime.now()) ?? Duration.zero;
+    final progress = length.inMilliseconds > 0
+        ? (position.inMilliseconds / length.inMilliseconds).clamp(0.0, 1.0)
+        : 0.0;
+    final displayTitle = title.isEmpty
+        ? (kitIsChinese(context) ? '未在播放' : 'Not Playing')
+        : title;
+
+    final artSize = compact ? 42.0 : 54.0;
+    final artwork = MediaArtworkAtom(
+      services: services,
+      options: <String, Object?>{
+        'size': artSize - 8,
+        'radius': 7,
+        'showBadge': false,
+      },
+    );
+
+    return Container(
+      padding: EdgeInsets.all(compact ? 8 : 10),
+      decoration: BoxDecoration(
+        color: theme.colors.textPrimary.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(style.corner(compact ? 11 : 14)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              SizedBox(
+                width: artSize,
+                height: artSize,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: <Widget>[
+                    if (showRing)
+                      Positioned.fill(
+                        child: CustomPaint(
+                          painter: _MediaProgressRingPainter(
+                            progress: progress,
+                            color: accent,
+                            track: theme.colors.textPrimary.withValues(
+                              alpha: 0.14,
+                            ),
+                          ),
+                        ),
+                      ),
+                    artwork,
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      displayTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: KitTypography.title.copyWith(
+                        fontSize: compact ? 12 : 13,
+                        color: theme.colors.textPrimary,
+                      ),
+                    ),
+                    if (artist.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 2),
+                      Text(
+                        artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: KitTypography.caption.copyWith(
+                          fontSize: 11,
+                          color: theme.colors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              _WaveformButton(
+                icon: KitIcons.backwardFill,
+                onTap: commands.previous,
+              ),
+              _WaveformButton(
+                icon: playing ? KitIcons.pauseFill : KitIcons.playFill,
+                onTap: commands.playPause,
+                primary: true,
+              ),
+              _WaveformButton(
+                icon: KitIcons.forwardFill,
+                onTap: commands.next,
+              ),
+            ],
+          ),
+          if (showWaveform) ...<Widget>[
+            const SizedBox(height: 8),
+            SizedBox(
+              height: compact ? 20 : 26,
+              child: CustomPaint(
+                painter: _WaveformPainter(
+                  progress: progress,
+                  played: accent,
+                  rest: theme.colors.textPrimary.withValues(alpha: 0.20),
+                  seed: title.hashCode,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _WaveformButton extends StatelessWidget {
+  const _WaveformButton({
+    required this.icon,
+    required this.onTap,
+    this.primary = false,
+  });
+
+  final IconData icon;
+  final VoidCallback onTap;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    return Pressable(
+      onTap: onTap,
+      scale: Pressable.small,
+      shape: const BorderRadius.all(Radius.circular(999)),
+      child: Padding(
+        padding: const EdgeInsets.all(5),
+        child: Icon(
+          icon,
+          size: primary ? 18 : 14,
+          color: primary ? style.accent(theme) : theme.colors.textSecondary,
+        ),
+      ),
+    );
+  }
+}
+
+class _MediaProgressRingPainter extends CustomPainter {
+  const _MediaProgressRingPainter({
+    required this.progress,
+    required this.color,
+    required this.track,
+  });
+
+  final double progress;
+  final Color color;
+  final Color track;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Rect.fromCircle(
+      center: size.center(Offset.zero),
+      radius: size.shortestSide / 2 - 1.5,
+    );
+    final stroke = size.shortestSide / 18;
+    canvas
+      ..drawArc(
+        rect,
+        -math.pi / 2,
+        math.pi * 2,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke
+          ..color = track,
+      )
+      ..drawArc(
+        rect,
+        -math.pi / 2,
+        math.pi * 2 * progress.clamp(0.0, 1.0),
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke
+          ..strokeCap = StrokeCap.round
+          ..color = color,
+      );
+  }
+
+  @override
+  bool shouldRepaint(_MediaProgressRingPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.color != color ||
+      oldDelegate.track != track;
+}
+
+class _WaveformPainter extends CustomPainter {
+  const _WaveformPainter({
+    required this.progress,
+    required this.played,
+    required this.rest,
+    required this.seed,
+  });
+
+  final double progress;
+  final Color played;
+  final Color rest;
+  final int seed;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const bars = 48;
+    final step = size.width / bars;
+    final paint = Paint()..strokeCap = StrokeCap.round;
+    for (var i = 0; i < bars; i++) {
+      final n = (seed & 0x7fffffff) ^ (i * 2654435761 & 0x7fffffff);
+      final wave = 0.25 + (n % 1000) / 1000 * 0.7;
+      final taper = 0.55 + 0.45 * math.sin((i / bars) * math.pi);
+      final h = (size.height * wave * taper).clamp(3.0, size.height);
+      final x = step * i + step / 2;
+      final playedBar = i / bars <= progress;
+      paint
+        ..color = playedBar ? played : rest
+        ..strokeWidth = math.max(1.6, step * 0.42);
+      canvas.drawLine(
+        Offset(x, (size.height - h) / 2),
+        Offset(x, (size.height + h) / 2),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WaveformPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.played != played ||
+      oldDelegate.rest != rest ||
+      oldDelegate.seed != seed;
 }

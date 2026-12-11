@@ -10,6 +10,7 @@ import 'fluent_calendar_focus_atom.dart';
 import 'fluent_quick_settings_atoms.dart';
 import 'fluent_start_menu_atom.dart';
 import 'fluent_taskbar_atoms.dart';
+import 'fluent_taskbar_surface.dart';
 import 'fluent_winx_menu.dart';
 
 bool _fluentAtomsRegistered = false;
@@ -20,6 +21,16 @@ void registerFluentShellAtoms(ShellServices services) {
   _fluentAtomsRegistered = true;
 
   kitModAtoms.registerAll(<KitModAtomSpec>[
+    KitModAtomSpec(
+      id: 'taskbar.surface',
+      label: 'Windows 11 Taskbar Surface',
+      zhLabel: 'Windows 11 独立任务栏',
+      icon: 'dock.rectangle',
+      description:
+          'Dedicated 48px Fluent bottom taskbar decoupled from macOS wave Dock',
+      builder: (context, {required host, required options, required compact}) =>
+          FluentTaskbarSurface(services: services),
+    ),
     KitModAtomSpec(
       id: 'start.menu',
       label: 'Start Menu',

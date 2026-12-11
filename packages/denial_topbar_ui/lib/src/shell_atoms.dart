@@ -12,6 +12,8 @@ import 'bar_audio_spectrum.dart';
 import 'launcher/omni_launcher_view.dart';
 import 'panels/device_users_tile.dart';
 import 'panels/fluent_shell_atoms_registry.dart';
+import 'panels/media_atoms.dart';
+import 'panels/vitals_atoms.dart';
 import 'shell_control_atoms.dart';
 import 'shell_info_atoms.dart';
 import 'shell_media_spectrum_atoms.dart';
@@ -203,6 +205,133 @@ void registerShellAtoms(ShellServices services) {
           ShellVitalsStripAtom(
             compact: compact,
             detailed: options['detailed'] == true,
+          ),
+    ),
+    KitModAtomSpec(
+      id: 'vitals.graph',
+      label: 'Vitals Line Graph',
+      zhLabel: '性能折线图',
+      icon: 'cpu',
+      description:
+          'Smooth CPU line graph with GPU and RAM readouts and package temperature',
+      options: const <KitModAtomOption>[
+        KitModAtomOption(
+          key: 'showTemp',
+          label: 'Show Temperature',
+          zhLabel: '显示温度',
+          type: KitModAtomOptionType.toggle,
+          defaultValue: true,
+        ),
+        KitModAtomOption(
+          key: 'height',
+          label: 'Graph Height',
+          zhLabel: '图表高度',
+          type: KitModAtomOptionType.number,
+          defaultValue: 64,
+        ),
+      ],
+      builder: (context, {required host, required options, required compact}) =>
+          ShellVitalsGraphAtom(
+            services: services,
+            compact: compact,
+            showTemp: options['showTemp'] != false,
+            height: ((options['height'] as num?) ?? 64).toDouble().clamp(
+              40,
+              160,
+            ),
+          ),
+    ),
+    KitModAtomSpec(
+      id: 'vitals.bars',
+      label: 'Vitals Bar Group',
+      zhLabel: '竖向遥测柱',
+      icon: 'cpu',
+      description: 'Vertical CPU, RAM, temperature and disk telemetry bars',
+      options: const <KitModAtomOption>[
+        KitModAtomOption(
+          key: 'showLabels',
+          label: 'Show Labels',
+          zhLabel: '显示标签',
+          type: KitModAtomOptionType.toggle,
+          defaultValue: true,
+        ),
+        KitModAtomOption(
+          key: 'height',
+          label: 'Bar Height',
+          zhLabel: '柱高',
+          type: KitModAtomOptionType.number,
+          defaultValue: 58,
+        ),
+      ],
+      builder: (context, {required host, required options, required compact}) =>
+          ShellVitalsBarsAtom(
+            services: services,
+            compact: compact,
+            showLabels: options['showLabels'] != false,
+            height: ((options['height'] as num?) ?? 58).toDouble().clamp(
+              32,
+              140,
+            ),
+          ),
+    ),
+    KitModAtomSpec(
+      id: 'vitals.rings',
+      label: 'Vitals Ring Group',
+      zhLabel: '环形遥测仪表',
+      icon: 'cpu',
+      description: 'Ring gauges for CPU, memory, GPU, root disk and uptime',
+      options: const <KitModAtomOption>[
+        KitModAtomOption(
+          key: 'columns',
+          label: 'Columns',
+          zhLabel: '每行列数',
+          type: KitModAtomOptionType.number,
+          defaultValue: 3,
+        ),
+        KitModAtomOption(
+          key: 'showUptime',
+          label: 'Show Uptime',
+          zhLabel: '显示运行时长',
+          type: KitModAtomOptionType.toggle,
+          defaultValue: true,
+        ),
+      ],
+      builder: (context, {required host, required options, required compact}) =>
+          ShellVitalsRingsAtom(
+            services: services,
+            compact: compact,
+            columns: ((options['columns'] as num?) ?? 3).toInt(),
+            showUptime: options['showUptime'] != false,
+          ),
+    ),
+    KitModAtomSpec(
+      id: 'media.waveform',
+      label: 'Waveform Media Card',
+      zhLabel: '波形媒体卡片',
+      icon: 'music.note',
+      description:
+          'Now-playing card with artwork progress ring and deterministic waveform bar',
+      options: const <KitModAtomOption>[
+        KitModAtomOption(
+          key: 'showWaveform',
+          label: 'Show Waveform',
+          zhLabel: '显示波形条',
+          type: KitModAtomOptionType.toggle,
+          defaultValue: true,
+        ),
+        KitModAtomOption(
+          key: 'showProgressRing',
+          label: 'Show Progress Ring',
+          zhLabel: '显示进度环',
+          type: KitModAtomOptionType.toggle,
+          defaultValue: true,
+        ),
+      ],
+      builder: (context, {required host, required options, required compact}) =>
+          MediaWaveformAtom(
+            services: services,
+            options: options,
+            compact: compact,
           ),
     ),
     KitModAtomSpec(

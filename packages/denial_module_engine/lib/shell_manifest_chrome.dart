@@ -18,6 +18,14 @@ List<ShellSurfaceSpec> standardChromeSurfaces(
   bool dockEnabled = true,
   ShellSurfaceEdge dockEdge = ShellSurfaceEdge.bottom,
   double dockThickness = 68,
+  String dockAtomId = 'dock.surface',
+  ShellSurfaceLengthMode dockLengthMode = ShellSurfaceLengthMode.content,
+  bool dockReserveWorkArea = false,
+  ShellAutoHideMode dockAutoHide = ShellAutoHideMode.smart,
+  ShellSurfaceMaterial dockMaterial = ShellSurfaceMaterial.liquidGlass,
+  double dockCornerRadius = 22,
+  double dockPadding = 4,
+  ShellEdgeAttachment dockEdgeAttachment = ShellEdgeAttachment.none,
 }) {
   final barId = '$prefix.topbar';
   final edgeAttach = switch (barEdge) {
@@ -107,25 +115,26 @@ List<ShellSurfaceSpec> standardChromeSurfaces(
         edge: dockEdge,
         order: 0,
         thickness: dockThickness,
-        lengthMode: ShellSurfaceLengthMode.content,
+        lengthMode: dockLengthMode,
       ),
-      lifecycle: const ShellSurfaceLifecycleSpec(
-        reserveWorkArea: false,
-        autoHide: ShellAutoHideMode.smart,
+      lifecycle: ShellSurfaceLifecycleSpec(
+        reserveWorkArea: dockReserveWorkArea,
+        autoHide: dockAutoHide,
         hideOnFullscreen: true,
         showInOverview: true,
         showOnDesktop: true,
       ),
-      chrome: const ShellSurfaceChromeSpec(
-        material: ShellSurfaceMaterial.liquidGlass,
-        cornerRadius: 22,
-        padding: 4,
+      chrome: ShellSurfaceChromeSpec(
+        material: dockMaterial,
+        cornerRadius: dockCornerRadius,
+        padding: dockPadding,
+        edgeAttachment: dockEdgeAttachment,
         motion: 'springPop',
       ),
       root: KitModNode(
         id: '${prefix}_dock_root',
         kind: KitModNodeKind.atom,
-        atomId: 'dock.surface',
+        atomId: dockAtomId,
       ),
     ),
     ShellSurfaceSpec(
