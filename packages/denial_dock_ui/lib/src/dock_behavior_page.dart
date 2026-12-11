@@ -63,113 +63,82 @@ extension _DockBehaviorPage on _DockSettingsPanelState {
             ],
             onChanged: (v) => _controller.setVisibility(v),
           ),
-          KitSettingsSegmentedRow<DockHideScope>(
-            label: _t('Windows that hide the Dock', '触发收起的窗口'),
-            expanded: true,
-            enabled: settings.visibility == DockVisibilityMode.smart,
-            note: settings.visibility == DockVisibilityMode.smart
-                ? null
-                : _t(
-                    'Only applies under Smart hide.',
-                    '仅在「智能隐藏」模式下生效。',
-                  ),
-            value: settings.hideScope,
-            options: <KitSegmentOption<DockHideScope>>[
-              KitSegmentOption<DockHideScope>(
-                value: DockHideScope.all,
-                label: _t('Any window', '所有窗口'),
-                icon: Icons.select_all,
-              ),
-              KitSegmentOption<DockHideScope>(
-                value: DockHideScope.active,
-                label: _t('Focused window', '当前窗口'),
-                icon: Icons.filter_center_focus,
-              ),
-              KitSegmentOption<DockHideScope>(
-                value: DockHideScope.maximized,
-                label: _t('Maximized', '最大化窗口'),
-                icon: Icons.crop_square,
-              ),
-              KitSegmentOption<DockHideScope>(
-                value: DockHideScope.workspace,
-                label: _t('Workspace', '工作区有窗'),
-                icon: Icons.layers_outlined,
-              ),
-            ],
-            onChanged: (v) => _controller.setHideScope(v),
-          ),
-          KitSettingsPair(
-            first: KitSettingsSlider(
-              label: _t('Delay before showing', '出现前等待'),
-              note: hides
-                  ? null
-                  : _t(
-                      'Smart hide or Auto-hide only.',
-                      '仅智能隐藏或自动隐藏可用。',
-                    ),
-              value: settings.revealDelayMs.toDouble(),
-              min: 0,
-              max: DockSettings.maxRevealDelayMs.toDouble(),
-              step: DockSettings.delayStepMs.toDouble(),
-              text: (v) => _delayText(v.round()),
-              enabled: hides,
-              onChanged: (v) => _controller.setRevealDelayMs(v.round()),
+          if (settings.visibility == DockVisibilityMode.smart)
+            KitSettingsSegmentedRow<DockHideScope>(
+              label: _t('Windows that hide the Dock', '触发收起的窗口'),
+              expanded: true,
+              value: settings.hideScope,
+              options: <KitSegmentOption<DockHideScope>>[
+                KitSegmentOption<DockHideScope>(
+                  value: DockHideScope.all,
+                  label: _t('Any window', '所有窗口'),
+                  icon: Icons.select_all,
+                ),
+                KitSegmentOption<DockHideScope>(
+                  value: DockHideScope.active,
+                  label: _t('Focused window', '当前窗口'),
+                  icon: Icons.filter_center_focus,
+                ),
+                KitSegmentOption<DockHideScope>(
+                  value: DockHideScope.maximized,
+                  label: _t('Maximized', '最大化窗口'),
+                  icon: Icons.crop_square,
+                ),
+                KitSegmentOption<DockHideScope>(
+                  value: DockHideScope.workspace,
+                  label: _t('Workspace', '工作区有窗'),
+                  icon: Icons.layers_outlined,
+                ),
+              ],
+              onChanged: (v) => _controller.setHideScope(v),
             ),
-            second: KitSettingsSlider(
-              label: _t('Delay before hiding', '收起前等待'),
-              note: hides
-                  ? null
-                  : _t(
-                      'Smart hide or Auto-hide only.',
-                      '仅智能隐藏或自动隐藏可用。',
-                    ),
-              value: settings.hideDelayMs.toDouble(),
-              min: 0,
-              max: DockSettings.maxHideDelayMs.toDouble(),
-              step: DockSettings.delayStepMs.toDouble(),
-              text: (v) => _delayText(v.round()),
-              enabled: hides,
-              onChanged: (v) => _controller.setHideDelayMs(v.round()),
+          if (hides) ...<Widget>[
+            KitSettingsPair(
+              first: KitSettingsSlider(
+                label: _t('Delay before showing', '出现前等待'),
+                value: settings.revealDelayMs.toDouble(),
+                min: 0,
+                max: DockSettings.maxRevealDelayMs.toDouble(),
+                step: DockSettings.delayStepMs.toDouble(),
+                text: (v) => _delayText(v.round()),
+                onChanged: (v) => _controller.setRevealDelayMs(v.round()),
+              ),
+              second: KitSettingsSlider(
+                label: _t('Delay before hiding', '收起前等待'),
+                value: settings.hideDelayMs.toDouble(),
+                min: 0,
+                max: DockSettings.maxHideDelayMs.toDouble(),
+                step: DockSettings.delayStepMs.toDouble(),
+                text: (v) => _delayText(v.round()),
+                onChanged: (v) => _controller.setHideDelayMs(v.round()),
+              ),
             ),
-          ),
-          KitSettingsToggle(
-            label: _t('Show a handle while hidden', '收起时显示边缘提示条'),
-            note: hides
-                ? null
-                : _t(
-                    'Only applies while Smart hide or Auto-hide is active.',
-                    '仅在自动或智能隐藏时显示边缘提示条。',
-                  ),
-            enabled: hides,
-            value: settings.revealIndicator,
-            onChanged: (v) => _controller.setRevealIndicator(show: v),
-          ),
-          KitSettingsSlider(
-            label: _t('Auto-hide overlap depth', '触发隐藏重叠深度'),
-            note: hides
-                ? _t(
-                    'How far a window must enter the Dock area before hiding.',
-                    '窗口需要覆盖程序坞边缘多少像素才触发自动收起。',
-                  )
-                : _t(
-                    'Only applies while Smart hide or Auto-hide is active.',
-                    '仅在智能隐藏或自动隐藏时生效。',
-                  ),
-            value: settings.autoHideEdgeDepth,
-            min: DockSettings.minAutoHideEdgeDepth,
-            max: DockSettings.maxAutoHideEdgeDepth,
-            step: DockSettings.autoHideEdgeDepthStep,
-            enabled: hides,
-            text: (v) => '${v.round()} px',
-            onReset:
-                settings.autoHideEdgeDepth !=
-                    DockSettings.defaultAutoHideEdgeDepth
-                ? () => _controller.setAutoHideEdgeDepth(
-                    DockSettings.defaultAutoHideEdgeDepth,
-                  )
-                : null,
-            onChanged: (v) => _controller.setAutoHideEdgeDepth(v),
-          ),
+            KitSettingsToggle(
+              label: _t('Show a handle while hidden', '收起时显示边缘提示条'),
+              value: settings.revealIndicator,
+              onChanged: (v) => _controller.setRevealIndicator(show: v),
+            ),
+            KitSettingsSlider(
+              label: _t('Auto-hide overlap depth', '触发隐藏重叠深度'),
+              note: _t(
+                'How far a window must enter the Dock area before hiding.',
+                '窗口需要覆盖程序坞边缘多少像素才触发自动收起。',
+              ),
+              value: settings.autoHideEdgeDepth,
+              min: DockSettings.minAutoHideEdgeDepth,
+              max: DockSettings.maxAutoHideEdgeDepth,
+              step: DockSettings.autoHideEdgeDepthStep,
+              text: (v) => '${v.round()} px',
+              onReset:
+                  settings.autoHideEdgeDepth !=
+                      DockSettings.defaultAutoHideEdgeDepth
+                  ? () => _controller.setAutoHideEdgeDepth(
+                      DockSettings.defaultAutoHideEdgeDepth,
+                    )
+                  : null,
+              onChanged: (v) => _controller.setAutoHideEdgeDepth(v),
+            ),
+          ],
           KitSettingsToggle(
             label: _t(
               'Keep clear of a bar on the same edge',

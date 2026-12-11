@@ -79,6 +79,10 @@ void main() {
   _expect(prefix > word, 'prefix beats word start');
   _expect(acronym > 0, 'acronym vsc matches Visual Studio Code');
   _expect(pinyinFull > 0, 'full pinyin matches Chinese title');
+  _expect(
+    pinyinFull > OmniFrecencyStore.fuzzyTextScore('shezhi', 'WeTypeX 设置'),
+    'exact whole-title Chinese pinyin outranks mixed suffix match',
+  );
   _expect(pinyinInit > 0, 'pinyin initials match Chinese title');
   _expect(pinyinPrefix > 0, 'pinyin prefix matches Chinese title');
   _expect(multiTerm > 0, 'multi-term query matches title words');

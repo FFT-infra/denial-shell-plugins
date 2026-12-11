@@ -820,8 +820,8 @@ void registerBarSettingsPages(ShellServices services) {
       title: (context) => kitIsChinese(context) ? '配置与备份' : 'Profiles & Backup',
       group: (_) => '',
       subtitle: (context) => kitIsChinese(context)
-          ? '切换 4 套官方精选配置档，导出或导入单文件 JSON 配置档，或恢复默认。'
-          : 'Switch among the 4 curated profiles, export or import a single JSON profile, or reset defaults.',
+          ? '切换 ${ShellPreset.all.length} 套官方精选配置档，导出或导入单文件 JSON 配置档，或恢复默认。'
+          : 'Switch among the ${ShellPreset.all.length} curated profiles, export or import a single JSON profile, or reset defaults.',
       keywords: const <String>[
         'profile',
         'preset',
@@ -830,6 +830,7 @@ void registerBarSettingsPages(ShellServices services) {
         'import',
         'reset',
         'mac',
+        'omarchy',
         'capsule',
         'material',
         'taskbar',
