@@ -162,3 +162,97 @@ FluentTaskbarClickDecision resolveFluentTaskbarClick(
     targetWindowId: item.windows[nextIdx].objectId,
   );
 }
+
+/// Returns a new pinned-app list with [appId] removed (case-insensitively) if
+/// currently pinned, or appended if not yet pinned.
+List<String> toggleFluentTaskbarPin(List<String> currentPins, String appId) {
+  final clean = appId.trim();
+  if (clean.isEmpty) return List<String>.of(currentPins);
+  final key = clean.toLowerCase();
+  final existingIdx = currentPins.indexWhere(
+    (id) => id.trim().toLowerCase() == key,
+  );
+  final next = List<String>.of(currentPins);
+  if (existingIdx >= 0) {
+    next.removeAt(existingIdx);
+  } else {
+    next.add(clean);
+  }
+  return next;
+}
+
+/// Ensures [appId] is present in the pinned list (preserving order if already
+/// pinned, otherwise appending at the end).
+List<String> pinFluentTaskbarApp(List<String> currentPins, String appId) {
+  final clean = appId.trim();
+  if (clean.isEmpty) return List<String>.of(currentPins);
+  final key = clean.toLowerCase();
+  final exists = currentPins.any((id) => id.trim().toLowerCase() == key);
+  if (exists) return List<String>.of(currentPins);
+  return <String>[...currentPins, clean];
+}
+
+/// Moves [sourceAppId] to [targetAppId]'s position within [currentPins].
+///
+/// If [sourceAppId] was a running unpinned app, it is pinned and inserted at
+/// [targetAppId]'s slot. If [targetAppId] is not pinned, [sourceAppId] is
+/// placed at the end of the pinned list.
+List<String> reorderFluentTaskbarPins(
+  List<String> currentPins,
+  String sourceAppId,
+  String targetAppId,
+) {
+  final cleanSrc = sourceAppId.trim();
+  final cleanDst = targetAppId.trim();
+  if (cleanSrc.isEmpty || cleanDst.isEmpty) {
+    return List<String>.of(currentPins);
+  }
+  final srcKey = cleanSrc.toLowerCase();
+  final dstKey = cleanDst.toLowerCase();
+  if (srcKey == dstKey) return List<String>.of(currentPins);
+
+  final next = <String>[
+    for (final raw in currentPins)
+      if (raw.trim().isNotEmpty) raw.trim(),
+  ];
+  final oldSrcIdx = next.indexWhere((id) => id.toLowerCase() == srcKey);
+  final oldDstIdx = next.indexWhere((id) => id.toLowerCase() == dstKey);
+
+  final preservedSrc = oldSrcIdx >= 0 ? next.removeAt(oldSrcIdx) : cleanSrc;
+  if (oldDstIdx < 0) {
+    next.add(preservedSrc);
+    return next;
+  }
+  final insertAt = oldSrcIdx >= 0 && oldSrcIdx < oldDstIdx
+      ? oldDstIdx
+      : next.indexWhere((id) => id.toLowerCase() == dstKey);
+  if (insertAt < 0 || insertAt >= next.length) {
+    next.add(preservedSrc);
+  } else {
+    next.insert(insertAt, preservedSrc);
+  }
+  return next;
+}
+
+/// Extracts a launchable app ID from dropped `file://.../*.desktop` URIs.
+///
+/// Matches exact desktop-file path keys in [desktopPathToAppId] first, then
+/// falls back to the `.desktop` filename stem.
+String? resolveFluentTaskbarDesktopDropAppId(
+  Iterable<Uri> uris, {
+  Map<String, String> desktopPathToAppId = const <String, String>{},
+}) {
+  for (final uri in uris) {
+    if (uri.scheme != 'file' && uri.scheme.isNotEmpty) continue;
+    final path = uri.scheme == 'file' ? uri.toFilePath() : uri.path;
+    final normalized = path.trim();
+    if (!normalized.toLowerCase().endsWith('.desktop')) continue;
+    final exact = desktopPathToAppId[normalized];
+    if (exact != null && exact.trim().isNotEmpty) return exact.trim();
+    final slash = normalized.lastIndexOf('/');
+    final fileName = slash >= 0 ? normalized.substring(slash + 1) : normalized;
+    final stem = fileName.substring(0, fileName.length - '.desktop'.length);
+    if (stem.trim().isNotEmpty) return stem.trim();
+  }
+  return null;
+}

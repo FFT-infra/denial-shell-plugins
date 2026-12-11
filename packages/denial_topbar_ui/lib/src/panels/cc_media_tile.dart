@@ -4,6 +4,7 @@ import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
+import 'package:denial_flutter_sdk/models.dart' show MprisPlaybackState;
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_services/kit_mpris.dart';
@@ -13,7 +14,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n.dart';
 import 'cc_tile_primitives.dart';
 import 'media_popover.dart'
-    show MediaArtworkBadge, MediaPlayersCache, MediaProgress;
+    show
+        MediaArtworkBadge,
+        MediaPlayersCache,
+        MediaProgress,
+        syncHostMediaPlayersCache;
 
 /// Standalone 2x2 Media tile for Control Centre grids with MPRIS artwork,
 /// multi-player switcher chip, scrubber, transport controls, and tap-to-drill
@@ -40,65 +45,15 @@ class _CcMediaTileState extends ConsumerState<CcMediaTile> {
   List<KitMprisPlayer> _players = MediaPlayersCache.players;
   DateTime _fetchedAt = MediaPlayersCache.fetchedAt;
   String? _selectedService;
-  Timer? _initTimer;
-  Timer? _poll;
 
-  @override
-  void initState() {
-    super.initState();
-    _initTimer = Timer(const Duration(milliseconds: 300), () {
-      if (!mounted) return;
-      unawaited(_refreshPlayers());
-    });
-    _poll = Timer.periodic(
-      const Duration(seconds: 4),
-      (_) => unawaited(_refreshPlayers()),
-    );
-  }
-
-  @override
-  void dispose() {
-    _initTimer?.cancel();
-    _poll?.cancel();
-    super.dispose();
-  }
-
-  static bool _samePlayers(List<KitMprisPlayer> a, List<KitMprisPlayer> b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i].serviceName != b[i].serviceName ||
-          a[i].title != b[i].title ||
-          a[i].artist != b[i].artist ||
-          a[i].playing != b[i].playing ||
-          a[i].length != b[i].length ||
-          a[i].position.inSeconds != b[i].position.inSeconds ||
-          a[i].artUrl != b[i].artUrl ||
-          a[i].mediaUrl != b[i].mediaUrl ||
-          a[i].desktopEntry != b[i].desktopEntry) {
-        return false;
-      }
+  void _syncFromHost(List<MprisPlaybackState>? hostList) {
+    final synced = syncHostMediaPlayersCache(hostList, _players);
+    _players = synced.players;
+    _fetchedAt = synced.observedAt;
+    if (_selectedService != null &&
+        !_players.any((p) => p.serviceName == _selectedService)) {
+      _selectedService = null;
     }
-    return true;
-  }
-
-  Future<void> _refreshPlayers() async {
-    final list = await KitMprisControl.listPlayers();
-    final now = DateTime.now();
-    final merged = mergeMprisPlayerOrder(_players, list);
-    MediaPlayersCache.update(merged, now);
-    if (!mounted) return;
-    final clearSel =
-        _selectedService != null &&
-        !merged.any((p) => p.serviceName == _selectedService);
-    if (!clearSel && _samePlayers(_players, merged)) {
-      _fetchedAt = now;
-      return;
-    }
-    setState(() {
-      _players = merged;
-      _fetchedAt = now;
-      if (clearSel) _selectedService = null;
-    });
   }
 
   KitMprisPlayer? get _overridePlayer {
@@ -116,13 +71,17 @@ class _CcMediaTileState extends ConsumerState<CcMediaTile> {
         ? 0
         : _players.indexWhere((p) => p.serviceName == _selectedService);
     final nextIdx = (currentIdx + 1) % _players.length;
-    setState(() => _selectedService = _players[nextIdx].serviceName);
+    final nextService = _players[nextIdx].serviceName;
+    setState(() => _selectedService = nextService);
+    unawaited(ref.read(widget.services.mediaCommands).choosePlayer(nextService));
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final playback = ref.watch(widget.services.media).value;
+    final hostPlayers = ref.watch(widget.services.mediaPlayers).value;
+    _syncFromHost(hostPlayers);
     final commands = ref.watch(widget.services.mediaCommands);
     final override = _overridePlayer;
     KitMprisPlayer? matched;
@@ -288,6 +247,15 @@ class _CcMediaTileState extends ConsumerState<CcMediaTile> {
                     ? (now) => override.positionAt(now, _fetchedAt)
                     : playback!.positionAt,
                 onSeek: (target) {
+                  final useHostSeek =
+                      playback != null &&
+                      playback.seekable &&
+                      (override == null ||
+                          override.serviceName == playback.serviceName);
+                  if (useHostSeek) {
+                    unawaited(commands.seek(target));
+                    return;
+                  }
                   final curPos = override != null
                       ? override.positionAt(DateTime.now(), _fetchedAt)
                       : playback?.positionAt(DateTime.now());
@@ -297,7 +265,7 @@ class _CcMediaTileState extends ConsumerState<CcMediaTile> {
                       target: target,
                       currentPosition: curPos,
                       trackId: override?.trackId,
-                    ).then((_) => _refreshPlayers()),
+                    ),
                   );
                 },
               ),
@@ -308,12 +276,13 @@ class _CcMediaTileState extends ConsumerState<CcMediaTile> {
                 control(
                   BarIcons.backwardFill,
                   canPrev,
-                  override != null
+                  override != null &&
+                          override.serviceName != playback?.serviceName
                       ? () => unawaited(
                           KitMprisControl.sendCommand(
                             override.serviceName,
                             'Previous',
-                          ).then((_) => _refreshPlayers()),
+                          ),
                         )
                       : commands.previous,
                   18,
@@ -321,12 +290,13 @@ class _CcMediaTileState extends ConsumerState<CcMediaTile> {
                 control(
                   playing ? BarIcons.pauseFill : BarIcons.playFill,
                   available,
-                  override != null
+                  override != null &&
+                          override.serviceName != playback?.serviceName
                       ? () => unawaited(
                           KitMprisControl.sendCommand(
                             override.serviceName,
                             'PlayPause',
-                          ).then((_) => _refreshPlayers()),
+                          ),
                         )
                       : commands.playPause,
                   24,
@@ -334,12 +304,13 @@ class _CcMediaTileState extends ConsumerState<CcMediaTile> {
                 control(
                   BarIcons.forwardFill,
                   canNext,
-                  override != null
+                  override != null &&
+                          override.serviceName != playback?.serviceName
                       ? () => unawaited(
                           KitMprisControl.sendCommand(
                             override.serviceName,
                             'Next',
-                          ).then((_) => _refreshPlayers()),
+                          ),
                         )
                       : commands.next,
                   18,

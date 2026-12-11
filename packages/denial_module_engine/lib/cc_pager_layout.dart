@@ -344,6 +344,10 @@ class CcTileOptionSchemaCatalog {
     'brightness' => 'display',
     'nightlight' => 'night',
     'dnd' => 'focus',
+    'vitals.graph' => 'vitals_graph',
+    'vitals.bars' => 'vitals_bars',
+    'vitals.rings' => 'vitals_rings',
+    'media.waveform' => 'media_waveform',
     _ => tileId.trim(),
   };
 
@@ -392,9 +396,14 @@ class CcTileOptionSchemaCatalog {
       _TileOptEntry.toggle('nightlightQuickToggle', 'Night Light Quick Toggle', '夜览快捷开关'),
     ],
     'media': <_TileOptEntry>[
+      _TileOptEntry(KitPartOption.choice(key: 'visualStyle', label: 'Card Style', defaultValue: 'classic', choices: <KitOptionChoice>[KitOptionChoice(value: 'classic', label: 'Classic'), KitOptionChoice(value: 'waveform', label: 'Waveform')]), zhLabel: '卡片样式', zhChoices: <String, String>{'classic': '经典封面', 'waveform': '波形进度'}),
       _TileOptEntry.toggle('showAlbumArt', 'Show Album Art', '显示专辑封面', def: true),
       _TileOptEntry.toggle('showLyrics', 'Show Inline Lyrics', '显示歌词摘要'),
       _TileOptEntry.toggle('showPlayerSwitch', 'Show Player Switcher', '显示播放器切换', def: true),
+    ],
+    'media_waveform': <_TileOptEntry>[
+      _TileOptEntry.toggle('showWaveform', 'Show Waveform Strip', '显示波形进度条', def: true),
+      _TileOptEntry.toggle('showProgressRing', 'Show Artwork Ring', '显示封面进度环', def: true),
     ],
     'powermode': _powerEntries,
     'power': _powerEntries,
@@ -410,8 +419,12 @@ class CcTileOptionSchemaCatalog {
       _TileOptEntry(KitPartOption.choice(key: 'weatherUnit', label: 'Temperature Unit', defaultValue: 'c', choices: <KitOptionChoice>[KitOptionChoice(value: 'c', label: 'Celsius (C)'), KitOptionChoice(value: 'f', label: 'Fahrenheit (F)')]), zhLabel: '温度单位', zhChoices: <String, String>{'c': '摄氏度 (C)', 'f': '华氏度 (F)'}),
     ],
     'vitals': <_TileOptEntry>[
+      _TileOptEntry(KitPartOption.choice(key: 'visualStyle', label: 'Visual Style', defaultValue: 'auto', choices: <KitOptionChoice>[KitOptionChoice(value: 'auto', label: 'Auto'), KitOptionChoice(value: 'summary', label: 'Summary'), KitOptionChoice(value: 'graph', label: 'Graph'), KitOptionChoice(value: 'bars', label: 'Bars'), KitOptionChoice(value: 'rings', label: 'Rings')]), zhLabel: '展示样式', zhChoices: <String, String>{'auto': '自动', 'summary': '摘要', 'graph': '折线图', 'bars': '负载条', 'rings': '环形仪表'}),
       _TileOptEntry(KitPartOption.multiChoice(key: 'metrics', label: 'Visible Metrics', defaultValue: <String>['cpu', 'ram'], choices: <KitOptionChoice>[KitOptionChoice(value: 'cpu', label: 'CPU'), KitOptionChoice(value: 'ram', label: 'RAM'), KitOptionChoice(value: 'temp', label: 'Temp'), KitOptionChoice(value: 'disk', label: 'Disk')]), zhLabel: '显示监测指标', zhChoices: <String, String>{'cpu': 'CPU', 'ram': '内存', 'temp': '温度', 'disk': '磁盘'}),
       _TileOptEntry.toggle('showPercentage', 'Show Usage Percentage', '显示占用百分比', def: true),
+    ],
+    'vitals_graph': <_TileOptEntry>[
+      _TileOptEntry.toggle('showTemp', 'Show Temperature', '显示核心温度', def: true),
     ],
     'caffeine': <_TileOptEntry>[
       _TileOptEntry(KitPartOption.choice(key: 'defaultDuration', label: 'Keep Awake Duration', defaultValue: '0', choices: <KitOptionChoice>[KitOptionChoice(value: '0', label: 'Unlimited'), KitOptionChoice(value: '30', label: '30m'), KitOptionChoice(value: '60', label: '1h')]), zhLabel: '默认防休眠时长', zhChoices: <String, String>{'0': '一直唤醒', '30': '30分钟', '60': '1小时'}),

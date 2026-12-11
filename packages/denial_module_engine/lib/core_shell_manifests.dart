@@ -284,6 +284,17 @@ final ShellManifest materialShellManifest = ShellManifest(
                 align: 'stretch',
                 children: <KitModNode>[
                   KitModNode(
+                    id: 'dms_vitals_rings',
+                    kind: KitModNodeKind.atom,
+                    atomId: 'vitals.rings',
+                  ),
+                  KitModNode(
+                    id: 'dms_vitals_graph',
+                    kind: KitModNodeKind.atom,
+                    atomId: 'vitals.graph',
+                    atomOptions: <String, Object?>{'showTemp': true, 'height': 60},
+                  ),
+                  KitModNode(
                     id: 'dms_vitals_full',
                     kind: KitModNodeKind.atom,
                     atomId: 'vitals.monitor',

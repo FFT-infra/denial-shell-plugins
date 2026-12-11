@@ -97,5 +97,73 @@ void main() {
     'single active window minimizes on click',
   );
 
+  // Pin/unpin mutations (case-insensitive):
+  final unpinned = toggleFluentTaskbarPin(
+    const <String>['firefox', 'code', 'kitty'],
+    'CODE',
+  );
+  _expect(
+    unpinned.join(',') == 'firefox,kitty',
+    'toggleFluentTaskbarPin removes existing pin case-insensitively',
+  );
+  final repinned = toggleFluentTaskbarPin(unpinned, 'alacritty');
+  _expect(
+    repinned.join(',') == 'firefox,kitty,alacritty',
+    'toggleFluentTaskbarPin appends new pin',
+  );
+  _expect(
+    pinFluentTaskbarApp(repinned, 'KITTY').join(',') ==
+        'firefox,kitty,alacritty',
+    'pinFluentTaskbarApp is idempotent',
+  );
+
+  // Reordering pinned apps and dragging an unpinned app into pinned slots:
+  final movedForward = reorderFluentTaskbarPins(
+    const <String>['firefox', 'code', 'kitty'],
+    'firefox',
+    'kitty',
+  );
+  _expect(
+    movedForward.join(',') == 'code,kitty,firefox',
+    'reorder moves source forward to target slot',
+  );
+  final movedBack = reorderFluentTaskbarPins(
+    const <String>['firefox', 'code', 'kitty'],
+    'kitty',
+    'firefox',
+  );
+  _expect(
+    movedBack.join(',') == 'kitty,firefox,code',
+    'reorder moves source backward to target slot',
+  );
+  final draggedUnpinned = reorderFluentTaskbarPins(
+    const <String>['firefox', 'code'],
+    'alacritty',
+    'code',
+  );
+  _expect(
+    draggedUnpinned.join(',') == 'firefox,alacritty,code',
+    'dragging unpinned running app onto target slot pins and inserts it',
+  );
+
+  // Desktop file drop resolution:
+  final dropResolved = resolveFluentTaskbarDesktopDropAppId(
+    <Uri>[Uri.file('/usr/share/applications/org.gnome.Nautilus.desktop')],
+    desktopPathToAppId: const <String, String>{
+      '/usr/share/applications/org.gnome.Nautilus.desktop': 'org.gnome.Nautilus',
+    },
+  );
+  _expect(
+    dropResolved == 'org.gnome.Nautilus',
+    'resolves dropped .desktop file via installed desktop path map',
+  );
+  final dropFallback = resolveFluentTaskbarDesktopDropAppId(
+    <Uri>[Uri.file('/usr/share/applications/kitty.desktop')],
+  );
+  _expect(
+    dropFallback == 'kitty',
+    'falls back to .desktop filename stem when not in path map',
+  );
+
   stdout.writeln('All fluent_taskbar_model_test cases passed.');
 }
