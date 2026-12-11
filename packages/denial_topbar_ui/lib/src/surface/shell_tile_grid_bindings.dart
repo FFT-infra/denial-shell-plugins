@@ -741,19 +741,14 @@ class _WidgetsGridBinding extends KitModTileGridBinding {
                   ShellActionEnvelope(
                     id: 'panel.settings',
                     params: <String, Object?>{
-                      'page': 'advanced',
-                      'tab': 'studio',
-                      'focusId': id,
+                      'page': 'control_center',
+                      'tab': 'tiles',
                     },
                   ),
                 ),
               );
             } else {
-              openKitSettingsPage(
-                'advanced',
-                tab: 'studio',
-                focusId: id,
-              );
+              openKitSettingsPage('control_center', tab: 'tiles');
             }
           },
         ),

@@ -72,17 +72,50 @@ class _KitSettingsAnchorState extends State<KitSettingsAnchor>
     _triggerFocus();
   }
 
-  void _triggerFocus() {
+  /// [Scrollable.ensureVisible] alignment for this anchor.
+  ///
+  /// `0.22` parks a single row a comfortable distance below the header. An
+  /// anchor that wraps a tall card cannot use it: the viewport is shorter than
+  /// the card, so the card's top edge gets pushed above the visible area and
+  /// the user lands in the middle of it with its heading off-screen. Tall
+  /// anchors align to the top instead.
+  double _alignment() {
+    final box = context.findRenderObject();
+    final viewport = Scrollable.maybeOf(context)?.position.viewportDimension;
+    if (box is! RenderBox || viewport == null) return 0.22;
+    return box.size.height > viewport * 0.72 ? 0.0 : 0.22;
+  }
+
+  void _triggerFocus({int attempt = 0}) {
     if (!mounted) return;
+    // A drawer this anchor lives in may still be expanding (its content is
+    // built a frame later), so a zero-size box means "try again next frame".
+    final box = context.findRenderObject();
+    if (attempt < 4 && (box is! RenderBox || !box.hasSize)) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _triggerFocus(attempt: attempt + 1),
+      );
+      return;
+    }
     final reduced = KitMotion.reduced(context);
-    Scrollable.ensureVisible(
-      context,
-      duration: reduced
-          ? Duration.zero
-          : const Duration(milliseconds: 280),
-      curve: Curves.easeOutCubic,
-      alignment: 0.22,
-    );
+    void scroll() {
+      if (!mounted) return;
+      Scrollable.ensureVisible(
+        context,
+        duration: reduced
+            ? Duration.zero
+            : const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+        alignment: _alignment(),
+      );
+    }
+
+    scroll();
+    // An enclosing drawer may still be cross-fading open, which changes this
+    // anchor's offset; re-scrolling once it has settled lands on the row.
+    if (!reduced && attempt == 0) {
+      Future<void>.delayed(const Duration(milliseconds: 240), scroll);
+    }
     _pulse
       ..duration = reduced
           ? const Duration(milliseconds: 240)

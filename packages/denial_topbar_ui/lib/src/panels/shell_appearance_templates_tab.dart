@@ -295,11 +295,14 @@ class _ShellAppearanceTemplatesTabState
               ? '壁纸取色或明暗切换时自动生成 $totalApps 款应用主题文件，覆写前自动保留时间戳备份。'
               : 'Generates Material HCT and 16-ANSI themes for $totalApps apps on wallpaper or dark/light switch with automatic timestamped backups.',
           children: <Widget>[
-            KitSettingsToggle(
-              label: zh ? '壁纸或明暗切换时自动导出' : 'Auto-export on theme / wallpaper change',
-              note: pathLabel,
-              value: kitPaletteExportEnabled.value,
-              onChanged: (v) => kitPaletteExportEnabled.value = v,
+            KitSettingsAnchor(
+              anchorId: 'appearance.palette_export',
+              child: KitSettingsToggle(
+                label: zh ? '壁纸或明暗切换时自动导出' : 'Auto-export on theme / wallpaper change',
+                note: pathLabel,
+                value: kitPaletteExportEnabled.value,
+                onChanged: (v) => kitPaletteExportEnabled.value = v,
+              ),
             ),
             KitSettingsToggle(
               label: zh

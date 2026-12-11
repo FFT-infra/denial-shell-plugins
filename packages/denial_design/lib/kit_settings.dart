@@ -17,7 +17,7 @@ import 'kit_settings_theme.dart';
 import 'kit_settings_undo.dart';
 import 'kit_store.dart';
 import 'kit_style.dart';
-import 'src/kit_settings_adaptive_widgets.dart' show KitSettingsStatusPill;
+import 'src/kit_settings_adaptive_widgets.dart' show KitSettingsIconButton;
 import 'src/kit_settings_blueprint_controller.dart';
 import 'src/kit_settings_canvas.dart';
 import 'src/kit_settings_chrome.dart';
@@ -337,8 +337,6 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     kitSettingsCommands.addListener(_changed);
     kitSettingsToggles.addListener(_changed);
     kitSettingSchema.addListener(_changed);
-    kitSettingsVisualStyle.addListener(_changed);
-    kitSettingsDensity.addListener(_changed);
     kitSettingsContext.addListener(_changed);
     kitSettingsUndo.addListener(_changed);
     _searchFocus.addListener(_onSearchFocusChanged);
@@ -357,8 +355,6 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     kitSettingsCommands.removeListener(_changed);
     kitSettingsToggles.removeListener(_changed);
     kitSettingSchema.removeListener(_changed);
-    kitSettingsVisualStyle.removeListener(_changed);
-    kitSettingsDensity.removeListener(_changed);
     kitSettingsContext.removeListener(_changed);
     kitSettingsUndo.removeListener(_changed);
     _searchFocus
@@ -735,16 +731,14 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
                         width: 28,
                         height: 28,
                         decoration: BoxDecoration(
-                          color: page.colour.withValues(
-                            alpha: dark ? 0.20 : 0.14,
-                          ),
+                          color: p.textPrimary.withValues(alpha: dark ? 0.07 : 0.05),
                           borderRadius: BorderRadius.circular(p.controlRadius),
-                          border: Border.all(
-                            color: page.colour.withValues(alpha: 0.34),
-                            width: 0.8,
-                          ),
                         ),
-                        child: Icon(page.icon, size: 15, color: page.colour),
+                        child: Icon(
+                          page.icon,
+                          size: 15,
+                          color: p.textSecondary,
+                        ),
                       ),
                       const SizedBox(width: 11),
                       Expanded(
@@ -783,28 +777,25 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
                       ),
                       const SizedBox(width: 10),
                       if (kitSettingsUndo.canUndo) ...<Widget>[
-                        KitSettingsStatusPill(
-                          label: zh ? '撤销' : 'Undo',
+                        KitSettingsIconButton(
                           icon: Icons.undo_rounded,
+                          tooltip: zh ? '撤销 (Ctrl+Z)' : 'Undo (Ctrl+Z)',
                           onTap: kitSettingsUndo.undo,
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 2),
                       ],
-                      KitSettingsStatusPill(
-                        label: zh ? '意图搜索' : 'Command',
-                        icon: Icons.bolt_rounded,
-                        onTap: _openCommandPalette,
-                      ),
-                      const SizedBox(width: 6),
-                      KitSettingsStatusPill(
-                        label: zh ? '仅看已修改' : 'Modified only',
-                        icon: Icons.filter_list_rounded,
-                        highlighted: kitSettingsBlueprint.modifiedOnly,
-                        onTap: () => kitSettingsBlueprint.setModifiedOnly(
-                          !kitSettingsBlueprint.modifiedOnly,
+                      if (kitSettingSchema.modifiedCountForSection(page.id) > 0) ...<Widget>[
+                        KitSettingsIconButton(
+                          icon: Icons.filter_alt_outlined,
+                          tooltip: zh ? '仅看已修改' : 'Modified only',
+                          highlighted: kitSettingsBlueprint.modifiedOnly,
+                          onTap: () => kitSettingsBlueprint.setModifiedOnly(
+                            !kitSettingsBlueprint.modifiedOnly,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
+                        const SizedBox(width: 2),
+                      ],
+                      const SizedBox(width: 6),
                       KitSettingsCloseButton(onTap: _closeWindow),
                     ],
                   ),
@@ -843,7 +834,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
                     child: page.fullWidth
                         ? page.builder(context)
                         : KitSettingsCanvas(
-                            maxWidth: 680,
+                            maxWidth: 760,
                             horizontalMargin: collapsed ? 16 : 32,
                             child: page.builder(context),
                           ),

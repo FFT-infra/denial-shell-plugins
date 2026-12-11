@@ -138,6 +138,39 @@ final ShellPreset kPresetMaterial = ShellPreset(
   },
 );
 
+/// Curated Profile 5: Omarchy (sharp 26px monochrome tiling bar with centered
+/// clock + indicators, zero-radius PopupCard Control Centre, and Dock off).
+final ShellPreset kPresetOmarchy = ShellPreset(
+  id: 'omarchy',
+  label: 'Omarchy',
+  look: 'omarchy',
+  dockVisible: false,
+  bar: shellPresetBarWith(const <String, Object?>{
+    'ground': 'plate',
+    'groundOpacity': 1,
+    'groundTint': 'panel',
+    'endInset': 8,
+    'contentPadding': 8,
+    'barHeight': 26,
+    'cornerRadius': 0,
+    'clockCustomFormat': 'EEEE HH:mm',
+    'workspaceStyle': 'numbers',
+    'workspacePlacement': 'leading',
+    'trayFold': 'hover',
+    'start': <String>['system', 'workspaces'],
+    'center': <String>['clock', 'indicators'],
+    'end': <String>['status'],
+  }),
+  dock: const <String, Object?>{
+    'leading': <String>[],
+    'trailing': <String>['dock.stacks', 'dock.trash'],
+    'shape': 'floating',
+    'align': 'packed',
+    'visibility': 'always',
+    'showMinimizedWindows': false,
+  },
+);
+
 /// Legacy shipped values from earlier builds used when migrating pre-diff full
 /// snapshots so genuine user edits survive while obsolete defaults upgrade.
 const Map<String, Map<String, Object?>> kShellPresetLegacyDefaults =

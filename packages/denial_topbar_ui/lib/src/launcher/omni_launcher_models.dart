@@ -9,6 +9,8 @@ import 'dart:io';
 
 import 'package:denial_design/kit_store.dart';
 
+import 'omni_pinyin.dart';
+
 /// Filter modes exposed as tabs/prefixes in the Omni Launcher.
 enum OmniLauncherMode {
   all('All', '全部'),
@@ -51,6 +53,8 @@ enum OmniLauncherMode {
 /// Visual presentation layout for the Omni Launcher.
 enum OmniLauncherSkin {
   spotlight,
+  fluent,
+  terminal,
   bento,
   grid;
 
@@ -68,18 +72,20 @@ const Map<String, OmniLauncherSkin> _kPresetAutoSkins =
       'dms': OmniLauncherSkin.bento,
       'noctalia': OmniLauncherSkin.bento,
       'caelestia': OmniLauncherSkin.bento,
+      'capsule': OmniLauncherSkin.bento,
       'material': OmniLauncherSkin.bento,
       'gnome': OmniLauncherSkin.grid,
       'cutefish': OmniLauncherSkin.grid,
       'cosmic': OmniLauncherSkin.grid,
       'mac': OmniLauncherSkin.spotlight,
       'denial': OmniLauncherSkin.spotlight,
-      'windows': OmniLauncherSkin.spotlight,
-      'plasma': OmniLauncherSkin.spotlight,
-      'hyprpanel': OmniLauncherSkin.spotlight,
-      'omarchy': OmniLauncherSkin.spotlight,
+      'taskbar': OmniLauncherSkin.fluent,
+      'windows': OmniLauncherSkin.fluent,
+      'plasma': OmniLauncherSkin.fluent,
+      'omarchy': OmniLauncherSkin.terminal,
+      'hyprpanel': OmniLauncherSkin.terminal,
+      'clavis': OmniLauncherSkin.terminal,
       'axshell': OmniLauncherSkin.spotlight,
-      'clavis': OmniLauncherSkin.spotlight,
     };
 
 /// Resolves effective [OmniLauncherSkin] from configured preference
@@ -300,6 +306,31 @@ class OmniFrecencyStore {
     return _records[id];
   }
 
+  /// Number of remembered entries, for settings summaries.
+  int get entryCount {
+    if (!_loaded) load();
+    return _records.length;
+  }
+
+  /// Drops every remembered launch so ranking returns to a clean slate.
+  /// Returns the previous records so a caller can offer Undo.
+  Map<String, OmniFrecencyRecord> clearAll() {
+    if (!_loaded) load();
+    final snapshot = Map<String, OmniFrecencyRecord>.of(_records);
+    _records.clear();
+    save();
+    return snapshot;
+  }
+
+  /// Puts back a snapshot taken by [clearAll].
+  void restore(Map<String, OmniFrecencyRecord> snapshot) {
+    if (!_loaded) load();
+    _records
+      ..clear()
+      ..addAll(snapshot);
+    save();
+  }
+
   void recordLaunch(String id, {int? nowMs}) {
     final clean = id.trim();
     if (clean.isEmpty) return;
@@ -334,7 +365,9 @@ class OmniFrecencyStore {
   }
 
   /// Computes fuzzy text match score between [query] and [primary] /
-  /// [secondary]. Returns `0` when [query] is non-empty and does not match.
+  /// [secondary], including Mandarin pinyin readings (full + initials),
+  /// English multi-word acronyms, and multi-term queries. Returns `0` when
+  /// [query] is non-empty and does not match.
   static int fuzzyTextScore(
     String query,
     String primary, {
@@ -354,6 +387,39 @@ class OmniFrecencyStore {
     final subIdx = p.indexOf(q);
     if (subIdx >= 0) return 450 - subIdx.clamp(0, 80);
 
+    // Acronym match on primary ("Visual Studio Code" -> "vsc").
+    final acronym = omniAcronymOf(p);
+    if (acronym.isNotEmpty) {
+      if (acronym == q) return 520;
+      if (acronym.startsWith(q)) return 460;
+      if (acronym.contains(q)) return 400;
+    }
+
+    // Mandarin pinyin match on Chinese titles ("设置" -> "shezhi sz").
+    // Only computed for titles containing Chinese so Latin names stay clean.
+    final primaryPinyin = omniHasChinese(p) ? omniPinyinOf(p) : '';
+    if (primaryPinyin.isNotEmpty) {
+      final pinyinTokens = primaryPinyin.split(' ');
+      for (final tok in pinyinTokens) {
+        if (tok == q) return 580;
+        if (tok.startsWith(q)) return 500;
+      }
+      if (primaryPinyin.contains(q)) return 420;
+    }
+
+    // Multi-term query: every whitespace-separated term must match across
+    // primary, primary pinyin, acronym, or secondary (+ secondary pinyin).
+    final terms = q.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
+    if (terms.length > 1) {
+      final secPinyin = omniHasChinese(s) ? omniPinyinOf(s) : '';
+      final haystack = '$p $primaryPinyin $acronym $s $secPinyin';
+      if (terms.every(haystack.contains)) {
+        final primaryHaystack = '$p $primaryPinyin $acronym';
+        return terms.every(primaryHaystack.contains) ? 390 : 280;
+      }
+      return 0;
+    }
+
     final fuzzyPrimary = _subsequenceScore(q, p);
     if (fuzzyPrimary > 0) return fuzzyPrimary;
 
@@ -361,6 +427,10 @@ class OmniFrecencyStore {
       if (s == q) return 380;
       if (s.startsWith(q)) return 320;
       if (s.contains(q)) return 260;
+      if (omniHasChinese(s)) {
+        final secPinyin = omniPinyinOf(s);
+        if (secPinyin.contains(q)) return 250;
+      }
       final fuzzySec = _subsequenceScore(q, s);
       if (fuzzySec > 0) return (fuzzySec * 0.65).round();
     }

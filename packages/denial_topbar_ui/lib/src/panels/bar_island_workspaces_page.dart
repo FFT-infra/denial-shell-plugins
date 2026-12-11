@@ -77,12 +77,14 @@ extension _BarIslandWorkspacesPage on _BarSettingsPanelState {
             'Pressing and holding opens it too; click outside or press Esc to close it.',
           ),
         ),
-      KitSettingsSection(
-        title: context.tr('Dynamic Island'),
-        note: context.tr(
-          'The island sits in the middle of a bar at the top of the screen. Click or tap it to open the activity; drag down to pull it open.',
-        ),
-        children: <Widget>[
+      KitSettingsAnchor(
+        anchorId: 'bar.island',
+        child: KitSettingsSection(
+          title: context.tr('Dynamic Island'),
+          note: context.tr(
+            'The island sits in the middle of a bar at the top of the screen. Click or tap it to open the activity; drag down to pull it open.',
+          ),
+          children: <Widget>[
           toggle(IslandOption.shown, 'Show Dynamic Island'),
           KitSettingsToggle(
             label: context.tr('Notch-style island'),
@@ -238,7 +240,8 @@ extension _BarIslandWorkspacesPage on _BarSettingsPanelState {
                 : null,
             onChanged: (v) => save((s) => s.copyWith(islandWidth: v.round())),
           ),
-        ],
+          ],
+        ),
       ),
       KitSettingsSection(
         title: context.tr('Live Activities'),

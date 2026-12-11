@@ -13,6 +13,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'window_switcher_hover_gate.dart';
+
 /// Shared state controller for the global Alt-Tab window switcher overlay.
 class ShellWindowSwitcherController extends ChangeNotifier {
   bool _open = false;
@@ -79,6 +81,9 @@ class WindowSwitcherOverlayHost extends ConsumerStatefulWidget {
 class _WindowSwitcherOverlayHostState
     extends ConsumerState<WindowSwitcherOverlayHost> {
   final FocusNode _focusNode = FocusNode(debugLabel: 'window-switcher');
+  final SwitcherHoverGate _hoverGate = SwitcherHoverGate();
+  bool _wasOpen = false;
+  int _lastStepNonce = 0;
 
   @override
   void initState() {
@@ -95,8 +100,15 @@ class _WindowSwitcherOverlayHostState
 
   void _onChanged() {
     if (!mounted) return;
+    final nowOpen = shellWindowSwitcher.isOpen;
+    final stepNonce = shellWindowSwitcher.stepNonce;
+    if (nowOpen != _wasOpen || stepNonce != _lastStepNonce) {
+      _wasOpen = nowOpen;
+      _lastStepNonce = stepNonce;
+      _hoverGate.reset();
+    }
     setState(() {});
-    if (shellWindowSwitcher.isOpen) {
+    if (nowOpen) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && shellWindowSwitcher.isOpen) {
           _focusNode.requestFocus();
@@ -240,8 +252,14 @@ class _WindowSwitcherOverlayHostState
                                         ink: ink,
                                         accent: accent,
                                         radius: style.corner(10),
-                                        onHover: () =>
-                                            shellWindowSwitcher.setIndex(i),
+                                        onHover: (pos) {
+                                          if (_hoverGate.allowSelect(
+                                            pos.dx,
+                                            pos.dy,
+                                          )) {
+                                            shellWindowSwitcher.setIndex(i);
+                                          }
+                                        },
                                         onTap: () => _commit(windows, i),
                                         onClose: () => ref
                                             .read(
@@ -290,7 +308,7 @@ class _WindowTile extends StatelessWidget {
   final Color ink;
   final Color accent;
   final double radius;
-  final VoidCallback onHover;
+  final void Function(Offset position) onHover;
   final VoidCallback onTap;
   final VoidCallback onClose;
 
@@ -301,7 +319,7 @@ class _WindowTile extends StatelessWidget {
         : window.appId;
     final previewH = (height - 38).clamp(64.0, 140.0);
     return MouseRegion(
-      onEnter: (_) => onHover(),
+      onHover: (event) => onHover(event.position),
       child: Pressable(
         onTap: onTap,
         semanticLabel: label,

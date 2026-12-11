@@ -98,6 +98,9 @@ class ShellPreset {
   /// Curated Profile 3: Dynamic Material (Wallpaper HCT).
   static final ShellPreset material = kPresetMaterial;
 
+  /// Curated Profile 5: Omarchy (keyboard-first monochrome tiling bar).
+  static final ShellPreset omarchy = kPresetOmarchy;
+
   /// Curated Profile 4: Compact 48px bottom taskbar with centered Start,
   /// Search pill, Task View, apps, overflow tray chevron, quick settings pill,
   /// and 2-line stacked clock.
@@ -139,12 +142,13 @@ class ShellPreset {
   /// presets in [all]).
   static final List<ShellPreset> references = const <ShellPreset>[];
 
-  /// The 4 curated flagship profiles shipped by Denial Shell.
+  /// The 5 curated flagship profiles shipped by Denial Shell.
   static final List<ShellPreset> all = <ShellPreset>[
     mac,
+    taskbar,
+    omarchy,
     capsule,
     material,
-    taskbar,
   ];
 
   /// Legacy preset IDs retired from [all] mapped cleanly to their closest
@@ -161,7 +165,6 @@ class ShellPreset {
     'noctalia': 'capsule',
     'caelestia': 'capsule',
     'hyprpanel': 'capsule',
-    'omarchy': 'capsule',
     'axshell': 'capsule',
     'clavis': 'capsule',
     'gnome': 'capsule',

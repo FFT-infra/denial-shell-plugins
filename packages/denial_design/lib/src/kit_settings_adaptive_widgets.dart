@@ -1,5 +1,5 @@
 import 'package:denial_flutter_sdk/theme.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:flutter/material.dart' show Icons, Tooltip;
 import 'package:flutter/widgets.dart';
 
 import '../kit_controls.dart' show KitSwitch;
@@ -87,6 +87,61 @@ class KitSettingsStatusPill extends StatelessWidget {
   }
 }
 
+/// Quiet 28px icon-only chrome button for the Settings header. Keeps the
+/// header free of competing labelled pills; a tooltip carries the meaning.
+class KitSettingsIconButton extends StatelessWidget {
+  const KitSettingsIconButton({
+    required this.icon,
+    required this.tooltip,
+    this.highlighted = false,
+    this.onTap,
+    super.key,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final bool highlighted;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final accent = style.accent(theme);
+    final ink = theme.colors.textPrimary;
+    final dark = theme.brightness == Brightness.dark;
+    final shape = BorderRadius.circular(style.corner(8));
+    final body = Container(
+      width: 28,
+      height: 28,
+      decoration: BoxDecoration(
+        color: highlighted
+            ? accent.withValues(alpha: dark ? 0.20 : 0.14)
+            : const Color(0x00000000),
+        borderRadius: shape,
+      ),
+      child: Icon(
+        icon,
+        size: 15,
+        color: highlighted ? accent : ink.withValues(alpha: 0.62),
+      ),
+    );
+    if (onTap == null) return body;
+    return Tooltip(
+      message: tooltip,
+      waitDuration: const Duration(milliseconds: 420),
+      child: Pressable(
+        onTap: onTap,
+        scale: 0.94,
+        wash: true,
+        semanticLabel: tooltip,
+        shape: shape,
+        child: body,
+      ),
+    );
+  }
+}
+
 /// Collapsible progressive-disclosure card used to tuck low-frequency
 /// developer, diagnostic, and fine-tuning controls out of primary view.
 class KitSettingsAdvancedSection extends StatefulWidget {
@@ -115,6 +170,16 @@ class KitSettingsAdvancedSection extends StatefulWidget {
 class _KitSettingsAdvancedSectionState
     extends State<KitSettingsAdvancedSection> {
   late bool _expanded = widget.initiallyExpanded;
+
+  @override
+  void didUpdateWidget(KitSettingsAdvancedSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A deep link can flip the parent's reveal flag after this section was
+    // already built collapsed, so honour a false-to-true transition.
+    if (widget.initiallyExpanded && !oldWidget.initiallyExpanded && !_expanded) {
+      _expanded = true;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

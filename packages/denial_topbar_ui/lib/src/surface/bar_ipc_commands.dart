@@ -7,6 +7,7 @@ import 'package:denial_design/kit_layer.dart' show dispatchKitPanelKey;
 import 'package:denial_design/kit_material.dart' show KitTier;
 import 'package:denial_design/kit_output_target.dart'
     show resolveTargetOutputMonitorId;
+import 'package:denial_design/kit_settings.dart' show openKitSettingsPage;
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/settings.dart' show shellSettingsProvider;
 import 'package:denial_flutter_sdk/state.dart'
@@ -94,7 +95,7 @@ class BarIpcCommandDispatcher {
     if (!isMounted()) return 'err: unmounted';
     switch (cmd.verb) {
       case 'help':
-        return 'commands: action <id> [arg|json] | bus [topic|demands] | config <get|set|list|reset> ... | pack <list|status|enable|disable|reload|activate|deactivate> [id] | palette <export|restore> | usb <list|eject> [dev] | launcher [mode|toggle] [query] | wallpaper next | manifest <set <json>|reset> | script <status|list|activate <id>|deactivate|reload [id]> | preset <id> | editmode [on|off|toggle|bar|dock] | panel <cc|nc|wifi|bt|volume|battery|clipboard|settings|about|tray|close> | theme <dark|light|toggle> | dock <on|off|toggle> | glassfrost <0..1> | glasssurface ... | hook <trigger> | list-actions | status';
+        return 'commands: action <id> [arg|json] | bus [topic|demands] | config <get|set|list|reset> ... | pack <list|status|enable|disable|reload|activate|deactivate> [id] | palette <export|restore> | usb <list|eject> [dev] | launcher [mode|toggle] [query] | wallpaper next | manifest <set <json>|reset> | script <status|list|activate <id>|deactivate|reload [id]> | preset <id> | editmode [on|off|toggle|bar|dock] | panel <cc|nc|wifi|bt|volume|battery|clipboard|settings|about|tray|close> | settings <page> [tab] | focus <anchorId> [page] | theme <dark|light|toggle> | dock <on|off|toggle> | glassfrost <0..1> | glasssurface ... | hook <trigger> | list-actions | status';
       case 'config':
       case 'pack':
       case 'palette':
@@ -466,6 +467,13 @@ class BarIpcCommandDispatcher {
           hooks.onOpenAbout();
         } else {
           fallbackOpenAbout();
+        }
+      case 'focus':
+        if (words.length > 1) {
+          openKitSettingsPage(
+            words.length > 2 ? words[2] : 'system',
+            focusId: words[1],
+          );
         }
       case 'settings':
         if (words.length > 1 && int.tryParse(words[1]) == null) {

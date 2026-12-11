@@ -18,18 +18,19 @@ export 'shell_manifest_subpages.dart';
 
 bool _coreManifestsRegistered = false;
 
-/// Registers the 4 curated flagship [ShellManifest] profiles (`mac`, `capsule`,
-/// `material`, `taskbar`) and legacy migration aliases into
+/// Registers the 5 curated flagship [ShellManifest] profiles (`mac`, `taskbar`,
+/// `omarchy`, `capsule`, `material`) and legacy migration aliases into
 /// [shellManifestRegistry]. Safe to call multiple times.
 void registerCoreShellManifests() {
   if (_coreManifestsRegistered) return;
   _coreManifestsRegistered = true;
   shellManifestRegistry
     ..registerBuiltin(macShellManifest)
+    ..registerBuiltin(taskbarShellManifest)
+    ..registerBuiltin(omarchyShellManifest)
     ..registerBuiltin(capsuleShellManifest)
     ..registerBuiltin(materialShellManifest)
-    ..registerBuiltin(taskbarShellManifest)
-    // Legacy migration aliases -> 4 flagship profiles
+    // Legacy migration aliases -> 5 flagship profiles
     ..registerAlias('macos', 'mac')
     ..registerAlias('denial', 'mac')
     ..registerAlias('segments', 'mac')
@@ -41,7 +42,6 @@ void registerCoreShellManifests() {
     ..registerAlias('noctalia', 'capsule')
     ..registerAlias('caelestia', 'capsule')
     ..registerAlias('hyprpanel', 'capsule')
-    ..registerAlias('omarchy', 'capsule')
     ..registerAlias('axshell', 'capsule')
     ..registerAlias('clavis', 'capsule')
     ..registerAlias('gnome', 'capsule')
@@ -527,4 +527,113 @@ final ShellManifest capsuleShellManifest = ShellManifest(
     ),
   ],
 );
+
+/// Omarchy `ShellManifest` v1 (`id: 'omarchy'`): sharp 26px monochrome tiling
+/// bar, zero-radius terminal Control Centre PopupCard, and centered
+/// Notification / Calendar surface.
+final ShellManifest omarchyShellManifest = ShellManifest(
+  schemaVersion: kSupportedShellManifestSchemaVersion,
+  minEngineVersion: '0.6.14',
+  id: 'omarchy',
+  name: 'Omarchy',
+  zhName: 'Omarchy 极简平铺',
+  look: 'omarchy',
+  fallbackManifestId: 'mac',
+  settingsBlueprint: kOmarchySettingsBlueprint,
+  surfaces: <ShellSurfaceSpec>[
+    ...standardChromeSurfaces(
+      'omarchy',
+      barMaterial: ShellSurfaceMaterial.solid,
+      barThickness: 26,
+    ),
+    ShellSurfaceSpec(
+      id: 'omarchy.control_center',
+      slot: 'primaryPanel',
+      role: ShellSurfaceRole.panel,
+      layer: ShellSurfaceLayerSpec.overlay,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
+      placement: const ShellSurfacePlacementSpec.anchor(
+        anchor: ShellSurfaceAnchor.topTrailing,
+        width: 376,
+        maxHeight: 680,
+        insets: ShellSurfaceInsets(top: 6, right: 10, bottom: 12, left: 10),
+      ),
+      lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
+      chrome: const ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.solid,
+        cornerRadius: 0,
+        padding: 12,
+        motion: 'springPop',
+      ),
+      subpages: standardShellSubpages('omarchy'),
+      root: KitModNode(
+        id: 'omarchy_cc_root',
+        kind: KitModNodeKind.column,
+        gap: 10,
+        align: 'stretch',
+        children: <KitModNode>[
+          const KitModNode(
+            id: 'omarchy_hdr',
+            kind: KitModNodeKind.atom,
+            atomId: 'system.header',
+          ),
+          editableCcTileGridNode(
+            id: 'omarchy_grid',
+            tileSkin: 'terminal',
+            layoutScope: 'omarchy',
+            columns: 4,
+            gap: 8,
+            cellHeight: 58.0,
+            paginated: true,
+            maxItemsPerPage: 8,
+            defaultControls: const <String>[
+              'wifi',
+              'bluetooth',
+              'focus',
+              'night',
+              'powermode',
+              'caffeine',
+              'screenshot',
+              'colorpicker',
+            ],
+            defaultTileSizes: const <String>[
+              'wifi:2x1',
+              'bluetooth:2x1',
+              'focus:2x1',
+              'night:2x1',
+              'powermode:2x1',
+              'caffeine:2x1',
+              'screenshot:2x1',
+              'colorpicker:2x1',
+            ],
+          ),
+          const KitModNode(
+            id: 'omarchy_vol',
+            kind: KitModNodeKind.atom,
+            atomId: 'audio.slider',
+          ),
+          const KitModNode(
+            id: 'omarchy_bright',
+            kind: KitModNodeKind.atom,
+            atomId: 'display.slider',
+          ),
+          const KitModNode(
+            id: 'omarchy_vitals',
+            kind: KitModNodeKind.atom,
+            atomId: 'vitals.strip',
+          ),
+        ],
+      ),
+    ),
+    buildFramedNotificationSurface(
+      id: 'omarchy.notifications',
+      prefix: 'omarchy',
+      anchor: ShellSurfaceAnchor.topCenter,
+      width: 420,
+      cornerRadius: 0,
+      material: ShellSurfaceMaterial.solid,
+    ),
+  ],
+);
+
 

@@ -6,7 +6,7 @@ Denial Shell (`plugins/denial_shell`) is one external Denial plugin backed inter
 |---:|---|---|
 | 1 | `denial_design` | Look/style tokens, glass & shaders, springs/morphs, vendored icons/fonts, canonical UI controls, single-schema Settings core |
 | 2 | `denial_services` | Headless probes, telemetry, audio spectrum, `detached_run`, `KitRequests`, `kitActions`, hooks, IPC |
-| 3 | `denial_module_engine` | Pure-Dart `KitModSpec` schema, expression evaluator, blueprints, native renderer, 4 curated profiles, QuickJS-ng FFI script runtime |
+| 3 | `denial_module_engine` | Pure-Dart `KitModSpec` schema, expression evaluator, blueprints, native renderer, 5 curated profiles (`mac`, `taskbar`, `omarchy`, `capsule`, `material`), QuickJS-ng FFI script runtime |
 | 4 | `denial_topbar_ui` | Menu Bar, Tray Fold, Dynamic Island, Control/Notification Centres, Widgets, Overview, flat 9-section Settings UI |
 | 4 | `denial_dock_ui` | Wave-magnified Dock, folder stacks, live window previews, Dock settings |
 | 5 | `denial_shell` | Thin `@Plugin()` entrypoint (`ShellSurface`, `ShellWorkArea`, `ShellAction`) |

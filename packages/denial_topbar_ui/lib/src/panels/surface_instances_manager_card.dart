@@ -1,5 +1,6 @@
 import 'package:denial_design/kit_controls.dart' show KitSegmentOption;
 import 'package:denial_design/kit_l10n.dart';
+import 'package:denial_design/kit_settings.dart' show kitSettingsRoute;
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_surface_outline.dart';
@@ -35,14 +36,45 @@ class _SurfaceInstancesManagerCardState
   String? _selectedId;
   bool _expanded = false;
   bool _showCorners = false;
+  int _lastRouteNonce = -1;
 
   void _changed() {
     if (mounted) setState(() {});
   }
 
+  /// Sidebar shortcuts for Bars, Docks and Islands deep link with
+  /// `focusId: 'instance.<surfaceId>'`. Selecting and expanding the matching
+  /// instance here makes the anchor below actually exist before it scrolls.
+  void _onRouteChanged() {
+    if (!mounted) return;
+    final route = kitSettingsRoute.value;
+    final focus = route?.focusId;
+    if (route == null ||
+        focus == null ||
+        route.nonce == _lastRouteNonce ||
+        !focus.startsWith('instance.')) {
+      return;
+    }
+    final id = focus.substring('instance.'.length);
+    if (id.isEmpty) return;
+    _lastRouteNonce = route.nonce;
+    if (_selectedId == id && _expanded) return;
+    // The route may be published from inside a build; defer the state change
+    // one frame so this listener stays legal.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {
+        _selectedId = id;
+        _expanded = true;
+      });
+    });
+  }
+
   @override
   void initState() {
     super.initState();
+    kitSettingsRoute.addListener(_onRouteChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onRouteChanged());
     shellSurfaceInstances.addListener(_changed);
     shellManifestRegistry.addListener(_changed);
     kitMonitorSyncEnabled.addListener(_changed);
@@ -54,6 +86,7 @@ class _SurfaceInstancesManagerCardState
 
   @override
   void dispose() {
+    kitSettingsRoute.removeListener(_onRouteChanged);
     shellSurfaceInstances.removeListener(_changed);
     shellManifestRegistry.removeListener(_changed);
     kitMonitorSyncEnabled.removeListener(_changed);
@@ -232,25 +265,31 @@ class _SurfaceInstancesManagerCardState
             ],
           ),
         if (_expanded && selected != null)
-          _wrapScrollableIfCompact(
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                _buildInstanceEditor(context, selected, outputNames, zh),
-                SurfaceInstanceContentEditor(
-                  inst: selected,
-                  zh: zh,
-                  onUpsert: _upsertInstance,
-                ),
-                if (!syncEnabled)
-                  SurfacePerDisplayOverridePanel(
-                    kind: selected.kind,
-                    outputNames: outputNames,
-                    primaryOutputName: primaryOutputName,
-                    selectedInstance: selected,
-                    onUpsertInstance: _upsertInstance,
+          // Anchor the whole editor block, outside the nested scroll view, so
+          // a sidebar `instance.<surfaceId>` deep link scrolls this page and
+          // not the editor's own 280px viewport.
+          KitSettingsAnchor(
+            anchorId: 'instance.${selected.surfaceId}',
+            child: _wrapScrollableIfCompact(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  _buildInstanceEditor(context, selected, outputNames, zh),
+                  SurfaceInstanceContentEditor(
+                    inst: selected,
+                    zh: zh,
+                    onUpsert: _upsertInstance,
                   ),
-              ],
+                  if (!syncEnabled)
+                    SurfacePerDisplayOverridePanel(
+                      kind: selected.kind,
+                      outputNames: outputNames,
+                      primaryOutputName: primaryOutputName,
+                      selectedInstance: selected,
+                      onUpsertInstance: _upsertInstance,
+                    ),
+                ],
+              ),
             ),
           ),
       ],

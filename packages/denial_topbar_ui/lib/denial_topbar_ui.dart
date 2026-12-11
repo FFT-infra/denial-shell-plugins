@@ -7,3 +7,5 @@ export 'src/surface/screen_corners_overlay.dart' show ScreenCornersOverlay;
 export 'src/surface/shell_layer_host.dart' show ShellLayerHost;
 export 'src/surface/shell_manifest_work_area.dart'
     show effectiveTopBarSide, shellManifestWorkArea;
+export 'src/surface/shell_window_frame.dart'
+    show ShellPersonaFrameReach, ShellPersonaWindowFrame;

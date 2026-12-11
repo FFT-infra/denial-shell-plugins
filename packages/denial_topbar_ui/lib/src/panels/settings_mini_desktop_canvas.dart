@@ -322,9 +322,9 @@ class _SettingsMiniDesktopCanvasState
                                 radius: 6,
                                 onHover: (v) => setState(() => _hovered = v),
                                 onTap: () => _jump(
-                                  'advanced',
-                                  tab: 'panels',
-                                  focusId: 'panels.control_center',
+                                  'control_center',
+                                  tab: 'tiles',
+                                  focusId: 'control_center.tiles',
                                 ),
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(

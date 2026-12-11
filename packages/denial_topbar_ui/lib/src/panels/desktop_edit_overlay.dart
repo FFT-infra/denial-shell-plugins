@@ -389,11 +389,6 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
   }
 
   void _openPanelStudio(KitStyle style, String slot) {
-    registerCoreShellManifests();
-    final cloned = shellManifestRegistry.cloneSurfaceToUser(
-      style.archetype.name,
-      slot,
-    );
     setState(() {
       _activePopover = DesktopEditStudioPopover.none;
       _inspectorOpen = false;
@@ -401,9 +396,9 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     widget.onClose();
     showKitSettings(
       ref: ref,
-      page: 'advanced',
-      tab: cloned != null ? 'studio' : 'panels',
-      focusId: cloned?.id,
+      page: 'control_center',
+      tab: slot == 'notificationPanel' ? 'notifications' : 'tiles',
+      focusId: slot == 'notificationPanel' ? null : 'control_center.tiles',
     );
   }
 
@@ -763,8 +758,8 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
                         widget.onClose();
                         showKitSettings(
                           ref: ref,
-                          page: 'advanced',
-                          tab: 'panels',
+                          page: 'control_center',
+                          tab: 'tiles',
                         );
                       },
                     ),

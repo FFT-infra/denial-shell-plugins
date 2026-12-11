@@ -17,6 +17,7 @@ import '../kit_l10n.dart';
 import '../kit_motion.dart';
 import '../kit_pressable.dart';
 import '../kit_settings.dart';
+import '../kit_settings_order.dart' show kitSearchSettingsItems;
 import '../kit_settings_ui.dart';
 import 'kit_settings_chrome.dart';
 
@@ -65,6 +66,9 @@ class KitProgressiveDrawer extends StatefulWidget {
     this.icon = Icons.tune_rounded,
     this.badgeText,
     this.initiallyExpanded = false,
+    this.revealAnchorIds = const <String>[],
+    this.routePageId,
+    this.routeTabId,
     super.key,
   });
 
@@ -73,6 +77,19 @@ class KitProgressiveDrawer extends StatefulWidget {
   final IconData icon;
   final String? badgeText;
   final bool initiallyExpanded;
+
+  /// Anchors inside this drawer. A deep link (`Ctrl+K`, search hit, canvas
+  /// hotspot) that targets one of them opens the drawer so the row it points
+  /// at is actually reachable.
+  final List<String> revealAnchorIds;
+
+  /// When set together with [routeTabId], opening the page on this sub-tab
+  /// (or switching to it) expands this drawer and scrolls it into view, so a
+  /// `settings <page> <tab>` deep link lands on the section it names instead
+  /// of the top of the page.
+  final String? routePageId;
+  final String? routeTabId;
+
   final List<Widget> children;
 
   @override
@@ -81,6 +98,87 @@ class KitProgressiveDrawer extends StatefulWidget {
 
 class _KitProgressiveDrawerState extends State<KitProgressiveDrawer> {
   late bool _expanded = widget.initiallyExpanded;
+  int _lastRevealNonce = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    kitSettingsRoute.addListener(_onRouteChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onRouteChanged());
+  }
+
+  @override
+  void didUpdateWidget(KitProgressiveDrawer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Hub pages pick their expanded drawer from the active sub-tab, which a
+    // deep link can change after this drawer was already built collapsed.
+    if (widget.initiallyExpanded && !oldWidget.initiallyExpanded) {
+      if (!_expanded) _expanded = true;
+      _scrollSelfIntoView();
+    }
+  }
+
+  @override
+  void dispose() {
+    kitSettingsRoute.removeListener(_onRouteChanged);
+    super.dispose();
+  }
+
+  /// Brings this drawer's header to the top of the page after it opens for a
+  /// deep link or sub-tab switch. Without this the drawer expands below the
+  /// fold and the user still sees the top of the page.
+  void _scrollSelfIntoView() {
+    if (!mounted) return;
+    void scroll() {
+      if (!mounted) return;
+      Scrollable.ensureVisible(
+        context,
+        duration: KitMotion.reduced(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+        alignment: 0.0,
+      );
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) => scroll());
+    // The body is still cross-fading open on that frame, so the scrollable is
+    // shorter than its final extent and cannot reach this header yet. Scroll
+    // once more after the reveal settles.
+    if (!KitMotion.reduced(context)) {
+      Future<void>.delayed(const Duration(milliseconds: 260), scroll);
+    }
+  }
+
+  void _onRouteChanged() {
+    if (!mounted) return;
+    final route = kitSettingsRoute.value;
+    if (route == null || route.nonce == _lastRevealNonce) return;
+    // A sub-tab deep link names the drawer directly even when it carries no
+    // anchor (e.g. `settings bar layout`).
+    final tabMatch =
+        widget.routePageId != null &&
+        widget.routeTabId != null &&
+        route.pageId == widget.routePageId &&
+        route.tabId == widget.routeTabId;
+    final anchorMatch =
+        widget.revealAnchorIds.isNotEmpty &&
+        route.focusId != null &&
+        widget.revealAnchorIds.contains(route.focusId);
+    if (!tabMatch && !anchorMatch) return;
+    _lastRevealNonce = route.nonce;
+    if (_expanded) {
+      if (tabMatch) _scrollSelfIntoView();
+      return;
+    }
+    // The route can be published from inside a build; expanding a frame later
+    // keeps that path legal while still landing before the anchor scrolls.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _expanded) return;
+      setState(() => _expanded = true);
+      if (tabMatch) _scrollSelfIntoView();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -569,6 +667,10 @@ class _KitSettingsCommandPaletteModalState
       for (final p in widget.pages) p.id: p,
     };
     final rows = <_PaletteRow>[];
+    // One row per destination: the schema and the per-page search metadata
+    // describe some of the same controls, and a palette that lists the same
+    // setting twice looks broken.
+    final seenTargets = <String>{};
 
     // 1. Natural-language Intents
     final intentHits = kitSettingsIntents.match(query, chinese: zh, limit: 5);
@@ -616,16 +718,56 @@ class _KitSettingsCommandPaletteModalState
       final schemaHits = kitSettingSchema.search(query, chinese: zh, maxResults: 8);
       for (final hit in schemaHits) {
         final targetPage = pageById[hit.pageId];
-        final pageTitle = targetPage != null
-            ? widget.titleOf(context, targetPage)
-            : hit.pageId;
+        if (targetPage == null) continue;
+        final targetKey =
+            '${hit.pageId}:${hit.item.focusId ?? hit.item.tabId ?? hit.item.label}';
+        if (!seenTargets.add(targetKey)) continue;
+        final pageTitle = widget.titleOf(context, targetPage);
         final sec = hit.item.displaySection(chinese: zh);
         rows.add(
           _PaletteRow(
             kind: _PaletteRowKind.setting,
             title: hit.item.displayLabel(chinese: zh),
             subtitle: sec.isNotEmpty ? '$pageTitle / $sec' : pageTitle,
-            icon: targetPage?.icon ?? Icons.tune_rounded,
+            icon: targetPage.icon,
+            badge: zh ? '跳转设置' : 'Setting',
+            onActivate: () {
+              widget.onSelectPage(
+                hit.pageId,
+                tabId: hit.item.tabId,
+                focusId: hit.item.focusId,
+              );
+              widget.onDismiss();
+            },
+          ),
+        );
+      }
+
+      // 4. Declarative per-page search metadata (the same entries the sidebar
+      // search lists). Without this the palette cannot find whole sections
+      // that are hand-built rather than schema-backed, e.g. dock zones.
+      final pageHits = kitSearchSettingsItems<KitSettingsPage>(
+        widget.pages,
+        query,
+        idOf: (p) => p.id,
+        titleOf: (p) => widget.titleOf(context, p),
+        searchItemsOf: (p) => p.searchItems,
+        limit: 8,
+      );
+      for (final hit in pageHits) {
+        final targetPage = pageById[hit.pageId];
+        if (targetPage == null) continue;
+        final targetKey =
+            '${hit.pageId}:${hit.item.focusId ?? hit.item.tabId ?? hit.item.label}';
+        if (!seenTargets.add(targetKey)) continue;
+        final pageTitle = widget.titleOf(context, targetPage);
+        final sec = hit.item.displaySection(chinese: zh);
+        rows.add(
+          _PaletteRow(
+            kind: _PaletteRowKind.setting,
+            title: hit.item.displayLabel(chinese: zh),
+            subtitle: sec.isNotEmpty ? '$pageTitle / $sec' : pageTitle,
+            icon: targetPage.icon,
             badge: zh ? '跳转设置' : 'Setting',
             onActivate: () {
               widget.onSelectPage(

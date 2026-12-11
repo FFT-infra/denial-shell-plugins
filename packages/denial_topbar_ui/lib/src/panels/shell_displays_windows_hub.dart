@@ -4,6 +4,8 @@ import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_settings.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart' show KitStyle, kitHotCorners;
+import 'package:denial_flutter_sdk/models.dart'
+    show DisplayLayout, DisplayOutput;
 import 'package:denial_flutter_sdk/services.dart' show ShellServices;
 import 'package:denial_flutter_sdk/state.dart'
     show displayLayoutProvider, shellControllerProvider;
@@ -210,8 +212,19 @@ class _ShellDisplaysWindowsHubPageState
         ref.watch(displayLayoutProvider)?.outputs.where((o) => !o.inputOnly).length ??
         1;
 
+    final zh = kitIsChinese(context);
+    final layout = ref.watch(displayLayoutProvider);
     return KitSettingsHubDrilldown(
-      hubTitle: kitTr(context, 'Displays & Windows'),
+      hubTitle: zh ? '桌面与窗口' : 'Desktop & Windows',
+      rootTitle: zh ? '更多窗口设置' : 'More Window Settings',
+      hero: layout == null
+          ? null
+          : _MonitorTopologyHero(
+              layout: layout,
+              label: zh ? '显示器排布' : 'Display Arrangement',
+              emptyLabel: zh ? '暂无已连接的显示器' : 'No connected displays',
+              onTap: () => setState(() => _activeSub = 'layout'),
+            ),
       activeSubId: _activeSub,
       onOpenSub: (id) => setState(() => _activeSub = id),
       onBackToRoot: () => setState(() => _activeSub = null),
@@ -219,38 +232,42 @@ class _ShellDisplaysWindowsHubPageState
         KitSettingsHubEntry(
           id: 'layout',
           icon: Icons.monitor_rounded,
-          title: kitTr(context, 'Displays'),
-          summary:
-              '${kitTr(context, 'Monitors')}: $displayCount  /  ${kitTr(context, 'Resolution')}, ${kitTr(context, 'Display Scale')}',
+          title: zh ? '显示器' : 'Displays',
+          summary: zh
+              ? '显示器数量: $displayCount  /  分辨率、缩放比例'
+              : 'Monitors: $displayCount  /  Resolution, Display Scale',
           builder: (_) => const ShellVisualDisplaysTab(),
         ),
         KitSettingsHubEntry(
           id: 'color',
           icon: Icons.tonality_rounded,
-          title: '${kitTr(context, 'Color')} / ${kitTr(context, 'Gamma')}',
-          summary:
-              '${kitTr(context, 'Temperature')}, ${kitTr(context, 'Gamma')}, .cube LUT',
+          title: zh ? '色彩与伽马' : 'Color & Gamma',
+          summary: zh
+              ? '色温、伽马、.cube 色彩配置'
+              : 'Temperature, Gamma, .cube LUT',
           builder: (_) => const ShellColorGradeTab(),
         ),
         KitSettingsHubEntry(
           id: 'corners',
           icon: Icons.crop_free_rounded,
           title: kitTr(context, 'Hot Corners'),
-          summary: '${kitTr(context, 'Active')}: $activeCorners / 4',
+          summary: zh
+              ? '已启用: $activeCorners / 4'
+              : 'Active: $activeCorners / 4',
           builder: _buildHotCornersTab,
         ),
         KitSettingsHubEntry(
           id: 'windows',
           icon: Icons.web_asset_rounded,
           title: kitTr(context, 'Window Rules'),
-          summary: '${kitTr(context, 'Rules')}: $rulesCount',
+          summary: zh ? '规则数: $rulesCount' : 'Rules: $rulesCount',
           builder: _buildWindowRulesTab,
         ),
         KitSettingsHubEntry(
           id: 'switcher',
           icon: Icons.view_carousel_outlined,
           title: kitTr(context, 'Switcher'),
-          summary: 'Alt+Tab / ${kitTr(context, 'Preview')}',
+          summary: zh ? 'Alt+Tab / 预览' : 'Alt+Tab / Preview',
           builder: _buildSwitcherTab,
         ),
       ],
@@ -304,6 +321,7 @@ class _ShellDisplaysWindowsHubPageState
   }
 
   Widget _buildWindowRulesTab(BuildContext context) {
+    final zh = kitIsChinese(context);
     final rules = shellWindowRulesStore.rules;
     final openWindows = ref
         .watch(shellControllerProvider.select((s) => s.openAppWindows))
@@ -452,7 +470,10 @@ class _ShellDisplaysWindowsHubPageState
         if (rules.isEmpty)
           KitEmptyState(
             icon: Icons.web_asset_rounded,
-            title: '${kitTr(context, 'Window Rules')}: ${kitTr(context, 'Empty')}',
+            title: zh ? '还没有窗口规则' : 'No window rules yet',
+            description: zh
+                ? '选中上方已安装应用或打开中的窗口，指定浮动 / 平铺与目标工作区后添加。'
+                : 'Pick an installed app or open window above, choose floating or tiled and a target workspace, then add.',
             compact: true,
           )
         else
@@ -609,6 +630,173 @@ class _VisualHotCornerDiagram extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Live miniature of the actual monitor topology: each output drawn to scale
+/// at its real logical position, the primary marked, and a tap opens the
+/// arrangement tab.
+class _MonitorTopologyHero extends StatelessWidget {
+  const _MonitorTopologyHero({
+    required this.layout,
+    required this.label,
+    required this.emptyLabel,
+    required this.onTap,
+  });
+
+  final DisplayLayout layout;
+  final String label;
+  final String emptyLabel;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final p = KitSettingsThemePalette.of(context);
+    final accent = style.accent(theme);
+    final outputs = layout.outputs
+        .where((o) => !o.inputOnly)
+        .toList(growable: false);
+    if (outputs.isEmpty) {
+      return KitSettingsSection(
+        title: label,
+        children: <Widget>[
+          KitSettingsRow(
+            label: emptyLabel,
+            leading: Icon(
+              Icons.monitor_rounded,
+              size: 16,
+              color: p.textSecondary,
+            ),
+            trailing: const SizedBox.shrink(),
+          ),
+        ],
+      );
+    }
+    var minX = outputs.first.logicalRect.left;
+    var minY = outputs.first.logicalRect.top;
+    var maxX = outputs.first.logicalRect.right;
+    var maxY = outputs.first.logicalRect.bottom;
+    for (final o in outputs) {
+      if (o.logicalRect.left < minX) minX = o.logicalRect.left;
+      if (o.logicalRect.top < minY) minY = o.logicalRect.top;
+      if (o.logicalRect.right > maxX) maxX = o.logicalRect.right;
+      if (o.logicalRect.bottom > maxY) maxY = o.logicalRect.bottom;
+    }
+    final spanW = (maxX - minX).clamp(1.0, double.infinity);
+    final spanH = (maxY - minY).clamp(1.0, double.infinity);
+
+    return KitSettingsSection(
+      title: label,
+      note: outputs.length > 1
+          ? (kitIsChinese(context)
+                ? '点按打开排布页，可拖动屏幕位置与分辨率。'
+                : 'Tap to open arrangement and drag positions or resolutions.')
+          : null,
+      children: <Widget>[
+        Pressable(
+          onTap: onTap,
+          scale: 0.995,
+          wash: true,
+          semanticLabel: label,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: SizedBox(
+              height: 132,
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final scale = (box.maxWidth / spanW) < (132 / spanH)
+                      ? box.maxWidth / spanW
+                      : 132 / spanH;
+                  final offX = (box.maxWidth - spanW * scale) / 2;
+                  final offY = (132 - spanH * scale) / 2;
+                  return Stack(
+                    children: <Widget>[
+                      for (final o in outputs)
+                        Positioned(
+                          left: offX + (o.logicalRect.left - minX) * scale,
+                          top: offY + (o.logicalRect.top - minY) * scale,
+                          width: (o.logicalRect.width * scale).clamp(
+                            54.0,
+                            double.infinity,
+                          ),
+                          height: (o.logicalRect.height * scale).clamp(
+                            36.0,
+                            double.infinity,
+                          ),
+                          child: _MonitorTile(
+                            output: o,
+                            primary: o.monitorId == layout.systemBarMonitorId,
+                            accent: accent,
+                            ink: theme.colors.textPrimary,
+                            hairline: theme.colors.hairline,
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MonitorTile extends StatelessWidget {
+  const _MonitorTile({
+    required this.output,
+    required this.primary,
+    required this.accent,
+    required this.ink,
+    required this.hairline,
+  });
+
+  final DisplayOutput output;
+  final bool primary;
+  final Color accent;
+  final Color ink;
+  final Color hairline;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = KitStyle.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      decoration: BoxDecoration(
+        color: primary ? accent.withValues(alpha: 0.16) : ink.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(style.corner(7)),
+        border: Border.all(
+          color: primary ? accent.withValues(alpha: 0.55) : hairline,
+          width: primary ? 1.2 : 0.9,
+        ),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: <Widget>[
+          Text(
+            output.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: KitSettingsType.caption(
+              context,
+              color: primary ? accent : ink,
+            ).copyWith(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 1),
+          Text(
+            '${output.pixelSize.width.round()}x${output.pixelSize.height.round()}'
+            '  ${output.scale.toStringAsFixed(2)}x',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: KitSettingsType.caption(context),
+          ),
+        ],
       ),
     );
   }

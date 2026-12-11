@@ -1,9 +1,11 @@
+import 'package:denial_design/kit_layer.dart' show closeKitPanel;
+import 'package:denial_design/kit_store.dart';
+import 'package:denial_design/kit_style.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_presets.dart';
 import 'package:denial_module_engine/manifest_settings_form.dart'
     show syncShellSettingsBlueprint;
-import 'package:denial_design/kit_store.dart';
-import 'package:denial_design/kit_style.dart';
+import 'package:denial_module_engine/shell_persona_transaction.dart';
 import 'package:denial_module_engine/shell_preset.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -108,23 +110,39 @@ void applyShellPreset(WidgetRef ref, ShellPreset preset, {bool fresh = false}) {
   }
   shellScriptManager.deactivateShell(persist: true);
   shellManifestRegistry.clearActiveOverride(persist: true);
-  kitStyle.choose(KitStyle.byId(next.look));
-  kitPreset.value = preset.id;
-  syncShellSettingsBlueprint();
-  var nextMode = KitBarMode.parse(next.barMode);
-  if (next.dockVisible != null) {
-    kitDockEnabled.value = next.dockVisible!;
-    // Only rescue a completely empty shell (neither bar nor dock visible);
-    // keep islandOnly intact when the user chose it.
-    if (nextMode == KitBarMode.hidden && !kitDockEnabled.value) {
-      nextMode = KitBarMode.shown;
-    }
-  }
-  shellSurfaceRuntime.setBarMode(nextMode);
-  dockRuntime.apply(next.dock);
-  ref
-      .read(barSettingsProvider.notifier)
-      .save((settings) => settings.withLayout(next.bar));
+  final beforeSnapshot = ShellPersonaSnapshot(
+    presetId: kitPreset.value,
+    lookId: kitStyle.chosen,
+    barMode: shellSurfaceRuntime.barMode.key,
+    dockVisible: kitDockEnabled.value,
+    barLayout: settings?.layoutJson(),
+    dockLayout: dockRuntime.layout,
+  );
+  executeShellPersonaTransaction(
+    before: beforeSnapshot,
+    target: preset,
+    targetState: ShellPersonaTargetState(
+      lookId: next.look,
+      barMode: next.barMode,
+      dockVisible: next.dockVisible,
+      barLayout: next.bar,
+      dockLayout: next.dock,
+    ),
+    registry: shellManifestRegistry,
+    dismissOverlays: closeKitPanel,
+    applyLook: (lookId) => kitStyle.choose(KitStyle.byId(lookId)),
+    applyPresetId: (id) => kitPreset.value = id,
+    applyDockVisible: (visible) => kitDockEnabled.value = visible,
+    applyBarMode: (mode) =>
+        shellSurfaceRuntime.setBarMode(KitBarMode.parse(mode)),
+    applyDockLayout: dockRuntime.apply,
+    applyBarLayout: (barLayout) {
+      ref
+          .read(barSettingsProvider.notifier)
+          .save((current) => current.withLayout(barLayout));
+    },
+    afterApply: syncShellSettingsBlueprint,
+  );
 }
 
 /// Whether the shell has been changed since [preset] was applied. The dock

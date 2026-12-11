@@ -17,6 +17,7 @@ import '../l10n.dart';
 import '../panels/about_dialog.dart';
 import '../panels/control_gallery.dart';
 import '../panels/dialogs.dart';
+import '../panels/shell_notifications_hub.dart' show showCustomCcTileSheet;
 import '../panels/wifi_join_dialog.dart';
 import '../panels/world_clock_card.dart';
 import '../system_menu_icon.dart';
@@ -104,18 +105,11 @@ class ShellDialogRouter {
       },
       onCreateCustom: () {
         closeKitDialog(controlGalleryDialogKey);
-        closeKitPanel();
-        showKitSettings(ref: ref, page: 'advanced', tab: 'studio');
+        showCustomCcTileSheet(ref);
       },
       onEditCustom: (id) {
         closeKitDialog(controlGalleryDialogKey);
-        closeKitPanel();
-        showKitSettings(
-          ref: ref,
-          page: 'advanced',
-          tab: 'studio',
-          focusId: id,
-        );
+        showCustomCcTileSheet(ref, editingId: id);
       },
       onDeleteCustom: (id) {
         kitModules.remove(id);

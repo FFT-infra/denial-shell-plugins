@@ -93,9 +93,12 @@ void registerDockSettingsPages() {
                 ? inst.name
                 : (zh ? '程序坞实例' : 'Dock'),
             icon: Icons.dock_rounded,
+            // The per-instance editor is the shared Surface Instances manager
+            // in Bar > Desktop Canvas & Multi-Display, so this row opens it
+            // focused on the instance instead of a dead anchor on this page.
             onTap: () => openKitSettingsPage(
-              'dock',
-              tab: 'behavior',
+              'bar',
+              tab: 'surfaces',
               focusId: 'instance.${inst.surfaceId}',
             ),
           ),
@@ -110,7 +113,11 @@ void registerDockSettingsPages() {
           name: 'Dock $id',
         ),
       );
-      openKitSettingsPage('dock', tab: 'behavior');
+      openKitSettingsPage(
+        'bar',
+        tab: 'surfaces',
+        focusId: 'instance.$id',
+      );
     },
     keywords: const <String>[
       'dock',
@@ -376,6 +383,9 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
         ),
         icon: Icons.palette_outlined,
         initiallyExpanded: _tab == 'style',
+        revealAnchorIds: const <String>['dock.style'],
+        routePageId: 'dock',
+        routeTabId: 'style',
         children: _stylePage(context, settings),
       ),
       KitProgressiveDrawer(
@@ -386,6 +396,9 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
         ),
         icon: Icons.folder_outlined,
         initiallyExpanded: _tab == 'content',
+        revealAnchorIds: const <String>['dock.zones'],
+        routePageId: 'dock',
+        routeTabId: 'content',
         children: _contentPage(context, settings),
       ),
       const KitSettingsShowAllUnderlyingBar(hubId: 'dock'),

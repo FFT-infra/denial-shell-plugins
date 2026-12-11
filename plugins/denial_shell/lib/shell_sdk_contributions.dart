@@ -8,7 +8,9 @@ import 'package:denial_design/kit_typography.dart';
 import 'package:denial_flutter_sdk/actions.dart';
 import 'package:denial_flutter_sdk/dashboard.dart';
 import 'package:denial_flutter_sdk/lock_screen.dart';
+import 'package:denial_flutter_sdk/plugin_settings.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_flutter_sdk/window_frames.dart';
 import 'package:denial_flutter_sdk/window_rules.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
     show ShellActionEnvelope, shellActions;
@@ -17,6 +19,8 @@ import 'package:denial_sdk/composition.dart';
 import 'package:denial_services/caffeine.dart';
 import 'package:denial_services/shell_window_rules_store.dart';
 import 'package:denial_services/system_telemetry.dart';
+import 'package:denial_topbar_ui/denial_topbar_ui.dart'
+    show ShellPersonaFrameReach, ShellPersonaWindowFrame;
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -366,3 +370,119 @@ final class WindowSwitcherPrev implements ShellAction {
     );
   }
 }
+
+/// Persona-adaptive decorated window frame: macOS traffic lights, Windows 11
+/// Fluent caption bar, or Omarchy sharp monochrome tiling chrome, switching
+/// live alongside the active shell persona.
+@Provides(ShellWindowFrame)
+final class DenialShellWindowFrame implements ShellWindowFrame {
+  const DenialShellWindowFrame();
+
+  static const double titleBarHeight = 36.0;
+  static const double border = 1.0;
+  static const double resizeReach = 12.0;
+
+  @override
+  DenialWindowFrameMargins get margins => const DenialWindowFrameMargins(
+    left: border,
+    top: titleBarHeight,
+    right: border,
+    bottom: border,
+  );
+
+  @override
+  DenialWindowFrameMargins get maximizedMargins =>
+      const DenialWindowFrameMargins(top: titleBarHeight);
+
+  @override
+  DenialWindowFrameMargins get reach => const DenialWindowFrameMargins(
+    left: resizeReach,
+    top: resizeReach,
+    right: resizeReach,
+    bottom: resizeReach,
+  );
+
+  @override
+  Widget build(BuildContext context, {required ShellWindowFrameContext frame}) =>
+      ShellPersonaWindowFrame(frame: frame);
+
+  @override
+  Widget buildReach(
+    BuildContext context, {
+    required ShellWindowFrameContext frame,
+  }) => ShellPersonaFrameReach(frame: frame);
+}
+
+/// Native Denial 0.6.14+ host-managed options for quick access inside Denial's
+/// system Settings app.
+const ChoiceOption kDenialShellPersonaOption = ChoiceOption(
+  'denial_shell.persona',
+  initial: 'mac',
+);
+
+const SwitchOption kDenialShellOmniLauncherOption = SwitchOption(
+  'denial_shell.use_builtin_omni_launcher',
+  initial: true,
+);
+
+const ChoiceOption kDenialShellLauncherSkinOption = ChoiceOption(
+  'denial_shell.omni_launcher_skin',
+  initial: 'auto',
+);
+
+/// Surfaces core Denial Shell choices inside Denial's native Settings window.
+@Provides(ShellSettingsPage)
+final class DenialShellHostSettingsPage implements ShellSettingsPage {
+  const DenialShellHostSettingsPage();
+
+  @override
+  String get id => 'denial_shell.host_settings';
+
+  @override
+  String title(BuildContext context) =>
+      kitIsChinese(context) ? 'Denial Shell 桌面外壳' : 'Denial Shell';
+
+  @override
+  List<SettingsRow> rows(BuildContext context) {
+    final zh = kitIsChinese(context);
+    return <SettingsRow>[
+      SettingsRow(
+        kDenialShellPersonaOption,
+        label: zh ? '桌面人格预设' : 'Desktop Persona',
+        description: zh
+            ? '切换顶栏、程序坞/任务栏、窗口标题栏、控制中心与启动器的整体风格'
+            : 'Switches top bar, dock/taskbar, window frames, control center, and launcher style together',
+        choices: <String, String>{
+          'mac': zh ? 'macOS 液态玻璃' : 'macOS Liquid Glass',
+          'taskbar': zh ? 'Windows 11 任务栏' : 'Windows 11 Taskbar',
+          'omarchy': zh ? 'Omarchy 极简平铺' : 'Omarchy Tiling',
+          'capsule': zh ? '极简悬浮胶囊' : 'Floating Capsule',
+          'material': zh ? '壁纸动态配色' : 'Dynamic Material',
+        },
+      ),
+      SettingsRow(
+        kDenialShellOmniLauncherOption,
+        label: zh ? '启用内置全能启动器' : 'Built-in Omni Launcher',
+        description: zh
+            ? '支持中文拼音搜索、应用与窗口切换、文件排名、算式与单位换算'
+            : 'Unified search with Chinese pinyin, apps, windows, ranked files, and inline math',
+      ),
+      SettingsRow(
+        kDenialShellLauncherSkinOption,
+        label: zh ? '启动器视觉皮肤' : 'Launcher Visual Skin',
+        description: zh
+            ? '默认跟随当前桌面人格自动切换（macOS Spotlight / Windows Fluent / Omarchy 终端风）'
+            : 'Follows active desktop persona automatically by default',
+        choices: <String, String>{
+          'auto': zh ? '自动跟随桌面人格' : 'Auto (Follow Persona)',
+          'spotlight': 'Spotlight',
+          'fluent': 'Windows Fluent',
+          'terminal': zh ? 'Omarchy 极简终端' : 'Omarchy Terminal',
+          'bento': zh ? 'Bento 分栏预览' : 'Bento Split Preview',
+          'grid': zh ? '应用网格' : 'App Grid',
+        },
+      ),
+    ];
+  }
+}
+

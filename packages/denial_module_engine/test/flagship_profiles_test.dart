@@ -12,18 +12,18 @@ void _expect(bool condition, String message) {
 }
 
 void main() {
-  // 1. Exactly 4 curated flagship profiles shipped, macOS Liquid Glass first.
+  // 1. Exactly 5 curated flagship profiles shipped, macOS Liquid Glass first.
   _expect(
-    ShellPreset.all.length == 4 &&
+    ShellPreset.all.length == 5 &&
         ShellPreset.all.map((p) => p.id).toList().join(',') ==
-            'mac,capsule,material,taskbar',
-    'expected exact 4 flagship profiles: ${ShellPreset.all.map((p) => p.id).toList()}',
+            'mac,taskbar,omarchy,capsule,material',
+    'expected exact 5 flagship profiles: ${ShellPreset.all.map((p) => p.id).toList()}',
   );
   _expect(ShellPreset.references.isEmpty, 'reference cosplay shelf retired');
   _expect(ShellPreset.byId(null) == ShellPreset.mac, 'null falls back to mac');
   _expect(ShellPreset.byId('unknown_id') == ShellPreset.mac, 'unknown falls back to mac');
 
-  // 2. Every retired legacy preset migrates smoothly to one of the 4 profiles.
+  // 2. Every retired legacy preset migrates smoothly to one of the 5 profiles.
   const expectedMigrations = <String, String>{
     'denial': 'mac',
     'macos': 'mac',
@@ -36,7 +36,6 @@ void main() {
     'noctalia': 'capsule',
     'caelestia': 'capsule',
     'hyprpanel': 'capsule',
-    'omarchy': 'capsule',
     'axshell': 'capsule',
     'clavis': 'capsule',
     'gnome': 'capsule',
@@ -52,9 +51,15 @@ void main() {
     );
   }
 
-  // 3. Manifest registry registers ONLY the 4 flagship manifests and resolves aliases.
+  // 3. Manifest registry registers ONLY the 5 flagship manifests and resolves aliases.
   registerCoreShellManifests();
-  for (final id in const <String>['mac', 'capsule', 'material', 'taskbar']) {
+  for (final id in const <String>[
+    'mac',
+    'taskbar',
+    'omarchy',
+    'capsule',
+    'material',
+  ]) {
     final m = shellManifestRegistry.resolveActive(id);
     _expect(m != null && m.id == id, 'manifest $id resolves cleanly');
   }

@@ -15,7 +15,6 @@ import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_setting_schema.dart';
 import 'package:denial_design/kit_settings.dart'
     show closeKitSettings, openKitSettingsPage;
-import 'package:denial_design/kit_settings_theme.dart';
 import 'package:denial_design/kit_settings_undo.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_services/night_light.dart';
@@ -54,80 +53,6 @@ void registerShellSettingSchemaEntries() {
     // 1. Appearance & Wallpaper (`appearance`)
     // -------------------------------------------------------------------------
     KitSettingEntry(
-      id: 'appearance.settings_style',
-      sectionId: 'appearance',
-      group: 'Settings Window Appearance',
-      zhGroup: '设置窗口外观',
-      title: 'Settings Window Style',
-      zhTitle: '设置窗口视觉风格',
-      subtitle: 'Switch instantly between Tahoe two-layer glass, Linear precision, and Raycast obsidian.',
-      zhSubtitle: '实时切换设置窗口自身外观：Tahoe 双层玻璃、Linear 精密极简或 Raycast 指令暗黑。',
-      keywords: const <String>[
-        'settings',
-        'theme',
-        'tahoe',
-        'linear',
-        'raycast',
-        'skin',
-        '设置外观',
-        '设置皮肤',
-        '极简',
-        '暗黑',
-      ],
-      kind: KitSettingKind.choice,
-      defaultValue: KitSettingsVisualStyle.tahoeGlass.key,
-      renderInSection: false,
-      getValue: () => kitSettingsVisualStyle.value.key,
-      setValue: (v) {
-        if (v is String) {
-          kitSettingsVisualStyle.value = KitSettingsVisualStyle.parse(v);
-        }
-      },
-      choices: const <KitSettingChoice>[
-        KitSettingChoice(
-          value: 'tahoeGlass',
-          label: 'Tahoe Glass',
-          zhLabel: 'Tahoe 双层',
-        ),
-        KitSettingChoice(
-          value: 'linearCraft',
-          label: 'Linear Craft',
-          zhLabel: 'Linear 极简',
-        ),
-        KitSettingChoice(
-          value: 'raycastDark',
-          label: 'Raycast Dark',
-          zhLabel: 'Raycast 暗黑',
-        ),
-      ],
-      order: 5,
-    ),
-    KitSettingEntry(
-      id: 'appearance.settings_density',
-      sectionId: 'appearance',
-      group: 'Settings Window Appearance',
-      zhGroup: '设置窗口外观',
-      title: 'Settings Spacing Density',
-      zhTitle: '设置窗口信息密度',
-      subtitle: 'Tune vertical spacing of settings rows and section cards.',
-      zhSubtitle: '调节设置行与卡片的紧凑度（紧凑 / 标准 / 舒展）。',
-      keywords: const <String>['density', 'compact', 'airy', 'spacing', '密度', '紧凑', '舒展'],
-      kind: KitSettingKind.choice,
-      defaultValue: KitSettingsDensity.standard.key,
-      getValue: () => kitSettingsDensity.value.key,
-      setValue: (v) {
-        if (v is String) {
-          kitSettingsDensity.value = KitSettingsDensity.parse(v);
-        }
-      },
-      choices: const <KitSettingChoice>[
-        KitSettingChoice(value: 'compact', label: 'Compact', zhLabel: '紧凑'),
-        KitSettingChoice(value: 'standard', label: 'Standard', zhLabel: '标准'),
-        KitSettingChoice(value: 'airy', label: 'Airy', zhLabel: '舒展'),
-      ],
-      order: 8,
-    ),
-    KitSettingEntry(
       id: 'appearance.surface_mode',
       sectionId: 'appearance',
       group: 'Desktop Glass & Material',
@@ -164,52 +89,25 @@ void registerShellSettingSchemaEntries() {
         }
       },
       choices: const <KitSettingChoice>[
-        KitSettingChoice(value: 'auto', label: 'Auto', zhLabel: '自动'),
-        KitSettingChoice(value: 'liquidGlass', label: 'Glass', zhLabel: '液态玻璃'),
+        KitSettingChoice(value: 'auto', label: 'Follow Look', zhLabel: '跟随外观'),
+        KitSettingChoice(
+          value: 'system',
+          label: 'Follow System',
+          zhLabel: '跟随系统',
+        ),
+        KitSettingChoice(
+          value: 'liquidGlass',
+          label: 'Liquid Glass',
+          zhLabel: '液态玻璃',
+        ),
         KitSettingChoice(value: 'glass', label: 'Frosted', zhLabel: '磨砂'),
+        KitSettingChoice(value: 'blur', label: 'Blur', zhLabel: '模糊'),
         KitSettingChoice(value: 'solid', label: 'Solid', zhLabel: '实色'),
       ],
+      // The Material drawer renders a richer surface picker with live
+      // transparency context, so this entry stays searchable only.
+      renderInSection: false,
       order: 15,
-    ),
-    KitSettingEntry(
-      id: 'appearance.glass_preset',
-      sectionId: 'appearance',
-      group: 'Desktop Glass & Material',
-      zhGroup: '桌面液态玻璃与材质',
-      title: 'Glass Style',
-      zhTitle: '液态玻璃曲线',
-      subtitle: 'Clear for airy translucency, Tinted for stronger contrast over busy wallpapers.',
-      zhSubtitle: '通透更轻盈，染色在花哨壁纸上文字对比度更高。',
-      keywords: const <String>[
-        'glass',
-        'clear',
-        'tinted',
-        'liquid',
-        'material',
-        '玻璃',
-        '液态',
-        '通透',
-        '染色',
-      ],
-      kind: KitSettingKind.choice,
-      defaultValue: KitGlassPreset.system.name,
-      visibleWhen: () => kitSurfaceMode.value != KitSurfaceMode.solid,
-      getValue: () => kitGlassPreset.value.name,
-      setValue: (v) {
-        for (final preset in KitGlassPreset.values) {
-          if (preset.name == v) {
-            kitGlassPreset.value = preset;
-            break;
-          }
-        }
-      },
-      choices: const <KitSettingChoice>[
-        KitSettingChoice(value: 'system', label: 'System', zhLabel: '跟随系统'),
-        KitSettingChoice(value: 'clear', label: 'Clear', zhLabel: '通透'),
-        KitSettingChoice(value: 'tinted', label: 'Tinted', zhLabel: '染色'),
-        KitSettingChoice(value: 'custom', label: 'Custom', zhLabel: '自定义'),
-      ],
-      order: 20,
     ),
     KitSettingEntry(
       id: 'appearance.glass_frost',
@@ -237,6 +135,9 @@ void registerShellSettingSchemaEntries() {
       setValue: (v) {
         if (v is num) kitGlassFrost.value = v.toDouble();
       },
+      // The Material drawer owns this slider so it can preview live glass while
+      // dragging; the entry stays searchable and profile-exportable.
+      renderInSection: false,
       order: 30,
     ),
     KitSettingEntry(
@@ -260,6 +161,7 @@ void registerShellSettingSchemaEntries() {
       setValue: (v) {
         if (v is num) kitGlassBlur.value = v.toDouble();
       },
+      renderInSection: false,
       order: 40,
     ),
     KitSettingEntry(
@@ -283,6 +185,7 @@ void registerShellSettingSchemaEntries() {
       setValue: (v) {
         if (v is num) kitGlassRim.value = v.toDouble();
       },
+      renderInSection: false,
       order: 50,
     ),
     KitSettingEntry(
@@ -306,6 +209,7 @@ void registerShellSettingSchemaEntries() {
       setValue: (v) {
         if (v is num) kitGlassRefraction.value = v.toDouble();
       },
+      renderInSection: false,
       order: 60,
     ),
     KitSettingEntry(
@@ -313,17 +217,27 @@ void registerShellSettingSchemaEntries() {
       sectionId: 'appearance',
       group: 'Wallpaper & Color',
       zhGroup: '壁纸与动态取色',
-      title: 'Dynamic Wallpaper Color Sync',
-      zhTitle: '壁纸动态取色联动',
-      subtitle: 'Extract HCT accent palette automatically from active wallpaper.',
-      zhSubtitle: '切换壁纸时自动提取 HCT 主题强调色。',
-      keywords: const <String>['wallpaper', 'hct', 'palette', 'color', '壁纸', '取色'],
+      title: 'Dynamic Wallpaper Handshake',
+      zhTitle: '外部动态壁纸握手',
+      subtitle:
+          'Lets video and dynamic wallpaper backends follow wallpaper changes over the XDG runtime signal.',
+      zhSubtitle: '通过 XDG 运行时信号让视频与动态壁纸后端跟随壁纸切换。',
+      keywords: const <String>[
+        'wallpaper',
+        'dynamic',
+        'video',
+        'handshake',
+        '壁纸',
+        '动态壁纸',
+        '视频',
+      ],
       kind: KitSettingKind.toggle,
-      defaultValue: true,
+      defaultValue: false,
       getValue: () => kitDynamicWallpaperEnabled.value,
       setValue: (v) {
         if (v is bool) kitDynamicWallpaperEnabled.value = v;
       },
+      renderInSection: false,
       order: 70,
     ),
     KitSettingEntry(
@@ -342,6 +256,7 @@ void registerShellSettingSchemaEntries() {
       setValue: (v) {
         if (v is bool) kitPaletteExportEnabled.value = v;
       },
+      renderInSection: false,
       order: 80,
     ),
     KitSettingEntry(
@@ -364,6 +279,7 @@ void registerShellSettingSchemaEntries() {
       setValue: (v) {
         if (v is num) kitSpeed.value = v.toDouble();
       },
+      renderInSection: false,
       order: 90,
     ),
     KitSettingEntry(
@@ -389,13 +305,14 @@ void registerShellSettingSchemaEntries() {
           kitShellScale.value = (d - 1.0).abs() < 0.01 ? null : d;
         }
       },
+      renderInSection: false,
       order: 100,
     ),
     KitSettingEntry(
       id: 'appearance.glass_battery_saver',
       sectionId: 'appearance',
-      group: 'Motion & Performance',
-      zhGroup: '动效与性能',
+      group: 'Desktop Glass & Material',
+      zhGroup: '桌面液态玻璃与材质',
       title: 'Glass Battery Saver',
       zhTitle: '低电量降级玻璃效果',
       subtitle: 'Automatically reduce heavy refraction when battery drops below 25%.',
@@ -408,6 +325,7 @@ void registerShellSettingSchemaEntries() {
       setValue: (v) {
         if (v is bool) kitGlassBatterySaver.value = v;
       },
+      renderInSection: false,
       order: 110,
     ),
 
@@ -483,6 +401,76 @@ void registerShellSettingSchemaEntries() {
     ),
 
     // -------------------------------------------------------------------------
+    // 6. Launcher (`launcher`)
+    // -------------------------------------------------------------------------
+    KitSettingEntry(
+      id: 'launcher.use_builtin',
+      sectionId: 'launcher',
+      group: 'Omni Launcher',
+      zhGroup: '全能启动器',
+      title: 'Built-in Omni Launcher',
+      zhTitle: '内置全能启动器',
+      subtitle:
+          'Search apps, files, clipboard history, math, wallpapers, settings, and actions in one place.',
+      zhSubtitle: '在一个启动器里搜索应用、文件、剪贴板、数学换算、壁纸、设置与动作。',
+      keywords: const <String>[
+        'launcher',
+        'omni',
+        'search',
+        'spotlight',
+        'clipboard',
+        '启动器',
+        '搜索',
+        '剪贴板',
+      ],
+      kind: KitSettingKind.toggle,
+      defaultValue: true,
+      getValue: () => kitUseBuiltinOmniLauncher.value,
+      setValue: (v) {
+        if (v is bool) kitUseBuiltinOmniLauncher.value = v;
+      },
+      // Rendered by the launcher page's live controls, kept searchable here.
+      renderInSection: false,
+      order: 600,
+    ),
+    KitSettingEntry(
+      id: 'launcher.skin',
+      sectionId: 'launcher',
+      group: 'Omni Launcher',
+      zhGroup: '全能启动器',
+      title: 'Launcher Skin',
+      zhTitle: '启动器皮肤',
+      subtitle:
+          'Auto follows the active preset; Spotlight, Bento, and Grid pin a layout.',
+      zhSubtitle: '自动随预设切换，也可固定为聚焦搜索、便当卡片或网格图标。',
+      keywords: const <String>[
+        'launcher',
+        'skin',
+        'spotlight',
+        'bento',
+        'grid',
+        '启动器',
+        '皮肤',
+        '布局',
+      ],
+      kind: KitSettingKind.choice,
+      defaultValue: 'auto',
+      getValue: () => kitOmniLauncherSkin.value,
+      setValue: (v) {
+        if (v is String) kitOmniLauncherSkin.value = v;
+      },
+      choices: const <KitSettingChoice>[
+        KitSettingChoice(value: 'auto', label: 'Auto', zhLabel: '自动'),
+        KitSettingChoice(value: 'spotlight', label: 'Spotlight', zhLabel: '聚焦搜索'),
+        KitSettingChoice(value: 'bento', label: 'Bento', zhLabel: '便当卡片'),
+        KitSettingChoice(value: 'grid', label: 'Grid', zhLabel: '网格图标'),
+      ],
+      // Rendered by the launcher page's live controls, kept searchable here.
+      renderInSection: false,
+      order: 610,
+    ),
+
+    // -------------------------------------------------------------------------
     // 7. Display & System (`system`)
     // -------------------------------------------------------------------------
     KitSettingEntry(
@@ -501,6 +489,8 @@ void registerShellSettingSchemaEntries() {
       setValue: (v) {
         if (v is bool) unawaited(NightLight.setConfig(isEnabled: v));
       },
+      // Rendered by the Night Light hero card, kept searchable only.
+      renderInSection: false,
       order: 700,
     ),
     KitSettingEntry(
@@ -525,6 +515,8 @@ void registerShellSettingSchemaEntries() {
           unawaited(NightLight.setConfig(nextKelvin: v.toDouble()));
         }
       },
+      // Rendered by the Night Light hero card, kept searchable only.
+      renderInSection: false,
       order: 710,
     ),
     KitSettingEntry(
@@ -701,75 +693,6 @@ void registerShellSettingSchemaEntries() {
       ),
     ),
     KitSettingsIntent(
-      id: 'intent.settings_linear',
-      title: 'Use Linear Precision Settings Skin',
-      zhTitle: '设置窗口切为 Linear 精密极简风',
-      subtitle: 'Matte 4-step luminance ladder with crisp 1px hairlines',
-      zhSubtitle: '4 级明度阶梯 + 1px 细线无模糊，阅读效率最高',
-      iconName: 'square.grid.2x2',
-      featured: true,
-      sectionId: 'appearance',
-      phrases: const <String>[
-        'linear',
-        '极简',
-        '细线',
-        '设置皮肤',
-        '设置外观',
-        'settings theme',
-        'minimal',
-      ],
-      onExecute: () => kitSettingSchema.setValueWithUndo(
-        'appearance.settings_style',
-        KitSettingsVisualStyle.linearCraft.key,
-        showBanner: true,
-      ),
-    ),
-    KitSettingsIntent(
-      id: 'intent.settings_raycast',
-      title: 'Use Raycast Command Dark Settings Skin',
-      zhTitle: '设置窗口切为 Raycast 指令暗黑风',
-      subtitle: 'Deep obsidian canvas with high-contrast cards and keycaps',
-      zhSubtitle: '深黑高对比指令面板风，凸显键帽与焦点步进',
-      iconName: 'command',
-      sectionId: 'appearance',
-      phrases: const <String>[
-        'raycast',
-        '指令暗黑',
-        '深黑',
-        '设置皮肤',
-        '设置外观',
-        'obsidian',
-      ],
-      onExecute: () => kitSettingSchema.setValueWithUndo(
-        'appearance.settings_style',
-        KitSettingsVisualStyle.raycastDark.key,
-        showBanner: true,
-      ),
-    ),
-    KitSettingsIntent(
-      id: 'intent.settings_tahoe',
-      title: 'Use Tahoe Two-Layer Glass Settings Skin',
-      zhTitle: '设置窗口切为 Tahoe 双层液态玻璃风',
-      subtitle: 'Frosted sidebar paired with crisp matte content cards',
-      zhSubtitle: '侧栏克制磨砂玻璃 + 内容区高清晰哑光卡片（旗舰默认）',
-      iconName: 'sparkles',
-      sectionId: 'appearance',
-      phrases: const <String>[
-        'tahoe',
-        '双层玻璃',
-        '苹果',
-        '默认皮肤',
-        '设置皮肤',
-        '设置外观',
-        'glass',
-      ],
-      onExecute: () => kitSettingSchema.setValueWithUndo(
-        'appearance.settings_style',
-        KitSettingsVisualStyle.tahoeGlass.key,
-        showBanner: true,
-      ),
-    ),
-    KitSettingsIntent(
       id: 'intent.backup_profile',
       title: 'Export or Share Single-File Profile',
       zhTitle: '导出或分享单文件配置档',
@@ -791,6 +714,86 @@ void registerShellSettingSchemaEntries() {
         'profile',
       ],
       onExecute: () => openKitSettingsPage('profiles'),
+    ),
+    KitSettingsIntent(
+      id: 'intent.persona_mac',
+      title: 'Switch Desktop Persona to macOS Liquid Glass',
+      zhTitle: '切换为 macOS 液态玻璃桌面人格',
+      subtitle: 'Top menu bar, Dynamic Island, floating Dock, and traffic-light frames',
+      zhSubtitle: '顶栏、灵动岛、波浪程序坞与左上交通灯窗口框',
+      iconName: 'laptopcomputer',
+      featured: true,
+      sectionId: 'appearance',
+      phrases: const <String>[
+        'macos',
+        'mac',
+        '苹果',
+        '液态玻璃',
+        '灵动岛',
+        '程序坞',
+        'persona',
+      ],
+      onExecute: () => unawaited(
+        shellActions.dispatch(
+          const ShellActionEnvelope(
+            id: 'shell.apply_manifest',
+            params: <String, Object?>{'manifestId': 'mac'},
+          ),
+        ),
+      ),
+    ),
+    KitSettingsIntent(
+      id: 'intent.persona_windows',
+      title: 'Switch Desktop Persona to Windows 11 Taskbar',
+      zhTitle: '切换为 Windows 11 任务栏桌面人格',
+      subtitle: 'Bottom 48px taskbar, Start menu, Win+X, and Fluent caption frames',
+      zhSubtitle: '底部 48px 任务栏、开始菜单、Win+X 与 Fluent 标题栏',
+      iconName: 'rectangle.dock',
+      featured: true,
+      sectionId: 'appearance',
+      phrases: const <String>[
+        'windows',
+        'win11',
+        'taskbar',
+        '任务栏',
+        '开始菜单',
+        'fluent',
+      ],
+      onExecute: () => unawaited(
+        shellActions.dispatch(
+          const ShellActionEnvelope(
+            id: 'shell.apply_manifest',
+            params: <String, Object?>{'manifestId': 'taskbar'},
+          ),
+        ),
+      ),
+    ),
+    KitSettingsIntent(
+      id: 'intent.persona_omarchy',
+      title: 'Switch Desktop Persona to Omarchy Tiling',
+      zhTitle: '切换为 Omarchy 极简平铺桌面人格',
+      subtitle: 'Sharp 26px monochrome bar, terminal launcher, and accent tiling frame',
+      zhSubtitle: '26px 高对比极简顶栏、终端风启动器与高亮平铺窗口框',
+      iconName: 'terminal',
+      featured: true,
+      sectionId: 'appearance',
+      phrases: const <String>[
+        'omarchy',
+        'tiling',
+        'waybar',
+        '极简',
+        '平铺',
+        '键盘',
+        '终端',
+      ],
+      onExecute: () => unawaited(
+        shellActions.dispatch(
+          const ShellActionEnvelope(
+            id: 'shell.apply_manifest',
+            params: <String, Object?>{'manifestId': 'omarchy'},
+          ),
+        ),
+      ),
     ),
     KitSettingsIntent(
       id: 'intent.reset_all',

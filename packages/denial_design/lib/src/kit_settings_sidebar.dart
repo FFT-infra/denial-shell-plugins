@@ -230,11 +230,7 @@ class KitSettingsSidebarPane extends StatelessWidget {
                                             context,
                                             11,
                                             FontWeight.w400,
-                                            entry.id == activePage.id
-                                                ? p.onAccent.withValues(
-                                                    alpha: 0.82,
-                                                  )
-                                                : p.textTertiary,
+                                            p.textTertiary,
                                           ),
                                           style: kitSettingsChromeType(
                                             context,
@@ -243,7 +239,7 @@ class KitSettingsSidebarPane extends StatelessWidget {
                                                 ? FontWeight.w600
                                                 : FontWeight.w400,
                                             entry.id == activePage.id
-                                                ? p.onAccent
+                                                ? p.accent
                                                 : p.textPrimary,
                                           ),
                                           onTap: () => onSelectPage(

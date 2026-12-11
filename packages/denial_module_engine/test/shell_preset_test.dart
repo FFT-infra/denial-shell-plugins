@@ -58,9 +58,10 @@ void main() {
   // Authentic default tray collapse style per curated profile.
   const expectedTrayFolds = <String, String>{
     'mac': 'inline',
+    'taskbar': 'popover',
+    'omarchy': 'hover',
     'capsule': 'hover',
     'material': 'hover',
-    'taskbar': 'popover',
   };
   for (final preset in ShellPreset.all) {
     _expect(
@@ -418,10 +419,10 @@ void main() {
     // Preset lineup, legacy aliases, and macOS flagship invariant.
     final builtin = ShellPreset.inGroup(ShellPresetGroup.builtin).toList();
     _expect(
-      builtin.length == 4 &&
+      builtin.length == 5 &&
           builtin.first == ShellPreset.mac &&
           ShellPreset.references.isEmpty,
-      '4 curated flagship profiles ship with macOS Liquid Glass first',
+      '5 curated flagship profiles ship with macOS Liquid Glass first',
     );
     for (final entry in ShellPreset.legacyAliases.entries) {
       _expect(

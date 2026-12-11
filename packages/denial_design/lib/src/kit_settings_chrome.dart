@@ -140,6 +140,7 @@ class KitSettingsSidebarItem extends StatelessWidget {
     final look = KitStyle.of(context);
     final shape = BorderRadius.circular(look.corner(8));
     final ink = theme.colors.textPrimary;
+    final accent = look.accent(theme);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1.5),
       child: Pressable(
@@ -148,40 +149,24 @@ class KitSettingsSidebarItem extends StatelessWidget {
         shape: shape,
         builder: (context, hovered, _) => AnimatedContainer(
           duration: KitMotion.duration(context, KitMotion.fade),
-          height: found == null ? 36 : 48,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          height: found == null ? 34 : 46,
+          padding: const EdgeInsets.symmetric(horizontal: 9),
           decoration: BoxDecoration(
             color: selected
-                ? look.accent(theme)
+                ? accent.withValues(alpha: 0.14)
                 : hovered
-                ? ink.withValues(alpha: 0.08)
+                ? ink.withValues(alpha: 0.06)
                 : const Color(0x00000000),
             borderRadius: shape,
           ),
           child: Row(
             children: <Widget>[
-              Container(
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  color: selected
-                      ? look.onAccent(theme).withValues(alpha: 0.18)
-                      : colour,
-                  borderRadius: BorderRadius.circular(look.corner(6)),
-                  border: Border.all(
-                    color: const Color(0x28ffffff),
-                    width: 0.5,
-                  ),
-                ),
-                child: Icon(
-                  icon,
-                  size: 13,
-                  color: selected
-                      ? look.onAccent(theme)
-                      : const Color(0xffffffff),
-                ),
+              Icon(
+                icon,
+                size: 16,
+                color: selected ? accent : ink.withValues(alpha: 0.62),
               ),
-              const SizedBox(width: 9),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -191,7 +176,12 @@ class KitSettingsSidebarItem extends StatelessWidget {
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: style,
+                      style: selected
+                          ? style.copyWith(
+                              color: accent,
+                              fontWeight: FontWeight.w600,
+                            )
+                          : style,
                     ),
                     if (found != null)
                       Text(

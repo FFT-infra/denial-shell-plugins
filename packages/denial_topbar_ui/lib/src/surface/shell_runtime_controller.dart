@@ -26,6 +26,7 @@ import 'package:denial_module_engine/kit_module_runtime.dart'
     show syncKitDeclarativeModules;
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
+import 'package:denial_module_engine/shell_preset.dart' show ShellPreset;
 import 'package:denial_services/caffeine.dart';
 import 'package:denial_services/kit_action_registry.dart';
 import 'package:denial_services/kit_event_hooks.dart';
@@ -112,6 +113,7 @@ class _ShellRuntimeControllerState
       ShellManifestAppearanceSync();
   bool _appearanceSyncQueued = false;
   bool _workAreaSyncQueued = false;
+  ProviderSubscription<Map<String, Object?>>? _hostPluginOptionsSub;
 
   int get _monitorId => widget.environment.output.monitorId;
 
@@ -786,6 +788,33 @@ class _ShellRuntimeControllerState
           if (mounted) _syncNightLightSchedule();
         }),
       );
+      _hostPluginOptionsSub = ref.listenManual<Map<String, Object?>>(
+        shellSettingsProvider.select((s) => s.plugins.values),
+        (prev, next) {
+          if (!mounted) return;
+          final rawPersona = next['denial_shell.persona'];
+          if (rawPersona is String &&
+              rawPersona != prev?['denial_shell.persona']) {
+            final target = ShellPreset.byId(rawPersona);
+            if (target.id != kitPreset.value) {
+              applyShellPreset(ref, target);
+              kitSettingsContext.update(activePresetId: target.id);
+            }
+          }
+          final rawBuiltin = next['denial_shell.use_builtin_omni_launcher'];
+          if (rawBuiltin is bool &&
+              rawBuiltin != prev?['denial_shell.use_builtin_omni_launcher'] &&
+              rawBuiltin != kitUseBuiltinOmniLauncher.value) {
+            kitUseBuiltinOmniLauncher.value = rawBuiltin;
+          }
+          final rawSkin = next['denial_shell.omni_launcher_skin'];
+          if (rawSkin is String &&
+              rawSkin != prev?['denial_shell.omni_launcher_skin'] &&
+              rawSkin != kitOmniLauncherSkin.value) {
+            kitOmniLauncherSkin.value = rawSkin;
+          }
+        },
+      );
     }
     kitDesktopEditMode.addListener(_onDesktopEditModeChanged);
 
@@ -813,6 +842,8 @@ class _ShellRuntimeControllerState
     _actionHandlers = null;
     _dockAwaitTimer?.cancel();
     _dockAwaitTimer = null;
+    _hostPluginOptionsSub?.close();
+    _hostPluginOptionsSub = null;
     if (widget.environment.isMainOutput) {
       shellManifestRegistry.removeListener(_scheduleAppearanceSync);
       shellManifestRegistry.removeListener(_scheduleWorkAreaSync);
