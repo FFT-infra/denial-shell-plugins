@@ -21,11 +21,13 @@ import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../surface/shell_bar_status_atoms.dart'
     show ShellBusTopicView, formatKeyboardBadge;
+import 'fluent_taskbar_model.dart' show formatFluentImeBadge;
 import 'weather_forecast_views.dart' show weatherIconAndLabelForWmo;
 
 void _dispatch(ShellActionEnvelope env) => unawaited(shellActions.dispatch(env));
@@ -189,51 +191,73 @@ class TaskbarSearchPillAtom extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
+    final accent = KitStyle.of(context).accent(theme);
     final dark = theme.brightness == Brightness.dark;
     final zh = kitIsChinese(context);
-    final fill = dark
-        ? const Color(0xffffffff).withValues(alpha: 0.09)
-        : const Color(0xffffffff).withValues(alpha: 0.72);
-    final border = theme.colors.textPrimary.withValues(
-      alpha: dark ? 0.14 : 0.12,
-    );
 
-    return Pressable(
-      onTap: () => _toggleSlotOrFallback(
-        'launcherPanel',
-        fallbackActionId: 'window.toggle_launcher',
-        extraParams: const <String, Object?>{'autoFocusSearch': true},
-      ),
-      scale: 0.97,
-      wash: true,
-      shape: BorderRadius.circular(16),
-      child: Container(
-        height: 32,
-        width: 136,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          color: fill,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: border, width: 0.8),
-        ),
-        child: Row(
-          children: <Widget>[
-            Icon(
-              KitIcons.search,
-              size: 13.5,
-              color: theme.colors.textPrimary.withValues(alpha: 0.85),
+    return ValueListenableBuilder<String?>(
+      valueListenable: kitOpenPanel,
+      builder: (context, openId, _) {
+        final targetId = _resolvedSurfaceIdForSlot('launcherPanel');
+        final active = openId != null && targetId != null && openId == targetId;
+        final fill = dark
+            ? const Color(0xffffffff).withValues(alpha: active ? 0.13 : 0.085)
+            : const Color(0xffffffff).withValues(alpha: active ? 0.96 : 0.84);
+        final border = active
+            ? accent.withValues(alpha: 0.72)
+            : theme.colors.textPrimary.withValues(alpha: dark ? 0.14 : 0.11);
+
+        return Pressable(
+          onTap: () => _toggleSlotOrFallback(
+            'launcherPanel',
+            fallbackActionId: 'window.toggle_launcher',
+            extraParams: const <String, Object?>{'autoFocusSearch': true},
+          ),
+          scale: 0.975,
+          wash: true,
+          shape: BorderRadius.circular(16),
+          semanticLabel: zh ? '搜索应用、设置和文档' : 'Search apps, settings, and files',
+          child: Container(
+            height: 32,
+            width: 168,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: fill,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: border, width: active ? 1.1 : 0.8),
+              boxShadow: dark
+                  ? null
+                  : <BoxShadow>[
+                      BoxShadow(
+                        color: const Color(0xff000000).withValues(alpha: 0.05),
+                        blurRadius: 2,
+                        offset: const Offset(0, 1),
+                      ),
+                    ],
             ),
-            const SizedBox(width: 8),
-            Text(
-              zh ? '搜索' : 'Search',
-              style: KitTypography.caption.copyWith(
-                fontSize: 12.2,
-                color: theme.colors.textSecondary,
-              ),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  KitIcons.search,
+                  size: 13.5,
+                  color: active
+                      ? accent
+                      : theme.colors.textPrimary.withValues(alpha: 0.82),
+                ),
+                const SizedBox(width: 9),
+                Text(
+                  zh ? '搜索' : 'Search',
+                  style: KitTypography.caption.copyWith(
+                    fontSize: 12.2,
+                    fontWeight: FontWeight.w400,
+                    color: theme.colors.textSecondary,
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -321,13 +345,14 @@ class TaskbarImeAtom extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
+    final zh = kitIsChinese(context);
     return ShellBusTopicView(
       topics: const <String>['keyboard'],
       builder: (context, snap) {
         final kb = (snap['keyboard'] as Map?)?.cast<String, Object?>() ??
             const <String, Object?>{};
         final rawBadge = formatKeyboardBadge(kb);
-        final label = rawBadge == 'US' ? 'ENG' : rawBadge;
+        final label = formatFluentImeBadge(rawBadge, zh: zh);
         final imeAvail = kb['imeAvailable'] == true;
         return Pressable(
           onTap: () => _dispatch(
@@ -338,15 +363,16 @@ class TaskbarImeAtom extends StatelessWidget {
           scale: Pressable.small,
           wash: true,
           shape: BorderRadius.circular(5),
+          semanticLabel: zh ? '切换输入法 ($label)' : 'Switch input method ($label)',
           child: SizedBox(
-            height: 36,
+            height: 38,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 7),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Center(
                 child: Text(
                   label,
                   style: KitTypography.caption.copyWith(
-                    fontSize: 12,
+                    fontSize: zh && label.length == 1 ? 13 : 12,
                     fontWeight: FontWeight.w500,
                     color: theme.colors.textPrimary,
                   ),
@@ -397,43 +423,55 @@ class TaskbarQuickPillAtom extends ConsumerWidget {
       builder: (context, openId, _) {
         final targetId = _resolvedSurfaceIdForSlot('primaryPanel');
         final active = openId != null && targetId != null && openId == targetId;
-        return Pressable(
-          onTap: () => _toggleSlotOrFallback('primaryPanel'),
-          scale: 0.97,
-          wash: true,
-          shape: BorderRadius.circular(5),
-          child: Container(
-            height: 36,
-            padding: const EdgeInsets.symmetric(horizontal: 9),
-            decoration: BoxDecoration(
-              color: active
-                  ? theme.colors.textPrimary.withValues(
-                      alpha: dark ? 0.14 : 0.09,
-                    )
-                  : null,
-              borderRadius: BorderRadius.circular(5),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Icon(
-                  wifiOn ? KitIcons.wifi : KitIcons.wifiSlash,
-                  size: 14.5,
-                  color: theme.colors.textPrimary,
-                ),
-                const SizedBox(width: 8),
-                Icon(volIcon, size: 14.5, color: theme.colors.textPrimary),
-                if (batIcon != null) ...<Widget>[
-                  const SizedBox(width: 8),
+        final volAvail = ref.watch(services.volumeAvailable);
+        return Listener(
+          onPointerSignal: (event) {
+            if (!volAvail || event is! PointerScrollEvent) return;
+            final step = event.scrollDelta.dy < 0 ? 0.04 : -0.04;
+            final next = (volume + step).clamp(0.0, 1.0);
+            services.beginVolumeInteraction();
+            if (volMuted && next > 0.001) services.setMuted(false);
+            services.setVolume(next);
+            services.commitVolume(next);
+          },
+          child: Pressable(
+            onTap: () => _toggleSlotOrFallback('primaryPanel'),
+            scale: 0.97,
+            wash: true,
+            shape: BorderRadius.circular(5),
+            child: Container(
+              height: 38,
+              padding: const EdgeInsets.symmetric(horizontal: 9),
+              decoration: BoxDecoration(
+                color: active
+                    ? theme.colors.textPrimary.withValues(
+                        alpha: dark ? 0.14 : 0.09,
+                      )
+                    : null,
+                borderRadius: BorderRadius.circular(5),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
                   Icon(
-                    batIcon,
+                    wifiOn ? KitIcons.wifi : KitIcons.wifiSlash,
                     size: 14.5,
-                    color: battery.charging
-                        ? const Color(0xff30d158)
-                        : theme.colors.textPrimary,
+                    color: theme.colors.textPrimary,
                   ),
+                  const SizedBox(width: 8),
+                  Icon(volIcon, size: 14.5, color: theme.colors.textPrimary),
+                  if (batIcon != null) ...<Widget>[
+                    const SizedBox(width: 8),
+                    Icon(
+                      batIcon,
+                      size: 14.5,
+                      color: battery.charging
+                          ? const Color(0xff30d158)
+                          : theme.colors.textPrimary,
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         );
@@ -518,37 +556,41 @@ class TaskbarClockStackedAtom extends ConsumerWidget {
                     ),
                   ],
                 ),
-                if (unread > 0 || dnd) ...<Widget>[
-                  const SizedBox(width: 7),
-                  if (dnd)
-                    Icon(
-                      KitIcons.bellSlash,
-                      size: 13,
-                      color: theme.colors.textSecondary,
-                    )
-                  else
-                    Container(
-                      constraints: const BoxConstraints(minWidth: 16),
-                      height: 16,
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      decoration: BoxDecoration(
-                        color: accent,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        unread > 99 ? '99+' : '$unread',
-                        style: KitTypography.caption.copyWith(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w700,
-                          color: onAccent,
-                          fontFeatures: const <FontFeature>[
-                            FontFeature.tabularFigures(),
-                          ],
-                        ),
+                const SizedBox(width: 8),
+                if (dnd)
+                  Icon(
+                    KitIcons.bellSlash,
+                    size: 13.5,
+                    color: theme.colors.textSecondary,
+                  )
+                else if (unread > 0)
+                  Container(
+                    constraints: const BoxConstraints(minWidth: 16),
+                    height: 16,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    decoration: BoxDecoration(
+                      color: accent,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      unread > 99 ? '99+' : '$unread',
+                      style: KitTypography.caption.copyWith(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w700,
+                        color: onAccent,
+                        fontFeatures: const <FontFeature>[
+                          FontFeature.tabularFigures(),
+                        ],
                       ),
                     ),
-                ],
+                  )
+                else
+                  Icon(
+                    KitIcons.bell,
+                    size: 13.5,
+                    color: theme.colors.textPrimary.withValues(alpha: 0.78),
+                  ),
               ],
             ),
           ),
@@ -578,9 +620,10 @@ class _TaskbarShowDesktopAtomState extends State<TaskbarShowDesktopAtom> {
         behavior: HitTestBehavior.opaque,
         onTap: () =>
             _dispatch(const ShellActionEnvelope(id: 'window.toggle_desktop')),
-        child: Container(
-          width: 8,
-          height: 38,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          width: 7,
+          height: 40,
           decoration: BoxDecoration(
             color: _hovered
                 ? theme.colors.textPrimary.withValues(alpha: 0.14)
@@ -588,7 +631,7 @@ class _TaskbarShowDesktopAtomState extends State<TaskbarShowDesktopAtom> {
             border: Border(
               left: BorderSide(
                 color: theme.colors.textPrimary.withValues(
-                  alpha: _hovered ? 0.55 : 0.24,
+                  alpha: _hovered ? 0.50 : 0.0,
                 ),
                 width: 0.9,
               ),

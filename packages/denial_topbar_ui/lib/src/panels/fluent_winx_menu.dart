@@ -16,6 +16,7 @@ import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:denial_services/system_launchers.dart';
+import 'package:flutter/services.dart' show KeyDownEvent;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -100,7 +101,7 @@ class _FluentWinXMenuAtomState extends ConsumerState<FluentWinXMenuAtom> {
         unawaited(launchSystemTaskManager());
       case WinXActionId.settings:
         _closeMenu();
-        showKitSettings(ref: ref, page: 'profiles');
+        showKitSettings(ref: ref, page: 'appearance');
       case WinXActionId.search:
         final startSid = _resolveLauncherSurfaceId();
         _closeMenu();
@@ -229,6 +230,29 @@ class _FluentWinXMenuAtomState extends ConsumerState<FluentWinXMenuAtom> {
     );
   }
 
+  KeyEventResult _handleMnemonicKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final ch = (event.character ?? '').trim().toUpperCase();
+    if (ch.length != 1) return KeyEventResult.ignored;
+    for (final group in kFluentWinXMenuGroups) {
+      for (final item in group.items) {
+        if (_powerExpanded && item.hasSubmenu) {
+          for (final sub in item.children) {
+            if (sub.mnemonic?.toUpperCase() == ch) {
+              _runAction(sub.id);
+              return KeyEventResult.handled;
+            }
+          }
+        }
+        if (item.mnemonic?.toUpperCase() == ch) {
+          _runAction(item.id);
+          return KeyEventResult.handled;
+        }
+      }
+    }
+    return KeyEventResult.ignored;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
@@ -240,23 +264,26 @@ class _FluentWinXMenuAtomState extends ConsumerState<FluentWinXMenuAtom> {
       alpha: dark ? 0.11 : 0.09,
     );
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          for (var g = 0; g < kFluentWinXMenuGroups.length; g++) ...<Widget>[
-            if (g > 0)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-                child: Container(height: 1, color: dividerColor),
-              ),
-            for (final item in kFluentWinXMenuGroups[g].items) ...<Widget>[
-              _buildRow(
-                context,
-                item: item,
-                zh: zh,
+    return Focus(
+      autofocus: true,
+      onKeyEvent: _handleMnemonicKey,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            for (var g = 0; g < kFluentWinXMenuGroups.length; g++) ...<Widget>[
+              if (g > 0)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                  child: Container(height: 1, color: dividerColor),
+                ),
+              for (final item in kFluentWinXMenuGroups[g].items) ...<Widget>[
+                _buildRow(
+                  context,
+                  item: item,
+                  zh: zh,
                 theme: theme,
                 accent: accent,
                 dark: dark,
@@ -280,10 +307,11 @@ class _FluentWinXMenuAtomState extends ConsumerState<FluentWinXMenuAtom> {
                         ),
                     ],
                   ),
-                ),
+                  ),
+              ],
             ],
           ],
-        ],
+        ),
       ),
     );
   }

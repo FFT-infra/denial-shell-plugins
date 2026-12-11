@@ -256,3 +256,33 @@ String? resolveFluentTaskbarDesktopDropAppId(
   }
   return null;
 }
+
+/// Formats a raw keyboard/IME badge (e.g. `US`, `WE`, `PINYIN`, `ZH`) into the
+/// authentic Windows 11 system-tray IME indicator (`中` / `英` in Chinese,
+/// `CHN` / `ENG` in English).
+String formatFluentImeBadge(String rawBadge, {required bool zh}) {
+  final upper = rawBadge.trim().toUpperCase();
+  if (upper.isEmpty ||
+      upper == 'US' ||
+      upper == 'EN' ||
+      upper == 'ENG' ||
+      upper.startsWith('EN-') ||
+      upper.startsWith('EN_')) {
+    return zh ? '英' : 'ENG';
+  }
+  if (upper == 'ZH' ||
+      upper == 'CN' ||
+      upper == 'CHN' ||
+      upper == 'WE' ||
+      upper.contains('WETYPE') ||
+      upper.contains('PINYIN') ||
+      upper.contains('RIME') ||
+      upper.contains('WUBI') ||
+      upper.contains('SHUANGPIN') ||
+      upper.contains('CHINESE') ||
+      upper == '中' ||
+      upper == '拼') {
+    return zh ? '中' : 'CHN';
+  }
+  return upper.length > 3 ? upper.substring(0, 3) : upper;
+}

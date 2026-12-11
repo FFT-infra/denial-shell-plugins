@@ -5,7 +5,6 @@ import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_layer.dart' show kitOpenPanel, kitSceneRect;
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_style.dart';
-import 'package:denial_design/kit_typography.dart';
 import 'package:denial_flutter_sdk/drops.dart';
 import 'package:denial_flutter_sdk/models.dart';
 import 'package:denial_flutter_sdk/services.dart';
@@ -15,6 +14,8 @@ import 'package:denial_module_engine/kit_module_runtime.dart'
     show KitModPanelScope;
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
+import 'package:denial_services/system_launchers.dart'
+    show launchSystemTaskManager;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,14 +30,16 @@ import 'fluent_taskbar_preview.dart';
 /// (`taskbar.surface`), completely decoupled from `denial_dock_ui`'s macOS
 /// wave-magnified Dock.
 ///
-/// Layout:
-/// - Far left: Weather / Widgets board trigger (`TaskbarWidgetsButtonAtom`)
-/// - Center: Fluent Start button (left-click Start Menu, right-click Win+X),
-///   Search pill, Task View, and flat 40x40 Windows 11 app buttons with bottom
-///   active/running/attention indicator pills, hover live window previews,
-///   right-click context menus, drag-to-reorder, and `.desktop` drop-to-pin
-/// - Far right: System tray overflow chevron, IME indicator, Quick Settings
-///   pill, 2-line stacked clock with unread badge, and Show Desktop sliver
+/// Layout (Windows 11 23H2/24H2 spec):
+/// - Far left (when centered): Weather / Widgets board trigger
+/// - Center (or left when left-aligned): 4-pane blue gradient Start button
+///   (left-click Start Menu, right-click Win+X), optional Search pill, Task
+///   View, and 40x40 Fluent app tiles with elevated active state, multi-window
+///   stacked card edge, bottom indicator pills, hover live window previews,
+///   right-click jump menus, drag-to-reorder, and `.desktop` drop-to-pin
+/// - Far right: System tray overflow chevron, IME indicator (`中`/`英`),
+///   Quick Settings pill (with scroll-wheel volume), 2-line stacked clock with
+///   Windows 11 notification bell, and Show Desktop sliver
 class FluentTaskbarSurface extends ConsumerStatefulWidget {
   const FluentTaskbarSurface({required this.services, super.key});
 
@@ -50,6 +53,8 @@ class FluentTaskbarSurface extends ConsumerStatefulWidget {
 class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
   List<String> _pinnedIds = const <String>[];
   bool _hasExplicitPins = false;
+  bool _alignLeft = false;
+  bool _showSearchPill = true;
 
   final Map<String, GlobalKey> _buttonKeys = <String, GlobalKey>{};
   Timer? _hoverOpenTimer;
@@ -61,8 +66,8 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
   @override
   void initState() {
     super.initState();
-    _reloadPinned();
-    shellSurfaceInstances.addListener(_reloadPinned);
+    _reloadInstanceConfig();
+    shellSurfaceInstances.addListener(_reloadInstanceConfig);
     shellSurfaceRuntime.dockRuntime('primary').attach(_onDockLayout);
   }
 
@@ -73,7 +78,7 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
     if (_previewAppId != null) {
       closeFluentTaskbarPreview(ref);
     }
-    shellSurfaceInstances.removeListener(_reloadPinned);
+    shellSurfaceInstances.removeListener(_reloadInstanceConfig);
     scheduleMicrotask(
       () => shellSurfaceRuntime.dockRuntime('primary').detach(_onDockLayout),
     );
@@ -81,9 +86,8 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
   }
 
   void _onDockLayout(Map<String, Object?> _) {
-    // Independent Windows 11 Taskbar owns its own Fluent layout; attaching to
-    // the primary dock runtime signals to the anti-brick bar guard that the
-    // taskbar is live so the hidden top bar does not rescue-render beneath it.
+    // Attaching to the primary dock runtime signals to the anti-brick bar guard
+    // that the independent Windows 11 taskbar is live.
   }
 
   GlobalKey _keyForApp(String appId) => _buttonKeys.putIfAbsent(
@@ -91,21 +95,27 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
     () => GlobalKey(debugLabel: 'win-taskbar-$appId'),
   );
 
-  void _reloadPinned() {
+  void _reloadInstanceConfig() {
     final primary = shellSurfaceInstances.byId('primary');
     final explicit = primary?.pinnedApps;
     final ids = explicit != null
         ? List<String>.of(explicit)
         : readOmniDockPinnedAppIds().toList(growable: false);
     final hasExplicit = explicit != null;
+    final alignLeft = primary?.align == 'start';
+    final showSearch = primary?.partOptions['taskbar.search']?['visible'] != false;
     if (mounted) {
       setState(() {
         _pinnedIds = ids;
         _hasExplicitPins = hasExplicit;
+        _alignLeft = alignLeft;
+        _showSearchPill = showSearch;
       });
     } else {
       _pinnedIds = ids;
       _hasExplicitPins = hasExplicit;
+      _alignLeft = alignLeft;
+      _showSearchPill = showSearch;
     }
   }
 
@@ -116,21 +126,40 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
     ];
   }
 
+  ShellSurfaceInstanceConfig _ensurePrimaryConfig(List<String> fallbackPins) {
+    return shellSurfaceInstances.byId('primary') ??
+        ShellSurfaceInstanceConfig(
+          surfaceId: 'primary',
+          kind: ShellSurfaceInstanceKind.dock,
+          name: 'Taskbar',
+          edge: ShellSurfaceEdge.bottom,
+          thickness: 48.0,
+          autoHide: ShellAutoHideMode.never,
+          reserveWorkArea: true,
+          pinnedApps: fallbackPins,
+        );
+  }
+
   void _persistPins(List<String> nextPins) {
-    final existing = shellSurfaceInstances.byId('primary');
-    final updated = existing != null
-        ? existing.copyWith(pinnedApps: () => nextPins)
-        : ShellSurfaceInstanceConfig(
-            surfaceId: 'primary',
-            kind: ShellSurfaceInstanceKind.dock,
-            name: 'Taskbar',
-            edge: ShellSurfaceEdge.bottom,
-            thickness: 48.0,
-            autoHide: ShellAutoHideMode.never,
-            reserveWorkArea: true,
-            pinnedApps: nextPins,
-          );
-    shellSurfaceInstances.upsert(updated);
+    final base = _ensurePrimaryConfig(nextPins);
+    shellSurfaceInstances.upsert(base.copyWith(pinnedApps: () => nextPins));
+  }
+
+  void _setAlignLeft(bool alignLeft, List<String> currentPins) {
+    final base = _ensurePrimaryConfig(currentPins);
+    shellSurfaceInstances.upsert(
+      base.copyWith(align: () => alignLeft ? 'start' : 'center'),
+    );
+  }
+
+  void _setShowSearchPill(bool visible, List<String> currentPins) {
+    final base = _ensurePrimaryConfig(currentPins);
+    final nextOpts = Map<String, Map<String, Object?>>.of(base.partOptions);
+    nextOpts['taskbar.search'] = <String, Object?>{
+      ...?nextOpts['taskbar.search'],
+      'visible': visible,
+    };
+    shellSurfaceInstances.upsert(base.copyWith(partOptions: nextOpts));
   }
 
   void _toggleSlot(String slot, {String? fallbackActionId}) {
@@ -197,7 +226,6 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
     }
     if (_previewAppId == key) return;
     _hoverOpenTimer?.cancel();
-    // Instant switch if another taskbar preview is already open.
     final delay = _previewAppId != null
         ? const Duration(milliseconds: 45)
         : const Duration(milliseconds: 220);
@@ -262,6 +290,52 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
     }
   }
 
+  void _showTaskbarEmptyMenu(
+    Offset globalPosition,
+    List<String> currentPins,
+    bool zh,
+  ) {
+    _dismissPreview();
+    showBarMenu(
+      ref: ref,
+      panelId: 'taskbar.background_menu',
+      at: globalPosition,
+      minWidth: 204,
+      entries: (ctx) => <BarMenuEntry>[
+        BarMenuItem(
+          label: zh ? '任务管理器' : 'Task Manager',
+          icon: KitIcons.cpu,
+          onSelected: () => unawaited(launchSystemTaskManager()),
+        ),
+        BarMenuItem(
+          label: zh ? '任务栏设置' : 'Taskbar settings',
+          icon: KitIcons.gear,
+          onSelected: () => unawaited(
+            shellActions.dispatch(
+              const ShellActionEnvelope(
+                id: 'dialog.open',
+                params: <String, Object?>{'kind': 'settings', 'page': 'dock'},
+              ),
+            ),
+          ),
+        ),
+        const BarMenuSeparator(),
+        BarMenuItem(
+          label: _alignLeft
+              ? (zh ? '任务栏居中对齐' : 'Center taskbar alignment')
+              : (zh ? '任务栏靠左对齐' : 'Left taskbar alignment'),
+          icon: KitIcons.desktopcomputer,
+          onSelected: () => _setAlignLeft(!_alignLeft, currentPins),
+        ),
+        BarMenuItem(
+          label: zh ? '显示搜索框' : 'Show search box',
+          checked: _showSearchPill,
+          onSelected: () => _setShowSearchPill(!_showSearchPill, currentPins),
+        ),
+      ],
+    );
+  }
+
   void _showAppContextMenu({
     required FluentTaskbarAppItem item,
     required List<DenialWindow> openWindows,
@@ -284,7 +358,7 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
       ref: ref,
       panelId: 'taskbar.app_menu.$key',
       anchor: _keyForApp(item.appId),
-      minWidth: 212,
+      minWidth: 216,
       entries: (ctx) => <BarMenuEntry>[
         BarMenuHeader(
           item.windowCount > 1
@@ -402,133 +476,152 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
       appLabels: appLabels,
     );
 
+    final acrylicWash = dark
+        ? const Color(0xFF202020).withValues(alpha: 0.72)
+        : const Color(0xFFF3F3F3).withValues(alpha: 0.70);
+
+    final mainStrip = SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          _WindowsStartButton(
+            dark: dark,
+            ink: ink,
+            zh: zh,
+            onTap: () => _toggleSlot(
+              'launcherPanel',
+              fallbackActionId: 'omni_launcher.toggle',
+            ),
+            onSecondaryTap: () => _toggleSlot('launcherContextMenu'),
+          ),
+          if (_showSearchPill) ...<Widget>[
+            const SizedBox(width: 4),
+            const TaskbarSearchPillAtom(),
+          ],
+          const SizedBox(width: 4),
+          const TaskbarTaskViewAtom(),
+          if (_alignLeft) ...<Widget>[
+            const SizedBox(width: 4),
+            const TaskbarWidgetsButtonAtom(),
+          ],
+          const SizedBox(width: 4),
+          for (final item in items) ...<Widget>[
+            _FluentTaskbarAppButton(
+              key: _keyForApp(item.appId),
+              item: item,
+              services: widget.services,
+              accent: accent,
+              dark: dark,
+              ink: ink,
+              onTap: () => _handleAppClick(item, openWindows, appByKey),
+              onMiddleTap: () {
+                _dismissPreview();
+                _launchNewInstance(item, appByKey);
+              },
+              onSecondaryTap: () => _showAppContextMenu(
+                item: item,
+                openWindows: openWindows,
+                appByKey: appByKey,
+                currentPins: effectivePins,
+                zh: zh,
+              ),
+              onHoverChanged: (entering) => _onButtonHover(item, entering),
+              onDragStarted: _dismissPreview,
+              onAcceptReorder: (sourceAppId) => _persistPins(
+                reorderFluentTaskbarPins(effectivePins, sourceAppId, item.appId),
+              ),
+            ),
+            const SizedBox(width: 2),
+          ],
+        ],
+      ),
+    );
+
     return ApplicationDropTarget(
       mimeTypes: const <String>['text/uri-list'],
       onDrop: (drop) => _handleDesktopDrop(drop, appByKey, effectivePins),
-      builder: (context, fileDropHovered) => Container(
-        height: 48,
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(
-              color: fileDropHovered
-                  ? accent.withValues(alpha: 0.85)
-                  : ink.withValues(alpha: dark ? 0.14 : 0.10),
-              width: fileDropHovered ? 1.5 : 0.8,
+      builder: (context, fileDropHovered) => GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onSecondaryTapUp: (details) =>
+            _showTaskbarEmptyMenu(details.globalPosition, effectivePins, zh),
+        child: Container(
+          height: 48,
+          decoration: BoxDecoration(
+            color: acrylicWash,
+            border: Border(
+              top: BorderSide(
+                color: fileDropHovered
+                    ? accent.withValues(alpha: 0.85)
+                    : (dark
+                          ? const Color(0xFFFFFFFF).withValues(alpha: 0.09)
+                          : const Color(0xFF000000).withValues(alpha: 0.09)),
+                width: fileDropHovered ? 1.5 : 0.9,
+              ),
             ),
           ),
-        ),
-        padding: const EdgeInsets.only(left: 10, right: 4),
-        child: Stack(
-          alignment: Alignment.center,
-          children: <Widget>[
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: TaskbarWidgetsButtonAtom(),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 210),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(left: 10, right: 2),
+          child: Stack(
+            alignment: Alignment.center,
+            children: <Widget>[
+              if (!_alignLeft)
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: TaskbarWidgetsButtonAtom(),
+                ),
+              Align(
+                alignment: _alignLeft ? Alignment.centerLeft : Alignment.center,
+                child: Padding(
+                  padding: _alignLeft
+                      ? const EdgeInsets.only(right: 240)
+                      : const EdgeInsets.symmetric(horizontal: 220),
+                  child: mainStrip,
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    _WindowsStartButton(
-                      accent: accent,
-                      dark: dark,
-                      ink: ink,
-                      zh: zh,
-                      onTap: () => _toggleSlot(
-                        'launcherPanel',
-                        fallbackActionId: 'omni_launcher.toggle',
-                      ),
-                      onSecondaryTap: () => _toggleSlot('launcherContextMenu'),
-                    ),
-                    const SizedBox(width: 4),
-                    const TaskbarSearchPillAtom(),
-                    const SizedBox(width: 4),
-                    const TaskbarTaskViewAtom(),
-                    const SizedBox(width: 4),
-                    for (final item in items) ...<Widget>[
-                      _FluentTaskbarAppButton(
-                        key: _keyForApp(item.appId),
-                        item: item,
-                        services: widget.services,
-                        accent: accent,
-                        dark: dark,
-                        ink: ink,
-                        onTap: () =>
-                            _handleAppClick(item, openWindows, appByKey),
-                        onMiddleTap: () {
+                    if (trayItems.isNotEmpty)
+                      Pressable(
+                        onTap: () {
                           _dismissPreview();
-                          _launchNewInstance(item, appByKey);
+                          unawaited(
+                            shellActions.dispatch(
+                              const ShellActionEnvelope(id: 'tray.open_search'),
+                            ),
+                          );
                         },
-                        onSecondaryTap: () => _showAppContextMenu(
-                          item: item,
-                          openWindows: openWindows,
-                          appByKey: appByKey,
-                          currentPins: effectivePins,
-                          zh: zh,
-                        ),
-                        onHoverChanged: (entering) =>
-                            _onButtonHover(item, entering),
-                        onDragStarted: _dismissPreview,
-                        onAcceptReorder: (sourceAppId) => _persistPins(
-                          reorderFluentTaskbarPins(
-                            effectivePins,
-                            sourceAppId,
-                            item.appId,
+                        scale: 0.94,
+                        wash: true,
+                        shape: BorderRadius.circular(5),
+                        semanticLabel:
+                            zh ? '显示隐藏的系统托盘图标' : 'Show hidden tray icons',
+                        child: SizedBox(
+                          width: 28,
+                          height: 38,
+                          child: Center(
+                            child: Icon(
+                              KitIcons.chevronUp,
+                              size: 13,
+                              color: ink.withValues(alpha: 0.78),
+                            ),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 2),
-                    ],
+                    const TaskbarImeAtom(),
+                    const SizedBox(width: 2),
+                    TaskbarQuickPillAtom(services: widget.services),
+                    const SizedBox(width: 2),
+                    const TaskbarClockStackedAtom(),
+                    const SizedBox(width: 2),
+                    const TaskbarShowDesktopAtom(),
                   ],
                 ),
               ),
-            ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  if (trayItems.isNotEmpty)
-                    Pressable(
-                      onTap: () {
-                        _dismissPreview();
-                        unawaited(
-                          shellActions.dispatch(
-                            const ShellActionEnvelope(id: 'tray.open_search'),
-                          ),
-                        );
-                      },
-                      scale: 0.94,
-                      wash: true,
-                      shape: BorderRadius.circular(5),
-                      semanticLabel:
-                          zh ? '显示隐藏的系统托盘图标' : 'Show hidden tray icons',
-                      child: SizedBox(
-                        width: 28,
-                        height: 38,
-                        child: Center(
-                          child: Icon(
-                            KitIcons.chevronUp,
-                            size: 13,
-                            color: ink.withValues(alpha: 0.78),
-                          ),
-                        ),
-                      ),
-                    ),
-                  const TaskbarImeAtom(),
-                  const SizedBox(width: 2),
-                  TaskbarQuickPillAtom(services: widget.services),
-                  const SizedBox(width: 2),
-                  const TaskbarClockStackedAtom(),
-                  const SizedBox(width: 4),
-                  const TaskbarShowDesktopAtom(),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -537,7 +630,6 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
 
 class _WindowsStartButton extends StatelessWidget {
   const _WindowsStartButton({
-    required this.accent,
     required this.dark,
     required this.ink,
     required this.zh,
@@ -545,7 +637,6 @@ class _WindowsStartButton extends StatelessWidget {
     required this.onSecondaryTap,
   });
 
-  final Color accent;
   final bool dark;
   final Color ink;
   final bool zh;
@@ -567,7 +658,7 @@ class _WindowsStartButton extends StatelessWidget {
           },
           child: Pressable(
             onTap: onTap,
-            scale: 0.94,
+            scale: 0.88,
             wash: true,
             shape: BorderRadius.circular(5),
             semanticLabel:
@@ -577,16 +668,22 @@ class _WindowsStartButton extends StatelessWidget {
               height: 40,
               decoration: BoxDecoration(
                 color: active
-                    ? ink.withValues(alpha: dark ? 0.13 : 0.08)
+                    ? (dark
+                          ? const Color(0xFFFFFFFF).withValues(alpha: 0.11)
+                          : const Color(0xFFFFFFFF).withValues(alpha: 0.72))
                     : null,
                 borderRadius: BorderRadius.circular(5),
+                border: active
+                    ? Border.all(
+                        color: ink.withValues(alpha: dark ? 0.10 : 0.08),
+                        width: 0.7,
+                      )
+                    : null,
               ),
-              child: Center(
+              child: const Center(
                 child: SizedBox.square(
-                  dimension: 18,
-                  child: CustomPaint(
-                    painter: _FluentStartLogoPainter(accent: accent),
-                  ),
+                  dimension: 20,
+                  child: CustomPaint(painter: _FluentStartLogoPainter()),
                 ),
               ),
             ),
@@ -597,44 +694,48 @@ class _WindowsStartButton extends StatelessWidget {
   }
 }
 
+/// Iconic Windows 11 4-pane cyan-to-azure gradient Start logo.
 class _FluentStartLogoPainter extends CustomPainter {
-  const _FluentStartLogoPainter({required this.accent});
-
-  final Color accent;
+  const _FluentStartLogoPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
-    const gap = 1.6;
+    const gap = 1.5;
     final cell = (size.width - gap) / 2;
-    final colors = <Color>[
-      accent,
-      accent.withValues(alpha: 0.88),
-      accent.withValues(alpha: 0.82),
-      accent.withValues(alpha: 0.72),
+    const shaderColors = <Color>[
+      Color(0xFF4CC2FF),
+      Color(0xFF1AA3EA),
+      Color(0xFF0078D4),
+      Color(0xFF005FB8),
     ];
+    final paint = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: shaderColors,
+      ).createShader(Offset.zero & size);
     final offsets = <Offset>[
       Offset.zero,
       Offset(cell + gap, 0),
       Offset(0, cell + gap),
       Offset(cell + gap, cell + gap),
     ];
-    for (var i = 0; i < 4; i++) {
+    for (final o in offsets) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          offsets[i] & Size(cell, cell),
-          const Radius.circular(1.4),
+          o & Size(cell, cell),
+          const Radius.circular(1.1),
         ),
-        Paint()..color = colors[i],
+        paint,
       );
     }
   }
 
   @override
-  bool shouldRepaint(_FluentStartLogoPainter oldDelegate) =>
-      oldDelegate.accent != accent;
+  bool shouldRepaint(_FluentStartLogoPainter oldDelegate) => false;
 }
 
-class _FluentTaskbarAppButton extends StatelessWidget {
+class _FluentTaskbarAppButton extends StatefulWidget {
   const _FluentTaskbarAppButton({
     required this.item,
     required this.services,
@@ -663,16 +764,42 @@ class _FluentTaskbarAppButton extends StatelessWidget {
   final ValueChanged<String> onAcceptReorder;
 
   @override
+  State<_FluentTaskbarAppButton> createState() =>
+      _FluentTaskbarAppButtonState();
+}
+
+class _FluentTaskbarAppButtonState extends State<_FluentTaskbarAppButton> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
+    final item = widget.item;
+    final dark = widget.dark;
+    final ink = widget.ink;
+    final accent = widget.accent;
     final attentionColor = const Color(0xFFFFB900);
+
+    final activeCardFill = dark
+        ? const Color(0xFFFFFFFF).withValues(alpha: _hovered ? 0.13 : 0.095)
+        : const Color(0xFFFFFFFF).withValues(alpha: _hovered ? 0.88 : 0.72);
+    final hoverFill = dark
+        ? const Color(0xFFFFFFFF).withValues(alpha: 0.075)
+        : const Color(0xFFFFFFFF).withValues(alpha: 0.56);
+
     final bg = item.wantsAttention
-        ? attentionColor.withValues(alpha: dark ? 0.22 : 0.18)
+        ? attentionColor.withValues(alpha: dark ? 0.24 : 0.20)
         : item.isActive
-        ? ink.withValues(alpha: dark ? 0.13 : 0.085)
-        : null;
-    final border = item.isActive
+        ? activeCardFill
+        : (_hovered ? hoverFill : null);
+    final border = (item.isActive || _hovered)
         ? Border.all(
-            color: ink.withValues(alpha: dark ? 0.12 : 0.09),
+            color: dark
+                ? const Color(0xFFFFFFFF).withValues(
+                    alpha: item.isActive ? 0.11 : 0.07,
+                  )
+                : const Color(0xFF000000).withValues(
+                    alpha: item.isActive ? 0.085 : 0.055,
+                  ),
             width: 0.7,
           )
         : null;
@@ -680,14 +807,15 @@ class _FluentTaskbarAppButton extends StatelessWidget {
         ? 16.0
         : item.wantsAttention
         ? 12.0
-        : 6.0;
+        : (_hovered ? 10.0 : 6.0);
     final pillColor = item.wantsAttention
         ? attentionColor
         : item.isActive
         ? accent
-        : ink.withValues(alpha: dark ? 0.48 : 0.42);
+        : ink.withValues(alpha: dark ? 0.50 : 0.44);
 
-    final buttonTile = Container(
+    final coreTile = AnimatedContainer(
+      duration: const Duration(milliseconds: 120),
       width: 40,
       height: 40,
       decoration: BoxDecoration(
@@ -700,34 +828,11 @@ class _FluentTaskbarAppButton extends StatelessWidget {
         children: <Widget>[
           SizedBox.square(
             dimension: 24,
-            child: services.buildApplicationIcon(context, item.appId),
+            child: widget.services.buildApplicationIcon(context, item.appId),
           ),
-          if (item.windowCount > 1)
-            Positioned(
-              right: 3,
-              top: 3,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 3.5,
-                  vertical: 0.5,
-                ),
-                decoration: BoxDecoration(
-                  color: ink.withValues(alpha: dark ? 0.22 : 0.14),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Text(
-                  '${item.windowCount}',
-                  style: KitTypography.caption.copyWith(
-                    fontSize: 8.5,
-                    fontWeight: FontWeight.w700,
-                    color: ink.withValues(alpha: 0.85),
-                  ),
-                ),
-              ),
-            ),
           if (item.isRunning)
             Positioned(
-              bottom: 2.5,
+              bottom: 2.0,
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 160),
                 width: pillWidth,
@@ -742,22 +847,62 @@ class _FluentTaskbarAppButton extends StatelessWidget {
       ),
     );
 
+    // Authentic Windows 11 multi-window stacked rear card sliver.
+    final buttonTile = item.windowCount > 1
+        ? SizedBox(
+            width: 43,
+            height: 40,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: <Widget>[
+                Positioned(
+                  right: 0,
+                  top: 2,
+                  bottom: 2,
+                  width: 8,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: dark
+                          ? const Color(0xFFFFFFFF).withValues(alpha: 0.06)
+                          : const Color(0xFFFFFFFF).withValues(alpha: 0.48),
+                      borderRadius: const BorderRadius.horizontal(
+                        right: Radius.circular(5),
+                      ),
+                      border: Border.all(
+                        color: ink.withValues(alpha: dark ? 0.12 : 0.09),
+                        width: 0.7,
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(left: 0, top: 0, child: coreTile),
+              ],
+            ),
+          )
+        : coreTile;
+
     final interactive = MouseRegion(
-      onEnter: (_) => onHoverChanged(true),
-      onExit: (_) => onHoverChanged(false),
+      onEnter: (_) {
+        setState(() => _hovered = true);
+        widget.onHoverChanged(true);
+      },
+      onExit: (_) {
+        setState(() => _hovered = false);
+        widget.onHoverChanged(false);
+      },
       child: Listener(
         onPointerDown: (event) {
           if (event.kind != PointerDeviceKind.mouse) return;
           if (event.buttons == kMiddleMouseButton) {
-            onMiddleTap();
+            widget.onMiddleTap();
           } else if (event.buttons == kSecondaryMouseButton) {
-            onSecondaryTap();
+            widget.onSecondaryTap();
           }
         },
         child: Pressable(
-          onTap: onTap,
-          scale: 0.94,
-          wash: true,
+          onTap: widget.onTap,
+          scale: 0.92,
+          wash: false,
           shape: BorderRadius.circular(5),
           semanticLabel: item.windowCount > 1
               ? '${item.title} (${item.windowCount})'
@@ -771,7 +916,7 @@ class _FluentTaskbarAppButton extends StatelessWidget {
     return DragTarget<String>(
       onWillAcceptWithDetails: (details) =>
           details.data.toLowerCase() != item.appId.toLowerCase(),
-      onAcceptWithDetails: (details) => onAcceptReorder(details.data),
+      onAcceptWithDetails: (details) => widget.onAcceptReorder(details.data),
       builder: (context, candidateData, _) {
         final dropHighlighted = candidateData.isNotEmpty;
         return Stack(
@@ -780,7 +925,7 @@ class _FluentTaskbarAppButton extends StatelessWidget {
             Draggable<String>(
               data: item.appId,
               dragAnchorStrategy: pointerDragAnchorStrategy,
-              onDragStarted: onDragStarted,
+              onDragStarted: widget.onDragStarted,
               feedback: Opacity(
                 opacity: 0.88,
                 child: Container(
@@ -793,7 +938,10 @@ class _FluentTaskbarAppButton extends StatelessWidget {
                   child: Center(
                     child: SizedBox.square(
                       dimension: 24,
-                      child: services.buildApplicationIcon(context, item.appId),
+                      child: widget.services.buildApplicationIcon(
+                        context,
+                        item.appId,
+                      ),
                     ),
                   ),
                 ),

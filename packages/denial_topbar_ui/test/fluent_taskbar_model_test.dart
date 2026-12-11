@@ -165,5 +165,21 @@ void main() {
     'falls back to .desktop filename stem when not in path map',
   );
 
+  // Authentic Windows 11 IME badge formatting:
+  _expect(
+    formatFluentImeBadge('WE', zh: true) == '中' &&
+        formatFluentImeBadge('WE', zh: false) == 'CHN',
+    'Chinese IME maps to 中 / CHN',
+  );
+  _expect(
+    formatFluentImeBadge('US', zh: true) == '英' &&
+        formatFluentImeBadge('US', zh: false) == 'ENG',
+    'English layout maps to 英 / ENG',
+  );
+  _expect(
+    formatFluentImeBadge('JP', zh: true) == 'JP',
+    'other layouts preserve short uppercase code',
+  );
+
   stdout.writeln('All fluent_taskbar_model_test cases passed.');
 }

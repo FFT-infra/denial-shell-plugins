@@ -20,6 +20,7 @@ import 'package:denial_module_engine/kit_module_runtime.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_services/caffeine.dart';
 import 'package:denial_services/night_light.dart';
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -536,112 +537,161 @@ class _FluentTrackSliderState extends State<_FluentTrackSlider> {
     );
     final innerDotSize = _dragging ? 8.0 : (_hovered ? 12.0 : 10.0);
 
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final w = constraints.maxWidth;
-          final v = widget.value.clamp(0.0, 1.0);
-          final thumbRadius = 9.0;
-          final usable = (w - thumbRadius * 2).clamp(1.0, double.infinity);
-          final thumbCenter = thumbRadius + usable * v;
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onHorizontalDragStart: widget.enabled
-                ? (d) {
-                    setState(() => _dragging = true);
-                    widget.onChangeStart?.call();
-                    _updateAt(d.localPosition.dx - thumbRadius, usable);
-                  }
-                : null,
-            onHorizontalDragUpdate: widget.enabled
-                ? (d) => _updateAt(d.localPosition.dx - thumbRadius, usable)
-                : null,
-            onHorizontalDragEnd: widget.enabled
-                ? (_) {
-                    setState(() => _dragging = false);
-                    widget.onChangeEnd?.call(widget.value);
-                  }
-                : null,
-            onTapDown: widget.enabled
-                ? (d) {
-                    widget.onChangeStart?.call();
-                    final next = ((d.localPosition.dx - thumbRadius) / usable)
-                        .clamp(0.0, 1.0);
-                    widget.onChanged(next);
-                    widget.onChangeEnd?.call(next);
-                  }
-                : null,
-            child: Opacity(
-              opacity: widget.enabled ? 1.0 : 0.45,
-              child: SizedBox(
-                height: 28,
-                child: Stack(
-                  alignment: Alignment.centerLeft,
-                  children: <Widget>[
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      child: Container(
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: trackBg,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: 0,
-                      width: thumbCenter.clamp(4.0, w),
-                      child: Container(
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: accent,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: (thumbCenter - thumbRadius).clamp(
-                        0.0,
-                        (w - thumbRadius * 2).clamp(0.0, double.infinity),
-                      ),
-                      child: Container(
-                        width: thumbRadius * 2,
-                        height: thumbRadius * 2,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: thumbOuter,
-                          border: Border.all(color: thumbBorder, width: 0.9),
-                          boxShadow: <BoxShadow>[
-                            BoxShadow(
-                              color: const Color(0xff000000).withValues(
-                                alpha: dark ? 0.35 : 0.16,
+    final showReadout = _hovered || _dragging;
+    final pctText = '${(widget.value.clamp(0.0, 1.0) * 100).round()}';
+
+    return Listener(
+      onPointerSignal: (event) {
+        if (!widget.enabled || event is! PointerScrollEvent) return;
+        final delta = event.scrollDelta.dy < 0 ? 0.04 : -0.04;
+        final next = (widget.value + delta).clamp(0.0, 1.0);
+        widget.onChangeStart?.call();
+        widget.onChanged(next);
+        widget.onChangeEnd?.call(next);
+      },
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final w = constraints.maxWidth;
+                  final v = widget.value.clamp(0.0, 1.0);
+                  final thumbRadius = 9.0;
+                  final usable = (w - thumbRadius * 2).clamp(
+                    1.0,
+                    double.infinity,
+                  );
+                  final thumbCenter = thumbRadius + usable * v;
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onHorizontalDragStart: widget.enabled
+                        ? (d) {
+                            setState(() => _dragging = true);
+                            widget.onChangeStart?.call();
+                            _updateAt(d.localPosition.dx - thumbRadius, usable);
+                          }
+                        : null,
+                    onHorizontalDragUpdate: widget.enabled
+                        ? (d) =>
+                              _updateAt(d.localPosition.dx - thumbRadius, usable)
+                        : null,
+                    onHorizontalDragEnd: widget.enabled
+                        ? (_) {
+                            setState(() => _dragging = false);
+                            widget.onChangeEnd?.call(widget.value);
+                          }
+                        : null,
+                    onTapDown: widget.enabled
+                        ? (d) {
+                            widget.onChangeStart?.call();
+                            final next =
+                                ((d.localPosition.dx - thumbRadius) / usable)
+                                    .clamp(0.0, 1.0);
+                            widget.onChanged(next);
+                            widget.onChangeEnd?.call(next);
+                          }
+                        : null,
+                    child: Opacity(
+                      opacity: widget.enabled ? 1.0 : 0.45,
+                      child: SizedBox(
+                        height: 28,
+                        child: Stack(
+                          alignment: Alignment.centerLeft,
+                          children: <Widget>[
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              child: Container(
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: trackBg,
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
                               ),
-                              blurRadius: 4,
-                              offset: const Offset(0, 1),
+                            ),
+                            Positioned(
+                              left: 0,
+                              width: thumbCenter.clamp(4.0, w),
+                              child: Container(
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: accent,
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
+                              ),
+                            ),
+                            Positioned(
+                              left: (thumbCenter - thumbRadius).clamp(
+                                0.0,
+                                (w - thumbRadius * 2).clamp(
+                                  0.0,
+                                  double.infinity,
+                                ),
+                              ),
+                              child: Container(
+                                width: thumbRadius * 2,
+                                height: thumbRadius * 2,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: thumbOuter,
+                                  border: Border.all(
+                                    color: thumbBorder,
+                                    width: 0.9,
+                                  ),
+                                  boxShadow: <BoxShadow>[
+                                    BoxShadow(
+                                      color: const Color(0xff000000).withValues(
+                                        alpha: dark ? 0.35 : 0.16,
+                                      ),
+                                      blurRadius: 4,
+                                      offset: const Offset(0, 1),
+                                    ),
+                                  ],
+                                ),
+                                alignment: Alignment.center,
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 120),
+                                  width: innerDotSize,
+                                  height: innerDotSize,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: accent,
+                                  ),
+                                ),
+                              ),
                             ),
                           ],
                         ),
-                        alignment: Alignment.center,
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 120),
-                          width: innerDotSize,
-                          height: innerDotSize,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: accent,
-                          ),
-                        ),
                       ),
                     ),
-                  ],
+                  );
+                },
+              ),
+            ),
+            AnimatedOpacity(
+              duration: const Duration(milliseconds: 120),
+              opacity: showReadout ? 1.0 : 0.0,
+              child: SizedBox(
+                width: 28,
+                child: Text(
+                  pctText,
+                  textAlign: TextAlign.right,
+                  style: KitTypography.caption.copyWith(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: theme.colors.textSecondary,
+                    fontFeatures: const <FontFeature>[
+                      FontFeature.tabularFigures(),
+                    ],
+                  ),
                 ),
               ),
             ),
-          );
-        },
+          ],
+        ),
       ),
     );
   }

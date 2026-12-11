@@ -44,14 +44,14 @@ final ShellManifest taskbarShellManifest = ShellManifest(
       outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
       placement: const ShellSurfacePlacementSpec.anchor(
         anchor: ShellSurfaceAnchor.bottomCenter,
-        width: 616,
-        maxHeight: 650,
+        width: 640,
+        maxHeight: 688,
         insets: ShellSurfaceInsets(top: 12, right: 12, bottom: 12, left: 12),
       ),
       lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
       chrome: const ShellSurfaceChromeSpec(
         material: ShellSurfaceMaterial.blur,
-        cornerRadius: 10,
+        cornerRadius: 8,
         padding: 0,
         motion: 'springPop',
       ),
@@ -107,15 +107,15 @@ final ShellManifest taskbarShellManifest = ShellManifest(
       outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
       placement: const ShellSurfacePlacementSpec.anchor(
         anchor: ShellSurfaceAnchor.bottomLeading,
-        width: 420,
-        maxHeight: 680,
+        width: 440,
+        maxHeight: 740,
         insets: ShellSurfaceInsets(top: 12, right: 12, bottom: 12, left: 12),
       ),
       lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
       chrome: const ShellSurfaceChromeSpec(
         material: ShellSurfaceMaterial.blur,
-        cornerRadius: 10,
-        padding: 14,
+        cornerRadius: 8,
+        padding: 16,
         motion: 'springPop',
       ),
       config: const <String, Object?>{'fixedAnchor': true},
@@ -184,7 +184,7 @@ final ShellManifest taskbarShellManifest = ShellManifest(
       lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
       chrome: const ShellSurfaceChromeSpec(
         material: ShellSurfaceMaterial.blur,
-        cornerRadius: 10,
+        cornerRadius: 8,
         padding: 0,
         motion: 'springPop',
       ),
@@ -199,7 +199,7 @@ final ShellManifest taskbarShellManifest = ShellManifest(
           KitModNode(
             id: 'win_cc_body',
             kind: KitModNodeKind.column,
-            padding: 16,
+            padding: 18,
             gap: 18,
             align: 'stretch',
             children: <KitModNode>[
@@ -208,8 +208,8 @@ final ShellManifest taskbarShellManifest = ShellManifest(
                 tileSkin: 'fluent',
                 layoutScope: 'windows',
                 columns: 3,
-                gap: 10,
-                cellHeight: 68.0,
+                gap: 12,
+                cellHeight: 74.0,
                 paginated: true,
                 maxItemsPerPage: 6,
                 defaultControls: const <String>[
@@ -275,7 +275,7 @@ final ShellManifest taskbarShellManifest = ShellManifest(
       lifecycle: ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
       chrome: ShellSurfaceChromeSpec(
         material: ShellSurfaceMaterial.frameless,
-        cornerRadius: 10,
+        cornerRadius: 8,
         padding: 0,
         motion: 'springPop',
       ),
@@ -286,14 +286,14 @@ final ShellManifest taskbarShellManifest = ShellManifest(
       root: KitModNode(
         id: 'win_nc_root',
         kind: KitModNodeKind.column,
-        gap: 10,
+        gap: 12,
         align: 'stretch',
         children: <KitModNode>[
           KitModNode(
             id: 'win_nc_feed_card',
             kind: KitModNodeKind.card,
-            radius: 10,
-            padding: 14,
+            radius: 8,
+            padding: 16,
             glassProfile: 'blur',
             atomOptions: <String, Object?>{
               'tier': 'popover',
@@ -314,7 +314,7 @@ final ShellManifest taskbarShellManifest = ShellManifest(
           KitModNode(
             id: 'win_nc_calendar_card',
             kind: KitModNodeKind.card,
-            radius: 10,
+            radius: 8,
             padding: 0,
             glassProfile: 'blur',
             atomOptions: <String, Object?>{
