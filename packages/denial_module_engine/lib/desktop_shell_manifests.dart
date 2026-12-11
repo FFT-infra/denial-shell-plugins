@@ -106,7 +106,7 @@ final ShellManifest taskbarShellManifest = ShellManifest(
       layer: ShellSurfaceLayerSpec.overlay,
       outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
       placement: const ShellSurfacePlacementSpec.anchor(
-        anchor: ShellSurfaceAnchor.bottomLeading,
+        anchor: ShellSurfaceAnchor.leftFullHeight,
         width: 440,
         maxHeight: 740,
         insets: ShellSurfaceInsets(top: 12, right: 12, bottom: 12, left: 12),
@@ -116,7 +116,8 @@ final ShellManifest taskbarShellManifest = ShellManifest(
         material: ShellSurfaceMaterial.blur,
         cornerRadius: 8,
         padding: 16,
-        motion: 'springPop',
+        motion: 'edgeSlide',
+        edgeAttachment: ShellEdgeAttachment.leftEdge,
       ),
       config: const <String, Object?>{'fixedAnchor': true},
       root: const KitModNode(
@@ -188,8 +189,13 @@ final ShellManifest taskbarShellManifest = ShellManifest(
         padding: 0,
         motion: 'springPop',
       ),
-      config: const <String, Object?>{'fixedAnchor': true},
-      subpages: standardShellSubpages('win'),
+      config: const <String, Object?>{
+        'fixedAnchor': true,
+        'fullBleedSubpages': true,
+        'showSubpageHeader': false,
+        'subpageTransition': 'slide',
+      },
+      subpages: _windowsQuickSettingsSubpages(),
       root: KitModNode(
         id: 'win_cc_root',
         kind: KitModNodeKind.column,
@@ -339,4 +345,55 @@ final ShellManifest taskbarShellManifest = ShellManifest(
     ),
   ],
 );
+
+Map<String, ShellPanelSubpageSpec> _windowsQuickSettingsSubpages() {
+  final base = Map<String, ShellPanelSubpageSpec>.of(
+    standardShellSubpages('win'),
+  );
+  const soundSpec = ShellPanelSubpageSpec(
+    id: 'sound',
+    title: 'Select a sound output',
+    zhTitle: '选择声音输出',
+    root: KitModNode(
+      id: 'win_sub_audio_fluent',
+      kind: KitModNodeKind.atom,
+      atomId: 'fluent.sound_subpage',
+    ),
+  );
+  const powerSpec = ShellPanelSubpageSpec(
+    id: 'powermode',
+    title: 'Power mode',
+    zhTitle: '电源模式',
+    root: KitModNode(
+      id: 'win_sub_power_fluent',
+      kind: KitModNodeKind.atom,
+      atomId: 'fluent.power_subpage',
+    ),
+  );
+  base['wifi'] = const ShellPanelSubpageSpec(
+    id: 'wifi',
+    title: 'Wi-Fi',
+    zhTitle: 'Wi-Fi',
+    root: KitModNode(
+      id: 'win_sub_wifi_fluent',
+      kind: KitModNodeKind.atom,
+      atomId: 'fluent.wifi_subpage',
+    ),
+  );
+  base['bluetooth'] = const ShellPanelSubpageSpec(
+    id: 'bluetooth',
+    title: 'Bluetooth',
+    zhTitle: '蓝牙',
+    root: KitModNode(
+      id: 'win_sub_bt_fluent',
+      kind: KitModNodeKind.atom,
+      atomId: 'fluent.bluetooth_subpage',
+    ),
+  );
+  base['sound'] = soundSpec;
+  base['audio'] = soundSpec;
+  base['powermode'] = powerSpec;
+  base['power'] = powerSpec;
+  return base;
+}
 

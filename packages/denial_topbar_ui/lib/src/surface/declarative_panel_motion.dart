@@ -493,28 +493,38 @@ class _DeclarativeSubpageTransitionState
       );
     }
 
-    // Default `'slide'`: subtle horizontal slide transition on subpage navigation.
+    // Default `'slide'`: WinUI 3 / Fluent 2 horizontal drill-in slide + smooth
+    // height interpolation on subpage navigation.
     final forward = widget.subpageId != null;
-    return AnimatedSwitcher(
-      duration: KitMotion.duration(context, KitMotion.enter),
-      switchInCurve: Curves.easeOutCubic,
-      switchOutCurve: Curves.easeInCubic,
-      layoutBuilder: _topAlignedLayoutBuilder,
-      transitionBuilder: (child, anim) {
-        final isIncoming = child.key == activeKey;
-        final dx = isIncoming ? (forward ? 0.08 : -0.08) : (forward ? -0.06 : 0.06);
-        final slid = SlideTransition(
-          position: Tween<Offset>(
-            begin: Offset(dx, 0),
-            end: Offset.zero,
-          ).animate(anim),
-          child: child,
-        );
-        return widget.fadeChildren
-            ? FadeTransition(opacity: anim, child: slid)
-            : slid;
-      },
-      child: KeyedSubtree(key: activeKey, child: activeChild),
+    final dur = KitMotion.duration(context, const Duration(milliseconds: 210));
+    return AnimatedSize(
+      duration: dur,
+      curve: const Cubic(0.1, 0.9, 0.2, 1.0),
+      alignment: Alignment.bottomCenter,
+      clipBehavior: Clip.hardEdge,
+      child: AnimatedSwitcher(
+        duration: dur,
+        switchInCurve: const Cubic(0.1, 0.9, 0.2, 1.0),
+        switchOutCurve: const Cubic(0.7, 0.0, 1.0, 0.5),
+        layoutBuilder: _topAlignedLayoutBuilder,
+        transitionBuilder: (child, anim) {
+          final isIncoming = child.key == activeKey;
+          final dx = isIncoming
+              ? (forward ? 0.12 : -0.12)
+              : (forward ? -0.08 : 0.08);
+          final slid = SlideTransition(
+            position: Tween<Offset>(
+              begin: Offset(dx, 0),
+              end: Offset.zero,
+            ).animate(anim),
+            child: child,
+          );
+          return widget.fadeChildren
+              ? FadeTransition(opacity: anim, child: slid)
+              : slid;
+        },
+        child: KeyedSubtree(key: activeKey, child: activeChild),
+      ),
     );
   }
 
