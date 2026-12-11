@@ -10,6 +10,7 @@ import 'fluent_calendar_focus_atom.dart';
 import 'fluent_quick_settings_atoms.dart';
 import 'fluent_start_menu_atom.dart';
 import 'fluent_subpages.dart';
+import 'fluent_subpages_extra.dart';
 import 'fluent_taskbar_atoms.dart';
 import 'fluent_taskbar_surface.dart';
 import 'fluent_winx_menu.dart';
@@ -105,6 +106,33 @@ void registerFluentShellAtoms(ShellServices services) {
       description: 'Windows 11 Quick Settings power efficiency and mode subpage',
       builder: (context, {required host, required options, required compact}) =>
           FluentPowerSubpageAtom(services: services),
+    ),
+    KitModAtomSpec(
+      id: 'fluent.display_subpage',
+      label: 'Fluent Display Subpage',
+      zhLabel: 'Windows 11 显示与夜览子页',
+      icon: 'sun.max.fill',
+      description: 'Windows 11 Quick Settings brightness and Night light subpage',
+      builder: (context, {required host, required options, required compact}) =>
+          FluentDisplaySubpageAtom(services: services),
+    ),
+    KitModAtomSpec(
+      id: 'fluent.focus_subpage',
+      label: 'Fluent Focus Subpage',
+      zhLabel: 'Windows 11 专注与勿扰子页',
+      icon: 'moon.fill',
+      description: 'Windows 11 Quick Settings focus and Do Not Disturb subpage',
+      builder: (context, {required host, required options, required compact}) =>
+          const FluentFocusSubpageAtom(),
+    ),
+    KitModAtomSpec(
+      id: 'fluent.media_subpage',
+      label: 'Fluent Media Subpage',
+      zhLabel: 'Windows 11 正在播放子页',
+      icon: 'play.fill',
+      description: 'Windows 11 Quick Settings Now Playing waveform subpage',
+      builder: (context, {required host, required options, required compact}) =>
+          FluentMediaSubpageAtom(services: services),
     ),
     KitModAtomSpec(
       id: 'calendar.focus_card',
