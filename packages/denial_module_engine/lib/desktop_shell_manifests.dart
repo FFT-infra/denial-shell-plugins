@@ -394,6 +394,37 @@ Map<String, ShellPanelSubpageSpec> _windowsQuickSettingsSubpages() {
   base['audio'] = soundSpec;
   base['powermode'] = powerSpec;
   base['power'] = powerSpec;
+  base['battery'] = powerSpec;
+  base['display'] = const ShellPanelSubpageSpec(
+    id: 'display',
+    title: 'Display & Night light',
+    zhTitle: '显示与夜览',
+    root: KitModNode(
+      id: 'win_sub_display_fluent',
+      kind: KitModNodeKind.atom,
+      atomId: 'fluent.display_subpage',
+    ),
+  );
+  base['focus'] = const ShellPanelSubpageSpec(
+    id: 'focus',
+    title: 'Focus & Do not disturb',
+    zhTitle: '专注与勿扰',
+    root: KitModNode(
+      id: 'win_sub_focus_fluent',
+      kind: KitModNodeKind.atom,
+      atomId: 'fluent.focus_subpage',
+    ),
+  );
+  base['media'] = const ShellPanelSubpageSpec(
+    id: 'media',
+    title: 'Now Playing',
+    zhTitle: '正在播放',
+    root: KitModNode(
+      id: 'win_sub_media_fluent',
+      kind: KitModNodeKind.atom,
+      atomId: 'fluent.media_subpage',
+    ),
+  );
   return base;
 }
 

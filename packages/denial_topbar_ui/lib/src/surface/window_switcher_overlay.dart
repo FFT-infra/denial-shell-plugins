@@ -199,7 +199,9 @@ class _WindowSwitcherOverlayHostState
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 920),
                     child: KitCard(
-                      radius: style.corner(14),
+                      radius: style.entry == KitPanelEntry.slide
+                          ? 8
+                          : style.corner(14),
                       tier: KitTier.popover,
                       child: Padding(
                         padding: const EdgeInsets.all(14),
@@ -237,6 +239,8 @@ class _WindowSwitcherOverlayHostState
                                   cardW *= 0.9;
                                   cardH *= 0.9;
                                 }
+                                final fluentCards =
+                                    style.entry == KitPanelEntry.slide;
                                 return Wrap(
                                   alignment: WrapAlignment.center,
                                   spacing: 10,
@@ -251,7 +255,10 @@ class _WindowSwitcherOverlayHostState
                                         height: cardH,
                                         ink: ink,
                                         accent: accent,
-                                        radius: style.corner(10),
+                                        radius: fluentCards
+                                            ? 6
+                                            : style.corner(10),
+                                        fluentStyle: fluentCards,
                                         onHover: (pos) {
                                           if (_hoverGate.allowSelect(
                                             pos.dx,
@@ -285,7 +292,7 @@ class _WindowSwitcherOverlayHostState
   }
 }
 
-class _WindowTile extends StatelessWidget {
+class _WindowTile extends StatefulWidget {
   const _WindowTile({
     required this.window,
     required this.services,
@@ -298,6 +305,7 @@ class _WindowTile extends StatelessWidget {
     required this.onHover,
     required this.onTap,
     required this.onClose,
+    this.fluentStyle = false,
   });
 
   final DenialWindow window;
@@ -311,33 +319,47 @@ class _WindowTile extends StatelessWidget {
   final void Function(Offset position) onHover;
   final VoidCallback onTap;
   final VoidCallback onClose;
+  final bool fluentStyle;
+
+  @override
+  State<_WindowTile> createState() => _WindowTileState();
+}
+
+class _WindowTileState extends State<_WindowTile> {
+  bool _closeHovered = false;
 
   @override
   Widget build(BuildContext context) {
+    final window = widget.window;
+    final services = widget.services;
+    final selected = widget.selected;
+    final ink = widget.ink;
+    final accent = widget.accent;
+    final radius = widget.radius;
     final label = window.title.trim().isNotEmpty
         ? window.title.trim()
         : window.appId;
-    final previewH = (height - 38).clamp(64.0, 140.0);
+    final previewH = (widget.height - 38).clamp(64.0, 140.0);
     return MouseRegion(
-      onHover: (event) => onHover(event.position),
+      onHover: (event) => widget.onHover(event.position),
       child: Pressable(
-        onTap: onTap,
+        onTap: widget.onTap,
         semanticLabel: label,
         semanticSelected: selected,
         shape: BorderRadius.circular(radius),
         child: Container(
-          width: width,
+          width: widget.width,
           padding: const EdgeInsets.all(7),
           decoration: BoxDecoration(
             color: selected
-                ? accent.withValues(alpha: 0.20)
+                ? accent.withValues(alpha: widget.fluentStyle ? 0.14 : 0.20)
                 : ink.withValues(alpha: 0.045),
             borderRadius: BorderRadius.circular(radius),
             border: Border.all(
               color: selected
-                  ? accent.withValues(alpha: 0.80)
+                  ? (widget.fluentStyle ? accent : accent.withValues(alpha: 0.80))
                   : ink.withValues(alpha: 0.09),
-              width: selected ? 1.5 : 1.0,
+              width: selected ? (widget.fluentStyle ? 2.0 : 1.5) : 1.0,
             ),
           ),
           child: Column(
@@ -364,21 +386,35 @@ class _WindowTile extends StatelessWidget {
                       ),
                     ),
                   ),
-                  Pressable(
-                    onTap: onClose,
-                    scale: Pressable.small,
-                    wash: true,
-                    semanticLabel: 'Close $label',
-                    shape: BorderRadius.circular(5),
-                    child: Padding(
-                      padding: const EdgeInsets.all(2),
-                      child: Text(
-                        '×',
-                        style: KitTypography.caption.copyWith(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: ink.withValues(alpha: 0.65),
-                          decoration: TextDecoration.none,
+                  MouseRegion(
+                    onEnter: (_) => setState(() => _closeHovered = true),
+                    onExit: (_) => setState(() => _closeHovered = false),
+                    child: Pressable(
+                      onTap: widget.onClose,
+                      scale: Pressable.small,
+                      wash: !widget.fluentStyle,
+                      semanticLabel: 'Close $label',
+                      shape: BorderRadius.circular(4),
+                      child: Container(
+                        width: 22,
+                        height: 20,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: widget.fluentStyle && _closeHovered
+                              ? const Color(0xFFC42B1C)
+                              : null,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          '×',
+                          style: KitTypography.caption.copyWith(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: widget.fluentStyle && _closeHovered
+                                ? const Color(0xFFFFFFFF)
+                                : ink.withValues(alpha: 0.72),
+                            decoration: TextDecoration.none,
+                          ),
                         ),
                       ),
                     ),

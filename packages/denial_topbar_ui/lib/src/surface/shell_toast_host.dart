@@ -169,18 +169,23 @@ class _ShellToastHostState extends State<ShellToastHost> {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final accent = style.accent(theme);
+    final isBottomFluent = style.entry == KitPanelEntry.slide;
+    final cardRadius = isBottomFluent ? 8.0 : style.corner(14);
+    final orderedItems = isBottomFluent ? items.reversed.toList() : items;
+
     return Positioned(
-      top: 46,
-      right: 16,
-      width: 312,
+      top: isBottomFluent ? null : 46,
+      bottom: isBottomFluent ? 60 : null,
+      right: isBottomFluent ? 14 : 16,
+      width: isBottomFluent ? 344 : 312,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          for (var i = 0; i < items.length; i++) ...<Widget>[
+          for (var i = 0; i < orderedItems.length; i++) ...<Widget>[
             if (i > 0) const SizedBox(height: 8),
             () {
-              final item = items[i];
+              final item = orderedItems[i];
               final toneColor = switch (item.tone) {
                 'success' || 'ok' => const Color(0xFF30D158),
                 'warning' => const Color(0xFFFF9F0A),
@@ -200,9 +205,9 @@ class _ShellToastHostState extends State<ShellToastHost> {
                     child: Pressable(
                       onTap: () => shellToastStore.dismiss(item.id),
                       semanticLabel: item.title,
-                      shape: BorderRadius.circular(style.corner(14)),
+                      shape: BorderRadius.circular(cardRadius),
                       child: GlassCard(
-                        radius: style.corner(14),
+                        radius: cardRadius,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
