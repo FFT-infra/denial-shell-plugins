@@ -1113,33 +1113,34 @@ class KitMaterials {
     ),
   );
 
-  /// Windows 11 Fluent Acrylic: translucent blurred 8 px rounded flyouts.
+  /// Windows 11 Fluent Acrylic: creamy high-frost blurred 8 px rounded flyouts
+  /// and crisp elevation hairlines matching Fluent 2 / WinUI 3.
   static const KitMaterials windows = KitMaterials(
     dock: KitMaterialPair(
       dark: KitMaterial(
         fill: KitTone.of(KitRole.surface),
-        sigma: 12,
+        sigma: 28,
         radius: 0,
         continuous: false,
-        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.58), width: 1),
+        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.62), width: 1),
       ),
       light: KitMaterial(
         fill: KitTone.of(KitRole.surface),
-        sigma: 12,
+        sigma: 28,
         radius: 0,
         continuous: false,
-        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.52), width: 1),
+        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.56), width: 1),
       ),
     ),
     popover: KitMaterialPair(
       dark: KitMaterial(
         fill: KitTone.of(KitRole.panel),
-        sigma: 16,
+        sigma: 32,
         radius: 8,
         continuous: false,
-        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.72), width: 1),
+        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.78), width: 1),
         shadow: KitShadow(
-          KitTone.of(KitRole.shadow, alpha: 0.30),
+          KitTone.of(KitRole.shadow, alpha: 0.34),
           blur: 32,
           dy: 10,
           byLook: true,
@@ -1148,12 +1149,12 @@ class KitMaterials {
       ),
       light: KitMaterial(
         fill: KitTone.of(KitRole.panel),
-        sigma: 16,
+        sigma: 32,
         radius: 8,
         continuous: false,
-        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.65), width: 1),
+        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.70), width: 1),
         shadow: KitShadow(
-          KitTone.of(KitRole.shadow, alpha: 0.16),
+          KitTone.of(KitRole.shadow, alpha: 0.18),
           blur: 32,
           dy: 10,
           byLook: true,
@@ -1164,12 +1165,12 @@ class KitMaterials {
     menu: KitMaterialPair(
       dark: KitMaterial(
         fill: KitTone.of(KitRole.panel),
-        sigma: 16,
+        sigma: 30,
         radius: 8,
         continuous: false,
-        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.72), width: 1),
+        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.76), width: 1),
         shadow: KitShadow(
-          KitTone.of(KitRole.shadow, alpha: 0.28),
+          KitTone.of(KitRole.shadow, alpha: 0.30),
           blur: 24,
           dy: 8,
           byLook: true,
@@ -1178,12 +1179,12 @@ class KitMaterials {
       ),
       light: KitMaterial(
         fill: KitTone.of(KitRole.panel),
-        sigma: 16,
+        sigma: 30,
         radius: 8,
         continuous: false,
-        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.65), width: 1),
+        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.68), width: 1),
         shadow: KitShadow(
-          KitTone.of(KitRole.shadow, alpha: 0.15),
+          KitTone.of(KitRole.shadow, alpha: 0.16),
           blur: 24,
           dy: 8,
           byLook: true,
@@ -1194,12 +1195,12 @@ class KitMaterials {
     card: KitMaterialPair(
       dark: KitMaterial(
         fill: KitTone.of(KitRole.panel),
-        sigma: 16,
+        sigma: 30,
         radius: 8,
         continuous: false,
-        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.70), width: 1),
+        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.74), width: 1),
         shadow: KitShadow(
-          KitTone.of(KitRole.shadow, alpha: 0.24),
+          KitTone.of(KitRole.shadow, alpha: 0.26),
           blur: 20,
           dy: 6,
           byLook: true,
@@ -1208,12 +1209,12 @@ class KitMaterials {
       ),
       light: KitMaterial(
         fill: KitTone.of(KitRole.panel),
-        sigma: 16,
+        sigma: 30,
         radius: 8,
         continuous: false,
-        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.62), width: 1),
+        inner: KitLine(KitTone.of(KitRole.border, alpha: 0.66), width: 1),
         shadow: KitShadow(
-          KitTone.of(KitRole.shadow, alpha: 0.14),
+          KitTone.of(KitRole.shadow, alpha: 0.15),
           blur: 20,
           dy: 6,
           byLook: true,

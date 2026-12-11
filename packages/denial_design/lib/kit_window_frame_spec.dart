@@ -98,15 +98,15 @@ class KitWindowFramePalette {
       ),
       KitWindowFrameStyle.windows => KitWindowFramePalette(
         barArgb: dark
-            ? (active ? 0xFF202226 : 0xFF1A1B1E)
-            : (active ? 0xFFF3F4F6 : 0xFFE9EBEF),
+            ? (active ? 0xFF202020 : 0xFF1C1C1C)
+            : (active ? 0xFFF3F3F3 : 0xFFF9F9F9),
         borderArgb: dark
-            ? (active ? 0x42FFFFFF : 0x22FFFFFF)
-            : (active ? 0x2E000000 : 0x18000000),
+            ? (active ? 0x3DFFFFFF : 0x1EFFFFFF)
+            : (active ? 0x28000000 : 0x16000000),
         textArgb: dark
-            ? (active ? 0xF2FFFFFF : 0x85FFFFFF)
-            : (active ? 0xE6111214 : 0x7A111214),
-        buttonHoverArgb: dark ? 0x1CFFFFFF : 0x14000000,
+            ? (active ? 0xF5FFFFFF : 0x80FFFFFF)
+            : (active ? 0xEB1A1A1A : 0x751A1A1A),
+        buttonHoverArgb: dark ? 0x19FFFFFF : 0x11000000,
         closeHoverBgArgb: 0xFFC42B1C,
         closeHoverFgArgb: 0xFFFFFFFF,
         trafficCloseArgb: trafficClose,

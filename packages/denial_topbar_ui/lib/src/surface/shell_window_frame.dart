@@ -296,7 +296,7 @@ class _ShellPersonaWindowFrameState
         _CaptionButton(
           glyph: _CaptionGlyph.minimize,
           palette: palette,
-          width: 44,
+          width: 46,
           interactive: frame.interactive,
           semanticLabel: 'Minimize',
           onPressed: () => _bridge.minimizeWindow(_window),
@@ -306,7 +306,7 @@ class _ShellPersonaWindowFrameState
               ? _CaptionGlyph.restore
               : _CaptionGlyph.maximize,
           palette: palette,
-          width: 44,
+          width: 46,
           interactive: frame.interactive,
           semanticLabel: frame.maximized ? 'Restore' : 'Maximize',
           onPressed: _toggleMaximized,
@@ -314,7 +314,7 @@ class _ShellPersonaWindowFrameState
         _CaptionButton(
           glyph: _CaptionGlyph.close,
           palette: palette,
-          width: 44,
+          width: 46,
           isClose: true,
           interactive: frame.interactive,
           semanticLabel: 'Close',

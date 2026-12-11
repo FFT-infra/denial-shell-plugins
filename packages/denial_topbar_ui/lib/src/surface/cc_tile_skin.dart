@@ -95,10 +95,22 @@ class CcTileSkinSpec {
 
     return switch (skin) {
       CcTileVisualSkin.fluent => solidSpec(
-        style.corner(8),
-        ink.withValues(alpha: dark ? 0.085 : 0.055),
-        borderOn: Border.all(color: accent.withValues(alpha: 0.55), width: 0.9),
-        borderOff: Border.all(color: ink.withValues(alpha: dark ? 0.13 : 0.11), width: 0.9),
+        6.0,
+        dark
+            ? const Color(0xFFFFFFFF).withValues(alpha: 0.085)
+            : const Color(0xFFFFFFFF).withValues(alpha: 0.78),
+        borderOn: Border.all(
+          color: dark
+              ? const Color(0xFFFFFFFF).withValues(alpha: 0.14)
+              : accent.withValues(alpha: 0.55),
+          width: 0.9,
+        ),
+        borderOff: Border.all(
+          color: dark
+              ? const Color(0xFFFFFFFF).withValues(alpha: 0.11)
+              : const Color(0xFF000000).withValues(alpha: 0.09),
+          width: 0.9,
+        ),
         split: true,
         label: true,
       ),
@@ -233,7 +245,10 @@ class _CcSkinnedControlTileState extends State<CcSkinnedControlTile> {
     final spec = CcTileSkinSpec.of(
       context,
       widget.skin,
-      accentOverride: widget.colour == macBlue ? null : widget.colour,
+      accentOverride: widget.skin == CcTileVisualSkin.fluent ||
+              widget.colour == macBlue
+          ? null
+          : widget.colour,
     );
     final active = widget.on && !widget.stateless;
     final fill = active ? spec.activeFill : spec.inactiveFill;
@@ -242,6 +257,100 @@ class _CcSkinnedControlTileState extends State<CcSkinnedControlTile> {
     final border = active ? spec.activeBorder : spec.inactiveBorder;
     final primaryTap = widget.onToggle ?? widget.onOpen;
     final hasSeparateOpen = widget.onOpen != null && widget.onToggle != null;
+
+    // Authentic Windows 11 Quick Settings tile: 48px split rounded button with
+    // icon + optional `>` subpage chevron, and centered label OUTSIDE below.
+    if (widget.skin == CcTileVisualSkin.fluent && !widget.wide) {
+      final theme = context.shellTheme;
+      final splitColor = fg.withValues(alpha: active ? 0.28 : 0.14);
+      final caption = _fluentExternalCaption(
+        title: widget.title,
+        detail: widget.detail,
+        active: active,
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Expanded(
+            child: AnimatedContainer(
+              duration: KitMotion.duration(context, KitMotion.fill),
+              decoration: BoxDecoration(
+                color: _hovered ? Color.lerp(fill, fg, 0.07) : fill,
+                borderRadius: BorderRadius.circular(spec.radius),
+                border: border,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Expanded(
+                    child: Pressable(
+                      onTap: primaryTap,
+                      scale: 0.97,
+                      wash: true,
+                      shape: BorderRadius.horizontal(
+                        left: Radius.circular(spec.radius),
+                        right: hasSeparateOpen
+                            ? Radius.zero
+                            : Radius.circular(spec.radius),
+                      ),
+                      onHighlight: (hovered, _) {
+                        if (hovered != _hovered && mounted) {
+                          setState(() => _hovered = hovered);
+                        }
+                      },
+                      child: Center(
+                        child: Icon(widget.icon, size: 17, color: fg),
+                      ),
+                    ),
+                  ),
+                  if (hasSeparateOpen) ...<Widget>[
+                    Center(
+                      child: Container(
+                        width: 0.8,
+                        height: 22,
+                        color: splitColor,
+                      ),
+                    ),
+                    Pressable(
+                      onTap: widget.onOpen,
+                      focusable: false,
+                      scale: 0.95,
+                      wash: true,
+                      shape: BorderRadius.horizontal(
+                        right: Radius.circular(spec.radius),
+                      ),
+                      child: SizedBox(
+                        width: 30,
+                        child: Center(
+                          child: Icon(
+                            KitIcons.chevronRight,
+                            size: 11.5,
+                            color: fg.withValues(alpha: 0.88),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            caption,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: BarType.caption.copyWith(
+              fontSize: 11.5,
+              height: 1.2,
+              fontWeight: FontWeight.w400,
+              color: theme.colors.textPrimary,
+            ),
+          ),
+        ],
+      );
+    }
 
     Widget badge(double dim, double iconSz) => Container(
       width: dim,
@@ -379,4 +488,31 @@ class _CcSkinnedControlTileState extends State<CcSkinnedControlTile> {
       ),
     );
   }
+}
+
+/// Picks the clean external caption shown under a Windows 11 Quick Settings
+/// button (prefers connected network SSID when active on Wi-Fi/VPN, otherwise
+/// the tile title).
+String _fluentExternalCaption({
+  required String title,
+  required String detail,
+  required bool active,
+}) {
+  final cleanDetail = detail.trim();
+  if (active &&
+      cleanDetail.isNotEmpty &&
+      (title == 'Wi-Fi' || title == 'VPN')) {
+    final low = cleanDetail.toLowerCase();
+    if (low != 'on' &&
+        low != 'off' &&
+        low != 'connected' &&
+        cleanDetail != '开' &&
+        cleanDetail != '开启' &&
+        cleanDetail != '已连接' &&
+        cleanDetail != '关' &&
+        cleanDetail != '关闭') {
+      return cleanDetail;
+    }
+  }
+  return title;
 }

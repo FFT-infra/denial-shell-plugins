@@ -75,7 +75,7 @@ const List<WinXMenuGroupSpec> kFluentWinXMenuGroups = <WinXMenuGroupSpec>[
       WinXMenuItemSpec(
         id: WinXActionId.fileExplorer,
         enLabel: 'File Explorer',
-        zhLabel: '文件管理器',
+        zhLabel: '文件资源管理器',
         iconName: 'folder',
         mnemonic: 'E',
       ),
