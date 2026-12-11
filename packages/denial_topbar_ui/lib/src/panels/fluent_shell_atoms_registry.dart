@@ -9,6 +9,7 @@ import 'package:denial_module_engine/kit_part.dart';
 import 'fluent_calendar_focus_atom.dart';
 import 'fluent_quick_settings_atoms.dart';
 import 'fluent_start_menu_atom.dart';
+import 'fluent_subpages.dart';
 import 'fluent_taskbar_atoms.dart';
 import 'fluent_taskbar_surface.dart';
 import 'fluent_winx_menu.dart';
@@ -68,6 +69,42 @@ void registerFluentShellAtoms(ShellServices services) {
       description: 'Shaded bottom footer strip with battery, edit, and settings',
       builder: (context, {required host, required options, required compact}) =>
           FluentBatteryFooterAtom(services: services),
+    ),
+    KitModAtomSpec(
+      id: 'fluent.wifi_subpage',
+      label: 'Fluent Wi-Fi Subpage',
+      zhLabel: 'Windows 11 Wi-Fi 子页',
+      icon: 'wifi',
+      description: 'Windows 11 Quick Settings Wi-Fi networks accordion subpage',
+      builder: (context, {required host, required options, required compact}) =>
+          FluentWifiSubpageAtom(services: services),
+    ),
+    KitModAtomSpec(
+      id: 'fluent.bluetooth_subpage',
+      label: 'Fluent Bluetooth Subpage',
+      zhLabel: 'Windows 11 蓝牙子页',
+      icon: 'bluetooth',
+      description: 'Windows 11 Quick Settings Bluetooth devices subpage',
+      builder: (context, {required host, required options, required compact}) =>
+          const FluentBluetoothSubpageAtom(),
+    ),
+    KitModAtomSpec(
+      id: 'fluent.sound_subpage',
+      label: 'Fluent Sound Output Subpage',
+      zhLabel: 'Windows 11 声音输出子页',
+      icon: 'speaker.wave.3.fill',
+      description: 'Windows 11 Quick Settings sound output selector subpage',
+      builder: (context, {required host, required options, required compact}) =>
+          FluentSoundSubpageAtom(services: services),
+    ),
+    KitModAtomSpec(
+      id: 'fluent.power_subpage',
+      label: 'Fluent Power Mode Subpage',
+      zhLabel: 'Windows 11 电源模式子页',
+      icon: 'bolt.fill',
+      description: 'Windows 11 Quick Settings power efficiency and mode subpage',
+      builder: (context, {required host, required options, required compact}) =>
+          FluentPowerSubpageAtom(services: services),
     ),
     KitModAtomSpec(
       id: 'calendar.focus_card',

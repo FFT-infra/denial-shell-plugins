@@ -25,6 +25,7 @@ import '../launcher/omni_launcher_sources.dart' show readOmniDockPinnedAppIds;
 import 'fluent_taskbar_atoms.dart';
 import 'fluent_taskbar_model.dart';
 import 'fluent_taskbar_preview.dart';
+import 'fluent_tray_overflow.dart';
 
 /// Dedicated independent Windows 11 48px Fluent bottom taskbar surface
 /// (`taskbar.surface`), completely decoupled from `denial_dock_ui`'s macOS
@@ -57,6 +58,9 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
   bool _showSearchPill = true;
 
   final Map<String, GlobalKey> _buttonKeys = <String, GlobalKey>{};
+  final GlobalKey _trayChevronKey = GlobalKey(
+    debugLabel: 'win-taskbar-tray-chevron',
+  );
   Timer? _hoverOpenTimer;
   Timer? _hoverCloseTimer;
   String? _hoveredButtonAppId;
@@ -584,31 +588,53 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
                     if (trayItems.isNotEmpty)
-                      Pressable(
-                        onTap: () {
-                          _dismissPreview();
-                          unawaited(
-                            shellActions.dispatch(
-                              const ShellActionEnvelope(id: 'tray.open_search'),
+                      ValueListenableBuilder<String?>(
+                        valueListenable: kitOpenPanel,
+                        builder: (context, openId, _) {
+                          final trayOpen = openId == kFluentTrayOverflowPanelId;
+                          return Pressable(
+                            key: _trayChevronKey,
+                            onTap: () {
+                              _dismissPreview();
+                              toggleFluentTrayOverflow(
+                                ref: ref,
+                                services: widget.services,
+                                anchorKey: _trayChevronKey,
+                                monitorId: KitModPanelScope.of(
+                                  context,
+                                ).output?.monitorId,
+                              );
+                            },
+                            scale: 0.94,
+                            wash: true,
+                            shape: BorderRadius.circular(5),
+                            semanticLabel: zh
+                                ? '显示隐藏的系统托盘图标'
+                                : 'Show hidden tray icons',
+                            child: Container(
+                              width: 28,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: trayOpen
+                                    ? ink.withValues(alpha: dark ? 0.14 : 0.09)
+                                    : null,
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                              child: Center(
+                                child: AnimatedRotation(
+                                  duration: const Duration(milliseconds: 160),
+                                  curve: const Cubic(0.1, 0.9, 0.2, 1.0),
+                                  turns: trayOpen ? 0.5 : 0.0,
+                                  child: Icon(
+                                    KitIcons.chevronUp,
+                                    size: 13,
+                                    color: ink.withValues(alpha: 0.80),
+                                  ),
+                                ),
+                              ),
                             ),
                           );
                         },
-                        scale: 0.94,
-                        wash: true,
-                        shape: BorderRadius.circular(5),
-                        semanticLabel:
-                            zh ? '显示隐藏的系统托盘图标' : 'Show hidden tray icons',
-                        child: SizedBox(
-                          width: 28,
-                          height: 38,
-                          child: Center(
-                            child: Icon(
-                              KitIcons.chevronUp,
-                              size: 13,
-                              color: ink.withValues(alpha: 0.78),
-                            ),
-                          ),
-                        ),
                       ),
                     const TaskbarImeAtom(),
                     const SizedBox(width: 2),

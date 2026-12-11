@@ -1087,6 +1087,14 @@ class _BarHudLayerState extends ConsumerState<_BarHudLayer>
   }) {
     final isLevel =
         snap.kind == BarHudKind.volume || snap.kind == BarHudKind.brightness;
+    final style = KitStyle.of(context);
+    if (isLevel && style.entry == KitPanelEntry.slide) {
+      return _placeFluentBottomHud(
+        barHeight: barHeight,
+        sceneWidth: sceneWidth,
+        snap: snap,
+      );
+    }
     // Extra 6px top/left padding keeps the overhanging top-left `×` button
     // cleanly inside ShellInputRegion without clipping.
     const closePad = 6.0;
@@ -1178,6 +1186,213 @@ class _BarHudLayerState extends ConsumerState<_BarHudLayer>
           ),
         },
       ],
+    );
+  }
+
+  /// Authentic Windows 11 23H2/24H2 bottom-center 216x48px Acrylic OSD flyout
+  /// anchored 12px above the bottom taskbar (icon + Fluent track + value).
+  Widget _placeFluentBottomHud({
+    required double barHeight,
+    required double sceneWidth,
+    required BarHudSnapshot snap,
+  }) {
+    const hudWidth = 216.0;
+    final left = ((sceneWidth - hudWidth) / 2)
+        .clamp(12.0, math.max(12.0, sceneWidth - hudWidth - 12.0))
+        .toDouble();
+    final bottomOffset = math.max(barHeight, 48.0) + 12.0;
+    final animated = ShellInputRegion(
+      debugLabel: 'Fluent Bottom OSD',
+      child: AnimatedBuilder(
+        animation: _springs,
+        builder: (context, child) {
+          final t = _bloom.value.clamp(0.0, 1.0);
+          final dy = _exiting ? 0.0 : (1.0 - t) * 14.0;
+          return Transform.translate(offset: Offset(0, dy), child: child);
+        },
+        child: _FluentBottomOsdCard(snapshot: snap, fade: _fadeCurve),
+      ),
+    );
+    return Stack(
+      children: <Widget>[
+        Positioned(
+          left: left,
+          bottom: bottomOffset,
+          width: hudWidth,
+          child: animated,
+        ),
+      ],
+    );
+  }
+}
+
+class _FluentBottomOsdCard extends StatelessWidget {
+  const _FluentBottomOsdCard({required this.snapshot, required this.fade});
+
+  final BarHudSnapshot snapshot;
+  final Animation<double> fade;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final accent = style.accent(theme);
+    final dark = theme.brightness == Brightness.dark;
+    final ink = theme.colors.textPrimary;
+    final level = (snapshot.level ?? 0.0).clamp(0.0, 1.0);
+    final pct = snapshot.muted ? 0 : (level * 100).round();
+    final trackBg = ink.withValues(alpha: dark ? 0.22 : 0.16);
+    final thumbOuter = dark ? const Color(0xFF383A40) : const Color(0xFFFFFFFF);
+    final material = kitMaterialOf(context, KitTier.popover);
+
+    return Listener(
+      onPointerSignal: (event) {
+        if (event is! PointerScrollEvent || snapshot.onStepDelta == null) return;
+        snapshot.onStepDelta!(event.scrollDelta.dy < 0 ? 0.04 : -0.04);
+      },
+      child: MouseRegion(
+        onEnter: (_) => BarHudHost.setHovered(true),
+        onExit: (_) => BarHudHost.setHovered(false),
+        child: KitGlass(
+          material: material,
+          radius: 8,
+          fade: fade,
+          child: Container(
+            height: 48,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  snapshot.leadingIcon,
+                  size: 16.5,
+                  color: snapshot.muted ? theme.colors.textTertiary : ink,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final w = constraints.maxWidth;
+                      const r = 7.0;
+                      final usable = (w - r * 2).clamp(1.0, double.infinity);
+                      final cx = r + usable * (snapshot.muted ? 0.0 : level);
+                      void jump(double dx) {
+                        final next = ((dx - r) / usable).clamp(0.0, 1.0);
+                        snapshot.onChanged?.call(next);
+                      }
+
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapDown: snapshot.onChanged == null
+                            ? null
+                            : (d) {
+                                snapshot.onChangeStart?.call();
+                                final next = ((d.localPosition.dx - r) / usable)
+                                    .clamp(0.0, 1.0);
+                                snapshot.onChanged!(next);
+                                snapshot.onChangeEnd?.call(next);
+                              },
+                        onHorizontalDragStart: snapshot.onChanged == null
+                            ? null
+                            : (d) {
+                                BarHudHost.setDragging(true);
+                                snapshot.onChangeStart?.call();
+                                jump(d.localPosition.dx);
+                              },
+                        onHorizontalDragUpdate: snapshot.onChanged == null
+                            ? null
+                            : (d) => jump(d.localPosition.dx),
+                        onHorizontalDragEnd: snapshot.onChanged == null
+                            ? null
+                            : (_) {
+                                BarHudHost.setDragging(false);
+                                snapshot.onChangeEnd?.call(level);
+                              },
+                        child: SizedBox(
+                          height: 28,
+                          child: Stack(
+                            alignment: Alignment.centerLeft,
+                            children: <Widget>[
+                              Positioned(
+                                left: 0,
+                                right: 0,
+                                child: Container(
+                                  height: 4,
+                                  decoration: BoxDecoration(
+                                    color: trackBg,
+                                    borderRadius: BorderRadius.circular(2),
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                left: 0,
+                                width: cx.clamp(4.0, w),
+                                child: Container(
+                                  height: 4,
+                                  decoration: BoxDecoration(
+                                    color: snapshot.muted
+                                        ? theme.colors.textTertiary
+                                        : accent,
+                                    borderRadius: BorderRadius.circular(2),
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                left: (cx - r).clamp(
+                                  0.0,
+                                  (w - r * 2).clamp(0.0, double.infinity),
+                                ),
+                                child: Container(
+                                  width: r * 2,
+                                  height: r * 2,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: thumbOuter,
+                                    border: Border.all(
+                                      color: ink.withValues(alpha: 0.16),
+                                      width: 0.85,
+                                    ),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Container(
+                                    width: 7,
+                                    height: 7,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: snapshot.muted
+                                          ? theme.colors.textTertiary
+                                          : accent,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 24,
+                  child: Text(
+                    '$pct',
+                    textAlign: TextAlign.right,
+                    style: KitTypography.caption.copyWith(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: ink,
+                      fontFeatures: const <FontFeature>[
+                        FontFeature.tabularFigures(),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

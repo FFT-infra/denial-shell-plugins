@@ -299,6 +299,11 @@ EffectivePanelLayout resolveEffectivePanelLayout({
   if (surface.config['anchorToTrigger'] == true && anchorRect != null) {
     nearCenterDx = anchorRect.center.dx;
   }
+  final explicitSubTransition = surface.config['subpageTransition'];
+  if (explicitSubTransition is String &&
+      explicitSubTransition.trim().isNotEmpty) {
+    subpageTransition = explicitSubTransition.trim();
+  }
 
   return EffectivePanelLayout(
     anchor: anchor,
@@ -392,12 +397,16 @@ Widget wrapDeclarativeMotion({
   if (openMotion == BarCcOpenMotion.instant) {
     return child;
   }
-  final curve = switch (openMotion) {
-    BarCcOpenMotion.softBloom => Curves.easeOutCubic,
-    BarCcOpenMotion.cascade => Curves.easeOutQuart,
-    BarCcOpenMotion.spring => Curves.easeOutBack,
-    BarCcOpenMotion.dissolve || BarCcOpenMotion.instant => Curves.easeOutCubic,
-  };
+  final isFluentSlide = panelEntry == KitPanelEntry.slide;
+  final curve = isFluentSlide
+      ? const Cubic(0.1, 0.9, 0.2, 1.0)
+      : switch (openMotion) {
+          BarCcOpenMotion.softBloom => Curves.easeOutCubic,
+          BarCcOpenMotion.cascade => Curves.easeOutQuart,
+          BarCcOpenMotion.spring => Curves.easeOutBack,
+          BarCcOpenMotion.dissolve ||
+          BarCcOpenMotion.instant => Curves.easeOutCubic,
+        };
   final progress = CurvedAnimation(parent: animation, curve: curve);
   final animated = AnimatedBuilder(
     animation: progress,
@@ -416,11 +425,12 @@ Widget wrapDeclarativeMotion({
         ShellSurfaceAnchor.topTrailing => (1.0 - t) * -10.0,
         ShellSurfaceAnchor.bottomLeading ||
         ShellSurfaceAnchor.bottomCenter ||
-        ShellSurfaceAnchor.bottomTrailing => (1.0 - t) * 10.0,
+        ShellSurfaceAnchor.bottomTrailing =>
+          (1.0 - t) * (isFluentSlide ? 32.0 : 10.0),
         _ => 0.0,
       };
-      if (panelEntry == KitPanelEntry.slide) {
-        dy += (1.0 - t) * 18.0;
+      if (isFluentSlide && dy == 0.0 && dx == 0.0) {
+        dy = (1.0 - t) * 24.0;
       }
       final baseScale = switch (openMotion) {
         BarCcOpenMotion.softBloom => 0.94 + 0.06 * t,
@@ -433,14 +443,16 @@ Widget wrapDeclarativeMotion({
           panelBead.width.clamp(0.4, 1.0) +
               (1.0 - panelBead.width.clamp(0.4, 1.0)) * t,
         KitPanelEntry.zoom => 0.86 + 0.14 * t,
-        KitPanelEntry.slide || KitPanelEntry.fade => baseScale,
+        KitPanelEntry.slide => 1.0,
+        KitPanelEntry.fade => baseScale,
       };
       final sy = switch (panelEntry) {
         KitPanelEntry.grow =>
           panelBead.height.clamp(0.3, 1.0) +
               (1.0 - panelBead.height.clamp(0.3, 1.0)) * t,
         KitPanelEntry.zoom => 0.86 + 0.14 * t,
-        KitPanelEntry.slide || KitPanelEntry.fade => baseScale,
+        KitPanelEntry.slide => 1.0,
+        KitPanelEntry.fade => baseScale,
       };
       Widget out = Transform.translate(offset: Offset(dx, dy), child: inner);
       if ((sx - 1.0).abs() > 0.001 || (sy - 1.0).abs() > 0.001) {

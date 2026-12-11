@@ -592,7 +592,9 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
       );
     } else if (subSpec != null && isFloatingTileMorph) {
       face = Padding(padding: const EdgeInsets.all(10), child: face);
-    } else if (subSpec != null && surface.padding == 0) {
+    } else if (subSpec != null &&
+        surface.padding == 0 &&
+        surface.config['fullBleedSubpages'] != true) {
       face = Padding(padding: const EdgeInsets.all(14), child: face);
     }
 
