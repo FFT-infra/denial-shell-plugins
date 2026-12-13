@@ -172,18 +172,28 @@ class ShellMediaPlayerAtom extends ConsumerWidget {
 }
 
 class ShellVitalsStripAtom extends ConsumerWidget {
-  const ShellVitalsStripAtom({required this.compact, required this.detailed, super.key});
+  const ShellVitalsStripAtom({
+    required this.compact,
+    required this.detailed,
+    this.services,
+    super.key,
+  });
 
   final bool compact;
   final bool detailed;
+  final ShellServices? services;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final telemetry = ref.watch(systemTelemetryProvider);
+    final hostCpu = services == null ? null : ref.watch(services!.cpu).current;
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final accent = style.accent(theme);
-    final cpu = ((telemetry.cpuUsage ?? 0) * 100).round().clamp(0, 100);
+    final cpu = ((telemetry.cpuUsage ?? hostCpu ?? 0) * 100).round().clamp(
+      0,
+      100,
+    );
     final ram = (telemetry.memory.ramUsageRatio * 100).round().clamp(0, 100);
     final temp = telemetry.temperatureC?.round();
 

@@ -32,16 +32,21 @@ class ShellVitalsGraphAtom extends ConsumerWidget {
     final style = KitStyle.of(context);
     final accent = style.accent(theme);
     final telemetry = ref.watch(systemTelemetryProvider);
+    final hostCpu = ref.watch(services.cpu);
     final gpus = ref.watch(services.gpus);
     final gpu = gpus.isEmpty ? null : gpus.first;
 
-    final cpu = (telemetry.cpuUsage ?? 0).clamp(0.0, 1.0).toDouble();
+    final cpu = (telemetry.cpuUsage ?? hostCpu.current ?? 0)
+        .clamp(0.0, 1.0)
+        .toDouble();
     final ram = telemetry.memory.ramUsageRatio.clamp(0.0, 1.0).toDouble();
     final gpuLoad = (gpu?.series.current ?? 0).clamp(0.0, 1.0).toDouble();
-    final temp = telemetry.temperatureC?.round();
+    final temp = (telemetry.temperatureC ?? hostCpu.temperatureC)?.round();
     final history = telemetry.cpuHistory.length > 1
         ? telemetry.cpuHistory
-        : List<double>.filled(32, cpu);
+        : (hostCpu.history.length > 1
+            ? hostCpu.history
+            : List<double>.filled(32, cpu));
 
     Widget chip(String label, String value, Color color) => Expanded(
       child: Row(
@@ -161,8 +166,11 @@ class ShellVitalsBarsAtom extends ConsumerWidget {
     final style = KitStyle.of(context);
     final accent = style.accent(theme);
     final telemetry = ref.watch(systemTelemetryProvider);
+    final hostCpu = ref.watch(services.cpu);
     final disk = telemetry.rootDisk;
-    final cpu = (telemetry.cpuUsage ?? 0).clamp(0.0, 1.0).toDouble();
+    final cpu = (telemetry.cpuUsage ?? hostCpu.current ?? 0)
+        .clamp(0.0, 1.0)
+        .toDouble();
     final ram = telemetry.memory.ramUsageRatio.clamp(0.0, 1.0).toDouble();
     final temp = telemetry.temperatureC;
     final tempRatio = ((temp ?? 0) / 100).clamp(0.0, 1.0).toDouble();
@@ -281,16 +289,20 @@ class ShellVitalsRingsAtom extends ConsumerWidget {
     final style = KitStyle.of(context);
     final accent = style.accent(theme);
     final telemetry = ref.watch(systemTelemetryProvider);
+    final hostCpu = ref.watch(services.cpu);
     final gpus = ref.watch(services.gpus);
     final info = ref.watch(systemInfoProvider);
     final disk = telemetry.rootDisk;
     final gpu = gpus.isEmpty ? null : gpus.first;
+    final cpu = (telemetry.cpuUsage ?? hostCpu.current ?? 0)
+        .clamp(0.0, 1.0)
+        .toDouble();
 
     final entries = <({String label, String value, double ratio, Color color})>[
       (
         label: 'CPU',
-        value: '${((telemetry.cpuUsage ?? 0) * 100).round()}%',
-        ratio: (telemetry.cpuUsage ?? 0).clamp(0.0, 1.0).toDouble(),
+        value: '${(cpu * 100).round()}%',
+        ratio: cpu,
         color: accent,
       ),
       (

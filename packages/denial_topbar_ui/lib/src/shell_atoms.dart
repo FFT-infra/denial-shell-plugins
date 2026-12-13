@@ -224,6 +224,7 @@ void registerShellAtoms(ShellServices services) {
           ShellVitalsStripAtom(
             compact: compact,
             detailed: options['detailed'] == true,
+            services: services,
           ),
     ),
     KitModAtomSpec(

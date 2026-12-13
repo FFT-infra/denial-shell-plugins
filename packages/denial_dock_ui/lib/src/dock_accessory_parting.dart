@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:denial_design/kit_pressable.dart' show touchInput;
+import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/drops.dart';
 import 'package:denial_flutter_sdk/state.dart' show denialBridgeProvider;
+import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -115,7 +117,17 @@ class DockAccessoryPartingController extends ChangeNotifier {
     final inFolder = _hitsFolderCenter(surfaceMain, frame, p.offsets);
     final zone = _zoneBoundsSurface(frame, p);
     final inZone = surfaceMain >= zone.start && surfaceMain <= zone.end;
-    final nextSlot = DockAccessoryPartingMath.computeInsertIndex(restCenters: _restCenters, pointerMain: surfaceMain);
+    final visualCenters = <double>[
+      for (final i in _accSlots)
+        frame.slots[i].center + (i < p.offsets.length ? p.offsets[i] : 0.0),
+    ];
+    final nextSlot = DockAccessoryPartingMath.computePartedInsertIndex(
+      restCenters: _restCenters,
+      visualCenters: visualCenters,
+      pointerMain: surfaceMain,
+      currentSlot: _targetInsertSlot,
+      openness: _openness,
+    );
     final wasSuppressed = isFolderSuppressed;
     final changed = _zoneHovered != inZone || _targetInsertSlot != nextSlot || _inFolderCenter != inFolder;
     _inFolderCenter = inFolder; _zoneHovered = inZone; _targetInsertSlot = nextSlot;
@@ -144,8 +156,15 @@ class DockAccessoryPartingController extends ChangeNotifier {
   void _syncOpenness() {
     final want = _reorderKey != null || (externalDragActive.value && (_zoneHovered || _dropHovered) && !isFolderSuppressed);
     final next = want ? 1.0 : 0.0;
-    if ((_opennessTarget - next).abs() > 0.001) { _opennessTarget = next; _onNeedsTick(); }
-    else if ((_openness - next).abs() > 0.001) { _onNeedsTick(); }
+    final targetSlot = (_reorderKey != null ? _dragTarget : _targetInsertSlot).toDouble();
+    final currentSlot = _reorderKey != null ? _animatedReorderSlot : _animatedInsertSlot;
+    if ((_opennessTarget - next).abs() > 0.001) {
+      _opennessTarget = next;
+      _onNeedsTick();
+    } else if ((_openness - next).abs() > 0.001 ||
+        (next > 0.001 && (currentSlot - targetSlot).abs() > 0.001)) {
+      _onNeedsTick();
+    }
   }
 
   void beginInternalReorder({required String key, required Offset globalPos}) {
@@ -261,7 +280,7 @@ class DockAccessoryPartingController extends ChangeNotifier {
     for (final i in _folderSlots) {
       if (i < 0 || i >= frame.slots.length) continue;
       final s = frame.slots[i], shift = i < offsets.length ? offsets[i] : 0.0;
-      final a = s.center + shift - s.half, b = s.center + shift + s.half, inset = ((b - a) * 0.16).clamp(0.0, 12.0);
+      final a = s.center + shift - s.half, b = s.center + shift + s.half, inset = ((b - a) * 0.28).clamp(0.0, 18.0);
       if (surfaceMain >= a + inset && surfaceMain <= b - inset) return true;
     }
     return false;
@@ -403,7 +422,7 @@ class DockAccessoryReorderHandle extends ConsumerWidget {
       builder: (context, inner) => Opacity(opacity: controller.activeReorderKey == accessoryKey ? 0.0 : 1.0, child: inner),
       child: child,
     );
-    final feedback = _iconFeedback();
+    final feedback = _iconFeedback(context);
     return dragStringData != null
         ? _draggable<String>(context, ref, data: dragStringData!, isTouch: isTouch, delay: delay, enabled: true, feedback: feedback, child: body)
         : _draggable<DockAccessoryDragItem>(context, ref, data: DockAccessoryDragItem(accessoryKey), isTouch: isTouch, delay: delay, enabled: reorderEnabled, feedback: feedback, child: body);
@@ -439,14 +458,40 @@ class DockAccessoryReorderHandle extends ConsumerWidget {
     );
   }
 
-  Widget _iconFeedback() {
-    final liftedSize = iconSize * 1.08;
+  /// Pure stateless lifted squircle ghost so dragging never remounts
+  /// stateful folder/drop-target subtrees or duplicates `GlobalKey`s.
+  Widget _iconFeedback(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final accent = style.accent(theme);
+    final liftedSize = (iconSize * 1.08).clamp(40.0, 96.0);
+    final radius = (liftedSize * 0.24).clamp(10.0, 20.0);
     return IgnorePointer(
       child: Material(
         color: Colors.transparent,
         child: Opacity(
-          opacity: 0.86,
-          child: SizedBox.square(dimension: liftedSize, child: child),
+          opacity: 0.90,
+          child: Container(
+            width: liftedSize,
+            height: liftedSize,
+            decoration: BoxDecoration(
+              color: theme.colors.surfaceContainerHigh.withValues(alpha: 0.92),
+              borderRadius: BorderRadius.circular(radius),
+              border: Border.all(
+                color: theme.colors.textPrimary.withValues(alpha: 0.16),
+                width: 1,
+              ),
+              boxShadow: const <BoxShadow>[
+                BoxShadow(
+                  color: Color(0x44000000),
+                  blurRadius: 16,
+                  offset: Offset(0, 6),
+                ),
+              ],
+            ),
+            alignment: Alignment.center,
+            child: Icon(icon, size: liftedSize * 0.52, color: accent),
+          ),
         ),
       ),
     );

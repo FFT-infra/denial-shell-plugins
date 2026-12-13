@@ -216,8 +216,8 @@ final ShellManifest taskbarShellManifest = ShellManifest(
                 columns: 3,
                 gap: 12,
                 cellHeight: 74.0,
-                paginated: true,
-                maxItemsPerPage: 6,
+                paginated: false,
+                maxGridHeight: 162.0,
                 defaultControls: const <String>[
                   'wifi',
                   'bluetooth',

@@ -134,6 +134,7 @@ class BarIpcCommandDispatcher {
         return jsonEncode(<String, Object?>{
           'preset': kitPreset.value,
           'manifest': shellManifestRegistry.activeOverrideId ?? kitPreset.value,
+          'paletteOverride': kitPaletteOverride.value,
           'dark': kitSystemIsDark(ref.read(shellSettingsProvider)),
           'dock': kitDockEnabled.value,
           'editMode': kitDesktopEditMode.value,
@@ -142,6 +143,14 @@ class BarIpcCommandDispatcher {
           'busActiveTopics': shellDataBus.activeTopics.toList()..sort(),
           'scriptRuntime': shellScriptManager.statusSummary(),
         });
+      case 'theme-palette':
+        final arg = cmd.args.isNotEmpty ? cmd.args.first.trim().toLowerCase() : '';
+        if (arg.isEmpty || arg == 'reset' || arg == 'default' || arg == 'auto') {
+          kitPaletteOverride.set(null);
+          return 'ok: default';
+        }
+        kitPaletteOverride.set(arg);
+        return kitPaletteOverride.value == arg ? 'ok: $arg' : 'err: unknown palette $arg';
       case 'action':
         final env = ShellActionEnvelope.parseIpcCommand(cmd.rawLine);
         if (env == null) return 'err: invalid action';

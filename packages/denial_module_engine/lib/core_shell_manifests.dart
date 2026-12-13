@@ -544,6 +544,7 @@ final ShellManifest capsuleShellManifest = ShellManifest(
                     id: 'noctalia_notifs',
                     kind: KitModNodeKind.atom,
                     atomId: 'notifications.feed',
+                    atomOptions: <String, Object?>{'maxItems': 5},
                   ),
                 ],
               ),

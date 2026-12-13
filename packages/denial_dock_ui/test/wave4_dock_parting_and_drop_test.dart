@@ -172,6 +172,42 @@ Future<void> main() async {
     'file-capable imageViewer highlights for matching concrete MIME or transport-only file offer',
   );
 
+  // Hysteresis-safe parted insertion index: stays rock-steady inside the open
+  // gap even when pointerMain crosses the un-parted restCenter, and glides
+  // cleanly once pointerMain crosses the shifted visual centre.
+  const restC = <double>[800.0, 860.0];
+  const partedVisualC = <double>[770.0, 890.0]; // slot 1 open by 60px
+  _expect(
+    DockAccessoryPartingMath.computePartedInsertIndex(
+          restCenters: restC,
+          visualCenters: partedVisualC,
+          pointerMain: 792.0, // inside open gap, < restC[0] but > partedVisualC[0]
+          currentSlot: 1,
+          openness: 1.0,
+        ) ==
+        1,
+    'open gap stays steady without oscillating when pointer is inside shifted gap',
+  );
+  _expect(
+    DockAccessoryPartingMath.computePartedInsertIndex(
+          restCenters: restC,
+          visualCenters: partedVisualC,
+          pointerMain: 760.0, // crossed left of partedVisualC[0]
+          currentSlot: 1,
+          openness: 1.0,
+        ) ==
+        0 &&
+        DockAccessoryPartingMath.computePartedInsertIndex(
+              restCenters: restC,
+              visualCenters: partedVisualC,
+              pointerMain: 900.0, // crossed right of partedVisualC[1]
+              currentSlot: 1,
+              openness: 1.0,
+            ) ==
+            2,
+    'open gap glides left/right once pointer crosses shifted visual icon centre',
+  );
+
   final filteredImages = DockMimeDrop.filterAcceptedTargets(
     imageViewer,
     const <String>[

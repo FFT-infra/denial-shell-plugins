@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:denial_design/kit_l10n.dart';
+import 'package:denial_design/kit_palette.dart';
 import 'package:denial_design/kit_settings.dart'
     show kitSettingsPages, kitSettingsToggles;
 import 'package:denial_design/kit_store.dart';
+import 'package:denial_design/kit_style.dart' show kitPaletteOverride;
 import 'package:denial_flutter_sdk/applications.dart'
     show applicationRecentsProvider;
 import 'package:denial_flutter_sdk/services.dart';
@@ -504,6 +506,46 @@ List<OmniLauncherEntry> collectSyncOmniEntries({
         nowMs: nowMs,
       );
       if (score > 0) out.add(toggleEntry.copyWith(score: score + 14));
+    }
+    for (final palette in KitPalette.omarchyOfficial) {
+      final active = kitPaletteOverride.value == palette.id;
+      final themeEntry = OmniLauncherEntry(
+        id: 'theme:${palette.id}',
+        mode: OmniLauncherMode.settings,
+        title: zh ? '主题: ${palette.label}' : 'Theme: ${palette.label}',
+        subtitle: active
+            ? (zh ? '当前配色方案' : 'Active color palette')
+            : (zh ? '一键切换配色方案' : 'Apply color palette'),
+        badge: zh ? '配色' : 'Theme',
+        iconName: 'paintbrush.fill',
+        searchableText:
+            'theme palette style color omarchy ${palette.id} ${palette.label} 主题 配色',
+        metadata: <String, Object?>{'paletteId': palette.id},
+      );
+      final score = shellOmniFrecency.scoreEntry(
+        needle,
+        themeEntry,
+        nowMs: nowMs,
+      );
+      if (score > 0) out.add(themeEntry.copyWith(score: score + 10));
+    }
+    if (kitPaletteOverride.value != null) {
+      final resetEntry = OmniLauncherEntry(
+        id: 'theme:reset',
+        mode: OmniLauncherMode.settings,
+        title: zh ? '主题: 恢复预设默认' : 'Theme: Preset Default',
+        subtitle: zh ? '清除配色覆盖并跟随当前预设' : 'Clear palette override',
+        badge: zh ? '配色' : 'Theme',
+        iconName: 'paintbrush.fill',
+        searchableText: 'theme palette reset default 主题 配色 重置 默认',
+        metadata: const <String, Object?>{'paletteId': '__reset__'},
+      );
+      final score = shellOmniFrecency.scoreEntry(
+        needle,
+        resetEntry,
+        nowMs: nowMs,
+      );
+      if (score > 0) out.add(resetEntry.copyWith(score: score + 10));
     }
     for (final page in kitSettingsPages.pages) {
       final pageTitle = page.title(context);

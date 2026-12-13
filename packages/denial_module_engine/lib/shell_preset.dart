@@ -85,6 +85,7 @@ class ShellPreset {
       'trayCollapseBuiltinStatus': true,
       'volumeVisibility': 'whenActive',
       'mediaVisibility': 'whenActive',
+      'systemMenuIcon': 'apple',
       'start': <String>['system', 'workspaces', 'app'],
       'center': <String>['island'],
       'end': <String>['status', 'clock'],

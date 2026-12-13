@@ -285,7 +285,7 @@ class DockFolderDropTarget extends StatefulWidget {
     required this.zh,
     required this.child,
     this.vertical = false,
-    this.insetRatio = 0.16,
+    this.insetRatio = 0.28,
     this.onSpringLoadOpen,
     this.onSpringLoadClose,
     this.onFilesTransferred,

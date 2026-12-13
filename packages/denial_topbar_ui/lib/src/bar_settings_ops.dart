@@ -212,6 +212,7 @@ extension BarSettingsOps on BarSettings {
       'mediaVisibility': mediaVisibility.key,
       'focusVisibility': focusVisibility.key,
       'displayVisibility': displayVisibility.key,
+      'systemMenuIcon': systemMenuIcon,
       'start': zones.start,
       'center': <String>[
         for (final id in zones.center)

@@ -84,6 +84,7 @@ void applyShellPreset(WidgetRef ref, ShellPreset preset, {bool fresh = false}) {
   }
   if (fresh) {
     memory.remove(preset.id);
+    kitPaletteOverride.set(null);
     kitSurfaceMode.value = null;
     kitPanelStyle.value = null;
     kitWidgetStyle.value = null;

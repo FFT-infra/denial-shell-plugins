@@ -455,6 +455,38 @@ abstract final class DockAccessoryPartingMath {
     return restCenters.length;
   }
 
+  /// Hysteresis-safe insertion slot computation while a parting gap is open.
+  ///
+  /// When [openness] is near zero, uses un-parted [restCenters]. Once icons
+  /// have parted, compares [pointerMain] against the actual shifted
+  /// [visualCenters] so keeping the pointer anywhere inside the open empty gap
+  /// never oscillates [currentSlot], while crossing a neighbour's visual
+  /// centre glides the gap cleanly across it.
+  static int computePartedInsertIndex({
+    required List<double> restCenters,
+    required List<double> visualCenters,
+    required double pointerMain,
+    required int currentSlot,
+    required double openness,
+  }) {
+    final k = restCenters.length;
+    if (k == 0 || !pointerMain.isFinite) return 0;
+    if (openness < 0.05 || visualCenters.length != k) {
+      return computeInsertIndex(
+        restCenters: restCenters,
+        pointerMain: pointerMain,
+      );
+    }
+    var slot = currentSlot.clamp(0, k);
+    while (slot > 0 && pointerMain < visualCenters[slot - 1]) {
+      slot--;
+    }
+    while (slot < k && pointerMain > visualCenters[slot]) {
+      slot++;
+    }
+    return slot;
+  }
+
   /// Computes the live reorder target index `0..restCenters.length - 1` when
   /// dragging the accessory item at [draggedIndex] along the main axis.
   static int computeReorderTargetIndex({
