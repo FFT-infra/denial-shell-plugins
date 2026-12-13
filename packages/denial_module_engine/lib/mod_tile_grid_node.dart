@@ -597,9 +597,16 @@ Widget buildKitModTileGrid(
             pageTilesList.length > 1 || (editing && effectiveConfig.paginated);
 
         if (!showDots && footer == null && pageTilesList.length <= 1) {
-          return pageTilesList.isEmpty
-              ? const SizedBox.shrink()
-              : buildPageGrid(0, pageTilesList.first);
+          if (pageTilesList.isEmpty) return const SizedBox.shrink();
+          final grid = buildPageGrid(0, pageTilesList.first);
+          final maxH = (node.atomOptions['maxGridHeight'] as num?)?.toDouble();
+          if (maxH != null && maxH > 0) {
+            return ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxH),
+              child: SingleChildScrollView(child: grid),
+            );
+          }
+          return grid;
         }
 
         return CcTilePagerView(

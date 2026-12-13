@@ -518,6 +518,9 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
         : surface;
 
     Widget face = SingleChildScrollView(
+      padding: surface.role == ShellSurfaceRole.drawer
+          ? const EdgeInsets.only(bottom: 16)
+          : null,
       child: KitModRenderer(
         key: ValueKey<String>(
           '${effectiveSurface.id}:${subSpec?.id ?? 'root'}:${layout.ncLayout.name}:${shellSurfaceRuntime.notificationCenterMerged ?? true}',

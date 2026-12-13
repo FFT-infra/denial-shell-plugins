@@ -39,10 +39,20 @@ void main() {
     _expect(cc != null, 'manifest $id has primaryPanel');
     final grid = _findControlsGrid(cc!.root);
     _expect(grid != null, 'manifest $id primaryPanel has controls grid');
-    _expect(
-      grid!.atomOptions['paginated'] == true,
-      'manifest $id CC grid enables pagination',
-    );
+    if (id == 'taskbar') {
+      // Windows 11 24H2 Quick Settings uses smooth vertical scrolling without
+      // pagination dots.
+      _expect(
+        grid!.atomOptions['paginated'] != true &&
+            (grid.atomOptions['maxGridHeight'] as num? ?? 0) > 0,
+        'manifest taskbar CC grid uses Win11 24H2 vertical scroll without pagination dots',
+      );
+    } else {
+      _expect(
+        grid!.atomOptions['paginated'] == true,
+        'manifest $id CC grid enables pagination',
+      );
+    }
     final scope = grid.atomOptions['layoutScope']?.toString().trim() ?? '';
     _expect(scope.isNotEmpty, 'manifest $id CC grid has non-empty layoutScope');
     _expect(

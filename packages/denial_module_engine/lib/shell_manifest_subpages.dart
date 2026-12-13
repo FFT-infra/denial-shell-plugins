@@ -294,6 +294,7 @@ KitModNode editableCcTileGridNode({
   double cellHeight = 58.0,
   bool paginated = true,
   int? maxItemsPerPage,
+  double? maxGridHeight,
   bool showEntrance = false,
 }) => KitModNode(
   id: id,
@@ -310,6 +311,7 @@ KitModNode editableCcTileGridNode({
     'showEditFooter': true,
     if (paginated) 'paginated': true,
     if (maxItemsPerPage != null) 'maxItemsPerPage': maxItemsPerPage,
+    if (maxGridHeight != null) 'maxGridHeight': maxGridHeight,
     'defaultControls': List<String>.unmodifiable(defaultControls),
     'defaultTileSizes': List<String>.unmodifiable(defaultTileSizes),
   },

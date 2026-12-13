@@ -309,6 +309,12 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
         }
         _closeLauncher();
       case OmniLauncherMode.settings:
+        final paletteId = entry.metadata['paletteId'];
+        if (paletteId is String && paletteId.isNotEmpty) {
+          kitPaletteOverride.set(paletteId == '__reset__' ? null : paletteId);
+          _closeLauncher();
+          return;
+        }
         final toggleId = entry.metadata['toggleId'];
         if (toggleId is String && toggleId.isNotEmpty) {
           for (final t in kitSettingsToggles.all) {
