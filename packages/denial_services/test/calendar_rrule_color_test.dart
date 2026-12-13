@@ -74,5 +74,42 @@ END:VCALENDAR
   _expect(snap.gamma == 1.2 && !snap.isNeutral, 'parses gamma & non-neutral');
   _expect(const ColorGradeSnapshot().isNeutral, 'default snapshot is neutral');
 
+  // 5. Denial 0.7.1 color.outputs.get CRTC hardware pipeline parsing.
+  final outputs = ColorOutputPipelineStatus.parseOutputsResponse(
+    const <String, Object?>{
+      'outputs': <Object?>[
+        <String, Object?>{
+          'output': 'DSI-1',
+          'display': 'Built-in OLED',
+          'matrix': 'display',
+          'curves': 'gpu',
+          'table': 'gpu',
+          'reason': 'no_color_pipeline',
+          'now': 'display',
+        },
+        <String, Object?>{
+          'output': 'DP-1',
+          'display': 'External 4K',
+          'matrix': 'display',
+          'curves': 'display',
+          'table': 'gpu',
+          'now': 'gpu',
+        },
+      ],
+    },
+  );
+  _expect(outputs.length == 2, 'parses two color output pipelines');
+  _expect(
+    outputs[0].isHardwareCrtc &&
+        outputs[0].supportsCrtcMatrix &&
+        !outputs[0].supportsCrtcCurves &&
+        outputs[0].reason == 'no_color_pipeline',
+    'DSI-1 reports hardware CRTC matrix path',
+  );
+  _expect(
+    outputs[1].usesGpuCopy && outputs[1].supportsCrtcCurves,
+    'DP-1 reports GPU scene-copy path with CRTC curve capability',
+  );
+
   stdout.writeln('calendar_rrule_color_test: ALL PASSED');
 }

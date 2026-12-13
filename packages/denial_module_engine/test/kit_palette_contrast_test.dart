@@ -58,6 +58,12 @@ void main() {
         KitPalette.nord.dark.surface == 0x3b4252,
     'Nord keeps official Polar Night nord0/nord1 hex values',
   );
+  _expect(
+    KitPalette.kanagawa.dark.surface == 0x1f1f28 &&
+        KitPalette.matteBlack.dark.accent == 0xe68e0d &&
+        KitPalette.omarchyOfficial.length == 10,
+    'Omarchy official themes include Kanagawa, Matte Black, and all 10 curated palettes',
+  );
 
   // Verify actual rendered foreground/background pairs remain legible across
   // primary text, subtext, and onAccent ink pairs.

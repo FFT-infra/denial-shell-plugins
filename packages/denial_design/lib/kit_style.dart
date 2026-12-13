@@ -272,6 +272,8 @@ class KitStyle {
   };
 
   KitTones? _effectiveTones({required bool dark}) {
+    final override = kitPaletteOverride.palette;
+    if (override != null) return override.of(dark: dark);
     if (look.accentSource == KitAccentSource.wallpaper) {
       final live = kitWallpaperPalette.current?.of(dark: dark);
       if (live != null) return live;
@@ -290,6 +292,7 @@ class KitStyle {
       ShellThemeData from,
       KitLook look,
       KitPalette? wallpaperPalette,
+      KitPalette? overridePalette,
       KitSurfaceMode mode,
       Brightness brightness,
       ShellThemeData result,
@@ -300,6 +303,7 @@ class KitStyle {
       ShellThemeData from,
       KitLook look,
       KitPalette? wallpaperPalette,
+      KitPalette? overridePalette,
       KitSurfaceMode mode,
       Brightness brightness,
       ShellThemeData result,
@@ -321,10 +325,13 @@ class KitStyle {
       KitAppearance.dark => true,
       KitAppearance.light => false,
     };
-    final wpPalette = look.accentSource == KitAccentSource.wallpaper
+    final overridePalette = kitPaletteOverride.palette;
+    final wpPalette =
+        overridePalette == null && look.accentSource == KitAccentSource.wallpaper
         ? kitWallpaperPalette.current
         : null;
-    if (wpPalette == null &&
+    if (overridePalette == null &&
+        wpPalette == null &&
         look.palette == null &&
         look.appearance == KitAppearance.system &&
         dark == (theme.brightness == Brightness.dark)) {
@@ -337,6 +344,7 @@ class KitStyle {
       if (identical(theme, entry.from) &&
           identical(look, entry.look) &&
           identical(wpPalette, entry.wallpaperPalette) &&
+          identical(overridePalette, entry.overridePalette) &&
           activeMode == entry.mode &&
           desiredBrightness == entry.brightness) {
         if (i != _themedCache.length - 1) {
@@ -380,6 +388,7 @@ class KitStyle {
       from: theme,
       look: look,
       wallpaperPalette: wpPalette,
+      overridePalette: overridePalette,
       mode: activeMode,
       brightness: desiredBrightness,
       result: next,
@@ -450,6 +459,10 @@ class KitStyle {
   Color? _own(ShellThemeData theme) => _ownFor(dark: dark(theme));
 
   Color? _ownFor({required bool dark}) {
+    final override = kitPaletteOverride.palette;
+    if (override != null) {
+      return Color(0xff000000 | override.of(dark: dark).accent);
+    }
     switch (look.accentSource) {
       case KitAccentSource.fixed:
         return fixedAccent;
@@ -466,6 +479,10 @@ class KitStyle {
 
   /// Ink on an accent fill.
   Color onAccent(ShellThemeData theme) {
+    final override = kitPaletteOverride.palette;
+    if (override != null) {
+      return Color(0xff000000 | override.of(dark: dark(theme)).onAccent);
+    }
     switch (look.accentSource) {
       case KitAccentSource.fixed:
         // White on a colour dark enough to carry it, as on the system blue.
@@ -671,6 +688,30 @@ class KitThemed extends StatelessWidget {
         child: child,
       ),
     );
+  }
+}
+
+/// Optional live color palette override (e.g. Omarchy official theme quick-pick
+/// such as `tokyo-night`, `gruvbox`, `everforest`, `matte-black`). `null`
+/// follows the active look's default palette / wallpaper HCT extraction.
+final KitPaletteOverrideNotifier kitPaletteOverride =
+    KitPaletteOverrideNotifier._();
+
+class KitPaletteOverrideNotifier extends ValueNotifier<String?> {
+  KitPaletteOverrideNotifier._()
+    : super(_sanitize(KitStore.textOf(kitStore.read(), 'paletteOverride')));
+
+  static String? _sanitize(String? id) =>
+      id == null || KitPalette.byId(id) == null ? null : id;
+
+  KitPalette? get palette => KitPalette.byId(value);
+
+  void set(String? paletteId) {
+    final next = _sanitize(paletteId);
+    if (next == value) return;
+    value = next;
+    _rebuildEverything();
+    kitStore.put('paletteOverride', next);
   }
 }
 

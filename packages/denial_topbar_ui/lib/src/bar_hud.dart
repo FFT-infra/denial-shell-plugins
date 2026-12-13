@@ -1095,6 +1095,12 @@ class _BarHudLayerState extends ConsumerState<_BarHudLayer>
         snap: snap,
       );
     }
+    if (isLevel &&
+        style.opaque &&
+        style.cornerScale == 0 &&
+        style.borderWidth >= 1.5) {
+      return _placeOmarchyBottomHud(sceneWidth: sceneWidth, snap: snap);
+    }
     // Extra 6px top/left padding keeps the overhanging top-left `×` button
     // cleanly inside ShellInputRegion without clipping.
     const closePad = 6.0;
@@ -1218,6 +1224,40 @@ class _BarHudLayerState extends ConsumerState<_BarHudLayer>
         Positioned(
           left: left,
           bottom: bottomOffset,
+          width: hudWidth,
+          child: animated,
+        ),
+      ],
+    );
+  }
+
+  /// Authentic 1:1 Omarchy bottom-center sharp OSD (`shell/plugins/osd/Osd.qml`):
+  /// 0px radius, 2px solid themed border, 0.97 opaque background, 16px pad/gap,
+  /// fixed-width icon + 142x6 hard-edged bar + right-aligned fixed-width 100%.
+  Widget _placeOmarchyBottomHud({
+    required double sceneWidth,
+    required BarHudSnapshot snap,
+  }) {
+    const hudWidth = 276.0;
+    final left = ((sceneWidth - hudWidth) / 2)
+        .clamp(12.0, math.max(12.0, sceneWidth - hudWidth - 12.0))
+        .toDouble();
+    final animated = ShellInputRegion(
+      debugLabel: 'Omarchy Bottom OSD',
+      child: AnimatedBuilder(
+        animation: _springs,
+        builder: (context, child) {
+          final opacity = _fadeCurve.value.clamp(0.0, 1.0);
+          return Opacity(opacity: opacity, child: child);
+        },
+        child: _OmarchyBottomOsdCard(snapshot: snap),
+      ),
+    );
+    return Stack(
+      children: <Widget>[
+        Positioned(
+          left: left,
+          bottom: 67.0,
           width: hudWidth,
           child: animated,
         ),
@@ -1390,6 +1430,128 @@ class _FluentBottomOsdCard extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OmarchyBottomOsdCard extends StatelessWidget {
+  const _OmarchyBottomOsdCard({required this.snapshot});
+
+  final BarHudSnapshot snapshot;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final accent = style.accent(theme);
+    final ink = theme.colors.textPrimary;
+    final bg = theme.colors.background.withValues(alpha: 0.97);
+    final border = Color.lerp(theme.colors.hairline, accent, 0.55)!;
+    final level = (snapshot.level ?? 0.0).clamp(0.0, 1.0);
+    final pct = snapshot.muted ? 0 : (level * 100).round();
+
+    return Listener(
+      onPointerSignal: (event) {
+        if (event is! PointerScrollEvent || snapshot.onStepDelta == null) return;
+        snapshot.onStepDelta!(event.scrollDelta.dy < 0 ? 0.04 : -0.04);
+      },
+      child: MouseRegion(
+        onEnter: (_) => BarHudHost.setHovered(true),
+        onExit: (_) => BarHudHost.setHovered(false),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: bg,
+            border: Border.all(color: border, width: 2),
+          ),
+          child: Row(
+            children: <Widget>[
+              SizedBox(
+                width: 22,
+                child: Icon(
+                  snapshot.leadingIcon,
+                  size: 18,
+                  color: snapshot.muted ? theme.colors.textTertiary : ink,
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final w = constraints.maxWidth.clamp(1.0, double.infinity);
+                    void jump(double dx) {
+                      snapshot.onChanged?.call((dx / w).clamp(0.0, 1.0));
+                    }
+
+                    return GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: snapshot.onChanged == null
+                          ? null
+                          : (d) {
+                              snapshot.onChangeStart?.call();
+                              final next = (d.localPosition.dx / w).clamp(
+                                0.0,
+                                1.0,
+                              );
+                              snapshot.onChanged!(next);
+                              snapshot.onChangeEnd?.call(next);
+                            },
+                      onHorizontalDragStart: snapshot.onChanged == null
+                          ? null
+                          : (d) {
+                              snapshot.onChangeStart?.call();
+                              jump(d.localPosition.dx);
+                            },
+                      onHorizontalDragUpdate: snapshot.onChanged == null
+                          ? null
+                          : (d) => jump(d.localPosition.dx),
+                      onHorizontalDragEnd: snapshot.onChanged == null
+                          ? null
+                          : (_) => snapshot.onChangeEnd?.call(
+                              (snapshot.level ?? 0.0).clamp(0.0, 1.0),
+                            ),
+                      child: SizedBox(
+                        height: 20,
+                        child: Center(
+                          child: Container(
+                            height: 6,
+                            width: double.infinity,
+                            color: ink.withValues(alpha: 0.45),
+                            alignment: Alignment.centerLeft,
+                            child: AnimatedFractionallySizedBox(
+                              duration: const Duration(milliseconds: 140),
+                              curve: Curves.easeOutCubic,
+                              widthFactor: snapshot.muted ? 0.0 : level,
+                              heightFactor: 1.0,
+                              child: ColoredBox(color: accent),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(width: 16),
+              SizedBox(
+                width: 42,
+                child: Text(
+                  '$pct%',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: ink,
+                    fontFeatures: const <FontFeature>[
+                      FontFeature.tabularFigures(),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

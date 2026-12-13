@@ -475,20 +475,20 @@ class KitLook {
     dockKin: 'terminal',
   );
 
-  /// Omarchy: Solitude neutral monochrome slate palette (follows system
-  /// dark/light by default without blue cast), fixed-width font, 0-radius
-  /// geometry, crisp border, subtle 0.97 zoom+fade, no shadow.
+  /// Omarchy: flagship Tokyo Night tiling palette (instant hot-switch across
+  /// all 10 official Omarchy palettes), fixed-width JetBrainsMono, 0-radius
+  /// geometry, crisp 2px border, subtle 0.97 zoom+fade, zero shadow.
   static const KitLook omarchy = KitLook(
     id: 'omarchy',
     label: 'Omarchy style',
-    palette: KitPalette.everforest,
-    accentSource: KitAccentSource.wallpaper,
+    palette: KitPalette.tokyoNight,
+    accentSource: KitAccentSource.palette,
     fontFamily: 'JetBrainsMono',
     fontPackage: 'denial_flutter_sdk',
     fontScale: 0.93,
     scaleCorners: false,
     cornerScale: 0,
-    borderWidth: 1.5,
+    borderWidth: 2,
     borderTone: KitBorderTone.hairline,
     opaque: true,
     panelStyle: KitPanelStyle.anchored,

@@ -171,6 +171,7 @@ final ShellManifest materialShellManifest = ShellManifest(
                         defaultControls: const <String>[
                           'wifi',
                           'bluetooth',
+                          'airplane',
                           'focus',
                           'night',
                           'powermode',
@@ -183,6 +184,7 @@ final ShellManifest materialShellManifest = ShellManifest(
                         defaultTileSizes: const <String>[
                           'wifi:2x1',
                           'bluetooth:2x1',
+                          'airplane:2x1',
                           'focus:2x1',
                           'night:2x1',
                           'powermode:2x1',
@@ -251,6 +253,11 @@ final ShellManifest materialShellManifest = ShellManifest(
                             id: 'dms_media',
                             kind: KitModNodeKind.atom,
                             atomId: 'media.player',
+                          ),
+                          KitModNode(
+                            id: 'dms_waveform',
+                            kind: KitModNodeKind.atom,
+                            atomId: 'media.waveform',
                           ),
                           KitModNode(
                             id: 'dms_spectrum',
@@ -417,6 +424,7 @@ final ShellManifest capsuleShellManifest = ShellManifest(
                     defaultControls: const <String>[
                       'wifi',
                       'bluetooth',
+                      'airplane',
                       'focus',
                       'night',
                       'caffeine',
@@ -429,6 +437,7 @@ final ShellManifest capsuleShellManifest = ShellManifest(
                     defaultTileSizes: const <String>[
                       'wifi:2x1',
                       'bluetooth:2x1',
+                      'airplane:2x1',
                       'focus:2x1',
                       'night:2x1',
                       'caffeine:2x1',
@@ -496,6 +505,11 @@ final ShellManifest capsuleShellManifest = ShellManifest(
                     atomId: 'media.player',
                   ),
                   KitModNode(
+                    id: 'noctalia_waveform',
+                    kind: KitModNodeKind.atom,
+                    atomId: 'media.waveform',
+                  ),
+                  KitModNode(
                     id: 'noctalia_spectrum',
                     kind: KitModNodeKind.atom,
                     atomId: 'audio.spectrum',
@@ -510,6 +524,17 @@ final ShellManifest capsuleShellManifest = ShellManifest(
                 gap: 10,
                 align: 'stretch',
                 children: <KitModNode>[
+                  KitModNode(
+                    id: 'noctalia_vitals_rings',
+                    kind: KitModNodeKind.atom,
+                    atomId: 'vitals.rings',
+                  ),
+                  KitModNode(
+                    id: 'noctalia_vitals_graph',
+                    kind: KitModNodeKind.atom,
+                    atomId: 'vitals.graph',
+                    atomOptions: <String, Object?>{'showTemp': true, 'height': 56},
+                  ),
                   KitModNode(
                     id: 'noctalia_vitals',
                     kind: KitModNodeKind.atom,
@@ -565,9 +590,9 @@ final ShellManifest omarchyShellManifest = ShellManifest(
       outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
       placement: const ShellSurfacePlacementSpec.anchor(
         anchor: ShellSurfaceAnchor.topTrailing,
-        width: 376,
-        maxHeight: 680,
-        insets: ShellSurfaceInsets(top: 6, right: 10, bottom: 12, left: 10),
+        width: 382,
+        maxHeight: 700,
+        insets: ShellSurfaceInsets(top: 5, right: 5, bottom: 5, left: 5),
       ),
       lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
       chrome: const ShellSurfaceChromeSpec(
@@ -586,7 +611,7 @@ final ShellManifest omarchyShellManifest = ShellManifest(
           const KitModNode(
             id: 'omarchy_hdr',
             kind: KitModNodeKind.atom,
-            atomId: 'system.header',
+            atomId: 'omarchy.header',
           ),
           editableCcTileGridNode(
             id: 'omarchy_grid',
@@ -594,28 +619,28 @@ final ShellManifest omarchyShellManifest = ShellManifest(
             layoutScope: 'omarchy',
             columns: 4,
             gap: 8,
-            cellHeight: 58.0,
+            cellHeight: 56.0,
             paginated: true,
             maxItemsPerPage: 8,
             defaultControls: const <String>[
               'wifi',
               'bluetooth',
+              'airplane',
               'focus',
               'night',
               'powermode',
               'caffeine',
               'screenshot',
-              'colorpicker',
             ],
             defaultTileSizes: const <String>[
               'wifi:2x1',
               'bluetooth:2x1',
+              'airplane:2x1',
               'focus:2x1',
               'night:2x1',
               'powermode:2x1',
               'caffeine:2x1',
               'screenshot:2x1',
-              'colorpicker:2x1',
             ],
           ),
           const KitModNode(
@@ -627,6 +652,11 @@ final ShellManifest omarchyShellManifest = ShellManifest(
             id: 'omarchy_bright',
             kind: KitModNodeKind.atom,
             atomId: 'display.slider',
+          ),
+          const KitModNode(
+            id: 'omarchy_themes',
+            kind: KitModNodeKind.atom,
+            atomId: 'omarchy.theme_strip',
           ),
           const KitModNode(
             id: 'omarchy_vitals',

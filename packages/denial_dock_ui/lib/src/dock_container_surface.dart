@@ -417,6 +417,7 @@ extension _DockContainerSurface on _DockContainerState {
               iconSize: _iconSize,
               delayMs: settings.touchLongPressMs,
               reorderEnabled: !settings.lockItems,
+              onReorderPointer: _onAccessoryReorderPointer,
               child: DockFolderDropTarget(
                 folder: folder,
                 zh: chinese,
@@ -516,6 +517,7 @@ extension _DockContainerSurface on _DockContainerState {
               delayMs: settings.touchLongPressMs,
               reorderEnabled: !settings.lockItems,
               dragStringData: file.path,
+              onReorderPointer: _onAccessoryReorderPointer,
               child: cell(fileTile),
             ),
           ),
@@ -581,6 +583,7 @@ extension _DockContainerSurface on _DockContainerState {
               iconSize: _iconSize,
               delayMs: settings.touchLongPressMs,
               reorderEnabled: !settings.lockItems,
+              onReorderPointer: _onAccessoryReorderPointer,
               child: cell(DockCustomShortcutItem(
                 shortcut: shortcut,
                 size: extent,

@@ -505,6 +505,8 @@ class ShellColorGradeTab extends ConsumerStatefulWidget {
 
 class _ShellColorGradeTabState extends ConsumerState<ShellColorGradeTab> {
   ColorGradeSnapshot _snap = const ColorGradeSnapshot();
+  List<ColorOutputPipelineStatus> _pipelines =
+      const <ColorOutputPipelineStatus>[];
   final TextEditingController _lutCtrl = TextEditingController();
   bool _loaded = false;
 
@@ -520,7 +522,14 @@ class _ShellColorGradeTabState extends ConsumerState<ShellColorGradeTab> {
     super.dispose();
   }
 
+  Future<void> _refreshPipelines() async {
+    final pipes = await ColorControlSocketClient.readColorOutputs();
+    if (!mounted) return;
+    setState(() => _pipelines = pipes);
+  }
+
   Future<void> _load() async {
+    unawaited(_refreshPipelines());
     try {
       final bridge = ref.read(denialBridgeProvider);
       final raw = await bridge.readColorGrade();
@@ -546,6 +555,7 @@ class _ShellColorGradeTabState extends ConsumerState<ShellColorGradeTab> {
     try {
       final bridge = ref.read(denialBridgeProvider);
       await bridge.writeColorGrade(grade: next.toGradeMap(), save: true);
+      unawaited(_refreshPipelines());
     } on Object {
       if (!mounted) return;
       setState(() => _snap = next.copyWith(usingFallback: true));
@@ -566,6 +576,7 @@ class _ShellColorGradeTabState extends ConsumerState<ShellColorGradeTab> {
       );
       if (!mounted) return;
       setState(() => _snap = _snap.copyWith(lutPath: clean));
+      unawaited(_refreshPipelines());
       if (!context.mounted) return;
       shellToastStore.show(
         title: kitTr(context, 'Saved'),
@@ -592,6 +603,7 @@ class _ShellColorGradeTabState extends ConsumerState<ShellColorGradeTab> {
             message:
                 '${kitTr(context, 'Color')}: ${kitTr(context, 'Unavailable')} (.cube LUT / ${kitTr(context, 'Night Light')})',
           ),
+        if (_pipelines.isNotEmpty) _ColorPipelineStatusCard(pipelines: _pipelines),
         KitSettingsSection(
           title: kitIsChinese(context) ? '色彩与伽马' : 'Color & Gamma',
           note: kitIsChinese(context)
@@ -687,6 +699,98 @@ class _ShellColorGradeTabState extends ConsumerState<ShellColorGradeTab> {
             ),
           ],
         ),
+      ],
+    );
+  }
+}
+
+class _ColorPipelineStatusCard extends StatelessWidget {
+  const _ColorPipelineStatusCard({required this.pipelines});
+
+  final List<ColorOutputPipelineStatus> pipelines;
+
+  @override
+  Widget build(BuildContext context) {
+    final zh = kitIsChinese(context);
+    final theme = context.shellTheme;
+    final hasGpu = pipelines.any((p) => p.usesGpuCopy);
+    return KitSettingsSection(
+      title: zh ? '硬件调色管线 (CRTC)' : 'Color Pipeline (CRTC)',
+      note: hasGpu
+          ? (zh
+              ? '检测到部分输出走 GPU 场景复制；3D LUT 或超出 CRTC 能力的调整会触发复制路径。'
+              : 'One or more outputs use GPU scene copy; 3D LUTs or unsupported CRTC stages use the GPU path.')
+          : (zh
+              ? '白平衡、曝光与饱和度优先由显示引擎 CRTC 硬件零拷贝执行。'
+              : 'White balance, exposure, and saturation run zero-copy in the display engine CRTC when supported.'),
+      children: <Widget>[
+        for (final p in pipelines)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        p.display.isNotEmpty
+                            ? '${p.display} (${p.output})'
+                            : p.output,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: theme.colors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Matrix: ${p.matrix} / Curves: ${p.curves} / LUT: ${p.table}',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: theme.colors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(999),
+                    color: (p.isHardwareCrtc
+                            ? const Color(0xFF30D158)
+                            : (p.usesGpuCopy
+                                ? const Color(0xFFFF9F0A)
+                                : theme.colors.textSecondary))
+                        .withValues(alpha: 0.16),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 3,
+                    ),
+                    child: Text(
+                      p.isHardwareCrtc
+                          ? (zh ? 'CRTC 硬件直出' : 'CRTC Hardware')
+                          : (p.usesGpuCopy
+                              ? (zh ? 'GPU 复制' : 'GPU Copy')
+                              : (zh ? '直通' : 'Bypass')),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: p.isHardwareCrtc
+                            ? const Color(0xFF30D158)
+                            : (p.usesGpuCopy
+                                ? const Color(0xFFFF9F0A)
+                                : theme.colors.textSecondary),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }

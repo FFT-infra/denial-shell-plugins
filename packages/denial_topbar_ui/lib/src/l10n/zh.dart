@@ -1,6 +1,7 @@
 /// Simplified Chinese.
 const Map<String, String> zh = <String, String>{
   'About This System': '关于本机',
+  'Airplane Mode': '飞行模式',
   'System Information…': '系统信息…',
   'System Settings…': '系统设置…',
   'Menu Bar Settings…': '菜单栏设置…',

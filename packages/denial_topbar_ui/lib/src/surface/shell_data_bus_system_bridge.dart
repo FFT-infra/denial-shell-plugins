@@ -67,6 +67,7 @@ class ShellDataBusSystemPublisher {
       active,
       () => <ProviderSubscription<Object?>>[
         ref.listenManual(networkConnectivityProvider, (_, _) => publishNetwork()),
+        ref.listenManual(airplaneModeProvider, (_, _) => publishNetwork()),
       ],
       publishNetwork,
     );
@@ -82,12 +83,14 @@ class ShellDataBusSystemPublisher {
   void publishNetwork() {
     if (_disposed || !isMounted()) return;
     final state = ref.read(networkConnectivityProvider);
+    final airplane = ref.read(airplaneModeProvider);
     final snap = state.snapshot;
     final connected = snap.connectedNetwork;
     if (snap.wirelessEnabled) {
       unawaited(wifiHotspotStore.refresh(connectedSsid: connected?.ssid));
     }
     bus.publish('network', <String, Object?>{
+      'airplaneMode': airplane.enabled,
       'wifi': <String, Object?>{
         'available': snap.wifiDeviceAvailable,
         'enabled': snap.wirelessEnabled,

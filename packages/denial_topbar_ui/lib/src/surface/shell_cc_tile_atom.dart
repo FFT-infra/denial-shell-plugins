@@ -734,6 +734,18 @@ class ShellCcTileAtom extends ConsumerWidget {
       case 'caffeine':
         final caf = ref.watch(caffeineProvider);
         return fit(icon: BarIcons.boltFill, on: caf.active, colour: macOrange, title: context.tr('Caffeine'), detail: caf.active ? (caf.isTimed ? caf.formattedRemaining : context.tr('Keep Awake')) : context.tr('Off'), ticking: caf.isTimed, onToggle: caf.busy ? null : () => unawaited(ref.read(caffeineProvider.notifier).toggle()), onOpen: () => pushShellSubpageFromTile(context, 'caffeine'));
+      case 'airplane':
+        final air = ref.watch(airplaneModeProvider);
+        return fit(
+          icon: KitIcons.airplane,
+          on: air.enabled,
+          colour: macOrange,
+          title: context.tr('Airplane Mode'),
+          detail: context.tr(air.enabled ? 'On' : 'Off'),
+          onToggle: air.busy
+              ? null
+              : () => unawaited(ref.read(airplaneModeProvider.notifier).toggle()),
+        );
       case 'colorpicker':
         return fit(icon: BarIcons.paintbrushFill, on: false, stateless: true, onToggle: () => _closeAndRun(() => unawaited(ScreenTools.pickColor())));
       case 'clipboard':

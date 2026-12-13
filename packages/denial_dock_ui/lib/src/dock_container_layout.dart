@@ -130,7 +130,7 @@ extension _DockContainerLayout on _DockContainerState {
             final frame = _layout(
               surfaceMain,
               specs,
-              hover: _dragKey == null && !_parting.isReordering ? _hover : 0,
+              hover: _dragKey == null ? _hover : 0,
             );
             _frame = frame;
             _syncAccessoryParting(specs, frame, settings, surfaceMain);

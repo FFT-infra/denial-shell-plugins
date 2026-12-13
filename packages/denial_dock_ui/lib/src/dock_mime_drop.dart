@@ -441,6 +441,58 @@ abstract final class DockMimeDrop {
     );
   }
 
+  /// Returns `true` when [mimeTypes] declares at least one real file/content
+  /// MIME type rather than being empty or exclusively `x-scheme-handler/*` URL
+  /// scheme registrations.
+  static bool hasFileMimeTypes(Iterable<String> mimeTypes) {
+    for (final raw in mimeTypes) {
+      final norm = raw.trim().toLowerCase();
+      if (norm.isEmpty || !norm.contains('/')) continue;
+      if (norm.startsWith('x-scheme-handler/')) continue;
+      return true;
+    }
+    return false;
+  }
+
+  /// Strict macOS-faithful hover check for Wayland `wl_data_offer` drags.
+  ///
+  /// Unlike drop-time fallback (`acceptsOfferedMimes`), apps that declare no
+  /// `MimeType=` (or only `x-scheme-handler/*` URL schemes) stay completely
+  /// calm and unhighlighted when a file is dragged across the Dock.
+  static bool acceptsHoverOffer(
+    DesktopDropEntry? entry,
+    Iterable<String> offeredMimeTypes, {
+    Map<String, Set<String>>? subclasses,
+  }) {
+    if (entry == null || entry.mimeTypes.isEmpty) return false;
+    if (isUniversalOrFileManagerMimeTypes(entry.mimeTypes)) return true;
+    final concrete = <String>[];
+    for (final raw in offeredMimeTypes) {
+      final semi = raw.indexOf(';');
+      final base = (semi >= 0 ? raw.substring(0, semi) : raw)
+          .trim()
+          .toLowerCase();
+      if (base.isEmpty || !base.contains('/')) continue;
+      if (_transportMimeTypes.contains(base) || base.startsWith('chromium/')) {
+        continue;
+      }
+      concrete.add(base);
+    }
+    if (concrete.isEmpty) {
+      return hasFileMimeTypes(entry.mimeTypes);
+    }
+    return concrete.any(
+      (mime) => acceptsDroppedMime(entry, mime, subclasses: subclasses),
+    );
+  }
+
+  /// Synchronously validates whether [appId] should highlight during an active
+  /// Wayland drag hover, staying silent for apps without file `MimeType=`.
+  static bool acceptsHoverOfferSync(
+    String appId,
+    Iterable<String> offeredMimeTypes,
+  ) => acceptsHoverOffer(entryForAppSync(appId), offeredMimeTypes);
+
   /// Synchronously validates whether [appId]'s cached `.desktop` `MimeType=`
   /// accepts an active Wayland drag's [offeredMimeTypes] during hover.
   static bool acceptsOfferedDragSync(

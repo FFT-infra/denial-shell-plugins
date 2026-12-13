@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:denial_design/kit_palette.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_flutter_sdk/applications.dart'
+    show ShellWeatherCondition, ShellWeatherSnapshot, weatherProvider;
 import 'package:denial_flutter_sdk/models.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/settings.dart';
@@ -620,6 +622,33 @@ class ShellDataBusBridge {
   // ---------------------------------------------------------------------------
   void _reconcileWeather() {
     final active = _demands('weather');
+    _setTopicSubs(
+      'weather',
+      active,
+      () => <ProviderSubscription<Object?>>[
+        ref.listenManual(
+          shellSettingsProvider.select(
+            (s) => s.localization.temperatureUnit,
+          ),
+          (_, unit) => shellWeatherService.setUseFahrenheit(
+            unit == ShellTemperatureUnit.fahrenheit,
+          ),
+        ),
+        ref.listenManual<AsyncValue<ShellWeatherSnapshot>>(
+          weatherProvider,
+          (_, next) => _syncHostWeather(next.value),
+        ),
+      ],
+      () {
+        final unit = ref.read(
+          shellSettingsProvider.select((s) => s.localization.temperatureUnit),
+        );
+        shellWeatherService.setUseFahrenheit(
+          unit == ShellTemperatureUnit.fahrenheit,
+        );
+        _syncHostWeather(ref.read(weatherProvider).value);
+      },
+    );
     if (!active) {
       _weatherTimer?.cancel();
       _weatherTimer = null;
@@ -632,6 +661,29 @@ class ShellDataBusBridge {
         (_) => unawaited(shellWeatherService.fetch()),
       );
     }
+  }
+
+  void _syncHostWeather(ShellWeatherSnapshot? snap) {
+    if (_disposed || !isMounted() || snap == null) return;
+    final (cond, icon) = switch (snap.condition) {
+      ShellWeatherCondition.clear => ('Clear', 'sun.max.fill'),
+      ShellWeatherCondition.partlyCloudy => ('Partly Cloudy', 'cloud.sun.fill'),
+      ShellWeatherCondition.cloudy => ('Cloudy', 'cloud.fill'),
+      ShellWeatherCondition.fog => ('Fog', 'cloud.fog.fill'),
+      ShellWeatherCondition.drizzle => ('Drizzle', 'cloud.drizzle.fill'),
+      ShellWeatherCondition.rain => ('Rain', 'cloud.rain.fill'),
+      ShellWeatherCondition.snow => ('Snow', 'cloud.snow.fill'),
+      ShellWeatherCondition.storm => ('Thunderstorm', 'cloud.bolt.rain.fill'),
+      ShellWeatherCondition.unknown => ('Cloudy', 'cloud.fill'),
+    };
+    shellWeatherService.updateHostFallback(
+      available: snap.available,
+      temperatureC: snap.temperatureC,
+      condition: cond,
+      iconName: icon,
+      location: snap.location,
+      updatedAtSec: snap.updatedAt,
+    );
   }
 
   void _reconcileCalendar() {

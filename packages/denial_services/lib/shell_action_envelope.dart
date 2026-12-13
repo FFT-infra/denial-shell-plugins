@@ -403,6 +403,7 @@ class ShellActionDispatcher {
     // Legacy camelCase aliases
     'toggleDnd': 'notifications.toggle_dnd',
     'toggleWifi': 'network.wifi_toggle',
+    'toggleAirplane': 'network.airplane_toggle',
     'toggleBluetooth': 'bluetooth.toggle',
     'toggleCaffeine': 'power.caffeine_toggle',
     'toggleDarkMode': 'display.toggle_dark_mode',
