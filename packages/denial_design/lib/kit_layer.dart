@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui show BlendMode;
 
+import 'package:denial_flutter_sdk/effects.dart' show ShellBackdropBlur;
 import 'package:denial_flutter_sdk/input.dart';
 import 'package:denial_flutter_sdk/models.dart' show DisplayLayout;
 import 'package:denial_flutter_sdk/panels.dart';
@@ -1237,7 +1239,34 @@ class KitCardGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BackdropGroup(child: _KitCardGroupMarker(child: child));
+    final translucent = context.shellTheme.effectivePanelOpacity < 1;
+    // Stagecraft 0.7+ zero-draw BackdropGroup frost anchor: keeps the shared
+    // group frost stable across animated card additions/slides without extra
+    // draw cost (BlendMode.dst writes zero pixels).
+    final content = translucent
+        ? Stack(
+            fit: StackFit.passthrough,
+            clipBehavior: Clip.none,
+            children: <Widget>[
+              const Positioned(
+                left: 0,
+                top: 0,
+                width: 1,
+                height: 1,
+                child: IgnorePointer(
+                  child: ShellBackdropBlur(
+                    grouped: true,
+                    blur: true,
+                    blendMode: ui.BlendMode.dst,
+                    child: SizedBox.expand(),
+                  ),
+                ),
+              ),
+              child,
+            ],
+          )
+        : child;
+    return BackdropGroup(child: _KitCardGroupMarker(child: content));
   }
 }
 

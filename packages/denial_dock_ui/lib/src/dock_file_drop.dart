@@ -1,11 +1,9 @@
 import 'dart:async';
 
 import 'package:denial_design/kit_motion.dart';
-import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/drops.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart' show denialBridgeProvider;
-import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_services/shell_action_envelope.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart' show HardwareKeyboard;
@@ -179,42 +177,33 @@ class _DockAppDropTargetState extends ConsumerState<DockAppDropTarget> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final accent = KitStyle.of(context).accent(theme);
-    final reduced = KitMotion.reduced(context);
+    final duration = KitMotion.duration(context, KitMotion.tap);
     return ListenableBuilder(
       listenable: _dragListenable,
       builder: (context, _) {
         final offered = ref.read(denialBridgeProvider).shellDrops.drag.value?.mimeTypes;
-        final canHover = offered == null
-            ? true
-            : DockMimeDrop.acceptsOfferedDragSync(_effectiveAppId, offered);
+        final canHover = offered != null &&
+            DockMimeDrop.acceptsHoverOfferSync(_effectiveAppId, offered);
         return ApplicationDropTarget(
           mimeTypes: canHover ? dockUriDropMimeTypes : const <String>[],
           onDrop: (drop) => unawaited(_handleDrop(drop)),
           builder: (context, rawHovered) {
             final hovered = canHover && rawHovered;
             _syncSpringHover(hovered);
-            return AnimatedScale(
-              scale: hovered && !reduced ? 1.06 : 1.0,
-              duration: KitMotion.duration(context, KitMotion.tap),
+            // Authentic macOS Dock app drop target feedback: zero blue neon
+            // border, zero artificial scale pop — only a restrained in-place
+            // darkening veil on compatible apps while Wave magnification
+            // handles natural icon sizing.
+            return AnimatedContainer(
+              duration: duration,
               curve: KitMotion.outCubic,
-              child: DecoratedBox(
-                decoration: hovered
-                    ? BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: accent, width: 2),
-                        boxShadow: <BoxShadow>[
-                          BoxShadow(
-                            color: accent.withValues(alpha: 0.34),
-                            blurRadius: 12,
-                            spreadRadius: 1,
-                          ),
-                        ],
-                      )
-                    : const BoxDecoration(),
-                child: widget.child,
-              ),
+              foregroundDecoration: hovered
+                  ? BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      color: const Color(0x3D000000),
+                    )
+                  : const BoxDecoration(),
+              child: widget.child,
             );
           },
         );
@@ -259,33 +248,21 @@ class DockTrashDropTarget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final accent = KitStyle.of(context).accent(theme);
-    final reduced = KitMotion.reduced(context);
+    final duration = KitMotion.duration(context, KitMotion.tap);
     return ApplicationDropTarget(
       mimeTypes: dockUriDropMimeTypes,
       onDrop: (drop) => unawaited(_handleDrop(drop)),
       builder: (context, hovered) {
-        return AnimatedScale(
-          scale: hovered && !reduced ? 1.12 : 1.0,
-          duration: KitMotion.duration(context, KitMotion.tap),
+        return AnimatedContainer(
+          duration: duration,
           curve: KitMotion.outCubic,
-          child: DecoratedBox(
-            decoration: hovered
-                ? BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: accent, width: 2),
-                    boxShadow: <BoxShadow>[
-                      BoxShadow(
-                        color: accent.withValues(alpha: 0.40),
-                        blurRadius: 14,
-                        spreadRadius: 1.5,
-                      ),
-                    ],
-                  )
-                : const BoxDecoration(),
-            child: child,
-          ),
+          foregroundDecoration: hovered
+              ? BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  color: const Color(0x3D000000),
+                )
+              : const BoxDecoration(),
+          child: child,
         );
       },
     );
@@ -411,9 +388,7 @@ class _DockFolderDropTargetState extends State<DockFolderDropTarget> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final accent = KitStyle.of(context).accent(theme);
-    final reduced = KitMotion.reduced(context);
+    final duration = KitMotion.duration(context, KitMotion.tap);
     return LayoutBuilder(
       builder: (context, constraints) {
         final mainExtent = widget.vertical
@@ -426,28 +401,16 @@ class _DockFolderDropTargetState extends State<DockFolderDropTarget> {
           fit: StackFit.passthrough,
           clipBehavior: Clip.none,
           children: <Widget>[
-            AnimatedScale(
-              scale: _visualHovered && !reduced ? 1.06 : 1.0,
-              duration: KitMotion.duration(context, KitMotion.tap),
+            AnimatedContainer(
+              duration: duration,
               curve: KitMotion.outCubic,
-              child: DecoratedBox(
-                position: DecorationPosition.foreground,
-                decoration: _visualHovered
-                    ? BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: accent, width: 2),
-                        color: accent.withValues(alpha: 0.12),
-                        boxShadow: <BoxShadow>[
-                          BoxShadow(
-                            color: accent.withValues(alpha: 0.30),
-                            blurRadius: 12,
-                            spreadRadius: 1,
-                          ),
-                        ],
-                      )
-                    : const BoxDecoration(),
-                child: widget.child,
-              ),
+              foregroundDecoration: _visualHovered
+                  ? BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      color: const Color(0x3D000000),
+                    )
+                  : const BoxDecoration(),
+              child: widget.child,
             ),
             Positioned(
               left: widget.vertical ? 0 : inset,

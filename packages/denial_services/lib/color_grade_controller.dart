@@ -3,7 +3,147 @@
 /// fallback when the unix control socket is unavailable.
 library;
 
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
 import 'detached_run.dart';
+
+/// Per-output color-grading execution path reported by Denial 0.7.1+
+/// `color.outputs.get` over the compositor control socket.
+class ColorOutputPipelineStatus {
+  const ColorOutputPipelineStatus({
+    required this.output,
+    this.display = '',
+    this.matrix = 'unavailable',
+    this.curves = 'unavailable',
+    this.table = 'unavailable',
+    this.now = 'none',
+    this.reason = '',
+  });
+
+  final String output;
+  final String display;
+
+  /// Where white balance, exposure, and saturation run: `display`, `gpu`, or `unavailable`.
+  final String matrix;
+
+  /// Where contrast, lift, gamma, and gain run: `display`, `gpu`, or `unavailable`.
+  final String curves;
+
+  /// Where a 3D base LUT and vibrance run: `display`, `gpu`, or `unavailable`.
+  final String table;
+
+  /// Active path for the current desktop look: `display`, `gpu`, or `none`.
+  final String now;
+
+  /// Why `table` is not `display` (e.g. `no_color_pipeline`, `hdr`, `gpu_transfer`).
+  final String reason;
+
+  bool get isHardwareCrtc => now == 'display';
+  bool get usesGpuCopy => now == 'gpu';
+  bool get supportsCrtcMatrix => matrix == 'display';
+  bool get supportsCrtcCurves => curves == 'display';
+
+  static ColorOutputPipelineStatus? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final output = raw['output']?.toString().trim() ?? '';
+    if (output.isEmpty) return null;
+    String str(String k, String fallback) {
+      final v = raw[k]?.toString().trim() ?? '';
+      return v.isEmpty ? fallback : v;
+    }
+
+    return ColorOutputPipelineStatus(
+      output: output,
+      display: raw['display']?.toString().trim() ?? '',
+      matrix: str('matrix', 'unavailable'),
+      curves: str('curves', 'unavailable'),
+      table: str('table', 'unavailable'),
+      now: str('now', 'none'),
+      reason: raw['reason']?.toString().trim() ?? '',
+    );
+  }
+
+  static List<ColorOutputPipelineStatus> parseOutputsResponse(Object? raw) {
+    final list = raw is Map ? raw['outputs'] : raw;
+    if (list is! List) return const <ColorOutputPipelineStatus>[];
+    return <ColorOutputPipelineStatus>[
+      for (final item in list)
+        if (fromJson(item) case final parsed?) parsed,
+    ];
+  }
+}
+
+/// Direct UNIX-socket query client for Denial 0.7.1+ control-v1 methods not yet
+/// wrapped on `DenialBridge` (such as `color.outputs.get`).
+abstract final class ColorControlSocketClient {
+  static const int _maxBytes = 128 * 1024;
+  static const Duration _timeout = Duration(seconds: 2);
+  static int _seq = 9000;
+
+  static String? defaultSocketPath([Map<String, String>? env]) {
+    final runtime = (env ?? Platform.environment)['XDG_RUNTIME_DIR']?.trim();
+    if (runtime == null || runtime.isEmpty) return null;
+    final clean = runtime.replaceFirst(RegExp(r'/+$'), '');
+    return '$clean/denial/control.sock';
+  }
+
+  /// Queries `color.outputs.get` on Denial's control socket. Returns an empty
+  /// list cleanly if the socket or method is unavailable (e.g. Denial < 0.7.1).
+  static Future<List<ColorOutputPipelineStatus>> readColorOutputs({
+    String? socketPath,
+  }) async {
+    final path = socketPath ?? defaultSocketPath();
+    if (path == null || path.isEmpty) {
+      return const <ColorOutputPipelineStatus>[];
+    }
+    try {
+      final type = await FileSystemEntity.type(path, followLinks: false);
+      if (type != FileSystemEntityType.unixDomainSock) {
+        return const <ColorOutputPipelineStatus>[];
+      }
+    } on FileSystemException {
+      return const <ColorOutputPipelineStatus>[];
+    }
+    Socket? socket;
+    try {
+      final id = ++_seq;
+      socket = await Socket.connect(
+        InternetAddress(path, type: InternetAddressType.unix),
+        0,
+        timeout: _timeout,
+      );
+      final req = jsonEncode(<String, Object>{
+        'version': 1,
+        'id': id,
+        'method': 'color.outputs.get',
+      });
+      socket.add(utf8.encode('$req\n'));
+      await socket.flush();
+      final chunks = <int>[];
+      await for (final data in socket.timeout(_timeout)) {
+        if (chunks.length + data.length > _maxBytes) break;
+        chunks.addAll(data);
+      }
+      final rawText = utf8.decode(chunks, allowMalformed: true).trim();
+      if (rawText.isEmpty) return const <ColorOutputPipelineStatus>[];
+      final decoded = jsonDecode(rawText);
+      if (decoded is! Map || decoded['ok'] != true) {
+        return const <ColorOutputPipelineStatus>[];
+      }
+      return ColorOutputPipelineStatus.parseOutputsResponse(decoded['result']);
+    } on Object {
+      return const <ColorOutputPipelineStatus>[];
+    } finally {
+      try {
+        socket?.destroy();
+      } on Object {
+        // Ignore close errors.
+      }
+    }
+  }
+}
 
 /// Normalized color-grade snapshot persisted or sent to the compositor.
 class ColorGradeSnapshot {

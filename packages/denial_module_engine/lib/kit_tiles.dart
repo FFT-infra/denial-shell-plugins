@@ -147,6 +147,15 @@ class KitTileRegistry {
       hasDetailPage: true,
     ),
     KitTileSpec(
+      id: 'airplane',
+      title: 'Airplane Mode',
+      description: 'Disable Wi-Fi, Bluetooth, and cellular radios together',
+      iconName: 'airplane',
+      category: KitTileCategory.connectivity,
+      supportedSizes: <KitTileSize>[KitTileSize.s1x1, KitTileSize.s2x1],
+      defaultSize: KitTileSize.s1x1,
+    ),
+    KitTileSpec(
       id: 'media',
       title: 'Now Playing',
       description: 'Media transport and playback controls',

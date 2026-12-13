@@ -276,6 +276,13 @@ void registerShellMediaAudioActionHandlers({
     await ref.read(networkConnectivityProvider.notifier).setWirelessEnabled(next);
     return ShellActionResult.okResult;
   });
+  bind('network.airplane_toggle', (env) async {
+    if (!isMounted()) return ShellActionResult.error('unmounted');
+    final cur = ref.read(airplaneModeProvider).enabled;
+    final next = env.boolParam('enabled', fallbackToArg: true) ?? !cur;
+    await ref.read(airplaneModeProvider.notifier).setEnabled(next);
+    return ShellActionResult.okResult;
+  });
   bind('network.wifi_scan', (_) async {
     if (!isMounted()) return ShellActionResult.error('unmounted');
     await ref.read(networkConnectivityProvider.notifier).scan();

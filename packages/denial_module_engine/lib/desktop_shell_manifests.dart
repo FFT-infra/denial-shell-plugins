@@ -221,6 +221,7 @@ final ShellManifest taskbarShellManifest = ShellManifest(
                 defaultControls: const <String>[
                   'wifi',
                   'bluetooth',
+                  'airplane',
                   'focus',
                   'night',
                   'powermode',
@@ -232,6 +233,7 @@ final ShellManifest taskbarShellManifest = ShellManifest(
                 defaultTileSizes: const <String>[
                   'wifi:1x1',
                   'bluetooth:1x1',
+                  'airplane:1x1',
                   'focus:1x1',
                   'night:1x1',
                   'powermode:1x1',

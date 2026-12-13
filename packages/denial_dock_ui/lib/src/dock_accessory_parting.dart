@@ -1,10 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:denial_design/kit_style.dart';
+import 'package:denial_design/kit_pressable.dart' show touchInput;
 import 'package:denial_flutter_sdk/drops.dart';
 import 'package:denial_flutter_sdk/state.dart' show denialBridgeProvider;
-import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,7 +14,6 @@ import 'dock_file_picker.dart';
 import 'dock_layout.dart';
 import 'dock_motion.dart';
 import 'dock_preferences.dart';
-import 'dock_surface_helpers.dart';
 
 typedef DockFolderTriggers = ({
   ValueNotifier<int> springOpen,
@@ -356,23 +354,14 @@ class _DockAccessoryPartingHostState extends ConsumerState<DockAccessoryPartingH
               if (!c.externalDragActive.value || c.isReordering) return const SizedBox.shrink();
               final m = c.overlayMetricsInCapsule(), extent = math.max(0.0, m.end - m.start);
               if (extent <= 0.5) return const SizedBox.shrink();
-              final accent = KitStyle.of(context).accent(context.shellTheme);
-              final open = c.openness.clamp(0.0, 1.0), span = (widget.iconSize * open).clamp(4.0, widget.iconSize);
-              final indicator = m.gapCenter == null ? const SizedBox.expand() : Stack(clipBehavior: Clip.none, children: [
-                Positioned(
-                  left: widget.vertical ? widget.padding : (m.gapCenter! - m.start).clamp(0.0, extent) - span * 0.5,
-                  top: widget.vertical ? (m.gapCenter! - m.start).clamp(0.0, extent) - span * 0.5 : widget.padding,
-                  width: widget.vertical ? widget.iconSize : span, height: widget.vertical ? span : widget.iconSize,
-                  child: IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(14), color: accent.withValues(alpha: 0.16 * open),
-                    border: Border.all(color: accent.withValues(alpha: 0.65 * open), width: 1.8),
-                  ))),
-                ),
-              ]);
+              // Authentic macOS Dock right-zone parting: pure empty Dock glass
+              // with zero blue placeholder box — the parted neighbouring icons
+              // and smoothly stretched Dock capsule are the exact native cue.
+              const indicator = SizedBox.expand();
               return Positioned(
                 left: widget.vertical ? 0.0 : m.start, top: widget.vertical ? m.start : 0.0,
                 width: widget.vertical ? widget.capsuleCross : extent, height: widget.vertical ? extent : widget.capsuleCross,
-                child: c.isFolderSuppressed ? IgnorePointer(child: indicator) : ApplicationDropTarget(
+                child: c.isFolderSuppressed ? const IgnorePointer(child: indicator) : ApplicationDropTarget(
                   key: ValueKey('dock-acc-drop-${c.rearmEpoch}'), mimeTypes: dockUriDropMimeTypes,
                   onDrop: (drop) => unawaited(c.handleExternalDrop(ref, drop, zh: widget.zh)),
                   builder: (context, hovered) { c.setZoneTargetHovered(hovered); return indicator; },
@@ -386,13 +375,14 @@ class _DockAccessoryPartingHostState extends ConsumerState<DockAccessoryPartingH
   }
 }
 
-/// Long-press drag handle enabling mixed folder/file/shortcut drag-to-reorder
-/// inside the right accessory zone while preserving file-to-app dragging.
+/// Instant-drag (mouse) / long-press (touch) handle enabling mixed
+/// folder/file/shortcut drag-to-reorder inside the right accessory zone while
+/// preserving file-to-app dragging and live Wave magnification.
 class DockAccessoryReorderHandle extends ConsumerWidget {
   const DockAccessoryReorderHandle({
     required this.controller, required this.accessoryKey, required this.label, required this.icon,
     required this.iconSize, required this.delayMs, required this.reorderEnabled, required this.child,
-    this.dragStringData, super.key,
+    this.dragStringData, this.onReorderPointer, super.key,
   });
   final DockAccessoryPartingController controller;
   final String accessoryKey, label;
@@ -401,48 +391,64 @@ class DockAccessoryReorderHandle extends ConsumerWidget {
   final int delayMs;
   final bool reorderEnabled;
   final String? dragStringData;
+  final ValueChanged<Offset>? onReorderPointer;
   final Widget child;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isTouch = touchInput.value;
     final delay = Duration(milliseconds: delayMs.clamp(220, 600));
     final body = ListenableBuilder(
       listenable: controller,
       builder: (context, inner) => Opacity(opacity: controller.activeReorderKey == accessoryKey ? 0.0 : 1.0, child: inner),
       child: child,
     );
+    final feedback = _iconFeedback();
     return dragStringData != null
-        ? _draggable<String>(context, ref, data: dragStringData!, delay: delay, enabled: true, feedback: buildDockFileDragFeedback(context, label), child: body)
-        : _draggable<DockAccessoryDragItem>(context, ref, data: DockAccessoryDragItem(accessoryKey), delay: delay, enabled: reorderEnabled, feedback: _pillFeedback(context), child: body);
+        ? _draggable<String>(context, ref, data: dragStringData!, isTouch: isTouch, delay: delay, enabled: true, feedback: feedback, child: body)
+        : _draggable<DockAccessoryDragItem>(context, ref, data: DockAccessoryDragItem(accessoryKey), isTouch: isTouch, delay: delay, enabled: reorderEnabled, feedback: feedback, child: body);
   }
 
   Widget _draggable<T extends Object>(BuildContext context, WidgetRef ref, {
-    required T data, required Duration delay, required bool enabled, required Widget feedback, required Widget child,
-  }) => LongPressDraggable<T>(
-    data: data, delay: delay, maxSimultaneousDrags: enabled ? 1 : 0, feedback: feedback,
-    onDragStarted: () {
+    required T data, required bool isTouch, required Duration delay, required bool enabled, required Widget feedback, required Widget child,
+  }) {
+    void onStarted() {
       if (!reorderEnabled) return;
       final box = context.findRenderObject();
       final c = box is RenderBox && box.hasSize ? box.localToGlobal(box.size.center(Offset.zero)) : Offset.zero;
       controller.beginInternalReorder(key: accessoryKey, globalPos: c);
-    },
-    onDragUpdate: (d) { if (reorderEnabled) controller.updateInternalReorder(d.globalPosition); },
-    onDragEnd: (d) { if (reorderEnabled) controller.endInternalReorder(ref, commit: !d.wasAccepted, corridorMargin: iconSize * 1.8); },
-    child: child,
-  );
+      onReorderPointer?.call(c);
+    }
+    void onUpdate(DragUpdateDetails d) {
+      if (!reorderEnabled) return;
+      controller.updateInternalReorder(d.globalPosition);
+      onReorderPointer?.call(d.globalPosition);
+    }
+    void onEnd(DraggableDetails d) {
+      if (reorderEnabled) controller.endInternalReorder(ref, commit: !d.wasAccepted, corridorMargin: iconSize * 1.8);
+    }
+    if (isTouch) {
+      return LongPressDraggable<T>(
+        data: data, delay: delay, maxSimultaneousDrags: enabled ? 1 : 0, feedback: feedback,
+        onDragStarted: onStarted, onDragUpdate: onUpdate, onDragEnd: onEnd, child: child,
+      );
+    }
+    return Draggable<T>(
+      data: data, maxSimultaneousDrags: enabled ? 1 : 0, feedback: feedback,
+      onDragStarted: onStarted, onDragUpdate: onUpdate, onDragEnd: onEnd, child: child,
+    );
+  }
 
-  Widget _pillFeedback(BuildContext context) {
-    final theme = context.shellTheme, accent = KitStyle.of(context).accent(theme);
-    return Material(
-      color: Colors.transparent,
-      child: Opacity(opacity: 0.88, child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(color: theme.colors.surfaceContainerHigh, borderRadius: BorderRadius.circular(10), border: Border.all(color: accent)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 16, color: accent), const SizedBox(width: 6),
-          Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: theme.colors.textPrimary)),
-        ]),
-      )),
+  Widget _iconFeedback() {
+    final liftedSize = iconSize * 1.08;
+    return IgnorePointer(
+      child: Material(
+        color: Colors.transparent,
+        child: Opacity(
+          opacity: 0.86,
+          child: SizedBox.square(dimension: liftedSize, child: child),
+        ),
+      ),
     );
   }
 }

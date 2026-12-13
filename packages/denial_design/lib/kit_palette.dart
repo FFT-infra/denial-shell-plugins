@@ -682,6 +682,76 @@ class KitPalette {
     ),
   );
 
+  /// Kanagawa: Wave dark ink paired with Lotus warm parchment light counterpart.
+  static const KitPalette kanagawa = KitPalette(
+    id: 'kanagawa',
+    label: 'Kanagawa',
+    dark: KitTones(
+      background: 0x17171e,
+      surface: 0x1f1f28,
+      raised: 0x2a2a37,
+      text: 0xdcd7ba,
+      subtext: 0xc8c093,
+      faint: 0x727169,
+      outline: 0x54546d,
+      accent: 0x7e9cd8,
+      onAccent: 0x111116,
+    ),
+    light: KitTones(
+      background: 0xe7dba0,
+      surface: 0xf2ecbc,
+      raised: 0xe5ddb0,
+      text: 0x1f1f28,
+      subtext: 0x545464,
+      faint: 0x766b90,
+      outline: 0xb5cbd2,
+      accent: 0x4d699b,
+      onAccent: 0xffffff,
+    ),
+  );
+
+  /// Matte Black: pure OLED obsidian with amber-gold accent and matte paper light.
+  static const KitPalette matteBlack = KitPalette(
+    id: 'matte-black',
+    label: 'Matte Black',
+    dark: KitTones(
+      background: 0x0d0d0d,
+      surface: 0x121212,
+      raised: 0x1e1e1e,
+      text: 0xeaeaea,
+      subtext: 0xbebebe,
+      faint: 0x757575,
+      outline: 0x333333,
+      accent: 0xe68e0d,
+      onAccent: 0x0d0d0d,
+    ),
+    light: KitTones(
+      background: 0xeaeaea,
+      surface: 0xf7f7f7,
+      raised: 0xe0e0e0,
+      text: 0x121212,
+      subtext: 0x4a4a4a,
+      faint: 0x757575,
+      outline: 0xc8c8c8,
+      accent: 0xb45309,
+      onAccent: 0xffffff,
+    ),
+  );
+
+  /// Curated Omarchy official color themes for instant hot-switching.
+  static const List<KitPalette> omarchyOfficial = <KitPalette>[
+    tokyoNight,
+    catppuccin,
+    gruvbox,
+    everforest,
+    nord,
+    kanagawa,
+    rosePine,
+    matteBlack,
+    jadeHorse,
+    solitude,
+  ];
+
   static const List<KitPalette> all = <KitPalette>[
     graphite,
     catppuccin,
@@ -689,6 +759,8 @@ class KitPalette {
     tokyoNight,
     solitude,
     jadeHorse,
+    kanagawa,
+    matteBlack,
     nord,
     everforest,
     rosePine,

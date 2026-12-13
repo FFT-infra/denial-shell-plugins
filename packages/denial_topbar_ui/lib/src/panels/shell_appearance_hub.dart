@@ -18,6 +18,7 @@ import '../surface/shell_toast_host.dart';
 import 'bar_settings_panel.dart'
     show ShellLiquidGlassPreviewCard, ShellLookCardTile;
 import 'look_page.dart';
+import 'omarchy_atoms.dart' show ShellPaletteQuickPickerCard;
 import 'shell_appearance_motion_tab.dart';
 import 'shell_appearance_templates_tab.dart';
 import 'shell_appearance_wallpaper_tab.dart';
@@ -144,6 +145,7 @@ class _ShellAppearanceHubPageState
     return KitSettingsScrollView(
       children: <Widget>[
         const ShellPersonaSwitcherCard(),
+        const ShellPaletteQuickPickerCard(),
         const KitSchemaSectionView(sectionId: 'appearance'),
         KitProgressiveDrawer(
           title: zh ? '壁纸选择与 HCT 动态取色' : 'Wallpaper & HCT Dynamic Color',

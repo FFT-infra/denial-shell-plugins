@@ -1,6 +1,17 @@
 part of 'dock_container.dart';
 
 extension _DockContainerActions on _DockContainerState {
+  void _onAccessoryReorderPointer(Offset globalPos) {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final local = box.globalToLocal(globalPos);
+    final main = _vertical ? local.dy : local.dx;
+    if (!main.isFinite) return;
+    _pointerTarget = main;
+    if (_hoverTarget < 1.0) _hoverTarget = 1.0;
+    _ensureTicker();
+  }
+
   void _ensureTicker() {
     if (_ticker.isActive) return;
     _lastTick = Duration.zero;

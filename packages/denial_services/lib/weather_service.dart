@@ -156,7 +156,10 @@ class WeatherSnapshot {
   int get lowCRounded => lowC.round();
   int get windKmhRounded => windKmh.round();
 
-  Map<String, Object?> toBusMap({String? error}) => <String, Object?>{
+  Map<String, Object?> toBusMap({
+    String? error,
+    bool useFahrenheit = false,
+  }) => <String, Object?>{
     'available': true,
     'city': city,
     'tempC': tempCRounded,
@@ -164,6 +167,9 @@ class WeatherSnapshot {
     'tempRawC': tempC,
     'feelsLikeRawC': feelsLikeC,
     'tempF': tempFRounded,
+    'unit': useFahrenheit ? 'F' : 'C',
+    'unitSymbol': useFahrenheit ? '°F' : '°C',
+    'tempDisplay': useFahrenheit ? tempFRounded : tempCRounded,
     'highC': highCRounded,
     'lowC': lowCRounded,
     'humidity': humidity,
@@ -406,7 +412,9 @@ class WeatherService {
   final List<void Function()> _listeners = <void Function()>[];
 
   String _city;
+  bool _useFahrenheit = false;
   WeatherSnapshot? _last;
+  WeatherSnapshot? _hostFallback;
   String? _lastError;
   Future<WeatherSnapshot?>? _inFlight;
   String? _inFlightCity;
@@ -419,8 +427,59 @@ class WeatherService {
   void Function(String city)? onPersistCity;
 
   String get city => _city;
-  WeatherSnapshot? get cached => _last;
+  bool get useFahrenheit => _useFahrenheit;
+  WeatherSnapshot? get cached => _last ?? _hostFallback;
   String? get lastError => _lastError;
+
+  /// Syncs the user's system temperature unit (`ShellTemperatureUnit`) from
+  /// Denial 0.7+ localization settings.
+  void setUseFahrenheit(bool value) {
+    if (_useFahrenheit == value) return;
+    _useFahrenheit = value;
+    _publishToBus();
+    _notify();
+  }
+
+  /// Provides an optional host `org.denialwm.Weather1` reading used whenever
+  /// Open-Meteo has not yet produced a richer forecast snapshot.
+  void updateHostFallback({
+    required bool available,
+    double? temperatureC,
+    String condition = 'Unknown',
+    String iconName = 'cloud.fill',
+    String location = '',
+    int updatedAtSec = 0,
+  }) {
+    if (!available || temperatureC == null || !temperatureC.isFinite) {
+      if (_hostFallback != null) {
+        _hostFallback = null;
+        if (_last == null) {
+          _publishToBus();
+          _notify();
+        }
+      }
+      return;
+    }
+    _hostFallback = WeatherSnapshot(
+      city: location.trim().isNotEmpty ? location.trim() : _city,
+      tempC: temperatureC,
+      feelsLikeC: temperatureC,
+      highC: temperatureC,
+      lowC: temperatureC,
+      humidity: 0,
+      windKmh: 0,
+      wmoCode: 0,
+      condition: condition,
+      iconName: iconName,
+      fetchedAt: updatedAtSec > 0
+          ? DateTime.fromMillisecondsSinceEpoch(updatedAtSec * 1000)
+          : _clock(),
+    );
+    if (_last == null) {
+      _publishToBus();
+      _notify();
+    }
+  }
 
   void addListener(void Function() listener) {
     if (!_listeners.contains(listener)) _listeners.add(listener);
@@ -610,9 +669,12 @@ class WeatherService {
   }
 
   void _publishToBus() {
-    final snap = _last;
+    final snap = _last ?? _hostFallback;
     if (snap != null) {
-      _bus.publish('weather', snap.toBusMap(error: _lastError));
+      _bus.publish(
+        'weather',
+        snap.toBusMap(error: _lastError, useFahrenheit: _useFahrenheit),
+      );
     } else {
       _bus.publish('weather', <String, Object?>{
         'available': false,
@@ -620,6 +682,9 @@ class WeatherService {
         'tempC': 0,
         'feelsLikeC': 0,
         'tempF': 32,
+        'unit': _useFahrenheit ? 'F' : 'C',
+        'unitSymbol': _useFahrenheit ? '°F' : '°C',
+        'tempDisplay': _useFahrenheit ? 32 : 0,
         'highC': 0,
         'lowC': 0,
         'humidity': 0,

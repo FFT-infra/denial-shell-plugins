@@ -13,6 +13,7 @@ import 'launcher/omni_launcher_view.dart';
 import 'panels/device_users_tile.dart';
 import 'panels/fluent_shell_atoms_registry.dart';
 import 'panels/media_atoms.dart';
+import 'panels/omarchy_atoms.dart';
 import 'panels/vitals_atoms.dart';
 import 'shell_control_atoms.dart';
 import 'shell_info_atoms.dart';
@@ -67,6 +68,24 @@ void registerShellAtoms(ShellServices services) {
       description: 'User, clock, battery badge, settings, and power actions',
       builder: (context, {required host, required options, required compact}) =>
           ShellSystemHeaderAtom(services: services, options: options),
+    ),
+    KitModAtomSpec(
+      id: 'omarchy.header',
+      label: 'Omarchy Header',
+      zhLabel: 'Omarchy 顶栏头',
+      icon: 'terminal',
+      description: 'Sharp 0px monospace Omarchy PopupCard header with active theme badge',
+      builder: (context, {required host, required options, required compact}) =>
+          const OmarchyHeaderAtom(),
+    ),
+    KitModAtomSpec(
+      id: 'omarchy.theme_strip',
+      label: 'Omarchy Theme Switcher',
+      zhLabel: 'Omarchy 配色快选',
+      icon: 'paintbrush.fill',
+      description: '1-click official Omarchy color palette switcher strip',
+      builder: (context, {required host, required options, required compact}) =>
+          const OmarchyThemeStripAtom(),
     ),
     KitModAtomSpec(
       id: 'wifi.toggle',

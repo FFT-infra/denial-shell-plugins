@@ -119,6 +119,59 @@ Future<void> main() async {
     'app without MimeType= stays generic and accepts drops',
   );
 
+  // Strict macOS hover feedback filtering (acceptsHoverOffer):
+  // - Apps with no MimeType= stay silent on hover
+  // - URL-scheme-only apps stay silent on transport-only Wayland offers
+  // - Concrete incompatible MIME types stay silent; compatible ones highlight
+  const schemeOnlyApp = DesktopDropEntry(
+    exec: 'clash-verge %u',
+    mimeTypes: <String>['x-scheme-handler/clash', 'x-scheme-handler/mihomo'],
+  );
+  _expect(
+    !DockMimeDrop.hasFileMimeTypes(const <String>[]) &&
+        !DockMimeDrop.hasFileMimeTypes(schemeOnlyApp.mimeTypes) &&
+        DockMimeDrop.hasFileMimeTypes(imageViewer.mimeTypes) &&
+        DockMimeDrop.hasFileMimeTypes(browser.mimeTypes),
+    'hasFileMimeTypes distinguishes file handlers from empty and scheme-only apps',
+  );
+  _expect(
+    !DockMimeDrop.acceptsHoverOffer(
+      genericTool,
+      const <String>['text/uri-list', 'audio/mpeg'],
+      subclasses: subclasses,
+    ),
+    'app without MimeType= stays calm and unhighlighted on hover',
+  );
+  _expect(
+    !DockMimeDrop.acceptsHoverOffer(
+      schemeOnlyApp,
+      const <String>['text/uri-list'],
+      subclasses: subclasses,
+    ),
+    'scheme-only app stays calm on transport-only Wayland file drag hover',
+  );
+  _expect(
+    !DockMimeDrop.acceptsHoverOffer(
+      imageViewer,
+      const <String>['text/uri-list', 'audio/mpeg'],
+      subclasses: subclasses,
+    ),
+    'imageViewer stays calm when hovering an audio/mpeg drag',
+  );
+  _expect(
+    DockMimeDrop.acceptsHoverOffer(
+      imageViewer,
+      const <String>['text/uri-list', 'image/png'],
+      subclasses: subclasses,
+    ) &&
+        DockMimeDrop.acceptsHoverOffer(
+          imageViewer,
+          const <String>['text/uri-list'],
+          subclasses: subclasses,
+        ),
+    'file-capable imageViewer highlights for matching concrete MIME or transport-only file offer',
+  );
+
   final filteredImages = DockMimeDrop.filterAcceptedTargets(
     imageViewer,
     const <String>[
