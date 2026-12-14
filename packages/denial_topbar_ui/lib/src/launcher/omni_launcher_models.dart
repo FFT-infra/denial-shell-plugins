@@ -433,28 +433,37 @@ class OmniFrecencyStore {
         final secPinyin = omniPinyinOf(s);
         if (secPinyin.contains(q)) return 250;
       }
-      final fuzzySec = _subsequenceScore(q, s);
-      if (fuzzySec > 0) return (fuzzySec * 0.65).round();
     }
     return 0;
   }
 
   static int _subsequenceScore(String q, String text) {
-    if (q.length > text.length) return 0;
+    // Reject scattered single-char or overly-gapped subsequences so queries
+    // like "anti" never drag in unrelated apps containing a...n...t...i.
+    if (q.length < 2 || q.length > text.length) return 0;
     var qi = 0;
     var gaps = 0;
     var prevMatch = -1;
     for (var ti = 0; ti < text.length && qi < q.length; ti++) {
       if (text.codeUnitAt(ti) == q.codeUnitAt(qi)) {
         if (prevMatch >= 0 && ti - prevMatch > 1) {
-          gaps += ti - prevMatch - 1;
+          final stepGap = ti - prevMatch - 1;
+          final isWordStart =
+              ti > 0 &&
+              (text.codeUnitAt(ti - 1) == 32 ||
+                  text.codeUnitAt(ti - 1) == 45 ||
+                  text.codeUnitAt(ti - 1) == 95 ||
+                  text.codeUnitAt(ti - 1) == 46);
+          if (!isWordStart && stepGap > 2) return 0;
+          gaps += stepGap;
         }
         prevMatch = ti;
         qi++;
       }
     }
     if (qi < q.length) return 0;
-    return (210 - gaps * 6).clamp(60, 210);
+    if (gaps > q.length * 2) return 0;
+    return (210 - gaps * 12).clamp(80, 210);
   }
 
   /// Scores [entry] against [query], combining fuzzy text match, frecency

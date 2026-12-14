@@ -197,6 +197,7 @@ extension DockSettingsOps on DockSettings {
     DockModifierClickAction? shiftClickAction,
     DockModifierClickAction? ctrlClickAction,
     DockModifierClickAction? altClickAction,
+    DockModifierClickAction? metaClickAction,
     DockEmptyClickAction? emptyClickAction,
     DockHotkeyAction? hotkeyAction,
     double? cornerRadiusOverride,
@@ -331,6 +332,7 @@ extension DockSettingsOps on DockSettings {
     shiftClickAction: shiftClickAction ?? this.shiftClickAction,
     ctrlClickAction: ctrlClickAction ?? this.ctrlClickAction,
     altClickAction: altClickAction ?? this.altClickAction,
+    metaClickAction: metaClickAction ?? this.metaClickAction,
     emptyClickAction: emptyClickAction ?? this.emptyClickAction,
     hotkeyAction: hotkeyAction ?? this.hotkeyAction,
     cornerRadiusOverride: clearCornerRadiusOverride

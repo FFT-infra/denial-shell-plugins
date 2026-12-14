@@ -315,6 +315,14 @@ extension _DockBehaviorSections on _DockSettingsPanelState {
           label: _t('Previews', '预览'),
         ),
         KitSegmentOption<DockModifierClickAction>(
+          value: DockModifierClickAction.showInFiles,
+          label: _t('Show in Files', '显示位置'),
+        ),
+        KitSegmentOption<DockModifierClickAction>(
+          value: DockModifierClickAction.hideOthers,
+          label: _t('Hide others', '隐藏其他'),
+        ),
+        KitSegmentOption<DockModifierClickAction>(
           value: DockModifierClickAction.none,
           label: _t('Normal', '常规'),
         ),

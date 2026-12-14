@@ -21,8 +21,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
 import '../bar_wallpaper_strip.dart';
+import '../launcher/launchpad_model.dart';
+import '../launcher/launchpad_prefs.dart';
 import '../launcher/omni_launcher_models.dart';
 import '../panels/wallpaper_rotation_controller.dart';
+import 'denial_shortcut_bridge.dart';
 import 'ipc_pure_handlers.dart';
 
 /// Live Flutter + Riverpod execution layer for Wave 3B IPC commands
@@ -50,6 +53,8 @@ Future<String?> dispatchExtraIpcCommand(
       return handlePureIpcUsbCommand(cmd.args, shellRemovableStorage);
     case 'launcher':
       return _handleLauncher(cmd, outputName: outputName, openSlot: openSlot);
+    case 'shortcut':
+      return DenialShortcutBridge.handleIpc(cmd.args, ref);
     case 'wallpaper':
       return _handleWallpaper(cmd, ref);
     default:
@@ -288,5 +293,12 @@ void _syncLiveKitStoredValue(String rootKey, Object? val) {
               for (final e in val.entries) e.key.toString(): e.value,
             }
           : const <String, Object?>{};
+    case 'classicLaunchpadPages':
+    case 'classicLaunchpadLayout':
+    case 'classicLaunchpadHiddenApps':
+    case 'classicLaunchpadLastPage':
+      shellLaunchpadLayout.reloadFromStore();
+    case 'classicLaunchpadPrefs':
+      shellLaunchpadPrefs.reloadFromStore();
   }
 }

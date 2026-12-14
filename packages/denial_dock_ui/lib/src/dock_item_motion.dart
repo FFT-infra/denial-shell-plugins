@@ -208,9 +208,11 @@ extension _DockItemMotion on _DockItemWidgetState {
       shift: keyboard.isShiftPressed,
       ctrl: keyboard.isControlPressed,
       alt: keyboard.isAltPressed,
+      meta: keyboard.isMetaPressed,
       shiftAction: widget.shiftClickAction,
       ctrlAction: widget.ctrlClickAction,
       altAction: widget.altClickAction,
+      metaAction: widget.metaClickAction,
       hasWindows: widget.windows.isNotEmpty,
     );
     switch (modifier) {
@@ -247,6 +249,26 @@ extension _DockItemMotion on _DockItemWidgetState {
           _showPreviewTimer?.cancel();
           _showPreviewTimer = null;
           _showPreviews();
+        }
+      case DockModifierResult.showInFiles:
+        _closeOverlay();
+        unawaited(() async {
+          final path =
+              _desktopFilePath ??
+              await DesktopActions.findFilePath([
+                ?widget.launchId,
+                widget.appId,
+              ]);
+          if (path != null && path.isNotEmpty) {
+            _desktopFilePath = path;
+            await showDockDesktopFileInFiles(path);
+          }
+        }());
+      case DockModifierResult.hideOthers:
+        _closeOverlay();
+        widget.onHideOthers?.call();
+        if (widget.windows.isNotEmpty) {
+          _runClickAction(DockClickAction.raiseAll);
         }
       case DockModifierResult.nothing:
         break;
@@ -298,6 +320,12 @@ extension _DockItemMotion on _DockItemWidgetState {
         return;
       case DockClickKind.activate:
         _requestActivateWindow(windows[click.index].id);
+      case DockClickKind.raiseAll:
+        final unminimized = windows.where((w) => !w.minimized).toList();
+        final targets = unminimized.isNotEmpty ? unminimized : [windows.first];
+        for (final w in targets) {
+          _requestActivateWindow(w.id);
+        }
       case DockClickKind.minimize:
         widget.services.minimizeWindow(windows[click.index].id);
       case DockClickKind.nothing:

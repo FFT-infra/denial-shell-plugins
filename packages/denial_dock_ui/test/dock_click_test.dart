@@ -188,6 +188,47 @@ void main() {
     'no windows',
   );
 
+  // macOS raiseAll click action and Super/Cmd+Click modifier resolution.
+  _expect(
+    DockClick.resolve(
+          action: DockClickAction.raiseAll,
+          count: 3,
+          activeIndex: 0,
+        ).kind ==
+        DockClickKind.raiseAll,
+    'raiseAll raises all windows without minimizing',
+  );
+  _expect(
+    DockClickAction.parse('raiseAll') == DockClickAction.raiseAll,
+    'parse raiseAll',
+  );
+  _expect(
+    DockClick.resolveModifier(
+          shift: false,
+          ctrl: false,
+          meta: true,
+          shiftAction: DockModifierClickAction.newWindow,
+          ctrlAction: DockModifierClickAction.none,
+          metaAction: DockModifierClickAction.showInFiles,
+          hasWindows: false,
+        ) ==
+        DockModifierResult.showInFiles,
+    'meta+click resolves showInFiles even when app has no windows',
+  );
+  _expect(
+    DockClick.resolveModifier(
+          shift: false,
+          ctrl: false,
+          alt: true,
+          shiftAction: DockModifierClickAction.newWindow,
+          ctrlAction: DockModifierClickAction.none,
+          altAction: DockModifierClickAction.hideOthers,
+          hasWindows: true,
+        ) ==
+        DockModifierResult.hideOthers,
+    'alt+click resolves hideOthers',
+  );
+
   _expect(
     DockScrollAction.parse('switch-workspace') ==
         DockScrollAction.switchWorkspace,
@@ -283,6 +324,49 @@ void main() {
             }).shiftClickAction ==
             DockModifierClickAction.cycle,
     'DockSettings round-trips cycle and altClickAction',
+  );
+  _expect(
+    DockClick.resolve(action: DockClickAction.raiseAll, count: 3, activeIndex: 0) ==
+        (kind: DockClickKind.raiseAll, index: -1) &&
+        DockClickAction.parse('raiseAll') == DockClickAction.raiseAll,
+    'raiseAll brings all unminimized windows forward and parses cleanly',
+  );
+  _expect(
+    DockSettings.fromJson({
+          'shiftClickAction': 'cycle',
+          'altClickAction': 'raise',
+          'metaClickAction': 'hideOthers',
+        }).metaClickAction ==
+        DockModifierClickAction.hideOthers,
+    'DockSettings round-trips metaClickAction',
+  );
+  _expect(
+    DockClick.resolveModifier(
+          shift: false,
+          ctrl: false,
+          alt: true,
+          meta: true,
+          shiftAction: DockModifierClickAction.newWindow,
+          ctrlAction: DockModifierClickAction.none,
+          altAction: DockModifierClickAction.none,
+          metaAction: DockModifierClickAction.showInFiles,
+          hasWindows: true,
+        ) ==
+        DockModifierResult.hideOthers,
+    'Option+Cmd+Click resolves hideOthers when Alt is unbound',
+  );
+  _expect(
+    DockClick.resolveModifier(
+          shift: true,
+          ctrl: false,
+          meta: true,
+          shiftAction: DockModifierClickAction.newWindow,
+          ctrlAction: DockModifierClickAction.none,
+          metaAction: DockModifierClickAction.none,
+          hasWindows: true,
+        ) ==
+        DockModifierResult.newWindow,
+    'unbound meta modifier does not shadow bound shift modifier',
   );
 }
 

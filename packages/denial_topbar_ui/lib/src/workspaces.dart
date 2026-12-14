@@ -657,7 +657,7 @@ class _PillsStrip extends StatelessWidget {
         : ink.withValues(
             alpha: isActive
                 ? 0.98
-                : (isHovered ? 0.92 : (isOccupied ? 0.80 : 0.48)),
+                : (isHovered ? 0.92 : (isOccupied ? 0.84 : 0.64)),
           );
     return AnimatedContainer(
       key: pillKeys[ws],

@@ -710,6 +710,16 @@ extension _DockContainerLayout on _DockContainerState {
                         ),
                       ),
                     ),
+                  if (_poofOrigin case final origin?)
+                    DockPoofOverlay(
+                      key: ValueKey<int>(_poofGen),
+                      origin: origin,
+                      iconSize: _iconSize,
+                      surfaceSize: Size(_surfaceWidth, _surfaceHeight),
+                      onFinished: () {
+                        if (mounted) _refreshState(() => _poofOrigin = null);
+                      },
+                    ),
                   ?nameLabel,
                   if (settings.revealIndicator && _reveal < 0.5)
                     _placeInSurface(

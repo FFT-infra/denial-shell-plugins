@@ -86,6 +86,7 @@ class DockSettings {
     this.shiftClickAction = DockModifierClickAction.newWindow,
     this.ctrlClickAction = DockModifierClickAction.none,
     this.altClickAction = DockModifierClickAction.none,
+    this.metaClickAction = DockModifierClickAction.showInFiles,
     this.emptyClickAction = DockEmptyClickAction.none,
     this.hotkeyAction = DockHotkeyAction.activate,
     this.cornerRadiusOverride,
@@ -475,6 +476,9 @@ class DockSettings {
 
   /// Action taken on Alt+Click of an application icon.
   final DockModifierClickAction altClickAction;
+
+  /// Action taken on Super/Cmd+Click of an application icon.
+  final DockModifierClickAction metaClickAction;
 
   /// Action taken when clicking empty capsule space.
   final DockEmptyClickAction emptyClickAction;

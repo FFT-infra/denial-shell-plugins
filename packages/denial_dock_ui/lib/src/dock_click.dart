@@ -1,6 +1,6 @@
 import 'dock_settings.dart';
 
-enum DockClickKind { activate, minimize, previews, nothing }
+enum DockClickKind { activate, raiseAll, minimize, previews, nothing }
 
 enum DockModifierResult {
   normal,
@@ -10,6 +10,8 @@ enum DockModifierResult {
   raise,
   close,
   previews,
+  showInFiles,
+  hideOthers,
   nothing,
 }
 
@@ -52,6 +54,9 @@ abstract final class DockClick {
     Iterable<bool> minimized = const [],
   }) {
     if (count <= 0) return (kind: DockClickKind.nothing, index: -1);
+    if (action == DockClickAction.raiseAll) {
+      return (kind: DockClickKind.raiseAll, index: -1);
+    }
     if (action == DockClickAction.previews && count > 1) {
       return (kind: DockClickKind.previews, index: -1);
     }
@@ -128,8 +133,8 @@ abstract final class DockClick {
     return down ? (activeIndex + 1) % count : (activeIndex - 1 + count) % count;
   }
 
-  /// Resolves what Shift+Click, Ctrl+Click, or Alt+Click should do given
-  /// modifier states and whether the application currently has open windows.
+  /// Resolves what Shift+Click, Ctrl+Click, Alt+Click, or Super/Cmd+Click
+  /// should do given modifier states and whether the application has windows.
   static DockModifierResult resolveModifier({
     required bool shift,
     required bool ctrl,
@@ -138,10 +143,23 @@ abstract final class DockClick {
     required bool hasWindows,
     bool alt = false,
     DockModifierClickAction altAction = DockModifierClickAction.none,
+    bool meta = false,
+    DockModifierClickAction metaAction = DockModifierClickAction.none,
   }) {
-    final chosen = shift
-        ? shiftAction
-        : (ctrl ? ctrlAction : (alt ? altAction : DockModifierClickAction.none));
+    // Native macOS Option + Cmd + Click hides all other applications.
+    if (meta && alt && altAction == DockModifierClickAction.none) {
+      return DockModifierResult.hideOthers;
+    }
+    var chosen = DockModifierClickAction.none;
+    if (meta && metaAction != DockModifierClickAction.none) {
+      chosen = metaAction;
+    } else if (shift && shiftAction != DockModifierClickAction.none) {
+      chosen = shiftAction;
+    } else if (ctrl && ctrlAction != DockModifierClickAction.none) {
+      chosen = ctrlAction;
+    } else if (alt && altAction != DockModifierClickAction.none) {
+      chosen = altAction;
+    }
     if (chosen == DockModifierClickAction.none) {
       return DockModifierResult.normal;
     }
@@ -157,6 +175,8 @@ abstract final class DockClick {
         hasWindows ? DockModifierResult.close : DockModifierResult.nothing,
       DockModifierClickAction.previews =>
         hasWindows ? DockModifierResult.previews : DockModifierResult.nothing,
+      DockModifierClickAction.showInFiles => DockModifierResult.showInFiles,
+      DockModifierClickAction.hideOthers => DockModifierResult.hideOthers,
       DockModifierClickAction.none => DockModifierResult.normal,
     };
   }

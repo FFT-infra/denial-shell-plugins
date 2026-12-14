@@ -34,15 +34,19 @@ enum DockClickAction {
   /// to Dock's "show window previews" does. One window behaves as [minimize].
   previews,
 
-  /// A click only ever brings the application forward without minimizing, matching
-  /// macOS Dock click behaviour.
-  raise;
+  /// A click only ever brings the application forward without minimizing.
+  raise,
+
+  /// Brings all unminimized windows of the application forward together without
+  /// minimizing, matching native macOS Dock click semantics.
+  raiseAll;
 
   String get key => switch (this) {
     DockClickAction.minimize => 'minimize',
     DockClickAction.cycle => 'cycle',
     DockClickAction.previews => 'previews',
     DockClickAction.raise => 'raise',
+    DockClickAction.raiseAll => 'raiseAll',
   };
 
   static DockClickAction parse(
@@ -53,6 +57,7 @@ enum DockClickAction {
     'cycle' => DockClickAction.cycle,
     'previews' => DockClickAction.previews,
     'raise' => DockClickAction.raise,
+    'raiseAll' || 'raise-all' => DockClickAction.raiseAll,
     _ => fallback,
   };
 }
@@ -434,7 +439,7 @@ enum DockTouchSwipeAction {
   };
 }
 
-/// What clicking an application with a modifier key (Shift, Ctrl, or Alt) does.
+/// What clicking an application with a modifier key (Shift, Ctrl, Alt, or Super/Cmd) does.
 enum DockModifierClickAction {
   newWindow,
   minimize,
@@ -442,6 +447,8 @@ enum DockModifierClickAction {
   raise,
   close,
   previews,
+  showInFiles,
+  hideOthers,
   none;
 
   String get key => name;
@@ -456,6 +463,8 @@ enum DockModifierClickAction {
     'raise' => DockModifierClickAction.raise,
     'close' => DockModifierClickAction.close,
     'previews' => DockModifierClickAction.previews,
+    'showInFiles' || 'show-in-files' => DockModifierClickAction.showInFiles,
+    'hideOthers' || 'hide-others' => DockModifierClickAction.hideOthers,
     'none' || 'nothing' => DockModifierClickAction.none,
     _ => fallback,
   };

@@ -115,6 +115,7 @@ class DockItemWidget extends StatefulWidget {
     this.shiftClickAction = DockModifierClickAction.newWindow,
     this.ctrlClickAction = DockModifierClickAction.none,
     this.altClickAction = DockModifierClickAction.none,
+    this.metaClickAction = DockModifierClickAction.showInFiles,
     this.hotkeyAction = DockHotkeyAction.activate,
     this.distinctFocusedIndicator = true,
     this.outputs = const <({int monitorId, String name})>[],
@@ -123,6 +124,7 @@ class DockItemWidget extends StatefulWidget {
     this.onMoveToWorkspace,
     this.onMoveToOutput,
     this.onForceQuit,
+    this.onHideOthers,
     this.previewHoverDelayMs = DockSettings.defaultPreviewHoverDelayMs,
     this.previewThumbSize = DockSettings.defaultPreviewThumbSize,
     this.indicatorPosition = DockIndicatorPosition.edge,
@@ -282,6 +284,7 @@ class DockItemWidget extends StatefulWidget {
   final DockModifierClickAction shiftClickAction;
   final DockModifierClickAction ctrlClickAction;
   final DockModifierClickAction altClickAction;
+  final DockModifierClickAction metaClickAction;
   final DockHotkeyAction hotkeyAction;
   final bool distinctFocusedIndicator;
   final int previewHoverDelayMs;
@@ -302,6 +305,7 @@ class DockItemWidget extends StatefulWidget {
   final void Function(int windowId, int workspaceId)? onMoveToWorkspace;
   final void Function(int windowId, int monitorId)? onMoveToOutput;
   final Future<void> Function()? onForceQuit;
+  final VoidCallback? onHideOthers;
 
   /// Pinned icons can be dragged along the dock to reorder, or away from the
   /// screen edge to remove them. Null on unpinned running entries. The
@@ -481,7 +485,7 @@ class _DockItemWidgetState extends State<DockItemWidget>
       action: widget.hotkeyAction,
       hasWindows: widget.windows.isNotEmpty,
     )) {
-      case DockClickKind.activate:
+      case DockClickKind.activate || DockClickKind.raiseAll:
         _activate();
       case DockClickKind.previews:
         if (_previewsOpen) {

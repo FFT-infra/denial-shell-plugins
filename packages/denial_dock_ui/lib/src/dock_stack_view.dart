@@ -16,6 +16,7 @@ import 'dock_stack_callout.dart';
 import 'dock_stack_controller.dart';
 import 'dock_stack_files.dart';
 import 'dock_stack_layout.dart';
+import 'dock_stack_quicklook.dart';
 import 'dock_stack_thumbs.dart';
 import 'dock_stack_views.dart';
 
@@ -159,6 +160,7 @@ class DockStackViewState extends State<DockStackView>
   bool _awaitingThumbs = false;
   bool _thumbsDirty = false;
   ({DockStackEntry entry, Offset anchor})? _entryMenu;
+  DockStackEntry? _quickLookEntry;
 
   double get _easedProgress => _spring.value.clamp(0.0, 1.0);
 
@@ -277,6 +279,108 @@ class DockStackViewState extends State<DockStackView>
     );
   }
 
+  void _syncQuickLookSelection(DockStackLayout layout) {
+    if (_quickLookEntry == null) return;
+    final idx = _controller.selected;
+    if (idx < 0 || idx >= layout.rows.length) return;
+    final next = layout.rows[idx].entry;
+    if (next != null && next.path != _quickLookEntry!.path) {
+      setState(() => _quickLookEntry = next);
+    }
+  }
+
+  void _toggleQuickLook(DockStackLayout layout) {
+    if (_closing || _controller.queryFocus.hasFocus) return;
+    if (_quickLookEntry != null) {
+      setState(() => _quickLookEntry = null);
+      return;
+    }
+    final idx = _controller.selected >= 0
+        ? _controller.selected
+        : (_controller.hovered ?? -1);
+    if (idx < 0 || idx >= layout.rows.length) return;
+    final entry = layout.rows[idx].entry;
+    if (entry == null) return;
+    setState(() {
+      _entryMenu = null;
+      _quickLookEntry = entry;
+    });
+  }
+
+  Rect _stackBoundsForQuickLook(DockStackLayout layout) {
+    if (!layout.isFan && layout.width > 0 && layout.height > 0) {
+      return Rect.fromLTWH(
+        layout.origin.dx,
+        layout.origin.dy,
+        layout.width,
+        layout.height,
+      );
+    }
+    if (layout.fan.isNotEmpty) {
+      var minX = double.infinity;
+      var minY = double.infinity;
+      var maxX = double.negativeInfinity;
+      var maxY = double.negativeInfinity;
+      for (final f in layout.fan) {
+        minX = math.min(minX, f.centerX - f.width / 2);
+        maxX = math.max(maxX, f.centerX + f.width / 2);
+        minY = math.min(minY, f.centerY - f.height / 2);
+        maxY = math.max(maxY, f.centerY + f.height / 2);
+      }
+      if (minX.isFinite && minY.isFinite) {
+        return Rect.fromLTRB(minX, minY, maxX, maxY);
+      }
+    }
+    return widget.anchor;
+  }
+
+  Widget _buildQuickLookOverlay(DockStackLayout layout) {
+    final entry = _quickLookEntry!;
+    const cardW = 280.0;
+    const cardH = 310.0;
+    const gap = 12.0;
+    final panel = _stackBoundsForQuickLook(layout);
+    // Prefer sitting beside the stack panel (left or right) so Quick Look never
+    // covers the stack rows on any Dock edge (bottom, top, left, or right).
+    final rightSpace = widget.bounds.right - (panel.right + gap);
+    final leftSpace = (panel.left - gap) - widget.bounds.left;
+    final double rawLeft;
+    if (rightSpace >= cardW) {
+      rawLeft = panel.right + gap;
+    } else if (leftSpace >= cardW) {
+      rawLeft = panel.left - gap - cardW;
+    } else {
+      rawLeft = panel.center.dx - cardW / 2;
+    }
+    final left = rawLeft
+        .clamp(
+          widget.bounds.left + gap,
+          math.max(widget.bounds.left + gap, widget.bounds.right - cardW - gap),
+        )
+        .toDouble();
+    final top = (panel.center.dy - cardH / 2)
+        .clamp(
+          widget.bounds.top + gap,
+          math.max(widget.bounds.top + gap, widget.bounds.bottom - cardH - gap),
+        )
+        .toDouble();
+    return Positioned(
+      left: left,
+      top: top,
+      width: cardW,
+      child: DockStackQuickLookCard(
+        entry: entry,
+        zh: widget.zh,
+        onOpen: () {
+          setState(() => _quickLookEntry = null);
+          widget.onOpenEntry(entry);
+          _dismiss();
+        },
+        onDismiss: () => setState(() => _quickLookEntry = null),
+      ),
+    );
+  }
+
   void _openEntryContextMenu(Offset point, DockStackLayout layout) {
     if (_closing) return;
     final index = layout.hitTest(point, _controller.scroll);
@@ -346,6 +450,16 @@ class DockStackViewState extends State<DockStackView>
                     },
                   ),
                   DockMenuRow(
+                    icon: Icons.visibility_outlined,
+                    label: zh ? '快速预览' : 'Quick Look',
+                    onTap: () {
+                      setState(() {
+                        _entryMenu = null;
+                        _quickLookEntry = entry;
+                      });
+                    },
+                  ),
+                  DockMenuRow(
                     icon: Icons.folder_open_outlined,
                     label: zh ? '在文件管理器中显示' : 'Show in Files',
                     onTap: () {
@@ -390,7 +504,12 @@ class DockStackViewState extends State<DockStackView>
   }
 
   void _dismiss() {
-    if (_entryMenu != null) setState(() => _entryMenu = null);
+    if (_entryMenu != null || _quickLookEntry != null) {
+      setState(() {
+        _entryMenu = null;
+        _quickLookEntry = null;
+      });
+    }
     if (_closing) return;
     _closing = true;
     if (_controller.hovered != null) {
@@ -416,18 +535,36 @@ class DockStackViewState extends State<DockStackView>
         : RepaintBoundary(child: _buildPanelBody(layout));
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
-        const SingleActivator(LogicalKeyboardKey.escape): _controller.escape,
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (_quickLookEntry != null) {
+            setState(() => _quickLookEntry = null);
+            return;
+          }
+          if (_entryMenu != null) {
+            setState(() => _entryMenu = null);
+            return;
+          }
+          _controller.escape();
+        },
         const SingleActivator(LogicalKeyboardKey.slash): _controller.openSearch,
         const SingleActivator(LogicalKeyboardKey.keyF, control: true):
             _controller.openSearch,
-        const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
-            _controller.arrow(up: true),
-        const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
-            _controller.arrow(up: false),
-        const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
-            _controller.moveSelection(-layout.columns),
-        const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
-            _controller.moveSelection(layout.columns),
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () {
+          _controller.arrow(up: true);
+          _syncQuickLookSelection(layout);
+        },
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () {
+          _controller.arrow(up: false);
+          _syncQuickLookSelection(layout);
+        },
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): () {
+          _controller.moveSelection(-layout.columns);
+          _syncQuickLookSelection(layout);
+        },
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () {
+          _controller.moveSelection(layout.columns);
+          _syncQuickLookSelection(layout);
+        },
         const SingleActivator(LogicalKeyboardKey.enter):
             _controller.activateSelection,
         const SingleActivator(LogicalKeyboardKey.numpadEnter):
@@ -435,6 +572,15 @@ class DockStackViewState extends State<DockStackView>
       },
       child: Focus(
         autofocus: true,
+        onKeyEvent: (_, event) {
+          if (event is KeyDownEvent &&
+              event.logicalKey == LogicalKeyboardKey.space &&
+              !_controller.queryFocus.hasFocus) {
+            _toggleQuickLook(layout);
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
         child: MouseRegion(
           onHover: (event) => _controller.hoverAt(event.localPosition, layout),
           onExit: (_) => _controller.hoverAt(null, layout),
@@ -607,6 +753,7 @@ class DockStackViewState extends State<DockStackView>
             point: _controller.dragPoint!,
             overTrash: _controller.overTrash,
           ),
+        if (_quickLookEntry != null) _buildQuickLookOverlay(layout),
         if (_entryMenu != null) _buildEntryContextMenu(),
       ],
     );

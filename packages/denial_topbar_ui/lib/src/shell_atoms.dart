@@ -9,6 +9,7 @@ import 'package:denial_module_engine/preset_popover_packs.dart';
 import 'package:flutter/widgets.dart';
 
 import 'bar_audio_spectrum.dart';
+import 'launcher/launchpad_view.dart';
 import 'launcher/omni_launcher_view.dart';
 import 'panels/device_users_tile.dart';
 import 'panels/fluent_shell_atoms_registry.dart';
@@ -425,6 +426,16 @@ void registerShellAtoms(ShellServices services) {
           'Unified Spotlight, Bento, and Grid launcher for apps, files, clipboard, math, wallpaper, settings, and scripts',
       builder: (context, {required host, required options, required compact}) =>
           OmniLauncherView(services: services, options: options),
+    ),
+    KitModAtomSpec(
+      id: 'omni.launchpad',
+      label: 'Classic Launchpad',
+      zhLabel: '经典全屏启动台',
+      icon: 'square.grid.3x3',
+      description:
+          'Classic macOS 15 full-screen blurred-wallpaper Launchpad with 7x5 paged grid, drag reorder, and folders',
+      builder: (context, {required host, required options, required compact}) =>
+          LaunchpadView(services: services),
     ),
     KitModAtomSpec(
       id: 'power.bar',

@@ -312,6 +312,10 @@ DockSettings _dockSettingsFromJson(Map<String, dynamic> json) {
         json['altClickAction'],
         fallback: DockModifierClickAction.none,
       ),
+      metaClickAction: DockModifierClickAction.parse(
+        json['metaClickAction'],
+        fallback: DockModifierClickAction.showInFiles,
+      ),
       emptyClickAction: DockEmptyClickAction.parse(json['emptyClickAction']),
       hotkeyAction: DockHotkeyAction.parse(json['hotkeyAction']),
       cornerRadiusOverride: DockSettings.clampOptionalRadius(
@@ -550,6 +554,7 @@ class DockPreferencesStore {
     json['shiftClickAction'] = settings.shiftClickAction.key;
     json['ctrlClickAction'] = settings.ctrlClickAction.key;
     json['altClickAction'] = settings.altClickAction.key;
+    json['metaClickAction'] = settings.metaClickAction.key;
     json['emptyClickAction'] = settings.emptyClickAction.key;
     json['hotkeyAction'] = settings.hotkeyAction.key;
     if (settings.cornerRadiusOverride case final radius?) {

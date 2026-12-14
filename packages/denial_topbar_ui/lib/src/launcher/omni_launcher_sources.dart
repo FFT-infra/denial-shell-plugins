@@ -25,6 +25,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'omni_file_rank.dart';
 import 'omni_launcher_models.dart';
 import 'omni_math_converter.dart';
+import 'omni_spotlight_prefs.dart';
 
 /// Quick Look file preview metadata and bounded content snippet.
 class OmniFilePreviewData {
@@ -341,8 +342,11 @@ List<OmniLauncherEntry> collectSyncOmniEntries({
   final recents = ref.read(applicationRecentsProvider);
   final recentSet = <String>{for (final r in recents) r.toLowerCase()};
 
-  bool wants(OmniLauncherMode m) =>
-      activeMode == OmniLauncherMode.all || activeMode == m;
+  bool wants(OmniLauncherMode m) {
+    if (activeMode == m) return true;
+    if (activeMode != OmniLauncherMode.all) return false;
+    return shellSpotlightPrefs.isSearchSourceEnabled(m.name);
+  }
 
   // 1. Inline Calc / Unit & Currency Converter
   if (wants(OmniLauncherMode.calc) && needle.isNotEmpty) {
@@ -375,35 +379,40 @@ List<OmniLauncherEntry> collectSyncOmniEntries({
     }
   }
 
-  // 2. Active Open Windows + Desktop Apps
+  // 2. Active Open Windows (Global Search) + Desktop Apps
   if (wants(OmniLauncherMode.apps)) {
-    final openWindows = ref.read(shellControllerProvider).openAppWindows;
-    for (final win in openWindows) {
-      if (!win.isUserApp) continue;
-      final title = win.title.trim().isNotEmpty ? win.title.trim() : win.appId;
-      final winEntry = OmniLauncherEntry(
-        id: 'window:${win.objectId}',
-        mode: OmniLauncherMode.apps,
-        title: title,
-        subtitle: win.appId,
-        badge: zh ? '切换窗口' : 'Window',
-        iconName: 'app',
-        searchableText: '${win.title} ${win.appId} window 窗口',
-        appId: win.appId,
-        metadata: <String, Object?>{
-          'windowId': win.objectId,
-          'appId': win.appId,
-          'minimized': win.minimized,
-        },
-      );
-      final score = shellOmniFrecency.scoreEntry(
-        needle,
-        winEntry,
-        isRecent: true,
-        nowMs: nowMs,
-      );
-      if (score > 0) {
-        out.add(winEntry.copyWith(score: score + (needle.isNotEmpty ? 18 : 6)));
+    if (activeMode == OmniLauncherMode.all &&
+        shellSpotlightPrefs.isSearchSourceEnabled('windows')) {
+      final openWindows = ref.read(shellControllerProvider).openAppWindows;
+      for (final win in openWindows) {
+        if (!win.isUserApp) continue;
+        final title = win.title.trim().isNotEmpty ? win.title.trim() : win.appId;
+        final winEntry = OmniLauncherEntry(
+          id: 'window:${win.objectId}',
+          mode: OmniLauncherMode.apps,
+          title: title,
+          subtitle: win.appId,
+          badge: zh ? '切换窗口' : 'Window',
+          iconName: 'app',
+          searchableText: '${win.title} ${win.appId} window 窗口',
+          appId: win.appId,
+          metadata: <String, Object?>{
+            'windowId': win.objectId,
+            'appId': win.appId,
+            'minimized': win.minimized,
+          },
+        );
+        final score = shellOmniFrecency.scoreEntry(
+          needle,
+          winEntry,
+          isRecent: true,
+          nowMs: nowMs,
+        );
+        if (score > 0) {
+          out.add(
+            winEntry.copyWith(score: score + (needle.isNotEmpty ? 18 : 6)),
+          );
+        }
       }
     }
     for (final app in apps) {
