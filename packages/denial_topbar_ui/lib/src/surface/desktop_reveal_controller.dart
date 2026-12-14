@@ -39,7 +39,8 @@ void setKitClickWallpaperRevealDesktop(String mode) {
 final DesktopRevealTracker _sharedRevealTracker = DesktopRevealTracker();
 
 /// Toggles "Reveal Desktop" on [monitorId]: hides all visible app windows on
-/// that monitor, or restores the previously hidden set when already revealed.
+/// that monitor (scoped to the active workspace), or restores the previously
+/// hidden set when already revealed.
 void toggleDesktopReveal({
   required WidgetRef ref,
   required ShellServices services,
@@ -49,18 +50,21 @@ void toggleDesktopReveal({
     closeKitPanel();
     return;
   }
+  final activeWorkspace = ref.read(services.workspace(monitorId)).active;
   final windows = ref.read(shellControllerProvider).openAppWindows;
   final plan = _sharedRevealTracker.toggle(
     monitorId: monitorId,
     windows: <DesktopRevealWindow>[
       for (final w in windows)
-        DesktopRevealWindow(
-          windowId: w.windowId,
-          objectId: w.objectId,
-          monitorId: w.monitorId,
-          minimized: w.minimized,
-          isUserApp: w.isUserApp,
-        ),
+        if (w.workspaceId == activeWorkspace ||
+            (w.minimized && w.workspaceId <= 0))
+          DesktopRevealWindow(
+            windowId: w.windowId,
+            objectId: w.objectId,
+            monitorId: w.monitorId,
+            minimized: w.minimized,
+            isUserApp: w.isUserApp,
+          ),
     ],
   );
   switch (plan.kind) {
@@ -127,24 +131,32 @@ class _DesktopRevealBackdropState extends ConsumerState<DesktopRevealBackdrop> {
 
   @override
   Widget build(BuildContext context) {
+    if (kitStageManagerBuiltinActive) {
+      // When built-in Stage Manager is active, its dedicated wallpaper-link
+      // toggle explicitly governs whether clicking empty wallpaper parks the
+      // active stage into the sidebar.
+      if (!kitStageManagerWallpaperRevealLink.value) {
+        return const SizedBox.shrink();
+      }
+      return ShellInputRegion(
+        debugLabel: 'denial_shell.desktop.reveal_backdrop.${widget.monitorId}',
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: _trigger,
+          child: const SizedBox.expand(),
+        ),
+      );
+    }
     final mode = kitClickWallpaperRevealDesktop.value;
-    final stageLinked =
-        kitStageManagerBuiltinActive &&
-        kitStageManagerWallpaperRevealLink.value;
-    if (mode == DesktopRevealMode.off && !stageLinked) {
+    if (mode == DesktopRevealMode.off) {
       return const SizedBox.shrink();
     }
-    final useSingle =
-        mode == DesktopRevealMode.singleClick ||
-        (mode == DesktopRevealMode.off && stageLinked);
     return ShellInputRegion(
       debugLabel: 'denial_shell.desktop.reveal_backdrop.${widget.monitorId}',
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
-        onTap: useSingle ? _trigger : null,
-        onDoubleTap: !useSingle && mode == DesktopRevealMode.doubleClick
-            ? _trigger
-            : null,
+        onTap: mode == DesktopRevealMode.singleClick ? _trigger : null,
+        onDoubleTap: mode == DesktopRevealMode.doubleClick ? _trigger : null,
         child: const SizedBox.expand(),
       ),
     );

@@ -28,6 +28,7 @@ class StageManagerGroupCardWidget extends StatefulWidget {
     required this.onSwitch,
     required this.onMerge,
     required this.onSplit,
+    required this.onRemoveApp,
     required this.onMinimizeGroup,
     required this.onMenuOpenChanged,
     required this.onDragChanged,
@@ -45,6 +46,7 @@ class StageManagerGroupCardWidget extends StatefulWidget {
   final VoidCallback onSwitch;
   final VoidCallback onMerge;
   final VoidCallback onSplit;
+  final ValueChanged<String> onRemoveApp;
   final VoidCallback onMinimizeGroup;
   final ValueChanged<bool> onMenuOpenChanged;
   final ValueChanged<bool> onDragChanged;
@@ -240,6 +242,7 @@ class _StageManagerGroupCardWidgetState
             perspective3d: widget.perspective3d,
             hovered: widget.hovered,
           );
+    final zh = kitIsChinese(context);
     final padX = m.stackOffset(layers.length - 1).dx.abs() + 8.0;
     final padTop = m.stackOffset(layers.length - 1).dy.abs() + 6.0;
 
@@ -249,7 +252,7 @@ class _StageManagerGroupCardWidgetState
       curve: Curves.easeOutCubic,
       builder: (context, tilt, child) {
         final matrix = Matrix4.identity()
-          ..setEntry(3, 2, 0.0014)
+          ..setEntry(3, 2, 0.0024)
           ..rotateY(tilt);
         return Transform(
           alignment: isRight ? Alignment.centerRight : Alignment.centerLeft,
@@ -303,7 +306,7 @@ class _StageManagerGroupCardWidgetState
                           : const Color(0xE8FFFFFF),
                     ),
                     child: Text(
-                      widget.group.displayTitle,
+                      widget.group.localizedTitle(zh: zh),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -434,12 +437,21 @@ class _StageManagerGroupCardWidgetState
                           zh ? '合并进当前舞台 (Shift)' : 'Add to Current Stage',
                           widget.onMerge,
                         ),
-                        if (widget.group.isCustomMultiApp)
+                        if (widget.group.isCustomMultiApp) ...<Widget>[
+                          for (final appId in widget.group.appIds)
+                            item(
+                              Icons.remove_circle_outline_rounded,
+                              zh
+                                  ? '移出 ${appId.split('.').last}'
+                                  : 'Remove ${appId.split('.').last}',
+                              () => widget.onRemoveApp(appId),
+                            ),
                           item(
                             Icons.call_split_rounded,
                             zh ? '拆分多应用工作组' : 'Split Workspace Group',
                             widget.onSplit,
                           ),
+                        ],
                         item(
                           Icons.minimize_rounded,
                           zh ? '最小化此组窗口' : 'Minimize Group',

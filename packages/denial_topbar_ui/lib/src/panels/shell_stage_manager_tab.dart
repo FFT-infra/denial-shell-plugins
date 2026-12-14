@@ -26,6 +26,7 @@ class _ShellStageManagerTabState extends State<ShellStageManagerTab> {
     kitStageManagerEnabled.addListener(_changed);
     kitStageManagerSource.addListener(_changed);
     kitStageManagerAutoHide.addListener(_changed);
+    kitStageManagerAutoSwap.addListener(_changed);
     kitStageManagerSide.addListener(_changed);
     kitStageManagerPerspective3d.addListener(_changed);
     kitStageManagerCardSize.addListener(_changed);
@@ -38,6 +39,7 @@ class _ShellStageManagerTabState extends State<ShellStageManagerTab> {
     kitStageManagerEnabled.removeListener(_changed);
     kitStageManagerSource.removeListener(_changed);
     kitStageManagerAutoHide.removeListener(_changed);
+    kitStageManagerAutoSwap.removeListener(_changed);
     kitStageManagerSide.removeListener(_changed);
     kitStageManagerPerspective3d.removeListener(_changed);
     kitStageManagerCardSize.removeListener(_changed);
@@ -105,9 +107,17 @@ class _ShellStageManagerTabState extends State<ShellStageManagerTab> {
           KitSettingsSection(
             title: zh ? '外观与布局' : 'Appearance & Layout',
             note: zh
-                ? '支持 3D 透视叠牌与多应用工作组：按住 Shift 点击侧栏卡片或将其拖到屏幕中央即可合并进当前舞台。'
-                : 'Hold Shift and click a pile, or drag it toward screen center, to merge multiple apps into one workspace stage.',
+                ? '按住 Shift 点击侧栏卡片或拖到屏幕中央可合并多应用工作组。注意：「始终显示」模式下侧栏浮在窗口层之上，不会挤压最大化窗口工作区。'
+                : 'Hold Shift and click a pile, or drag it toward screen center, to merge multiple apps. Note: Always-show floats above maximized windows without reserving compositor struts.',
             children: <Widget>[
+              KitSettingsToggle(
+                label: zh ? '自动单舞台聚焦' : 'Auto-Swap Single Stage on Focus',
+                note: zh
+                    ? '通过程序坞、Spotlight 或 Alt+Tab 切换到新应用时，自动将上一个工作舞台收进侧栏。'
+                    : 'Automatically parks the previous stage into the sidebar when focusing another app via Dock, Spotlight, or Alt+Tab.',
+                value: kitStageManagerAutoSwap.value,
+                onChanged: setKitStageManagerAutoSwap,
+              ),
               KitSettingsSegmentedRow<bool>(
                 label: zh ? '最近使用的应用程序' : 'Recent Applications',
                 expanded: true,
@@ -143,8 +153,8 @@ class _ShellStageManagerTabState extends State<ShellStageManagerTab> {
               KitSettingsToggle(
                 label: zh ? '3D 透视倾斜叠牌' : '3D Perspective Tilt',
                 note: zh
-                    ? '开启后侧栏卡片向屏幕中心微倾 16°，悬停时平滑回正并按钟形曲线放大。'
-                    : 'Tilts sidebar piles 16 degrees toward center and flattens smoothly on hover.',
+                    ? '开启后侧栏卡片向屏幕中心微倾 22°，悬停时平滑回正并按钟形曲线放大。'
+                    : 'Tilts sidebar piles 22 degrees toward center and flattens smoothly on hover.',
                 value: kitStageManagerPerspective3d.value,
                 onChanged: setKitStageManagerPerspective3d,
               ),
