@@ -1,5 +1,11 @@
 import 'package:denial_design/kit_layer.dart'
     show closeKitPanel, kitOpenPanel;
+import 'package:denial_design/kit_stage_manager_prefs.dart'
+    show
+        kitStageManagerBuiltinActive,
+        kitStageManagerEnabled,
+        kitStageManagerSource,
+        kitStageManagerWallpaperRevealLink;
 import 'package:denial_design/kit_store.dart';
 import 'package:denial_flutter_sdk/input.dart' show ShellInputRegion;
 import 'package:denial_flutter_sdk/services.dart' show ShellServices;
@@ -93,11 +99,17 @@ class _DesktopRevealBackdropState extends ConsumerState<DesktopRevealBackdrop> {
   void initState() {
     super.initState();
     kitClickWallpaperRevealDesktop.addListener(_onModeChanged);
+    kitStageManagerEnabled.addListener(_onModeChanged);
+    kitStageManagerSource.addListener(_onModeChanged);
+    kitStageManagerWallpaperRevealLink.addListener(_onModeChanged);
   }
 
   @override
   void dispose() {
     kitClickWallpaperRevealDesktop.removeListener(_onModeChanged);
+    kitStageManagerEnabled.removeListener(_onModeChanged);
+    kitStageManagerSource.removeListener(_onModeChanged);
+    kitStageManagerWallpaperRevealLink.removeListener(_onModeChanged);
     super.dispose();
   }
 
@@ -116,13 +128,23 @@ class _DesktopRevealBackdropState extends ConsumerState<DesktopRevealBackdrop> {
   @override
   Widget build(BuildContext context) {
     final mode = kitClickWallpaperRevealDesktop.value;
-    if (mode == DesktopRevealMode.off) return const SizedBox.shrink();
+    final stageLinked =
+        kitStageManagerBuiltinActive &&
+        kitStageManagerWallpaperRevealLink.value;
+    if (mode == DesktopRevealMode.off && !stageLinked) {
+      return const SizedBox.shrink();
+    }
+    final useSingle =
+        mode == DesktopRevealMode.singleClick ||
+        (mode == DesktopRevealMode.off && stageLinked);
     return ShellInputRegion(
       debugLabel: 'denial_shell.desktop.reveal_backdrop.${widget.monitorId}',
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
-        onTap: mode == DesktopRevealMode.singleClick ? _trigger : null,
-        onDoubleTap: mode == DesktopRevealMode.doubleClick ? _trigger : null,
+        onTap: useSingle ? _trigger : null,
+        onDoubleTap: !useSingle && mode == DesktopRevealMode.doubleClick
+            ? _trigger
+            : null,
         child: const SizedBox.expand(),
       ),
     );

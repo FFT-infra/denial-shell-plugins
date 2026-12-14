@@ -43,6 +43,7 @@ abstract final class BarRequests {
   static const String searchTrayItems = 'searchTrayItems';
   static const String toggleTrayAutoRehide = 'toggleTrayAutoRehide';
   static const String forceQuit = 'forceQuit';
+  static const String stageManagerToggle = 'stageManagerToggle';
 }
 
 

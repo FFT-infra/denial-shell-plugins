@@ -985,7 +985,9 @@ extension _DockContainerDragActions on _DockContainerState {
         entryAppId: (index) => entries[index].appId,
         isPinned: (index) => entries[index].pinned,
         settings: settings,
-        minimized: minimized,
+        minimized: kitDockMinimizeIntoAppIcon.value
+            ? const <ApplicationWindow>[]
+            : minimized,
       );
       return <_SlotSpec>[
         for (final slot in mixed)
@@ -1094,7 +1096,9 @@ extension _DockContainerDragActions on _DockContainerState {
       ];
       slots.insertAll(insertAt, groupSlots);
     }
-    if (settings.showMinimizedWindows && minimized.isNotEmpty) {
+    if (settings.showMinimizedWindows &&
+        !kitDockMinimizeIntoAppIcon.value &&
+        minimized.isNotEmpty) {
       // Insert minimized window thumbnail tiles right before the trash (or at
       // the trailing end), matching macOS Dock's minimized window section.
       var insertAt = slots.indexWhere((s) => s.kind == _SlotKind.trash);

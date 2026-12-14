@@ -141,6 +141,7 @@ extension _DockContainerLayout on _DockContainerState {
               hover: _hover,
             );
             _frame = frame;
+            _publishMinimizeTargets(specs, frame, entries);
             _syncAccessoryParting(specs, frame, settings, surfaceMain);
             final parting = _parting.computeFrameOffsets();
             final isBarSpread =
