@@ -29,9 +29,15 @@ import '../bar_settings.dart';
 import 'bar_ipc_extra_commands.dart';
 import 'bar_runtime_bridge.dart';
 import 'cua_ui_bridge.dart';
+import 'dock_minimize_genie_overlay.dart' show debugGeniePreview;
 import 'shell_data_bus_bridge.dart';
 import 'shell_desktop_widgets_store.dart';
 import 'shell_ime_switch_hud.dart';
+import 'stage_manager_overlay.dart'
+    show
+        debugStageManagerDemoMonitor,
+        setStageManagerMasterEnabled,
+        toggleStageManagerMaster;
 
 /// Handles `KitIpcServer` commands (`action`, `bus`, `manifest`, `preset`,
 /// `panel`, `theme`, `dock`, `glassfrost`, `glasssurface`, `hook`, etc.) and
@@ -122,6 +128,47 @@ class BarIpcCommandDispatcher {
           hold: const Duration(milliseconds: 2200),
         );
         return 'ok';
+      case 'genie_demo':
+        if (cmd.args.isEmpty || cmd.args.first == 'clear') {
+          debugGeniePreview.value = null;
+          return 'ok: cleared';
+        }
+        var effectMode = 'genie';
+        var progRaw = cmd.args.first;
+        if (progRaw == 'scale' || progRaw == 'genie') {
+          effectMode = progRaw;
+          progRaw = cmd.args.length > 1 ? cmd.args[1] : '0.52';
+        }
+        final progress = (double.tryParse(progRaw) ?? 0.52).clamp(0.0, 1.0);
+        debugGeniePreview.value = (
+          monitorId: _resolveTargetOutput().monitorId,
+          progress: progress,
+          mode: effectMode,
+        );
+        return 'ok: $effectMode @ $progress';
+      case 'stage':
+        final sub = cmd.args.isNotEmpty
+            ? cmd.args.first.trim().toLowerCase()
+            : 'toggle';
+        switch (sub) {
+          case 'on':
+            await setStageManagerMasterEnabled(true);
+            return 'ok: stage on';
+          case 'off':
+            await setStageManagerMasterEnabled(false);
+            debugStageManagerDemoMonitor.value = null;
+            return 'ok: stage off';
+          case 'demo':
+            debugStageManagerDemoMonitor.value =
+                _resolveTargetOutput().monitorId;
+            return 'ok: stage demo';
+          case 'clear':
+            debugStageManagerDemoMonitor.value = null;
+            return 'ok: stage demo cleared';
+          default:
+            await toggleStageManagerMaster();
+            return 'ok: stage toggled';
+        }
       case 'config':
       case 'pack':
       case 'palette':

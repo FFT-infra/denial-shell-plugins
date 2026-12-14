@@ -3,6 +3,7 @@ import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_settings.dart';
 import 'package:denial_design/kit_settings_ui.dart';
+import 'package:denial_design/kit_stage_manager_prefs.dart';
 import 'package:denial_design/kit_style.dart' show KitStyle, kitHotCorners;
 import 'package:denial_flutter_sdk/models.dart'
     show DisplayLayout, DisplayOutput;
@@ -19,6 +20,7 @@ import '../surface/desktop_reveal_controller.dart';
 import '../surface/shell_toast_host.dart';
 import '../surface/window_switcher_overlay.dart';
 import 'shell_displays_color_tabs.dart';
+import 'shell_stage_manager_tab.dart';
 
 /// Canonical Hub 5 (`shell.displays_windows`): DMS-style drill-down hub for
 /// Visual Multi-Monitor Arrangement, Color Grading & Gamma, Visual 4-Corner
@@ -40,6 +42,7 @@ class _ShellDisplaysWindowsHubPageState
     'layout',
     'color',
     'corners',
+    'stage',
     'windows',
     'switcher',
   ];
@@ -76,6 +79,8 @@ class _ShellDisplaysWindowsHubPageState
     kitSettingsRoute.addListener(_onRouteChanged);
     kitHotCorners.addListener(_changed);
     kitClickWallpaperRevealDesktop.addListener(_changed);
+    kitStageManagerEnabled.addListener(_changed);
+    kitStageManagerSource.addListener(_changed);
     shellWindowRulesStore.addListener(_changed);
   }
 
@@ -84,6 +89,8 @@ class _ShellDisplaysWindowsHubPageState
     kitSettingsRoute.removeListener(_onRouteChanged);
     kitHotCorners.removeListener(_changed);
     kitClickWallpaperRevealDesktop.removeListener(_changed);
+    kitStageManagerEnabled.removeListener(_changed);
+    kitStageManagerSource.removeListener(_changed);
     shellWindowRulesStore.removeListener(_changed);
     _titleCtrl.dispose();
     _outputCtrl.dispose();
@@ -258,6 +265,18 @@ class _ShellDisplaysWindowsHubPageState
               ? '触发角: $activeCorners / 4  /  点壁纸显示桌面'
               : 'Corners: $activeCorners / 4  /  Click Wallpaper to Reveal',
           builder: _buildHotCornersTab,
+        ),
+        KitSettingsHubEntry(
+          id: 'stage',
+          icon: Icons.view_sidebar_rounded,
+          title: zh ? '台前调度' : 'Stage Manager',
+          summary: kitStageManagerEnabled.value &&
+                  kitStageManagerSource.value != StageManagerSourceMode.off
+              ? (zh
+                    ? '已开启 / 3D 叠牌与多应用工作组'
+                    : 'On / 3D Piles & Multi-App Groups')
+              : (zh ? '已关闭 (默认)' : 'Off (Default)'),
+          builder: (_) => const ShellStageManagerTab(),
         ),
         KitSettingsHubEntry(
           id: 'windows',

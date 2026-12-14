@@ -52,6 +52,7 @@ import '../bar_tokens.dart';
 import '../bar_wallpaper_strip.dart';
 import '../debug_remote.dart';
 import '../panels/about_dialog.dart';
+import 'stage_manager_overlay.dart' show toggleStageManagerMaster;
 import '../panels/bar_settings_panel.dart';
 import '../panels/desktop_edit_overlay.dart';
 import '../panels/wallpaper_rotation_controller.dart';
@@ -590,6 +591,10 @@ class _ShellRuntimeControllerState
             services: widget.services,
             monitorId: _monitorId,
           ).openForceQuit();
+        }
+      case BarRequests.stageManagerToggle:
+        if (KitRequests.take(request)) {
+          unawaited(toggleStageManagerMaster());
         }
       case BarRequests.widgetGallery:
         if (KitRequests.take(request)) {

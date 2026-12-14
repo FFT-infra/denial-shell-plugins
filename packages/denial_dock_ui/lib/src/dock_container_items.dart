@@ -251,16 +251,41 @@ class _MinimizedWindowItem extends StatefulWidget {
 class _MinimizedWindowItemState extends State<_MinimizedWindowItem> {
   final OverlayPortalController _portal = OverlayPortalController();
   bool _pressed = false;
+  bool _hovered = false;
   bool _dragging = false;
   double _dragAccum = 0;
   int _downButtons = 0;
   PointerDeviceKind _pressKind = PointerDeviceKind.mouse;
   bool _menuOpen = false;
+  bool _animatingFlight = false;
+  StreamSubscription<void>? _animSub;
   Timer? _longPressTimer;
   Offset? _downPosition;
 
   @override
+  void initState() {
+    super.initState();
+    _animatingFlight = DockMinimizeBridge.isAnimating(widget.window.id);
+    _animSub = DockMinimizeBridge.changes.listen((_) {
+      if (!mounted) return;
+      final next = DockMinimizeBridge.isAnimating(widget.window.id);
+      if (next != _animatingFlight) {
+        setState(() => _animatingFlight = next);
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _MinimizedWindowItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.window.id != widget.window.id) {
+      _animatingFlight = DockMinimizeBridge.isAnimating(widget.window.id);
+    }
+  }
+
+  @override
   void dispose() {
+    _animSub?.cancel();
     _longPressTimer?.cancel();
     if (_menuOpen) widget.onOverlayChanged(false);
     super.dispose();
@@ -418,87 +443,130 @@ class _MinimizedWindowItemState extends State<_MinimizedWindowItem> {
       previewWidth: widget.window.previewSize.width,
       previewHeight: widget.window.previewSize.height,
     );
-    final radius = BorderRadius.circular(math.max(2.0, size * 2 / 54));
-    final badgeSize = (size * 0.42).roundToDouble();
-    final body = AnimatedScale(
-      scale: _pressed ? 0.93 : 1.0,
-      duration: const Duration(milliseconds: 100),
-      curve: Curves.easeOutCubic,
-      child: SizedBox(
-        width: slotW,
-        height: size,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Align(
-              alignment: Alignment.center,
-              child: SizedBox(
-                width: thumb.width,
-                height: thumb.height,
+    final radius = math.max(6.5, size * 8.0 / 54.0);
+    final badgeSize = (size * 0.40).roundToDouble();
+    final body = MouseRegion(
+      onEnter: (_) {
+        if (!_hovered && mounted) setState(() => _hovered = true);
+      },
+      onExit: (_) {
+        if (_hovered && mounted) setState(() => _hovered = false);
+      },
+      child: AnimatedOpacity(
+        opacity: _animatingFlight ? 0.0 : 1.0,
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOutCubic,
+        child: AnimatedScale(
+          scale: _animatingFlight
+              ? 0.72
+              : (_pressed ? 0.92 : (_hovered ? 1.05 : 1.0)),
+          duration: const Duration(milliseconds: 160),
+          curve: _animatingFlight ? Curves.easeOutCubic : Curves.easeOutBack,
+          child: SizedBox(
+          width: slotW,
+          height: size,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Align(
+                alignment: Alignment.center,
+                child: SizedBox(
+                  width: thumb.width,
+                  height: thumb.height,
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      shape: ContinuousCorners(
+                        radius: radius,
+                        side: BorderSide(
+                          color: dark
+                              ? Colors.white.withValues(
+                                  alpha: _hovered ? 0.34 : 0.22,
+                                )
+                              : Colors.white.withValues(
+                                  alpha: _hovered ? 0.85 : 0.65,
+                                ),
+                          width: 0.9,
+                        ),
+                      ),
+                      color: dark
+                          ? const Color(0xFF202227)
+                          : const Color(0xFFF6F7FA),
+                      shadows: <BoxShadow>[
+                        BoxShadow(
+                          color: Colors.black.withValues(
+                            alpha: dark
+                                ? (_hovered ? 0.48 : 0.36)
+                                : (_hovered ? 0.26 : 0.18),
+                          ),
+                          blurRadius: _hovered ? 12 : 8,
+                          offset: Offset(0, _hovered ? 4 : 2.5),
+                        ),
+                      ],
+                    ),
+                    child: ClipPath(
+                      clipper: ShapeBorderClipper(
+                        shape: ContinuousCorners(radius: radius),
+                      ),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          widget.services.buildWindowPreview(
+                            context,
+                            widget.window.id,
+                          ),
+                          // Subtle macOS top sheen across the glass thumbnail
+                          IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: <Color>[
+                                    Colors.white.withValues(
+                                      alpha: dark ? 0.12 : 0.18,
+                                    ),
+                                    const Color(0x00FFFFFF),
+                                  ],
+                                  stops: const <double>[0.0, 0.35],
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (_pressed)
+                            const ColoredBox(
+                              color: Color.fromRGBO(0, 0, 0, 0.30),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                right: -1,
+                bottom: -1,
+                width: badgeSize,
+                height: badgeSize,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    borderRadius: radius,
-                    color: dark
-                        ? const Color(0xFF242529)
-                        : const Color(0xFFF6F7F9),
-                    border: Border.all(
-                      color: dark
-                          ? Colors.white.withValues(alpha: 0.16)
-                          : Colors.black.withValues(alpha: 0.12),
-                      width: 0.75,
-                    ),
+                    borderRadius: BorderRadius.circular(badgeSize * 0.24),
                     boxShadow: <BoxShadow>[
                       BoxShadow(
-                        color: Colors.black.withValues(
-                          alpha: dark ? 0.36 : 0.20,
-                        ),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
+                        color: Colors.black.withValues(alpha: 0.34),
+                        blurRadius: 5,
+                        offset: const Offset(0, 1.5),
                       ),
                     ],
                   ),
-                  child: ClipRRect(
-                    borderRadius: radius,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        widget.services.buildWindowPreview(
-                          context,
-                          widget.window.id,
-                        ),
-                        if (_pressed)
-                          const ColoredBox(color: Color.fromRGBO(0, 0, 0, 0.32)),
-                      ],
-                    ),
+                  child: widget.services.buildApplicationIcon(
+                    context,
+                    widget.window.appId,
                   ),
                 ),
               ),
-            ),
-            // Anchor the app badge flush at the 1.0x slot's bottom-right corner
-            // matching Cutefish/macOS minimized window styling.
-            Positioned(
-              right: 0,
-              bottom: 0,
-              width: badgeSize,
-              height: badgeSize,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(badgeSize * 0.24),
-                  boxShadow: <BoxShadow>[
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.28),
-                      blurRadius: 4,
-                      offset: const Offset(0, 1.5),
-                    ),
-                  ],
-                ),
-                child: widget.services.buildApplicationIcon(
-                  context,
-                  widget.window.appId,
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
+        ),
         ),
       ),
     );

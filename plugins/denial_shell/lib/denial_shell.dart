@@ -473,6 +473,19 @@ final class ForceQuitAction extends _ShellBarAction {
 }
 
 @Provides(ShellAction)
+final class ToggleStageManagerAction extends _ShellBarAction {
+  const ToggleStageManagerAction()
+    : super(
+        BarRequests.stageManagerToggle,
+        'Toggle Stage Manager',
+        '开启/关闭台前调度',
+        'Toggles built-in macOS Stage Manager (or external denial_stage)',
+        '开启或关闭内置 macOS 台前调度（默认关闭）',
+        actionId: 'stage_manager.toggle',
+      );
+}
+
+@Provides(ShellAction)
 final class ToggleBarAutoHide extends _ShellBarAction {
   const ToggleBarAutoHide()
     : super(

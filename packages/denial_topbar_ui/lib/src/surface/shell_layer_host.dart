@@ -45,9 +45,11 @@ import 'bar_chrome_shell.dart';
 import 'desktop_canvas_guides_overlay.dart';
 import 'desktop_reveal_controller.dart';
 import 'desktop_visibility_gate.dart';
+import 'dock_minimize_genie_overlay.dart';
 import 'screen_corners_overlay.dart';
 import 'screenshot_floating_card.dart';
 import 'screenshot_selection_overlay.dart';
+import 'stage_manager_overlay.dart';
 import 'shell_ime_candidate_overlay.dart';
 import 'shell_ime_switch_hud.dart';
 import 'window_switcher_overlay.dart';
@@ -813,6 +815,27 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
           child: DesktopCanvasGuidesOverlay(
             outputName: env.output.name,
             outputSize: env.output.logicalRect.size,
+          ),
+        ),
+      if (widget.layer == ShellSurfaceLayerSpec.aboveWindows &&
+          !env.locked &&
+          !env.wallpaperSelectorVisible)
+        Positioned.fill(
+          child: DockMinimizeGenieOverlay(
+            monitorId: env.output.monitorId,
+            outputRect: env.output.logicalRect,
+            services: widget.services,
+          ),
+        ),
+      if (widget.layer == ShellSurfaceLayerSpec.aboveWindows &&
+          !env.locked &&
+          !env.wallpaperSelectorVisible &&
+          !env.fullscreen)
+        Positioned.fill(
+          child: StageManagerOverlay(
+            monitorId: env.output.monitorId,
+            outputRect: env.output.logicalRect,
+            services: widget.services,
           ),
         ),
       if (widget.layer == ShellSurfaceLayerSpec.aboveWindows &&

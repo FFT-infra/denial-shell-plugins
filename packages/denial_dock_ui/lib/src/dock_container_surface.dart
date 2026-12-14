@@ -54,6 +54,75 @@ extension _DockContainerSurface on _DockContainerState {
     return null;
   }
 
+  void _publishMinimizeTargets(
+    List<_SlotSpec> specs,
+    DockLayoutFrame frame,
+    List<_DockEntry> entries,
+  ) {
+    final edge = switch (_position) {
+      DockPosition.bottom => GenieDockEdge.bottom,
+      DockPosition.top => GenieDockEdge.top,
+      DockPosition.left => GenieDockEdge.left,
+      DockPosition.right => GenieDockEdge.right,
+    };
+    final appRects = <String, GenieRect>{};
+    final minRects = <int, GenieRect>{};
+    GenieRect? trashRect;
+    GenieRect? lastSlotRect;
+    for (var i = 0; i < specs.length && i < frame.slots.length; i++) {
+      final spec = specs[i];
+      final r = computeDockTrashSlotRect(
+        position: _position,
+        output: _output,
+        surfaceHeight: _surfaceHeight,
+        capsuleCross: _capsuleCross,
+        padding: _look.padding,
+        slot: frame.slots[i],
+      );
+      final gr = GenieRect(r.left, r.top, r.width, r.height);
+      lastSlotRect = gr;
+      if (spec.kind == _SlotKind.app &&
+          spec.entry != null &&
+          spec.entry! < entries.length) {
+        final appId = entries[spec.entry!].appId.trim().toLowerCase();
+        if (appId.isNotEmpty) appRects[appId] = gr;
+      } else if (spec.kind == _SlotKind.minimized &&
+          spec.minimizedWindow != null) {
+        minRects[spec.minimizedWindow!.id] = gr;
+      } else if (spec.kind == _SlotKind.trash) {
+        trashRect = gr;
+      }
+    }
+    final fallback =
+        trashRect != null
+            ? GenieRect(
+                _position == DockPosition.bottom || _position == DockPosition.top
+                    ? math.max(_output.left + 8, trashRect.left - _iconSize * 0.9)
+                    : trashRect.left,
+                _position == DockPosition.left || _position == DockPosition.right
+                    ? math.max(_output.top + 8, trashRect.top - _iconSize * 0.9)
+                    : trashRect.top,
+                trashRect.width,
+                trashRect.height,
+              )
+            : (lastSlotRect ??
+                  GenieRect(
+                    _output.left + _output.width * 0.65,
+                    _output.bottom - _iconSize - 12,
+                    _iconSize,
+                    _iconSize,
+                  ));
+    DockMinimizeBridge.publishTargets(
+      DockMinimizeMonitorTargets(
+        monitorId: widget.monitorId,
+        edge: edge,
+        fallbackRect: fallback,
+        appRects: appRects,
+        minimizedWindowRects: minRects,
+      ),
+    );
+  }
+
   void _syncAccessoryParting(
     List<_SlotSpec> specs,
     DockLayoutFrame frame,

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
+import 'package:denial_design/kit_stage_manager_prefs.dart';
 import 'package:denial_design/mac_kit.dart' show macBlue;
 import 'package:denial_flutter_sdk/services.dart' show ShellServices;
 import 'package:denial_flutter_sdk/state.dart' show shellControllerProvider;
@@ -13,6 +14,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../surface/shell_toast_host.dart';
+import '../surface/stage_manager_overlay.dart'
+    show setStageManagerMasterEnabled;
 import 'cc_tile_primitives.dart';
 
 typedef CcFitTileBuilder =
@@ -28,8 +31,8 @@ typedef CcFitTileBuilder =
       bool ticking,
     });
 
-/// Control Center tile for macOS Stage Manager (`台前调度`), linked to
-/// `denial_stage`.
+/// Control Center tile for macOS Stage Manager (`台前调度`), driving either the
+/// built-in macOS Stage Manager or external `denial_stage` per user settings.
 class CcStageManagerTile extends StatefulWidget {
   const CcStageManagerTile({required this.fit, super.key});
 
@@ -40,29 +43,49 @@ class CcStageManagerTile extends StatefulWidget {
 }
 
 class _CcStageManagerTileState extends State<CcStageManagerTile> {
-  bool _enabled = false;
+  bool _externalEnabled = false;
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_refresh());
+    kitStageManagerEnabled.addListener(_onChanged);
+    kitStageManagerSource.addListener(_onChanged);
+    unawaited(_refreshExternal());
   }
 
-  Future<void> _refresh() async {
+  @override
+  void dispose() {
+    kitStageManagerEnabled.removeListener(_onChanged);
+    kitStageManagerSource.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  void _onChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _refreshExternal() async {
     final enabled = await StageManagerBridge.instance.readEnabled();
     if (!mounted) return;
-    setState(() => _enabled = enabled);
+    setState(() => _externalEnabled = enabled);
+  }
+
+  bool get _isOn {
+    final src = kitStageManagerSource.value;
+    if (src == StageManagerSourceMode.external) return _externalEnabled;
+    if (src == StageManagerSourceMode.off) return false;
+    return kitStageManagerEnabled.value;
   }
 
   Future<void> _toggle() async {
     if (_busy) return;
-    final next = !_enabled;
-    setState(() {
-      _busy = true;
-      _enabled = next;
-    });
-    await StageManagerBridge.instance.setEnabled(next);
+    final next = !_isOn;
+    setState(() => _busy = true);
+    await setStageManagerMasterEnabled(next);
+    if (kitStageManagerSource.value == StageManagerSourceMode.external) {
+      _externalEnabled = next;
+    }
     if (!mounted) return;
     setState(() => _busy = false);
   }
@@ -70,12 +93,19 @@ class _CcStageManagerTileState extends State<CcStageManagerTile> {
   @override
   Widget build(BuildContext context) {
     final zh = kitIsChinese(context);
+    final on = _isOn;
+    final src = kitStageManagerSource.value;
+    final detail = !on
+        ? (zh ? '已关闭' : 'Off')
+        : (src == StageManagerSourceMode.external
+              ? (zh ? '已开启 (外部)' : 'On (External)')
+              : (zh ? '已开启' : 'On'));
     return widget.fit(
       icon: BarIcons.rectangleStack,
-      on: _enabled,
+      on: on,
       colour: macBlue,
       title: zh ? '台前调度' : 'Stage Manager',
-      detail: _enabled ? (zh ? '已开启' : 'On') : (zh ? '已关闭' : 'Off'),
+      detail: detail,
       onToggle: _busy ? null : () => unawaited(_toggle()),
     );
   }

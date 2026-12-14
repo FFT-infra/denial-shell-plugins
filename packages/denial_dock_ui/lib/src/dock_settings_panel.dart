@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:denial_design/kit_controls.dart';
+import 'package:denial_design/kit_dock_minimize_prefs.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_material.dart' show KitTier;
 import 'package:denial_design/kit_palette.dart';

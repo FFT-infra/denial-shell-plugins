@@ -215,6 +215,76 @@ extension _DockBehaviorPage on _DockSettingsPanelState {
         ],
       ),
       KitSettingsSection(
+        title: _t('Minimize Animation', '窗口最小化效果'),
+        note: _t(
+          'Choose macOS Genie (Magic Lamp) funnel deformation or Scale glide when minimizing and restoring windows.',
+          '自定义窗口最小化与恢复时的过渡动画（默认神奇效果漏斗吸入），并可选择是否将窗口直接缩进应用图标。',
+        ),
+        children: <Widget>[
+          ValueListenableBuilder<String>(
+            valueListenable: kitDockMinimizeEffect,
+            builder: (context, effect, _) => KitSettingsSegmentedRow<String>(
+              label: _t('Minimize effect', '最小化窗口时使用'),
+              expanded: true,
+              value: effect,
+              options: <KitSegmentOption<String>>[
+                KitSegmentOption<String>(
+                  value: 'genie',
+                  label: _t('Genie Effect', '神奇效果'),
+                ),
+                KitSegmentOption<String>(
+                  value: 'scale',
+                  label: _t('Scale Effect', '缩放效果'),
+                ),
+                KitSegmentOption<String>(
+                  value: 'off',
+                  label: _t('Off', '关闭'),
+                ),
+              ],
+              onChanged: setKitDockMinimizeEffect,
+            ),
+          ),
+          ValueListenableBuilder<int>(
+            valueListenable: kitDockMinimizeDurationMs,
+            builder: (context, dur, _) => KitSettingsSegmentedRow<int>(
+              label: _t('Animation speed', '最小化动画时长'),
+              expanded: true,
+              value: dur <= 280 ? 240 : (dur >= 400 ? 460 : 340),
+              options: <KitSegmentOption<int>>[
+                KitSegmentOption<int>(
+                  value: 240,
+                  label: _t('Snappy (240ms)', '轻快 (240ms)'),
+                ),
+                KitSegmentOption<int>(
+                  value: 340,
+                  label: _t('macOS (340ms)', '标准 (340ms)'),
+                ),
+                KitSegmentOption<int>(
+                  value: 460,
+                  label: _t('Smooth (460ms)', '舒缓 (460ms)'),
+                ),
+              ],
+              onChanged: setKitDockMinimizeDurationMs,
+            ),
+          ),
+          ValueListenableBuilder<bool>(
+            valueListenable: kitDockMinimizeIntoAppIcon,
+            builder: (context, intoApp, _) => KitSettingsToggle(
+              label: _t(
+                'Minimize windows into application icon',
+                '将窗口最小化到应用程序图标',
+              ),
+              note: _t(
+                'Folds minimized windows directly into their app icon instead of adding separate thumbnail slots beside Trash.',
+                '开启后最小化动画直接吸入对应应用图标，不在废纸篓旁单独堆放最小化缩略图。',
+              ),
+              value: intoApp,
+              onChanged: setKitDockMinimizeIntoAppIcon,
+            ),
+          ),
+        ],
+      ),
+      KitSettingsSection(
         title: _t('macOS Finder & Trash', 'macOS 访达与废纸篓'),
         note: _t(
           'Optional macOS Finder icon mapping for Linux file managers and Trash safety prompt.',

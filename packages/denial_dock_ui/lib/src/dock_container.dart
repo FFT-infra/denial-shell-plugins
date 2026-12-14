@@ -4,8 +4,12 @@ import 'dart:math' as math;
 import 'dart:ui' as ui show BlendMode;
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:denial_design/continuous_corners.dart';
 import 'package:denial_design/glass_card.dart';
+import 'package:denial_design/kit_dock_minimize_prefs.dart';
 import 'package:denial_design/kit_l10n.dart';
+import 'package:denial_services/dock_minimize_bridge.dart';
+import 'package:denial_services/genie_mesh_math.dart';
 import 'package:denial_services/kit_action_registry.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_design/kit_layer.dart'
@@ -607,6 +611,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
     kitMonitorSyncEnabled.addListener(_onShellState);
     shellSurfaceInstances.addListener(_onShellState);
     kitDesktopEditMode.addListener(_onShellState);
+    kitDockMinimizeIntoAppIcon.addListener(_onShellState);
     watchKitInput();
     touchInput.addListener(_onShellState);
     _cursorOnThisOutput = widget.environment.isMainOutput;
@@ -661,6 +666,8 @@ class _DockContainerState extends ConsumerState<DockContainer>
     kitMonitorSyncEnabled.removeListener(_onShellState);
     shellSurfaceInstances.removeListener(_onShellState);
     kitDesktopEditMode.removeListener(_onShellState);
+    kitDockMinimizeIntoAppIcon.removeListener(_onShellState);
+    DockMinimizeBridge.removeMonitor(widget.monitorId);
     _mergeDwell.dispose();
     _parting.dispose();
     _editSlotKeys.clear();
