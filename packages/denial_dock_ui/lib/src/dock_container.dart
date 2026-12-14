@@ -16,6 +16,7 @@ import 'package:denial_design/kit_layer.dart'
         kitOpenPanelForMonitor,
         showKitDialog;
 import 'package:denial_design/kit_glass.dart';
+import 'package:denial_design/kit_haptics.dart';
 import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_panel_place.dart' show KitEdge;
@@ -63,6 +64,7 @@ import 'dock_attention_bridge.dart';
 import 'dock_autohide.dart';
 import 'dock_badges.dart';
 import 'dock_cell.dart';
+import 'dock_drag_artwork.dart';
 import 'dock_drop_logic.dart';
 import 'dock_file_drop.dart';
 import 'dock_file_picker.dart';
@@ -340,6 +342,35 @@ class _DockContainerState extends ConsumerState<DockContainer>
   double _settleT = 0;
   Offset _settleFrom = Offset.zero;
   Offset _settleTo = Offset.zero;
+  List<DockPin>? _settledDisplayPins;
+  double _appDragCollapse = 0.0;
+  double _appDragCollapseTarget = 0.0;
+
+  /// Left-zone parting gap while dragging an application from Omni Launcher
+  /// onto the Dock capsule.
+  bool _launcherDragHover = false;
+  int _launcherInsertSlot = 0;
+  double _launcherPartOpen = 0.0;
+  double _launcherPartOpenTarget = 0.0;
+  double _launcherPartAnimatedSlot = 0.0;
+
+  /// Unified native pointer drag state for right-zone accessories (folders,
+  /// files, shortcuts), sharing the exact coordinate and settle physics of
+  /// left-zone application drags.
+  String? _accDragKey;
+  _SlotSpec? _accDragSpec;
+  double _accDragDx = 0;
+  double _accDragDy = 0;
+  double _accDragOriginX = 0;
+  double _accDragOriginY = 0;
+  double _accDragStartX = 0;
+  double _accDragStartY = 0;
+  bool _accSettling = false;
+  double _accSettleT = 0;
+  Offset _accSettleFrom = Offset.zero;
+  Offset _accSettleTo = Offset.zero;
+  String? _accHoverAppId;
+  List<double> _lastSlotOffsets = const <double>[];
 
   /// Icon size while a divider drag is in progress, before the write lands.
   double? _dragIconSize;
@@ -505,6 +536,8 @@ class _DockContainerState extends ConsumerState<DockContainer>
     setState(() => _partExtents[id] = extent);
   }
 
+  bool get _anyInternalDrag => _dragKey != null || _accDragKey != null;
+
   double get _dragCenterX => _dragOriginX + _dragDx;
   double get _dragCenterY => _dragOriginY + _dragDy;
   double get _dragLocalX => _dragCenterX - _output.left;
@@ -517,6 +550,21 @@ class _DockContainerState extends ConsumerState<DockContainer>
     DockPosition.top => _dragLocalY > _capsuleFar + _iconSize,
     DockPosition.left => _dragLocalX > _capsuleFar + _iconSize,
     DockPosition.right => _dragLocalX < _surfaceWidth - _capsuleFar - _iconSize,
+  };
+
+  double get _accDragCenterX => _accDragOriginX + _accDragDx;
+  double get _accDragCenterY => _accDragOriginY + _accDragDy;
+  double get _accDragLocalX => _accDragCenterX - _output.left;
+  double get _accDragLocalY => _accDragCenterY - _output.top;
+  double get _accDragLocalMain => _vertical ? _accDragLocalY : _accDragLocalX;
+
+  bool get _accDragOutside => switch (_position) {
+    DockPosition.bottom =>
+      _accDragLocalY < _surfaceHeight - _capsuleFar - _iconSize,
+    DockPosition.top => _accDragLocalY > _capsuleFar + _iconSize,
+    DockPosition.left => _accDragLocalX > _capsuleFar + _iconSize,
+    DockPosition.right =>
+      _accDragLocalX < _surfaceWidth - _capsuleFar - _iconSize,
   };
 
   /// A running entry only joins the pins when it is dragged past the last

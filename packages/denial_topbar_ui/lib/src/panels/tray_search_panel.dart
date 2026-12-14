@@ -395,120 +395,123 @@ class _TraySearchPanelState extends ConsumerState<TraySearchPanel> {
                             itemCount: filtered.length,
                             separatorBuilder: (_, _) =>
                                 const SizedBox(height: 3),
-                            itemBuilder: (context, i) {
-                              final item = filtered[i];
-                              final isSel = i == selected;
-                              final isHover = _hoveredIndex == i;
-                              return TrayStaggerReveal(
-                                key: ValueKey<String>(item.instanceId),
-                                index: i,
-                                stepMs: 10,
-                                maxDelayMs: 60,
-                                durationMs: 160,
-                                slideOffset: 4.0,
-                                child: MouseRegion(
-                                  onEnter: (_) {
-                                    if (_hoveredIndex != i) {
-                                      setState(() => _hoveredIndex = i);
-                                    }
-                                  },
-                                  onExit: (_) {
-                                    if (_hoveredIndex == i) {
-                                      setState(() => _hoveredIndex = null);
-                                    }
-                                  },
-                                  child: GestureDetector(
-                                    onSecondaryTapUp: (d) =>
-                                        showTrayItemTierMenu(
-                                          context: context,
-                                          ref: ref,
-                                          key: item.key,
-                                          title: item.title,
-                                          settings: settings,
-                                          globalPosition: d.globalPosition,
-                                        ),
-                                    child: TrayInteractiveSlot(
-                                      onTap: () => _activate(item, settings),
-                                      radius: style.corner(8),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 6,
-                                      ),
-                                      baseColor: isSel
-                                          ? accent.withValues(alpha: 0.16)
-                                          : (isHover
-                                                ? ink.withValues(alpha: 0.07)
-                                                : Colors.transparent),
-                                      hoverColor: isSel
-                                          ? accent.withValues(alpha: 0.20)
-                                          : ink.withValues(alpha: 0.08),
-                                      pressColor: isSel
-                                          ? accent.withValues(alpha: 0.25)
-                                          : ink.withValues(alpha: 0.13),
-                                      hoverScale: 1.0,
-                                      pressScale: 0.985,
-                                      child: Row(
-                                        children: <Widget>[
-                                          SizedBox(
-                                            width: 24,
-                                            height: 22,
-                                            child: Center(
-                                              child: _buildGlyph(
-                                                context,
-                                                item,
-                                                settings,
-                                                ink,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: Text(
-                                              item.title,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: BarType.menuRow.copyWith(
-                                                color: ink,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 6),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 6,
-                                              vertical: 2,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: ink.withValues(
-                                                alpha: 0.07,
-                                              ),
-                                              borderRadius:
-                                                  BorderRadius.circular(
-                                                    style.corner(6),
-                                                  ),
-                                            ),
-                                            child: Text(
-                                              _tierLabel(context, item.tier),
-                                              style: BarType.caption.copyWith(
-                                                fontSize: 10,
-                                                color:
-                                                    theme.colors.textSecondary,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
+                            itemBuilder: (context, i) => _buildResultRow(
+                              context,
+                              index: i,
+                              item: filtered[i],
+                              selected: i == selected,
+                              settings: settings,
+                              theme: theme,
+                              style: style,
+                              accent: accent,
+                              ink: ink,
+                            ),
                           ),
                   ),
                 ),
               ],
             ),
         ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildResultRow(
+    BuildContext context, {
+    required int index,
+    required _SearchItem item,
+    required bool selected,
+    required BarSettings settings,
+    required ShellThemeData theme,
+    required KitStyle style,
+    required Color accent,
+    required Color ink,
+  }) {
+    final isHover = _hoveredIndex == index;
+    return TrayStaggerReveal(
+      key: ValueKey<String>(item.instanceId),
+      index: index,
+      stepMs: 10,
+      maxDelayMs: 60,
+      durationMs: 160,
+      slideOffset: 4.0,
+      child: MouseRegion(
+        onEnter: (_) {
+          if (_hoveredIndex != index) {
+            setState(() => _hoveredIndex = index);
+          }
+        },
+        onExit: (_) {
+          if (_hoveredIndex == index) {
+            setState(() => _hoveredIndex = null);
+          }
+        },
+        child: GestureDetector(
+          onSecondaryTapUp: (d) => showTrayItemTierMenu(
+            context: context,
+            ref: ref,
+            key: item.key,
+            title: item.title,
+            settings: settings,
+            globalPosition: d.globalPosition,
+          ),
+          child: TrayInteractiveSlot(
+            onTap: () => _activate(item, settings),
+            radius: style.corner(8),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            baseColor: selected
+                ? accent.withValues(alpha: 0.16)
+                : (isHover
+                      ? ink.withValues(alpha: 0.07)
+                      : Colors.transparent),
+            hoverColor: selected
+                ? accent.withValues(alpha: 0.20)
+                : ink.withValues(alpha: 0.08),
+            pressColor: selected
+                ? accent.withValues(alpha: 0.25)
+                : ink.withValues(alpha: 0.13),
+            hoverScale: 1.0,
+            pressScale: 0.985,
+            child: Row(
+              children: <Widget>[
+                SizedBox(
+                  width: 24,
+                  height: 22,
+                  child: Center(
+                    child: _buildGlyph(context, item, settings, ink),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    item.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: BarType.menuRow.copyWith(color: ink),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: ink.withValues(alpha: 0.07),
+                    borderRadius: BorderRadius.circular(style.corner(6)),
+                  ),
+                  child: Text(
+                    _tierLabel(context, item.tier),
+                    style: BarType.caption.copyWith(
+                      fontSize: 10,
+                      color: theme.colors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

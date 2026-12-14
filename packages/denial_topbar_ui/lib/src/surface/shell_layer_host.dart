@@ -47,6 +47,7 @@ import 'desktop_visibility_gate.dart';
 import 'screen_corners_overlay.dart';
 import 'screenshot_floating_card.dart';
 import 'screenshot_selection_overlay.dart';
+import 'shell_ime_candidate_overlay.dart';
 import 'window_switcher_overlay.dart';
 import 'shell_desktop_layer_helper.dart';
 import 'shell_desktop_widgets_store.dart';
@@ -818,6 +819,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
         const ShellToastHost(),
         const ScreenshotSelectionOverlayHost(),
         const ScreenshotFloatingCardHost(),
+        const ShellImeCandidateOverlay(),
         const ShellTryOnBanner(),
         WindowSwitcherOverlayHost(services: widget.services),
       ],

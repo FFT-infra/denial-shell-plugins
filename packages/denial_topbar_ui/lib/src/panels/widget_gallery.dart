@@ -405,211 +405,241 @@ class _WidgetGalleryState extends ConsumerState<WidgetGallery> {
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < 520) {
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        context.tr('Widget Gallery'),
-                        style: BarType.title.copyWith(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: ink,
-                        ),
-                      ),
-                    ),
-                    chip(
-                      context.tr('+ Custom'),
-                      false,
-                      _openModuleStudio,
-                    ),
-                    if (widget.onClose != null) ...<Widget>[
-                      const SizedBox(width: 8),
-                      Pressable(
-                        onTap: widget.onClose,
-                        scale: Pressable.small,
-                        wash: true,
-                        shape: style.disc(26),
-                        child: Container(
-                          width: 26,
-                          height: 26,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: ink.withValues(alpha: 0.08),
-                            borderRadius: style.disc(26),
-                          ),
-                          child: BarGlyph(BarIcons.xmark, size: 11, color: ink),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 10),
-                _field(context, _searchCtrl, context.tr('Search widgets…')),
-                const SizedBox(height: 8),
-                styleSwitch,
-                const SizedBox(height: 8),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: <Widget>[
-                      chip(
-                        context.tr('All'),
-                        _category == null,
-                        () => setState(() => _category = null),
-                      ),
-                      for (final cat in KitWidgetCategory.values) ...<Widget>[
-                        const SizedBox(width: 6),
-                        chip(
-                          context.tr(cat.label),
-                          _category == cat,
-                          () => setState(() => _category = cat),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      children: <Widget>[galleryList],
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          return _buildCompactGalleryLayout(
+            context,
+            style: style,
+            ink: ink,
+            galleryList: galleryList,
+            styleSwitch: styleSwitch,
+            chip: chip,
           );
         }
 
-        final sidebar = Container(
-          width: 172,
-          decoration: BoxDecoration(
-            color: ink.withValues(alpha: 0.035),
-            border: Border(right: BorderSide(color: theme.colors.hairline)),
-          ),
-          padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+        return _buildWideGalleryLayout(
+          context,
+          theme: theme,
+          style: style,
+          ink: ink,
+          galleryList: galleryList,
+          styleSwitch: styleSwitch,
+          chip: chip,
+          sidebarRow: sidebarRow,
+        );
+      },
+    );
+  }
+
+  Widget _buildCompactGalleryLayout(
+    BuildContext context, {
+    required KitStyle style,
+    required Color ink,
+    required Widget galleryList,
+    required Widget styleSwitch,
+    required Widget Function(String label, bool active, VoidCallback onTap) chip,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
             children: <Widget>[
-              _field(context, _searchCtrl, context.tr('Search widgets…')),
-              const SizedBox(height: 12),
               Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      sidebarRow(null, context.tr('All')),
-                      const SizedBox(height: 3),
-                      for (final cat in KitWidgetCategory.values) ...<Widget>[
-                        sidebarRow(cat, context.tr(cat.label)),
-                        const SizedBox(height: 3),
-                      ],
-                    ],
+                child: Text(
+                  context.tr('Widget Gallery'),
+                  style: BarType.title.copyWith(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: ink,
                   ),
                 ),
               ),
-              const SizedBox(height: 8),
-              chip(
-                context.tr('+ Custom'),
-                false,
-                _openModuleStudio,
-              ),
-              const SizedBox(height: 8),
-              styleSwitch,
+              chip(context.tr('+ Custom'), false, _openModuleStudio),
+              if (widget.onClose != null) ...<Widget>[
+                const SizedBox(width: 8),
+                Pressable(
+                  onTap: widget.onClose,
+                  scale: Pressable.small,
+                  wash: true,
+                  shape: style.disc(26),
+                  child: Container(
+                    width: 26,
+                    height: 26,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: ink.withValues(alpha: 0.08),
+                      borderRadius: style.disc(26),
+                    ),
+                    child: BarGlyph(BarIcons.xmark, size: 11, color: ink),
+                  ),
+                ),
+              ],
             ],
           ),
-        );
-
-        final rightPane = Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 14, 10),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        _category == null
-                            ? context.tr('Widget Gallery')
-                            : context.tr(_category!.label),
-                        style: BarType.title.copyWith(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w700,
-                          color: ink,
-                        ),
-                      ),
-                    ),
-                    if (widget.onClose != null)
-                      Pressable(
-                        onTap: widget.onClose,
-                        scale: Pressable.small,
-                        wash: true,
-                        shape: style.disc(26),
-                        child: Container(
-                          width: 26,
-                          height: 26,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: ink.withValues(alpha: 0.08),
-                            borderRadius: style.disc(26),
-                          ),
-                          child: BarGlyph(BarIcons.xmark, size: 11, color: ink),
-                        ),
-                      ),
-                  ],
+          const SizedBox(height: 10),
+          _field(context, _searchCtrl, context.tr('Search widgets…')),
+          const SizedBox(height: 8),
+          styleSwitch,
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: <Widget>[
+                chip(
+                  context.tr('All'),
+                  _category == null,
+                  () => setState(() => _category = null),
                 ),
-              ),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
-                  child: galleryList,
-                ),
-              ),
-              Container(
-                height: 46,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  border: Border(top: BorderSide(color: theme.colors.hairline)),
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        context.tr(
-                          'Click to add, resize, or remove widgets live…',
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: BarType.caption.copyWith(
-                          fontSize: 11.5,
-                          color: theme.colors.textSecondary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    if (widget.onClose != null)
-                      chip(context.tr('Done'), true, widget.onClose!),
-                  ],
-                ),
-              ),
-            ],
+                for (final cat in KitWidgetCategory.values) ...<Widget>[
+                  const SizedBox(width: 6),
+                  chip(
+                    context.tr(cat.label),
+                    _category == cat,
+                    () => setState(() => _category = cat),
+                  ),
+                ],
+              ],
+            ),
           ),
-        );
-
-        return WidgetGalleryDropZone(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[sidebar, rightPane],
+          const SizedBox(height: 10),
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(children: <Widget>[galleryList]),
+            ),
           ),
-        );
-      },
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWideGalleryLayout(
+    BuildContext context, {
+    required ShellThemeData theme,
+    required KitStyle style,
+    required Color ink,
+    required Widget galleryList,
+    required Widget styleSwitch,
+    required Widget Function(String label, bool active, VoidCallback onTap) chip,
+    required Widget Function(KitWidgetCategory? cat, String label) sidebarRow,
+  }) {
+    final sidebar = Container(
+      width: 172,
+      decoration: BoxDecoration(
+        color: ink.withValues(alpha: 0.035),
+        border: Border(right: BorderSide(color: theme.colors.hairline)),
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          _field(context, _searchCtrl, context.tr('Search widgets…')),
+          const SizedBox(height: 12),
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  sidebarRow(null, context.tr('All')),
+                  const SizedBox(height: 3),
+                  for (final cat in KitWidgetCategory.values) ...<Widget>[
+                    sidebarRow(cat, context.tr(cat.label)),
+                    const SizedBox(height: 3),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          chip(context.tr('+ Custom'), false, _openModuleStudio),
+          const SizedBox(height: 8),
+          styleSwitch,
+        ],
+      ),
+    );
+
+    final rightPane = Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 14, 10),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    _category == null
+                        ? context.tr('Widget Gallery')
+                        : context.tr(_category!.label),
+                    style: BarType.title.copyWith(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w700,
+                      color: ink,
+                    ),
+                  ),
+                ),
+                if (widget.onClose != null)
+                  Pressable(
+                    onTap: widget.onClose,
+                    scale: Pressable.small,
+                    wash: true,
+                    shape: style.disc(26),
+                    child: Container(
+                      width: 26,
+                      height: 26,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: ink.withValues(alpha: 0.08),
+                        borderRadius: style.disc(26),
+                      ),
+                      child: BarGlyph(BarIcons.xmark, size: 11, color: ink),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+              child: galleryList,
+            ),
+          ),
+          Container(
+            height: 46,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: theme.colors.hairline)),
+            ),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    context.tr(
+                      'Click to add, resize, or remove widgets live…',
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: BarType.caption.copyWith(
+                      fontSize: 11.5,
+                      color: theme.colors.textSecondary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                if (widget.onClose != null)
+                  chip(context.tr('Done'), true, widget.onClose!),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return WidgetGalleryDropZone(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[sidebar, rightPane],
+      ),
     );
   }
 

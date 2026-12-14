@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'kit_control_math.dart';
 import 'kit_control_motion_helpers.dart';
 import 'kit_form_controls.dart';
+import 'kit_haptics.dart';
 import 'kit_motion.dart';
 import 'kit_pressable.dart';
 import 'kit_slider_painter.dart';
@@ -113,6 +114,7 @@ class _KitSwitchState extends State<KitSwitch>
     if (next == widget.value) {
       setState(() => _wanted = null);
     } else {
+      KitHaptics.click();
       setState(() => _wanted = next);
       _giveUp = Timer(_patience, () {
         if (!mounted) return;

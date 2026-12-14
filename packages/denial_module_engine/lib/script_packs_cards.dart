@@ -408,116 +408,145 @@ class _ScriptPackCardState extends State<ScriptPackCard> {
             ),
           ],
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              KitSettingsButton(
-                label: zh ? '重载' : 'Reload',
-                icon: Icons.refresh,
-                onTap: widget.onReload,
-              ),
-              if (meta.mode == ScriptPackMode.shell && meta.enabled)
-                isActive
-                    ? KitSettingsButton(
-                        label: zh ? '停用并回退' : 'Deactivate',
-                        danger: true,
-                        onTap: widget.onDeactivate,
-                      )
-                    : KitSettingsButton(
-                        label: zh ? '试穿 15 秒' : 'Try On (15s)',
-                        icon: Icons.play_arrow_rounded,
-                        onTap: widget.onTryOn,
-                      ),
-              if (widget.hasSchema)
-                KitSettingsButton(
-                  label: widget.selected
-                      ? (zh ? '收起配置' : 'Hide Config')
-                      : (zh ? '编辑配置' : 'Edit Config'),
-                  icon: widget.selected
-                      ? Icons.expand_less_rounded
-                      : Icons.tune_rounded,
-                  primary: widget.selected,
-                  onTap: widget.onSelect,
-                ),
-              if (widget.onOpenFolder != null)
-                KitSettingsButton(
-                  label: zh ? '打开目录' : 'Open Folder',
-                  icon: Icons.folder_open_rounded,
-                  onTap: widget.onOpenFolder,
-                ),
-              if (logs.isNotEmpty)
-                KitSettingsButton(
-                  label: zh ? '日志 (${logs.length})' : 'Logs (${logs.length})',
-                  onTap: () => setState(() => _logsExpanded = !_logsExpanded),
-                ),
-            ],
-          ),
+          _buildActionButtons(context, zh: zh, meta: meta, isActive: isActive, logs: logs),
           if (widget.selected && widget.inlineConfig != null) ...<Widget>[
             const SizedBox(height: 12),
             widget.inlineConfig!,
           ],
-          if (_logsExpanded && logs.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: theme.colors.textPrimary.withValues(alpha: 0.05),
-                borderRadius: BorderRadius.circular(style.corner(8)),
-                border: Border.all(
-                  color: theme.colors.textPrimary.withValues(alpha: 0.09),
-                  width: 0.8,
+          if (_logsExpanded && logs.isNotEmpty)
+            _buildConsoleOutput(
+              context,
+              zh: zh,
+              theme: theme,
+              style: style,
+              accent: accent,
+              logs: logs,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActionButtons(
+    BuildContext context, {
+    required bool zh,
+    required ScriptPackMeta meta,
+    required bool isActive,
+    required List<String> logs,
+  }) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: <Widget>[
+        KitSettingsButton(
+          label: zh ? '重载' : 'Reload',
+          icon: Icons.refresh,
+          onTap: widget.onReload,
+        ),
+        if (meta.mode == ScriptPackMode.shell && meta.enabled)
+          isActive
+              ? KitSettingsButton(
+                  label: zh ? '停用并回退' : 'Deactivate',
+                  danger: true,
+                  onTap: widget.onDeactivate,
+                )
+              : KitSettingsButton(
+                  label: zh ? '试穿 15 秒' : 'Try On (15s)',
+                  icon: Icons.play_arrow_rounded,
+                  onTap: widget.onTryOn,
+                ),
+        if (widget.hasSchema)
+          KitSettingsButton(
+            label: widget.selected
+                ? (zh ? '收起配置' : 'Hide Config')
+                : (zh ? '编辑配置' : 'Edit Config'),
+            icon: widget.selected
+                ? Icons.expand_less_rounded
+                : Icons.tune_rounded,
+            primary: widget.selected,
+            onTap: widget.onSelect,
+          ),
+        if (widget.onOpenFolder != null)
+          KitSettingsButton(
+            label: zh ? '打开目录' : 'Open Folder',
+            icon: Icons.folder_open_rounded,
+            onTap: widget.onOpenFolder,
+          ),
+        if (logs.isNotEmpty)
+          KitSettingsButton(
+            label: zh ? '日志 (${logs.length})' : 'Logs (${logs.length})',
+            onTap: () => setState(() => _logsExpanded = !_logsExpanded),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildConsoleOutput(
+    BuildContext context, {
+    required bool zh,
+    required ShellThemeData theme,
+    required KitStyle style,
+    required Color accent,
+    required List<String> logs,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: theme.colors.textPrimary.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(style.corner(8)),
+          border: Border.all(
+            color: theme.colors.textPrimary.withValues(alpha: 0.09),
+            width: 0.8,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Text(
+                  zh ? '控制台输出' : 'Console Output',
+                  style: KitSettingsType.note(context).copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: theme.colors.textPrimary,
+                  ),
+                ),
+                const Spacer(),
+                if (widget.onClearLogs != null)
+                  Pressable(
+                    onTap: widget.onClearLogs,
+                    child: Text(
+                      zh ? '清空' : 'Clear',
+                      style: KitSettingsType.note(
+                        context,
+                      ).copyWith(color: accent),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            for (final entry in logs.reversed.take(12))
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 1.5),
+                child: Text(
+                  entry,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: entry.startsWith('error:')
+                        ? const Color(0xffff453a)
+                        : (entry.startsWith('warn:')
+                              ? const Color(0xffff9f0a)
+                              : theme.colors.textSecondary),
+                    decoration: TextDecoration.none,
+                  ),
                 ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      Text(
-                        zh ? '控制台输出' : 'Console Output',
-                        style: KitSettingsType.note(context).copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: theme.colors.textPrimary,
-                        ),
-                      ),
-                      const Spacer(),
-                      if (widget.onClearLogs != null)
-                        Pressable(
-                          onTap: widget.onClearLogs,
-                          child: Text(
-                            zh ? '清空' : 'Clear',
-                            style: KitSettingsType.note(
-                              context,
-                            ).copyWith(color: accent),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  for (final entry in logs.reversed.take(12))
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 1.5),
-                      child: Text(
-                        entry,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          color: entry.startsWith('error:')
-                              ? const Color(0xffff453a)
-                              : (entry.startsWith('warn:')
-                                    ? const Color(0xffff9f0a)
-                                    : theme.colors.textSecondary),
-                          decoration: TextDecoration.none,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
           ],
-        ],
+        ),
       ),
     );
   }

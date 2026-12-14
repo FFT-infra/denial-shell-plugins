@@ -78,11 +78,12 @@ class DockStackIcon extends StatelessWidget {
     final cardBorder = dark
         ? Colors.white.withValues(alpha: 0.24)
         : Colors.black.withValues(alpha: 0.14);
-    return AnimatedScale(
-      scale: pressed ? 0.91 : 1.0,
-      duration: const Duration(milliseconds: 110),
-      curve: Curves.easeOutCubic,
-      child: SizedBox.square(
+    return ExcludeSemantics(
+      child: AnimatedScale(
+        scale: pressed ? 0.91 : 1.0,
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOutCubic,
+        child: SizedBox.square(
         dimension: size,
         child: Stack(
           clipBehavior: Clip.none,
@@ -247,6 +248,7 @@ class DockStackIcon extends StatelessWidget {
               ),
           ],
         ),
+      ),
       ),
     );
   }

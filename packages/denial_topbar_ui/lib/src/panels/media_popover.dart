@@ -830,80 +830,24 @@ class _MediaPlayersPopoverState extends ConsumerState<MediaPlayersPopover> {
       required VoidCallback onFocus,
       required VoidCallback onPlayPause,
       required VoidCallback onNext,
-    }) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-        child: Row(
-          children: <Widget>[
-            if (widget.showArtwork) ...<Widget>[
-              Pressable(
-                onTap: onRaise,
-                scale: Pressable.large,
-                wash: true,
-                shape: BorderRadius.circular(style.corner(10)),
-                child: MediaArtworkBadge(
-                  services: widget.services,
-                  artUrl: artUrl,
-                  mediaUrl: mediaUrl,
-                  iconId: iconId,
-                  size: 44,
-                  radius: style.corner(10),
-                  badgeSize: 20,
-                  showBadge: widget.showBadge,
-                ),
-              ),
-              const SizedBox(width: 8),
-            ],
-            Expanded(
-              child: Pressable(
-                onTap: onFocus,
-                scale: Pressable.large,
-                wash: true,
-                shape: BorderRadius.circular(style.corner(10)),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 6,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: BarType.title.copyWith(color: ink),
-                      ),
-                      if (subtitle.isNotEmpty && subtitle != title)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 1),
-                          child: Text(
-                            subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: BarType.caption.copyWith(
-                              color: theme.colors.textSecondary,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 4),
-            btn(
-              playing ? BarIcons.pauseFill : BarIcons.playFill,
-              canPlayPause,
-              onPlayPause,
-              20,
-            ),
-            btn(BarIcons.forwardFill, canNext, onNext, 18),
-          ],
-        ),
-      );
-    }
+    }) => _buildCompactPlayerRow(
+      theme: theme,
+      style: style,
+      ink: ink,
+      btn: btn,
+      title: title,
+      subtitle: subtitle,
+      artUrl: artUrl,
+      mediaUrl: mediaUrl,
+      iconId: iconId,
+      playing: playing,
+      canPlayPause: canPlayPause,
+      canNext: canNext,
+      onRaise: onRaise,
+      onFocus: onFocus,
+      onPlayPause: onPlayPause,
+      onNext: onNext,
+    );
 
     final hasPlaybackTitle = (playback?.title ?? '').isNotEmpty;
     final showFallbackPrimary = _players.isEmpty && hasPlaybackTitle;
@@ -964,122 +908,257 @@ class _MediaPlayersPopoverState extends ConsumerState<MediaPlayersPopover> {
       children: <Widget>[
         for (var i = 0; i < visiblePlayers.length; i++) ...<Widget>[
           if (i > 0) const MacDivider(),
-          Builder(
-            builder: (context) {
-              final p = visiblePlayers[i];
-              final isFocused = switch (widget.layout) {
-                MediaPlayersLayout.expanded => true,
-                MediaPlayersLayout.compact => false,
-                MediaPlayersLayout.accordion =>
-                  _focusedService != null && p.serviceName == _focusedService,
-              };
-              final isPrimaryMatch =
-                  playback != null &&
-                  playback.title.isNotEmpty &&
-                  playback.title == p.title;
-              final art = p.artUrl.isNotEmpty
-                  ? p.artUrl
-                  : (isPrimaryMatch ? playback.artUrl : '');
-              final title = p.title.isNotEmpty ? p.title : p.shortLabel;
-              final sub = p.artist.isNotEmpty ? p.artist : p.shortLabel;
-              void raiseApp() {
-                unawaited(KitMprisControl.raise(p.serviceName));
-                widget.onClose?.call();
-              }
-
-              final isActiveHost =
-                  playback != null && playback.serviceName == p.serviceName;
-              void sendPrev() {
-                if (isActiveHost) {
-                  unawaited(commands.previous());
-                } else {
-                  unawaited(KitMprisControl.sendCommand(p.serviceName, 'Previous'));
-                }
-              }
-
-              void sendPlayPause() {
-                if (isActiveHost) {
-                  unawaited(commands.playPause());
-                } else {
-                  unawaited(KitMprisControl.sendCommand(p.serviceName, 'PlayPause'));
-                }
-              }
-
-              void sendNext() {
-                if (isActiveHost) {
-                  unawaited(commands.next());
-                } else {
-                  unawaited(KitMprisControl.sendCommand(p.serviceName, 'Next'));
-                }
-              }
-
-              return AnimatedSize(
-                duration: settle,
-                curve: KitMotion.outCubic,
-                alignment: Alignment.topCenter,
-                child: isFocused
-                    ? heroCard(
-                        title: title,
-                        subtitle: sub,
-                        artUrl: art,
-                        mediaUrl: p.mediaUrl,
-                        iconId: p.iconId,
-                        playing: p.playing,
-                        canPrev: p.canGoPrevious,
-                        canPlayPause: true,
-                        canNext: p.canGoNext,
-                        length: p.length,
-                        positionAt: (now) => p.positionAt(now, _fetchedAt),
-                        onSeek: p.length > Duration.zero
-                            ? (target) => unawaited(
-                                isActiveHost && playback.seekable
-                                    ? commands.seek(target)
-                                    : KitMprisControl.seekTo(
-                                        serviceName: p.serviceName,
-                                        target: target,
-                                        currentPosition: p.positionAt(
-                                          DateTime.now(),
-                                          _fetchedAt,
-                                        ),
-                                        trackId: p.trackId,
-                                      ),
-                              )
-                            : null,
-                        onRaise: raiseApp,
-                        onCollapse:
-                            widget.layout == MediaPlayersLayout.accordion
-                            ? () => setState(() => _focusedService = null)
-                            : null,
-                        onPrev: sendPrev,
-                        onPlayPause: sendPlayPause,
-                        onNext: sendNext,
-                      )
-                    : compactRow(
-                        title: title,
-                        subtitle: sub,
-                        artUrl: art,
-                        mediaUrl: p.mediaUrl,
-                        iconId: p.iconId,
-                        playing: p.playing,
-                        canPlayPause: true,
-                        canNext: p.canGoNext,
-                        onRaise: raiseApp,
-                        onFocus: widget.layout == MediaPlayersLayout.compact
-                            ? raiseApp
-                            : () {
-                                setState(
-                                  () => _focusedService = p.serviceName,
-                                );
-                                unawaited(commands.choosePlayer(p.serviceName));
-                              },
-                        onPlayPause: sendPlayPause,
-                        onNext: sendNext,
-                      ),
-              );
-            },
+          _buildPlayerEntry(
+            context,
+            player: visiblePlayers[i],
+            playback: playback,
+            commands: commands,
+            settle: settle,
+            heroCard: heroCard,
+            compactRow: compactRow,
           ),
         ],
       ],
+    );
+  }
+
+  Widget _buildCompactPlayerRow({
+    required ShellThemeData theme,
+    required KitStyle style,
+    required Color ink,
+    required Widget Function(IconData, bool, VoidCallback, double) btn,
+    required String title,
+    required String subtitle,
+    required String artUrl,
+    required String mediaUrl,
+    required String iconId,
+    required bool playing,
+    required bool canPlayPause,
+    required bool canNext,
+    required VoidCallback onRaise,
+    required VoidCallback onFocus,
+    required VoidCallback onPlayPause,
+    required VoidCallback onNext,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+      child: Row(
+        children: <Widget>[
+          if (widget.showArtwork) ...<Widget>[
+            Pressable(
+              onTap: onRaise,
+              scale: Pressable.large,
+              wash: true,
+              shape: BorderRadius.circular(style.corner(10)),
+              child: MediaArtworkBadge(
+                services: widget.services,
+                artUrl: artUrl,
+                mediaUrl: mediaUrl,
+                iconId: iconId,
+                size: 44,
+                radius: style.corner(10),
+                badgeSize: 20,
+                showBadge: widget.showBadge,
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            child: Pressable(
+              onTap: onFocus,
+              scale: Pressable.large,
+              wash: true,
+              shape: BorderRadius.circular(style.corner(10)),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: BarType.title.copyWith(color: ink),
+                    ),
+                    if (subtitle.isNotEmpty && subtitle != title)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 1),
+                        child: Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: BarType.caption.copyWith(
+                            color: theme.colors.textSecondary,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          btn(
+            playing ? BarIcons.pauseFill : BarIcons.playFill,
+            canPlayPause,
+            onPlayPause,
+            20,
+          ),
+          btn(BarIcons.forwardFill, canNext, onNext, 18),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPlayerEntry(
+    BuildContext context, {
+    required KitMprisPlayer player,
+    required MprisPlaybackState? playback,
+    required MediaCommands commands,
+    required Duration settle,
+    required Widget Function({
+      required String title,
+      required String subtitle,
+      required String artUrl,
+      required String mediaUrl,
+      required String iconId,
+      required bool playing,
+      required bool canPrev,
+      required bool canPlayPause,
+      required bool canNext,
+      required Duration length,
+      required Duration Function(DateTime now) positionAt,
+      required ValueChanged<Duration>? onSeek,
+      required VoidCallback? onRaise,
+      required VoidCallback? onCollapse,
+      required VoidCallback onPrev,
+      required VoidCallback onPlayPause,
+      required VoidCallback onNext,
+    })
+    heroCard,
+    required Widget Function({
+      required String title,
+      required String subtitle,
+      required String artUrl,
+      required String mediaUrl,
+      required String iconId,
+      required bool playing,
+      required bool canPlayPause,
+      required bool canNext,
+      required VoidCallback onRaise,
+      required VoidCallback onFocus,
+      required VoidCallback onPlayPause,
+      required VoidCallback onNext,
+    })
+    compactRow,
+  }) {
+    final p = player;
+    final isFocused = switch (widget.layout) {
+      MediaPlayersLayout.expanded => true,
+      MediaPlayersLayout.compact => false,
+      MediaPlayersLayout.accordion =>
+        _focusedService != null && p.serviceName == _focusedService,
+    };
+    final isPrimaryMatch =
+        playback != null &&
+        playback.title.isNotEmpty &&
+        playback.title == p.title;
+    final art = p.artUrl.isNotEmpty
+        ? p.artUrl
+        : (isPrimaryMatch ? playback.artUrl : '');
+    final title = p.title.isNotEmpty ? p.title : p.shortLabel;
+    final sub = p.artist.isNotEmpty ? p.artist : p.shortLabel;
+    void raiseApp() {
+      unawaited(KitMprisControl.raise(p.serviceName));
+      widget.onClose?.call();
+    }
+
+    final isActiveHost =
+        playback != null && playback.serviceName == p.serviceName;
+    void sendPrev() {
+      if (isActiveHost) {
+        unawaited(commands.previous());
+      } else {
+        unawaited(KitMprisControl.sendCommand(p.serviceName, 'Previous'));
+      }
+    }
+
+    void sendPlayPause() {
+      if (isActiveHost) {
+        unawaited(commands.playPause());
+      } else {
+        unawaited(KitMprisControl.sendCommand(p.serviceName, 'PlayPause'));
+      }
+    }
+
+    void sendNext() {
+      if (isActiveHost) {
+        unawaited(commands.next());
+      } else {
+        unawaited(KitMprisControl.sendCommand(p.serviceName, 'Next'));
+      }
+    }
+
+    return AnimatedSize(
+      duration: settle,
+      curve: KitMotion.outCubic,
+      alignment: Alignment.topCenter,
+      child: isFocused
+          ? heroCard(
+              title: title,
+              subtitle: sub,
+              artUrl: art,
+              mediaUrl: p.mediaUrl,
+              iconId: p.iconId,
+              playing: p.playing,
+              canPrev: p.canGoPrevious,
+              canPlayPause: true,
+              canNext: p.canGoNext,
+              length: p.length,
+              positionAt: (now) => p.positionAt(now, _fetchedAt),
+              onSeek: p.length > Duration.zero
+                  ? (target) => unawaited(
+                      isActiveHost && playback.seekable
+                          ? commands.seek(target)
+                          : KitMprisControl.seekTo(
+                              serviceName: p.serviceName,
+                              target: target,
+                              currentPosition: p.positionAt(
+                                DateTime.now(),
+                                _fetchedAt,
+                              ),
+                              trackId: p.trackId,
+                            ),
+                    )
+                  : null,
+              onRaise: raiseApp,
+              onCollapse: widget.layout == MediaPlayersLayout.accordion
+                  ? () => setState(() => _focusedService = null)
+                  : null,
+              onPrev: sendPrev,
+              onPlayPause: sendPlayPause,
+              onNext: sendNext,
+            )
+          : compactRow(
+              title: title,
+              subtitle: sub,
+              artUrl: art,
+              mediaUrl: p.mediaUrl,
+              iconId: p.iconId,
+              playing: p.playing,
+              canPlayPause: true,
+              canNext: p.canGoNext,
+              onRaise: raiseApp,
+              onFocus: widget.layout == MediaPlayersLayout.compact
+                  ? raiseApp
+                  : () {
+                      setState(() => _focusedService = p.serviceName);
+                      unawaited(commands.choosePlayer(p.serviceName));
+                    },
+              onPlayPause: sendPlayPause,
+              onNext: sendNext,
+            ),
     );
   }
 }

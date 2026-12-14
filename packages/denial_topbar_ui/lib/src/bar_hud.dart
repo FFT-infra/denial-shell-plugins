@@ -1776,82 +1776,17 @@ class _BarHudCardState extends State<_BarHudCard> {
         ),
       );
     } else {
-      final badgeAccent = snap.accent ?? style.accent(theme);
-      capsule = ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 210, maxWidth: 280),
-        child: KitGlass(
-          material: material,
-          radius: style.outer(theme, 28),
-          fill: material.fill.fixed
-              ? null
-              : style.panelFill(theme.panelColor(theme.colors.panelBackground)),
-          elevation: 1.0,
-          tier: KitTier.popover,
-          fade: widget.fade,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Container(
-                  width: 28,
-                  height: 28,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: badgeAccent.withValues(alpha: dark ? 0.28 : 0.22),
-                    borderRadius: style.disc(28),
-                  ),
-                  child: BarGlyph(
-                    snap.leadingIcon,
-                    size: 14,
-                    color: badgeAccent,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Flexible(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        snap.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: BarType.title.copyWith(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: fg,
-                          decoration: TextDecoration.none,
-                        ),
-                      ),
-                      if (snap.subtitle != null)
-                        Text(
-                          snap.subtitle!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: BarType.caption.copyWith(
-                            fontSize: 11.5,
-                            color: dim,
-                            decoration: TextDecoration.none,
-                            fontFeatures: const <FontFeature>[
-                              FontFeature.tabularFigures(),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+      capsule = _buildBadgeCapsule(
+        context,
+        snap: snap,
+        theme: theme,
+        style: style,
+        material: material,
+        dark: dark,
+        fg: fg,
+        dim: dim,
       );
     }
-
-    final closeBg = _closeHover
-        ? (dark ? const Color(0xff4a4a50) : const Color(0xffffffff))
-        : (dark ? const Color(0xee38383d) : const Color(0xf0ededf0));
-    final closeFg = dark ? const Color(0xddffffff) : const Color(0xaa1c1c1e);
 
     return MouseRegion(
       onEnter: (_) => _setHover(true),
@@ -1862,67 +1797,147 @@ class _BarHudCardState extends State<_BarHudCard> {
           clipBehavior: Clip.none,
           children: <Widget>[
             capsule,
-            // Top-left circular `×` close button that appears on hover,
-            // matching macOS 26 Tahoe HUD & notification banners.
-            Positioned(
-              top: -4,
-              left: -4,
-              child: IgnorePointer(
-                ignoring: !_isHovered,
-                child: AnimatedOpacity(
-                  duration: KitMotion.duration(
-                    context,
-                    const Duration(milliseconds: 150),
-                  ),
-                  opacity: _isHovered ? 1.0 : 0.0,
-                  child: AnimatedScale(
-                    duration: KitMotion.duration(
-                      context,
-                      const Duration(milliseconds: 170),
-                    ),
-                    curve: Curves.easeOutCubic,
-                    scale: _isHovered ? 1.0 : 0.72,
-                    child: MouseRegion(
-                      cursor: SystemMouseCursors.click,
-                      onEnter: (_) => setState(() => _closeHover = true),
-                      onExit: (_) => setState(() => _closeHover = false),
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: widget.onDismiss,
-                        child: Container(
-                          width: 22,
-                          height: 22,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: closeBg,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: dark
-                                  ? const Color(0x38ffffff)
-                                  : const Color(0x24000000),
-                              width: 0.65,
-                            ),
-                            boxShadow: const <BoxShadow>[
-                              BoxShadow(
-                                color: Color(0x30000000),
-                                blurRadius: 8,
-                                offset: Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: Icon(
-                            Icons.close_rounded,
-                            size: 13,
-                            color: closeFg,
-                          ),
-                        ),
+            _buildCloseOverlayButton(context, dark: dark),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBadgeCapsule(
+    BuildContext context, {
+    required BarHudSnapshot snap,
+    required ShellThemeData theme,
+    required KitStyle style,
+    required KitMaterial material,
+    required bool dark,
+    required Color fg,
+    required Color dim,
+  }) {
+    final badgeAccent = snap.accent ?? style.accent(theme);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 210, maxWidth: 280),
+      child: KitGlass(
+        material: material,
+        radius: style.outer(theme, 28),
+        fill: material.fill.fixed
+            ? null
+            : style.panelFill(theme.panelColor(theme.colors.panelBackground)),
+        elevation: 1.0,
+        tier: KitTier.popover,
+        fade: widget.fade,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Container(
+                width: 28,
+                height: 28,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: badgeAccent.withValues(alpha: dark ? 0.28 : 0.22),
+                  borderRadius: style.disc(28),
+                ),
+                child: BarGlyph(snap.leadingIcon, size: 14, color: badgeAccent),
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      snap.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: BarType.title.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: fg,
+                        decoration: TextDecoration.none,
                       ),
                     ),
+                    if (snap.subtitle != null)
+                      Text(
+                        snap.subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: BarType.caption.copyWith(
+                          fontSize: 11.5,
+                          color: dim,
+                          decoration: TextDecoration.none,
+                          fontFeatures: const <FontFeature>[
+                            FontFeature.tabularFigures(),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCloseOverlayButton(BuildContext context, {required bool dark}) {
+    final closeBg = _closeHover
+        ? (dark ? const Color(0xff4a4a50) : const Color(0xffffffff))
+        : (dark ? const Color(0xee38383d) : const Color(0xf0ededf0));
+    final closeFg = dark ? const Color(0xddffffff) : const Color(0xaa1c1c1e);
+    return Positioned(
+      top: -4,
+      left: -4,
+      child: IgnorePointer(
+        ignoring: !_isHovered,
+        child: AnimatedOpacity(
+          duration: KitMotion.duration(
+            context,
+            const Duration(milliseconds: 150),
+          ),
+          opacity: _isHovered ? 1.0 : 0.0,
+          child: AnimatedScale(
+            duration: KitMotion.duration(
+              context,
+              const Duration(milliseconds: 170),
+            ),
+            curve: Curves.easeOutCubic,
+            scale: _isHovered ? 1.0 : 0.72,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              onEnter: (_) => setState(() => _closeHover = true),
+              onExit: (_) => setState(() => _closeHover = false),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onDismiss,
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: closeBg,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: dark
+                          ? const Color(0x38ffffff)
+                          : const Color(0x24000000),
+                      width: 0.65,
+                    ),
+                    boxShadow: const <BoxShadow>[
+                      BoxShadow(
+                        color: Color(0x30000000),
+                        blurRadius: 8,
+                        offset: Offset(0, 2),
+                      ),
+                    ],
                   ),
+                  child: Icon(Icons.close_rounded, size: 13, color: closeFg),
                 ),
               ),
             ),
-          ],
+          ),
         ),
       ),
     );

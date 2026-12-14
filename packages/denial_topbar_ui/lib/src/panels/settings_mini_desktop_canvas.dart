@@ -240,320 +240,38 @@ class _SettingsMiniDesktopCanvasState
                             ],
                             const Spacer(),
                             if (hasIsland)
-                              _CanvasHotspot(
-                                id: 'island',
-                                hoveredId: _hovered,
-                                accent: accent,
-                                radius: 99,
-                                onHover: (v) => setState(() => _hovered = v),
-                                onTap: () => _jump(
-                                  'bar',
-                                  tab: 'island',
-                                  focusId: 'bar.island',
-                                ),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xe80b0d12),
-                                    borderRadius: BorderRadius.circular(99),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: <Widget>[
-                                      Container(
-                                        width: 5,
-                                        height: 5,
-                                        decoration: BoxDecoration(
-                                          color: accent,
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 5),
-                                      Text(
-                                        zh ? '灵动岛' : 'Island',
-                                        style: const TextStyle(
-                                          fontSize: 9,
-                                          fontWeight: FontWeight.w600,
-                                          color: Color(0xffffffff),
-                                          decoration: TextDecoration.none,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
+                              _buildIslandHotspot(accent: accent, zh: zh),
                             const Spacer(),
-                            if (barMode != KitBarMode.islandOnly) ...<Widget>[
-                              _CanvasHotspot(
-                                id: 'tray',
-                                hoveredId: _hovered,
+                            if (barMode != KitBarMode.islandOnly)
+                              ..._buildBarTrailingHotspots(
                                 accent: accent,
-                                radius: 6,
-                                onHover: (v) => setState(() => _hovered = v),
-                                onTap: () => _jump(
-                                  'bar',
-                                  tab: 'items',
-                                  focusId: 'bar.tray_studio',
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 5,
-                                    vertical: 2,
-                                  ),
-                                  child: Text(
-                                    trayGlyph,
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: chromeFg,
-                                      decoration: TextDecoration.none,
-                                    ),
-                                  ),
-                                ),
+                                chromeFg: chromeFg,
+                                trayGlyph: trayGlyph,
+                                clockText: clockText,
                               ),
-                              const SizedBox(width: 4),
-                              _CanvasHotspot(
-                                id: 'cc',
-                                hoveredId: _hovered,
-                                accent: accent,
-                                radius: 6,
-                                onHover: (v) => setState(() => _hovered = v),
-                                onTap: () => _jump(
-                                  'control_center',
-                                  tab: 'tiles',
-                                  focusId: 'control_center.tiles',
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                    vertical: 2,
-                                  ),
-                                  child: Icon(
-                                    Icons.tune_rounded,
-                                    size: 11,
-                                    color: chromeFg,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              _CanvasHotspot(
-                                id: 'clock',
-                                hoveredId: _hovered,
-                                accent: accent,
-                                radius: 6,
-                                onHover: (v) => setState(() => _hovered = v),
-                                onTap: () => _jump(
-                                  'bar',
-                                  tab: 'items',
-                                  focusId: 'bar.clock',
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 5,
-                                    vertical: 2,
-                                  ),
-                                  child: Text(
-                                    clockText,
-                                    style: TextStyle(
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: chromeFg,
-                                      decoration: TextDecoration.none,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
                           ],
                         ),
                       ),
                     ),
                   // Desktop widgets area (top-right inside canvas)
-                  Positioned(
-                    right: 16,
-                    top: barVisible ? 38 : 18,
-                    child: _CanvasHotspot(
-                      id: 'widgets',
-                      hoveredId: _hovered,
-                      accent: accent,
-                      radius: 10,
-                      onHover: (v) => setState(() => _hovered = v),
-                      onTap: () => _jump(
-                        'bar',
-                        tab: 'surfaces',
-                        focusId: 'bar.desktop_widgets',
-                      ),
-                      child: Container(
-                        width: 112,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 7,
-                        ),
-                        decoration: BoxDecoration(
-                          color: chromeBg.withValues(alpha: dark ? 0.68 : 0.78),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: chromeFg.withValues(alpha: 0.14),
-                            width: 0.7,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            Row(
-                              children: <Widget>[
-                                Icon(
-                                  Icons.widgets_outlined,
-                                  size: 11,
-                                  color: accent,
-                                ),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: Text(
-                                    desktopWidgets.isEmpty
-                                        ? (zh ? '桌面小组件' : 'Widgets')
-                                        : (zh
-                                              ? '${desktopWidgets.length} 个小组件'
-                                              : '${desktopWidgets.length} Widgets'),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: chromeFg,
-                                      decoration: TextDecoration.none,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              clockText,
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: chromeFg.withValues(alpha: 0.92),
-                                decoration: TextDecoration.none,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                  _buildWidgetsHotspot(
+                    barVisible: barVisible,
+                    accent: accent,
+                    chromeBg: chromeBg,
+                    chromeFg: chromeFg,
+                    dark: dark,
+                    desktopWidgetsCount: desktopWidgets.length,
+                    clockText: clockText,
+                    zh: zh,
                   ),
                   // Bottom Dock or Windows 11 Taskbar
                   if (dockVisible)
-                    Positioned(
-                      left: dockIsBar ? 0 : 0,
-                      right: dockIsBar ? 0 : 0,
-                      bottom: dockIsBar ? 0 : 10,
-                      child: Center(
-                        child: _CanvasHotspot(
-                          id: 'dock',
-                          hoveredId: _hovered,
-                          accent: accent,
-                          radius: dockIsBar ? 0 : 12,
-                          onHover: (v) => setState(() => _hovered = v),
-                          onTap: () => _jump(
-                            'dock',
-                            tab: 'style',
-                            focusId: 'dock.style',
-                          ),
-                          child: Container(
-                            width: dockIsBar ? double.infinity : 196,
-                            height: dockIsBar ? 26 : 28,
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            decoration: BoxDecoration(
-                              color: chromeBg,
-                              borderRadius: dockIsBar
-                                  ? BorderRadius.zero
-                                  : BorderRadius.circular(11),
-                              border: dockIsBar
-                                  ? Border(
-                                      top: BorderSide(
-                                        color: chromeFg.withValues(alpha: 0.14),
-                                        width: 0.7,
-                                      ),
-                                    )
-                                  : Border.all(
-                                      color: chromeFg.withValues(alpha: 0.16),
-                                      width: 0.7,
-                                    ),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: dockIsBar
-                                  ? MainAxisAlignment.spaceBetween
-                                  : MainAxisAlignment.center,
-                              children: <Widget>[
-                                if (dockIsBar)
-                                  Container(
-                                    width: 14,
-                                    height: 8,
-                                    decoration: BoxDecoration(
-                                      color: accent.withValues(alpha: 0.5),
-                                      borderRadius: BorderRadius.circular(3),
-                                    ),
-                                  ),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    for (final c in <Color>[
-                                      accent,
-                                      const Color(0xff30d158),
-                                      const Color(0xffff9f0a),
-                                      const Color(0xffbf5af2),
-                                      const Color(0xff64d2ff),
-                                    ])
-                                      Container(
-                                        width: 13,
-                                        height: 13,
-                                        margin: const EdgeInsets.symmetric(
-                                          horizontal: 4,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: c,
-                                          borderRadius: BorderRadius.circular(
-                                            dockIsBar ? 3 : 4.5,
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                                if (dockIsBar)
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: <Widget>[
-                                      Text(
-                                        '⌃',
-                                        style: TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w700,
-                                          color: chromeFg,
-                                          decoration: TextDecoration.none,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        clockText,
-                                        style: TextStyle(
-                                          fontSize: 9,
-                                          fontWeight: FontWeight.w600,
-                                          color: chromeFg,
-                                          decoration: TextDecoration.none,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
+                    _buildDockHotspot(
+                      dockIsBar: dockIsBar,
+                      accent: accent,
+                      chromeBg: chromeBg,
+                      chromeFg: chromeFg,
+                      clockText: clockText,
                     ),
                 ],
               ),
@@ -580,6 +298,297 @@ class _SettingsMiniDesktopCanvasState
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildIslandHotspot({required Color accent, required bool zh}) {
+    return _CanvasHotspot(
+      id: 'island',
+      hoveredId: _hovered,
+      accent: accent,
+      radius: 99,
+      onHover: (v) => setState(() => _hovered = v),
+      onTap: () => _jump('bar', tab: 'island', focusId: 'bar.island'),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+        decoration: BoxDecoration(
+          color: const Color(0xe80b0d12),
+          borderRadius: BorderRadius.circular(99),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Container(
+              width: 5,
+              height: 5,
+              decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              zh ? '灵动岛' : 'Island',
+              style: const TextStyle(
+                fontSize: 9,
+                fontWeight: FontWeight.w600,
+                color: Color(0xffffffff),
+                decoration: TextDecoration.none,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildBarTrailingHotspots({
+    required Color accent,
+    required Color chromeFg,
+    required String trayGlyph,
+    required String clockText,
+  }) {
+    return <Widget>[
+      _CanvasHotspot(
+        id: 'tray',
+        hoveredId: _hovered,
+        accent: accent,
+        radius: 6,
+        onHover: (v) => setState(() => _hovered = v),
+        onTap: () => _jump('bar', tab: 'items', focusId: 'bar.tray_studio'),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+          child: Text(
+            trayGlyph,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: chromeFg,
+              decoration: TextDecoration.none,
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(width: 4),
+      _CanvasHotspot(
+        id: 'cc',
+        hoveredId: _hovered,
+        accent: accent,
+        radius: 6,
+        onHover: (v) => setState(() => _hovered = v),
+        onTap: () => _jump(
+          'control_center',
+          tab: 'tiles',
+          focusId: 'control_center.tiles',
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          child: Icon(Icons.tune_rounded, size: 11, color: chromeFg),
+        ),
+      ),
+      const SizedBox(width: 4),
+      _CanvasHotspot(
+        id: 'clock',
+        hoveredId: _hovered,
+        accent: accent,
+        radius: 6,
+        onHover: (v) => setState(() => _hovered = v),
+        onTap: () => _jump('bar', tab: 'items', focusId: 'bar.clock'),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+          child: Text(
+            clockText,
+            style: TextStyle(
+              fontSize: 9.5,
+              fontWeight: FontWeight.w600,
+              color: chromeFg,
+              decoration: TextDecoration.none,
+            ),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  Widget _buildWidgetsHotspot({
+    required bool barVisible,
+    required Color accent,
+    required Color chromeBg,
+    required Color chromeFg,
+    required bool dark,
+    required int desktopWidgetsCount,
+    required String clockText,
+    required bool zh,
+  }) {
+    return Positioned(
+      right: 16,
+      top: barVisible ? 38 : 18,
+      child: _CanvasHotspot(
+        id: 'widgets',
+        hoveredId: _hovered,
+        accent: accent,
+        radius: 10,
+        onHover: (v) => setState(() => _hovered = v),
+        onTap: () => _jump('bar', tab: 'surfaces', focusId: 'bar.desktop_widgets'),
+        child: Container(
+          width: 112,
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+          decoration: BoxDecoration(
+            color: chromeBg.withValues(alpha: dark ? 0.68 : 0.78),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: chromeFg.withValues(alpha: 0.14),
+              width: 0.7,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Icon(Icons.widgets_outlined, size: 11, color: accent),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      desktopWidgetsCount == 0
+                          ? (zh ? '桌面小组件' : 'Widgets')
+                          : (zh
+                                ? '$desktopWidgetsCount 个小组件'
+                                : '$desktopWidgetsCount Widgets'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w600,
+                        color: chromeFg,
+                        decoration: TextDecoration.none,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              Text(
+                clockText,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: chromeFg.withValues(alpha: 0.92),
+                  decoration: TextDecoration.none,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDockHotspot({
+    required bool dockIsBar,
+    required Color accent,
+    required Color chromeBg,
+    required Color chromeFg,
+    required String clockText,
+  }) {
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: dockIsBar ? 0 : 10,
+      child: Center(
+        child: _CanvasHotspot(
+          id: 'dock',
+          hoveredId: _hovered,
+          accent: accent,
+          radius: dockIsBar ? 0 : 12,
+          onHover: (v) => setState(() => _hovered = v),
+          onTap: () => _jump('dock', tab: 'style', focusId: 'dock.style'),
+          child: Container(
+            width: dockIsBar ? double.infinity : 196,
+            height: dockIsBar ? 26 : 28,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: chromeBg,
+              borderRadius: dockIsBar
+                  ? BorderRadius.zero
+                  : BorderRadius.circular(11),
+              border: dockIsBar
+                  ? Border(
+                      top: BorderSide(
+                        color: chromeFg.withValues(alpha: 0.14),
+                        width: 0.7,
+                      ),
+                    )
+                  : Border.all(
+                      color: chromeFg.withValues(alpha: 0.16),
+                      width: 0.7,
+                    ),
+            ),
+            child: Row(
+              mainAxisAlignment: dockIsBar
+                  ? MainAxisAlignment.spaceBetween
+                  : MainAxisAlignment.center,
+              children: <Widget>[
+                if (dockIsBar)
+                  Container(
+                    width: 14,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    for (final c in <Color>[
+                      accent,
+                      const Color(0xff30d158),
+                      const Color(0xffff9f0a),
+                      const Color(0xffbf5af2),
+                      const Color(0xff64d2ff),
+                    ])
+                      Container(
+                        width: 13,
+                        height: 13,
+                        margin: const EdgeInsets.symmetric(horizontal: 4),
+                        decoration: BoxDecoration(
+                          color: c,
+                          borderRadius: BorderRadius.circular(
+                            dockIsBar ? 3 : 4.5,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                if (dockIsBar)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        '⌃',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: chromeFg,
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        clockText,
+                        style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w600,
+                          color: chromeFg,
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

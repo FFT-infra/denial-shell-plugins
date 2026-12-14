@@ -41,10 +41,10 @@ extension _DockContainerDragActions on _DockContainerState {
     final grabIsPlausible = _output.contains(pointer);
     _dragStartX = grabIsPlausible ? pointer.dx : _dragOriginX;
     _dragStartY = grabIsPlausible ? pointer.dy : _dragOriginY;
+    _settledDisplayPins = null;
+    _appDragCollapse = 0.0;
+    _appDragCollapseTarget = 0.0;
     _hoverTarget = 0;
-    _hover = 0;
-    _pointerTarget = -10000;
-    _pointer = -10000;
     _insideCapsule = false;
     _syncLabel();
     _refreshState(() {});
@@ -79,9 +79,39 @@ extension _DockContainerDragActions on _DockContainerState {
   /// reordering, so a press that wobbles keeps the icon where it is.
   static const double _reorderSlop = 6.0;
 
+  bool _dragWillRemoveCurrent() {
+    final key = _dragKey;
+    if (key == null) return false;
+    _DockEntry? entry;
+    for (final candidate in _builtEntries) {
+      if (appIdentity(candidate.appId) == key) {
+        entry = candidate;
+        break;
+      }
+    }
+    return DockDrag.removalFor(
+          pinned: entry?.pinned ?? (_dragFrom >= 0),
+          suggestion: entry?.suggestion ?? false,
+          running: entry?.windows.isNotEmpty ?? false,
+          outside: _dragOutside,
+        ) !=
+        DockRemoval.none;
+  }
+
   void _refreshDragTarget() {
     if (_dragKey == null || _pinCenters.isEmpty) return;
-    final hit = (!_dragOutside && _dragInPinRegion)
+    final nextCollapse = (!_settling && _dragWillRemoveCurrent()) ? 1.0 : 0.0;
+    if ((_appDragCollapseTarget - nextCollapse).abs() > 0.001) {
+      _appDragCollapseTarget = nextCollapse;
+      KitHaptics.tick();
+      _scheduleTicker();
+    }
+    // Real macOS Dock never freezes App reorder parting to merge icons into a
+    // folder; keep App-Group merge dwell strictly gated behind explicit Live
+    // Edit Mode or holding Alt.
+    final allowMerge =
+        kitDesktopEditMode.value || HardwareKeyboard.instance.isAltPressed;
+    final hit = (allowMerge && !_dragOutside && _dragInPinRegion)
         ? DockAppMergeDwellController.hitTestCenterZone(
             pointerMain: _dragLocalMain,
             targets: _mergeDwellTargets,
@@ -278,6 +308,8 @@ extension _DockContainerDragActions on _DockContainerState {
   /// the icon never jumps back to its old slot.
   void _beginSettle(int to) {
     final target = to < _pinCenters.length ? _pinCenters[to] : _appendCenter;
+    _settledDisplayPins = _displayPins(_settings.pinned);
+    _appDragCollapseTarget = 0.0;
     _settleFrom = Offset(_dragDx, _dragDy);
     _settleTo = _vertical
         ? Offset(0, _output.top + target - _dragOriginY)
@@ -294,6 +326,9 @@ extension _DockContainerDragActions on _DockContainerState {
     _mergeDwell.reset();
     _settling = false;
     _settleT = 0;
+    _settledDisplayPins = null;
+    _appDragCollapse = 0.0;
+    _appDragCollapseTarget = 0.0;
     _dragKey = null;
     _dragNewPin = null;
     _dragFrom = -1;
@@ -304,6 +339,320 @@ extension _DockContainerDragActions on _DockContainerState {
     _refreshState(() {});
     _ensureTicker();
     _evaluateHide();
+  }
+
+  /// Starts a unified native pointer drag for a right-zone accessory (folder,
+  /// file, or custom shortcut).
+  void _startAccDrag(
+    _SlotSpec spec,
+    int slotIndex,
+    String key,
+    Offset screenPointer,
+  ) {
+    if (_accDragKey != null || _dragKey != null) return;
+    if (!_parting.beginInternalReorder(key)) return;
+    final pointer = _toShell(screenPointer);
+    final slot = (slotIndex >= 0 && slotIndex < (_frame?.slots.length ?? 0))
+        ? _frame!.slots[slotIndex]
+        : null;
+    _accDragKey = key;
+    _accDragSpec = spec;
+    _accDragDx = 0;
+    _accDragDy = 0;
+    _accSettling = false;
+    _accSettleT = 0;
+    _accHoverAppId = null;
+    final mainCenter = slot?.center ?? _capsuleStart;
+    final crossCenter = _capsuleCross + _look.padding + _halfIcon;
+    _accDragOriginX = switch (_position) {
+      DockPosition.bottom || DockPosition.top => _output.left + mainCenter,
+      DockPosition.left => _output.left + crossCenter,
+      DockPosition.right => _output.right - crossCenter,
+    };
+    _accDragOriginY = switch (_position) {
+      DockPosition.bottom => _output.top + _surfaceHeight - crossCenter,
+      DockPosition.top => _output.top + crossCenter,
+      DockPosition.left || DockPosition.right => _output.top + mainCenter,
+    };
+    final grabIsPlausible = _output.contains(pointer);
+    _accDragStartX = grabIsPlausible ? pointer.dx : _accDragOriginX;
+    _accDragStartY = grabIsPlausible ? pointer.dy : _accDragOriginY;
+    _hoverTarget = 0;
+    _insideCapsule = false;
+    _syncLabel();
+    _refreshState(() {});
+    _ensureTicker();
+    _evaluateHide();
+  }
+
+  String? _hitCompatibleAppForFile(String filePath, double surfaceMain) {
+    final frame = _frame;
+    if (frame == null) return null;
+    for (var i = 0; i < _builtSpecs.length && i < frame.slots.length; i++) {
+      final spec = _builtSpecs[i];
+      if (spec.kind != _SlotKind.app || spec.entry == null) continue;
+      final shift = i < _lastSlotOffsets.length ? _lastSlotOffsets[i] : 0.0;
+      final slot = frame.slots[i];
+      if ((surfaceMain - (slot.center + shift)).abs() > slot.half) continue;
+      final entry = _builtEntries[spec.entry!];
+      final targetAppId = entry.launchId ?? entry.appId;
+      if (DockMimeDrop.canAcceptDropSync(targetAppId, filePath)) {
+        return targetAppId;
+      }
+      return null;
+    }
+    return null;
+  }
+
+  void _updateAccDrag(Offset screenPointer) {
+    if (_accDragKey == null || _accSettling) return;
+    if (!screenPointer.dx.isFinite || !screenPointer.dy.isFinite) return;
+    if (screenPointer.dx == 0 && screenPointer.dy == 0) return;
+    final pointer = _toShell(screenPointer);
+    _refreshState(() {
+      _accDragDx = pointer.dx - _accDragStartX;
+      _accDragDy = pointer.dy - _accDragStartY;
+      final outside = _accDragOutside;
+      final filePath = _accDragSpec?.file?.path;
+      _accHoverAppId = (!outside && filePath != null)
+          ? _hitCompatibleAppForFile(filePath, _accDragLocalMain)
+          : null;
+      _parting.updateInternalReorderTarget(
+        surfaceMain: _accDragLocalMain,
+        collapsed: outside || _accHoverAppId != null,
+      );
+    });
+  }
+
+  void _endAccDrag() {
+    if (_accDragKey == null || _accSettling) return;
+    final key = _accDragKey!;
+    final spec = _accDragSpec;
+    final outside = _accDragOutside;
+    final hoverApp = _accHoverAppId;
+    final from = _parting.reorderFrom;
+    final to = _parting.reorderTarget;
+    if (!outside) {
+      _insideCapsule = true;
+      _pointerTarget = _accDragLocalMain;
+      _pointer = _accDragLocalMain;
+      _ensureTicker();
+    }
+
+    if (!outside && hoverApp != null && spec?.file != null) {
+      final path = spec!.file!.path;
+      unawaited(_openDroppedFile(hoverApp, path));
+      _finishAccDrag();
+      return;
+    }
+
+    if (outside && spec != null) {
+      final zh = kitIsChinese(context);
+      String? removedLabel;
+      if (spec.kind == _SlotKind.folder && spec.folder != null) {
+        removedLabel = spec.folder!.label;
+        unawaited(
+          ref.read(dockSettingsProvider.notifier).removeFolder(spec.folder!.path),
+        );
+      } else if (spec.kind == _SlotKind.file && spec.file != null) {
+        removedLabel = spec.file!.label;
+        unawaited(
+          ref.read(dockSettingsProvider.notifier).removeFile(spec.file!.path),
+        );
+      } else if (spec.kind == _SlotKind.shortcut && spec.shortcut != null) {
+        removedLabel = spec.shortcut!.label;
+        unawaited(
+          ref
+              .read(dockSettingsProvider.notifier)
+              .removeCustomShortcut(spec.shortcut!.id),
+        );
+      }
+      if (removedLabel != null) {
+        emitDockDropToast(
+          title: zh ? '已从 Dock 移除 $removedLabel' : 'Removed $removedLabel',
+          icon: 'pin.slash',
+          tone: 'neutral',
+        );
+      }
+      _finishAccDrag();
+      return;
+    }
+
+    if (from >= 0 && to >= 0 && to != from) {
+      unawaited(ref.read(dockSettingsProvider.notifier).reorderAccessory(key, to));
+      _parting.beginInternalReorderSettle();
+      _beginAccSettle(to);
+      return;
+    }
+    if (from >= 0) {
+      _parting.beginInternalReorderSettle();
+      _beginAccSettle(from);
+      return;
+    }
+    _finishAccDrag();
+  }
+
+  void _cancelAccDrag() {
+    if (_accSettling) return;
+    _finishAccDrag();
+  }
+
+  void _beginAccSettle(int targetIndex) {
+    final target =
+        _parting.restCenterForAccessoryIndex(targetIndex) ?? _accDragLocalMain;
+    _accSettleFrom = Offset(_accDragDx, _accDragDy);
+    _accSettleTo = _vertical
+        ? Offset(0, _output.top + target - _accDragOriginY)
+        : Offset(_output.left + target - _accDragOriginX, 0);
+    _accSettleT = 0;
+    _accSettling = true;
+    _accHoverAppId = null;
+    _refreshState(() {});
+    _ensureTicker();
+    _evaluateHide();
+  }
+
+  void _finishAccDrag() {
+    if (_accDragKey == null && !_parting.isReordering) return;
+    _parting.finishInternalReorder();
+    _accSettling = false;
+    _accSettleT = 0;
+    _accDragKey = null;
+    _accDragSpec = null;
+    _accHoverAppId = null;
+    _accDragDx = 0;
+    _accDragDy = 0;
+    _hoverTarget = _pointerOverDock ? 1 : 0;
+    _refreshState(() {});
+    _ensureTicker();
+    _evaluateHide();
+  }
+
+  void _onExternalDesktopHover(double? surfaceMain) {
+    if (surfaceMain == null) {
+      if (_launcherDragHover || _launcherPartOpenTarget > 0.001) {
+        _launcherDragHover = false;
+        _launcherPartOpenTarget = 0.0;
+        _scheduleTicker();
+      }
+      return;
+    }
+    final frame = _frame;
+    if (frame == null) return;
+    final restCenters = <double>[];
+    final visualCenters = <double>[];
+    for (var i = 0; i < _builtSpecs.length && i < frame.slots.length; i++) {
+      final s = _builtSpecs[i];
+      if (s.kind == _SlotKind.app &&
+          s.entry != null &&
+          _builtEntries[s.entry!].pinned) {
+        restCenters.add(frame.slots[i].restCenter);
+        final shift = i < _lastSlotOffsets.length ? _lastSlotOffsets[i] : 0.0;
+        visualCenters.add(frame.slots[i].center + shift);
+      }
+    }
+    final nextSlot = DockAccessoryPartingMath.computePartedInsertIndex(
+      restCenters: restCenters,
+      visualCenters: visualCenters,
+      pointerMain: surfaceMain,
+      currentSlot: _launcherInsertSlot,
+      openness: _launcherPartOpen,
+    );
+    if (!_launcherDragHover && _launcherPartOpen <= 0.001) {
+      _launcherPartAnimatedSlot = nextSlot.toDouble();
+    }
+    _launcherDragHover = true;
+    _launcherInsertSlot = nextSlot;
+    _launcherPartOpenTarget = 1.0;
+    _scheduleTicker();
+  }
+
+  void _onExternalDesktopDrop(List<String> paths) {
+    var insertAt = _launcherInsertSlot.clamp(0, _settings.pinned.length);
+    _launcherDragHover = false;
+    _launcherPartOpenTarget = 0.0;
+    _scheduleTicker();
+    final existing = _settings.pinned.map((p) => appIdentity(p.appId)).toSet();
+    for (final raw in paths) {
+      final parsed = DockFolderTransfer.parseDesktopPinSync(raw);
+      if (parsed == null) continue;
+      if (!existing.add(appIdentity(parsed.appId))) continue;
+      unawaited(
+        insertDockInstancePin(
+          ref,
+          widget.surfaceId,
+          DockPin(id: parsed.id, appId: parsed.appId, name: parsed.name),
+          insertAt++,
+          surface: widget.surface,
+          currentPins: _settings.pinned,
+        ),
+      );
+    }
+  }
+
+  void _onLauncherCrossHover(Offset? scenePoint) {
+    if (scenePoint == null) {
+      if (_launcherDragHover || _launcherPartOpenTarget > 0.001) {
+        _launcherDragHover = false;
+        _launcherPartOpenTarget = 0.0;
+        _scheduleTicker();
+      }
+      return;
+    }
+    final frame = _frame;
+    if (frame == null) return;
+    final shellPt = _toShell(scenePoint);
+    final surfaceMain = _vertical
+        ? shellPt.dy - _output.top
+        : shellPt.dx - _output.left;
+    final restCenters = <double>[];
+    final visualCenters = <double>[];
+    for (var i = 0; i < _builtSpecs.length && i < frame.slots.length; i++) {
+      final s = _builtSpecs[i];
+      if (s.kind == _SlotKind.app &&
+          s.entry != null &&
+          _builtEntries[s.entry!].pinned) {
+        restCenters.add(frame.slots[i].restCenter);
+        final shift = i < _lastSlotOffsets.length ? _lastSlotOffsets[i] : 0.0;
+        visualCenters.add(frame.slots[i].center + shift);
+      }
+    }
+    final nextSlot = DockAccessoryPartingMath.computePartedInsertIndex(
+      restCenters: restCenters,
+      visualCenters: visualCenters,
+      pointerMain: surfaceMain,
+      currentSlot: _launcherInsertSlot,
+      openness: _launcherPartOpen,
+    );
+    if (!_launcherDragHover && _launcherPartOpen <= 0.001) {
+      _launcherPartAnimatedSlot = nextSlot.toDouble();
+    }
+    _launcherDragHover = true;
+    _launcherInsertSlot = nextSlot;
+    _launcherPartOpenTarget = 1.0;
+    _scheduleTicker();
+  }
+
+  void _onLauncherCrossDrop(DockPin pin, Offset? scenePoint) {
+    if (scenePoint != null) _onLauncherCrossHover(scenePoint);
+    final insertAt = _launcherInsertSlot.clamp(0, _settings.pinned.length);
+    _launcherDragHover = false;
+    _launcherPartOpenTarget = 0.0;
+    _scheduleTicker();
+    final alreadyPinned = _settings.pinned.any(
+      (p) => appIdentity(p.appId) == appIdentity(pin.appId),
+    );
+    if (alreadyPinned) return;
+    unawaited(
+      insertDockInstancePin(
+        ref,
+        widget.surfaceId,
+        pin,
+        insertAt,
+        surface: widget.surface,
+        currentPins: _settings.pinned,
+      ),
+    );
   }
 
   /// Closes windows through the compositor's close request. The dock lists

@@ -172,6 +172,33 @@ Future<void> main() async {
     'file-capable imageViewer highlights for matching concrete MIME or transport-only file offer',
   );
 
+  // Immediate hover visual filtering for Wayland transport-only offers:
+  // sweeping a file over narrow apps stays calm immediately; concrete MIME
+  // offers and file managers/universal handlers highlight immediately.
+  _expect(
+    !DockMimeDrop.hasConcreteMimeOffer(const <String>['text/uri-list', 'text/plain']) &&
+        DockMimeDrop.hasConcreteMimeOffer(const <String>['text/uri-list', 'audio/mpeg']),
+    'hasConcreteMimeOffer distinguishes transport-only vs concrete MIME offers',
+  );
+  _expect(
+    !DockMimeDrop.acceptsImmediateHoverVisual(
+          imageViewer,
+          const <String>['text/uri-list'],
+          subclasses: subclasses,
+        ) &&
+        DockMimeDrop.acceptsImmediateHoverVisual(
+          imageViewer,
+          const <String>['text/uri-list', 'image/png'],
+          subclasses: subclasses,
+        ) &&
+        DockMimeDrop.acceptsImmediateHoverVisual(
+          fileManager,
+          const <String>['text/uri-list'],
+          subclasses: subclasses,
+        ),
+    'immediate hover visual stays calm on transport-only offers for narrow apps',
+  );
+
   // Hysteresis-safe parted insertion index: stays rock-steady inside the open
   // gap even when pointerMain crosses the un-parted restCenter, and glides
   // cleanly once pointerMain crosses the shifted visual centre.
@@ -541,6 +568,73 @@ Future<void> main() async {
   _expectClose(reorderOffsets[0], 0.0, 'reorder leaves app unshifted');
   _expectClose(reorderOffsets[3], -60.0, 'reorder shifts acc1 left by 1 slot');
   _expectClose(reorderOffsets[4], -60.0, 'reorder shifts acc2 left by 1 slot');
+
+  // Smooth drag-out slot collapse for left-zone Apps: pulling slot 2 out of a
+  // 5-slot floating Dock shrinks capsule symmetrically by 60px and closes hole.
+  final appCollapse = DockAccessoryPartingMath.computeSlotCollapse(
+    slotCount: 5,
+    collapsedSlotIndex: 2,
+    collapse: 1.0,
+    slotStep: 60.0,
+    isBarSpread: false,
+  );
+  _expectClose(appCollapse.capsuleStartDelta, 30.0, 'app collapse startDelta');
+  _expectClose(appCollapse.extentDelta, -60.0, 'app collapse extentDelta');
+  _expectClose(appCollapse.offsets[0], 30.0, 'app collapse slot 0 inward');
+  _expectClose(appCollapse.offsets[1], 30.0, 'app collapse slot 1 inward');
+  _expectClose(appCollapse.offsets[3], -30.0, 'app collapse slot 3 inward');
+  _expectClose(appCollapse.offsets[4], -30.0, 'app collapse slot 4 inward');
+
+  // Smooth drag-out collapse during right-zone reorder (both k=3 and k=1):
+  // Slots: [0:app, 1:div, 2:acc0, 3:acc1, 4:acc2, 5:trash]. Drag acc0 -> target 1,
+  // then pull outside (collapse = 1.0). Capsule shrinks by 60px, acc1 & acc2
+  // sit seamlessly 60px apart between div and trash.
+  final accCollapse = DockAccessoryPartingMath.computeReorderAndCollapse(
+    slotCount: 6,
+    accessorySlotIndices: const <int>[2, 3, 4],
+    draggedAccessoryIndex: 0,
+    animatedTargetSlot: 1.0,
+    openness: 1.0,
+    collapse: 1.0,
+    slotStep: 60.0,
+    isBarSpread: false,
+    extrasLeading: false,
+  );
+  _expectClose(accCollapse.capsuleStartDelta, 30.0, 'acc collapse startDelta');
+  _expectClose(accCollapse.extentDelta, -60.0, 'acc collapse extentDelta');
+  _expectClose(accCollapse.offsets[1], 30.0, 'acc collapse div inward');
+  _expectClose(accCollapse.offsets[3], -30.0, 'acc collapse acc1 fills slot');
+  _expectClose(accCollapse.offsets[4], -30.0, 'acc collapse acc2 fills slot');
+  _expectClose(accCollapse.offsets[5], -30.0, 'acc collapse trash inward');
+
+  final singleAccCollapse = DockAccessoryPartingMath.computeReorderAndCollapse(
+    slotCount: 4,
+    accessorySlotIndices: const <int>[2],
+    draggedAccessoryIndex: 0,
+    animatedTargetSlot: 0.0,
+    openness: 1.0,
+    collapse: 1.0,
+    slotStep: 60.0,
+    isBarSpread: false,
+    extrasLeading: false,
+  );
+  _expectClose(singleAccCollapse.extentDelta, -60.0, 'k=1 collapse extentDelta');
+  _expectClose(singleAccCollapse.offsets[1], 30.0, 'k=1 collapse prev inward');
+  _expectClose(singleAccCollapse.offsets[3], -30.0, 'k=1 collapse trash inward');
+
+  // Left-zone parting gap for Omni Launcher -> Dock app drag:
+  final leftPart = DockAccessoryPartingMath.computeLeftZoneParting(
+    slotCount: 5,
+    pinnedAppSlotIndices: const <int>[1, 2],
+    virtualBoundarySlotIndex: 3,
+    animatedInsertSlot: 1.0,
+    openness: 1.0,
+    slotStep: 60.0,
+    isBarSpread: false,
+  );
+  _expectClose(leftPart.extentDelta, 60.0, 'left-zone parting extentDelta');
+  _expectClose(leftPart.offsets[1], -30.0, 'left-zone app0 left');
+  _expectClose(leftPart.offsets[2], 30.0, 'left-zone app1 right');
 
   // Copy hygiene check: zero middle dots in Wave 4 user-facing copy.
   for (final copy in <String>[
