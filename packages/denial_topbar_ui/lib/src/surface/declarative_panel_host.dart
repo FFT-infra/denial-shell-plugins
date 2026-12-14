@@ -517,23 +517,26 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
           )
         : surface;
 
-    Widget face = SingleChildScrollView(
-      padding: surface.role == ShellSurfaceRole.drawer
-          ? const EdgeInsets.only(bottom: 16)
-          : null,
-      child: KitModRenderer(
-        key: ValueKey<String>(
-          '${effectiveSurface.id}:${subSpec?.id ?? 'root'}:${layout.ncLayout.name}:${shellSurfaceRuntime.notificationCenterMerged ?? true}',
-        ),
-        spec: effectiveSurface.toModSpec(
-          subpageId: subSpec?.id,
-          manifestDataSources:
-              _liveManifest?.dataSources ?? const <KitModDataSource>[],
-        ),
-        host: hostKind,
-        interactive: true,
+    final rendered = KitModRenderer(
+      key: ValueKey<String>(
+        '${effectiveSurface.id}:${subSpec?.id ?? 'root'}:${layout.ncLayout.name}:${shellSurfaceRuntime.notificationCenterMerged ?? true}',
       ),
+      spec: effectiveSurface.toModSpec(
+        subpageId: subSpec?.id,
+        manifestDataSources:
+            _liveManifest?.dataSources ?? const <KitModDataSource>[],
+      ),
+      host: hostKind,
+      interactive: true,
     );
+    Widget face = surface.config['edgeToEdge'] == true
+        ? rendered
+        : SingleChildScrollView(
+            padding: surface.role == ShellSurfaceRole.drawer
+                ? const EdgeInsets.only(bottom: 16)
+                : null,
+            child: rendered,
+          );
 
     if (subSpec != null && _shouldShowSubpageHeader(surface, subSpec)) {
       face = Column(
@@ -553,7 +556,8 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
 
     if (subSpec == null &&
         layout.material == ShellSurfaceMaterial.frameless &&
-        surface.role != ShellSurfaceRole.drawer) {
+        surface.role != ShellSurfaceRole.drawer &&
+        surface.config['disableEditContextMenu'] != true) {
       face = GestureDetector(
         behavior: HitTestBehavior.opaque,
         onSecondaryTapUp: (details) => _showContextMenu(
@@ -729,10 +733,19 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
     final barLeft = widget.barSide == PanelEdge.left ? widget.barExtent : 0.0;
     final barRight = widget.barSide == PanelEdge.right ? widget.barExtent : 0.0;
 
-    final leftPad = barLeft + surface.insets.left;
-    final rightPad = barRight + surface.insets.right;
-    final topPad = barTop + surface.insets.top;
-    final bottomPad = barBottom + surface.insets.bottom;
+    final edgeToEdge = surface.config['edgeToEdge'] == true;
+    final leftPad = edgeToEdge ? 0.0 : barLeft + surface.insets.left;
+    final rightPad = edgeToEdge ? 0.0 : barRight + surface.insets.right;
+    final topFraction = (surface.config['topFraction'] as num?)?.toDouble();
+    final topPad = edgeToEdge
+        ? 0.0
+        : (topFraction != null &&
+              topFraction > 0 &&
+              topFraction < 0.6 &&
+              layout.anchor == ShellSurfaceAnchor.topCenter)
+        ? math.max(barTop + surface.insets.top, scene.height * topFraction)
+        : barTop + surface.insets.top;
+    final bottomPad = edgeToEdge ? 0.0 : barBottom + surface.insets.bottom;
 
     final availW = math.max(200.0, scene.width - leftPad - rightPad);
     final availH = math.max(200.0, scene.height - topPad - bottomPad);
@@ -758,6 +771,8 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
       ),
     );
     final anim = KitLayer.of(context).animation;
+    final isSpotlightEntry = surface.config['motionStyle'] == 'spotlight';
+    final isLaunchpadEntry = surface.config['motionStyle'] == 'launchpad';
     final Widget animatedPanel = layout.useEdgeSlide
         ? DeclarativeEdgeSlideShell(
             outputName: widget.output.name,
@@ -766,6 +781,38 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
             travelDistance: resolvedW + 24,
             deferHeavyChildren: surface.config['deferHeavyChildren'] == true,
             child: panel,
+          )
+        : isLaunchpadEntry
+        ? AnimatedBuilder(
+            animation: anim,
+            child: panel,
+            builder: (context, inner) {
+              final t = Curves.easeOutCubic.transform(
+                anim.value.clamp(0.0, 1.0),
+              );
+              final scale = 1.06 - 0.06 * t;
+              return Transform.scale(
+                scale: scale,
+                alignment: Alignment.center,
+                child: inner,
+              );
+            },
+          )
+        : isSpotlightEntry
+        ? AnimatedBuilder(
+            animation: anim,
+            child: panel,
+            builder: (context, inner) {
+              final t = Curves.easeOutCubic.transform(
+                anim.value.clamp(0.0, 1.0),
+              );
+              final scale = 0.985 + 0.015 * t;
+              return Transform.scale(
+                scale: scale,
+                alignment: Alignment.topCenter,
+                child: inner,
+              );
+            },
           )
         : wrapDeclarativeMotion(
             child: panel,

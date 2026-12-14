@@ -22,6 +22,7 @@ class GlassCard extends StatelessWidget {
     this.surfaceId,
     this.surfaceMode,
     this.convexityOverride,
+    this.preserveRadius = false,
     super.key,
   });
 
@@ -56,6 +57,10 @@ class GlassCard extends StatelessWidget {
 
   /// Optional per-card 3D convex pillow bevel override (`0.0` flat, `1.0+` convex).
   final double? convexityOverride;
+
+  /// When true, uses [radius] directly instead of letting the active look's
+  /// `material.radius` clamp or override pill/circular geometries.
+  final bool preserveRadius;
   final Widget child;
 
   static Color fillOf(ShellThemeData theme, {double minOpacity = 0}) {
@@ -70,8 +75,11 @@ class GlassCard extends StatelessWidget {
     final material = kitMaterialOf(context, tier);
     return KitGlass(
       material: material,
-      // A material with corners of its own keeps them.
-      radius: style.outer(theme, material.radius ?? radius),
+      // A material with corners of its own keeps them unless the caller
+      // explicitly asks to preserve an exact pill/circle geometry.
+      radius: preserveRadius
+          ? radius
+          : style.outer(theme, material.radius ?? radius),
       // A material that brings its own fill keeps it, whatever the caller
       // mixed from the theme; one filled from the theme takes the caller's.
       fill: material.fill.fixed

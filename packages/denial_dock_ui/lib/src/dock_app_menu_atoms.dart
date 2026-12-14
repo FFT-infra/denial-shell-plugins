@@ -48,6 +48,7 @@ class DockAppMenuData {
     required this.onActivateWindow,
     required this.onMinimizeWindow,
     required this.onMinimizeAll,
+    this.onHideOthers,
     required this.onShowAll,
     required this.onCloseWindows,
     required this.onForceQuit,
@@ -88,6 +89,7 @@ class DockAppMenuData {
   final ValueChanged<int> onActivateWindow;
   final ValueChanged<int> onMinimizeWindow;
   final VoidCallback onMinimizeAll;
+  final VoidCallback? onHideOthers;
   final VoidCallback onShowAll;
   final ValueChanged<List<int>> onCloseWindows;
   final Future<void> Function()? onForceQuit;
@@ -558,6 +560,7 @@ class _DeclarativeDockAppMenuState extends State<DeclarativeDockAppMenu> {
             onActivateWindow: widget.data.onActivateWindow,
             onMinimizeWindow: widget.data.onMinimizeWindow,
             onMinimizeAll: widget.data.onMinimizeAll,
+            onHideOthers: widget.data.onHideOthers,
             onShowAll: widget.data.onShowAll,
             onCloseWindows: widget.data.onCloseWindows,
             onForceQuit: widget.data.onForceQuit,
@@ -1330,26 +1333,34 @@ Widget _buildWindowOpsAtom(
         onTap: data.onShowPreviews,
       ),
     if (showHide)
-      DockMenuRow(
-        icon: showIcons
-            ? (hideAsMinimize ? KitIcons.minus : KitIcons.eyeSlash)
-            : null,
-        reserveLeadingGutter: gutter,
-        label: hideAsMinimize
-            ? (data.windows.length > 1
-                  ? (chinese ? '最小化全部窗口' : 'Minimize All')
-                  : (chinese ? '最小化' : 'Minimize'))
-            : data.allMinimized
-            ? (chinese ? '显示' : 'Show')
-            : (chinese ? '隐藏' : 'Hide'),
-        onTap: () {
-          if (data.allMinimized && !hideAsMinimize) {
-            data.onShowAll();
-          } else {
-            data.onMinimizeAll();
-          }
-        },
-      ),
+      () {
+        final swapToHideOthers =
+            !hideAsMinimize && data.altPressed && data.onHideOthers != null;
+        return DockMenuRow(
+          icon: showIcons
+              ? (hideAsMinimize ? KitIcons.minus : KitIcons.eyeSlash)
+              : null,
+          reserveLeadingGutter: gutter,
+          label: swapToHideOthers
+              ? (chinese ? '隐藏其他' : 'Hide Others')
+              : hideAsMinimize
+              ? (data.windows.length > 1
+                    ? (chinese ? '最小化全部窗口' : 'Minimize All')
+                    : (chinese ? '最小化' : 'Minimize'))
+              : data.allMinimized
+              ? (chinese ? '显示' : 'Show')
+              : (chinese ? '隐藏' : 'Hide'),
+          onTap: () {
+            if (swapToHideOthers) {
+              data.onHideOthers!();
+            } else if (data.allMinimized && !hideAsMinimize) {
+              data.onShowAll();
+            } else {
+              data.onMinimizeAll();
+            }
+          },
+        );
+      }(),
   ];
 
   return _wrapSection(leadingDivider: resolved.leadingDivider, children: rows);

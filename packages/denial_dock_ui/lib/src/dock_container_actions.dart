@@ -170,6 +170,27 @@ extension _DockContainerActions on _DockContainerState {
     }
   }
 
+  void _triggerPoofAt(double localX, double localY) {
+    if (!mounted) return;
+    KitHaptics.heavyClick();
+    _refreshState(() {
+      _poofOrigin = Offset(localX, localY);
+      _poofGen++;
+    });
+  }
+
+  void _hideOtherApps(_DockEntry keepEntry) {
+    final keepKey = appIdentity(keepEntry.appId);
+    for (final candidate in _builtEntries) {
+      if (appIdentity(candidate.appId) == keepKey) continue;
+      for (final w in candidate.windows) {
+        if (!w.minimized) {
+          widget.services.minimizeWindow(w.id);
+        }
+      }
+    }
+  }
+
   void _openDockMenu(double surfaceMain, {bool launcher = false}) {
     if (_menuOpen) {
       return;

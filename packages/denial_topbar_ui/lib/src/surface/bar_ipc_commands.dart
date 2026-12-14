@@ -101,11 +101,19 @@ class BarIpcCommandDispatcher {
         return CuaUiBridge.handleUiCommand(cmd);
       case 'windows':
         return CuaUiBridge.handleWindowsCommand(cmd, ref);
+      case 'launchpad':
+        final res = await shellActions.dispatch(
+          const ShellActionEnvelope(id: 'launchpad.toggle'),
+        );
+        return res.isOk
+            ? 'ok'
+            : 'err: ${res.message.isNotEmpty ? res.message : 'failed'}';
       case 'config':
       case 'pack':
       case 'palette':
       case 'usb':
       case 'launcher':
+      case 'shortcut':
       case 'wallpaper':
         final target = _resolveTargetOutput();
         final extraReply = await dispatchExtraIpcCommand(

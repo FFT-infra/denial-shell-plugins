@@ -1,0 +1,1063 @@
+/// Pure-Dart state and persistence model for the 1:1 classic macOS Sequoia
+/// full-screen Launchpad:
+/// - True per-page layout (`List<List<LaunchpadGridEntry>>`) so pages keep
+///   independent spacing and dragging past the last page creates a real new
+///   trailing page without collapsing subsequent pages.
+/// - Smart default folders on first launch / reset (`其他`, `开发工具`,
+///   `创意与影音`, `效率与办公`) matching macOS Launchpad out of the box.
+/// - Live drag-reorder gap preview, cross-page move, batch multi-select move &
+///   folder merge, folder drag-out handoff, hidden apps, last-page recall,
+///   2D keyboard grid navigation, and Mandarin pinyin + folder search.
+///
+/// Kept free of Flutter imports so unit tests run directly under standalone
+/// `dart`.
+library;
+
+import 'package:denial_design/kit_store.dart';
+
+import 'omni_launcher_models.dart';
+import 'omni_pinyin.dart';
+
+const String _launchpadPagesKey = 'classicLaunchpadPages';
+const String _launchpadLegacyLayoutKey = 'classicLaunchpadLayout';
+const String _launchpadHiddenKey = 'classicLaunchpadHiddenApps';
+const String _launchpadLastPageKey = 'classicLaunchpadLastPage';
+
+/// Minimal app metadata passed into pure-Dart Launchpad seeding & search.
+class LaunchpadAppMeta {
+  const LaunchpadAppMeta({
+    required this.id,
+    required this.name,
+    required this.appId,
+  });
+
+  final String id;
+  final String name;
+  final String appId;
+}
+
+/// A single top-level entry in a Launchpad page: either an app or a folder.
+class LaunchpadGridEntry {
+  const LaunchpadGridEntry.app(this.appId)
+    : folderId = null,
+      folderName = null,
+      folderAppIds = const <String>[];
+
+  const LaunchpadGridEntry.folder({
+    required String id,
+    required String name,
+    required List<String> appIds,
+  }) : appId = null,
+       folderId = id,
+       folderName = name,
+       folderAppIds = appIds;
+
+  final String? appId;
+  final String? folderId;
+  final String? folderName;
+  final List<String> folderAppIds;
+
+  bool get isFolder => folderId != null;
+  String get key => isFolder ? 'folder:$folderId' : 'app:$appId';
+
+  LaunchpadGridEntry copyWithFolder({String? name, List<String>? appIds}) {
+    assert(isFolder);
+    return LaunchpadGridEntry.folder(
+      id: folderId!,
+      name: name ?? folderName ?? 'Folder',
+      appIds: appIds ?? folderAppIds,
+    );
+  }
+
+  Map<String, Object?> toJson() => isFolder
+      ? <String, Object?>{
+          'kind': 'folder',
+          'id': folderId,
+          'name': folderName,
+          'apps': folderAppIds,
+        }
+      : <String, Object?>{'kind': 'app', 'id': appId};
+
+  static LaunchpadGridEntry? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final kind = raw['kind']?.toString();
+    final id = raw['id']?.toString().trim() ?? '';
+    if (id.isEmpty) return null;
+    if (kind == 'folder') {
+      final rawApps = raw['apps'];
+      final apps = <String>[
+        if (rawApps is List)
+          for (final a in rawApps)
+            if (a != null && a.toString().trim().isNotEmpty)
+              a.toString().trim(),
+      ];
+      if (apps.isEmpty) return null;
+      final name = raw['name']?.toString().trim();
+      return LaunchpadGridEntry.folder(
+        id: id,
+        name: (name == null || name.isEmpty) ? 'Folder' : name,
+        appIds: apps,
+      );
+    }
+    return LaunchpadGridEntry.app(id);
+  }
+}
+
+/// Result of locating an app inside the paged Launchpad layout (for "Show in
+/// Layout" from search results).
+class LaunchpadAppLocation {
+  const LaunchpadAppLocation({
+    required this.pageIndex,
+    required this.localIndex,
+    this.folderId,
+  });
+
+  final int pageIndex;
+  final int localIndex;
+  final String? folderId;
+}
+
+/// Direction for 2D keyboard grid cursor navigation across pages.
+enum LaunchpadNavDir { left, right, up, down }
+
+/// Cursor coordinate inside a paged Launchpad grid.
+class LaunchpadGridCursor {
+  const LaunchpadGridCursor(this.page, this.localIndex);
+
+  final int page;
+  final int localIndex;
+
+  @override
+  bool operator ==(Object other) =>
+      other is LaunchpadGridCursor &&
+      other.page == page &&
+      other.localIndex == localIndex;
+
+  @override
+  int get hashCode => Object.hash(page, localIndex);
+}
+
+/// Computes the next `(page, localIndex)` cursor when navigating a true
+/// per-page grid with arrow keys (matching `LaunchNext` / native macOS).
+LaunchpadGridCursor? launchpadNextPageCursor({
+  required LaunchpadGridCursor? current,
+  required LaunchpadNavDir dir,
+  required List<List<LaunchpadGridEntry>> pages,
+  required int columns,
+  required int rows,
+  int fallbackPage = 0,
+}) {
+  if (pages.isEmpty || columns <= 0 || rows <= 0) return null;
+  if (current == null) {
+    final p = fallbackPage.clamp(0, pages.length - 1);
+    if (pages[p].isEmpty) return null;
+    return LaunchpadGridCursor(p, 0);
+  }
+  final page = current.page.clamp(0, pages.length - 1);
+  final pageItems = pages[page];
+  if (pageItems.isEmpty) return null;
+  final local = current.localIndex.clamp(0, pageItems.length - 1);
+  final row = local ~/ columns;
+  final col = local % columns;
+
+  switch (dir) {
+    case LaunchpadNavDir.right:
+      if (col < columns - 1 && local + 1 < pageItems.length) {
+        return LaunchpadGridCursor(page, local + 1);
+      }
+      if (page + 1 < pages.length && pages[page + 1].isNotEmpty) {
+        final nextItems = pages[page + 1];
+        final target = (row * columns).clamp(0, nextItems.length - 1);
+        return LaunchpadGridCursor(page + 1, target);
+      }
+      return LaunchpadGridCursor(page, local);
+    case LaunchpadNavDir.left:
+      if (col > 0) {
+        return LaunchpadGridCursor(page, local - 1);
+      }
+      if (page > 0 && pages[page - 1].isNotEmpty) {
+        final prevItems = pages[page - 1];
+        final target = (row * columns + (columns - 1)).clamp(
+          0,
+          prevItems.length - 1,
+        );
+        return LaunchpadGridCursor(page - 1, target);
+      }
+      return LaunchpadGridCursor(page, local);
+    case LaunchpadNavDir.down:
+      if (row < rows - 1 && local + columns < pageItems.length) {
+        return LaunchpadGridCursor(page, local + columns);
+      }
+      return LaunchpadGridCursor(page, local);
+    case LaunchpadNavDir.up:
+      if (row > 0) {
+        return LaunchpadGridCursor(page, local - columns);
+      }
+      return LaunchpadGridCursor(page, local);
+  }
+}
+
+/// Computes the next index inside a flat grid (used inside open folders and
+/// search grids).
+int? launchpadNextFlatIndex({
+  required int? currentIndex,
+  required LaunchpadNavDir dir,
+  required int totalItems,
+  required int columns,
+  required int rows,
+  int currentPage = 0,
+}) {
+  if (totalItems <= 0 || columns <= 0 || rows <= 0) return null;
+  final perPage = columns * rows;
+  if (currentIndex == null) {
+    return (currentPage * perPage).clamp(0, totalItems - 1);
+  }
+  final cur = currentIndex.clamp(0, totalItems - 1);
+  final page = cur ~/ perPage;
+  final local = cur % perPage;
+  final row = local ~/ columns;
+  final col = local % columns;
+  final pageCount = (totalItems + perPage - 1) ~/ perPage;
+
+  switch (dir) {
+    case LaunchpadNavDir.right:
+      if (col < columns - 1 && cur + 1 < totalItems) return cur + 1;
+      if (page + 1 < pageCount) {
+        final target = (page + 1) * perPage + row * columns;
+        return target < totalItems ? target : totalItems - 1;
+      }
+      return cur;
+    case LaunchpadNavDir.left:
+      if (col > 0) return cur - 1;
+      if (page > 0) {
+        final target = (page - 1) * perPage + row * columns + (columns - 1);
+        return target < totalItems ? target : totalItems - 1;
+      }
+      return cur;
+    case LaunchpadNavDir.down:
+      return (row < rows - 1 && cur + columns < totalItems)
+          ? cur + columns
+          : cur;
+    case LaunchpadNavDir.up:
+      return row > 0 ? cur - columns : cur;
+  }
+}
+
+/// Computes a non-mutating live-gap preview for a single page while dragging an
+/// item (either from the same page or from another page!).
+List<LaunchpadGridEntry> launchpadPreviewPageEntries(
+  List<LaunchpadGridEntry> pageEntries, {
+  required LaunchpadGridEntry draggedEntry,
+  required int hoverLocalIndex,
+  Set<String> hiddenBatchKeys = const <String>{},
+}) {
+  final filtered = <LaunchpadGridEntry>[
+    for (final e in pageEntries)
+      if (e.key != draggedEntry.key && !hiddenBatchKeys.contains(e.key)) e,
+  ];
+  final insertAt = hoverLocalIndex.clamp(0, filtered.length);
+  filtered.insert(insertAt, draggedEntry);
+  return filtered;
+}
+
+/// Classifies an installed application into a macOS Launchpad default folder
+/// bucket (or `null` when it should remain a top-level standalone icon).
+String? classifyLaunchpadDefaultFolder(LaunchpadAppMeta app) {
+  final hint = '${app.name} ${app.appId} ${app.id}'.toLowerCase();
+
+  // Keep daily flagship top-level apps directly visible on Page 1.
+  if (hint.contains('firefox') ||
+      hint.contains('chrome') ||
+      hint.contains('antigravity') ||
+      hint.contains('chatgpt') ||
+      hint.contains('grok') ||
+      hint.contains('clash') ||
+      hint.contains('files') ||
+      hint.contains('nautilus') ||
+      hint.contains('localsend') ||
+      hint.contains('qq') ||
+      hint.contains('wechat') ||
+      hint.contains('telegram') ||
+      hint.contains('discord') ||
+      hint.contains('starnote') ||
+      hint.contains('luciole') ||
+      hint.contains('folia') ||
+      hint.contains('manggo') ||
+      hint.contains('magpie')) {
+    return null;
+  }
+
+  // System tools & utilities -> classic macOS "其他" ("Other") folder.
+  if (hint.contains('fcitx') ||
+      hint.contains('系统设置') ||
+      hint.contains('systemsettings') ||
+      hint.contains('theme') ||
+      hint.contains('主题设置') ||
+      hint.contains('fix charge') ||
+      hint.contains('appmanager') ||
+      hint.contains('settings') ||
+      hint.contains('preferences') ||
+      hint.contains('monitor') ||
+      hint.contains('mupdf') ||
+      hint.contains('oneko') ||
+      hint.contains('waydroid') && hint.contains('settings') ||
+      hint.contains('kvantum') ||
+      hint.contains('btop') ||
+      hint.contains('htop') ||
+      hint.contains('spectacle') ||
+      hint.contains('截图') ||
+      hint.contains('uperf') ||
+      hint.contains('家长控制') ||
+      hint.contains('手写笔') ||
+      hint.contains('rustdesk') ||
+      hint.contains('sunshine') ||
+      hint.contains('uu 远程') ||
+      hint.contains('音量') ||
+      hint.contains('网络')) {
+    return 'other';
+  }
+
+  // Developer tools -> "开发工具" ("Developer") folder.
+  if (hint.contains('alacritty') ||
+      hint.contains('ghostty') ||
+      hint.contains('kitty') ||
+      hint.contains('wezterm') ||
+      hint.contains('konsole') ||
+      hint.contains('xterm') ||
+      hint.contains('terminal') ||
+      hint.contains('zed') ||
+      hint.contains('intellij') ||
+      hint.contains('idea') ||
+      hint.contains('vscode') ||
+      hint.contains('visual studio') ||
+      hint.contains('openjdk') ||
+      hint.contains('qt6') ||
+      hint.contains('qt5') ||
+      hint.contains('designer') ||
+      hint.contains('tikzit') ||
+      hint.contains('android') ||
+      hint.contains('cmake') ||
+      hint.contains('git')) {
+    return 'dev';
+  }
+
+  // Creative & media -> "创意与影音" ("Creative & Media") folder.
+  if (hint.contains('blender') ||
+      hint.contains('gimp') ||
+      hint.contains('图像处理') ||
+      hint.contains('inkscape') ||
+      hint.contains('krita') ||
+      hint.contains('obs') ||
+      hint.contains('mpv') ||
+      hint.contains('vlc') ||
+      hint.contains('媒体播放器') ||
+      hint.contains('music') ||
+      hint.contains('listenfree') ||
+      hint.contains('spotify') ||
+      hint.contains('bilibili') ||
+      hint.contains('哔哩哔哩') ||
+      hint.contains('moonlight') ||
+      hint.contains('steam')) {
+    return 'media';
+  }
+
+  // Productivity & Office -> "效率与办公" ("Productivity") folder.
+  if (hint.contains('wps') ||
+      hint.contains('日历') ||
+      hint.contains('calendar') ||
+      hint.contains('待办') ||
+      hint.contains('todo') ||
+      hint.contains('天气') ||
+      hint.contains('weather') ||
+      hint.contains('计算器') ||
+      hint.contains('calculator') ||
+      hint.contains('speedynote') ||
+      hint.contains('libreoffice') ||
+      hint.contains('obsidian') ||
+      hint.contains('notion')) {
+    return 'productivity';
+  }
+
+  return null;
+}
+
+String _defaultFolderTitle(String bucket, {required bool zh}) => switch (bucket) {
+  'other' => zh ? '其他' : 'Other',
+  'dev' => zh ? '开发工具' : 'Developer',
+  'media' => zh ? '创意与影音' : 'Creative & Media',
+  'productivity' => zh ? '效率与工具' : 'Productivity',
+  _ => zh ? '文件夹' : 'Folder',
+};
+
+/// Search result item returned by [launchpadSearchApps]: supports Mandarin
+/// pinyin (full + initials), English fuzzy/acronym scoring, folder name hits,
+/// and hidden apps.
+class LaunchpadSearchHit {
+  const LaunchpadSearchHit({
+    required this.app,
+    required this.score,
+    this.isHidden = false,
+    this.folderName,
+  });
+
+  final LaunchpadAppMeta app;
+  final int score;
+  final bool isHidden;
+  final String? folderName;
+}
+
+/// Searches all installed apps (including hidden apps and apps inside matching
+/// folders) using Mandarin pinyin, initials, prefix, and strict substring scoring.
+List<LaunchpadSearchHit> launchpadSearchApps({
+  required List<LaunchpadAppMeta> apps,
+  required String query,
+  required Set<String> hiddenAppIds,
+  Map<String, String> folderNameByAppId = const <String, String>{},
+}) {
+  final q = query.trim().toLowerCase();
+  if (q.isEmpty) return const <LaunchpadSearchHit>[];
+
+  final hits = <LaunchpadSearchHit>[];
+  for (final app in apps) {
+    final folderName = folderNameByAppId[app.id];
+    var score = OmniFrecencyStore.fuzzyTextScore(
+      q,
+      app.name,
+      secondary: app.appId,
+    );
+    // Also check folder name (including Mandarin pinyin on folder names like
+    // "其他" -> "qita" or "开发工具" -> "kaifa").
+    if (score == 0 && folderName != null && folderName.isNotEmpty) {
+      final fLower = folderName.toLowerCase();
+      final fPinyin = omniHasChinese(fLower) ? omniPinyinOf(fLower) : '';
+      if (fLower.contains(q) || (fPinyin.isNotEmpty && fPinyin.contains(q))) {
+        score = 260;
+      }
+    }
+    if (score > 0) {
+      hits.add(
+        LaunchpadSearchHit(
+          app: app,
+          score: score,
+          isHidden: hiddenAppIds.contains(app.id),
+          folderName: folderName,
+        ),
+      );
+    }
+  }
+  hits.sort((a, b) {
+    final cmp = b.score.compareTo(a.score);
+    if (cmp != 0) return cmp;
+    return a.app.name.toLowerCase().compareTo(b.app.name.toLowerCase());
+  });
+  return hits;
+}
+
+/// Persistent true per-page Launchpad layout, smart default folders, hidden
+/// apps, and last-visited page store backed by [kitStore].
+class LaunchpadLayoutStore {
+  LaunchpadLayoutStore({this.persist = true});
+
+  final bool persist;
+  final List<void Function()> _listeners = <void Function()>[];
+  List<List<LaunchpadGridEntry>> _pages = <List<LaunchpadGridEntry>>[];
+  final Set<String> _hiddenAppIds = <String>{};
+  int _lastPage = 0;
+  bool _loaded = false;
+  bool _preferFlatReset = false;
+  int _folderSeq = 1;
+
+  List<List<LaunchpadGridEntry>> get pages => <List<LaunchpadGridEntry>>[
+    for (final p in _pages) List<LaunchpadGridEntry>.unmodifiable(p),
+  ];
+
+  /// Flat view of all top-level entries across pages (for legacy callers/tests).
+  List<LaunchpadGridEntry> get entries => <LaunchpadGridEntry>[
+    for (final p in _pages) ...p,
+  ];
+
+  Set<String> get hiddenAppIds => Set<String>.unmodifiable(_hiddenAppIds);
+  int get lastPage => _lastPage;
+
+  bool isHidden(String appId) => _hiddenAppIds.contains(appId);
+
+  void addListener(void Function() listener) => _listeners.add(listener);
+  void removeListener(void Function() listener) => _listeners.remove(listener);
+
+  void _notify() {
+    for (final cb in List<void Function()>.of(_listeners)) {
+      cb();
+    }
+  }
+
+  void ensureLoaded() {
+    if (_loaded) return;
+    reloadFromStore();
+  }
+
+  void reloadFromStore() {
+    _loaded = true;
+    if (!persist) return;
+    final data = kitStore.read();
+
+    final parsedPages = <List<LaunchpadGridEntry>>[];
+    final rawPages = data[_launchpadPagesKey];
+    if (rawPages is List) {
+      for (final rawPage in rawPages) {
+        if (rawPage is! List) continue;
+        final page = <LaunchpadGridEntry>[];
+        for (final item in rawPage) {
+          final entry = LaunchpadGridEntry.fromJson(item);
+          if (entry != null) page.add(entry);
+        }
+        if (page.isNotEmpty) parsedPages.add(page);
+      }
+    } else {
+      // Migrate legacy flat layout if present.
+      final rawLegacy = data[_launchpadLegacyLayoutKey];
+      if (rawLegacy is List && rawLegacy.isNotEmpty) {
+        final flat = <LaunchpadGridEntry>[];
+        for (final item in rawLegacy) {
+          final entry = LaunchpadGridEntry.fromJson(item);
+          if (entry != null) flat.add(entry);
+        }
+        parsedPages.addAll(paginate(flat, perPage: 35));
+      }
+    }
+    _pages = parsedPages;
+
+    _hiddenAppIds.clear();
+    final rawHidden = data[_launchpadHiddenKey];
+    if (rawHidden is List) {
+      for (final item in rawHidden) {
+        final id = item?.toString().trim() ?? '';
+        if (id.isNotEmpty) _hiddenAppIds.add(id);
+      }
+    }
+
+    final rawLastPage = data[_launchpadLastPageKey];
+    if (rawLastPage is num) {
+      _lastPage = rawLastPage.round().clamp(0, 99);
+    }
+    _notify();
+  }
+
+  void _save() {
+    _pruneEmptyPages();
+    if (persist) {
+      kitStore.put(
+        _launchpadPagesKey,
+        <List<Map<String, Object?>>>[
+          for (final p in _pages)
+            <Map<String, Object?>>[for (final e in p) e.toJson()],
+        ],
+      );
+      kitStore.put(_launchpadHiddenKey, _hiddenAppIds.toList()..sort());
+    }
+    _notify();
+  }
+
+  void setLastPage(int page) {
+    ensureLoaded();
+    final clamped = page.clamp(0, _pages.isEmpty ? 0 : _pages.length - 1);
+    if (_lastPage == clamped) return;
+    _lastPage = clamped;
+    if (persist) {
+      kitStore.put(_launchpadLastPageKey, _lastPage);
+    }
+  }
+
+  void _pruneEmptyPages() {
+    _pages = <List<LaunchpadGridEntry>>[
+      for (final p in _pages)
+        if (p.isNotEmpty) p,
+    ];
+  }
+
+  /// Ensures no page exceeds [perPage] items by spilling overflow items to the
+  /// start of the next page (without pulling items backward across pages!).
+  void _reflowOverflow(int perPage) {
+    if (perPage <= 0) return;
+    var i = 0;
+    while (i < _pages.length) {
+      while (_pages[i].length > perPage) {
+        final overflow = _pages[i].removeLast();
+        if (i + 1 >= _pages.length) {
+          _pages.add(<LaunchpadGridEntry>[]);
+        }
+        _pages[i + 1].insert(0, overflow);
+      }
+      i++;
+    }
+    _pruneEmptyPages();
+  }
+
+  /// Reconciles per-page layout against [installedApps] (already A-Z sorted):
+  /// - When no layout has been seeded yet, automatically creates macOS-style
+  ///   smart default folders (`其他`, `开发工具`, `创意与影音`, `效率与工具`)
+  ///   unless flat reset was explicitly chosen!
+  /// - Preserves independent per-page slots & folders (never pulls Page 2 back
+  ///   onto Page 1 when a Page 1 app is removed/hidden).
+  /// - Appends newly installed visible apps onto the last page with room.
+  List<List<LaunchpadGridEntry>> reconcilePages(
+    List<LaunchpadAppMeta> installedApps, {
+    int perPage = 35,
+    bool zh = true,
+  }) {
+    ensureLoaded();
+    final visibleApps = <LaunchpadAppMeta>[
+      for (final a in installedApps)
+        if (!_hiddenAppIds.contains(a.id)) a,
+    ];
+    final visibleSet = <String>{for (final a in visibleApps) a.id};
+
+    // First launch (or after default-folder reset): seed curated macOS folders!
+    if (_pages.isEmpty && visibleApps.isNotEmpty) {
+      final seeded = _preferFlatReset
+          ? <LaunchpadGridEntry>[
+              for (final a in visibleApps) LaunchpadGridEntry.app(a.id),
+            ]
+          : _buildSmartDefaultEntries(visibleApps, zh: zh);
+      _preferFlatReset = false;
+      _pages = paginate(seeded, perPage: perPage);
+      if (persist) {
+        kitStore.put(
+          _launchpadPagesKey,
+          <List<Map<String, Object?>>>[
+            for (final p in _pages)
+              <Map<String, Object?>>[for (final e in p) e.toJson()],
+          ],
+        );
+      }
+      return pages;
+    }
+
+    final seen = <String>{};
+    final nextPages = <List<LaunchpadGridEntry>>[];
+
+    for (final page in _pages) {
+      final nextPage = <LaunchpadGridEntry>[];
+      for (final entry in page) {
+        if (entry.isFolder) {
+          final live = <String>[
+            for (final a in entry.folderAppIds)
+              if (visibleSet.contains(a) && seen.add(a)) a,
+          ];
+          if (live.length >= 2) {
+            nextPage.add(entry.copyWithFolder(appIds: live));
+          } else if (live.length == 1) {
+            nextPage.add(LaunchpadGridEntry.app(live.first));
+          }
+        } else {
+          final id = entry.appId!;
+          if (visibleSet.contains(id) && seen.add(id)) {
+            nextPage.add(entry);
+          }
+        }
+      }
+      if (nextPage.isNotEmpty) nextPages.add(nextPage);
+    }
+
+    // Append newly discovered apps onto the last page (or a new page if full).
+    for (final app in visibleApps) {
+      if (!seen.add(app.id)) continue;
+      if (nextPages.isEmpty || nextPages.last.length >= perPage) {
+        nextPages.add(<LaunchpadGridEntry>[]);
+      }
+      nextPages.last.add(LaunchpadGridEntry.app(app.id));
+    }
+
+    _pages = nextPages;
+    _reflowOverflow(perPage);
+    return pages;
+  }
+
+  List<LaunchpadGridEntry> _buildSmartDefaultEntries(
+    List<LaunchpadAppMeta> apps, {
+    required bool zh,
+  }) {
+    final standalone = <LaunchpadAppMeta>[];
+    final buckets = <String, List<LaunchpadAppMeta>>{};
+    for (final app in apps) {
+      final bucket = classifyLaunchpadDefaultFolder(app);
+      if (bucket == null) {
+        standalone.add(app);
+      } else {
+        buckets.putIfAbsent(bucket, () => <LaunchpadAppMeta>[]).add(app);
+      }
+    }
+
+    // Any bucket with only 1 app stays standalone instead of a single-app folder.
+    final folders = <LaunchpadGridEntry>[];
+    const bucketOrder = <String>['dev', 'media', 'productivity', 'other'];
+    for (final bucket in bucketOrder) {
+      final list = buckets[bucket];
+      if (list == null || list.isEmpty) continue;
+      if (list.length < 2) {
+        standalone.addAll(list);
+        continue;
+      }
+      list.sort(
+        (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      );
+      folders.add(
+        LaunchpadGridEntry.folder(
+          id: 'lp_default_$bucket',
+          name: _defaultFolderTitle(bucket, zh: zh),
+          appIds: <String>[for (final a in list) a.id],
+        ),
+      );
+    }
+
+    standalone.sort(
+      (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+    );
+    // Keep default folders prominently visible on Page 0 alongside the core
+    // daily apps (matching native macOS Launchpad).
+    final page0StandaloneCap = (35 - folders.length).clamp(0, standalone.length);
+    return <LaunchpadGridEntry>[
+      for (final a in standalone.take(page0StandaloneCap))
+        LaunchpadGridEntry.app(a.id),
+      ...folders,
+      for (final a in standalone.skip(page0StandaloneCap))
+        LaunchpadGridEntry.app(a.id),
+    ];
+  }
+
+  /// Locates [appId] across all pages and inside folders (for "Show in Layout").
+  LaunchpadAppLocation? locateApp(String appId) {
+    ensureLoaded();
+    for (var p = 0; p < _pages.length; p++) {
+      final page = _pages[p];
+      for (var i = 0; i < page.length; i++) {
+        final e = page[i];
+        if (!e.isFolder && e.appId == appId) {
+          return LaunchpadAppLocation(pageIndex: p, localIndex: i);
+        }
+        if (e.isFolder && e.folderAppIds.contains(appId)) {
+          return LaunchpadAppLocation(
+            pageIndex: p,
+            localIndex: i,
+            folderId: e.folderId,
+          );
+        }
+      }
+    }
+    return null;
+  }
+
+  /// Builds a lookup map `appId -> folderName` for folder-aware search.
+  Map<String, String> folderNameByAppId() {
+    ensureLoaded();
+    final map = <String, String>{};
+    for (final p in _pages) {
+      for (final e in p) {
+        if (!e.isFolder) continue;
+        final name = e.folderName ?? '';
+        for (final id in e.folderAppIds) {
+          map[id] = name;
+        }
+      }
+    }
+    return map;
+  }
+
+  void hideApp(String appId) {
+    ensureLoaded();
+    if (!_hiddenAppIds.add(appId)) return;
+    _save();
+  }
+
+  void unhideApp(String appId) {
+    ensureLoaded();
+    if (!_hiddenAppIds.remove(appId)) return;
+    _save();
+  }
+
+  void unhideAll() {
+    ensureLoaded();
+    if (_hiddenAppIds.isEmpty) return;
+    _hiddenAppIds.clear();
+    _save();
+  }
+
+  /// Moves a single item from `(fromPage, fromLocal)` to `(toPage, toLocal)`.
+  /// Supports moving onto a brand-new trailing page (`toPage == _pages.length`)!
+  ({int page, int local})? moveItemToSlot({
+    required int fromPage,
+    required int fromLocal,
+    required int toPage,
+    required int toLocal,
+    int perPage = 35,
+  }) {
+    ensureLoaded();
+    if (fromPage < 0 ||
+        fromPage >= _pages.length ||
+        fromLocal < 0 ||
+        fromLocal >= _pages[fromPage].length) {
+      return null;
+    }
+    final moved = _pages[fromPage].removeAt(fromLocal);
+
+    // Allow dropping onto a brand-new trailing page.
+    final clampedPage = toPage.clamp(0, _pages.length);
+    if (clampedPage == _pages.length) {
+      _pages.add(<LaunchpadGridEntry>[]);
+    }
+    final targetList = _pages[clampedPage];
+    final insertAt = toLocal.clamp(0, targetList.length);
+    targetList.insert(insertAt, moved);
+
+    _reflowOverflow(perPage);
+    _save();
+    return _findEntryPosition(moved.key);
+  }
+
+  /// Moves a batch of selected app entries together to `(toPage, toLocal)`.
+  ({int page, int local})? moveBatchToSlot({
+    required List<String> itemKeys,
+    required int toPage,
+    required int toLocal,
+    int perPage = 35,
+  }) {
+    ensureLoaded();
+    final keySet = itemKeys.toSet();
+    final extracted = <LaunchpadGridEntry>[];
+    for (final p in _pages) {
+      p.removeWhere((e) {
+        if (keySet.contains(e.key)) {
+          extracted.add(e);
+          return true;
+        }
+        return false;
+      });
+    }
+    if (extracted.isEmpty) return null;
+
+    final clampedPage = toPage.clamp(0, _pages.length);
+    if (clampedPage == _pages.length) {
+      _pages.add(<LaunchpadGridEntry>[]);
+    }
+    final targetList = _pages[clampedPage];
+    var insertAt = toLocal.clamp(0, targetList.length);
+    for (final e in extracted) {
+      targetList.insert(insertAt++, e);
+    }
+    _reflowOverflow(perPage);
+    _save();
+    return _findEntryPosition(extracted.first.key);
+  }
+
+  /// Merges one or more apps (single drag or batch drag) onto the target slot
+  /// at `(targetPage, targetLocal)`.
+  String? mergeAppsIntoSlot({
+    required List<String> draggedAppIds,
+    required int targetPage,
+    required int targetLocal,
+    String defaultName = 'New Folder',
+  }) {
+    ensureLoaded();
+    if (draggedAppIds.isEmpty ||
+        targetPage < 0 ||
+        targetPage >= _pages.length ||
+        targetLocal < 0 ||
+        targetLocal >= _pages[targetPage].length) {
+      return null;
+    }
+    final target = _pages[targetPage][targetLocal];
+    final toAdd = <String>[
+      for (final id in draggedAppIds)
+        if (target.isFolder
+            ? !target.folderAppIds.contains(id)
+            : target.appId != id)
+          id,
+    ];
+    if (toAdd.isEmpty) return null;
+
+    final addSet = toAdd.toSet();
+    final targetKey = target.key;
+
+    // Remove all dragged apps from their current top-level slots.
+    for (final p in _pages) {
+      p.removeWhere((e) => !e.isFolder && addSet.contains(e.appId));
+    }
+
+    // Re-locate target after removals.
+    final pos = _findEntryPosition(targetKey);
+    if (pos == null) return null;
+    final liveTarget = _pages[pos.page][pos.local];
+
+    if (liveTarget.isFolder) {
+      _pages[pos.page][pos.local] = liveTarget.copyWithFolder(
+        appIds: <String>[...liveTarget.folderAppIds, ...toAdd],
+      );
+      _save();
+      return liveTarget.folderId;
+    }
+
+    final newId =
+        'lp_folder_${DateTime.now().millisecondsSinceEpoch}_${_folderSeq++}';
+    _pages[pos.page][pos.local] = LaunchpadGridEntry.folder(
+      id: newId,
+      name: defaultName,
+      appIds: <String>[liveTarget.appId!, ...toAdd],
+    );
+    _save();
+    return newId;
+  }
+
+  void renameFolder(String folderId, String newName) {
+    ensureLoaded();
+    final trimmed = newName.trim();
+    if (trimmed.isEmpty) return;
+    final pos = _findEntryPosition('folder:$folderId');
+    if (pos == null) return;
+    _pages[pos.page][pos.local] = _pages[pos.page][pos.local].copyWithFolder(
+      name: trimmed,
+    );
+    _save();
+  }
+
+  void dissolveFolder(String folderId, {int perPage = 35}) {
+    ensureLoaded();
+    final pos = _findEntryPosition('folder:$folderId');
+    if (pos == null) return;
+    final folder = _pages[pos.page].removeAt(pos.local);
+    for (var i = 0; i < folder.folderAppIds.length; i++) {
+      _pages[pos.page].insert(
+        pos.local + i,
+        LaunchpadGridEntry.app(folder.folderAppIds[i]),
+      );
+    }
+    _reflowOverflow(perPage);
+    _save();
+  }
+
+  /// Extracts [appId] from [folderId] onto `(targetPage, targetLocal)`
+  /// (defaults to immediately after the folder on the same page). Auto-dissolves
+  /// the folder if <= 1 app remains.
+  ({int page, int local})? extractAppFromFolderToSlot(
+    String folderId,
+    String appId, {
+    int? targetPage,
+    int? targetLocal,
+    int perPage = 35,
+  }) {
+    ensureLoaded();
+    final pos = _findEntryPosition('folder:$folderId');
+    if (pos == null) return null;
+    final folder = _pages[pos.page][pos.local];
+    if (!folder.folderAppIds.contains(appId)) return null;
+
+    final remaining = <String>[
+      for (final a in folder.folderAppIds)
+        if (a != appId) a,
+    ];
+    if (remaining.length >= 2) {
+      _pages[pos.page][pos.local] = folder.copyWithFolder(appIds: remaining);
+    } else if (remaining.length == 1) {
+      _pages[pos.page][pos.local] = LaunchpadGridEntry.app(remaining.first);
+    } else {
+      _pages[pos.page].removeAt(pos.local);
+    }
+
+    final destPage = (targetPage ?? pos.page).clamp(0, _pages.length);
+    if (destPage == _pages.length) {
+      _pages.add(<LaunchpadGridEntry>[]);
+    }
+    final pageList = _pages[destPage];
+    final destLocal = (targetLocal ?? (pos.local + 1)).clamp(0, pageList.length);
+    pageList.insert(destLocal, LaunchpadGridEntry.app(appId));
+
+    _reflowOverflow(perPage);
+    _save();
+    return _findEntryPosition('app:$appId');
+  }
+
+  void removeAppFromFolder(String folderId, String appId, {int perPage = 35}) {
+    extractAppFromFolderToSlot(folderId, appId, perPage: perPage);
+  }
+
+  void reorderInsideFolder(String folderId, int from, int to) {
+    ensureLoaded();
+    final pos = _findEntryPosition('folder:$folderId');
+    if (pos == null) return;
+    final apps = List<String>.of(_pages[pos.page][pos.local].folderAppIds);
+    if (from < 0 || from >= apps.length || to < 0 || to >= apps.length) return;
+    if (from == to) return;
+    final moved = apps.removeAt(from);
+    apps.insert(to, moved);
+    _pages[pos.page][pos.local] = _pages[pos.page][pos.local].copyWithFolder(
+      appIds: apps,
+    );
+    _save();
+  }
+
+  void alphabetizeOrder(
+    String Function(String appId) nameForAppId, {
+    int perPage = 35,
+  }) {
+    ensureLoaded();
+    String entryName(LaunchpadGridEntry e) =>
+        (e.isFolder ? (e.folderName ?? '') : nameForAppId(e.appId!))
+            .toLowerCase();
+    final all = <LaunchpadGridEntry>[
+      for (final p in _pages)
+        for (final e in p)
+          if (e.isFolder)
+            e.copyWithFolder(
+              appIds: List<String>.of(e.folderAppIds)
+                ..sort(
+                  (a, b) => nameForAppId(
+                    a,
+                  ).toLowerCase().compareTo(nameForAppId(b).toLowerCase()),
+                ),
+            )
+          else
+            e,
+    ]..sort((a, b) => entryName(a).compareTo(entryName(b)));
+
+    _pages = paginate(all, perPage: perPage);
+    _save();
+  }
+
+  /// Resets layout: by default re-seeds macOS smart folders on next reconcile;
+  /// pass `flatAlphabetical: true` for a flat folder-less A-Z grid.
+  void resetLayout({
+    bool alsoUnhideAll = false,
+    bool flatAlphabetical = false,
+  }) {
+    ensureLoaded();
+    _pages = <List<LaunchpadGridEntry>>[];
+    _lastPage = 0;
+    _preferFlatReset = flatAlphabetical;
+    if (alsoUnhideAll) _hiddenAppIds.clear();
+    if (persist) {
+      kitStore.put(_launchpadLastPageKey, 0);
+    }
+    _save();
+  }
+
+  ({int page, int local})? _findEntryPosition(String key) {
+    for (var p = 0; p < _pages.length; p++) {
+      final idx = _pages[p].indexWhere((e) => e.key == key);
+      if (idx >= 0) return (page: p, local: idx);
+    }
+    return null;
+  }
+
+  static List<List<LaunchpadGridEntry>> paginate(
+    List<LaunchpadGridEntry> items, {
+    int perPage = 35,
+  }) {
+    if (items.isEmpty) return const <List<LaunchpadGridEntry>>[];
+    final out = <List<LaunchpadGridEntry>>[];
+    for (var i = 0; i < items.length; i += perPage) {
+      final end = (i + perPage < items.length) ? i + perPage : items.length;
+      out.add(items.sublist(i, end));
+    }
+    return out;
+  }
+}
+
+final LaunchpadLayoutStore shellLaunchpadLayout = LaunchpadLayoutStore();

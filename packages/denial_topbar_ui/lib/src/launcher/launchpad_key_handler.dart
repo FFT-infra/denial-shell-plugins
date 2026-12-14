@@ -1,0 +1,149 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import 'launchpad_model.dart';
+import 'launchpad_prefs.dart';
+
+/// Stateless keyboard dispatcher for [LaunchpadView]: handles Escape cascade,
+/// type-to-search activation, search-grid arrow/Enter navigation, whole-page
+/// flips, and 2D per-page grid cursor navigation.
+KeyEventResult handleLaunchpadKeyEvent(
+  KeyEvent event, {
+  required bool folderOpen,
+  required bool menuOpen,
+  required bool jiggleOrBatchActive,
+  required TextEditingController searchCtrl,
+  required FocusNode searchFocus,
+  required FocusNode rootFocus,
+  required int currentPage,
+  required LaunchpadGridCursor? cursor,
+  required int searchSelectedIndex,
+  required List<List<LaunchpadGridEntry>> pages,
+  required List<LaunchpadSearchHit> searchHits,
+  required VoidCallback onDismissMenu,
+  required VoidCallback onExitJiggle,
+  required VoidCallback onClearCursor,
+  required VoidCallback onCloseLaunchpad,
+  required ValueChanged<int> onGoToPage,
+  required ValueChanged<LaunchpadGridCursor> onSetCursor,
+  required ValueChanged<int> onSetSearchIndex,
+  required ValueChanged<String> onLaunchApp,
+  required void Function(String folderId, int localIndex) onOpenFolderByKey,
+}) {
+  if (folderOpen) return KeyEventResult.ignored;
+  if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+    return KeyEventResult.ignored;
+  }
+  final key = event.logicalKey;
+  final hw = HardwareKeyboard.instance;
+  final hasMod = hw.isMetaPressed || hw.isControlPressed;
+
+  if (key == LogicalKeyboardKey.escape) {
+    if (menuOpen) {
+      onDismissMenu();
+      return KeyEventResult.handled;
+    }
+    if (jiggleOrBatchActive) {
+      onExitJiggle();
+      return KeyEventResult.handled;
+    }
+    if (searchCtrl.text.isNotEmpty) {
+      searchCtrl.clear();
+      searchFocus.unfocus();
+      rootFocus.requestFocus();
+      return KeyEventResult.handled;
+    }
+    if (cursor != null) {
+      onClearCursor();
+      return KeyEventResult.handled;
+    }
+    onCloseLaunchpad();
+    return KeyEventResult.handled;
+  }
+
+  // Type-to-search from idle centered search pill.
+  if (!searchFocus.hasFocus &&
+      !hasMod &&
+      !hw.isAltPressed &&
+      event.character != null &&
+      event.character!.trim().isNotEmpty &&
+      event.character!.codeUnitAt(0) >= 32) {
+    searchFocus.requestFocus();
+    searchCtrl.text = searchCtrl.text + event.character!;
+    searchCtrl.selection = TextSelection.collapsed(
+      offset: searchCtrl.text.length,
+    );
+    return KeyEventResult.handled;
+  }
+
+  if (searchCtrl.text.trim().isNotEmpty) {
+    if (searchHits.isEmpty) return KeyEventResult.ignored;
+    final cols = shellLaunchpadPrefs.columns;
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter) {
+      onLaunchApp(
+        searchHits[searchSelectedIndex.clamp(0, searchHits.length - 1)].app.id,
+      );
+      return KeyEventResult.handled;
+    }
+    final delta = switch (key) {
+      LogicalKeyboardKey.arrowRight => 1,
+      LogicalKeyboardKey.arrowLeft => -1,
+      LogicalKeyboardKey.arrowDown => cols,
+      LogicalKeyboardKey.arrowUp => -cols,
+      _ => 0,
+    };
+    if (delta == 0) return KeyEventResult.ignored;
+    onSetSearchIndex(
+      (searchSelectedIndex + delta).clamp(0, searchHits.length - 1),
+    );
+    return KeyEventResult.handled;
+  }
+
+  if (key == LogicalKeyboardKey.pageDown ||
+      (hasMod && key == LogicalKeyboardKey.arrowRight)) {
+    onGoToPage(currentPage + 1);
+    return KeyEventResult.handled;
+  }
+  if (key == LogicalKeyboardKey.pageUp ||
+      (hasMod && key == LogicalKeyboardKey.arrowLeft)) {
+    onGoToPage(currentPage - 1);
+    return KeyEventResult.handled;
+  }
+
+  LaunchpadNavDir? dir;
+  if (key == LogicalKeyboardKey.arrowRight) dir = LaunchpadNavDir.right;
+  if (key == LogicalKeyboardKey.arrowLeft) dir = LaunchpadNavDir.left;
+  if (key == LogicalKeyboardKey.arrowDown) dir = LaunchpadNavDir.down;
+  if (key == LogicalKeyboardKey.arrowUp) dir = LaunchpadNavDir.up;
+  if (dir != null && pages.isNotEmpty) {
+    final next = launchpadNextPageCursor(
+      current: cursor,
+      dir: dir,
+      pages: pages,
+      columns: shellLaunchpadPrefs.columns,
+      rows: shellLaunchpadPrefs.rows,
+      fallbackPage: currentPage,
+    );
+    if (next != null) {
+      onSetCursor(next);
+      onGoToPage(next.page);
+    }
+    return KeyEventResult.handled;
+  }
+
+  if ((key == LogicalKeyboardKey.enter ||
+          key == LogicalKeyboardKey.numpadEnter) &&
+      cursor != null &&
+      cursor.page < pages.length &&
+      cursor.localIndex < pages[cursor.page].length) {
+    final focused = pages[cursor.page][cursor.localIndex];
+    if (focused.isFolder) {
+      onOpenFolderByKey(focused.folderId!, cursor.localIndex);
+    } else {
+      onLaunchApp(focused.appId!);
+    }
+    return KeyEventResult.handled;
+  }
+  return KeyEventResult.ignored;
+}

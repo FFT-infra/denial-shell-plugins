@@ -100,6 +100,12 @@ extension _DockItemOverlays on _DockItemWidgetState {
       onActivateWindow: _activateWindow,
       onMinimizeWindow: widget.services.minimizeWindow,
       onMinimizeAll: _minimizeAll,
+      onHideOthers: widget.onHideOthers == null
+          ? null
+          : () {
+              _closeOverlay();
+              widget.onHideOthers!();
+            },
       onShowAll: _showAllWindows,
       onCloseWindows: widget.onCloseWindows,
       onForceQuit: widget.onForceQuit,

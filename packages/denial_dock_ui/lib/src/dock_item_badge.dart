@@ -171,10 +171,12 @@ extension _DockItemBadge on _DockItemWidgetState {
                                       widget.appId,
                                     ),
                                   );
-                                  return _menuOpen
+                                  return (_menuOpen || _pressed)
                                       ? ColorFiltered(
-                                          colorFilter: const ColorFilter.mode(
-                                            Color(0x38000000),
+                                          colorFilter: ColorFilter.mode(
+                                            _menuOpen
+                                                ? const Color(0x38000000)
+                                                : const Color(0x42000000),
                                             BlendMode.srcATop,
                                           ),
                                           child: icon,
@@ -262,27 +264,6 @@ extension _DockItemBadge on _DockItemWidgetState {
                                 ),
                               ),
                             ),
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: AnimatedOpacity(
-                                duration: KitMotion.duration(
-                                  context,
-                                  KitMotion.tap,
-                                ),
-                                curve: KitMotion.out,
-                                opacity: _pressed ? 1 : 0,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(
-                                      size * 0.24,
-                                    ),
-                                    color: const Color(0xFF000000)
-                                        .withValues(alpha: 0.16),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
                         ],
                       ),
                     ),

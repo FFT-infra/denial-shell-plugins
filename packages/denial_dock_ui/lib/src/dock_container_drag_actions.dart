@@ -214,6 +214,7 @@ extension _DockContainerDragActions on _DockContainerState {
         case DockRemoval.unpin:
           final removedPin = pin!;
           final removedName = entry?.name ?? removedPin;
+          _triggerPoofAt(_dragLocalX, _dragLocalY);
           unawaited(
             togglePinOnDockInstance(
               ref,
@@ -244,6 +245,7 @@ extension _DockContainerDragActions on _DockContainerState {
             ),
           );
         case DockRemoval.dismissRecent:
+          _triggerPoofAt(_dragLocalX, _dragLocalY);
           unawaited(
             removeRecentFromDockInstance(
               ref,
@@ -468,6 +470,7 @@ extension _DockContainerDragActions on _DockContainerState {
         );
       }
       if (removedLabel != null) {
+        _triggerPoofAt(_accDragLocalX, _accDragLocalY);
         emitDockDropToast(
           title: zh ? '已从 Dock 移除 $removedLabel' : 'Removed $removedLabel',
           icon: 'pin.slash',

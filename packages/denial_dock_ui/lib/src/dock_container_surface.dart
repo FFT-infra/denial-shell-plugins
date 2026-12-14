@@ -851,6 +851,7 @@ extension _DockContainerSurface on _DockContainerState {
               shiftClickAction: settings.shiftClickAction,
               ctrlClickAction: settings.ctrlClickAction,
               altClickAction: settings.altClickAction,
+              metaClickAction: settings.metaClickAction,
               hotkeyAction: settings.hotkeyAction,
               distinctFocusedIndicator: settings.distinctFocusedIndicator,
               previewHoverDelayMs: settings.previewHoverDelayMs,
@@ -871,6 +872,7 @@ extension _DockContainerSurface on _DockContainerState {
               onMoveToWorkspace: _moveWindowToWorkspace,
               onMoveToOutput: _moveWindowToOutput,
               onForceQuit: () => _forceQuitApp(entry),
+              onHideOthers: () => _hideOtherApps(entry),
               onDragStart: settings.lockItems
                   ? null
                   : (pointer) =>

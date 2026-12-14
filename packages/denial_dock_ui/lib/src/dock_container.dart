@@ -96,6 +96,7 @@ import 'dock_look_style.dart';
 import 'dock_menu.dart';
 import 'dock_menu_atoms.dart';
 import 'dock_mime_drop.dart';
+import 'dock_poof_overlay.dart';
 import 'dock_stack_style.dart' show DockCalloutPath, DockStackPalette;
 import 'dock_metrics.dart';
 import 'dock_touch_math.dart';
@@ -287,6 +288,10 @@ class _DockContainerState extends ConsumerState<DockContainer>
   double _capsuleFar = DockSettings.defaultBaseInset;
   double _surfaceWidth = 0;
   double _surfaceHeight = 0;
+
+  /// Position of the active macOS poof dissolve cloud after drag-out removal.
+  Offset? _poofOrigin;
+  int _poofGen = 0;
 
   /// Application drag: the dragged entry key, its rest centre and the candidate
   /// insertion slot. A running, unpinned entry carries [_dragNewPin] and can be

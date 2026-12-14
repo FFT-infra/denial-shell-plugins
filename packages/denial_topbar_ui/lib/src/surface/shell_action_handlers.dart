@@ -325,6 +325,19 @@ class ShellActionHandlersHost {
           ? ShellActionResult.okResult
           : ShellActionResult.error('omniLauncher surface not found');
     });
+    _bind('launchpad.toggle', (env) {
+      if (!isMounted()) return ShellActionResult.error('unmounted');
+      final surfaceId = canonicalSurfaceId('launchpad');
+      if (kitOpenPanel.value == surfaceId) {
+        closeKitPanel();
+        return ShellActionResult.okResult;
+      }
+      final opened = hooks.openDeclarativeSurface?.call(surfaceId) ?? false;
+      if (!opened) {
+        services.toggleLauncher();
+      }
+      return ShellActionResult.okResult;
+    });
 
     // -------------------------------------------------------------------------
     // Clipboard & Wallpaper (Denial 0.6.14 SDK high-value domains)

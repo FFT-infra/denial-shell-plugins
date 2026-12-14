@@ -246,6 +246,11 @@ extension _DockBehaviorPage on _DockSettingsPanelState {
                 label: _t('Raise only', '仅前置'),
                 icon: Icons.flip_to_front,
               ),
+              KitSegmentOption<DockClickAction>(
+                value: DockClickAction.raiseAll,
+                label: _t('Raise all (macOS)', '置前全部'),
+                icon: Icons.layers_outlined,
+              ),
             ],
             onChanged: (v) => _controller.setClickAction(v),
           ),
@@ -300,6 +305,48 @@ extension _DockBehaviorPage on _DockSettingsPanelState {
             value: settings.altClickAction,
             options: _modifierClickOptions(),
             onChanged: (v) => _controller.setAltClickAction(v),
+          ),
+          KitSettingsSegmentedRow<DockModifierClickAction>(
+            label: _t('Super / Cmd + Click on application', 'Super / Cmd + 左键点击应用'),
+            expanded: true,
+            value: settings.metaClickAction,
+            options: _modifierClickOptions(),
+            onChanged: (v) => _controller.setMetaClickAction(v),
+          ),
+          ValueListenableBuilder<String>(
+            valueListenable: kitDockLauncherAction,
+            builder: (context, launcherAction, _) =>
+                KitSettingsSegmentedRow<String>(
+                  label: _t('Dock Launcher button opens', '点击程序坞「启动台」按钮打开'),
+                  note: _t(
+                    'Choose classic full-screen Launchpad, macOS 26 Spotlight Apps grid, system launcher, or Spotlight Search.',
+                    '可自由切换经典全屏 Launchpad、macOS 26 应用程序网格、系统默认启动台或全局 Spotlight。',
+                  ),
+                  expanded: true,
+                  value: launcherAction,
+                  onReset: launcherAction != 'launchpad'
+                      ? () => kitDockLauncherAction.value = 'launchpad'
+                      : null,
+                  options: <KitSegmentOption<String>>[
+                    KitSegmentOption<String>(
+                      value: 'launchpad',
+                      label: _t('Launchpad', '经典启动台'),
+                    ),
+                    KitSegmentOption<String>(
+                      value: 'spotlight_apps',
+                      label: _t('Apps Grid', 'macOS 26 应用'),
+                    ),
+                    KitSegmentOption<String>(
+                      value: 'system_launcher',
+                      label: _t('System', '系统启动台'),
+                    ),
+                    KitSegmentOption<String>(
+                      value: 'spotlight',
+                      label: 'Spotlight',
+                    ),
+                  ],
+                  onChanged: (v) => kitDockLauncherAction.value = v,
+                ),
           ),
           KitSettingsSegmentedRow<DockEmptyClickAction>(
             label: _t('Clicking empty Dock space', '点击程序坞空白处'),

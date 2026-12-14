@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:io' show File;
 
+import 'package:denial_design/glass_card.dart';
 import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_l10n.dart';
-import 'package:denial_design/kit_layer.dart' show closeKitPanel;
+import 'package:denial_design/kit_layer.dart' show KitLayer, closeKitPanel;
+import 'package:denial_design/kit_material.dart' show KitTier;
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_settings.dart'
     show kitSettingsToggles, showKitSettings;
@@ -29,6 +32,9 @@ import 'omni_launcher_cards.dart';
 import 'omni_launcher_models.dart';
 import 'omni_launcher_preview.dart';
 import 'omni_launcher_sources.dart';
+import 'omni_spotlight_logic.dart';
+import 'omni_spotlight_prefs.dart';
+import 'omni_spotlight_view.dart';
 
 /// Declarative Omni Launcher / Spotlight atom (`omni.launcher`) supporting 3
 /// visual skins (`spotlight`, `bento`, `grid`), 9 unified search modes, inline
@@ -85,8 +91,10 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
   void initState() {
     super.initState();
     shellOmniFrecency.load();
+    shellSpotlightPrefs.ensureLoaded();
     _pinnedDockApps = readOmniDockPinnedAppIds();
     kitOmniLauncherSkin.addListener(_onPrefChanged);
+    shellSpotlightPrefs.addListener(_onPrefChanged);
     _searchCtrl.addListener(_onQueryChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -108,6 +116,7 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
   void dispose() {
     _debounce?.cancel();
     kitOmniLauncherSkin.removeListener(_onPrefChanged);
+    shellSpotlightPrefs.removeListener(_onPrefChanged);
     _searchCtrl.removeListener(_onQueryChanged);
     _searchCtrl.dispose();
     _searchFocus.dispose();
@@ -115,6 +124,7 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
   }
 
   void _onPrefChanged() {
+    _cachedEntries = null;
     if (mounted) setState(() {});
   }
 
@@ -165,15 +175,19 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
     final gen = ++_asyncGen;
     final needFiles =
         pq.effectiveMode == OmniLauncherMode.files ||
-        (pq.effectiveMode == OmniLauncherMode.all && pq.needle.length >= 2);
+        (pq.effectiveMode == OmniLauncherMode.all &&
+            shellSpotlightPrefs.isSearchSourceEnabled('files') &&
+            pq.needle.length >= 2);
     final needWallpapers =
         pq.effectiveMode == OmniLauncherMode.wallpaper ||
         (pq.effectiveMode == OmniLauncherMode.all &&
+            shellSpotlightPrefs.isSearchSourceEnabled('wallpaper') &&
             (_isWallpaperKeyword(pq.needle) || pq.needle.isEmpty));
     final needScripts =
         shellScriptManager.hasLauncherSources &&
         (pq.effectiveMode == OmniLauncherMode.scripts ||
-            pq.effectiveMode == OmniLauncherMode.all);
+            (pq.effectiveMode == OmniLauncherMode.all &&
+                shellSpotlightPrefs.isSearchSourceEnabled('scripts')));
 
     if (!needFiles && !needWallpapers && !needScripts) {
       if (_files.isNotEmpty || _searchingAsync) {
@@ -384,6 +398,74 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
     setState(() => _pinnedDockApps = readOmniDockPinnedAppIds());
   }
 
+  Future<void> _revealPathInFiles(String path) async {
+    final uri = Uri.file(path).toString();
+    final res = await runDetached(
+      'dbus-send',
+      <String>[
+        '--session',
+        '--dest=org.freedesktop.FileManager1',
+        '--type=method_call',
+        '/org/freedesktop/FileManager1',
+        'org.freedesktop.FileManager1.ShowItems',
+        'array:string:$uri',
+        'string:',
+      ],
+      timeout: const Duration(seconds: 3),
+    );
+    if (res.exitCode != 0) {
+      final parent = File(path).parent.path;
+      await runDetached(
+        'xdg-open',
+        <String>[parent],
+        timeout: const Duration(seconds: 4),
+      );
+    }
+  }
+
+  Future<void> _runSpotlightItemAction(
+    OmniLauncherEntry entry,
+    OmniItemAction action,
+  ) async {
+    switch (action.id) {
+      case 'primary':
+        _activateEntry(entry);
+      case 'toggle_pin':
+        await _toggleDockPin(entry);
+      case 'reveal':
+        final path = entry.filePath ?? entry.wallpaperPath;
+        if (path != null && path.isNotEmpty) {
+          _closeLauncher();
+          await _revealPathInFiles(path);
+        }
+      case 'copy':
+        _copyEntry(entry);
+        _closeLauncher();
+      case 'copy_path':
+        final path = entry.filePath ?? entry.wallpaperPath ?? '';
+        if (path.isNotEmpty) {
+          await Clipboard.setData(ClipboardData(text: path));
+        }
+        _closeLauncher();
+      case 'copy_breakdown':
+        final text =
+            entry.conversionBreakdown ?? entry.mathResult ?? entry.title;
+        await Clipboard.setData(ClipboardData(text: text));
+        _closeLauncher();
+      case 'trash':
+        final path = entry.filePath;
+        if (path != null && path.isNotEmpty) {
+          await runDetached(
+            'gio',
+            <String>['trash', path],
+            timeout: const Duration(seconds: 5),
+          );
+          if (mounted) _triggerAsyncSources();
+        }
+        _closeLauncher();
+    }
+  }
+
   void _cycleMode(int delta) {
     const modes = OmniLauncherMode.values;
     final idx = (modes.indexOf(_mode) + delta) % modes.length;
@@ -570,81 +652,141 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
       _cachedScripts = _scripts;
       _cachedFiles = _files;
     }
+    if (skin == OmniLauncherSkin.spotlight) {
+      final wallpaperDark =
+          ref.watch(wallpaperAccentProvider).color.computeLuminance() < 0.34;
+      return OmniSpotlightView(
+        services: widget.services,
+        searchController: _searchCtrl,
+        searchFocus: _searchFocus,
+        activeMode: pq.effectiveMode,
+        rawMode: _mode,
+        needle: pq.needle,
+        entries: entries,
+        searchingAsync: _searchingAsync,
+        filePreview: _filePreview,
+        wallpaperDark: wallpaperDark,
+        onSelectMode: (m) {
+          _debounce?.cancel();
+          setState(() {
+            _mode = m;
+            _selectedIdx = 0;
+            _cachedEntries = null;
+          });
+          _triggerAsyncSources();
+          _searchFocus.requestFocus();
+        },
+        onOpenSettings: () {
+          _closeLauncher();
+          showKitSettings(ref: ref, page: 'launcher');
+        },
+        onSelectedEntryChanged: _ensureFilePreviewLoaded,
+        onActivateEntry: _activateEntry,
+        onRunItemAction: _runSpotlightItemAction,
+        onCopyEntry: _copyEntry,
+        onToggleDockPin: _toggleDockPin,
+        onStartClipboardDrag: (id) =>
+            unawaited(ref.read(clipboardHistoryProvider.notifier).startDrag(id)),
+        onClose: _closeLauncher,
+      );
+    }
+
     final safeIdx = entries.isEmpty
         ? 0
         : _selectedIdx.clamp(0, entries.length - 1);
     final selectedEntry = entries.isEmpty ? null : entries[safeIdx];
     if (showPreview) _ensureFilePreviewLoaded(selectedEntry);
 
-    return Focus(
-      onKeyEvent: (_, event) => _handleKeyEvent(event, entries, skin),
-      child: SizedBox(
-        height: 490,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              _buildSearchHeader(
-                context: context,
-                zh: zh,
-                ink: ink,
-                muted: muted,
-                accent: accent,
-                skin: skin,
-                showPreview: showPreview,
-                style: style,
-              ),
-              const SizedBox(height: 10),
-              OmniModeChipsBar(
-                activeMode: pq.effectiveMode,
-                onSelect: (m) {
-                  setState(() {
-                    _mode = m;
-                    _selectedIdx = 0;
-                  });
-                  _triggerAsyncSources();
-                },
-              ),
-              const SizedBox(height: 10),
-              Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Expanded(
-                      flex: showPreview ? 11 : 1,
-                      child: _buildResultsList(entries, safeIdx, skin, zh, muted),
-                    ),
-                    if (showPreview) ...<Widget>[
-                      const SizedBox(width: 12),
-                      Expanded(
-                        flex: 10,
-                        child: OmniLauncherPreviewPane(
-                          entry: selectedEntry,
-                          services: widget.services,
-                          filePreview: _filePreview,
-                          onActivate: () {
-                            if (selectedEntry != null) {
-                              _activateEntry(selectedEntry);
-                            }
-                          },
-                          onCopy: () {
-                            if (selectedEntry != null) {
-                              _copyEntry(selectedEntry);
-                            }
-                          },
-                          onToggleDockPin: selectedEntry?.supportsDockPin == true
-                              ? () => unawaited(_toggleDockPin(selectedEntry!))
-                              : null,
+    final layerAnim =
+        context.dependOnInheritedWidgetOfExactType<KitLayer>()?.animation ??
+        kAlwaysCompleteAnimation;
+
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      child: GlassCard(
+        radius: style.corner(20),
+        tier: KitTier.popover,
+        fade: layerAnim,
+        child: Focus(
+          onKeyEvent: (_, event) => _handleKeyEvent(event, entries, skin),
+          child: SizedBox(
+            height: 490,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  _buildSearchHeader(
+                    context: context,
+                    zh: zh,
+                    ink: ink,
+                    muted: muted,
+                    accent: accent,
+                    skin: skin,
+                    showPreview: showPreview,
+                    style: style,
+                  ),
+                  const SizedBox(height: 10),
+                  OmniModeChipsBar(
+                    activeMode: pq.effectiveMode,
+                    onSelect: (m) {
+                      setState(() {
+                        _mode = m;
+                        _selectedIdx = 0;
+                      });
+                      _triggerAsyncSources();
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Expanded(
+                          flex: showPreview ? 11 : 1,
+                          child: _buildResultsList(
+                            entries,
+                            safeIdx,
+                            skin,
+                            zh,
+                            muted,
+                          ),
                         ),
-                      ),
-                    ],
-                  ],
-                ),
+                        if (showPreview) ...<Widget>[
+                          const SizedBox(width: 12),
+                          Expanded(
+                            flex: 10,
+                            child: OmniLauncherPreviewPane(
+                              entry: selectedEntry,
+                              services: widget.services,
+                              filePreview: _filePreview,
+                              onActivate: () {
+                                if (selectedEntry != null) {
+                                  _activateEntry(selectedEntry);
+                                }
+                              },
+                              onCopy: () {
+                                if (selectedEntry != null) {
+                                  _copyEntry(selectedEntry);
+                                }
+                              },
+                              onToggleDockPin:
+                                  selectedEntry?.supportsDockPin == true
+                                  ? () => unawaited(
+                                      _toggleDockPin(selectedEntry!),
+                                    )
+                                  : null,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  _buildFooterHints(zh, muted, skin),
+                ],
               ),
-              const SizedBox(height: 8),
-              _buildFooterHints(zh, muted, skin),
-            ],
+            ),
           ),
         ),
       ),

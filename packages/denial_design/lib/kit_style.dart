@@ -1027,7 +1027,7 @@ class KitWidgetStyleNotifier extends KitStoredValue<KitWidgetStyle?> {
 final KitGlassFrostNotifier kitGlassFrost = KitGlassFrostNotifier._();
 
 class KitGlassFrostNotifier extends KitStoredValue<double> {
-  static const double defaultValue = 0.0;
+  static const double defaultValue = 0.50;
 
   KitGlassFrostNotifier._()
     : super(
@@ -1894,6 +1894,28 @@ String _normalizeOmniSkin(String? raw) => switch (raw?.trim().toLowerCase()) {
   'grid' => 'grid',
   _ => 'auto',
 };
+
+/// Action invoked when clicking the Dock's Launcher / Applications button:
+/// `'launchpad'` (classic full-screen Launchpad), `'spotlight_apps'` (macOS 26
+/// Ctrl+1 Applications grid), `'system_launcher'` (host `denial_launcher`), or
+/// `'spotlight'` (bare Spotlight Search).
+final KitStoredValue<String> kitDockLauncherAction = KitStoredValue<String>(
+  storeKey: 'dockLauncherAction',
+  initial: _normalizeDockLauncherAction(
+    KitStore.textOf(kitStore.read(), 'dockLauncherAction'),
+  ),
+  normalize: _normalizeDockLauncherAction,
+  encode: (v) => v,
+  rebuildShell: false,
+);
+
+String _normalizeDockLauncherAction(String? raw) =>
+    switch (raw?.trim().toLowerCase()) {
+      'spotlight_apps' => 'spotlight_apps',
+      'system_launcher' => 'system_launcher',
+      'spotlight' => 'spotlight',
+      _ => 'launchpad',
+    };
 
 /// Whether timed automatic wallpaper rotation is active.
 final KitStoredValue<bool> kitWallpaperRotateEnabled = KitStoredValue<bool>(

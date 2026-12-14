@@ -1,3 +1,5 @@
+import 'package:denial_design/kit_convex_glass.dart'
+    show kitHighContrastDarkGlassColors;
 import 'package:denial_design/kit_glass.dart';
 import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_style.dart';
@@ -142,9 +144,26 @@ class BarChromeShell extends ConsumerWidget {
       );
     }
 
+    final isClearDarkWallDesktop =
+        surface.layer == ShellSurfaceLayerSpec.desktop &&
+        theme.brightness == Brightness.light &&
+        mat != ShellSurfaceMaterial.solid &&
+        mat != ShellSurfaceMaterial.translucent &&
+        kitEffectiveGlassFrost(KitTier.card, surfaceId: surface.id) < 0.35 &&
+        wallpaper.computeLuminance() < 0.34;
+    final effectiveInk = isClearDarkWallDesktop
+        ? kitHighContrastDarkGlassColors.textPrimary
+        : theme.colors.textPrimary;
+    Widget innerContent = BarChromeInkScope(ink: effectiveInk, child: child);
+    if (isClearDarkWallDesktop) {
+      innerContent = ShellTheme(
+        data: theme.copyWith(colors: kitHighContrastDarkGlassColors),
+        child: innerContent,
+      );
+    }
     final padded = Padding(
       padding: EdgeInsets.all(surface.padding),
-      child: BarChromeInkScope(ink: theme.colors.textPrimary, child: child),
+      child: innerContent,
     );
 
     final Widget chrome = switch (mat) {

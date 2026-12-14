@@ -13,8 +13,11 @@ import 'package:denial_module_engine/kit_module_runtime.dart'
     show syncKitDeclarativeModules;
 import 'package:denial_module_engine/kit_module_schema.dart'
     show
+        ShellActionEnvelope,
+        ShellActionTarget,
         ShellSurfaceLayerSpec,
         registerCoreShellManifests,
+        shellActions,
         shellNativeExtensions;
 import 'generated_native_extensions.g.dart' show kCompiledNativeExtensions;
 import 'package:denial_module_engine/manifest_settings_form.dart'
@@ -425,6 +428,33 @@ final class ToggleOmniLauncherAction extends _ShellBarAction {
     KitRequests.triggerSearch(
       fallback: context.services.toggleLauncher,
       monitorId: context.monitorId,
+    );
+  }
+}
+
+@Provides(ShellAction)
+final class ToggleLaunchpadAction extends _ShellBarAction {
+  const ToggleLaunchpadAction()
+    : super(
+        'launchpad.toggle',
+        'Toggle Classic Launchpad',
+        '打开/关闭经典全屏启动台',
+        'Toggles the classic full-screen Launchpad grid overlay',
+        '打开或关闭经典 macOS 风格全屏启动台',
+        actionId: 'launchpad.toggle',
+      );
+
+  @override
+  FutureOr<void> invoke(ShellActionContext context) {
+    unawaited(
+      shellActions.dispatch(
+        ShellActionEnvelope(
+          id: 'launchpad.toggle',
+          target: context.monitorId == null
+              ? null
+              : ShellActionTarget(monitorId: context.monitorId),
+        ),
+      ),
     );
   }
 }

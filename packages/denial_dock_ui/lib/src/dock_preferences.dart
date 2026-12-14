@@ -392,6 +392,9 @@ class DockSettingsController extends AsyncNotifier<DockSettings> {
   Future<void> setAltClickAction(DockModifierClickAction action) =>
       _update((current) => current.copyWith(altClickAction: action));
 
+  Future<void> setMetaClickAction(DockModifierClickAction action) =>
+      _update((current) => current.copyWith(metaClickAction: action));
+
   Future<void> setEmptyClickAction(DockEmptyClickAction action) =>
       _update((current) => current.copyWith(emptyClickAction: action));
 

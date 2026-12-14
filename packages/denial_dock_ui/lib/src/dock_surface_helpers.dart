@@ -43,7 +43,30 @@ void toggleDockLauncherOrSurface(ShellServices services) {
     );
     return;
   }
-  KitRequests.triggerSearch(fallback: services.toggleLauncher);
+  switch (kitDockLauncherAction.value) {
+    case 'launchpad':
+      unawaited(
+        shellActions.dispatch(const ShellActionEnvelope(id: 'launchpad.toggle')),
+      );
+      return;
+    case 'spotlight_apps':
+      unawaited(
+        shellActions.dispatch(
+          const ShellActionEnvelope(
+            id: 'omni_launcher.toggle',
+            params: <String, Object?>{'mode': 'apps'},
+          ),
+        ),
+      );
+      return;
+    case 'system_launcher':
+      services.toggleLauncher();
+      return;
+    case 'spotlight':
+    default:
+      KitRequests.triggerSearch(fallback: services.toggleLauncher);
+      return;
+  }
 }
 
 /// Toggles the active manifest's `launcherContextMenu` surface (e.g. Windows 11
