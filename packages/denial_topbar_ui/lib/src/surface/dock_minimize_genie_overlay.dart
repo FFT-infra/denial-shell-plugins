@@ -16,7 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// Optional debug freeze state triggered via IPC (`genie_demo <t|clear>`) for
 /// deterministic 3K visual inspection of Genie curves on live hardware.
 final ValueNotifier<({int monitorId, double progress, String mode})?>
-    debugGeniePreview =
+debugGeniePreview =
     ValueNotifier<({int monitorId, double progress, String mode})?>(null);
 
 class _ActiveMinimizeFlight {
@@ -34,8 +34,8 @@ class _ActiveMinimizeFlight {
   final int windowId;
   final String appId;
   final GenieRect windowRect;
-  final GenieRect targetRect;
-  final GenieDockEdge edge;
+  GenieRect targetRect;
+  GenieDockEdge edge;
   final String effectMode;
   final bool minimizing;
   final AnimationController controller;
@@ -44,8 +44,10 @@ class _ActiveMinimizeFlight {
 /// Full-screen click-through `aboveWindows` overlay rendering 120Hz macOS
 /// Genie (Magic Lamp) and Scale minimize/unminimize animations into the Dock.
 ///
-/// Zero-idle: holds no running tickers when no flight is active or when
-/// [kitDockMinimizeEffect] is `'off'`.
+/// Uses exact projective trapezoid `Matrix4` slices (compatible with Denial's
+/// external Wayland `Texture` window previews, which bypass `ImageFilter.shader`
+/// sampling), with automatic Scale degradation when 3+ windows fly concurrently
+/// and zero-idle cost when no flight is active or effect is `'off'`.
 class DockMinimizeGenieOverlay extends ConsumerStatefulWidget {
   const DockMinimizeGenieOverlay({
     required this.monitorId,
@@ -125,6 +127,9 @@ class _DockMinimizeGenieOverlayState
         windowId: windowId,
         appId: appId,
         minimizeIntoAppIcon: kitDockMinimizeIntoAppIcon.value,
+        cachedMinimizedRect: DockMinimizeBridge.cachedMinimizedRectFor(
+          windowId,
+        ),
       );
       return (
         target: GenieRect(
@@ -150,7 +155,7 @@ class _DockMinimizeGenieOverlayState
   }) {
     final effect = kitDockMinimizeEffect.value;
     final present = <int>{};
-    var startedAny = false;
+    final pendingStarts = <DenialWindow>[];
     for (final w in openWindows) {
       if (!w.isUserApp || w.monitorId != widget.monitorId) continue;
       final id = w.windowId;
@@ -162,7 +167,15 @@ class _DockMinimizeGenieOverlayState
       _knownMinimized[id] = w.minimized;
       if (!triggerFlights || prev == null || prev == w.minimized) continue;
       if (effect == DockMinimizeEffectMode.off) continue;
+      pendingStarts.add(w);
+    }
 
+    // If 3+ windows fly simultaneously (e.g. Reveal Desktop), degrade
+    // gracefully to lightweight Scale to avoid texture burst and keep 120Hz.
+    final burstFallbackToScale = pendingStarts.length + _flights.length >= 3;
+
+    for (final w in pendingStarts) {
+      final id = w.windowId;
       final winRect = _cachedWindowRects[id] ?? _localRectFor(w);
       final dest = _resolveDestination(id, w.appId);
       _startFlight(
@@ -171,16 +184,17 @@ class _DockMinimizeGenieOverlayState
         windowRect: winRect,
         targetRect: dest.target,
         edge: dest.edge,
-        effectMode: effect,
+        effectMode: burstFallbackToScale
+            ? DockMinimizeEffectMode.scale
+            : effect,
         minimizing: w.minimized,
       );
-      startedAny = true;
     }
     _knownMinimized.removeWhere((id, _) => !present.contains(id));
     _cachedWindowRects.removeWhere(
       (id, _) => !present.contains(id) && !_flights.containsKey(id),
     );
-    if (startedAny && mounted) {
+    if (pendingStarts.isNotEmpty && mounted) {
       setState(() {});
     }
   }
@@ -260,18 +274,29 @@ class _DockMinimizeGenieOverlayState
           for (final flight in _flights.values)
             AnimatedBuilder(
               animation: flight.controller,
-              builder: (context, _) => _buildFlightFrame(
-                context,
-                windowRect: flight.windowRect,
-                targetRect: flight.targetRect,
-                edge: flight.edge,
-                effectMode: flight.effectMode,
-                progress: flight.controller.value,
-                content: widget.services.buildWindowPreview(
-                  context,
+              builder: (context, _) {
+                // Live target tracking: once Dock finishes laying out the new
+                // minimized thumbnail slot on frame 2, snap targetRect cleanly
+                // to the exact real slot coordinates.
+                final liveDest = _resolveDestination(
                   flight.windowId,
-                ),
-              ),
+                  flight.appId,
+                );
+                flight.targetRect = liveDest.target;
+                flight.edge = liveDest.edge;
+                return _buildFlightFrame(
+                  context,
+                  windowRect: flight.windowRect,
+                  targetRect: flight.targetRect,
+                  edge: flight.edge,
+                  effectMode: flight.effectMode,
+                  progress: flight.controller.value,
+                  content: widget.services.buildWindowPreview(
+                    context,
+                    flight.windowId,
+                  ),
+                );
+              },
             ),
           if (hasDebug) _buildDebugGenieFrame(context, dbg, openWindows),
         ],
@@ -333,49 +358,82 @@ class _DockMinimizeGenieOverlayState
     required Widget content,
   }) {
     if (effectMode == DockMinimizeEffectMode.scale) {
-      final frame = computeScaleMinimizeFrame(
+      return _buildScaleFrame(
         windowRect: windowRect,
         targetRect: targetRect,
-        t: progress,
-      );
-      return Positioned(
-        left: frame.rect.left,
-        top: frame.rect.top,
-        width: frame.rect.width,
-        height: frame.rect.height,
-        child: Opacity(
-          opacity: frame.opacity,
-          child: Container(
-            decoration: ShapeDecoration(
-              shape: ContinuousCorners(radius: frame.radius),
-              shadows: const <BoxShadow>[
-                BoxShadow(
-                  color: Color(0x36000000),
-                  blurRadius: 20,
-                  offset: Offset(0, 8),
-                ),
-              ],
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: content,
-          ),
-        ),
+        progress: progress,
+        content: content,
       );
     }
 
-    // Authentic 2-phase Genie funnel with exact projective trapezoid slices.
+    final fadeOut = progress > 0.90
+        ? (1.0 - (progress - 0.90) / 0.10).clamp(0.0, 1.0)
+        : 1.0;
+
+    return _buildSlicedGenieFrame(
+      windowRect: windowRect,
+      targetRect: targetRect,
+      edge: edge,
+      progress: progress,
+      fadeOut: fadeOut,
+      content: content,
+    );
+  }
+
+  Widget _buildScaleFrame({
+    required GenieRect windowRect,
+    required GenieRect targetRect,
+    required double progress,
+    required Widget content,
+  }) {
+    final frame = computeScaleMinimizeFrame(
+      windowRect: windowRect,
+      targetRect: targetRect,
+      t: progress,
+    );
+    return Positioned(
+      left: frame.rect.left,
+      top: frame.rect.top,
+      width: frame.rect.width,
+      height: frame.rect.height,
+      child: Opacity(
+        opacity: frame.opacity,
+        child: Container(
+          decoration: ShapeDecoration(
+            shape: ContinuousCorners(radius: frame.radius),
+            shadows: const <BoxShadow>[
+              BoxShadow(
+                color: Color(0x36000000),
+                blurRadius: 20,
+                offset: Offset(0, 8),
+              ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: content,
+        ),
+      ),
+    );
+  }
+
+  /// Exact projective trapezoid slice renderer supporting live Wayland window
+  /// preview textures (`buildWindowPreview`) across all 4 Dock edges.
+  Widget _buildSlicedGenieFrame({
+    required GenieRect windowRect,
+    required GenieRect targetRect,
+    required GenieDockEdge edge,
+    required double progress,
+    required double fadeOut,
+    required Widget content,
+  }) {
     final slices = computeGenieSlices(
       windowRect: windowRect,
       targetRect: targetRect,
       edge: edge,
       t: progress,
-      sliceCount: 22,
+      sliceCount: 16,
     );
     if (slices.isEmpty) return const SizedBox.shrink();
-
-    final fadeOut = progress > 0.90
-        ? (1.0 - (progress - 0.90) / 0.10).clamp(0.0, 1.0)
-        : 1.0;
 
     return Opacity(
       opacity: fadeOut,

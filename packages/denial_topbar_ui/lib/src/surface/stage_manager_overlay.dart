@@ -75,15 +75,20 @@ class _StageManagerOverlayState extends ConsumerState<StageManagerOverlay> {
   bool _pointerRevealed = false;
   bool _menuOpen = false;
   bool _draggingCard = false;
+  bool _wasBuiltinActive = false;
+  int? _lastAutoSwappedFocusId;
+  DateTime _suppressAutoSwapUntil = DateTime(0);
   Timer? _edgeRevealTimer;
   Timer? _autoHideTimer;
 
   @override
   void initState() {
     super.initState();
+    _wasBuiltinActive = kitStageManagerBuiltinActive;
     kitStageManagerEnabled.addListener(_onPrefsChanged);
     kitStageManagerSource.addListener(_onPrefsChanged);
     kitStageManagerAutoHide.addListener(_onPrefsChanged);
+    kitStageManagerAutoSwap.addListener(_onPrefsChanged);
     kitStageManagerSide.addListener(_onPrefsChanged);
     kitStageManagerPerspective3d.addListener(_onPrefsChanged);
     kitStageManagerCardSize.addListener(_onPrefsChanged);
@@ -98,6 +103,7 @@ class _StageManagerOverlayState extends ConsumerState<StageManagerOverlay> {
     kitStageManagerEnabled.removeListener(_onPrefsChanged);
     kitStageManagerSource.removeListener(_onPrefsChanged);
     kitStageManagerAutoHide.removeListener(_onPrefsChanged);
+    kitStageManagerAutoSwap.removeListener(_onPrefsChanged);
     kitStageManagerSide.removeListener(_onPrefsChanged);
     kitStageManagerPerspective3d.removeListener(_onPrefsChanged);
     kitStageManagerCardSize.removeListener(_onPrefsChanged);
@@ -107,12 +113,29 @@ class _StageManagerOverlayState extends ConsumerState<StageManagerOverlay> {
   }
 
   void _onPrefsChanged() {
+    final nowActive = kitStageManagerBuiltinActive;
+    final turnedOn = nowActive && !_wasBuiltinActive;
+    _wasBuiltinActive = nowActive;
+    if (!nowActive) {
+      _lastAutoSwappedFocusId = null;
+    } else if (turnedOn) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && kitStageManagerBuiltinActive) {
+          final fgId = ref.read(shellControllerProvider).foregroundObjectId;
+          _tryAutoSwapForFocus(fgId, force: true);
+        }
+      });
+    }
     if (mounted) setState(() {});
   }
 
   void _onCustomGroupsChanged() {
     _engine.replaceCustomGroups(kitStageManagerCustomGroups.value);
     if (mounted) setState(() {});
+  }
+
+  void _suppressAutoSwap([Duration d = const Duration(milliseconds: 450)]) {
+    _suppressAutoSwapUntil = DateTime.now().add(d);
   }
 
   List<StageWindowSnapshot> _snapshotsFrom(
@@ -129,6 +152,7 @@ class _StageManagerOverlayState extends ConsumerState<StageManagerOverlay> {
           appId: w.appId,
           title: w.title,
           monitorId: w.monitorId,
+          workspaceId: w.workspaceId,
           minimized: w.minimized,
           isUserApp: w.isUserApp,
           active: foregroundObjectId != null && w.objectId == foregroundObjectId,
@@ -218,6 +242,8 @@ class _StageManagerOverlayState extends ConsumerState<StageManagerOverlay> {
   ];
 
   void _executePlan(StageSwapPlan plan) {
+    if (plan.isEmpty) return;
+    _suppressAutoSwap();
     for (final objectId in plan.activateObjectIds) {
       if (objectId >= 0) widget.services.activateWindow(objectId);
     }
@@ -226,19 +252,69 @@ class _StageManagerOverlayState extends ConsumerState<StageManagerOverlay> {
     }
   }
 
-  void _switchTo(String groupKey, List<StageWindowSnapshot> snaps) {
+  void _tryAutoSwapForFocus(int? nextObjectId, {bool force = false}) {
+    if (!kitStageManagerBuiltinActive || nextObjectId == null) return;
+    if (!force && nextObjectId == _lastAutoSwappedFocusId) return;
+
+    final state = ref.read(shellControllerProvider);
+    final activeWorkspace = ref
+        .read(widget.services.workspace(widget.monitorId))
+        .active;
+    final snaps = _snapshotsFrom(state.openAppWindows, nextObjectId);
+
+    // Wait until `_refreshWindows` has populated the newly focused window in
+    // `openAppWindows` before locking `_lastAutoSwappedFocusId`.
+    StageWindowSnapshot? focusedWin;
+    for (final w in snaps) {
+      if (w.objectId == nextObjectId &&
+          w.isUserApp &&
+          w.monitorId == widget.monitorId &&
+          w.workspaceId == activeWorkspace &&
+          !w.minimized) {
+        focusedWin = w;
+        break;
+      }
+    }
+    if (focusedWin == null) return;
+
+    _lastAutoSwappedFocusId = nextObjectId;
+    _engine.touchRecency(_engine.groupKeyForApp(focusedWin.appId));
+
+    if (!kitStageManagerAutoSwap.value) return;
+    if (!force && DateTime.now().isBefore(_suppressAutoSwapUntil)) return;
+
+    final plan = _engine.planAutoSwapForFocus(
+      monitorId: widget.monitorId,
+      workspaceId: activeWorkspace,
+      focusedObjectId: nextObjectId,
+      windows: snaps,
+    );
+    _executePlan(plan);
+  }
+
+  void _switchTo(
+    String groupKey,
+    List<StageWindowSnapshot> snaps,
+    int activeWorkspace,
+  ) {
     _executePlan(
       _engine.planSwitchToGroup(
         monitorId: widget.monitorId,
+        workspaceId: activeWorkspace,
         targetGroupKey: groupKey,
         windows: snaps,
       ),
     );
   }
 
-  void _mergeIntoActive(String groupKey, List<StageWindowSnapshot> snaps) {
+  void _mergeIntoActive(
+    String groupKey,
+    List<StageWindowSnapshot> snaps,
+    int activeWorkspace,
+  ) {
     final plan = _engine.planMergeIntoActiveStage(
       monitorId: widget.monitorId,
+      workspaceId: activeWorkspace,
       sourceGroupKey: groupKey,
       windows: snaps,
     );
@@ -248,11 +324,37 @@ class _StageManagerOverlayState extends ConsumerState<StageManagerOverlay> {
 
   void _splitGroup(String groupKey) {
     if (_engine.splitGroup(groupKey)) {
+      _suppressAutoSwap();
       setKitStageManagerCustomGroups(_engine.customGroups);
     }
   }
 
+  void _removeAppFromGroup(
+    String appId,
+    List<StageWindowSnapshot> snaps,
+    int activeWorkspace, {
+    bool minimizeRemoved = false,
+  }) {
+    if (!_engine.removeAppFromCustomGroup(appId)) return;
+    _suppressAutoSwap();
+    setKitStageManagerCustomGroups(_engine.customGroups);
+    if (minimizeRemoved) {
+      final norm = StageManagerEngine.normalizeAppId(appId);
+      for (final w in snaps) {
+        if (w.isUserApp &&
+            w.monitorId == widget.monitorId &&
+            w.workspaceId == activeWorkspace &&
+            !w.minimized &&
+            StageManagerEngine.normalizeAppId(w.appId) == norm &&
+            w.windowId >= 0) {
+          widget.services.minimizeWindow(w.windowId);
+        }
+      }
+    }
+  }
+
   void _minimizeGroup(StageGroupCard group) {
+    _suppressAutoSwap();
     for (final w in group.windows) {
       if (w.windowId >= 0 && !w.minimized) {
         widget.services.minimizeWindow(w.windowId);
@@ -269,13 +371,9 @@ class _StageManagerOverlayState extends ConsumerState<StageManagerOverlay> {
     });
   }
 
-  void _onEdgeExit() {
-    _edgeRevealTimer?.cancel();
-  }
+  void _onEdgeExit() => _edgeRevealTimer?.cancel();
 
-  void _onStripEnter() {
-    _autoHideTimer?.cancel();
-  }
+  void _onStripEnter() => _autoHideTimer?.cancel();
 
   void _onStripExit() {
     if (_hoveredIndex != null && mounted) {
@@ -290,9 +388,118 @@ class _StageManagerOverlayState extends ConsumerState<StageManagerOverlay> {
     });
   }
 
+  /// Compact pill shown above the sidebar when the currently active stage holds
+  /// a merged multi-app workspace, allowing single-app removal or full split.
+  Widget _buildActiveMultiAppPill(
+    BuildContext context,
+    StageGroupCard activeStage,
+    List<StageWindowSnapshot> snaps,
+    int activeWorkspace,
+  ) {
+    final zh = kitIsChinese(context);
+    final dark = context.shellTheme.brightness == Brightness.dark;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: ShapeDecoration(
+        shape: ContinuousCorners(
+          radius: 12,
+          side: BorderSide(
+            color: dark
+                ? Colors.white.withValues(alpha: 0.18)
+                : Colors.black.withValues(alpha: 0.10),
+          ),
+        ),
+        color: dark ? const Color(0xD61B1D24) : const Color(0xECFFFFFF),
+        shadows: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x36000000),
+            blurRadius: 14,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  zh ? '当前合并舞台' : 'Active Group',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: dark ? Colors.white70 : const Color(0xFF555558),
+                  ),
+                ),
+              ),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _splitGroup(activeStage.groupKey),
+                child: Text(
+                  zh ? '拆分' : 'Split',
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF0A84FF),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          for (final appId in activeStage.appIds)
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Row(
+                children: <Widget>[
+                  SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: widget.services.buildApplicationIcon(context, appId),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      appId.split('.').last,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: dark ? Colors.white : const Color(0xFF1D1D1F),
+                      ),
+                    ),
+                  ),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _removeAppFromGroup(
+                      appId,
+                      snaps,
+                      activeWorkspace,
+                      minimizeRemoved: true,
+                    ),
+                    child: Icon(
+                      Icons.close_rounded,
+                      size: 13,
+                      color: dark ? Colors.white54 : const Color(0xFF6E6E73),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildCenterDropZone(
     BuildContext context,
     List<StageWindowSnapshot> snaps,
+    int activeWorkspace,
   ) {
     final zh = kitIsChinese(context);
     final dark = context.shellTheme.brightness == Brightness.dark;
@@ -302,7 +509,7 @@ class _StageManagerOverlayState extends ConsumerState<StageManagerOverlay> {
         debugLabel: 'stage-manager-drop-zone',
         child: DragTarget<String>(
           onAcceptWithDetails: (details) =>
-              _mergeIntoActive(details.data, snaps),
+              _mergeIntoActive(details.data, snaps, activeWorkspace),
           builder: (context, candidates, _) {
             final hot = candidates.isNotEmpty;
             return AnimatedContainer(
@@ -366,22 +573,42 @@ class _StageManagerOverlayState extends ConsumerState<StageManagerOverlay> {
       return const SizedBox.shrink();
     }
 
+    ref.listen<(int?, int)>(
+      shellControllerProvider.select(
+        (s) => (
+          s.foregroundObjectId,
+          s.openAppWindows.where((w) => !w.minimized).length,
+        ),
+      ),
+      (_, next) => _tryAutoSwapForFocus(next.$1),
+    );
+
     final openWindows = ref.watch(
       shellControllerProvider.select((s) => s.openAppWindows),
     );
     final fgObjectId = ref.watch(
       shellControllerProvider.select((s) => s.foregroundWindow?.objectId),
     );
+    final activeWorkspace = ref
+        .watch(widget.services.workspace(widget.monitorId))
+        .active;
     final snaps = _snapshotsFrom(openWindows, fgObjectId);
     final built = _engine.buildGroups(
       monitorId: widget.monitorId,
+      workspaceId: activeWorkspace,
       windows: snaps,
       maxSidebarGroups: 6,
     );
     final groups = built.sidebarGroups.isNotEmpty
         ? built.sidebarGroups
         : (isDemo ? _demoGroups() : const <StageGroupCard>[]);
-    if (groups.isEmpty) return const SizedBox.shrink();
+    final activeMultiApp =
+        built.activeStage != null && built.activeStage!.isCustomMultiApp
+        ? built.activeStage
+        : null;
+    if (groups.isEmpty && activeMultiApp == null) {
+      return const SizedBox.shrink();
+    }
 
     final side = kitStageManagerSide.value;
     final isRight = side == StageManagerSide.right;
@@ -401,6 +628,7 @@ class _StageManagerOverlayState extends ConsumerState<StageManagerOverlay> {
         !isDemo &&
         StageManagerEngine.isSidebarCovered(
           monitorId: widget.monitorId,
+          workspaceId: activeWorkspace,
           windows: snaps,
           sidebarLeft: stripLeft,
           sidebarTop: stripTop,
@@ -417,7 +645,7 @@ class _StageManagerOverlayState extends ConsumerState<StageManagerOverlay> {
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
-        if (_draggingCard) _buildCenterDropZone(context, snaps),
+        if (_draggingCard) _buildCenterDropZone(context, snaps, activeWorkspace),
         if (hidden)
           Positioned(
             left: isRight ? null : 0,
@@ -465,6 +693,13 @@ class _StageManagerOverlayState extends ConsumerState<StageManagerOverlay> {
                               ? CrossAxisAlignment.end
                               : CrossAxisAlignment.start,
                           children: <Widget>[
+                            if (activeMultiApp != null)
+                              _buildActiveMultiAppPill(
+                                context,
+                                activeMultiApp,
+                                snaps,
+                                activeWorkspace,
+                              ),
                             for (var i = 0; i < groups.length; i++) ...<Widget>[
                               if (i > 0) SizedBox(height: metrics.cardGap),
                               StageManagerGroupCardWidget(
@@ -489,11 +724,22 @@ class _StageManagerOverlayState extends ConsumerState<StageManagerOverlay> {
                                     }
                                   });
                                 },
-                                onSwitch: () =>
-                                    _switchTo(groups[i].groupKey, snaps),
-                                onMerge: () =>
-                                    _mergeIntoActive(groups[i].groupKey, snaps),
+                                onSwitch: () => _switchTo(
+                                  groups[i].groupKey,
+                                  snaps,
+                                  activeWorkspace,
+                                ),
+                                onMerge: () => _mergeIntoActive(
+                                  groups[i].groupKey,
+                                  snaps,
+                                  activeWorkspace,
+                                ),
                                 onSplit: () => _splitGroup(groups[i].groupKey),
+                                onRemoveApp: (appId) => _removeAppFromGroup(
+                                  appId,
+                                  snaps,
+                                  activeWorkspace,
+                                ),
                                 onMinimizeGroup: () =>
                                     _minimizeGroup(groups[i]),
                                 onMenuOpenChanged: (open) {

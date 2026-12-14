@@ -11,6 +11,7 @@ const String _stageSideKey = 'stageManagerSide';
 const String _stagePerspectiveKey = 'stageManagerPerspective3d';
 const String _stageCardSizeKey = 'stageManagerCardSize';
 const String _stageWallpaperLinkKey = 'stageManagerWallpaperRevealLink';
+const String _stageAutoSwapKey = 'stageManagerAutoSwap';
 const String _stageCustomGroupsKey = 'stageManagerCustomGroups';
 
 abstract final class StageManagerSourceMode {
@@ -162,6 +163,19 @@ void setKitStageManagerWallpaperRevealLink(bool linked) {
   if (kitStageManagerWallpaperRevealLink.value == linked) return;
   kitStageManagerWallpaperRevealLink.value = linked;
   kitStore.put(_stageWallpaperLinkKey, linked);
+}
+
+/// Whether focusing another app via Dock, Spotlight, or Alt+Tab automatically
+/// parks the previous stage into the sidebar (authentic macOS Stage Manager
+/// single-stage focus behavior; default `true`).
+final ValueNotifier<bool> kitStageManagerAutoSwap = ValueNotifier<bool>(
+  kitStore.read()[_stageAutoSwapKey] != false,
+);
+
+void setKitStageManagerAutoSwap(bool autoSwap) {
+  if (kitStageManagerAutoSwap.value == autoSwap) return;
+  kitStageManagerAutoSwap.value = autoSwap;
+  kitStore.put(_stageAutoSwapKey, autoSwap);
 }
 
 /// Persisted multi-app workspace merge map (`normalizedAppId -> groupKey`).

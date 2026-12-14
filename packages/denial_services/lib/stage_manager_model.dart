@@ -1,7 +1,8 @@
 /// Pure-Dart state machine and 3D perspective geometry for built-in macOS
 /// Stage Manager, informed by `gnome-stage-manager` (`extension.js` bell-curve
 /// hover magnification, Y-axis perspective tilt, proportional multi-window
-/// fan-out, and overlap-driven auto-hide).
+/// fan-out, workspace isolation, auto-swap single-stage focus, and overlap
+/// auto-hide).
 ///
 /// Zero Flutter imports so it can be unit-tested under standalone `dart`.
 library;
@@ -18,6 +19,7 @@ class StageWindowSnapshot {
     required this.monitorId,
     required this.minimized,
     required this.isUserApp,
+    this.workspaceId = 1,
     this.active = false,
     this.left = 0,
     this.top = 0,
@@ -30,6 +32,7 @@ class StageWindowSnapshot {
   final String appId;
   final String title;
   final int monitorId;
+  final int workspaceId;
   final bool minimized;
   final bool isUserApp;
   final bool active;
@@ -61,14 +64,16 @@ class StageGroupCard {
   final bool isCustomMultiApp;
   final bool isActiveStage;
 
-  String get displayTitle {
+  String localizedTitle({required bool zh}) {
+    if (isCustomMultiApp) {
+      return zh ? '${appIds.length} 个应用工作组' : '${appIds.length} Apps';
+    }
     if (windows.isEmpty) return primaryAppId;
     final firstTitle = windows.first.title.trim();
-    if (isCustomMultiApp) {
-      return '${appIds.length} Apps';
-    }
     return firstTitle.isNotEmpty ? firstTitle : primaryAppId;
   }
+
+  String get displayTitle => localizedTitle(zh: false);
 }
 
 /// Layout and 3D perspective metrics derived from `gnome-stage-manager`.
@@ -89,7 +94,9 @@ class StageCardMetrics {
 
   static const int maxStackLayers = 3;
   static const double bellSigma = 0.9;
-  static const double baseTiltDegrees = 16.0;
+
+  /// Matches `gnome-stage-manager`'s 22-degree default Y-axis perspective tilt.
+  static const double baseTiltDegrees = 22.0;
   static const double _stackHRatio = 14.0 / 170.0;
   static const double _stackVRatio = 4.0 / 170.0;
 
@@ -141,7 +148,7 @@ class StageCardMetrics {
     required bool hovered,
   }) {
     if (!perspective3d) return 0.0;
-    final deg = hovered ? 3.0 : baseTiltDegrees;
+    final deg = hovered ? 3.5 : baseTiltDegrees;
     final sign = side == 'right' ? 1.0 : -1.0;
     return sign * deg * math.pi / 180.0;
   }
@@ -157,7 +164,7 @@ class StageCardMetrics {
   }
 }
 
-/// Swap plan returned when switching to or merging a Stage Manager group.
+/// Swap plan returned when switching to, merging, or auto-swapping a stage.
 class StageSwapPlan {
   const StageSwapPlan({
     this.activateObjectIds = const <int>[],
@@ -170,11 +177,13 @@ class StageSwapPlan {
   bool get isEmpty => activateObjectIds.isEmpty && minimizeWindowIds.isEmpty;
 }
 
-/// Core pure-Dart Stage Manager grouping, MRU recency, multi-app merge, and
-/// overlap avoidance engine.
+/// Core pure-Dart Stage Manager grouping, MRU recency, multi-app merge,
+/// workspace isolation, auto-swap focus enforcement, and overlap avoidance.
 class StageManagerEngine {
   StageManagerEngine({Map<String, String>? initialCustomGroups})
-    : _customGroups = <String, String>{...?initialCustomGroups};
+    : _customGroups = <String, String>{...?initialCustomGroups} {
+    _syncNextSeq();
+  }
 
   final Map<String, String> _customGroups;
   final List<String> _recency = <String>[];
@@ -187,10 +196,24 @@ class StageManagerEngine {
 
   static String normalizeAppId(String appId) => appId.trim().toLowerCase();
 
+  void _syncNextSeq() {
+    var maxSeq = _nextCustomGroupSeq - 1;
+    final re = RegExp(r'^group:(\d+)_');
+    for (final v in _customGroups.values) {
+      final m = re.firstMatch(v);
+      if (m != null) {
+        final n = int.tryParse(m.group(1) ?? '');
+        if (n != null && n > maxSeq) maxSeq = n;
+      }
+    }
+    _nextCustomGroupSeq = maxSeq + 1;
+  }
+
   void replaceCustomGroups(Map<String, String> next) {
     _customGroups
       ..clear()
       ..addAll(next);
+    _syncNextSeq();
   }
 
   /// Resolves the canonical group key for [appId].
@@ -209,19 +232,32 @@ class StageManagerEngine {
     }
   }
 
-  /// Builds the active main-stage group and up to [maxSidebarGroups] ordered
-  /// sidebar piles for [monitorId].
+  static bool _matchesScope(
+    StageWindowSnapshot w,
+    int monitorId,
+    int? workspaceId,
+  ) =>
+      w.isUserApp &&
+      w.monitorId == monitorId &&
+      (workspaceId == null ||
+          w.workspaceId == workspaceId ||
+          (w.minimized && w.workspaceId <= 0));
+
+  /// Pure query building the active main-stage group and up to
+  /// [maxSidebarGroups] MRU-ordered sidebar piles for [monitorId] (and optional
+  /// [workspaceId]). Does not mutate engine state.
   ({StageGroupCard? activeStage, List<StageGroupCard> sidebarGroups})
   buildGroups({
     required int monitorId,
     required List<StageWindowSnapshot> windows,
+    int? workspaceId,
     int maxSidebarGroups = 6,
   }) {
     final grouped = <String, List<StageWindowSnapshot>>{};
     String? activeKey;
 
     for (final w in windows) {
-      if (!w.isUserApp || w.monitorId != monitorId) continue;
+      if (!_matchesScope(w, monitorId, workspaceId)) continue;
       final key = groupKeyForApp(w.appId);
       grouped.putIfAbsent(key, () => <StageWindowSnapshot>[]).add(w);
       if (!w.minimized && w.active) {
@@ -236,10 +272,6 @@ class StageManagerEngine {
           break;
         }
       }
-    }
-
-    if (activeKey != null) {
-      touchRecency(activeKey);
     }
 
     StageGroupCard makeCard(String key, List<StageWindowSnapshot> list) {
@@ -295,18 +327,52 @@ class StageManagerEngine {
     return (activeStage: activeCard, sidebarGroups: capped);
   }
 
+  /// Plans automatic single-stage enforcement when focus moves externally
+  /// (e.g. via Dock, Spotlight, Launchpad, or Alt+Tab) to [focusedObjectId].
+  /// Parks all other visible windows on the same monitor & workspace that do
+  /// not belong to the focused window's group.
+  StageSwapPlan planAutoSwapForFocus({
+    required int monitorId,
+    required int focusedObjectId,
+    required List<StageWindowSnapshot> windows,
+    int? workspaceId,
+  }) {
+    StageWindowSnapshot? focused;
+    for (final w in windows) {
+      if (w.objectId == focusedObjectId &&
+          _matchesScope(w, monitorId, workspaceId) &&
+          !w.minimized) {
+        focused = w;
+        break;
+      }
+    }
+    if (focused == null) return const StageSwapPlan();
+
+    final focusedKey = groupKeyForApp(focused.appId);
+    touchRecency(focusedKey);
+    final minimize = <int>[];
+    for (final w in windows) {
+      if (!_matchesScope(w, monitorId, workspaceId) || w.minimized) continue;
+      if (groupKeyForApp(w.appId) != focusedKey) {
+        minimize.add(w.windowId);
+      }
+    }
+    return StageSwapPlan(minimizeWindowIds: minimize);
+  }
+
   /// Plans switching the main stage on [monitorId] to [targetGroupKey]:
   /// activates every window in [targetGroupKey] and minimizes all other visible
-  /// user windows on [monitorId].
+  /// user windows on [monitorId] (within [workspaceId] when specified).
   StageSwapPlan planSwitchToGroup({
     required int monitorId,
     required String targetGroupKey,
     required List<StageWindowSnapshot> windows,
+    int? workspaceId,
   }) {
     final activate = <int>[];
     final minimize = <int>[];
     for (final w in windows) {
-      if (!w.isUserApp || w.monitorId != monitorId) continue;
+      if (!_matchesScope(w, monitorId, workspaceId)) continue;
       final key = groupKeyForApp(w.appId);
       if (key == targetGroupKey) {
         activate.add(w.objectId);
@@ -330,12 +396,18 @@ class StageManagerEngine {
     required int monitorId,
     required String sourceGroupKey,
     required List<StageWindowSnapshot> windows,
+    int? workspaceId,
   }) {
-    final snapshot = buildGroups(monitorId: monitorId, windows: windows);
+    final snapshot = buildGroups(
+      monitorId: monitorId,
+      workspaceId: workspaceId,
+      windows: windows,
+    );
     final active = snapshot.activeStage;
     if (active == null || active.groupKey == sourceGroupKey) {
       return planSwitchToGroup(
         monitorId: monitorId,
+        workspaceId: workspaceId,
         targetGroupKey: sourceGroupKey,
         windows: windows,
       );
@@ -393,21 +465,23 @@ class StageManagerEngine {
     return true;
   }
 
-  /// Minimizes all visible windows in the active stage on [monitorId] (e.g.
-  /// when clicking empty wallpaper with Stage Manager active).
+  /// Minimizes all visible windows in the active stage on [monitorId] (scoped
+  /// to [workspaceId] when provided).
   StageSwapPlan planParkActiveStage({
     required int monitorId,
     required List<StageWindowSnapshot> windows,
+    int? workspaceId,
   }) {
     final minimize = <int>[
       for (final w in windows)
-        if (w.isUserApp && w.monitorId == monitorId && !w.minimized) w.windowId,
+        if (_matchesScope(w, monitorId, workspaceId) && !w.minimized)
+          w.windowId,
     ];
     return StageSwapPlan(minimizeWindowIds: minimize);
   }
 
-  /// Returns `true` when any visible user window on [monitorId] overlaps the
-  /// Stage Manager sidebar bounding rectangle.
+  /// Returns `true` when any visible user window on [monitorId] (and optional
+  /// [workspaceId]) overlaps the Stage Manager sidebar bounding rectangle.
   static bool isSidebarCovered({
     required int monitorId,
     required List<StageWindowSnapshot> windows,
@@ -415,12 +489,12 @@ class StageManagerEngine {
     required double sidebarTop,
     required double sidebarWidth,
     required double sidebarHeight,
+    int? workspaceId,
   }) {
     final sRight = sidebarLeft + sidebarWidth;
     final sBottom = sidebarTop + sidebarHeight;
     for (final w in windows) {
-      if (!w.isUserApp ||
-          w.monitorId != monitorId ||
+      if (!_matchesScope(w, monitorId, workspaceId) ||
           w.minimized ||
           !w.hasGeometry) {
         continue;

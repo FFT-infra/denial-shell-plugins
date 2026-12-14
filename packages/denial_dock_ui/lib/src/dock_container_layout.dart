@@ -86,6 +86,7 @@ extension _DockContainerLayout on _DockContainerState {
           minimized: minimizedWindows,
         );
         final restFrame = _layout(surfaceMain, baseSpecs, hover: 0);
+        _publishMinimizeTargets(baseSpecs, restFrame, baseEntries);
         _saveRecentsOrder(settings, ready: !storedSettings.isLoading);
 
         // Collision uses the rectangle the dock would occupy at full reveal,
@@ -141,7 +142,6 @@ extension _DockContainerLayout on _DockContainerState {
               hover: _hover,
             );
             _frame = frame;
-            _publishMinimizeTargets(specs, frame, entries);
             _syncAccessoryParting(specs, frame, settings, surfaceMain);
             final parting = _parting.computeFrameOffsets();
             final isBarSpread =

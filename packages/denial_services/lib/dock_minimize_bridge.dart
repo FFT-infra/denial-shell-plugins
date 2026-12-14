@@ -42,6 +42,7 @@ class DockMinimizeMonitorTargets {
     required int windowId,
     required String appId,
     required bool minimizeIntoAppIcon,
+    GenieRect? cachedMinimizedRect,
   }) {
     final normApp = appId.trim().toLowerCase();
     if (minimizeIntoAppIcon) {
@@ -50,9 +51,34 @@ class DockMinimizeMonitorTargets {
     } else {
       final winHit = minimizedWindowRects[windowId];
       if (winHit != null) return winHit;
+      if (cachedMinimizedRect != null) return cachedMinimizedRect;
     }
     return fallbackRect;
   }
+
+  bool geometryEquals(DockMinimizeMonitorTargets other) {
+    if (monitorId != other.monitorId || edge != other.edge) return false;
+    if (!_rectEq(fallbackRect, other.fallbackRect)) return false;
+    if (appRects.length != other.appRects.length ||
+        minimizedWindowRects.length != other.minimizedWindowRects.length) {
+      return false;
+    }
+    for (final e in appRects.entries) {
+      final o = other.appRects[e.key];
+      if (o == null || !_rectEq(e.value, o)) return false;
+    }
+    for (final e in minimizedWindowRects.entries) {
+      final o = other.minimizedWindowRects[e.key];
+      if (o == null || !_rectEq(e.value, o)) return false;
+    }
+    return true;
+  }
+
+  static bool _rectEq(GenieRect a, GenieRect b) =>
+      (a.left - b.left).abs() < 0.5 &&
+      (a.top - b.top).abs() < 0.5 &&
+      (a.width - b.width).abs() < 0.5 &&
+      (a.height - b.height).abs() < 0.5;
 }
 
 /// Cross-package registry (Layer 2) bridging Dock slot geometry, minimize
@@ -63,6 +89,8 @@ class DockMinimizeBridge {
 
   static final Map<int, DockMinimizeMonitorTargets> _targetsByMonitor =
       <int, DockMinimizeMonitorTargets>{};
+  static final Map<int, GenieRect> _lastMinimizedSlotByWindow =
+      <int, GenieRect>{};
 
   static final Set<int> _animatingWindowIds = <int>{};
   static final StreamController<void> _changes =
@@ -71,8 +99,22 @@ class DockMinimizeBridge {
   static Stream<void> get changes => _changes.stream;
 
   static void publishTargets(DockMinimizeMonitorTargets targets) {
+    final prev = _targetsByMonitor[targets.monitorId];
+    if (prev != null && prev.geometryEquals(targets)) return;
     _targetsByMonitor[targets.monitorId] = targets;
+    for (final e in targets.minimizedWindowRects.entries) {
+      _lastMinimizedSlotByWindow[e.key] = e.value;
+    }
+    if (_lastMinimizedSlotByWindow.length > 64) {
+      final drop = _lastMinimizedSlotByWindow.length - 64;
+      for (final k in _lastMinimizedSlotByWindow.keys.take(drop).toList()) {
+        _lastMinimizedSlotByWindow.remove(k);
+      }
+    }
   }
+
+  static GenieRect? cachedMinimizedRectFor(int windowId) =>
+      _lastMinimizedSlotByWindow[windowId];
 
   static void removeMonitor(int monitorId) {
     _targetsByMonitor.remove(monitorId);
