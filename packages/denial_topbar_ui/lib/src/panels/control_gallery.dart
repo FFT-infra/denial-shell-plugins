@@ -133,10 +133,10 @@ class _ControlGalleryState extends ConsumerState<ControlGallery> {
       };
 
   static Color _tileAccent(String id, Color fallback) => switch (id) {
-    'wifi' || 'bluetooth' || 'airdrop' || 'rotateLock' || 'clipboard' => macBlue,
+    'wifi' || 'bluetooth' || 'airdrop' || 'stageManager' || 'rotateLock' || 'clipboard' => macBlue,
     'focus' => macPurple,
     'recording' => macRed,
-    'night' || 'caffeine' || 'power' || 'battery' || 'powermode' => macOrange,
+    'night' || 'caffeine' || 'power' || 'battery' || 'powermode' || 'kbdBacklight' => macOrange,
     _ => fallback,
   };
 

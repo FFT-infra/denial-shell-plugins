@@ -1,4 +1,5 @@
 import '../lib/src/launcher/omni_launcher_models.dart';
+import '../lib/src/launcher/omni_math_converter.dart';
 import '../lib/src/launcher/omni_spotlight_logic.dart';
 import '../lib/src/launcher/omni_spotlight_prefs.dart';
 
@@ -228,6 +229,33 @@ void main() {
   _expect(
     formatSpotlightFileSubtitle(fileEntry, zh: true) == '文本文稿, tmp',
     'formatSpotlightFileSubtitle outputs compact macOS-style file detail',
+  );
+
+  // 8. Natural-language unit conversions (English + Chinese + time/speed/area).
+  final kmToMi = evaluateOmniMathOrUnit('5km to miles');
+  _expect(
+    kmToMi != null && kmToMi.isConversion && kmToMi.resultText.contains('3.10'),
+    '5km to miles converts accurately: ${kmToMi?.resultText}',
+  );
+  final zhTemp = evaluateOmniMathOrUnit('30摄氏度转华氏度');
+  _expect(
+    zhTemp != null && zhTemp.isConversion && zhTemp.resultText == '86 °F',
+    '30摄氏度转华氏度 -> 86 °F (got ${zhTemp?.resultText})',
+  );
+  final zhTime = evaluateOmniMathOrUnit('2小时转分钟');
+  _expect(
+    zhTime != null && zhTime.isConversion && zhTime.resultText == '120 min',
+    '2小时转分钟 -> 120 min (got ${zhTime?.resultText})',
+  );
+  final dataConv = evaluateOmniMathOrUnit('2.5gb->mb');
+  _expect(
+    dataConv != null && dataConv.isConversion && dataConv.resultText == '2500 MB',
+    '2.5gb->mb -> 2500 MB (got ${dataConv?.resultText})',
+  );
+  final zhMass = evaluateOmniMathOrUnit('10斤转公斤');
+  _expect(
+    zhMass != null && zhMass.isConversion && zhMass.resultText == '5 kg',
+    '10斤转公斤 -> 5 kg (got ${zhMass?.resultText})',
   );
 
   print('PASS: omni_spotlight_logic_test');

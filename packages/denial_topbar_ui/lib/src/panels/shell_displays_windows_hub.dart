@@ -15,6 +15,7 @@ import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../surface/desktop_reveal_controller.dart';
 import '../surface/shell_toast_host.dart';
 import '../surface/window_switcher_overlay.dart';
 import 'shell_displays_color_tabs.dart';
@@ -74,6 +75,7 @@ class _ShellDisplaysWindowsHubPageState
     super.initState();
     kitSettingsRoute.addListener(_onRouteChanged);
     kitHotCorners.addListener(_changed);
+    kitClickWallpaperRevealDesktop.addListener(_changed);
     shellWindowRulesStore.addListener(_changed);
   }
 
@@ -81,6 +83,7 @@ class _ShellDisplaysWindowsHubPageState
   void dispose() {
     kitSettingsRoute.removeListener(_onRouteChanged);
     kitHotCorners.removeListener(_changed);
+    kitClickWallpaperRevealDesktop.removeListener(_changed);
     shellWindowRulesStore.removeListener(_changed);
     _titleCtrl.dispose();
     _outputCtrl.dispose();
@@ -250,10 +253,10 @@ class _ShellDisplaysWindowsHubPageState
         KitSettingsHubEntry(
           id: 'corners',
           icon: Icons.crop_free_rounded,
-          title: kitTr(context, 'Hot Corners'),
+          title: zh ? '触发角与壁纸交互' : 'Hot Corners & Desktop Click',
           summary: zh
-              ? '已启用: $activeCorners / 4'
-              : 'Active: $activeCorners / 4',
+              ? '触发角: $activeCorners / 4  /  点壁纸显示桌面'
+              : 'Corners: $activeCorners / 4  /  Click Wallpaper to Reveal',
           builder: _buildHotCornersTab,
         ),
         KitSettingsHubEntry(
@@ -313,6 +316,35 @@ class _ShellDisplaysWindowsHubPageState
               ],
               onChanged: (val) =>
                   _setCornerAction(context, _selectedCorner, val),
+            ),
+          ],
+        ),
+        KitSettingsSection(
+          title: kitIsChinese(context)
+              ? '点按壁纸以显示桌面'
+              : 'Click Wallpaper to Reveal Desktop',
+          note: kitIsChinese(context)
+              ? '点击空白壁纸一键收起当前显示器所有窗口，再次点击空白壁纸恢复原状（桌面小组件与编辑模式不受影响）。'
+              : 'Click empty wallpaper to hide visible windows on the active display; click again to restore them.',
+          children: <Widget>[
+            KitSettingsSegmentedRow<String>(
+              label: kitIsChinese(context) ? '触发方式' : 'Trigger',
+              value: kitClickWallpaperRevealDesktop.value,
+              options: <KitSegmentOption<String>>[
+                KitSegmentOption<String>(
+                  value: DesktopRevealMode.singleClick,
+                  label: kitIsChinese(context) ? '单击壁纸' : 'Single Click',
+                ),
+                KitSegmentOption<String>(
+                  value: DesktopRevealMode.doubleClick,
+                  label: kitIsChinese(context) ? '双击壁纸' : 'Double Click',
+                ),
+                KitSegmentOption<String>(
+                  value: DesktopRevealMode.off,
+                  label: kitIsChinese(context) ? '关闭' : 'Off',
+                ),
+              ],
+              onChanged: setKitClickWallpaperRevealDesktop,
             ),
           ],
         ),

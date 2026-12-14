@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:denial_design/kit_l10n.dart' show kitLocaleOverride;
 import 'package:denial_design/kit_store.dart' show kitStore;
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/system_services.dart';
@@ -13,6 +14,7 @@ import 'package:denial_services/vpn_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'shell_data_bus_extra_bridge.dart';
+import 'shell_ime_switch_hud.dart';
 import 'shell_toast_host.dart';
 
 typedef BindExtraActionFn =
@@ -199,6 +201,22 @@ void registerShellExtraActionHandlers({
     if (!isMounted()) return ShellActionResult.error('unmounted');
     ref.read(denialBridgeProvider).nextKeyboardLayout();
     notifyShellKeyboardImeChanged();
+    final cfg = ref.read(keyboardConfigurationProvider).configuration;
+    final layouts = cfg?.layouts ?? const [];
+    final nextIdx = layouts.isEmpty ? 0 : ((cfg!.activeLayout + 1) % layouts.length);
+    final cur = layouts.isNotEmpty ? layouts[nextIdx] : null;
+    final zh = kitLocaleOverride.value.startsWith('zh') ||
+        kitLocaleOverride.value.isEmpty;
+    final data = <String, Object?>{
+      'imActive': false,
+      'layout': cur?.layout ?? 'us',
+      'layoutLabel': cur?.label ?? 'English (US)',
+    };
+    showMacImeSwitchHud(
+      badge: formatMacImeBadge(data),
+      label: formatMacImeLabel(data, zh: zh),
+      imActive: false,
+    );
     return ShellActionResult.okResult;
   });
 
@@ -210,23 +228,18 @@ void registerShellExtraActionHandlers({
       notifyShellKeyboardImeChanged();
       if (kitStore.read()['keyboardLedOsd'] != false) {
         final ime = await probeKeyboardIme();
-        final label = ime.imActive
-            ? (ime.imName.isNotEmpty ? ime.imName : 'IME Active')
-            : 'Direct Input';
-        osdHideTimer?.cancel();
-        shellDataBus.publish('osd', <String, Object?>{
-          'visible': true,
-          'label': label,
-          'icon': 'keyboard',
-          'subtitle':
-              ime.imeBackend != 'none' ? ime.imeBackend.toUpperCase() : '',
-          'timestampMs': DateTime.now().millisecondsSinceEpoch,
-        });
-        osdHideTimer = Timer(const Duration(milliseconds: 1400), () {
-          shellDataBus.publish('osd', const <String, Object?>{
-            'visible': false,
-          });
-        });
+        final zh = kitLocaleOverride.value.startsWith('zh') ||
+        kitLocaleOverride.value.isEmpty;
+        final data = <String, Object?>{
+          'imActive': ime.imActive,
+          'imName': ime.imName,
+          'layout': 'us',
+        };
+        showMacImeSwitchHud(
+          badge: formatMacImeBadge(data),
+          label: formatMacImeLabel(data, zh: zh),
+          imActive: ime.imActive,
+        );
       }
     }
     return ok

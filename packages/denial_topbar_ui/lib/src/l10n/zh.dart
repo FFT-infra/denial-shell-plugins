@@ -1504,4 +1504,10 @@ const Map<String, String> zh = <String, String>{
   'Circular CPU, memory, and GPU load gauges': '环形 CPU、内存与 GPU 负载仪表',
   'Media Waveform': '波形媒体卡片',
   'Now Playing card with artwork progress ring and waveform scrub strip': '带封面进度环与波形拖动条的媒体卡片',
+  'Stage Manager': '台前调度',
+  'Toggle macOS-style Stage Manager window piles': '开关 macOS 风格台前调度窗口堆叠',
+  'AirDrop': '隔空投送',
+  'Share files on LAN via LocalSend': '通过 LocalSend 在局域网内隔空互传文件',
+  'Keyboard Brightness': '键盘亮度',
+  'Hardware keyboard backlight brightness slider': '调节硬件键盘背光亮度滑块',
 };

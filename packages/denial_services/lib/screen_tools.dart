@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'detached_run.dart';
+import 'shell_ui_sounds.dart';
 import 'wayland_display.dart';
 
 /// Metadata describing a completed screenshot capture saved on disk.
@@ -205,6 +206,7 @@ abstract final class ScreenTools {
                 capturedAtMs: nowMs,
                 kind: 'compositor',
               );
+              ShellUiSounds.play(ShellSoundCue.screenshotShutter);
               _stopCompositorWatch();
             },
             onError: (_) => _stopCompositorWatch(),

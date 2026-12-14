@@ -290,6 +290,17 @@ String? classifyLaunchpadDefaultFolder(LaunchpadAppMeta app) {
   // System tools & utilities -> classic macOS "其他" ("Other") folder.
   if (hint.contains('fcitx') ||
       hint.contains('系统设置') ||
+      hint.contains('桌面设置') ||
+      hint.contains('欢迎使用') ||
+      hint.contains('welcome') ||
+      hint.contains('bluetooth') ||
+      hint.contains('blueman') ||
+      hint.contains('蓝牙') ||
+      hint.contains('键盘布局') ||
+      hint.contains('keyboard') && hint.contains('test') ||
+      hint.contains('文档扫描') ||
+      hint.contains('simple-scan') ||
+      hint.contains('scanner') ||
       hint.contains('systemsettings') ||
       hint.contains('theme') ||
       hint.contains('主题设置') ||
@@ -349,6 +360,13 @@ String? classifyLaunchpadDefaultFolder(LaunchpadAppMeta app) {
       hint.contains('krita') ||
       hint.contains('obs') ||
       hint.contains('mpv') ||
+      hint.contains('音频播放器') ||
+      hint.contains('音乐播放器') ||
+      hint.contains('audio player') ||
+      hint.contains('audacious') ||
+      hint.contains('rhythmbox') ||
+      hint.contains('amberol') ||
+      hint.contains('lollypop') ||
       hint.contains('vlc') ||
       hint.contains('媒体播放器') ||
       hint.contains('music') ||

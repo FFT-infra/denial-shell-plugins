@@ -215,6 +215,39 @@ extension _DockBehaviorPage on _DockSettingsPanelState {
         ],
       ),
       KitSettingsSection(
+        title: _t('macOS Finder & Trash', 'macOS 访达与废纸篓'),
+        note: _t(
+          'Optional macOS Finder icon mapping for Linux file managers and Trash safety prompt.',
+          '可将 Linux 文件管理器映射为经典蓝白访达图标与菜单，并自定义清倒废纸篓前的确认提示。',
+        ),
+        children: <Widget>[
+          ValueListenableBuilder<bool>(
+            valueListenable: kitDockFinderStyle,
+            builder: (context, finderOn, _) => KitSettingsToggle(
+              label: _t('Finder icon & menu for Files', '为文件管理器启用访达 (Finder) 图标与菜单'),
+              note: _t(
+                'Displays the blue-and-white Finder face on Nautilus/Dolphin/Thunar and adds New Finder Window shortcuts.',
+                '为 Nautilus、Dolphin、Thunar 等显示经典蓝白访达图标，并在右键菜单中加入新建访达窗口。',
+              ),
+              value: finderOn,
+              onChanged: setKitDockFinderStyle,
+            ),
+          ),
+          ValueListenableBuilder<bool>(
+            valueListenable: kitDockConfirmEmptyTrash,
+            builder: (context, confirmTrash, _) => KitSettingsToggle(
+              label: _t('Confirm before emptying Trash', '清倒废纸篓前弹窗确认'),
+              note: _t(
+                'Shows a macOS-style confirmation dialog before permanently erasing Trash items.',
+                '开启后右键清倒废纸篓会先弹出确认框，关闭则直接清空。',
+              ),
+              value: confirmTrash,
+              onChanged: setKitDockConfirmEmptyTrash,
+            ),
+          ),
+        ],
+      ),
+      KitSettingsSection(
         title: _t('Clicks, Modifiers & Wheel', '点击、修饰键与滚轮'),
         note: _t(
           'System shortcuts list "Activate Dock application 1–9"; configure what they do below.',

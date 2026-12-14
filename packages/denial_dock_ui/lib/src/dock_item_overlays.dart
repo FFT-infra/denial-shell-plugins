@@ -77,14 +77,36 @@ extension _DockItemOverlays on _DockItemWidgetState {
     final flatDesktopMenu =
         isWindows || isPlasma || isGnome || isTaskbarBar;
     final pack = PresetDockMenuPacks.resolve(arch);
+    final isFinderMapped =
+        kitDockFinderStyle.value && isDockFileManagerAppId(widget.appId);
+    final homeDir = Platform.environment['HOME'] ?? '/';
+    final zh = kitIsChinese(context);
+    final finderActions = isFinderMapped
+        ? <DesktopAction>[
+            DesktopAction(
+              id: 'finder-new-window',
+              name: zh ? '新建访达窗口' : 'New Finder Window',
+              argv: <String>['xdg-open', homeDir],
+            ),
+            DesktopAction(
+              id: 'finder-go-downloads',
+              name: zh ? '前往下载文件夹' : 'Go to Downloads',
+              argv: <String>['xdg-open', '$homeDir/Downloads'],
+            ),
+          ]
+        : const <DesktopAction>[];
+    final combinedActions = <DesktopAction>[
+      ...finderActions,
+      ...(_desktopActions ?? const <DesktopAction>[]),
+    ];
     final menuData = DockAppMenuData(
       appId: widget.appId,
       launchId: widget.launchId,
-      name: widget.name,
+      name: isFinderMapped ? (zh ? '访达' : 'Finder') : widget.name,
       pinned: widget.pinned,
       windows: widget.windows,
       shownWindows: _shownWindows,
-      desktopActions: _desktopActions ?? const <DesktopAction>[],
+      desktopActions: combinedActions,
       recentDocs: _recentDocs,
       desktopFilePath: _desktopFilePath,
       autostartEnabled: _autostartEnabled,

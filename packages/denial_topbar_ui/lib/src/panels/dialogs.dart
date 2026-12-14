@@ -1,9 +1,11 @@
 import 'package:denial_design/kit_control_math.dart'
     show shouldStackAlertActions;
+import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -251,17 +253,53 @@ class ForceQuitDialog extends ConsumerStatefulWidget {
 class _ForceQuitDialogState extends ConsumerState<ForceQuitDialog> {
   String? _selected;
 
+  KeyEventResult _handleKey(
+    KeyEvent event,
+    List<String> ids,
+    String? selected,
+  ) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape) {
+      widget.onClose();
+      return KeyEventResult.handled;
+    }
+    if (ids.isEmpty) return KeyEventResult.ignored;
+    if (key == LogicalKeyboardKey.arrowDown) {
+      final idx = selected == null ? -1 : ids.indexOf(selected);
+      setState(() => _selected = ids[(idx + 1) % ids.length]);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowUp) {
+      final idx = selected == null ? 0 : ids.indexOf(selected);
+      setState(() => _selected = ids[(idx - 1 + ids.length) % ids.length]);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter) {
+      if (selected != null) {
+        closeApplication(ref, selected);
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
+    final zh = kitIsChinese(context);
     final ink = theme.colors.textPrimary;
     final state = ref.watch(shellControllerProvider);
     final catalog = ref.watch(widget.services.applications);
     final front = state.foregroundWindow?.appId;
 
     final apps = <String, String>{};
+    final windowCounts = <String, int>{};
     for (final window in state.openAppWindows) {
-      if (window.appId.isEmpty || apps.containsKey(window.appId)) continue;
+      if (window.appId.isEmpty) continue;
+      windowCounts[window.appId] = (windowCounts[window.appId] ?? 0) + 1;
+      if (apps.containsKey(window.appId)) continue;
       var name = '';
       for (final application in catalog) {
         if (application.appId == window.appId ||
@@ -278,120 +316,152 @@ class _ForceQuitDialogState extends ConsumerState<ForceQuitDialog> {
       );
     final selected = ids.contains(_selected)
         ? _selected
-        : (ids.contains(front) ? front : null);
+        : (ids.contains(front) ? front : (ids.isNotEmpty ? ids.first : null));
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        WindowHeader(
-          icon: BarIcons.xmarkCircleFill,
-          title: context.tr('Force Quit Applications'),
-          onClose: widget.onClose,
-        ),
-        SizedBox(height: 1, child: ColoredBox(color: theme.colors.hairline)),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
-          child: Text(
-            context.tr('Select an app and click Force Quit.'),
-            style: BarType.menuRow.copyWith(color: ink),
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (_, event) => _handleKey(event, ids, selected),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          WindowHeader(
+            icon: BarIcons.xmarkCircleFill,
+            title: context.tr('Force Quit Applications'),
+            onClose: widget.onClose,
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Container(
-            height: 224,
-            decoration: BoxDecoration(
-              color: theme.colors.brightness == Brightness.dark
-                  ? ink.withValues(alpha: 0.06)
-                  : const Color(0xb8ffffff),
-              borderRadius: BorderRadius.circular(
-                KitStyle.of(context).corner(10),
-              ),
-              border: Border.all(color: theme.colors.hairline),
+          SizedBox(height: 1, child: ColoredBox(color: theme.colors.hairline)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+            child: Text(
+              zh
+                  ? '如果某个应用无响应，请选择它并点按“强制退出”（支持上下方向键与回车）。'
+                  : context.tr('Select an app and click Force Quit.'),
+              style: BarType.menuRow.copyWith(color: ink),
             ),
-            clipBehavior: Clip.antiAlias,
-            child: ids.isEmpty
-                ? Center(
-                    child: Text(
-                      context.tr('No Open Applications'),
-                      style: BarType.menuRow.copyWith(
-                        color: theme.colors.textTertiary,
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Container(
+              height: 236,
+              decoration: BoxDecoration(
+                color: theme.colors.brightness == Brightness.dark
+                    ? ink.withValues(alpha: 0.06)
+                    : const Color(0xb8ffffff),
+                borderRadius: BorderRadius.circular(
+                  KitStyle.of(context).corner(10),
+                ),
+                border: Border.all(color: theme.colors.hairline),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: ids.isEmpty
+                  ? Center(
+                      child: Text(
+                        context.tr('No Open Applications'),
+                        style: BarType.menuRow.copyWith(
+                          color: theme.colors.textTertiary,
+                        ),
                       ),
-                    ),
-                  )
-                : ListView.builder(
-                    padding: EdgeInsets.zero,
-                    itemCount: ids.length,
-                    itemExtent: 32,
-                    itemBuilder: (context, index) {
-                      final id = ids[index];
-                      final active = id == selected;
-                      return Pressable(
-                        scale: 1,
-                        wash: !active,
-                        shape: BorderRadius.zero,
-                        onTap: () => setState(() => _selected = id),
-                        child: ColoredBox(
-                          color: active
-                              ? theme.kitAccent
-                              : const Color(0x00000000),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            child: Row(
-                              children: <Widget>[
-                                SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: widget.services.buildApplicationIcon(
-                                    context,
-                                    id,
-                                  ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      itemCount: ids.length,
+                      itemExtent: 36,
+                      itemBuilder: (context, index) {
+                        final id = ids[index];
+                        final active = id == selected;
+                        final count = windowCounts[id] ?? 1;
+                        final isFront = id == front;
+                        final onAccent = KitStyle.of(context).onAccent(theme);
+                        return GestureDetector(
+                          onDoubleTap: () => closeApplication(ref, id),
+                          child: Pressable(
+                            scale: 1,
+                            wash: !active,
+                            shape: BorderRadius.zero,
+                            onTap: () => setState(() => _selected = id),
+                            child: ColoredBox(
+                              color: active
+                                  ? theme.kitAccent
+                                  : const Color(0x00000000),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
                                 ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    apps[id]!,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: BarType.menuRow.copyWith(
-                                      fontSize: 14,
-                                      color: active
-                                          ? KitStyle.of(context).onAccent(theme)
-                                          : ink,
+                                child: Row(
+                                  children: <Widget>[
+                                    SizedBox(
+                                      width: 22,
+                                      height: 22,
+                                      child: widget.services
+                                          .buildApplicationIcon(context, id),
                                     ),
-                                  ),
+                                    const SizedBox(width: 9),
+                                    Expanded(
+                                      child: Text(
+                                        apps[id]!,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: BarType.menuRow.copyWith(
+                                          fontSize: 13.5,
+                                          fontWeight: isFront
+                                              ? FontWeight.w600
+                                              : FontWeight.w400,
+                                          color: active ? onAccent : ink,
+                                        ),
+                                      ),
+                                    ),
+                                    if (isFront || count > 1)
+                                      Text(
+                                        isFront && count > 1
+                                            ? (zh
+                                                  ? '当前 ($count)'
+                                                  : 'Active ($count)')
+                                            : isFront
+                                            ? (zh ? '当前' : 'Active')
+                                            : (zh
+                                                  ? '$count 个窗口'
+                                                  : '$count windows'),
+                                        style: BarType.caption.copyWith(
+                                          fontSize: 11,
+                                          color: active
+                                              ? onAccent.withValues(alpha: 0.82)
+                                              : theme.colors.textSecondary,
+                                        ),
+                                      ),
+                                  ],
                                 ),
-                              ],
+                              ),
                             ),
                           ),
-                        ),
-                      );
-                    },
-                  ),
+                        );
+                      },
+                    ),
+            ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: <Widget>[
-              DialogButton(
-                label: context.tr('Cancel'),
-                onTap: widget.onClose,
-              ),
-              const SizedBox(width: 10),
-              DialogButton(
-                label: context.tr('Force Quit'),
-                primary: true,
-                onTap: selected == null
-                    ? null
-                    : () => closeApplication(ref, selected),
-              ),
-            ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: <Widget>[
+                DialogButton(
+                  label: context.tr('Cancel'),
+                  onTap: widget.onClose,
+                ),
+                const SizedBox(width: 10),
+                DialogButton(
+                  label: context.tr('Force Quit'),
+                  primary: true,
+                  destructive: true,
+                  onTap: selected == null
+                      ? null
+                      : () => closeApplication(ref, selected),
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

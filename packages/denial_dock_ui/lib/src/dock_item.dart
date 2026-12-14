@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:denial_design/kit_l10n.dart' show kitIsChinese, kitLocaleOverride;
@@ -34,6 +35,7 @@ import 'dock_debug.dart';
 import 'dock_desktop_actions.dart';
 import 'dock_drag.dart';
 import 'dock_extras.dart';
+import 'dock_finder_icon.dart';
 import 'dock_icon.dart';
 import 'dock_launch.dart';
 import 'dock_look.dart';

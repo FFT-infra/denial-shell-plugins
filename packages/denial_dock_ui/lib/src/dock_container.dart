@@ -72,6 +72,7 @@ import 'dock_desktop_actions.dart';
 import 'dock_recents.dart';
 import 'dock_drag.dart';
 import 'dock_extras.dart';
+import 'dock_finder_icon.dart';
 import 'dock_extras_item.dart';
 import 'dock_icon.dart';
 import 'dock_mac_icons.dart';

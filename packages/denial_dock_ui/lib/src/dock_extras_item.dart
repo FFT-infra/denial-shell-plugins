@@ -7,6 +7,7 @@ import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/input.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_services/shell_ui_sounds.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kPrimaryButton, kSecondaryMouseButton;
@@ -651,6 +652,7 @@ class _DockTrashItemState extends State<DockTrashItem> {
   }
 
   Future<void> _performEmpty() async {
+    ShellUiSounds.play(ShellSoundCue.trashEmpty);
     await DockExtras.emptyTrash(await _trashRootsAsync());
     await _trashWatcher?.rescan();
     await _refresh();

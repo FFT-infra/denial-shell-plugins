@@ -161,28 +161,40 @@ extension _DockItemBadge on _DockItemWidgetState {
                                 curve: liquid && !_pressed
                                     ? KitMotion.outBack
                                     : KitMotion.outCubic,
-                                child: () {
-                                  final icon = DockIcon(
-                                    mode: widget.iconMode,
-                                    opacity: widget.iconOpacity,
-                                    accent: widget.tintColor,
-                                    child: widget.services.buildApplicationIcon(
-                                      context,
-                                      widget.appId,
-                                    ),
-                                  );
-                                  return (_menuOpen || _pressed)
-                                      ? ColorFiltered(
-                                          colorFilter: ColorFilter.mode(
-                                            _menuOpen
-                                                ? const Color(0x38000000)
-                                                : const Color(0x42000000),
-                                            BlendMode.srcATop,
-                                          ),
-                                          child: icon,
-                                        )
-                                      : icon;
-                                }(),
+                                child: ValueListenableBuilder<bool>(
+                                  valueListenable: kitDockFinderStyle,
+                                  builder: (context, finderStyle, _) {
+                                    final useFinder =
+                                        finderStyle &&
+                                        isDockFileManagerAppId(widget.appId);
+                                    final icon = DockIcon(
+                                      mode: widget.iconMode,
+                                      opacity: widget.iconOpacity,
+                                      accent: widget.tintColor,
+                                      child: useFinder
+                                          ? DockFinderIcon(
+                                              size: size,
+                                              pressed: _pressed,
+                                            )
+                                          : widget.services
+                                                .buildApplicationIcon(
+                                                  context,
+                                                  widget.appId,
+                                                ),
+                                    );
+                                    return (_menuOpen || _pressed)
+                                        ? ColorFiltered(
+                                            colorFilter: ColorFilter.mode(
+                                              _menuOpen
+                                                  ? const Color(0x38000000)
+                                                  : const Color(0x42000000),
+                                              BlendMode.srcATop,
+                                            ),
+                                            child: icon,
+                                          )
+                                        : icon;
+                                  },
+                                ),
                               ),
                             ),
                           ),

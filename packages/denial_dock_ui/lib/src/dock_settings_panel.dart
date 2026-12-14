@@ -26,6 +26,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dock_extras.dart';
 import 'dock_extras_item.dart' show dockShortcutIcon;
 import 'dock_file_picker.dart';
+import 'dock_finder_icon.dart';
 import 'dock_look.dart';
 import 'dock_look_style.dart';
 import 'dock_metrics.dart';

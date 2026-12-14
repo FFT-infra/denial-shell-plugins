@@ -39,6 +39,8 @@ import 'package:denial_services/kit_palette_export.dart';
 import 'package:denial_services/kit_requests.dart';
 import 'package:denial_services/kit_system_settings.dart';
 import 'package:denial_services/night_light.dart';
+import 'package:denial_design/kit_store.dart' show kitStore;
+import 'package:denial_services/shell_ui_sounds.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -581,6 +583,14 @@ class _ShellRuntimeControllerState
                 ),
           );
         }
+      case BarRequests.forceQuit:
+        if (KitRequests.take(request)) {
+          ShellDialogRouter(
+            ref: ref,
+            services: widget.services,
+            monitorId: _monitorId,
+          ).openForceQuit();
+        }
       case BarRequests.widgetGallery:
         if (KitRequests.take(request)) {
           final settings =
@@ -773,6 +783,7 @@ class _ShellRuntimeControllerState
         return true;
       };
       KitRequests.registerSearchHandler(_searchHandler);
+      ShellUiSounds.enabled = kitStore.read()['uiSoundsEnabled'] != false;
       registerCoreShellManifests();
       shellManifestRegistry.addListener(_scheduleAppearanceSync);
       shellManifestRegistry.addListener(_scheduleWorkAreaSync);

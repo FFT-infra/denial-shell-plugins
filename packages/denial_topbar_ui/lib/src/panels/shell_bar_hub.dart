@@ -24,6 +24,11 @@ import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../bar_mac_menu_strip.dart';
+import '../bar_preferences.dart';
+import '../bar_settings.dart';
+import '../island/island.dart'
+    show kitIslandHideWhenIdle, setKitIslandHideWhenIdle;
 import '../l10n.dart';
 import '../surface/shell_desktop_widgets_store.dart';
 import '../surface/shell_toast_host.dart';
@@ -98,6 +103,8 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
     kitBarMonitorOverrides.addListener(_changed);
     kitDockMonitorOverrides.addListener(_changed);
     kitIslandMonitorOverrides.addListener(_changed);
+    kitMacHorizontalMenuBar.addListener(_changed);
+    kitIslandHideWhenIdle.addListener(_changed);
   }
 
   @override
@@ -113,6 +120,8 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
     kitBarMonitorOverrides.removeListener(_changed);
     kitDockMonitorOverrides.removeListener(_changed);
     kitIslandMonitorOverrides.removeListener(_changed);
+    kitMacHorizontalMenuBar.removeListener(_changed);
+    kitIslandHideWhenIdle.removeListener(_changed);
     super.dispose();
   }
 
@@ -137,6 +146,7 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
             onAction: () => shellSurfaceRuntime.setBarMode(KitBarMode.shown),
           ),
         const BarInteractivePreviewEditor(),
+        _buildMacTopbarQuickSection(context, zh),
         const KitSchemaSectionView(sectionId: 'bar'),
         KitProgressiveDrawer(
           title: zh ? '顶栏位置、高度与自动隐藏' : 'Position, Height & Auto-Hide',
@@ -200,6 +210,98 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
           children: <Widget>[
             _buildSurfacesExtras(context),
           ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMacTopbarQuickSection(BuildContext context, bool zh) {
+    final s = ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
+    final notifier = ref.read(barSettingsProvider.notifier);
+    final showWorkspaces = s.hasPart(BarPart.workspaces);
+    final islandMode = !s.showsIsland
+        ? 'off'
+        : (kitIslandHideWhenIdle.value ? 'activityOnly' : 'always');
+
+    return KitSettingsSection(
+      title: zh ? 'macOS 顶栏与输入法' : 'macOS Menu Bar & Input',
+      note: zh
+          ? '默认保留工作区编号与灵动岛，随时可一键切换为纯 macOS 菜单栏形态。'
+          : 'Keeps workspace numbers and Dynamic Island by default; switch to pure macOS menu bar anytime.',
+      children: <Widget>[
+        KitSettingsToggle(
+          label: zh ? '显示工作区编号 (1 2 3 4 5)' : 'Show Workspace Numbers',
+          note: zh
+              ? '关闭后顶栏左侧仅保留苹果菜单与应用菜单，贴近原生 macOS。'
+              : 'Turn off for a clean macOS-style left menu bar.',
+          value: showWorkspaces,
+          onChanged: (v) => notifier.save(
+            (cur) => cur.withPart(BarPart.workspaces, v),
+          ),
+        ),
+        KitSettingsSegmentedRow<String>(
+          label: zh ? '灵动岛显示模式' : 'Dynamic Island Visibility',
+          value: islandMode,
+          options: <KitSegmentOption<String>>[
+            KitSegmentOption<String>(
+              value: 'always',
+              label: zh ? '始终显示' : 'Always',
+            ),
+            KitSegmentOption<String>(
+              value: 'activityOnly',
+              label: zh ? '仅活动时' : 'Activity Only',
+            ),
+            KitSegmentOption<String>(
+              value: 'off',
+              label: zh ? '关闭' : 'Off',
+            ),
+          ],
+          onChanged: (mode) {
+            if (mode == 'off') {
+              setKitIslandHideWhenIdle(false);
+              notifier.save((cur) => cur.withPart(BarPart.island, false));
+            } else if (mode == 'activityOnly') {
+              setKitIslandHideWhenIdle(true);
+              if (!s.showsIsland) {
+                notifier.save((cur) => cur.withPart(BarPart.island, true));
+              }
+            } else {
+              setKitIslandHideWhenIdle(false);
+              if (!s.showsIsland) {
+                notifier.save((cur) => cur.withPart(BarPart.island, true));
+              }
+            }
+          },
+        ),
+        KitSettingsToggle(
+          label: zh
+              ? '横向经典菜单栏 (文件 / 编辑 / 显示 / 前往 / 窗口 / 帮助)'
+              : 'Classic Horizontal Menu Bar (File / Edit / View / Go / Window / Help)',
+          note: zh
+              ? '开启后在应用名称右侧显示横向顶级菜单，支持悬停划过切换。'
+              : 'Shows top-level macOS menus beside the app name with hover-scrub switching.',
+          value: kitMacHorizontalMenuBar.value,
+          onChanged: setKitMacHorizontalMenuBar,
+        ),
+        KitSettingsSegmentedRow<BarStatusVisibility>(
+          label: zh ? '输入法指示器 (拼 / ABC)' : 'Input Source Indicator',
+          value: s.keyboardVisibility,
+          options: <KitSegmentOption<BarStatusVisibility>>[
+            KitSegmentOption<BarStatusVisibility>(
+              value: BarStatusVisibility.always,
+              label: zh ? '始终显示' : 'Always',
+            ),
+            KitSegmentOption<BarStatusVisibility>(
+              value: BarStatusVisibility.whenActive,
+              label: zh ? '自动 (Fcitx5)' : 'Auto',
+            ),
+            KitSegmentOption<BarStatusVisibility>(
+              value: BarStatusVisibility.never,
+              label: zh ? '隐藏' : 'Hidden',
+            ),
+          ],
+          onChanged: (mode) =>
+              notifier.save((cur) => cur.withKeyboardVisibility(mode)),
         ),
       ],
     );

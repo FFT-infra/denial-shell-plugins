@@ -7,6 +7,7 @@ import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_store.dart';
 import 'package:denial_services/keyboard_ime_probe.dart';
 import 'package:denial_services/night_light.dart';
+import 'package:denial_services/shell_ui_sounds.dart';
 import 'package:denial_services/vpn_service.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
@@ -69,6 +70,7 @@ class _ShellSystemHubPageState extends State<ShellSystemHubPage> {
     return KitSettingsScrollView(
       children: <Widget>[
         const KitSettingsEmbeddedScope(child: _DisplayNightLightTab()),
+        _buildUiSoundsSection(context, zh),
         KitProgressiveDrawer(
           title: zh ? '网络、VPN 与输入法指示' : 'Network, VPN & Input Indicators',
           subtitle: zh
@@ -82,6 +84,34 @@ class _ShellSystemHubPageState extends State<ShellSystemHubPage> {
           children: const <Widget>[_NetworkInputTab()],
         ),
         const KitSchemaSectionView(sectionId: 'system'),
+      ],
+    );
+  }
+
+  Widget _buildUiSoundsSection(BuildContext context, bool zh) {
+    final enabled = kitStore.read()['uiSoundsEnabled'] != false;
+    ShellUiSounds.enabled = enabled;
+    return KitSettingsSection(
+      title: zh ? '系统反馈微音效' : 'System Sound Effects',
+      note: zh
+          ? '播放 macOS 风格轻提示音（音量刻度提示音、截屏快门、清倒废纸篓）；按住 Shift 调音量自动静音。'
+          : 'Plays subtle macOS-style feedback sounds for volume ticks (muted while holding Shift), screenshots, and emptying Trash.',
+      children: <Widget>[
+        KitSettingsToggle(
+          label: zh ? '启用系统反馈微音效' : 'Play user interface sound effects',
+          value: enabled,
+          onChanged: (v) {
+            ShellUiSounds.enabled = v;
+            kitStore.put('uiSoundsEnabled', v);
+            setState(() {});
+            if (v) {
+              ShellUiSounds.play(
+                ShellSoundCue.volumePop,
+                minInterval: Duration.zero,
+              );
+            }
+          },
+        ),
       ],
     );
   }

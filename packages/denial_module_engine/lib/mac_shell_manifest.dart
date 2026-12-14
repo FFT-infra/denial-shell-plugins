@@ -137,8 +137,21 @@ ShellSurfaceSpec _buildFloatingControlCenter({
             supportedSizes: const <String>['1x1', '2x1'],
           ),
           _ccTileNode('media', w: 2, h: 2),
+          _ccTileNode(
+            'stageManager',
+            w: 2,
+            h: 1,
+            supportedSizes: const <String>['1x1', '2x1'],
+          ),
+          _ccTileNode(
+            'airdrop',
+            w: 2,
+            h: 1,
+            supportedSizes: const <String>['1x1', '2x1'],
+          ),
           _ccTileNode('display', w: 4, h: 1),
           _ccTileNode('sound', w: 4, h: 1),
+          _ccTileNode('kbdBacklight', w: 4, h: 1),
         ],
       ),
       KitModNode(
