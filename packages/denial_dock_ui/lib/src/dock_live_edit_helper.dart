@@ -375,6 +375,8 @@ class DockCrossSurfaceDropHost extends ConsumerStatefulWidget {
     required this.outputName,
     required this.borderRadius,
     required this.child,
+    this.onLauncherHover,
+    this.onLauncherDrop,
     super.key,
   });
 
@@ -382,6 +384,8 @@ class DockCrossSurfaceDropHost extends ConsumerStatefulWidget {
   final int monitorId;
   final String outputName;
   final BorderRadius borderRadius;
+  final ValueChanged<Offset?>? onLauncherHover;
+  final void Function(DockPin pin, Offset? scenePoint)? onLauncherDrop;
   final Widget child;
 
   @override
@@ -393,6 +397,7 @@ class _DockCrossSurfaceDropHostState
     extends ConsumerState<DockCrossSurfaceDropHost> {
   final GlobalKey _capsuleKey = GlobalKey();
   late final String _targetKey = 'dock:${widget.surfaceId}:${widget.monitorId}';
+  Offset? _lastLauncherPoint;
 
   bool _accepts(ShellDragPayload payload) {
     if (payload.kind == ShellDragPayloadKind.launcherApp) return true;
@@ -402,8 +407,17 @@ class _DockCrossSurfaceDropHostState
   ShellDropHover? _hitTest(ShellDragPoint pointer, ShellDragPayload payload) {
     final rect = kitSceneRect(_capsuleKey);
     if (rect == null) return null;
-    if (!rect.inflate(18).contains(Offset(pointer.dx, pointer.dy))) {
+    final pt = Offset(pointer.dx, pointer.dy);
+    if (!rect.inflate(18).contains(pt)) {
+      if (_lastLauncherPoint != null) {
+        _lastLauncherPoint = null;
+        widget.onLauncherHover?.call(null);
+      }
       return null;
+    }
+    if (payload.kind == ShellDragPayloadKind.launcherApp) {
+      _lastLauncherPoint = pt;
+      widget.onLauncherHover?.call(pt);
     }
     return ShellDropHover(
       targetSurfaceId: widget.surfaceId,
@@ -418,6 +432,14 @@ class _DockCrossSurfaceDropHostState
   void _onDrop(ShellDragPayload payload, ShellDropHover hover) {
     if (payload.kind == ShellDragPayloadKind.launcherApp) {
       final pin = dockPinFromLauncherPayload(payload);
+      final dropPoint = _lastLauncherPoint;
+      _lastLauncherPoint = null;
+      widget.onLauncherHover?.call(null);
+      final customDrop = widget.onLauncherDrop;
+      if (customDrop != null) {
+        customDrop(pin, dropPoint);
+        return;
+      }
       unawaited(
         togglePinOnDockInstance(
           ref,
@@ -432,6 +454,23 @@ class _DockCrossSurfaceDropHostState
     final widgetId = mapDragPayloadToDockWidgetId(payload);
     if (widgetId != null) {
       addDockEmbeddedWidget(ref, widget.surfaceId, widgetId);
+    }
+  }
+
+  void _onBusChanged() {
+    if (!mounted) return;
+    final hover = shellCrossSurfaceDragBus.hover;
+    final stillLauncherHover =
+        shellCrossSurfaceDragBus.isDragging &&
+        shellCrossSurfaceDragBus.activePayload?.kind ==
+            ShellDragPayloadKind.launcherApp &&
+        hover != null &&
+        !hover.isRemoveZone &&
+        hover.targetSurfaceId == widget.surfaceId &&
+        hover.monitorId == widget.monitorId;
+    if (!stillLauncherHover && _lastLauncherPoint != null) {
+      _lastLauncherPoint = null;
+      widget.onLauncherHover?.call(null);
     }
   }
 
@@ -485,6 +524,7 @@ class _DockCrossSurfaceDropHostState
   void initState() {
     super.initState();
     _syncTarget();
+    kitCrossSurfaceDragListenable.addListener(_onBusChanged);
     if (acquireDockTogglePinEntry(
       this,
       surfaceId: widget.surfaceId,
@@ -519,6 +559,7 @@ class _DockCrossSurfaceDropHostState
 
   @override
   void dispose() {
+    kitCrossSurfaceDragListenable.removeListener(_onBusChanged);
     if (releaseDockTogglePinEntry(this)) {
       shellActions.unregisterHandler('dock.toggle_pin', dispatchDockTogglePin);
     }
@@ -534,11 +575,15 @@ class _DockCrossSurfaceDropHostState
         listenable: kitCrossSurfaceDragListenable,
         builder: (context, child) {
           final hover = shellCrossSurfaceDragBus.hover;
+          final isLauncherApp =
+              shellCrossSurfaceDragBus.activePayload?.kind ==
+              ShellDragPayloadKind.launcherApp;
           final active =
               hover != null &&
               !hover.isRemoveZone &&
               hover.targetSurfaceId == widget.surfaceId &&
-              hover.monitorId == widget.monitorId;
+              hover.monitorId == widget.monitorId &&
+              !(isLauncherApp && widget.onLauncherHover != null);
           final accent = KitStyle.of(context).accent(context.shellTheme);
           return Stack(
             fit: StackFit.passthrough,

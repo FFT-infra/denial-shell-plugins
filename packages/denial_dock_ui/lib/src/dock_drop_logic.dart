@@ -1,5 +1,11 @@
 import 'dart:convert' show LineSplitter;
-import 'dart:io' show Directory, File, FileSystemEntity, FileSystemEntityType;
+import 'dart:io'
+    show
+        Directory,
+        File,
+        FileSystemEntity,
+        FileSystemEntityType,
+        FileSystemException;
 import 'dart:math' as math;
 
 import 'package:denial_services/detached_run.dart';
@@ -366,6 +372,46 @@ abstract final class DockFolderTransfer {
     return dst == src || dst.startsWith('$src/');
   }
 
+  /// Parses a `.desktop` file path into `(id, appId, name)` suitable for
+  /// pinning an application dropped from an external file manager onto the
+  /// left App zone of the Dock. Returns null when [path] is not a valid
+  /// `.desktop` file.
+  static ({String id, String appId, String name})? parseDesktopPinSync(
+    String path,
+  ) {
+    final clean = path.trim();
+    if (!clean.toLowerCase().endsWith('.desktop')) return null;
+    final file = File(clean);
+    if (!file.existsSync()) return null;
+    final slash = clean.lastIndexOf('/');
+    final fileName = slash >= 0 ? clean.substring(slash + 1) : clean;
+    final stem = fileName.substring(0, fileName.length - '.desktop'.length);
+    if (stem.isEmpty) return null;
+    var name = stem;
+    try {
+      var inMain = false;
+      for (final raw in file.readAsLinesSync()) {
+        final line = raw.trim();
+        if (line.isEmpty || line.startsWith('#')) continue;
+        if (line.startsWith('[') && line.endsWith(']')) {
+          inMain = line == '[Desktop Entry]';
+          continue;
+        }
+        if (!inMain) continue;
+        if (line.startsWith('Name=')) {
+          final v = line.substring(5).trim();
+          if (v.isNotEmpty) {
+            name = v;
+            break;
+          }
+        }
+      }
+    } on FileSystemException {
+      return null;
+    }
+    return (id: 'desktop:$fileName', appId: fileName, name: name);
+  }
+
   /// Resolves a collision-safe destination path inside [targetDir] by appending
   /// ` (2)`, ` (3)`, ... before the extension when the name already exists.
   static String resolveNonCollidingTargetPath(
@@ -605,6 +651,137 @@ abstract final class DockAccessoryPartingMath {
     );
   }
 
+  /// Computes per-slot main-axis offsets and capsule bounds delta when
+  /// collapsing a single dragged slot [collapsedSlotIndex] as the user pulls
+  /// it outside the Dock to remove/unpin (`collapse` in `[0, 1]`).
+  static ({double capsuleStartDelta, double extentDelta, List<double> offsets})
+  computeSlotCollapse({
+    required int slotCount,
+    required int collapsedSlotIndex,
+    required double collapse,
+    required double slotStep,
+    required bool isBarSpread,
+  }) {
+    final offsets = List<double>.filled(slotCount, 0.0);
+    final c = collapse.clamp(0.0, 1.0);
+    if (slotCount == 0 ||
+        collapsedSlotIndex < 0 ||
+        collapsedSlotIndex >= slotCount ||
+        c <= 0.0001 ||
+        slotStep <= 0) {
+      return (capsuleStartDelta: 0.0, extentDelta: 0.0, offsets: offsets);
+    }
+    final shrink = slotStep * c;
+    if (isBarSpread) {
+      for (var i = collapsedSlotIndex + 1; i < slotCount; i++) {
+        offsets[i] = -shrink;
+      }
+      return (capsuleStartDelta: 0.0, extentDelta: 0.0, offsets: offsets);
+    }
+    for (var i = 0; i < collapsedSlotIndex; i++) {
+      offsets[i] = 0.5 * shrink;
+    }
+    for (var i = collapsedSlotIndex + 1; i < slotCount; i++) {
+      offsets[i] = -0.5 * shrink;
+    }
+    return (
+      capsuleStartDelta: 0.5 * shrink,
+      extentDelta: -shrink,
+      offsets: offsets,
+    );
+  }
+
+  /// Computes per-slot main-axis offsets and capsule bounds delta during
+  /// internal drag-to-reorder of accessory slot [draggedAccessoryIndex] toward
+  /// [animatedTargetSlot], with optional smooth gap [collapse] (`0` = open in
+  /// Dock, `1` = gap closed while pulled outside the Dock or over left Apps).
+  static ({double capsuleStartDelta, double extentDelta, List<double> offsets})
+  computeReorderAndCollapse({
+    required int slotCount,
+    required List<int> accessorySlotIndices,
+    required int draggedAccessoryIndex,
+    required double animatedTargetSlot,
+    required double openness,
+    required double collapse,
+    required double slotStep,
+    required bool isBarSpread,
+    required bool extrasLeading,
+  }) {
+    final offsets = List<double>.filled(slotCount, 0.0);
+    final k = accessorySlotIndices.length;
+    final t = openness.clamp(0.0, 1.0);
+    final c = collapse.clamp(0.0, 1.0);
+    if (k == 0 ||
+        draggedAccessoryIndex < 0 ||
+        draggedAccessoryIndex >= k ||
+        slotStep <= 0 ||
+        (t <= 0.0001 && c <= 0.0001)) {
+      return (capsuleStartDelta: 0.0, extentDelta: 0.0, offsets: offsets);
+    }
+    final shrink = slotStep * c;
+    final firstAcc = accessorySlotIndices.first;
+    final lastAcc = accessorySlotIndices.last;
+    final clampedP = animatedTargetSlot.clamp(0.0, math.max(0, k - 1).toDouble());
+    final gapKeep = 1.0 - c;
+
+    if (isBarSpread) {
+      if (extrasLeading) {
+        var rank = 0;
+        for (var j = 0; j < k; j++) {
+          if (j == draggedAccessoryIndex) continue;
+          final shift = clampedP <= rank
+              ? 1.0
+              : (clampedP >= rank + 1 ? 0.0 : 1.0 - (clampedP - rank));
+          final targetSlot = rank + shift * gapKeep;
+          offsets[accessorySlotIndices[j]] = (targetSlot - j) * slotStep * t;
+          rank++;
+        }
+        for (var i = lastAcc + 1; i < slotCount; i++) {
+          offsets[i] = -shrink;
+        }
+      } else {
+        for (var i = 0; i < firstAcc; i++) {
+          offsets[i] = shrink;
+        }
+        var rank = 0;
+        for (var j = 0; j < k; j++) {
+          if (j == draggedAccessoryIndex) continue;
+          final shift = clampedP <= rank
+              ? 1.0
+              : (clampedP >= rank + 1 ? 0.0 : 1.0 - (clampedP - rank));
+          final targetSlot = rank + shift * gapKeep;
+          offsets[accessorySlotIndices[j]] =
+              (targetSlot - j) * slotStep * t + shrink;
+          rank++;
+        }
+      }
+      return (capsuleStartDelta: 0.0, extentDelta: 0.0, offsets: offsets);
+    }
+
+    for (var i = 0; i < firstAcc; i++) {
+      offsets[i] = 0.5 * shrink;
+    }
+    var rank = 0;
+    for (var j = 0; j < k; j++) {
+      if (j == draggedAccessoryIndex) continue;
+      final shift = clampedP <= rank
+          ? 1.0
+          : (clampedP >= rank + 1 ? 0.0 : 1.0 - (clampedP - rank));
+      final targetSlot = rank + shift * gapKeep;
+      offsets[accessorySlotIndices[j]] =
+          (targetSlot - j) * slotStep * t + 0.5 * shrink;
+      rank++;
+    }
+    for (var i = lastAcc + 1; i < slotCount; i++) {
+      offsets[i] = -0.5 * shrink;
+    }
+    return (
+      capsuleStartDelta: 0.5 * shrink,
+      extentDelta: -shrink,
+      offsets: offsets,
+    );
+  }
+
   /// Computes per-slot main-axis offsets during internal drag-to-reorder of
   /// accessory slot [draggedAccessoryIndex] toward [animatedTargetSlot].
   static List<double> computeReorderOffsets({
@@ -614,30 +791,40 @@ abstract final class DockAccessoryPartingMath {
     required double animatedTargetSlot,
     required double openness,
     required double slotStep,
-  }) {
-    final offsets = List<double>.filled(slotCount, 0.0);
-    final k = accessorySlotIndices.length;
-    final t = openness.clamp(0.0, 1.0);
-    if (k <= 1 ||
-        draggedAccessoryIndex < 0 ||
-        draggedAccessoryIndex >= k ||
-        t <= 0.0001 ||
-        slotStep <= 0) {
-      return offsets;
-    }
-    final clampedP = animatedTargetSlot.clamp(0.0, (k - 1).toDouble());
-    var rank = 0;
-    for (var j = 0; j < k; j++) {
-      if (j == draggedAccessoryIndex) continue;
-      final shift = clampedP <= rank
-          ? 1.0
-          : (clampedP >= rank + 1 ? 0.0 : 1.0 - (clampedP - rank));
-      final targetSlot = rank + shift;
-      offsets[accessorySlotIndices[j]] = (targetSlot - j) * slotStep * t;
-      rank++;
-    }
-    return offsets;
-  }
+  }) => computeReorderAndCollapse(
+    slotCount: slotCount,
+    accessorySlotIndices: accessorySlotIndices,
+    draggedAccessoryIndex: draggedAccessoryIndex,
+    animatedTargetSlot: animatedTargetSlot,
+    openness: openness,
+    collapse: 0.0,
+    slotStep: slotStep,
+    isBarSpread: false,
+    extrasLeading: false,
+  ).offsets;
+
+  /// Computes per-slot main-axis offsets and capsule bounds delta when an
+  /// external App (for example from Omni Launcher) hovers over the left pinned
+  /// App zone to open a 1x insertion slot at [animatedInsertSlot].
+  static ({double capsuleStartDelta, double extentDelta, List<double> offsets})
+  computeLeftZoneParting({
+    required int slotCount,
+    required List<int> pinnedAppSlotIndices,
+    required int virtualBoundarySlotIndex,
+    required double animatedInsertSlot,
+    required double openness,
+    required double slotStep,
+    required bool isBarSpread,
+  }) => computeExternalParting(
+    slotCount: slotCount,
+    accessorySlotIndices: pinnedAppSlotIndices,
+    virtualBoundarySlotIndex: virtualBoundarySlotIndex,
+    animatedInsertSlot: animatedInsertSlot,
+    openness: openness,
+    slotStep: slotStep,
+    isBarSpread: isBarSpread,
+    extrasLeading: true,
+  );
 
   static double slotStepFor({required double iconSize, required double gap}) =>
       math.max(1.0, iconSize + gap);

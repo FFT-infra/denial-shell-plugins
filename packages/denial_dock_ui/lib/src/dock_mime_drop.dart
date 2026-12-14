@@ -454,18 +454,8 @@ abstract final class DockMimeDrop {
     return false;
   }
 
-  /// Strict macOS-faithful hover check for Wayland `wl_data_offer` drags.
-  ///
-  /// Unlike drop-time fallback (`acceptsOfferedMimes`), apps that declare no
-  /// `MimeType=` (or only `x-scheme-handler/*` URL schemes) stay completely
-  /// calm and unhighlighted when a file is dragged across the Dock.
-  static bool acceptsHoverOffer(
-    DesktopDropEntry? entry,
-    Iterable<String> offeredMimeTypes, {
-    Map<String, Set<String>>? subclasses,
-  }) {
-    if (entry == null || entry.mimeTypes.isEmpty) return false;
-    if (isUniversalOrFileManagerMimeTypes(entry.mimeTypes)) return true;
+  /// Extracts concrete non-transport MIME types from [offeredMimeTypes].
+  static List<String> concreteOfferedMimes(Iterable<String> offeredMimeTypes) {
     final concrete = <String>[];
     for (final raw in offeredMimeTypes) {
       final semi = raw.indexOf(';');
@@ -478,6 +468,28 @@ abstract final class DockMimeDrop {
       }
       concrete.add(base);
     }
+    return concrete;
+  }
+
+  /// Whether [offeredMimeTypes] carries at least one concrete content MIME
+  /// type (such as `audio/mpeg` or `image/png`) rather than only Wayland
+  /// transport types (`text/uri-list`, `text/plain`).
+  static bool hasConcreteMimeOffer(Iterable<String> offeredMimeTypes) =>
+      concreteOfferedMimes(offeredMimeTypes).isNotEmpty;
+
+  /// Strict macOS-faithful hover check for Wayland `wl_data_offer` drags.
+  ///
+  /// Unlike drop-time fallback (`acceptsOfferedMimes`), apps that declare no
+  /// `MimeType=` (or only `x-scheme-handler/*` URL schemes) stay completely
+  /// calm and unhighlighted when a file is dragged across the Dock.
+  static bool acceptsHoverOffer(
+    DesktopDropEntry? entry,
+    Iterable<String> offeredMimeTypes, {
+    Map<String, Set<String>>? subclasses,
+  }) {
+    if (entry == null || entry.mimeTypes.isEmpty) return false;
+    if (isUniversalOrFileManagerMimeTypes(entry.mimeTypes)) return true;
+    final concrete = concreteOfferedMimes(offeredMimeTypes);
     if (concrete.isEmpty) {
       return hasFileMimeTypes(entry.mimeTypes);
     }
@@ -485,6 +497,34 @@ abstract final class DockMimeDrop {
       (mime) => acceptsDroppedMime(entry, mime, subclasses: subclasses),
     );
   }
+
+  /// Whether [entry] should highlight immediately (0ms) on hover versus waiting
+  /// for a short settle dwell on Wayland transport-only `text/uri-list` offers.
+  ///
+  /// When the drag source advertises concrete MIME types, matching apps
+  /// highlight immediately just like macOS UTI matching. When the source only
+  /// advertises `text/uri-list`, only file managers and universal handlers
+  /// highlight immediately so sweeping a file across the left App zone stays
+  /// calm and never flashes unrelated apps.
+  static bool acceptsImmediateHoverVisual(
+    DesktopDropEntry? entry,
+    Iterable<String> offeredMimeTypes, {
+    Map<String, Set<String>>? subclasses,
+  }) {
+    if (entry == null || entry.mimeTypes.isEmpty) return false;
+    if (isUniversalOrFileManagerMimeTypes(entry.mimeTypes)) return true;
+    final concrete = concreteOfferedMimes(offeredMimeTypes);
+    if (concrete.isEmpty) return false;
+    return concrete.any(
+      (mime) => acceptsDroppedMime(entry, mime, subclasses: subclasses),
+    );
+  }
+
+  /// Synchronous variant of [acceptsImmediateHoverVisual].
+  static bool acceptsImmediateHoverVisualSync(
+    String appId,
+    Iterable<String> offeredMimeTypes,
+  ) => acceptsImmediateHoverVisual(entryForAppSync(appId), offeredMimeTypes);
 
   /// Synchronously validates whether [appId] should highlight during an active
   /// Wayland drag hover, staying silent for apps without file `MimeType=`.

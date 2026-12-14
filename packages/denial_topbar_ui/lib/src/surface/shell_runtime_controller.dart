@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io' show Directory;
 import 'dart:math' as math;
 
+import 'package:denial_design/kit_haptics.dart';
 import 'package:denial_design/kit_layer.dart'
     show
         closeAllKitDialogs,
@@ -21,6 +22,8 @@ import 'package:denial_flutter_sdk/input.dart' show ShellKeyboardPolicy;
 import 'package:denial_flutter_sdk/settings.dart' show shellSettingsProvider;
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/surfaces.dart';
+import 'package:denial_flutter_sdk/system_services.dart'
+    show hapticsServiceProvider;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart'
     show syncKitDeclarativeModules;
@@ -57,6 +60,7 @@ import 'cross_surface_drag_ghost.dart' show ShellCrossSurfaceDragGhostOverlay;
 import 'bar_hosted_parts.dart';
 import 'bar_ipc_commands.dart';
 import 'bar_runtime_bridge.dart';
+import 'cua_atspi_server.dart';
 import 'declarative_panel_host.dart';
 import 'shell_action_handlers.dart';
 import 'shell_data_bus_bridge.dart';
@@ -733,9 +737,14 @@ class _ShellRuntimeControllerState
       kitPaletteSyncGsettings.addListener(_onPaletteExportChanged);
       kitPaletteReloadSignals.addListener(_onPaletteExportChanged);
       _syncEventHooks();
+      KitHaptics.register((kind) {
+        if (!mounted) return;
+        ref.read(hapticsServiceProvider).play(kind);
+      });
       unawaited(
         KitIpcServer.instance.start(_ipcDispatcher!.handleIpcCommand, owner: this),
       );
+      unawaited(CuaAtSpiServer.instance.start(owner: this));
       _ipcEventBridge = ShellIpcEventBridge(
         ref: ref,
         outputName: widget.environment.output.name,
@@ -881,6 +890,8 @@ class _ShellRuntimeControllerState
         KitRequests.unregisterSearchHandler(_searchHandler);
         _searchHandler = null;
       }
+      KitHaptics.register(null);
+      unawaited(CuaAtSpiServer.instance.stop(owner: this));
       unawaited(KitIpcServer.instance.stop(owner: this));
       unawaited(shellScriptManager.stop(owner: this));
       debugCommand.removeListener(_onDebug);

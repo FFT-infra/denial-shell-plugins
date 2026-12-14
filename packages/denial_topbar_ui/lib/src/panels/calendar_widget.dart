@@ -367,6 +367,28 @@ class _CalendarWidgetState extends ConsumerState<CalendarWidget> {
     }
 
     // Medium (2×1): left day summary + right compact month grid.
+    return _buildMediumCalendar(
+      context,
+      theme: theme,
+      now: now,
+      shown: shown,
+      cells: cells,
+      calendarRed: calendarRed,
+      showWeekNumbers: showWeekNumbers,
+      mondayFirst: mondayFirst,
+    );
+  }
+
+  Widget _buildMediumCalendar(
+    BuildContext context, {
+    required ShellThemeData theme,
+    required DateTime now,
+    required DateTime shown,
+    required List<DateTime?> cells,
+    required Color calendarRed,
+    required bool showWeekNumbers,
+    required bool mondayFirst,
+  }) {
     return GestureDetector(
       onTap: widget.onTap,
       child: SizedBox.expand(

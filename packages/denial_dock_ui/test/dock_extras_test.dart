@@ -67,6 +67,30 @@ Future<void> main() async {
       'trashinfo emptied: ${info.listSync().length}',
     );
 
+    // Put Back (.trashinfo parsing + collision-safe restore).
+    final restoreDir = Directory('${sandbox.path}/restored_home')..createSync();
+    final origPath = '${restoreDir.path}/my report.txt';
+    File('${files.path}/my report.txt').writeAsStringSync('restored-body');
+    File('${info.path}/my report.txt.trashinfo').writeAsStringSync(
+      '[Trash Info]\nPath=${Uri.encodeComponent(origPath).replaceAll('%2F', '/')}\nDeletionDate=2026-12-14T10:00:00\n',
+    );
+    final trashList = await DockExtras.listTrashEntries(custom);
+    _expect(
+      trashList.length == 1 && trashList.first.originalPath == origPath,
+      'listTrashEntries parses percent-encoded Path= from .trashinfo',
+    );
+    // Pre-create an existing file at origPath to verify collision-safe restore.
+    File(origPath).writeAsStringSync('existing');
+    final restoredPath = await DockExtras.restoreTrashEntry(trashList.first);
+    _expect(
+      restoredPath == '${restoreDir.path}/my report (2).txt' &&
+          File(restoredPath!).readAsStringSync() == 'restored-body' &&
+          File(origPath).readAsStringSync() == 'existing' &&
+          !File('${info.path}/my report.txt.trashinfo').existsSync(),
+      'restoreTrashEntry restores without overwriting and removes .trashinfo',
+    );
+    restoreDir.deleteSync(recursive: true);
+
     // Directory listing returns subdirectories only, sorted.
     Directory('${sandbox.path}/b').createSync();
     Directory('${sandbox.path}/a').createSync();

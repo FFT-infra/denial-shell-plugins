@@ -581,17 +581,39 @@ class _DockTrashItemState extends State<DockTrashItem> {
     return roots;
   }
 
+  List<DockTrashEntry> _trashEntries = const <DockTrashEntry>[];
+
   Future<void> _refresh() async {
     if (_refreshing) return;
     _refreshing = true;
     try {
       final roots = await _trashRootsAsync();
       final count = await DockExtras.countTrashAsync(roots);
+      final entries = count > 0
+          ? await DockExtras.listTrashEntries(roots, limit: 12)
+          : const <DockTrashEntry>[];
       if (!mounted) return;
-      if (count != _count) setState(() => _count = count);
+      if (count != _count || entries.length != _trashEntries.length) {
+        setState(() {
+          _count = count;
+          _trashEntries = entries;
+        });
+      }
     } finally {
       _refreshing = false;
     }
+  }
+
+  Future<void> _restoreEntry(DockTrashEntry entry) async {
+    final restored = await DockExtras.restoreTrashEntry(entry);
+    await _trashWatcher?.rescan();
+    await _refresh();
+    if (restored == null) return;
+    emitDockDropToast(
+      title: widget.zh ? '已放回原处: ${entry.name}' : 'Put back: ${entry.name}',
+      icon: 'undo',
+      tone: 'accent',
+    );
   }
 
   String get _label => widget.zh ? '回收站' : 'Trash';
@@ -683,6 +705,26 @@ class _DockTrashItemState extends State<DockTrashItem> {
               _open();
             },
           ),
+          if (_trashEntries.isNotEmpty)
+            DockMenuSubmenuRow(
+              icon: Icons.restore_from_trash_rounded,
+              label: widget.zh ? '放回原处' : 'Put Back',
+              submenu: (context) => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  for (final item in _trashEntries.take(8))
+                    DockMenuRow(
+                      icon: Icons.undo_rounded,
+                      label: item.name,
+                      onTap: () {
+                        close();
+                        unawaited(_restoreEntry(item));
+                      },
+                    ),
+                ],
+              ),
+            ),
           Opacity(
             opacity: _count == 0 ? 0.45 : 1.0,
             child: DockMenuRow(
@@ -957,7 +999,7 @@ class _DockFileItemState extends State<DockFileItem> {
   @override
   Widget build(BuildContext context) {
     final extension = DockStackFiles.extensionOf(widget.file.path);
-    final art = _FileArt(
+    final art = DockFileArt(
       path: widget.file.path,
       preview: _preview,
       icon: stackFileIcon(extension),
@@ -1122,13 +1164,14 @@ class DockCustomShortcutItem extends StatelessWidget {
 
 /// A file's picture: its thumbnail, or the type glyph on a card when the file
 /// has none. Clipped to the dock's tile radius so it reads as one item.
-class _FileArt extends StatelessWidget {
-  const _FileArt({
+class DockFileArt extends StatelessWidget {
+  const DockFileArt({
     required this.path,
     required this.preview,
     required this.icon,
     required this.color,
     required this.size,
+    super.key,
   });
 
   final String path;

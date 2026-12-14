@@ -516,134 +516,153 @@ class _WeatherWidgetState extends State<WeatherWidget> {
               ),
             ] else
               const Spacer(),
-          ] else ...<Widget>[
-            const SizedBox(height: 6),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: <Widget>[
-                Text(
-                  tempText,
-                  style: BarType.title.copyWith(
-                    fontSize: 40,
-                    fontWeight: FontWeight.w300,
-                    height: 1.0,
-                    color: ink,
-                  ),
-                ),
-                const Spacer(),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    BarGlyph(icon, size: 20, color: accent),
-                    const SizedBox(height: 3),
-                    Text(
-                      condText,
-                      style: BarType.caption.copyWith(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: ink,
-                      ),
-                    ),
-                    if (data != null)
-                      Text(
-                        'H:${_displayTemp(data.highC)}°  L:${_displayTemp(data.lowC)}°  ${data.humidity}%  ${data.windKmh.round()} km/h',
-                        style: BarType.caption.copyWith(
-                          fontSize: 10.5,
-                          color: sub,
-                        ),
-                      ),
-                  ],
-                ),
-              ],
+          ] else ..._buildLargeWeatherSection(
+            context,
+            data: data,
+            tempText: tempText,
+            condText: condText,
+            icon: icon,
+            ink: ink,
+            sub: sub,
+            accent: accent,
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _buildLargeWeatherSection(
+    BuildContext context, {
+    required WeatherSnapshot? data,
+    required String tempText,
+    required String condText,
+    required IconData icon,
+    required Color ink,
+    required Color sub,
+    required Color accent,
+  }) {
+    return <Widget>[
+      const SizedBox(height: 6),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: <Widget>[
+          Text(
+            tempText,
+            style: BarType.title.copyWith(
+              fontSize: 40,
+              fontWeight: FontWeight.w300,
+              height: 1.0,
+              color: ink,
             ),
-            if (data != null) ...<Widget>[
-              const SizedBox(height: 8),
-              Container(height: 1, color: ink.withValues(alpha: 0.10)),
-              const SizedBox(height: 6),
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+          ),
+          const Spacer(),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              BarGlyph(icon, size: 20, color: accent),
+              const SizedBox(height: 3),
+              Text(
+                condText,
+                style: BarType.caption.copyWith(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: ink,
+                ),
+              ),
+              if (data != null)
+                Text(
+                  'H:${_displayTemp(data.highC.toDouble())}°  L:${_displayTemp(data.lowC.toDouble())}°  ${data.humidity}%  ${data.windKmh.round()} km/h',
+                  style: BarType.caption.copyWith(fontSize: 10.5, color: sub),
+                ),
+            ],
+          ),
+        ],
+      ),
+      if (data != null) ...<Widget>[
+        const SizedBox(height: 8),
+        Container(height: 1, color: ink.withValues(alpha: 0.10)),
+        const SizedBox(height: 6),
+        Expanded(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                if (data.hourly.isNotEmpty) ...<Widget>[
+                  WeatherHourlyForecastStrip(
+                    hourly: data.hourly,
+                    ink: ink,
+                    sub: sub,
+                    accent: accent,
+                    useFahrenheit: _useFahrenheit,
+                  ),
+                  const SizedBox(height: 6),
+                  Container(height: 1, color: ink.withValues(alpha: 0.08)),
+                  const SizedBox(height: 6),
+                ],
+                if (data.daily.isNotEmpty)
+                  WeatherDailyForecastList(
+                    daily: data.daily,
+                    ink: ink,
+                    sub: sub,
+                    accent: accent,
+                    useFahrenheit: _useFahrenheit,
+                    zh: kitIsChinese(context),
+                  )
+                else
+                  Row(
                     children: <Widget>[
-                      if (data.hourly.isNotEmpty) ...<Widget>[
-                        WeatherHourlyForecastStrip(
-                          hourly: data.hourly,
-                          ink: ink,
-                          sub: sub,
-                          accent: accent,
-                          useFahrenheit: _useFahrenheit,
-                        ),
-                        const SizedBox(height: 6),
-                        Container(height: 1, color: ink.withValues(alpha: 0.08)),
-                        const SizedBox(height: 6),
-                      ],
-                      if (data.daily.isNotEmpty)
-                        WeatherDailyForecastList(
-                          daily: data.daily,
-                          ink: ink,
-                          sub: sub,
-                          accent: accent,
-                          useFahrenheit: _useFahrenheit,
-                          zh: kitIsChinese(context),
-                        )
-                      else
-                        Row(
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: <Widget>[
-                                  Text(
-                                    context.tr('Humidity'),
-                                    style: BarType.caption.copyWith(
-                                      fontSize: 11,
-                                      color: sub,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '${data.humidity}%',
-                                    style: BarType.title.copyWith(
-                                      fontSize: 15,
-                                      color: ink,
-                                    ),
-                                  ),
-                                ],
+                            Text(
+                              context.tr('Humidity'),
+                              style: BarType.caption.copyWith(
+                                fontSize: 11,
+                                color: sub,
                               ),
                             ),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: <Widget>[
-                                  Text(
-                                    context.tr('Wind'),
-                                    style: BarType.caption.copyWith(
-                                      fontSize: 11,
-                                      color: sub,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '${data.windKmh.round()} km/h',
-                                    style: BarType.title.copyWith(
-                                      fontSize: 15,
-                                      color: ink,
-                                    ),
-                                  ),
-                                ],
+                            const SizedBox(height: 2),
+                            Text(
+                              '${data.humidity}%',
+                              style: BarType.title.copyWith(
+                                fontSize: 15,
+                                color: ink,
                               ),
                             ),
                           ],
                         ),
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              context.tr('Wind'),
+                              style: BarType.caption.copyWith(
+                                fontSize: 11,
+                                color: sub,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${data.windKmh.round()} km/h',
+                              style: BarType.title.copyWith(
+                                fontSize: 15,
+                                color: ink,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
-                ),
-              ),
-            ],
-          ],
-        ],
-      ),
-    );
+              ],
+            ),
+          ),
+        ),
+      ],
+    ];
   }
 }

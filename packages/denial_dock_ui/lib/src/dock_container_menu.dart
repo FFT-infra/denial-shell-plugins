@@ -750,6 +750,10 @@ extension _DockContainerInteractions on _DockContainerState {
   void _onBottomHover(PointerEvent event) {
     _bottomHover = true;
     _updateHover(event);
+    if (_parting.externalDragActive.value) {
+      final local = _vertical ? event.localPosition.dy : event.localPosition.dx;
+      _parting.updateExternalPointer(_capsuleStart + local);
+    }
   }
 
   void _updateHover(PointerEvent event) {
@@ -856,6 +860,9 @@ extension _DockContainerInteractions on _DockContainerState {
       _hoverTarget = 0;
       _ensureTicker();
     }
+    if (!_pointerOverDock) {
+      _parting.onExternalDragEnded(exitOnly: true);
+    }
     _syncLabel();
     _evaluateHide();
   }
@@ -865,6 +872,9 @@ extension _DockContainerInteractions on _DockContainerState {
     if (!_pointerOverDock && !_overlayHold && !_menuOpen) {
       _hoverTarget = 0;
       _ensureTicker();
+    }
+    if (!_pointerOverDock) {
+      _parting.onExternalDragEnded(exitOnly: true);
     }
     _syncLabel();
     _evaluateHide();
@@ -963,8 +973,7 @@ extension _DockContainerInteractions on _DockContainerState {
     // A name bubble under a menu or a window preview only repeats what the
     // overlay already says, and it sits between the icon and the panel.
     final key =
-        _dragKey == null &&
-            !_parting.isReordering &&
+        !_anyInternalDrag &&
             !_overlayHold &&
             _hover >= 0.2
         ? _currentLabelKey()
@@ -998,12 +1007,22 @@ extension _DockContainerInteractions on _DockContainerState {
 
   String? _currentLabelKey() {
     final frame = _frame;
-    if (frame == null) return null;
-    final nearest = frame.nearest(_pointer);
-    if (nearest == null) return null;
-    final (index, slot, distance) = nearest;
-    if (distance > slot.half + 20) return null;
-    final label = index < _labels.length ? _labels[index] : null;
+    if (frame == null || frame.slots.isEmpty) return null;
+    final offsets = _lastSlotOffsets;
+    var bestIndex = -1;
+    var bestDistance = double.infinity;
+    for (var i = 0; i < frame.slots.length; i++) {
+      final shift = i < offsets.length ? offsets[i] : 0.0;
+      final d = (_pointer - (frame.slots[i].center + shift)).abs();
+      if (d < bestDistance) {
+        bestDistance = d;
+        bestIndex = i;
+      }
+    }
+    if (bestIndex < 0) return null;
+    final slot = frame.slots[bestIndex];
+    if (bestDistance > slot.half + 20) return null;
+    final label = bestIndex < _labels.length ? _labels[bestIndex] : null;
     return label?.key;
   }
 

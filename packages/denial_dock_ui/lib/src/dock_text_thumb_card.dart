@@ -19,8 +19,9 @@ class DockTextPreviewCard extends StatelessWidget {
     final fontSize = (size * 0.085).clamp(3.8, 7.5);
     final pad = (size * 0.10).clamp(3.0, 7.0);
     final badge = extension.trim().toUpperCase();
-    return ColoredBox(
-      color: const Color(0xFFFCFCFD),
+    return ExcludeSemantics(
+      child: ColoredBox(
+        color: const Color(0xFFFCFCFD),
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
@@ -71,6 +72,7 @@ class DockTextPreviewCard extends StatelessWidget {
               ),
             ),
         ],
+      ),
       ),
     );
   }

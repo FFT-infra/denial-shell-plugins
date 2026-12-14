@@ -666,80 +666,14 @@ class _NcCardState extends State<NcCard> with TickerProviderStateMixin {
                       ),
                     ),
                     if (_actions.isNotEmpty)
-                      Positioned(
-                        right: NcCard.reach + 8,
-                        bottom: 8,
-                        child: _Shown(
-                          shown: hot,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              for (var i = 0; i < shownActions; i++)
-                                Padding(
-                                  padding: const EdgeInsets.only(left: 6),
-                                  child: FocusTraversalOrder(
-                                    order: NumericFocusOrder(2.0 + i),
-                                    child: ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        maxWidth: _pillLimit + 21,
-                                      ),
-                                      child: NcChip(
-                                        label: _actions[i].label,
-                                        solid: true,
-                                        enabled: hot,
-                                        onTap: () =>
-                                            widget.onAction(_actions[i].key),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              if (rest.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.only(left: 6),
-                                  child: FocusTraversalOrder(
-                                    order: const NumericFocusOrder(50),
-                                    child: _MorePill(
-                                      enabled: hot,
-                                      onOpen: (anchor) =>
-                                          host.showMenu(anchor, <NcMenuItem>[
-                                            for (final action in rest)
-                                              NcMenuItem(
-                                                label: action.label,
-                                                onTap: () =>
-                                                    widget.onAction(action.key),
-                                              ),
-                                          ]),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
+                      _buildActionChips(
+                        hot: hot,
+                        shownActions: shownActions,
+                        rest: rest,
+                        host: host,
                       ),
                     if (widget.clearable)
-                      Positioned(
-                        left: 0,
-                        top: widget.gap - NcCard.reach,
-                        child: _Shown(
-                          shown: hot,
-                          child: FocusTraversalOrder(
-                            order: const NumericFocusOrder(90),
-                            child: NcDot(
-                              enabled: hot,
-                              label: widget.stacked
-                                  ? context.tr('Clear All')
-                                  : null,
-                              // Said outright while the stack is dragged
-                              // or the keyboard is on it: clearing here
-                              // takes every card of the stack.
-                              open:
-                                  widget.stacked &&
-                                  (_dragging || (_primary && host.keys.value)),
-                              onTap: () => _dismiss(false),
-                            ),
-                          ),
-                        ),
-                      ),
+                      _buildClearDot(context, hot: hot, host: host),
                   ],
                 );
 
@@ -776,6 +710,85 @@ class _NcCardState extends State<NcCard> with TickerProviderStateMixin {
         ),
       ),
     ),
+    );
+  }
+
+  Widget _buildActionChips({
+    required bool hot,
+    required int shownActions,
+    required List<DesktopNotificationAction> rest,
+    required NcHost host,
+  }) {
+    return Positioned(
+      right: NcCard.reach + 8,
+      bottom: 8,
+      child: _Shown(
+        shown: hot,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            for (var i = 0; i < shownActions; i++)
+              Padding(
+                padding: const EdgeInsets.only(left: 6),
+                child: FocusTraversalOrder(
+                  order: NumericFocusOrder(2.0 + i),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: _pillLimit + 21,
+                    ),
+                    child: NcChip(
+                      label: _actions[i].label,
+                      solid: true,
+                      enabled: hot,
+                      onTap: () => widget.onAction(_actions[i].key),
+                    ),
+                  ),
+                ),
+              ),
+            if (rest.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(left: 6),
+                child: FocusTraversalOrder(
+                  order: const NumericFocusOrder(50),
+                  child: _MorePill(
+                    enabled: hot,
+                    onOpen: (anchor) => host.showMenu(anchor, <NcMenuItem>[
+                      for (final action in rest)
+                        NcMenuItem(
+                          label: action.label,
+                          onTap: () => widget.onAction(action.key),
+                        ),
+                    ]),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildClearDot(
+    BuildContext context, {
+    required bool hot,
+    required NcHost host,
+  }) {
+    return Positioned(
+      left: 0,
+      top: widget.gap - NcCard.reach,
+      child: _Shown(
+        shown: hot,
+        child: FocusTraversalOrder(
+          order: const NumericFocusOrder(90),
+          child: NcDot(
+            enabled: hot,
+            label: widget.stacked ? context.tr('Clear All') : null,
+            open:
+                widget.stacked && (_dragging || (_primary && host.keys.value)),
+            onTap: () => _dismiss(false),
+          ),
+        ),
+      ),
     );
   }
 }

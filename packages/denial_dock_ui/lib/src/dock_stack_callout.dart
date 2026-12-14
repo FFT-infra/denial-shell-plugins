@@ -476,10 +476,12 @@ class DockStackGestureCatcher extends StatelessWidget {
     required this.onDragUpdate,
     required this.onDragEnd,
     required this.onDragCancel,
+    this.onSecondaryTapUp,
     super.key,
   });
 
   final ValueChanged<Offset> onTapUp;
+  final ValueChanged<Offset>? onSecondaryTapUp;
   final ValueChanged<Offset> onDragStart;
   final ValueChanged<Offset> onDragUpdate;
   final VoidCallback onDragEnd;
@@ -497,6 +499,10 @@ class DockStackGestureCatcher extends StatelessWidget {
                 (instance) {
                   instance.onTapUp = (details) =>
                       onTapUp(details.localPosition);
+                  if (onSecondaryTapUp != null) {
+                    instance.onSecondaryTapUp = (details) =>
+                        onSecondaryTapUp!(details.localPosition);
+                  }
                 },
               ),
           PanGestureRecognizer:

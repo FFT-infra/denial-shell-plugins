@@ -2,6 +2,7 @@ import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_design/mac_kit.dart';
+import 'package:denial_flutter_sdk/models.dart' show MprisPlaybackState;
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/theme.dart';
@@ -304,55 +305,14 @@ class _SystemWidgetState extends ConsumerState<SystemWidget> {
                 ],
               ),
             ),
-            if (cpuHistory.length > 1 || hasNetSpark) ...<Widget>[
-              const SizedBox(height: 8),
-              Row(
-                children: <Widget>[
-                  Text(
-                    '↓ ${SystemTelemetryParsers.formatRate(telemetry.totalRxBytesPerSec)}  ↑ ${SystemTelemetryParsers.formatRate(telemetry.totalTxBytesPerSec)}',
-                    style: BarType.caption.copyWith(
-                      fontSize: 10,
-                      color: theme.colors.textSecondary,
-                      fontFeatures: const <FontFeature>[
-                        FontFeature.tabularFigures(),
-                      ],
-                    ),
-                  ),
-                ],
+            if (cpuHistory.length > 1 || hasNetSpark)
+              ..._buildSystemSparklines(
+                theme: theme,
+                telemetry: telemetry,
+                cpuHistory: cpuHistory,
+                hasNetSpark: hasNetSpark,
+                colour: colour,
               ),
-              const SizedBox(height: 3),
-              SizedBox(
-                height: 28,
-                child: Row(
-                  children: <Widget>[
-                    if (cpuHistory.length > 1)
-                      Expanded(
-                        child: CustomPaint(
-                          painter: WidgetSparkPainter(
-                            samples: cpuHistory,
-                            colour: colour,
-                          ),
-                          child: const SizedBox.expand(),
-                        ),
-                      ),
-                    if (cpuHistory.length > 1 && hasNetSpark)
-                      const SizedBox(width: 8),
-                    if (hasNetSpark)
-                      Expanded(
-                        child: CustomPaint(
-                          painter: WidgetDualNetSparkPainter(
-                            rxSamples: telemetry.totalRxHistory,
-                            txSamples: telemetry.totalTxHistory,
-                            rxColour: macGreen,
-                            txColour: macBlue,
-                          ),
-                          child: const SizedBox.expand(),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
           ],
         ),
       );
@@ -390,6 +350,58 @@ class _SystemWidgetState extends ConsumerState<SystemWidget> {
           ? context.tr('Processor')
           : '${context.tr('Processor')}: ${temperature.round()}°C',
     );
+  }
+
+  List<Widget> _buildSystemSparklines({
+    required ShellThemeData theme,
+    required SystemTelemetryState telemetry,
+    required List<double> cpuHistory,
+    required bool hasNetSpark,
+    required Color colour,
+  }) {
+    return <Widget>[
+      const SizedBox(height: 8),
+      Row(
+        children: <Widget>[
+          Text(
+            '↓ ${SystemTelemetryParsers.formatRate(telemetry.totalRxBytesPerSec)}  ↑ ${SystemTelemetryParsers.formatRate(telemetry.totalTxBytesPerSec)}',
+            style: BarType.caption.copyWith(
+              fontSize: 10,
+              color: theme.colors.textSecondary,
+              fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 3),
+      SizedBox(
+        height: 28,
+        child: Row(
+          children: <Widget>[
+            if (cpuHistory.length > 1)
+              Expanded(
+                child: CustomPaint(
+                  painter: WidgetSparkPainter(samples: cpuHistory, colour: colour),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            if (cpuHistory.length > 1 && hasNetSpark) const SizedBox(width: 8),
+            if (hasNetSpark)
+              Expanded(
+                child: CustomPaint(
+                  painter: WidgetDualNetSparkPainter(
+                    rxSamples: telemetry.totalRxHistory,
+                    txSamples: telemetry.totalTxHistory,
+                    rxColour: macGreen,
+                    txColour: macBlue,
+                  ),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ];
   }
 }
 
@@ -632,6 +644,38 @@ class MediaWidget extends ConsumerWidget {
       );
     }
 
+    return _buildCompactMediaCard(
+      context,
+      theme: theme,
+      style: style,
+      ink: ink,
+      playback: playback,
+      has: has,
+      showArt: showArt,
+      commands: commands,
+      progressBar: progressBar,
+      control: control,
+    );
+  }
+
+  Widget _buildCompactMediaCard(
+    BuildContext context, {
+    required ShellThemeData theme,
+    required KitStyle style,
+    required Color ink,
+    required MprisPlaybackState? playback,
+    required bool has,
+    required bool showArt,
+    required MediaCommands commands,
+    required Widget? Function() progressBar,
+    required Widget Function(
+      IconData icon,
+      bool enabled,
+      Future<void> Function() action,
+      double iconSize,
+    )
+    control,
+  }) {
     return Padding(
       padding: const EdgeInsets.all(14),
       child: Row(
@@ -663,7 +707,7 @@ class MediaWidget extends ConsumerWidget {
               children: <Widget>[
                 const SizedBox(height: 4),
                 Text(
-                  has ? playback.title : context.tr('Not Playing'),
+                  has ? playback!.title : context.tr('Not Playing'),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: BarType.title.copyWith(
@@ -671,7 +715,7 @@ class MediaWidget extends ConsumerWidget {
                     color: has ? ink : theme.colors.textSecondary,
                   ),
                 ),
-                if (has && playback.artistLabel.isNotEmpty)
+                if (has && playback!.artistLabel.isNotEmpty)
                   Text(
                     playback.artistLabel,
                     maxLines: 1,

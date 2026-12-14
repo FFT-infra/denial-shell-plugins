@@ -62,13 +62,13 @@ extension _DockContainerSurface on _DockContainerState {
   ) {
     final accIndices = <int>[];
     final accKeys = <String>[];
-    final folderIndices = <int>{};
+    final folderSlots = <int, ({String path, String label})>{};
     for (var i = 0; i < specs.length; i++) {
       final spec = specs[i];
       if (spec.kind == _SlotKind.folder && spec.folder != null) {
         accIndices.add(i);
         accKeys.add(DockAccessoryKey.folderKey(spec.folder!.path));
-        folderIndices.add(i);
+        folderSlots[i] = (path: spec.folder!.path, label: spec.folder!.label);
       } else if (spec.kind == _SlotKind.file && spec.file != null) {
         accIndices.add(i);
         accKeys.add(DockAccessoryKey.fileKey(spec.file!.path));
@@ -88,7 +88,7 @@ extension _DockContainerSurface on _DockContainerState {
       frame: frame,
       accessorySlotIndices: accIndices,
       accessoryKeys: accKeys,
-      folderSlotIndices: folderIndices,
+      folderSlots: folderSlots,
       virtualBoundarySlotIndex: _virtualAccessoryBoundary(specs, extrasLeading),
       slotStep: DockAccessoryPartingMath.slotStepFor(
         iconSize: _iconSize,
@@ -220,6 +220,7 @@ extension _DockContainerSurface on _DockContainerState {
     BuildContext context, {
     required _SlotSpec spec,
     required DockSlotLayout slot,
+    required int slotIndex,
     double mainOffset = 0.0,
     required List<_DockEntry> entries,
     required Map<String, int> badges,
@@ -400,6 +401,7 @@ extension _DockContainerSurface on _DockContainerState {
       case _SlotKind.folder:
         final folder = spec.folder;
         if (folder == null) return null;
+        final folderKey = DockAccessoryKey.folderKey(folder.path);
         final triggers = _parting.folderTriggersFor(folder.path);
         return slotAt(
           key: ValueKey('dock-folder-${folder.path}'),
@@ -409,27 +411,22 @@ extension _DockContainerSurface on _DockContainerState {
           child: editWrap(
             DockEditSlotKind.folder,
             folder.path,
-            DockAccessoryReorderHandle(
-              controller: _parting,
-              accessoryKey: DockAccessoryKey.folderKey(folder.path),
-              label: folder.label,
-              icon: Icons.folder_rounded,
-              iconSize: _iconSize,
-              delayMs: settings.touchLongPressMs,
-              reorderEnabled: !settings.lockItems,
-              onReorderPointer: _onAccessoryReorderPointer,
+            DockAccessoryDragHandle(
+              enabled: !settings.lockItems,
+              isSource: _accDragKey == folderKey,
+              touchLongPressMs: settings.touchLongPressMs,
+              onDragStart: (pt) => _startAccDrag(spec, slotIndex, folderKey, pt),
+              onDragUpdate: _updateAccDrag,
+              onDragEnd: _endAccDrag,
+              onDragCancel: _cancelAccDrag,
               child: DockFolderDropTarget(
                 folder: folder,
                 zh: chinese,
                 vertical: _vertical,
-                onSpringLoadOpen: () =>
-                    _parting.triggerFolderSpringOpen(folder.path),
-                onSpringLoadClose: () =>
-                    _parting.triggerFolderSpringClose(folder.path),
-                onFilesTransferred: () async =>
-                    _parting.triggerFolderRefresh(folder.path),
-                onExternalHoverChanged: (hovered) =>
-                    _parting.setFolderExternalHovered(folder.path, hovered),
+                handleOwnDropTarget: false,
+                externalHoveredOverride: _parting.isFolderExternalHovered(
+                  folder.path,
+                ),
                 child: cell(DockFolderItem(
                   folder: folder,
                   size: extent,
@@ -500,6 +497,7 @@ extension _DockContainerSurface on _DockContainerState {
           onOpenSettings: _openSettings,
           onOverlayChanged: _setOverlayHold,
         );
+        final fileKey = DockAccessoryKey.fileKey(file.path);
         return slotAt(
           key: ValueKey('dock-file-${file.path}'),
           cross: _look.padding,
@@ -508,16 +506,14 @@ extension _DockContainerSurface on _DockContainerState {
           child: editWrap(
             DockEditSlotKind.file,
             file.path,
-            DockAccessoryReorderHandle(
-              controller: _parting,
-              accessoryKey: DockAccessoryKey.fileKey(file.path),
-              label: file.label,
-              icon: Icons.insert_drive_file_rounded,
-              iconSize: _iconSize,
-              delayMs: settings.touchLongPressMs,
-              reorderEnabled: !settings.lockItems,
-              dragStringData: file.path,
-              onReorderPointer: _onAccessoryReorderPointer,
+            DockAccessoryDragHandle(
+              enabled: !settings.lockItems,
+              isSource: _accDragKey == fileKey,
+              touchLongPressMs: settings.touchLongPressMs,
+              onDragStart: (pt) => _startAccDrag(spec, slotIndex, fileKey, pt),
+              onDragUpdate: _updateAccDrag,
+              onDragEnd: _endAccDrag,
+              onDragCancel: _cancelAccDrag,
               child: cell(fileTile),
             ),
           ),
@@ -565,6 +561,7 @@ extension _DockContainerSurface on _DockContainerState {
       case _SlotKind.shortcut:
         final shortcut = spec.shortcut;
         if (shortcut == null) return null;
+        final shortcutKey = DockAccessoryKey.shortcutKey(shortcut.id);
         return slotAt(
           key: ValueKey('dock-shortcut-${shortcut.id}'),
           cross: _look.padding,
@@ -573,17 +570,15 @@ extension _DockContainerSurface on _DockContainerState {
           child: editWrap(
             DockEditSlotKind.shortcut,
             shortcut.id,
-            DockAccessoryReorderHandle(
-              controller: _parting,
-              accessoryKey: DockAccessoryKey.shortcutKey(shortcut.id),
-              label: shortcut.label,
-              icon: shortcut.isUrl && shortcut.iconName == 'terminal'
-                  ? Icons.public_rounded
-                  : dockShortcutIcon(shortcut.iconName),
-              iconSize: _iconSize,
-              delayMs: settings.touchLongPressMs,
-              reorderEnabled: !settings.lockItems,
-              onReorderPointer: _onAccessoryReorderPointer,
+            DockAccessoryDragHandle(
+              enabled: !settings.lockItems,
+              isSource: _accDragKey == shortcutKey,
+              touchLongPressMs: settings.touchLongPressMs,
+              onDragStart: (pt) =>
+                  _startAccDrag(spec, slotIndex, shortcutKey, pt),
+              onDragUpdate: _updateAccDrag,
+              onDragEnd: _endAccDrag,
+              onDragCancel: _cancelAccDrag,
               child: cell(DockCustomShortcutItem(
                 shortcut: shortcut,
                 size: extent,
@@ -750,36 +745,17 @@ extension _DockContainerSurface on _DockContainerState {
             windows: entry.windows,
             services: widget.services,
             onActivateWindow: _activateWindowCrossWorkspace,
+            internalFileHovered:
+                _accHoverAppId != null &&
+                _accHoverAppId == (entry.launchId ?? entry.appId),
             zh: chinese,
-            child: DragTarget<String>(
-              onWillAcceptWithDetails: (details) => DockMimeDrop.canAcceptDropSync(
-                entry.launchId ?? entry.appId,
-                details.data,
-              ),
-              onAcceptWithDetails: (details) => unawaited(
-                _openDroppedFile(entry.launchId ?? entry.appId, details.data),
-              ),
-              builder: (context, candidates, _) {
-                final dropHover = candidates.isNotEmpty;
-                return DecoratedBox(
-                  decoration: dropHover
-                      ? BoxDecoration(
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: KitStyle.of(
-                              context,
-                            ).accent(context.shellTheme),
-                            width: 2,
-                          ),
-                        )
-                      : const BoxDecoration(),
-                  child: Opacity(
-                    opacity: isSource ? 0 : 1,
-                    child: cell(
-                      active:
-                          entry.windows.any((window) => window.active) &&
-                          settings.distinctFocusedIndicator,
-                      DockItemWidget(
+            child: Opacity(
+              opacity: isSource ? 0 : 1,
+              child: cell(
+                active:
+                    entry.windows.any((window) => window.active) &&
+                    settings.distinctFocusedIndicator,
+                DockItemWidget(
               appId: entry.appId,
               launchId: entry.launchId,
               name: entry.name,
@@ -905,13 +881,11 @@ extension _DockContainerSurface on _DockContainerState {
               onEditModeTap: kitDesktopEditMode.value
                   ? () => kitDesktopEditSelected.value = 'dock'
                   : null,
-            )),
-          ),
-                );
-              },
+            ),
+              ),
             ),
           ),
-        ),
+          ),
         );
     }
   }
@@ -937,12 +911,13 @@ extension _DockContainerSurface on _DockContainerState {
     List<_DockEntry> entries,
     String launcherLabel,
     bool chinese, {
+    double centerOffset = 0.0,
     required bool isTaskbar,
     required bool hoverPreviews,
     required DockPreviewStyle previewStyle,
   }) {
     final spec = specs[index];
-    final center = _frame?.slots[index].center ?? 0;
+    final center = (_frame?.slots[index].center ?? 0) + centerOffset;
     return switch (spec.kind) {
       _SlotKind.app => () {
         final entry = entries[spec.entry!];

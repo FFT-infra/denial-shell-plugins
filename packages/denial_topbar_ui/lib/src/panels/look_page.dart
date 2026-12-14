@@ -525,48 +525,7 @@ class _LookPageState extends State<LookPage> {
                     }),
                   ),
                   if (draft.accentSource == KitAccentSource.fixed)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-                      child: Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: <Widget>[
-                                for (final rgb in _swatches)
-                                  KitSettingsSwatch(
-                                    color: Color(0xff000000 | rgb),
-                                    selected: draft.accentRgb == rgb,
-                                    onTap: () {
-                                      _hex.text = kitRgbText(rgb);
-                                      _set(<String, Object?>{
-                                        'accent': kitRgbText(rgb),
-                                      });
-                                    },
-                                  ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          SizedBox(
-                            width: 98,
-                            child: KitSettingsTextField(
-                              controller: _hex,
-                              hint: '#rrggbb',
-                              autofocus: false,
-                              onSubmitted: () {
-                                if (kitParseRgb(_hex.text.trim()) != null) {
-                                  _set(<String, Object?>{
-                                    'accent': _hex.text.trim(),
-                                  });
-                                }
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                    _buildFixedAccentRow(draft),
                   KitSettingsToggle(
                     label: context.tr('Fill the menu row under the pointer'),
                     value: draft.accentMenuRows,
@@ -576,65 +535,7 @@ class _LookPageState extends State<LookPage> {
                   ),
                 ],
               ),
-              KitSettingsSection(
-                title: context.tr('Shape'),
-                children: <Widget>[
-                  KitSettingsSlider(
-                    label: context.tr('Corner roundness'),
-                    value: draft.cornerScale,
-                    min: 0,
-                    max: 2,
-                    step: 0.05,
-                    commitOnRelease: false,
-                    text: _times,
-                    onChanged: (value) => _set(<String, Object?>{
-                      'corners': <String, Object?>{'scale': value},
-                    }),
-                  ),
-                  KitSettingsToggle(
-                    label: context.tr('Follow the shell\'s roundness'),
-                    value: draft.scaleCorners,
-                    onChanged: (value) => _set(<String, Object?>{
-                      'corners': <String, Object?>{'followShell': value},
-                    }),
-                  ),
-                  KitSettingsSlider(
-                    label: context.tr('Outline width'),
-                    value: draft.borderWidth,
-                    min: 0,
-                    max: 4,
-                    step: 0.5,
-                    commitOnRelease: false,
-                    onChanged: (value) => _set(<String, Object?>{
-                      'border': <String, Object?>{'width': value},
-                    }),
-                  ),
-                  segments<KitBorderTone>(
-                    'Outline colour',
-                    draft.borderTone,
-                    const <(KitBorderTone, String)>[
-                      (KitBorderTone.hairline, 'Hairline'),
-                      (KitBorderTone.accent, 'Accent'),
-                      (KitBorderTone.ink, 'Ink'),
-                    ],
-                    (value) => _set(<String, Object?>{
-                      'border': <String, Object?>{'tone': value.name},
-                    }),
-                  ),
-                  KitSettingsSlider(
-                    label: context.tr('Spacing'),
-                    value: draft.density,
-                    min: 0.8,
-                    max: 1.4,
-                    step: 0.05,
-                    commitOnRelease: false,
-                    text: _times,
-                    onChanged: (value) => _set(<String, Object?>{
-                      'density': value,
-                    }),
-                  ),
-                ],
-              ),
+              _buildShapeSection(context, draft: draft, segments: segments),
               ..._buildAdvancedLookSections(
                 context,
                 segments: segments,
@@ -642,6 +543,115 @@ class _LookPageState extends State<LookPage> {
               ),
             ],
           ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFixedAccentRow(KitLook draft) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                for (final rgb in _swatches)
+                  KitSettingsSwatch(
+                    color: Color(0xff000000 | rgb),
+                    selected: draft.accentRgb == rgb,
+                    onTap: () {
+                      _hex.text = kitRgbText(rgb);
+                      _set(<String, Object?>{'accent': kitRgbText(rgb)});
+                    },
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          SizedBox(
+            width: 98,
+            child: KitSettingsTextField(
+              controller: _hex,
+              hint: '#rrggbb',
+              autofocus: false,
+              onSubmitted: () {
+                if (kitParseRgb(_hex.text.trim()) != null) {
+                  _set(<String, Object?>{'accent': _hex.text.trim()});
+                }
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildShapeSection(
+    BuildContext context, {
+    required KitLook draft,
+    required Widget Function<T>(
+      String label,
+      T value,
+      List<(T, String)> items,
+      ValueChanged<T> onChanged,
+    )
+    segments,
+  }) {
+    return KitSettingsSection(
+      title: context.tr('Shape'),
+      children: <Widget>[
+        KitSettingsSlider(
+          label: context.tr('Corner roundness'),
+          value: draft.cornerScale,
+          min: 0,
+          max: 2,
+          step: 0.05,
+          commitOnRelease: false,
+          text: _times,
+          onChanged: (value) => _set(<String, Object?>{
+            'corners': <String, Object?>{'scale': value},
+          }),
+        ),
+        KitSettingsToggle(
+          label: context.tr('Follow the shell\'s roundness'),
+          value: draft.scaleCorners,
+          onChanged: (value) => _set(<String, Object?>{
+            'corners': <String, Object?>{'followShell': value},
+          }),
+        ),
+        KitSettingsSlider(
+          label: context.tr('Outline width'),
+          value: draft.borderWidth,
+          min: 0,
+          max: 4,
+          step: 0.5,
+          commitOnRelease: false,
+          onChanged: (value) => _set(<String, Object?>{
+            'border': <String, Object?>{'width': value},
+          }),
+        ),
+        segments<KitBorderTone>(
+          'Outline colour',
+          draft.borderTone,
+          const <(KitBorderTone, String)>[
+            (KitBorderTone.hairline, 'Hairline'),
+            (KitBorderTone.accent, 'Accent'),
+            (KitBorderTone.ink, 'Ink'),
+          ],
+          (value) => _set(<String, Object?>{'border': <String, Object?>{'tone': value.name}}),
+        ),
+        KitSettingsSlider(
+          label: context.tr('Spacing'),
+          value: draft.density,
+          min: 0.8,
+          max: 1.4,
+          step: 0.05,
+          commitOnRelease: false,
+          text: _times,
+          onChanged: (value) => _set(<String, Object?>{'density': value}),
         ),
       ],
     );

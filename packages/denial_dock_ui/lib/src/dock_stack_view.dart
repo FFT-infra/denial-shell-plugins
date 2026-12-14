@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
 import 'package:denial_design/kit_motion.dart';
@@ -6,6 +7,9 @@ import 'package:denial_design/kit_style.dart' show KitSpringTuning;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'dock_extras.dart';
+import 'dock_file_drop.dart' show emitDockDropToast;
+import 'dock_menu.dart';
 import 'dock_settings.dart'
     show DockPosition, DockSettings, DockStackMode, DockStackSortMode;
 import 'dock_stack_callout.dart';
@@ -154,6 +158,7 @@ class DockStackViewState extends State<DockStackView>
   bool _closing = false;
   bool _awaitingThumbs = false;
   bool _thumbsDirty = false;
+  ({DockStackEntry entry, Offset anchor})? _entryMenu;
 
   double get _easedProgress => _spring.value.clamp(0.0, 1.0);
 
@@ -272,7 +277,120 @@ class DockStackViewState extends State<DockStackView>
     );
   }
 
+  void _openEntryContextMenu(Offset point, DockStackLayout layout) {
+    if (_closing) return;
+    final index = layout.hitTest(point, _controller.scroll);
+    if (index == null || index >= layout.rows.length) {
+      if (_entryMenu != null) setState(() => _entryMenu = null);
+      return;
+    }
+    final entry = layout.rows[index].entry;
+    if (entry == null) {
+      if (_entryMenu != null) setState(() => _entryMenu = null);
+      return;
+    }
+    setState(() => _entryMenu = (entry: entry, anchor: point));
+  }
+
+  Widget _buildEntryContextMenu() {
+    final active = _entryMenu!;
+    final entry = active.entry;
+    final zh = widget.zh;
+    const menuWidth = 196.0;
+    const menuHeight = 168.0;
+    final left = active.anchor.dx
+        .clamp(
+          widget.bounds.left + 8.0,
+          math.max(
+            widget.bounds.left + 8.0,
+            widget.bounds.right - menuWidth - 8.0,
+          ),
+        )
+        .toDouble();
+    final top = active.anchor.dy
+        .clamp(
+          widget.bounds.top + 8.0,
+          math.max(
+            widget.bounds.top + 8.0,
+            widget.bounds.bottom - menuHeight - 8.0,
+          ),
+        )
+        .toDouble();
+    return Stack(
+      children: <Widget>[
+        Positioned.fill(
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: () => setState(() => _entryMenu = null),
+            onSecondaryTap: () => setState(() => _entryMenu = null),
+          ),
+        ),
+        Positioned(
+          left: left,
+          top: top,
+          width: menuWidth,
+          child: DockMenuPanel(
+            radius: BorderRadius.circular(14),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  DockMenuRow(
+                    icon: Icons.open_in_new_rounded,
+                    label: zh ? '打开' : 'Open',
+                    onTap: () {
+                      setState(() => _entryMenu = null);
+                      widget.onOpenEntry(entry);
+                    },
+                  ),
+                  DockMenuRow(
+                    icon: Icons.folder_open_outlined,
+                    label: zh ? '在文件管理器中显示' : 'Show in Files',
+                    onTap: () {
+                      setState(() => _entryMenu = null);
+                      _dismiss();
+                      unawaited(DockExtras.revealPath(entry.path));
+                    },
+                  ),
+                  DockMenuRow(
+                    icon: Icons.content_copy_rounded,
+                    label: zh ? '复制路径' : 'Copy Path',
+                    onTap: () {
+                      setState(() => _entryMenu = null);
+                      unawaited(
+                        Clipboard.setData(ClipboardData(text: entry.path)),
+                      );
+                      emitDockDropToast(
+                        title: zh ? '已复制路径' : 'Path copied',
+                        icon: 'copy',
+                        tone: 'neutral',
+                      );
+                    },
+                  ),
+                  if (widget.onTrash != null) ...<Widget>[
+                    const DockMenuSeparator(),
+                    DockMenuRow(
+                      icon: Icons.delete_outline_rounded,
+                      label: zh ? '移到废纸篓' : 'Move to Trash',
+                      onTap: () {
+                        setState(() => _entryMenu = null);
+                        widget.onTrash!(entry);
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   void _dismiss() {
+    if (_entryMenu != null) setState(() => _entryMenu = null);
     if (_closing) return;
     _closing = true;
     if (_controller.hovered != null) {
@@ -410,7 +528,14 @@ class DockStackViewState extends State<DockStackView>
       clipBehavior: Clip.none,
       children: <Widget>[
         DockStackGestureCatcher(
-          onTapUp: (pos) => _controller.press(pos, layout),
+          onTapUp: (pos) {
+            if (_entryMenu != null) {
+              setState(() => _entryMenu = null);
+              return;
+            }
+            _controller.press(pos, layout);
+          },
+          onSecondaryTapUp: (pos) => _openEntryContextMenu(pos, layout),
           onDragStart: (pos) => _controller.dragStart(pos, layout),
           onDragUpdate: (pos) => _controller.dragUpdate(pos, layout),
           onDragEnd: () => _controller.dragEnd(layout),
@@ -482,6 +607,7 @@ class DockStackViewState extends State<DockStackView>
             point: _controller.dragPoint!,
             overTrash: _controller.overTrash,
           ),
+        if (_entryMenu != null) _buildEntryContextMenu(),
       ],
     );
   }

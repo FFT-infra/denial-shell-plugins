@@ -21,6 +21,7 @@ const List<String> dockUriDropMimeTypes = <String>[
 ];
 
 const Duration _springLoadHoverDelay = Duration(milliseconds: 500);
+const Duration _transportHoverVisualDelay = Duration(milliseconds: 140);
 
 List<Uri> urisFromApplicationDrop(ApplicationDrop drop) {
   if (drop.mimeType == 'text/uri-list') {
@@ -70,6 +71,7 @@ class DockAppDropTarget extends ConsumerStatefulWidget {
     required this.child,
     this.launchId,
     this.onActivateWindow,
+    this.internalFileHovered = false,
     super.key,
   });
 
@@ -80,6 +82,7 @@ class DockAppDropTarget extends ConsumerStatefulWidget {
   final ShellServices services;
   final bool zh;
   final ValueChanged<int>? onActivateWindow;
+  final bool internalFileHovered;
   final Widget child;
 
   @override
@@ -89,7 +92,9 @@ class DockAppDropTarget extends ConsumerStatefulWidget {
 class _DockAppDropTargetState extends ConsumerState<DockAppDropTarget> {
   late final Listenable _dragListenable;
   Timer? _springTimer;
+  Timer? _visualTimer;
   bool _wasHovered = false;
+  bool _deferredVisual = false;
   bool _springFired = false;
 
   String get _effectiveAppId => widget.launchId ?? widget.appId;
@@ -103,12 +108,18 @@ class _DockAppDropTargetState extends ConsumerState<DockAppDropTarget> {
   @override
   void dispose() {
     _cancelSpringTimer();
+    _cancelVisualTimer();
     super.dispose();
   }
 
   void _cancelSpringTimer() {
     _springTimer?.cancel();
     _springTimer = null;
+  }
+
+  void _cancelVisualTimer() {
+    _visualTimer?.cancel();
+    _visualTimer = null;
   }
 
   ApplicationWindow? _pickRaiseTarget() {
@@ -122,13 +133,29 @@ class _DockAppDropTargetState extends ConsumerState<DockAppDropTarget> {
     return widget.windows.first;
   }
 
-  void _syncSpringHover(bool hovered) {
+  void _syncSpringHover(bool hovered, {required bool immediateVisual}) {
     if (hovered == _wasHovered) return;
     _wasHovered = hovered;
     if (!hovered) {
       _springFired = false;
       _cancelSpringTimer();
+      _cancelVisualTimer();
+      if (_deferredVisual) {
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_wasHovered && _deferredVisual) {
+            setState(() => _deferredVisual = false);
+          }
+        });
+      }
       return;
+    }
+    if (!immediateVisual && !_deferredVisual) {
+      _cancelVisualTimer();
+      _visualTimer = Timer(_transportHoverVisualDelay, () {
+        _visualTimer = null;
+        if (!mounted || !_wasHovered) return;
+        setState(() => _deferredVisual = true);
+      });
     }
     if (_springFired || widget.windows.isEmpty) return;
     _cancelSpringTimer();
@@ -149,7 +176,9 @@ class _DockAppDropTargetState extends ConsumerState<DockAppDropTarget> {
 
   Future<void> _handleDrop(ApplicationDrop drop) async {
     _cancelSpringTimer();
+    _cancelVisualTimer();
     _wasHovered = false;
+    _deferredVisual = false;
     _springFired = false;
     final allTargets = DockDropUriParser.extractOpenableTargets(
       urisFromApplicationDrop(drop),
@@ -184,20 +213,24 @@ class _DockAppDropTargetState extends ConsumerState<DockAppDropTarget> {
         final offered = ref.read(denialBridgeProvider).shellDrops.drag.value?.mimeTypes;
         final canHover = offered != null &&
             DockMimeDrop.acceptsHoverOfferSync(_effectiveAppId, offered);
+        final immediateVisual = offered != null &&
+            DockMimeDrop.acceptsImmediateHoverVisualSync(_effectiveAppId, offered);
         return ApplicationDropTarget(
           mimeTypes: canHover ? dockUriDropMimeTypes : const <String>[],
           onDrop: (drop) => unawaited(_handleDrop(drop)),
           builder: (context, rawHovered) {
             final hovered = canHover && rawHovered;
-            _syncSpringHover(hovered);
+            _syncSpringHover(hovered, immediateVisual: immediateVisual);
+            final showVeil = widget.internalFileHovered ||
+                (hovered && (immediateVisual || _deferredVisual));
             // Authentic macOS Dock app drop target feedback: zero blue neon
-            // border, zero artificial scale pop — only a restrained in-place
+            // border, zero artificial scale pop, only a restrained in-place
             // darkening veil on compatible apps while Wave magnification
             // handles natural icon sizing.
             return AnimatedContainer(
               duration: duration,
               curve: KitMotion.outCubic,
-              foregroundDecoration: hovered
+              foregroundDecoration: showVeil
                   ? BoxDecoration(
                       borderRadius: BorderRadius.circular(14),
                       color: const Color(0x3D000000),
@@ -285,7 +318,9 @@ class DockFolderDropTarget extends StatefulWidget {
     required this.zh,
     required this.child,
     this.vertical = false,
-    this.insetRatio = 0.28,
+    this.insetRatio = 0.25,
+    this.externalHoveredOverride,
+    this.handleOwnDropTarget = true,
     this.onSpringLoadOpen,
     this.onSpringLoadClose,
     this.onFilesTransferred,
@@ -297,6 +332,8 @@ class DockFolderDropTarget extends StatefulWidget {
   final bool zh;
   final bool vertical;
   final double insetRatio;
+  final bool? externalHoveredOverride;
+  final bool handleOwnDropTarget;
   final VoidCallback? onSpringLoadOpen;
   final VoidCallback? onSpringLoadClose;
   final Future<void> Function()? onFilesTransferred;
@@ -389,6 +426,21 @@ class _DockFolderDropTargetState extends State<DockFolderDropTarget> {
   @override
   Widget build(BuildContext context) {
     final duration = KitMotion.duration(context, KitMotion.tap);
+    final showVeil = widget.externalHoveredOverride ?? _visualHovered;
+    final body = AnimatedContainer(
+      duration: duration,
+      curve: KitMotion.outCubic,
+      foregroundDecoration: showVeil
+          ? BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              color: const Color(0x3D000000),
+            )
+          : const BoxDecoration(),
+      child: widget.child,
+    );
+    if (!widget.handleOwnDropTarget) {
+      return body;
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final mainExtent = widget.vertical
@@ -401,17 +453,7 @@ class _DockFolderDropTargetState extends State<DockFolderDropTarget> {
           fit: StackFit.passthrough,
           clipBehavior: Clip.none,
           children: <Widget>[
-            AnimatedContainer(
-              duration: duration,
-              curve: KitMotion.outCubic,
-              foregroundDecoration: _visualHovered
-                  ? BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
-                      color: const Color(0x3D000000),
-                    )
-                  : const BoxDecoration(),
-              child: widget.child,
-            ),
+            body,
             Positioned(
               left: widget.vertical ? 0 : inset,
               right: widget.vertical ? 0 : inset,

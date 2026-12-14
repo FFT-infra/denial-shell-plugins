@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:denial_flutter_sdk/platform.dart' show DenialInputMethodPanel;
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_services/keyboard_ime_probe.dart';
 import 'package:denial_services/linux_shell_services.dart';
@@ -45,6 +46,8 @@ class ShellDataBusExtraPublisher {
   bool _disposed = false;
   bool _keyboardActive = false;
   KeyboardImeEventMonitor? _imeMonitor;
+  StreamSubscription<DenialInputMethodPanel>? _nativeImeSub;
+  DenialInputMethodPanel _nativeImePanel = DenialInputMethodPanel.empty;
   Timer? _keyboardFallbackTimer;
   Timer? _keyboardSettleTimer;
   Timer? _vpnTimer;
@@ -82,6 +85,8 @@ class ShellDataBusExtraPublisher {
     }
     _imeMonitor?.dispose();
     _imeMonitor = null;
+    unawaited(_nativeImeSub?.cancel());
+    _nativeImeSub = null;
     _keyboardFallbackTimer?.cancel();
     _keyboardFallbackTimer = null;
     _keyboardSettleTimer?.cancel();
@@ -121,6 +126,16 @@ class ShellDataBusExtraPublisher {
     if (active && !_keyboardActive) {
       _keyboardActive = true;
       shellKeyboardRefreshTick.addListener(_onExternalKeyboardRefresh);
+      final bridge = ref.read(denialBridgeProvider);
+      _nativeImePanel = bridge.currentInputMethodPanel;
+      _nativeImeSub = bridge.inputMethodPanels.listen((panel) {
+        if (_disposed) return;
+        final changed =
+            panel.current != _nativeImePanel.current ||
+            panel.methods.length != _nativeImePanel.methods.length;
+        _nativeImePanel = panel;
+        if (changed) publishKeyboard();
+      });
       final monitor = KeyboardImeEventMonitor(
         onEvent: publishKeyboard,
         onAvailabilityChanged: (ok) => _syncFallbackTimer(monitorActive: ok),
@@ -150,6 +165,17 @@ class ShellDataBusExtraPublisher {
     final layouts = cfg?.layouts ?? const [];
     final idx = cfg?.activeLayout ?? 0;
     final cur = idx >= 0 && idx < layouts.length ? layouts[idx] : null;
+    final hasNativeIme =
+        _nativeImePanel.methods.isNotEmpty ||
+        _nativeImePanel.current.trim().isNotEmpty;
+    final nativeCurrent = _nativeImePanel.current.trim();
+    final effectiveImName = hasNativeIme && nativeCurrent.isNotEmpty
+        ? nativeCurrent
+        : ime.imName;
+    final effectiveImActive = hasNativeIme
+        ? (nativeCurrent.isNotEmpty &&
+              !nativeCurrent.toLowerCase().startsWith('keyboard-'))
+        : ime.imActive;
     bus.publish('keyboard', <String, Object?>{
       'layout': cur?.layout ?? 'us',
       'variant': cur?.variant ?? '',
@@ -165,10 +191,14 @@ class ShellDataBusExtraPublisher {
       ],
       'fcitxAvailable': ime.fcitxAvailable,
       'ibusAvailable': ime.ibusAvailable,
-      'imeAvailable': ime.imeAvailable,
-      'imeBackend': ime.imeBackend,
-      'imActive': ime.imActive,
-      'imName': ime.imName,
+      'imeAvailable': hasNativeIme || ime.imeAvailable,
+      'imeBackend': hasNativeIme ? 'denial' : ime.imeBackend,
+      'imActive': effectiveImActive,
+      'imName': effectiveImName,
+      'imMethods': <Map<String, Object?>>[
+        for (final m in _nativeImePanel.methods)
+          <String, Object?>{'name': m.name, 'label': m.label},
+      ],
       'capsLock': ime.capsLock,
       'numLock': ime.numLock,
     });

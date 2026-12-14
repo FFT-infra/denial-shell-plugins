@@ -12,6 +12,23 @@ import 'dock_desktop_actions.dart';
 ///
 /// Kept free of Flutter imports so the path and command rules can be tested
 /// without a shell.
+/// One restorable XDG Trash item parsed from its `.trashinfo` sidecar.
+class DockTrashEntry {
+  const DockTrashEntry({
+    required this.name,
+    required this.trashedPath,
+    required this.trashInfoPath,
+    required this.originalPath,
+    this.deletedAt,
+  });
+
+  final String name;
+  final String trashedPath;
+  final String trashInfoPath;
+  final String originalPath;
+  final DateTime? deletedAt;
+}
+
 abstract final class DockExtras {
   /// `$XDG_DATA_HOME`, or `~/.local/share` when the variable is unset or not
   /// absolute, as the base directory specification requires.
@@ -211,6 +228,162 @@ abstract final class DockExtras {
       }
     }
     return removed;
+  }
+
+  /// Parses an XDG `.trashinfo` file body into its decoded original path and
+  /// optional deletion timestamp. Returns null when `Path=` is missing.
+  static ({String originalPath, DateTime? deletedAt})? parseTrashInfo(
+    String content, {
+    required String trashRoot,
+  }) {
+    String? rawPath;
+    DateTime? deletedAt;
+    var inSection = false;
+    for (final rawLine in content.split('\n')) {
+      final line = rawLine.trim();
+      if (line.isEmpty || line.startsWith('#')) continue;
+      if (line.startsWith('[') && line.endsWith(']')) {
+        inSection = line == '[Trash Info]';
+        continue;
+      }
+      if (!inSection) continue;
+      if (line.startsWith('Path=')) {
+        rawPath = line.substring(5).trim();
+      } else if (line.startsWith('DeletionDate=')) {
+        deletedAt = DateTime.tryParse(line.substring(13).trim());
+      }
+    }
+    if (rawPath == null || rawPath.isEmpty) return null;
+    String decoded;
+    try {
+      decoded = Uri.decodeComponent(rawPath);
+    } on ArgumentError {
+      decoded = rawPath;
+    }
+    if (!decoded.startsWith('/')) {
+      final rootDir = Directory(trashRoot).parent.path;
+      decoded = '$rootDir/$decoded';
+    }
+    return (originalPath: decoded, deletedAt: deletedAt);
+  }
+
+  /// Lists restorable items currently in XDG Trash [roots], newest first.
+  static Future<List<DockTrashEntry>> listTrashEntries(
+    Iterable<String> roots, {
+    int limit = 16,
+  }) async {
+    final out = <DockTrashEntry>[];
+    for (final root in roots) {
+      final infoDir = Directory('$root/info');
+      final filesDir = Directory('$root/files');
+      try {
+        if (!await infoDir.exists() || !await filesDir.exists()) continue;
+        await for (final entity in infoDir.list(followLinks: false)) {
+          if (entity is! File || !entity.path.endsWith('.trashinfo')) continue;
+          final base = _basename(entity.path);
+          final itemName = base.substring(0, base.length - '.trashinfo'.length);
+          if (itemName.isEmpty) continue;
+          final trashedPath = '${filesDir.path}/$itemName';
+          if (FileSystemEntity.typeSync(trashedPath, followLinks: false) ==
+              FileSystemEntityType.notFound) {
+            continue;
+          }
+          try {
+            final parsed = parseTrashInfo(
+              await entity.readAsString(),
+              trashRoot: root,
+            );
+            if (parsed == null) continue;
+            out.add(
+              DockTrashEntry(
+                name: _basename(parsed.originalPath),
+                trashedPath: trashedPath,
+                trashInfoPath: entity.path,
+                originalPath: parsed.originalPath,
+                deletedAt: parsed.deletedAt,
+              ),
+            );
+          } on FileSystemException {
+            continue;
+          }
+        }
+      } on FileSystemException {
+        continue;
+      }
+    }
+    out.sort((a, b) {
+      final at = a.deletedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final bt = b.deletedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      return bt.compareTo(at);
+    });
+    return out.length > limit ? out.sublist(0, limit) : out;
+  }
+
+  /// Restores a trashed [entry] back to its original path (Put Back), avoiding
+  /// overwrites by appending ` (2)`, ` (3)`, ... when the destination exists.
+  /// Returns the restored destination path, or null on failure.
+  static Future<String?> restoreTrashEntry(DockTrashEntry entry) async {
+    final srcType = FileSystemEntity.typeSync(
+      entry.trashedPath,
+      followLinks: false,
+    );
+    if (srcType == FileSystemEntityType.notFound) return null;
+    final dest = _nonCollidingRestorePath(entry.originalPath);
+    final parentSlash = dest.lastIndexOf('/');
+    if (parentSlash > 0) {
+      final parent = Directory(dest.substring(0, parentSlash));
+      try {
+        if (!await parent.exists()) {
+          await parent.create(recursive: true);
+        }
+      } on FileSystemException {
+        return null;
+      }
+    }
+    var moved = false;
+    try {
+      if (srcType == FileSystemEntityType.directory) {
+        await Directory(entry.trashedPath).rename(dest);
+      } else {
+        await File(entry.trashedPath).rename(dest);
+      }
+      moved = true;
+    } on FileSystemException {
+      // Cross-device fallback via mv.
+      final res = await runDetached('mv', <String>['-n', entry.trashedPath, dest]);
+      moved = res.exitCode == 0;
+    }
+    if (!moved) return null;
+    try {
+      final info = File(entry.trashInfoPath);
+      if (await info.exists()) await info.delete();
+    } on FileSystemException {
+      // Destination is already restored cleanly.
+    }
+    return dest;
+  }
+
+  static String _nonCollidingRestorePath(String originalPath) {
+    if (FileSystemEntity.typeSync(originalPath, followLinks: false) ==
+        FileSystemEntityType.notFound) {
+      return originalPath;
+    }
+    final slash = originalPath.lastIndexOf('/');
+    final dir = slash > 0 ? originalPath.substring(0, slash) : '';
+    final name = slash >= 0 ? originalPath.substring(slash + 1) : originalPath;
+    final dot = name.lastIndexOf('.');
+    final hasExt = dot > 0 && dot < name.length - 1;
+    final stem = hasExt ? name.substring(0, dot) : name;
+    final ext = hasExt ? name.substring(dot) : '';
+    var i = 2;
+    while (true) {
+      final candidate = '$dir/$stem ($i)$ext';
+      if (FileSystemEntity.typeSync(candidate, followLinks: false) ==
+          FileSystemEntityType.notFound) {
+        return candidate;
+      }
+      i++;
+    }
   }
 
   /// Primary opener. `xdg-open` is the freedesktop entry point and handles both

@@ -112,16 +112,24 @@ extension _DockContainerLayout on _DockContainerState {
           builder: (context, _) {
             var entries = baseEntries;
             var specs = baseSpecs;
-            if (_dragKey != null && !_settling && _dragTo >= 0) {
-              final displayPins = _displayPins(settings.pinned);
-              entries = _entries(
-                settings,
-                catalog,
-                windows,
-                displayPins,
-                recents,
-              );
-              specs = _specsFor(entries, settings, minimized: minimizedWindows);
+            if (_dragKey != null) {
+              final displayPins = _settling
+                  ? _settledDisplayPins
+                  : (_dragTo >= 0 ? _displayPins(settings.pinned) : null);
+              if (displayPins != null) {
+                entries = _entries(
+                  settings,
+                  catalog,
+                  windows,
+                  displayPins,
+                  recents,
+                );
+                specs = _specsFor(
+                  entries,
+                  settings,
+                  minimized: minimizedWindows,
+                );
+              }
             }
             _builtEntries = entries;
             _builtSpecs = specs;
@@ -130,13 +138,72 @@ extension _DockContainerLayout on _DockContainerState {
             final frame = _layout(
               surfaceMain,
               specs,
-              hover: _dragKey == null ? _hover : 0,
+              hover: _hover,
             );
             _frame = frame;
             _syncAccessoryParting(specs, frame, settings, surfaceMain);
             final parting = _parting.computeFrameOffsets();
-            final capsuleExtent = frame.extent + parting.extentDelta;
-            _capsuleStart = frame.capsuleStart + parting.capsuleStartDelta;
+            final isBarSpread =
+                _spreadFor(specs) != null &&
+                frame.capsuleStart == 0 &&
+                (frame.extent - surfaceMain).abs() < 0.5;
+            final slotStep = DockAccessoryPartingMath.slotStepFor(
+              iconSize: _iconSize,
+              gap: _look.gap,
+            );
+            var extraCapsuleStartDelta = parting.capsuleStartDelta;
+            var extraExtentDelta = parting.extentDelta;
+            final combinedOffsets = List<double>.of(parting.offsets);
+            if (_dragKey != null && _appDragCollapse > 0.001) {
+              var dragSlot = -1;
+              for (var i = 0; i < specs.length; i++) {
+                if (specs[i].kind == _SlotKind.app &&
+                    appIdentity(entries[specs[i].entry!].appId) == _dragKey) {
+                  dragSlot = i;
+                  break;
+                }
+              }
+              if (dragSlot >= 0) {
+                final collapse = DockAccessoryPartingMath.computeSlotCollapse(
+                  slotCount: specs.length,
+                  collapsedSlotIndex: dragSlot,
+                  collapse: _appDragCollapse,
+                  slotStep: slotStep,
+                  isBarSpread: isBarSpread,
+                );
+                extraCapsuleStartDelta += collapse.capsuleStartDelta;
+                extraExtentDelta += collapse.extentDelta;
+                for (var i = 0; i < combinedOffsets.length; i++) {
+                  combinedOffsets[i] += collapse.offsets[i];
+                }
+              }
+            }
+            if (_launcherPartOpen > 0.001 && !_anyInternalDrag) {
+              final pinnedIndices = <int>[
+                for (var i = 0; i < specs.length; i++)
+                  if (specs[i].kind == _SlotKind.app &&
+                      entries[specs[i].entry!].pinned)
+                    i,
+              ];
+              final leftPart = DockAccessoryPartingMath.computeLeftZoneParting(
+                slotCount: specs.length,
+                pinnedAppSlotIndices: pinnedIndices,
+                virtualBoundarySlotIndex:
+                    pinnedIndices.isEmpty ? 0 : pinnedIndices.last + 1,
+                animatedInsertSlot: _launcherPartAnimatedSlot,
+                openness: _launcherPartOpen,
+                slotStep: slotStep,
+                isBarSpread: isBarSpread,
+              );
+              extraCapsuleStartDelta += leftPart.capsuleStartDelta;
+              extraExtentDelta += leftPart.extentDelta;
+              for (var i = 0; i < combinedOffsets.length; i++) {
+                combinedOffsets[i] += leftPart.offsets[i];
+              }
+            }
+            _lastSlotOffsets = combinedOffsets;
+            final capsuleExtent = frame.extent + extraExtentDelta;
+            _capsuleStart = frame.capsuleStart + extraCapsuleStartDelta;
             _entrySlots = {
               for (var i = 0; i < specs.length; i++) ?specs[i].entry: i,
             };
@@ -148,6 +215,7 @@ extension _DockContainerLayout on _DockContainerState {
                   entries,
                   launcherLabel,
                   chinese,
+                  centerOffset: combinedOffsets[i],
                   isTaskbar: isTaskbar,
                   hoverPreviews: settings.hoverPreviews,
                   previewStyle: settings.previewStyle,
@@ -157,7 +225,7 @@ extension _DockContainerLayout on _DockContainerState {
                 (1 - _reveal) * (_capsuleHeight + 14 + _edgeInset);
             _capsuleCross = _edgeInset - hideOffset;
             _capsuleFar = _capsuleCross + _capsuleHeight;
-            _trashRect = _trashSlotRect(specs, frame, offsets: parting.offsets);
+            _trashRect = _trashSlotRect(specs, frame, offsets: combinedOffsets);
 
             if (_dragKey != null) {
               final baseFrame = _layout(surfaceMain, baseSpecs, hover: 0);
@@ -409,13 +477,17 @@ extension _DockContainerLayout on _DockContainerState {
                                 borderRadius: BorderRadius.circular(
                                   _effectiveCorner,
                                 ),
+                                onLauncherHover: _onLauncherCrossHover,
+                                onLauncherDrop: _onLauncherCrossDrop,
                                 child: DockAccessoryPartingHost(
                                   controller: _parting,
                                   vertical: _vertical,
                                   capsuleCross: _capsuleHeight,
-                                  iconSize: _iconSize,
-                                  padding: _look.padding,
                                   zh: chinese,
+                                  onExitCapsule: _onPartingCapsuleExit,
+                                  onExternalDesktopHover:
+                                      _onExternalDesktopHover,
+                                  onExternalDesktopDrop: _onExternalDesktopDrop,
                                   child: Stack(
                                     clipBehavior: Clip.none,
                                     children: [
@@ -450,7 +522,8 @@ extension _DockContainerLayout on _DockContainerState {
                                               context,
                                               spec: specs[i],
                                               slot: frame.slots[i],
-                                              mainOffset: parting.offsets[i],
+                                              slotIndex: i,
+                                              mainOffset: combinedOffsets[i],
                                               entries: entries,
                                               badges: badges,
                                               launcherEntries: launcherEntries,
@@ -511,8 +584,8 @@ extension _DockContainerLayout on _DockContainerState {
                       ),
                     ),
                   if (dragEntry != null && willRemove)
-                    // The icon has left the row and letting go will drop it, so
-                    // the dock says so instead of leaving the user to guess.
+                    // Authentic macOS frosted "Remove" pill when pulling an
+                    // icon out of the Dock to unpin it.
                     Positioned(
                       left: (_dragLocalX - 60).clamp(
                         8.0,
@@ -533,13 +606,106 @@ extension _DockContainerLayout on _DockContainerState {
                           child: _DockLabelBubble(
                             text: chinese ? '移除' : 'Remove',
                             iconSize: _iconSize,
-                            background: theme.panelColor(
-                              colors.performanceWarning.withValues(alpha: 0.92),
-                            ),
+                            background: theme
+                                .panelColor(colors.surfaceContainer)
+                                .withValues(alpha: 0.94),
                             border: colors.hairline,
                             foreground: colors.textPrimary,
                             horizontal: _vertical,
                             tailLeading: _position == DockPosition.left,
+                            shape: _fit.label,
+                            fontSize: _fit.labelFontSize,
+                            weight: _fit.labelWeight,
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (_accDragSpec != null)
+                    Positioned(
+                      left: _accDragLocalX - _iconSize * 0.55,
+                      top: _accDragLocalY - _iconSize * 0.55,
+                      width: _iconSize * 1.1,
+                      height: _iconSize * 1.1,
+                      child: IgnorePointer(
+                        child: TweenAnimationBuilder<double>(
+                          tween: Tween(begin: 0.0, end: 1.0),
+                          duration: KitMotion.duration(context, KitMotion.fade),
+                          curve: KitMotion.outCubic,
+                          builder: (context, t, child) => Transform.scale(
+                            scale: 1 + 0.08 * t,
+                            child: Opacity(
+                              opacity:
+                                  (1 - 0.10 * t) *
+                                  (_accDragOutside ? 0.55 : 1.0),
+                              child: child,
+                            ),
+                          ),
+                          child: Center(
+                            child: DockIcon(
+                              mode: dockIconModeNow(settings),
+                              opacity: settings.iconOpacity,
+                              accent: tintColor,
+                              child: switch (_accDragSpec!.kind) {
+                                _SlotKind.folder
+                                    when _accDragSpec!.folder != null =>
+                                  DockFolderDragArtwork(
+                                    folder: _accDragSpec!.folder!,
+                                    size: _iconSize,
+                                    appearance: settings.appearance,
+                                    showHiddenFiles:
+                                        settings.folderShowHiddenFiles,
+                                  ),
+                                _SlotKind.file
+                                    when _accDragSpec!.file != null =>
+                                  DockFileDragArtwork(
+                                    file: _accDragSpec!.file!,
+                                    size: _iconSize,
+                                    appearance: settings.appearance,
+                                  ),
+                                _SlotKind.shortcut
+                                    when _accDragSpec!.shortcut != null =>
+                                  DockShortcutDragArtwork(
+                                    shortcut: _accDragSpec!.shortcut!,
+                                    size: _iconSize,
+                                  ),
+                                _ => const SizedBox.shrink(),
+                              },
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (_accDragSpec != null && _accDragOutside && !_accSettling)
+                    Positioned(
+                      left: (_accDragLocalX - 60).clamp(
+                        8.0,
+                        math.max(8.0, _surfaceWidth - 128.0),
+                      ),
+                      top: _vertical
+                          ? (_accDragLocalY + _iconSize * 0.75).clamp(
+                              8.0,
+                              math.max(8.0, _surfaceHeight - 48.0),
+                            )
+                          : (_accDragLocalY - _iconSize * 1.15).clamp(
+                              8.0,
+                              math.max(8.0, _surfaceHeight - 48.0),
+                            ),
+                      width: 120,
+                      child: IgnorePointer(
+                        child: Center(
+                          child: _DockLabelBubble(
+                            text: chinese ? '移除' : 'Remove',
+                            iconSize: _iconSize,
+                            background: theme
+                                .panelColor(colors.surfaceContainer)
+                                .withValues(alpha: 0.94),
+                            border: colors.hairline,
+                            foreground: colors.textPrimary,
+                            horizontal: _vertical,
+                            tailLeading: _position == DockPosition.left,
+                            shape: _fit.label,
+                            fontSize: _fit.labelFontSize,
+                            weight: _fit.labelWeight,
                           ),
                         ),
                       ),

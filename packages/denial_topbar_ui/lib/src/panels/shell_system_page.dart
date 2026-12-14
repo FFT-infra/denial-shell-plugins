@@ -11,6 +11,8 @@ import 'package:denial_services/vpn_service.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
+import '../surface/shell_ime_candidate_overlay.dart'
+    show kitImeCustomPanelEnabled, setKitImeCustomPanelEnabled;
 import 'system_hero_cards.dart';
 
 /// Canonical Hub 6 (`shell.system`) with 2 sub-tabs:
@@ -553,6 +555,19 @@ class _NetworkInputTabState extends State<_NetworkInputTab> {
                 setState(() => _ledOsdEnabled = v);
                 kitStore.put('keyboardLedOsd', v);
               },
+            ),
+            ValueListenableBuilder<bool>(
+              valueListenable: kitImeCustomPanelEnabled,
+              builder: (context, customIme, _) => KitSettingsToggle(
+                label: zh
+                    ? '使用 Shell 预设皮肤渲染输入法候选框'
+                    : 'Render IME candidate panel with Shell theme',
+                note: zh
+                    ? '默认关闭，保持系统自带候选框；开启后改由 Denial 原生输入法流驱动并跟随当前预设换肤。'
+                    : 'Off by default to keep the native candidate UI; when enabled, follows the active Shell preset.',
+                value: customIme,
+                onChanged: setKitImeCustomPanelEnabled,
+              ),
             ),
           ],
         ),

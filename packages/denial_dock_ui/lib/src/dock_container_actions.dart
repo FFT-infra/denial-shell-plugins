@@ -1,15 +1,10 @@
 part of 'dock_container.dart';
 
 extension _DockContainerActions on _DockContainerState {
-  void _onAccessoryReorderPointer(Offset globalPos) {
-    final box = context.findRenderObject();
-    if (box is! RenderBox || !box.hasSize) return;
-    final local = box.globalToLocal(globalPos);
-    final main = _vertical ? local.dy : local.dx;
-    if (!main.isFinite) return;
-    _pointerTarget = main;
-    if (_hoverTarget < 1.0) _hoverTarget = 1.0;
-    _ensureTicker();
+  void _onPartingCapsuleExit() {
+    if (!_pointerOverDock) {
+      _parting.onExternalDragEnded(exitOnly: true);
+    }
   }
 
   void _ensureTicker() {
@@ -75,6 +70,40 @@ extension _DockContainerActions on _DockContainerState {
       responseSeconds: 0.10,
     );
     final partingSettled = _parting.advance(dt, motion: _motion);
+    final nextAppCollapse = _motion.advance(
+      _appDragCollapse,
+      _appDragCollapseTarget,
+      dt,
+      responseSeconds: 0.065,
+    );
+    final appCollapse = (nextAppCollapse - _appDragCollapseTarget).abs() < 1e-3
+        ? _appDragCollapseTarget
+        : nextAppCollapse;
+    final nextLauncherOpen = _motion.advance(
+      _launcherPartOpen,
+      _launcherPartOpenTarget,
+      dt,
+      responseSeconds: 0.065,
+    );
+    final launcherOpen =
+        (nextLauncherOpen - _launcherPartOpenTarget).abs() < 1e-3
+        ? _launcherPartOpenTarget
+        : nextLauncherOpen;
+    var launcherSlot = _launcherPartAnimatedSlot;
+    final launcherTargetSlot = _launcherInsertSlot.toDouble();
+    if (launcherOpen > 0.0001) {
+      final nextSlot = _motion.advance(
+        launcherSlot,
+        launcherTargetSlot,
+        dt,
+        responseSeconds: 0.055,
+      );
+      launcherSlot = (nextSlot - launcherTargetSlot).abs() < 1e-3
+          ? launcherTargetSlot
+          : nextSlot;
+    } else if (_launcherPartOpenTarget == 0.0) {
+      launcherSlot = launcherTargetSlot;
+    }
     var dragDx = _dragDx;
     var dragDy = _dragDy;
     var settleFinished = false;
@@ -85,6 +114,23 @@ extension _DockContainerActions on _DockContainerState {
       dragDx = _settleFrom.dx + (_settleTo.dx - _settleFrom.dx) * eased;
       dragDy = _settleFrom.dy + (_settleTo.dy - _settleFrom.dy) * eased;
       settleFinished = t >= 1;
+    }
+    var accDragDx = _accDragDx;
+    var accDragDy = _accDragDy;
+    var accSettleFinished = false;
+    if (_accSettling) {
+      _accSettleT = _motion.glide(
+        _accSettleT,
+        dt,
+        DockSettings.dragSettleSeconds,
+      );
+      final t = _accSettleT.clamp(0.0, 1.0);
+      final eased = KitMotion.outCubic.transform(t);
+      accDragDx =
+          _accSettleFrom.dx + (_accSettleTo.dx - _accSettleFrom.dx) * eased;
+      accDragDy =
+          _accSettleFrom.dy + (_accSettleTo.dy - _accSettleFrom.dy) * eased;
+      accSettleFinished = t >= 1;
     }
     final nextReveal = (reveal - _revealTarget).abs() < 1e-3
         ? _revealTarget
@@ -97,17 +143,27 @@ extension _DockContainerActions on _DockContainerState {
         (hover - _hover).abs() < 0.001 &&
         nextReveal == _revealTarget &&
         nextFloat == _floatTarget &&
+        appCollapse == _appDragCollapseTarget &&
+        launcherOpen == _launcherPartOpenTarget &&
+        (launcherOpen == 0.0 || launcherSlot == launcherTargetSlot) &&
         !_settling &&
+        !_accSettling &&
         partingSettled;
     _pointer = pointer;
     _hover = hover;
     _reveal = nextReveal;
     _floatFraction = nextFloat;
+    _appDragCollapse = appCollapse;
+    _launcherPartOpen = launcherOpen;
+    _launcherPartAnimatedSlot = launcherSlot;
     _dragDx = dragDx;
     _dragDy = dragDy;
+    _accDragDx = accDragDx;
+    _accDragDy = accDragDy;
     _syncLabel();
     _animTick.bump();
     if (settleFinished) _finishDrag();
+    if (accSettleFinished) _finishAccDrag();
     if (settled) {
       _ticker.stop();
       _lastTick = Duration.zero;
