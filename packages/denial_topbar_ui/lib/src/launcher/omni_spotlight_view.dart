@@ -11,6 +11,8 @@ import 'package:denial_design/kit_springs.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show ShellActionEnvelope, shellActions;
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -940,7 +942,7 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
             (vm.selectedEntry!.wallpaperPath?.isNotEmpty ?? false));
 
     _rowKeys.removeWhere((k, _) => k >= vm.ordered.length);
-    final mainPane = _buildSpotlightMainPane(
+    final rawMainPane = _buildSpotlightMainPane(
       controller: _scroll,
       services: widget.services,
       showAppGrid: vm.showAppGrid,
@@ -981,6 +983,15 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
       onStartClipboardDrag: widget.onStartClipboardDrag,
       instantSelection: _instantSelection,
     );
+    final mainPane =
+        widget.rawMode == OmniLauncherMode.clipboard && _actionsFor == null
+        ? _SpotlightClipboardPane(
+            count: vm.ordered.length,
+            zh: zh,
+            accent: accent,
+            child: rawMainPane,
+          )
+        : rawMainPane;
 
     final placeholderMode = _isBare && _hoveredScope != null
         ? _hoveredScope!
@@ -1837,6 +1848,72 @@ Widget _buildSpotlightMainPane({
     onStartClipboardDrag: onStartClipboardDrag,
     instantSelection: instantSelection,
   );
+}
+
+class _SpotlightClipboardPane extends StatelessWidget {
+  const _SpotlightClipboardPane({
+    required this.count,
+    required this.zh,
+    required this.accent,
+    required this.child,
+  });
+
+  final int count;
+  final bool zh;
+  final Color accent;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 16, 4),
+          child: Row(
+            children: <Widget>[
+              Text(
+                zh ? '剪贴板历史 ($count)' : 'Clipboard History ($count)',
+                style: OmniSpotType.section(
+                  context,
+                ).copyWith(color: theme.colors.textSecondary),
+              ),
+              const Spacer(),
+              if (count > 0)
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    KitHaptics.tick();
+                    unawaited(
+                      shellActions.dispatch(
+                        const ShellActionEnvelope(id: 'clipboard.clear'),
+                      ),
+                    );
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    child: Text(
+                      zh ? '清空全部' : 'Clear All',
+                      style: OmniSpotType.detail(context).copyWith(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: accent,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Flexible(child: child),
+      ],
+    );
+  }
 }
 
 class _SmoothStepCurve extends Curve {

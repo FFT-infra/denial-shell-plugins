@@ -23,11 +23,14 @@ import 'bar_status_items.dart';
 import 'bar_status_menus.dart';
 import 'bar_tokens.dart';
 import 'l10n.dart';
+import 'surface/shell_bar_status_atoms.dart' show ShellBusTopicView;
 import 'surface/shell_data_bus_extra_bridge.dart'
     show notifyShellKeyboardImeChanged;
+import 'surface/shell_ime_switch_hud.dart'
+    show formatMacImeBadge, formatMacImeLabel;
 import 'usb_eject_control.dart';
 
-/// Menu bar Keyboard layout / IME status item.
+/// Menu bar Keyboard layout / Fcitx5 IME status item with macOS framed badge.
 class BarKeyboardStatusItem extends ConsumerWidget {
   const BarKeyboardStatusItem({
     required this.ink,
@@ -50,45 +53,81 @@ class BarKeyboardStatusItem extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return BarStatusCell(
-      ink: ink,
-      width: width,
-      onTap: () {
-        if (textInput?.active == true) {
-          unawaited(
-            shellActions
-                .dispatch(const ShellActionEnvelope(id: 'keyboard.toggle_im'))
-                .then((res) {
-                  if (!res.isOk) {
-                    ref.read(denialBridgeProvider).nextKeyboardLayout();
-                    notifyShellKeyboardImeChanged();
-                  }
-                }),
-          );
-        } else {
-          ref.read(denialBridgeProvider).nextKeyboardLayout();
-          notifyShellKeyboardImeChanged();
-        }
-      },
-      onSecondaryTapAt: onSecondaryTapAt,
-      secondaryOpen: secondaryOpen,
-      tooltip: '${context.tr('Switch keyboard layout')}: $layoutLabel',
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: <Widget>[
-          Text(
-            barKeyboardLayoutBadge(layoutCode, textInput),
-            maxLines: 1,
-            style: BarType.caption.copyWith(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.4,
-              color: ink,
+    return ShellBusTopicView(
+      topics: const <String>['keyboard'],
+      builder: (context, snap) {
+        final kb = snap['keyboard'] is Map
+            ? (snap['keyboard'] as Map).cast<String, Object?>()
+            : <String, Object?>{
+                'layout': layoutCode,
+                'layoutLabel': layoutLabel,
+              };
+        final imActive = kb['imActive'] == true;
+        final imeAvailable =
+            kb['imeAvailable'] == true ||
+            kb['fcitxAvailable'] == true ||
+            kb['ibusAvailable'] == true;
+        final badge = kb.isNotEmpty
+            ? formatMacImeBadge(kb)
+            : barKeyboardLayoutBadge(layoutCode, textInput);
+        final zh = Localizations.maybeLocaleOf(context)?.languageCode == 'zh';
+        final tipLabel = kb.isNotEmpty
+            ? formatMacImeLabel(kb, zh: zh)
+            : layoutLabel;
+        final isCjkSingle = badge.runes.length == 1 && badge.codeUnitAt(0) > 127;
+
+        return BarStatusCell(
+          ink: ink,
+          width: width,
+          onTap: () {
+            if (imeAvailable || textInput?.active == true) {
+              unawaited(
+                shellActions
+                    .dispatch(const ShellActionEnvelope(id: 'keyboard.toggle_im'))
+                    .then((res) {
+                      if (!res.isOk) {
+                        ref.read(denialBridgeProvider).nextKeyboardLayout();
+                        notifyShellKeyboardImeChanged();
+                      }
+                    }),
+              );
+            } else {
+              ref.read(denialBridgeProvider).nextKeyboardLayout();
+              notifyShellKeyboardImeChanged();
+            }
+          },
+          onSecondaryTapAt: onSecondaryTapAt,
+          secondaryOpen: secondaryOpen,
+          tooltip: '${context.tr('Switch keyboard layout')}: $tipLabel',
+          child: Container(
+            height: 17,
+            constraints: const BoxConstraints(minWidth: 22),
+            padding: EdgeInsets.symmetric(horizontal: isCjkSingle ? 4 : 4.5),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: imActive
+                  ? ink.withValues(alpha: 0.14)
+                  : const Color(0x00000000),
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(
+                color: ink.withValues(alpha: imActive ? 0.62 : 0.44),
+                width: 1.0,
+              ),
+            ),
+            child: Text(
+              badge,
+              maxLines: 1,
+              style: BarType.caption.copyWith(
+                fontSize: isCjkSingle ? 10.5 : 9.8,
+                fontWeight: FontWeight.w700,
+                height: 1.05,
+                letterSpacing: isCjkSingle ? 0 : 0.2,
+                color: ink,
+              ),
             ),
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

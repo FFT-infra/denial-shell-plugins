@@ -19,6 +19,7 @@ import 'bar_status_drag_link.dart';
 import 'bar_status_item_builders.dart';
 import 'bar_tokens.dart';
 import 'cc_menubar_linkage.dart';
+import 'surface/shell_bar_status_atoms.dart' show ShellBusTopicView;
 import 'usb_eject_control.dart';
 
 export 'bar_status_cell.dart'
@@ -260,6 +261,25 @@ class BarStatusCluster extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (!settings.showKeyboard) {
+      return _buildStatusRow(context, ref, const <String, Object?>{});
+    }
+    return ShellBusTopicView(
+      topics: const <String>['keyboard'],
+      builder: (ctx, snap) {
+        final kbSnap = snap['keyboard'] is Map
+            ? (snap['keyboard'] as Map).cast<String, Object?>()
+            : const <String, Object?>{};
+        return _buildStatusRow(ctx, ref, kbSnap);
+      },
+    );
+  }
+
+  Widget _buildStatusRow(
+    BuildContext context,
+    WidgetRef ref,
+    Map<String, Object?> kbSnap,
+  ) {
     final trayVisible = ref.watch(services.trayVisible);
     final trayIds = ref.watch(services.trayItemIds);
     final hasBattery =
@@ -280,9 +300,14 @@ class BarStatusCluster extends ConsumerWidget {
     final activeLayout = layouts.isEmpty
         ? null
         : layouts[keyboard!.activeLayout.clamp(0, layouts.length - 1)];
+    final imeAvailable =
+        kbSnap['imeAvailable'] == true ||
+        kbSnap['fcitxAvailable'] == true ||
+        kbSnap['ibusAvailable'] == true ||
+        textInput?.inputMethod == true;
     final showKeyboardCell =
         settings.showKeyboard &&
-        (settings.keyboardAlwaysShow || layouts.length > 1);
+        (settings.keyboardAlwaysShow || layouts.length > 1 || imeAvailable);
     final volumeMorphInControlCenter =
         settings.volumeVisibility == BarStatusVisibility.whenActive &&
         settings.showControlCenter;

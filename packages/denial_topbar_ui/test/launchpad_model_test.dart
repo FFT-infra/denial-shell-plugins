@@ -247,5 +247,62 @@ void main() {
     'LaunchpadPrefsStore clamps and round-trips JSON cleanly',
   );
 
+  // 12. Refined default folder classification (system tools -> other, audio -> media).
+  _expect(
+    classifyLaunchpadDefaultFolder(
+          const LaunchpadAppMeta(
+            id: 'desktop:custom-desktop-settings.desktop',
+            name: '自定义桌面设置',
+            appId: 'custom-desktop-settings.desktop',
+          ),
+        ) ==
+        'other',
+    '自定义桌面设置 classifies into other',
+  );
+  _expect(
+    classifyLaunchpadDefaultFolder(
+          const LaunchpadAppMeta(
+            id: 'desktop:denial-welcome.desktop',
+            name: '欢迎使用 Denial',
+            appId: 'denial-welcome.desktop',
+          ),
+        ) ==
+        'other',
+    '欢迎使用 Denial classifies into other',
+  );
+  _expect(
+    classifyLaunchpadDefaultFolder(
+          const LaunchpadAppMeta(
+            id: 'desktop:blueman-manager.desktop',
+            name: '蓝牙管理器',
+            appId: 'blueman-manager.desktop',
+          ),
+        ) ==
+        'other',
+    '蓝牙管理器 classifies into other',
+  );
+  _expect(
+    classifyLaunchpadDefaultFolder(
+          const LaunchpadAppMeta(
+            id: 'desktop:simple-scan.desktop',
+            name: '文档扫描仪',
+            appId: 'simple-scan.desktop',
+          ),
+        ) ==
+        'other',
+    '文档扫描仪 classifies into other',
+  );
+  _expect(
+    classifyLaunchpadDefaultFolder(
+          const LaunchpadAppMeta(
+            id: 'desktop:amberol.desktop',
+            name: '音频播放器',
+            appId: 'amberol.desktop',
+          ),
+        ) ==
+        'media',
+    '音频播放器 classifies into media',
+  );
+
   print('PASS: launchpad_model_test');
 }

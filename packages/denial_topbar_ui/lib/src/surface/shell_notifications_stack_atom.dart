@@ -471,6 +471,14 @@ class _ShellNotificationsStackAtomState
     final peeks = expanded ? 0 : NcMotion.peeks(items.length);
     final more = expanded ? 0 : items.length - 1;
 
+    final showExpandedHeader = expanded && items.length > 1;
+    final theme = context.shellTheme;
+    final style = KitStyle.of(context);
+    final headerInk = ncGroundInk(context, framed: framed);
+    final headerDim = ncGroundInk(context, dim: true, framed: framed);
+    final headerShadows = framed ? null : NcLook.onWallpaperShadow;
+    final appTitle = ncAppName(items.first);
+
     return AnimatedSize(
       duration: KitMotion.duration(context, KitMotion.enter),
       curve: KitMotion.outCubic,
@@ -479,6 +487,104 @@ class _ShellNotificationsStackAtomState
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          if (showExpandedHeader)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 6, 2, 4),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      '$appTitle (${items.length})',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: KitTypography.caption.copyWith(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: headerInk,
+                        shadows: headerShadows,
+                      ),
+                    ),
+                  ),
+                  Pressable(
+                    onTap: () => _toggleGroup(appKey),
+                    scale: 0.94,
+                    shape: BorderRadius.circular(999),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
+                      decoration: ShapeDecoration(
+                        color: framed
+                            ? ncChipFill(theme)
+                            : ncFloatFill(theme),
+                        shape: const StadiumBorder(),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          BarGlyph(
+                            KitIcons.chevronDown,
+                            size: 10,
+                            color: framed ? theme.colors.textPrimary : headerDim,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            kitTr(context, 'Show Less'),
+                            style: KitTypography.caption.copyWith(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: theme.colors.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Pressable(
+                    onTap: () {
+                      _expandedApps.remove(appKey);
+                      for (final n in items) {
+                        unawaited(
+                          _dispatchOrFallback(
+                            ShellActionEnvelope(
+                              id: 'notifications.dismiss',
+                              params: <String, Object?>{'id': n.id},
+                            ),
+                            () => notifier.dismiss(n.id),
+                          ),
+                        );
+                      }
+                    },
+                    scale: 0.9,
+                    shape: BorderRadius.circular(999),
+                    child: Container(
+                      width: 22,
+                      height: 22,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: framed
+                            ? ncChipFill(theme)
+                            : ncFloatFill(theme),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: theme.colors.hairline,
+                          width: 0.5,
+                        ),
+                      ),
+                      child: BarGlyph(
+                        KitIcons.xmark,
+                        size: 10,
+                        color: style.liquid
+                            ? theme.colors.textPrimary
+                            : theme.colors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           for (var i = 0; i < visibleCount; i++)
             NcCard(
               key: ValueKey<int>(items[i].id),

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:denial_design/kit_layer.dart'
     show kitOpenPanel, kitPressTargets;
+import 'package:denial_design/kit_store.dart';
 import 'package:denial_flutter_sdk/models.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
@@ -40,6 +41,21 @@ export 'island_hud_controller.dart'
 
 /// How far below the bar the island may grow; the bar's surface reserves it.
 const double islandReach = 240;
+
+const String _islandHideWhenIdleStoreKey = 'islandHideWhenIdle';
+
+/// When `true`, the Dynamic Island hides its resting black capsule whenever no
+/// live activity, HUD, notification, or expanded card is active ("Activity
+/// Only" mode), letting users keep a pure macOS menu bar at idle.
+final ValueNotifier<bool> kitIslandHideWhenIdle = ValueNotifier<bool>(
+  kitStore.read()[_islandHideWhenIdleStoreKey] == true,
+);
+
+void setKitIslandHideWhenIdle(bool hide) {
+  if (kitIslandHideWhenIdle.value == hide) return;
+  kitIslandHideWhenIdle.value = hide;
+  kitStore.put(_islandHideWhenIdleStoreKey, hide);
+}
 
 /// The island. It lives in the bar and grows in place: the same black shape
 /// is the resting pill, the compact activity, and the open panel.
@@ -176,6 +192,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     super.initState();
     _hud.init();
     kitOpenPanel.addListener(_onPanel);
+    kitIslandHideWhenIdle.addListener(_requestState);
     widget.toggleSignal?.addListener(_onToggleSignal);
     islandHomeActions.addListener(_requestState);
     NightLight.enabled.addListener(_requestState);
@@ -236,6 +253,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     _lyrics.dispose();
     _localLyrics.dispose();
     kitOpenPanel.removeListener(_onPanel);
+    kitIslandHideWhenIdle.removeListener(_requestState);
     islandHomeActions.removeListener(_requestState);
     NightLight.enabled.removeListener(_requestState);
     islandTimer.removeListener(_onTimer);
@@ -391,19 +409,30 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
       hud: _hud,
       now: _now,
     );
-    final compact = computeIslandCompactWidth(
-      context,
-      kind: kind,
-      label: label,
-      rest: _rest,
-      settings: settings,
-      hasWorkspace: widget.workspace != null,
-      workspaceWidth: widget.workspaceWidth,
-      notch: widget.notch,
-      statusDetail: _hud.statusDetail,
-      compactLyric: compactLyric,
-    );
+    final idleHidden =
+        kitIslandHideWhenIdle.value &&
+        kind == IslandKind.home &&
+        !_engine.expanded &&
+        _gestures.dragFrom == null &&
+        widget.workspace == null;
+    final compact = idleHidden
+        ? 0.0
+        : computeIslandCompactWidth(
+            context,
+            kind: kind,
+            label: label,
+            rest: _rest,
+            settings: settings,
+            hasWorkspace: widget.workspace != null,
+            workspaceWidth: widget.workspaceWidth,
+            notch: widget.notch,
+            statusDetail: _hud.statusDetail,
+            compactLyric: compactLyric,
+          );
     final beside = _syncSideBubbles(compact, settings);
+    if (idleHidden) {
+      return const SizedBox.shrink();
+    }
 
     final open = _engine.card;
     if (open != null) _gestures.card = open;

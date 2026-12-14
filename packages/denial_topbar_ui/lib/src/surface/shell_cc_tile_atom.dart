@@ -33,6 +33,7 @@ import '../bar_settings.dart'
     show BarCcSliderReading, BarSettings, BarSettingsOps;
 import '../island/island_timer.dart';
 import '../l10n.dart';
+import '../panels/cc_macos_extra_tiles.dart';
 import '../panels/cc_media_tile.dart';
 import '../panels/cc_subpages.dart' show TimerWatch;
 import '../panels/cc_tile_primitives.dart';
@@ -262,6 +263,16 @@ class ShellCcTileAtom extends ConsumerWidget {
         return _buildDisplay(context, ref, output, baseReading, onlyWhileDragging, tileOpts);
       case 'sound':
         return _buildSound(context, ref, cb.floatingGlass, baseReading, onlyWhileDragging, tileOpts);
+      case 'kbdBacklight':
+        return CcKbdBacklightTile(
+          alwaysShowReading: baseReading,
+          onlyWhileDragging: onlyWhileDragging,
+          showPct: tileOpts['showPercentage'] != false,
+        );
+      case 'stageManager':
+        return CcStageManagerTile(fit: fit);
+      case 'airdrop':
+        return CcAirDropTile(fit: fit, services: services);
       case 'power':
       case 'powermode':
         return _buildPower(context, ref, canonicalId, fit);

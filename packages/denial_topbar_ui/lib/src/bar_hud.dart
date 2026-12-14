@@ -23,6 +23,7 @@ import 'package:denial_module_engine/kit_module_schema.dart'
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:denial_design/kit_glyphs.dart';
@@ -31,6 +32,7 @@ import 'package:denial_design/kit_store.dart' show kitStore;
 import 'package:denial_services/keyboard_ime_probe.dart';
 import 'package:denial_services/shell_data_bus.dart'
     show ShellBusSubscription, shellDataBus;
+import 'package:denial_services/shell_ui_sounds.dart';
 import 'bar_settings.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'island/island_engine.dart' show IslandLevelGate;
@@ -479,6 +481,10 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
     final displayTitle = friendly.isNotEmpty
         ? friendly
         : _trSafe(headphones ? 'Headphones' : 'Speaker');
+    ShellUiSounds.play(
+      ShellSoundCue.volumePop,
+      suppress: HardwareKeyboard.instance.isShiftPressed || muted,
+    );
     BarHudHost.show(
       ref,
       BarHudSnapshot(

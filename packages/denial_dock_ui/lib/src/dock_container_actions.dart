@@ -217,6 +217,10 @@ extension _DockContainerActions on _DockContainerState {
     required Future<void> Function() onConfirm,
   }) {
     if (!mounted || count <= 0) return;
+    if (!kitDockConfirmEmptyTrash.value) {
+      unawaited(onConfirm());
+      return;
+    }
     final zh = kitIsChinese(context);
     showKitDialog(
       ref: ref,

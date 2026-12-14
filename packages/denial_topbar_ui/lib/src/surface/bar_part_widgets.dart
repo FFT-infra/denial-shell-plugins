@@ -12,6 +12,7 @@ import '../active_window.dart';
 import '../app_menu.dart';
 import '../app_menus.dart';
 import '../bar_button.dart';
+import '../bar_mac_menu_strip.dart';
 import '../bar_menu.dart';
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
@@ -276,12 +277,34 @@ class BarAppMenuPart extends ConsumerWidget {
         );
       }
     }
+    Widget combined = appWidget;
+    if (horizontal) {
+      combined = ValueListenableBuilder<bool>(
+        valueListenable: kitMacHorizontalMenuBar,
+        builder: (context, showMacMenu, _) {
+          if (!showMacMenu) return appWidget;
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              appWidget,
+              BarMacMenuStrip(
+                services: services,
+                monitorId: monitorId,
+                side: side,
+                ink: ink,
+                compact: compact,
+              ),
+            ],
+          );
+        },
+      );
+    }
     if (!horizontal || !settings.trayHideAppMenusWhenCrowded) {
-      return appWidget;
+      return combined;
     }
     return _TrayCrowdedHide(
       trayState: shellSurfaceRuntime.trayState(traySurfaceId),
-      child: appWidget,
+      child: combined,
     );
   }
 

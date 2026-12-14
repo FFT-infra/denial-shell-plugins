@@ -43,11 +43,13 @@ import '../bar_tokens.dart';
 import '../island/island.dart' show islandReach;
 import 'bar_chrome_shell.dart';
 import 'desktop_canvas_guides_overlay.dart';
+import 'desktop_reveal_controller.dart';
 import 'desktop_visibility_gate.dart';
 import 'screen_corners_overlay.dart';
 import 'screenshot_floating_card.dart';
 import 'screenshot_selection_overlay.dart';
 import 'shell_ime_candidate_overlay.dart';
+import 'shell_ime_switch_hud.dart';
 import 'window_switcher_overlay.dart';
 import 'shell_desktop_layer_helper.dart';
 import 'shell_desktop_widgets_store.dart';
@@ -754,6 +756,17 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
           ),
         ),
       if (widget.layer == ShellSurfaceLayerSpec.desktop &&
+          !editing &&
+          !env.locked &&
+          !env.wallpaperSelectorVisible &&
+          !shellCrossSurfaceDragBus.isDragging)
+        Positioned.fill(
+          child: DesktopRevealBackdrop(
+            monitorId: env.output.monitorId,
+            services: widget.services,
+          ),
+        ),
+      if (widget.layer == ShellSurfaceLayerSpec.desktop &&
           (editing || shellCrossSurfaceDragBus.isDragging) &&
           !env.locked &&
           !env.wallpaperSelectorVisible) ...<Widget>[
@@ -820,6 +833,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
         const ScreenshotSelectionOverlayHost(),
         const ScreenshotFloatingCardHost(),
         const ShellImeCandidateOverlay(),
+        const ShellImeSwitchHudOverlay(),
         const ShellTryOnBanner(),
         WindowSwitcherOverlayHost(services: widget.services),
       ],

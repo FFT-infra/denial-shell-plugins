@@ -31,6 +31,7 @@ import 'bar_runtime_bridge.dart';
 import 'cua_ui_bridge.dart';
 import 'shell_data_bus_bridge.dart';
 import 'shell_desktop_widgets_store.dart';
+import 'shell_ime_switch_hud.dart';
 
 /// Handles `KitIpcServer` commands (`action`, `bus`, `manifest`, `preset`,
 /// `panel`, `theme`, `dock`, `glassfrost`, `glasssurface`, `hook`, etc.) and
@@ -108,6 +109,19 @@ class BarIpcCommandDispatcher {
         return res.isOk
             ? 'ok'
             : 'err: ${res.message.isNotEmpty ? res.message : 'failed'}';
+      case 'force_quit':
+        KitRequests.send(BarRequests.forceQuit);
+        return 'ok';
+      case 'ime_hud':
+        final mode = cmd.args.isNotEmpty ? cmd.args.first.trim().toLowerCase() : 'zh';
+        final active = mode != 'en' && mode != 'abc';
+        showMacImeSwitchHud(
+          badge: active ? '拼' : 'ABC',
+          label: active ? '简体拼音' : 'ABC 英文',
+          imActive: active,
+          hold: const Duration(milliseconds: 2200),
+        );
+        return 'ok';
       case 'config':
       case 'pack':
       case 'palette':

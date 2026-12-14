@@ -6,6 +6,7 @@ import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
     show shellSurfaceRuntime;
+import 'package:denial_services/shell_data_bus.dart' show shellDataBus;
 import 'package:denial_services/tray_names.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -207,10 +208,17 @@ List<String> collectCollapsibleStatusKeys(
         )
       : null;
   final layouts = keyboard?.layouts ?? const [];
+  final kbSnap = settings.showKeyboard
+      ? shellDataBus.readTopic('keyboard')
+      : const <String, Object?>{};
+  final imeAvailable =
+      kbSnap['imeAvailable'] == true ||
+      kbSnap['fcitxAvailable'] == true ||
+      kbSnap['ibusAvailable'] == true;
   final showKeyboardCell =
       settings.showKeyboard &&
       layouts.isNotEmpty &&
-      (settings.keyboardAlwaysShow || layouts.length > 1);
+      (settings.keyboardAlwaysShow || layouts.length > 1 || imeAvailable);
 
   final active = <String>{
     if (settings.showWifi && !omit.contains('wifi')) 'status.wifi',

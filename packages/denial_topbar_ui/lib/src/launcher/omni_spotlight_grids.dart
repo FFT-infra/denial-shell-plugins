@@ -343,7 +343,50 @@ class OmniSpotlightFilesGridPane extends StatelessWidget {
     }
 
     final dark = theme.brightness == Brightness.dark;
-    final rowCount = (entries.length + columns - 1) ~/ columns;
+    final groups = _groupFilesByRecency(entries, zh: zh);
+
+    Widget buildGridRows(List<({int index, OmniLauncherEntry entry})> items) {
+      final rows = (items.length + columns - 1) ~/ columns;
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          for (var r = 0; r < rows; r++) ...<Widget>[
+            if (r > 0) const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                for (var c = 0; c < columns; c++) ...<Widget>[
+                  if (c > 0) const SizedBox(width: 8),
+                  Expanded(
+                    child: () {
+                      final localIdx = r * columns + c;
+                      if (localIdx >= items.length) {
+                        return const SizedBox.shrink();
+                      }
+                      final cell = items[localIdx];
+                      return KeyedSubtree(
+                        key: rowKeyFor(cell.index),
+                        child: _SpotlightFileTile(
+                          entry: cell.entry,
+                          focusVisual: cell.index == selectedIndex
+                              ? focusVisual
+                              : SpotlightFocusVisual.none,
+                          onHover: (pos) => onHover(cell.index, pos),
+                          onPress: ({required touch}) =>
+                              onPress(cell.index, cell.entry, touch: touch),
+                        ),
+                      );
+                    }(),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ],
+      );
+    }
+
     return RawScrollbar(
       controller: controller,
       thickness: 4.5,
@@ -357,56 +400,94 @@ class OmniSpotlightFilesGridPane extends StatelessWidget {
         child: SingleChildScrollView(
           controller: controller,
           padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(6, 4, 6, 8),
-              child: Text(
-                zh ? '最近使用' : 'Recents',
-                style: OmniSpotType.section(
-                  context,
-                ).copyWith(color: theme.colors.textSecondary),
-              ),
-            ),
-            for (var r = 0; r < rowCount; r++) ...<Widget>[
-              if (r > 0) const SizedBox(height: 8),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  for (var c = 0; c < columns; c++) ...<Widget>[
-                    if (c > 0) const SizedBox(width: 8),
-                    Expanded(
-                      child: () {
-                        final idx = r * columns + c;
-                        if (idx >= entries.length) {
-                          return const SizedBox.shrink();
-                        }
-                        final item = entries[idx];
-                        return KeyedSubtree(
-                          key: rowKeyFor(idx),
-                          child: _SpotlightFileTile(
-                            entry: item,
-                            focusVisual: idx == selectedIndex
-                                ? focusVisual
-                                : SpotlightFocusVisual.none,
-                            onHover: (pos) => onHover(idx, pos),
-                            onPress: ({required touch}) =>
-                                onPress(idx, item, touch: touch),
-                          ),
-                        );
-                      }(),
-                    ),
-                  ],
-                ],
-              ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              for (var g = 0; g < groups.length; g++) ...<Widget>[
+                if (g > 0) const SizedBox(height: 12),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 4, 6, 8),
+                  child: Text(
+                    groups[g].label,
+                    style: OmniSpotType.section(
+                      context,
+                    ).copyWith(color: theme.colors.textSecondary),
+                  ),
+                ),
+                buildGridRows(groups[g].items),
+              ],
             ],
-          ],
+          ),
         ),
       ),
-    ),
     );
+  }
+
+  static List<
+    ({String label, List<({int index, OmniLauncherEntry entry})> items})
+  >
+  _groupFilesByRecency(List<OmniLauncherEntry> entries, {required bool zh}) {
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final yesterdayStart = todayStart.subtract(const Duration(days: 1));
+    final weekStart = todayStart.subtract(const Duration(days: 7));
+    final buckets = <String, List<({int index, OmniLauncherEntry entry})>>{
+      'today': <({int index, OmniLauncherEntry entry})>[],
+      'yesterday': <({int index, OmniLauncherEntry entry})>[],
+      'week': <({int index, OmniLauncherEntry entry})>[],
+      'earlier': <({int index, OmniLauncherEntry entry})>[],
+    };
+    var anyStat = false;
+    for (var i = 0; i < entries.length; i++) {
+      final entry = entries[i];
+      final path = entry.filePath;
+      String key = 'earlier';
+      if (path != null && path.isNotEmpty) {
+        try {
+          final mod = FileStat.statSync(path).modified;
+          anyStat = true;
+          if (!mod.isBefore(todayStart)) {
+            key = 'today';
+          } else if (!mod.isBefore(yesterdayStart)) {
+            key = 'yesterday';
+          } else if (!mod.isBefore(weekStart)) {
+            key = 'week';
+          }
+        } on Object {
+          // Keep in earlier bucket.
+        }
+      }
+      buckets[key]!.add((index: i, entry: entry));
+    }
+    if (!anyStat) {
+      return <({
+        String label,
+        List<({int index, OmniLauncherEntry entry})> items,
+      })>[
+        (
+          label: zh ? '最近使用' : 'Recents',
+          items: <({int index, OmniLauncherEntry entry})>[
+            for (var i = 0; i < entries.length; i++)
+              (index: i, entry: entries[i]),
+          ],
+        ),
+      ];
+    }
+    final labels = <String, String>{
+      'today': zh ? '今天' : 'Today',
+      'yesterday': zh ? '昨天' : 'Yesterday',
+      'week': zh ? '本周' : 'This Week',
+      'earlier': zh ? '更早' : 'Earlier',
+    };
+    return <({
+      String label,
+      List<({int index, OmniLauncherEntry entry})> items,
+    })>[
+      for (final key in const <String>['today', 'yesterday', 'week', 'earlier'])
+        if (buckets[key]!.isNotEmpty)
+          (label: labels[key]!, items: buckets[key]!),
+    ];
   }
 }
 

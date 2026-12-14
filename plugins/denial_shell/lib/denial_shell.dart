@@ -460,6 +460,19 @@ final class ToggleLaunchpadAction extends _ShellBarAction {
 }
 
 @Provides(ShellAction)
+final class ForceQuitAction extends _ShellBarAction {
+  const ForceQuitAction()
+    : super(
+        BarRequests.forceQuit,
+        'Force Quit Applications',
+        '强制退出应用程序',
+        'Opens the macOS-style Force Quit Applications dialog',
+        '打开 macOS 风格强制退出应用程序对话框',
+        actionId: 'force_quit',
+      );
+}
+
+@Provides(ShellAction)
 final class ToggleBarAutoHide extends _ShellBarAction {
   const ToggleBarAutoHide()
     : super(
