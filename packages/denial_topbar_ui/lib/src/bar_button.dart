@@ -112,6 +112,7 @@ class _BarButtonState extends State<BarButton> {
   static const double _tipSlot = 280;
 
   Timer? _tipDelay;
+  Timer? _releaseHold;
   OverlayEntry? _tip;
 
   @override
@@ -124,8 +125,19 @@ class _BarButtonState extends State<BarButton> {
   }
 
   @override
+  void didUpdateWidget(BarButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.open && _pressed) {
+      _releaseHold?.cancel();
+      _releaseHold = null;
+      _pressed = false;
+    }
+  }
+
+  @override
   void dispose() {
     BarButton._mounted.remove(this);
+    _releaseHold?.cancel();
     _hideTip();
     super.dispose();
   }
@@ -190,10 +202,12 @@ class _BarButtonState extends State<BarButton> {
   @override
   Widget build(BuildContext context) {
     final ink = widget.ink ?? context.shellTheme.colors.textPrimary;
-    final darkInk = BarGroundLayer.isDark(ink);
+    // Light ink (white) sits on a dark bar and needs a white translucent pill;
+    // dark ink (black) sits on a light bar and needs a black translucent pill.
+    final lightInk = !BarGroundLayer.isDark(ink);
     final openOrPressed = widget.open || _pressed;
     final active = _hovered || openOrPressed;
-    final double baseAlpha = darkInk
+    final double baseAlpha = lightInk
         ? BarTokens.itemOpenAlphaDark
         : BarTokens.itemOpenAlphaLight;
     final fillAlpha = (_pressed ? baseAlpha * BarTokens.itemPressGain : baseAlpha)
@@ -201,51 +215,55 @@ class _BarButtonState extends State<BarButton> {
     final style = KitStyle.of(context);
     final borderAlpha = style.flat
         ? KitFeedback.line(hovered: active, pressed: _pressed, flat: true)
-        : (openOrPressed ? (darkInk ? 0.14 : 0.08) : 0.0);
+        : 0.0;
     // Pill plate is inset inside the 28-high box: `width - 2`,
     // `height - 6`, so the wash never touches the strip's edges.
+    // Snap on immediately when pressed/opened (matching macOS AppKit menu bar)
+    // and dissolve crisply when released or dismissed.
+    final pillDuration = openOrPressed
+        ? Duration.zero
+        : KitMotion.duration(context, const Duration(milliseconds: 90));
     Widget content = SizedBox(
       width: widget.width,
       height: widget.height,
       child: Center(
         widthFactor: widget.width == null ? 1.0 : null,
-        child: AnimatedScale(
-          scale: _pressed ? 0.94 : 1.0,
-          duration: KitMotion.duration(context, KitMotion.tap),
+        child: AnimatedContainer(
+          duration: pillDuration,
           curve: KitMotion.out,
-          child: AnimatedContainer(
-            duration: KitMotion.duration(context, Motion.pill),
-            curve: KitMotion.out,
-            width: widget.width == null
-                ? null
-                : widget.width! - BarTokens.itemInsetX * 2,
-            height: widget.height - BarTokens.itemInsetY * 2,
-            padding: widget.width == null ? widget.padding : EdgeInsets.zero,
-            alignment: widget.width == null ? null : Alignment.center,
-            decoration: BoxDecoration(
-              // Only show the translucent rounded capsule pill on press or
-              // while the item's menu/popover is open — never on plain hover.
-              color: openOrPressed
-                  ? (darkInk
-                            ? const Color(0xffffffff)
-                            : const Color(0xff000000))
-                        .withValues(alpha: fillAlpha)
-                  : const Color(0x00000000),
-              borderRadius: BorderRadius.circular(style.corner(widget.radius)),
-            ),
-            // A flat look draws its hairline; liquid/frost looks add a faint
-            // rim sheen while pressed or while the item's panel is open.
-            foregroundDecoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(style.corner(widget.radius)),
-              border: Border.all(
-                color: ink.withValues(alpha: borderAlpha),
-                width: style.flat ? 1.0 : 0.75,
-              ),
-            ),
-            child: widget.width == null
-                ? Center(widthFactor: 1.0, child: widget.child)
-                : widget.child,
+          width: widget.width == null
+              ? null
+              : widget.width! - BarTokens.itemInsetX * 2,
+          height: widget.height - BarTokens.itemInsetY * 2,
+          padding: widget.width == null ? widget.padding : EdgeInsets.zero,
+          alignment: widget.width == null ? null : Alignment.center,
+          decoration: BoxDecoration(
+            // Only show the translucent rounded capsule pill on press or
+            // while the item's menu/popover is open — never on plain hover.
+            color: openOrPressed
+                ? (lightInk
+                          ? const Color(0xffffffff)
+                          : const Color(0xff000000))
+                      .withValues(alpha: fillAlpha)
+                : const Color(0x00000000),
+            borderRadius: BorderRadius.circular(style.corner(widget.radius)),
           ),
+          // Flat looks keep their hairline border; macOS liquid/frost looks
+          // draw a clean translucent capsule with no hard outline stroke.
+          foregroundDecoration: borderAlpha > 0
+              ? BoxDecoration(
+                  borderRadius: BorderRadius.circular(
+                    style.corner(widget.radius),
+                  ),
+                  border: Border.all(
+                    color: ink.withValues(alpha: borderAlpha),
+                    width: 1.0,
+                  ),
+                )
+              : null,
+          child: widget.width == null
+              ? Center(widthFactor: 1.0, child: widget.child)
+              : widget.child,
         ),
       ),
     );
@@ -274,14 +292,30 @@ class _BarButtonState extends State<BarButton> {
             ? null
             : (_) {
                 _hideTip();
+                _releaseHold?.cancel();
+                _releaseHold = null;
                 setState(() => _pressed = true);
               },
         onTapUp: widget.onTap == null
             ? null
-            : (_) => setState(() => _pressed = false),
+            : (_) {
+                // Hold the press pill across the microtask hand-off into
+                // `widget.open = true` so opening a panel never flickers off.
+                _releaseHold?.cancel();
+                _releaseHold = Timer(const Duration(milliseconds: 60), () {
+                  _releaseHold = null;
+                  if (mounted && _pressed && !widget.open) {
+                    setState(() => _pressed = false);
+                  }
+                });
+              },
         onTapCancel: widget.onTap == null
             ? null
-            : () => setState(() => _pressed = false),
+            : () {
+                _releaseHold?.cancel();
+                _releaseHold = null;
+                setState(() => _pressed = false);
+              },
         onTap: widget.onTap,
         onSecondaryTapDown:
             (widget.onSecondaryTap != null || widget.onSecondaryTapAt != null)

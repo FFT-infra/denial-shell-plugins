@@ -121,9 +121,10 @@ void main() {
   );
   _expect(
     macCc.config['popSubpageOnOutsideTap'] == false &&
+        (macCc.config['outsideEdgeBuffer'] as num? ?? 0) > 0 &&
         (macCc.config['subpageOutsideEdgeBuffer'] as num? ?? 0) > 0 &&
         macCc.config['hideSubpageBackButton'] == true,
-    'mac.control_center must dismiss on far outside tap, buffer outer edges, and hide subpage back button',
+    'mac.control_center must dismiss on far outside tap, buffer outer edges on root and subpages, and hide subpage back button',
   );
   _expect(
     macCc.root.children.any(
