@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:denial_design/kit_glyphs.dart';
 import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_layer.dart'
+    show kitOpenPanel, kitOpenPanelForMonitor, kitOpenPanelsByMonitor;
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_flutter_sdk/localization.dart';
 import 'package:denial_flutter_sdk/services.dart';
@@ -38,6 +40,83 @@ int _monitorIdFor(BuildContext context, WidgetRef ref) =>
     KitModPanelScope.of(context).output?.monitorId ??
     ref.read(displayLayoutProvider)?.mainOutput?.monitorId ??
     0;
+
+String _outputNameFor(BuildContext context) =>
+    ShellSurfaceHostScope.maybeOf(context)?.output.name ??
+    KitModPanelScope.of(context).output?.name ??
+    '';
+
+/// Resolves the canonical open panel ID and active primary-panel subpage ID
+/// on the atom's output so declarative `BarButton` atoms stay highlighted
+/// while their popover or subpage is open.
+Widget _watchAtomOpenState(
+  BuildContext context,
+  WidgetRef ref,
+  Widget Function(String? openPanelId, String? activeSubpageId) builder,
+) => _BarAtomOpenScope(
+  monitorId: _monitorIdFor(context, ref),
+  outputName: _outputNameFor(context),
+  builder: builder,
+);
+
+class _BarAtomOpenScope extends StatefulWidget {
+  const _BarAtomOpenScope({
+    required this.monitorId,
+    required this.outputName,
+    required this.builder,
+  });
+
+  final int monitorId;
+  final String outputName;
+  final Widget Function(String? openPanelId, String? activeSubpageId) builder;
+
+  @override
+  State<_BarAtomOpenScope> createState() => _BarAtomOpenScopeState();
+}
+
+class _BarAtomOpenScopeState extends State<_BarAtomOpenScope> {
+  @override
+  void initState() {
+    super.initState();
+    kitOpenPanelsByMonitor.addListener(_onChanged);
+    kitOpenPanel.addListener(_onChanged);
+    shellSurfaceRuntime.addListener(_onChanged);
+  }
+
+  @override
+  void dispose() {
+    kitOpenPanelsByMonitor.removeListener(_onChanged);
+    kitOpenPanel.removeListener(_onChanged);
+    shellSurfaceRuntime.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  void _onChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final raw = kitOpenPanelForMonitor(widget.monitorId);
+    final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
+    final ccId = manifest?.surfaceBySlot('primaryPanel')?.id;
+    final ncId = manifest?.surfaceBySlot('notificationPanel')?.id;
+    final String? openId;
+    if (raw == null) {
+      openId = null;
+    } else if (ccId != null && raw == ccId) {
+      openId = 'controlcenter';
+    } else if (ncId != null && raw == ncId) {
+      openId = 'clock';
+    } else {
+      openId = raw;
+    }
+    final activeSub = openId == 'controlcenter' && ccId != null
+        ? shellSurfaceRuntime.activeSubpage(ccId, outputName: widget.outputName)
+        : null;
+    return widget.builder(openId, activeSub);
+  }
+}
 
 /// Registers generic declarative Bar, Island, Tray Fold, and OSD atoms (`A1`–
 /// `A6`, `B1`–`B3`) into [kitModAtoms].
@@ -315,37 +394,42 @@ void registerShellBarAtoms(ShellServices services) {
                     ).trim()
                   : '';
               final label = datePart.isEmpty ? timePart : '$datePart $timePart';
-              return BarButton(
-                ink: ink,
-                onTap: () => handleBarClockPrimaryTap(
-                  ref,
-                  onOpenNotifications: () {
-                    final ncId = shellManifestRegistry
-                            .resolveActive(kitPreset.value)
-                            ?.surfaceBySlot('notificationPanel')
-                            ?.id ??
-                        'mac.notification_center';
-                    dispatch(
-                      ShellActionEnvelope(
-                        id: 'surface.toggle',
-                        params: <String, Object?>{'surfaceId': ncId},
-                      ),
-                    );
-                  },
-                ),
-                onSecondaryTapAt: (pos) => showClockContextMenu(
-                  ref: ref,
-                  at: pos,
-                  onOpenClockSettings: () =>
-                      openBarSettingsFromAtom(ref, pageId: 'bar.clock'),
-                  onOpenBarSettings: () => openBarSettingsFromAtom(ref),
-                ),
-                child: Text(
-                  label,
-                  style: BarType.clock.copyWith(
-                    fontSize: BarTokens.menuFontSize,
-                    fontWeight: FontWeight.w600,
-                    color: ink,
+              return _watchAtomOpenState(
+                ctx,
+                ref,
+                (openId, _) => BarButton(
+                  ink: ink,
+                  open: openId == 'clock',
+                  onTap: () => handleBarClockPrimaryTap(
+                    ref,
+                    onOpenNotifications: () {
+                      final ncId = shellManifestRegistry
+                              .resolveActive(kitPreset.value)
+                              ?.surfaceBySlot('notificationPanel')
+                              ?.id ??
+                          'mac.notification_center';
+                      dispatch(
+                        ShellActionEnvelope(
+                          id: 'surface.toggle',
+                          params: <String, Object?>{'surfaceId': ncId},
+                        ),
+                      );
+                    },
+                  ),
+                  onSecondaryTapAt: (pos) => showClockContextMenu(
+                    ref: ref,
+                    at: pos,
+                    onOpenClockSettings: () =>
+                        openBarSettingsFromAtom(ref, pageId: 'bar.clock'),
+                    onOpenBarSettings: () => openBarSettingsFromAtom(ref),
+                  ),
+                  child: Text(
+                    label,
+                    style: BarType.clock.copyWith(
+                      fontSize: BarTokens.menuFontSize,
+                      fontWeight: FontWeight.w600,
+                      color: ink,
+                    ),
                   ),
                 ),
               );
@@ -383,14 +467,21 @@ void registerShellBarAtoms(ShellServices services) {
       description: 'Live Wi-Fi indicator opening Wi-Fi subpage',
       builder: (context, {required host, required options, required compact}) =>
           Consumer(
-            builder: (ctx, ref, _) => buildLiveWifiStatusAtom(
+            builder: (ctx, ref, _) => _watchAtomOpenState(
               ctx,
-              options: options,
-              onTap: () => openControlSubpage('wifi'),
-              onSecondaryTapAt: (pos) => showStatusRemoveContextMenu(
-                ref: ref,
-                itemId: 'wifi',
-                at: pos,
+              ref,
+              (openId, activeSub) => buildLiveWifiStatusAtom(
+                ctx,
+                options: options,
+                open:
+                    openId == 'wifi' ||
+                    (openId == 'controlcenter' && activeSub == 'wifi'),
+                onTap: () => openControlSubpage('wifi'),
+                onSecondaryTapAt: (pos) => showStatusRemoveContextMenu(
+                  ref: ref,
+                  itemId: 'wifi',
+                  at: pos,
+                ),
               ),
             ),
           ),
@@ -403,14 +494,21 @@ void registerShellBarAtoms(ShellServices services) {
       description: 'Live Bluetooth indicator opening Bluetooth subpage',
       builder: (context, {required host, required options, required compact}) =>
           Consumer(
-            builder: (ctx, ref, _) => buildLiveBluetoothStatusAtom(
+            builder: (ctx, ref, _) => _watchAtomOpenState(
               ctx,
-              options: options,
-              onTap: () => openControlSubpage('bluetooth'),
-              onSecondaryTapAt: (pos) => showStatusRemoveContextMenu(
-                ref: ref,
-                itemId: 'bluetooth',
-                at: pos,
+              ref,
+              (openId, activeSub) => buildLiveBluetoothStatusAtom(
+                ctx,
+                options: options,
+                open:
+                    openId == 'bluetooth' ||
+                    (openId == 'controlcenter' && activeSub == 'bluetooth'),
+                onTap: () => openControlSubpage('bluetooth'),
+                onSecondaryTapAt: (pos) => showStatusRemoveContextMenu(
+                  ref: ref,
+                  itemId: 'bluetooth',
+                  at: pos,
+                ),
               ),
             ),
           ),
@@ -423,14 +521,21 @@ void registerShellBarAtoms(ShellServices services) {
       description: 'Live Bluetooth indicator alias opening Bluetooth subpage',
       builder: (context, {required host, required options, required compact}) =>
           Consumer(
-            builder: (ctx, ref, _) => buildLiveBluetoothStatusAtom(
+            builder: (ctx, ref, _) => _watchAtomOpenState(
               ctx,
-              options: options,
-              onTap: () => openControlSubpage('bluetooth'),
-              onSecondaryTapAt: (pos) => showStatusRemoveContextMenu(
-                ref: ref,
-                itemId: 'bluetooth',
-                at: pos,
+              ref,
+              (openId, activeSub) => buildLiveBluetoothStatusAtom(
+                ctx,
+                options: options,
+                open:
+                    openId == 'bluetooth' ||
+                    (openId == 'controlcenter' && activeSub == 'bluetooth'),
+                onTap: () => openControlSubpage('bluetooth'),
+                onSecondaryTapAt: (pos) => showStatusRemoveContextMenu(
+                  ref: ref,
+                  itemId: 'bluetooth',
+                  at: pos,
+                ),
               ),
             ),
           ),
@@ -443,24 +548,33 @@ void registerShellBarAtoms(ShellServices services) {
       description: 'Live Volume indicator with wheel adjust opening Audio subpage',
       builder: (context, {required host, required options, required compact}) =>
           Consumer(
-            builder: (ctx, ref, _) => buildLiveVolumeStatusAtom(
+            builder: (ctx, ref, _) => _watchAtomOpenState(
               ctx,
-              options: options,
-              onTap: () => openControlSubpage('sound'),
-              onSecondaryTapAt: (pos) {
-                final settings =
-                    ref.read(barSettingsProvider).value ?? BarSettings.defaults;
-                showStatusVisibilityContextMenu(
-                  ref: ref,
-                  panelId: 'status-item-menu:volume',
-                  at: pos,
-                  current: settings.volumeVisibility,
-                  onSelect: (mode) => ref
-                      .read(barSettingsProvider.notifier)
-                      .save((s) => s.withVolumeVisibility(mode)),
-                );
-              },
-              dispatch: dispatch,
+              ref,
+              (openId, activeSub) => buildLiveVolumeStatusAtom(
+                ctx,
+                options: options,
+                open:
+                    openId == 'volume' ||
+                    (openId == 'controlcenter' &&
+                        (activeSub == 'sound' || activeSub == 'volume')),
+                onTap: () => openControlSubpage('sound'),
+                onSecondaryTapAt: (pos) {
+                  final settings =
+                      ref.read(barSettingsProvider).value ??
+                      BarSettings.defaults;
+                  showStatusVisibilityContextMenu(
+                    ref: ref,
+                    panelId: 'status-item-menu:volume',
+                    at: pos,
+                    current: settings.volumeVisibility,
+                    onSelect: (mode) => ref
+                        .read(barSettingsProvider.notifier)
+                        .save((s) => s.withVolumeVisibility(mode)),
+                  );
+                },
+                dispatch: dispatch,
+              ),
             ),
           ),
     ),
@@ -476,17 +590,24 @@ void registerShellBarAtoms(ShellServices services) {
               final bat = ref.watch(services.battery);
               if (bat.capacity == null) return const SizedBox.shrink();
               final ink = _barInk(ctx);
-              return BarButton(
-                ink: ink,
-                onTap: () => openControlSubpage('battery'),
-                onSecondaryTapAt: (pos) => showStatusRemoveContextMenu(
-                  ref: ref,
-                  itemId: 'battery',
-                  at: pos,
-                ),
-                child: Text(
-                  '${bat.capacity}%',
-                  style: BarType.caption.copyWith(fontSize: 11.5, color: ink),
+              return _watchAtomOpenState(
+                ctx,
+                ref,
+                (openId, activeSub) => BarButton(
+                  ink: ink,
+                  open:
+                      openId == 'battery' ||
+                      (openId == 'controlcenter' && activeSub == 'battery'),
+                  onTap: () => openControlSubpage('battery'),
+                  onSecondaryTapAt: (pos) => showStatusRemoveContextMenu(
+                    ref: ref,
+                    itemId: 'battery',
+                    at: pos,
+                  ),
+                  child: Text(
+                    '${bat.capacity}%',
+                    style: BarType.caption.copyWith(fontSize: 11.5, color: ink),
+                  ),
                 ),
               );
             },
@@ -513,17 +634,25 @@ void registerShellBarAtoms(ShellServices services) {
       description: 'Triggers application launcher',
       builder: (context, {required host, required options, required compact}) =>
           Consumer(
-            builder: (ctx, ref, _) => BarButton(
-              ink: _barInk(ctx),
-              width: 28,
-              padding: EdgeInsets.zero,
-              onTap: services.toggleLauncher,
-              onSecondaryTapAt: (pos) => showStatusRemoveContextMenu(
-                ref: ref,
-                itemId: 'search',
-                at: pos,
+            builder: (ctx, ref, _) => _watchAtomOpenState(
+              ctx,
+              ref,
+              (openId, _) => BarButton(
+                ink: _barInk(ctx),
+                open:
+                    openId == 'search' ||
+                    openId == 'launcher' ||
+                    openId == 'mac.spotlight',
+                width: 28,
+                padding: EdgeInsets.zero,
+                onTap: services.toggleLauncher,
+                onSecondaryTapAt: (pos) => showStatusRemoveContextMenu(
+                  ref: ref,
+                  itemId: 'search',
+                  at: pos,
+                ),
+                child: Icon(KitIcons.search, size: 14, color: _barInk(ctx)),
               ),
-              child: Icon(KitIcons.search, size: 14, color: _barInk(ctx)),
             ),
           ),
     ),
@@ -535,17 +664,22 @@ void registerShellBarAtoms(ShellServices services) {
       description: 'Bell trigger toggling Notification Centre',
       builder: (context, {required host, required options, required compact}) =>
           Consumer(
-            builder: (ctx, ref, _) => BarButton(
-              ink: _barInk(ctx),
-              width: 28,
-              padding: EdgeInsets.zero,
-              onTap: () => KitRequests.send(KitRequests.notificationCentre),
-              onSecondaryTapAt: (pos) => showStatusRemoveContextMenu(
-                ref: ref,
-                itemId: 'notifications',
-                at: pos,
+            builder: (ctx, ref, _) => _watchAtomOpenState(
+              ctx,
+              ref,
+              (openId, _) => BarButton(
+                ink: _barInk(ctx),
+                open: openId == 'clock' || openId == 'notifications',
+                width: 28,
+                padding: EdgeInsets.zero,
+                onTap: () => KitRequests.send(KitRequests.notificationCentre),
+                onSecondaryTapAt: (pos) => showStatusRemoveContextMenu(
+                  ref: ref,
+                  itemId: 'notifications',
+                  at: pos,
+                ),
+                child: Icon(KitIcons.bell, size: 14, color: _barInk(ctx)),
               ),
-              child: Icon(KitIcons.bell, size: 14, color: _barInk(ctx)),
             ),
           ),
     ),
@@ -557,23 +691,29 @@ void registerShellBarAtoms(ShellServices services) {
       description: 'Control Centre glyph opening primaryPanel',
       builder: (context, {required host, required options, required compact}) =>
           Consumer(
-            builder: (ctx, ref, _) => BarButton(
-              ink: _barInk(ctx),
-              width: 34,
-              padding: EdgeInsets.zero,
-              onTap: () => KitRequests.send(KitRequests.controlCentre),
-              onSecondaryTapAt: (pos) {
-                final settings =
-                    ref.read(barSettingsProvider).value ?? BarSettings.defaults;
-                showControlCenterIconContextMenu(
-                  ref: ref,
-                  at: pos,
-                  settings: settings,
-                  onEditControls: openControlCenterEditModeFromAtom,
-                  onOpenBarSettings: () => openBarSettingsFromAtom(ref),
-                );
-              },
-              child: ControlCentreGlyph(size: 15, color: _barInk(ctx)),
+            builder: (ctx, ref, _) => _watchAtomOpenState(
+              ctx,
+              ref,
+              (openId, _) => BarButton(
+                ink: _barInk(ctx),
+                open: openId == 'controlcenter',
+                width: 34,
+                padding: EdgeInsets.zero,
+                onTap: () => KitRequests.send(KitRequests.controlCentre),
+                onSecondaryTapAt: (pos) {
+                  final settings =
+                      ref.read(barSettingsProvider).value ??
+                      BarSettings.defaults;
+                  showControlCenterIconContextMenu(
+                    ref: ref,
+                    at: pos,
+                    settings: settings,
+                    onEditControls: openControlCenterEditModeFromAtom,
+                    onOpenBarSettings: () => openBarSettingsFromAtom(ref),
+                  );
+                },
+                child: ControlCentreGlyph(size: 15, color: _barInk(ctx)),
+              ),
             ),
           ),
     ),
