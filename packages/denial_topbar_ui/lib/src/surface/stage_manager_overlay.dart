@@ -682,6 +682,7 @@ class _StageManagerOverlayState extends ConsumerState<StageManagerOverlay> {
                 child: Center(
                   child: ShellInputRegion(
                     debugLabel: 'stage-manager-strip.${widget.monitorId}',
+                    active: !hidden,
                     child: MouseRegion(
                       onEnter: (_) => _onStripEnter(),
                       onExit: (_) => _onStripExit(),

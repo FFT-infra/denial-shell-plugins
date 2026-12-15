@@ -735,6 +735,33 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
       hasMaximizedWindowOnOutput: hasMaximized,
       editing: editing,
     );
+    final activeDesktopWorkspace =
+        isDesktopSurfaceLayer && matching.isNotEmpty && !editing
+        ? ref.watch(widget.services.workspace(env.output.monitorId)).active
+        : 0;
+    final visibleWindowRects =
+        isDesktopSurfaceLayer && matching.isNotEmpty && !editing
+        ? ref.watch(
+            shellControllerProvider.select((s) {
+              final rects = <Rect>[];
+              for (final w in s.windows) {
+                if (w.monitorId != env.output.monitorId || w.minimized) {
+                  continue;
+                }
+                if (w.workspaceId > 0 &&
+                    activeDesktopWorkspace > 0 &&
+                    w.workspaceId != activeDesktopWorkspace) {
+                  continue;
+                }
+                final g = w.geometry;
+                if (g != null && g.width > 1 && g.height > 1) {
+                  rects.add(g);
+                }
+              }
+              return rects;
+            }),
+          )
+        : const <Rect>[];
     final lowBatteryDowngrade =
         kitGlassBatterySaver.value && kitLowBatteryActive.value;
     final outputWidgetBounds = isDesktopSurfaceLayer
@@ -806,6 +833,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
             outputWidgetBounds: outputWidgetBounds,
             allOutputs: allOutputs,
             onEditChanged: _onChanged,
+            visibleWindowRects: visibleWindowRects,
             manifestDataSources: manifest.dataSources,
           ),
       if (widget.layer == ShellSurfaceLayerSpec.desktopControls &&

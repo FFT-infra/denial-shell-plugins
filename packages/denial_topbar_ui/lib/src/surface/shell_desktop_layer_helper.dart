@@ -43,6 +43,7 @@ Widget buildDesktopLayerSurface({
   required Map<String, DesktopRect> outputWidgetBounds,
   required List<({String name, Rect logicalRect})> allOutputs,
   required VoidCallback onEditChanged,
+  List<Rect> visibleWindowRects = const <Rect>[],
   List<KitModDataSource> manifestDataSources = const <KitModDataSource>[],
 }) {
   final outRect = env.output.logicalRect;
@@ -162,8 +163,18 @@ Widget buildDesktopLayerSurface({
   if (surface.lifecycle.clickThrough) {
     card = IgnorePointer(child: card);
   } else {
+    final widgetScreenRect = Rect.fromLTWH(
+      outRect.left + rect.left,
+      outRect.top + rect.top,
+      rect.width,
+      explicitHeight ?? estimateHeight,
+    );
+    final coveredByWindow =
+        occluded ||
+        visibleWindowRects.any((wr) => wr.overlaps(widgetScreenRect));
     card = ShellInputRegion(
       debugLabel: 'denial_shell.desktop.${surface.id}',
+      active: !coveredByWindow,
       child: card,
     );
   }
