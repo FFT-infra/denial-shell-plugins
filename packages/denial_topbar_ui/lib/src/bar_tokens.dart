@@ -69,11 +69,12 @@ abstract final class BarTokens {
   /// Active/open popover pill highlight backing (shown only while pressed or
   /// while the item's menu or popover is open — Wi-Fi, Bluetooth, Volume,
   /// Control Centre, etc.).
-  static const double itemOpenAlphaLight = 0.16;
-  static const double itemOpenAlphaDark = 0.24;
+  static const double itemOpenAlphaLight = 0.14;
+  static const double itemOpenAlphaDark = 0.28;
 
-  /// How much stronger than the active/open fill a pressed item's is.
-  static const double itemPressGain = 1.15;
+  /// Subtle press lift above the open pill so holding a button reads cleanly
+  /// without jumping when its menu or popover opens.
+  static const double itemPressGain = 1.08;
 
   /// Right row item spacing (`6` px).
   static const double clusterGap = 6;

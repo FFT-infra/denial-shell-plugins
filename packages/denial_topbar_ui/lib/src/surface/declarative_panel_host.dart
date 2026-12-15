@@ -115,6 +115,8 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
   final FocusNode _hostFocus = FocusNode(debugLabel: 'DeclarativePanelHost');
   final GlobalKey _stackKey = GlobalKey();
   final GlobalKey _panelKey = GlobalKey();
+  final GlobalKey _rootFaceKey = GlobalKey();
+  final GlobalKey _subpageFaceKey = GlobalKey();
   final PanelContextMenuLifecycle<PanelContextMenuRequest> _menuLifecycle =
       PanelContextMenuLifecycle<PanelContextMenuRequest>();
   late final PanelContextMenuHandle _menuHandle = PanelContextMenuHandle(
@@ -270,9 +272,10 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
 
   /// Handles pointer taps outside the active face:
   /// 1. Dismisses an open context menu first.
-  /// 2. While a subpage is open, silently absorbs taps falling inside the
-  ///    panel's outer `subpageOutsideEdgeBuffer` halo (clamped away from the
-  ///    top bar so menu-bar taps still close/switch cleanly).
+  /// 2. Silently absorbs taps falling inside the active visible face's outer
+  ///    `outsideEdgeBuffer` / `subpageOutsideEdgeBuffer` halo (matching macOS
+  ///    frameless Control Centre's invisible NSPanel margin, clamped away from
+  ///    the top bar so menu-bar taps still close/switch cleanly).
   /// 3. Honors `config['popSubpageOnOutsideTap'] == false` to dismiss the
   ///    entire panel directly when clicking beyond the edge buffer.
   bool _handleOutsideTap(Offset? globalPosition) {
@@ -284,30 +287,37 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
     final sid = widget.surface.id;
     final hasSubpage =
         shellSurfaceRuntime.activeSubpage(sid, outputName: out) != null;
-    if (hasSubpage) {
-      final rawBuffer = _liveSurface.config['subpageOutsideEdgeBuffer'];
-      final buffer = rawBuffer is num && rawBuffer.isFinite
-          ? rawBuffer.toDouble()
-          : 0.0;
-      if (buffer > 0 && globalPosition != null) {
-        final box = _panelKey.currentContext?.findRenderObject();
-        if (box is RenderBox && box.hasSize) {
-          final inflated = (box.localToGlobal(Offset.zero) & box.size).inflate(
-            buffer,
-          );
-          final clampedTop = widget.barSide == PanelEdge.top
-              ? math.max(inflated.top, widget.barExtent)
-              : inflated.top;
-          final bufferRect = Rect.fromLTRB(
-            inflated.left,
-            clampedTop,
-            inflated.right,
-            inflated.bottom,
-          );
-          if (bufferRect.contains(globalPosition)) return true;
-        }
+    final rawBuffer = hasSubpage
+        ? (_liveSurface.config['subpageOutsideEdgeBuffer'] ??
+              _liveSurface.config['outsideEdgeBuffer'])
+        : _liveSurface.config['outsideEdgeBuffer'];
+    final buffer = rawBuffer is num && rawBuffer.isFinite
+        ? rawBuffer.toDouble()
+        : 0.0;
+    if (buffer > 0 && globalPosition != null) {
+      final faceKey = hasSubpage ? _subpageFaceKey : _rootFaceKey;
+      final candidate =
+          faceKey.currentContext?.findRenderObject() ??
+          _panelKey.currentContext?.findRenderObject();
+      if (candidate is RenderBox && candidate.hasSize) {
+        final space = context.getInheritedWidgetOfExactType<KitLayerSpace>();
+        final scale = space?.scale ?? 1.0;
+        final origin = space?.origin ?? Offset.zero;
+        final inflated = kitScreenRect(candidate).inflate(buffer * scale);
+        final clampedTop = widget.barSide == PanelEdge.top
+            ? math.max(inflated.top, origin.dy + widget.barExtent * scale)
+            : inflated.top;
+        final bufferRect = Rect.fromLTRB(
+          inflated.left,
+          clampedTop,
+          inflated.right,
+          inflated.bottom,
+        );
+        if (bufferRect.contains(globalPosition)) return true;
       }
-      if (_liveSurface.config['popSubpageOnOutsideTap'] == false) return false;
+    }
+    if (hasSubpage && _liveSurface.config['popSubpageOnOutsideTap'] == false) {
+      return false;
     }
     return _back();
   }
@@ -652,15 +662,21 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
           settings.ccDetailLayout != BarCcDetailLayout.fullPanel,
     );
 
-    final rootFace = _buildFace(context, surface: surface, layout: layout);
+    final rootFace = KeyedSubtree(
+      key: _rootFaceKey,
+      child: _buildFace(context, surface: surface, layout: layout),
+    );
     final subFace = subSpec == null
         ? null
-        : _buildFace(
-            context,
-            surface: surface,
-            layout: layout,
-            subSpec: subSpec,
-            hideSubpageBackButton: callbacks.hideSubpageBackButton,
+        : KeyedSubtree(
+            key: _subpageFaceKey,
+            child: _buildFace(
+              context,
+              surface: surface,
+              layout: layout,
+              subSpec: subSpec,
+              hideSubpageBackButton: callbacks.hideSubpageBackButton,
+            ),
           );
 
     Widget body = KitActionShortcutsScope(
