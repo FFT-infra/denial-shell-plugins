@@ -765,6 +765,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
         Positioned.fill(
           child: DesktopRevealBackdrop(
             monitorId: env.output.monitorId,
+            outputRect: env.output.logicalRect,
             services: widget.services,
           ),
         ),

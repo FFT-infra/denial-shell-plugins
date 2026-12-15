@@ -7,7 +7,6 @@ import 'package:denial_design/kit_stage_manager_prefs.dart'
         kitStageManagerSource,
         kitStageManagerWallpaperRevealLink;
 import 'package:denial_design/kit_store.dart';
-import 'package:denial_flutter_sdk/input.dart' show ShellInputRegion;
 import 'package:denial_flutter_sdk/services.dart' show ShellServices;
 import 'package:denial_flutter_sdk/state.dart' show shellControllerProvider;
 import 'package:flutter/widgets.dart';
@@ -83,14 +82,21 @@ void toggleDesktopReveal({
 
 /// Transparent desktop-layer backdrop that intercepts clicks on empty wallpaper
 /// (behind all app windows and desktop widgets) to toggle Reveal Desktop.
+///
+/// Deliberately omits `ShellInputRegion` (which would otherwise register a
+/// full-screen `childBounds` pointer capture rect above client and local
+/// Flutter windows such as `org.denialwm.Settings`), and additionally verifies
+/// the tap position does not fall inside any visible window's geometry.
 class DesktopRevealBackdrop extends ConsumerStatefulWidget {
   const DesktopRevealBackdrop({
     required this.monitorId,
+    required this.outputRect,
     required this.services,
     super.key,
   });
 
   final int monitorId;
+  final Rect outputRect;
   final ShellServices services;
 
   @override
@@ -99,6 +105,8 @@ class DesktopRevealBackdrop extends ConsumerStatefulWidget {
 }
 
 class _DesktopRevealBackdropState extends ConsumerState<DesktopRevealBackdrop> {
+  Offset? _lastDoubleTapLocal;
+
   @override
   void initState() {
     super.initState();
@@ -121,7 +129,25 @@ class _DesktopRevealBackdropState extends ConsumerState<DesktopRevealBackdrop> {
     if (mounted) setState(() {});
   }
 
-  void _trigger() {
+  bool _hitsVisibleWindow(Offset localPosition) {
+    final screenPos = widget.outputRect.topLeft + localPosition;
+    final state = ref.read(shellControllerProvider);
+    final activeWorkspace = ref
+        .read(widget.services.workspace(widget.monitorId))
+        .active;
+    for (final w in state.windows) {
+      if (w.monitorId != widget.monitorId || w.minimized) continue;
+      if (w.workspaceId > 0 && w.workspaceId != activeWorkspace) continue;
+      final g = w.geometry;
+      if (g != null && g.width > 1 && g.height > 1 && g.inflate(4).contains(screenPos)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _triggerAt(Offset? localPosition) {
+    if (localPosition != null && _hitsVisibleWindow(localPosition)) return;
     toggleDesktopReveal(
       ref: ref,
       services: widget.services,
@@ -131,34 +157,30 @@ class _DesktopRevealBackdropState extends ConsumerState<DesktopRevealBackdrop> {
 
   @override
   Widget build(BuildContext context) {
+    final bool useSingle;
+    final bool useDouble;
     if (kitStageManagerBuiltinActive) {
-      // When built-in Stage Manager is active, its dedicated wallpaper-link
-      // toggle explicitly governs whether clicking empty wallpaper parks the
-      // active stage into the sidebar.
       if (!kitStageManagerWallpaperRevealLink.value) {
         return const SizedBox.shrink();
       }
-      return ShellInputRegion(
-        debugLabel: 'denial_shell.desktop.reveal_backdrop.${widget.monitorId}',
-        child: GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onTap: _trigger,
-          child: const SizedBox.expand(),
-        ),
-      );
+      useSingle = true;
+      useDouble = false;
+    } else {
+      final mode = kitClickWallpaperRevealDesktop.value;
+      if (mode == DesktopRevealMode.off) {
+        return const SizedBox.shrink();
+      }
+      useSingle = mode == DesktopRevealMode.singleClick;
+      useDouble = mode == DesktopRevealMode.doubleClick;
     }
-    final mode = kitClickWallpaperRevealDesktop.value;
-    if (mode == DesktopRevealMode.off) {
-      return const SizedBox.shrink();
-    }
-    return ShellInputRegion(
-      debugLabel: 'denial_shell.desktop.reveal_backdrop.${widget.monitorId}',
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: mode == DesktopRevealMode.singleClick ? _trigger : null,
-        onDoubleTap: mode == DesktopRevealMode.doubleClick ? _trigger : null,
-        child: const SizedBox.expand(),
-      ),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapUp: useSingle ? (d) => _triggerAt(d.localPosition) : null,
+      onDoubleTapDown: useDouble
+          ? (d) => _lastDoubleTapLocal = d.localPosition
+          : null,
+      onDoubleTap: useDouble ? () => _triggerAt(_lastDoubleTapLocal) : null,
+      child: const SizedBox.expand(),
     );
   }
 }
