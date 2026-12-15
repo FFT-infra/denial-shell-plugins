@@ -11,10 +11,10 @@ abstract final class DockMinimizeEffectMode {
   static String normalize(Object? raw) {
     final s = raw?.toString().trim().toLowerCase() ?? '';
     return switch (s) {
+      genie => genie,
       scale => scale,
       off => off,
-      genie => genie,
-      _ => genie,
+      _ => off,
     };
   }
 }

@@ -9,10 +9,10 @@ const String _minimizeDurationMsKey = 'dockMinimizeDurationMs';
 String _normalizeEffect(Object? raw) {
   final s = raw?.toString().trim().toLowerCase() ?? '';
   return switch (s) {
+    'genie' => 'genie',
     'scale' => 'scale',
     'off' => 'off',
-    'genie' => 'genie',
-    _ => 'genie',
+    _ => 'off',
   };
 }
 
@@ -22,8 +22,9 @@ int _normalizeDuration(Object? raw) {
   return v.clamp(180, 600);
 }
 
-/// Active macOS Dock minimize animation style: `'genie'` (default), `'scale'`,
-/// or `'off'`.
+/// Active macOS Dock minimize animation style: `'off'` (default while Denial
+/// compositor default minimize animation cannot be suppressed independently),
+/// `'genie'`, or `'scale'`.
 final ValueNotifier<String> kitDockMinimizeEffect = ValueNotifier<String>(
   _normalizeEffect(kitStore.read()[_minimizeEffectKey]),
 );
