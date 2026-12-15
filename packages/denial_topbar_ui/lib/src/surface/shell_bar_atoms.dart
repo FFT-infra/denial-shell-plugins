@@ -420,7 +420,7 @@ void registerShellBarAtoms(ShellServices services) {
                     ref: ref,
                     at: pos,
                     onOpenClockSettings: () =>
-                        openBarSettingsFromAtom(ref, pageId: 'bar.clock'),
+                        openBarSettingsFromAtom(ref, pageId: 'bar#items'),
                     onOpenBarSettings: () => openBarSettingsFromAtom(ref),
                   ),
                   child: Text(

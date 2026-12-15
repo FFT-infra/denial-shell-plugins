@@ -38,7 +38,7 @@ BarRuntimeHooks createBarStripRuntimeHooks({
   required double Function() barBodyHeightOf,
   required String? Function() openPanelIdOf,
   required VoidCallback onOpenAbout,
-  required void Function({int page, String? pageId}) onOpenSettings,
+  required void Function({int? page, String? pageId}) onOpenSettings,
   required void Function(String slot, {GlobalKey? anchorKey}) onOpenSlot,
   required void Function(BarSettings settings) onOpenClock,
   required void Function([GlobalKey? anchor]) onOpenWifi,

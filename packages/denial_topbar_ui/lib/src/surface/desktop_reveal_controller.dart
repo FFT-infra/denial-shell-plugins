@@ -1,5 +1,6 @@
 import 'package:denial_design/kit_layer.dart'
     show closeKitPanel, kitOpenPanel;
+import 'package:denial_design/kit_motion.dart' show KitMotion;
 import 'package:denial_design/kit_stage_manager_prefs.dart'
     show
         kitStageManagerBuiltinActive,
@@ -9,6 +10,7 @@ import 'package:denial_design/kit_stage_manager_prefs.dart'
 import 'package:denial_design/kit_store.dart';
 import 'package:denial_flutter_sdk/services.dart' show ShellServices;
 import 'package:denial_flutter_sdk/state.dart' show shellControllerProvider;
+import 'package:flutter/material.dart' show Colors;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -35,11 +37,9 @@ void setKitClickWallpaperRevealDesktop(String mode) {
   kitStore.put(_clickWallpaperRevealStoreKey, normalized);
 }
 
-final DesktopRevealTracker _sharedRevealTracker = DesktopRevealTracker();
-
-/// Toggles "Reveal Desktop" on [monitorId]: hides all visible app windows on
-/// that monitor (scoped to the active workspace), or restores the previously
-/// hidden set when already revealed.
+/// Toggles Denial's native Reveal Desktop presentation via
+/// [ShellServices.toggleDesktop], preserving every window's native geometry,
+/// stacking order, and minimized state instead of minimizing windows.
 void toggleDesktopReveal({
   required WidgetRef ref,
   required ShellServices services,
@@ -49,35 +49,21 @@ void toggleDesktopReveal({
     closeKitPanel();
     return;
   }
-  final activeWorkspace = ref.read(services.workspace(monitorId)).active;
-  final windows = ref.read(shellControllerProvider).openAppWindows;
-  final plan = _sharedRevealTracker.toggle(
-    monitorId: monitorId,
-    windows: <DesktopRevealWindow>[
-      for (final w in windows)
-        if (w.workspaceId == activeWorkspace ||
-            (w.minimized && w.workspaceId <= 0))
-          DesktopRevealWindow(
-            windowId: w.windowId,
-            objectId: w.objectId,
-            monitorId: w.monitorId,
-            minimized: w.minimized,
-            isUserApp: w.isUserApp,
-          ),
-    ],
-  );
-  switch (plan.kind) {
-    case DesktopRevealActionKind.hide:
-      for (final windowId in plan.windowIds) {
-        services.minimizeWindow(windowId);
-      }
-    case DesktopRevealActionKind.restore:
-      for (final objectId in plan.objectIds) {
-        services.activateWindow(objectId);
-      }
-    case DesktopRevealActionKind.none:
-      break;
+  final desktopVisible = ref.read(services.desktopVisible);
+  if (!desktopVisible) {
+    final activeWorkspace = ref.read(services.workspace(monitorId)).active;
+    final hasVisibleWindow = ref
+        .read(shellControllerProvider)
+        .openAppWindows
+        .any(
+          (w) =>
+              w.isUserApp &&
+              !w.minimized &&
+              (w.workspaceId <= 0 || w.workspaceId == activeWorkspace),
+        );
+    if (!hasVisibleWindow) return;
   }
+  services.toggleDesktop();
 }
 
 /// Transparent desktop-layer backdrop that intercepts clicks on empty wallpaper
@@ -130,6 +116,7 @@ class _DesktopRevealBackdropState extends ConsumerState<DesktopRevealBackdrop> {
   }
 
   bool _hitsVisibleWindow(Offset localPosition) {
+    if (ref.read(widget.services.desktopVisible)) return false;
     final screenPos = widget.outputRect.topLeft + localPosition;
     final state = ref.read(shellControllerProvider);
     final activeWorkspace = ref
@@ -157,30 +144,120 @@ class _DesktopRevealBackdropState extends ConsumerState<DesktopRevealBackdrop> {
 
   @override
   Widget build(BuildContext context) {
+    final desktopVisible = ref.watch(widget.services.desktopVisible);
     final bool useSingle;
     final bool useDouble;
     if (kitStageManagerBuiltinActive) {
-      if (!kitStageManagerWallpaperRevealLink.value) {
+      if (!kitStageManagerWallpaperRevealLink.value && !desktopVisible) {
         return const SizedBox.shrink();
       }
       useSingle = true;
       useDouble = false;
     } else {
       final mode = kitClickWallpaperRevealDesktop.value;
-      if (mode == DesktopRevealMode.off) {
+      if (mode == DesktopRevealMode.off && !desktopVisible) {
         return const SizedBox.shrink();
       }
-      useSingle = mode == DesktopRevealMode.singleClick;
-      useDouble = mode == DesktopRevealMode.doubleClick;
+      useSingle = desktopVisible || mode == DesktopRevealMode.singleClick;
+      useDouble = !desktopVisible && mode == DesktopRevealMode.doubleClick;
     }
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapUp: useSingle ? (d) => _triggerAt(d.localPosition) : null,
-      onDoubleTapDown: useDouble
-          ? (d) => _lastDoubleTapLocal = d.localPosition
-          : null,
-      onDoubleTap: useDouble ? () => _triggerAt(_lastDoubleTapLocal) : null,
+    final duration = KitMotion.duration(
+      context,
+      desktopVisible ? KitMotion.enter : KitMotion.fade,
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapUp: useSingle ? (d) => _triggerAt(d.localPosition) : null,
+          onDoubleTapDown: useDouble
+              ? (d) => _lastDoubleTapLocal = d.localPosition
+              : null,
+          onDoubleTap: useDouble ? () => _triggerAt(_lastDoubleTapLocal) : null,
+          child: const SizedBox.expand(),
+        ),
+        IgnorePointer(
+          child: AnimatedOpacity(
+            opacity: desktopVisible ? 1.0 : 0.0,
+            duration: duration,
+            curve: KitMotion.out,
+            child: const _DesktopRevealEdgeFrame(),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Subtle macOS-inspired screen edge vignette and hairline frame shown while
+/// Reveal Desktop is active, giving clear visual feedback that windows are
+/// tucked aside without minimizing them.
+class _DesktopRevealEdgeFrame extends StatelessWidget {
+  const _DesktopRevealEdgeFrame();
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      painter: _DesktopRevealEdgePainter(),
       child: const SizedBox.expand(),
     );
   }
+}
+
+class _DesktopRevealEdgePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final rect = Offset.zero & size;
+    const band = 28.0;
+    const edgeDark = Color(0x4A000000);
+    const transparent = Color(0x00000000);
+
+    void drawStrip(Rect r, Alignment begin, Alignment end) {
+      final paint = Paint()
+        ..shader = LinearGradient(
+          begin: begin,
+          end: end,
+          colors: const <Color>[edgeDark, transparent],
+        ).createShader(r);
+      canvas.drawRect(r, paint);
+    }
+
+    drawStrip(
+      Rect.fromLTWH(0, 0, size.width, band),
+      Alignment.topCenter,
+      Alignment.bottomCenter,
+    );
+    drawStrip(
+      Rect.fromLTWH(0, size.height - band, size.width, band),
+      Alignment.bottomCenter,
+      Alignment.topCenter,
+    );
+    drawStrip(
+      Rect.fromLTWH(0, 0, band, size.height),
+      Alignment.centerLeft,
+      Alignment.centerRight,
+    );
+    drawStrip(
+      Rect.fromLTWH(size.width - band, 0, band, size.height),
+      Alignment.centerRight,
+      Alignment.centerLeft,
+    );
+
+    final innerBorder = RRect.fromRectAndRadius(
+      rect.deflate(6),
+      const Radius.circular(14),
+    );
+    canvas.drawRRect(
+      innerBorder,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.25
+        ..color = Colors.white.withValues(alpha: 0.24),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_DesktopRevealEdgePainter oldDelegate) => false;
 }

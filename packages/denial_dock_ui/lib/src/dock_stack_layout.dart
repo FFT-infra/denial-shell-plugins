@@ -2,7 +2,8 @@ import 'dart:math' as math;
 
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/theme.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:denial_services/default_file_manager.dart';
+import 'package:flutter/material.dart' show Colors, Icons;
 import 'package:flutter/widgets.dart';
 
 import 'dock_look_style.dart';
@@ -178,7 +179,7 @@ TextStyle dockStackGridCaptionStyle(ShellThemeData theme) =>
 
 /// A plate under the pointer or the keyboard, [hover] of the way there.
 /// macOS Tahoe uses true Liquid Glass pills following system Light/Dark
-/// appearance; non-mac looks follow the active theme's surface and ink tokens.
+/// appearance without blue selection borders on mouse hover.
 ({Color fill, Color ink, Color edge, Color sheen}) dockStackPlateColours(
   BuildContext context,
   ShellThemeData theme,
@@ -186,30 +187,25 @@ TextStyle dockStackGridCaptionStyle(ShellThemeData theme) =>
 ) {
   final style = KitStyle.of(context);
   final mac = style.archetype == KitShellArchetype.macos;
-  final palette = DockStackPalette.of(
-    dark: theme.brightness == Brightness.dark,
-  );
+  final dark = theme.brightness == Brightness.dark;
+  final palette = DockStackPalette.of(dark: dark);
   final baseFill = mac
       ? palette.pillFill
       : theme.panelColor(theme.colors.surfaceContainerHigh).withValues(alpha: 0.88);
   final baseInk = mac ? palette.pillInk : theme.colors.textPrimary;
-  final accent = style.accent(theme);
-  final hot = style.accentMenuRows
-      ? accent
-      : Color.alphaBlend(
-          baseInk.withValues(alpha: 0.10),
-          baseFill.withValues(alpha: math.min(0.92, baseFill.a + 0.14)),
-        );
+  final baseEdge = mac ? palette.pillEdge : theme.colors.hairline;
+  final hot = Color.alphaBlend(
+    Colors.white.withValues(alpha: dark ? 0.14 : 0.30),
+    baseFill.withValues(alpha: math.min(0.94, baseFill.a + 0.10)),
+  );
+  final hotEdge = Color.alphaBlend(
+    Colors.white.withValues(alpha: dark ? 0.22 : 0.40),
+    baseEdge,
+  );
   return (
     fill: Color.lerp(baseFill, hot, hover)!,
-    ink: style.accentMenuRows
-        ? Color.lerp(baseInk, style.onAccent(theme), hover)!
-        : baseInk,
-    edge: Color.lerp(
-      mac ? palette.pillEdge : theme.colors.hairline,
-      accent.withValues(alpha: style.accentMenuRows ? 0 : 0.75),
-      hover,
-    )!,
+    ink: baseInk,
+    edge: Color.lerp(baseEdge, hotEdge, hover)!,
     sheen: mac ? palette.pillSheenTop : const Color(0x00000000),
   );
 }
@@ -323,10 +319,17 @@ IconData stackFileIcon(String extension) {
 /// Computes fan, side-column, list, grid, or empty-message geometry for
 /// `DockStackView`.
 abstract final class DockStackLayoutSolver {
-  static String openLabel(bool zh) => zh ? '在文件管理器中打开' : 'Open in Files';
+  static const double gridHeaderHeight = 32.0;
+  static const double gridFooterHeight = 36.0;
+
+  static String openLabel(bool zh) =>
+      DefaultFileManager.current.openLabel(zh: zh);
 
   static String moreLabel(bool zh, int count) =>
-      zh ? '还有 $count 项，在文件管理器中打开' : '$count More in Files';
+      DefaultFileManager.current.moreLabel(zh: zh, count: count);
+
+  static String showLabel(bool zh) =>
+      DefaultFileManager.current.showLabel(zh: zh);
 
   static double? sideEdge(DockPosition position, Rect anchor) =>
       switch (position) {
@@ -389,8 +392,21 @@ abstract final class DockStackLayoutSolver {
       maxGridColumns: maxGridColumns,
     );
     if (visibleEntries.isEmpty) {
-      if (drilled) {
-        return _gridLayout(theme, const <DockStackEntry>[], spec, drilled: true);
+      if (drilled || mode == DockStackMode.grid) {
+        return _gridLayout(
+          theme,
+          const <DockStackEntry>[],
+          spec,
+          drilled: drilled,
+          hasTitle: activeTitle != null && activeTitle.isNotEmpty,
+        );
+      }
+      if (mode == DockStackMode.list) {
+        return _listLayout(
+          const <DockStackEntry>[],
+          activeTitle: activeTitle,
+          spec: spec,
+        );
       }
       return _messageLayout(
         style,
@@ -412,7 +428,13 @@ abstract final class DockStackLayoutSolver {
       );
       if (fan != null) return fan;
     }
-    return _gridLayout(theme, visibleEntries, spec, drilled: drilled);
+    return _gridLayout(
+      theme,
+      visibleEntries,
+      spec,
+      drilled: drilled,
+      hasTitle: activeTitle != null && activeTitle.isNotEmpty,
+    );
   }
 
   static (List<DockStackRow>, List<double>) _fitRows(
@@ -571,8 +593,9 @@ abstract final class DockStackLayoutSolver {
     final width = math.min(280.0, math.max(180.0, spec.bounds.width - 32));
     final roomSpan = spec.room.bottom - spec.room.top;
     final header = activeTitle == null ? 0.0 : 28.0;
-    const footer = 32.0;
-    final content = entries.length * rowHeight + pad * 2 + header + footer;
+    const footer = 42.0;
+    final bodyRows = math.max(1, entries.length);
+    final content = bodyRows * rowHeight + pad * 2 + header + footer;
     final height = math.min(content, roomSpan);
     final left = (spec.anchor.center.dx - width / 2)
         .clamp(
@@ -598,24 +621,16 @@ abstract final class DockStackLayoutSolver {
     List<DockStackEntry> entries,
     _SolveSpec spec, {
     required bool drilled,
+    required bool hasTitle,
   }) {
-    final header = drilled ? 32.0 : 0.0;
+    final header = (drilled || hasTitle) ? gridHeaderHeight : 0.0;
+    const footer = gridFooterHeight;
     final captionStyle = dockStackGridCaptionStyle(theme);
-    final openText = openLabel(spec.zh);
     final rows = <DockStackRow>[
       for (final entry in entries)
         DockStackRow.entry(entry).withFitted(
           fittedLabel: fitDockStackLabelAndWidth(
             entry.name,
-            captionStyle,
-            84,
-          ).text,
-          pillWidth: 84,
-        ),
-      if (entries.isNotEmpty)
-        DockStackRow.open(openText).withFitted(
-          fittedLabel: fitDockStackLabelAndWidth(
-            openText,
             captionStyle,
             84,
           ).text,
@@ -627,19 +642,34 @@ abstract final class DockStackLayoutSolver {
       width: spec.bounds.width - 32,
       maxHeight: math.max(
         110.0,
-        spec.room.bottom - spec.room.top - header,
+        spec.room.bottom - spec.room.top - header - footer,
       ),
       maxColumns: spec.maxGridColumns,
     );
+    final panelWidth = math.max(grid.width, 224.0);
+    final dx = (panelWidth - grid.width) / 2;
+    final cells = rows.isEmpty
+        ? const <DockGridCell>[]
+        : dx <= 0.01
+        ? grid.cells
+        : <DockGridCell>[
+            for (final c in grid.cells)
+              DockGridCell(
+                index: c.index,
+                left: c.left + dx,
+                top: c.top,
+                size: c.size,
+              ),
+          ];
     final side = sideEdge(spec.position, spec.anchor);
     final left = (side != null
-            ? (side + (spec.position == DockPosition.left ? 0.0 : -grid.width))
-            : spec.anchor.center.dx - grid.width / 2)
+            ? (side + (spec.position == DockPosition.left ? 0.0 : -panelWidth))
+            : spec.anchor.center.dx - panelWidth / 2)
         .clamp(
           spec.bounds.left + 16,
           math.max(
             spec.bounds.left + 16,
-            spec.bounds.right - grid.width - 16,
+            spec.bounds.right - panelWidth - 16,
           ),
         )
         .toDouble();
@@ -649,18 +679,18 @@ abstract final class DockStackLayoutSolver {
                 spec.room.top + header,
                 math.max(
                   spec.room.top + header,
-                  spec.room.bottom - grid.height,
+                  spec.room.bottom - grid.height - footer,
                 ),
               )
               .toDouble()
         : spec.position == DockPosition.top
         ? spec.room.top + header
-        : spec.room.bottom - grid.height;
+        : spec.room.bottom - grid.height - footer;
     return DockStackLayout.grid(
       rows,
-      grid: rows.isEmpty ? const <DockGridCell>[] : grid.cells,
+      grid: cells,
       columns: grid.columns,
-      width: grid.width,
+      width: panelWidth,
       height: grid.height,
       contentHeight: grid.contentHeight,
       scrolls: grid.scrolls,

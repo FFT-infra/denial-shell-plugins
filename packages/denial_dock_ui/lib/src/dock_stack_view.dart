@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_springs.dart';
 import 'package:denial_design/kit_style.dart' show KitSpringTuning;
+import 'package:denial_services/default_file_manager.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -210,6 +211,8 @@ class DockStackViewState extends State<DockStackView>
     _springs.onRest = _onSpringRest;
     _springs.addListener(_emitProgress);
     dockThumbsRevision.addListener(_onThumbsReady);
+    DefaultFileManager.addListener(_onFileManagerChanged);
+    unawaited(DefaultFileManager.resolve());
     _controller.requestStackThumbs(widget.entries);
   }
 
@@ -245,10 +248,16 @@ class DockStackViewState extends State<DockStackView>
   void dispose() {
     DockStackThumbs.cancelPending();
     dockThumbsRevision.removeListener(_onThumbsReady);
+    DefaultFileManager.removeListener(_onFileManagerChanged);
     _springs.removeListener(_emitProgress);
     _controller.dispose();
     _springs.dispose();
     super.dispose();
+  }
+
+  void _onFileManagerChanged() {
+    if (!mounted || _closing) return;
+    setState(() => _controller.invalidateLayout());
   }
 
   void _onThumbsReady() {
@@ -461,7 +470,7 @@ class DockStackViewState extends State<DockStackView>
                   ),
                   DockMenuRow(
                     icon: Icons.folder_open_outlined,
-                    label: zh ? '在文件管理器中显示' : 'Show in Files',
+                    label: DockStackLayoutSolver.showLabel(zh),
                     onTap: () {
                       setState(() => _entryMenu = null);
                       _dismiss();
@@ -602,21 +611,39 @@ class DockStackViewState extends State<DockStackView>
     );
   }
 
+  void _openFolderPath(String path) {
+    _dismiss();
+    if (widget.onOpenPath != null) {
+      widget.onOpenPath!(path);
+    } else {
+      unawaited(DockExtras.openPath(path));
+    }
+  }
+
   Widget _buildPanelBody(DockStackLayout layout) {
     final max = math.max(0.0, layout.contentHeight - layout.height);
     final scroll = _controller.scroll.clamp(0.0, max);
+    final activeTitle = _controller.activeTitle(widget.title);
+    final openLabel = DockStackLayoutSolver.openLabel(widget.zh);
     if (layout.isList) {
       return DockStackListContent(
         layout: layout,
-        activeTitle: _controller.activeTitle(widget.title),
-        openLabel: DockStackLayoutSolver.openLabel(widget.zh),
+        activeTitle: activeTitle,
+        openLabel: openLabel,
         scrollController: _controller.gridController(scroll),
         showHiddenFiles: widget.showHiddenFiles,
         zh: widget.zh,
+        selectedIndex: _controller.selected,
         onDismiss: _dismiss,
         onOpenFolder: _controller.openActiveFolder,
+        onOpenPath: _openFolderPath,
         onActivateRow: _controller.activate,
         onOpenEntry: widget.onOpenEntry,
+        onSecondaryTapEntry: (entry, globalPos) {
+          final box = context.findRenderObject() as RenderBox?;
+          final local = box == null ? globalPos : box.globalToLocal(globalPos);
+          setState(() => _entryMenu = (entry: entry, anchor: local));
+        },
       );
     }
     final breadcrumb = _controller.drillStack.isEmpty
@@ -630,7 +657,9 @@ class DockStackViewState extends State<DockStackView>
       scrollOffset: _controller.scroll,
       scrollController: _controller.gridController(scroll),
       drilled: _controller.drillStack.isNotEmpty,
+      activeTitle: activeTitle,
       breadcrumb: breadcrumb,
+      openLabel: openLabel,
       zh: widget.zh,
       hovered: _controller.hovered,
       selected: _controller.selected,
@@ -638,6 +667,7 @@ class DockStackViewState extends State<DockStackView>
       dragFrom: _controller.dragFrom,
       dragTo: _controller.dragTo,
       onDrillBack: _controller.drillBack,
+      onOpenFolder: _controller.openActiveFolder,
     );
   }
 
@@ -721,7 +751,10 @@ class DockStackViewState extends State<DockStackView>
             anchor: widget.anchor,
             position: widget.position,
             hasSideEdge: hasSideEdge,
-            headerOffset: _controller.drillStack.isNotEmpty ? 32.0 : 0.0,
+            headerOffset: hasGridHeader
+                ? DockStackLayoutSolver.gridHeaderHeight
+                : 0.0,
+            footerOffset: DockStackLayoutSolver.gridFooterHeight,
             tailSpan: 11.0,
             baseRadius: 22,
             panelProgress: _easedProgress,

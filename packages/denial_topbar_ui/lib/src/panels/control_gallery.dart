@@ -3,7 +3,18 @@ import 'dart:math' as math;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_design/kit_layer.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show
+        ShellDragPayload,
+        ShellDragPayloadKind,
+        ShellDragPoint,
+        shellCrossSurfaceDragBus;
 import 'package:denial_module_engine/kit_tiles.dart';
+import 'package:flutter/gestures.dart'
+    show
+        LongPressGestureRecognizer,
+        PanGestureRecognizer,
+        PointerDeviceKind;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -29,6 +40,7 @@ void showControlGalleryDialog({
   required VoidCallback onCreateCustom,
   required ValueChanged<String> onEditCustom,
   required ValueChanged<String> onDeleteCustom,
+  VoidCallback? onDone,
 }) {
   final sceneW = MediaQuery.maybeSizeOf(ref.context)?.width ?? 1280.0;
   final sideBySide = sceneW >= 960;
@@ -40,7 +52,10 @@ void showControlGalleryDialog({
     width: width,
     keyName: controlGalleryDialogKey,
     debugLabel: 'Control gallery',
+    dismissOnOutsideTap: false,
     closeOpenPanel: false,
+    passthrough: true,
+    captureKeyboardWhenActive: false,
     alignment: sideBySide ? const Alignment(-0.32, 0.0) : Alignment.center,
     insetPadding: sideBySide
         ? const EdgeInsets.fromLTRB(24, 44, 368, 32)
@@ -57,6 +72,12 @@ void showControlGalleryDialog({
         onEditCustom: onEditCustom,
         onDeleteCustom: onDeleteCustom,
         onClose: close,
+        onDone: onDone == null
+            ? close
+            : () {
+                close();
+                onDone();
+              },
       ),
     ),
   );
@@ -73,6 +94,7 @@ class ControlGallery extends ConsumerStatefulWidget {
     required this.onEditCustom,
     required this.onDeleteCustom,
     this.onClose,
+    this.onDone,
     super.key,
   });
 
@@ -83,6 +105,7 @@ class ControlGallery extends ConsumerStatefulWidget {
   final ValueChanged<String> onEditCustom;
   final ValueChanged<String> onDeleteCustom;
   final VoidCallback? onClose;
+  final VoidCallback? onDone;
 
   @override
   ConsumerState<ControlGallery> createState() => _ControlGalleryState();
@@ -326,38 +349,40 @@ class _ControlGalleryState extends ConsumerState<ControlGallery> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 14, 10),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    headerTitle,
-                    style: BarType.title.copyWith(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w700,
-                      color: ink,
-                    ),
-                  ),
-                ),
-                if (widget.onClose != null)
-                  Pressable(
-                    onTap: widget.onClose,
-                    scale: Pressable.small,
-                    wash: true,
-                    shape: style.disc(26),
-                    child: Container(
-                      width: 26,
-                      height: 26,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: ink.withValues(alpha: 0.08),
-                        borderRadius: style.disc(26),
+          KitWindowHandle(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 14, 10),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      headerTitle,
+                      style: BarType.title.copyWith(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: ink,
                       ),
-                      child: BarGlyph(BarIcons.xmark, size: 11, color: ink),
                     ),
                   ),
-              ],
+                  if (widget.onClose != null)
+                    Pressable(
+                      onTap: widget.onClose,
+                      scale: Pressable.small,
+                      wash: true,
+                      shape: style.disc(26),
+                      child: Container(
+                        width: 26,
+                        height: 26,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: ink.withValues(alpha: 0.08),
+                          borderRadius: style.disc(26),
+                        ),
+                        child: BarGlyph(BarIcons.xmark, size: 11, color: ink),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
           Expanded(
@@ -384,42 +409,55 @@ class _ControlGalleryState extends ConsumerState<ControlGallery> {
                           runSpacing: spacing,
                           children: <Widget>[
                             for (final spec in filtered)
-                              SizedBox(
-                                width: cardW,
-                                child: _ControlGalleryCard(
-                                  spec: spec,
-                                  added: activeIds.contains(spec.id),
-                                  accent: _tileAccent(spec.id, accent),
-                                  currentSize: () {
-                                    final saved = storedSizes['cc.${spec.id}'];
-                                    if (saved != null) {
-                                      return spec.clampSize(saved.w, saved.h);
-                                    }
-                                    return _pickedSize[spec.id] ??
-                                        spec.defaultSize;
-                                  }(),
-                                  onPickSize: (sz) {
-                                    setState(() => _pickedSize[spec.id] = sz);
-                                    widget.onResize(spec.id, sz);
-                                  },
-                                  onToggleAdd: () {
-                                    if (activeIds.contains(spec.id)) {
-                                      widget.onRemove(spec.id);
-                                    } else {
-                                      final chosen =
-                                          _pickedSize[spec.id] ??
-                                          spec.defaultSize;
-                                      widget.onResize(spec.id, chosen);
-                                      widget.onAdd(spec.id);
-                                    }
-                                  },
-                                  onEditCustom: spec.isCustom
-                                      ? () => widget.onEditCustom(spec.id)
-                                      : null,
-                                  onDeleteCustom: spec.isCustom
-                                      ? () => widget.onDeleteCustom(spec.id)
-                                      : null,
-                                ),
+                              Builder(
+                                builder: (cardCtx) {
+                                  final saved = storedSizes['cc.${spec.id}'];
+                                  final resolvedSize = saved != null
+                                      ? spec.clampSize(saved.w, saved.h)
+                                      : (_pickedSize[spec.id] ??
+                                            spec.defaultSize);
+                                  final tileLabel = spec.isCustom
+                                      ? spec.title
+                                      : cardCtx.tr(spec.title);
+                                  return SizedBox(
+                                    width: cardW,
+                                    child: _ControlGalleryDragSource(
+                                      spec: spec,
+                                      label: tileLabel,
+                                      size: resolvedSize,
+                                      child: _ControlGalleryCard(
+                                        spec: spec,
+                                        added: activeIds.contains(spec.id),
+                                        accent: _tileAccent(spec.id, accent),
+                                        currentSize: resolvedSize,
+                                        onPickSize: (sz) {
+                                          setState(
+                                            () => _pickedSize[spec.id] = sz,
+                                          );
+                                          widget.onResize(spec.id, sz);
+                                        },
+                                        onToggleAdd: () {
+                                          if (activeIds.contains(spec.id)) {
+                                            widget.onRemove(spec.id);
+                                          } else {
+                                            final chosen =
+                                                _pickedSize[spec.id] ??
+                                                spec.defaultSize;
+                                            widget.onResize(spec.id, chosen);
+                                            widget.onAdd(spec.id);
+                                          }
+                                        },
+                                        onEditCustom: spec.isCustom
+                                            ? () => widget.onEditCustom(spec.id)
+                                            : null,
+                                        onDeleteCustom: spec.isCustom
+                                            ? () =>
+                                                  widget.onDeleteCustom(spec.id)
+                                            : null,
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
                           ],
                         );
@@ -449,7 +487,7 @@ class _ControlGalleryState extends ConsumerState<ControlGallery> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                if (widget.onClose != null)
+                if (widget.onDone != null || widget.onClose != null)
                   _galleryPillButton(
                     style: style,
                     theme: theme,
@@ -457,7 +495,7 @@ class _ControlGalleryState extends ConsumerState<ControlGallery> {
                     ink: ink,
                     label: context.tr('Done'),
                     primary: true,
-                    onTap: widget.onClose!,
+                    onTap: (widget.onDone ?? widget.onClose)!,
                   ),
               ],
             ),
@@ -845,6 +883,81 @@ class _TileVisualPreview extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Wraps a [ControlGallery] tile card so mouse/trackpad drag (or touch
+/// long-press drag) places the control directly into a Control Centre slot.
+class _ControlGalleryDragSource extends StatelessWidget {
+  const _ControlGalleryDragSource({
+    required this.spec,
+    required this.label,
+    required this.size,
+    required this.child,
+  });
+
+  final KitTileSpec spec;
+  final String label;
+  final KitTileSize size;
+  final Widget child;
+
+  void _begin(Offset globalPosition) {
+    shellCrossSurfaceDragBus.beginDrag(
+      ShellDragPayload(
+        kind: ShellDragPayloadKind.ccTile,
+        id: spec.id,
+        sourceSurfaceId: 'control_gallery',
+        label: label,
+        iconName: spec.iconName,
+        extra: <String, Object?>{'w': size.w, 'h': size.h},
+      ),
+      ShellDragPoint(globalPosition.dx, globalPosition.dy),
+    );
+  }
+
+  void _update(Offset globalPosition) {
+    shellCrossSurfaceDragBus.updatePointer(
+      ShellDragPoint(globalPosition.dx, globalPosition.dy),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RawGestureDetector(
+      behavior: HitTestBehavior.translucent,
+      gestures: <Type, GestureRecognizerFactory>{
+        PanGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<PanGestureRecognizer>(
+              () => PanGestureRecognizer(
+                supportedDevices: const <PointerDeviceKind>{
+                  PointerDeviceKind.mouse,
+                  PointerDeviceKind.trackpad,
+                  PointerDeviceKind.stylus,
+                },
+              ),
+              (instance) {
+                instance
+                  ..onStart = ((d) => _begin(d.globalPosition))
+                  ..onUpdate = ((d) => _update(d.globalPosition))
+                  ..onEnd = ((_) => shellCrossSurfaceDragBus.endDrag(commit: true))
+                  ..onCancel = shellCrossSurfaceDragBus.cancelDrag;
+              },
+            ),
+        LongPressGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
+              LongPressGestureRecognizer.new,
+              (instance) {
+                instance
+                  ..onLongPressStart = ((d) => _begin(d.globalPosition))
+                  ..onLongPressMoveUpdate = ((d) => _update(d.globalPosition))
+                  ..onLongPressEnd =
+                      ((_) => shellCrossSurfaceDragBus.endDrag(commit: true))
+                  ..onLongPressCancel = shellCrossSurfaceDragBus.cancelDrag;
+              },
+            ),
+      },
+      child: child,
     );
   }
 }

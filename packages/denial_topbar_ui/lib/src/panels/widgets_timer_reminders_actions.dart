@@ -618,7 +618,7 @@ class QuickActionsWidget extends ConsumerWidget {
             macBlue,
             () {
               onClosePanel?.call();
-              showKitSettings(ref: ref);
+              showKitSettings(ref: ref, page: 'desktop');
             },
           ),
         ];

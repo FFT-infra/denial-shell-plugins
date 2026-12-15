@@ -317,12 +317,17 @@ class DockStackController {
         curLayout.height,
       ).contains(point);
     }
-    final header = drillStack.isNotEmpty ? 32.0 : 0.0;
+    final cfg = getConfig();
+    final hasTitle = activeTitle(cfg.title)?.isNotEmpty ?? false;
+    final header = (drillStack.isNotEmpty || hasTitle)
+        ? DockStackLayoutSolver.gridHeaderHeight
+        : 0.0;
+    const footer = DockStackLayoutSolver.gridFooterHeight;
     return Rect.fromLTWH(
       curLayout.origin.dx,
       curLayout.origin.dy - header,
       curLayout.width,
-      curLayout.height + header,
+      curLayout.height + header + footer,
     ).contains(point);
   }
 

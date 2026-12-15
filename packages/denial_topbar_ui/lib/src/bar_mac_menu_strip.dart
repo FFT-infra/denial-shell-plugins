@@ -296,8 +296,13 @@ class _BarMacMenuStripState extends ConsumerState<BarMacMenuStrip> {
           ),
         ),
         BarMenuItem(
-          label: zh ? '顶栏与桌面设置...' : 'Shell Settings...',
+          label: zh ? '桌面设置…' : 'Desktop Settings…',
           icon: BarIcons.gear,
+          onSelected: () => showKitSettings(ref: ref, page: 'desktop'),
+        ),
+        BarMenuItem(
+          label: zh ? '菜单栏设置…' : 'Menu Bar Settings…',
+          icon: BarIcons.sliderHorizontal3,
           onSelected: () => showKitSettings(ref: ref, page: 'bar'),
         ),
         const BarMenuSeparator(),

@@ -235,6 +235,7 @@ void showKitSettings({
     _publishNavigation(page, tab: tab, focusId: focusId);
   }
   if (_activeSettingsWindow != null && !_activeSettingsWindow!._closing) {
+    _activeSettingsWindow!._focusWindow();
     return;
   }
   final sceneWidth = MediaQuery.maybeSizeOf(ref.context)?.width ?? 1440.0;
@@ -244,6 +245,9 @@ void showKitSettings({
     radius: 24,
     keyName: kitSettingsKey,
     debugLabel: 'Desktop settings',
+    dismissOnOutsideTap: false,
+    passthrough: true,
+    captureKeyboardWhenActive: true,
     builder: (context, close) => _KitSettingsWindow(
       onClose: close,
       maxWidth: MediaQuery.sizeOf(context).width - 48,
@@ -307,6 +311,11 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
   void _closeWindow() {
     _closing = true;
     widget.onClose();
+  }
+
+  void _focusWindow() {
+    if (!mounted || _closing) return;
+    context.findAncestorStateOfType<KitWindowState>()?.activateKeyboard();
   }
 
   void _resizeBy(double dx, double dy) {

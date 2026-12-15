@@ -396,7 +396,7 @@ List<BarMenuEntry> buildEmptyControlCenterMenuEntries(
   ),
   const BarMenuSeparator(),
   BarMenuItem(
-    label: context.tr('Menu Bar Settings…'),
+    label: context.tr('Control Center Settings…'),
     onSelected: onOpenSettings,
   ),
 ];

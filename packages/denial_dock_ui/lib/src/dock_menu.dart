@@ -711,6 +711,9 @@ class DockMenuSubmenuRow extends StatefulWidget {
     this.icon,
     this.reserveLeadingGutter = false,
     this.submenuWidth,
+    this.onTap,
+    this.onSecondaryTapUp,
+    this.highlighted = false,
     super.key,
   });
 
@@ -719,6 +722,9 @@ class DockMenuSubmenuRow extends StatefulWidget {
   final double? submenuWidth;
   final String label;
   final WidgetBuilder submenu;
+  final VoidCallback? onTap;
+  final ValueChanged<Offset>? onSecondaryTapUp;
+  final bool highlighted;
 
   @override
   State<DockMenuSubmenuRow> createState() => _DockMenuSubmenuRowState();
@@ -836,7 +842,9 @@ class _DockMenuSubmenuRowState extends State<DockMenuSubmenuRow> {
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
-    final row = KitStyle.of(context).menuRow(theme, hot: _open || _inTrigger);
+    final row = KitStyle.of(
+      context,
+    ).menuRow(theme, hot: _open || _inTrigger || widget.highlighted);
     return OverlayPortal.overlayChildLayoutBuilder(
       controller: _portal,
       overlayChildBuilder: (context, layout) =>
@@ -846,7 +854,10 @@ class _DockMenuSubmenuRowState extends State<DockMenuSubmenuRow> {
         onExit: (event) => _handleTriggerExit(event.position),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: _scheduleOpen,
+          onTap: widget.onTap ?? _scheduleOpen,
+          onSecondaryTapUp: widget.onSecondaryTapUp == null
+              ? null
+              : (d) => widget.onSecondaryTapUp!(d.globalPosition),
           child: Container(
             height: dockLookMetrics.menuRowHeight,
             margin: const EdgeInsets.symmetric(horizontal: 5),
@@ -1001,9 +1012,11 @@ class DockMenuRow extends StatefulWidget {
     required this.label,
     required this.onTap,
     this.onMiddleTap,
+    this.onSecondaryTapUp,
     this.icon,
     this.leading,
     this.selected = false,
+    this.highlighted = false,
     this.leadingCheck = false,
     this.reserveLeadingGutter = false,
     this.trailing,
@@ -1017,7 +1030,9 @@ class DockMenuRow extends StatefulWidget {
   final String label;
   final VoidCallback onTap;
   final VoidCallback? onMiddleTap;
+  final ValueChanged<Offset>? onSecondaryTapUp;
   final bool selected;
+  final bool highlighted;
 
   /// When true, renders the [selected] checkmark in the macOS leading gutter
   /// instead of the trailing edge.
@@ -1041,7 +1056,7 @@ class _DockMenuRowState extends State<DockMenuRow> {
   /// A finger never hovers, so the row lights while it is held as well.
   bool _pressed = false;
 
-  bool get _hot => _hovered || _pressed;
+  bool get _hot => _hovered || _pressed || widget.highlighted;
 
   @override
   Widget build(BuildContext context) {
@@ -1060,6 +1075,9 @@ class _DockMenuRowState extends State<DockMenuRow> {
           onTapUp: (_) => setState(() => _pressed = false),
           onTapCancel: () => setState(() => _pressed = false),
           onTap: widget.onTap,
+          onSecondaryTapUp: widget.onSecondaryTapUp == null
+              ? null
+              : (d) => widget.onSecondaryTapUp!(d.globalPosition),
           onTertiaryTapUp: widget.onMiddleTap == null
               ? null
               : (_) => widget.onMiddleTap!(),

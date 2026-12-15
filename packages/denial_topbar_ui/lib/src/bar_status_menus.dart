@@ -97,6 +97,7 @@ void showControlCenterIconContextMenu({
   required BarSettings settings,
   required VoidCallback onEditControls,
   required VoidCallback onOpenBarSettings,
+  VoidCallback? onOpenControlCenterSettings,
   bool vertical = false,
 }) {
   showBarMenu(
@@ -134,6 +135,12 @@ void showControlCenterIconContextMenu({
             .save((s) => s.withVolumeVisibility(BarStatusVisibility.never)),
       ),
       const BarMenuSeparator(),
+      BarMenuItem(
+        label: ctx.tr('Control Center Settings…'),
+        onSelected:
+            onOpenControlCenterSettings ??
+            () => showKitSettings(ref: ref, page: 'control_center'),
+      ),
       BarMenuItem(
         label: ctx.tr('Menu Bar Settings…'),
         onSelected: onOpenBarSettings,

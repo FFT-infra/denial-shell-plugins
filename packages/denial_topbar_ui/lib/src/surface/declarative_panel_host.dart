@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
 import 'package:denial_design/glass_card.dart';
@@ -24,6 +25,7 @@ import '../bar_menu.dart' show BarMenuEntry;
 import '../bar_preferences.dart' show barSettingsProvider;
 import '../bar_settings.dart' show BarCcDetailLayout, BarSettings;
 import '../panel_context_menu_math.dart';
+import '../panels/control_gallery.dart' show controlGalleryDialogKey;
 import '../panels/nc_parts.dart' show NcLook;
 import 'declarative_panel_layout.dart';
 import 'declarative_panel_motion.dart';
@@ -125,10 +127,48 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
   );
   FocusNode? _subpageOpenerFocus;
   String? _lastSubpageId;
+  bool _wasEditing = false;
   ValueChanged<bool Function()?>? _intercept;
   ValueChanged<bool Function(Offset? position)?>? _outsideIntercept;
   late final String _sessionKey = '${widget.output.name}::${widget.surface.id}';
   late final int _sessionToken = ++_nextSessionToken;
+
+  static bool _hasControlsTileGrid(KitModNode node) {
+    if (node.kind == KitModNodeKind.tileGrid &&
+        node.atomOptions['binding'] == 'controls') {
+      return true;
+    }
+    for (final child in node.children) {
+      if (_hasControlsTileGrid(child)) return true;
+    }
+    return false;
+  }
+
+  void _syncEditGallery(bool editing) {
+    if (!_hasControlsTileGrid(_liveSurface.root)) return;
+    if (editing && !_wasEditing) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (!shellSurfaceRuntime.isEditing(
+          widget.output.name,
+          widget.surface.id,
+        )) {
+          return;
+        }
+        unawaited(
+          shellActions.dispatch(
+            const ShellActionEnvelope(
+              id: 'dialog.open',
+              params: <String, Object?>{'kind': 'controlGallery'},
+            ),
+          ),
+        );
+      });
+    } else if (!editing && _wasEditing) {
+      closeKitDialog(controlGalleryDialogKey);
+    }
+    _wasEditing = editing;
+  }
 
   @override
   void initState() {
@@ -141,6 +181,13 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
     kitSurfaceMode.addListener(_onStyleOrManifestChanged);
     kitGlassFollowSystem.addListener(_onStyleOrManifestChanged);
     kitActions.addListener(_onStyleOrManifestChanged);
+    final initialEdit = shellSurfaceRuntime.isEditing(
+      widget.output.name,
+      widget.surface.id,
+    );
+    if (initialEdit) {
+      _syncEditGallery(true);
+    }
   }
 
   void _onStyleOrManifestChanged() {
@@ -193,6 +240,9 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
         widget.surface.id,
         false,
       );
+      if (_hasControlsTileGrid(_liveSurface.root)) {
+        closeKitDialog(controlGalleryDialogKey);
+      }
     }
     _hostFocus.dispose();
     super.dispose();
@@ -241,6 +291,13 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
       }
     }
     _lastSubpageId = nextSub;
+    final nowEditing = shellSurfaceRuntime.isEditing(
+      widget.output.name,
+      widget.surface.id,
+    );
+    if (nowEditing != _wasEditing) {
+      _syncEditGallery(nowEditing);
+    }
     setState(() {});
   }
 
@@ -264,6 +321,9 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
         shellSurfaceRuntime.popSubpage(sid, outputName: out);
       case PanelBackStep.endEditing:
         shellSurfaceRuntime.setEditing(out, sid, false);
+        if (_hasControlsTileGrid(_liveSurface.root)) {
+          closeKitDialog(controlGalleryDialogKey);
+        }
       case PanelBackStep.close:
         return false;
     }
@@ -582,7 +642,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
             ),
             onOpenSettings: () {
               widget.onClose();
-              showKitSettings(ref: ref, page: 'bar');
+              showKitSettings(ref: ref, page: 'control_center');
             },
           ),
         ),
