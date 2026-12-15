@@ -163,6 +163,11 @@ void main() {
     _write(r, 'packages/denial_design/lib/a.dart', "const p = '$fakeLeak';\n");
   });
 
+  _assertFailsWith(guardScript, 'Hardware MAC leak', 'Hardware MAC/BSSID', (r) {
+    final fakeMac = '00:11:' '22:33:44:55';
+    _write(r, 'packages/denial_services/test/m.dart', "const m = '$fakeMac';\n");
+  });
+
   _assertFailsWith(guardScript, 'Retired path', 'Retired remnant', (r) {
     _write(r, 'packages/denial_shell_kit/lib/old.dart', '// legacy\n');
   });
@@ -474,6 +479,6 @@ void main() {
   }
 
   stdout.writeln(
-    'PASS: all 23 negative + 2 clean/exempt guard tests verified non-vacuous.',
+    'PASS: all 24 negative + 2 clean/exempt guard tests verified non-vacuous.',
   );
 }
