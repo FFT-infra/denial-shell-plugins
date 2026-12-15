@@ -270,6 +270,9 @@ class DockSettingsController extends AsyncNotifier<DockSettings> {
   Future<void> setShowDesktopActions({required bool show}) =>
       _update((current) => current.copyWith(showDesktopActions: show));
 
+  Future<void> setShowActionToasts({required bool show}) =>
+      _update((current) => current.copyWith(showActionToasts: show));
+
   Future<void> setShowAudioIndicator({required bool show}) =>
       _update((current) => current.copyWith(showAudioIndicator: show));
 

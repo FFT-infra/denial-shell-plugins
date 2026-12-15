@@ -472,6 +472,7 @@ void main() {
         old.showProgress &&
         old.showAttention &&
         old.showDesktopActions &&
+        !old.showActionToasts &&
         old.avoidReservedEdge,
     'defaults of the newer settings',
   );
@@ -486,6 +487,7 @@ void main() {
     'showProgress': false,
     'showAttention': false,
     'showDesktopActions': false,
+    'showActionToasts': true,
     'showAudioIndicator': true,
     'lockItems': true,
     'currentWorkspaceOnly': true,
@@ -503,6 +505,7 @@ void main() {
         !newer.showProgress &&
         !newer.showAttention &&
         !newer.showDesktopActions &&
+        newer.showActionToasts &&
         newer.showAudioIndicator &&
         newer.lockItems &&
         newer.currentWorkspaceOnly &&

@@ -86,7 +86,6 @@ class _DesktopEditComponentDrawerState
 
   @override
   Widget build(BuildContext context) {
-    final zh = kitIsChinese(context);
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final accent = style.accent(theme);
@@ -107,7 +106,7 @@ class _DesktopEditComponentDrawerState
                   const SizedBox(width: 7),
                   Expanded(
                     child: Text(
-                      zh ? '组件库' : 'Component Drawer',
+                      kitTr(context, 'Component Drawer'),
                       style: KitTypography.caption.copyWith(
                         fontSize: 13.5 * style.fontScale,
                         fontWeight: FontWeight.w700,
@@ -165,9 +164,7 @@ class _DesktopEditComponentDrawerState
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      zh
-                          ? '直接拖出到桌面或顶栏即可放置'
-                          : 'Drag directly onto desktop or bar',
+                      kitTr(context, 'Drag directly onto desktop or bar'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: KitSettingsType.caption(context),
@@ -175,7 +172,7 @@ class _DesktopEditComponentDrawerState
                   ),
                   const SizedBox(width: 6),
                   KitSettingsButton(
-                    label: zh ? '完整设置' : 'Settings',
+                    label: kitTr(context, 'Settings'),
                     icon: Icons.tune_rounded,
                     onTap: widget.onOpenFullSettings,
                   ),
@@ -200,7 +197,6 @@ class _DrawerTabStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final zh = kitIsChinese(context);
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final accent = style.accent(theme);
@@ -240,11 +236,11 @@ class _DrawerTabStrip extends StatelessWidget {
 
     return Row(
       children: <Widget>[
-        tabBtn(DesktopEditDrawerTab.widgets, zh ? '桌面小组件' : 'Widgets'),
+        tabBtn(DesktopEditDrawerTab.widgets, kitTr(context, 'Widgets')),
         const SizedBox(width: 5),
-        tabBtn(DesktopEditDrawerTab.barModules, zh ? '顶栏模块' : 'Bar Parts'),
+        tabBtn(DesktopEditDrawerTab.barModules, kitTr(context, 'Bar Parts')),
         const SizedBox(width: 5),
-        tabBtn(DesktopEditDrawerTab.layouts, zh ? '布局方案' : 'Layouts'),
+        tabBtn(DesktopEditDrawerTab.layouts, kitTr(context, 'Layouts')),
       ],
     );
   }
@@ -487,15 +483,16 @@ class _BarModulesPalette extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Text(
-          zh
-              ? '拖入顶栏任意区域即可排序或合并胶囊，也可点击直接加入。'
-              : 'Drag into any bar zone to insert or merge, or click + to add.',
+          kitTr(
+            context,
+            'Drag into any bar zone to insert or merge, or click + to add.',
+          ),
           style: KitSettingsType.note(context),
         ),
         const SizedBox(height: 8),
         KitTextField(
           controller: queryController,
-          hintText: zh ? '搜索顶栏模块...' : 'Search bar modules...',
+          hintText: kitTr(context, 'Search bar modules...'),
         ),
         const SizedBox(height: 8),
         Expanded(
@@ -576,7 +573,7 @@ class _BarModulesPalette extends ConsumerWidget {
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
-                                zh ? '已在顶栏' : 'Active',
+                                kitTr(context, 'Active'),
                                 style: KitSettingsType.caption(
                                   context,
                                   color: accent,

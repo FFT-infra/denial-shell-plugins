@@ -101,7 +101,6 @@ import 'dock_look_style.dart';
 import 'dock_menu.dart';
 import 'dock_menu_atoms.dart';
 import 'dock_mime_drop.dart';
-import 'dock_poof_overlay.dart';
 import 'dock_stack_style.dart' show DockCalloutPath, DockStackPalette;
 import 'dock_metrics.dart';
 import 'dock_touch_math.dart';
@@ -293,10 +292,6 @@ class _DockContainerState extends ConsumerState<DockContainer>
   double _capsuleFar = DockSettings.defaultBaseInset;
   double _surfaceWidth = 0;
   double _surfaceHeight = 0;
-
-  /// Position of the active macOS poof dissolve cloud after drag-out removal.
-  Offset? _poofOrigin;
-  int _poofGen = 0;
 
   /// Application drag: the dragged entry key, its rest centre and the candidate
   /// insertion slot. A running, unpinned entry carries [_dragNewPin] and can be
@@ -554,12 +549,22 @@ class _DockContainerState extends ConsumerState<DockContainer>
   double get _dragLocalY => _dragCenterY - _output.top;
   double get _dragLocalMain => _vertical ? _dragLocalY : _dragLocalX;
 
+  /// Cross-axis drag distance beyond the Dock capsule (in icon-size multiples)
+  /// required before releasing removes an item, matching modern macOS tolerance
+  /// against accidental unpins while reordering.
+  static const double _dragOutRemovalFactor = 1.8;
+
   bool get _dragOutside => switch (_position) {
     DockPosition.bottom =>
-      _dragLocalY < _surfaceHeight - _capsuleFar - _iconSize,
-    DockPosition.top => _dragLocalY > _capsuleFar + _iconSize,
-    DockPosition.left => _dragLocalX > _capsuleFar + _iconSize,
-    DockPosition.right => _dragLocalX < _surfaceWidth - _capsuleFar - _iconSize,
+      _dragLocalY <
+      _surfaceHeight - _capsuleFar - _iconSize * _dragOutRemovalFactor,
+    DockPosition.top =>
+      _dragLocalY > _capsuleFar + _iconSize * _dragOutRemovalFactor,
+    DockPosition.left =>
+      _dragLocalX > _capsuleFar + _iconSize * _dragOutRemovalFactor,
+    DockPosition.right =>
+      _dragLocalX <
+      _surfaceWidth - _capsuleFar - _iconSize * _dragOutRemovalFactor,
   };
 
   double get _accDragCenterX => _accDragOriginX + _accDragDx;
@@ -570,11 +575,15 @@ class _DockContainerState extends ConsumerState<DockContainer>
 
   bool get _accDragOutside => switch (_position) {
     DockPosition.bottom =>
-      _accDragLocalY < _surfaceHeight - _capsuleFar - _iconSize,
-    DockPosition.top => _accDragLocalY > _capsuleFar + _iconSize,
-    DockPosition.left => _accDragLocalX > _capsuleFar + _iconSize,
+      _accDragLocalY <
+      _surfaceHeight - _capsuleFar - _iconSize * _dragOutRemovalFactor,
+    DockPosition.top =>
+      _accDragLocalY > _capsuleFar + _iconSize * _dragOutRemovalFactor,
+    DockPosition.left =>
+      _accDragLocalX > _capsuleFar + _iconSize * _dragOutRemovalFactor,
     DockPosition.right =>
-      _accDragLocalX < _surfaceWidth - _capsuleFar - _iconSize,
+      _accDragLocalX <
+      _surfaceWidth - _capsuleFar - _iconSize * _dragOutRemovalFactor,
   };
 
   /// A running entry only joins the pins when it is dragged past the last
@@ -887,6 +896,9 @@ class _DockContainerState extends ConsumerState<DockContainer>
     final attentionAppIds = attentionKey.isEmpty
         ? const <String>{}
         : attentionKey.split('\n').toSet();
+    if (dockActionToastsEnabled.value != settings.showActionToasts) {
+      dockActionToastsEnabled.value = settings.showActionToasts;
+    }
     _syncAudioPolling(settings.showAudioIndicator);
     // A line per stream, so a poll that changes nothing rebuilds nothing.
     final audio = settings.showAudioIndicator

@@ -214,7 +214,6 @@ extension _DockContainerDragActions on _DockContainerState {
         case DockRemoval.unpin:
           final removedPin = pin!;
           final removedName = entry?.name ?? removedPin;
-          _triggerPoofAt(_dragLocalX, _dragLocalY);
           unawaited(
             togglePinOnDockInstance(
               ref,
@@ -225,27 +224,28 @@ extension _DockContainerDragActions on _DockContainerState {
               currentPins: pins,
             ),
           );
-          unawaited(
-            shellActions.dispatch(
-              ShellActionEnvelope(
-                id: 'toast.show',
-                params: <String, Object?>{
-                  'title': kitTr(context, 'Unpin'),
-                  'message': removedName,
-                  'icon': 'pin.slash',
-                  'durationMs': 5000,
-                  'actionLabel': kitTr(context, 'Undo'),
-                  'undoActionId': 'dock.toggle_pin',
-                  'undoActionParams': <String, Object?>{
-                    'appId': removedPin,
-                    'pinned': true,
+          if (dockActionToastsEnabled.value) {
+            unawaited(
+              shellActions.dispatch(
+                ShellActionEnvelope(
+                  id: 'toast.show',
+                  params: <String, Object?>{
+                    'title': kitTr(context, 'Unpin'),
+                    'message': removedName,
+                    'icon': 'pin.slash',
+                    'durationMs': 5000,
+                    'actionLabel': kitTr(context, 'Undo'),
+                    'undoActionId': 'dock.toggle_pin',
+                    'undoActionParams': <String, Object?>{
+                      'appId': removedPin,
+                      'pinned': true,
+                    },
                   },
-                },
+                ),
               ),
-            ),
-          );
+            );
+          }
         case DockRemoval.dismissRecent:
-          _triggerPoofAt(_dragLocalX, _dragLocalY);
           unawaited(
             removeRecentFromDockInstance(
               ref,
@@ -449,7 +449,6 @@ extension _DockContainerDragActions on _DockContainerState {
     }
 
     if (outside && spec != null) {
-      final zh = kitIsChinese(context);
       String? removedLabel;
       if (spec.kind == _SlotKind.folder && spec.folder != null) {
         removedLabel = spec.folder!.label;
@@ -470,9 +469,8 @@ extension _DockContainerDragActions on _DockContainerState {
         );
       }
       if (removedLabel != null) {
-        _triggerPoofAt(_accDragLocalX, _accDragLocalY);
         emitDockDropToast(
-          title: zh ? '已从 Dock 移除 $removedLabel' : 'Removed $removedLabel',
+          title: kitTr(context, 'Removed {} from Dock', removedLabel),
           icon: 'pin.slash',
           tone: 'neutral',
         );

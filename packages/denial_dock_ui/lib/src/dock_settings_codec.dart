@@ -226,6 +226,9 @@ DockSettings _dockSettingsFromJson(Map<String, dynamic> json) {
       showDesktopActions: json['showDesktopActions'] is bool
           ? json['showDesktopActions'] as bool
           : true,
+      showActionToasts: json['showActionToasts'] is bool
+          ? json['showActionToasts'] as bool
+          : false,
       showAudioIndicator: json['showAudioIndicator'] is bool
           ? json['showAudioIndicator'] as bool
           : false,
@@ -508,6 +511,7 @@ class DockPreferencesStore {
     json['showProgress'] = settings.showProgress;
     json['showAttention'] = settings.showAttention;
     json['showDesktopActions'] = settings.showDesktopActions;
+    json['showActionToasts'] = settings.showActionToasts;
     json['showAudioIndicator'] = settings.showAudioIndicator;
     json['lockItems'] = settings.lockItems;
     json['currentWorkspaceOnly'] = settings.currentWorkspaceOnly;

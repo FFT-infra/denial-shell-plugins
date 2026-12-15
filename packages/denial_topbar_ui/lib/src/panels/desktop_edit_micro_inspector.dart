@@ -333,53 +333,53 @@ class DesktopEditSurfaceToolbar extends StatelessWidget {
   );
 
   List<Widget> _buildBarItems(
-    bool zh,
+    BuildContext context,
     ShellThemeData theme,
     KitStyle style,
     Color accent,
     Color ink,
   ) => <Widget>[
-    _dragMoveHandle(style, accent, zh ? '拖到边缘' : 'Drag Edge'),
+    _dragMoveHandle(style, accent, kitTr(context, 'Drag Edge')),
     _chip(
       theme, style, accent, ink,
-      label: zh ? '上' : 'Top',
+      label: kitTr(context, 'Top'),
       selected: barEdge == PanelEdge.top,
       onTap: () => onBarEdgeChanged(PanelEdge.top),
     ),
     _chip(
       theme, style, accent, ink,
-      label: zh ? '下' : 'Bot',
+      label: kitTr(context, 'Bottom'),
       selected: barEdge == PanelEdge.bottom,
       onTap: () => onBarEdgeChanged(PanelEdge.bottom),
     ),
     _chip(
       theme, style, accent, ink,
-      label: zh ? '左' : 'Left',
+      label: kitTr(context, 'Left'),
       selected: barEdge == PanelEdge.left,
       onTap: () => onBarEdgeChanged(PanelEdge.left),
     ),
     _chip(
       theme, style, accent, ink,
-      label: zh ? '右' : 'Right',
+      label: kitTr(context, 'Right'),
       selected: barEdge == PanelEdge.right,
       onTap: () => onBarEdgeChanged(PanelEdge.right),
     ),
     _sep(theme),
     _chip(
       theme, style, accent, ink,
-      label: zh ? '通栏' : 'Strip',
+      label: kitTr(context, 'Strip'),
       selected: barShape == BarShape.strip,
       onTap: () => onBarShapeChanged(BarShape.strip),
     ),
     _chip(
       theme, style, accent, ink,
-      label: zh ? '悬浮' : 'Float',
+      label: kitTr(context, 'Float'),
       selected: barShape == BarShape.floating,
       onTap: () => onBarShapeChanged(BarShape.floating),
     ),
     _chip(
       theme, style, accent, ink,
-      label: zh ? '分岛' : 'Islands',
+      label: kitTr(context, 'Islands'),
       selected: barShape == BarShape.islands,
       onTap: () => onBarShapeChanged(BarShape.islands),
     ),
@@ -398,21 +398,21 @@ class DesktopEditSurfaceToolbar extends StatelessWidget {
     _sep(theme),
     _chip(
       theme, style, accent, ink,
-      label: zh ? '灵动岛' : 'Island',
+      label: kitTr(context, 'Island'),
       icon: Icons.panorama_horizontal_rounded,
       selected: islandVisible,
       onTap: () => onToggleIsland(!islandVisible),
     ),
     _chip(
       theme, style, accent, ink,
-      label: zh ? '模块' : 'Parts',
+      label: kitTr(context, 'Parts'),
       icon: Icons.add_rounded,
       onTap: onOpenBarModulesDrawer,
     ),
   ];
 
   List<Widget> _buildDockItems(
-    bool zh,
+    BuildContext context,
     ShellThemeData theme,
     KitStyle style,
     Color accent,
@@ -422,35 +422,35 @@ class DesktopEditSurfaceToolbar extends StatelessWidget {
         ? dockPosition
         : 'bottom';
     return <Widget>[
-      _dragMoveHandle(style, accent, zh ? '拖到边缘' : 'Drag Edge'),
+      _dragMoveHandle(style, accent, kitTr(context, 'Drag Edge')),
       _chip(
         theme, style, accent, ink,
-        label: zh ? '下' : 'Bot',
+        label: kitTr(context, 'Bottom'),
         selected: pos == 'bottom',
         onTap: () => onDockPositionChanged('bottom'),
       ),
       _chip(
         theme, style, accent, ink,
-        label: zh ? '左' : 'Left',
+        label: kitTr(context, 'Left'),
         selected: pos == 'left',
         onTap: () => onDockPositionChanged('left'),
       ),
       _chip(
         theme, style, accent, ink,
-        label: zh ? '右' : 'Right',
+        label: kitTr(context, 'Right'),
         selected: pos == 'right',
         onTap: () => onDockPositionChanged('right'),
       ),
       _sep(theme),
       _chip(
         theme, style, accent, ink,
-        label: zh ? '悬浮' : 'Float',
+        label: kitTr(context, 'Float'),
         selected: dockShape != 'strip',
         onTap: () => onDockShapeChanged('floating'),
       ),
       _chip(
         theme, style, accent, ink,
-        label: zh ? '通栏' : 'Strip',
+        label: kitTr(context, 'Strip'),
         selected: dockShape == 'strip',
         onTap: () => onDockShapeChanged('strip'),
       ),
@@ -458,8 +458,8 @@ class DesktopEditSurfaceToolbar extends StatelessWidget {
       _chip(
         theme, style, accent, ink,
         label: dockVisibility == 'always'
-            ? (zh ? '常驻' : 'Always')
-            : (zh ? '智能隐藏' : 'Smart Hide'),
+            ? kitTr(context, 'Always')
+            : kitTr(context, 'Smart Hide'),
         icon: Icons.visibility_rounded,
         selected: dockVisibility != 'always',
         onTap: () => onDockVisibilityChanged(
@@ -481,7 +481,7 @@ class DesktopEditSurfaceToolbar extends StatelessWidget {
       _sep(theme),
       _chip(
         theme, style, accent, ink,
-        label: dockEnabled ? (zh ? '已显示' : 'Shown') : (zh ? '已隐藏' : 'Hidden'),
+        label: dockEnabled ? kitTr(context, 'Shown') : kitTr(context, 'Hidden'),
         selected: dockEnabled,
         onTap: () => onToggleDock(!dockEnabled),
       ),
@@ -489,7 +489,7 @@ class DesktopEditSurfaceToolbar extends StatelessWidget {
   }
 
   List<Widget> _buildSecondaryItems(
-    bool zh,
+    BuildContext context,
     ShellThemeData theme,
     KitStyle style,
     Color accent,
@@ -499,14 +499,14 @@ class DesktopEditSurfaceToolbar extends StatelessWidget {
       return <Widget>[
         _chip(
           theme, style, accent, ink,
-          label: zh ? '显示灵动岛' : 'Show Island',
+          label: kitTr(context, 'Show Island'),
           icon: Icons.panorama_horizontal_rounded,
           selected: islandVisible,
           onTap: () => onToggleIsland(!islandVisible),
         ),
         _chip(
           theme, style, accent, ink,
-          label: zh ? '悬停展开' : 'Hover Expand',
+          label: kitTr(context, 'Hover Expand'),
           icon: Icons.open_in_full_rounded,
           selected: islandHoverExpand,
           onTap: () => onToggleIslandHover(!islandHoverExpand),
@@ -515,7 +515,7 @@ class DesktopEditSurfaceToolbar extends StatelessWidget {
     }
     return <Widget>[
       Text(
-        zh ? '已选 $selectedWidgetCount 个小组件' : '$selectedWidgetCount selected',
+        kitTr(context, '{} selected', '$selectedWidgetCount'),
         style: KitTypography.caption.copyWith(
           fontSize: 11.5 * style.fontScale,
           fontWeight: FontWeight.w700,
@@ -526,20 +526,20 @@ class DesktopEditSurfaceToolbar extends StatelessWidget {
       _sep(theme),
       _chip(
         theme, style, accent, ink,
-        label: zh ? '网格对齐' : 'Snap Grid',
+        label: kitTr(context, 'Snap Grid'),
         icon: Icons.grid_4x4_rounded,
         selected: gridEnabled,
         onTap: onToggleGrid,
       ),
       _chip(
         theme, style, accent, ink,
-        label: zh ? '复制' : 'Duplicate',
+        label: kitTr(context, 'Duplicate'),
         icon: Icons.copy_rounded,
         onTap: onDuplicateSelectedWidgets,
       ),
       _chip(
         theme, style, accent, ink,
-        label: zh ? '删除' : 'Delete',
+        label: kitTr(context, 'Delete'),
         icon: Icons.delete_outline_rounded,
         danger: true,
         onTap: onDeleteSelectedWidgets,
@@ -549,7 +549,6 @@ class DesktopEditSurfaceToolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final zh = kitIsChinese(context);
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final accent = style.accent(theme);
@@ -557,11 +556,11 @@ class DesktopEditSurfaceToolbar extends StatelessWidget {
 
     final items = <Widget>[
       if (selectionKind == 'bar')
-        ..._buildBarItems(zh, theme, style, accent, ink)
+        ..._buildBarItems(context, theme, style, accent, ink)
       else if (selectionKind == 'dock')
-        ..._buildDockItems(zh, theme, style, accent, ink)
+        ..._buildDockItems(context, theme, style, accent, ink)
       else
-        ..._buildSecondaryItems(zh, theme, style, accent, ink),
+        ..._buildSecondaryItems(context, theme, style, accent, ink),
       _sep(theme),
       Pressable(
         onTap: onOpenMoreSettings,
@@ -576,7 +575,7 @@ class DesktopEditSurfaceToolbar extends StatelessWidget {
               Icon(Icons.tune_rounded, size: 13.5, color: accent),
               const SizedBox(width: 4),
               Text(
-                zh ? '设置' : 'Settings',
+                kitTr(context, 'Settings'),
                 style: KitTypography.caption.copyWith(
                   fontSize: 11.5 * style.fontScale,
                   fontWeight: FontWeight.w600,

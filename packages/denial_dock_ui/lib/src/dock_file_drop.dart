@@ -31,11 +31,17 @@ List<Uri> urisFromApplicationDrop(ApplicationDrop drop) {
   return DockDropUriParser.parsePayload(drop.text);
 }
 
+/// Live mirror of [DockSettings.showActionToasts] (default `false` to match
+/// macOS's silent Dock interactions). Users can opt in via Dock Settings.
+final ValueNotifier<bool> dockActionToastsEnabled = ValueNotifier<bool>(false);
+
 void emitDockDropToast({
   required String title,
   required String icon,
   String tone = 'neutral',
+  bool alwaysShow = false,
 }) {
+  if (!alwaysShow && !dockActionToastsEnabled.value) return;
   if (title.trim().isEmpty) return;
   unawaited(
     shellActions.dispatch(
