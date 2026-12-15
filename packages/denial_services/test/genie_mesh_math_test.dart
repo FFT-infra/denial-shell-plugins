@@ -149,8 +149,8 @@ void main() {
     'scale frame interpolates smoothly',
   );
   _expect(
-    DockMinimizeEffectMode.normalize(null) == DockMinimizeEffectMode.genie,
-    'default effect mode is genie',
+    DockMinimizeEffectMode.normalize(null) == DockMinimizeEffectMode.off,
+    'default effect mode is off',
   );
   DockMinimizeBridge.publishTargets(
     const DockMinimizeMonitorTargets(

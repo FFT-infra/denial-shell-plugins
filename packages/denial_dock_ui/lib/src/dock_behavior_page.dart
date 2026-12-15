@@ -217,8 +217,8 @@ extension _DockBehaviorPage on _DockSettingsPanelState {
       KitSettingsSection(
         title: _t('Minimize Animation', '窗口最小化效果'),
         note: _t(
-          'Choose macOS Genie (Magic Lamp) funnel deformation or Scale glide when minimizing and restoring windows.',
-          '自定义窗口最小化与恢复时的过渡动画（默认神奇效果漏斗吸入），并可选择是否将窗口直接缩进应用图标。',
+          'Off by default to avoid overlapping with Denial native minimize motion; optionally enable macOS Genie (Magic Lamp) or Scale glide.',
+          '默认关闭以避免与系统原生最小化过渡重叠，可按需开启 macOS 神奇效果（漏斗吸入）或缩放效果。',
         ),
         children: <Widget>[
           ValueListenableBuilder<String>(
