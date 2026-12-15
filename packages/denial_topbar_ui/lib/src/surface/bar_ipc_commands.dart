@@ -400,8 +400,11 @@ class BarIpcCommandDispatcher {
         } else if (arg == 'widgets') {
           kitDesktopEditSelected.value = 'widgets';
           kitDesktopEditMode.value = true;
-        } else if (arg == 'bar' || arg == 'on') {
+        } else if (arg == 'bar') {
           kitDesktopEditSelected.value = 'bar';
+          kitDesktopEditMode.value = true;
+        } else if (arg == 'on') {
+          kitDesktopEditSelected.value = '';
           kitDesktopEditMode.value = true;
         } else {
           kitDesktopEditMode.value = !kitDesktopEditMode.value;

@@ -428,4 +428,28 @@ void main() {
       '$clockFile must not route settings to retired bar.clock alias',
     );
   }
+
+  // Guard: Dock folder stacks must be mutually exclusive and dismiss on panel open.
+  final dockExtrasSrc = File(
+    '../denial_dock_ui/lib/src/dock_extras_item.dart',
+  ).readAsStringSync();
+  _expect(
+    dockExtrasSrc.contains('static _DockFolderItemState? _activeStack;') &&
+        dockExtrasSrc.contains('kitOpenPanel.addListener(_onKitPanelOpened)') &&
+        dockExtrasSrc.contains('closeKitPanel();'),
+    'DockFolderItem stacks must enforce single-active stack and mutual exclusion with shell panels',
+  );
+
+  // Guard: Free-canvas Live Edit Mode (KDE Plasma style) invariants.
+  final editOverlaySrc = File(
+    'lib/src/panels/desktop_edit_overlay.dart',
+  ).readAsStringSync();
+  _expect(
+    editOverlaySrc.contains('widget.services.toggleDesktop()') &&
+        editOverlaySrc.contains('kitSnapEdgeFromPoint(') &&
+        editOverlaySrc.contains('DesktopEditComponentDrawer(') &&
+        editOverlaySrc.contains('DesktopEditSurfaceToolbar(') &&
+        editOverlaySrc.contains('isKitDialogOpen(kitSettingsKey)'),
+    'DesktopEditOverlay must auto-reveal desktop, wire live edge-snap dragging, mount draggable component drawer and contextual surface toolbars, and coexist with non-modal Settings',
+  );
 }

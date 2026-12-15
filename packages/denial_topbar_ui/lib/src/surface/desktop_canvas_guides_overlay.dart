@@ -97,6 +97,7 @@ class _DesktopCanvasLassoBackdropState
     if (!wasDragging) {
       if (!ctrlHeld) {
         clearDesktopWidgetSelection();
+        kitDesktopEditSelected.value = '';
       }
       return;
     }

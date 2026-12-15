@@ -1,17 +1,20 @@
 import 'dart:async';
+import 'dart:math' as math;
 
-import 'package:denial_design/glass_card.dart';
 import 'package:denial_design/kit_edit_mode.dart';
 import 'package:denial_design/kit_l10n.dart';
-import 'package:denial_design/kit_material.dart';
+import 'package:denial_design/kit_layer.dart'
+    show KitLayer, isKitDialogOpen;
 import 'package:denial_design/kit_settings.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/input.dart';
 import 'package:denial_flutter_sdk/models.dart' show DisplayOutput, PanelEdge;
+import 'package:denial_flutter_sdk/services.dart' show ShellServices;
 import 'package:denial_flutter_sdk/state.dart' show displayLayoutProvider;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
+import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,26 +24,37 @@ import '../bar_settings.dart';
 import '../surface/shell_desktop_widgets_store.dart';
 import '../surface/shell_manifest_work_area.dart' show BarSideEdge;
 import '../surface/shell_toast_host.dart';
+import 'desktop_edit_drawer.dart';
 import 'desktop_edit_micro_inspector.dart';
 import 'desktop_edit_profile_bar.dart';
+import 'desktop_edit_snapshot_io.dart';
 import 'desktop_edit_studio_bar.dart';
-import 'desktop_widget_picker_bar.dart';
 
-/// Compact live Desktop Edit Mode overlay across Top Bar, Dock, Multi-Display
-/// Overrides, Surface Instances, Panels, and Desktop Layer Widgets.
+/// KDE Plasma-inspired free-canvas Live Desktop Edit Mode overlay across
+/// Top Bar, Dynamic Island, Dock, Bar Modules, and Desktop Layer Widgets.
+///
+/// Automatically reveals the desktop canvas on entry (and restores windows on
+/// exit), supports direct drag-to-any-edge relocation for Top Bar and Dock,
+/// contextual in-place surface toolbars, a non-blocking draggable Component
+/// Drawer for Desktop Widgets and Bar Modules, and peaceful coexistence with
+/// the non-modal Settings floating window.
 class DesktopEditOverlay extends ConsumerStatefulWidget {
   const DesktopEditOverlay({
     required this.settings,
+    required this.services,
     required this.effectiveBarSide,
     required this.barHeight,
+    required this.onOpenSettings,
     required this.onClose,
     this.isMainOutput = true,
     super.key,
   });
 
   final BarSettings settings;
+  final ShellServices services;
   final PanelEdge effectiveBarSide;
   final double barHeight;
+  final void Function({required String page, String? tab}) onOpenSettings;
   final VoidCallback onClose;
   final bool isMainOutput;
 
@@ -50,10 +64,15 @@ class DesktopEditOverlay extends ConsumerStatefulWidget {
 
 class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
   late final KitDesktopEditHistory _history;
-  bool _draggingSurface = false;
-  DesktopEditStudioPopover _activePopover = DesktopEditStudioPopover.none;
-  bool _inspectorOpen = false;
+  bool _autoRevealedDesktop = false;
+  bool _lastDesktopVisible = false;
+  bool _drawerOpen = false;
+  DesktopEditDrawerTab _drawerTab = DesktopEditDrawerTab.widgets;
+  bool _toolbarVisible = false;
   bool _onlyCurrentOutput = false;
+  Offset _canvasBarOffset = Offset.zero;
+
+  String? _draggingKind; // 'bar' | 'dock'
   KitEditSnapEdge? _hoverSnapEdge;
   bool _applyingSnapshot = false;
   Timer? _recordDebounceTimer;
@@ -65,6 +84,8 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
   })?
   _pendingRecord;
 
+  bool get _draggingSurface => _draggingKind != null;
+
   @override
   void initState() {
     super.initState();
@@ -72,6 +93,22 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
       _captureSnapshot(ref.read(barSettingsProvider).value ?? widget.settings),
     );
     _bindListeners(listen: true);
+    if (widget.isMainOutput) {
+      final initialSel = kitDesktopEditSelected.value;
+      _toolbarVisible =
+          initialSel == 'bar' || initialSel == 'island' || initialSel == 'dock';
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        KitLayer.of(context).interceptBack?.call(_handleEscapeStep);
+        final currentlyVisible = ref.read(widget.services.desktopVisible);
+        _lastDesktopVisible = currentlyVisible;
+        if (!currentlyVisible) {
+          _autoRevealedDesktop = true;
+          _lastDesktopVisible = true;
+          widget.services.toggleDesktop();
+        }
+      });
+    }
   }
 
   @override
@@ -80,11 +117,24 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     _recordDebounceTimer = null;
     _pendingRecord = null;
     _bindListeners(listen: false);
+    _restoreDesktopIfNeeded();
+    if (widget.isMainOutput) {
+      kitDesktopEditSelected.value = '';
+    }
     activeDesktopInlineEditorId.value = null;
     activeDesktopSnapGuides.value = const [];
     activeDesktopGroupDrag.value = null;
     clearDesktopWidgetSelection();
     super.dispose();
+  }
+
+  void _restoreDesktopIfNeeded() {
+    if (!_autoRevealedDesktop) return;
+    _autoRevealedDesktop = false;
+    if (_lastDesktopVisible) {
+      _lastDesktopVisible = false;
+      widget.services.toggleDesktop();
+    }
   }
 
   void _bindListeners({required bool listen}) {
@@ -128,11 +178,9 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
 
   void _onSelectionChanged() {
     if (!mounted) return;
+    final sel = kitDesktopEditSelected.value;
     setState(() {
-      if (kitDesktopEditSelected.value.isNotEmpty) {
-        _inspectorOpen = true;
-        _activePopover = DesktopEditStudioPopover.none;
-      }
+      _toolbarVisible = sel == 'bar' || sel == 'island' || sel == 'dock';
     });
   }
 
@@ -149,165 +197,20 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     KitBarMode? barModeOverride,
     bool? dockEnabledOverride,
     Map<String, Object?>? dockPatch,
-  }) {
-    final dock = shellSurfaceRuntime.dockRuntime();
-    final dockExtras = <String, Object?>{...dock.extras, ...?dockPatch};
-    final dockLayout = <String, Object?>{...?dock.layout, ...dockExtras};
-    return KitDesktopEditSnapshot(
-      barModeKey: (barModeOverride ?? shellSurfaceRuntime.barMode).key,
-      dockEnabled: dockEnabledOverride ?? kitDockEnabled.value,
-      barLayout: settings.layoutJson(),
-      dockLayout: dockLayout,
-      desktopWidgets: snapshotUserDesktopWidgetsJson(),
-      desktopGeo: snapshotAllDesktopSurfaceGeo(),
-      surfaceInstances: shellSurfaceInstances.toJsonList(),
-      monitorOverrides: <String, Object?>{
-        'monitorSyncEnabled': kitMonitorSyncEnabled.value,
-        'barMonitorScope': kitBarMonitorScope.value.name,
-        'barMonitorOverrides': <String, Object?>{
-          for (final e in kitBarMonitorOverrides.value.entries)
-            e.key: e.value.toJson(),
-        },
-        'dockMonitorOverrides': <String, Object?>{
-          for (final e in kitDockMonitorOverrides.value.entries)
-            e.key: e.value.toJson(),
-        },
-        'islandMonitorOverrides': <String, Object?>{
-          for (final e in kitIslandMonitorOverrides.value.entries)
-            e.key: e.value.toJson(),
-        },
-      },
-      dockExtraState: dockExtras,
-      panelLayoutState: <String, Object?>{
-        'controls': List<String>.of(settings.controls),
-        'tileSizes': List<String>.of(settings.tileSizes),
-        'widgets': List<String>.of(settings.widgets),
-        'ncWidgetColumns': settings.ncWidgetColumns,
-        'statusOrder': List<String>.of(settings.statusOrder),
-        'ncShowDndToggle': settings.ncShowDndToggle,
-        'ncShowFilterBar': settings.ncShowFilterBar,
-      },
-      materialOverrides: <String, Object?>{
-        'surfaceMode': kitSurfaceMode.value?.name,
-        'panelStyle': kitPanelStyle.value?.name,
-        'widgetStyle': kitWidgetStyle.value?.name,
-        'glassPreset': kitGlassPreset.value.name,
-        'glassFrost': kitGlassFrost.value,
-        'glassRefraction': kitGlassRefraction.value,
-        'glassRim': kitGlassRim.value,
-        'glassBlur': kitGlassBlur.value,
-        'glassConvexity': kitGlassConvexity.value,
-        'glassFollowSystem': kitGlassFollowSystem.value,
-        'glassSurfaces': <String, Object?>{
-          for (final e in kitGlassSurfaces.value.entries)
-            e.key.name: e.value.toJson(),
-        },
-        'glassSurfaceById': <String, Object?>{
-          for (final sid in kitGlassSurfaces.overriddenSurfaceIds)
-            sid: kitGlassSurfaces.rawOfSurface(sid).toJson(),
-        },
-      },
-    );
-  }
+  }) => captureDesktopEditSnapshot(
+    settings,
+    barModeOverride: barModeOverride,
+    dockEnabledOverride: dockEnabledOverride,
+    dockPatch: dockPatch,
+  );
 
   void _applySnapshot(KitDesktopEditSnapshot snap) {
     _applyingSnapshot = true;
     try {
-      shellSurfaceRuntime.setBarMode(KitBarMode.parse(snap.barModeKey));
-      kitDockEnabled.value = snap.dockEnabled;
-      ref.read(barSettingsProvider.notifier).save((cur) {
-        var next = cur.withLayout(snap.barLayout);
-        if (snap.panelLayoutState.isNotEmpty) {
-          next = next.applyBundle(snap.panelLayoutState);
-        }
-        return next;
-      });
-      final mergedDock = <String, Object?>{
-        ...snap.dockLayout,
-        ...snap.dockExtraState,
-      };
-      if (mergedDock.isNotEmpty) {
-        shellSurfaceRuntime.dockRuntime().apply(mergedDock);
-      }
-      if (snap.surfaceInstances.isNotEmpty ||
-          shellSurfaceInstances.instances.isNotEmpty) {
-        shellSurfaceInstances.loadFromJson(snap.surfaceInstances, persist: true);
-      }
-      if (snap.monitorOverrides.isNotEmpty) {
-        restoreMonitorOverridesSnapshot(snap.monitorOverrides);
-      }
-      _restoreMaterialOverrides(snap.materialOverrides);
-      restoreUserDesktopWidgetsJson(snap.desktopWidgets);
-      restoreAllDesktopSurfaceGeo(snap.desktopGeo);
+      applyDesktopEditSnapshot(ref, snap);
     } finally {
       _applyingSnapshot = false;
       if (mounted) setState(() {});
-    }
-  }
-
-  void _restoreMaterialOverrides(Map<String, Object?> mat) {
-    if (mat.isEmpty) return;
-    if (mat.containsKey('surfaceMode')) {
-      kitSurfaceMode.value = KitSurfaceMode.tryParse(mat['surfaceMode']);
-    }
-    if (mat.containsKey('panelStyle')) {
-      kitPanelStyle.value = KitPanelStyle.tryParse(mat['panelStyle']);
-    }
-    if (mat.containsKey('widgetStyle')) {
-      kitWidgetStyle.value = KitWidgetStyle.tryParse(mat['widgetStyle']);
-    }
-    if (mat.containsKey('glassPreset')) {
-      kitGlassPreset.value =
-          KitGlassPreset.tryParse(mat['glassPreset']) ?? KitGlassPreset.system;
-    }
-    if (mat['glassFrost'] is num) {
-      kitGlassFrost.value = (mat['glassFrost'] as num).toDouble();
-    }
-    if (mat['glassRefraction'] is num) {
-      kitGlassRefraction.value = (mat['glassRefraction'] as num).toDouble();
-    }
-    if (mat['glassRim'] is num) {
-      kitGlassRim.value = (mat['glassRim'] as num).toDouble();
-    }
-    if (mat['glassBlur'] is num) {
-      kitGlassBlur.value = (mat['glassBlur'] as num).toDouble();
-    }
-    if (mat['glassConvexity'] is num) {
-      kitGlassConvexity.value = (mat['glassConvexity'] as num).toDouble();
-    }
-    if (mat['glassFollowSystem'] is bool) {
-      kitGlassFollowSystem.value = mat['glassFollowSystem'] as bool;
-    }
-    if (mat['glassSurfaces'] is Map) {
-      final raw = mat['glassSurfaces'] as Map;
-      final next = <KitTier, KitGlassSurfaceOverride>{};
-      for (final tier in KitTier.values) {
-        final ov = KitGlassSurfaceOverride.fromJson(raw[tier.name]);
-        if (ov.hasOverrides) next[tier] = ov;
-      }
-      kitGlassSurfaces.value = next;
-    }
-    if (mat['glassSurfaceById'] is Map) {
-      final rawById = mat['glassSurfaceById'] as Map;
-      final wanted = <String>{
-        for (final k in rawById.keys)
-          if (k != null) k.toString(),
-      };
-      for (final existingId in kitGlassSurfaces.overriddenSurfaceIds) {
-        if (!wanted.contains(existingId)) {
-          kitGlassSurfaces.clearSurface(existingId);
-        }
-      }
-      for (final entry in rawById.entries) {
-        final sid = entry.key?.toString().trim() ?? '';
-        if (sid.isEmpty) continue;
-        final ov = KitGlassSurfaceOverride.fromJson(entry.value);
-        kitGlassSurfaces.updateSurface(sid, (_) => ov);
-      }
-    } else {
-      for (final existingId in kitGlassSurfaces.overriddenSurfaceIds) {
-        kitGlassSurfaces.clearSurface(existingId);
-      }
     }
   }
 
@@ -345,7 +248,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     );
     _recordDebounceTimer?.cancel();
     _recordDebounceTimer = Timer(
-      const Duration(milliseconds: 400),
+      const Duration(milliseconds: 350),
       _flushPendingRecord,
     );
   }
@@ -374,9 +277,12 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     _recordMutation(dockPatch: patch);
   }
 
-  void _snapSelectedTo(KitEditSnapEdge edge) {
-    if (kitDesktopEditSelected.value == 'dock') {
-      _applyDock(<String, Object?>{'position': edge.name});
+  void _snapSurfaceTo(String kind, KitEditSnapEdge edge) {
+    if (kind == 'dock') {
+      final resolved = edge == KitEditSnapEdge.top
+          ? KitEditSnapEdge.bottom
+          : edge;
+      _applyDock(<String, Object?>{'position': resolved.name});
     } else {
       final side = switch (edge) {
         KitEditSnapEdge.top => BarSide.top,
@@ -388,37 +294,83 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     }
   }
 
-  void _openPanelStudio(KitStyle style, String slot) {
+  KitEditSnapEdge _resolveDragEdge(String kind, Offset globalPosition) {
+    final size = MediaQuery.sizeOf(context);
+    var edge = kitSnapEdgeFromPoint(
+      x: globalPosition.dx,
+      y: globalPosition.dy,
+      width: size.width,
+      height: size.height,
+    );
+    if (kind == 'dock' && edge == KitEditSnapEdge.top) {
+      final nx = (globalPosition.dx / math.max(1.0, size.width))
+          .clamp(0.0, 1.0)
+          .toDouble();
+      if (nx < 0.25) {
+        edge = KitEditSnapEdge.left;
+      } else if (nx > 0.75) {
+        edge = KitEditSnapEdge.right;
+      } else {
+        edge = KitEditSnapEdge.bottom;
+      }
+    }
+    return edge;
+  }
+
+  void _beginEdgeDrag(String kind, DragStartDetails d) {
+    kitDesktopEditSelected.value = kind;
     setState(() {
-      _activePopover = DesktopEditStudioPopover.none;
-      _inspectorOpen = false;
+      _draggingKind = kind;
+      _hoverSnapEdge = _resolveDragEdge(kind, d.globalPosition);
     });
-    widget.onClose();
-    showKitSettings(
-      ref: ref,
-      page: 'control_center',
-      tab: slot == 'notificationPanel' ? 'notifications' : 'tiles',
-      focusId: slot == 'notificationPanel' ? null : 'control_center.tiles',
+  }
+
+  void _updateEdgeDrag(String kind, DragUpdateDetails d) {
+    if (_draggingKind != kind) return;
+    final next = _resolveDragEdge(kind, d.globalPosition);
+    if (next != _hoverSnapEdge) {
+      setState(() => _hoverSnapEdge = next);
+    }
+  }
+
+  void _endEdgeDrag(String kind) {
+    final edge = _hoverSnapEdge;
+    setState(() {
+      _draggingKind = null;
+      _hoverSnapEdge = null;
+      _toolbarVisible = true;
+    });
+    if (edge != null) _snapSurfaceTo(kind, edge);
+  }
+
+  void _cancelEdgeDrag() {
+    if (_draggingKind == null) return;
+    setState(() {
+      _draggingKind = null;
+      _hoverSnapEdge = null;
+    });
+  }
+
+  void _openCoexistingSettings({required String page, String? tab}) {
+    // Stage 1 made Settings a non-modal draggable floating window, so keep
+    // Live Desktop Edit Mode open side-by-side for true live preview.
+    widget.onOpenSettings(page: page, tab: tab);
+  }
+
+  void _revertChanges() {
+    _flushPendingRecord();
+    if (!_history.isDirty) return;
+    final base = _history.revertToBaseline();
+    if (base != null) _applySnapshot(base);
+    shellToastStore.show(
+      title: kitIsChinese(context) ? '已还原本次布局修改' : 'Reverted layout changes',
+      icon: 'arrow.uturn.backward',
     );
   }
 
-  bool _isEditableTextFocused() {
-    final ctx = FocusManager.instance.primaryFocus?.context;
-    if (ctx == null) return false;
-    if (ctx.widget is EditableText) return true;
-    return ctx.findAncestorWidgetOfExactType<EditableText>() != null;
-  }
-
-  void _cancelAndRevert() {
-    final wasDirty = _history.isDirty;
-    if (wasDirty) {
-      final base = _history.revertToBaseline();
-      if (base != null) _applySnapshot(base);
-      shellToastStore.show(
-        title: kitIsChinese(context) ? '已还原本次工坊修改' : 'Reverted Studio changes',
-        icon: 'arrow.uturn.backward',
-      );
-    }
+  void _finishAndClose() {
+    _flushPendingRecord();
+    _restoreDesktopIfNeeded();
     widget.onClose();
   }
 
@@ -438,27 +390,54 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     );
   }
 
+  bool _isEditableTextFocused() {
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx == null) return false;
+    if (ctx.widget is EditableText) return true;
+    return ctx.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  /// Stepped Escape handler: closes inline editor -> drawer -> active selection
+  /// before exiting Edit Mode cleanly (keeping work intact; explicit Revert
+  /// restores baseline).
+  bool _handleEscapeStep() {
+    if (isKitDialogOpen(kitSettingsKey)) return false;
+    if (_draggingSurface) {
+      _cancelEdgeDrag();
+      return true;
+    }
+    if (activeDesktopInlineEditorId.value != null) {
+      activeDesktopInlineEditorId.value = null;
+      return true;
+    }
+    if (_drawerOpen) {
+      setState(() => _drawerOpen = false);
+      return true;
+    }
+    if (_toolbarVisible || kitDesktopEditSelected.value.isNotEmpty) {
+      kitDesktopEditSelected.value = '';
+      setState(() => _toolbarVisible = false);
+      return true;
+    }
+    if (selectedDesktopWidgetIds.value.isNotEmpty) {
+      clearDesktopWidgetSelection();
+      return true;
+    }
+    _finishAndClose();
+    return true;
+  }
+
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
+    if (isKitDialogOpen(kitSettingsKey)) return KeyEventResult.ignored;
+
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape) {
-      if (activeDesktopInlineEditorId.value != null) {
-        activeDesktopInlineEditorId.value = null;
-        setState(() => _inspectorOpen = false);
-      } else if (_activePopover != DesktopEditStudioPopover.none ||
-          _inspectorOpen) {
-        setState(() {
-          _activePopover = DesktopEditStudioPopover.none;
-          _inspectorOpen = false;
-        });
-      } else if (selectedDesktopWidgetIds.value.isNotEmpty) {
-        clearDesktopWidgetSelection();
-      } else {
-        _cancelAndRevert();
-      }
-      return KeyEventResult.handled;
+      return _handleEscapeStep()
+          ? KeyEventResult.handled
+          : KeyEventResult.ignored;
     }
     if (_isEditableTextFocused()) return KeyEventResult.ignored;
 
@@ -468,7 +447,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     final shift = HardwareKeyboard.instance.isShiftPressed;
 
     if (key == LogicalKeyboardKey.tab && !mod) {
-      const order = <String>['bar', 'dock', 'widgets'];
+      const order = <String>['bar', 'dock', ''];
       final idx = order.indexOf(kitDesktopEditSelected.value);
       final nextIdx = shift
           ? (idx <= 0 ? order.length - 1 : idx - 1)
@@ -529,40 +508,242 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     final theme = context.shellTheme;
     final active = _hoverSnapEdge == edge;
     final horiz = edge == KitEditSnapEdge.top || edge == KitEditSnapEdge.bottom;
-    final label = switch (edge) {
-      KitEditSnapEdge.top => zh ? '顶部' : 'Top',
-      KitEditSnapEdge.bottom => zh ? '底部' : 'Bottom',
-      KitEditSnapEdge.left => zh ? '左侧' : 'Left',
-      KitEditSnapEdge.right => zh ? '右侧' : 'Right',
+    final targetLabel = _draggingKind == 'dock'
+        ? (zh ? '程序坞' : 'Dock')
+        : (zh ? '顶栏' : 'Bar');
+    final edgeLabel = switch (edge) {
+      KitEditSnapEdge.top => zh ? '贴靠顶部' : 'Snap Top',
+      KitEditSnapEdge.bottom => zh ? '贴靠底部' : 'Snap Bottom',
+      KitEditSnapEdge.left => zh ? '贴靠左侧' : 'Snap Left',
+      KitEditSnapEdge.right => zh ? '贴靠右侧' : 'Snap Right',
     };
     return Positioned(
-      top: edge == KitEditSnapEdge.top ? 12 : (horiz ? null : 96),
-      bottom: edge == KitEditSnapEdge.bottom ? 12 : (horiz ? null : 96),
-      left: edge == KitEditSnapEdge.left ? 12 : (horiz ? 140 : null),
-      right: edge == KitEditSnapEdge.right ? 12 : (horiz ? 140 : null),
-      height: horiz ? 42 : null,
-      width: horiz ? null : 56,
+      top: edge == KitEditSnapEdge.top ? 12 : (horiz ? null : 84),
+      bottom: edge == KitEditSnapEdge.bottom ? 12 : (horiz ? null : 84),
+      left: edge == KitEditSnapEdge.left ? 12 : (horiz ? 120 : null),
+      right: edge == KitEditSnapEdge.right ? 12 : (horiz ? 120 : null),
+      height: horiz ? 48 : null,
+      width: horiz ? null : 68,
       child: IgnorePointer(
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
+          duration: const Duration(milliseconds: 120),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: accent.withValues(alpha: active ? 0.30 : 0.10),
-            borderRadius: BorderRadius.circular(14),
+            color: accent.withValues(alpha: active ? 0.34 : 0.12),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: accent.withValues(alpha: active ? 0.92 : 0.40),
-              width: active ? 2.2 : 1.2,
+              color: accent.withValues(alpha: active ? 0.95 : 0.44),
+              width: active ? 2.4 : 1.2,
             ),
           ),
           child: Text(
-            label,
+            active ? '$targetLabel: $edgeLabel' : edgeLabel,
+            textAlign: TextAlign.center,
             style: KitSettingsType.caption(
               context,
               color: active ? const Color(0xffffffff) : theme.colors.textPrimary,
-            ).copyWith(fontWeight: FontWeight.w600),
+            ).copyWith(fontWeight: FontWeight.w700),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildSurfaceHandle({
+    required String kind,
+    required String label,
+    required IconData icon,
+    required bool selected,
+    required double? top,
+    required double? bottom,
+    required double? left,
+    required double? right,
+  }) => Positioned(
+    top: top,
+    bottom: bottom,
+    left: left,
+    right: right,
+    child: ShellInputRegion(
+      debugLabel: 'Desktop Edit Handle ($kind)',
+      child: DesktopEditSurfaceHandleChip(
+        label: label,
+        icon: icon,
+        selected: selected,
+        onTap: () {
+          if (kitDesktopEditSelected.value == kind && _toolbarVisible) {
+            kitDesktopEditSelected.value = '';
+            setState(() => _toolbarVisible = false);
+          } else {
+            kitDesktopEditSelected.value = kind;
+            setState(() => _toolbarVisible = true);
+          }
+        },
+        onEdgeDragStart: (d) => _beginEdgeDrag(kind, d),
+        onEdgeDragUpdate: (d) => _updateEdgeDrag(kind, d),
+        onEdgeDragEnd: (_) => _endEdgeDrag(kind),
+        onEdgeDragCancel: _cancelEdgeDrag,
+      ),
+    ),
+  );
+
+  Widget _buildContextualToolbar({
+    required BuildContext context,
+    required String activeKind,
+    required BarSettings liveSettings,
+    required PanelEdge liveSide,
+    required double liveBarHeight,
+    required String dockPosName,
+    required Map<String, Object?> dockLayout,
+    required double dockIconSize,
+    required double drawerLeftClearance,
+    required double drawerRightClearance,
+  }) {
+    final toolbar = ShellInputRegion(
+      debugLabel: 'Desktop Edit Context Toolbar ($activeKind)',
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 780),
+        child: DesktopEditSurfaceToolbar(
+          selectionKind: activeKind,
+          barEdge: liveSide,
+          barShape: liveSettings.shape,
+          barHeight: liveBarHeight,
+          islandVisible: liveSettings.islandEnabled,
+          islandHoverExpand: liveSettings.islandHoverPeek,
+          dockEnabled: kitDockEnabled.value,
+          dockPosition: dockPosName,
+          dockVisibility: (dockLayout['visibility'] as String?) ?? 'always',
+          dockShape: (dockLayout['shape'] as String?) ?? 'floating',
+          dockIconSize: dockIconSize,
+          selectedWidgetCount: selectedDesktopWidgetIds.value.length,
+          gridEnabled: desktopEditGridEnabled.value,
+          onBarEdgeChanged: (edge) {
+            final snap = switch (edge) {
+              PanelEdge.top || PanelEdge.hidden => KitEditSnapEdge.top,
+              PanelEdge.bottom => KitEditSnapEdge.bottom,
+              PanelEdge.left => KitEditSnapEdge.left,
+              PanelEdge.right => KitEditSnapEdge.right,
+            };
+            _snapSurfaceTo('bar', snap);
+          },
+          onBarShapeChanged: (shape) => _saveBar((s) => s.copyWith(shape: shape)),
+          onBarHeightChanged: (h) => _saveBar((s) => s.copyWith(barHeight: () => h)),
+          onToggleIsland: (v) => _saveBar((s) => s.copyWith(islandEnabled: v)),
+          onToggleIslandHover: (v) =>
+              _saveBar((s) => s.copyWith(islandHoverPeek: v)),
+          onOpenBarModulesDrawer: () => setState(() {
+            _drawerOpen = true;
+            _drawerTab = DesktopEditDrawerTab.barModules;
+          }),
+          onToggleDock: (v) {
+            kitDockEnabled.value = v;
+            _recordMutation(nextDockEnabled: v);
+          },
+          onDockPositionChanged: (pos) =>
+              _applyDock(<String, Object?>{'position': pos}),
+          onDockShapeChanged: (sh) => _applyDock(<String, Object?>{'shape': sh}),
+          onDockVisibilityChanged: (vis) =>
+              _applyDock(<String, Object?>{'visibility': vis}),
+          onDockIconSizeChanged: (sz) =>
+              _applyDock(<String, Object?>{'iconSize': sz}),
+          onToggleGrid: () =>
+              setDesktopEditGridEnabled(!desktopEditGridEnabled.value),
+          onDuplicateSelectedWidgets: () {
+            copySelectedDesktopWidgets();
+            pasteDesktopWidgets();
+          },
+          onDeleteSelectedWidgets: _deleteSelectedWithUndo,
+          onEdgeDragStart: (d) =>
+              _beginEdgeDrag(activeKind == 'dock' ? 'dock' : 'bar', d),
+          onEdgeDragUpdate: (d) =>
+              _updateEdgeDrag(activeKind == 'dock' ? 'dock' : 'bar', d),
+          onEdgeDragEnd: (_) =>
+              _endEdgeDrag(activeKind == 'dock' ? 'dock' : 'bar'),
+          onEdgeDragCancel: _cancelEdgeDrag,
+          onOpenMoreSettings: () => _openCoexistingSettings(
+            page: activeKind == 'dock'
+                ? 'dock'
+                : activeKind == 'widgets'
+                ? 'desktop'
+                : 'bar',
+            tab: activeKind == 'island' ? 'island' : null,
+          ),
+          onClose: () {
+            if (activeKind == 'widgets') {
+              clearDesktopWidgetSelection();
+            } else {
+              kitDesktopEditSelected.value = '';
+            }
+            setState(() => _toolbarVisible = false);
+          },
+        ),
+      ),
+    );
+
+    if (activeKind == 'dock') {
+      final dockThick = dockIconSize + 38.0;
+      if (dockPosName == 'left') {
+        return Positioned(
+          left: dockThick + 12,
+          top: 96,
+          bottom: 96,
+          child: Center(child: toolbar),
+        );
+      }
+      if (dockPosName == 'right') {
+        return Positioned(
+          right: dockThick + 12,
+          top: 96,
+          bottom: 96,
+          child: Center(child: toolbar),
+        );
+      }
+      return Positioned(
+        bottom: dockThick + 12,
+        left: 16 + drawerLeftClearance,
+        right: 16 + drawerRightClearance,
+        child: Center(child: toolbar),
+      );
+    }
+
+    if (activeKind == 'widgets') {
+      return Positioned(
+        bottom: 96,
+        left: 16 + drawerLeftClearance,
+        right: 16 + drawerRightClearance,
+        child: Center(child: toolbar),
+      );
+    }
+
+    // 'bar' or 'island': anchor directly adjacent to the active bar edge.
+    if (liveSide == PanelEdge.bottom) {
+      return Positioned(
+        bottom: liveBarHeight + 16,
+        left: 16 + drawerLeftClearance,
+        right: 16 + drawerRightClearance,
+        child: Center(child: toolbar),
+      );
+    }
+    if (liveSide == PanelEdge.left) {
+      return Positioned(
+        left: liveBarHeight + 16,
+        top: 84,
+        bottom: 84,
+        child: Center(child: toolbar),
+      );
+    }
+    if (liveSide == PanelEdge.right) {
+      return Positioned(
+        right: liveBarHeight + 16,
+        top: 84,
+        bottom: 84,
+        child: Center(child: toolbar),
+      );
+    }
+    return Positioned(
+      top: liveBarHeight + 68,
+      left: 16 + drawerLeftClearance,
+      right: 16 + drawerRightClearance,
+      child: Center(child: toolbar),
     );
   }
 
@@ -586,19 +767,22 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     final zh = kitIsChinese(context);
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
+    final accent = style.accent(theme);
+    final screen = MediaQuery.sizeOf(context);
     final liveSettings = ref.watch(barSettingsProvider).value ?? widget.settings;
     final liveSide = liveSettings.barSide.resolve(widget.effectiveBarSide);
     final liveBarHeight = liveSettings.barHeight ?? widget.barHeight;
-    final accent = style.accent(theme);
-    final selected = kitDesktopEditSelected.value;
-    final isDock = selected == 'dock';
-    final isWidgets = selected == 'widgets';
+    final desktopRevealed = ref.watch(widget.services.desktopVisible);
+    _lastDesktopVisible = desktopRevealed;
+
     final dock = shellSurfaceRuntime.dockRuntime();
     final dockLayout = dock.layout ?? const <String, Object?>{};
     final dockExtras = dock.extras;
     final dockPosName = (dockExtras['position'] as String?) ?? 'bottom';
     final dockIconSize = (dockExtras['iconSize'] as num?)?.toDouble() ?? 42.0;
-    final layouts = ref.watch(displayLayoutProvider)?.outputs ?? const <DisplayOutput>[];
+
+    final layouts =
+        ref.watch(displayLayoutProvider)?.outputs ?? const <DisplayOutput>[];
     final availableOutputs = <String>[
       for (final o in layouts)
         if (!o.inputOnly) o.name,
@@ -606,231 +790,181 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     final primaryOutputName = availableOutputs.isNotEmpty
         ? availableOutputs.first
         : 'primary';
-    final topOffset = liveSide == PanelEdge.top ? liveBarHeight + 14 : 18.0;
+
+    final selected = kitDesktopEditSelected.value;
+    final multiWidgetsSelected = selectedDesktopWidgetIds.value.length > 1;
+    final activeToolbarKind =
+        _toolbarVisible && (selected == 'bar' || selected == 'island' || selected == 'dock')
+        ? selected
+        : (multiWidgetsSelected ? 'widgets' : null);
+
+    final drawerOnRight = liveSide == PanelEdge.left || dockPosName == 'left';
+    final drawerLeftClearance = _drawerOpen && !drawerOnRight ? 336.0 : 0.0;
+    final drawerRightClearance = _drawerOpen && drawerOnRight ? 336.0 : 0.0;
+    final topAnchor = liveSide == PanelEdge.top ? liveBarHeight + 12 : 16.0;
+    final bottomAnchor = liveSide == PanelEdge.bottom
+        ? liveBarHeight + 12
+        : (kitDockEnabled.value && dockPosName == 'bottom'
+              ? dockIconSize + 40.0
+              : 16.0);
+
+    final snapEdges = _draggingKind == 'dock'
+        ? const <KitEditSnapEdge>[
+            KitEditSnapEdge.bottom,
+            KitEditSnapEdge.left,
+            KitEditSnapEdge.right,
+          ]
+        : KitEditSnapEdge.values;
+
+    final settingsOpen = isKitDialogOpen(kitSettingsKey);
 
     return SizedBox.expand(
       child: Focus(
-        autofocus: true,
+        autofocus: !settingsOpen,
         onKeyEvent: _handleKeyEvent,
         child: Stack(
           children: <Widget>[
             if (_draggingSurface)
-              for (final e in KitEditSnapEdge.values)
-                _buildSnapZone(context, e, accent, zh),
+              for (final e in snapEdges) _buildSnapZone(context, e, accent, zh),
+            // Compact draggable Canvas Action Pill.
             Positioned(
-              top: topOffset,
-              left: 16,
-              right: 16,
+              top: topAnchor,
+              left: 16 + drawerLeftClearance,
+              right: 16 + drawerRightClearance,
               child: Center(
-                child: ShellInputRegion(
-                  debugLabel: 'Desktop Edit Studio Bar',
-                  child: DesktopEditStudioBar(
-                    activePopover: _activePopover,
-                    inspectorOpen: _inspectorOpen,
-                    multiOutput: availableOutputs.length > 1,
-                    scopeOutputName: primaryOutputName,
-                    onlyCurrentOutput: _onlyCurrentOutput,
-                    canUndo: _history.canUndo,
-                    canRedo: _history.canRedo,
-                    isDirty: _history.isDirty,
-                    onSelectPopover: (next) => setState(() {
-                      _activePopover = next;
-                      if (next != DesktopEditStudioPopover.none) {
-                        _inspectorOpen = false;
-                      }
-                    }),
-                    onToggleInspector: () => setState(() {
-                      _inspectorOpen = !_inspectorOpen;
-                      if (_inspectorOpen) {
-                        _activePopover = DesktopEditStudioPopover.none;
-                      }
-                    }),
-                    onToggleScope: () => setState(
-                      () => _onlyCurrentOutput = !_onlyCurrentOutput,
+                child: Transform.translate(
+                  offset: _canvasBarOffset,
+                  child: ShellInputRegion(
+                    debugLabel: 'Desktop Edit Canvas Bar',
+                    keyboardPolicy: settingsOpen
+                        ? ShellKeyboardPolicy.none
+                        : ShellKeyboardPolicy.capture,
+                    child: DesktopEditCanvasBar(
+                      drawerOpen: _drawerOpen,
+                      gridEnabled: desktopEditGridEnabled.value,
+                      desktopRevealed: desktopRevealed,
+                      multiOutput: availableOutputs.length > 1,
+                      scopeOutputName: primaryOutputName,
+                      onlyCurrentOutput: _onlyCurrentOutput,
+                      canUndo: _history.canUndo,
+                      canRedo: _history.canRedo,
+                      isDirty: _history.isDirty,
+                      onToggleDrawer: () =>
+                          setState(() => _drawerOpen = !_drawerOpen),
+                      onToggleGrid: () => setDesktopEditGridEnabled(
+                        !desktopEditGridEnabled.value,
+                      ),
+                      onToggleDesktopPeek: () {
+                        widget.services.toggleDesktop();
+                      },
+                      onToggleScope: () => setState(
+                        () => _onlyCurrentOutput = !_onlyCurrentOutput,
+                      ),
+                      onUndo: _undo,
+                      onRedo: _redo,
+                      onRevert: _revertChanges,
+                      onDone: _finishAndClose,
+                      onDragDelta: (delta) {
+                        setState(() {
+                          _canvasBarOffset = Offset(
+                            (_canvasBarOffset.dx + delta.dx)
+                                .clamp(-screen.width * 0.35, screen.width * 0.35),
+                            (_canvasBarOffset.dy + delta.dy)
+                                .clamp(-16.0, screen.height * 0.72),
+                          );
+                        });
+                      },
                     ),
-                    onUndo: _undo,
-                    onRedo: _redo,
-                    onCancel: _cancelAndRevert,
-                    onDone: widget.onClose,
                   ),
                 ),
               ),
             ),
-            if (_activePopover == DesktopEditStudioPopover.add)
-              Positioned(
-                top: topOffset + 60,
-                left: 16,
-                right: 16,
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: 420,
-                      maxHeight: 460,
-                    ),
-                    child: ShellInputRegion(
-                      debugLabel: 'Desktop Studio Add Popover',
-                      child: GlassCard(
-                        radius: style.corner(16),
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.all(12),
-                          child: DesktopWidgetPickerSection(
-                            availableOutputs: availableOutputs,
-                            onAdded: (_) => _recordMutation(),
-                            onRemoved: (_) => _recordMutation(),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+            // Direct grab/select handles on Top Bar & Dock edges.
+            if (!_draggingSurface) ...<Widget>[
+              _buildSurfaceHandle(
+                kind: 'bar',
+                label: zh ? '顶栏' : 'Bar',
+                icon: Icons.web_asset_rounded,
+                selected: activeToolbarKind == 'bar',
+                top: liveSide == PanelEdge.top ? liveBarHeight + 10 : null,
+                bottom: liveSide == PanelEdge.bottom ? liveBarHeight + 10 : null,
+                left: liveSide == PanelEdge.left
+                    ? liveBarHeight + 10
+                    : (liveSide == PanelEdge.right
+                          ? null
+                          : 16 + drawerLeftClearance),
+                right: liveSide == PanelEdge.right ? liveBarHeight + 10 : null,
               ),
-            if (_activePopover == DesktopEditStudioPopover.arrange)
-              Positioned(
-                top: topOffset + 60,
-                left: 16,
-                right: 16,
-                child: Center(
-                  child: ShellInputRegion(
-                    debugLabel: 'Desktop Studio Arrange Popover',
-                    child: DesktopLayoutProfilesMenu(
-                      onApplyProfile: (profile) {
-                        applyShellLayoutProfileSnapshot(ref, profile);
-                        setState(
-                          () => _activePopover = DesktopEditStudioPopover.none,
-                        );
-                      },
-                      onSaveCurrentAs: (name) {
-                        shellLayoutProfiles.saveProfile(
-                          name: name,
-                          snapshot: captureShellLayoutProfileSnapshot(
-                            barSettings: liveSettings,
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
+              _buildSurfaceHandle(
+                kind: 'dock',
+                label: zh ? '程序坞' : 'Dock',
+                icon: Icons.dock_rounded,
+                selected: activeToolbarKind == 'dock',
+                top: dockPosName == 'left' || dockPosName == 'right'
+                    ? math.max(topAnchor + 56, screen.height * 0.46)
+                    : null,
+                bottom: dockPosName == 'bottom'
+                    ? (kitDockEnabled.value ? dockIconSize + 36 : 16)
+                    : null,
+                left: dockPosName == 'left'
+                    ? (kitDockEnabled.value ? dockIconSize + 36 : 16)
+                    : null,
+                right: dockPosName == 'right'
+                    ? (kitDockEnabled.value ? dockIconSize + 36 : 16)
+                    : (dockPosName == 'bottom'
+                          ? 16 + drawerRightClearance
+                          : null),
               ),
-            if (_activePopover == DesktopEditStudioPopover.appearance)
-              Positioned(
-                top: topOffset + 60,
-                left: 16,
-                right: 16,
-                child: Center(
-                  child: ShellInputRegion(
-                    debugLabel: 'Desktop Studio Appearance Popover',
-                    child: DesktopEditCustomizeMenu(
-                      isBarActive: !isDock && !isWidgets,
-                      isDockActive: isDock,
-                      onSelectBar: () {
-                        setState(() {
-                          _activePopover = DesktopEditStudioPopover.none;
-                          _inspectorOpen = true;
-                        });
-                        kitDesktopEditSelected.value = 'bar';
-                      },
-                      onSelectDock: () {
-                        setState(() {
-                          _activePopover = DesktopEditStudioPopover.none;
-                          _inspectorOpen = true;
-                        });
-                        kitDesktopEditSelected.value = 'dock';
-                      },
-                      onCustomizeCc: () =>
-                          _openPanelStudio(style, 'primaryPanel'),
-                      onCustomizeNc: () =>
-                          _openPanelStudio(style, 'notificationPanel'),
-                      onOpenAppearance: () {
-                        setState(
-                          () => _activePopover = DesktopEditStudioPopover.none,
-                        );
-                        widget.onClose();
-                        showKitSettings(
-                          ref: ref,
-                          page: 'appearance',
-                          tab: 'material',
-                        );
-                      },
-                      onOpenPanelsStudio: () {
-                        setState(
-                          () => _activePopover = DesktopEditStudioPopover.none,
-                        );
-                        widget.onClose();
-                        showKitSettings(
-                          ref: ref,
-                          page: 'control_center',
-                          tab: 'tiles',
-                        );
-                      },
-                    ),
-                  ),
-                ),
+            ],
+            // Contextual in-place floating toolbar beside selected surface.
+            if (!_draggingSurface && activeToolbarKind != null)
+              _buildContextualToolbar(
+                context: context,
+                activeKind: activeToolbarKind,
+                liveSettings: liveSettings,
+                liveSide: liveSide,
+                liveBarHeight: liveBarHeight,
+                dockPosName: dockPosName,
+                dockLayout: dockLayout,
+                dockIconSize: dockIconSize,
+                drawerLeftClearance: drawerLeftClearance,
+                drawerRightClearance: drawerRightClearance,
               ),
-            if (_inspectorOpen)
+            // Non-blocking side Component Drawer (Widgets, Bar Modules, Layouts).
+            if (_drawerOpen)
               Positioned(
-                top: topOffset + 60,
-                right: 16,
+                top: topAnchor,
+                bottom: bottomAnchor,
+                left: drawerOnRight ? null : 14,
+                right: drawerOnRight ? 14 : null,
                 child: ShellInputRegion(
-                  debugLabel: 'Desktop Studio Micro Inspector',
-                  child: DesktopEditMicroInspector(
-                    selectionKind: selected,
-                    barEdge: liveSide,
-                    barHeight: liveBarHeight,
-                    islandVisible: liveSettings.islandEnabled,
-                    islandHoverExpand: liveSettings.islandHoverPeek,
-                    dockPosition: dockPosName,
-                    dockVisibility:
-                        (dockLayout['visibility'] as String?) ?? 'always',
-                    dockShape: (dockLayout['shape'] as String?) ?? 'floating',
-                    dockIconSize: dockIconSize,
-                    selectedWidgetCount: selectedDesktopWidgetIds.value.length,
-                    gridEnabled: desktopEditGridEnabled.value,
-                    onSelectKind: (k) => kitDesktopEditSelected.value = k,
-                    onBarEdgeChanged: (edge) {
-                      final snap = switch (edge) {
-                        PanelEdge.top || PanelEdge.hidden => KitEditSnapEdge.top,
-                        PanelEdge.bottom => KitEditSnapEdge.bottom,
-                        PanelEdge.left => KitEditSnapEdge.left,
-                        PanelEdge.right => KitEditSnapEdge.right,
-                      };
-                      _snapSelectedTo(snap);
+                  debugLabel: 'Desktop Edit Component Drawer',
+                  child: DesktopEditComponentDrawer(
+                    activeTab: _drawerTab,
+                    availableOutputs: availableOutputs,
+                    liveSettings: liveSettings,
+                    onSelectTab: (tab) => setState(() => _drawerTab = tab),
+                    onWidgetAdded: (_) => _recordMutation(),
+                    onWidgetRemoved: (_) => _recordMutation(),
+                    onBarModuleMutated: () => _recordMutation(),
+                    onApplyProfile: (profile) {
+                      applyShellLayoutProfileSnapshot(ref, profile);
+                      _recordMutation();
                     },
-                    onBarHeightChanged: (h) => _saveBar(
-                      (s) => s.copyWith(barHeight: () => h),
-                    ),
-                    onToggleIsland: (v) => _saveBar(
-                      (s) => s.copyWith(islandEnabled: v),
-                    ),
-                    onToggleIslandHover: (v) => _saveBar(
-                      (s) => s.copyWith(islandHoverPeek: v),
-                    ),
-                    onToggleDock: (v) {
-                      kitDockEnabled.value = v;
-                      _recordMutation(nextDockEnabled: v);
-                    },
-                    onDockPositionChanged: (pos) =>
-                        _applyDock(<String, Object?>{'position': pos}),
-                    onDockShapeChanged: (sh) =>
-                        _applyDock(<String, Object?>{'shape': sh}),
-                    onDockVisibilityChanged: (vis) =>
-                        _applyDock(<String, Object?>{'visibility': vis}),
-                    onToggleGrid: () => setDesktopEditGridEnabled(
-                      !desktopEditGridEnabled.value,
-                    ),
-                    onDeleteSelectedWidgets: _deleteSelectedWithUndo,
-                    onOpenMoreSettings: () {
-                      widget.onClose();
-                      showKitSettings(
-                        ref: ref,
-                        page: isDock ? 'dock' : 'bar',
-                        tab: selected == 'island'
-                            ? 'island'
-                            : isWidgets
-                            ? 'surfaces'
-                            : (isDock ? 'behavior' : 'layout'),
+                    onSaveProfile: (name) {
+                      shellLayoutProfiles.saveProfile(
+                        name: name,
+                        snapshot: captureShellLayoutProfileSnapshot(
+                          barSettings: liveSettings,
+                        ),
                       );
                     },
-                    onClose: () => setState(() => _inspectorOpen = false),
+                    onOpenFullSettings: () => _openCoexistingSettings(
+                      page: _drawerTab == DesktopEditDrawerTab.barModules
+                          ? 'bar'
+                          : 'desktop',
+                    ),
+                    onClose: () => setState(() => _drawerOpen = false),
                   ),
                 ),
               ),

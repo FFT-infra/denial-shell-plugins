@@ -234,7 +234,9 @@ void showKitSettings({
   if (page != null || tab != null || focusId != null) {
     _publishNavigation(page, tab: tab, focusId: focusId);
   }
-  if (_activeSettingsWindow != null && !_activeSettingsWindow!._closing) {
+  if (_activeSettingsWindow != null &&
+      !_activeSettingsWindow!._closing &&
+      isKitDialogOpen(kitSettingsKey)) {
     _activeSettingsWindow!._focusWindow();
     return;
   }

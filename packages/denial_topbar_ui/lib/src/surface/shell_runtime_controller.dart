@@ -184,9 +184,12 @@ class _ShellRuntimeControllerState
         trackDialog: true,
         builder: (context, close) => DesktopEditOverlay(
           settings: settings,
+          services: widget.services,
           effectiveBarSide: _effectiveSide(settings),
           barHeight: _effectiveBodyHeight(settings),
           isMainOutput: widget.environment.isMainOutput,
+          onOpenSettings: ({required String page, String? tab}) =>
+              showKitSettings(ref: ref, page: page, tab: tab),
           onClose: () {
             kitDesktopEditMode.value = false;
             close();
