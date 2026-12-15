@@ -4,7 +4,8 @@ import 'package:denial_design/kit_material.dart' show KitTier;
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
-import 'package:denial_flutter_sdk/input.dart' show ShellInputRegion;
+import 'package:denial_flutter_sdk/input.dart'
+    show ShellInputRegion, ShellKeyboardPolicy, ShellPointerPolicy;
 import 'package:denial_flutter_sdk/models.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
@@ -156,6 +157,8 @@ class _WindowSwitcherOverlayHostState
     return Positioned.fill(
       child: ShellInputRegion(
         debugLabel: 'denial_shell.window_switcher',
+        pointerPolicy: ShellPointerPolicy.fullScene,
+        keyboardPolicy: ShellKeyboardPolicy.capture,
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
           onTap: shellWindowSwitcher.close,
