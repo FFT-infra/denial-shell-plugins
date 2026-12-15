@@ -7,53 +7,56 @@ import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
-/// Active lightweight drop-down popover attached to [DesktopEditStudioBar].
-enum DesktopEditStudioPopover { none, add, appearance, arrange }
-
-/// Calico-inspired single 52px floating transactional Studio Bar.
+/// Compact, draggable free-canvas action pill for Live Desktop Edit Mode.
 ///
-/// Layout:
-/// `[ Studio ] | [ + Add ][ Appearance ][ Arrange ][ Inspector ] | [ Scope ] | [ Undo Redo ] | [ Cancel ][ Done ]`
-/// Keeps the desktop 100% unobstructed by default until the user explicitly
-/// opens a popover or clicks Inspector.
-class DesktopEditStudioBar extends StatelessWidget {
-  const DesktopEditStudioBar({
-    required this.activePopover,
-    required this.inspectorOpen,
+/// Keeps the desktop unobstructed while exposing only high-frequency canvas
+/// actions: Component Drawer toggle, Snap Grid, Desktop/Windows peek, optional
+/// multi-display scope, Undo/Redo, Revert (when dirty), and Done.
+class DesktopEditCanvasBar extends StatelessWidget {
+  const DesktopEditCanvasBar({
+    required this.drawerOpen,
+    required this.gridEnabled,
+    required this.desktopRevealed,
     required this.multiOutput,
     required this.scopeOutputName,
     required this.onlyCurrentOutput,
     required this.canUndo,
     required this.canRedo,
     required this.isDirty,
-    required this.onSelectPopover,
-    required this.onToggleInspector,
+    required this.onToggleDrawer,
+    required this.onToggleGrid,
+    required this.onToggleDesktopPeek,
     required this.onToggleScope,
     required this.onUndo,
     required this.onRedo,
-    required this.onCancel,
+    required this.onRevert,
     required this.onDone,
+    required this.onDragDelta,
     super.key,
   });
 
-  final DesktopEditStudioPopover activePopover;
-  final bool inspectorOpen;
+  final bool drawerOpen;
+  final bool gridEnabled;
+  final bool desktopRevealed;
   final bool multiOutput;
   final String scopeOutputName;
   final bool onlyCurrentOutput;
   final bool canUndo;
   final bool canRedo;
   final bool isDirty;
-  final ValueChanged<DesktopEditStudioPopover> onSelectPopover;
-  final VoidCallback onToggleInspector;
+  final VoidCallback onToggleDrawer;
+  final VoidCallback onToggleGrid;
+  final VoidCallback onToggleDesktopPeek;
   final VoidCallback onToggleScope;
   final VoidCallback onUndo;
   final VoidCallback onRedo;
-  final VoidCallback onCancel;
+  final VoidCallback onRevert;
   final VoidCallback onDone;
+  final ValueChanged<Offset> onDragDelta;
 
   @override
   Widget build(BuildContext context) {
+    final zh = kitIsChinese(context);
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final accent = style.accent(theme);
@@ -61,8 +64,8 @@ class DesktopEditStudioBar extends StatelessWidget {
 
     Widget divider() => Container(
       width: 1,
-      height: 20,
-      margin: const EdgeInsets.symmetric(horizontal: 6),
+      height: 18,
+      margin: const EdgeInsets.symmetric(horizontal: 5),
       color: theme.colors.hairlineSoft,
     );
 
@@ -85,18 +88,17 @@ class DesktopEditStudioBar extends StatelessWidget {
           ? accent
           : active
           ? accent.withValues(alpha: 0.16)
-          : ink.withValues(alpha: 0.05);
+          : ink.withValues(alpha: 0.06);
       return Opacity(
-        opacity: onTap == null ? 0.38 : 1.0,
+        opacity: onTap == null ? 0.36 : 1.0,
         child: Pressable(
           onTap: onTap,
           scale: Pressable.small,
           wash: !primary,
-          semanticLabel: label,
           semanticSelected: active,
           shape: BorderRadius.circular(style.corner(9)),
           child: Container(
-            height: 32,
+            height: 30,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
               color: bg,
@@ -127,81 +129,86 @@ class DesktopEditStudioBar extends StatelessWidget {
       required IconData icon,
       required String label,
       required VoidCallback? onTap,
-    }) => Opacity(
-      opacity: onTap == null ? 0.35 : 1.0,
-      child: Pressable(
-        onTap: onTap,
-        scale: Pressable.small,
-        wash: true,
-        semanticLabel: label,
-        shape: BorderRadius.circular(style.corner(8)),
-        child: SizedBox(
-          width: 30,
-          height: 30,
-          child: Icon(icon, size: 15, color: ink),
+      bool active = false,
+    }) {
+      final fg = active ? accent : ink;
+      return Opacity(
+        opacity: onTap == null ? 0.34 : 1.0,
+        child: Pressable(
+          onTap: onTap,
+          scale: Pressable.small,
+          wash: true,
+          semanticLabel: label,
+          semanticSelected: active,
+          shape: BorderRadius.circular(style.corner(8)),
+          child: Container(
+            width: 30,
+            height: 30,
+            decoration: active
+                ? BoxDecoration(
+                    color: accent.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(style.corner(8)),
+                  )
+                : null,
+            child: Icon(icon, size: 15, color: fg),
+          ),
         ),
-      ),
-    );
+      );
+    }
 
     return SizedBox(
-      height: 52,
+      height: 46,
       child: GlassCard(
-        radius: style.corner(16),
+        radius: style.corner(15),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Icon(Icons.auto_awesome_rounded, size: 15, color: accent),
-              const SizedBox(width: 6),
-              Text(
-                kitTr(context, 'Studio'),
-                style: KitTypography.caption.copyWith(
-                  fontSize: 12.5 * style.fontScale,
-                  fontWeight: FontWeight.w700,
-                  color: ink,
-                  decoration: TextDecoration.none,
+              Semantics(
+                label: zh ? '拖动工具条' : 'Drag toolbar',
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onPanUpdate: (d) => onDragDelta(d.delta),
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.grab,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 6,
+                      ),
+                      child: Icon(
+                        Icons.drag_indicator_rounded,
+                        size: 16,
+                        color: theme.colors.textSecondary.withValues(alpha: 0.72),
+                      ),
+                    ),
+                  ),
                 ),
               ),
-              divider(),
               pill(
-                label: kitTr(context, 'Add'),
+                label: zh ? '添加组件' : 'Add Widgets',
                 icon: Icons.add_rounded,
-                active: activePopover == DesktopEditStudioPopover.add,
-                onTap: () => onSelectPopover(
-                  activePopover == DesktopEditStudioPopover.add
-                      ? DesktopEditStudioPopover.none
-                      : DesktopEditStudioPopover.add,
-                ),
+                active: drawerOpen,
+                onTap: onToggleDrawer,
               ),
               const SizedBox(width: 4),
-              pill(
-                label: kitTr(context, 'Appearance'),
-                icon: Icons.palette_outlined,
-                active: activePopover == DesktopEditStudioPopover.appearance,
-                onTap: () => onSelectPopover(
-                  activePopover == DesktopEditStudioPopover.appearance
-                      ? DesktopEditStudioPopover.none
-                      : DesktopEditStudioPopover.appearance,
-                ),
+              iconBtn(
+                icon: Icons.grid_4x4_rounded,
+                label: zh ? '网格对齐' : 'Snap Grid',
+                active: gridEnabled,
+                onTap: onToggleGrid,
               ),
-              const SizedBox(width: 4),
-              pill(
-                label: kitTr(context, 'Arrange'),
-                icon: Icons.grid_view_rounded,
-                active: activePopover == DesktopEditStudioPopover.arrange,
-                onTap: () => onSelectPopover(
-                  activePopover == DesktopEditStudioPopover.arrange
-                      ? DesktopEditStudioPopover.none
-                      : DesktopEditStudioPopover.arrange,
-                ),
-              ),
-              const SizedBox(width: 4),
-              pill(
-                label: kitTr(context, 'Inspect'),
-                icon: Icons.tune_rounded,
-                active: inspectorOpen,
-                onTap: onToggleInspector,
+              const SizedBox(width: 2),
+              iconBtn(
+                icon: desktopRevealed
+                    ? Icons.web_asset_rounded
+                    : Icons.desktop_windows_rounded,
+                label: desktopRevealed
+                    ? (zh ? '显示窗口' : 'Show Windows')
+                    : (zh ? '显示桌面' : 'Show Desktop'),
+                active: !desktopRevealed,
+                onTap: onToggleDesktopPeek,
               ),
               if (multiOutput) ...<Widget>[
                 divider(),
@@ -226,13 +233,15 @@ class DesktopEditStudioBar extends StatelessWidget {
                 onTap: canRedo ? onRedo : null,
               ),
               divider(),
-              pill(
-                label: kitTr(context, 'Cancel'),
-                icon: Icons.close_rounded,
-                danger: isDirty,
-                onTap: onCancel,
-              ),
-              const SizedBox(width: 4),
+              if (isDirty) ...<Widget>[
+                pill(
+                  label: zh ? '还原' : 'Revert',
+                  icon: Icons.restart_alt_rounded,
+                  danger: true,
+                  onTap: onRevert,
+                ),
+                const SizedBox(width: 4),
+              ],
               pill(
                 label: kitTr(context, 'Done'),
                 icon: Icons.check_rounded,

@@ -1571,10 +1571,9 @@ KitLiquidGlassTuning kitResolveEffectiveMacLiquidGlass(
 /// Live KDE-style Desktop Edit Mode state shared across Top Bar and Dock.
 final ValueNotifier<bool> kitDesktopEditMode = ValueNotifier<bool>(false);
 
-/// Currently selected surface inside Live Desktop Edit Mode (`'bar'` or `'dock'`).
-final ValueNotifier<String> kitDesktopEditSelected = ValueNotifier<String>(
-  'bar',
-);
+/// Currently selected surface inside Live Desktop Edit Mode (`''`, `'bar'`,
+/// `'island'`, `'dock'`, or `'widgets'`).
+final ValueNotifier<String> kitDesktopEditSelected = ValueNotifier<String>('');
 
 /// Top Bar multi-monitor visibility scope (`all`, `primaryOnly`,
 /// `activeMonitorOnly`) persisted under `barMonitorScope`.

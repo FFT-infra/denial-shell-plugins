@@ -1009,6 +1009,13 @@ bool closeKitDialog(String keyName) {
   return true;
 }
 
+/// Returns whether a tracked dialog registered under [keyName] is currently open
+/// and not already dismissing.
+bool isKitDialogOpen(String keyName) {
+  final current = _openDialogs[keyName];
+  return current != null && current.mounted && !current._closing;
+}
+
 /// Closes all currently open tracked dialogs (with exit animation).
 void closeAllKitDialogs() {
   for (final dialog in List<_KitLayerState>.of(_openDialogs.values)) {

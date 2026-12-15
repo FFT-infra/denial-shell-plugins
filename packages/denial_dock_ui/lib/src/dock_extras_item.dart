@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:denial_design/kit_layer.dart' show kitOverlayRect;
+import 'package:denial_design/kit_layer.dart'
+    show closeKitPanel, kitOpenPanel, kitOverlayRect;
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/input.dart';
@@ -1304,6 +1305,8 @@ class DockFolderItem extends StatefulWidget {
 }
 
 class _DockFolderItemState extends State<DockFolderItem> {
+  static _DockFolderItemState? _activeStack;
+
   final OverlayPortalController _fan = OverlayPortalController();
   final GlobalKey<DockStackViewState> _stackKey =
       GlobalKey<DockStackViewState>();
@@ -1325,6 +1328,7 @@ class _DockFolderItemState extends State<DockFolderItem> {
   void initState() {
     super.initState();
     dockThumbsRevision.addListener(_onThumbs);
+    kitOpenPanel.addListener(_onKitPanelOpened);
     widget.springOpenTrigger?.addListener(_onSpringOpen);
     widget.springCloseTrigger?.addListener(_onSpringClose);
     widget.refreshTrigger?.addListener(_onRefreshSignal);
@@ -1332,12 +1336,7 @@ class _DockFolderItemState extends State<DockFolderItem> {
     _debug = DockDebug.commands.listen((words) {
       if (!mounted) return;
       if (words.first == 'close') {
-        final state = _stackKey.currentState;
-        if (state != null) {
-          state.dismiss();
-        } else {
-          _closeFan();
-        }
+        _dismissAnimated();
         return;
       }
       if (words.first != 'folder' ||
@@ -1409,6 +1408,8 @@ class _DockFolderItemState extends State<DockFolderItem> {
 
   @override
   void dispose() {
+    if (identical(_activeStack, this)) _activeStack = null;
+    kitOpenPanel.removeListener(_onKitPanelOpened);
     widget.springOpenTrigger?.removeListener(_onSpringOpen);
     widget.springCloseTrigger?.removeListener(_onSpringClose);
     widget.refreshTrigger?.removeListener(_onRefreshSignal);
@@ -1429,12 +1430,7 @@ class _DockFolderItemState extends State<DockFolderItem> {
 
   void _onSpringClose() {
     if (!mounted || !_fanOpen || !_openedBySpring) return;
-    final state = _stackKey.currentState;
-    if (state != null) {
-      state.dismiss();
-    } else {
-      _closeFan();
-    }
+    _dismissAnimated();
   }
 
   void _onRefreshSignal() {
@@ -1584,27 +1580,38 @@ class _DockFolderItemState extends State<DockFolderItem> {
   }
 
   Future<void> _openFolder() async {
+    _dismissAnimated();
+    await DockExtras.openPath(widget.folder.path);
+  }
+
+  void _onKitPanelOpened() {
+    if (!mounted || !_fanOpen) return;
+    if (kitOpenPanel.value != null) _dismissAnimated();
+  }
+
+  void _dismissAnimated() {
+    if (!_fanOpen) return;
     final state = _stackKey.currentState;
     if (state != null) {
       state.dismiss();
     } else {
       _closeFan();
     }
-    await DockExtras.openPath(widget.folder.path);
   }
 
   /// Opens the stack immediately from cached entries and refreshes the listing
   /// asynchronously so large directories never block the first animation frame.
   void _toggleFan() {
     if (_fanOpen) {
-      final state = _stackKey.currentState;
-      if (state != null) {
-        state.dismiss();
-      } else {
-        _closeFan();
-      }
+      _dismissAnimated();
       return;
     }
+    final previous = _activeStack;
+    if (previous != null && !identical(previous, this)) {
+      previous._dismissAnimated();
+    }
+    closeKitPanel();
+    _activeStack = this;
     final entries = _entries;
     if (entries.isNotEmpty) {
       _requestPileThumbs(entries, maxCount: 24);
@@ -1626,6 +1633,7 @@ class _DockFolderItemState extends State<DockFolderItem> {
   }
 
   void _closeFan() {
+    if (identical(_activeStack, this)) _activeStack = null;
     if (!_fanOpen) return;
     _openedBySpring = false;
     _watch?.stop();
@@ -1640,12 +1648,7 @@ class _DockFolderItemState extends State<DockFolderItem> {
   }
 
   Future<void> _openEntry(DockStackEntry entry) async {
-    final state = _stackKey.currentState;
-    if (state != null) {
-      state.dismiss();
-    } else {
-      _closeFan();
-    }
+    _dismissAnimated();
     await DockExtras.openPath(entry.path);
   }
 
