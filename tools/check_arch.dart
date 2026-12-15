@@ -34,6 +34,17 @@ const Set<String> _syntheticHomeUsers = <String>{
 };
 
 final RegExp _linuxHomePathRe = RegExp(r'/home/([A-Za-z0-9._-]+)/');
+final RegExp _macAddressRe = RegExp(r'\b([0-9a-fA-F]{2})(?::[0-9a-fA-F]{2}){5}\b');
+
+bool _isSyntheticMac(String mac, String firstOctetHex) {
+  final lower = mac.toLowerCase();
+  if (lower == '00:00:00:00:00:00' || lower == 'ff:ff:ff:ff:ff:ff') {
+    return true;
+  }
+  final firstByte = int.tryParse(firstOctetHex, radix: 16) ?? 0;
+  // IEEE 802 locally-administered bit (0x02) marks synthetic test fixtures.
+  return (firstByte & 0x02) != 0;
+}
 
 /// Patterns that must NEVER appear in committed repository files.
 final List<(String label, RegExp pattern)> _forbiddenLeakPatterns =
@@ -460,6 +471,15 @@ void _checkPrivacyLeaks(Directory root, List<String> errors) {
         if (!_syntheticHomeUsers.contains(user)) {
           errors.add(
             'Privacy leak (Linux absolute user path /home/$user/) in $relPath:${i + 1}',
+          );
+        }
+      }
+      for (final m in _macAddressRe.allMatches(line)) {
+        final mac = m.group(0)!;
+        final firstOctet = m.group(1)!;
+        if (!_isSyntheticMac(mac, firstOctet)) {
+          errors.add(
+            'Privacy leak (Hardware MAC/BSSID $mac; use locally-administered 02:.. in tests) in $relPath:${i + 1}',
           );
         }
       }
