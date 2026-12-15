@@ -322,6 +322,7 @@ Widget buildLiveWifiStatusAtom(
   BuildContext context, {
   required Map<String, Object?> options,
   required VoidCallback onTap,
+  bool open = false,
   ValueChanged<Offset>? onSecondaryTapAt,
   ShellDataBus? bus,
 }) => ShellBusTopicView(
@@ -354,6 +355,7 @@ Widget buildLiveWifiStatusAtom(
 
     return BarButton(
       ink: ink,
+      open: open,
       width: showLabel ? null : 28,
       padding: showLabel
           ? const EdgeInsets.symmetric(horizontal: 6)
@@ -390,6 +392,7 @@ Widget buildLiveBluetoothStatusAtom(
   BuildContext context, {
   required Map<String, Object?> options,
   required VoidCallback onTap,
+  bool open = false,
   ValueChanged<Offset>? onSecondaryTapAt,
   ShellDataBus? bus,
 }) => ShellBusTopicView(
@@ -408,6 +411,7 @@ Widget buildLiveBluetoothStatusAtom(
 
     return BarButton(
       ink: ink,
+      open: open,
       width: showCount ? null : 28,
       padding: showCount
           ? const EdgeInsets.symmetric(horizontal: 5)
@@ -442,6 +446,7 @@ Widget buildLiveVolumeStatusAtom(
   required Map<String, Object?> options,
   required VoidCallback onTap,
   required void Function(ShellActionEnvelope env) dispatch,
+  bool open = false,
   ValueChanged<Offset>? onSecondaryTapAt,
   ShellDataBus? bus,
 }) => ShellBusTopicView(
@@ -474,6 +479,7 @@ Widget buildLiveVolumeStatusAtom(
       },
       child: BarButton(
         ink: ink,
+        open: open,
         width: showPct ? null : 28,
         padding: showPct
             ? const EdgeInsets.symmetric(horizontal: 5)
